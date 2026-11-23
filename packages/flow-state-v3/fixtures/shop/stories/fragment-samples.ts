@@ -2,10 +2,10 @@ import { samplesOf } from "../../../src/host/testing/index.ts";
 import { mainShopper } from "../app.ts";
 import { Shopper } from "../machines/shopper.ts";
 import { Carts } from "../server/carts.ts";
-import { flow, lined } from "./app.ts";
-import { Cart } from "./cart.ts";
-import { CheckoutFlow } from "./checkout-flow.ts";
-import { checkedStory } from "./stories.ts";
+import { flow, lined } from "../grown-app.ts";
+import { Cart } from "../machines/cart.ts";
+import { CheckoutFlow } from "../machines/checkout-flow.ts";
+import { checkedStory } from "./fragments.ts";
 
 /**
  * What a shopper and the bank do around a lined cart's checkout, for generated runs: lines added,

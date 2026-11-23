@@ -13,7 +13,7 @@ import {
 import { evidenceOf, type FragmentStory, Story } from "../../src/host/testing/index.ts";
 import { Sensor } from "../../fixtures/home/machines/sensor.ts";
 import { Room } from "../../fixtures/home/machines/room.ts";
-import { ThreeDSecure } from "../../fixtures/shop/pending/three-d-secure.ts";
+import { ThreeDSecure } from "../../fixtures/shop/machines/three-d-secure.ts";
 import { Composer } from "../../fixtures/chat/machines/composer.ts";
 import { putImage } from "../../fixtures/draft/operations/writes.ts";
 

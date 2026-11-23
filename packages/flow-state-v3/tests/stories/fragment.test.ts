@@ -6,7 +6,7 @@ import { evidenceOf, Story } from "../../src/host/testing/index.ts";
 // records and exits are exit records). `runRules` joins with rules judged by Stories. The fixtures load
 // inside each test, since `trait` and `subroutine` are not built.
 
-const threeDs = () => import("../../fixtures/shop/pending/three-d-secure.ts");
+const threeDs = () => import("../../fixtures/shop/machines/three-d-secure.ts");
 
 describe("Story.fragment (Testing O1)", () => {
   it("Testing O1: a subroutine alone enters at its default, hears its host events, and its exit is an exit record", async () => {

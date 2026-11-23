@@ -1,14 +1,14 @@
 import { Layer } from "effect";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { ShopLive } from "../../services/shop/adapters/shop.ts";
-import { PayMachine } from "../../services/shop/machines/pay.ts";
-import { CartLive } from "../adapters/carts.ts";
-import { checkout, mainShopper } from "../app.ts";
-import { CartMachine } from "./cart.ts";
-import { CartBadgeMachine } from "../machines/cart-badge.ts";
-import { ShopperMachine } from "../machines/shopper.ts";
-import { CheckoutFlowMachine } from "./checkout-flow.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { ShopLive } from "../services/shop/adapters/shop.ts";
+import { PayMachine } from "../services/shop/machines/pay.ts";
+import { CartLive } from "./adapters/carts.ts";
+import { checkout, mainShopper } from "./app.ts";
+import { CartMachine } from "./machines/cart.ts";
+import { CartBadgeMachine } from "./machines/cart-badge.ts";
+import { ShopperMachine } from "./machines/shopper.ts";
+import { CheckoutFlowMachine } from "./machines/checkout-flow.ts";
 
 /**
  * The main shopper's cart, with its lines.

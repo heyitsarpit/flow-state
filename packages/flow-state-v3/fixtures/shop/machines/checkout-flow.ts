@@ -3,6 +3,9 @@ import { actorRef, definition, deny, Flow, machine, send } from "../../../src/in
 import { Pay, PayMachine } from "../../services/shop/machines/pay.ts";
 import { Cart, itemsIn, waiting } from "./cart.ts";
 import { Shopper } from "./shopper.ts";
+import { AddressForm } from "./address-form.ts";
+import { CardForm } from "./card-form.ts";
+import { ThreeDSecure } from "./three-d-secure.ts";
 
 /**
  * A cart's checkout steps: address, then shipping (a method, then a delivery slot), then pay. It
@@ -12,7 +15,14 @@ import { Shopper } from "./shopper.ts";
 export const CheckoutFlow = definition({
   id: "Shop/CheckoutFlow",
   persist: true,
-  states: ["BROWSING", "ADDRESS", { SHIPPING: ["METHOD", "SLOT"] }, "PAY", "DONE"],
+  states: [
+    "BROWSING",
+    { ADDRESS: Flow.state({}, { traits: { form: AddressForm } }) },
+    { SHIPPING: ["METHOD", "SLOT"] },
+    "PAY",
+    "DONE",
+    { CHALLENGE: ThreeDSecure },
+  ],
   events: {
     Begin: {},
     AddressEntered: { line1: Schema.String },
@@ -20,6 +30,14 @@ export const CheckoutFlow = definition({
     SlotChosen: { slot: Schema.String },
     Back: {},
     PayWith: { paymentMethodId: Schema.String },
+    AddressTyped: { text: Schema.String },
+    ChallengeRequired: { intentId: Schema.String },
+    BankShown: {},
+    BankHelp: {},
+    BankHelpClosed: {},
+    BankAnswered: { authId: Schema.String },
+    BankFailed: { code: Schema.String },
+    PayByCard: { intentId: Schema.String, paymentMethodId: Schema.String },
   },
   internalEvents: {
     CartChanged: { count: Schema.Number },
@@ -32,6 +50,10 @@ export const CheckoutFlow = definition({
     line1: Flow.initial(Schema.String, ""),
     method: Flow.initial(Schema.String, ""),
     slot: Flow.initial(Schema.String, ""),
+    draft: Flow.initial(Schema.String, ""),
+    intentId: Flow.initial(Schema.String, ""),
+    authId: Flow.initial(Schema.String, ""),
+    notice: Flow.initial(Schema.String, ""),
   },
   context: {
     count: Flow.context(Schema.Number, {
@@ -45,6 +67,7 @@ export const CheckoutFlow = definition({
     shopper: Flow.context(Shopper.M.name),
     payment: Flow.context(Pay.state),
   },
+  traits: { card: CardForm },
 });
 
 const toPay = () => actorRef(PayMachine, "checkout-1");
@@ -57,7 +80,11 @@ const cartEmptied = ({ event }: { readonly event: typeof CheckoutFlow.E.CartChan
  * still waiting on the cart service; a cart emptied at a checkout step returns it to browsing, while a
  * paid order stays done and a cart change elsewhere is heard and changes nothing; Back from
  * pay re-enters shipping at the step it left, by history; the checkout's Pay reaching PAID ends it.
- * Paying with a card tells the checkout's Pay the card, then to pay with it.
+ * Paying with a card tells the checkout's Pay the card, then to pay with it. The address step's form
+ * starts from the line last typed there and hands it back when the step is left. A payment that
+ * asks for the bank's check goes into it: its pass is kept, a decline or a timeout is a notice, and
+ * a check left open some other way (Back, an emptied cart, the payment settling) is noted. Its card
+ * form pays by card from the pay step.
  */
 export const CheckoutFlowMachine = machine(CheckoutFlow, ({ S, E, C }) => ({
   default: S.BROWSING,
@@ -87,7 +114,14 @@ export const CheckoutFlowMachine = machine(CheckoutFlow, ({ S, E, C }) => ({
       },
     },
     ADDRESS: {
+      traits: {
+        form: {
+          input: ({ memory }) => ({ line1: memory.draft }),
+          callbacks: { onDraft: { updateMemory: ({ payload }) => ({ draft: payload.line1 }) } },
+        },
+      },
       on: {
+        AddressTyped: { raise: [E.form.Typed.from(({ event }) => ({ text: event.text }))] },
         CartChanged: [
           {
             target: S.BROWSING,
@@ -141,6 +175,18 @@ export const CheckoutFlowMachine = machine(CheckoutFlow, ({ S, E, C }) => ({
           {},
         ],
         Back: S.SHIPPING.history,
+        PayByCard: {
+          raise: [
+            E.card.Submit.from(({ event }) => ({
+              intentId: event.intentId,
+              paymentMethodId: event.paymentMethodId,
+            })),
+          ],
+        },
+        ChallengeRequired: {
+          target: S.CHALLENGE,
+          updateMemory: ({ event }) => ({ intentId: event.intentId, notice: "" }),
+        },
         PayWith: {
           actions: [
             send(
@@ -158,5 +204,37 @@ export const CheckoutFlowMachine = machine(CheckoutFlow, ({ S, E, C }) => ({
       },
     },
     DONE: {},
+    CHALLENGE: {
+      input: ({ memory }) => ({ intentId: memory.intentId }),
+      callbacks: {
+        onLeftOpen: {
+          updateMemory: ({ payload }) => ({
+            notice: `The bank's check for ${payload.intentId} was left open.`,
+          }),
+        },
+      },
+      exits: {
+        Passed: { target: S.PAY, updateMemory: ({ payload }) => ({ authId: payload.authId }) },
+        Declined: {
+          target: S.PAY,
+          updateMemory: ({ payload }) => ({ notice: `Your bank declined (${payload.code}).` }),
+        },
+        TimedOut: {
+          target: S.PAY,
+          updateMemory: () => ({ notice: "The bank's check timed out." }),
+        },
+      },
+      on: {
+        CartChanged: [{ target: S.BROWSING, guard: [cartEmptied] }, {}],
+        Back: S.PAY,
+        BankShown: { raise: [E.CHALLENGE.Shown] },
+        BankHelp: { raise: [E.CHALLENGE.Help] },
+        BankHelpClosed: { raise: [E.CHALLENGE.CloseHelp] },
+        BankAnswered: {
+          raise: [E.CHALLENGE.Answered.from(({ event }) => ({ authId: event.authId }))],
+        },
+        BankFailed: { raise: [E.CHALLENGE.Failed.from(({ event }) => ({ code: event.code }))] },
+      },
+    },
   },
 }));

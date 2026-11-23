@@ -17,7 +17,9 @@ const sets = [
   [
     "shop",
     () =>
-      import("../../../fixtures/shop/pending/samples.ts").then((m) => m.checkoutFragmentSamples),
+      import("../../../fixtures/shop/stories/fragment-samples.ts").then(
+        (m) => m.checkoutFragmentSamples,
+      ),
   ],
   [
     "wizard",

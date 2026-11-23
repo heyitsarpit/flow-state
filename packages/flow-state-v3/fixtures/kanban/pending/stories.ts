@@ -119,7 +119,7 @@ export const boardManyCards = Array.from(
 )
   .reduce(
     (story, id) => story.send(roadmap, Board.E.AddCard({ column: "doing", id, title: id })),
-    filled("kanban/board-many-cards"),
+    filled("kanban/stress-board-many-cards"),
   )
   .send(roadmap, Board.E.AddItem({ card: "k199", id: "x", text: "Last", signOff: false }))
   .send(roadmap, Board.E.CheckAll({ card: "k199" }))

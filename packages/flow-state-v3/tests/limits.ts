@@ -33,8 +33,8 @@ export const LIMITS = {
   manyRooms: limitFrom(4000),
   /** A fragment Story set's reload sweep, forked, a load Story at 24 positions: slowest 10.7 s (the checkout's, with 201 cart lines). */
   fragmentSweep: limitFrom(10_700),
-  /** A cart of a thousand lines read whole through its context slots: 2.4 s alone. */
-  largeCart: limitFrom(2400),
+  /** A cart of a thousand lines read whole through its context slots, its first 200 placed as line copies: 5.1 s alone. */
+  largeCart: limitFrom(5100),
   /** Every Story's run rules in one test: stress Stories 1.2 s, the rest 2.3 s. */
   runRules: limitFrom(2300),
   /** Every Story under another seed or world: 3.8 s. */

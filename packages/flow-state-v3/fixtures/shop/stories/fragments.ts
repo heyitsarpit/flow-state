@@ -5,9 +5,9 @@ import { mainShopper } from "../app.ts";
 import { Shopper } from "../machines/shopper.ts";
 import { CartFake } from "../server/layer.ts";
 import { Carts } from "../server/carts.ts";
-import { flow, lined as mainCart, storeCheckedSetup } from "./app.ts";
-import { Cart } from "./cart.ts";
-import { CheckoutFlow } from "./checkout-flow.ts";
+import { flow, lined as mainCart, storeCheckedSetup } from "../grown-app.ts";
+import { Cart } from "../machines/cart.ts";
+import { CheckoutFlow } from "../machines/checkout-flow.ts";
 
 /**
  * The grown shop over its port fakes: every checkout fragments Story starts here.
@@ -130,7 +130,7 @@ export const clearCart = linedCart("shop/clear-cart", 3)
  * Two hundred lines, the most a cart places, plus one past it; the cart is cleared while the
  * service holds its first answer, so every line is asked at once and the answers come later.
  */
-export const clearManyLines = linedCart("shop/clear-many-lines", 201)
+export const clearManyLines = linedCart("shop/stress-clear-many-lines", 201)
   .checkpoint("full")
   .world(Carts.setQuantity.hold())
   .send(mainCart, Cart.E.ClearCart())

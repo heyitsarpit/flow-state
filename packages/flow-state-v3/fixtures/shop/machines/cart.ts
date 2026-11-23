@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { addLine, setQuantity } from "../operations/writes.ts";
 import { Shopper } from "./shopper.ts";
+import { CartLine } from "./cart-line.ts";
 
 const Stored = Schema.Struct({ variantId: Schema.String, quantity: Schema.Number });
 
@@ -19,6 +20,7 @@ export const Cart = definition({
   events: {
     Add: { lineId: Schema.String, variantId: Schema.String },
     SetQuantity: { lineId: Schema.String, quantity: Schema.Number },
+    ClearCart: {},
   },
   internalEvents: {
     Added: { lineId: Schema.String, variantId: Schema.String, quantity: Schema.Number },
@@ -38,6 +40,7 @@ export const Cart = definition({
     errors: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
     notice: Flow.initial(Schema.String, ""),
   },
+  traits: { cartLines: CartLine.each({ of: "lines", max: 200 }) },
   context: { shopper: Flow.context(Shopper.M.name) },
   operations: ({ E }) => ({
     add: addLine.outcomes({
@@ -77,11 +80,32 @@ const settled = (wanted: typeof Cart.M.wanted.Type, lineId: string, quantity: nu
  * The cart: one add at a time, each line's quantity edited under `latest`, so quick edits of one
  * line send the first and the last; a refusal touches only its own line. A quantity never answered
  * (unsure, or not sent) names no line, so the cart stops waiting on every wish and asks the
- * shopper to check it; superseded edits are not endings and leave the wish to the last edit.
+ * shopper to check it; superseded edits are not endings and leave the wish to the last edit. Each
+ * answered line is a cart line; clearing the cart asks every line, and each sets its quantity to 0.
  */
-export const CartMachine = machine(Cart, ({ S, O }) => ({
+export const CartMachine = machine(Cart, ({ S, E, O }) => ({
   default: S.OPEN,
+  traits: {
+    cartLines: {
+      input: ({ key, item }) => ({ lineId: key, variantId: item.variantId }),
+      callbacks: {
+        onCleared: {
+          updateMemory: ({ memory, payload }) => ({
+            wanted: { ...memory.wanted, [payload.lineId]: 0 },
+          }),
+          actions: [
+            O.set.commit(({ memory, event }) => ({
+              cartId: memory.owner,
+              lineId: event.lineId,
+              quantity: 0,
+            })),
+          ],
+        },
+      },
+    },
+  },
   on: {
+    ClearCart: { raise: [E.cartLines.Clear] },
     Add: [
       {
         guard: [

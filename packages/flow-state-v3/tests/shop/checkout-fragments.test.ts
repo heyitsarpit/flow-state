@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
-import { LIMITS, playedFragments, sweptClean } from "../../fragments.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
+import { LIMITS, playedFragments, sweptClean, under } from "../fragments.ts";
 
 // Fragments in the shop's checkout: `AddressForm`, a trait on the ADDRESS node, and
 // `ThreeDSecure`, a subroutine state. Expected results are Machines O1 and O2 (a subroutine is
@@ -9,10 +9,10 @@ import { LIMITS, playedFragments, sweptClean } from "../../fragments.ts";
 // fires no `whenAbandoned`). The fixture loads inside each test, since `trait`, `subroutine` and
 // `Flow.state` are not built.
 
-const stories = () => import("../../../fixtures/shop/pending/stories.ts");
+const stories = () => import("../../fixtures/shop/stories/fragments.ts");
 
 const flowAt = async (cut: Cut) =>
-  cut.read((await import("../../../fixtures/shop/pending/app.ts")).flow);
+  cut.read((await import("../../fixtures/shop/grown-app.ts")).flow);
 
 describe("the address form, a node trait (Changes R13, R16; Machines O1)", () => {
   it("Changes R13: the form lives while its node is on the chain, its input read from the host at its start", async () => {
@@ -57,7 +57,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     const run = await playedFragments((await stories()).challengePassed);
     const open = await flowAt(run.checkpoints.open);
 
-    expect(open?.state).toMatch(/^CHALLENGE/u);
+    expect(under(open?.state ?? "", "CHALLENGE")).toBe(true);
     expect(open?.memory.CHALLENGE).toMatchObject({ intentId: "pi_1", helpOpened: 0 });
   });
 
@@ -129,6 +129,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
 describe("a payment on the wire when the tab closes (Changes R16 as ruled; Restore R3)", () => {
   it("Changes R16: closing the tab fires no listed cancel; the card form's payment lands and its ending is heard on the next open, unknown Restored, never cancelled", async () => {
     const run = await playedFragments((await stories()).paymentTabClosed);
+
     const ended = run.evidence.flatMap((e) =>
       e._tag === "Ended" && e.operation === "card.pay" ? [`${e.channel} ${e.reason}`] : [],
     );

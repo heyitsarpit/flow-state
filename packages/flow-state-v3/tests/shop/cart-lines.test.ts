@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, repairsOf, sweptClean } from "../../fragments.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
+import { playedFragments, repairsOf, sweptClean } from "../fragments.ts";
 
 // `CartLine` copies over `Cart`'s lines, a record by line id (`.each({ of: "lines", max: 200 })`:
 // one copy per key, in the record's order). Clearing the cart is a raise into every line, each
 // handing its id to one filling that folds the cart's wishes. Expected results: Changes R15, W5,
 // Instances; Machines O1.
 
-const stories = () => import("../../../fixtures/shop/pending/stories.ts");
+const stories = () => import("../../fixtures/shop/stories/fragments.ts");
 
 const cartAt = async (cut: Cut) =>
-  cut.read((await import("../../../fixtures/shop/pending/app.ts")).lined);
+  cut.read((await import("../../fixtures/shop/grown-app.ts")).lined);
 
 const lineKeys = async (cut: Cut) =>
   ((await cartAt(cut))?.memory.cartLines ?? []).map((l: { key: string }) => l.key);
@@ -36,7 +36,7 @@ describe("cart lines (Changes R13, R15, W5; Machines O1)", () => {
     expect(repairsOf(run).length).toBeGreaterThan(0);
     expect(
       repairsOf(run).every(
-        (r) => r.address === "cartLines" && JSON.stringify(r.keys) === JSON.stringify(["l200"]),
+        (r) => r.address === "cartLines" && r.keys.length === 1 && r.keys[0] === "l200",
       ),
     ).toBe(true);
     expect(Object.keys((await cartAt(run.checkpoints.answered))?.memory.lines ?? {})).toEqual([

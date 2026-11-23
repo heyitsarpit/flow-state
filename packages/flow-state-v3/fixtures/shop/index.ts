@@ -1,8 +1,8 @@
+import { shopFragments } from "./fragments.ts";
 import { actorRef } from "../../src/index.ts";
 import { PayMachine } from "../services/shop/machines/pay.ts";
 import { Option } from "effect";
 import { benchStress, benchTurn, manifest } from "../manifest.ts";
-import { storeMiniCart, storePulsingSetup } from "./app.ts";
 import {
   long,
   samples,
@@ -74,8 +74,8 @@ import {
  */
 export const shop = manifest({
   name: "shop",
-  setup: storePulsingSetup,
-  app: storeMiniCart,
+  setup: shopFragments.setup,
+  app: shopFragments.app,
   stories: {
     ...stories,
     flowBoundLate,
@@ -130,6 +130,7 @@ export const shop = manifest({
     staleSnapshot,
     staleOverlappingAdds,
     closedAddUnsure,
+    ...shopFragments.stories,
   },
   samples: [
     samples,
@@ -139,6 +140,7 @@ export const shop = manifest({
     pulseSamples,
     recordSamples,
     miniCartSamples,
+    ...shopFragments.samples,
   ],
   stressSamples: [
     samples,
@@ -148,6 +150,7 @@ export const shop = manifest({
     pulseSamples,
     recordSamples,
     miniCartSamples,
+    ...shopFragments.stressSamples,
   ],
   long: Option.some(long),
   savedStress: { story: seededStress, seed: 36 },
@@ -193,10 +196,11 @@ export const shop = manifest({
         storesBeside: false,
       },
     },
+    ...shopFragments.pairs,
   ],
   bench: {
     probe: (n) => actorRef(PayMachine, `checkout-${String(n)}`),
     persist: Option.some(() => long),
-    stories: [benchStress(benchTurn(() => pulseBurst))],
+    stories: [benchStress(benchTurn(() => pulseBurst)), ...shopFragments.bench],
   },
 });

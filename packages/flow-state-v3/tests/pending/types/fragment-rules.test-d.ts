@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import { Sensor } from "../../../fixtures/home/machines/sensor.ts";
-import { ThreeDSecure } from "../../../fixtures/shop/pending/three-d-secure.ts";
+import { ThreeDSecure } from "../../../fixtures/shop/machines/three-d-secure.ts";
 
 // Typed `.rules(build)` on a trait and a subroutine (Types R9; Rules O7), two-sided. `.rules` is
 // built with the Rules (on a machine too); until then this file is outside the type check.

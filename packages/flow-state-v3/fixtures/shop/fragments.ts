@@ -1,7 +1,7 @@
-import { benchTurn } from "../../manifest.ts";
-import { storeChecked, storeCheckedSetup } from "./app.ts";
-import { checkoutFragmentSamples } from "./samples.ts";
-import { clearManyLines, checkedStories } from "./stories.ts";
+import { benchTurn } from "../manifest.ts";
+import { storeChecked, storeCheckedSetup } from "./grown-app.ts";
+import { checkoutFragmentSamples } from "./stories/fragment-samples.ts";
+import { clearManyLines, checkedStories } from "./stories/fragments.ts";
 
 /**
  * What shop's manifest takes once fragments load: the grown app and setup, which replace the
