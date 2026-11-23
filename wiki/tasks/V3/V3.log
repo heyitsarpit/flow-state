@@ -665,3 +665,22 @@ note 2026-11-23T15:42:30Z
 note 2026-11-23T15:49:11Z
     T56 done (close review 2 PASS at e4d41686). Page @page.T56-release-versions written; loop findings 6-9 proposed.
     Next slice: Fragments (@task.V3.T133).
+
+note 2026-11-23T15:49:27Z
+    Slice Fragments (@task.V3.T133: T109, T110) started; requirements lead at high effort.
+
+note 2026-11-23T16:47:56Z
+    Fragments requirements in at e1be8df8 (64 reds); fixtures gaps sent back to the requirements lead. Open for the
+    user: reset at boot and whenAbandoned; actor disposal vs Changes R16; resetOn's Schema shape.
+
+note 2026-11-23T17:04:57Z
+    [decided: user 2026-11-23] Q3 B+report and Q4 R16 default with a per-cancel dispose option, on @task.V3.T109.
+
+note 2026-11-23T17:09:47Z
+    [decided: user 2026-11-23] "we are rust no zig": ownership with automatic release is the default everywhere; work is
+    dropped with its owner, kept work moves to an owner that outlives it, and manual escape hatches are rare and
+    explicit. Applied first to @task.V3.T109's Q4.
+
+note 2026-11-23T17:14:33Z
+    Fragments requirements complete at 205b98bf (108 reds, Q3 and Q4 folded in); requirements review started. Open for
+    the user: Q5 resetOn's Schema site, Q6 an exit as a guarded alternative, Q7 Story.fragment names.
