@@ -103,10 +103,11 @@ describe("what an ended composer runs, by cause (Changes R16, I8; the End table)
     expect(laneOf(run.checkpoints.discarded, "menu")).toEqual(["Held"]);
   });
 
-  it.fails("Changes R16: an actor's end runs no callback (ActorEnded)", async () => {
+  it.fails("Changes R16: an actor's disposal runs no callback, and each upload's listed cancel stops it on the wire (ActorEnded)", async () => {
     const run = await played((await stories()).composerDisposed);
 
     expect(await threadAt(run.checkpoints.disposed)).toBeUndefined();
+    expect(laneOf(run.checkpoints.disposed, "photo")).toEqual(["Held"]);
   });
 });
 
@@ -125,5 +126,32 @@ describe("the composer across reloads (Changes R5, I14)", () => {
 
   it.fails("Changes I14: a reload at every step of the composer Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).composerStories));
+  });
+});
+
+describe("an ending that waits for its subject (Changes R17, I9 subject-held half)", () => {
+  it.fails("Changes R17: a stopped upload's ending, owed to an attachment that left, is heard by the next attachment at the same place", async () => {
+    const run = await played((await stories()).photoReattached);
+
+    expect(await uploadKeys(run.checkpoints.detached)).toEqual([]);
+    expect((await composerAt(run.checkpoints.reattached))?.uploads).toMatchObject([
+      { key: "photo", stopped: true },
+    ]);
+  });
+});
+
+describe("a slot the definition no longer declares (Changes End table, Dropped; Records Carried)", () => {
+  it.fails("Changes End table, Dropped: under a release with no composer, the composer and its uploads are dropped with no callback and no release; the upload's lane is carried as Retired", async () => {
+    const { writing, composerDropped } = await stories();
+    const first = await played(writing("chat/composer-before-drop").checkpoint("saved"));
+    const run = await played(composerDropped(first.checkpoints.saved.records.stored));
+    const { general } = await import("../../../fixtures/chat/app.ts");
+
+    expect(run.checkpoints.booted.read(general)?.memory).not.toHaveProperty("composer");
+    expect(
+      [...run.checkpoints.booted.records.stored.values()].some((text) =>
+        text.includes("Chat/upload"),
+      ),
+    ).toBe(true);
   });
 });

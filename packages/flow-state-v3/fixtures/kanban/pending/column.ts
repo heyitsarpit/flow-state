@@ -24,6 +24,7 @@ export const Column = trait(
         signOff: Schema.Boolean,
       },
       CheckAll: { card: Schema.String },
+      Comment: { card: Schema.String, text: Schema.String },
     },
     memory: {
       id: Flow.input(Schema.String),
@@ -64,6 +65,9 @@ export const Column = trait(
         ],
       },
       CheckAll: { raise: [E.stack.CheckAll.from(({ event }) => ({ card: event.card }))] },
+      Comment: {
+        raise: [E.stack.Comment.from(({ event }) => ({ card: event.card, text: event.text }))],
+      },
     },
   }),
 );

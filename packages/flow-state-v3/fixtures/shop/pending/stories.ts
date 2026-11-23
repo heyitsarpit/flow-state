@@ -1,9 +1,11 @@
 import { Story } from "../../../src/host/testing/index.ts";
 import { ShopFake } from "../../services/shop/server/layer.ts";
-import { mainCart, mainShopper } from "../app.ts";
-import { Cart } from "../machines/cart.ts";
+import { mainShopper } from "../app.ts";
+import { Shopper } from "../machines/shopper.ts";
 import { CartFake } from "../server/layer.ts";
-import { flow, storeCheckedSetup } from "./app.ts";
+import { Carts } from "../server/carts.ts";
+import { flow, lined as mainCart, storeCheckedSetup } from "./app.ts";
+import { Cart } from "./cart.ts";
 import { CheckoutFlow } from "./checkout-flow.ts";
 
 /**
@@ -103,6 +105,49 @@ export const challengeCartEmptied = atChallenge("shop/challenge-cart-emptied")
   .checkpoint("emptied");
 
 /**
+ * A cart with the given number of answered lines, its shopper signed in.
+ */
+export const linedCart = (id: string, n: number) =>
+  Array.from({ length: n }, (_, k) => `l${String(k).padStart(3, "0")}`).reduce(
+    (story, lineId) => story.send(mainCart, Cart.E.Add({ lineId, variantId: `v-${lineId}` })),
+    checkedStory(id)
+      .ensure(mainShopper)
+      .send(mainShopper, Shopper.E.SignIn({ name: "Ada" }))
+      .ensure(mainCart),
+  );
+
+/**
+ * Clearing a cart of three lines: each line hands itself to the cart, which sets each quantity
+ * to 0 in one turn; as the service answers, each line goes.
+ */
+export const clearCart = linedCart("shop/clear-cart", 3)
+  .checkpoint("lined")
+  .send(mainCart, Cart.E.ClearCart())
+  .checkpoint("cleared");
+
+/**
+ * Two hundred lines, the most a cart places, plus one past it; the cart is cleared while the
+ * service holds its first answer, so every line is asked at once and the answers come later.
+ */
+export const clearManyLines = linedCart("shop/clear-many-lines", 201)
+  .checkpoint("full")
+  .world(Carts.setQuantity.hold())
+  .send(mainCart, Cart.E.ClearCart())
+  .checkpoint("asked")
+  .world(Carts.setQuantity.release())
+  .checkpoint("answered");
+
+/**
+ * Shopper, cart and its lines across a reload with a line edit on the wire.
+ */
+export const linesReloaded = linedCart("shop/lines-reloaded", 2)
+  .world(Carts.setQuantity.hold())
+  .send(mainCart, Cart.E.SetQuantity({ lineId: "l001", quantity: 3 }))
+  .checkpoint("editing")
+  .reload()
+  .checkpoint("reloaded");
+
+/**
  * Every checkout fragments Story, by name.
  */
 export const checkedStories = {
@@ -113,4 +158,7 @@ export const checkedStories = {
   challengeTimedOut,
   challengeReloaded,
   challengeCartEmptied,
+  clearCart,
+  clearManyLines,
+  linesReloaded,
 };

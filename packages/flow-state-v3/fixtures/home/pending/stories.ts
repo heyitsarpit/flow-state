@@ -178,6 +178,82 @@ export const probeReturned = loungeProbed(probesStory("home/probe-returned"))
   .checkpoint("answered");
 
 /**
+ * A burst of forty sensors listed and some removed while the room's reading is held, a vacation
+ * starting and ending among them; the answer comes after the burst.
+ */
+export const probesBurst = Array.from({ length: 40 }, (_, n) => `b${String(n).padStart(2, "0")}`)
+  .reduce(
+    (story, id, n) =>
+      (n % 5 === 4
+        ? story.send(lounge, Room.E.RemoveSensor({ id: `b${String(n - 2).padStart(2, "0")}` }))
+        : story
+      ).send(lounge, Room.E.AddSensor({ id, kind: n % 2 === 0 ? "temperature" : "motion" })),
+    probesStory("home/probes-burst")
+      .ensure(house)
+      .ensure(lounge)
+      .send(lounge, Room.E.Connected())
+      .advance("31 seconds")
+      .world(Sensors.reading.hold())
+      .send(lounge, Room.E.AddSensor({ id: "first", kind: "temperature" }))
+      .send(house, House.E.StartVacation({ until: 36_000_000 })),
+  )
+  .send(house, House.E.Arrive())
+  .checkpoint("burst")
+  .world(Sensors.reading.release())
+  .checkpoint("answered");
+
+/**
+ * The room is disposed while its probes are live and one's read is on the wire (the host first):
+ * the room ends, and ensured again it starts with nothing.
+ */
+export const probesRoomDisposed = loungeProbed(probesStory("home/probes-room-disposed"))
+  .advance("31 seconds")
+  .world(Sensors.reading.hold())
+  .send(lounge, Room.E.Calibrate())
+  .dispose(lounge)
+  .checkpoint("disposed")
+  .ensure(lounge)
+  .checkpoint("again");
+
+/**
+ * Each sensor is removed, then the room is disposed (the copies first).
+ */
+export const probesChildFirst = loungeProbed(probesStory("home/probes-child-first"))
+  .send(lounge, Room.E.RemoveSensor({ id: "t1" }))
+  .send(lounge, Room.E.RemoveSensor({ id: "m1" }))
+  .send(lounge, Room.E.RemoveSensor({ id: "t2" }))
+  .checkpoint("emptied")
+  .dispose(lounge)
+  .ensure(lounge)
+  .checkpoint("again");
+
+/**
+ * The room is forgotten while its probes are live and offline: it ends with its record, and
+ * ensured again it starts with nothing.
+ */
+export const probesRoomForgotten = loungeProbed(probesStory("home/probes-room-forgotten"))
+  .send(lounge, Room.E.Disconnected())
+  .dispose(lounge, { how: "forget" })
+  .checkpoint("forgotten")
+  .ensure(lounge)
+  .checkpoint("again");
+
+/**
+ * A room with one sensor and no card: the probe's placement is the only hold on the room's
+ * reading, so going offline lets the reading go, and coming back asks for it again.
+ */
+export const probePlacementFreeze = probesStory("home/probe-placement-freeze")
+  .ensure(house)
+  .ensure(lounge)
+  .send(lounge, Room.E.Connected())
+  .send(lounge, Room.E.AddSensor({ id: "t1", kind: "temperature" }))
+  .checkpoint("placed")
+  .send(lounge, Room.E.Disconnected())
+  .checkpoint("offline")
+  .send(lounge, Room.E.Connected())
+  .checkpoint("online again");
+
+/**
  * Every probes Story, by name.
  */
 export const probesStories = {
@@ -192,4 +268,9 @@ export const probesStories = {
   probesNone,
   probesMany,
   probeReturned,
+  probesBurst,
+  probesRoomDisposed,
+  probesChildFirst,
+  probesRoomForgotten,
+  probePlacementFreeze,
 };

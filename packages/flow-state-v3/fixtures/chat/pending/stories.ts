@@ -9,6 +9,7 @@ import { AttachmentMachine } from "../machines/attachment.ts";
 import { HubMachine } from "../machines/hub.ts";
 import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
 import { Uploads } from "../server/uploads.ts";
+import { chatSetup, general as firstGeneral } from "../app.ts";
 import { chatComposerSetup, general, hub, me } from "./app.ts";
 import { Thread } from "./thread.ts";
 import { ResetThread, ResetThreadMachine } from "./thread-release.ts";
@@ -83,7 +84,8 @@ export const composerDiscarded = writing("chat/composer-discarded")
   .checkpoint("discarded");
 
 /**
- * The thread is disposed while Ada writes: no draft is handed back, since the thread itself ends.
+ * The thread is disposed while Ada writes: no draft is handed back, since the thread itself ends,
+ * and the photo's upload, whose cancel its attachment lists, is stopped on the wire.
  */
 export const composerDisposed = writing("chat/composer-disposed")
   .dispose(general)
@@ -110,6 +112,31 @@ export const composerFull = Array.from({ length: 11 }, (_, n) => `f${String(n)}`
     writing("chat/composer-full"),
   )
   .checkpoint("full");
+
+/**
+ * The photo is removed while on its way up, so its upload is stopped, and attached again at once:
+ * the new attachment sits where the old one did and hears how the old upload ended.
+ */
+export const photoReattached = writing("chat/photo-reattached")
+  .send(general, Thread.E.Detach({ ref: "photo" }))
+  .checkpoint("detached")
+  .send(general, Thread.E.Attach({ ref: "photo", chunks: 2 }))
+  .checkpoint("reattached");
+
+/**
+ * The thread's first release, which has no composer, over the store this release left with the
+ * photo on its way up: the composer and its uploads are no longer declared.
+ */
+export const composerDropped = (stored: ReadonlyMap<string, string>) =>
+  Story.app(chatSetup, {
+    id: "chat/composer-dropped",
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+  })
+    .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+    .reload({ reattach: false })
+    .ensure(me)
+    .ensure(firstGeneral)
+    .checkpoint("booted");
 
 /**
  * The later release's setup, under the chat's app id and scope.
@@ -145,7 +172,8 @@ export const savedWriting = writing("chat/composer-saved").checkpoint("saved");
 
 /**
  * The later release over the store the earlier one left: the composer's reset value is taken again
- * at the boot, differs, and the composer resets before anything else reaches the thread.
+ * at the boot, differs, and the composer resets before anything else reaches the thread; its text
+ * is dropped, and the boot says so.
  */
 export const resetAtBoot = (stored: ReadonlyMap<string, string>) =>
   Story.app(chatResetSetup, {
@@ -171,4 +199,5 @@ export const composerStories = {
   composerDisposed,
   composerReloaded,
   composerFull,
+  photoReattached,
 };

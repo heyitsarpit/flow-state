@@ -1179,6 +1179,10 @@ tasks
         comment     2026-11-23T09:35:28Z
             Routed from slice T21's close review (orchestrator, 2026-11-23): the construction warning for persist: true
             with gcTime: 0 (Operations Q15).
+        comment     2026-11-23T16:47:54Z
+            Routed from the Fragments slice's requirements (orchestrator, 2026-11-23): the FanOutNeverHandled warning
+            (@task.V3.T110) and the unreachable subroutine exit finding (@task.V3.T109) surface first in flow check, so
+            their check output and its Stories are this Task's; the runtime sides stay with T109 and T110.
     T23
         title       `nub run verify` builds and checks v3
         status      draft
@@ -3219,6 +3223,140 @@ tasks
             stay with the Runtime), while Changes R16's End table releases a fragment's lanes at ActorEnded.
             `chat/composer-disposed` asserts only that no callback runs. Recommendation: Operations O7 for an actor's
             own lanes, Changes for a fragment that lists a cancel in `whenAbandoned` (the author asked for it).
+        comment     2026-11-23T17:04:53Z
+            Flip lines (requirements lead, 2026-11-23): each `it.fails` in `tests/pending/`, as `test line>assertion
+            lines`, the lines that must fail for the test's rule once the fragment API loads (a flip that fails on an
+            earlier line, or on an import, fails for the wrong reason). `S` is a reload sweep: its failing lines are
+            `tests/pending/fragments.ts` 21 (the Story's own run) and 22 (a run rule at a reload position). In
+            `chat/reset-at-boot.test.ts` line 22 is a precondition on the first release, not the rule. Every pending
+            module now links and fails only on the missing API (`trait`, `Flow.Callback` or `Flow.Exit` is not a
+            function), checked by loading each `manifest.ts`, `kanban/pending/index.ts` and `releases.ts`.
+            - `chat/composer.test.ts` 42>45; 55>58,59,60,61,62; 67>70,74; 79>83,84,85; 88>92,93; 96>100,101,102,103;
+              106>109; 114>117,120,121; 126>S; 132>135,136; 143>149,150
+            - `chat/reset-at-boot.test.ts` 18>27,28
+            - `draft/sections.test.ts` 27>30,31,32,33; 39>42,45; 50>54,55,60,61; 66>S
+            - `generated/fragments.test.ts` 47>50,53
+            - `home/probes.test.ts` 26>29; 38>41; 48>51,56,61; 68>72; 77>80,81; 89>92,93; 99>102; 110>113,114,117;
+              122>125,128; 135>S; 141>144,145,146,147; 152>155,159,160; 165>170,171,172; 177>181,182,183,184;
+              189>192,193; 196>199,200; 203>206,207,210; 215>219,220,221
+            - `kanban/board.test.ts` 30>34,39,43; 49>52; 55>58,61,62,65; 70>74,75,76; 79>82; 88>92,97,101;
+              106>110,111,112; 115>S
+            - `kanban/moves.test.ts` 23>26; 33>36,37; 42>46,52; 57>62,65
+            - `kanban/releases.test.ts` 13>19,20,21,31,32,33; 36>43,53
+            - `search/filters.test.ts` 10>16,17,18
+            - `shop/cart-lines.test.ts` 20>23; 26>29,30; 33>36,37,38,41; 44>47; 52>S
+            - `shop/checkout-fragments.test.ts` 19>22; 28>32,33,34; 37>40; 46>50,51,52; 57>61,62; 65>69,70,71,72;
+              75>79,80; 83>87,88,89; 92>96,97; 100>104,105; 108>113,114,115,116; 121>S
+            - `sign-in/reauth.test.ts` 15>18,19,20; 23>27,28; 31>36,37,38; 41>S
+            - `stories/fragment.test.ts` 18>28,29; 32>41,42
+            - `sync/rate-limit.test.ts` 11>16,17
+            - `transfers/step-up.test.ts` 16>19,20,21; 24>28,29; 32>35,36,37; 40>S
+            - `wizard/quote.test.ts` 17>22,23,24,25,26,27; 30>35,36,37,38,39; 42>45; 50>54,55,56; 59>62; 67>71,72,73;
+              78>82,86; 92>S
+        comment     2026-11-23T17:04:54Z
+            Fixtures proof, round 2 (@convention.fixtures), fragments; supersedes the first proof. Shape: feature
+            (rule): fixtures; usual; load; structure; samples; combos; sources; red today.
+            - Traits, `.each`, `.resumable()` (Changes R12, R13, I1, I2; Machines O1, O8): home `Sensor` copies, kanban
+              `Column` > `Card` > `ChecklistItem`, chat `Composer` > `Upload`, shop `CartLine` (over the cart's line
+              record) and `AddressForm`, draft `Section` > `ImageUpload`, sync `RateLimit`, search `Filters`, kanban
+              `FilterBar`, `Presence`. Usual: `home/probes-usual`, `kanban/board-usual`, `chat/composer-usual`,
+              `shop/clear-cart`, `draft/image-replaced`, `sync/limit-backoff`, `search/filters-usual`. Load: L5 under a
+              held answer `home/probes-burst` (40 listed and removed while the reading is held), `shop/clear-many-lines`
+              (201 lines cleared under a held answer); `kanban/board-many-cards` (200). Structure: S1 with S9
+              (`kanban/board-reloaded`, `wizard/quote-reloaded-deep`), S6 orders host first, copies first, forgotten,
+              reloaded (`home/probes-room-disposed`, `-child-first`, `-room-forgotten`, `-reloaded`;
+              `shop/challenge-cart-emptied`; `sign-in/reauth-signed-out`), S8 (`kanban/board-table`,
+              `home/probe-returned`), S3 (`wizard/quotes-many`). Edges: E1, E3, E4 at and past max, E6 (2^53), E8, an
+              empty id and a repeated key, in samples `home-probes`, `chat-composer`, `shop-fragments`, `wizard-quotes`,
+              `kanban-board`, `draft-sections`, `transfers-step-up`, `sign-in-reauth`, `sync-limits`, `search-filters`
+              (each drawn usual and stress in `tests/pending/generated/fragments.test.ts`). Combos: persistence,
+              context, schedules, lanes, reads (a frozen lookup, a placement freeze `home/probe-placement-freeze`),
+              releases (`kanban/releases`, `chat/composer-dropped`). Sources: none copied (no upstream test
+              has instances).
+            - Subroutines (Machines O1, O2): shop `ThreeDSecure`, wizard `Driver` at two depths and `Vehicle`, transfers
+              `StepUp`, sign-in `Reauth`; exits, abandonment by a host transition, reloads (`shop/challenge-*`,
+              `wizard/quote-*`, `transfers/step-up-*`, `sign-in/reauth-*`).
+            - `whenAbandoned` (Changes R16, I8; Operations O7): each cause shown (Left, Reset, HostEnded, ActorEnded,
+              Exit, Dropped with lanes carried); release on the wire (`chat`, `draft`).
+            - R17 both halves: life-held `home/probe-returned`, subject-held `chat/photo-reattached`.
+            - Red today: the load throws (`trait`, `Flow.Callback`, `Flow.Exit` missing); each test's own failing lines
+              are in the flip-line comment. Registration: no runner can load a pending fixture, so each is staged for
+              the build to un-pend. Each changed app has `pending/manifest.ts` (`homeFragments`, `chatFragments`,
+              `shopFragments`, `wizardFragments`, `draftFragments`, `transfersFragments`, `signInFragments`,
+              `syncFragments`, `searchFragments`): its grown `setup` and `app` replace the manifest's, and its
+              `stories`, `samples`, `stressSamples`, `pairs` and `bench` entries join the manifest's own; kanban has a
+              whole manifest in `pending/index.ts`. The build then (1) moves each `pending/` file to its place
+              (`machines/`, `stories/fragments.ts`, `stories/samples.ts`; kanban's operations, server and adapter to
+              `operations/`, `server/`, `adapters/`); (2) spreads each `*Fragments` into its app's `index.ts`, so the
+              generator, profiles, stress generator, pair sweep, reload sweep and bench take it; (3) adds `kanban` to
+              `fixtures/index.ts` and its app to `flow.config.ts`; (4) prints kanban's saved stress Story from
+              `boardSamples` at seed 36 (its manifest names `boardUsual` until then) and keeps mix as it stands for the
+              other apps; (5) deletes the `pending` excludes and the only-`pending` folder skip in the two registry
+              tests, with `rg pending` as its gate. Gaps: none of the routed list. Still open by design: the three
+              questions with the user (reset at the boot, disposal against R16, `resetOn`'s Schema), which the fixtures
+              do not build on; `FanOutNeverHandled` and the unreachable exit (T22). Counts are first guesses, set by the
+              bench (@task.V3.T83).
+        comment     2026-11-23T17:04:55Z
+            [decided: agent requirements 2026-11-23] `.each({ of, max })` with no `by` over a record field places one
+            copy per key, in the record's order, with `item` the key's value; with a list it takes `by`. Why: Machines
+            O1 says "one copy per key of a host memory field" with `by` optional, and shop's `Cart` keeps its lines as a
+            record. Reverse: require a list and `by`.
+        comment     2026-11-23T17:04:56Z
+            [decided: user 2026-11-23] Q4: "it should be R16 because it's intuitive, with onDispose optional which seems
+            unavoidable right now. ideally it is never needed and we just use different pattern". Listed cancels in
+            whenAbandoned apply when the actor ends (Changes R16), callbacks do not; a per-cancel dispose option is
+            accepted in principle, its polarity being confirmed with the user; the docs steer cancels meant for user
+            intent (Back) to event actions, not whenAbandoned.
+        comment     2026-11-23T17:05:03Z
+            [decided: user 2026-11-23] Q3 "B+report": a reset found at the boot runs no whenAbandoned (Changes R5,
+            Records I14); the boot reports each instance it resets that way, so the dropped memory is visible in
+            inspection and flow check. The report's name is the builder's small API call.
+        comment     2026-11-23T17:09:05Z
+            [decided: agent requirements 2026-11-23] The boot's report of an instance it resets at a restore is a
+            `Reported` record with the new code `InstanceReset`, beside the record codes of `evidence.ts`: `record`
+            names the actor's record, `reason` the instance's place; red in `tests/pending/chat/reset-at-boot.test.ts`.
+            Why: the user's ruling (a reset found at the boot runs no `whenAbandoned`, drops the text and reports each
+            instance) asks for a report that inspection and `flow check` both read. Reverse: a code named otherwise, or
+            an issue on the snapshot.
+        comment     2026-11-23T17:09:05Z
+            Requirements folded from the user's rulings (round 3): Q3 B with a report: `chat/composer-reset-at-boot`
+            asserts the composer reset at the boot hands nothing back (`drafts` stays empty) and one `InstanceReset`
+            report names it (Restore R2, I19 as ruled; Changes R5). Q4, Changes R16 by default: an actor's disposal
+            applies the cancels its fragments list and runs no callback: the composer's upload is stopped on the wire
+            (`chat/composer-disposed`), and a card's comment, whose fragment lists no cancel, stays on the wire
+            (`kanban/board-disposed-mid-comment`, T `addComment`); no test of the per-cancel dispose option until its
+            polarity is confirmed.
+        comment     2026-11-23T17:09:06Z
+            Flip lines, round 3 (requirements lead, 2026-11-23; supersedes the earlier list): each `it.fails` in
+            `tests/pending/`, as `test line>assertion lines`, the lines that must fail for the test's rule once the
+            fragment API loads (a flip that fails on an earlier line, or on an import, fails for the wrong reason). `S`
+            is a reload sweep: its failing lines are `tests/pending/fragments.ts` 21 (the Story's own run) and 22 (a run
+            rule at a reload position). In `chat/reset-at-boot.test.ts` line 23 is a precondition on the first release,
+            not the rule. Every pending module now links and fails only on the missing API (`trait`, `Flow.Callback` or
+            `Flow.Exit` is not a function), checked by loading each `manifest.ts`, `kanban/pending/index.ts`
+            and `releases.ts`.
+            - `chat/composer.test.ts` 42>45; 55>58,59,60,61,62; 67>70,74; 79>83,84,85; 88>92,93; 96>100,101,102,103;
+              106>109,110; 115>118,121,122; 127>S; 133>136,137; 144>150,151
+            - `chat/reset-at-boot.test.ts` 19>28,29,30; 35>43,44
+            - `draft/sections.test.ts` 27>30,31,32,33; 39>42,45; 50>54,55,60,61; 66>S
+            - `generated/fragments.test.ts` 47>50,53
+            - `home/probes.test.ts` 26>29; 38>41; 48>51,56,61; 68>72; 77>80,81; 89>92,93; 99>102; 110>113,114,117;
+              122>125,128; 135>S; 141>144,145,146,147; 152>155,159,160; 165>170,171,172; 177>181,182,183,184;
+              189>192,193; 196>199,200; 203>206,207,210; 215>219,220,221
+            - `kanban/board.test.ts` 30>34,39,43; 49>52; 55>58,61,62,65; 70>74,75,76; 79>82; 88>92,97,101;
+              106>110,111,112; 115>S
+            - `kanban/moves.test.ts` 23>26; 33>36,37; 42>46,52; 57>62,65; 70>78,79
+            - `kanban/releases.test.ts` 13>19,20,21,31,32,33; 36>43,53
+            - `search/filters.test.ts` 10>16,17,18
+            - `shop/cart-lines.test.ts` 20>23; 26>29,30; 33>36,37,38,41; 44>47; 52>S
+            - `shop/checkout-fragments.test.ts` 19>22; 28>32,33,34; 37>40; 46>50,51,52; 57>61,62; 65>69,70,71,72;
+              75>79,80; 83>87,88,89; 92>96,97; 100>104,105; 108>113,114,115,116; 121>S
+            - `sign-in/reauth.test.ts` 15>18,19,20; 23>27,28; 31>36,37,38; 41>S
+            - `stories/fragment.test.ts` 18>28,29; 32>41,42
+            - `sync/rate-limit.test.ts` 11>16,17
+            - `transfers/step-up.test.ts` 16>19,20,21; 24>28,29; 32>35,36,37; 40>S
+            - `wizard/quote.test.ts` 17>22,23,24,25,26,27; 30>35,36,37,38,39; 42>45; 50>54,55,56; 59>62; 67>71,72,73;
+              78>82,86; 92>S
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      open
@@ -3304,6 +3442,28 @@ tasks
             lanes (stopped uploads), persistence. Sources: none (no upstream fan-out test). Red: `trait` absent. Gaps:
             the all-skipped slot and its `FanOutNeverHandled` warning wait on T22's surface; samples and an L5 burst
             with a raise under a held answer; registration with the build.
+        comment     2026-11-23T17:04:56Z
+            Flip lines (requirements lead, 2026-11-23), as on T109: `test line>assertion lines`; each must fail for its
+            rule once the API loads, not on an import.
+            - `chat/fan-out.test.ts` 16>19,33,38
+            - `home/fan-out.test.ts` 22>25; 32>35,40; 47>50,51,52; 55>59,60,61,62
+            - `kanban/fan-out.test.ts` 21>24,28,29; 32>36,41; 44>47,51,52; 55>61,62
+        comment     2026-11-23T17:04:58Z
+            Fixtures proof, round 2 (@convention.fixtures), raise into copies; supersedes the first. Home (`Room` into
+            its probes: pause, resume, calibrate, faults, under a burst of list changes in `home/probes-burst` and
+            `home/probes-many`), kanban (check-all through three levels; a denying item refuses; moves raise into
+            columns, `kanban/board-moves`), chat (`Composer`'s StopAll into its uploads), shop (clear cart into every
+            line, folded, `shop/clear-cart`, under a held answer `shop/clear-many-lines`), draft (attach into sections).
+            None live: `home/probes-none`, `kanban/board-check-none`; frozen copies not reached: `kanban/board-table`,
+            `home/probes-offline`. Samples with the raises among their steps in all five apps; registration staged with
+            T109's (`pending/manifest.ts`, kanban `pending/index.ts`). Sources: none. Red today: the load throws. The
+            all-skipped slot and its `FanOutNeverHandled` warning are T22's (routed by the orchestrator).
+        comment     2026-11-23T17:09:07Z
+            Flip lines, round 3 (requirements lead, 2026-11-23; supersedes the earlier list), as on T109: `test
+            line>assertion lines`; each must fail for its rule once the API loads, not on an import.
+            - `chat/fan-out.test.ts` 16>19,33,38
+            - `home/fan-out.test.ts` 22>25; 32>35,40; 47>50,51,52; 55>59,60,61,62
+            - `kanban/fan-out.test.ts` 21>24,28,29; 32>36,41; 44>47,51,52; 55>61,62
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari

@@ -172,3 +172,52 @@ describe("who hears a probe's read (Changes R17, I9, Holders)", () => {
     expect(await keysAt(run.checkpoints.answered)).toEqual(["m1", "t2", "t1"]);
   });
 });
+
+describe("probes under load and when their room ends (L5, S6; Changes Instances, End table)", () => {
+  it.fails("Machines O1: a burst of list changes while the room's reading is held leaves one copy per listed sensor, the first 32, each resumed", async () => {
+    const run = await played((await stories()).probesBurst);
+    const keys = await keysAt(run.checkpoints.burst);
+
+    expect(keys).toHaveLength(32);
+    expect(keys).not.toContain("b37");
+    expect(keys.at(-1)).toBe("b38");
+    expect(
+      (await field(run.checkpoints.burst, "paused")).every(([, p]: [string, boolean]) => !p),
+    ).toBe(true);
+  });
+
+  it.fails("Changes End table, ActorEnded: a room disposed with live probes and a read on the wire ends them all, and ensured again starts with none", async () => {
+    const run = await played((await stories()).probesRoomDisposed);
+
+    expect(run.checkpoints.disposed.read((await stories()).lounge)).toBeUndefined();
+    expect(await keysAt(run.checkpoints.again)).toEqual([]);
+  });
+
+  it.fails("Changes Instances: copies removed before their room is disposed end one by one, and the room ensured again starts with none", async () => {
+    const run = await played((await stories()).probesChildFirst);
+
+    expect(await keysAt(run.checkpoints.emptied)).toEqual([]);
+    expect(await keysAt(run.checkpoints.again)).toEqual([]);
+  });
+
+  it.fails("Changes End table, ActorEnded: a forgotten room's frozen probes end with it and its record", async () => {
+    const run = await played((await stories()).probesRoomForgotten);
+
+    expect(run.checkpoints.forgotten.read((await stories()).lounge)).toBeUndefined();
+    expect(
+      [...run.checkpoints.forgotten.records.stored.keys()].filter((k) => k.includes("Home/Room/")),
+    ).toEqual([]);
+    expect(await keysAt(run.checkpoints.again)).toEqual([]);
+  });
+});
+
+describe("a frozen copy's placement (Operations Placements, the entry table; Changes Holders)", () => {
+  it.fails("Operations Placements: a freeze unplaces the copy's read, so the room's reading, held by nothing else, goes; a thaw places it again and asks anew", async () => {
+    const run = await played((await stories()).probePlacementFreeze);
+    const { Sensors } = await import("../../../fixtures/home/server/sensors.ts");
+
+    expect(run.checkpoints.placed.read(Sensors.reading)).toHaveLength(1);
+    expect(run.checkpoints.offline.read(Sensors.reading)).toHaveLength(1);
+    expect(run.checkpoints["online again"].read(Sensors.reading)).toHaveLength(2);
+  });
+});

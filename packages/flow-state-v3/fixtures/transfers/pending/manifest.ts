@@ -1,0 +1,30 @@
+import { benchTurn } from "../../manifest.ts";
+import { bankStepUp, bankStepUpSetup } from "./app.ts";
+import { stepUpSamples } from "./samples.ts";
+import { stepUpVerified, stepUpStories } from "./stories.ts";
+
+/**
+ * What transfers's manifest takes once fragments load: the grown app and setup, which replace the
+ * manifest's, and the extra check's Stories, samples (usual and stress), pair and bench entry, each added
+ * beside the manifest's own.
+ */
+export const transfersFragments = {
+  setup: bankStepUpSetup,
+  app: bankStepUp,
+  stories: stepUpStories,
+  samples: [stepUpSamples],
+  stressSamples: [stepUpSamples],
+  pairs: [
+    {
+      samples: stepUpSamples,
+      reach: {
+        writes: false,
+        persisted: true,
+        cancelsAcknowledging: false,
+        retainsUnknown: false,
+        storesBeside: false,
+      },
+    },
+  ],
+  bench: [benchTurn(() => stepUpVerified)],
+};

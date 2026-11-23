@@ -1,0 +1,29 @@
+import { Story } from "../../../src/host/testing/index.ts";
+import { Git } from "../../services/git/server/git.ts";
+import { GitFake } from "../../services/git/server/layer.ts";
+import { client } from "../app.ts";
+import { Sync } from "../machines/sync.ts";
+import { gitLimitedSetup, limitedRepo } from "./app.ts";
+
+/**
+ * The docs repository's client is rate limited for 9 seconds: the repository asks it to sync again
+ * after one second, then two, then four, and stops once the limit clears.
+ */
+export const limitBackoff = Story.app(gitLimitedSetup, {
+  id: "sync/limit-backoff",
+  fixtures: [GitFake],
+})
+  .ensure(client)
+  .ensure(limitedRepo)
+  .world(Git.rateLimit({ retryAfterMs: 9000 }))
+  .send(client, Sync.E.SyncRepo({ repo: "docs" }))
+  .checkpoint("limited")
+  .advance("7 seconds")
+  .checkpoint("backing off")
+  .advance("10 seconds")
+  .checkpoint("cleared");
+
+/**
+ * Every rate-limit Story, by name.
+ */
+export const limitStories = { limitBackoff };

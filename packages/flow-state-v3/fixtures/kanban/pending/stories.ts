@@ -1,12 +1,14 @@
 import { Story } from "../../../src/host/testing/index.ts";
 import { Workspace } from "./workspace.ts";
 import { board, kanbanSetup, workspace } from "./app.ts";
+import { Boards, BoardsFake } from "./boards-server.ts";
+import { CardDetailMachine } from "./card-detail.ts";
 import { Board } from "./board.ts";
 
 /**
  * The tracker with a store and no server: every board Story starts here.
  */
-export const kanbanStory = (id: string) => Story.app(kanbanSetup, { id, fixtures: [] });
+export const kanbanStory = (id: string) => Story.app(kanbanSetup, { id, fixtures: [BoardsFake] });
 
 /**
  * The roadmap board.
@@ -127,6 +129,50 @@ export const boardChecklistFull = Array.from(
   .checkpoint("full");
 
 /**
+ * Moves: the first card to Doing is confirmed and lands there; one to a locked column is refused
+ * and stays; a quick second move of the same card while the first is on the wire replaces the
+ * queued one, and only the last lands.
+ */
+export const boardMoves = filled("kanban/board-moves")
+  .send(
+    roadmap,
+    Board.E.MoveCard({ card: "c1", from: "todo", to: "doing", title: "Write the spec" }),
+  )
+  .checkpoint("moved")
+  .world(Boards.lock({ column: "done" }))
+  .send(
+    roadmap,
+    Board.E.MoveCard({ card: "c3", from: "doing", to: "done", title: "Fix the build" }),
+  )
+  .checkpoint("refused")
+  .world(Boards.move.hold())
+  .send(roadmap, Board.E.MoveCard({ card: "c2", from: "todo", to: "doing", title: "Pick a name" }))
+  .send(roadmap, Board.E.MoveCard({ card: "c2", from: "todo", to: "later", title: "Pick a name" }))
+  .send(roadmap, Board.E.MoveCard({ card: "c2", from: "todo", to: "doing", title: "Pick a name" }))
+  .world(Boards.move.release())
+  .checkpoint("settled");
+
+/**
+ * A card's detail panel, opened by the view, reads the roadmap's columns as they change.
+ */
+export const cardDetail = filled("kanban/card-detail")
+  .create(CardDetailMachine, { input: { card: "c1" } })
+  .checkpoint("opened")
+  .send(roadmap, Board.E.AddColumn({ id: "later", title: "Later" }))
+  .checkpoint("column added");
+
+/**
+ * The board is disposed while a card's comment is on the wire: the comment, whose cancel no
+ * fragment lists, is kept going on the wire with the Runtime.
+ */
+export const boardDisposedMidComment = filled("kanban/board-disposed-mid-comment")
+  .world(Boards.comment.hold())
+  .send(roadmap, Board.E.Comment({ card: "c1", text: "Looks good" }))
+  .checkpoint("posting")
+  .dispose(roadmap)
+  .checkpoint("disposed");
+
+/**
  * Every board Story, by name.
  */
 export const boardStories = {
@@ -138,4 +184,7 @@ export const boardStories = {
   boardCardRemoved,
   boardManyCards,
   boardChecklistFull,
+  boardMoves,
+  cardDetail,
+  boardDisposedMidComment,
 };

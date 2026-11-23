@@ -4,11 +4,16 @@ import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
 import { ShopLive } from "../../services/shop/adapters/shop.ts";
 import { PayMachine } from "../../services/shop/machines/pay.ts";
 import { CartLive } from "../adapters/carts.ts";
-import { checkout, mainCart, mainShopper } from "../app.ts";
-import { CartMachine } from "../machines/cart.ts";
+import { checkout, mainShopper } from "../app.ts";
+import { CartMachine } from "./cart.ts";
 import { CartBadgeMachine } from "../machines/cart-badge.ts";
 import { ShopperMachine } from "../machines/shopper.ts";
 import { CheckoutFlowMachine } from "./checkout-flow.ts";
+
+/**
+ * The main shopper's cart, with its lines.
+ */
+export const lined = actorRef(CartMachine, { owner: "main" });
 
 /**
  * The main cart's checkout flow, with its address form and the bank's check.
@@ -25,10 +30,10 @@ export const storeChecked = app({
     pay: PayMachine,
     shopper: ShopperMachine,
     cart: { machine: CartMachine, context: { shopper: mainShopper } },
-    badge: { machine: CartBadgeMachine, context: { cart: mainCart } },
+    badge: { machine: CartBadgeMachine, context: { cart: lined } },
     checkout: {
       machine: CheckoutFlowMachine,
-      context: { count: mainCart, busy: mainCart, shopper: mainShopper, payment: checkout },
+      context: { count: lined, busy: lined, shopper: mainShopper, payment: checkout },
     },
   },
 });

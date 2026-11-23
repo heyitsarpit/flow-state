@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vite-plus/test";
+import { Option } from "effect";
+import type { Cut } from "../../../src/host/testing/index.ts";
+import { played } from "../../rules/played.ts";
+import { sweptClean } from "../fragments.ts";
+
+// Draft's sections: `Section` copies `.each(...).resumable()` on the document's EDITING node, each
+// with an `ImageUpload` reset by its image, owning the image's put and releasing it when
+// abandoned. Expected results: the Changes End table (Reset runs `whenAbandoned`; HostEnded
+// releases), Instances (freeze and thaw), Operations O7 (a cancel on the wire keeps the Attempt
+// Held), Holders (a freeze leaves subject-held lanes on the wire).
+
+const stories = () => import("../../../fixtures/draft/pending/stories.ts");
+
+const docAt = async (cut: Cut) =>
+  cut.read((await import("../../../fixtures/draft/pending/app.ts")).sectioned);
+
+const imageLane = (cut: Cut, image: string) =>
+  cut.unsettled
+    .flatMap((u) => u.lanes)
+    .filter(
+      (l) => l.operation.endsWith("putImage") && Option.exists(l.key, (k) => k.includes(image)),
+    )
+    .map((l) => l.state);
+
+describe("a section's image (Changes R16; Operations O7)", () => {
+  it.fails("Changes R16: an image replaced resets its upload, whose `whenAbandoned` cancel stops the first put on the wire; the second goes up", async () => {
+    const run = await played((await stories()).imageReplaced);
+
+    expect(imageLane(run.checkpoints.uploading, "chart-1")).toEqual(["InFlight"]);
+    expect(imageLane(run.checkpoints.replaced, "chart-1")).toEqual(["Held"]);
+    expect(imageLane(run.checkpoints.replaced, "chart-2")).toEqual(["InFlight"]);
+    expect((await docAt(run.checkpoints.replaced))?.memory.parts[1]).toMatchObject({
+      key: "risks",
+      picture: { image: "chart-2" },
+    });
+  });
+
+  it.fails("Changes End table, HostEnded: a deleted section ends its image's upload with it, released, with no callback", async () => {
+    const run = await played((await stories()).sectionDeleted);
+
+    expect(
+      (await docAt(run.checkpoints.deleted))?.memory.parts.map((p: { key: string }) => p.key),
+    ).toEqual(["goals", "dates"]);
+    expect(imageLane(run.checkpoints.deleted, "chart-1")).toEqual(["Held"]);
+  });
+});
+
+describe("sections while the document is closed (Changes Instances, Holders)", () => {
+  it.fails("Changes Holders, Freeze: closing freezes the sections, the image's put stays on the wire, and opening again thaws them as they were", async () => {
+    const run = await played((await stories()).sectionsClosed);
+    const closed = await docAt(run.checkpoints.closed);
+
+    expect(closed?.state).toBe("LOADING");
+    expect(closed?.memory.parts.map((p: { key: string }) => p.key)).toEqual([
+      "goals",
+      "risks",
+      "dates",
+    ]);
+    expect(imageLane(run.checkpoints.closed, "chart-1")).toEqual(["InFlight"]);
+    expect((await docAt(run.checkpoints["open again"]))?.memory.parts).toEqual(
+      closed?.memory.parts,
+    );
+  });
+
+  it.fails("Changes I14: a reload at every step of the sections Stories breaks no run rule", async () => {
+    await sweptClean(Object.values((await stories()).sectionsStories));
+  });
+});

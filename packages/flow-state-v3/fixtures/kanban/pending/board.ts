@@ -4,6 +4,7 @@ import { Workspace } from "./workspace.ts";
 import { Column, Listed } from "./column.ts";
 import { FilterBar } from "./filter-bar.ts";
 import { Presence } from "./presence.ts";
+import { moveCard } from "./writes.ts";
 
 /**
  * A board, named by its id: its columns in order and who else has it open; the member working on
@@ -39,15 +40,37 @@ export const Board = definition({
       signOff: Schema.Boolean,
     },
     CheckAll: { card: Schema.String },
+    Comment: { card: Schema.String, text: Schema.String },
     Filter: { text: Schema.String },
     Seen: { member: Schema.String },
     ShowTable: {},
     ShowBoard: {},
+    MoveCard: { card: Schema.String, from: Schema.String, to: Schema.String, title: Schema.String },
+  },
+  internalEvents: {
+    Moved: { card: Schema.String, column: Schema.String },
+    MoveRefused: { column: Schema.String },
+    MoveUnsure: Flow.uncertain({}),
   },
   memory: {
     board: Flow.input(Schema.String),
     columns: Flow.initial(Schema.Array(Listed), []),
+    moving: Flow.initial(
+      Schema.Record(
+        Schema.String,
+        Schema.Struct({ from: Schema.String, to: Schema.String, title: Schema.String }),
+      ),
+      {},
+    ),
+    notice: Flow.initial(Schema.String, ""),
   },
+  operations: ({ E }) => ({
+    moveCard: moveCard.outcomes({
+      success: E.Moved.from((v, { input }) => ({ card: input.card, column: v.column })),
+      failure: { Locked: E.MoveRefused.from((e) => ({ column: e.column })) },
+      unknown: E.MoveUnsure,
+    }),
+  }),
   traits: { presence: Presence },
   context: { member: Flow.context(Workspace.M.member) },
 });
@@ -55,9 +78,11 @@ export const Board = definition({
 /**
  * The board: columns are added and removed in any view; cards, checklist items and "check all"
  * reach the columns only in the board view, where a card or item lands in the column or card it
- * names. Switching to the table and back keeps every column as it was.
+ * names. Switching to the table and back keeps every column as it was. A move goes to the boards
+ * service first: the card leaves its column and joins the other once the move is confirmed, its
+ * title with it and its checklist left behind; a refused or unsure move leaves it where it was.
  */
-export const BoardMachine = machine(Board, ({ S, E }) => ({
+export const BoardMachine = machine(Board, ({ S, E, O }) => ({
   default: S.BOARD,
   on: {
     AddColumn: {
@@ -100,8 +125,48 @@ export const BoardMachine = machine(Board, ({ S, E }) => ({
           ],
         },
         CheckAll: { raise: [E.lanes.CheckAll.from(({ event }) => ({ card: event.card }))] },
+        Comment: {
+          raise: [E.lanes.Comment.from(({ event }) => ({ card: event.card, text: event.text }))],
+        },
         Filter: { raise: [E.filter.Filter.from(({ event }) => ({ text: event.text }))] },
         ShowTable: S.TABLE,
+        MoveCard: {
+          updateMemory: ({ event, memory }) => ({
+            moving: {
+              ...memory.moving,
+              [event.card]: { from: event.from, to: event.to, title: event.title },
+            },
+          }),
+          actions: [
+            O.moveCard.commit(({ memory, event }) => ({
+              board: memory.board,
+              card: event.card,
+              to: event.to,
+            })),
+          ],
+        },
+        Moved: {
+          updateMemory: ({ event, memory }) => ({
+            moving: Object.fromEntries(
+              Object.entries(memory.moving).filter(([c]) => c !== event.card),
+            ),
+          }),
+          raise: [
+            E.lanes.RemoveCard.from(({ event, memory }) => ({
+              column: memory.moving[event.card]?.from ?? "",
+              id: event.card,
+            })),
+            E.lanes.AddCard.from(({ event, memory }) => ({
+              column: event.column,
+              id: event.card,
+              title: memory.moving[event.card]?.title ?? "",
+            })),
+          ],
+        },
+        MoveRefused: {
+          updateMemory: ({ event }) => ({ moving: {}, notice: `${event.column} is locked` }),
+        },
+        MoveUnsure: { updateMemory: () => ({ moving: {}, notice: "not sure the card moved" }) },
       },
     },
     TABLE: { on: { ShowBoard: S.BOARD } },

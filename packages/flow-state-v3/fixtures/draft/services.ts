@@ -45,3 +45,16 @@ export class DocsApi extends Context.Service<
     ) => Effect.Effect<{ readonly revision: number }, Conflict | NoResponse>;
   }
 >()("flow-state-v3/fixtures/draft/DocsApi") {}
+
+/**
+ * The images service a document's sections put their pictures to.
+ */
+export class ImagesApi extends Context.Service<
+  ImagesApi,
+  {
+    readonly put: (input: {
+      readonly image: string;
+      readonly size: number;
+    }) => Effect.Effect<void, NoResponse>;
+  }
+>()("flow-state-v3/fixtures/draft/ImagesApi") {}
