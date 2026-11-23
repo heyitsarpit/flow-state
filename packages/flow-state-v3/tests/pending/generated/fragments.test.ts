@@ -5,7 +5,10 @@ import { generate } from "../../../src/host/testing/index.ts";
 // the pair sweep once registered: each draws a run with evidence (fixtures.md, step samples).
 
 const sets = [
-  ["home", () => import("../../../fixtures/home/pending/samples.ts").then((m) => m.probesSamples)],
+  [
+    "home",
+    () => import("../../../fixtures/home/stories/fragment-samples.ts").then((m) => m.probesSamples),
+  ],
   [
     "chat",
     () => import("../../../fixtures/chat/pending/samples.ts").then((m) => m.composerSamples),

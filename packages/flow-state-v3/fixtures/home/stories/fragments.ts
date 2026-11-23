@@ -2,8 +2,8 @@ import { Story } from "../../../src/host/testing/index.ts";
 import { House } from "../machines/house.ts";
 import { SensorsFake, ThermostatFake } from "../server/layer.ts";
 import { Sensors } from "../server/sensors.ts";
-import { card, homeProbesSetup, house, probedRoom } from "./app.ts";
-import { Room } from "./room.ts";
+import { card, homeProbesSetup, house, probedRoom } from "../grown-app.ts";
+import { Room } from "../machines/room.ts";
 
 /**
  * The grown home app over its thermostat and sensors fakes: every probes Story starts here.
@@ -211,6 +211,7 @@ export const probesRoomDisposed = loungeProbed(probesStory("home/probes-room-dis
   .world(Sensors.reading.hold())
   .send(lounge, Room.E.Calibrate())
   .dispose(lounge)
+  .world(Sensors.reading.release())
   .checkpoint("disposed")
   .ensure(lounge)
   .checkpoint("again");

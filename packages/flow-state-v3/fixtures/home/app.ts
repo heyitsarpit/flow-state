@@ -76,12 +76,14 @@ export const homeGrownApp = app({
 });
 
 /**
- * The home app's real setup: the thermostats over HTTP, persisted, each capture written at once.
+ * The home app's real setup: the thermostats and the rooms' sensors over HTTP, persisted, each
+ * capture written at once.
  */
 export const homeSetup = runtimeSetup({
   app: homeApp,
   services: Layer.mergeAll(
     ThermostatHttp("https://thermostat.example").pipe(Layer.provide(FetchHttpClient.layer)),
+    SensorsHttp("https://sensors.example").pipe(Layer.provide(FetchHttpClient.layer)),
     layerIndexedDb(),
   ),
   scope: "home",

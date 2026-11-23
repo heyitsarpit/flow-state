@@ -133,6 +133,12 @@ export const armOnKeyed = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           poll: {
             keys: ({ memory }) => memory.sensors.map((s) => ({ id: s.id })),
@@ -156,6 +162,12 @@ export const armedAndDisarmed = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           boost: {
             schedule: Duration.minutes(30),
@@ -178,6 +190,12 @@ export const armOnBesideRestart = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           check: {
             schedule: Duration.minutes(30),
@@ -200,6 +218,12 @@ export const undeclaredSchedule = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         // oxlint-disable-next-line flow-state/no-undeclared-schedule -- the undeclared schedule this builder shows refused
         schedules: {
           // @ts-expect-error Types R8: nudge is not declared on Room
@@ -219,6 +243,12 @@ export const misspeltReason = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           check: {
             schedule: Duration.minutes(5),
@@ -244,6 +274,12 @@ export const reasonMissing = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           // @ts-expect-error Types R8: check declares the reason Vacation
           check: { schedule: Duration.minutes(5), send: E.BoostEnded, restartOn: () => 20 },
@@ -261,6 +297,12 @@ export const keysMissing = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           // @ts-expect-error Types R8: poll is keyed, so it has keys
           poll: {
@@ -283,6 +325,12 @@ export const keysUnexpected = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           boost: {
             // @ts-expect-error Types R8: boost is declared without a key
@@ -304,6 +352,12 @@ export const restartOnUndeclared = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           boost: {
             schedule: Duration.minutes(30),
@@ -325,6 +379,12 @@ export const restartOnMissing = () =>
     states: {
       ONLINE: {
         default: S.ONLINE.IDLE,
+        traits: {
+          probes: {
+            input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+            callbacks: { onFailed: {} },
+          },
+        },
         schedules: {
           // @ts-expect-error Types R8: check declares restartOn
           check: {

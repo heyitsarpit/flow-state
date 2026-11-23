@@ -1,7 +1,8 @@
 import { Duration, Option, Schedule, Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
-import { setTarget } from "../operations/writes.ts";
 import { House } from "./house.ts";
+import { setTarget } from "../operations/writes.ts";
+import { Sensor as SensorTrait } from "./sensor.ts";
 
 const Sensor = { id: Schema.String, kind: Schema.Literals(["temperature", "motion"]) };
 
@@ -35,7 +36,14 @@ const kindOf = (sensors: typeof Room.M.sensors.Type, id: string) =>
 export const Room = definition({
   id: "Home/Room",
   persist: true,
-  states: ["OFFLINE", { ONLINE: ["IDLE", "HEATING"] }],
+  states: [
+    "OFFLINE",
+    {
+      ONLINE: Flow.state(["IDLE", "HEATING"], {
+        traits: { probes: SensorTrait.each({ of: "sensors", by: "id", max: 32 }).resumable() },
+      }),
+    },
+  ],
   events: {
     Connected: {},
     Disconnected: {},
@@ -52,6 +60,9 @@ export const Room = definition({
     Reported: Device,
     Unpaired: { id: Schema.String },
     Quiet: {},
+    SensorFailed: { id: Schema.String },
+    HubFailed: { ids: Schema.Array(Schema.String) },
+    Calibrate: {},
   },
   internalEvents: {
     Polled: { id: Schema.String, at: Schema.Number },
@@ -62,6 +73,7 @@ export const Room = definition({
     Refused: {},
     Unsure: Flow.uncertain({}),
     Pinged: { id: Schema.String, at: Schema.Number },
+    ModeChanged: { mode: Schema.String },
   },
   memory: {
     room: Flow.input(Schema.String),
@@ -113,11 +125,16 @@ const byRoom = ({ memory }: { readonly memory: typeof Room.Memory.Type }) => ({
  * start again when the device reports a new major firmware version; pings are held while the
  * house is away or on vacation. Quiet stops every ping until a device pairs or updates again. An
  * interval past the longest timer, or firmware text the room cannot
- * read, is that device's issue until the device reports again.
+ * read, is that device's issue until the device reports again. Online, each listed sensor is a live
+ * probe in list order; offline, the probes freeze and come back as they were. The house's vacation
+ * pauses every probe and its end resumes them, as heard while online; a calibration asks every
+ * probe to read; a sensor reported failed, alone or with others, is dropped by its own probe.
  */
-export const RoomMachine = machine(Room, ({ S, E, O }) => ({
+export const RoomMachine = machine(Room, ({ S, E, O, C }) => ({
   default: S.OFFLINE,
+  onContext: [C.mode.change({ event: E.ModeChanged.from((mode) => ({ mode })) })],
   on: {
+    ModeChanged: {},
     SetTarget: {
       updateMemory: ({ event }) => ({ target: event.celsius }),
       actions: [
@@ -186,7 +203,29 @@ export const RoomMachine = machine(Room, ({ S, E, O }) => ({
     },
     ONLINE: {
       default: S.ONLINE.IDLE,
+      traits: {
+        probes: {
+          input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+          callbacks: {
+            onFailed: {
+              updateMemory: ({ payload, memory }) => ({
+                sensors: memory.sensors.filter((s) => s.id !== payload.id),
+              }),
+            },
+          },
+        },
+      },
       on: {
+        ModeChanged: [
+          {
+            guard: [({ event }) => event.mode === "VACATION" || deny("NotAway")],
+            raise: [E.probes.Pause],
+          },
+          { raise: [E.probes.Resume] },
+        ],
+        SensorFailed: { raise: [E.probes.Fault.from(({ event }) => ({ ids: [event.id] }))] },
+        HubFailed: { raise: [E.probes.Fault.from(({ event }) => ({ ids: event.ids }))] },
+        Calibrate: { raise: [E.probes.Calibrate] },
         SetTarget: {
           target: S.ONLINE.HEATING,
           updateMemory: ({ event }) => ({ target: event.celsius }),

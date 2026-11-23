@@ -58,7 +58,15 @@ describe("schedule functions' inputs (Turn R16, R12; Machines O5)", () => {
               },
             },
           },
-          ONLINE: { default: S.ONLINE.IDLE },
+          ONLINE: {
+            default: S.ONLINE.IDLE,
+            traits: {
+              probes: {
+                input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+                callbacks: { onFailed: {} },
+              },
+            },
+          },
         },
       })),
     ).toEqualTypeOf<Machine<typeof Room>>();
@@ -84,7 +92,15 @@ describe("schedule functions' inputs (Turn R16, R12; Machines O5)", () => {
             },
           },
         },
-        ONLINE: { default: S.ONLINE.IDLE },
+        ONLINE: {
+          default: S.ONLINE.IDLE,
+          traits: {
+            probes: {
+              input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+              callbacks: { onFailed: {} },
+            },
+          },
+        },
       },
     }));
   });

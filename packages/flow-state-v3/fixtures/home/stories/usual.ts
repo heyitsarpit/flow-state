@@ -3,13 +3,14 @@ import { homeSetup, house, room, trip } from "../app.ts";
 import { House } from "../machines/house.ts";
 import { Room } from "../machines/room.ts";
 import { Trip } from "../machines/trip.ts";
-import { ThermostatFake } from "../server/layer.ts";
+import { SensorsFake, ThermostatFake } from "../server/layer.ts";
 import { Thermostat } from "../server/thermostat.ts";
 
 /**
  * The home app over its thermostat fake, with no steps yet: every home Story starts here.
  */
-export const homeStory = (id: string) => Story.app(homeSetup, { id, fixtures: [ThermostatFake] });
+export const homeStory = (id: string) =>
+  Story.app(homeSetup, { id, fixtures: [ThermostatFake, SensorsFake] });
 
 /**
  * The lounge, the room most Stories use.

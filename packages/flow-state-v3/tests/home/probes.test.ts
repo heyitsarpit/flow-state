@@ -1,29 +1,31 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
-import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../../fragments.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
+import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
 
 // Fragments in the home fixture: `Sensor` placed once per listed sensor on `Room`'s ONLINE node,
 // `.each({ of: "sensors", by: "id", max: 32 }).resumable()`. Expected results are the Changes Spec's
 // instance table (`algorithm`, Instances), Holders table and R12 to R17, and Machines O1 and O8.
 // Every case loads its fixture inside the test, since `trait` and `Flow.state` are not built.
 
-const stories = () => import("../../../fixtures/home/pending/stories.ts");
+const stories = () => import("../../fixtures/home/stories/fragments.ts");
 
 // The lounge's probes at a cut: the snapshot's keyed list under the slot's name (Machines O8).
 const probesAt = async (cut: Cut) => {
   const { lounge } = await stories();
 
-  return cut.read(lounge)?.memory.probes;
+  return cut.read(lounge)?.memory.probes ?? [];
 };
 
 // Copies without their read count: a reload places each copy's read again (Operations P12).
 const unread = (probes: ReadonlyArray<{ readonly reads: number }>) =>
   probes.map(({ reads: _, ...rest }) => rest);
 
-const keysAt = async (cut: Cut) => (await probesAt(cut)).map((p: { key: string }) => p.key);
+const keysAt = async (cut: Cut) => (await probesAt(cut)).map((p) => p.key);
 
-const field = async (cut: Cut, name: string) =>
-  (await probesAt(cut)).map((p: Record<string, unknown>) => [p["key"], p[name]]);
+type Probe = Awaited<ReturnType<typeof probesAt>>[number];
+
+const field = async <K extends keyof Probe>(cut: Cut, name: K) =>
+  (await probesAt(cut)).map((p) => [p.key, p[name]] as const);
 
 describe("probes placed per listed sensor (Changes R12, R13, I1, I2; Machines O1, O8)", () => {
   it("Changes R13: each listed sensor is a live copy in list order, each with its key and its input filled from its item", async () => {
@@ -70,7 +72,7 @@ describe("probes frozen while the room is offline (Changes Instances, Holders; O
 
   it("Operations FreezeAndCalls: a freeze leaves the entry's request running while the card still holds it", async () => {
     const run = await playedFragments((await stories()).probesOffline);
-    const { Sensors } = await import("../../../fixtures/home/server/sensors.ts");
+    const { Sensors } = await import("../../fixtures/home/server/sensors.ts");
 
     expect(run.checkpoints["answered offline"].read(Sensors.reading).at(-1)?.status).toBe(
       "answered",
@@ -172,8 +174,9 @@ describe("the repaired list (Changes Instances; Machines O1)", () => {
 describe("who hears a probe's read (Changes R17, I9, Holders)", () => {
   it("Changes R17: a life-held read of an ended probe never reaches the probe that takes its key next; its row closes as evidence", async () => {
     const run = await playedFragments((await stories()).probeReturned);
+
     const t1 = async (name: "returned" | "answered") =>
-      (await probesAt(run.checkpoints[name])).find((p: { key: string }) => p.key === "t1");
+      (await probesAt(run.checkpoints[name])).find((p) => p.key === "t1");
 
     expect(await t1("returned")).toMatchObject({ calibrations: 0, misses: 0 });
     expect(await t1("answered")).toMatchObject({ calibrations: 0, misses: 0, reads: 1 });
@@ -189,9 +192,9 @@ describe("probes under load and when their room ends (L5, S6; Changes Instances,
     expect(keys).toHaveLength(32);
     expect(keys).not.toContain("b37");
     expect(keys.at(-1)).toBe("b38");
-    expect(
-      (await field(run.checkpoints.burst, "paused")).every(([, p]: [string, boolean]) => !p),
-    ).toBe(true);
+    expect((await field(run.checkpoints.burst, "paused")).every(([, paused]) => !paused)).toBe(
+      true,
+    );
   });
 
   it("Changes End table, ActorEnded: a room disposed with live probes and a read on the wire ends them all, and ensured again starts with none", async () => {
@@ -228,7 +231,7 @@ describe("probes under load and when their room ends (L5, S6; Changes Instances,
 describe("a frozen copy's placement (Operations Placements, the entry table; Changes Holders)", () => {
   it("Operations Placements: a freeze unplaces the copy's read, so the room's reading, held by nothing else, goes; a thaw places it again and asks anew", async () => {
     const run = await playedFragments((await stories()).probePlacementFreeze);
-    const { Sensors } = await import("../../../fixtures/home/server/sensors.ts");
+    const { Sensors } = await import("../../fixtures/home/server/sensors.ts");
 
     expect(run.checkpoints.placed.read(Sensors.reading)).toHaveLength(1);
     expect(run.checkpoints.offline.read(Sensors.reading)).toHaveLength(1);

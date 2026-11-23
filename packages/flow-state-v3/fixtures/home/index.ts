@@ -1,6 +1,7 @@
+import { homeFragments } from "./fragments.ts";
 import { Option } from "effect";
 import { benchStress, benchTurn, manifest } from "../manifest.ts";
-import { homeGrownApp, homeSetup, roomOf } from "./app.ts";
+import { roomOf } from "./app.ts";
 import { hubManyDevices, hubSamples, hubStories, hubUsual } from "./stories/hub.ts";
 import {
   chimeLocal,
@@ -36,8 +37,8 @@ import { stories } from "./stories/usual.ts";
  */
 export const home = manifest({
   name: "home",
-  setup: homeSetup,
-  app: homeGrownApp,
+  setup: homeFragments.setup,
+  app: homeFragments.app,
   stories: {
     ...stories,
     cardUsual,
@@ -61,9 +62,16 @@ export const home = manifest({
     ...hubStories,
     manyRooms,
     seededStress,
+    ...homeFragments.stories,
   },
-  samples: [samples, hubSamples, tripSamples, readingsSamples],
-  stressSamples: [samples, hubSamples, tripSamples, readingsSamples],
+  samples: [samples, hubSamples, tripSamples, readingsSamples, ...homeFragments.samples],
+  stressSamples: [
+    samples,
+    hubSamples,
+    tripSamples,
+    readingsSamples,
+    ...homeFragments.stressSamples,
+  ],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: samples, stress: samples }),
@@ -108,6 +116,7 @@ export const home = manifest({
         storesBeside: false,
       },
     },
+    ...homeFragments.pairs,
   ],
   bench: {
     probe: (n) => roomOf(n),
@@ -116,6 +125,7 @@ export const home = manifest({
       benchStress(benchTurn(() => manyRooms)),
       benchTurn(() => hubUsual),
       benchTurn(() => hubManyDevices),
+      ...homeFragments.bench,
     ],
   },
 });

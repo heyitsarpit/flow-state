@@ -27,7 +27,15 @@ describe("a schedule's send mapper is typed by the declaration (Types R3, R8; Sc
               },
             },
           },
-          ONLINE: { default: S.ONLINE.IDLE },
+          ONLINE: {
+            default: S.ONLINE.IDLE,
+            traits: {
+              probes: {
+                input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+                callbacks: { onFailed: {} },
+              },
+            },
+          },
         },
       })),
     ).toEqualTypeOf<Machine<typeof Room>>();
@@ -44,7 +52,15 @@ describe("a schedule's send mapper is typed by the declaration (Types R3, R8; Sc
             },
           },
         },
-        ONLINE: { default: S.ONLINE.IDLE },
+        ONLINE: {
+          default: S.ONLINE.IDLE,
+          traits: {
+            probes: {
+              input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+              callbacks: { onFailed: {} },
+            },
+          },
+        },
       },
     }));
   });
@@ -69,7 +85,15 @@ describe("a schedule's send mapper is typed by the declaration (Types R3, R8; Sc
               },
             },
           },
-          ONLINE: { default: S.ONLINE.IDLE },
+          ONLINE: {
+            default: S.ONLINE.IDLE,
+            traits: {
+              probes: {
+                input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+                callbacks: { onFailed: {} },
+              },
+            },
+          },
         },
       })),
     ).toEqualTypeOf<Machine<typeof Room>>();
@@ -89,7 +113,15 @@ describe("a schedule's send mapper is typed by the declaration (Types R3, R8; Sc
             },
           },
         },
-        ONLINE: { default: S.ONLINE.IDLE },
+        ONLINE: {
+          default: S.ONLINE.IDLE,
+          traits: {
+            probes: {
+              input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+              callbacks: { onFailed: {} },
+            },
+          },
+        },
       },
     }));
   });

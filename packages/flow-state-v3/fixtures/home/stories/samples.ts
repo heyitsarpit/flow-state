@@ -17,7 +17,7 @@ const HOUR = 3_600_000;
 export const samples = samplesOf({
   id: "home-rooms",
   story: homeStory("home-rooms/samples"),
-  names: { setup: "homeSetup", fixtures: ["ThermostatFake"] },
+  names: { setup: "homeSetup", fixtures: ["ThermostatFake", "SensorsFake"] },
   actors: { house, lounge },
   servers: { Thermostat },
   failures: [Thermostat.unplug({ room: "lounge" })],
@@ -60,7 +60,7 @@ const summer = trip("summer");
 export const tripSamples = samplesOf({
   id: "home-trips",
   story: homeStory("home-trips/samples"),
-  names: { setup: "homeSetup", fixtures: ["ThermostatFake"] },
+  names: { setup: "homeSetup", fixtures: ["ThermostatFake", "SensorsFake"] },
   actors: { house, summer },
   servers: { Thermostat },
   failures: [],

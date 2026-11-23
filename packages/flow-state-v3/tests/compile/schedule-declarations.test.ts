@@ -341,7 +341,17 @@ describe("each schedule's codecs in Compiled.schedules (Types R14, I11; Schedule
   it("Types I11, T2: home's Room: a sensor key encoded by its declaration decodes through Compiled.schedules to an equal key", () => {
     const Rooms = machine(Room, ({ S }) => ({
       default: S.OFFLINE,
-      states: { ONLINE: { default: S.ONLINE.IDLE } },
+      states: {
+        ONLINE: {
+          default: S.ONLINE.IDLE,
+          traits: {
+            probes: {
+              input: () => ({ id: "t1", room: "lounge", kind: "temperature" }),
+              callbacks: { onFailed: {} },
+            },
+          },
+        },
+      },
     }));
 
     const codec = codecOf(compiledOf(Rooms), "poll", "key");

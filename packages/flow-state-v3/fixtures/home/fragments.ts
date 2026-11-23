@@ -1,7 +1,7 @@
-import { benchTurn } from "../../manifest.ts";
-import { homeProbesApp, homeProbesSetup } from "./app.ts";
-import { probesSamples } from "./samples.ts";
-import { probesMany, probesStories } from "./stories.ts";
+import { benchTurn } from "../manifest.ts";
+import { homeProbesApp, homeProbesSetup } from "./grown-app.ts";
+import { probesSamples } from "./stories/fragment-samples.ts";
+import { probesMany, probesStories } from "./stories/fragments.ts";
 
 /**
  * What home's manifest takes once fragments load: the grown app and setup, which replace the

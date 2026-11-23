@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, tagged } from "../../fragments.ts";
+import { type Cut, turnsOf } from "../../src/host/testing/index.ts";
+import { Room } from "../../fixtures/home/machines/room.ts";
+import { playedFragments, tagged } from "../fragments.ts";
 
 // A raise into `Room`'s probes, placed `.each` on its ONLINE node: every live copy, in list order,
 // and no frozen one (Changes R15, W10; Machines O1). The fixture loads inside each test, since
 // `trait` and `Flow.state` are not built.
 
-const stories = () => import("../../../fixtures/home/pending/stories.ts");
+const stories = () => import("../../fixtures/home/stories/fragments.ts");
 
 const probesAt = async (cut: Cut) => {
   const { lounge } = await stories();
 
-  return cut.read(lounge)?.memory.probes;
+  return cut.read(lounge)?.memory.probes ?? [];
 };
 
-const field = async (cut: Cut, name: string) =>
-  (await probesAt(cut)).map((p: Record<string, unknown>) => [p["key"], p[name]]);
+type Probe = Awaited<ReturnType<typeof probesAt>>[number];
+
+const field = async <K extends keyof Probe>(cut: Cut, name: K) =>
+  (await probesAt(cut)).map((p) => [p.key, p[name]] as const);
 
 describe("a raise into the probes (Changes R15, W10)", () => {
   it("Changes R15: a calibration raised into the probes reaches every live copy once", async () => {
@@ -47,11 +50,7 @@ describe("a raise into the probes (Changes R15, W10)", () => {
     const run = await playedFragments((await stories()).probesNone);
 
     expect(await probesAt(run.checkpoints.away)).toEqual([]);
-    expect(
-      run.evidence.flatMap((e) =>
-        e._tag === "Turn" && e.event === "ModeChanged" ? [e.parts.length] : [],
-      ),
-    ).toEqual([1]);
+    expect(turnsOf(run, Room.E.ModeChanged).map((e) => e.parts.length)).toEqual([1]);
     expect(tagged(run, "Unhandled")).toEqual([]);
     expect(run.checkpoints.away.read((await stories()).lounge)?.issues).toEqual([]);
   });
@@ -61,8 +60,8 @@ describe("a raise into the probes (Changes R15, W10)", () => {
     const away = await field(run.checkpoints.away, "paused");
 
     expect(away).toHaveLength(31);
-    expect(away.every(([, paused]: [string, boolean]) => paused)).toBe(true);
-    expect(away.map(([key]: [string]) => key)).not.toContain("p05");
+    expect(away.every(([, paused]) => paused)).toBe(true);
+    expect(away.map(([key]) => key)).not.toContain("p05");
     expect(await field(run.checkpoints.away, "kind")).toContainEqual(["p03", "motion"]);
   });
 });

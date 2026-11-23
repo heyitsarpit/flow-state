@@ -90,7 +90,15 @@ describe("schedule shapes at construction (Turn R14, R27; Compile T11)", () => {
           loose({
             default: S.OFFLINE,
             states: {
-              ONLINE: { default: S.ONLINE.IDLE },
+              ONLINE: {
+                default: S.ONLINE.IDLE,
+                traits: {
+                  probes: {
+                    input: () => ({ id: "t1", room: "lounge", kind: "temperature" }),
+                    callbacks: { onFailed: {} },
+                  },
+                },
+              },
               OFFLINE: {
                 schedules: {
                   boost: { schedule: "1 minute", send: E.BoostEnded, paused: () => true },
@@ -110,7 +118,15 @@ describe("schedule shapes at construction (Turn R14, R27; Compile T11)", () => {
           loose({
             default: S.OFFLINE,
             states: {
-              ONLINE: { default: S.ONLINE.IDLE },
+              ONLINE: {
+                default: S.ONLINE.IDLE,
+                traits: {
+                  probes: {
+                    input: () => ({ id: "t1", room: "lounge", kind: "temperature" }),
+                    callbacks: { onFailed: {} },
+                  },
+                },
+              },
               OFFLINE: { schedules: { boost: null } },
             },
           }),
@@ -126,7 +142,15 @@ describe("schedule shapes at construction (Turn R14, R27; Compile T11)", () => {
           loose({
             default: S.OFFLINE,
             states: {
-              ONLINE: { default: S.ONLINE.IDLE },
+              ONLINE: {
+                default: S.ONLINE.IDLE,
+                traits: {
+                  probes: {
+                    input: () => ({ id: "t1", room: "lounge", kind: "temperature" }),
+                    callbacks: { onFailed: {} },
+                  },
+                },
+              },
               OFFLINE: { schedules: { boost: { schedule, send: E.BoostEnded } } },
             },
           }),
@@ -147,7 +171,15 @@ describe("schedule shapes at construction (Turn R14, R27; Compile T11)", () => {
         machine(Room, ({ S, E }) => ({
           default: S.OFFLINE,
           states: {
-            ONLINE: { default: S.ONLINE.IDLE },
+            ONLINE: {
+              default: S.ONLINE.IDLE,
+              traits: {
+                probes: {
+                  input: () => ({ id: "t1", room: "lounge", kind: "temperature" }),
+                  callbacks: { onFailed: {} },
+                },
+              },
+            },
             OFFLINE: {
               schedules: {
                 boost: {

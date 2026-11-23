@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vite-plus/test";
-import { Sensor } from "../../../fixtures/home/pending/sensor.ts";
+import { Sensor } from "../../../fixtures/home/machines/sensor.ts";
 import { ThreeDSecure } from "../../../fixtures/shop/pending/three-d-secure.ts";
 
 // Typed `.rules(build)` on a trait and a subroutine (Types R9; Rules O7), two-sided. `.rules` is

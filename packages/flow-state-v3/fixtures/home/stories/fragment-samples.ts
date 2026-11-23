@@ -1,9 +1,9 @@
 import { samplesOf } from "../../../src/host/testing/index.ts";
 import { House } from "../machines/house.ts";
 import { Sensors } from "../server/sensors.ts";
-import { house } from "./app.ts";
-import { Room } from "./room.ts";
-import { lounge, probesStory } from "./stories.ts";
+import { house } from "../grown-app.ts";
+import { Room } from "../machines/room.ts";
+import { lounge, probesStory } from "./fragments.ts";
 
 /**
  * What a household and the hub do to a room's probes, for generated runs: sensors listed (an empty

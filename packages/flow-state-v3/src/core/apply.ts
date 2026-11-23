@@ -504,13 +504,15 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
     const always = publishesAlways(change);
 
-    for (const why of Option.toArray(whyOf(change)))
-      for (const incarnation of Option.toArray(after))
-        if (always || Option.exists(before, (b) => differs(change, b, incarnation))) {
-          const shown = shownIn(tx.machines, incarnation, before);
+    for (const incarnation of Option.toArray(after)) {
+      // Every written incarnation's shown memory follows its predecessor's, published or not, so
+      // an unchanged slot stays one object across publications.
+      const shown = shownIn(tx.machines, incarnation, before);
 
+      for (const why of Option.toArray(whyOf(change)))
+        if (always || Option.exists(before, (b) => differs(change, b, incarnation)))
           tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));
-        }
+    }
   };
 
   /**

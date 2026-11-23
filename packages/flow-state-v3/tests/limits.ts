@@ -29,6 +29,8 @@ export const LIMITS = {
   reloadSweep: limitFrom(20_800),
   /** A stress reload sweep shard's test, each sweeping every fourth position: slowest 73.9 s forked (land shard 0; home/stress-many-rooms is most of it). */
   stressReloadSweep: limitFrom(73_900),
+  /** Sixty-four rooms held by one vacation across a reload, each with its probes slot: 4.0 s alone. */
+  manyRooms: limitFrom(4000),
   /** A fragment Story set's reload sweep, forked, a load Story at 24 positions: slowest 10.7 s (the checkout's, with 201 cart lines). */
   fragmentSweep: limitFrom(10_700),
   /** A cart of a thousand lines read whole through its context slots: 2.4 s alone. */

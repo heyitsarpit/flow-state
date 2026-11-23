@@ -1,3 +1,4 @@
+import { LIMITS } from "../limits.ts";
 import { Duration, Effect, Option, Predicate, Schedule, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { chime, house, roomOf } from "../../fixtures/home/app.ts";
@@ -424,19 +425,23 @@ describe("computed delays (Turn R14)", () => {
 });
 
 describe("load (fixtures.md L1, L4)", () => {
-  it("Turn R27, R17: 64 rooms: one vacation holds each room's two temperature polls and its heating check, they stay held across a reload, and all resume", async () => {
-    const run = await played(manyRooms);
+  it(
+    "Turn R27, R17: 64 rooms: one vacation holds each room's two temperature polls and its heating check, they stay held across a reload, and all resume",
+    async () => {
+      const run = await played(manyRooms);
 
-    const vacationHeld = (name: "all held" | "resumed") =>
-      Array.from({ length: ROOMS }, (_, n) =>
-        heldBy(run.checkpoints[name].read(roomOf(n)), ["Vacation"]),
+      const vacationHeld = (name: "all held" | "resumed") =>
+        Array.from({ length: ROOMS }, (_, n) =>
+          heldBy(run.checkpoints[name].read(roomOf(n)), ["Vacation"]),
+        );
+
+      expect(vacationHeld("all held")).toEqual(
+        Array.from({ length: ROOMS }, (_, n) => (n % 2 === 0 ? 3 : 2)),
       );
-
-    expect(vacationHeld("all held")).toEqual(
-      Array.from({ length: ROOMS }, (_, n) => (n % 2 === 0 ? 3 : 2)),
-    );
-    expect(vacationHeld("resumed")).toEqual(Array.from({ length: ROOMS }, () => 0));
-  });
+      expect(vacationHeld("resumed")).toEqual(Array.from({ length: ROOMS }, () => 0));
+    },
+    LIMITS.manyRooms,
+  );
 });
 
 // A keyed schedule disarmed by an event: each list item's reminder, stopped by Mute.

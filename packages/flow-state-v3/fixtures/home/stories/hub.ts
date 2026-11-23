@@ -146,7 +146,7 @@ export const hubManyDevices = Array.from({ length: DEVICES }, (_, n) => n)
 export const hubSamples = samplesOf({
   id: "home-hub",
   story: homeStory("home-hub/samples"),
-  names: { setup: "homeSetup", fixtures: ["ThermostatFake"] },
+  names: { setup: "homeSetup", fixtures: ["ThermostatFake", "SensorsFake"] },
   actors: { house, hall },
   servers: {},
   failures: [],

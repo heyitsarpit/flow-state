@@ -1,15 +1,15 @@
 // @effect-diagnostics unstableApiUsage:off -- the production adapters' port is Effect's HttpClient, as the app's real Layer would be
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { SensorsHttp } from "../adapters/sensors.ts";
-import { ThermostatHttp } from "../adapters/thermostat.ts";
-import { ChimeMachine } from "../machines/chime.ts";
-import { HouseMachine } from "../machines/house.ts";
-import { ThermometerMachine } from "../machines/thermometer.ts";
-import { TripMachine } from "../machines/trip.ts";
-import { RoomMachine } from "./room.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { SensorsHttp } from "./adapters/sensors.ts";
+import { ThermostatHttp } from "./adapters/thermostat.ts";
+import { ChimeMachine } from "./machines/chime.ts";
+import { HouseMachine } from "./machines/house.ts";
+import { ThermometerMachine } from "./machines/thermometer.ts";
+import { TripMachine } from "./machines/trip.ts";
+import { RoomMachine } from "./machines/room.ts";
 
 /**
  * The house.
