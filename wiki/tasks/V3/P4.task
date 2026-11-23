@@ -2953,6 +2953,14 @@ tasks
               at depth two (@proposal.external-rules section 1).
             - `Story.fragment(Upload, { id, runRules })` judges the trait's rules alone; a placed fragment's rules ride
               every placement and copy, and `RulesDiffer` and `flow check` walk placements (T106 owns the checks).
+            - A fragment has a typed face, as a definition does: `trait` and `subroutine` are generic over the same
+              declaration types as `definition`, return a public `Trait` or `Subroutine` type, and carry `M`, `S`, `E`,
+              `O`, `exits` and `callbacks` tokens and the `Event`, `State`, `Input` and `Memory` Schemas, derived by the
+              typed machine's derivations, not a second copy; the body's handlers get typed `memory` and `event` with no
+              annotation; `.each`, `.resumable` and `.resetOn` keep those types, and a host's `E` gains a placed
+              fragment's events by slot. Shown by two-sided type tests in the type check, mirroring a definition's
+              helpers: `typeof Composer.Memory.Type` and `typeof Composer.E.Attach.Type` type a helper with no
+              hand-written shape, and a wrong field or input filler is a `@ts-expect-error`.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
@@ -3598,6 +3606,12 @@ tasks
             releases, chat Dropped) and the reset-at-boot pair; (5) the A6 faults, the routed items (type test,
             sweptClean, Spec fixes), types for trait and subroutine (A8), un-pend and close gates. Planted fault
             firing-not-yet-due is MISSED since the schedule split.
+        comment     2026-11-23T19:37:19Z
+            [decided: user 2026-11-23] Acceptance amended: a fragment has a typed face like a definition (generic trait
+            and subroutine, public Trait and Subroutine types, M S E O exits callbacks tokens, Event State Input Memory
+            Schemas, typed body, typed placements), shown by two-sided type tests in the type check. Why: fragment.ts
+            erases every declaration to Container, so no helper can be typed from a fragment (the user's review of
+            src/fragment.ts against src/definition.ts).
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress
