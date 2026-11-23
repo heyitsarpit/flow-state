@@ -2,13 +2,13 @@ import { samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { documentSetup, plan } from "../app.ts";
 import { Document } from "../machines/document.ts";
 import { Docs } from "../server/docs.ts";
-import { DocsFake } from "../server/layer.ts";
+import { DocsFake, ImagesFake } from "../server/layer.ts";
 
 /**
  * The grown draft app over its port fake, with the plan document ensured.
  */
 export const documentStory = (id: string) =>
-  Story.app(documentSetup, { id, fixtures: [DocsFake] }).ensure(plan);
+  Story.app(documentSetup, { id, fixtures: [DocsFake, ImagesFake] }).ensure(plan);
 
 /**
  * An edit is saved and written into the read, so the saved copy holds the new revision across a
@@ -54,8 +54,11 @@ export const documentStories = { savedAfterWrite, closeClears, saveAfterClose };
  */
 export const documentSamples = samplesOf({
   id: "draft-document",
-  story: Story.app(documentSetup, { id: "draft/document-samples", fixtures: [DocsFake] }),
-  names: { setup: "documentSetup", fixtures: ["DocsFake"] },
+  story: Story.app(documentSetup, {
+    id: "draft/document-samples",
+    fixtures: [DocsFake, ImagesFake],
+  }),
+  names: { setup: "documentSetup", fixtures: ["DocsFake", "ImagesFake"] },
   actors: { plan },
   servers: { Docs },
   failures: [Docs.edit({ id: "doc-1", body: "edited elsewhere" })],

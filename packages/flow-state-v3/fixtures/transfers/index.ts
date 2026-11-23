@@ -1,9 +1,9 @@
+import { transfersFragments } from "./fragments.ts";
 import { actorRef } from "../../src/index.ts";
 import { releaseSamples, threeOut } from "./stories/releases.ts";
 import { TransfersMachine } from "./machines/transfers.ts";
 import { Option } from "effect";
 import { benchPoint, benchStress, benchTurn, manifest } from "../manifest.ts";
-import { bankAll, bankAllSetup } from "./app.ts";
 import { reminderSamples, reminderStories } from "./stories/reminders.ts";
 import * as balanceStories from "./stories/balance.ts";
 import {
@@ -60,8 +60,8 @@ import {
  */
 export const transfers = manifest({
   name: "transfers",
-  setup: bankAllSetup,
-  app: bankAll,
+  setup: transfersFragments.setup,
+  app: transfersFragments.app,
   stories: {
     ...stories,
     threeOut,
@@ -95,6 +95,7 @@ export const transfers = manifest({
     switcherEdges,
     switcherReloaded,
     ...reminderStories,
+    ...transfersFragments.stories,
   },
   samples: [
     samples,
@@ -107,6 +108,7 @@ export const transfers = manifest({
     balanceSamples,
     depositSamples,
     releaseSamples,
+    ...transfersFragments.samples,
   ],
   stressSamples: [
     stressSamples,
@@ -119,6 +121,7 @@ export const transfers = manifest({
     balanceSamples,
     depositSamples,
     releaseSamples,
+    ...transfersFragments.stressSamples,
   ],
   long: Option.some(long),
   savedStress: { story: seededStress, seed: 45 },
@@ -184,6 +187,7 @@ export const transfers = manifest({
         storesBeside: false,
       },
     },
+    ...transfersFragments.pairs,
   ],
   bench: {
     probe: (n) => actorRef(TransfersMachine, `acct-${String(n)}`),
@@ -197,6 +201,7 @@ export const transfers = manifest({
         unit: "chars",
         growth: "linear",
       }),
+      ...transfersFragments.bench,
     ],
   },
 });

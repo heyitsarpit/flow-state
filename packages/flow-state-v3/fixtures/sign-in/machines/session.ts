@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { me } from "../operations/reads.ts";
 import { setUsername } from "../operations/writes.ts";
+import { Reauth } from "./reauth.ts";
 
 // The activity counter a tab broadcasts, as text such as "17"; a report the page cannot read
 // throws, as a parser does.
@@ -28,6 +29,7 @@ export const AuthSession = definition({
     "SAVING",
     "HANDLE_FAILED",
     "SIGNED_IN",
+    { REAUTH: Reauth },
   ],
   events: {
     SignedIn: {},
@@ -39,6 +41,10 @@ export const AuthSession = definition({
     PolicyLoaded: { idleMs: Schema.Number },
     VideoStarted: {},
     SignOut: {},
+    Reauthenticate: {},
+    ReauthAccepted: {},
+    ReauthRefused: {},
+    ReauthCancelled: {},
   },
   internalEvents: {
     Saved: { handle: Schema.String },
@@ -102,7 +108,8 @@ const account = ({ memory }: { readonly memory: typeof AuthSession.Memory.Type }
  * signed out once it has sat idle for the policy's time; each new activity count starts the wait
  * again, and a playing video stops it until the user is active again. A policy longer than the
  * longest timer, or an activity report the page cannot read, is the session's issue until the next
- * policy or report.
+ * policy or report. A sensitive change asks the user to sign in again first; signing out meanwhile
+ * interrupts it, which the session notes.
  */
 export const AuthSessionMachine = machine(AuthSession, ({ S, E, O }) => ({
   default: S.SIGNED_OUT,
@@ -222,8 +229,29 @@ export const AuthSessionMachine = machine(AuthSession, ({ S, E, O }) => ({
         },
       },
     },
+    REAUTH: {
+      input: ({ memory }) => ({ email: memory.email }),
+      callbacks: {
+        onInterrupted: {
+          updateMemory: ({ payload }) => ({
+            notice: `sign-in again for ${payload.email} interrupted`,
+          }),
+        },
+      },
+      exits: {
+        Confirmed: { target: S.SIGNED_IN, updateMemory: () => ({ notice: "" }) },
+        Cancelled: S.SIGNED_IN,
+        TimedOut: S.SIGNED_OUT,
+      },
+      on: {
+        ReauthAccepted: { raise: [E.REAUTH.Accepted] },
+        ReauthRefused: { raise: [E.REAUTH.Refused] },
+        ReauthCancelled: { raise: [E.REAUTH.Cancel] },
+        SignOut: S.SIGNED_OUT,
+      },
+    },
     SIGNED_IN: {
-      on: { TimedOut: S.SIGNED_OUT, SignOut: S.SIGNED_OUT },
+      on: { TimedOut: S.SIGNED_OUT, SignOut: S.SIGNED_OUT, Reauthenticate: S.REAUTH },
       schedules: {
         idle: {
           schedule: ({ memory }) => memory.idleMs,

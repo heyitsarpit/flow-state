@@ -240,7 +240,18 @@ const SLOTS: ReadonlyArray<Slot> = [
     samples: [AuthSession.O.save.idle(() => ({ email: "" }))],
     construct: (value) =>
       machine(AuthSession, ({ S }) =>
-        loose({ default: S.SIGNED_OUT, on: { Retry: { guard: [value] } } }),
+        loose({
+          default: S.SIGNED_OUT,
+          on: { Retry: { guard: [value] } },
+          // The sign-in again step fills its subroutine's ports, as the session's machine does.
+          states: {
+            REAUTH: {
+              input: () => ({ email: "" }),
+              callbacks: { onInterrupted: {} },
+              exits: { Confirmed: S.SIGNED_IN, Cancelled: S.SIGNED_IN, TimedOut: S.SIGNED_OUT },
+            },
+          },
+        }),
       ),
   },
   {

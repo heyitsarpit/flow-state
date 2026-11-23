@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
-import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, sweptClean } from "../../fragments.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
+import { playedFragments, sweptClean } from "../fragments.ts";
 
 // Draft's sections: `Section` copies `.each(...).resumable()` on the document's EDITING node, each
 // with an `ImageUpload` reset by its image, owning the image's put and releasing it when
@@ -9,10 +9,10 @@ import { playedFragments, sweptClean } from "../../fragments.ts";
 // releases), Instances (freeze and thaw), Operations O7 (a cancel on the wire keeps the Attempt
 // Held), Holders (a freeze leaves subject-held lanes on the wire).
 
-const stories = () => import("../../../fixtures/draft/pending/stories.ts");
+const stories = () => import("../../fixtures/draft/stories/fragments.ts");
 
 const docAt = async (cut: Cut) =>
-  cut.read((await import("../../../fixtures/draft/pending/app.ts")).sectioned);
+  cut.read((await import("../../fixtures/draft/grown-app.ts")).sectioned);
 
 const imageLane = (cut: Cut, image: string) =>
   cut.unsettled
@@ -28,9 +28,10 @@ describe("two copies with one operation key (Changes R17; Operations O2)", () =>
 
     expect(imageLane(run.checkpoints["both uploading"], "logo")).toEqual(["InFlight", "InFlight"]);
     expect(
-      (await docAt(run.checkpoints["both landed"]))?.memory.parts.map(
-        (p: { key: string; picture: { stored: boolean } }) => [p.key, p.picture.stored],
-      ),
+      (await docAt(run.checkpoints["both landed"]))?.memory.parts.map((p) => [
+        p.key,
+        p.picture?.stored,
+      ]),
     ).toEqual([
       ["goals", true],
       ["risks", true],

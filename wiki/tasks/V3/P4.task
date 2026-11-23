@@ -3728,6 +3728,12 @@ tasks
             @task.V3.T106, which builds .rules and is blocked by this Task; the pins wait in
             tests/pending/types/fragment-rules.test-d.ts for T106. Why: no value has .rules yet, so the item cannot pass
             here. Reverse: build a .rules stub here.
+        comment     2026-11-23T22:06:21Z
+            [decided: agent builder 2026-11-24] An app's required services include those of every fragment it places
+            (RequirementsOfDefinition), and draft's setups and Stories gained the images service and fake its grown
+            Document needs. Draft sections register no pair-sweep entry: an image's put is never resent, so its lane
+            never reaches Recapturing and the sweep's Reach has no flag to say so. Why: the pair model forbids no
+            Recapturing for a write that is never retried. Reverse: a Reach flag for retries, set per fixture.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress

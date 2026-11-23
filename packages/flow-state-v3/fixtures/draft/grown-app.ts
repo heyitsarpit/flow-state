@@ -1,10 +1,10 @@
 import { Layer } from "effect";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { DocsLive } from "../adapters/docs.ts";
-import { ImagesLive } from "../adapters/images.ts";
-import { LibraryMachine } from "../machines/library.ts";
-import { DocumentMachine } from "./document.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { DocsLive } from "./adapters/docs.ts";
+import { ImagesLive } from "./adapters/images.ts";
+import { LibraryMachine } from "./machines/library.ts";
+import { DocumentMachine } from "./machines/document.ts";
 
 /**
  * The plan document, with its sections.

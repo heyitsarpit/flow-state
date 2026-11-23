@@ -1,8 +1,8 @@
 import { Story } from "../../../src/host/testing/index.ts";
 import { Profiles } from "../server/profiles.ts";
 import { AuthFake, ProfileFake } from "../server/layer.ts";
-import { authReauthSetup, reauthSession } from "./app.ts";
-import { AuthSession } from "./session.ts";
+import { authReauthSetup, reauthSession } from "../grown-app.ts";
+import { AuthSession } from "../machines/session.ts";
 
 /**
  * Elif signed in with a saved handle, asked to sign in again: every sign-in-again Story starts

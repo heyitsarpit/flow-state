@@ -1,6 +1,6 @@
 import type { Fault } from "./faults.ts";
 
-const SECTIONS = "tests/pending/draft/sections.test.ts";
+const SECTIONS = "tests/draft/sections.test.ts";
 
 /**
  * The fragments slice's planted faults: instances, their walk and their work.

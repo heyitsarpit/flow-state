@@ -1,7 +1,7 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { AuthFake, ProfileFake } from "../server/layer.ts";
-import { authReauthSetup, reauthSession } from "./app.ts";
-import { AuthSession } from "./session.ts";
+import { authReauthSetup, reauthSession } from "../grown-app.ts";
+import { AuthSession } from "../machines/session.ts";
 
 /**
  * What a signed-in user does when asked to sign in again, for generated runs: the provider's yes

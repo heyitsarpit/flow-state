@@ -1,9 +1,9 @@
 import { samplesOf } from "../../../src/host/testing/index.ts";
 import { mainCustomer } from "../app.ts";
 import { Customer } from "../machines/customer.ts";
-import { checkedForm } from "./app.ts";
-import { stepUpStory } from "./stories.ts";
-import { TransferForm } from "./transfer-form.ts";
+import { checkedForm } from "../grown-app.ts";
+import { stepUpStory } from "./fragments.ts";
+import { TransferForm } from "../machines/transfer-form.ts";
 
 /**
  * What a customer does with a transfer and its extra check, for generated runs: amounts of 0,

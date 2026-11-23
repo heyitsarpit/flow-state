@@ -1,10 +1,10 @@
 import { Layer } from "effect";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { AuthLive } from "../adapters/auth.ts";
-import { ProfileLive } from "../adapters/profiles.ts";
-import { authBannered } from "../app.ts";
-import { AuthSessionMachine } from "./session.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { AuthLive } from "./adapters/auth.ts";
+import { ProfileLive } from "./adapters/profiles.ts";
+import { authBannered } from "./app.ts";
+import { AuthSessionMachine } from "./machines/session.ts";
 
 /**
  * Elif's session, with its sign-in again.

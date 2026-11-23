@@ -1,6 +1,6 @@
 import { samplesOf } from "../../../src/host/testing/index.ts";
-import { Quote } from "./quote.ts";
-import { ada, quoteStory } from "./stories.ts";
+import { Quote } from "../machines/quote.ts";
+import { ada, quoteStory } from "./fragments.ts";
 
 /**
  * What a driver does with a quote, for generated runs: an empty holder and licence, claims of

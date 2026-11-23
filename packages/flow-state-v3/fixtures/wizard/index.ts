@@ -1,6 +1,6 @@
+import { wizardFragments } from "./fragments.ts";
 import { Option } from "effect";
 import { benchTurn, manifest } from "../manifest.ts";
-import { wizardGrown, wizardGrownSetup } from "./app.ts";
 import { manyBookings, quoteOf, seededStress } from "./stories/load.ts";
 import { samples } from "./stories/samples.ts";
 import { slotSamples, slotStories } from "./stories/slots.ts";
@@ -12,11 +12,18 @@ import { confirmingInUse, releaseSamples } from "./stories/releases.ts";
  */
 export const wizard = manifest({
   name: "wizard",
-  setup: wizardGrownSetup,
-  app: wizardGrown,
-  stories: { ...stories, ...slotStories, manyBookings, seededStress, confirmingInUse },
-  samples: [samples, slotSamples, releaseSamples],
-  stressSamples: [samples, slotSamples, releaseSamples],
+  setup: wizardFragments.setup,
+  app: wizardFragments.app,
+  stories: {
+    ...stories,
+    ...slotStories,
+    manyBookings,
+    seededStress,
+    confirmingInUse,
+    ...wizardFragments.stories,
+  },
+  samples: [samples, slotSamples, releaseSamples, ...wizardFragments.samples],
+  stressSamples: [samples, slotSamples, releaseSamples, ...wizardFragments.stressSamples],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: samples, stress: samples }),
@@ -42,10 +49,11 @@ export const wizard = manifest({
         storesBeside: true,
       },
     },
+    ...wizardFragments.pairs,
   ],
   bench: {
     probe: (n) => quoteOf(n),
     persist: Option.some(() => stories.usual),
-    stories: [benchTurn(() => stories.extendBurst)],
+    stories: [benchTurn(() => stories.extendBurst), ...wizardFragments.bench],
   },
 });

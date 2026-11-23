@@ -1,9 +1,9 @@
 import { Layer } from "effect";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { BookingLive } from "../adapters/booking.ts";
-import { BookingMachine } from "../machines/booking.ts";
-import { QuoteMachine } from "./quote.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { BookingLive } from "./adapters/booking.ts";
+import { BookingMachine } from "./machines/booking.ts";
+import { QuoteMachine } from "./machines/quote.ts";
 
 /**
  * A quote, named by its id.

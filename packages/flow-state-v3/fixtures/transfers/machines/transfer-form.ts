@@ -2,6 +2,9 @@ import { Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { balance } from "../operations/reads.ts";
 import { Customer } from "./customer.ts";
+import { StepUp } from "./step-up.ts";
+
+const STEP_UP_FROM = 5_000;
 
 /**
  * A transfer form: the amount typed, the account it sends from as its customer provides it, and
@@ -10,8 +13,14 @@ import { Customer } from "./customer.ts";
 export const TransferForm = definition({
   id: "Bank/TransferForm",
   persist: false,
-  states: ["EDITING", "CHECKING", "READY"],
-  events: { Amount: { cents: Schema.Number }, Check: {} },
+  states: ["EDITING", "CHECKING", "READY", { STEP_UP: StepUp }, "CONFIRMED"],
+  events: {
+    Amount: { cents: Schema.Number },
+    Check: {},
+    Confirm: {},
+    CodeAccepted: {},
+    CodeRefused: {},
+  },
   internalEvents: {
     AccountChanged: { account: Schema.String },
     BalanceRead: { cents: Schema.Number },
@@ -40,7 +49,8 @@ export const TransferForm = definition({
 /**
  * The form: Check reads the customer's account through its context, keeps it as the account it
  * checked and reads that account's balance, ready when the amount fits it; a change of account
- * returns it to editing.
+ * returns it to editing. Confirming a ready transfer of 50 or more goes through the bank's extra
+ * check first; a failed check returns to editing, and so does a change of account mid-check.
  */
 export const TransferFormMachine = machine(TransferForm, ({ S, E, O, C }) => ({
   default: S.EDITING,
@@ -82,6 +92,33 @@ export const TransferFormMachine = machine(TransferForm, ({ S, E, O, C }) => ({
         },
       },
     },
-    READY: {},
+    READY: {
+      on: {
+        Confirm: [
+          {
+            target: S.STEP_UP,
+            guard: [({ memory }) => memory.cents >= STEP_UP_FROM || deny("Small")],
+          },
+          { target: S.CONFIRMED },
+        ],
+      },
+    },
+    STEP_UP: {
+      input: ({ memory }) => ({ cents: memory.cents }),
+      exits: {
+        Verified: S.CONFIRMED,
+        Failed: {
+          target: S.EDITING,
+          updateMemory: ({ payload }) => ({
+            notice: `the check failed after ${String(payload.tries)} codes`,
+          }),
+        },
+      },
+      on: {
+        CodeAccepted: { raise: [E.STEP_UP.Accepted] },
+        CodeRefused: { raise: [E.STEP_UP.Refused] },
+      },
+    },
+    CONFIRMED: {},
   },
 }));

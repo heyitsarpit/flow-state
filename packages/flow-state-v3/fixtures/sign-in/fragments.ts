@@ -1,7 +1,7 @@
-import { benchTurn } from "../../manifest.ts";
-import { authReauth, authReauthSetup } from "./app.ts";
-import { reauthSamples } from "./samples.ts";
-import { reauthConfirmed, reauthStories } from "./stories.ts";
+import { benchTurn } from "../manifest.ts";
+import { authReauth, authReauthSetup } from "./grown-app.ts";
+import { reauthSamples } from "./stories/fragment-samples.ts";
+import { reauthConfirmed, reauthStories } from "./stories/fragments.ts";
 
 /**
  * What sign-in's manifest takes once fragments load: the grown app and setup, which replace the

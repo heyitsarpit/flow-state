@@ -1,12 +1,12 @@
 import { Layer } from "effect";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { AccountsLive } from "../adapters/accounts.ts";
-import { BankLive } from "../adapters/bank.ts";
-import { mainCustomer } from "../app.ts";
-import { CustomerMachine } from "../machines/customer.ts";
-import { TransfersMachine } from "../machines/transfers.ts";
-import { TransferFormMachine } from "./transfer-form.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { AccountsLive } from "./adapters/accounts.ts";
+import { BankLive } from "./adapters/bank.ts";
+import { mainCustomer } from "./app.ts";
+import { CustomerMachine } from "./machines/customer.ts";
+import { TransfersMachine } from "./machines/transfers.ts";
+import { TransferFormMachine } from "./machines/transfer-form.ts";
 
 /**
  * The send form, with the bank's extra check.

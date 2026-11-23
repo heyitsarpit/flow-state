@@ -2,9 +2,8 @@ import { Array as Arr, Context, type Layer, Option } from "effect";
 import type { Compiled } from "../core/compiled.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { type Finding, flowError, flowErrorOf } from "../error.ts";
-import type { RequirementsOf } from "../contract.ts";
 import type { Machine } from "../definition.ts";
-import type { Parts } from "../derive.ts";
+import type { RequirementsOfDefinition } from "../fragment-types.ts";
 import type { ActorRef } from "./refs.ts";
 import type { Store, StoreScope } from "./store.ts";
 
@@ -44,8 +43,8 @@ export type App<M extends Readonly<Record<string, AppEntry>> = Readonly<Record<s
  * must provide.
  */
 export type ServicesOf<A extends App> = {
-  readonly [K in keyof A["machines"]]: RequirementsOf<
-    Parts<MachineOf<A["machines"][K]>["definition"]>["Operations"]
+  readonly [K in keyof A["machines"]]: RequirementsOfDefinition<
+    MachineOf<A["machines"][K]>["definition"]
   >;
 }[keyof A["machines"]];
 

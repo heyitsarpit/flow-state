@@ -2,8 +2,8 @@ import { Story } from "../../../src/host/testing/index.ts";
 import { mainCustomer } from "../app.ts";
 import { Customer } from "../machines/customer.ts";
 import { AccountsFake, BankFake } from "../server/layer.ts";
-import { bankStepUpSetup, checkedForm } from "./app.ts";
-import { TransferForm } from "./transfer-form.ts";
+import { bankStepUpSetup, checkedForm } from "../grown-app.ts";
+import { TransferForm } from "../machines/transfer-form.ts";
 
 /**
  * The grown bank app over its fakes: every extra-check Story starts here.

@@ -76,3 +76,10 @@ export const repairsOf = (run: StoryRun) =>
  */
 export const instanceResets = (run: StoryRun) =>
   run.evidence.filter((e) => e._tag === "Reported" && e.code === "InstanceReset");
+
+/**
+ * Whether a state is at or below a path, as a host's state is while its subroutine runs
+ * (`CHALLENGE.OPEN.BANK` is under `CHALLENGE`).
+ */
+export const under = (state: string, path: string) =>
+  state === path || state.startsWith(`${path}.`);

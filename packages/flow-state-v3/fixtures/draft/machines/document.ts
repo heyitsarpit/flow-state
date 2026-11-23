@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { definition, Flow, machine } from "../../../src/index.ts";
+import { Section } from "./section.ts";
 import { document } from "../operations/reads.ts";
 import { save } from "../operations/writes.ts";
 
@@ -10,8 +11,25 @@ import { save } from "../operations/writes.ts";
 export const Document = definition({
   id: "Draft/Document",
   persist: true,
-  states: ["LOADING", "EDITING"],
-  events: { Open: {}, Edit: { body: Schema.String }, Retry: {}, Close: {} },
+  states: [
+    "LOADING",
+    {
+      EDITING: Flow.state(
+        {},
+        { traits: { parts: Section.each({ of: "sections", by: "id", max: 50 }).resumable() } },
+      ),
+    },
+  ],
+  events: {
+    Open: {},
+    Edit: { body: Schema.String },
+    Retry: {},
+    Close: {},
+    AddSection: { id: Schema.String, heading: Schema.String },
+    RemoveSection: { id: Schema.String },
+    AttachImage: { section: Schema.String, image: Schema.String, size: Schema.Number },
+    DetachImage: { section: Schema.String },
+  },
   internalEvents: {
     Loaded: { title: Schema.String, body: Schema.String, revision: Schema.Number },
     LoadFailed: {},
@@ -26,6 +44,10 @@ export const Document = definition({
     body: Flow.initial(Schema.String, ""),
     revision: Flow.initial(Schema.Number, 0),
     notice: Flow.initial(Schema.String, ""),
+    sections: Flow.initial(
+      Schema.Array(Schema.Struct({ id: Schema.String, heading: Schema.String })),
+      [],
+    ),
   },
   operations: ({ E }) => ({
     document: document.outcomes({
@@ -57,9 +79,11 @@ export const Document = definition({
  * Opening reads the document; each edit saves the body on the revision read, the latest edit
  * winning, and a save the server took is written into the read, so the document shows it as
  * fresh; a save that conflicts reads the document again now; a save the author is unsure of is
- * tried again on Retry; closing clears the read off the device.
+ * tried again on Retry; closing clears the read off the device. Each section is placed while the
+ * document is being edited and waits as it was while it is closed; an image attached to a section
+ * goes up with it.
  */
-export const DocumentMachine = machine(Document, ({ S, O }) => ({
+export const DocumentMachine = machine(Document, ({ S, E, O }) => ({
   default: S.LOADING,
   on: {
     Open: { actions: [O.document.lookup(({ memory }) => ({ id: memory.id }))] },
@@ -73,11 +97,34 @@ export const DocumentMachine = machine(Document, ({ S, O }) => ({
     },
     LoadFailed: { updateMemory: () => ({ notice: "offline" }) },
     Close: { target: S.LOADING, actions: [O.document.clear(({ memory }) => ({ id: memory.id }))] },
+    AddSection: {
+      updateMemory: ({ event, memory }) => ({
+        sections: [...memory.sections, { id: event.id, heading: event.heading }],
+      }),
+    },
+    RemoveSection: {
+      updateMemory: ({ event, memory }) => ({
+        sections: memory.sections.filter((s) => s.id !== event.id),
+      }),
+    },
   },
   states: {
     LOADING: {},
     EDITING: {
+      traits: { parts: { input: ({ item }) => ({ id: item.id, heading: item.heading }) } },
       on: {
+        AttachImage: {
+          raise: [
+            E.parts.Attach.from(({ event }) => ({
+              section: event.section,
+              image: event.image,
+              size: event.size,
+            })),
+          ],
+        },
+        DetachImage: {
+          raise: [E.parts.Detach.from(({ event }) => ({ section: event.section }))],
+        },
         Edit: {
           updateMemory: ({ event }) => ({ body: event.body }),
           actions: [

@@ -1,8 +1,8 @@
 import { Story } from "../../../src/host/testing/index.ts";
 import { Images } from "../server/images.ts";
 import { DocsFake, ImagesFake } from "../server/layer.ts";
-import { sectioned, sectionsSetup } from "./app.ts";
-import { Document } from "./document.ts";
+import { sectioned, sectionsSetup } from "../grown-app.ts";
+import { Document } from "../machines/document.ts";
 
 /**
  * The grown draft app over its documents fake: every sections Story starts here.

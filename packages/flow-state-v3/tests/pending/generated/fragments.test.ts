@@ -17,7 +17,8 @@ const sets = [
   ],
   [
     "wizard",
-    () => import("../../../fixtures/wizard/pending/samples.ts").then((m) => m.quoteSamples),
+    () =>
+      import("../../../fixtures/wizard/stories/fragment-samples.ts").then((m) => m.quoteSamples),
   ],
   [
     "kanban",
@@ -25,15 +26,20 @@ const sets = [
   ],
   [
     "draft",
-    () => import("../../../fixtures/draft/pending/samples.ts").then((m) => m.sectionsSamples),
+    () =>
+      import("../../../fixtures/draft/stories/fragment-samples.ts").then((m) => m.sectionsSamples),
   ],
   [
     "transfers",
-    () => import("../../../fixtures/transfers/pending/samples.ts").then((m) => m.stepUpSamples),
+    () =>
+      import("../../../fixtures/transfers/stories/fragment-samples.ts").then(
+        (m) => m.stepUpSamples,
+      ),
   ],
   [
     "sign-in",
-    () => import("../../../fixtures/sign-in/pending/samples.ts").then((m) => m.reauthSamples),
+    () =>
+      import("../../../fixtures/sign-in/stories/fragment-samples.ts").then((m) => m.reauthSamples),
   ],
   [
     "sync",

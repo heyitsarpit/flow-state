@@ -1,3 +1,4 @@
+import { ImagesLive } from "../adapters/images.ts";
 import { Effect, Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
@@ -15,10 +16,11 @@ import { DocsLive } from "../adapters/docs.ts";
 import { documentSetup, plan } from "../app.ts";
 import { Document, DocumentMachine } from "../machines/document.ts";
 import { LibraryMachine } from "../machines/library.ts";
+import { Section } from "../machines/section.ts";
 import { document } from "../operations/reads.ts";
 import { save } from "../operations/writes.ts";
 import { Docs } from "../server/docs.ts";
-import { DocsFake } from "../server/layer.ts";
+import { DocsFake, ImagesFake } from "../server/layer.ts";
 import { DocsApi } from "../services.ts";
 
 /**
@@ -122,13 +124,21 @@ export const TaggedDocumentMachine = machine(TaggedDocument, ({ S, O }) => ({
 }));
 
 /**
- * A document of a release that only adds sharing: its saved fields are the first release's, listed
- * in another order, and no field is added or removed.
+ * A document of a release that only adds sharing: its saved fields and its sections are the first
+ * release's, listed in another order, and no field is added or removed.
  */
 export const SharedDocument = definition({
   id: "Draft/Document",
   persist: true,
-  states: ["LOADING", "EDITING"],
+  states: [
+    "LOADING",
+    {
+      EDITING: Flow.state(
+        {},
+        { traits: { parts: Section.each({ of: "sections", by: "id", max: 50 }).resumable() } },
+      ),
+    },
+  ],
   events: { Open: {}, Edit: { body: Schema.String }, Share: {}, Retry: {}, Close: {} },
   internalEvents: {
     Loaded: { title: Schema.String, body: Schema.String, revision: Schema.Number },
@@ -144,6 +154,10 @@ export const SharedDocument = definition({
     revision: Flow.initial(Schema.Number, 0),
     body: Flow.initial(Schema.String, ""),
     title: Flow.initial(Schema.String, ""),
+    sections: Flow.initial(
+      Schema.Array(Schema.Struct({ id: Schema.String, heading: Schema.String })),
+      [],
+    ),
   },
   operations: ({ E }) => ({
     document: document.outcomes({
@@ -191,6 +205,7 @@ export const SharedDocumentMachine = machine(SharedDocument, ({ S, O }) => ({
   states: {
     LOADING: {},
     EDITING: {
+      traits: { parts: { input: ({ item }) => ({ id: item.id, heading: item.heading }) } },
       on: {
         Edit: {
           updateMemory: ({ event }) => ({ body: event.body }),
@@ -220,7 +235,12 @@ export const SharedDocumentMachine = machine(SharedDocument, ({ S, O }) => ({
   },
 }));
 
-const servicesOf = () => Layer.merge(DocsLive("https://docs.example"), layerIndexedDb());
+const servicesOf = () =>
+  Layer.mergeAll(
+    DocsLive("https://docs.example"),
+    ImagesLive("https://images.example"),
+    layerIndexedDb(),
+  );
 
 /**
  * The tagging release's real setup: the documents service over HTTP, persisted, each capture
@@ -263,7 +283,7 @@ export const documentOf = (n: number) => actorRef(DocumentMachine, { id: `doc-${
  * The tagging release over the store a release left, as a Story with no steps yet.
  */
 export const taggedOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(taggedSetup, { id, fixtures: [DocsFake] })
+  Story.app(taggedSetup, { id, fixtures: [DocsFake, ImagesFake] })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -271,7 +291,7 @@ export const taggedOver = (id: string, stored: ReadonlyMap<string, string>) =>
  * The sharing release over the store a release left, as a Story with no steps yet.
  */
 export const sharedOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(sharedSetup, { id, fixtures: [DocsFake] })
+  Story.app(sharedSetup, { id, fixtures: [DocsFake, ImagesFake] })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -281,7 +301,7 @@ export const sharedOver = (id: string, stored: ReadonlyMap<string, string>) =>
  */
 export const saveOut = Story.app(documentSetup, {
   id: "draft/release-save-out",
-  fixtures: [DocsFake],
+  fixtures: [DocsFake, ImagesFake],
 })
   .ensure(plan)
   .send(plan, Document.E.Open())
@@ -302,7 +322,10 @@ export const manyEdited = (n: number) =>
           .ensure(doc)
           .send(doc, Document.E.Open())
           .send(doc, Document.E.Edit({ body: `draft ${String(i)}` })),
-      Story.app(documentSetup, { id: `draft/release-many-${String(n)}`, fixtures: [DocsFake] }),
+      Story.app(documentSetup, {
+        id: `draft/release-many-${String(n)}`,
+        fixtures: [DocsFake, ImagesFake],
+      }),
     )
     .checkpoint("edited");
 
@@ -439,7 +462,7 @@ export const revisionPlan = actorRef(RevisionDocumentMachine, { id: "doc-1" });
  * The revision release over the store a release left, as a Story with no steps yet.
  */
 export const revisionOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(revisionSetup, { id, fixtures: [DocsFake] })
+  Story.app(revisionSetup, { id, fixtures: [DocsFake, ImagesFake] })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -468,8 +491,11 @@ export const taggedRecords: ReadonlyArray<readonly [string, string]> = [
  */
 export const releaseSamples = samplesOf({
   id: "draft-releases",
-  story: Story.app(documentSetup, { id: "draft-releases/samples", fixtures: [DocsFake] }),
-  names: { setup: "documentSetup", fixtures: ["DocsFake"] },
+  story: Story.app(documentSetup, {
+    id: "draft-releases/samples",
+    fixtures: [DocsFake, ImagesFake],
+  }),
+  names: { setup: "documentSetup", fixtures: ["DocsFake", "ImagesFake"] },
   actors: { plan },
   servers: { Docs },
   failures: taggedRecords.map(([key, text]) => Fake.storage.put(key, text)),

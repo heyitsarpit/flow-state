@@ -1,7 +1,7 @@
 import { Story } from "../../../src/host/testing/index.ts";
 import { BookingFake } from "../server/layer.ts";
-import { quote, wizardQuotesSetup } from "./app.ts";
-import { Quote } from "./quote.ts";
+import { quote, wizardQuotesSetup } from "../grown-app.ts";
+import { Quote } from "../machines/quote.ts";
 
 /**
  * The grown wizard app over its booking fake: every quote Story starts here.

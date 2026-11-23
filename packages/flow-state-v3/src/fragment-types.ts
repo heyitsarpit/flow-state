@@ -1,5 +1,5 @@
 import type { Values } from "./core/compiled.ts";
-import type { Bound } from "./contract.ts";
+import type { Bound, RequirementsOf } from "./contract.ts";
 import type {
   AnyDefinition,
   Definition,
@@ -8,6 +8,7 @@ import type {
   StateTree,
 } from "./definition.ts";
 import type { Declared, InputOf, MemoryOf, PayloadOf } from "./derive.ts";
+import type { NamesOf } from "./state-tree.ts";
 import type { Callback, Exit, OptionalCallback, Plain, PlacedState } from "./flow.ts";
 import type { Branded } from "./made.ts";
 import type { ActionToken, Handler, Port, ScheduleDecls } from "./tokens.ts";
@@ -420,3 +421,28 @@ type SlotFaults<Slots, HM> = {
 export type SlotCheck<Slots, HM> = [SlotFaults<Slots, HM>] extends [never]
   ? Record<never, never>
   : { readonly traits: SlotFaults<Slots, HM> };
+
+type RequiredBy<D> = D extends {
+  readonly [Declared]: {
+    readonly states: infer States;
+    readonly traits: infer Tr;
+    readonly operations: infer O;
+  };
+}
+  ? | RequirementsOf<O>
+    | (Erased<States, Tr> extends true ? never : SlotRequirements<SlotsOf<States, Tr>>)
+  : never;
+
+// A definition whose types are erased, as a host Flow writes itself: its slots are not known.
+type Erased<States, Tr> =
+  string extends NamesOf<States> ? true : string extends keyof Tr ? true : false;
+
+type SlotRequirements<Slots> = {
+  readonly [S in keyof Slots]: RequiredBy<SlotOf<Slots[S]>["decl"]["definition"]>;
+}[keyof Slots];
+
+/**
+ * The services a definition's operations require, with those of every fragment it places, at
+ * every depth: what an app's setup or a Story's fixtures must provide.
+ */
+export type RequirementsOfDefinition<D> = RequiredBy<D>;

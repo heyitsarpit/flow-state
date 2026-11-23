@@ -2,13 +2,13 @@ import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { draftSetup, library } from "../app.ts";
 import { Library } from "../machines/library.ts";
 import { Docs } from "../server/docs.ts";
-import { DocsFake } from "../server/layer.ts";
+import { DocsFake, ImagesFake } from "../server/layer.ts";
 
 /**
  * The draft app over its port fake, with the library ensured.
  */
 export const draftStory = (id: string) =>
-  Story.app(draftSetup, { id, fixtures: [DocsFake] }).ensure(library);
+  Story.app(draftSetup, { id, fixtures: [DocsFake, ImagesFake] }).ensure(library);
 
 const showPlan = Library.E.Show({ id: "doc-1" });
 
@@ -54,7 +54,10 @@ const edited = Docs.edit({ id: "doc-1", body: "# Goals\nsecond draft" });
  * and lost reads whose cleanups die, a forgotten library, reloads that land held writes or refuse
  * the store's load, and an offline spell.
  */
-export const seededStress = Story.app(draftSetup, { id: "draft/stress-36", fixtures: [DocsFake] })
+export const seededStress = Story.app(draftSetup, {
+  id: "draft/stress-36",
+  fixtures: [DocsFake, ImagesFake],
+})
   .world(Docs.outline.hold(), Docs.outline.cleanup("dies"))
   .ensure(library)
   .world(Fake.storage.hold())
@@ -192,8 +195,8 @@ export const stories = { savedEntry, savedEntryExpired, outlineKeptNoTime, seede
  */
 export const samples = samplesOf({
   id: "draft",
-  story: Story.app(draftSetup, { id: "draft/samples", fixtures: [DocsFake] }),
-  names: { setup: "draftSetup", fixtures: ["DocsFake"] },
+  story: Story.app(draftSetup, { id: "draft/samples", fixtures: [DocsFake, ImagesFake] }),
+  names: { setup: "draftSetup", fixtures: ["DocsFake", "ImagesFake"] },
   actors: { library },
   servers: { Docs },
   failures: [],

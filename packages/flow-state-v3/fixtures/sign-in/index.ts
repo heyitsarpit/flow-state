@@ -1,6 +1,7 @@
+import { signInFragments } from "./fragments.ts";
 import { Option } from "effect";
 import { benchPoint, benchStress, benchTurn, manifest } from "../manifest.ts";
-import { authIdle, authIdleSetup, sessionOf } from "./app.ts";
+import { sessionOf } from "./app.ts";
 import { idleSamples, idleStories } from "./stories/idle.ts";
 import { passwordRemembered, releaseSamples } from "./stories/releases.ts";
 import {
@@ -58,8 +59,8 @@ import {
  */
 export const signIn = manifest({
   name: "sign-in",
-  setup: authIdleSetup,
-  app: authIdle,
+  setup: signInFragments.setup,
+  app: signInFragments.app,
   stories: {
     ...stories,
     passwordRemembered,
@@ -94,6 +95,7 @@ export const signIn = manifest({
     deviceChain,
     signOutRetiredLink,
     ...idleStories,
+    ...signInFragments.stories,
   },
   samples: [
     samples,
@@ -104,6 +106,7 @@ export const signIn = manifest({
     idleSamples,
     recordSamples,
     releaseSamples,
+    ...signInFragments.samples,
   ],
   stressSamples: [
     samples,
@@ -114,6 +117,7 @@ export const signIn = manifest({
     idleSamples,
     recordSamples,
     releaseSamples,
+    ...signInFragments.stressSamples,
   ],
   long: Option.some(long),
   savedStress: { story: seededStress, seed: 36 },
@@ -159,6 +163,7 @@ export const signIn = manifest({
         storesBeside: false,
       },
     },
+    ...signInFragments.pairs,
   ],
   bench: {
     probe: (n) => sessionOf(n),
@@ -172,6 +177,7 @@ export const signIn = manifest({
         unit: "chars",
         growth: "linear",
       }),
+      ...signInFragments.bench,
     ],
   },
 });

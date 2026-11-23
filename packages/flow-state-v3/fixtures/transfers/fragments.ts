@@ -1,7 +1,7 @@
-import { benchTurn } from "../../manifest.ts";
-import { bankStepUp, bankStepUpSetup } from "./app.ts";
-import { stepUpSamples } from "./samples.ts";
-import { stepUpVerified, stepUpStories } from "./stories.ts";
+import { benchTurn } from "../manifest.ts";
+import { bankStepUp, bankStepUpSetup } from "./grown-app.ts";
+import { stepUpSamples } from "./stories/fragment-samples.ts";
+import { stepUpVerified, stepUpStories } from "./stories/fragments.ts";
 
 /**
  * What transfers's manifest takes once fragments load: the grown app and setup, which replace the

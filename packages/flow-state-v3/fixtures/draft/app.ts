@@ -1,3 +1,4 @@
+import { ImagesLive } from "./adapters/images.ts";
 import { Layer } from "effect";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { actorRef, app, runtimeSetup } from "../../src/index.ts";
@@ -26,7 +27,11 @@ export const draftApp = app({ id: "draft", machines: { library: LibraryMachine }
  */
 export const draftSetup = runtimeSetup({
   app: draftApp,
-  services: Layer.merge(DocsLive("https://docs.example"), layerIndexedDb()),
+  services: Layer.mergeAll(
+    DocsLive("https://docs.example"),
+    ImagesLive("https://images.example"),
+    layerIndexedDb(),
+  ),
   scope: "draft",
   persistence: { captureMs: 0 },
 });
@@ -50,7 +55,11 @@ export const documentApp = app({
  */
 export const documentSetup = runtimeSetup({
   app: documentApp,
-  services: Layer.merge(DocsLive("https://docs.example"), layerIndexedDb()),
+  services: Layer.mergeAll(
+    DocsLive("https://docs.example"),
+    ImagesLive("https://images.example"),
+    layerIndexedDb(),
+  ),
   scope: "draft",
   persistence: { captureMs: 0 },
 });

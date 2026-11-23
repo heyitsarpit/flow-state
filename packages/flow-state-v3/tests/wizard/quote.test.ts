@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, sweptClean } from "../../fragments.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
+import { playedFragments, sweptClean, under } from "../fragments.ts";
 
 // Subroutines in the wizard's `Quote`: `Driver` placed at two depths (DETAILS.MAIN_DRIVER and
 // EXTRAS.NAMED.SECOND_DRIVER) and `Vehicle`, a leaf subroutine. Expected results are Machines O1
@@ -8,7 +8,7 @@ import { playedFragments, sweptClean } from "../../fragments.ts";
 // an optional callback ignores) and the Changes Spec's End table and R5. The fixture loads inside
 // each test, since `subroutine` is not built.
 
-const stories = () => import("../../../fixtures/wizard/pending/stories.ts");
+const stories = () => import("../../fixtures/wizard/stories/fragments.ts");
 
 const adaAt = async (cut: Cut) => cut.read((await stories()).ada);
 
@@ -18,7 +18,7 @@ describe("a subroutine at two depths (Machines O1, O2; Changes R13)", () => {
     const claims = await adaAt(run.checkpoints["main claims"]);
     const car = await adaAt(run.checkpoints.car);
 
-    expect(claims?.state).toMatch(/^DETAILS\.MAIN_DRIVER/u);
+    expect(under(claims?.state ?? "", "DETAILS.MAIN_DRIVER")).toBe(true);
     expect(claims?.memory.MAIN_DRIVER).toMatchObject({ licence: "LOVEL-815" });
     expect(car?.state).toBe("CAR");
     expect(car?.memory.car).toBeNull();
@@ -31,7 +31,7 @@ describe("a subroutine at two depths (Machines O1, O2; Changes R13)", () => {
     const second = await adaAt(run.checkpoints["second driver"]);
     const cover = await adaAt(run.checkpoints.cover);
 
-    expect(second?.state).toMatch(/^EXTRAS\.NAMED\.SECOND_DRIVER/u);
+    expect(under(second?.state ?? "", "EXTRAS.NAMED.SECOND_DRIVER")).toBe(true);
     expect(second?.memory.SECOND_DRIVER).toMatchObject({ licence: "" });
     expect(cover?.state).toBe("EXTRAS.NAMED.COVER");
     expect(cover?.memory.second).toEqual({ licence: "BYRON-788", claims: 0 });
@@ -98,7 +98,7 @@ describe("turns a subroutine refuses (Changes W3, W7)", () => {
     const run = await playedFragments((await stories()).quoteTwoMoves);
     const refused = await adaAt(run.checkpoints.refused);
 
-    expect(refused?.state).toMatch(/^DETAILS\.MAIN_DRIVER/u);
+    expect(under(refused?.state ?? "", "DETAILS.MAIN_DRIVER")).toBe(true);
     expect(refused?.memory.MAIN_DRIVER).toMatchObject({ licence: "" });
     expect(refused?.issues).toHaveLength(1);
   });
@@ -107,7 +107,7 @@ describe("turns a subroutine refuses (Changes W3, W7)", () => {
     const run = await playedFragments((await stories()).quoteUnreadableLicence);
     const refused = await adaAt(run.checkpoints.refused);
 
-    expect(refused?.state).toMatch(/^DETAILS\.MAIN_DRIVER/u);
+    expect(under(refused?.state ?? "", "DETAILS.MAIN_DRIVER")).toBe(true);
     expect(refused?.memory.MAIN_DRIVER).toMatchObject({ licence: "LOVEL?815" });
     expect(refused?.memory.licenceDraft).toBe("");
     expect(refused?.issues).toHaveLength(1);

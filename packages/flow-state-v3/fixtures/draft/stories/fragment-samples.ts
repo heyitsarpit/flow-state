@@ -1,7 +1,9 @@
 import { samplesOf } from "../../../src/host/testing/index.ts";
-import { sectioned } from "./app.ts";
-import { Document } from "./document.ts";
-import { sectionsStory } from "./stories.ts";
+import { sectioned } from "../grown-app.ts";
+import { Document } from "../machines/document.ts";
+import { Docs } from "../server/docs.ts";
+import { Images } from "../server/images.ts";
+import { sectionsStory } from "./fragments.ts";
 
 /**
  * What an author does with a document's sections, for generated runs: sections added (an empty
@@ -13,7 +15,7 @@ export const sectionsSamples = samplesOf({
   story: sectionsStory("draft-sections/samples"),
   names: { setup: "sectionsSetup", fixtures: ["DocsFake", "ImagesFake"] },
   actors: { sectioned },
-  servers: {},
+  servers: { Docs, Images },
   failures: [],
   landedFailures: [],
   values: {},

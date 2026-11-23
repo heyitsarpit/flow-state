@@ -1,7 +1,8 @@
+import { ImagesLive } from "../../fixtures/draft/adapters/images.ts";
 import { Effect, Layer, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { DocsLive } from "../../fixtures/draft/adapters/docs.ts";
-import { DocsFake } from "../../fixtures/draft/server/layer.ts";
+import { DocsFake, ImagesFake } from "../../fixtures/draft/server/layer.ts";
 import { Doc, DocsApi } from "../../fixtures/draft/services.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
@@ -64,7 +65,11 @@ const build = <A>(read: ReturnType<typeof persisted<A>>) => {
 
   const setup = runtimeSetup({
     app: app({ id: "draft", machines: { document: ReaderMachine } }),
-    services: Layer.merge(DocsLive("https://docs.example"), layerIndexedDb()),
+    services: Layer.mergeAll(
+      DocsLive("https://docs.example"),
+      ImagesLive("https://images.example"),
+      layerIndexedDb(),
+    ),
     scope: "draft",
     persistence: { captureMs: 0 },
   });
@@ -76,7 +81,10 @@ const original = build(persisted("Draft/document", Doc));
 
 // The saved entry the original build writes when the plan's read lands.
 const savedText = async () => {
-  const run = await Story.app(original.setup, { id: "draft/edit-source", fixtures: [DocsFake] })
+  const run = await Story.app(original.setup, {
+    id: "draft/edit-source",
+    fixtures: [DocsFake, ImagesFake],
+  })
     .ensure(original.ref)
     .send(original.ref, original.open)
     .checkpoint("loaded")
@@ -95,7 +103,10 @@ const savedText = async () => {
 const keptBy = async (edited: ReturnType<typeof build>) => {
   const [key, text] = await savedText();
 
-  const run = await Story.app(edited.setup, { id: "draft/edit-target", fixtures: [DocsFake] })
+  const run = await Story.app(edited.setup, {
+    id: "draft/edit-target",
+    fixtures: [DocsFake, ImagesFake],
+  })
     .world(Fake.storage.put(key, text))
     .reload({ reattach: false })
     .checkpoint("booted")
