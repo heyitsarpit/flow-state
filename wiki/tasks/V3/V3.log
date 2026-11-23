@@ -708,3 +708,7 @@ note 2026-11-23T19:37:40Z
 note 2026-11-23T20:07:38Z
     [decided: user 2026-11-24] Plan-to-types parity slice @task.V3.T148 (T149 to T152) added to P4 before the host
     slices, from the 2026-11-24 type audit.
+
+note 2026-11-23T23:38:34Z
+    Fragments T109 and T110 at review (builder through 97f8d628); slice close review sent to the requirements reviewer.
+    For the user: two stress limits raised by the builder (fragment copy cost), held as a decision.
