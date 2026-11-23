@@ -1,0 +1,174 @@
+import { describe, expect, it } from "vite-plus/test";
+import type { Cut } from "../../../src/host/testing/index.ts";
+import { played } from "../../rules/played.ts";
+import { sweptClean, tagged } from "../fragments.ts";
+
+// Fragments in the home fixture: `Sensor` placed once per listed sensor on `Room`'s ONLINE node,
+// `.each({ of: "sensors", by: "id", max: 32 }).resumable()`. Expected results are the Changes Spec's
+// instance table (`algorithm`, Instances), Holders table and R12 to R17, and Machines O1 and O8.
+// Every case loads its fixture inside the test, since `trait` and `Flow.state` are not built.
+
+const stories = () => import("../../../fixtures/home/pending/stories.ts");
+
+// The lounge's probes at a cut: the snapshot's keyed list under the slot's name (Machines O8).
+const probesAt = async (cut: Cut) => {
+  const { lounge } = await stories();
+
+  return cut.read(lounge)?.memory.probes;
+};
+
+const keysAt = async (cut: Cut) => (await probesAt(cut)).map((p: { key: string }) => p.key);
+
+const field = async (cut: Cut, name: string) =>
+  (await probesAt(cut)).map((p: Record<string, unknown>) => [p["key"], p[name]]);
+
+describe("probes placed per listed sensor (Changes R12, R13, I1, I2; Machines O1, O8)", () => {
+  it.fails("Changes R13: each listed sensor is a live copy in list order, each with its key and its input filled from its item", async () => {
+    const run = await played((await stories()).probesUsual);
+
+    expect(await probesAt(run.checkpoints.listed)).toMatchObject([
+      { key: "t1", id: "t1", room: "lounge", kind: "temperature", paused: false, faults: 0 },
+      { key: "m1", id: "m1", room: "lounge", kind: "motion", paused: false, faults: 0 },
+      { key: "t2", id: "t2", room: "lounge", kind: "temperature", paused: false, faults: 0 },
+    ]);
+  });
+});
+
+describe("probes frozen while the room is offline (Changes Instances, Holders; Operations FreezeAndCalls)", () => {
+  it.fails("Changes Instances: a resumable copy whose node is left freezes, keeping its memory, and is still shown", async () => {
+    const run = await played((await stories()).probesOffline);
+
+    expect(await field(run.checkpoints.offline, "calibrations")).toEqual([
+      ["t1", 1],
+      ["m1", 1],
+      ["t2", 1],
+    ]);
+  });
+
+  it.fails("Changes Holders, Freeze: each waiting lookup of a frozen copy is owed one Interrupted row, heard only after its thaw, once", async () => {
+    const run = await played((await stories()).probesOffline);
+
+    expect(await field(run.checkpoints.offline, "misses")).toEqual([
+      ["t1", 0],
+      ["m1", 0],
+      ["t2", 0],
+    ]);
+    expect(await field(run.checkpoints["answered offline"], "misses")).toEqual([
+      ["t1", 0],
+      ["m1", 0],
+      ["t2", 0],
+    ]);
+    expect(await field(run.checkpoints["online again"], "misses")).toEqual([
+      ["t1", 1],
+      ["m1", 1],
+      ["t2", 1],
+    ]);
+  });
+
+  it.fails("Operations FreezeAndCalls: a freeze leaves the entry's request running while the card still holds it", async () => {
+    const run = await played((await stories()).probesOffline);
+    const { Sensors } = await import("../../../fixtures/home/server/sensors.ts");
+
+    expect(run.checkpoints["answered offline"].read(Sensors.reading).at(-1)?.status).toBe(
+      "answered",
+    );
+  });
+
+  it.fails("Changes Instances: a frozen copy whose key leaves the list ends there, and only the others thaw", async () => {
+    const run = await played((await stories()).probeRemovedOffline);
+
+    expect(await keysAt(run.checkpoints.removed)).toEqual(["t1", "t2"]);
+    expect(await field(run.checkpoints["online again"], "calibrations")).toEqual([
+      ["t1", 1],
+      ["t2", 1],
+    ]);
+  });
+});
+
+describe("a probe that drops its own sensor (Changes R12, I10, X3; the views and the fold)", () => {
+  it.fails("Changes R12: the copy whose callback removes its key ends in the same turn, and the walk's one filling writes the list", async () => {
+    const run = await played((await stories()).probeFailed);
+
+    expect(await keysAt(run.checkpoints.failed)).toEqual(["t1", "t2"]);
+    expect(await field(run.checkpoints.failed, "faults")).toEqual([
+      ["t1", 0],
+      ["t2", 0],
+    ]);
+  });
+
+  it.fails("Changes I10: an ended copy's schedule is not armed in the turn that ended it, so no alarm outlives its scope (I12, judged at every cut by `played`); healthy copies hold theirs", async () => {
+    const run = await played((await stories()).probeFailed);
+
+    expect(await field(run.checkpoints.later, "faults")).toEqual([
+      ["t1", 0],
+      ["t2", 0],
+    ]);
+  });
+});
+
+describe("two copies whose callbacks write one host field in one turn (Changes, the views and the fold; W5)", () => {
+  it.fails("Changes W5: the one filling reached by two copies folds its writes in walk order, so both sensors leave the list and the turn is not refused", async () => {
+    const run = await played((await stories()).probesFailedTogether);
+
+    expect(await keysAt(run.checkpoints.failed)).toEqual(["m1"]);
+    expect(run.checkpoints.failed.read((await stories()).lounge)?.memory.sensors).toEqual([
+      { id: "m1", kind: "motion" },
+    ]);
+    expect(run.checkpoints.failed.read((await stories()).lounge)?.issues).toEqual([]);
+  });
+});
+
+describe("probes across reloads (Changes I14, R26; Restore R1)", () => {
+  it.fails("Changes I14: a reload brings each copy back with its memory and status, with no start, end or part", async () => {
+    const run = await played((await stories()).probesReloaded);
+
+    expect(await probesAt(run.checkpoints["reloaded live"])).toEqual(
+      await probesAt(run.checkpoints.calibrated),
+    );
+    expect(await field(run.checkpoints["online again"], "calibrations")).toEqual([
+      ["t1", 1],
+      ["m1", 1],
+      ["t2", 1],
+    ]);
+  });
+
+  it.fails("Changes I14: a reload at every step of the probes Stories breaks no run rule", async () => {
+    await sweptClean(Object.values((await stories()).probesStories));
+  });
+});
+
+describe("the repaired list (Changes Instances; Machines O1)", () => {
+  it.fails("Machines O1: keys past `max` are dropped with their repair, never refused, and a dropped key becomes a copy when an earlier key leaves", async () => {
+    const run = await played((await stories()).probesPastMax);
+
+    expect(await keysAt(run.checkpoints.full)).toHaveLength(32);
+    expect((await keysAt(run.checkpoints.full)).at(-1)).toBe("s31");
+    expect(tagged(run, "ListRepair").length).toBeGreaterThan(0);
+    expect(await keysAt(run.checkpoints["one gone"])).toEqual(
+      Array.from({ length: 32 }, (_, n) => `s${String(n + 1).padStart(2, "0")}`),
+    );
+  });
+
+  it.fails("Changes Instances: a repeated key keeps its first position, with its repair, and the turn is not refused", async () => {
+    const run = await played((await stories()).probesDuplicate);
+
+    expect(await probesAt(run.checkpoints.twice)).toMatchObject([
+      { key: "t1", kind: "temperature" },
+      { key: "m1", kind: "motion" },
+    ]);
+    expect(tagged(run, "ListRepair").length).toBeGreaterThan(0);
+    expect(run.checkpoints.twice.read((await stories()).lounge)?.issues).toEqual([]);
+  });
+});
+
+describe("who hears a probe's read (Changes R17, I9, Holders)", () => {
+  it.fails("Changes R17: a life-held read of an ended probe never reaches the probe that takes its key next; its row closes as evidence", async () => {
+    const run = await played((await stories()).probeReturned);
+    const t1 = async (name: "returned" | "answered") =>
+      (await probesAt(run.checkpoints[name])).find((p: { key: string }) => p.key === "t1");
+
+    expect(await t1("returned")).toMatchObject({ calibrations: 0, misses: 0 });
+    expect(await t1("answered")).toMatchObject({ calibrations: 0, misses: 0 });
+    expect(await keysAt(run.checkpoints.answered)).toEqual(["m1", "t2", "t1"]);
+  });
+});

@@ -216,6 +216,11 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
   - **step 18:** server rendering, hydration (`ProductPage`); `DehydrateCommitInFlight`, `DehydrateUnsettled`,
     `Hydration*` (a request rendered while `addLine` is in flight (`DehydrateCommitInFlight`)).
 - **Scenarios:**
+  - [ ] **Fragments (@task.V3.T109; red until its build, in `fixtures/shop/pending/`):** `AddressForm` on ADDRESS hands
+    its line back when the step is left, `shop/address-draft`; `ThreeDSecure` is a state beside PAY (`CHALLENGE`, not
+    inside PAY: PAY is a leaf older records name), `shop/challenge-passed`, `-declined`, `-timed-out`, `-back` (the
+    wrong ending), `-cart-emptied` (S6 with a challenge open), `-reloaded` (E8). `CartLine` and "clear cart" stay left:
+    `Cart` keeps its lines as a record by line id, and `.each` takes a list.
   - **Mini cart (slice T21; registered by @task.V3.T123):** `MiniCart`, R `cart` (the carts server gains a
     `cart` endpoint), T `quickAdd`; tests in
     `tests/shop/mini-cart.test.ts`.
@@ -269,7 +274,7 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     - [ ] S6 with a challenge open. left: @task.V3.T57, needs `subroutine` (`ThreeDSecure`).
     - [x] S7: a second `Cart` ref with another shopper, refused `ConflictingActorRef` (Actors R5, Stories R3). built:
       the `conflictingCart` builder.
-    - [ ] S7: a duplicate `.each` key, refused: left: @task.V3.T57, needs `.each`. A missing service at boot: left:
+    - [ ] S7: a duplicate `.each` key, repaired with its evidence, never refused (Changes Instances): left: @task.V3.T109, needs `.each` over the cart's lines. A missing service at boot: left:
       @task.V3.T21, needs boot to refuse an operation whose service is missing.
     - [ ] Switching carts cancels the old cart's in-flight refresh. Copies [cart.test.ts:1949][hy-cart] "hydrating a
       different cart cancels in-flight authoritative revalidation". left: @task.V3.T21, needs R `cart` with
@@ -1125,6 +1130,9 @@ here) for the booking; no source for the quote.
   - **step 15:** lazy entries `{ id, load }`, adoption, dormant records (`Explainer`); `EntryMismatch`, a failed load, a
     send to an unadopted entry (`Explainer`'s failed load).
 - **Scenarios:**
+  - [ ] **Quote (@task.V3.T109; red until the build, in `fixtures/wizard/pending/`):** `Driver` at two depths and
+    `Vehicle`: `wizard/quote-usual`, `-back-mid-driver` (the wrong ending), `-second-skipped`, `-reloaded-deep` (S9),
+    `wizard/quotes-many` (S3 × 16).
   - **Slot picker (slice T21; written red at requirements, checked at the build's close):** `SlotPicker`
     (grown, `machines/slot-picker.ts`), R `area` (fresh an hour), R `slots` (gcTime 0), T `holdSlot` (`reject`).
     - [x] Usual and freshness: `wizard/slots-usual` (@task.V3.T122). Mapper input: `wizard/slot-taken`,
@@ -1249,6 +1257,11 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
     `liveReadings`); `Feed.multiplex`, `DuplicateSession`, `UnplacedStream` (one connection for every room).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule events).
 - **Scenarios:**
+  - [ ] **Fragments (@task.V3.T109, @task.V3.T110; red until the build, in `fixtures/home/pending/`):** `Sensor`
+    copies `.each(...).resumable()` on ONLINE (frozen while the room is offline, not offscreen): `home/probes-usual`,
+    `-offline` (a frozen lookup's Interrupted row), `-removed-offline`, `-failed` (X3), `-failed-together` (the fold),
+    `-reloaded`, `-past-max` (E4), `-duplicate` (a repaired key, not refused), `-none`, `-many`, `-returned` (R17,
+    life-held). `Panel` left: chat's `Composer` and shop's `AddressForm` cover a root and a node trait.
   - [x] **Thermometer card (slice T21):** `home/card-usual` (a refetch run by a schedule, Operations Q2),
     `home/release-meets-schedule` (Changes Q9), `home/disposed-mid-read` (the placements' build-time choice). R
     `readings`. built: @task.V3.T123, registered with samples `home-readings`.
@@ -1368,6 +1381,12 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a render with a move unsettled
     (`DehydrateUnsettled`)).
 - **Scenarios:**
+  - [ ] **Board (@task.V3.T109, @task.V3.T110; red until the build, whole fixture in `fixtures/kanban/pending/`):**
+    `Column` copies `.resumable()` on the board view (the table view freezes them; a freeze is per placement node, so
+    not per collapsed column), `Card` and `ChecklistItem` copies inside: `kanban/board-usual`, `-table`, `-check-sign-off`
+    (a denying item refuses check-all), `-check-none`, `-reloaded` (S9 at an item), `-card-removed`, `-many-cards`,
+    `-checklist-full` (E4); release 2 renames, reorders, removes and adds slots (`kanban/release-edited`). Left for the
+    build: registration, T `moveCard`, `CardDetail`, the duplicate card key as a repair.
   - **Usual:**
     - [ ] Step 4 rows (`cards`, `comments`, `addComment`, `deleteComment`): left: @task.V3.T109 and
       @task.V3.T110, needs `.each` (kanban's `Board` holds its columns and cards by it); `subscribe.each` rows left:
@@ -1489,6 +1508,10 @@ checked here).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (a sink).
   - **step 18:** `useActor` (React) (Strict Mode).
 - **Scenarios:**
+  - [ ] **Composer (@task.V3.T109, @task.V3.T110; red until the build, in `fixtures/chat/pending/`):** a root trait
+    reset by `replyTo`, with `Upload` copies (the catalog's `Attachment ◂ Composer`; `Chat/Attachment` names the older
+    machine): `chat/composer-usual`, `-replied` (Reset hands the draft back), `-stop-all`, `-discarded`, `-disposed`,
+    `-reloaded`, `-full`, and `chat/composer-reset-at-boot` (a reset value changed by a release).
   - **Slice T21 (written red at requirements, checked at the build's close):** `Account`, `Hub`, `Thread`
     (registered; `Thread` ⇠ the account's `who`, not `hub`); R `history`; T `send` (`serialize`),
     `deleteMessage`, `ask` (`reject`).

@@ -6,8 +6,17 @@ import { rules } from "../rules/rules.ts";
 import { samples } from "./fixtures.ts";
 import { seededRuns } from "./seeded.ts";
 
+// A folder holding only `pending/` is an app written ahead of the API it needs; it registers, with
+// its samples, once that API is built.
 const fixtureDirs = readdirSync(new URL("../../fixtures", import.meta.url), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && entry.name !== "services")
+  .filter(
+    (entry) =>
+      entry.isDirectory() &&
+      entry.name !== "services" &&
+      !readdirSync(new URL(`../../fixtures/${entry.name}/`, import.meta.url)).every(
+        (file) => file === "pending",
+      ),
+  )
   .map((entry) => entry.name)
   .toSorted();
 

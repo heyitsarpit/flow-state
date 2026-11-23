@@ -2889,7 +2889,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T133]
 
@@ -2991,9 +2991,237 @@ tasks
             request running (Operations Slot cells, FreezeAndCalls; T122 builds `entries.freeze`); placements unplaced
             at a freeze and placed at a thaw (T123); a guard in a fragment reads its own copy's lane, fault
             `guard-reads-other-subject` (Operations R15, I21; T121).
+        comment     2026-11-23T16:44:24Z
+            State inventory, whole slice (T109 and T110; requirements lead, 2026-11-23). One owner per state; nothing in
+            src writes instances today (`record-shape.ts` filters "no instances"; `walk.ts` has
+            only `PartCause.Source`).
+
+            1. An instance's existence and status (absent, Live, Frozen) with its anchor (place, reset value) and
+               memory. Owner: `reconcile` (pure) decides, `apply` row C2 writes (the `Applied` brand). Writers today:
+               none. After: `Begin` (record or fresh), `Turn` (W0 and the rounds), `End`. Saved: status, reset value,
+               memory, schedules by address (`record-shape.ts#Instance`).
+            2. An instance's id (`ActivationId`). Owner: `apply` at `Start`; kept across `Freeze` and `Thaw`;
+               never saved.
+            3. The walk accumulator: parts with causes Raise, Notify, Exit, Abandoned; `Turn.steps`, `repairs`,
+               `memories`, `skipped`. Owner: `walk` in `runTurn`. Not saved. T110 writes only `skipped` and the W10
+               rows, reading the Live copies in list order from (1).
+            4. Owed rows by holder (life-held or subject-held). Owner: the ledger, from row C4, by the Holders table.
+               Subject-held rows saved as today; life-held never.
+            5. Lanes by subject path (`world.ts` `subject: string`, "" today). Owner: the lanes owner; a key-less
+               `O.x.cancel` in `whenAbandoned` marks the ending instance's lanes. Saved: the subject path is persisted
+               text (Records; `record-names.ts#SubjectAddress` admits only "" today).
+            6. Schedules per scope (an instance's id). Owner: `Schedules.decide` via row C5: Start arms, End drops,
+               Freeze clears alarms, Thaw sets them and fires overdue once; an ended scope's arms are not resolved
+               (I10, X3).
+            7. Read slots and placements of a fragment's life. Owners: the entry table (`entries.ts`, the Freeze slot
+               cell, `entries.freeze` unbuilt) and `placements.ts#decide` (unplace at a freeze, place at a thaw).
+            8. `Mail.Event.at` and `OwnedBy.Scope` (core only; the public call is Host Q6). Owner: the mail functions.
+
+            Transition table for (1), the one state several rules write; rows are the Changes Spec's (stored by wanted),
+            causes by its End table:
+
+            | stored \ wanted | Absent | Live(b) | Frozen(b) |
+            | --- | --- | --- | --- |
+            | absent | nothing | Start | nothing |
+            | Live(a) | End(cause) | a=b keep; else End then Start | a=b Freeze; else End(Reset) |
+            | Frozen(a) | End(cause) | a=b Thaw; else End(Reset) then Start | a=b keep; else End(Reset) |
+
+            Causes, the first that applies: ActorEnded, Dropped, HostEnded, Exit, Left, KeyGone, Reset. What each runs
+            (callbacks; releases): Exit no; no. Left, KeyGone, Reset yes, inside a turn only; yes. HostEnded no; yes.
+            ActorEnded no; yes. Dropped no; no. Inputs that reach the table: a move (Left, a node re-entered), a host
+            memory patch (list, `resetOn`), an exit, the host's own end, the actor's end, a definition edit at restore
+            (Dropped, a re-taken reset value), a reload (`Begin`: keep, no part). Every row has a Story (fixtures proof
+            below) but Dropped-with-lanes and the subject-held half of R17.
+
+            Seam with T110: T110 reads the Live copies of an `.each` slot in list order at W0 and writes nothing in (1);
+            its W10 refusal is the turn's (I15), so it adds no row here.
+        comment     2026-11-23T16:44:25Z
+            Requirements (requirements lead, 2026-11-23), one per acceptance item in order, each with its source and its
+            red check. Every check is an `it.fails` in `tests/pending/` whose fixture sits in `fixtures/<app>/pending/`,
+            outside the type check and lint until the build (decision below); each is red today because `trait`,
+            `subroutine`, `Flow.state`, `Flow.Callback`, `Flow.Exit` and `Story.fragment` do not exist (the load throws,
+            checked per file).
+
+            A1, the fragment Requirements with a fixture per kind (Changes R12, R13, R15 plain-slot half, R16, R17; I1,
+            I2, I8, I9 life and subject halves, I10, I11):
+            - R13, I1: a root trait (chat `Composer`), a node trait (shop `AddressForm`, kanban `FilterBar`), copies of
+              copies (kanban `Column` > `Card` > `ChecklistItem`), a resumable `.each` (home `Sensor`, kanban `Column`),
+              live and shown by slot name (`home/probes`, `kanban/board`, `chat/composer`, `shop/checkout-fragments`).
+            - R12, the fold (W5): a copy's callback removes its own key in the turn (`home/probe-failed`); two copies'
+              callbacks write one host field and fold (`home/probes-failed-together`).
+            - Instances table, I2: freeze keeps memory and descendants, a frozen key that leaves ends, a new key under a
+              frozen slot waits, thaw keeps ids and memory (`kanban/board-table`,
+              `home/probes-offline`, `home/probe-removed-offline`).
+            - R16, I8, End table: Left runs `whenAbandoned` once (shop `AddressForm`, `ThreeDSecure` by Back and by an
+              emptied cart, wizard `Driver`); Reset runs it (chat `composer-replied`); HostEnded and ActorEnded run none
+              (uploads under a reset composer; `composer-disposed`); an exit runs none (`challenge-passed`, `-declined`,
+              `-timed-out`, `quote-second-skipped`).
+            - R17, I9 life-held half: an ended copy's read never reaches the copy that takes its key next
+              (`home/probe-returned`). Subject-held half: no Story yet (owed, see gaps).
+            - I10, X3 (routed from T119): an ended copy's own arm is not resolved in its ending turn
+              (`home/probe-failed`, judged by the harness's alarm check at every cut).
+            - I11, R12: rounds end; every Story runs under `played` (run rules, a second identical trace).
+            - Persisted shape (Earlier surfacing): reorder, add, remove and rename of slots across a release
+              (`kanban/releases`), and a reset value changed by a release (Restore R2, I19, routed from
+              T56; `chat/reset-at-boot`).
+            - Reload at every step: `sweptClean` over every fragment Story set; plain reloads in `home/probes-reloaded`,
+              `kanban/board-reloaded`, `chat/composer-reloaded`, `shop/challenge-reloaded`,
+              `wizard/quote-reloaded-deep`. A2, subroutines (Machines O1, O2): entered at its default, its own states,
+              leaves by its exits; an exit is a finish; abandoned by a host transition (`shop/challenge-*`,
+              `wizard/quote-*`, the same subroutine at two depths). An exit unreachable from its default is a `flow
+              check` finding: no check surface exists before @task.V3.T22, so it is a requirement on that Task's CHECKS
+              with the rule built here as a pure function of the compiled machine (no test yet). A3, `whenAbandoned` and
+              `O.x.cancel` (Operations O7): a removed copy's key-less cancel stops its own upload on the wire and no
+              sibling's, the Attempt Held (`chat/composer-usual`, `-discarded`, `-replied`). A4, `Story.fragment`
+              (Testing O1): a subroutine alone enters, hears host events, exits; `leave()` is one callback record
+              (`tests/pending/stories/fragment.test.ts`). A5, subject paths in `StateName`/`ActorName`: a restore of a
+              work record whose lane names a fragment subject path (`chat/composer-reloaded`, `kanban/releases`). The
+              text form of a subject path is persisted: its oracle is the writer's codec, pinned with release samples at
+              the build. A6, planted faults (none can be planted before the code exists): `freeze-drops-memory`,
+              `abandoned-on-exit`, `abandoned-at-begin`, `host-ended-runs-callback`, `life-row-reaches-successor`,
+              `ended-scope-arms` (X3), `repair-refuses`, `freeze-no-interrupted-row`, `fold-refused`, and the routed
+              `guard-reads-other-subject` (Operations R15, I21: a guard in a copy reads its own copy's lane), each with
+              the target test named above. A7, fixtures first: the proof comment below. A8, typed `.rules(build)` on a
+              trait and a subroutine, depth two: `tests/pending/types/fragments.test-d.ts`, two-sided; it fails to
+              compile today and is outside the type check until the build. A9, `Story.fragment(..., { runRules })` and
+              placed fragments' rules on every copy: `runRules` and `RulesDiffer` are @task.V3.T106's; A4's Stories gain
+              `runRules` there. A10, Correctness: every row above runs on a whole app; the Spec's Story of the wrong
+              ending is `shop/challenge-back` and `wizard/quote-back-mid-driver` (abandoned by the host's own
+              transition), with a reload (`shop/challenge-reloaded`) and a disposal (`chat/composer-disposed`).
+
+            Routed comments, each mapped: T56's pending reset (A1, `chat/reset-at-boot`, open question below); T119's X3
+            (A1); T119's R15, R17, I9 halves (A1; R15's `.each` half is T110's, decided below); T21's freeze items: a
+            frozen life's waiting lookup owes one Interrupted row and the request runs on (`home/probes-offline`;
+            `entries.freeze` is built here); placements unplaced at a freeze and placed at a thaw are built here, but no
+            Story shows them yet (owed: a copy whose placement is the entry's only hold, so the freeze lets the entry be
+            collected); T121's `guard-reads-other-subject` (A6); T119's superseded entries: per-subject routing in
+            `ledger.ts` (no `Audience` or `locate` exists today; the per-subject `Route` is replaced on the new walk),
+            `Mail.Event.at`, `OwnedBy.Scope` (built here, core only); T119's close review: the benches
+            `turn.fragments.none` and `.copies-100` (bench entries with the build); T57's `listRepair` evidence (A1, tag
+            `ListRepair`) and the sync repo red (`tests/sync/repo.test.ts:94`, Turn R12): not a fragment rule, a context
+            baseline at a bind; owner kept here and to be judged at the build; T57's two type pins went to T113 (done).
+            Step 2's kanban rows: the board, its copies, `.resumable()`, persist, context (`Board` guards on the member)
+            are built; T `moveCard` and `CardDetail` are not (gaps).
+
+            Real resources: the store (`Fake.storage`; release Stories put records back), the clock (TestClock: a thaw
+            fires an overdue timer once), the network fakes (a `hold()` holds the next call only, so each held upload
+            gets its own word). Fake gaps: none found for these rules; IndexedDB itself is @task.V3.T58's browser run.
+        comment     2026-11-23T16:44:26Z
+            Open question for the user: does a reset found at the boot run `whenAbandoned`? Restore R2 and I19 (a
+            pending reset, "the first turn after restore") against the Changes Spec (a reconcile under `Begin` appends
+            no part; R5: a restore fires no `whenAbandoned`). Case `chat/composer-reset-at-boot`: the saved composer for
+            `replyTo` "" holds "Lunch at noon?" and a photo upload on the wire; a later release's `resetOn` maps "" to
+            "thread", so the boot finds the reset value changed.
+            - Trace A, Restore I19: boot; the first turn ends the composer (Reset); `whenAbandoned` hands "Lunch at
+              noon?" to `drafts[""]`; the photo copy ends HostEnded and its upload is stopped; a new composer starts;
+              then owed rows and lane deliveries. Nothing the user typed is lost.
+            - Trace B, Changes: `Begin` reconciles End(Reset) then Start with no part; `drafts` is unchanged and the
+              text is gone from memory and disk; the upload is stopped; the new composer starts. Breaks Changes R4's
+              "told once" for an abandoned instance; keeps R5 literally. Recommendation: A, as a turn the boot runs
+              before any owed row (it loses no user text, and the reset is a user-visible change like any other). Both
+              readings give the same composer, stopped upload and order, which is all
+              `tests/pending/chat/reset-at-boot.test.ts` asserts; the `drafts` line waits on this answer. A blind
+              sidecar on the rules alone reached the same two traces and named A as the reading that loses nothing (also
+              noting "writing placement" is undefined).
+        comment     2026-11-23T16:44:27Z
+            Fixtures proof (@convention.fixtures), fragments, at the requirements commit. Shape: feature (rule):
+            fixture, machine, journey; usual; load; structure; samples; combos; sources; red today.
+            - Traits and `.each`, `.resumable()` (Changes R12, R13, I1, I2; Machines O1, O8): home (changed: `Room`
+              gains `Sensor` copies on ONLINE), kanban (new: `Board`, `Column` > `Card` > `ChecklistItem`, `FilterBar`,
+              `Presence`), chat (changed: `Thread` gains `Composer` with `Upload` copies), shop (changed: `CheckoutFlow`
+              gains `AddressForm` on ADDRESS). Usual `home/probes-usual`, `kanban/board-usual`, `chat/composer-usual`,
+              `shop/address-draft`. Load: `kanban/board-many-cards` (200), `home/probes-many` (32 with list changes); no
+              L5 burst under a held answer. Structure: S1 board > column > card > item with S9
+              (`kanban/board-reloaded`); S8 (`kanban/board-table`, `home/probe-returned`); S9 frozen
+              (`home/probes-reloaded`). Edges: E1 (`home/probes-none`), E4 at and past max (`home/probes-past-max`,
+              `kanban/board-checklist-full`, `chat/composer-full`), E8 (`chat/composer-reloaded`). Combos: persistence,
+              context (`Board` guard, `Room` mode), schedules (`Sensor` recheck, `Upload` start), lanes (`Upload`).
+              Sources: none copied (no upstream test has instances); kanban's rows cite tldraw and kamp.us for
+              operations not built here. Red: `trait` absent.
+            - Subroutines (Machines O1, O2): shop `ThreeDSecure` (CHALLENGE), wizard `Driver` at two depths and
+              `Vehicle` in the new `Quote`. Usual `shop/challenge-passed`, `wizard/quote-usual`; wrong ending
+              `shop/challenge-back`, `wizard/quote-back-mid-driver`; S3 (`wizard/quotes-many`, 16); S9 at the deepest
+              (`wizard/quote-reloaded-deep`); E8 (`shop/challenge-reloaded`). Red: `subroutine`, `Flow.Exit` absent.
+            - `whenAbandoned` (Changes R16, I8; Operations O7): shop (`AddressForm`, `ThreeDSecure`), chat (`Composer`,
+              `Upload`'s cancel), wizard (`Driver`); causes Left, Reset, HostEnded, ActorEnded, Exit each shown; release
+              order `chat/reset-at-boot`. Red: as above.
+            - Persisted shape: `kanban/releases` (reorder, add, remove, rename), `chat/composer-reset-at-boot` (reset
+              value changed). Red: as above. Gaps (each owed by the build or named): registration of kanban and the
+              pending Stories in their manifests (samples, stressSamples, mix, pairs, bench) once loadable; `samples`
+              with E codes for each feature; L5 bursts under a held answer and the catalog's counts (1,000 lines, 1,024
+              cards) set from the bench; S6 orders (house or board first, forgotten, reloaded) and S1 through a provider
+              chain; the subject-held half of R17 (a write without a release whose ending reaches the next copy of its
+              subject); a placement freeze Story; `Dropped` with lanes (Retired); shop's `CartLine` and "clear cart"
+              (Cart keeps its lines as a record: an `.each` over it needs a list); transfers `StepUp`, sign-in `Reauth`,
+              sync `RateLimit`, search `Filters`, draft `Section` and `ImageUpload`, home `Panel` (each catalog row
+              stays left with its reason); kanban T `moveCard` and `CardDetail`.
+        comment     2026-11-23T16:44:28Z
+            Sidecar review of the requirements (five Haiku: expected results twice, the fixtures convention, code style,
+            one blind on the pending reset), each finding verified and logged.
+            - Accepted and fixed: a cancel on the wire keeps the Attempt Held (Operations O7), so upload checks assert
+              Held, and each upload gets its own hold (a `hold()` holds the next call only); a lookup on a fresh entry
+              is served from it, so the frozen-lookup Stories wait out `staleTime` first; a subroutine's inner state is
+              in the host's leaf path, so state checks match the prefix; the reload sweeps also assert the Story's own
+              run; weak checks sharpened (a second draft, the 51st item absent, the renamed slot's other copies, a typed
+              then skipped licence, the declined exit, the banner, the fold of two callbacks on one field); the quote's
+              car kept as fields and a driver step re-entered from the main driver's licence; the board's member read in
+              a guard, not mirrored; task names and S/L/E labels out of fixture and test text; shared test helpers in
+              `tests/pending/fragments.ts`; one home for `Listed`.
+            - Changed into decisions (comment above): list order against Machines' "key order"; the repair tag; a
+              repeated key repaired; the disposal conflict (open).
+            - Rejected: header comments in test files (existing tests carry them, e.g. `tests/home/trips.test.ts`);
+              `it.fails` passing on any throw (each file's red reason was checked by loading it: `trait` or
+              `Flow.Callback` is not a function; the build turns each into `it`); a mode change heard while a room is
+              offline not reaching its frozen probes (a fragment hears only its host's raises, and a frozen copy none:
+              Machines O1, Changes W10; documented in `Room`'s doc); the pending machine copies breaking additive growth
+              (each is the grown machine, moved over its original at the build, and differs only by fragment lines);
+              bank answers as host events (the 3-D Secure answer reaches the app through the view); fragment memory keys
+              colliding with the host's (the namespace is per definition).
+        comment     2026-11-23T16:44:37Z
+            [decided: agent requirements 2026-11-23] Fixtures and tests that need an unbuilt API sit in
+            `fixtures/<app>/pending/` and `tests/pending/`, run red, and are outside the type check and lint
+            (`tsconfig.json` exclude, `vite.config.ts` `pending`); a folder holding only `pending/` is not yet a
+            registered fixture (`tests/generated/manifests.test.ts`, `generated.test.ts`). Why: `trait` and its siblings
+            are absent, so every callback in a fixture would need its own directive. Reverse: per-line
+            `@ts-expect-error`. The build moves each file out, deletes the excludes and registers kanban; `rg pending`
+            is its close gate.
+        comment     2026-11-23T16:44:38Z
+            [decided: agent requirements 2026-11-23] Copies are reached and shown in list order (Changes R15, W10,
+            Instances), reading Machines O1 and O8's "key order" as the order of the keyed list. Why: three Changes rows
+            say list order, and a board's cards in key order would reorder the user's list. Reverse: sort copies by
+            key text.
+        comment     2026-11-23T16:44:38Z
+            [decided: agent requirements 2026-11-23] R15 splits by slot kind: a raise into a plain slot (W0 reach, W9
+            refusal) is T109's, into an `.each` slot (W10) T110's. Why: T110 only reads the Live copies. Reverse: all of
+            R15 to T110.
+        comment     2026-11-23T16:44:39Z
+            [decided: agent requirements 2026-11-23] A repeated `.each` key is repaired (its first position kept,
+            `ListRepair` evidence), never refused; the catalog's "duplicate `.each` key, refused" rows are corrected.
+            Why: Changes Instances says a repair never refuses. Reverse: refuse the turn.
+        comment     2026-11-23T16:44:40Z
+            [decided: agent requirements 2026-11-23] The repair evidence's tag is `ListRepair`. Why: every evidence
+            `_tag` is PascalCase (`evidence.ts`). Reverse: `listRepair`.
+        comment     2026-11-23T16:44:41Z
+            [decided: agent requirements 2026-11-23] A copy's snapshot entry is its memory beside `key`, with its own
+            slots nested by name. Why: Machines O8 gives a keyed list with key and says nothing of nesting. Reverse:
+            slots beside the copy list.
+        comment     2026-11-23T16:44:41Z
+            [decided: agent requirements 2026-11-23] Fixtures reach a fragment's events by host raises only. Why: how a
+            view addresses a fragment's public event is Host Q6, open. Reverse: public sends once Q6 lands.
+        comment     2026-11-23T16:44:42Z
+            [decided: agent requirements 2026-11-23] Shop's bank check is a state beside PAY (`CHALLENGE`), not inside
+            it; home's sensors freeze while the room is offline (ONLINE's placement), not offscreen; kanban's columns
+            freeze in the table view, not per collapsed column. Why: PAY is a leaf saved by older records; a freeze is
+            per placement node, so per-column collapse has no node. Reverse: grow PAY into a compound; a
+            per-column node.
+        comment     2026-11-23T16:44:43Z
+            Open for the user, beside the question above: Operations O7 says an actor's disposal drops nothing (lanes
+            stay with the Runtime), while Changes R16's End table releases a fragment's lanes at ActorEnded.
+            `chat/composer-disposed` asserts only that no callback runs. Recommendation: Operations O7 for an actor's
+            own lanes, Changes for a fragment that lists a cancel in `whenAbandoned` (the author asked for it).
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      draft
+        status      open
         priority    high
         parent      [@T133]
 
@@ -3042,6 +3270,40 @@ tasks
             [decided: agent requirements lead 2026-11-22] No text change: the rules builder's `E` of a subroutine or
             trait includes `hostEvents`, built in @task.V3.T106 (@proposal.external-rules section 1). Why: the builder
             reads the same events the body does. Reverse: a rules-only `E` without `hostEvents`.
+        comment     2026-11-23T16:44:29Z
+            Requirements (requirements lead, 2026-11-23), one per acceptance item in order, each with its source and its
+            red check (`it.fails`, fixtures in `pending/`, red today because `trait` does not exist).
+
+            A1, a raise into an `.each` slot (Changes R15, W10; Machines O1): reaches every Live copy once
+            (`home/probes-usual` calibrate and vacation; `chat/composer-stop-all`, a trait raising into its own copies);
+            in list order (decided below; `home/probes-many`, 32 copies under list changes); passes copies whose
+            alternatives fall through (`kanban/board-usual`, three levels: board, columns, cards, items); a copy whose
+            alternatives all decline refuses the whole turn, one issue, nothing changed (`kanban/board-check-sign-off`);
+            no Live copy: recorded, nothing, no `Unhandled` (`home/probes-none`, `kanban/board-check-none`); a frozen
+            copy is not reached (`kanban/board-table`, `home/probes-offline`). A copy with no handler is skipped with
+            `Unhandled` evidence: a trait has one level, so every copy of one slot is handled or none is, and that shape
+            is the `FanOutNeverHandled` warning; its Story is owed with the warning's surface. `FanOutNeverHandled` has
+            no surface before `flow check` (@task.V3.T22): the rule is built here as a pure function of the compiled
+            machine and its finding is a requirement on T22's CHECKS (no test yet). A2, planted faults (none plantable
+            before the code): `each-reaches-frozen`, `each-out-of-order`, `deny-copy-not-refused`, `each-none-refused`,
+            each with the target test above. A3, fixtures first: the proof comment below. A4, Correctness: whole apps
+            (home, chat, kanban); the Spec's wrong ending is the sign-off refusal (`kanban/board-check-sign-off`) and
+            the raise that must not reach frozen copies; Invariant I6 (one site per key, one changer, the walk ends) is
+            checked after every step by `played`'s run rules. Covered: Changes R15 (`.each` half) with I6.
+
+            Seam: reads T109's Live copies of a slot in list order at W0; writes only `Turn.skipped` and the W10 rows;
+            adds no instance row.
+        comment     2026-11-23T16:44:29Z
+            Fixtures proof (@convention.fixtures), raise into copies (Changes R15, W10, I6; Machines O1): home `Room`
+            raises Pause, Resume, Calibrate and Fault into `Sensor` copies; kanban `Board` raises check-all into
+            columns, cards and items (three levels, one denying item refusing); chat `Composer` raises StopAll into its
+            own `Upload` copies. Usual `home/probes-usual`, `kanban/board-usual`, `chat/composer-stop-all`; load
+            `home/probes-many` (32 copies, list changes around the raise), `kanban/board-many-cards` (201 copies passed
+            through); structure: frozen copies not reached (`kanban/board-table`), no copies (`home/probes-none`,
+            `kanban/board-check-none`); wrong ending `kanban/board-check-sign-off`; combos: context (the house's mode),
+            lanes (stopped uploads), persistence. Sources: none (no upstream fan-out test). Red: `trait` absent. Gaps:
+            the all-skipped slot and its `FanOutNeverHandled` warning wait on T22's surface; samples and an L5 burst
+            with a raise under a held answer; registration with the build.
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari

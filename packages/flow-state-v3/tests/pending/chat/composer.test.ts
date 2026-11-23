@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vite-plus/test";
+import { Option } from "effect";
+import type { Cut } from "../../../src/host/testing/index.ts";
+import { played } from "../../rules/played.ts";
+import { sweptClean, tagged } from "../fragments.ts";
+
+// Fragments in the chat fixture: `Composer`, a root trait on `Thread` reset by the message it
+// replies to, whose `Upload` copies (`.each({ of: "attachments", by: "ref", max: 10 })`) own the
+// upload write and release it when abandoned. Expected results are the Changes Spec's
+// R12, R13, R16, R17, I8 and its `End` table (What an `End` runs, by cause), Operations O7 (a
+// key-less cancel in `whenAbandoned` releases that copy's lanes) and Machines O1 and O8. The
+// fixture loads inside each test, since `trait` is not built.
+
+const stories = () => import("../../../fixtures/chat/pending/stories.ts");
+
+const threadAt = async (cut: Cut) =>
+  cut.read((await import("../../../fixtures/chat/pending/app.ts")).general);
+
+const composerAt = async (cut: Cut) => (await threadAt(cut))?.memory.composer;
+
+const uploadKeys = async (cut: Cut) =>
+  ((await composerAt(cut))?.uploads ?? []).map((u: { key: string }) => u.key);
+
+// The state of each upload lane still unsettled at a cut, by the attachment it carries: a cancel on
+// the wire keeps its Attempt Held (Operations O7), so a stopped upload shows Held, a running one
+// InFlight, and a finished one nothing.
+const uploadLanes = (cut: Cut) =>
+  Object.fromEntries(
+    cut.unsettled.flatMap((u) =>
+      u.lanes.flatMap((l) =>
+        l.operation.endsWith("upload")
+          ? [[Option.getOrElse(l.key, () => ""), l.state] as const]
+          : [],
+      ),
+    ),
+  );
+
+const laneOf = (cut: Cut, ref: string) =>
+  Object.entries(uploadLanes(cut)).flatMap(([key, state]) => (key.includes(ref) ? [state] : []));
+
+describe("the composer and its uploads (Changes R13, I1, I2; Machines O1, O8)", () => {
+  it.fails("Changes R13: a root trait is live from the start, and its child copies follow its own list, nested in its slice", async () => {
+    const run = await played((await stories()).composerUsual);
+
+    expect(await composerAt(run.checkpoints.attached)).toMatchObject({
+      replyTo: "",
+      text: "Lunch at noon?",
+      uploads: [
+        { key: "photo", ref: "photo", chunks: 2, sent: false },
+        { key: "menu", ref: "menu", chunks: 3, sent: false },
+      ],
+    });
+  });
+
+  it.fails("Operations O7, Changes R16: a removed copy's `whenAbandoned` cancel stops its own upload on the wire and no other copy's", async () => {
+    const run = await played((await stories()).composerUsual);
+
+    expect(await uploadKeys(run.checkpoints.detached)).toEqual(["photo"]);
+    expect(laneOf(run.checkpoints.attached, "menu")).toEqual(["InFlight"]);
+    expect(laneOf(run.checkpoints.detached, "menu")).toEqual(["Held"]);
+    expect(laneOf(run.checkpoints.detached, "photo")).toEqual(["InFlight"]);
+    expect((await composerAt(run.checkpoints.sent))?.uploads).toMatchObject([
+      { key: "photo", sent: true },
+    ]);
+  });
+
+  it.fails("Machines O1: attachments past the composer's `max` are dropped, each with its repair", async () => {
+    const run = await played((await stories()).composerFull);
+
+    expect(await uploadKeys(run.checkpoints.full)).toEqual([
+      "photo",
+      ...Array.from({ length: 9 }, (_, n) => `f${String(n)}`),
+    ]);
+    expect(tagged(run, "ListRepair").length).toBeGreaterThan(0);
+  });
+});
+
+describe("what an ended composer runs, by cause (Changes R16, I8; the End table)", () => {
+  it.fails("Changes R16: a composer reset by its reply value hands its text back once, inside the turn; its uploads end with their host and are stopped, with no callback of their own", async () => {
+    const run = await played((await stories()).composerReplied);
+    const replying = await threadAt(run.checkpoints.replying);
+
+    expect(replying?.memory.drafts).toEqual({ "": "Lunch at noon?" });
+    expect(replying?.memory.composer).toMatchObject({ replyTo: "m-7", text: "", uploads: [] });
+    expect(laneOf(run.checkpoints.replying, "photo")).toEqual(["Held"]);
+  });
+
+  it.fails("Changes R13: a reset value that returns starts a new composer, whose input reads the draft its predecessor handed back", async () => {
+    const run = await played((await stories()).composerReplied);
+    const back = await threadAt(run.checkpoints.back);
+
+    expect(back?.memory.composer).toMatchObject({ replyTo: "", text: "Lunch at noon?" });
+    expect(back?.memory.drafts).toEqual({ "": "Lunch at noon?", "m-7": "Yes, see you" });
+  });
+
+  it.fails("Changes I8: a composer that stays hands nothing back when its attachments are dropped; each dropped copy stops its own upload", async () => {
+    const run = await played((await stories()).composerDiscarded);
+    const discarded = await threadAt(run.checkpoints.discarded);
+
+    expect(discarded?.memory.drafts).toEqual({});
+    expect(discarded?.memory.composer).toMatchObject({ text: "", uploads: [] });
+    expect(laneOf(run.checkpoints.discarded, "photo")).toEqual(["Held"]);
+    expect(laneOf(run.checkpoints.discarded, "menu")).toEqual(["Held"]);
+  });
+
+  it.fails("Changes R16: an actor's end runs no callback (ActorEnded)", async () => {
+    const run = await played((await stories()).composerDisposed);
+
+    expect(await threadAt(run.checkpoints.disposed)).toBeUndefined();
+  });
+});
+
+describe("the composer across reloads (Changes R5, I14)", () => {
+  it.fails("Changes I14: a reload keeps the composer and its upload as they were, hands nothing back and releases nothing", async () => {
+    const run = await played((await stories()).composerReloaded);
+
+    expect(await composerAt(run.checkpoints.reloaded)).toEqual(
+      await composerAt(run.checkpoints.writing),
+    );
+    expect(laneOf(run.checkpoints.reloaded, "photo")).toHaveLength(1);
+    expect((await threadAt(run.checkpoints["replying reloaded"]))?.memory.drafts).toEqual({
+      "": "Lunch at noon?",
+    });
+  });
+
+  it.fails("Changes I14: a reload at every step of the composer Stories breaks no run rule", async () => {
+    await sweptClean(Object.values((await stories()).composerStories));
+  });
+});

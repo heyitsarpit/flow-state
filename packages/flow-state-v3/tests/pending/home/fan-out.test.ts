@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vite-plus/test";
+import type { Cut } from "../../../src/host/testing/index.ts";
+import { played } from "../../rules/played.ts";
+import { tagged } from "../fragments.ts";
+
+// A raise into `Room`'s probes, placed `.each` on its ONLINE node: every live copy, in list order,
+// and no frozen one (Changes R15, W10; Machines O1). The fixture loads inside each test, since
+// `trait` and `Flow.state` are not built.
+
+const stories = () => import("../../../fixtures/home/pending/stories.ts");
+
+const probesAt = async (cut: Cut) => {
+  const { lounge } = await stories();
+
+  return cut.read(lounge)?.memory.probes;
+};
+
+const field = async (cut: Cut, name: string) =>
+  (await probesAt(cut)).map((p: Record<string, unknown>) => [p["key"], p[name]]);
+
+describe("a raise into the probes (Changes R15, W10)", () => {
+  it.fails("Changes R15: a calibration raised into the probes reaches every live copy once", async () => {
+    const run = await played((await stories()).probesUsual);
+
+    expect(await field(run.checkpoints.calibrated, "calibrations")).toEqual([
+      ["t1", 1],
+      ["m1", 1],
+      ["t2", 1],
+    ]);
+  });
+
+  it.fails("Changes R15: the vacation pauses every probe and coming home resumes every probe", async () => {
+    const run = await played((await stories()).probesUsual);
+
+    expect(await field(run.checkpoints.away, "paused")).toEqual([
+      ["t1", true],
+      ["m1", true],
+      ["t2", true],
+    ]);
+    expect(await field(run.checkpoints.home, "paused")).toEqual([
+      ["t1", false],
+      ["m1", false],
+      ["t2", false],
+    ]);
+  });
+
+  it.fails("Changes W10: a raise with no live copy is recorded and does nothing: no issue, no skip, no refusal", async () => {
+    const run = await played((await stories()).probesNone);
+
+    expect(await probesAt(run.checkpoints.away)).toEqual([]);
+    expect(tagged(run, "Unhandled")).toEqual([]);
+    expect(run.checkpoints.away.read((await stories()).lounge)?.issues).toEqual([]);
+  });
+
+  it.fails("Changes R15: under a burst of list changes, the pause reaches the 32 live copies, a copy removed after it is gone; a copy's input is taken once, at its start", async () => {
+    const run = await played((await stories()).probesMany);
+    const away = await field(run.checkpoints.away, "paused");
+
+    expect(away).toHaveLength(31);
+    expect(away.every(([, paused]: [string, boolean]) => paused)).toBe(true);
+    expect(away.map(([key]: [string]) => key)).not.toContain("p05");
+    expect(await field(run.checkpoints.away, "kind")).toContainEqual(["p03", "motion"]);
+  });
+});
