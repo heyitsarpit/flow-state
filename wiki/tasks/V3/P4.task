@@ -511,8 +511,8 @@ tasks
 
             **Supersedes:** code:packages/flow-state-v3/src/core/record-shape.ts#FORMAT,
             code:packages/flow-state-v3/src/core/record-shape.ts#FormatOf;
-            code:packages/flow-state-v3/src/core/actor-record.ts#stepFour;
-            `world.ts` `Quarantine` (replaced by code:packages/flow-state-v3/src/core/fate.ts#Fate);
+            code:packages/flow-state-v3/src/core/actor-record.ts#stepFour; `world.ts` `Quarantine` (replaced by
+            code:packages/flow-state-v3/src/core/fate.ts#Fate);
             code:packages/flow-state-v3/src/host/driver.ts#Quarantine;
             code:packages/flow-state-v3/src/core/persist.ts#capture,
             code:packages/flow-state-v3/src/core/persist.ts#byIdentity,
@@ -925,6 +925,14 @@ tasks
             (code:packages/flow-state-v3/src/core/stamp.ts#stampOf). Why: the deciding test held, every fixture
             machine's stamp equal under two module load orders and an esbuild-minified bundle (57 machines, no opaque
             leaf), and A also catches a retyped field. Reverse: B, names and kinds only, if a build's stamps differ.
+        comment     2026-11-23T14:24:25Z
+            Sidecar review (builder, one Haiku at high, fate table against the build): accepted 1 (a newer group with a
+            key missing was written in part; checks now span the group), 2 (a format 5 work side kept by stage 1 was
+            written over), 3 and 4 (the machine is now the first question for every key: an undeclared one is
+            Kept(Orphan), a persist: false one Kept(NotPersisted), whatever stage 1 made of the key), 5 in part (a send
+            to a not-persisted identity drops NoRecord), 6 (HoldForgotten names each hold's contract); each has a guard
+            and a planted fault. Rejected 7 (a carried part is never empty: NonEmptyRecord), 9 (identity forget removes
+            every key of the group, Records forget), 10 (Dormant is T48's, decided). Changed 8: comment reworded.
     T22
         title       CLI check, explain and graph
         status      draft

@@ -97,6 +97,23 @@ describe("a rollback to the release with no password sign-in (Records R6, R13; F
     expect(reports(run, 2).filter((r) => r.endsWith(PASSWORD))).toHaveLength(1);
   });
 
+  it("Records Fates Kept(Orphan): a format 5 record of a machine the release does not declare is kept as an orphan, reported RecordKept, though no step can read it", async () => {
+    const OLD = '{"format":5,"state":"REMEMBERED"}';
+
+    const run = checked(
+      await sessionStory("sign-in/rolled-back-format-five")
+        .world(Fake.storage.put(PASSWORD, OLD))
+        .reload({ reattach: false })
+        .ensure(mainSession)
+        .reload()
+        .checkpoint("after")
+        .run(),
+    );
+
+    expect(reports(run, 2)).toEqual([`RecordKept ${PASSWORD}`]);
+    expect(run.checkpoints.after.records.stored.get(PASSWORD)).toBe(OLD);
+  });
+
   it("Records Fates Kept(Orphan), exits (forget of the scope): a Runtime disposed with forget removes the kept password form with the rest of the scope", async () => {
     const second = checked(await passwordRemembered.run());
 

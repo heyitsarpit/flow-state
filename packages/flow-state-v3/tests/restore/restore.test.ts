@@ -334,9 +334,14 @@ describe("records whose key and content disagree (Records R4, Stage 1, I17)", ()
       ...borrowedRecords.other,
     ].filter(({ key }) => key !== GONE);
 
+    // The machine is the first question for every key: one the app declares nowhere is kept as an
+    // orphan, reported RecordKept, whatever stage 1 made of it (Records Fates Kept(Orphan)).
+    const codeOf = (key: string) =>
+      key.split("/")[1] === "Gone" ? `RecordKept ${key}` : `RecordUndecodable ${key}`;
+
     expect(reports(run, 2).toSorted()).toEqual(
       [
-        ...kept.map(({ key }) => `RecordUndecodable ${key}`),
+        ...kept.map(({ key }) => codeOf(key)),
         'ObligationCarried work/Shop/Cart/{"owner":"gone-op"}',
       ].toSorted(),
     );

@@ -755,3 +755,7 @@ note 2026-11-23T14:05:51Z
     Records, T56 build: codecSig is A (Q4, spiked); the stamp's owner is core/stamp.ts as stampOf (lint bans 'shape');
     Fate keeps Reset, Kept, Dormant (no Live, Discard members); a Reset leaves by dispose (Actors R20); the pin hashes
     the Shapes' bodies. Why: @task.V3.T56 build; tagged in the Spec.
+
+note 2026-11-23T14:08:33Z
+    WriteLanes Q7: its it.fails is in tests/restore/restore.test.ts, not policy-cells; no Task owns the fix (T20 is
+    done). Why: @task.V3.T56's owed list (Q7 named a test file that has none).

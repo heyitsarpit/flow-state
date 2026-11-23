@@ -14,7 +14,7 @@ import type { EntrySteps } from "./entries.ts";
 import { isEntryKey } from "./entry-store.ts";
 import type { LedgerSteps } from "./ledger.ts";
 import { admit } from "./admit.ts";
-import { keepsBytes } from "./fate.ts";
+import { keepsBytes, notPersisted } from "./fate.ts";
 import { positionKey, workKey } from "./persist.ts";
 import { ownerText, parseKey, RecordKey } from "./record-key.ts";
 import { RuntimeDefaults } from "./defaults.ts";
@@ -213,38 +213,30 @@ export const makeIncarnations = (
 
   const asObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json));
 
-  // The holds a carried part keeps, one per lane or displaced Attempt it holds: a whole subject's
-  // or contract's lanes are counted inside its saved JSON.
+  // The holds a carried part keeps, each by its operation: one per lane or displaced Attempt, a
+  // whole subject's or contract's lanes counted inside its saved JSON, each under its contract.
   const holdsOf = (part: CarriedPart) => {
     const entries = (json: Schema.Json) =>
-      Option.match(asObject(json), { onNone: () => [], onSome: (o) => Object.values(o) });
+      Option.match(asObject(json), { onNone: () => [], onSome: (o) => Object.entries(o) });
 
-    const count = Place.$match(part.place, {
-      Subject: () => entries(part.json).reduce((n: number, lanes) => n + entries(lanes).length, 0),
-      Contract: () => entries(part.json).length,
-      Lane: () => 1,
-      Displaced: () => 1,
-      Row: () => 1,
+    const contracts = Place.$match(part.place, {
+      Subject: () =>
+        entries(part.json).flatMap(([contract, lanes]) => entries(lanes).map(() => contract)),
+      Contract: ({ contract }) => entries(part.json).map(() => contract),
+      Lane: ({ contract }) => [contract],
+      Displaced: ({ contract }) => [contract],
+      Row: () => [""],
     });
 
-    const operation = Option.match(part.held, {
-      onNone: () =>
-        Place.$match(part.place, {
-          Subject: ({ subject }) => subject,
-          Contract: ({ contract }) => contract,
-          Lane: ({ contract }) => contract,
-          Displaced: ({ contract }) => contract,
-          Row: () => "",
-        }),
-      onSome: (h) => h.operation,
+    return Option.match(part.held, {
+      onNone: () => contracts,
+      onSome: (h) => contracts.map(() => h.operation),
     });
-
-    return Array.from({ length: Math.max(count, 1) }, () => operation);
   };
 
   // What an earlier build left that this one could not read: carried parts and the keys the boot
-  // kept unread. Forget lets each go, with one HoldForgotten per hold and per kept work key; the
-  // kept keys are removed whatever the machine persists.
+  // kept unread. Forget lets each go, with one HoldForgotten per carried hold and per kept key
+  // other than the position; the kept keys are removed whatever the machine persists.
   const forgetUnread = (actor: ActorId) => {
     const carried = tx.world().carried.get(actorKey(actor)) ?? [];
 
@@ -312,7 +304,12 @@ export const makeIncarnations = (
       Act.SendTargetAbsent({
         actor,
         event: event.tag,
-        reason: tx.world().kept.has(positionKey(actor)) ? "RecordUndecodable" : "NoRecord",
+        reason: Option.exists(
+          Option.fromUndefinedOr(tx.world().kept.get(positionKey(actor))),
+          (fate) => !notPersisted(fate),
+        )
+          ? "RecordUndecodable"
+          : "NoRecord",
         sender,
       }),
     );

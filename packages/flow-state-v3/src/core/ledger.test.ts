@@ -437,7 +437,7 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
           [
             {
               place: Place.Contract({ subject: "", contract: "Shop/gone" }),
-              json: {},
+              json: { '{"lineId":"l1"}': {} },
               why: "Retired" as const,
               held: Option.none(),
             },

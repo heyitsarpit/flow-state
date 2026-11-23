@@ -365,8 +365,8 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       step that calls it, owner @task.V3.T97 (host tests on Story and Fake).
     - [ ] CleanupFailed under load (L1 × many Pays with sessions), and step samples offering `disposeRuntime` over the
       failing port fakes. left: owner @task.V3.T100 (whole Causes through cleanup).
-    - [ ] HoldForgotten under L4 with retired holds. left: owner @task.V3.T56 (release versions write the retired
-      records a forget drops).
+    - [x] HoldForgotten under L4 with retired holds: one per hold, three boots after. built:
+      `transfers/forgotten-retired-holds` (in `tests/transfers/releases.test.ts`).
 
 ### cells
 
@@ -383,8 +383,8 @@ A one-click checkout: a client-side cell over pay's body. Kept as it is. Source:
   - [x] Usual, `long` and `seededStress` (have). built: `cells/usual`, `cells/long`, `cells/stress-56`.
   - [x] S6 disposed under L3: a charge on the wire past the disposal's bound ends unknown Disposed, and one never sent
     ends NotSent Disposed. built: `cells/disposed-on-wire`, `cells/never-sent-disposed`. Inverted (WriteAhead R14,
-    WriteLanes R10): the restore then ends the same Attempt again unknown Restored, owner @task.V3.T56 (the lane
-    stays Held after its ending is heard, as with Restore R3's re-heard head; needs a heard mark in the record).
+    WriteLanes R10): the restore then ends the same Attempt again unknown Restored. left: no owner; @task.V3.T56
+    routed it (a row parked at Runtime disposal is life-held, which Records I12 keeps out of the store).
   - [x] S6 reloaded under L3: a charge on the wire at a reload ends unknown Restored. built: `cells/reloaded-on-wire`.
   - [x] E1: an empty cart and intent id. built: `cells/empty-ids`.
   - [x] E3: an intent id (the key of `pay`) as a long key round-trips, timed on the bench (no key size bound,
@@ -427,8 +427,9 @@ A sync client whose three remotes differ only in lane policy. Kept as it is. Sou
   - [x] **Keys:** page `-0` names the lane of page `0`: inverted (Operations O1; today it declines
     `NotSent { Unencodable }`), owner @task.V3.T21. built: `lanes/negative-zero`, on the new `Lanes/paged` client,
     whose key holds a page number.
-  - [ ] **Combinations:** release 2 keys `serialize` by repository and branch: the lane held under the old key is
-    carried, reported at each boot and read again by release 1 (`tests/lanes/releases.test.ts`, @task.V3.T56).
+  - [x] **Combinations:** release 2 keys `serialize` by repository and branch: the lane held under the old key is
+    carried, reported at each boot and read again by release 1 (`tests/lanes/releases.test.ts`). built:
+    `lanes/release-by-branch`, `lanes/release-branch-out`, `lanes/rolled-back-by-repo`.
     `NotSent { OldVersion }` and `previous`: cut: @plan.Pending D42.
   - [x] **Findings:** `stressDisplacedPastItems` and `displacedOnWire` (have). built:
     `lanes/stress-displaced-past-items`, `lanes/displaced-on-wire`.
@@ -612,7 +613,7 @@ kamp.us for rows restored after a failure.
     file in chunks". built: `transfers/deposit-in-parts`.
   - [x] **Load:** L1 × 64 accounts with owed endings at boot under L4. built: `transfers/stress-owed-at-boot`.
     Inverted (WriteLanes R10, WriteAhead R14): the second reload delivers each Held head's unknown Restored again,
-    owner @task.V3.T56 (Restore R3's re-heard head). `largeReceipts` (have); `stressManyReceipts` (have), run by
+    fixed by @task.V3.T92 (Restore R3's re-heard head). `largeReceipts` (have); `stressManyReceipts` (have), run by
     `tests/transfers/durability.stress.test.ts` and kept out of `stories`: a reload at each of its 1,300 steps is too
     long for the sweep. built: `transfers/stress-large-receipts`, `transfers/stress-many-receipts`.
   - **Structure:**
@@ -638,10 +639,14 @@ kamp.us for rows restored after a failure.
     a reload mid-deposit. left: @task.V3.T21, needs `progress`.
   - [ ] **Combinations:** a read after a write (an older `balance` answer loses): left: @task.V3.T21, needs read
     freshness. Notifications (step 11): left: @task.V3.T25.
-  - [ ] **Releases (step 7, @task.V3.T56; `tests/transfers/releases.test.ts`):** `AutopayCustomer` renames, adds and
-    reorders memory with reminders running; a newer build's group kept whole (`transfers/newer-record`); retired holds
-    forgotten, then three boots (L4); `OnDeviceSwitcher` stops saving the history (persist off); `NumberedTransfers`
-    changes the key: transfer 7 is sent while t1's old lane stays carried (`previous`: cut: @plan.Pending D42).
+  - [x] **Releases (step 7; `tests/transfers/releases.test.ts`):** `AutopayCustomer` renames, adds and
+    reorders memory with reminders running; a newer build's group kept whole, across a dispose and a forget; retired
+    holds forgotten, then three boots (L4); `OnDeviceSwitcher` stops saving the history (persist off);
+    `NumberedTransfers` changes the key: transfer 7 is sent, and reloaded while out, while t1's old lane stays carried
+    (`previous`: cut: @plan.Pending D42). built: `transfers/release-autopay`, `transfers/newer-record`,
+    `transfers/newer-record-disposed`, `transfers/newer-record-forgotten`, `transfers/forgotten-retired-holds`,
+    `transfers/release-on-device`, `transfers/release-numbered`, `transfers/release-numbered-send`,
+    `transfers/release-numbered-out`.
   - [x] **Variety:** a shared account against a form of its own. built: `transfers/check-and-send`.
   - [ ] **Variety:** a local form. left: @task.V3.T76, needs a Story word that drives a `createActor` actor
     (`Story.machine`); the form is shared until then.
@@ -701,11 +706,12 @@ kamp.us for rows restored after a failure.
       `transfers/interrupt-cleanup-fails`, port fake `BankFakeCleanupThrows`.
     - [x] E7: forget drops a held wire whose operation and contract an earlier release had, with HoldForgotten, and
       the next boot neither reports nor keeps it (Actors R21). No source. built: `transfers/forgotten-retired-wire`.
-    - [ ] L5, S6 child-first and forget-with-hold: a burst of five lost transfers, the form then the customer
-      disposed, the account forgotten with its holds and two boots (`transfers/forget-with-holds`,
-      `tests/actors/runtime-life.test.ts`, @task.V3.T56). Step samples offering hold, drop and release words for
-      `unsettledWrites`: left: @task.V3.T56 builder, with the generator's samples.
-    - [ ] CleanupFailed under load. left: owner @task.V3.T100. HoldForgotten under load. left: owner @task.V3.T56.
+    - [x] L5, S6 child-first and forget-with-hold: a burst of five lost transfers, the form then the customer
+      disposed, the account forgotten with its holds and two boots. built: `transfers/forget-with-holds`
+      (`tests/actors/runtime-life.test.ts`). Step samples offering hold, drop and release words for
+      `unsettledWrites`: left: proposed for @task.V3.T146 (lifecycle sequences in the generated tests).
+    - [ ] CleanupFailed under load. left: owner @task.V3.T100. HoldForgotten under load: left: proposed for @task.V3.T146, the
+      generator's lifecycle sequences.
 
 ### sign-in
 
@@ -793,9 +799,11 @@ not checked here).
       source. built: `sign-in/sign-out-retired-link`.
     - [x] An unsure handle save whose session was removed is reported UnboundLane at each of two boots, then bound
       once adopted (Actors R20; @task.V3.T99). No source. built: `sign-in/unsure-save-removed`.
-  - [ ] **Combinations:** release 2 adds `PasswordSignIn` and greets the handle on the return page: an added slot
-    silent at restore; a rollback keeps the password record (Kept(Orphan)) and the release back reads it
-    (`tests/sign-in/releases.test.ts`, @task.V3.T56). Strict Mode (step 18): left: @task.V3.T30.
+  - [x] **Combinations:** release 2 adds `PasswordSignIn` and greets the handle on the return page: an added slot
+    silent at restore; a rollback keeps the password record (Kept(Orphan)), a Runtime forget removes it, and the
+    release back reads it (`tests/sign-in/releases.test.ts`). built: `sign-in/release-greeting`,
+    `sign-in/rolled-back`, `sign-in/rolled-back-forgotten`, `sign-in/rolled-forward`. Strict Mode (step 18): left:
+    @task.V3.T30.
   - [x] **Variety:** an unedited prefilled handle needs confirming. Copies [UsernameBootstrap.test.tsx:32][kp-boot]
     "does NOT commit the unedited email prefill on the first submit — it asks to confirm". built:
     `sign-in/unconfirmed-prefill`.
@@ -1129,7 +1137,9 @@ here) for the booking; no source for the quote.
   - [ ] **Edges:** a history never entered; E2; E5 at −1, 0, 2^31 − 1 and 2^31 ms; empty answers.
   - [ ] **Combinations:** release 2 adds a step to `Quote`: left: @task.V3.T110, needs `Quote`. Release 2 adds a
     terms step to `Booking` and saves `SlotPicker`; a rollback resets the booking and keeps the picker's records
-    unread (persist off) (`tests/wizard/releases.test.ts`, @task.V3.T56). The lazy explainer (step 15).
+    unread (persist off), forget removes them, the release back reads them (`tests/wizard/releases.test.ts`). built:
+    `wizard/release-upgraded`, `wizard/release-restamped`, `wizard/release-past-due`, `wizard/rolled-back`,
+    `wizard/rolled-back-unread`, `wizard/rolled-back-forgot`, `wizard/rolled-forward`. The lazy explainer (step 15).
   - [ ] **Variety:** the same subroutine at two depths.
   - [ ] **Findings:** a month change clears the held slot (Cal.com's `setMonth`, not checked here).
 
@@ -1552,8 +1562,9 @@ checked here).
       `testShouldReconnectTrueGrowsTheBackoff`, `testSyncedSessionResetsTheBackoff`,
       `testTerminalCloseStopsReconnecting` (not checked here).
   - [ ] **Variety:** `every` against `latest`; with and without `catchUp`; one connection against one per thread.
-  - [ ] **Releases (step 7, @task.V3.T56):** a release for shared computers stops saving `Account`: its record is
-    kept unread and reported, and the release back reads Ada (`tests/chat/releases.test.ts`).
+  - [x] **Releases (step 7):** a release for shared computers stops saving `Account`: its record is kept unread and
+    reported, and the release back reads Ada (`tests/chat/releases.test.ts`). built: `chat/release-shared-computer`,
+    `chat/release-shared-back`.
   - **Findings:**
     - [ ] Only the latest of two overlapping resumes applies. Copies [chat.test.ts:1814][ai-chat] "should only apply the
       latest overlapping resumed stream".
@@ -1640,8 +1651,8 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     - [ ] Progress resets the retry count. Copies [test-common.js:1241][tus-common] "should reset the attempt counter if
       an upload proceeds".
     - [ ] L1: three tabs (step 14). Old records across a release that changes no saved name: 200 documents
-      (first guess), the boot writes nothing; bench series `records-at-boot` (`tests/draft/releases.test.ts`,
-      @task.V3.T56).
+      (first guess), the boot writes nothing and stamps as the first release did; bench series `records-at-boot`.
+      built: `draft/release-many-shared` (`tests/draft/releases.test.ts`); three tabs left: @task.V3.T27.
   - **Structure:**
     - [ ] S1: library → document → section → upload, with S9 at an upload.
     - [ ] S6 × {document first, section first, forgotten, reloaded} during an upload, in one Runtime.
@@ -1678,8 +1689,10 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
       migration upon connection".
     - [ ] Two saves in a row: the first one's optimistic value goes (see @plan.Pending.D16).
   - [ ] **Variety:** one document and many; autosave on a timer and on blur; release 2 adds and drops a field with a
-    save held (`draft/release-tagged`, @task.V3.T56); a retyped field waits on the codecSig choice (@task.V3.T56);
-    sections migrated: left: @task.V3.T109, needs `Section`.
+    save held, built: `draft/release-tagged`, `draft/release-tagged-out`; a key change, built:
+    `draft/release-by-revision`; a retyped field resets its position, reported RecordShapeChanged (codecSig A), built
+    in wizard (`tests/restore/definition-edits.test.ts`, `records/booking-edited`); sections migrated: left:
+    @task.V3.T109, needs `Section`.
   - **Findings:**
     - [ ] Abort stops a pending retry. Copies [test-common.js:1131][tus-common] "should stop retrying when the abort
       function is called".

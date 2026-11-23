@@ -14,7 +14,9 @@ export const draft = manifest({
   app: documentApp,
   stories: { ...stories, ...documentStories, saveOut },
   samples: [samples, documentSamples, releaseSamples],
-  stressSamples: [samples, documentSamples, releaseSamples],
+  // The release records stay out of the stress seeds: a Story mints Attempt ids from its one tab's
+  // open count, so a later open mints the id a put record already holds and two Attempts share it.
+  stressSamples: [samples, documentSamples],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: samples, stress: samples }),

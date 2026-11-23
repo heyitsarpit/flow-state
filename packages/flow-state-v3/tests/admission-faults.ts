@@ -305,8 +305,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     ["tests/shop/renewals.test.ts"],
     "a send to an identity whose position the boot reset is dropped as NoRecord",
     BOOT,
-    '        reason: tx.world().kept.has(positionKey(actor)) ? "RecordUndecodable" : "NoRecord",',
-    '        reason: "NoRecord",',
+    '          ? "RecordUndecodable"\n          : "NoRecord",',
+    '          ? "NoRecord"\n          : "NoRecord",',
   ),
   fault(
     "restored-by-reason",

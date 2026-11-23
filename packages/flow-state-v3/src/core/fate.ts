@@ -28,6 +28,12 @@ export const Fate = Data.taggedEnum<Fate>();
 export const keepsBytes = (fate: Fate) => !Fate.$is("Reset")(fate);
 
 /**
+ * Whether a key is kept because its machine is now declared with `persist: false`: the identity
+ * runs as any unpersisted one, and nothing of the key is read or written.
+ */
+export const notPersisted = (fate: Fate) => Fate.$is("Kept")(fate) && fate.why === "NotPersisted";
+
+/**
  * A fate's reason as snapshots show it: what failed.
  */
 export const fateText = (fate: Fate) => fate.detail;

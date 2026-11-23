@@ -1,12 +1,12 @@
 import { savedSchedulesOf } from "./schedule-restore.ts";
-import { Fate, keepsBytes } from "./fate.ts";
+import { Fate, keepsBytes, notPersisted } from "./fate.ts";
 import { Duration, Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import { Act } from "./evidence-of.ts";
 import { IN_MAILBOX, type Owed, rowsOf, toIdentity } from "./ledger.ts";
 import { encodePosition } from "./record.ts";
 import { encodeWork } from "./record-work.ts";
-import { keyText, RecordKey } from "./record-key.ts";
+import { keyText, ownerText, parseKey, RecordKey } from "./record-key.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import type { Tx } from "./tx.ts";
 import {
@@ -38,18 +38,35 @@ export const positionKey = (actor: ActorId) => keyText(RecordKey.Actor({ owner: 
  */
 export const workKey = (actor: ActorId) => keyText(RecordKey.Work({ owner: actor }));
 
+// The keys of an identity the boot kept a fate for, each with its fate; none in the usual case.
+const keptOf = (world: World, actor: ActorId) =>
+  world.kept.size === 0
+    ? []
+    : [...world.kept].flatMap(([text, fate]) =>
+        Option.toArray(
+          Option.filter(parseKey(text), (key) => ownerText(key.owner) === actorKey(actor)),
+        ).map((key) => ({ key, fate })),
+      );
+
+const isNewer = (fate: Fate) => Fate.$is("Kept")(fate) && fate.why === "Newer";
+
+const keepsWritten = (fate: Fate) => keepsBytes(fate) && !notPersisted(fate);
+
 /**
- * Whether an identity's work cannot be written because of what the boot kept: a work record kept
- * unread, or a group a newer build wrote, kept whole with its position.
+ * Whether an identity's work cannot be written because of what the boot kept: a work-side key
+ * (its work record or a legacy lane or owed record) kept unread, or any key of a group a newer
+ * build wrote, which is kept whole.
  */
 export const workKept = (world: World, actor: ActorId) =>
-  Option.exists(
-    Option.fromUndefinedOr(world.kept.get(workKey(actor))),
-    (fate) => keepsBytes(fate) && !(Fate.$is("Kept")(fate) && fate.why === "NotPersisted"),
-  ) ||
-  Option.exists(
-    Option.fromUndefinedOr(world.kept.get(positionKey(actor))),
-    (fate) => Fate.$is("Kept")(fate) && fate.why === "Newer",
+  keptOf(world, actor).some(
+    ({ key, fate }) => isNewer(fate) || (!RecordKey.$is("Actor")(key) && keepsWritten(fate)),
+  );
+
+// Whether an identity's position cannot be written: its position key kept unread, or any key of a
+// group a newer build wrote.
+const positionKept = (world: World, actor: ActorId) =>
+  keptOf(world, actor).some(
+    ({ key, fate }) => isNewer(fate) || (RecordKey.$is("Actor")(key) && keepsWritten(fate)),
   );
 
 // A row whose try is still in the mailbox: a step that ends with one (a drain stopped at its cap)
@@ -181,17 +198,14 @@ export const makePersistence = (tx: Tx) => {
     return text;
   };
 
-  // A record the boot kept unread is never written over: its bytes stay until forget.
-  const keptUnread = (key: string) =>
-    Option.exists(Option.fromUndefinedOr(tx.world().kept.get(key)), keepsBytes);
-
   // An identity's actor record from the World: its live incarnation's, else the one the World
   // keeps for it, else a removal.
   const actorWrite = (actor: ActorId) => {
     const key = positionKey(actor);
     const live = incarnationOf(actor);
 
-    if (keptUnread(key)) return Result.succeed<ReadonlyArray<Write>>([]);
+    // A record the boot kept unread is never written over: its bytes stay until forget.
+    if (positionKept(tx.world(), actor)) return Result.succeed<ReadonlyArray<Write>>([]);
 
     if (live !== undefined) return encoded(key, liveText(live));
 

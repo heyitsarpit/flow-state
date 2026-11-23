@@ -1,6 +1,7 @@
 import { Option } from "effect";
 import type { Evidence } from "../../src/host/inspect.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { nameOf } from "./deliveries.ts";
 import { knownAt, placesOf } from "./places.ts";
 import type { Rule } from "./rules.ts";
@@ -26,14 +27,15 @@ const accountedBy = (e: Evidence) => {
  * WriteAhead I17, across reloads: an Attempt whose acknowledgement landed and that had no ending in
  * that open, and was not superseded or released there, is heard in a later open of its identity:
  * its saved ending, or unknown Restored. Only
- * identities started again in a later open are judged, since a disposed identity's endings wait
- * for an adopting ensure; and an Attempt whose work record a later boot kept unread is reported
+ * identities started again in a later open whose store loaded are judged, since a disposed
+ * identity's endings wait for an adopting ensure; and an Attempt whose work record a later boot kept unread is reported
  * there instead, its bytes kept (Records R1, Fates Kept).
  */
 export const acknowledgedHeardAgain: Rule = {
   rule: "WriteAhead I17",
   breaches: (run: StoryRun) => {
     const { owner, ended, started, unread } = opensOf(run);
+    const puts = putsOf(run);
 
     return run.end.records.batches.flatMap((b) =>
       b.status !== "landed"
@@ -48,7 +50,15 @@ export const acknowledgedHeardAgain: Rule = {
               ([key, opens]) => key === `work/${actor}` && [...opens].some((o) => o > open),
             );
 
-            return heard.length > 0 || later.length === 0 || quarantined
+            // A world step that put another text over the work record after the batch left it no
+            // record Flow wrote: what it owes is outside the fault model (Records R20).
+            const replaced = puts.some(
+              (p) =>
+                p.key === `work/${actor}` &&
+                (p.open > open || (p.open === open && p.index >= b.step)),
+            );
+
+            return heard.length > 0 || later.length === 0 || quarantined || replaced
               ? []
               : [
                   `WriteAhead I17: ${attempt} of ${actor} was acknowledged in open ${open} with no ending there, and no later open of ${actor} heard it`,
@@ -57,6 +67,16 @@ export const acknowledgedHeardAgain: Rule = {
     );
   },
 };
+
+// Every text a world step put in the store, with the open and step that put it.
+const putsOf = (run: StoryRun) =>
+  run.trace.events.flatMap(({ tab, record }) =>
+    TraceRecord.$is("Step")(record) && record.step._tag === "world"
+      ? record.step.words.flatMap((w) =>
+          w._tag === "stored" ? [{ key: w.key, open: tab.open, index: record.index }] : [],
+        )
+      : [],
+  );
 
 const addTo = (map: Map<string, Set<number>>, key: string, open: number) =>
   map.set(key, (map.get(key) ?? new Set()).add(open));
@@ -78,6 +98,16 @@ const opensOf = (run: StoryRun) => {
   const ended = new Map<string, Set<number>>();
   const started = new Map<string, Set<number>>();
 
+  // An open whose store failed to load runs without persistence and reads no record (Restore
+  // I16): what the store owes is neither heard nor lost there.
+  const unloaded = new Set(
+    [...run.evidence.entries()].flatMap(([at, e]) =>
+      e._tag === "Reported" && e.code === "StorageFailure" && e.reason === "load"
+        ? [places[at]?.open ?? 0]
+        : [],
+    ),
+  );
+
   for (const [at, e] of run.evidence.entries()) {
     const open = places[at]?.open ?? 0;
 
@@ -86,7 +116,7 @@ const opensOf = (run: StoryRun) => {
       operation.set(e.attempt, e.operation);
     }
 
-    if (e._tag === "Incarnated") addTo(started, nameOf(e.actor), open);
+    if (e._tag === "Incarnated" && !unloaded.has(open)) addTo(started, nameOf(e.actor), open);
 
     for (const attempt of leftBy(e)) addTo(ended, attempt, open);
   }

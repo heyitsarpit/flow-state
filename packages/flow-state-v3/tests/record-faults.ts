@@ -458,7 +458,7 @@ export const recordFaults: ReadonlyArray<Fault> = [
     ["tests/transfers/releases.test.ts"],
     "capture writes over a key the boot kept, so a newer build's record is replaced by this build's",
     "src/core/persist.ts",
-    "  const keptUnread = (key: string) =>\n    Option.exists(",
-    '  const keptUnread = (key: string) =>\n    key === "" &&\n    Option.exists(',
+    "  world.kept.size === 0\n    ? []",
+    "  world.kept.size >= 0\n    ? []",
   ),
 ];

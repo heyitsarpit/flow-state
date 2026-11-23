@@ -241,6 +241,20 @@ const unreadWhy = (machine: Option.Option<Compiled>) => {
     : Fate.Kept({ why: "NotPersisted", detail: "persist: false" });
 };
 
+// The machine is the first question for every key: one declared nowhere keeps its key as an
+// orphan, and one declared with `persist: false` keeps it unread, whatever stage 1 made of it.
+const byMachine = (machines: ReadonlyMap<string, Compiled>, key: string, fate: Fate) =>
+  Option.match(parseKey(key), {
+    onNone: () => fate,
+    onSome: ({ owner }) => {
+      const compiled = machines.get(owner.machine);
+
+      if (compiled === undefined) return Fate.Kept({ why: "Orphan", detail: "machine" });
+
+      return compiled.persist ? fate : Fate.Kept({ why: "NotPersisted", detail: "persist: false" });
+    },
+  });
+
 // Stage 2 for one group: its machine first, then its name, then each side through the reference
 // table.
 // RETURN_TYPE: a Share, so its pairs are typed as the admission joins them.
@@ -314,7 +328,11 @@ export const admit = (
 
   const share = groups.map((group) => groupShare(machines, settled, group)).reduce(joined, nothing);
 
-  const kept = new Map([...settled, ...share.kept]);
+  const kept = new Map(
+    [...settled, ...share.kept].map(
+      ([key, fate]) => [key, byMachine(machines, key, fate)] as const,
+    ),
+  );
 
   const reports = [
     ...share.reports,

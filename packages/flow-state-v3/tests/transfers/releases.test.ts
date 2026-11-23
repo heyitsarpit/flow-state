@@ -411,3 +411,59 @@ describe("a release that names transfers by number (Records reference table, lan
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
   });
 });
+
+describe("a kept group with keys missing or of an earlier format (Records Fates Kept, Stage 1 rows 4 and 5, R8)", () => {
+  // Expected results: a group with any key of a newer format is kept whole, so no key of it is
+  // written, the absent one included; a work side that fails stage 1 is kept whether it is a work
+  // record or format 5 lane records; a machine declared `persist: false` keeps every key unread
+  // and reports it RecordNotPersisted, whatever its text (Records Fates, Stage 1, R8).
+  const T1_LANE = `lane/Bank/Transfers/acct-1|transfer|${T1}`;
+
+  const over = (id: string, stored: ReadonlyMap<string, string>) =>
+    bankStory(id)
+      .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+      .reload()
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+      .reload()
+      .checkpoint("again");
+
+  it("Records Fates Kept(Newer), Stage 1 row 4: a newer work record with no position keeps the identity unsaved: no position is written, and the send declines StorageRefused", async () => {
+    const first = checked(await lostThenReload.run());
+    const work = first.checkpoints.sending.records.stored.get(ACCOUNT_WORK) ?? "";
+
+    const run = checked(
+      await over("transfers/newer-work-alone", new Map([[ACCOUNT_WORK, newerOf(work)]])).run(),
+    );
+
+    expect(run.checkpoints.again.records.stored.has(ACCOUNT)).toBe(false);
+    expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(newerOf(work));
+    expect(endedIn(run, 2)).toEqual(["notSent StorageRefused -"]);
+  });
+
+  it("Records Fates Kept(Structure), Stage 1 row 5: a format 5 lane record that fails stage 1 keeps the work side: the send declines StorageRefused and no work record is written", async () => {
+    const run = checked(
+      await over("transfers/legacy-lane-kept", new Map([[T1_LANE, '{"format":5}']])).run(),
+    );
+
+    expect(run.checkpoints.again.records.stored.has(ACCOUNT_WORK)).toBe(false);
+    expect(run.checkpoints.again.records.stored.get(T1_LANE)).toBe('{"format":5}');
+    expect(endedIn(run, 2)).toEqual(["notSent StorageRefused -"]);
+  });
+
+  it("Records R8, Fates Kept(NotPersisted): a switcher record no build could read is still kept unread as not persisted, never reset", async () => {
+    const SWITCHER = "actor/Bank/AccountSwitcher/switcher";
+
+    const run = checked(
+      await onDeviceOver("transfers/release-on-device-garbled", new Map([[SWITCHER, "garbled"]]))
+        .ensure(mainCustomer)
+        .ensure(onDeviceSwitcher)
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    expect(reports(run, 2)).toEqual([`RecordNotPersisted ${SWITCHER}`]);
+    expect(run.checkpoints.again.records.stored.get(SWITCHER)).toBe("garbled");
+  });
+});

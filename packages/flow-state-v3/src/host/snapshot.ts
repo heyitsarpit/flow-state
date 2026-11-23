@@ -22,7 +22,7 @@ import {
   sourceText,
   type World,
 } from "../core/world.ts";
-import { Fate, fateText } from "../core/fate.ts";
+import { fateText, notPersisted } from "../core/fate.ts";
 import { Arming, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
 import type { AnyDefinition, KeyOfDecl, ReasonOfDecl, Machine, Operations } from "../definition.ts";
 import type { Parts } from "../derive.ts";
@@ -299,7 +299,7 @@ export const snapshotIn = (
 
   const kept = Option.filter(
     Option.fromUndefinedOr(world.kept.get(positionKey(actor))),
-    (fate) => !(Fate.$is("Kept")(fate) && fate.why === "NotPersisted"),
+    (fate) => !notPersisted(fate),
   );
 
   // A record the boot could not read shows the fresh start an ensure would make, with its issue; a
