@@ -3692,6 +3692,19 @@ tasks
             instance queues its held rows (Unparked) right after the turn's record; the Actors R10 run rule accepts that
             turn as a delivery point. Why: Changes R17 has a stopped upload's ending heard by the next attachment at the
             same place, and Actors I19's order rule needs the park. Reverse: let such rows go as evidence.
+        comment     2026-11-23T21:26:23Z
+            Resume note (builder, 2026-11-24): commits d5e8accc (typed face), b57b1e12 (instance schedules), d6154a11
+            (reads per instance), 3b8ce5a8 (held rows), 735eccbf (mapper view), 1db6b811 (all 119 pending checks green;
+            suite 25632 passed, 8 expected-fail outside fragments). Next: T110 FanOutNeverHandled pure function; A6 and
+            T110 A2 planted faults (tests/fragment-faults.ts); route Flow.guard; routed items; un-pend (move fixtures
+            and tests out of pending/, lift excludes, fix pending tests' type errors, rg pending); close gates
+            and comments.
+        comment     2026-11-23T21:27:25Z
+            Routed (builder, 2026-11-24): Flow.guard, a guard port a host fills, goes to @task.V3.T128 (Fragment emits),
+            the next Task that adds a fragment port. Why: no fixture asks for a guard port yet, and a guard port reads
+            the host's before view across the instance boundary as an emit does, so its type face, compile and walk row
+            land with that port family and a Story of their own, not as an untested row here. Flow.exit, Flow.callback
+            and Flow.optional are built.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress
@@ -5537,6 +5550,9 @@ tasks
               tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Changes.R19; the Invariants its tests check after every step are @spec.Changes.I5
               and @spec.Changes.I14.
+        comment     2026-11-23T21:27:26Z
+            Routed in from @task.V3.T109 (builder, 2026-11-24): build Flow.guard here with one fixture scenario, a host
+            filling a guard its fragment asks (Machines O1: an optional guard allows); reasons on T109.
     T129
         title       UI primitives wave 2: toaster
         status      draft
