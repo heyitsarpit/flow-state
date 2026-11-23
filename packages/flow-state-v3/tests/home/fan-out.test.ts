@@ -29,6 +29,10 @@ describe("a raise into the probes (Changes R15, W10)", () => {
       ["m1", 1],
       ["t2", 1],
     ]);
+    // In list order (Changes R15): the raise's parts after the source's, one per copy.
+    expect(
+      turnsOf(run, Room.E.Calibrate).map((t) => t.parts.slice(1).map((p) => p.address)),
+    ).toEqual([["probes[t1]", "probes[m1]", "probes[t2]"]]);
   });
 
   it("Changes R15: the vacation pauses every probe and coming home resumes every probe", async () => {

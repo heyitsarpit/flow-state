@@ -3734,6 +3734,17 @@ tasks
             Document needs. Draft sections register no pair-sweep entry: an image's put is never resent, so its lane
             never reaches Recapturing and the sweep's Reach has no flag to say so. Why: the pair model forbids no
             Recapturing for a write that is never retried. Reverse: a Reach flag for retries, set per fixture.
+        comment     2026-11-23T23:09:10Z
+            Faults (builder, 2026-11-24): 12 fragment faults in code:packages/flow-state-v3/tests/fragment-faults.ts,
+            each caught by nub run faults --only: lane-shared-by-subjects, freeze-drops-memory, fold-refused,
+            abandoned-on-exit, r0-ends-untold, child-outlives-host, freeze-no-interrupted-row,
+            life-row-reaches-successor, and T110's each-reaches-frozen, each-out-of-order (the home fan-out now pins
+            copy order), each-none-refused, deny-copy-not-refused. Not planted, with why: host-ended-runs-callback,
+            abandoned-skipped-on-keygone, abandoned-at-actor-end (no fixture places a fragment with a listed callback
+            under an instance host or as keyed copies, and disposal runs no walk; the I8 rule's hand-written runs cover
+            them), started-host-starts-no-child (no fixture starts a host with children in one reconcile),
+            id-kept-on-reset, abandoned-at-begin, ended-scope-arms, repair-refuses, guard-reads-other-subject (no target
+            Story isolates them yet). Each needs a fixture scenario; routed to the fixture catalog.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress
