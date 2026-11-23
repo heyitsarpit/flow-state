@@ -2898,7 +2898,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      in_progress
+        status      review
         priority    high
         parent      [@T133]
 
@@ -3754,9 +3754,21 @@ tasks
             write the list); the reachable same-turn End then Start is a reset value change. sweptClean compares run
             rules only: a reload legitimately changes views (Operations P12 re-places reads, unknown Restored rows), so
             each app's reload test asserts what survives instead.
+        comment     2026-11-23T23:37:58Z
+            Close (builder, 2026-11-24), at f29143a5: ready for review. Fragments are built and un-pended: trait,
+            subroutine, Flow.state, .each, .resumable, .resetOn, ports (exit, callback, optional), whenAbandoned,
+            Story.fragment and the typed face; every fixture app is registered (kanban new) and the only pending file
+            left is the .rules pins for @task.V3.T106 (A8 routed there). Gates: nub run check zero; nub run test 25688
+            passed, 8 expected-fail, none a fragment's; nub run test:stress 154 passed; FLOW_SEEDS=20 generated runs
+            green; 13 fragment faults caught by nub run faults --only; docs:build passes; rg 'pending/' finds only the
+            T106 pins. Decisions that still matter: read holders and lanes per instance subject; a frozen or absent
+            instance's rows Held until its thaw or the next start; Reach.resends; load Stories (load-) left to their
+            apps' sampled sweeps; app services include placed fragments'. Open: Flow.guard routed to @task.V3.T128;
+            faults no fixture can show yet (listed above); copies cost (the thousand-line cart 2.4 s to 5.1 s, 64 rooms
+            about 2x) for the bench (@task.V3.T83).
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      in_progress
+        status      review
         priority    high
         parent      [@T133]
 
@@ -3879,6 +3891,13 @@ tasks
             - `chat/fan-out.test.ts` 16>19,33,38
             - `home/fan-out.test.ts` 21>24; 31>34,39; 46>49,50,55,56; 59>63,64,65,66
             - `kanban/fan-out.test.ts` 20>23,27,28; 31>35,40; 43>49,50,55,56,57; 60>63,67,71; 74>80,81
+        comment     2026-11-23T23:37:58Z
+            Close (builder, 2026-11-24), at f29143a5: ready for review. A raise into .each copies reaches every live
+            copy in list order, skips one with no handler (Unhandled), refuses on a copy's denial and does nothing with
+            none (Changes R15, W10), on home, kanban and chat; FanOutNeverHandled is a pure function of the compiled
+            machine (code:packages/flow-state-v3/src/core/fan-out.ts), its surface left to @task.V3.T22's CHECKS. Faults
+            each-reaches-frozen, each-out-of-order, each-none-refused and deny-copy-not-refused are caught; gates as
+            on @task.V3.T109.
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
