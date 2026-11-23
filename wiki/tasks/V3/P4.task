@@ -1057,6 +1057,31 @@ tasks
             since format 6, not since the I15 change: its plant looked for lane/ keys the writer no longer emits;
             re-aimed at work/ keys, caught. Gates: suite 25,512 passed, 8 expected fail (none T56's); stress 133 passed;
             33 T56 faults caught; check zero.
+        comment     2026-11-23T15:48:10Z
+            Close review 2 (independent reviewer, 2026-11-23): PASS, at 900edc3e (fix rounds fe367732 and dda149fa).
+            Nothing blocks.
+
+            My three blockers hold. 1: `dispose-clears-kept` is caught. 2: a kept account shows and drops under its boot
+            code (`RecordKept`), its help says the bytes are kept, and the transfers test pins it. 3: Q2 is settled by
+            the orchestrator's ruling A: never-sent-disposed-landed hears NotSent Disposed once, and the held-store and
+            on-wire cases hear unknown Restored once with one delivery. The two rewritten cells tests record two Ended
+            for one Attempt but deliver one ending, as the ruling allows.
+
+            Displaced Attempts (ruling of 15:38:39Z), probed myself with `checked` (attemptsOnce and every run rule):
+            `lanes/displaced-on-wire` reloaded three times hears each Attempt's unknown Restored once, in open 2 only.
+            Displaced Attempts that are answered before the reload end in-tab and are not heard again. The out store
+            booted by the branch release, then by the first release again, hears each once and nothing on the way back.
+            The work record saves `displaced` with no Shape change, so the FORMAT pin stands.
+
+            Routed items done: exact report lists, `ReadFailure` and the dead Actor arm deleted, the Supersedes line
+            fixed. The I15 oracle now counts only written actor records (`Batch.removes`), which is stricter
+            than before.
+
+            Gates: `--only` with 33 T56 faults, 33 caught. Stress: 133 passed, exit code 0, read directly. The gate
+            counts by exit code: `nub run` passed the coverage run's failures through as exit 1. An "exit code 0" beside
+            failed tests comes from a wrapper that runs `echo` or `tail` after the command, not from the gate. Targeted:
+            8 files, 115 passed. No coverage run: the changed lines are reached by these tests and probes. Remaining
+            `it.fails` are none of T56's.
     T22
         title       CLI check, explain and graph
         status      draft
