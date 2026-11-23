@@ -3,11 +3,16 @@ import { definition, Flow, machine } from "../../../src/index.ts";
 
 const Bill = { payee: Schema.String, due: Schema.String };
 
-const Bills = Schema.Array(Schema.Struct(Bill));
+/**
+ * The bills the bank lists: each a payee and its due date as the bank's date text.
+ */
+export const Bills = Schema.Array(Schema.Struct(Bill));
 
-// When a payee's bill is due, in Runtime Clock milliseconds, read from the date text the bank
-// sends ("1970-01-02"); a date the app cannot read throws, as a parser does.
-const dueOf = (bills: typeof Bills.Type, payee: string) =>
+/**
+ * When a payee's bill is due, in Runtime Clock milliseconds, read from the date text the bank sends
+ * ("1970-01-02"); a date the app cannot read throws, as a parser does.
+ */
+export const dueOf = (bills: typeof Bills.Type, payee: string) =>
   Option.match(DateTime.make(bills.find((b) => b.payee === payee)?.due ?? ""), {
     onNone: () => {
       throw new Error(`unreadable due date for ${payee}`);

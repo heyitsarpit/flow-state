@@ -5,6 +5,7 @@ import { manyBookings, quoteOf, seededStress } from "./stories/load.ts";
 import { samples } from "./stories/samples.ts";
 import { slotSamples, slotStories } from "./stories/slots.ts";
 import { stories } from "./stories/usual.ts";
+import { confirmingInUse } from "./stories/releases.ts";
 
 /**
  * The wizard fixture, as every runner reads it.
@@ -13,7 +14,7 @@ export const wizard = manifest({
   name: "wizard",
   setup: wizardGrownSetup,
   app: wizardGrown,
-  stories: { ...stories, ...slotStories, manyBookings, seededStress },
+  stories: { ...stories, ...slotStories, manyBookings, seededStress, confirmingInUse },
   samples: [samples, slotSamples],
   stressSamples: [samples, slotSamples],
   long: Option.none(),

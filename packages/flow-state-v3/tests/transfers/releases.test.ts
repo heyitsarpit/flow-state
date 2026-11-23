@@ -1,0 +1,289 @@
+import { Option, Schema } from "effect";
+import { describe, expect, it } from "vite-plus/test";
+import { account } from "../../fixtures/transfers/app.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import {
+  autopayCustomer,
+  autopayOver,
+  listingAccount,
+  listingOver,
+  numberedAccount,
+  numberedOver,
+  onDeviceOver,
+  onDeviceSwitcher,
+  threeOut,
+} from "../../fixtures/transfers/stories/releases.ts";
+import { switcherRecent, switcherStory } from "../../fixtures/transfers/stories/context.ts";
+import { mainCustomer, switcher } from "../../fixtures/transfers/app.ts";
+import { remindersUsual } from "../../fixtures/transfers/stories/reminders.ts";
+import { bankStory, lostThenReload } from "../../fixtures/transfers/stories/usual.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import {
+  endedIn,
+  formatOf,
+  inOpen,
+  reports,
+  reportsWithReasons,
+  stampIn,
+} from "../restore/opens.ts";
+import { checked } from "../rules/rules.ts";
+
+// Releases of the bank over one store. Expected results: a memory field the build lacks is
+// dropped and reported, one the record lacks starts at its initial, and fields reordered read as
+// saved (Records R7, reference table, `memory` row); every envelope carries the stamp of the
+// definition that wrote it (R19); a group holding a record of a newer format is kept whole, never
+// read or written, its actor running unsaved and a send needing an acknowledgement declining
+// StorageRefused (Records R6, Fates Kept(Newer), I4, I11); obligations of a contract the build
+// lacks are carried, and forget lets them go with one HoldForgotten each (Records Carried; Actors
+// R21).
+
+const CUSTOMER = "actor/Bank/Customer/me";
+const ACCOUNT = "actor/Bank/Transfers/acct-1";
+const ACCOUNT_WORK = "work/Bank/Transfers/acct-1";
+
+const JsonText = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json));
+
+// A record as the writer left it, its format one past the one it was written in: what a newer
+// build leaves for this one.
+const newerOf = (text: string) => {
+  const json = Schema.decodeUnknownSync(JsonText)(text);
+
+  return Schema.encodeSync(JsonText)({
+    ...json,
+    format: formatOf(text) + 1,
+  });
+};
+
+describe("an upgrade to the release with autopay (Records R7, reference table; Schedules R14)", () => {
+  // A Story's clock starts at 0, and saved deadlines are Runtime Clock times: water is due at day 2.
+  const upgraded = async () => {
+    const first = checked(await remindersUsual.run());
+    const stored = first.checkpoints["power reminded"].records.stored;
+
+    const run = checked(
+      await autopayOver("transfers/release-autopay", stored)
+        .ensure(autopayCustomer)
+        .checkpoint("restored")
+        .advance("2 days")
+        .checkpoint("water reminded")
+        .run(),
+    );
+
+    return { first, run };
+  };
+
+  it("Records R7, reference table (memory): reordered fields read as saved, the renamed field is dropped and reported, and the added ones start at their initials", async () => {
+    const { run } = await upgraded();
+
+    expect(run.checkpoints.restored.read(autopayCustomer)?.memory).toEqual({
+      bills: [
+        { payee: "power", due: "1970-01-02" },
+        { payee: "water", due: "1970-01-03" },
+      ],
+      account: "",
+      lastReminded: {},
+      snoozed: false,
+      autopay: false,
+    });
+    expect(
+      reportsWithReasons(run, 2)
+        .filter((r) => r.code === "FieldDropped" && r.record === CUSTOMER)
+        .map((r) => r.reason.includes("reminded")),
+    ).toEqual([true]);
+  });
+
+  it("Schedules R14, Records R2: the water reminder saved by the first release fires at its date under the second, and power, already reminded, is not reminded again", async () => {
+    const { run } = await upgraded();
+
+    expect(run.checkpoints["water reminded"].read(autopayCustomer)?.memory.lastReminded).toEqual({
+      water: 2 * 86_400_000,
+    });
+  });
+
+  it.fails("Records R19, I13: the second release rewrites the customer it read under its own stamp, which differs from the first's", async () => {
+    const { first, run } = await upgraded();
+    const firstStamp = stampIn(first.checkpoints["power reminded"].records.stored, CUSTOMER);
+    const secondStamp = stampIn(run.checkpoints.restored.records.stored, CUSTOMER);
+
+    expect(Option.isSome(firstStamp)).toBe(true);
+    expect(Option.isSome(secondStamp)).toBe(true);
+    expect(secondStamp).not.toEqual(firstStamp);
+  });
+});
+
+describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)", () => {
+  // The account's records as a lost transfer left them, the work record's format one past this
+  // build's; the account sends again and the tab reloads.
+  const newer = async () => {
+    const first = checked(await lostThenReload.run());
+    const written = first.checkpoints.sending.records.stored;
+
+    const stored = new Map(
+      [...written].map(([key, text]) => [key, key === ACCOUNT_WORK ? newerOf(text) : text]),
+    );
+
+    const run = checked(
+      await bankStory("transfers/newer-record")
+        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+        .reload()
+        .ensure(account)
+        .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+        .checkpoint("sent")
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    return { stored, run };
+  };
+
+  it("Records I4, R1: the newer group's records keep their bytes across two boots and a send, so nothing the newer build owes is lost", async () => {
+    const { stored, run } = await newer();
+
+    expect(run.checkpoints.again.records.stored.get(ACCOUNT)).toBe(stored.get(ACCOUNT));
+    expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
+  });
+
+  it("Records Fates Kept(Newer): nothing the newer record owes is heard, and a send that needs its acknowledgement declines StorageRefused", async () => {
+    const { run } = await newer();
+
+    expect(endedIn(run, 2)).toEqual(["notSent StorageRefused -"]);
+    expect(endedIn(run, 3)).toEqual([]);
+  });
+
+  it.fails("Records Fates Kept(Newer), I11: both keys of the group are reported RecordKept, the position held with the work record though it is of this format", async () => {
+    const { run } = await newer();
+
+    expect(reports(run, 2)).toEqual(
+      expect.arrayContaining([`RecordKept ${ACCOUNT}`, `RecordKept ${ACCOUNT_WORK}`]),
+    );
+  });
+});
+
+describe("holds of a contract the release no longer has, forgotten and reloaded (Records Carried; Actors R21; fixtures.md L4)", () => {
+  const forgotten = async () => {
+    const first = checked(await threeOut.run());
+
+    return checked(
+      await listingOver("transfers/forgotten-retired-holds", first.checkpoints.out.records.stored)
+        .checkpoint("booted")
+        .ensure(listingAccount)
+        .dispose(listingAccount, { how: "forget" })
+        .checkpoint("forgotten")
+        .reload()
+        .reload()
+        .reload()
+        .checkpoint("reloaded")
+        .run(),
+    );
+  };
+
+  it("Records Carried, Actors R21: three held transfers are carried unheard, forget lets them go, and three later boots report and keep nothing of the account", async () => {
+    const run = await forgotten();
+
+    expect(reports(run, 2)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);
+    expect(endedIn(run, 2)).toEqual([]);
+    expect([3, 4, 5].flatMap((open) => reports(run, open))).toEqual([]);
+    expect(
+      [...run.checkpoints.reloaded.records.stored.keys()].filter((k) => k.endsWith("/acct-1")),
+    ).toEqual([]);
+  });
+
+  it.fails("Actors R21: forget drops each of the three holds with its own HoldForgotten, not one for the contract that carried them", async () => {
+    const run = await forgotten();
+
+    expect(inOpen(run, 2).filter((e) => e._tag === "HoldForgotten")).toHaveLength(3);
+  });
+});
+
+describe("a release that keeps no account history (Records R8, Fates Kept(NotPersisted))", () => {
+  const SWITCHER = "actor/Bank/AccountSwitcher/switcher";
+
+  const onDevice = async () => {
+    const first = checked(await switcherRecent.run());
+    const stored = first.checkpoints.chosen.records.stored;
+
+    const run = checked(
+      await onDeviceOver("transfers/release-on-device", stored)
+        .ensure(mainCustomer)
+        .ensure(onDeviceSwitcher)
+        .checkpoint("booted")
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    return { stored, run };
+  };
+
+  it.fails("Records R8: the switcher, no longer saved, starts with no history: its saved list is not read", async () => {
+    const { run } = await onDevice();
+
+    expect(run.checkpoints.booted.read(onDeviceSwitcher)?.memory.recent).toEqual([]);
+  });
+
+  it.fails("Records R8, I4: the saved switcher record keeps its bytes across two boots and is reported RecordNotPersisted at each", async () => {
+    const { stored, run } = await onDevice();
+
+    expect(stored.get(SWITCHER)).toEqual(expect.any(String));
+    expect(run.checkpoints.again.records.stored.get(SWITCHER)).toBe(stored.get(SWITCHER));
+    expect(reports(run, 2)).toContain(`RecordNotPersisted ${SWITCHER}`);
+    expect(reports(run, 3)).toContain(`RecordNotPersisted ${SWITCHER}`);
+  });
+
+  it("Records Fates Kept(NotPersisted), exits: a release that saves the switcher again reads the history the first saved", async () => {
+    const { run } = await onDevice();
+
+    const back = checked(
+      await switcherStory("transfers/release-history-back")
+        .world(
+          ...[...run.checkpoints.again.records.stored].map(([key, text]) =>
+            Fake.storage.put(key, text),
+          ),
+        )
+        .reload({ reattach: false })
+        .ensure(mainCustomer)
+        .ensure(switcher)
+        .checkpoint("restored")
+        .run(),
+    );
+
+    expect(back.checkpoints.restored.read(switcher)?.memory.recent).toEqual([
+      "joint-1",
+      "acct-2",
+      "acct-1",
+    ]);
+  });
+});
+
+describe("a release that names transfers by number (Records reference table, lanes key text; Carried; I4, I16)", () => {
+  const numbered = async () => {
+    const first = checked(await lostThenReload.run());
+    const stored = first.checkpoints.sending.records.stored;
+
+    const run = checked(
+      await numberedOver("transfers/release-numbered", stored)
+        .ensure(numberedAccount)
+        .checkpoint("booted")
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    return { stored, run };
+  };
+
+  it("Records Carried, I16: the transfer saved under its text id is carried unheard and reported at each boot", async () => {
+    const { run } = await numbered();
+
+    expect(reports(run, 2)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);
+    expect(reports(run, 3)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);
+    expect([...endedIn(run, 2), ...endedIn(run, 3)]).toEqual([]);
+  });
+
+  it("Records I4: the carried transfer's record keeps its bytes across both boots", async () => {
+    const { stored, run } = await numbered();
+
+    expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
+  });
+});

@@ -292,6 +292,22 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
       },
     });
   });
+
+  it("Records R12, Schedules R14 decode table: a format-5 due timer restored twenty seconds after it was saved fires at the time it saved, never read as the time left of a held one", async () => {
+    const lamp = lampRef(LampMachine);
+
+    const run = await played(
+      Story.app(setupOf(LampMachine), { id: "records/format-five-later", fixtures: [] })
+        .world(Fake.storage.put(RECORD, FORMAT_FIVE))
+        .advance("20 seconds")
+        .reload()
+        .ensure(lamp)
+        .advance("40 seconds")
+        .checkpoint("due"),
+    );
+
+    expect(run.checkpoints.due.read(lamp)?.memory.ticks).toEqual(["k"]);
+  });
 });
 
 // The saved lamp: `k` armed at ten seconds and held by A since twenty, with fifty seconds left.

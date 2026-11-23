@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Option, Schema } from "effect";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 
@@ -44,4 +44,21 @@ export const endedIn = (run: StoryRun<string>, open: number) =>
     e._tag === "Ended"
       ? [`${e.channel} ${e.reason} ${Option.getOrElse(e.attempt, () => "-")}`]
       : [],
+  );
+
+const Envelope = Schema.fromJsonString(
+  Schema.Struct({ shape: Schema.optionalKey(Schema.String), format: Schema.Number }),
+);
+
+/**
+ * The format a stored record's envelope names.
+ */
+export const formatOf = (text: string) => Schema.decodeUnknownSync(Envelope)(text).format;
+
+/**
+ * The stamp a stored record's envelope carries, if the key is stored and its envelope has one.
+ */
+export const stampIn = (stored: ReadonlyMap<string, string>, key: string) =>
+  Option.flatMap(Option.fromUndefinedOr(stored.get(key)), (text) =>
+    Option.fromUndefinedOr(Schema.decodeUnknownSync(Envelope)(text).shape),
   );

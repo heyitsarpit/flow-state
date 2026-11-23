@@ -2,6 +2,7 @@ import { Option } from "effect";
 import { benchPoint, benchStress, benchTurn, manifest } from "../manifest.ts";
 import { authIdle, authIdleSetup, sessionOf } from "./app.ts";
 import { idleSamples, idleStories } from "./stories/idle.ts";
+import { passwordRemembered } from "./stories/releases.ts";
 import {
   bannerLoadFails,
   bannerNewAccount,
@@ -61,6 +62,7 @@ export const signIn = manifest({
   app: authIdle,
   stories: {
     ...stories,
+    passwordRemembered,
     bannerSignsIn,
     bannerNewAccount,
     bannerLoadFails,

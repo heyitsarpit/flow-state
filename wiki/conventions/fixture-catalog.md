@@ -427,8 +427,9 @@ A sync client whose three remotes differ only in lane policy. Kept as it is. Sou
   - [x] **Keys:** page `-0` names the lane of page `0`: inverted (Operations O1; today it declines
     `NotSent { Unencodable }`), owner @task.V3.T21. built: `lanes/negative-zero`, on the new `Lanes/paged` client,
     whose key holds a page number.
-  - [ ] **Combinations:** release 2 changes the key fingerprint: a held lane ends `NotSent { OldVersion }` and the old
-    lane is held as `previous`. left: @task.V3.T56, needs release versions (step 7).
+  - [ ] **Combinations:** release 2 keys `serialize` by repository and branch: the lane held under the old key is
+    carried, reported at each boot and read again by release 1 (`tests/lanes/releases.test.ts`, @task.V3.T56).
+    `NotSent { OldVersion }` and `previous` wait on the user's question on @task.V3.T56.
   - [x] **Findings:** `stressDisplacedPastItems` and `displacedOnWire` (have). built:
     `lanes/stress-displaced-past-items`, `lanes/displaced-on-wire`.
 
@@ -489,8 +490,9 @@ retry.
     @task.V3.T57. built: `sync/repo-opened-in-backoff`.
   - [x] **Edges:** E5: a retry-after of 0, 2^31 − 1 and 2^31 ms. built: `sync/retry-edges`; −1 is refused today and
     counts as 0 once @task.V3.T57 moves that check (Turn R14). E1: an empty repository name. built: `sync/empty-name`.
-  - [ ] **Combinations:** release 2 of `Repo`: left: @task.V3.T56, needs release versions. Pushes: left:
-    @task.V3.T25, needs streams.
+  - [x] **Combinations:** release 2 of `Repo`: cut: sync persists nothing (@spec.Records I12), so no release has a
+    record to read; persist turned off lives in wizard and transfers (@task.V3.T56). Pushes: left: @task.V3.T25,
+    needs streams.
   - [ ] **Variety:** pushed against polled. left: @task.V3.T25, needs S `headPushes`.
   - [x] `Repo` sends `SyncRepo` and `Pushed` to `Git/Sync`. No source. built: `sync/repo-commits` (Actors R16).
   - [x] Loop guard: two mirrors forwarding to each other stop at `RuntimeDefaults.loopGuard`; a chain of exactly the
@@ -635,7 +637,11 @@ kamp.us for rows restored after a failure.
   - [ ] **Edges:** bigint cents as a key, named "$1n". left: @task.V3.T21, needs bigint key naming (Operations O1). E8:
     a reload mid-deposit. left: @task.V3.T21, needs `progress`.
   - [ ] **Combinations:** a read after a write (an older `balance` answer loses): left: @task.V3.T21, needs read
-    freshness. Releases (step 7): left: @task.V3.T56. Notifications (step 11): left: @task.V3.T25.
+    freshness. Notifications (step 11): left: @task.V3.T25.
+  - [ ] **Releases (step 7, @task.V3.T56; `tests/transfers/releases.test.ts`):** `AutopayCustomer` renames, adds and
+    reorders memory with reminders running; a newer build's group kept whole (`transfers/newer-record`); retired holds
+    forgotten, then three boots (L4); `OnDeviceSwitcher` stops saving the history (persist off); `NumberedTransfers`
+    changes the key, its old lane carried (`previous` waits on the user's question).
   - [x] **Variety:** a shared account against a form of its own. built: `transfers/check-and-send`.
   - [ ] **Variety:** a local form. left: @task.V3.T76, needs a Story word that drives a `createActor` actor
     (`Story.machine`); the form is shared until then.
@@ -785,7 +791,9 @@ not checked here).
       source. built: `sign-in/sign-out-retired-link`.
     - [x] An unsure handle save whose session was removed is reported UnboundLane at each of two boots, then bound
       once adopted (Actors R20; @task.V3.T99). No source. built: `sign-in/unsure-save-removed`.
-  - [ ] **Combinations:** release 2 (step 7): left: @task.V3.T56. Strict Mode (step 18): left: @task.V3.T30.
+  - [ ] **Combinations:** release 2 adds `PasswordSignIn` and greets the handle on the return page: an added slot
+    silent at restore; a rollback keeps the password record (Kept(Orphan)) and the release back reads it
+    (`tests/sign-in/releases.test.ts`, @task.V3.T56). Strict Mode (step 18): left: @task.V3.T30.
   - [x] **Variety:** an unedited prefilled handle needs confirming. Copies [UsernameBootstrap.test.tsx:32][kp-boot]
     "does NOT commit the unedited email prefill on the first submit — it asks to confirm". built:
     `sign-in/unconfirmed-prefill`.
@@ -1117,7 +1125,9 @@ here) for the booking; no source for the quote.
   - [ ] **Structure:** S1: a subroutine in a compound in a compound, four deep, with history through each and S9 at the
     deepest; a step left while its lookup is in flight; S3 × 16.
   - [ ] **Edges:** a history never entered; E2; E5 at −1, 0, 2^31 − 1 and 2^31 ms; empty answers.
-  - [ ] **Combinations:** release 2 adds a step (step 7); the lazy explainer (step 15).
+  - [ ] **Combinations:** release 2 adds a step to `Quote`: left: @task.V3.T110, needs `Quote`. Release 2 adds a
+    terms step to `Booking` and saves `SlotPicker`; a rollback resets the booking and keeps the picker's records
+    unread (persist off) (`tests/wizard/releases.test.ts`, @task.V3.T56). The lazy explainer (step 15).
   - [ ] **Variety:** the same subroutine at two depths.
   - [ ] **Findings:** a month change clears the held slot (Cal.com's `setMonth`, not checked here).
 
@@ -1383,7 +1393,8 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
       staggered commit ack for an in-flight push emits no net document change".
     - [ ] Appends converge across staggered acks. Copies [TLSyncClientRebase.test.ts:253][tl-rebase] "invariant 2:
       base-relative array appends converge across staggered commit acks".
-    - [ ] Release 2 (step 7); lazy detail (step 15); a hydrated board (step 18).
+    - [ ] Release 2 (step 7): left: @task.V3.T109, needs `Board` (`.each`). Lazy detail (step 15); a hydrated board
+      (step 18).
   - [ ] **Variety:** ordered, unordered and server-ranked lists; versioned and unversioned entities.
   - **Findings:**
     - [ ] A rejected move is reverted. Copies [TLSyncClient.test.ts:1528][tl-client] "[CR3] a discard push_result drops
@@ -1623,7 +1634,9 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
       [test-common.js:1091][tus-common] "should stop retrying after all delays have been used".
     - [ ] Progress resets the retry count. Copies [test-common.js:1241][tus-common] "should reset the attempt counter if
       an upload proceeds".
-    - [ ] L1: three tabs (step 14); thousands of old records across a release (step 7).
+    - [ ] L1: three tabs (step 14). Old records across a release that changes no saved name: 200 documents
+      (first guess), the boot writes nothing; bench series `records-at-boot` (`tests/draft/releases.test.ts`,
+      @task.V3.T56).
   - **Structure:**
     - [ ] S1: library → document → section → upload, with S9 at an upload.
     - [ ] S6 × {document first, section first, forgotten, reloaded} during an upload, in one Runtime.
@@ -1659,7 +1672,9 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
       with old data" and [upgradeDowngrade.test.ts:349][tl-mig] "[MG1] clients will receive updates from a snapshot
       migration upon connection".
     - [ ] Two saves in a row: the first one's optimistic value goes (see @plan.Pending.D16).
-  - [ ] **Variety:** one document and many; autosave on a timer and on blur; release 2 adds, drops and retypes a field.
+  - [ ] **Variety:** one document and many; autosave on a timer and on blur; release 2 adds and drops a field with a
+    save held (`draft/release-tagged`, @task.V3.T56); a retyped field waits on the codecSig choice (@task.V3.T56);
+    sections migrated: left: @task.V3.T109, needs `Section`.
   - **Findings:**
     - [ ] Abort stops a pending retry. Copies [test-common.js:1131][tus-common] "should stop retrying when the abort
       function is called".

@@ -416,4 +416,22 @@ export const recordFaults: ReadonlyArray<Fault> = [
     "    frame === null ? null : { slots: frame.slots, memory: null },",
     "    frame === null ? null : { slots: {}, memory: null },",
   ),
+  fault(
+    "old-timer-read-as-left",
+    "Restore T6, Records R12, Schedules R14",
+    ["tests/restore/schedule-records.test.ts"],
+    "the step from record format 5 reads a due timer's dueAt as the time left of a held one",
+    "src/core/actor-record-five.ts",
+    '  if (timer.dueAt !== undefined) return { _tag: "Due", armedAt, attempt, dueAt: timer.dueAt };',
+    '  if (timer.dueAt !== undefined) return { _tag: "Held", armedAt, attempt, left: timer.dueAt };',
+  ),
+  fault(
+    "crash-heard-not-sent",
+    "WriteAhead R14",
+    ["tests/transfers/bank-app.test.ts"],
+    "a head out at the crash is heard NotSent Restored at the boot, though it may have applied",
+    "src/core/admit-work.ts",
+    '                        channel: "unknown" as const,\n                        reason: "Restored",\n                        value: undefined,',
+    '                        channel: "notSent" as const,\n                        reason: "Restored",\n                        value: { why: "Restored" },',
+  ),
 ];

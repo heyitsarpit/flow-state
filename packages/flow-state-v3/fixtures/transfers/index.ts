@@ -1,4 +1,5 @@
 import { actorRef } from "../../src/index.ts";
+import { threeOut } from "./stories/releases.ts";
 import { TransfersMachine } from "./machines/transfers.ts";
 import { Option } from "effect";
 import { benchPoint, benchStress, benchTurn, manifest } from "../manifest.ts";
@@ -62,6 +63,7 @@ export const transfers = manifest({
   app: bankAll,
   stories: {
     ...stories,
+    threeOut,
     ...visibilityStories,
     ...depositStories,
     ...balanceStories,

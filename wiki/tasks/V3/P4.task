@@ -612,6 +612,190 @@ tasks
         comment     2026-11-23T06:55:48Z
             Routed from slice T21's close review (orchestrator, 2026-11-23): the bigint key "$1n" row, and the two
             inverted tests in cells/structure.test.ts (a row parked at disposal is never saved).
+        comment     2026-11-23T13:17:23Z
+            State inventory (requirements lead, 2026-11-23): T56 owns the fate of every key and what capture does with
+            it; @task.V3.T92's codec (`admit`, stage 1 and 2) computes fates and owns no state. One owner per state:
+
+            - S1 store text of a key. Owner `persist.ts` capture, the one writer; also forget (identity), `dispose({
+              forget })` (scope) and the work write that removes legacy keys. Today capture skips `Kept` keys (T92) but
+              writes a `persist: false` machine's records; after: capture filters by fate (`Kept` any why, `Dormant`)
+              and writes the stamp.
+            - S2 fate of a key. Owner new `core/fate.ts` (`Fate`: Live, Reset, Kept{Newer, Structure, Orphan, Name,
+              Foreign, NotPersisted}, Dormant, Discard); today `World.quarantined: Map<key, Quarantine>` written by
+              `incarnations.ts#boot` and dropped by forget and a fresh save. After: `World.kept`, written by install,
+              forget and the first save over a Reset; re-derived at each boot, never saved (R13). Readers: capture,
+              ensure, send, snapshot, inspection.
+            - S8 stamp: `shapeOf(compiled)`, computed at compile, written in every envelope by encodeStore; read only to
+              pick a report code (and by hydrate, @task.V3.T115). Never admits (R19, I13).
+            - S7 `FORMAT` with the Shapes' hash, one pinned pair (R12, I15).
+            - S10 reports, derived: RecordKept, RecordNotPersisted, RecordShapeChanged join T92's codes.
+            - An identity's incarnation start under a kept group: Kept(Newer) or Kept(Structure) runs unsaved and
+              declines a send needing an acknowledgement StorageRefused (built by T92); Kept(NotPersisted) starts fresh
+              and runs as any unpersisted actor; Reset starts fresh at the next ensure, never woken by the boot.
+
+            Transition table, fate by input: next boot same build / a build that reads it / capture / ensure or send /
+            forget. Every cell is from @spec.Records Fates:
+
+            - Live: re-derived / re-derived / writes, stamped / as any actor / removes.
+            - Reset: Reset again / judged / the first save replaces the bytes / fresh at ensure, never woken / removes.
+            - Kept(Newer): same / Live / withheld / runs unsaved, a send needing an acknowledgement StorageRefused
+              / removes.
+            - Kept(Structure): same / none / withheld / position judged alone, sends as Newer / removes.
+            - Kept(Orphan): same / a build declaring the machine judges it / cannot happen / no ref names it /
+              scope forget.
+            - Kept(Name), Kept(Foreign): same / none / cannot happen / cannot happen / scope forget.
+            - Kept(NotPersisted): same / a build persisting the machine judges it / nothing read or written / fresh,
+              unsaved / removes.
+            - Dormant: same / adoption judges it (@task.V3.T48) / cannot happen / send dropped NotAdopted (T48)
+              / removes.
+
+            Real resources: the store (`Fake.storage`: no remove word, and a Story runs one setup, so a release is two
+            Stories joined by the first one's stored records); the clock (each Story's TestClock starts at 0 and saved
+            deadlines are absolute, so a release Story advances before its reload where elapsed time matters); IndexedDB
+            only in the browser run (@task.V3.T58). No fake is hardened by this Task.
+        comment     2026-11-23T13:17:24Z
+            Requirements (requirements lead, 2026-11-23), one to one with the acceptance (A1 to A7), each with its
+            source and check. Red today: 14 new `it.fails` plus the 3 owned ones named; the rest are guards that hold
+            now and must keep holding. Release tests: `tests/{wizard,sign-in,transfers,draft,lanes}/releases.test.ts`,
+            fixtures `fixtures/*/stories/releases.ts`.
+
+            A1 (R7, R13, R19 across two releases):
+            1. R13: each key one fate, re-derived per boot, reported by fate: RecordKept for Kept(Newer, Orphan,
+               Foreign), RecordNotPersisted for Kept(NotPersisted), RecordShapeChanged or RecordUndecodable by stamp for
+               Reset, Kept(Structure), Kept(Name); one report per key per boot. Red: sign-in "RecordKept, once per
+               boot", transfers "both keys of the group are reported RecordKept", wizard "RecordShapeChanged". Existing
+               `tests/restore/saved-records.test.ts` "Fates Kept(Orphan)" pins RecordUndecodable and flips with
+               the build.
+            2. R19, I13: every envelope carries `shape: shapeOf(machine)`; a stamp only picks a report code; a release
+               that only reorders saved names or adds events stamps the same and its boot writes nothing (model Dirty).
+               Red: wizard "each release stamps", transfers "under its own stamp", draft "stamps a document as the first
+               release did". Guard: draft "the boot ... writes nothing". `tests/restore/record-shapes.test.ts` "envelope
+               holds only body and format" pins no stamp and changes with the build.
+            3. R7: one stated effect per kind of name across a release: renamed memory field dropped and reported, added
+               ones at their initials, reordered ones as saved (transfers autopay, draft tagged, sign-in greeting); a
+               state the build lacks resets the position (wizard rollback). Guards; definition-edits.test.ts keeps the
+               per-kind rows.
+            4. codecSig (Build-time choice, @spec.Records.Q4): the builder's deciding test, stamps of every fixture
+               machine equal under two module load orders and a minified build; then a retyped field's report code (A:
+               RecordShapeChanged, B: RecordUndecodable) is written for the choice. Not decided here.
+            5. R12, I15: a test pins (`FORMAT`, the Shapes' hash), written once codecSig gives the hash; fault
+               `shape-changed-without-format`. A2 (faults; built now, each caught by `nub run faults --only`):
+               `old-timer-read-as-left` (schedule-records "a format-5 due timer restored twenty seconds after"),
+               `crash-heard-not-sent` (WriteAhead R14, bank-app). Owed with the code: `stamp-admits`, `stamp-missing`,
+               `persist-off-read`, `persist-off-rewritten`, `kept-reported-undecodable`, `newer-work-read-alone`,
+               `added-slot-heard`, `hold-forgotten-per-part`, `notpersisted-forget-keeps`,
+               `shape-changed-without-format`, each aimed at its release test above. A3 (version rules):
+            6. Downgrade, keep or drop: a newer format keeps the whole group (transfers newer-record: bytes, no ending
+               heard, StorageRefused; guards); the same format under an earlier definition drops position names and
+               carries work ones (wizard rollback reset; lanes and transfers numbered: carried, reported each boot,
+               bytes kept, read again by a build whose key reads; guards).
+            7. R15 slots rows, Turn R22: a slot a later release adds is silent at restore. Red: sign-in "the handle slot
+               ... no greeting is heard" (fired once today: the T107 routed bug).
+            8. OpRenamed: an operation renamed over its contract keeps its lane (definition-edits.test.ts:329); a
+               removed contract's lanes are carried, forgotten with one HoldForgotten per hold (Actors R21). Red:
+               transfers "forget drops each of the three holds". No re-key exists, so no collision.
+            9. Undeclared machine: Kept(Orphan), bytes kept, read again by a build that declares it (the user's
+               2026-11-22 call in @spec.Records Fates; the acceptance's "discard" predates it). Guards: sign-in
+               rollback; red: its code (item 1).
+            10. R8, I12 persist row: a `persist: false` machine's earlier keys are not read, not written, not removed,
+               RecordNotPersisted, removed by forget, read by a build persisting again. Red: wizard 4 (fresh picker;
+               bytes and report; forget; the back release hears the cut hold once, lost today since the rollback reads
+               and rewrites it) and transfers 2 (the on-device switcher); its exit is a guard.
+            A4: 11. Dormant "unverifiable now": the `Dormant` fate member; no fixture reaches it until lazy entries;
+            its check
+               is Records T10 with @task.V3.T48 (decided below).
+            A5: 12. Format 5 timers through step 5 to 6 across a later boot: guard schedule-records "twenty
+            seconds after"
+               plus its fault.
+            A6: 13. Fixtures: the proof comment below; catalog step 7 written back. A7: 14. Correctness: fixture apps
+            above; wrong endings asserted (a re-sent save, an unknown twice, a timer late,
+               a fired added slot, a lost obligation); type tests: none new (no public type changes); covers R6 to R8,
+               R12, R13, R19, Schedules R14; Invariants I3, I4, I11 to I13, I15, I17, Schedules I11.
+
+            Routed comments, each here or routed with a reason: T17 history (PositionShape saves none, so `S.X.history`
+            after a reload enters its default: a guard on shop `CheckoutFlow` Back after a reload, for the builder); T20
+            R8 decoding (T92, done); OpRenamed, undeclared, unproducible paths, re-key collisions (items 8, 9, 6; no
+            re-keying); T20 close, newer rows lost on downgrade (item 6 guard); T9 `seen` in format 1 (the format plan's
+            steps, T92); inverted cells parked endings (`tests/cells/structure.test.ts`, 2 it.fails, owned here) and
+            transfers second reload (fixed by T92); P3 owes: Persistence O4 restore tests are guarded by
+            restore.test.ts, reload.test.ts and context.test.ts except new incarnation ids, no input at ensure, endings
+            before a new send and the pending reset (Restore I19), owed as checks with the build; parked endings (cells,
+            above); faults for Restore I11 and WriteAhead I3 (plants tried and missed: I11's needs a Story where the
+            boot would wake a reset identity, I3's a local actor of a persisted machine, which no fixture has),
+            WriteAhead R1, R11/T9, T17 owed; WriteLanes R12's fault exists (`sent-without-persistence`, caught); Restore
+            I20 and Compile R8 superseded (decided below); WriteAhead R16 is the multi-tab step's; WriteLanes Q7's
+            it.fails (restore.test.ts "each displaced Attempt") is owned here; T99 L4 retired holds (transfers
+            "forgotten-retired-holds"), L5, S6 child-first and unsettledWrites samples owed; persist-off row (item 10,
+            kept not discarded, the user's call); T92 close: pin (item 5), R21 bench row (draft `records-at-boot`
+            series), the 1,300-row stress time (measured at the close; Records `realization` Cost is the target); T21
+            close: bigint key "$1n" (no contract keys a bigint and the codec refuses one: owed, with its home and Story
+            to the build).
+        comment     2026-11-23T13:17:24Z
+            [decided: agent requirements 2026-11-23] Report codes by fate, one per key per boot: RecordKept for
+            Kept(Newer, Orphan, Foreign); RecordNotPersisted for Kept(NotPersisted); RecordShapeChanged when the stamp
+            differs, else RecordUndecodable, for Reset, Kept(Structure) and Kept(Name). Why: @spec.Records S10 names the
+            codes and its stamp rule covers records that fail to read; per key follows the orchestrator's 2026-11-23
+            ruling on @task.V3.T92, over Fates' "once per machine with a count". Reverse: one RecordNotPersisted per
+            machine with a count.
+        comment     2026-11-23T13:17:25Z
+            [decided: agent requirements 2026-11-23] forget drops each carried hold with its own HoldForgotten, not one
+            per carried part. Why: @spec.Actors.R21 says "a hold ... is dropped with HoldForgotten", and one event for a
+            contract's three holds hides two Attempts that may have applied. Reverse: one per carried part, as
+            @task.V3.T92 built it.
+        comment     2026-11-23T13:17:26Z
+            [decided: agent requirements 2026-11-23] Acceptance terms read through @spec.Records: "OpRenamed" is an
+            operation renamed over its contract, which keeps its lane (lanes are keyed by contract; Identity: nothing is
+            re-keyed, so no collision exists); Restore I20's rewrite is superseded by the reference table's Carried;
+            Compile R8's RestoreMissingInput cannot arise, since a Flow.input field is never saved and the name gives
+            it. Why: format 6 keys lanes by contract and holds input in the key. Reverse: re-key lanes by operation and
+            save inputs.
+        comment     2026-11-23T13:17:27Z
+            [decided: agent requirements 2026-11-23] The dormant "unverifiable now" outcome is the `Dormant` member of
+            `Fate`, which this Task defines; no fixture reaches it until a lazy entry exists, so its check is
+            @spec.Records T10 (`session/lazy-inbox`) with @task.V3.T48. Why: no app declares a lazy entry, and
+            @spec.Records composition gives T48 `Dormant` and `Waits`. Reverse: this Task builds a lazy entry to
+            reach it.
+        comment     2026-11-23T13:17:27Z
+            For the user (open, not decided here): a changed key Schema. @plan.Persistence.O5 "Versions" and
+            @plan.Operations.O3 hold an old-key lane as an old-version hold: every commit of that operation for that
+            identity declines `NotSent { OldVersion }` until it ends, with `previous: [{ key }]` and `O.x.previous[i]`
+            to retry or cancel it. @spec.Records Identity (agent-decided 2026-11-22, "no version tags in keys") carries
+            the lane and lets other keys send. Case, `tests/transfers/releases.test.ts`: transfer "t1" out when the bank
+            renumbers transfers; under the release, transfer 7 is sent (Spec) or declines OldVersion until t1's hold
+            ends (Plan). Both keep t1's bytes and report it each boot (tested). The catalog's `OldVersion` and
+            `previous` items wait on this.
+        comment     2026-11-23T13:17:28Z
+            Fixtures proof (@convention.fixtures), release versions (@spec.Records R6 to R8, R12, R13, R15, R19):
+            fixtures changed: wizard (`ConfirmingBooking`, `SavedSlotPicker`), sign-in (`PasswordSignIn` new,
+            `GreetingReturnTo`), transfers (`AutopayCustomer`, `ListingTransfers`, `OnDeviceSwitcher`,
+            `NumberedTransfers`), draft (`TaggedDocument`, `SharedDocument`), lanes (`BranchSerialize`): each a later
+            release of an existing machine id written in full in `stories/releases.ts`, plus one new machine
+            (`PasswordSignIn`), journey "upgrade or roll back"; usual `wizard/release-confirming`,
+            `sign-in/release-password`; load L1 draft 200 documents (first guess) and the bench series `records-at-boot`
+            (100, 1,000, 4,000), L3 a lost answer at each release, L4 sign-in two boots, transfers three; structure S6
+            forget under a rollback (wizard picker) and after carried holds (transfers), S3 200 documents; samples none
+            (gap); combos schedules (wizard expiry, transfers reminders), context slots (sign-in), held writes (wizard,
+            draft, lanes, transfers), forget; variety: field edits in four apps, a machine missing in two (sign-in,
+            transfers), persist off in two (wizard rollback, transfers on-device), a key change in two (lanes,
+            transfers); sources: none (no checked source ships release tests); red today: the 14 `it.fails` in the
+            requirements. Registration: the five first-release Stories are registered; each release test joins two
+            setups, so it runs in its test file only. Gaps, owed before the build: release-bytes sample sets per fixture
+            (a later release's records put under this one, as `recordSamples` do); E5 (a deadline past due across a
+            release); a third app for persist-off and key change. Left: kanban (needs `.each`, @task.V3.T109), wizard's
+            Quote step (@task.V3.T110), draft sections (@task.V3.T109); cut: sync (persists nothing, @spec.Records I12).
+        comment     2026-11-23T13:17:29Z
+            Sidecar results (requirements lead, 2026-11-23), four Haiku reviews of the release fixtures. Accepted:
+            register the exported Stories (`tests/generated/manifests.test.ts` failed, verified); one home for the stamp
+            reader (`tests/restore/opens.ts`), `normal`, `Bills` and `dueOf`; drop a dated note; a key change and
+            persist-off in a second app; gaps listed in the proof. Changed: lanes' branch is a key-only change, said in
+            its doc. Rejected: one report per machine or identity (the orchestrator's per-key ruling stands); header and
+            doc comments (house style); power "not asserted" (the exact `toEqual` asserts it); a shared over-store
+            builder (each binds its own typed setup).
+        comment     2026-11-23T13:17:30Z
+            Extra files this Task touches (Epic, Building a Task): `tests/restore/schedule-records.test.ts` (a format 5
+            timer read later), `tests/record-faults.ts` (two faults), `tests/restore/opens.ts` (stamp reader),
+            `fixtures/wizard/machines/slot-picker.ts` and `fixtures/transfers/machines/customer.ts` (helpers exported),
+            the five fixtures' `index.ts`.
     T22
         title       CLI check, explain and graph
         status      draft

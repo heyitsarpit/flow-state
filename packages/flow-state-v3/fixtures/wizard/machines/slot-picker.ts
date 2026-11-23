@@ -58,8 +58,10 @@ export const SlotPicker = definition({
 
 const toBooking = () => actorRef(BookingMachine, "inspection");
 
-// A postcode as typed, as the booking service takes it: trimmed, upper case, one space.
-const normal = (text: string) => text.trim().toUpperCase().replace(/\s+/gu, " ");
+/**
+ * A postcode as typed, as the booking service takes it: trimmed, upper case, one space.
+ */
+export const normal = (text: string) => text.trim().toUpperCase().replace(/\s+/gu, " ");
 
 /**
  * Typing a postcode finds its area, until a hold is asked; choosing a day lists its slots; picking
