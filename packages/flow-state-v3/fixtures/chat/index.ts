@@ -39,6 +39,7 @@ export const chat = manifest({
         cancelsAcknowledging: true,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -49,6 +50,7 @@ export const chat = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     ...chatFragments.pairs,

@@ -1,10 +1,10 @@
 import { Layer } from "effect";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { WorkspaceMachine } from "./workspace.ts";
-import { BoardMachine } from "./board.ts";
-import { BoardsLive } from "./boards-http.ts";
-import { CardDetailMachine } from "./card-detail.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { WorkspaceMachine } from "./machines/workspace.ts";
+import { BoardMachine } from "./machines/board.ts";
+import { BoardsLive } from "./adapters/boards.ts";
+import { CardDetailMachine } from "./machines/card-detail.ts";
 
 /**
  * The workspace of this device's member.

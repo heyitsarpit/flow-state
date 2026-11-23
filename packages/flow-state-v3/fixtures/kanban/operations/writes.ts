@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { Outcome, transaction } from "../../../src/index.ts";
-import { BoardsApi } from "./services.ts";
+import { BoardsApi } from "../services.ts";
 
 /**
  * Moves a card to a column; a newer move of the same card replaces one still queued. A lost

@@ -1,9 +1,9 @@
 import { Story } from "../../../src/host/testing/index.ts";
-import { Workspace } from "./workspace.ts";
-import { board, kanbanSetup, workspace } from "./app.ts";
-import { Boards, BoardsFake } from "./boards-server.ts";
-import { CardDetailMachine } from "./card-detail.ts";
-import { Board } from "./board.ts";
+import { Workspace } from "../machines/workspace.ts";
+import { board, kanbanSetup, workspace } from "../app.ts";
+import { Boards, BoardsFake } from "../server/boards.ts";
+import { CardDetailMachine } from "../machines/card-detail.ts";
+import { Board } from "../machines/board.ts";
 
 /**
  * The tracker with a store and no server: every board Story starts here.

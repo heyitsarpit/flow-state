@@ -23,6 +23,7 @@ export const homeFragments = {
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
   ],

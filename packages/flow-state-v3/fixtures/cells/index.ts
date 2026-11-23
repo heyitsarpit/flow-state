@@ -42,6 +42,7 @@ export const cells = manifest({
         cancelsAcknowledging: true,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
   ],

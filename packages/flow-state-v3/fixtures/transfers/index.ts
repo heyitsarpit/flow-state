@@ -135,6 +135,7 @@ export const transfers = manifest({
         cancelsAcknowledging: true,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -145,6 +146,7 @@ export const transfers = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -155,6 +157,7 @@ export const transfers = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -165,6 +168,7 @@ export const transfers = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -175,6 +179,7 @@ export const transfers = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -185,6 +190,7 @@ export const transfers = manifest({
         cancelsAcknowledging: true,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     ...transfersFragments.pairs,

@@ -15,6 +15,9 @@ export type Reach = {
   // Whether another identity of the samples saves a record while a local write is out, so a storage
   // refusal can meet it.
   readonly storesBeside: boolean;
+  // Whether a write of the samples is ever sent again (a retry, or a capture that resends it), so
+  // its lane can stand Recapturing.
+  readonly resends: boolean;
 };
 
 /**

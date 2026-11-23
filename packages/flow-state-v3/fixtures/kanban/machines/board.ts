@@ -4,7 +4,7 @@ import { Workspace } from "./workspace.ts";
 import { Column, Listed } from "./column.ts";
 import { FilterBar } from "./filter-bar.ts";
 import { Presence } from "./presence.ts";
-import { moveCard } from "./writes.ts";
+import { moveCard } from "../operations/writes.ts";
 
 /**
  * A board, named by its id: its columns in order and who else has it open; the member working on

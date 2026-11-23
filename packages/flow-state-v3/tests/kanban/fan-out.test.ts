@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, tagged } from "../../fragments.ts";
+import { type Cut, turnsOf } from "../../src/host/testing/index.ts";
+import { Board } from "../../fixtures/kanban/machines/board.ts";
+import { playedFragments, tagged } from "../fragments.ts";
 
 // "Check all": a raise from the board into its columns, from each column into its cards, and from
 // the named card into its checklist (Changes R15, W10; Machines O1, O3). The fixture loads inside
 // each test, since `trait` is not built.
 
-const stories = () => import("../../../fixtures/kanban/pending/stories.ts");
+const stories = () => import("../../fixtures/kanban/stories/usual.ts");
 
 const boardAt = async (cut: Cut) => cut.read((await stories()).roadmap);
 
@@ -42,15 +43,12 @@ describe("check all, raised through three levels of copies (Changes R15, W10)", 
 
   it("Changes W10: a raise into a card with no items, or to a card no column holds, reaches no item copy: both turns are accepted with no part at an item and change nothing", async () => {
     const run = await playedFragments((await stories()).boardCheckNone);
-    const checkAlls = run.evidence.flatMap((e) =>
-      e._tag === "Turn" && e.event === "CheckAll" ? [e] : [],
-    );
+
+    const checkAlls = turnsOf(run, Board.E.CheckAll);
 
     expect(checkAlls).toHaveLength(2);
     expect(
-      checkAlls.flatMap((t) =>
-        t.parts.filter((p) => String(Reflect.get(p, "address")).includes("checklist")),
-      ),
+      checkAlls.flatMap((t) => t.parts.filter((p) => p.address.includes("checklist"))),
     ).toEqual([]);
     expect(await doneAt(run.checkpoints.nothing, "todo", "c2")).toEqual([]);
     expect((await boardAt(run.checkpoints.nothing))?.issues).toEqual([]);
@@ -73,6 +71,7 @@ describe("check all, raised through three levels of copies (Changes R15, W10)", 
 
   it("Changes R15: under a burst of two hundred cards, the raise passes every copy of the column in list order and checks the last card's item", async () => {
     const run = await playedFragments((await stories()).boardManyCards);
+
     const doing = (await boardAt(run.checkpoints.many))?.memory.lanes.find(
       (c: { key: string }) => c.key === "doing",
     );

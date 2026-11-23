@@ -46,6 +46,7 @@ export const lanes = manifest({
         cancelsAcknowledging: true,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
   ],

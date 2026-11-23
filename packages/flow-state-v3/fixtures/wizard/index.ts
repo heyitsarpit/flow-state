@@ -36,6 +36,7 @@ export const wizard = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -47,6 +48,7 @@ export const wizard = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: true,
+        resends: true,
       },
     },
     ...wizardFragments.pairs,

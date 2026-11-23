@@ -7,7 +7,7 @@ import {
   HttpClientResponse,
   HttpIncomingMessage,
 } from "effect/http";
-import { BoardsApi, Locked, NoResponse } from "./services.ts";
+import { BoardsApi, Locked, NoResponse } from "../services.ts";
 
 const lost = () => Effect.fail(new NoResponse());
 

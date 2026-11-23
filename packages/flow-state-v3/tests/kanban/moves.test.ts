@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import { playedFragments } from "../../fragments.ts";
-import type { Cut } from "../../../src/host/testing/index.ts";
+import { playedFragments } from "../fragments.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
 
 // Kanban's moves (`moveCard`, `latest` per card) and a card's detail panel (a local actor reading
 // the board's columns as context). Expected results: Operations O1 to O3 (endings mapped to
 // events; `latest` sends the first and the last), Machines O7 (context) and Changes R15 (the
 // raises into the columns on a confirmed move).
 
-const stories = () => import("../../../fixtures/kanban/pending/stories.ts");
+const stories = () => import("../../fixtures/kanban/stories/usual.ts");
 
 const stacksAt = async (cut: Cut) =>
   Object.fromEntries(
@@ -41,7 +41,7 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
 
   it("Operations O2, `latest`: of three quick moves of one card, the first and the last are sent and the card lands in the last's column", async () => {
     const run = await playedFragments((await stories()).boardMoves);
-    const { Boards } = await import("../../../fixtures/kanban/pending/boards-server.ts");
+    const { Boards } = await import("../../fixtures/kanban/server/boards.ts");
 
     expect(
       run.checkpoints.settled
@@ -56,6 +56,7 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
 describe("a card's detail panel (Machines O7)", () => {
   it("Machines O7: a local detail panel reads the board's columns as context, and sees one added", async () => {
     const run = await playedFragments((await stories()).cardDetail);
+
     const panel = (cut: Cut) =>
       cut.inspection.actors.find(({ snapshot }) => snapshot.memory["card"] === "c1")?.snapshot;
 
@@ -69,6 +70,7 @@ describe("a card's detail panel (Machines O7)", () => {
 describe("a write the author keeps when the actor ends (Changes R16, its default)", () => {
   it("Changes R16: a disposal applies only the cancels a fragment lists; a card's comment, listing none, stays on the wire", async () => {
     const run = await playedFragments((await stories()).boardDisposedMidComment);
+
     const commentLanes = (cut: Cut) =>
       cut.unsettled
         .flatMap((u) => u.lanes)

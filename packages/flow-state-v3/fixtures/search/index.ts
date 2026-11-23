@@ -32,6 +32,7 @@ export const search = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -42,6 +43,7 @@ export const search = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     ...searchFragments.pairs,

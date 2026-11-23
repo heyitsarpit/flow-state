@@ -164,6 +164,7 @@ export const shop = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -174,6 +175,7 @@ export const shop = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -184,6 +186,7 @@ export const shop = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -194,6 +197,7 @@ export const shop = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     ...shopFragments.pairs,

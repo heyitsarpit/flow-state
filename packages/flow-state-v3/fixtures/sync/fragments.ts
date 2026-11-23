@@ -23,6 +23,7 @@ export const syncFragments = {
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
   ],

@@ -30,6 +30,7 @@ export const draft = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     ...draftFragments.pairs,

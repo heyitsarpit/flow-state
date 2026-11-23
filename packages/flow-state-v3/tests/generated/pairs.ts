@@ -32,6 +32,10 @@ const FORBIDDEN: ReadonlyArray<readonly [(c: Cell) => boolean, string]> = [
     "no cancel reaches a head while it is Acknowledging (the fixture's machine)",
   ],
   [
+    ({ r, phase }) => phase === "Recapturing" && !r.resends,
+    "no write of the samples is sent again, by a retry or a capture's resend",
+  ],
+  [
     ({ r, phase }) => phase === "Held" && !r.retainsUnknown,
     "an unknown ending keeps no Held lane (WriteLanes I5)",
   ],

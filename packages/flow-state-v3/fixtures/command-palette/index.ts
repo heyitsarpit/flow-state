@@ -29,6 +29,7 @@ export const commandPalette = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
   ],

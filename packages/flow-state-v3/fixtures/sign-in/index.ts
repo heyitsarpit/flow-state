@@ -131,6 +131,7 @@ export const signIn = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -141,6 +142,7 @@ export const signIn = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -151,6 +153,7 @@ export const signIn = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -161,6 +164,7 @@ export const signIn = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     ...signInFragments.pairs,

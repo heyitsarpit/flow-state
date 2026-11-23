@@ -23,6 +23,7 @@ export const shopFragments = {
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
   ],

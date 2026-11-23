@@ -23,6 +23,7 @@ export const signInFragments = {
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
   ],

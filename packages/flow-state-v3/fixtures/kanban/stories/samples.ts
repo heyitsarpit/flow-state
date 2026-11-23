@@ -1,9 +1,9 @@
 import { samplesOf } from "../../../src/host/testing/index.ts";
-import { workspace } from "./app.ts";
-import { Board } from "./board.ts";
-import { Boards } from "./boards-server.ts";
-import { kanbanStory, roadmap } from "./stories.ts";
-import { Workspace } from "./workspace.ts";
+import { workspace } from "../app.ts";
+import { Board } from "../machines/board.ts";
+import { Boards } from "../server/boards.ts";
+import { kanbanStory, roadmap } from "./usual.ts";
+import { Workspace } from "../machines/workspace.ts";
 
 /**
  * What members do on a board, for generated runs: columns, cards and items added (an empty id, a

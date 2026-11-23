@@ -5,9 +5,8 @@ import { composerStopAll, composerStories, savedWriting } from "./stories/fragme
 
 /**
  * What chat's manifest takes once fragments load: the grown app and setup, which replace the
- * manifest's, and the composer's Stories, samples (usual and stress) and bench entry, each added
- * beside the manifest's own. No pair entry: an upload is never resent, so its lane never reaches
- * Recapturing, which the pair sweep's reach cannot yet say.
+ * manifest's, and the composer's Stories, samples (usual and stress), pair and bench entry, each added
+ * beside the manifest's own. Its writes are never resent (`resends: false`).
  */
 export const chatFragments = {
   setup: chatComposerSetup,
@@ -15,6 +14,18 @@ export const chatFragments = {
   stories: { ...composerStories, savedWriting },
   samples: [composerSamples],
   stressSamples: [composerSamples],
-  pairs: [],
+  pairs: [
+    {
+      samples: composerSamples,
+      reach: {
+        writes: true,
+        persisted: true,
+        cancelsAcknowledging: true,
+        retainsUnknown: true,
+        storesBeside: false,
+        resends: false,
+      },
+    },
+  ],
   bench: [benchTurn(() => composerStopAll)],
 };

@@ -5,9 +5,8 @@ import { sectionsClosed, sectionsStories } from "./stories/fragments.ts";
 
 /**
  * What draft's manifest takes once fragments load: the grown app and setup, which replace the
- * manifest's, and the sections' Stories, samples (usual and stress) and bench entry, each added
- * beside the manifest's own. No pair entry: an image's put is never resent, so its lane never
- * reaches Recapturing, which the pair sweep's reach cannot yet say.
+ * manifest's, and the sections' Stories, samples (usual and stress), pair and bench entry, each added
+ * beside the manifest's own. Its writes are never resent (`resends: false`).
  */
 export const draftFragments = {
   setup: sectionsSetup,
@@ -15,6 +14,18 @@ export const draftFragments = {
   stories: sectionsStories,
   samples: [sectionsSamples],
   stressSamples: [sectionsSamples],
-  pairs: [],
+  pairs: [
+    {
+      samples: sectionsSamples,
+      reach: {
+        writes: true,
+        persisted: true,
+        cancelsAcknowledging: true,
+        retainsUnknown: true,
+        storesBeside: false,
+        resends: false,
+      },
+    },
+  ],
   bench: [benchTurn(() => sectionsClosed)],
 };

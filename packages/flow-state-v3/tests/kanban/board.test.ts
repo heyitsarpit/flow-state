@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Cut } from "../../../src/host/testing/index.ts";
-import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../../fragments.ts";
+import type { Cut } from "../../src/host/testing/index.ts";
+import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
 
 // The kanban board: `Column` copies `.each(...).resumable()` on the BOARD node, each holding `Card`
 // copies, each holding `ChecklistItem` copies, beside a node trait (`FilterBar`) and a root trait
@@ -8,16 +8,11 @@ import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "
 // instance's descendants are frozen; a thaw thaws them in address order) and Machines O1 and O8.
 // The fixture loads inside each test, since `trait` and `Flow.state` are not built.
 
-const stories = () => import("../../../fixtures/kanban/pending/stories.ts");
+const stories = () => import("../../fixtures/kanban/stories/usual.ts");
 
 const boardAt = async (cut: Cut) => cut.read((await stories()).roadmap);
 
-type Item = { key: string; done: boolean };
-type CardSlice = { key: string; checklist: ReadonlyArray<Item> };
-type ColumnSlice = { key: string; stack: ReadonlyArray<CardSlice> };
-
-const lanesAt = async (cut: Cut): Promise<ReadonlyArray<ColumnSlice>> =>
-  (await boardAt(cut))?.memory.lanes;
+const lanesAt = async (cut: Cut) => (await boardAt(cut))?.memory.lanes ?? [];
 
 const cardAt = async (cut: Cut, column: string, card: string) =>
   (await lanesAt(cut)).find((c) => c.key === column)?.stack.find((k) => k.key === card);

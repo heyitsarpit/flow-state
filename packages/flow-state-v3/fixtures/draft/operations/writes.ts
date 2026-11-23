@@ -19,14 +19,15 @@ export const save = transaction({
 });
 
 /**
- * Puts a section's image; a newer image for the same id interrupts the one on the wire. A lost
- * answer is unknown.
+ * Puts a section's image, idempotent by the image; a newer image for the same id interrupts the one
+ * on the wire. A lost answer is unknown.
  */
 export const putImage = transaction({
   id: "Draft/putImage",
   input: { image: Schema.String, size: Schema.Number },
   key: ["image"],
   concurrency: "cancel",
+  idempotency: ["image"],
   services: [ImagesApi],
   commit: (input) =>
     ImagesApi.use((api) => api.put(input)).pipe(

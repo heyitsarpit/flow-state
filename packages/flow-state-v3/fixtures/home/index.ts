@@ -84,6 +84,7 @@ export const home = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -94,6 +95,7 @@ export const home = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -104,6 +106,7 @@ export const home = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     {
@@ -114,6 +117,7 @@ export const home = manifest({
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
     ...homeFragments.pairs,

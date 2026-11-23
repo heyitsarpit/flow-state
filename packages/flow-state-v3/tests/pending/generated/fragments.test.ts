@@ -28,7 +28,7 @@ const sets = [
   ],
   [
     "kanban",
-    () => import("../../../fixtures/kanban/pending/samples.ts").then((m) => m.boardSamples),
+    () => import("../../../fixtures/kanban/stories/samples.ts").then((m) => m.boardSamples),
   ],
   [
     "draft",

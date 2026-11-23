@@ -1,6 +1,6 @@
 import { Effect, Exit, Layer, Schema } from "effect";
 import { Fake } from "../../../src/host/testing/index.ts";
-import { BoardsApi, Locked, NoResponse } from "./services.ts";
+import { BoardsApi, Locked, NoResponse } from "../services.ts";
 
 const BoardsTruth = Schema.Struct({
   columns: Schema.Record(Schema.String, Schema.String),

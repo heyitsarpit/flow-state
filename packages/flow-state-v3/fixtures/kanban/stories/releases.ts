@@ -11,14 +11,14 @@ import {
   runtimeSetup,
   trait,
 } from "../../../src/index.ts";
-import { Workspace, WorkspaceMachine } from "./workspace.ts";
-import { workspace } from "./app.ts";
-import { BoardsLive } from "./boards-http.ts";
-import { Board } from "./board.ts";
-import { BoardsFake } from "./boards-server.ts";
-import { Column, Listed } from "./column.ts";
-import { FilterBar } from "./filter-bar.ts";
-import { filled, roadmap } from "./stories.ts";
+import { Workspace, WorkspaceMachine } from "../machines/workspace.ts";
+import { workspace } from "../app.ts";
+import { BoardsLive } from "../adapters/boards.ts";
+import { Board } from "../machines/board.ts";
+import { BoardsFake } from "../server/boards.ts";
+import { Column, Listed } from "../machines/column.ts";
+import { FilterBar } from "../machines/filter-bar.ts";
+import { filled, roadmap } from "./usual.ts";
 
 /**
  * The second release's banner: a notice the board shows above its columns.

@@ -23,6 +23,7 @@ export const searchFragments = {
         cancelsAcknowledging: false,
         retainsUnknown: false,
         storesBeside: false,
+        resends: true,
       },
     },
   ],

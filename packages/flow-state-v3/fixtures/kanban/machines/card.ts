@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { deny, Flow, trait } from "../../../src/index.ts";
 import { ChecklistItem } from "./checklist-item.ts";
-import { addComment } from "./writes.ts";
+import { addComment } from "../operations/writes.ts";
 
 const Item = Schema.Struct({ id: Schema.String, text: Schema.String, signOff: Schema.Boolean });
 

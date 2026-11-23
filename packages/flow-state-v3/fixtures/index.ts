@@ -3,6 +3,7 @@ import { chat } from "./chat/index.ts";
 import { commandPalette } from "./command-palette/index.ts";
 import { draft } from "./draft/index.ts";
 import { home } from "./home/index.ts";
+import { kanban } from "./kanban/index.ts";
 import { lanes } from "./lanes/index.ts";
 import type { Manifest } from "./manifest.ts";
 import { numberInput } from "./number-input/index.ts";
@@ -27,6 +28,7 @@ export const manifests: ReadonlyArray<Manifest> = [
   commandPalette,
   draft,
   home,
+  kanban,
   lanes,
   numberInput,
   shop,
