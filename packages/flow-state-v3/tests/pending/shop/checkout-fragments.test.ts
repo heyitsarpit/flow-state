@@ -122,3 +122,21 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     await sweptClean(Object.values((await stories()).checkedStories));
   });
 });
+
+describe("a payment on the wire when the tab closes (Changes R16 as ruled; Restore R3)", () => {
+  it.fails("Changes R16: closing the tab fires no listed cancel; the card form's payment lands and its ending is heard on the next open, unknown Restored, never cancelled", async () => {
+    const run = await played((await stories()).paymentTabClosed);
+    const ended = run.evidence.flatMap((e) =>
+      e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [],
+    );
+
+    expect((await flowAt(run.checkpoints.paying))?.memory.card).toMatchObject({
+      outcome: "paying",
+    });
+    expect(ended).toEqual(["unknown Restored"]);
+    expect((await flowAt(run.checkpoints.reopened))?.memory.card).toMatchObject({
+      intentId: "pi-main",
+      outcome: "unsure",
+    });
+  });
+});

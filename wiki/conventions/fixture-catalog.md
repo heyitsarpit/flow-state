@@ -219,7 +219,8 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
   - [ ] **Fragments (@task.V3.T109; red until its build, in `fixtures/shop/pending/`):** `AddressForm` on ADDRESS hands
     its line back when the step is left, `shop/address-draft`; `ThreeDSecure` is a state beside PAY (`CHALLENGE`, not
     inside PAY: PAY is a leaf older records name), `shop/challenge-passed`, `-declined`, `-timed-out`, `-back` (the
-    wrong ending), `-cart-emptied` (S6 with a challenge open), `-reloaded` (E8). `CartLine` copies over the cart's lines (a
+    wrong ending), `-cart-emptied` (S6 with a challenge open), `-reloaded` (E8); `CardForm`, a root trait paying by card, whose
+    listed cancel does not fire when the tab closes, `shop/payment-tab-closed`. `CartLine` copies over the cart's lines (a
     record by line id: `.each({ of: "lines", max: 200 })`, one copy per key): `shop/clear-cart` (clear cart, the
     fold), `shop/clear-many-lines` (S2 × 201 with E4 past max, the clear under a held answer), `shop/lines-reloaded`.
     Samples `shop-fragments`; registered by the build (`fixtures/shop/pending/manifest.ts`).
@@ -1677,7 +1678,8 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
   - [ ] **Sections (@task.V3.T109; red until the build, in `fixtures/draft/pending/`):** `Section` copies
     `.resumable()` on EDITING (frozen while the document is closed), each with an `ImageUpload` reset by its image
     and owning the new T `putImage` (`concurrency: "cancel"`), released when abandoned: `draft/image-replaced`,
-    `draft/section-deleted`, `draft/sections-closed`. Samples `draft-sections`.
+    `draft/section-deleted`, `draft/sections-closed`, `draft/image-document-disposed` (its cancel listed with
+    `onDispose: false`). Samples `draft-sections`.
   - **Slice T21 (written red at requirements, checked at the build's close):** `Library` and `Document` (with a
     `Retry` of an unsure save), both registered; R `document` and `outline` (`persist: true` with `output`), T
     `save` (`latest`).

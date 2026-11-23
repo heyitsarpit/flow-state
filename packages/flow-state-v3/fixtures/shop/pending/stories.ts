@@ -1,5 +1,6 @@
 import { Story } from "../../../src/host/testing/index.ts";
 import { ShopFake } from "../../services/shop/server/layer.ts";
+import { Shop } from "../../services/shop/server/shop.ts";
 import { mainShopper } from "../app.ts";
 import { Shopper } from "../machines/shopper.ts";
 import { CartFake } from "../server/layer.ts";
@@ -148,6 +149,21 @@ export const linesReloaded = linedCart("shop/lines-reloaded", 2)
   .checkpoint("reloaded");
 
 /**
+ * The tab closes while the card form's payment is on the wire and the bank takes it: closing the
+ * tab abandons nothing, so the form's listed cancel does not fire, and on the next open the form
+ * hears its payment's ending.
+ */
+export const paymentTabClosed = atAddress("shop/payment-tab-closed")
+  .send(flow, CheckoutFlow.E.AddressEntered({ line1: "12 Canal St" }))
+  .send(flow, CheckoutFlow.E.MethodChosen({ method: "express" }))
+  .send(flow, CheckoutFlow.E.SlotChosen({ slot: "9-12" }))
+  .world(Shop.confirm.hold())
+  .send(flow, CheckoutFlow.E.PayByCard({ intentId: "pi-main", paymentMethodId: "visa" }))
+  .checkpoint("paying")
+  .reload({ heldWrites: "land" })
+  .checkpoint("reopened");
+
+/**
  * Every checkout fragments Story, by name.
  */
 export const checkedStories = {
@@ -161,4 +177,5 @@ export const checkedStories = {
   clearCart,
   clearManyLines,
   linesReloaded,
+  paymentTabClosed,
 };

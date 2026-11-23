@@ -3,9 +3,9 @@ import { Flow, trait } from "../../../src/index.ts";
 import { putImage } from "../operations/writes.ts";
 
 /**
- * A section's image on its way to the documents service: put as soon as it is placed. An image
- * replaced or a section deleted is worth nothing, so an upload that ends any way but its own finish
- * is released.
+ * A section's image on its way to the images service: put as soon as it is placed. An image
+ * replaced or a section deleted is worth nothing, so its upload is released; the document's actor
+ * ending (the editor closed in the app) keeps it going, as the image is still the document's.
  */
 export const ImageUpload = trait(
   {
@@ -30,6 +30,6 @@ export const ImageUpload = trait(
       Stored: { updateMemory: () => ({ stored: true }) },
       Unsure: {},
     },
-    whenAbandoned: [O.putImage.cancel],
+    whenAbandoned: [O.putImage.cancel({ onDispose: false })],
   }),
 );

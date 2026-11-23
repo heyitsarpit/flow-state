@@ -5,6 +5,7 @@ import { Story } from "../../../src/host/testing/index.ts";
 import { Sensor } from "../../../fixtures/home/pending/sensor.ts";
 import { Room } from "../../../fixtures/home/pending/room.ts";
 import { ThreeDSecure } from "../../../fixtures/shop/pending/three-d-secure.ts";
+import { putImage } from "../../../fixtures/draft/operations/writes.ts";
 
 // Fragment typing (Types R9; Rules O7; Machines O1), two-sided: each positive line compiles with
 // no annotation, each `@ts-expect-error` line names the rule that refuses it. This file is outside
@@ -98,6 +99,39 @@ describe("rules on a fragment (Types R9; Rules O7)", () => {
     }>();
     // @ts-expect-error Types R9: a rule name the build does not declare
     expectTypeOf(Ruled.rules.Typo).not.toBeAny();
+  });
+});
+
+describe("a listed cancel's disposal option (Changes R16 as ruled)", () => {
+  it("`O.x.cancel({ onDispose: false })` is listed in `whenAbandoned`; only `false` is taken, and only on a cancel", () => {
+    trait(
+      {
+        id: "Types/Put",
+        memory: { image: Flow.input(Schema.String) },
+        operations: { putImage },
+      },
+      ({ O }) => ({
+        whenAbandoned: [O.putImage.cancel, O.putImage.cancel({ onDispose: false })],
+      }),
+    );
+    trait(
+      {
+        id: "Types/PutTrue",
+        memory: { image: Flow.input(Schema.String) },
+        operations: { putImage },
+      },
+      // @ts-expect-error Changes R16: `onDispose` takes only `false` (a listed cancel fires on disposal by default)
+      ({ O }) => ({ whenAbandoned: [O.putImage.cancel({ onDispose: true })] }),
+    );
+    trait(
+      {
+        id: "Types/PutTypo",
+        memory: { image: Flow.input(Schema.String) },
+        operations: { putImage },
+      },
+      // @ts-expect-error Changes R16: a misspelt option is a type error
+      ({ O }) => ({ whenAbandoned: [O.putImage.cancel({ onDisposed: false })] }),
+    );
   });
 });
 

@@ -4,6 +4,7 @@ import { Pay, PayMachine } from "../../services/shop/machines/pay.ts";
 import { Cart, itemsIn, waiting } from "../machines/cart.ts";
 import { Shopper } from "../machines/shopper.ts";
 import { AddressForm } from "./address-form.ts";
+import { CardForm } from "./card-form.ts";
 import { ThreeDSecure } from "./three-d-secure.ts";
 
 /**
@@ -36,6 +37,7 @@ export const CheckoutFlow = definition({
     BankHelpClosed: {},
     BankAnswered: { authId: Schema.String },
     BankFailed: { code: Schema.String },
+    PayByCard: { intentId: Schema.String, paymentMethodId: Schema.String },
   },
   internalEvents: {
     CartChanged: { count: Schema.Number },
@@ -65,6 +67,7 @@ export const CheckoutFlow = definition({
     shopper: Flow.context(Shopper.M.name),
     payment: Flow.context(Pay.state),
   },
+  traits: { card: CardForm },
 });
 
 const toPay = () => actorRef(PayMachine, "checkout-1");
@@ -80,7 +83,8 @@ const cartEmptied = ({ event }: { readonly event: typeof CheckoutFlow.E.CartChan
  * Paying with a card tells the checkout's Pay the card, then to pay with it. The address step's form
  * starts from the line last typed there and hands it back when the step is left. A payment that
  * asks for the bank's check goes into it: its pass is kept, a decline or a timeout is a notice, and
- * a check left open some other way (Back, an emptied cart, the payment settling) is noted.
+ * a check left open some other way (Back, an emptied cart, the payment settling) is noted. Its card
+ * form pays by card from the pay step.
  */
 export const CheckoutFlowMachine = machine(CheckoutFlow, ({ S, E, C }) => ({
   default: S.BROWSING,
@@ -171,6 +175,14 @@ export const CheckoutFlowMachine = machine(CheckoutFlow, ({ S, E, C }) => ({
           {},
         ],
         Back: S.SHIPPING.history,
+        PayByCard: {
+          raise: [
+            E.card.Submit.from(({ event }) => ({
+              intentId: event.intentId,
+              paymentMethodId: event.paymentMethodId,
+            })),
+          ],
+        },
         ChallengeRequired: {
           target: S.CHALLENGE,
           updateMemory: ({ event }) => ({ intentId: event.intentId, notice: "" }),

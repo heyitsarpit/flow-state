@@ -46,6 +46,14 @@ describe("a section's image (Changes R16; Operations O7)", () => {
   });
 });
 
+describe("a listed cancel kept from the actor's disposal (Changes R16 as ruled; `onDispose: false`)", () => {
+  it.fails("Changes R16: a cancel listed with `onDispose: false` does not fire when the document's actor is disposed; the put stays on the wire", async () => {
+    const run = await played((await stories()).imageDocumentDisposed);
+
+    expect(imageLane(run.checkpoints.disposed, "chart-1")).toEqual(["InFlight"]);
+  });
+});
+
 describe("sections while the document is closed (Changes Instances, Holders)", () => {
   it.fails("Changes Holders, Freeze: closing freezes the sections, the image's put stays on the wire, and opening again thaws them as they were", async () => {
     const run = await played((await stories()).sectionsClosed);

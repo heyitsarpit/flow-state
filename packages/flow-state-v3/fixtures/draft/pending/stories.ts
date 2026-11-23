@@ -53,6 +53,19 @@ export const sectionsClosed = withImage("draft/sections-closed")
   .checkpoint("open again");
 
 /**
+ * The document's actor is disposed while the image is on the wire: the upload's cancel is listed
+ * but kept from the actor's disposal, so the put goes on.
+ */
+export const imageDocumentDisposed = withImage("draft/image-document-disposed")
+  .dispose(sectioned)
+  .checkpoint("disposed");
+
+/**
  * Every sections Story, by name.
  */
-export const sectionsStories = { imageReplaced, sectionDeleted, sectionsClosed };
+export const sectionsStories = {
+  imageReplaced,
+  sectionDeleted,
+  sectionsClosed,
+  imageDocumentDisposed,
+};
