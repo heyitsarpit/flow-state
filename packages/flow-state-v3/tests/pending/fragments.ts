@@ -1,7 +1,9 @@
 import { expect } from "vite-plus/test";
 import { Step, type Story, type StoryRun } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
-import { replayed } from "../rules/sweep.ts";
+import { forked } from "../rules/sweep.ts";
+
+export { LIMITS } from "../limits.ts";
 import { instanceRules } from "./rules/instances.ts";
 import { oracles } from "./rules/oracles.ts";
 
@@ -22,16 +24,31 @@ export const playedFragments = async <Names extends string>(story: Story<Names>)
   return run;
 };
 
+// The most reload positions a default-tier sweep forks for one Story: a longer Story, a load
+// Story of hundreds of copies, is swept at that many evenly spaced positions, its last included.
+const POSITIONS = 24;
+
 /**
- * Each Story run with a reload at every step: its own run completes, and no variant breaks a run
- * rule.
+ * The reload positions a sweep of a Story of `length` steps forks at: every one, or at most
+ * {@link POSITIONS} evenly spaced over a longer Story; `every` sweeps every one regardless.
  */
-export const sweptClean = async (stories: ReadonlyArray<Story<string>>) => {
+export const positionsOf = (length: number, every = false) => {
+  const stride = every ? 1 : Math.max(1, Math.ceil(length / POSITIONS));
+
+  return (at: number) => at % stride === 0 || at === length;
+};
+
+/**
+ * Each Story run with a reload at its positions (every step but a load Story's, see
+ * {@link positionsOf}), each forked from the world saved there: its own run completes, and no
+ * variant breaks a run rule.
+ */
+export const sweptClean = async (stories: ReadonlyArray<Story<string>>, every = false) => {
   const reload = Step.reload({ reattach: true, heldWrites: "abort" });
 
   for (const story of stories) {
     // oxlint-disable-next-line no-await-in-loop -- one sweep at a time: each is its own world
-    const swept = await replayed(story, reload);
+    const swept = await forked(story, reload, positionsOf(story.steps.length, every));
 
     expect(swept.own.kind).toBe("ran");
     expect(swept.verdicts.flatMap((v) => v.failed)).toEqual([]);

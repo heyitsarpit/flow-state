@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, sweptClean } from "../fragments.ts";
+import { LIMITS, playedFragments, sweptClean } from "../fragments.ts";
 
 // Fragments in the shop's checkout: `AddressForm`, a trait on the ADDRESS node, and
 // `ThreeDSecure`, a subroutine state. Expected results are Machines O1 and O2 (a subroutine is
@@ -117,9 +117,13 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     });
   });
 
-  it.fails("Changes I14: a reload at every step of the checkout fragments Stories breaks no run rule", async () => {
-    await sweptClean(Object.values((await stories()).checkedStories));
-  });
+  it(
+    "Changes I14: a reload at every step of the checkout fragments Stories breaks no run rule",
+    async () => {
+      await sweptClean(Object.values((await stories()).checkedStories));
+    },
+    LIMITS.fragmentSweep,
+  );
 });
 
 describe("a payment on the wire when the tab closes (Changes R16 as ruled; Restore R3)", () => {

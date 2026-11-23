@@ -3,11 +3,11 @@ import { CodecFailure, encodeCanonical } from "./codec.ts";
 import { InternalsId, type Compiled, Source, type Values } from "./compiled.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
 import { parseOwner } from "./record-key.ts";
-import { FORMAT } from "./record-shape.ts";
+import { FORMAT, type ScheduleMap } from "./record-shape.ts";
 import { stampOf } from "./stamp.ts";
 import { sameForm, type Selected } from "./slots.ts";
 import type { ActorId, ActorRecord } from "./world.ts";
-import type { Instance, Instances } from "./instances.ts";
+import type { Instance } from "./instances.ts";
 
 const reasonOf = (failure: CodecFailure) =>
   CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });
@@ -123,24 +123,30 @@ const graphOf = (machines: ReadonlyMap<string, Compiled>, record: ActorRecord) =
   );
 
 // One instance's saved fields: its status, its reset value's text when it has one, its memory, its
-// schedules (none yet) and a subroutine's state.
-const savedFields = (instance: Instance, memory: Values) => [
+// schedules and a subroutine's state.
+const savedFields = (instance: Instance, memory: Values, schedules: ScheduleMap) => [
   ["status", instance.status] as const,
   ...Option.toArray(Option.map(instance.reset, (reset) => ["reset", reset] as const)),
   ["memory", memory] as const,
-  ["schedules", {}] as const,
+  ["schedules", schedules] as const,
   ...[["state", instance.state] as const].filter(() => instance.slot.subroutine),
 ];
 
 // Each instance as its position saves it, by its address text: its status, its reset value's
-// text, its memory by its fragment's fields, a subroutine's state, and no schedules yet.
-const instancesText = (instances: Instances) =>
+// text, its memory by its fragment's fields, its schedules and a subroutine's state.
+const instancesText = (record: ActorRecord) =>
   Result.map(
     Result.all(
-      [...instances.values()].map((instance) =>
+      [...record.instances.values()].map((instance) =>
         Result.map(
           memoryText(instance.slot.fragment, instance.memory, false),
-          (memory) => [instance.at, Object.fromEntries(savedFields(instance, memory))] as const,
+          (memory) =>
+            [
+              instance.at,
+              Object.fromEntries(
+                savedFields(instance, memory, record.instanceSchedules.get(instance.at) ?? {}),
+              ),
+            ] as const,
         ),
       ),
     ),
@@ -150,8 +156,8 @@ const instancesText = (instances: Instances) =>
 /**
  * A position as its record's canonical text: its state, its memory without the fields its name
  * holds, its schedules, one entry per slot, the wiring of providers that keep no record of their
- * own, and no instances, stamped with its definition (or the given stamp, as the boot compares a
- * stored text); or why it cannot encode.
+ * own, and its fragment instances, stamped with its definition (or the given stamp, as the boot
+ * compares a stored text); or why it cannot encode.
  */
 export const encodePosition = (
   machines: ReadonlyMap<string, Compiled>,
@@ -160,7 +166,7 @@ export const encodePosition = (
   shape: Option.Option<string> = Option.some(stampOf(compiled)),
 ) =>
   Result.flatMap(
-    Result.all([memoryText(compiled, record.memory), instancesText(record.instances)]),
+    Result.all([memoryText(compiled, record.memory), instancesText(record)]),
     ([memory, instances]) =>
       textOf(
         {

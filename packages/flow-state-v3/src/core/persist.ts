@@ -1,4 +1,4 @@
-import { savedSchedulesOf } from "./schedule-restore.ts";
+import { savedInstancesOf, savedSchedulesOf } from "./schedule-restore.ts";
 import { Fate, keepsBytes, notPersisted } from "./fate.ts";
 import { Duration, Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
@@ -162,6 +162,7 @@ export const makePersistence = (tx: Tx) => {
     state: incarnation.state,
     memory: incarnation.memory,
     instances: incarnation.instances,
+    instanceSchedules: savedInstancesOf(incarnation),
     schedules: savedSchedulesOf(tx.machines, incarnation),
     context: incarnation.bound,
     seen: new Map([...incarnation.context].filter(([slot]) => incarnation.bound.has(slot))),

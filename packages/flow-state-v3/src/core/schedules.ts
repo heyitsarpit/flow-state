@@ -536,9 +536,34 @@ export const makeSchedules = (tx: Tx) => {
   const woke = (incarnation: Incarnation, saved: ReadonlyMap<string, Scheduled>) =>
     pass({ ...incarnation, schedules: saved }, saved, () => Occasion.Wake(), NO_NAMES);
 
+  /**
+   * Each instance's schedules woken from its decoded record, decided on a silent wake.
+   */
+  const instancesWoke = (
+    incarnation: Incarnation,
+    savedOf: (instance: Instance) => ReadonlyMap<string, Scheduled>,
+  ) => {
+    if (incarnation.instances.size === 0) return incarnation;
+
+    const next = new Map(
+      [...incarnation.instances].map(([key, instance]) => {
+        const saved = savedOf(instance);
+        const scoped = instanceScoped(incarnation, { ...instance, schedules: saved });
+
+        return [
+          key,
+          { ...instance, schedules: passIn(scoped, saved, () => Occasion.Wake(), NO_NAMES) },
+        ] as const;
+      }),
+    );
+
+    return { ...incarnation, instances: next };
+  };
+
   return {
     turned,
     instancesTurned,
+    instancesWoke,
     rechecked,
     firingSettled,
     woke,

@@ -1,7 +1,8 @@
-import { readsOf, scopeOf } from "./reads.ts";
+import { readsOf } from "./reads.ts";
 import { Array as Arr, Option, Predicate, Result, Schema } from "effect";
 import {
   callSlot,
+  type Compiled,
   Delay,
   Planned,
   type Schedule,
@@ -10,10 +11,17 @@ import {
   type Values,
 } from "./compiled.ts";
 import { savedSchedule, savedTimer } from "./schedule-decision.ts";
-import { schedulesOf, seriesId } from "./schedule-plan.ts";
+import {
+  declaredIn,
+  instanceScoped,
+  rootScoped,
+  type Scoped,
+  schedulesOf,
+  seriesId,
+} from "./schedule-plan.ts";
 import type { ScheduleSteps } from "./schedules.ts";
 import type { Machines, Tx } from "./tx.ts";
-import type { SavedSchedules, SavedTimer } from "./record-shape.ts";
+import type { SavedSchedules, SavedTimer, ScheduleMap } from "./record-shape.ts";
 import { type Incarnation, trackOf } from "./world.ts";
 import {
   Arming,
@@ -118,6 +126,41 @@ export const savedSchedulesOf = (machines: Machines, incarnation: Incarnation) =
   return saved;
 };
 
+/**
+ * One scope's schedules as its record saves them: each declared at its leaf, by name, every timer
+ * saved, idle ones included.
+ */
+export const savedScopeOf = (
+  compiled: Compiled,
+  state: string,
+  schedules: ReadonlyMap<string, Scheduled>,
+) => {
+  const saved: Record<string, SavedTimer | ReadonlyArray<SavedTimer>> = {};
+
+  for (const schedule of declaredIn(compiled, state)) {
+    const scheduled = schedules.get(schedule.name);
+
+    if (scheduled === undefined) continue;
+
+    saved[schedule.name] =
+      scheduled._tag === "Single"
+        ? savedTimerOf(scheduled.timer)
+        : timersIn(scheduled).map(savedTimerOf);
+  }
+
+  return saved;
+};
+
+/**
+ * Each instance's schedules as its record saves them, by address text.
+ */
+export const savedInstancesOf = (incarnation: Incarnation) =>
+  new Map(
+    [...incarnation.instances.values()].map(
+      (i) => [i.at, savedScopeOf(i.slot.fragment, i.state, i.schedules)] as const,
+    ),
+  );
+
 // A saved selection read by the declared codec: its text again, or no baseline when the codec no
 // longer reads it or `restartOn` is no longer declared.
 const selectionRead = (codecs: Option.Option<ScheduleCodecs>, text: string) =>
@@ -162,14 +205,14 @@ const NO_OPERATIONS: ReadonlyMap<string, ReadonlyMap<string, unknown>> = new Map
 export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
   // The Effect Schedule a saved run steps, planned again from the restored memory: none for a
   // Duration; its slot's failure when a computed delay throws.
-  const plannedOf = (incarnation: Incarnation, key: Option.Option<TimerKey>, schedule: Schedule) =>
+  const plannedOf = (scoped: Scoped, key: Option.Option<TimerKey>, schedule: Schedule) =>
     Result.map(
       Delay.$match(schedule.delay, {
         Fixed: ({ planned }) => Result.succeed(planned),
         Computed: ({ plan }) =>
           callSlot(
             plan,
-            readsOf(scopeOf(incarnation), "Schedule", {
+            readsOf(scoped.reads, "Schedule", {
               key,
               operations: NO_OPERATIONS,
               now: tx.env.now,
@@ -186,12 +229,12 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
   // A saved run's cursor: a Duration fires once; a series is replayed to its saved step from its
   // arming, and fires once when it ends before it; a delay that throws is broken.
   const resume = (
-    incarnation: Incarnation,
+    scoped: Scoped,
     schedule: Schedule,
     key: Option.Option<TimerKey>,
     run: { readonly armedAt: number; readonly attempt: number },
   ) => {
-    const planned = plannedOf(incarnation, key, schedule);
+    const planned = plannedOf(scoped, key, schedule);
 
     if (Result.isFailure(planned))
       return Cursor.Broken({ failure: { code: "InvalidTurn", slot: planned.failure } });
@@ -201,7 +244,7 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
       onSome: (series) => {
         const step = Result.try(() =>
           tx.env.step({
-            id: seriesId(incarnation.actor, trackOf(schedule.name, key), run.armedAt),
+            id: seriesId(scoped.incarnation.actor, trackOf(schedule.name, key), run.armedAt),
             series,
             attempt: run.attempt + 1,
             armedAt: run.armedAt,
@@ -221,7 +264,7 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
   };
 
   const savedArming = (
-    incarnation: Incarnation,
+    scoped: Scoped,
     schedule: Schedule,
     key: Option.Option<TimerKey>,
     arming: SavedTimer["arming"],
@@ -238,7 +281,7 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
             arming: tx.mintArming(),
             armedAt: arming.armedAt,
             attempt: arming.attempt,
-            cursor: resume(incarnation, schedule, key, arming),
+            cursor: resume(scoped, schedule, key, arming),
             timing:
               arming._tag === "Due"
                 ? Timing.Due({ dueAt: arming.dueAt })
@@ -251,14 +294,12 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
   // A saved timer against the current definition: an undeclared reason name dropped, a selection
   // the codec no longer reads no baseline, a run with a new arming id and its cursor resumed.
   const timerOf = (
-    incarnation: Incarnation,
+    scoped: Scoped,
     schedule: Schedule,
     key: Option.Option<TimerKey>,
     saved: SavedTimer,
   ) => {
-    const codecs = Option.fromUndefinedOr(
-      tx.machines.get(incarnation.actor.machine)?.schedules.get(schedule.name),
-    );
+    const codecs = Option.fromUndefinedOr(scoped.compiled.schedules.get(schedule.name));
 
     const declared = new Set(schedule.paused.map((p) => p.reason));
 
@@ -267,7 +308,7 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
       key,
       selection: savedSelection(schedule, codecs, saved),
       reasons: { _tag: "Read", value: (saved.reasons ?? []).filter((r) => declared.has(r)) },
-      arming: savedArming(incarnation, schedule, key, saved.arming),
+      arming: savedArming(scoped, schedule, key, saved.arming),
       firing:
         saved.firing === undefined
           ? Outcome.Clean()
@@ -277,14 +318,14 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
 
   // One schedule's entry, as the wake keeps it: none when its keying changed.
   // RETURN_TYPE: an Option of the decided state, whichever branch builds it.
-  const scheduledOf = (incarnation: Incarnation, entry: WakeEntry): Option.Option<Scheduled> => {
+  const scheduledOf = (scoped: Scoped, entry: WakeEntry): Option.Option<Scheduled> => {
     const { schedule } = entry;
 
     if (entry._tag === "Single")
       return Option.some(
         savedSchedule({
           _tag: "Single",
-          timer: timerOf(incarnation, schedule, Option.none(), entry.saved),
+          timer: timerOf(scoped, schedule, Option.none(), entry.saved),
         }),
       );
 
@@ -297,7 +338,7 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
               [
                 key.text,
                 timerOf(
-                  incarnation,
+                  scoped,
                   schedule,
                   Option.some({ text: key.text, value: tx.env.admit(key.value) }),
                   saved,
@@ -309,23 +350,43 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
     );
   };
 
-  /**
-   * An incarnation's timers from its record: each saved entry the wake keeps, decoded, then
-   * every schedule woken.
-   */
-  const restore = (incarnation: Incarnation, saved: SavedSchedules) => {
+  // A scope's saved entries decoded, by schedule name.
+  const decodedIn = (scoped: Scoped, entries: ReadonlyArray<WakeEntry>) => {
     const decoded = new Map<string, Scheduled>();
 
-    for (const entry of wakeEntries(
-      tx.machines,
-      incarnation.actor.machine,
-      incarnation.state,
-      saved,
-    ))
-      for (const scheduled of Option.toArray(scheduledOf(incarnation, entry)))
+    for (const entry of entries)
+      for (const scheduled of Option.toArray(scheduledOf(scoped, entry)))
         decoded.set(entry.schedule.name, scheduled);
 
-    return schedules.woke(incarnation, decoded);
+    return decoded;
+  };
+
+  /**
+   * An incarnation's timers from its record: each saved entry the wake keeps, decoded, then
+   * every schedule woken; then each instance's, from its own saved schedules.
+   */
+  const restore = (
+    incarnation: Incarnation,
+    saved: SavedSchedules,
+    instances: ReadonlyMap<string, ScheduleMap>,
+  ) => {
+    const root = Option.match(Option.fromUndefinedOr(tx.machines.get(incarnation.actor.machine)), {
+      onNone: () => new Map<string, Scheduled>(),
+      onSome: (compiled) =>
+        decodedIn(
+          rootScoped(compiled, incarnation),
+          wakeEntries(tx.machines, incarnation.actor.machine, incarnation.state, saved),
+        ),
+    });
+
+    const woken = schedules.woke(incarnation, root);
+
+    return schedules.instancesWoke(woken, (instance) =>
+      decodedIn(
+        instanceScoped(woken, instance),
+        scopeEntries(instance.slot.fragment, instance.state, instances.get(instance.at) ?? {}),
+      ),
+    );
   };
 
   return { restore };
@@ -370,8 +431,7 @@ const savedKeyOf = (codec: Option.Option<Schema.Codec<Values, string>>, json: Sa
 // One saved entry as the wake keeps it: none when its keying changed.
 // RETURN_TYPE: an Option of the WakeEntry union, whichever branch builds it.
 const entryOf = (
-  machines: Machines,
-  machine: string,
+  compiled: Option.Option<Compiled>,
   schedule: Schedule,
   entry: SavedTimer | ReadonlyArray<SavedTimer>,
 ): Option.Option<WakeEntry> => {
@@ -383,7 +443,7 @@ const entryOf = (
   if (isOneTimer(entry)) return Option.none();
 
   const codec = Option.flatMap(
-    Option.fromUndefinedOr(machines.get(machine)?.schedules.get(schedule.name)),
+    Option.flatMap(compiled, (c) => Option.fromUndefinedOr(c.schedules.get(schedule.name))),
     (c) => c.key,
   );
 
@@ -414,8 +474,23 @@ export const wakeEntries = (
   for (const path of machines.get(machine)?.states.get(state)?.chain ?? [])
     for (const schedule of declared(path))
       for (const entry of Option.toArray(Option.fromUndefinedOr(saved[path]?.[schedule.name])))
-        for (const kept of Option.toArray(entryOf(machines, machine, schedule, entry)))
+        for (const kept of Option.toArray(
+          entryOf(Option.fromUndefinedOr(machines.get(machine)), schedule, entry),
+        ))
           entries.push(kept);
 
   return entries;
 };
+
+/**
+ * One scope's saved entries a wake decodes: each schedule declared at its leaf, in declared order,
+ * whose keying is unchanged, from its saved entry by name.
+ */
+export const scopeEntries = (compiled: Compiled, state: string, saved: ScheduleMap) =>
+  declaredIn(compiled, state).flatMap((schedule) =>
+    Option.toArray(
+      Option.flatMap(Option.fromUndefinedOr(saved[schedule.name]), (entry) =>
+        entryOf(Option.some(compiled), schedule, entry),
+      ),
+    ),
+  );

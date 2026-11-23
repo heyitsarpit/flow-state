@@ -43,7 +43,11 @@ export type ApplierParts = {
   readonly lanes: LaneSteps;
   readonly entries: EntrySteps;
   readonly schedules: ScheduleSteps;
-  readonly restore: (incarnation: Incarnation, saved: ActorRecord["schedules"]) => Incarnation;
+  readonly restore: (
+    incarnation: Incarnation,
+    saved: ActorRecord["schedules"],
+    instances: ActorRecord["instanceSchedules"],
+  ) => Incarnation;
   readonly context: ContextSteps;
   readonly deliver: (
     actor: ActorId,
@@ -400,7 +404,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
             // A wake decides every schedule silently; when the context differs from what the
             // record last heard, the schedules then hear it as a context change.
             Restored: ({ record }) => {
-              const woken = parts.restore(current, record.schedules);
+              const woken = parts.restore(current, record.schedules, record.instanceSchedules);
 
               const moved = [...current.context].some(
                 ([slot, now]) =>

@@ -46,10 +46,19 @@ export const SavedTimer = Schema.Struct({
  */
 export type SavedTimer = typeof SavedTimer.Type;
 
-const ScheduleMap = Schema.Record(
+/**
+ * One scope's schedules by name: an unkeyed schedule's one timer or a keyed one's timers in
+ * key-text order. A saved instance keeps its own this way.
+ */
+export const ScheduleMap = Schema.Record(
   Schema.String,
   Schema.Union([SavedTimer, Schema.Array(SavedTimer)]),
 );
+
+/**
+ * The decoded {@link ScheduleMap}.
+ */
+export type ScheduleMap = typeof ScheduleMap.Type;
 
 /**
  * A position's schedules: by the state path of the scope, then by name, an unkeyed schedule's one

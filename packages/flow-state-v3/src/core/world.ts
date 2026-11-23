@@ -4,7 +4,7 @@ import type { Evidence } from "./evidence.ts";
 import type { Ledger, OwedId } from "./ledger.ts";
 import { Life } from "./life.ts";
 import type { IssueCode } from "./vocabulary.ts";
-import type { SavedSchedules } from "./record-shape.ts";
+import type { SavedSchedules, ScheduleMap } from "./record-shape.ts";
 import type { Values } from "./compiled.ts";
 import type { Selected } from "./slots.ts";
 import type { Alarmed } from "./alarms.ts";
@@ -422,6 +422,8 @@ export type ActorRecord = {
   readonly memory: Values;
   // Its fragment instances as saved, each read against its slot; ids are minted at the start.
   readonly instances: Instances;
+  // Each instance's schedules as saved, by its address text.
+  readonly instanceSchedules: ReadonlyMap<string, ScheduleMap>;
   readonly schedules: SavedSchedules;
   readonly context: ReadonlyMap<string, ActorId>;
   // Each slot's last selection; a slot never selected has none.

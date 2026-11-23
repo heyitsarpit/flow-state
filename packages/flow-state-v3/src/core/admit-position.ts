@@ -2,7 +2,8 @@ import { Brand, Option, Result, type Schema } from "effect";
 import { InternalsId, type Compiled, type ContextSlot, Source, type Values } from "./compiled.ts";
 import { actorNamed, namesOf } from "./record-names.ts";
 import { parseOwner } from "./record-key.ts";
-import type { Position } from "./record-shape.ts";
+import type { Position, ScheduleMap } from "./record-shape.ts";
+import { declaredIn } from "./schedule-plan.ts";
 import { readSelected, type Selected } from "./slots.ts";
 import { create } from "./tree.ts";
 import { Fate } from "./fate.ts";
@@ -86,6 +87,7 @@ const savedMemoryOf = (fragment: Compiled, saved: Readonly<Record<string, Schema
 // start.
 const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
   const read = new Map<AddressKey, Instance>();
+  const schedules = new Map<string, ScheduleMap>();
   const dropped: Array<string> = [];
 
   const depthOf = (address: Option.Option<Address>) =>
@@ -119,6 +121,14 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
     const leaf =
       body.state !== undefined && slot.fragment.states.get(body.state)?.children.length === 0;
 
+    const state = leaf ? body.state : slot.fragment.initial;
+    const declared = new Set(declaredIn(slot.fragment, state).map((d) => d.name));
+
+    schedules.set(
+      addressKey(segments),
+      Object.fromEntries(Object.entries(body.schedules).filter(([name]) => declared.has(name))),
+    );
+
     read.set(addressKey(segments), {
       id: UNREAD,
       address: segments,
@@ -128,14 +138,14 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
       reset: Option.fromUndefinedOr(body.reset),
       status: body.status,
       memory,
-      state: leaf ? body.state : slot.fragment.initial,
+      state,
       activations: [],
       history: new Map(),
       schedules: new Map(),
     });
   }
 
-  return { value: read, dropped };
+  return { value: read, schedules, dropped };
 };
 
 // The id a read instance holds until its start mints one.
@@ -326,6 +336,7 @@ export const resolvePosition = (
           state,
           memory: { ...create(compiled, input), ...memory.value },
           instances: instances.value,
+          instanceSchedules: instances.schedules,
           schedules: schedules.value,
           context: slots.value.context,
           seen: slots.value.seen,

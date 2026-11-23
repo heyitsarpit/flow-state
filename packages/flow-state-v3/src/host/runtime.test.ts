@@ -538,6 +538,7 @@ describe("a Runtime a defect stopped (Actors R25)", () => {
             state: "COUNTING",
             memory: { count: 1 },
             instances: new Map(),
+            instanceSchedules: new Map(),
             schedules: {},
             context: new Map(),
             seen: new Map(),

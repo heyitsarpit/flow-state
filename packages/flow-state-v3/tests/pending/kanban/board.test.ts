@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { instanceResets, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
+import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
 
 // The kanban board: `Column` copies `.each(...).resumable()` on the BOARD node, each holding `Card`
 // copies, each holding `ChecklistItem` copies, beside a node trait (`FilterBar`) and a root trait
@@ -112,7 +112,11 @@ describe("the board across reloads (Changes I14, I2)", () => {
     expect(await lanesAt(run.checkpoints["board again"])).toEqual(checked);
   });
 
-  it.fails("Changes I14: a reload at every step of the board Stories breaks no run rule", async () => {
-    await sweptClean(Object.values((await stories()).boardStories));
-  });
+  it(
+    "Changes I14: a reload at every step of the board Stories breaks no run rule",
+    async () => {
+      await sweptClean(Object.values((await stories()).boardStories));
+    },
+    LIMITS.fragmentSweep,
+  );
 });

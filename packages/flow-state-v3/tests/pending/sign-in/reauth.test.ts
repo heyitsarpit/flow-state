@@ -27,7 +27,7 @@ describe("signing in again (Machines O2; Changes R16, I14)", () => {
     expect(out?.memory.notice).toBe("sign-in again for elif@kamp.us interrupted");
   });
 
-  it.fails("Changes I14: a reload at the retry screen keeps it with nothing noted, and its own timer exits two minutes on", async () => {
+  it("Changes I14: a reload at the retry screen keeps it with nothing noted, and its own timer exits two minutes on", async () => {
     const run = await playedFragments((await stories()).reauthReloaded);
     const retry = await sessionAt(run.checkpoints.retry);
     const reloaded = await sessionAt(run.checkpoints.reloaded);

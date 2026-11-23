@@ -70,7 +70,7 @@ describe("a listed cancel kept from the actor's disposal (Changes R16 as ruled; 
 });
 
 describe("sections while the document is closed (Changes Instances, Holders)", () => {
-  it.fails("Changes Holders, Freeze: closing freezes the sections, the image's put stays on the wire, and opening again thaws them as they were", async () => {
+  it("Changes Holders, Freeze: closing freezes the sections, the image's put stays on the wire, and opening again thaws them as they were", async () => {
     const run = await playedFragments((await stories()).sectionsClosed);
     const closed = await docAt(run.checkpoints.closed);
 

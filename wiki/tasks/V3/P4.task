@@ -3651,6 +3651,29 @@ tasks
             Holders, Start) and the copy hears Unsure (stopped: true). The test now expects exactly that change. It
             passed before only because instance rows were heard at the root and dropped. Per-subject lanes, now saved
             and restored under their subject, made it show.
+        comment     2026-11-23T20:32:55Z
+            [decided: agent builder 2026-11-24] Typed face built as one set of derivations: a fragment's face picks its
+            own definition's M S E O and Schemas, a host's E gains raise tokens by slot, fillings sit where the slot is
+            placed (a slot with an input or a required port is a required key), and both bodies are held exact as a
+            machine's (code:packages/flow-state-v3/src/fragment-types.ts). A filling's updateMemory and guards read
+            payload; its actions read event, as every select does. Why: SelectArg is the operations' one select
+            contract. Reverse: payload on SelectArg for every handler.
+        comment     2026-11-23T20:32:56Z
+            [decided: agent builder 2026-11-24] A filled resetOn needs the placement's reset Schema (Q5) and a reset
+            placement needs resetOn: compile refuses either half alone, the type face too; .each placements have no
+            resetOn. The thread, thread-release, search-page and section fixtures gained their Schemas; repo and step-up
+            guards return deny; the cart's filling action reads event. Why: an unsaved reset value has no codec.
+            Reverse: a default codec, by the user.
+        comment     2026-11-23T20:32:56Z
+            [decided: agent builder 2026-11-24] Exited and Called evidence carry the fragment's id, and evidenceOf(run,
+            F.exits.X or F.callbacks.x) selects them typed by port. Type test fixes: Tag.each with an unknown of is
+            refused inside a definition's traits (alone it has no host), and the cancel pins bind putImage with
+            outcomes. Why: a record named only by address cannot be told from another fragment's. Reverse: none named.
+        comment     2026-11-23T20:32:57Z
+            Routing proposed (builder, 2026-11-24): A8, typed .rules(build) on a trait and a subroutine, cannot pass
+            here: .rules exists on no value yet and @task.V3.T106 builds it, blocked by this Task. The pins wait in
+            code:packages/flow-state-v3/tests/pending/types/fragment-rules.test-d.ts for T106 to lift. Needs the user's
+            yes, since it moves an acceptance item.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress
