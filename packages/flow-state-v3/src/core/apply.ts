@@ -19,7 +19,8 @@ import { routeOf } from "./trigger.ts";
 import { makePlacements } from "./placements.ts";
 import type { Tx } from "./tx.ts";
 import { create } from "./tree.ts";
-import { begunInstances, stepsShown, turnedInstances } from "./instance-steps.ts";
+import { begunInstances, startsOf, stepsShown, turnedInstances } from "./instance-steps.ts";
+import { ROOT } from "./instances.ts";
 import { makeMail, sendsOf } from "./apply-mail.ts";
 import { shownIn } from "./shown.ts";
 import { type ActorId, type ActorRecord, actorKey, Command, type Incarnation } from "./world.ts";
@@ -362,12 +363,17 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
               return decided(
                 current,
-                schedules.turned(current, current.schedules, {
-                  exits: [],
-                  arms,
-                  disarms: [],
-                  fired: Option.none(),
-                }),
+                schedules.instancesTurned(
+                  schedules.turned(current, current.schedules, {
+                    exits: [],
+                    arms,
+                    disarms: [],
+                    fired: Option.none(),
+                  }),
+                  Option.none(),
+                  { steps: startsOf(current), work: [], moves: new Map() },
+                  Option.none(),
+                ),
               );
             },
             // A wake decides every schedule silently; when the context differs from what the
@@ -386,23 +392,32 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
               );
             },
           }),
-        Turn: ({ turn, trigger }) =>
-          decided(
+        Turn: ({ turn, trigger }) => {
+          const firing = routeOf(trigger).firing;
+          const root = turn.work.filter((w) => w.scope === ROOT);
+
+          return decided(
             current,
-            schedules.turned(
-              current,
-              Option.getOrElse(
-                Option.map(before, (b) => b.schedules),
-                () => new Map<string, Scheduled>(),
+            schedules.instancesTurned(
+              schedules.turned(
+                current,
+                Option.getOrElse(
+                  Option.map(before, (b) => b.schedules),
+                  () => new Map<string, Scheduled>(),
+                ),
+                {
+                  exits: Option.match(turn.move, { onNone: () => [], onSome: (m) => m.exits }),
+                  arms: root.flatMap((w) => w.started),
+                  disarms: root.flatMap((w) => w.disarmed),
+                  fired: Option.filter(firing, (f) => Option.isNone(f.scope)),
+                },
               ),
-              {
-                exits: Option.match(turn.move, { onNone: () => [], onSome: (m) => m.exits }),
-                arms: turn.work.flatMap((w) => w.started),
-                disarms: turn.work.flatMap((w) => w.disarmed),
-                fired: routeOf(trigger).firing,
-              },
+              before,
+              turn,
+              firing,
             ),
-          ),
+          );
+        },
         Refused: () => current,
         Unturned: () => current,
         Inputs: ({ read }) =>

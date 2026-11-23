@@ -12,7 +12,7 @@ import { sameValue } from "./same.ts";
 import { type Move, moveOf } from "./tree.ts";
 import { resolve } from "./turn.ts";
 import { armingsOf, disarmedBy } from "./turn-arms.ts";
-import { type PartRun, type TurnInput, TurnResult } from "./walk-types.ts";
+import { type PartRun, type ScopeWork, type TurnInput, TurnResult } from "./walk-types.ts";
 import type { ActivationId } from "./world.ts";
 
 /**
@@ -178,7 +178,47 @@ export const accepted = (input: TurnInput, walked: Walked): TurnResult => {
           disarmed: disarmedBy(input.compiled, leaf, tag),
           started,
         },
+        ...instanceWork(input, walked, moves),
       ],
     },
   });
 };
+
+// Each live instance scope's schedule work: the schedules each of its parts' own events arms and
+// disarms there, on the leaf its own move reaches, read on its memory after the turn. An instance
+// the turn ended is not resolved: an ended scope hears nothing.
+const instanceWork = (input: TurnInput, walked: Walked, moves: ReadonlyMap<AddressKey, Move>) =>
+  [...new Set(walked.parts.map((p) => p.scope))]
+    .filter((scope) => scope !== ROOT && walked.live.has(scope))
+    .flatMap((scope) =>
+      Option.toArray(
+        Option.map(walked.viewOf(scope), (view) => {
+          const move = Option.fromUndefinedOr(moves.get(scope));
+          const leaf = Option.match(move, { onNone: () => view.state, onSome: (m) => m.leaf });
+
+          const entered = new Set(
+            Option.match(move, { onNone: () => [], onSome: (m) => m.enters }),
+          );
+
+          const tags = [
+            ...new Set(walked.parts.filter((p) => p.scope === scope).map((p) => p.run.event.tag)),
+          ];
+
+          const read = {
+            state: leaf,
+            memory: walked.memoryOf(scope),
+            context: {},
+            copy: view.copy,
+          };
+
+          return {
+            scope,
+            path: Option.none(),
+            disarmed: tags.flatMap((tag) => disarmedBy(view.compiled, leaf, tag)),
+            started: tags.flatMap((tag) =>
+              armingsOf(view.compiled, leaf, entered, tag, read, input.now, input.step),
+            ),
+          } satisfies ScopeWork;
+        }),
+      ),
+    );

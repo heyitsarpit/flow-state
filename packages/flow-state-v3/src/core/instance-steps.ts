@@ -3,6 +3,7 @@ import type { Compiled, Values } from "./compiled.ts";
 import { StepShown } from "./evidence.ts";
 import {
   type AddressKey,
+  addressKey,
   type Instance,
   type Instances,
   InstanceStep,
@@ -227,3 +228,20 @@ export const stepsShown = (steps: ReadonlyArray<InstanceStep>) =>
       Thaw: ({ at }) => StepShown.Thaw({ address: at }),
     }),
   );
+
+/**
+ * A fresh incarnation's instances as the starts that made them, for the schedules they arm.
+ */
+export const startsOf = (incarnation: { readonly instances: Instances }) =>
+  [...incarnation.instances.values()].map((i) =>
+    InstanceStep.Start({
+      address: i.address,
+      at: i.at,
+      slot: i.slot,
+      host: addressKeyOf(i),
+      reset: i.reset,
+      first: i.memory,
+    }),
+  );
+
+const addressKeyOf = (instance: Instance) => addressKey(instance.address.slice(0, -1));

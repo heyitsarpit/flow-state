@@ -15,21 +15,21 @@ export const scheduleStateFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/schedules.ts",
-        find: "    const after = new Map<string, Scheduled>();",
+        find: "  const reported = (",
         replace:
-          "    const after = new Map<string, Scheduled>();\n    const stored: Array<ReturnType<typeof issueOf>> = [];",
+          "  const storedIssues: Array<ReturnType<typeof issueOf>> = [];\n  const reported = (",
       },
       {
         file: "src/core/schedules.ts",
-        find: "      reported(incarnation, schedule, decision.seen, decision.raised);",
+        find: "      tx.refuse(incarnation.actor, issueOf(schedule.name, failure.key, failure));",
         replace:
-          "      reported(incarnation, schedule, decision.seen, decision.raised);\n      stored.push(...decision.raised.map((f) => issueOf(schedule.name, f.key, f)));",
+          "      { tx.refuse(incarnation.actor, issueOf(schedule.name, failure.key, failure)); storedIssues.push(issueOf(schedule.name, failure.key, failure)); }",
       },
       {
         file: "src/core/schedules.ts",
-        find: "    return changed ? { ...incarnation, schedules: after } : incarnation;",
+        find: "        return schedules === incarnation.schedules ? incarnation : { ...incarnation, schedules };",
         replace:
-          "    const issued = { ...incarnation, issues: [...incarnation.issues, ...stored] as typeof incarnation.issues };\n\n    return changed || stored.length > 0 ? { ...issued, schedules: after } : incarnation;",
+          "        const stored = storedIssues.splice(0);\n        const issued = { ...incarnation, issues: [...incarnation.issues, ...stored] as typeof incarnation.issues };\n\n        return schedules === incarnation.schedules && stored.length === 0 ? incarnation : { ...issued, schedules };",
       },
     ],
   },

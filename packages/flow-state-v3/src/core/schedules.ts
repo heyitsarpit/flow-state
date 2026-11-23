@@ -1,7 +1,7 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import {
   callSlot,
-  type FiringMetadata,
+  type Compiled,
   type Schedule,
   type ScheduleInput,
   type Series,
@@ -11,7 +11,6 @@ import { Act } from "./evidence-of.ts";
 import {
   decide,
   type Firing,
-  Next,
   Occasion,
   type Raised,
   type Reads,
@@ -19,33 +18,61 @@ import {
 } from "./schedule-decision.ts";
 import {
   alarmOf,
-  declaredOn,
+  declaredIn,
   dueRunsOf,
+  instanceScoped,
+  instanceWithId,
+  rootScoped,
+  type Scoped,
   firstStep,
-  inRange,
   operationsOf,
   overdueIn,
   seriesId,
-  trackedAt,
 } from "./schedule-plan.ts";
 import { issueOf } from "./schedule-issues.ts";
 import type { Arming as TurnArming } from "./turn.ts";
 import type { Tx } from "./tx.ts";
-import { readsOf, scopeOf } from "./reads.ts";
+import { readsOf } from "./reads.ts";
 import { armingsOf } from "./turn-arms.ts";
 import { Life } from "./life.ts";
-import { type ActorId, type ArmingId, type Incarnation, trackOf } from "./world.ts";
+import { type ActorId, type Incarnation, trackOf } from "./world.ts";
+import type { AddressKey, Instance, InstanceStep } from "./instances.ts";
+import type { Move } from "./tree.ts";
+import type { ScopeWork } from "./walk-types.ts";
 import { alarmKey } from "./alarms.ts";
-import {
-  Arming,
-  Cursor,
-  type Failure,
-  type Run,
-  type Scheduled,
-  type TimerKey,
-  Timing,
-  type Tracked,
-} from "./timers.ts";
+import type { Failure, Scheduled, TimerKey } from "./timers.ts";
+
+// What a committed turn decided for the instances: its steps, each scope's work and each
+// subroutine's own move.
+type TurnHeard = {
+  readonly steps: ReadonlyArray<InstanceStep>;
+  readonly work: ReadonlyArray<ScopeWork>;
+  readonly moves: ReadonlyMap<AddressKey, Move>;
+};
+
+// What one instance's scope heard of a turn: its parts' arms and disarms, its own move's exits, a
+// firing of its timer, and whether any of these (or its thaw) touched it.
+const heardBy = (
+  turn: TurnHeard,
+  key: AddressKey,
+  instance: Instance,
+  fired: Option.Option<Firing>,
+) => {
+  const work = turn.work.filter((w) => w.scope === key);
+  const firing = Option.filter(fired, (f) => Option.exists(f.scope, (id) => id === instance.id));
+  const moved = Option.fromUndefinedOr(turn.moves.get(key));
+  const thawed = turn.steps.some((s) => s._tag === "Thaw" && s.at === key);
+
+  return {
+    touched: thawed || work.length > 0 || Option.isSome(firing) || Option.isSome(moved),
+    work: {
+      exits: Option.match(moved, { onNone: () => [], onSome: (m) => m.exits }),
+      arms: work.flatMap((w) => w.started),
+      disarms: work.flatMap((w) => w.disarmed),
+      fired: firing,
+    } satisfies TurnWork,
+  };
+};
 
 // Schedules: the owner of an incarnation's timers. Each schedule's state for an occasion is decided
 // by `decide`, the only code that builds it; `pass` hands each declared schedule its occasion,
@@ -79,16 +106,16 @@ export const makeSchedules = (tx: Tx) => {
         now: tx.env.now,
       });
 
-  // A declared schedule's codecs, by its machine.
-  const codecsOf = (incarnation: Incarnation, name: string) =>
-    Option.fromUndefinedOr(tx.machines.get(incarnation.actor.machine)?.schedules.get(name));
+  // A declared schedule's codecs, by the machine or fragment that declares it.
+  const codecsOf = (compiled: Compiled, name: string) =>
+    Option.fromUndefinedOr(compiled.schedules.get(name));
 
   /**
    * A key's text by the schedule's declared key codec; a key that is no record or that the codec
    * refuses fails.
    */
   const keyOf = (
-    incarnation: Incarnation,
+    compiled: Compiled,
     name: string,
     // FLOW_STATE_ALLOW_UNKNOWN: whatever a keys callback returned, checked here.
     value: unknown,
@@ -96,7 +123,7 @@ export const makeSchedules = (tx: Tx) => {
     if (!Predicate.isReadonlyObject(value) || Array.isArray(value)) return Result.fail("key");
 
     const text = Option.match(
-      Option.flatMap(codecsOf(incarnation, name), (c) => c.key),
+      Option.flatMap(codecsOf(compiled, name), (c) => c.key),
       {
         onNone: () => Result.mapError(encodeCanonical(value), () => "key"),
         onSome: (codec) => Result.mapError(Schema.encodeUnknownResult(codec)(value), () => "key"),
@@ -109,7 +136,7 @@ export const makeSchedules = (tx: Tx) => {
   // The keys a keyed schedule returns, each repeat dropped, or its slot when it throws or returns
   // something other than keys its codec reads.
   const keysOf = (
-    incarnation: Incarnation,
+    compiled: Compiled,
     schedule: Schedule,
     keys: Option.Option.Value<Schedule["keys"]>,
     read: ScheduleInput,
@@ -120,7 +147,7 @@ export const makeSchedules = (tx: Tx) => {
       const seen = new Map<string, TimerKey>();
 
       for (const value of list) {
-        const key = keyOf(incarnation, schedule.name, value);
+        const key = keyOf(compiled, schedule.name, value);
 
         if (Result.isFailure(key)) return Result.fail(keys.slot);
 
@@ -133,14 +160,14 @@ export const makeSchedules = (tx: Tx) => {
   // A `restartOn` selection as its declared codec's text; a value the codec refuses is the read's
   // failure.
   const selectionOf = (
-    incarnation: Incarnation,
+    compiled: Compiled,
     schedule: Schedule,
     restartOn: Option.Option.Value<Schedule["restartOn"]>,
     read: ScheduleInput,
   ) =>
     Result.flatMap(callSlot(restartOn, read), (value) =>
       Option.match(
-        Option.flatMap(codecsOf(incarnation, schedule.name), (c) => c.selection),
+        Option.flatMap(codecsOf(compiled, schedule.name), (c) => c.selection),
         {
           onNone: () => Result.mapError(encodeCanonical({ value }), () => restartOn.slot),
           onSome: (codec) =>
@@ -166,22 +193,22 @@ export const makeSchedules = (tx: Tx) => {
 
   // What one schedule's functions read for the decision, after the occasion; the lanes' rows are
   // gathered once, when a function first reads them.
-  const checksOf = (incarnation: Incarnation, schedule: Schedule, operations: () => Operations) => {
-    const scope = scopeOf(incarnation);
+  const checksOf = (scoped: Scoped, schedule: Schedule, operations: () => Operations) => {
+    const { compiled, incarnation } = scoped;
 
     const read = (key: Option.Option<TimerKey>) =>
-      readsOf(scope, "Schedule", { key, operations: operations(), now: tx.env.now });
+      readsOf(scoped.reads, "Schedule", { key, operations: operations(), now: tx.env.now });
 
     return {
       keys: () =>
         Option.match(schedule.keys, {
           onNone: () => Result.succeed([]),
-          onSome: (keys) => keysOf(incarnation, schedule, keys, read(Option.none())),
+          onSome: (keys) => keysOf(compiled, schedule, keys, read(Option.none())),
         }),
       selection: (key: Option.Option<TimerKey>) =>
         Option.match(schedule.restartOn, {
           onNone: () => Result.succeed(""),
-          onSome: (restartOn) => selectionOf(incarnation, schedule, restartOn, read(key)),
+          onSome: (restartOn) => selectionOf(compiled, schedule, restartOn, read(key)),
         }),
       reasons: (key: Option.Option<TimerKey>) => reasonsOf(schedule, read(key)),
       first: (key: Option.Option<TimerKey>) =>
@@ -248,17 +275,22 @@ export const makeSchedules = (tx: Tx) => {
   const entryArms = (incarnation: Incarnation) =>
     Option.match(Option.fromUndefinedOr(tx.machines.get(incarnation.actor.machine)), {
       onNone: () => [],
-      onSome: (compiled) =>
-        armingsOf(
-          compiled,
-          incarnation.state,
-          new Set(compiled.states.get(incarnation.state)?.chain),
-          "",
-          scopeOf(incarnation),
-          tx.env.now,
-          (name, series, attempt) => stepper(incarnation.actor, name, tx.env.now)(series, attempt),
-        ),
+      onSome: (compiled) => startArms(rootScoped(compiled, incarnation)),
     });
+
+  // The schedules a scope's start arms: on its root level and each state of its first chain,
+  // those armed on entry, each with its first step read on its first memory.
+  const startArms = (scoped: Scoped) =>
+    armingsOf(
+      scoped.compiled,
+      scoped.state,
+      new Set(["", ...(scoped.compiled.states.get(scoped.state)?.chain ?? [])]),
+      "",
+      scoped.reads,
+      tx.env.now,
+      (name, series, attempt) =>
+        stepper(scoped.incarnation.actor, name, tx.env.now)(series, attempt),
+    );
 
   /**
    * Wakes an actor's schedules at a first use: each later due run has its alarm, and the runs that
@@ -275,25 +307,25 @@ export const makeSchedules = (tx: Tx) => {
     return overdue;
   };
 
-  // Decides every schedule declared on an incarnation's chain for one occasion, from `before`;
-  // a schedule in `fresh` starts its scope again, with no state. A schedule no longer declared
-  // goes. The same incarnation when nothing changes.
-  const pass = (
-    incarnation: Incarnation,
+  // Decides every schedule declared in one scope for one occasion, from `before`; a schedule in
+  // `fresh` starts its scope again, with no state. A schedule no longer declared goes. The same
+  // map when nothing changes.
+  const passIn = (
+    scoped: Scoped,
     before: ReadonlyMap<string, Scheduled>,
     occasionOf: (schedule: Schedule) => Occasion,
     fresh: ReadonlySet<string>,
   ) => {
-    const declared = declaredOn(tx.machines, incarnation);
+    const declared = declaredIn(scoped.compiled, scoped.state);
 
-    if (declared.length === 0 && before.size === 0 && incarnation.schedules.size === 0)
-      return incarnation;
+    if (declared.length === 0 && before.size === 0 && scoped.schedules.size === 0)
+      return scoped.schedules;
 
     let rows: Option.Option<Operations> = Option.none();
 
     const operations = () =>
       Option.getOrElse(rows, () => {
-        const gathered = operationsOf(tx.world(), tx.machines, incarnation.actor);
+        const gathered = operationsOf(tx.world(), tx.machines, scoped.incarnation.actor);
 
         rows = Option.some(gathered);
 
@@ -301,7 +333,7 @@ export const makeSchedules = (tx: Tx) => {
       });
 
     const after = new Map<string, Scheduled>();
-    let changed = before !== incarnation.schedules;
+    let changed = before !== scoped.schedules;
 
     for (const schedule of declared) {
       const was = fresh.has(schedule.name)
@@ -312,30 +344,78 @@ export const makeSchedules = (tx: Tx) => {
         schedule,
         was,
         occasionOf(schedule),
-        checksOf(incarnation, schedule, operations),
+        checksOf(scoped, schedule, operations),
         { now: tx.env.now, mint: tx.mintArming },
       );
 
-      reported(incarnation, schedule, decision.seen, decision.raised);
+      reported(scoped.incarnation, schedule, decision.seen, decision.raised);
       after.set(schedule.name, decision.after);
       changed = changed || !Option.exists(was, (w) => w === decision.after);
     }
 
     changed = changed || [...before.keys()].some((name) => !after.has(name));
 
-    return changed ? { ...incarnation, schedules: after } : incarnation;
+    return changed ? after : scoped.schedules;
   };
 
-  const namesIn = (incarnation: Incarnation, paths: ReadonlyArray<string>) =>
-    new Set(
-      paths.flatMap(
-        (path) =>
-          tx.machines
-            .get(incarnation.actor.machine)
-            ?.states.get(path)
-            ?.schedules.map((s) => s.name) ?? [],
+  // The root scope's pass, as the incarnation it leaves.
+  const pass = (
+    incarnation: Incarnation,
+    before: ReadonlyMap<string, Scheduled>,
+    occasionOf: (schedule: Schedule) => Occasion,
+    fresh: ReadonlySet<string>,
+  ) =>
+    Option.match(Option.fromUndefinedOr(tx.machines.get(incarnation.actor.machine)), {
+      onNone: () => incarnation,
+      onSome: (compiled) => {
+        const schedules = passIn(rootScoped(compiled, incarnation), before, occasionOf, fresh);
+
+        return schedules === incarnation.schedules ? incarnation : { ...incarnation, schedules };
+      },
+    });
+
+  // The occasion a committed turn gives a schedule: whether it disarmed it, the first step of the
+  // arming it gave, and the firing whose send it was.
+  const turnOccasion = (work: TurnWork) => (schedule: Schedule) =>
+    Occasion.Turn({
+      disarmed: work.disarms.includes(schedule.name),
+      started: Option.map(
+        Option.fromUndefinedOr(work.arms.find((a) => a.name === schedule.name)),
+        (a) => a.first,
       ),
+      fired: Option.filter(work.fired, (f) => f.name === schedule.name),
+    });
+
+  /**
+   * An instance's schedules after a turn that touched its scope, its start included (with no
+   * schedules before it): the instance with the schedules its pass left.
+   */
+  const instanceTurned = (
+    incarnation: Incarnation,
+    instance: Instance,
+    before: ReadonlyMap<string, Scheduled>,
+    work: TurnWork,
+  ) => {
+    const scoped = instanceScoped(incarnation, instance);
+
+    const schedules = passIn(
+      scoped,
+      before,
+      turnOccasion(work),
+      namesIn(scoped.compiled, work.exits),
     );
+
+    return schedules === instance.schedules ? instance : { ...instance, schedules };
+  };
+
+  /**
+   * The schedules an instance's start arms, read on its first memory.
+   */
+  const instanceStartArms = (incarnation: Incarnation, instance: Instance) =>
+    startArms(instanceScoped(incarnation, instance));
+
+  const namesIn = (compiled: Compiled, paths: ReadonlyArray<string>) =>
+    new Set(paths.flatMap((path) => compiled.states.get(path)?.schedules.map((s) => s.name) ?? []));
 
   /**
    * Decides an incarnation's schedules after a committed turn, its creation included: a schedule
@@ -351,16 +431,11 @@ export const makeSchedules = (tx: Tx) => {
     pass(
       incarnation,
       before,
-      (schedule) =>
-        Occasion.Turn({
-          disarmed: work.disarms.includes(schedule.name),
-          started: Option.map(
-            Option.fromUndefinedOr(work.arms.find((a) => a.name === schedule.name)),
-            (a) => a.first,
-          ),
-          fired: Option.filter(work.fired, (f) => f.name === schedule.name),
-        }),
-      namesIn(incarnation, work.exits),
+      turnOccasion(work),
+      Option.match(Option.fromUndefinedOr(tx.machines.get(incarnation.actor.machine)), {
+        onNone: () => NO_NAMES,
+        onSome: (compiled) => namesIn(compiled, work.exits),
+      }),
     );
 
   /**
@@ -371,14 +446,83 @@ export const makeSchedules = (tx: Tx) => {
     incarnation: Incarnation,
     firing: Firing,
     refusal: Option.Option<Failure>,
-  ) =>
-    pass(
-      incarnation,
-      incarnation.schedules,
-      (schedule) =>
-        schedule.name === firing.name ? Occasion.Settled({ firing, refusal }) : Occasion.Lanes(),
-      NO_NAMES,
-    );
+  ) => {
+    const occasionOf = (schedule: Schedule) =>
+      schedule.name === firing.name ? Occasion.Settled({ firing, refusal }) : Occasion.Lanes();
+
+    return Option.match(firing.scope, {
+      onNone: () => pass(incarnation, incarnation.schedules, occasionOf, NO_NAMES),
+      onSome: (id) =>
+        Option.match(instanceWithId(incarnation, id), {
+          onNone: () => incarnation,
+          onSome: (instance) => {
+            const scoped = instanceScoped(incarnation, instance);
+            const schedules = passIn(scoped, instance.schedules, occasionOf, NO_NAMES);
+
+            return schedules === instance.schedules
+              ? incarnation
+              : {
+                  ...incarnation,
+                  instances: new Map(incarnation.instances).set(instance.at, {
+                    ...instance,
+                    schedules,
+                  }),
+                };
+          },
+        }),
+    });
+  };
+
+  /**
+   * Each live instance's schedules after a committed turn: a started one arms on its entry with
+   * no schedules before it; one the turn touched (a part in its scope, its own move, a firing of
+   * its timer, its memory changed, its thaw) hears the turn; the rest stay as they are.
+   */
+  // One instance after a turn: a started one arms on its entry with no schedules before it; one
+  // the turn touched hears it; the rest stay as they are.
+  const instanceAfter = (
+    incarnation: Incarnation,
+    instance: Instance,
+    heard: ReturnType<typeof heardBy>,
+    fresh: boolean,
+  ) => {
+    if (instance.status !== "Live" || !(heard.touched || fresh)) return instance;
+
+    return instanceTurned(incarnation, instance, fresh ? new Map() : instance.schedules, {
+      ...heard.work,
+      arms: [...(fresh ? instanceStartArms(incarnation, instance) : []), ...heard.work.arms],
+    });
+  };
+
+  const instancesTurned = (
+    incarnation: Incarnation,
+    before: Option.Option<Incarnation>,
+    turn: TurnHeard,
+    fired: Option.Option<Firing>,
+  ) => {
+    const started = new Set(turn.steps.filter((s) => s._tag === "Start").map((s) => s.at));
+    const next = new Map(incarnation.instances);
+
+    for (const [key, instance] of incarnation.instances) {
+      const was = Option.flatMap(before, (b) => Option.fromUndefinedOr(b.instances.get(key)));
+      const heard = heardBy(turn, key, instance, fired);
+      const changed = Option.exists(was, (w) => w.memory !== instance.memory);
+
+      next.set(
+        key,
+        instanceAfter(
+          incarnation,
+          instance,
+          { ...heard, touched: heard.touched || changed },
+          started.has(key),
+        ),
+      );
+    }
+
+    const changed = [...next].some(([key, i]) => incarnation.instances.get(key) !== i);
+
+    return changed ? { ...incarnation, instances: next } : incarnation;
+  };
 
   /**
    * Re-checks an incarnation's schedules on a context change or a lane move.
@@ -392,82 +536,13 @@ export const makeSchedules = (tx: Tx) => {
   const woke = (incarnation: Incarnation, saved: ReadonlyMap<string, Scheduled>) =>
     pass({ ...incarnation, schedules: saved }, saved, () => Occasion.Wake(), NO_NAMES);
 
-  /**
-   * What a timer's firing carries: its metadata for the send's mapper.
-   */
-  const metadataOf = (tracked: Tracked, run: Run, dueAt: number) =>
-    ({
-      attempt: run.attempt + 1,
-      armedAt: run.armedAt,
-      dueAt,
-      firedAt: tx.env.now,
-      output: Cursor.$is("Stepping")(run.cursor) ? run.cursor.output : undefined,
-      key: Option.getOrUndefined(Option.map(tracked.key, (k) => k.value)),
-    }) satisfies FiringMetadata;
-
-  /**
-   * A firing's next step, read before its send: a Duration is done; a series steps from now, done
-   * once complete, over when the step is past the timer limit or its stepper throws; a broken
-   * cursor is over.
-   */
-  const nextOf = (incarnation: Incarnation, tracked: Tracked, run: Run) =>
-    Cursor.$match(run.cursor, {
-      Once: () => Next.Done(),
-      Broken: () => Next.Over(),
-      Stepping: ({ series }) => {
-        const track = trackOf(tracked.name, tracked.key);
-
-        const step = Result.try(() =>
-          stepper(incarnation.actor, track, run.armedAt)(series, run.attempt + 2),
-        );
-
-        if (Result.isFailure(step)) return Next.Over();
-
-        return Option.match(step.success, {
-          onNone: () => Next.Done(),
-          onSome: ({ ms, output }) =>
-            Result.match(inRange(ms), {
-              onFailure: () => Next.Over(),
-              onSuccess: (inside) => Next.Again({ ms: inside, output }),
-            }),
-        });
-      },
-    });
-
-  /**
-   * The timer a firing names, while its arming is still live and its deadline has passed: a
-   * firing queued twice for one step finds the next step not yet due.
-   */
-  const firingRun = (incarnation: Incarnation, schedule: string, track: string, arming: ArmingId) =>
-    Option.filter(
-      Option.flatMap(trackedAt(incarnation, schedule, track), (tracked) =>
-        Arming.$is("Armed")(tracked.arming) && Timing.$is("Due")(tracked.arming.run.timing)
-          ? Option.some({
-              tracked,
-              run: tracked.arming.run,
-              dueAt: tracked.arming.run.timing.dueAt,
-            })
-          : Option.none(),
-      ),
-      (due) => due.run.arming === arming && due.dueAt <= tx.env.now,
-    );
-
-  /**
-   * The schedule of an active state by name.
-   */
-  const scheduleNamed = (incarnation: Incarnation, name: string) =>
-    Option.fromUndefinedOr(declaredOn(tx.machines, incarnation).find((s) => s.name === name));
-
   return {
     turned,
+    instancesTurned,
     rechecked,
     firingSettled,
     woke,
     syncAlarms,
-    metadataOf,
-    nextOf,
-    firingRun,
-    scheduleNamed,
     stepper,
     keyOf,
     wake,

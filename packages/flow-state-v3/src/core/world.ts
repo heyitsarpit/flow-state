@@ -363,9 +363,11 @@ export type Mail = Data.TaggedEnum<{
   };
   Context: { actor: ActorId; chain: Option.Option<ChainId> };
   Ending: { actor: ActorId; id: OwedId };
+  // `scope`: the instance whose timer fired, by its id; none for the root's.
   Firing: {
     actor: ActorId;
     incarnation: IncarnationId;
+    scope: Option.Option<ActivationId>;
     schedule: string;
     track: string;
     arming: ArmingId;

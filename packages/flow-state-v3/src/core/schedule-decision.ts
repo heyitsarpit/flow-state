@@ -1,7 +1,7 @@
 import { Brand, Data, Option, Result } from "effect";
 import type { Schedule, Values } from "./compiled.ts";
 import type { Step } from "./schedule-plan.ts";
-import type { ArmingId } from "./world.ts";
+import type { ActivationId, ArmingId } from "./world.ts";
 import {
   Arming,
   type Checked,
@@ -38,7 +38,12 @@ export const Next = Data.taggedEnum<Next>();
  * A timer's firing, as its schedule's decision hears it: the schedule, the arming that fired
  * (never a key, so a new, restarted or removed timer cannot be taken for it) and its next step.
  */
-export type Firing = { readonly name: string; readonly arming: ArmingId; readonly next: Next };
+export type Firing = {
+  readonly name: string;
+  readonly arming: ArmingId;
+  readonly next: Next;
+  readonly scope: Option.Option<ActivationId>;
+};
 
 /**
  * What one schedule hears in its scope: a committed turn (what it disarmed, the first step of the

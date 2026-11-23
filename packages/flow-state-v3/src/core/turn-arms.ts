@@ -12,6 +12,15 @@ const NO_SCHEDULES: ReadonlyArray<Schedule> = [];
 // FLOW_STATE_ALLOW_UNKNOWN: a turn's delay reads no rows; the map is typed as the callbacks see it.
 const NO_OPERATIONS: ReadonlyMap<string, ReadonlyMap<string, unknown>> = new Map();
 
+// Each level active at a leaf with its schedules: the root's own ("" for its path), then each state
+// on the chain, outermost first.
+const levelsOf = (compiled: Compiled, leaf: string) => [
+  ["", compiled.rootSchedules] as const,
+  ...(compiled.states.get(leaf)?.chain ?? []).map(
+    (path) => [path, compiled.states.get(path)?.schedules ?? NO_SCHEDULES] as const,
+  ),
+];
+
 /**
  * The schedules a turn arms on the states active after it, outermost first: on each entered
  * state those armed on entry, and on every active state each one that lists the event, with its
@@ -38,8 +47,8 @@ export const armingsOf = (
 
   const input = readsOf(scope, "Schedule", { key: Option.none(), operations: NO_OPERATIONS, now });
 
-  for (const path of compiled.states.get(leaf)?.chain ?? [])
-    for (const schedule of compiled.states.get(path)?.schedules ?? NO_SCHEDULES)
+  for (const [path, placed] of levelsOf(compiled, leaf))
+    for (const schedule of placed)
       if (arms(path, schedule)) {
         // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one step callback per schedule armed: the turn's result
         const first = firstStep(schedule, input, (series, attempt) =>
@@ -59,9 +68,8 @@ export const armingsOf = (
 export const disarmedBy = (compiled: Compiled, leaf: string, tag: string) => {
   const names: Array<string> = [];
 
-  for (const path of compiled.states.get(leaf)?.chain ?? [])
-    for (const schedule of compiled.states.get(path)?.schedules ?? NO_SCHEDULES)
-      if (schedule.disarmOn.includes(tag)) names.push(schedule.name);
+  for (const [, placed] of levelsOf(compiled, leaf))
+    for (const schedule of placed) if (schedule.disarmOn.includes(tag)) names.push(schedule.name);
 
   return names;
 };

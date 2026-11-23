@@ -104,6 +104,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
             Mail.Firing({
               actor: s.actor,
               incarnation: s.incarnation,
+              scope: s.scope,
               schedule: s.schedule,
               track: s.track,
               arming: s.arming,

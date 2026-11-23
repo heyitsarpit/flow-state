@@ -2,6 +2,7 @@ import { Option, Predicate } from "effect";
 import {
   Action,
   type Alternative,
+  type Schedule,
   type Denial,
   Guard,
   type GuardInput,
@@ -366,6 +367,7 @@ export type NodeFacts = Omit<Node, "chain" | "depth" | "leaf">;
  */
 export type Walked = {
   readonly root: Level;
+  readonly rootSchedules: ReadonlyArray<Schedule>;
   readonly initial: string;
   readonly nodes: ReadonlyArray<NodeFacts>;
 };
@@ -413,12 +415,17 @@ export const walkOf = (compile: Compile, body: AnyBody) => {
     for (const child of children)
       visit(written[child.name] ?? {}, Option.some(child), [...at, "states", child.name]);
 
-    return { on, initial };
+    return { on, initial, schedules };
   };
 
   const root = visit(body, Option.none(), []);
 
-  return { root: root.on, initial: Option.getOrElse(root.initial, () => ""), nodes };
+  return {
+    root: root.on,
+    rootSchedules: root.schedules,
+    initial: Option.getOrElse(root.initial, () => ""),
+    nodes,
+  };
 };
 
 // One state's own facts, its findings in walk order: a leaf's default, a compound's default child,

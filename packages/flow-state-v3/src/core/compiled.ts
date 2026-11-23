@@ -713,6 +713,8 @@ export type Compiled = {
   readonly initial: string;
   readonly states: ReadonlyMap<string, Node>;
   readonly root: Level;
+  // The schedules written on the root's own level: a fragment's, live for its instance's life.
+  readonly rootSchedules: ReadonlyArray<Schedule>;
   readonly handledTags: ReadonlySet<string>;
   readonly events: ReadonlyMap<string, EventEntry>;
   readonly memory: Schema.Codec<Values, Values>;

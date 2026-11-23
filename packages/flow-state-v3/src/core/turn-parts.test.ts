@@ -452,7 +452,14 @@ describe("the alarms due at one instant (Changes Q9, build-time choice 1)", () =
 
     const set = [
       at(
-        Alarm.Schedule({ actor: lead, incarnation, schedule: "s", track: "s", arming: arming(1) }),
+        Alarm.Schedule({
+          actor: lead,
+          incarnation,
+          scope: Option.none(),
+          schedule: "s",
+          track: "s",
+          arming: arming(1),
+        }),
         5,
       ),
       at(Alarm.Grace({ actor: lead, incarnation }), 5),

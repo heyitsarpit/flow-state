@@ -8,7 +8,7 @@ import { playedFragments } from "../fragments.ts";
 const stories = () => import("../../../fixtures/sync/pending/stories.ts");
 
 describe("a trait's own schedule (Changes R23; Schedules)", () => {
-  it.fails("Changes R23: armed by the host's raise into the trait, the backoff fires at 1, 3 and 7 seconds", async () => {
+  it("Changes R23: armed by the host's raise into the trait, the backoff fires at 1, 3 and 7 seconds", async () => {
     const { limitBackoff } = await stories();
     const { limitedRepo } = await import("../../../fixtures/sync/pending/app.ts");
     const run = await playedFragments(limitBackoff);

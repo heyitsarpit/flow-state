@@ -1,5 +1,5 @@
 import { Data, Option } from "effect";
-import type { ActorId, ArmingId, CallId, IncarnationId, TicketId } from "./world.ts";
+import type { ActivationId, ActorId, ArmingId, CallId, IncarnationId, TicketId } from "./world.ts";
 
 /**
  * What a host alarm stands for: one owner fact with a deadline, at most one alarm per fact.
@@ -19,9 +19,11 @@ export type Alarm = Data.TaggedEnum<{
   Release: { call: CallId };
   Collect: { entry: string };
   Grace: { actor: ActorId; incarnation: IncarnationId };
+  // `scope`: the instance whose timer it is, by its id; none for the root's.
   Schedule: {
     actor: ActorId;
     incarnation: IncarnationId;
+    scope: Option.Option<ActivationId>;
     schedule: string;
     track: string;
     arming: ArmingId;

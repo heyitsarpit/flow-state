@@ -77,11 +77,12 @@ export const makeMail =
       Shown: () => undefined,
       Use: () => {
         for (const incarnation of Option.toArray(after))
-          for (const { tracked, run } of overdue)
+          for (const { tracked, run, scope } of overdue)
             tx.enqueue(
               Mail.Firing({
                 actor: incarnation.actor,
                 incarnation: incarnation.id,
+                scope,
                 schedule: tracked.name,
                 track: trackOf(tracked.name, tracked.key),
                 arming: run.arming,

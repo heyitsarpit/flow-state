@@ -165,9 +165,9 @@ export const typedCoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/schedules.ts",
-        find: "    const declared = declaredOn(tx.machines, incarnation);",
+        find: "    const declared = declaredIn(scoped.compiled, scoped.state);",
         replace:
-          "    const declared = [...(tx.machines.get(incarnation.actor.machine)?.states.values() ?? [])].flatMap((n) => n.schedules);",
+          "    const declared = [...scoped.compiled.states.values()].flatMap((n) => n.schedules);",
       },
     ],
   },

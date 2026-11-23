@@ -88,7 +88,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     expect(left?.memory.CHALLENGE).toBeUndefined();
   });
 
-  it.fails("Machines O2: an exit taken from the subroutine's own schedule is a finish too", async () => {
+  it("Machines O2: an exit taken from the subroutine's own schedule is a finish too", async () => {
     const run = await playedFragments((await stories()).challengeTimedOut);
     const out = await flowAt(run.checkpoints["timed out"]);
 

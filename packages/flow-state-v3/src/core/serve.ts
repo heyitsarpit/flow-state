@@ -4,6 +4,7 @@ import { Act } from "./evidence-of.ts";
 import { runTurn } from "./walk.ts";
 import { TurnResult } from "./walk-types.ts";
 import { ROOT } from "./instances.ts";
+import { instanceWithId } from "./schedule-plan.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import { Change, refusalOf } from "./change.ts";
 import { scopeOf } from "./reads.ts";
@@ -22,6 +23,16 @@ import {
 import type { LaneSteps } from "./lanes.ts";
 import type { IncarnationSteps } from "./incarnations.ts";
 import { makeFirings } from "./firings.ts";
+
+// The scope a trigger is for: a firing's instance, by its timer's scope; the root otherwise.
+const scopeOfTrigger = (incarnation: Incarnation, trigger: Trigger) =>
+  Option.getOrElse(
+    Option.flatMap(
+      Option.flatMap(routeOf(trigger).firing, (f) => f.scope),
+      (id) => Option.map(instanceWithId(incarnation, id), (i) => i.at),
+    ),
+    () => ROOT,
+  );
 
 /**
  * The activations that own an actor's pending work: each InFlight head and every queued commit,
@@ -127,7 +138,7 @@ export const makeServe = (
       activations: incarnation.activations,
       history: incarnation.history,
       instances: incarnation.instances,
-      at: ROOT,
+      at: scopeOfTrigger(incarnation, trigger),
       tag,
       payload: tx.env.admit(payload),
       late: Option.isSome(route.late),

@@ -3,8 +3,9 @@ import { Change } from "./change.ts";
 import { callSlot, type Schedule, type Values } from "./compiled.ts";
 import type { IncarnationSteps } from "./incarnations.ts";
 import type { Firing } from "./schedule-decision.ts";
+import { firingRun, metadataOf, nextOf, scheduleNamed } from "./schedule-firing.ts";
 import type { Tx } from "./tx.ts";
-import type { ActorId, ArmingId, IncarnationId, Incarnation } from "./world.ts";
+import type { ActivationId, ActorId, ArmingId, IncarnationId, Incarnation } from "./world.ts";
 import type { Run, Tracked } from "./timers.ts";
 
 /**
@@ -19,6 +20,10 @@ export const makeFirings = (
   turn: (incarnation: Incarnation, schedule: Schedule, payload: Values, firing: Firing) => void,
 ) => {
   const { schedules, apply } = incarnations;
+  const metadata = metadataOf(tx);
+  const next = nextOf(schedules.stepper);
+  const running = firingRun(tx);
+  const named = scheduleNamed(tx);
 
   // A timer's firing, one synchronous step with no write before its send: its next step is read,
   // then its send runs as a turn carrying the firing; a mapper that throws is the firing's
@@ -26,15 +31,25 @@ export const makeFirings = (
   const fire = (
     incarnation: Incarnation,
     schedule: Schedule,
-    due: { readonly tracked: Tracked; readonly run: Run; readonly dueAt: number },
+    due: {
+      readonly tracked: Tracked;
+      readonly run: Run;
+      readonly dueAt: number;
+      readonly scope: Option.Option<ActivationId>;
+    },
   ) => {
-    const metadata = schedules.metadataOf(due.tracked, due.run, due.dueAt);
-    const next = schedules.nextOf(incarnation, due.tracked, due.run);
-    const firing: Firing = { name: schedule.name, arming: due.run.arming, next };
+    const firedWith = metadata(due.tracked, due.run, due.dueAt);
+
+    const firing: Firing = {
+      name: schedule.name,
+      arming: due.run.arming,
+      next: next(incarnation, due.tracked, due.run),
+      scope: due.scope,
+    };
 
     const payload = Option.match(schedule.from, {
       onNone: () => Result.succeed<Values>({}),
-      onSome: (from) => callSlot(from, metadata),
+      onSome: (from) => callSlot(from, firedWith),
     });
 
     Result.match(payload, {
@@ -53,6 +68,7 @@ export const makeFirings = (
   const firing = (mail: {
     readonly actor: ActorId;
     readonly incarnation: IncarnationId;
+    readonly scope: Option.Option<ActivationId>;
     readonly schedule: string;
     readonly track: string;
     readonly arming: ArmingId;
@@ -61,11 +77,12 @@ export const makeFirings = (
 
     if (incarnation === undefined || incarnation.id !== mail.incarnation) return;
 
-    const live = schedules.firingRun(incarnation, mail.schedule, mail.track, mail.arming);
-    const declared = schedules.scheduleNamed(incarnation, mail.schedule);
+    const live = running(incarnation, mail.scope, mail.schedule, mail.track, mail.arming);
+
+    const declared = named(incarnation, mail.scope, mail.schedule);
 
     if (Option.isSome(live) && Option.isSome(declared))
-      fire(incarnation, declared.value, live.value);
+      fire(incarnation, declared.value, { ...live.value, scope: mail.scope });
   };
 
   /**
