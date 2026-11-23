@@ -474,7 +474,7 @@ tasks
             7ce526a3; the user read @page.T21-reads-and-operations.
     T56
         title       Durability: release versions, key fingerprints and record migration
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@task.V3.T20, @T57, @T92, @T124]
         satisfies   [
@@ -933,6 +933,17 @@ tasks
             to a not-persisted identity drops NoRecord), 6 (HoldForgotten names each hold's contract); each has a guard
             and a planted fault. Rejected 7 (a carried part is never empty: NonEmptyRecord), 9 (identity forget removes
             every key of the group, Records forget), 10 (Dormant is T48's, decided). Changed 8: comment reworded.
+        comment     2026-11-23T14:36:39Z
+            Close (builder, 2026-11-23): built at aec2780c, 5953eb8d, 033a5222; ready for review. Every T56 red flipped
+            but three: the two cells parked endings and WriteLanes Q7's displaced Attempt (restore.test.ts) stay
+            it.fails with no owner, since saving a row parked at Runtime disposal is a life-held row that Records I12
+            keeps out of the store (a ruling is needed). Owed list: D42 reload guard, Newer and orphan-scope forget
+            exits, stamp reds re-read, FORMAT pin (src/core/record-format.test.ts), codecSig build test
+            (tests/restore/stamp-builds.test.ts), report codes in one home (evidence.ts ReportCode), dispose fault
+            (dispose-clears-kept): done; unsettledWrites step samples proposed for @task.V3.T146. Decisions that matter:
+            codecSig A; Reset leaves by dispose; machine-first fates; Fate without Live and Discard (Records Spec,
+            tagged). 24 new faults caught; nub run test 25,504 passed, 11 expected fail; test:stress 133 passed;
+            generated over 5 fresh seeds green; check at zero.
     T22
         title       CLI check, explain and graph
         status      draft
