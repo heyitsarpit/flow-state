@@ -192,6 +192,33 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
   });
 
+  it("Records S10, Fates Kept(Newer): before any ensure the kept account reads under its boot report's code, RecordKept, kept byte for byte, and a send to it drops RecordKept", async () => {
+    const first = checked(await lostThenReload.run());
+    const written = first.checkpoints.sending.records.stored;
+
+    const stored = new Map(
+      [...written].map(([key, text]) => [key, key === ACCOUNT_WORK ? newerOf(text) : text]),
+    );
+
+    const run = checked(
+      await bankStory("transfers/newer-record-read")
+        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+        .reload()
+        .checkpoint("booted")
+        .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+        .run(),
+    );
+
+    const issue = run.checkpoints.booted.read(account)?.issues[0];
+
+    expect(run.checkpoints.booted.read(account)?.lifecycle).toBe("quarantined");
+    expect(issue?.code).toBe("RecordKept");
+    expect(issue?.help.includes("kept byte for byte")).toBe(true);
+    expect(run.evidence.flatMap((e) => (e._tag === "SendTargetAbsent" ? [e.reason] : []))).toEqual([
+      "RecordKept",
+    ]);
+  });
+
   it("Records Fates Kept(Newer), exits (forget): forgetting the kept account removes both keys of its group, and every other key keeps its bytes", async () => {
     const first = checked(await lostThenReload.run());
     const customer = checked(await remindersUsual.run());
@@ -228,9 +255,9 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
   it("Records Fates Kept(Newer), I11: both keys of the group are reported RecordKept, the position held with the work record though it is of this format", async () => {
     const { run } = await newer();
 
-    expect(reports(run, 2)).toEqual(
-      expect.arrayContaining([`RecordKept ${ACCOUNT}`, `RecordKept ${ACCOUNT_WORK}`]),
-    );
+    expect(
+      reports(run, 2).filter((r) => r.endsWith(` ${ACCOUNT}`) || r.endsWith(` ${ACCOUNT_WORK}`)),
+    ).toEqual([`RecordKept ${ACCOUNT}`, `RecordKept ${ACCOUNT_WORK}`]);
   });
 });
 
@@ -301,8 +328,11 @@ describe("a release that keeps no account history (Records R8, Fates Kept(NotPer
 
     expect(stored.get(SWITCHER)).toEqual(expect.any(String));
     expect(run.checkpoints.again.records.stored.get(SWITCHER)).toBe(stored.get(SWITCHER));
-    expect(reports(run, 2)).toContain(`RecordNotPersisted ${SWITCHER}`);
-    expect(reports(run, 3)).toContain(`RecordNotPersisted ${SWITCHER}`);
+
+    for (const open of [2, 3])
+      expect(reports(run, open).filter((r) => r.endsWith(` ${SWITCHER}`))).toEqual([
+        `RecordNotPersisted ${SWITCHER}`,
+      ]);
   });
 
   it("Records Fates Kept(NotPersisted), exits: a release that saves the switcher again reads the history the first saved", async () => {
@@ -439,6 +469,27 @@ describe("a kept group with keys missing or of an earlier format (Records Fates 
     expect(run.checkpoints.again.records.stored.has(ACCOUNT)).toBe(false);
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(newerOf(work));
     expect(endedIn(run, 2)).toEqual(["notSent StorageRefused -"]);
+  });
+
+  it("Records Fates Kept(Newer), dispose: a newer position alone keeps its bytes across a plain dispose and a fresh ensure that saves", async () => {
+    const first = checked(await lostThenReload.run());
+    const position = newerOf(first.checkpoints.sending.records.stored.get(ACCOUNT) ?? "");
+
+    const run = checked(
+      await bankStory("transfers/newer-position-disposed")
+        .world(Fake.storage.put(ACCOUNT, position))
+        .reload()
+        .ensure(account)
+        .dispose(account)
+        .ensure(account)
+        .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    expect(run.checkpoints.again.records.stored.get(ACCOUNT)).toBe(position);
+    expect(reports(run, 3)).toEqual([`RecordKept ${ACCOUNT}`]);
   });
 
   it("Records Fates Kept(Structure), Stage 1 row 5: a format 5 lane record that fails stage 1 keeps the work side: the send declines StorageRefused and no work record is written", async () => {

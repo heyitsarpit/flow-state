@@ -34,14 +34,18 @@ describe("a release for shared computers (Records R8, I4; Fates Kept(NotPersiste
     const { run } = await shared();
 
     expect(run.checkpoints.booted.read(sessionMe)?.state).toBe("SIGNED_OUT");
+    expect(run.checkpoints.booted.read(sessionMe)?.memory).toEqual({ who: "" });
   });
 
   it("Records R8, I4: the saved account keeps its bytes across two boots and is reported RecordNotPersisted at each", async () => {
     const { stored, run } = await shared();
 
     expect(run.checkpoints.again.records.stored.get(ACCOUNT)).toBe(stored.get(ACCOUNT));
-    expect(reports(run, 2)).toContain(`RecordNotPersisted ${ACCOUNT}`);
-    expect(reports(run, 3)).toContain(`RecordNotPersisted ${ACCOUNT}`);
+
+    for (const open of [2, 3])
+      expect(reports(run, open).filter((r) => r.endsWith(` ${ACCOUNT}`))).toEqual([
+        `RecordNotPersisted ${ACCOUNT}`,
+      ]);
   });
 
   it("Records Fates Kept(NotPersisted), exits: the first release, back, reads Ada's sign-in", async () => {

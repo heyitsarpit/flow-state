@@ -382,9 +382,11 @@ A one-click checkout: a client-side cell over pay's body. Kept as it is. Source:
 - **Scenarios:**
   - [x] Usual, `long` and `seededStress` (have). built: `cells/usual`, `cells/long`, `cells/stress-56`.
   - [x] S6 disposed under L3: a charge on the wire past the disposal's bound ends unknown Disposed, and one never sent
-    ends NotSent Disposed. built: `cells/disposed-on-wire`, `cells/never-sent-disposed`. Inverted (WriteAhead R14,
-    WriteLanes R10): the restore then ends the same Attempt again unknown Restored. left: no owner; @task.V3.T56
-    routed it (a row parked at Runtime disposal is life-held, which Records I12 keeps out of the store).
+    ends NotSent Disposed. built: `cells/disposed-on-wire`, `cells/never-sent-disposed`. Past the bound the
+    disposal's write is not made, so the reload hears the head's unknown Restored once (Actors R23). A never-sent
+    charge whose disposal's write lands is heard NotSent Disposed after the reload (Records I12, the user's Q2).
+    built: `cells/never-sent-disposed-landed`. Inverted, ruling asked: with the store held until the tab dies, no
+    write carries the NotSent (`cells/never-sent-disposed`).
   - [x] S6 reloaded under L3: a charge on the wire at a reload ends unknown Restored. built: `cells/reloaded-on-wire`.
   - [x] E1: an empty cart and intent id. built: `cells/empty-ids`.
   - [x] E3: an intent id (the key of `pay`) as a long key round-trips, timed on the bench (no key size bound,

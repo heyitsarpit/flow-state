@@ -197,7 +197,7 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     "a position the boot resets is not reported",
     "src/core/admit.ts",
     "    ...[...kept].map(",
-    '    ...[...kept].filter(([, q]) => q._tag === "Kept").map(',
+    '    ...[...kept].filter(([, q]) => q.fate._tag === "Kept").map(',
   ),
   fault(
     "boot-wakes-in-flight-only",
@@ -287,7 +287,7 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     ["tests/shop/renewals.test.ts"],
     "a disposed identity's reset position stays kept aside",
     BOOT,
-    "        (f) => !keepsBytes(f),",
+    "        (unread) => !keepsBytes(unread.fate),",
     "        () => false,",
   ),
   fault(
@@ -301,12 +301,12 @@ export const admissionFaults: ReadonlyArray<Fault> = [
   ),
   fault(
     "send-undecodable-as-no-record",
-    "Actors R16",
-    ["tests/shop/renewals.test.ts"],
-    "a send to an identity whose position the boot reset is dropped as NoRecord",
+    "Actors R16, Records S10",
+    ["tests/shop/renewals.test.ts", "tests/transfers/releases.test.ts"],
+    "a send to an identity whose position the boot did not read is dropped as NoRecord, not under its code",
     BOOT,
-    '          ? "RecordUndecodable"\n          : "NoRecord",',
-    '          ? "NoRecord"\n          : "NoRecord",',
+    "          onSome: dropOf,",
+    '          onSome: () => "NoRecord" as const,',
   ),
   fault(
     "restored-by-reason",

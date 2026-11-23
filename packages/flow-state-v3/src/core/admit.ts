@@ -2,7 +2,7 @@ import { Option, Predicate, Result } from "effect";
 import { parseCanonical } from "./codec.ts";
 import type { ReportCode } from "./evidence.ts";
 import { stampOf } from "./stamp.ts";
-import { Fate } from "./fate.ts";
+import { Fate, type Unread } from "./fate.ts";
 import type { Compiled, Values } from "./compiled.ts";
 import { resolvePosition } from "./admit-position.ts";
 import { type Owing, resolveWork } from "./admit-work.ts";
@@ -45,7 +45,7 @@ export type Admitted = {
   readonly rows: ReadonlyArray<Owing>;
   readonly carried: ReadonlyMap<string, Carried>;
   readonly legacy: ReadonlyMap<string, ReadonlyArray<string>>;
-  readonly kept: ReadonlyMap<string, Fate>;
+  readonly kept: ReadonlyMap<string, Unread>;
   readonly reports: ReadonlyArray<RecordReport>;
   readonly dirty: ReadonlyArray<readonly [string, Mark]>;
   readonly owing: ReadonlyArray<ActorId>;
@@ -329,20 +329,18 @@ export const admit = (
   const share = groups.map((group) => groupShare(machines, settled, group)).reduce(joined, nothing);
 
   const kept = new Map(
-    [...settled, ...share.kept].map(
-      ([key, fate]) => [key, byMachine(machines, key, fate)] as const,
-    ),
+    [...settled, ...share.kept].map(([key, judged]) => {
+      const fate = byMachine(machines, key, judged);
+
+      return [key, { fate, code: codeOf(machines, stored, key, fate) } satisfies Unread] as const;
+    }),
   );
 
   const reports = [
     ...share.reports,
     ...[...kept].map(
-      ([key, q]) =>
-        ({
-          code: codeOf(machines, stored, key, q),
-          record: key,
-          reason: fateReason(q),
-        }) satisfies RecordReport,
+      ([key, { fate, code }]) =>
+        ({ code, record: key, reason: fateReason(fate) }) satisfies RecordReport,
     ),
   ];
 

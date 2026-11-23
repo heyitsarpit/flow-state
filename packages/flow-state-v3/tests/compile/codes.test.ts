@@ -23,6 +23,8 @@ describe("the closed code list (Diagnostics R7)", () => {
         "BlockedByDependents",
         "InvalidEvent",
         "RecordUndecodable",
+        "RecordShapeChanged",
+        "RecordKept",
         "SharedContract",
         "KeyFieldOptional",
         "StorageFailure",

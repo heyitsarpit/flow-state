@@ -512,14 +512,11 @@ tasks
             **Supersedes:** code:packages/flow-state-v3/src/core/record-shape.ts#FORMAT,
             code:packages/flow-state-v3/src/core/record-shape.ts#FormatOf;
             code:packages/flow-state-v3/src/core/actor-record.ts#stepFour; `world.ts` `Quarantine` (replaced by
-            code:packages/flow-state-v3/src/core/fate.ts#Fate);
-            code:packages/flow-state-v3/src/host/driver.ts#Quarantine;
-            code:packages/flow-state-v3/src/core/persist.ts#capture,
+            code:packages/flow-state-v3/src/core/fate.ts#Fate); code:packages/flow-state-v3/src/core/persist.ts#capture,
             code:packages/flow-state-v3/src/core/persist.ts#byIdentity,
             code:packages/flow-state-v3/src/core/persist.ts#withhold;
-            code:packages/flow-state-v3/src/core/record-shape.ts#SavedTimer,
-            code:packages/flow-state-v3/src/core/vocabulary.ts#ReadFailure. Do not delete it before its replacement
-            lands and the suite passes.
+            code:packages/flow-state-v3/src/core/record-shape.ts#SavedTimer, `vocabulary.ts` `ReadFailure` (deleted,
+            unused). Do not delete it before its replacement lands and the suite passes.
 
             May change: `src/`, `fixtures/`, `tests/`. Evidence: this Task's comments.
 
@@ -1005,6 +1002,34 @@ tasks
             rejected as a decision; Dormant dead, rejected per T48), cohesion (ReadFailure, legacy, the snapshot code
             accepted; comment counts left to lint), coverage reader (routed above), flip A (weak asserts routed; plants
             all apply). The dispose miss is my own run.
+        comment     2026-11-23T15:16:27Z
+            Design question for the user (builder, fix round): Q2's never-sent case cannot be heard NotSent when the
+            store stays held until the tab dies. Trace 1, cells/never-sent-disposed: the acknowledging batch is held;
+            disposal ends the head NotSent Disposed and asks for its write, which waits behind the held batch
+            (WriteAhead I23, one batch out); the bound passes with the write unissued (Actors R23); the held batch lands
+            only as the tab dies, saving the head Out with no row, so the boot derives unknown Restored. The saved head
+            is the same bytes whether or not the call followed, so no read can tell. Trace 2,
+            cells/never-sent-disposed-landed (new): the same, but the store answers within the bound; the disposal's
+            write lands with the NotSent Disposed row, and the reload hears it once. Built: trace 2 as a guard (Records
+            I12 exception written, fault parked-ending-unsaved). Left inverted: trace 1. Options: A, accept unknown
+            Restored there (Actors R23 as written; rewrite the test); B, allow a second batch out at disposal (breaks
+            I23 and needs the fake's landing order fixed). Recommend A. Blind Haiku sidecar agreed on both traces and
+            found Actors T20 says NotSent with no batch-out condition, against R23. The restore displaced-Attempt case
+            is lost, not unknown: a displaced Attempt with no pending cancel is evidence only and is not saved; saving
+            it needs an evidence flag on displaced entries (a Shape change and a new FORMAT pin). Left inverted;
+            ruling asked.
+        comment     2026-11-23T15:29:50Z
+            Fix round close (builder, 2026-11-23), verdict: blockers 1 and 2 fixed, 3 built where a write can carry it,
+            ruling asked for the rest. 1: origin the fault's target; dispose-clears-kept now aims at a newer position
+            alone, disposed and ensured again (caught). 2: origin Flow's code; World.kept holds each key's fate with the
+            code the boot judged (Unread), and the snapshot and SendTargetAbsent read it (RecordKept, RecordShapeChanged
+            in the Diagnostic codes). 3: Records I12 gains Q2's exception; cells/never-sent-disposed-landed heard
+            NotSent Disposed once (fault parked-ending-unsaved); the held-store case and the displaced Attempt stay
+            inverted (design comment above). disposed-on-wire rewritten to unknown Restored once (Actors R23). Routed
+            items done: exact report lists, I15 counts written actor records only (Batch.removes), HoldForgotten per
+            Place unit test, ReadFailure and the dead Actor arm deleted, Supersedes fixed. Gates: suite 25,510 passed,
+            10 expected fail; stress 133 passed; 30 T56 faults caught; check zero. Not mine:
+            refusal-reaches-first-namespace-only (WriteAhead I15) is MISSED at b8c5a989 too.
     T22
         title       CLI check, explain and graph
         status      draft

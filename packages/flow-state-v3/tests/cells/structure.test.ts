@@ -5,6 +5,7 @@ import { emptyIds, longKey } from "../../fixtures/cells/stories/edges.ts";
 import {
   disposedOnWire,
   neverSentDisposed,
+  neverSentDisposedLanded,
   reloadedOnWire,
 } from "../../fixtures/cells/stories/structure.ts";
 import { Cells } from "../../fixtures/cells/machines/cells.ts";
@@ -22,10 +23,16 @@ describe("the cell disposed or reloaded mid-pay (fixtures.md S6 under L3)", () =
     expect(run.checkpoints.reloaded.read(cellsCheckout)?.state).toBe("UNSURE");
   });
 
-  it.fails("WriteAhead R14, WriteLanes R10: the parked unknown Disposed is the one ending its Attempt has; the restore hears it, not a new unknown Restored", async () => {
+  // Actors R23: past the disposal's bound the disposal ends and its own changes are not written,
+  // so the parked unknown Disposed never reaches the store and the reload derives the head's
+  // unknown Restored, heard once (Records R16).
+  it("Actors R23, WriteAhead R14: the parked unknown Disposed is not written past the bound, so the restore hears the head's unknown Restored, once", async () => {
     const run = await played(disposedOnWire);
 
-    expect(endings(run)).toEqual(["unknown Disposed"]);
+    expect(endings(run)).toEqual(["unknown Disposed", "unknown Restored"]);
+    expect(evidenceOf(run, Cells.E.PayUnsure).filter((e) => e._tag === "Delivered")).toHaveLength(
+      1,
+    );
   });
 
   it("Actors R22: a charge never sent, waiting for its acknowledgement, ends NotSent Disposed", async () => {
@@ -36,6 +43,15 @@ describe("the cell disposed or reloaded mid-pay (fixtures.md S6 under L3)", () =
 
   it.fails("Actors R22, WriteAhead R14: the parked NotSent Disposed is delivered to the next incarnation as its Attempt's one ending", async () => {
     const run = await played(neverSentDisposed);
+
+    expect(endings(run)).toEqual(["notSent Disposed"]);
+    expect(evidenceOf(run, Cells.E.PayNotSent).filter((e) => e._tag === "Delivered")).toHaveLength(
+      1,
+    );
+  });
+
+  it("Actors R22, Records I12: a charge never sent whose disposal's write lands is heard NotSent Disposed after the reload, its one ending, never unknown Restored", async () => {
+    const run = await played(neverSentDisposedLanded);
 
     expect(endings(run)).toEqual(["notSent Disposed"]);
     expect(evidenceOf(run, Cells.E.PayNotSent).filter((e) => e._tag === "Delivered")).toHaveLength(

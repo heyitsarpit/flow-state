@@ -94,7 +94,11 @@ describe("a rollback to the release with no password sign-in (Records R6, R13; F
 
     expect(reports(run, 2)).toContain(`RecordKept ${PASSWORD}`);
     expect(reports(run, 3)).toContain(`RecordKept ${PASSWORD}`);
-    expect(reports(run, 2).filter((r) => r.endsWith(PASSWORD))).toHaveLength(1);
+
+    for (const open of [2, 3])
+      expect(reports(run, open).filter((r) => r.endsWith(` ${PASSWORD}`))).toEqual([
+        `RecordKept ${PASSWORD}`,
+      ]);
   });
 
   it("Records Fates Kept(Orphan): a format 5 record of a machine the release does not declare is kept as an orphan, reported RecordKept, though no step can read it", async () => {

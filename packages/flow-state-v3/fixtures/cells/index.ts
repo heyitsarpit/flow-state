@@ -5,7 +5,12 @@ import { benchPoint, manifest } from "../manifest.ts";
 import { cellsShop, cellsSetup } from "./app.ts";
 import { long, samples, seededStress, stories } from "./stories/usual.ts";
 import { emptyIds, longKey } from "./stories/edges.ts";
-import { disposedOnWire, neverSentDisposed, reloadedOnWire } from "./stories/structure.ts";
+import {
+  disposedOnWire,
+  neverSentDisposed,
+  neverSentDisposedLanded,
+  reloadedOnWire,
+} from "./stories/structure.ts";
 
 /**
  * The cells fixture, as every runner reads it.
@@ -18,6 +23,7 @@ export const cells = manifest({
     ...stories,
     disposedOnWire,
     neverSentDisposed,
+    neverSentDisposedLanded,
     reloadedOnWire,
     emptyIds,
     longKey,

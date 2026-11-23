@@ -8,7 +8,7 @@ import type { SavedSchedules } from "./record-shape.ts";
 import type { Values } from "./compiled.ts";
 import type { Selected } from "./slots.ts";
 import type { Alarmed } from "./alarms.ts";
-import type { Fate } from "./fate.ts";
+import type { Unread } from "./fate.ts";
 import type { Scheduled, TimerKey } from "./timers.ts";
 import {
   type Entry,
@@ -467,7 +467,8 @@ export type Carried = ReadonlyArray<CarriedPart>;
  * capture last took it; `withheld` each identity whose actor record could not encode at the last
  * capture, whose keys stay marked until it can.
  *
- * `kept` holds the fate of each record the boot did not read, by its key: a reset position's bytes
+ * `kept` holds each record the boot did not read, by its key, with its fate and its report code: a
+ * reset position's bytes
  * stay until the identity saves over them, and every other fate's until forget removes them. `carried` holds each
  * identity's carried work parts, and `legacy` the format 5 keys its next work write removes.
  *
@@ -497,7 +498,7 @@ export type World = {
   readonly persistence: boolean;
   readonly marked: Marks;
   readonly withheld: ReadonlyMap<string, ActorId>;
-  readonly kept: ReadonlyMap<string, Fate>;
+  readonly kept: ReadonlyMap<string, Unread>;
   readonly carried: ReadonlyMap<string, Carried>;
   readonly legacy: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly ended: ReadonlyMap<string, Ended>;

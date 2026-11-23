@@ -444,7 +444,12 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
           ],
         ],
       ]),
-      kept: new Map<string, Fate>([[garbled, Fate.Kept({ why: "Structure", detail: "schema" })]]),
+      kept: new Map([
+        [
+          garbled,
+          { fate: Fate.Kept({ why: "Structure", detail: "schema" }), code: "RecordUndecodable" },
+        ] as const,
+      ]),
     };
 
     const out = step(payMachines, world, Input.Forget({ actor: shopper }), {
@@ -457,5 +462,51 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
     assert.deepStrictEqual([...out.world.kept.keys()], []);
     assert.deepStrictEqual([...out.world.carried.keys()], []);
     assert.deepStrictEqual(out.evidence.filter((e) => e._tag === "HoldForgotten").length, 2);
+  });
+
+  // Expected: one HoldForgotten per hold a part keeps, under the contract that holds it (Actors
+  // R21): a subject's lanes counted per contract, a contract's per key, one for a lane, a
+  // displaced Attempt or a row (a row names no contract).
+  it("forget names each carried hold by its contract, whatever the part's place (Actors R21; Records Carried)", () => {
+    const shopper = { machine: "Shop/Pay", name: "s2" };
+
+    const part = (place: Place, json: Schema.Json) => ({
+      place,
+      json,
+      why: "Unread" as const,
+      held: Option.none(),
+    });
+
+    const world = {
+      ...emptyWorld(true),
+      life: Life.Open(),
+      carried: new Map([
+        [
+          actorKey(shopper),
+          [
+            part(Place.Subject({ subject: "gone" }), {
+              "Shop/a": { '{"k":1}': {}, '{"k":2}': {} },
+              "Shop/b": { '{"k":3}': {} },
+            }),
+            part(Place.Contract({ subject: "", contract: "Shop/c" }), { '{"k":4}': {} }),
+            part(Place.Lane({ subject: "", contract: "Shop/d", keyText: '{"k":5}' }), {}),
+            part(Place.Displaced({ subject: "", contract: "Shop/e", keyText: '{"k":6}' }), {}),
+            part(Place.Row({ after: 0 }), {}),
+          ],
+        ],
+      ]),
+    };
+
+    const out = step(payMachines, world, Input.Forget({ actor: shopper }), {
+      now: 0,
+      seed: "0",
+      admit: makeFreezer(),
+      step: () => Option.none(),
+    });
+
+    assert.deepStrictEqual(
+      out.evidence.flatMap((e) => (e._tag === "HoldForgotten" ? [e.operation] : [])),
+      ["Shop/a", "Shop/a", "Shop/b", "Shop/c", "Shop/d", "Shop/e", ""],
+    );
   });
 });

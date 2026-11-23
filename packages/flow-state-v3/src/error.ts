@@ -24,6 +24,8 @@ export const Code = Schema.Literals([
   "BlockedByDependents",
   "InvalidEvent",
   "RecordUndecodable",
+  "RecordShapeChanged",
+  "RecordKept",
   "SharedContract",
   "KeyFieldOptional",
   "StorageFailure",

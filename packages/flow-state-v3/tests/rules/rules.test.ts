@@ -286,6 +286,7 @@ describe("run rules over the fake store's batches", () => {
     tab: mainTabAt(1),
     purpose: acknowledges.length > 0 ? ("acknowledge" as const) : ("flush" as const),
     keys: [`actor/${who.machine}/${who.name}`],
+    removes: [],
     acknowledges,
     status: Option.isSome(answered) ? ("landed" as const) : ("held" as const),
     step,

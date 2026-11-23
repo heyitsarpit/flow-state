@@ -503,7 +503,8 @@ export const makeWorld = (
  *
  * **Details**
  *
- * `status`: `held` waits for `Fake.storage.release()`; `landed` is in the store; `refused` failed
+ * `keys` names every key the batch writes, `removes` those among them it deletes. `status`: `held`
+ * waits for `Fake.storage.release()`; `landed` is in the store; `refused` failed
  * `StoreRefused`; `aborted` was released after its tab died, so it never landed. `step` is the
  * index of the step that issued it; `answered` is the index of the step whose end first saw it
  * landed, refused or aborted, and `None` while it is held.
@@ -512,6 +513,7 @@ export type Batch = {
   readonly tab: Tab;
   readonly purpose: Purpose;
   readonly keys: ReadonlyArray<string>;
+  readonly removes: ReadonlyArray<string>;
   readonly acknowledges: ReadonlyArray<string>;
   readonly status: "held" | "landed" | "refused" | "aborted";
   readonly step: number;
@@ -612,6 +614,7 @@ export const makeStore = (
             tab: mainTab(open),
             purpose,
             keys: writes.map((w) => w.key),
+            removes: writes.flatMap((w) => (Option.isNone(w.value) ? [w.key] : [])),
             acknowledges,
             status,
             step: at,

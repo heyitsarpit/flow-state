@@ -759,3 +759,8 @@ note 2026-11-23T14:05:51Z
 note 2026-11-23T14:08:33Z
     WriteLanes Q7: its it.fails is in tests/restore/restore.test.ts, not policy-cells; no Task owns the fix (T20 is
     done). Why: @task.V3.T56's owed list (Q7 named a test file that has none).
+
+note 2026-11-23T15:09:55Z
+    Records I12: a write's ending parked at Runtime disposal is the identity's and saved when the disposal's write lands
+    (the user's Q2); unwritten past the bound, the reload hears unknown Restored (Actors R23). Why: @task.V3.T56 fix
+    round.

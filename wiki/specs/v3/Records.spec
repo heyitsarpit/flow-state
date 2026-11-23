@@ -425,7 +425,12 @@ invariants
         `Kept(Newer)`, which holds the whole group (Stage 1, row 4). [@R1, @R13]
 
     I12  Nothing unsaved leaks in. `encodeStore` writes no key for a machine with `persist: false`, a local actor, a
-        life-held row, or a prediction. The gate is the `encodeStore` filter (`algorithm`). [@R8]
+        life-held row, or a prediction. The gate is the `encodeStore` filter (`algorithm`). **A row parked at Runtime
+        disposal is the identity's** [decided: user 2026-11-23] (Q2): a write's ending the disposal parks (`NotSent {
+        Disposed }` for an Attempt that surely never left) is owed to the identity, not to a life, and is saved by the
+        disposal's write when that write lands; a write unanswered at the bound leaves it unwritten (Actors R23), and
+        the reload derives `unknown { Restored }` from the saved head. Why: a known never-sent Attempt ends NotSent.
+        Reverse: the disposal's endings are evidence only. [@R8]
 
     I13  The stamp never admits. No record is refused, kept or reset by its stamp alone; the stamp only chooses the
         report code and may refuse a hydrate piece before decode. [@R19]

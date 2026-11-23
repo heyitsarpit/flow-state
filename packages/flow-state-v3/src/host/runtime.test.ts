@@ -548,8 +548,8 @@ describe("a Runtime a defect stopped (Actors R25)", () => {
       kept: new Map([
         [
           `actor/${garbled.machine}/${garbled.name}`,
-          Fate.Reset({ why: "Structure", detail: "text" }),
-        ],
+          { fate: Fate.Reset({ why: "Structure", detail: "text" }), code: "RecordUndecodable" },
+        ] as const,
       ]),
       ended: new Map([
         [`${gone.machine}/${gone.name}`, { state: "COUNTING", memory: { count: 2 } }],

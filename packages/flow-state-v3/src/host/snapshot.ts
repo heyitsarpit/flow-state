@@ -22,7 +22,7 @@ import {
   sourceText,
   type World,
 } from "../core/world.ts";
-import { fateText, notPersisted } from "../core/fate.ts";
+import { fateText, keepsBytes, notPersisted, type Unread, unreadCode } from "../core/fate.ts";
 import { Arming, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
 import type { AnyDefinition, KeyOfDecl, ReasonOfDecl, Machine, Operations } from "../definition.ts";
 import type { Parts } from "../derive.ts";
@@ -236,6 +236,23 @@ const HELP_OF = {
     "Make the read's lookup stop when interrupted; the issue clears when the call ends.",
 } as const satisfies Record<IssueCode, string>;
 
+// How a record the boot did not read is shown: its boot report's code, and what happens to its
+// bytes by its fate (Records Fates): a reset one is replaced by the first save, any other is kept
+// until a build reads it or forget removes it.
+const SUMMARY = {
+  RecordKept: "is kept unread: a newer build or a machine this app does not declare wrote it",
+  RecordShapeChanged: "was written by another definition and could not be read",
+  RecordUndecodable: "could not be read",
+} as const;
+
+const unreadShown = (unread: Unread) => ({
+  code: unreadCode(unread),
+  summary: SUMMARY[unreadCode(unread)],
+  help: keepsBytes(unread.fate)
+    ? "The record is kept byte for byte: a build that reads it reads it again, and forget removes it."
+    : "Ensure the actor to start it fresh; its first save replaces the record.",
+});
+
 // The memory an ensure would start an identity with: what a kept record's snapshot shows.
 const freshStart = (compiled: Compiled, actor: ActorId) =>
   create(compiled, inputOfName(compiled, actor.name));
@@ -299,7 +316,7 @@ export const snapshotIn = (
 
   const kept = Option.filter(
     Option.fromUndefinedOr(world.kept.get(positionKey(actor))),
-    (fate) => !notPersisted(fate),
+    (unread) => !notPersisted(unread.fate),
   );
 
   // A record the boot could not read shows the fresh start an ensure would make, with its issue; a
@@ -313,11 +330,10 @@ export const snapshotIn = (
         issues: [
           new Diagnostic({
             classification: "Failure",
-            code: "RecordUndecodable",
+            ...unreadShown(kept.value),
             path: [actor.machine, actor.name],
-            details: { reason: fateText(kept.value) },
-            summary: `the saved record of ${actor.name} could not be read`,
-            help: "Ensure the actor to start it fresh; its first save replaces the record.",
+            details: { reason: fateText(kept.value.fate) },
+            summary: `the saved record of ${actor.name} ${unreadShown(kept.value).summary}`,
           }),
         ],
       }),

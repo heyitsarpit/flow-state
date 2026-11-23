@@ -54,9 +54,9 @@ describe("a rollback to the release that does not save the picker (Records R8, R
     const stored = second.checkpoints.holding.records.stored;
     const run = await rolledBack(stored);
 
-    expect(reports(run, 2)).toEqual(
-      expect.arrayContaining([`RecordNotPersisted ${PICKER}`, `RecordNotPersisted ${PICKER_WORK}`]),
-    );
+    expect(
+      reports(run, 2).filter((r) => r.endsWith(` ${PICKER}`) || r.endsWith(` ${PICKER_WORK}`)),
+    ).toEqual([`RecordNotPersisted ${PICKER}`, `RecordNotPersisted ${PICKER_WORK}`]);
     expect(run.checkpoints.used.records.stored.get(PICKER)).toBe(stored.get(PICKER));
     expect(run.checkpoints.used.records.stored.get(PICKER_WORK)).toBe(stored.get(PICKER_WORK));
   });
@@ -135,6 +135,26 @@ describe("a rollback to the release whose booking has no terms step (Records R7,
     const run = await rolledBack(second.checkpoints.holding.records.stored);
 
     expect(reports(run, 2)).toContain(`RecordShapeChanged ${BOOKING}`);
+  });
+  it("Records S10, Fates Reset: before an ensure the reset booking reads under its boot report's code, RecordShapeChanged, replaced by the first save", async () => {
+    const second = checked(await confirmingInUse.run());
+
+    const run = checked(
+      await Story.app(wizardGrownSetup, { id: "wizard/rolled-back-read", fixtures: [BookingFake] })
+        .world(
+          ...[...second.checkpoints.holding.records.stored].map(([key, text]) =>
+            Fake.storage.put(key, text),
+          ),
+        )
+        .reload({ reattach: false })
+        .checkpoint("booted")
+        .run(),
+    );
+
+    const issue = run.checkpoints.booted.read(booking)?.issues[0];
+
+    expect(issue?.code).toBe("RecordShapeChanged");
+    expect(issue?.help.includes("its first save replaces the record")).toBe(true);
   });
 });
 

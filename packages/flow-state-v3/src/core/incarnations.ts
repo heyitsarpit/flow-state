@@ -14,7 +14,7 @@ import type { EntrySteps } from "./entries.ts";
 import { isEntryKey } from "./entry-store.ts";
 import type { LedgerSteps } from "./ledger.ts";
 import { admit } from "./admit.ts";
-import { keepsBytes, notPersisted } from "./fate.ts";
+import { dropOf, keepsBytes } from "./fate.ts";
 import { positionKey, workKey } from "./persist.ts";
 import { ownerText, parseKey, RecordKey } from "./record-key.ts";
 import { RuntimeDefaults } from "./defaults.ts";
@@ -201,7 +201,7 @@ export const makeIncarnations = (
     if (
       Option.exists(
         Option.fromUndefinedOr(tx.world().kept.get(positionKey(actor))),
-        (f) => !keepsBytes(f),
+        (unread) => !keepsBytes(unread.fate),
       )
     )
       tx.drop("kept", positionKey(actor));
@@ -265,12 +265,7 @@ export const makeIncarnations = (
       tx.act(
         Act.HoldForgotten({
           actor,
-          operation: RecordKey.$match(key, {
-            Actor: () => "",
-            Work: () => "",
-            Lane: ({ operation }) => operation,
-            Owed: () => "",
-          }),
+          operation: RecordKey.$is("Lane")(key) ? key.operation : "",
           record,
         }),
       );
@@ -304,12 +299,10 @@ export const makeIncarnations = (
       Act.SendTargetAbsent({
         actor,
         event: event.tag,
-        reason: Option.exists(
-          Option.fromUndefinedOr(tx.world().kept.get(positionKey(actor))),
-          (fate) => !notPersisted(fate),
-        )
-          ? "RecordUndecodable"
-          : "NoRecord",
+        reason: Option.match(Option.fromUndefinedOr(tx.world().kept.get(positionKey(actor))), {
+          onNone: () => "NoRecord" as const,
+          onSome: dropOf,
+        }),
         sender,
       }),
     );

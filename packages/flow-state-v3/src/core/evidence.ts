@@ -49,7 +49,12 @@ export type Reported = {
  * Why a send reached no actor: its target has no record, its record does not decode, or it is a
  * lazy entry not adopted.
  */
-export type SendDrop = "NoRecord" | "RecordUndecodable" | "NotAdopted";
+export type SendDrop =
+  | "NoRecord"
+  | "RecordUndecodable"
+  | "RecordShapeChanged"
+  | "RecordKept"
+  | "NotAdopted";
 
 /**
  * Why an ending was recorded and not delivered.

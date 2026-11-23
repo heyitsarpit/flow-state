@@ -42,7 +42,7 @@ export const workKey = (actor: ActorId) => keyText(RecordKey.Work({ owner: actor
 const keptOf = (world: World, actor: ActorId) =>
   world.kept.size === 0
     ? []
-    : [...world.kept].flatMap(([text, fate]) =>
+    : [...world.kept].flatMap(([text, { fate }]) =>
         Option.toArray(
           Option.filter(parseKey(text), (key) => ownerText(key.owner) === actorKey(actor)),
         ).map((key) => ({ key, fate })),
