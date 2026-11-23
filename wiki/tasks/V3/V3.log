@@ -688,3 +688,7 @@ note 2026-11-23T17:14:33Z
 note 2026-11-23T17:30:36Z
     [decided: user 2026-11-23] Flow.exit, Flow.callback, Flow.guard lowercase; @plan.Pending D43; rename under way in
     the fixtures and reference apps.
+
+note 2026-11-23T17:32:29Z
+    Fragments requirements review ISSUES (Changes Invariants unchecked per step, frozen-copy raise, R17 life-held, weak
+    checks, three Spec cases); fix round to the requirements lead after its rename.

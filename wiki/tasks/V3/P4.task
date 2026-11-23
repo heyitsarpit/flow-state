@@ -3410,6 +3410,63 @@ tasks
             Renamed per the user's naming ruling: Flow.exit, Flow.callback and Flow.guard in the pending fixtures and
             the reference apps; flip lines unchanged (same line numbers); each pending load now fails on `Flow.callback`
             or `Flow.exit` (or `trait`) not being a function.
+        comment     2026-11-23T17:31:56Z
+            Requirements review (independent, 2026-11-23): ISSUES at 205b98bf (rulings to 10eb8849 and the lowercase
+            rename read). The staged reds are red for the stated reason (re-ran `home/probes` and `kanban/fan-out`: 22
+            expected fail; `trait` is not exported from `src/index.ts`), the flip lines map every `it.fails` to
+            assertions in its body, and the `pending/` staging is sound. Five blocking gaps, each a wrong ending a build
+            could ship green:
+              1. The acceptance's after-every-step Invariants (Changes I1, I2, I8, I10, I11) have no check. `played`
+                 runs `tests/rules/rules.ts#rules` (21 rules), and none reads instances. The Spec's own oracle, Changes
+                 T4 (the wanted function, the id ledger, End causes against `Abandoned` parts), is not required. So
+                 "told once" is never observed: the fillings assign (`fixtures/shop/pending/checkout-flow.ts:210-212`,
+                 `fixtures/chat/pending/thread.ts:126-128`), so a doubled `whenAbandoned` passes
+                 `shop/checkout-fragments.test.ts:83,100`, `wizard/quote.test.ts:50`, `sign-in/reauth.test.ts:23` and
+                 `chat/composer.test.ts:79`. "No callback" at ActorEnded, HostEnded or Dropped is also unobservable
+                 (`chat/composer.test.ts:106-110` asserts only that the thread is gone). Missed because the I11 line
+                 read "runs under `played`" as a check. Fix: required instance run rules per T4, red today, with the
+                 Spec's faults `r0-ends-untold`, `abandoned-at-actor-end`, `abandoned-with-host` and `id-kept-on-reset`.
+              2. "A raise never reaches a Frozen copy" (W10, Holders; T110 A1, fault `each-reaches-frozen`) has no
+                 Story. `kanban/board-table` sends CheckAll before ShowTable
+                 (`fixtures/kanban/pending/stories.ts:49-59`), and `home/probes-offline` sends Calibrate before
+                 Disconnected (`fixtures/home/pending/stories.ts:54-65`). Missed because the proof cited Stories that
+                 freeze, not Stories that raise during the freeze.
+              3. R17 life-held half: `home/probes.test.ts:165-172` checks `calibrations` and `misses`, but a stale
+                 success writes `celsius` (`fixtures/home/pending/sensor.ts:63`), which no test reads. "Its row closes
+                 as evidence" is unasserted. A build that hands the old read to the new t1 passes.
+              4. Made-up endings pass on weak checks. A plain reload never asserts zero `InstanceReset`
+                 (`chat/composer.test.ts:115-124`). Dropped's "no release, Retired" is a substring test (`:144-155`).
+                 `ListRepair` is only checked as `> 0` (`home/probes.test.ts:146,159`, `shop/cart-lines.test.ts:37`,
+                 `chat/composer.test.ts:74`, `kanban/board.test.ts:65`). The no-live-copy raises are vacuous
+                 (`kanban/fan-out.test.ts:47` reads c1, which `boardCheckNone` never touches;
+                 `home/fan-out.test.ts:47-52` asserts only empties). The "1, 3 and 7 seconds" backoff asserts 7 s
+                 only (`sync/rate-limit.test.ts:16-17`).
+              5. Changes T3 atoms with no requirement: an exit and a host move in one turn (W3, refused); a key removed
+                 and re-added in one turn (W0 End, then Start in the stable round); a `whenAbandoned` mapper that throws
+                 (W7; the owed ending is kept). Routed to the build:
+              - Add an un-pend step: once the API loads, and before the rule's code, switch `it.fails` to `it` and
+                confirm each test fails at its flip line. `it.fails` passes on any throw.
+              - `tests/pending/types/fragments.test-d.ts` is outside the type check, so it is not red, and every
+                `@ts-expect-error` passes on the missing `trait`. Pair each with a positive twin. `:17` and `:66` are
+                one-sided `not.toBeAny()`. `:61-62` sits outside a definition.
+              - Make `sweptClean` compare against the run without reloads.
+              - Correct the Spec: Changes' Runtime disposal "by the same rows as an actor's end" against Q4; Begin's
+                ends (C4 lists only Start) and `InstanceReset`; the fault name `copy-denial-skips` against
+                W10's refusal.
+              - Cohesion: `Composer` and `Upload` declare `events`, while other traits use `hostEvents`, although only
+                their host raises them. Implicit state machines remain (`fixtures/shop/pending/card-form.ts` `outcome`,
+                `fixtures/sign-in/pending/session.ts` `edited`/`held`). `Record.remove` is recreated
+                (`fixtures/shop/pending/cart.ts:66-68`). Temporary "as ruled" wording is in four test files. Add a
+                same-key copy under two hosts for the cancel. Sidecar log:
+              - Blind A: about 170 items; the diff matches except item 1 (accepted). Its disposal conflicts are user
+                rulings (rejected).
+              - Blind B: accepted into 2, 4 and 5; the two-host cancel was routed.
+              - Flip A: the mapping is clean (accepted); its weak assertions went into 4; `kind in e` was rejected (Q7
+                keeps the kinds).
+              - Flip B: accepted into 1, 2 and 3; "freeze as End+Start" is partly caught by `misses` and folded into 1's
+                id ledger.
+              - Cohesion: `hostEvents` routed. Rejected: `Flow.state`'s array form (Machines allows children), the shop
+                `Cart` import (it resolves after the move), and the old capitals (renamed).
         comment     2026-11-23T17:41:31Z
             Fix round on the requirements review's ISSUES (requirements lead, 2026-11-23), each finding verified and its
             origin named:
@@ -3606,6 +3663,10 @@ tasks
             - `chat/fan-out.test.ts` 16>19,33,38
             - `home/fan-out.test.ts` 22>25; 32>35,40; 47>50,51,52; 55>59,60,61,62
             - `kanban/fan-out.test.ts` 21>24,28,29; 32>36,41; 44>47,51,52; 55>61,62
+        comment     2026-11-23T17:31:57Z
+            Requirements review: ISSUES; see @task.V3.T109's review comment (2026-11-23). T110's own blocker is item 2:
+            no Story raises into a Frozen copy (W10), so `each-reaches-frozen` has no target. Its weak checks are
+            `kanban/fan-out.test.ts:47` and `home/fan-out.test.ts:47-52`.
         comment     2026-11-23T17:41:34Z
             Fix round (requirements lead, 2026-11-23): item 2 accepted; `kanban/board-check-in-table` raises check-all
             while every column is frozen, the target of `each-reaches-frozen`; the no-copy checks assert the accepted
