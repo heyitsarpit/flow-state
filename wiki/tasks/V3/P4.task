@@ -851,6 +851,48 @@ tasks
             flipped to show its failing line. Two expected reds held today and became guards (E5 past-due expiry; the
             switcher and chat exits); the bigint row's "$1n" spelling was the test's error, not the runtime's
             (decided above).
+        comment     2026-11-23T13:36:08Z
+            Requirements review (independent reviewer, 2026-11-23): ISSUES, at eb4e8da6. Three fixes before the build;
+            the 16 reds re-run red (8 files: 32 pass, 16 expected fail).
+
+            Blocking:
+            1. Lost bytes: a plain dispose clears a Kept(Newer) group's mark, so a re-ensure writes over the newer
+               position. Origin Flow's code: `incarnations.ts#dispose` drops `quarantined` for the position on every
+               end, not only forget; capture's `keptUnread` (persist.ts) reads that mark. Evidence: scratch probe of
+               `transfers/newer-record` with `.ensure .dispose .ensure .send .reload`: the account's bytes are replaced
+               (notice "" to "not sent StorageRefused") while its work record stays newer, splitting the group. Missed
+               because the state inventory's fate table has no dispose column and lists forget as the only exit writer.
+               Add the column, a red (bytes kept across dispose and re-ensure) and its fault.
+            2. Contradicting guards: `tests/transfers/durability.test.ts` "Stage 1 row 4, Fates Kept(Newer)" and
+               `tests/shop/unread-owed.test.ts` pin RecordUndecodable for a newer group; the decided report table and
+               the red in `tests/transfers/releases.test.ts` ("both keys ... RecordKept") need RecordKept. Origin: the
+               requirements list (item 1 names only saved-records' Kept(Orphan) as flipping). Mark both as flipping.
+            3. Spec text not revised: @spec.Records Fates still says Kept(NotPersisted) is reported "once per machine
+               with a count" and Kept(Newer) "reported once", against the per-key-per-boot decision above; the reds in
+               chat, transfers and wizard ("reported RecordNotPersisted at each") cannot pass on a build that follows
+               the Spec. Revise Fates and log it in `wiki/specs/specs.log`.
+
+            Routed to the build (guards, no wrong ending today, each probed or read):
+            - D42 Story: t1 is checked only in the boot that sends 7; add a reload while 7 is out, asserting t1's bytes
+              and ObligationCarried (probe after landing: kept today).
+            - Forget exits of Kept(Newer) and of an orphan's scope have no guard (probe: Newer's forget removes both
+              keys today); the transfers forget test does not assert other keys survive.
+            - Stamp reds (draft, transfers, wizard "stamps") fail first on the absent stamp; their sorted-names and
+              omitted-events claims run only once stamps are written: re-read their first failing line then. The FORMAT
+              and hash pin and the codecSig test (items 4, 5) have no check yet; they land with the build.
+            - `tests/transfers/releases.test.ts` cites `@plan.Pending D42` in a test title: a temporary record; cite
+              Records Identity.
+            - Noted: `World.legacy` is never dropped after the work write (removals repeat; idempotent, T92 code); the
+              release fixtures repeat one store-then-reload helper 12 times; report codes have several homes
+              (`error.ts`, `evidence.ts`, `admit.ts`), so the three new codes need one; a format 5 timer without
+              `armedAt` is @task.V3.T118's row.
+
+            Sidecars (5 Haiku, high): blind A matched the list but for dispose; its Dormant, discard and OpRenamed gaps
+            are the lead's rulings (accepted as ruled). Blind B: 2 and 4 routed above; same-format field lost on
+            rollback rejected (R7 decides it), chat revival rejected (the Fates exit says so), sibling-copy rejected
+            (outside range). Flip A: 9 clean; 3 per-key RecordNotPersisted reds accepted as blocker 3; 4 stamp-first
+            reds changed to a note. Flip B: guard conflict accepted as blocker 2; pin gap noted; other cheats are caught
+            by cited guards (spot-checked). Cohesion: the dispose writer accepted as blocker 1; the rest noted.
     T22
         title       CLI check, explain and graph
         status      draft
