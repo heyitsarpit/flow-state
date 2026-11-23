@@ -20,7 +20,7 @@ const stacksAt = async (cut: Cut) =>
   );
 
 describe("moves (Operations O1 to O3; Changes R15)", () => {
-  it.fails("Changes R15: a confirmed move leaves the card's column and joins the other", async () => {
+  it("Changes R15: a confirmed move leaves the card's column and joins the other", async () => {
     const run = await playedFragments((await stories()).boardMoves);
 
     expect(await stacksAt(run.checkpoints.moved)).toEqual({

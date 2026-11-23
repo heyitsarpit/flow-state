@@ -140,6 +140,7 @@ const visit = (
     return Option.none<number>();
   }
 
+  const before = folded(w, view, site);
   const patch = patchOf(w, view, alternative, site, event.payload);
 
   if (Result.isFailure(patch)) {
@@ -174,7 +175,7 @@ const visit = (
     actions: [],
   };
 
-  const visited: Visited = { run, alternative, scope: view.key, handler, site };
+  const visited: Visited = { run, alternative, scope: view.key, handler, site, before };
 
   w.parts.push(visited);
 
@@ -183,26 +184,29 @@ const visit = (
   return Option.some(w.parts.length - 1);
 };
 
-// A payload a part hands on: its mapper read on the part's folded view, checked by the port's or
-// event's Schema (W7, W8).
+// A payload a part hands on: its mapper read on the part's view before its own patch (its scope's
+// before memory and its site's earlier writes), checked by the port's or event's Schema (W7, W8).
 const payloadFor = (
   w: Walking,
-  from: { readonly view: View; readonly site: string; readonly event: Values },
+  from: {
+    readonly view: View;
+    readonly site: string;
+    readonly before: Values;
+    readonly heard: Values;
+  },
   given: Payload,
   check: Option.Option<EventEntry>,
 ) => {
-  const { view, site, event } = from;
+  const { view, site, before, heard } = from;
 
   const mapped = Option.match(given, {
     onNone: () => Result.succeed<Values>({}),
     onSome: (map) =>
       recordFrom(
         map,
-        readsOf(
-          { state: view.state, memory: folded(w, view, site), context: {}, copy: view.copy },
-          "Payload",
-          { event },
-        ),
+        readsOf({ state: view.state, memory: before, context: {}, copy: view.copy }, "Payload", {
+          event: heard,
+        }),
       ),
   });
 
@@ -297,7 +301,7 @@ const raiseInto = (
 
   const payload = payloadFor(
     w,
-    { view, site: visited.site, event: visited.run.event.payload },
+    { view, site: visited.site, before: visited.before, heard: visited.run.event.payload },
     raise.payload,
     Option.fromUndefinedOr(slot.fragment.events.get(raise.event)),
   );
@@ -343,7 +347,14 @@ const notifyHost = (
 ) => {
   for (const slot of Option.toArray(view.slot)) {
     const port = portOf(slot, "callbacks", notify.callback);
-    const from = { view, site: visited.site, event: visited.run.event.payload };
+
+    const from = {
+      view,
+      site: visited.site,
+      before: visited.before,
+      heard: visited.run.event.payload,
+    };
+
     const payload = payloadFor(w, from, notify.payload, port.check);
     const cause = PartCause.Notify({ from: w.parts.indexOf(visited) });
 
@@ -362,7 +373,14 @@ const exitHost = (
 ) => {
   for (const slot of Option.toArray(view.slot)) {
     const port = portOf(slot, "exits", exit.exit);
-    const from = { view, site: visited.site, event: visited.run.event.payload };
+
+    const from = {
+      view,
+      site: visited.site,
+      before: visited.before,
+      heard: visited.run.event.payload,
+    };
+
     const payload = payloadFor(w, from, exit.payload, port.check);
     const cause = PartCause.Exit({ from: w.parts.indexOf(visited) });
 
@@ -405,7 +423,12 @@ const tell = (w: Walking, instance: Instance) => {
       const cause = PartCause.Abandoned({ of: instance.at });
 
       const payload = walkingOn(w)
-        ? payloadFor(w, { view, site: "", event: {} }, notify.payload, port.check)
+        ? payloadFor(
+            w,
+            { view, site: "", before: view.before, heard: {} },
+            notify.payload,
+            port.check,
+          )
         : Option.none<Values>();
 
       hand(w, view, instance.slot, port, cause, { tag: notify.callback, payload }, []);

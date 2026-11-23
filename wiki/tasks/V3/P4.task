@@ -3686,6 +3686,12 @@ tasks
             resource; probes-reloaded compared read counts across a reload, which places each copy's read again
             (Operations P12); the disposal checks expected no snapshot, but a disposed actor shows lifecycle disposed
             (Runtime Plan), so they check that and its instances ended.
+        comment     2026-11-23T21:11:30Z
+            [decided: agent builder 2026-11-24] A lane row for an instance address with no instance there is held
+            (Delivery Held, evidence Parked) for the next instance at that address, and the turn that starts or thaws an
+            instance queues its held rows (Unparked) right after the turn's record; the Actors R10 run rule accepts that
+            turn as a delivery point. Why: Changes R17 has a stopped upload's ending heard by the next attachment at the
+            same place, and Actors I19's order rule needs the park. Reverse: let such rows go as evidence.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress

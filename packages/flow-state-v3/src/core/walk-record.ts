@@ -42,6 +42,9 @@ export type Visited = {
   readonly scope: AddressKey;
   readonly handler: string;
   readonly site: string;
+  // What its payload mappers read: its scope's before memory with its site's earlier writes, not
+  // its own patch.
+  readonly before: Values;
 };
 
 /**
