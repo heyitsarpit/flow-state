@@ -1,7 +1,7 @@
-import { benchTurn } from "../../manifest.ts";
-import { searchFiltersApp, searchFiltersSetup } from "./app.ts";
-import { filterSamples } from "./samples.ts";
-import { filtersUsual, filtersStories } from "./stories.ts";
+import { benchTurn } from "../manifest.ts";
+import { searchFiltersApp, searchFiltersSetup } from "./grown-app.ts";
+import { filterSamples } from "./stories/fragment-samples.ts";
+import { filtersUsual, filtersStories } from "./stories/fragments.ts";
 
 /**
  * What search's manifest takes once fragments load: the grown app and setup, which replace the

@@ -1,11 +1,11 @@
 import { Layer } from "effect";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { SearchLive } from "../adapters/search.ts";
-import { ResultListMachine } from "../machines/result-list.ts";
-import { SavedMachine } from "../machines/saved.ts";
-import { TypeaheadMachine } from "../machines/typeahead.ts";
-import { SearchPageMachine } from "./search-page.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { SearchLive } from "./adapters/search.ts";
+import { ResultListMachine } from "./machines/result-list.ts";
+import { SavedMachine } from "./machines/saved.ts";
+import { TypeaheadMachine } from "./machines/typeahead.ts";
+import { SearchPageMachine } from "./machines/search-page.ts";
 
 /**
  * The results page, with its filters.

@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { results } from "../operations/reads.ts";
+import { Filters } from "./filters.ts";
 
 /**
  * The results page: the query and page shown, its rows and total as last read, and a notice.
@@ -14,6 +15,7 @@ export const SearchPage = definition({
     Refresh: {},
     ClearResults: {},
     Close: {},
+    ToggleFacet: { facet: Schema.String },
   },
   internalEvents: {
     Shown: { rows: Schema.Array(Schema.String), total: Schema.Number },
@@ -32,16 +34,25 @@ export const SearchPage = definition({
       failure: { NoResponse: E.Failed, Defect: E.Failed, Interrupted: E.Failed },
     }),
   }),
+  traits: { filters: Filters.resetOn(Schema.String) },
 });
 
 /**
  * A query, once it has text, shows its first page; the shown page is placed while the page is
  * open, so it is read when missing or stale and kept while shown. Refresh reads it again now;
- * clearing drops what was read; closing leaves it.
+ * clearing drops what was read; closing leaves it. Its filters belong to the query: a new query
+ * starts them empty, and a change of facets goes back to the first page.
  */
-export const SearchPageMachine = machine(SearchPage, ({ S, O }) => ({
+export const SearchPageMachine = machine(SearchPage, ({ S, E, O }) => ({
   default: S.EMPTY,
+  traits: {
+    filters: {
+      resetOn: ({ memory }) => memory.q,
+      callbacks: { onChanged: { updateMemory: () => ({ page: 0 }) } },
+    },
+  },
   on: {
+    ToggleFacet: { raise: [E.filters.Toggle.from(({ event }) => ({ facet: event.facet }))] },
     Search: {
       target: S.RESULTS,
       guard: [({ event }) => event.q.trim() !== "" || deny("EmptyQuery")],

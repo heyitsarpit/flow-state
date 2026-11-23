@@ -1,7 +1,7 @@
 import { Story } from "../../../src/host/testing/index.ts";
 import { SearchFake } from "../server/layer.ts";
-import { filteredPage, searchFiltersSetup } from "./app.ts";
-import { SearchPage } from "./search-page.ts";
+import { filteredPage, searchFiltersSetup } from "../grown-app.ts";
+import { SearchPage } from "../machines/search-page.ts";
 
 /**
  * Facets chosen on a query's second page go back to its first; a new query starts the filters

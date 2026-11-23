@@ -41,7 +41,8 @@ const sets = [
   ],
   [
     "search",
-    () => import("../../../fixtures/search/pending/samples.ts").then((m) => m.filterSamples),
+    () =>
+      import("../../../fixtures/search/stories/fragment-samples.ts").then((m) => m.filterSamples),
   ],
 ] as const;
 

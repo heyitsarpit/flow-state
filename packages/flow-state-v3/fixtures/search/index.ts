@@ -1,7 +1,7 @@
+import { searchFragments } from "./fragments.ts";
 import { Option } from "effect";
 import { benchTurn, manifest } from "../manifest.ts";
 import { boxOf } from "./app.ts";
-import { searchResultsApp, searchResultsSetup } from "./results-app.ts";
 import { resultsSamples, resultsStories } from "./stories/results.ts";
 import {
   seededStress,
@@ -15,11 +15,11 @@ import {
  */
 export const search = manifest({
   name: "search",
-  setup: searchResultsSetup,
-  app: searchResultsApp,
-  stories: { ...typeaheadStories, ...resultsStories },
-  samples: [typeaheadSamples, resultsSamples],
-  stressSamples: [typeaheadSamples, resultsSamples],
+  setup: searchFragments.setup,
+  app: searchFragments.app,
+  stories: { ...typeaheadStories, ...resultsStories, ...searchFragments.stories },
+  samples: [typeaheadSamples, resultsSamples, ...searchFragments.samples],
+  stressSamples: [typeaheadSamples, resultsSamples, ...searchFragments.stressSamples],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: typeaheadSamples, stress: typeaheadSamples }),
@@ -44,10 +44,11 @@ export const search = manifest({
         storesBeside: false,
       },
     },
+    ...searchFragments.pairs,
   ],
   bench: {
     probe: (n) => boxOf(n),
     persist: Option.none(),
-    stories: [benchTurn(() => typingBurst)],
+    stories: [benchTurn(() => typingBurst), ...searchFragments.bench],
   },
 });

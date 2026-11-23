@@ -1,7 +1,7 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { SearchFake } from "../server/layer.ts";
-import { filteredPage, searchFiltersSetup } from "./app.ts";
-import { SearchPage } from "./search-page.ts";
+import { filteredPage, searchFiltersSetup } from "../grown-app.ts";
+import { SearchPage } from "../machines/search-page.ts";
 
 /**
  * What a shopper does with the results page's filters, for generated runs: queries, a later page,
