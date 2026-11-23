@@ -102,7 +102,7 @@ describe("the table view freezes the columns (Changes Instances, I2; Machines O1
 });
 
 describe("the board across reloads (Changes I14, I2)", () => {
-  it.fails("Changes I14: a reload keeps every copy at every depth, live or frozen, with its memory", async () => {
+  it("Changes I14: a reload keeps every copy at every depth, live or frozen, with its memory", async () => {
     const run = await playedFragments((await stories()).boardReloaded);
     const checked = await lanesAt(run.checkpoints.checked);
 

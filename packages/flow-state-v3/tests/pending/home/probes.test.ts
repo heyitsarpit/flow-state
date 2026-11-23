@@ -118,7 +118,7 @@ describe("two copies whose callbacks write one host field in one turn (Changes, 
 });
 
 describe("probes across reloads (Changes I14, R26; Restore R1)", () => {
-  it.fails("Changes I14: a reload brings each copy back with its memory and status, with no start, end or part", async () => {
+  it("Changes I14: a reload brings each copy back with its memory and status, with no start, end or part", async () => {
     const run = await playedFragments((await stories()).probesReloaded);
 
     expect(instanceResets(run)).toEqual([]);

@@ -29,6 +29,7 @@ import {
   walking,
   type Walking,
   walkingOn,
+  endedViewOf,
 } from "./walk-state.ts";
 import { PartCause, type PartRun, type TurnInput, TurnResult } from "./walk-types.ts";
 
@@ -399,7 +400,7 @@ const tell = (w: Walking, instance: Instance) => {
   );
 
   for (const notify of told)
-    for (const view of Option.toArray(viewOf(w, instance.at))) {
+    for (const view of Option.toArray(endedViewOf(w, instance.at))) {
       const port = portOf(instance.slot, "callbacks", notify.callback);
       const cause = PartCause.Abandoned({ of: instance.at });
 

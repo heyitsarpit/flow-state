@@ -63,7 +63,7 @@ describe("a subroutine abandoned or skipped (Changes R16, I8; Machines O1)", () 
     });
   });
 
-  it.fails("Machines O2: a skip by the driver's own exit hands nothing back, though a licence was typed; the second placement leaves its optional callback unfilled", async () => {
+  it("Machines O2: a skip by the driver's own exit hands nothing back, though a licence was typed; the second placement leaves its optional callback unfilled", async () => {
     const run = await playedFragments((await stories()).quoteSecondSkipped);
     const cover = await adaAt(run.checkpoints.cover);
 
@@ -74,7 +74,7 @@ describe("a subroutine abandoned or skipped (Changes R16, I8; Machines O1)", () 
 });
 
 describe("a subroutine across reloads (Changes R5, I14; S9 at the deepest)", () => {
-  it.fails("Changes I14: a reload at the deepest subroutine screen keeps its state and slice, and the quote goes on from it", async () => {
+  it("Changes I14: a reload at the deepest subroutine screen keeps its state and slice, and the quote goes on from it", async () => {
     const run = await playedFragments((await stories()).quoteReloadedDeep);
     const deepest = await adaAt(run.checkpoints.deepest);
 

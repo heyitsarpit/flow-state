@@ -132,7 +132,25 @@ const itemIn = (slot: FragmentSlot, memory: Values, key: string) =>
 export const viewOf = (w: Walking, key: AddressKey) => {
   if (key === ROOT) return Option.some(w.root);
 
-  return Option.map(Option.fromUndefinedOr(w.live.get(key) ?? w.ended.get(key)), (instance) => {
+  return Option.map(Option.fromUndefinedOr(w.live.get(key) ?? w.ended.get(key)), (instance) =>
+    viewIn(w, instance, w.firsts.get(key) ?? instance.memory),
+  );
+};
+
+/**
+ * An instance the turn ended, as its own `whenAbandoned` mappers read it: its memory as it ended,
+ * though a new instance may have started at its address.
+ */
+export const endedViewOf = (w: Walking, key: AddressKey) =>
+  Option.map(Option.fromUndefinedOr(w.ended.get(key)), (instance) =>
+    viewIn(w, instance, instance.memory),
+  );
+
+// An instance's scope, with its before memory.
+const viewIn = (w: Walking, instance: Instance, before: Values) => {
+  const key = instance.at;
+
+  {
     const host = addressKey(instance.address.slice(0, -1));
     const copyKey = instance.address.at(-1)?.key ?? Option.none();
 
@@ -142,7 +160,7 @@ export const viewOf = (w: Walking, key: AddressKey) => {
       state: instance.state,
       activations: instance.activations,
       history: instance.history,
-      before: w.firsts.get(key) ?? instance.memory,
+      before,
       context: {},
       copy: Option.match(copyKey, {
         onNone: () => ({}),
@@ -154,7 +172,7 @@ export const viewOf = (w: Walking, key: AddressKey) => {
       slot: Option.some(instance.slot),
       host,
     } satisfies View;
-  });
+  }
 };
 
 /**

@@ -78,7 +78,7 @@ describe("the composer and its uploads (Changes R13, I1, I2; Machines O1, O8)", 
 });
 
 describe("what an ended composer runs, by cause (Changes R16, I8; the End table)", () => {
-  it.fails("Changes R16: a composer reset by its reply value hands its text back once, inside the turn; its uploads end with their host and are stopped, with no callback of their own", async () => {
+  it("Changes R16: a composer reset by its reply value hands its text back once, inside the turn; its uploads end with their host and are stopped, with no callback of their own", async () => {
     const run = await playedFragments((await stories()).composerReplied);
     const replying = await threadAt(run.checkpoints.replying);
 
@@ -87,7 +87,7 @@ describe("what an ended composer runs, by cause (Changes R16, I8; the End table)
     expect(laneOf(run.checkpoints.replying, "photo")).toEqual(["Held"]);
   });
 
-  it.fails("Changes R13: a reset value that returns starts a new composer, whose input reads the draft its predecessor handed back", async () => {
+  it("Changes R13: a reset value that returns starts a new composer, whose input reads the draft its predecessor handed back", async () => {
     const run = await playedFragments((await stories()).composerReplied);
     const back = await threadAt(run.checkpoints.back);
 
@@ -114,7 +114,7 @@ describe("what an ended composer runs, by cause (Changes R16, I8; the End table)
 });
 
 describe("the composer across reloads (Changes R5, I14)", () => {
-  it.fails("Changes I14: a reload keeps the composer and its upload as they were, hands nothing back and releases nothing", async () => {
+  it("Changes I14: a reload keeps the composer and its upload as they were, hands nothing back and releases nothing", async () => {
     const run = await playedFragments((await stories()).composerReloaded);
 
     expect(await composerAt(run.checkpoints.reloaded)).toEqual(

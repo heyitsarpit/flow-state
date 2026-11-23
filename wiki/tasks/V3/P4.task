@@ -3578,6 +3578,26 @@ tasks
             into the instance scope, whenAbandoned cancels, disposal rules, reads and placements per scope, freeze
             rows), instance schedules saved across a reload, types (A8), faults A6, routed items, close gates. Planted
             fault firing-not-yet-due is MISSED after the schedule split; cause not found yet.
+        comment     2026-11-23T19:34:00Z
+            [decided: agent builder 2026-11-24] A fragment's operations are held by its host under the slot's path
+            (composer.uploads.upload); an instance's work is owned by OwnedBy.Scope (its address) and its endings are
+            heard in its scope while it is live, else let go as evidence. Why: every lane, row and entry lookup keeps
+            reading the host's Compiled. Reverse: lanes keyed by subject (the Changes Spec's design), which also
+            isolates two subjects with equal keys.
+        comment     2026-11-23T19:34:03Z
+            [decided: agent builder 2026-11-24] The instance rule for Changes I3 (tests/pending/rules/instances.ts)
+            judges ids within one incarnation. Why: ids are minted per world and a reload mints them again (Changes I3,
+            'in a world'). Reverse: ids unique across reloads, which would need a saved mint.
+        comment     2026-11-23T19:37:00Z
+            Resume note (builder, 2026-11-24): commits f6f02392, 9c3c41ca, 525dc5a6, 5227984f and the next checkpoint;
+            98 of 118 pending checks green, 20 left as it.fails. Next, in order: (1) instance schedules saved and
+            restored (schedule-restore.ts by scope; unblocks sign-in, shop and kanban reload sweeps); (2) reads in
+            fragments: root activities compiled per fragment, placements and lookups per scope, freeze Interrupted rows
+            and unplace or place (home probes); (3) subject-held rows that wait for the next instance (chat
+            photo-reattached) and keys removed then re-added (kanban moves); (4) Dropped slots at restore (kanban
+            releases, chat Dropped) and the reset-at-boot pair; (5) the A6 faults, the routed items (type test,
+            sweptClean, Spec fixes), types for trait and subroutine (A8), un-pend and close gates. Planted fault
+            firing-not-yet-due is MISSED since the schedule split.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress

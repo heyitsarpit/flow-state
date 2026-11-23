@@ -49,6 +49,7 @@ export type Oracle = {
 
 type Published = {
   readonly _tag: "Published";
+  readonly incarnation: string;
   readonly actor: { readonly machine: string; readonly name: string };
   readonly state: string;
   readonly memory: Readonly<Record<string, unknown>>;
@@ -135,14 +136,16 @@ export const instanceRules = (oracles: Readonly<Record<string, Oracle>>): Readon
         const p = e as unknown as Published;
 
         return p.instances.flatMap((i) => {
-          const who = `${p.actor.machine}/${p.actor.name}`;
+          // Ids are minted per world: a reload mints them again, so one incarnation is judged.
+          const actor = `${p.actor.machine}/${p.actor.name}`;
+          const who = `${actor}#${p.incarnation}`;
           const place = placeOf.get(`${who}:${i.id}`);
           const before = idAt.get(`${who}@${i.address}`);
-          const kept = ended.has(`${who}@${i.address}`) && before === i.id;
+          const kept = ended.has(`${actor}@${i.address}`) && before === i.id;
 
           placeOf.set(`${who}:${i.id}`, i.address);
           idAt.set(`${who}@${i.address}`, i.id);
-          ended.delete(`${who}@${i.address}`);
+          ended.delete(`${actor}@${i.address}`);
 
           return (place !== undefined && place !== i.address) || kept
             ? [`Changes I3: id ${i.id} of ${p.actor.name} at ${i.address} reused`]

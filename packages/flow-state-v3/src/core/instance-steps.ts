@@ -162,6 +162,9 @@ export const begunInstances = (
           ...instance,
           id: mint(),
           place: Option.flatMap(host, (c) => placeIn(c, instance.slot.at)),
+          activations: (instance.slot.fragment.states.get(instance.state)?.chain ?? []).map(() =>
+            mint(),
+          ),
         },
       ] as const;
     }),
@@ -215,7 +218,9 @@ export const turnedInstances = (
   root: Control,
   turn: Parameters<typeof applySteps>[3],
 ) =>
-  turn.steps.length === 0 && turn.memories.size === 0 && turn.moves.size <= 1
+  turn.steps.length === 0 &&
+  turn.memories.size === 0 &&
+  [...turn.moves.keys()].every((key) => key === ROOT)
     ? incarnation.instances
     : applySteps(mint, incarnation.instances, root, turn);
 
