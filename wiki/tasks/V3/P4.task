@@ -1030,6 +1030,33 @@ tasks
             Place unit test, ReadFailure and the dead Actor arm deleted, Supersedes fixed. Gates: suite 25,510 passed,
             10 expected fail; stress 133 passed; 30 T56 faults caught; check zero. Not mine:
             refusal-reaches-first-namespace-only (WriteAhead I15) is MISSED at b8c5a989 too.
+        comment     2026-11-23T15:30:58Z
+            [decided: agent orchestrator 2026-11-23] Fix round 2 before the close review: the held-store never-sent case
+            ends unknown Restored; the displaced Attempt lost at reload is built here per Records LaneShape.displaced;
+            the missed I15 fault is re-aimed here. Why: under the user's Q2 rule NotSent needs the knowledge saved, and
+            a held store never saved it; a lost ending blocks and T56 owns the format. Reverse: a second disposal batch
+            (breaks WriteAhead I23); route the displaced case to a later Task as an inverted test.
+        comment     2026-11-23T15:38:36Z
+            [decided: agent orchestrator 2026-11-23] Held-store never-sent case: A, unknown Restored once (Actors R23);
+            cells/never-sent-disposed rewritten to that, cells/never-sent-disposed-landed is the NotSent proof. Why: the
+            user's rule is NotSent when known, and a store held until the tab dies never learns it. Reverse: B, a second
+            batch out at disposal.
+        comment     2026-11-23T15:38:39Z
+            [decided: agent orchestrator 2026-11-23] Displaced Attempts: the Spec's reading, every displaced Attempt
+            saved in its lane's displaced list, owed or not, and restored as a row unknown Restored (Records, Lanes and
+            rows). Traces: Spec reading, cancel-policy displaced Attempts still out at a reload are each heard unknown
+            Restored (restore.test.ts I17 passes); flag reading, the same Attempts end as evidence only, which needs a
+            Shape member and a new FORMAT pin. Both lose no ending; the Spec's needs no format change, so the pin stays.
+            Why: a lost ending is the blocking class. Reverse: an evidence-only flag on displaced entries.
+        comment     2026-11-23T15:42:11Z
+            Fix round 2 close (builder, 2026-11-23): ready for review. 1: cells/never-sent-disposed now expects unknown
+            Restored once, NotSent never delivered (Actors R23); the landed Story stays the NotSent proof. 2: every
+            displaced Attempt is saved in its lane's displaced list, owed or not (persist.ts workWrite), so
+            restore.test.ts I17 passes with three unknown Restored; fault displaced-evidence-unsaved caught; WriteLanes
+            Q7 resolved; no Shape change, so the FORMAT pin stays. 3: refusal-reaches-first-namespace-only was stale
+            since format 6, not since the I15 change: its plant looked for lane/ keys the writer no longer emits;
+            re-aimed at work/ keys, caught. Gates: suite 25,512 passed, 8 expected fail (none T56's); stress 133 passed;
+            33 T56 faults caught; check zero.
     T22
         title       CLI check, explain and graph
         status      draft

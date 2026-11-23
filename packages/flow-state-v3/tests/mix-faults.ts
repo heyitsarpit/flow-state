@@ -24,7 +24,7 @@ export const mixFaults: ReadonlyArray<Fault> = [
           "          if (!landed) again = new Map([...marks, ...again]);",
           "        const machineOf = (t: (typeof carried)[number]) =>",
           "          writes",
-          '            .find((w) => w.key.startsWith("lane/") && t.purpose !== "flush" && Option.exists(w.record, (r) => r.includes(`\\"attempt\\":\\"${t.attempt}\\"`)))',
+          '            .find((w) => w.key.startsWith("work/") && t.purpose !== "flush" && Option.exists(w.record, (r) => r.includes(`\\"attempt\\":\\"${t.attempt}\\"`)))',
           '            ?.key.split("/")[1];',
           "        const first = carried[0] === undefined ? undefined : machineOf(carried[0]);",
           "        const wrong = carried.filter((t) => {",

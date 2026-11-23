@@ -89,11 +89,10 @@ describe("an identity owed a row the boot derives is live at ready (Restore R1, 
 });
 
 describe("displaced Attempts still on the wire at a reload (WriteAhead I17; WriteLanes Q7)", () => {
-  // Open, owned by release versions and record migration: a head a plain commit displaced, with no cancel
-  // pending, is in no lane record, so a reload loses the Attempt, which may have applied, with no
-  // ending at all. Saving it needs an owed flag per displaced Attempt, so one heard only as
-  // evidence live is not made a delivered ending.
-  it.fails("WriteAhead I17: each displaced Attempt still out at the reload ends unknown Restored", async () => {
+  // Every displaced Attempt out at a capture is in its lane's `displaced` list, and the boot turns
+  // each into a row unknown Restored (Records, Lanes and rows): none is lost, whether or not a cancel
+  // was pending on it.
+  it("WriteAhead I17: each displaced Attempt still out at the reload ends unknown Restored", async () => {
     const run = checked(await displacedOnWire().run());
 
     expect(

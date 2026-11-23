@@ -764,3 +764,7 @@ note 2026-11-23T15:09:55Z
     Records I12: a write's ending parked at Runtime disposal is the identity's and saved when the disposal's write lands
     (the user's Q2); unwritten past the bound, the reload hears unknown Restored (Actors R23). Why: @task.V3.T56 fix
     round.
+
+note 2026-11-23T15:31:24Z
+    WriteLanes Q7 resolved: every displaced Attempt is saved, owed or not, and restores as unknown Restored (Records
+    Lanes and rows). Why: @task.V3.T56 fix round 2, the orchestrator's ruling 2.

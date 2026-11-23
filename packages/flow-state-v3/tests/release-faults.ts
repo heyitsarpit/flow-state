@@ -191,4 +191,13 @@ export const releaseFaults: ReadonlyArray<Fault> = [
     "    const owed = parts.rows.filter(toIdentity);",
     '    const owed = parts.rows.filter((r) => toIdentity(r) && r.delivery._tag !== "Waiting");',
   ),
+  fault(
+    "displaced-evidence-unsaved",
+    "WriteAhead I17, Records Lanes and rows (displaced)",
+    ["tests/restore/restore.test.ts"],
+    "a displaced Attempt with no cancel pending is left out of the work record, so a reload loses it",
+    "src/core/persist.ts",
+    "      displaced: [...world.displaced.values()].filter((d) => actorKey(d.actor) === actorKey(actor)),",
+    "      displaced: [...world.displaced.values()].filter(\n        (d) => d.owed && actorKey(d.actor) === actorKey(actor),\n      ),",
+  ),
 ];

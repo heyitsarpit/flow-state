@@ -233,9 +233,7 @@ export const makePersistence = (tx: Tx) => {
 
         return lane === undefined ? [] : [[id, lane] as const];
       }),
-      displaced: [...world.displaced.values()].filter(
-        (d) => d.owed && actorKey(d.actor) === actorKey(actor),
-      ),
+      displaced: [...world.displaced.values()].filter((d) => actorKey(d.actor) === actorKey(actor)),
       rows: rowsOf(world.owed, actor),
       carried: world.carried.get(actorKey(actor)) ?? [],
     });

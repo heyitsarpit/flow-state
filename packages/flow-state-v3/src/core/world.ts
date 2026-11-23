@@ -332,7 +332,9 @@ export type Lane = {
  * **Details**
  *
  * It is kept by the call or ticket it waits on, apart from any lane, since its lane may end first.
- * `owed` says a cancel was pending on it, so its ending is delivered; otherwise it is evidence.
+ * `owed` says a cancel was pending on it, so its ending is delivered; otherwise it is evidence. Every
+ * displaced head is saved in its identity's work record, so one still out at a reload ends unknown
+ * Restored there.
  */
 export type Displaced = {
   readonly actor: ActorId;

@@ -351,8 +351,9 @@ open
 
     Q7  Under cancel, a displaced Attempt whose call outlives its lane (the new head ends first) is in no lane record, 
         so a reload loses its unknown { Restored }, which @plan.Operations.O3 and @plan.Persistence.O6 promise.
-        outcome  Pinned by an `it.fails` in tests/restore/restore.test.ts ("each displaced Attempt still out at
-                 the reload ends unknown Restored"); no Task owns the fix yet (@task.V3.T56 routes it).
+        outcome  Resolved [decided: agent orchestrator 2026-11-23]: every displaced Attempt is saved in its lane's
+                 `displaced` list, owed or not, and the boot turns each into a row unknown Restored (Records, Lanes
+                 and rows); tests/restore/restore.test.ts "each displaced Attempt still out at the reload".
 
 model
     Lane = (identity with version, contract id, key) -> { phase, W, displaced, mode }. mode is Delivering, or

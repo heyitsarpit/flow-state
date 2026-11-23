@@ -214,8 +214,8 @@ export const recordFaults: ReadonlyArray<Fault> = [
     ["tests/write-lanes/policy-cells.test.ts"],
     "a lane that goes Idle loses the displaced Attempts it still owes",
     "src/core/persist.ts",
-    "        (d) => d.owed && actorKey(d.actor) === actorKey(actor),",
-    "        (d) => d.owed && actorKey(d.actor) === actorKey(actor) && world.lanes.has(d.lane),",
+    "      displaced: [...world.displaced.values()].filter((d) => actorKey(d.actor) === actorKey(actor)),",
+    "      displaced: [...world.displaced.values()].filter(\n        (d) => actorKey(d.actor) === actorKey(actor) && world.lanes.has(d.lane),\n      ),",
   ),
   fault(
     "legacy-keys-left",

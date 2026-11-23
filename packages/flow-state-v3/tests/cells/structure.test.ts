@@ -41,13 +41,17 @@ describe("the cell disposed or reloaded mid-pay (fixtures.md S6 under L3)", () =
     expect(endings(run)[0]).toBe("notSent Disposed");
   });
 
-  it.fails("Actors R22, WriteAhead R14: the parked NotSent Disposed is delivered to the next incarnation as its Attempt's one ending", async () => {
+  // The user's rule is NotSent when the store knows the Attempt never left. Here the store is held
+  // until the tab dies, so the disposal's write never lands and only the acknowledgement does: the
+  // next boot cannot tell, and hears the head's unknown Restored once (Actors R23).
+  it("Actors R23, Records I12: a charge never sent whose disposal's write never lands is heard unknown Restored once after the reload, since the store never learned it was not sent", async () => {
     const run = await played(neverSentDisposed);
 
-    expect(endings(run)).toEqual(["notSent Disposed"]);
-    expect(evidenceOf(run, Cells.E.PayNotSent).filter((e) => e._tag === "Delivered")).toHaveLength(
+    expect(endings(run)).toEqual(["notSent Disposed", "unknown Restored"]);
+    expect(evidenceOf(run, Cells.E.PayUnsure).filter((e) => e._tag === "Delivered")).toHaveLength(
       1,
     );
+    expect(evidenceOf(run, Cells.E.PayNotSent).filter((e) => e._tag === "Delivered")).toEqual([]);
   });
 
   it("Actors R22, Records I12: a charge never sent whose disposal's write lands is heard NotSent Disposed after the reload, its one ending, never unknown Restored", async () => {
