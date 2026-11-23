@@ -86,6 +86,19 @@ export const slotsOf = (
 
     unfilledPorts(compile, fragment, callbacks, exits, place);
 
+    if (Option.isSome(placement.reset) && resetOn === undefined)
+      compile.findings.push(unfilled(place, "reset selector", "resetOn"));
+
+    if (Option.isNone(placement.reset) && resetOn !== undefined)
+      compile.findings.push(
+        invalid(
+          [...place, "resetOn"],
+          "UnknownField",
+          "resetOn reads a reset value the placement declares no Schema for",
+          "Place the fragment with .resetOn(Schema) to name the reset value's Schema.",
+        ),
+      );
+
     return {
       name,
       at,

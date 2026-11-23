@@ -40,8 +40,8 @@ export type Act = Data.TaggedEnum<{
     members: ReadonlyArray<Member>;
   };
   Repaired: { actor: ActorId; address: string; keys: ReadonlyArray<string> };
-  Exited: { actor: ActorId; address: string; exit: string };
-  Called: { actor: ActorId; address: string; callback: string };
+  Exited: { actor: ActorId; address: string; fragment: string; exit: string };
+  Called: { actor: ActorId; address: string; fragment: string; callback: string };
   Unhandled: { actor: ActorId; event: string };
   SendTargetAbsent: {
     actor: ActorId;

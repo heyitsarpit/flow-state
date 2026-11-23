@@ -125,8 +125,11 @@ export type WriteHandle<
   readonly retry: ActionToken<unknown, Id> &
     (<P>(key: (input: SelectArg<M, P>) => K) => ActionToken<P, Id>);
   // FLOW_STATE_ALLOW_UNKNOWN: as above.
-  readonly cancel: ActionToken<unknown, Id> &
-    (<P>(key: (input: SelectArg<M, P>) => K) => ActionToken<P, Id>);
+  readonly cancel: ActionToken<unknown, Id> & {
+    <P>(key: (input: SelectArg<M, P>) => K): ActionToken<P, Id>;
+    // FLOW_STATE_ALLOW_UNKNOWN: as above.
+    (options: { readonly onDispose: false }): ActionToken<unknown, Id>;
+  };
   readonly idle: <P>(key: (input: GuardArg<M, P, L>) => K) => GuardToken<P, Id>;
   readonly retryable: {
     // FLOW_STATE_ALLOW_UNKNOWN: a keyless guard reads no event, so it fits a handler of any.
@@ -234,12 +237,33 @@ export type GuardElement<
   Id extends string = string,
   L extends string = string,
   Cx = Values,
-> = StateToken<S, Id> | GuardToken<P, Id> | ((input: GuardArg<M, P, L, Cx>) => true | Denial);
+  X = Record<never, never>,
+> = StateToken<S, Id> | GuardToken<P, Id> | ((input: GuardArg<M, P, L, Cx> & X) => true | Denial);
+
+/**
+ * A fragment port an alternative hands on: an exit it leaves by (`exits.X`), a callback it
+ * notifies (`callbacks.x`), or an event it raises into a slot (`E.slot.X`), of the definition `Id`.
+ * A mapped port (`.from(f)`) reads the handler's event `P`; a bare one reads none.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a bare port reads no event, so it fits a handler of any.
+export type Port<
+  K extends "exitTo" | "notify" | "raise",
+  Id extends string = string,
+  P = unknown,
+> = Branded<K> & {
+  // A phantom type: the definition whose port it is, so it fits only that definition's body.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom key no value holds: it types the token only
+  readonly "~definition"?: Id;
+  // A phantom type: the event its mapper reads, so it fits only a handler of that event.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom key no value holds: it types the token only
+  readonly "~reads"?: (input: P) => void;
+};
 
 /**
  * One alternative of a handler: its target, guards, memory patch and actions: lane members,
- * lookups and sends, in written order. `S` is the definition's paths, `W` its writable memory, `Id`
- * its id, `L` its leaves and `Cx` its context.
+ * lookups and sends, in written order; the events it raises into its slots and the callbacks it
+ * notifies its host of. `S` is the definition's paths, `W` its writable memory, `Id` its id, `L` its
+ * leaves, `Cx` its context and `X` what a filling's callbacks read besides (`payload`).
  */
 export type AlternativeConfig<
   M,
@@ -249,24 +273,30 @@ export type AlternativeConfig<
   Id extends string = string,
   L extends string = string,
   Cx = Values,
+  X = Record<never, never>,
 > = {
-  readonly target?: StateToken<S, Id> | HistoryToken<S, Id> | "self";
+  readonly target?: StateToken<S, Id> | HistoryToken<S, Id> | Port<"exitTo", Id, P> | "self";
   readonly guard?:
-    | GuardElement<M, P, S, Id, L, Cx>
-    | ReadonlyArray<GuardElement<M, P, S, Id, L, Cx>>;
-  readonly updateMemory?: (input: {
-    readonly memory: M;
-    readonly event: P;
-    readonly context: Cx;
-    readonly now: number;
-  }) => Partial<W> & { readonly [K in Exclude<keyof M, keyof W>]?: never };
+    | GuardElement<M, P, S, Id, L, Cx, X>
+    | ReadonlyArray<GuardElement<M, P, S, Id, L, Cx, X>>;
+  readonly updateMemory?: (
+    input: {
+      readonly memory: M;
+      readonly event: P;
+      readonly context: Cx;
+      readonly now: number;
+    } & X,
+  ) => Partial<W> & { readonly [K in Exclude<keyof M, keyof W>]?: never };
   readonly actions?: ReadonlyArray<ActionToken<P, Id> | SendToken<M, P>>;
+  readonly raise?: ReadonlyArray<Port<"raise", Id, P>>;
+  readonly notify?: ReadonlyArray<Port<"notify", Id, P>>;
 };
 
-type OneAlternative<M, P, S extends string, W, Id extends string, L extends string, Cx> =
-  | AlternativeConfig<M, P, S, W, Id, L, Cx>
+type OneAlternative<M, P, S extends string, W, Id extends string, L extends string, Cx, X> =
+  | AlternativeConfig<M, P, S, W, Id, L, Cx, X>
   | StateToken<S, Id>
-  | HistoryToken<S, Id>;
+  | HistoryToken<S, Id>
+  | Port<"exitTo", Id, P>;
 
 export type Handler<
   M,
@@ -276,7 +306,10 @@ export type Handler<
   Id extends string = string,
   L extends string = string,
   Cx = Values,
-> = OneAlternative<M, P, S, W, Id, L, Cx> | ReadonlyArray<OneAlternative<M, P, S, W, Id, L, Cx>>;
+  X = Record<never, never>,
+> =
+  | OneAlternative<M, P, S, W, Id, L, Cx, X>
+  | ReadonlyArray<OneAlternative<M, P, S, W, Id, L, Cx, X>>;
 
 export type On<
   M,

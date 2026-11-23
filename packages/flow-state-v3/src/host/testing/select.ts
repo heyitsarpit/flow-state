@@ -6,7 +6,8 @@ import type { Parts } from "../../derive.ts";
 import { definitionOfToken } from "../../events.ts";
 import { actorIdOf } from "../runtime.ts";
 import { scriptFault } from "./steps.ts";
-import { entry } from "../../entry.ts";
+import { door, entry } from "../../entry.ts";
+import { isMade } from "../../made.ts";
 
 /**
  * What the selectors read: a run's evidence, in order.
@@ -245,7 +246,66 @@ const selector = <R extends EventRecord>(kept: (e: Evidence) => e is R): Selecto
  * const unheard = evidenceOf(run, Stepper.E.WheelDue).filter((e) => e._tag === "Unhandled")
  * ```
  */
-export const evidenceOf = entry("evidenceOf", selector(isEventRecord));
+export const evidenceOf = door<EvidenceSelector>(
+  "evidenceOf",
+  (
+    run: Recorded,
+    token: AnyToken | PortSelected,
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: an omitted actor matches every actor of the definition
+    options?: { readonly actor: ActorRef },
+  ) => {
+    if ("fragment" in token) return portRecords(run, token);
+
+    return options === undefined ? events(run, token) : events(run, token, options);
+  },
+);
+
+const events = selector(isEventRecord);
+
+// A fragment's exit or callback token, as `evidenceOf` selects its records.
+type PortSelected = { readonly name: string; readonly fragment: string };
+
+// The Exited records of an exit token, or the Called records of a callback token.
+const portRecords = (run: Recorded, port: PortSelected) =>
+  run.evidence.filter((e) =>
+    isMade("exitTo")(port)
+      ? Evidence.$is("Exited")(e) && e.fragment === port.fragment && e.exit === port.name
+      : Evidence.$is("Called")(e) && e.fragment === port.fragment && e.callback === port.name,
+  );
+
+/**
+ * One exit's or callback's record of a run, named by its fragment's id `Id` and the port's name
+ * `N`.
+ */
+export type PortRecord<
+  K extends "exitTo" | "notify",
+  Id extends string,
+  N extends string,
+> = K extends "exitTo"
+  ? Omit<EvidenceOf<"Exited">, "fragment" | "exit"> & {
+      readonly fragment: Id;
+      readonly exit: N;
+    }
+  : Omit<EvidenceOf<"Called">, "fragment" | "callback"> & {
+      readonly fragment: Id;
+      readonly callback: N;
+    };
+
+/**
+ * `evidenceOf`'s contract: an event's records by its token, or a fragment port's records by its
+ * exit or callback token.
+ */
+export type EvidenceSelector = Selector<EventRecord> & {
+  <K extends "exitTo" | "notify", Id extends string, N extends string>(
+    run: Recorded,
+    port: {
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom key no value holds: it reads the token's kind
+      readonly "~port"?: K;
+      readonly name: N;
+      readonly fragment: Id;
+    },
+  ): ReadonlyArray<PortRecord<K, Id, N>>;
+};
 
 /**
  * Every turn one event of one definition ran, in order.

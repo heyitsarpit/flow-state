@@ -1,4 +1,4 @@
-import { addressOf } from "./instances.ts";
+import { addressOf, scopeAt } from "./instances.ts";
 import { type Brand, Option, Predicate, Result, Schema } from "effect";
 import { parseCanonical, writeJson } from "./codec.ts";
 import type { Compiled, Operation } from "./compiled.ts";
@@ -149,19 +149,9 @@ export const actorNamed = (
  * address text the machine declares no slot for.
  */
 export const slotPathAt = (compiled: Compiled, text: string) =>
-  Option.flatMap(addressOf(text), (address) => {
-    let scope: Option.Option<Compiled> = Option.some(compiled);
-
-    for (const segment of address)
-      scope = Option.flatMap(scope, (c) =>
-        Option.map(
-          Option.fromUndefinedOr(c.slots.find((s) => s.name === segment.slot)),
-          (s) => s.fragment,
-        ),
-      );
-
-    return Option.map(scope, () => address.map((s) => s.slot).join("."));
-  });
+  Option.flatMap(addressOf(text), (address) =>
+    Option.map(scopeAt(compiled, address), () => address.map((s) => s.slot).join(".")),
+  );
 
 /**
  * The write operation a saved contract key names under a subject: the root's own (subject ""), or

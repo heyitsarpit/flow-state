@@ -1,3 +1,4 @@
+import type { ShownMemory } from "../fragment-types.ts";
 import { Option, Predicate } from "effect";
 import { savedScheduleIssues } from "../core/schedule-issues.ts";
 import { issuesOf } from "../core/issues-of.ts";
@@ -58,8 +59,8 @@ export type Snapshot<
   readonly memory: Erased<D> extends true
     ? Values
     : View extends "outside"
-      ? Parts<D>["Outside"]
-      : Parts<D>["Memory"];
+      ? ShownMemory<D, Parts<D>["Outside"]>
+      : ShownMemory<D, Parts<D>["Memory"]>;
   readonly operations: Erased<D> extends true
     ? Operations
     : ReadonlyMap<keyof Parts<D>["Operations"] & string, ReadonlyMap<string, AnyRow>>;

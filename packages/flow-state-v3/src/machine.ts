@@ -101,7 +101,7 @@ type KeysOnly<R, T> = [T] extends [never]
 // The body as written, with every key its slot lacks marked, at every depth, in every union member,
 // and in the records a callback returns. A return is no fresh literal, so TypeScript's own
 // excess-key check never runs on a body function's result.
-type Exact<V, T> = unknown extends T
+export type Exact<V, T> = unknown extends T
   ? V
   : V extends Opaque
     ? V

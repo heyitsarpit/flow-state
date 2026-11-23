@@ -34,7 +34,7 @@ export const SearchPage = definition({
       failure: { NoResponse: E.Failed, Defect: E.Failed, Interrupted: E.Failed },
     }),
   }),
-  traits: { filters: Filters },
+  traits: { filters: Filters.resetOn(Schema.String) },
 });
 
 /**

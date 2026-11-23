@@ -20,6 +20,7 @@ import {
   unwrapPrivate,
 } from "./construction.ts";
 import { type Field, type Reader, slotReadsOf, type Uncertain } from "./flow.ts";
+import type { Placed, RaiseFamilies, SlotCheck, SlotsOf } from "./fragment-types.ts";
 import { declaredSlotsOf, raiseTokensOf } from "./placement.ts";
 
 export type EventFields = Fields | Uncertain;
@@ -73,50 +74,9 @@ import type {
 } from "./tokens.ts";
 
 import type { Tokens } from "./event-tokens.ts";
+import type { DefinitionCheck, LeavesOf, NamesOf, StateTree } from "./state-tree.ts";
 
-/**
- * A state tree: leaf names, and single-key compounds holding their children's list.
- */
-export type StateTree = ReadonlyArray<
-  string | { readonly [name: string]: StateTree | Branded<"placed"> | Branded<"fragment"> }
->;
-
-type NameOf<X> = X extends string ? X : keyof X & string;
-
-type ChildOf<X, N extends string> = X extends { readonly [K in N]: infer C } ? C : never;
-
-/**
- * The names of a list's direct children.
- */
-export type NamesOf<L> = L extends ReadonlyArray<infer X> ? NameOf<X> : never;
-
-/**
- * The child list of a compound named `N` in list `L`; `never` for a leaf.
- */
-export type ChildrenOf<L, N extends string> =
-  L extends ReadonlyArray<infer X> ? ChildOf<X, N> : never;
-
-/**
- * Every state path of a tree, compounds included (`ON`, `ON.PLAYING`).
- */
-export type PathsOf<L, P extends string = ""> =
-  string extends NamesOf<L> ? string : PathsOfLiteral<L, P>;
-
-type PathsOfLiteral<L, P extends string> = {
-  readonly [N in NamesOf<L>]: `${P}${N}` | PathsOfLiteral<ChildrenOf<L, N>, `${P}${N}.`>;
-}[NamesOf<L>];
-
-/**
- * Every leaf path of a tree.
- */
-export type LeavesOf<L, P extends string = ""> =
-  string extends NamesOf<L> ? string : LeavesOfLiteral<L, P>;
-
-type LeavesOfLiteral<L, P extends string> = {
-  readonly [N in NamesOf<L>]: [ChildrenOf<L, N>] extends [never]
-    ? `${P}${N}`
-    : LeavesOfLiteral<ChildrenOf<L, N>, `${P}${N}.`>;
-}[NamesOf<L>];
+export type { ChildrenOf, LeavesOf, NamesOf, PathsOf, StateTree, WrittenOf } from "./state-tree.ts";
 
 /**
  * A context slot (`Flow.context`): a value of its Schema read from one provider's tokens, a
@@ -150,25 +110,6 @@ export type ContextOf<Cx> = {
   readonly [K in keyof Cx]: Cx[K] extends ContextSlot<infer V> ? V : never;
 };
 
-// What a states list may not hold, by sibling list: a name twice, or a compound with no children.
-type ListFault<L, Seen = never> = L extends readonly [infer H, ...infer T]
-  ? | (NameOf<H> extends Seen ? "a duplicate state name" : never)
-    | (H extends string
-        ? never
-        : ChildrenOf<readonly [H], NameOf<H>> extends readonly []
-          ? "a compound with no children"
-          : ListFault<ChildrenOf<readonly [H], NameOf<H>>>)
-    | ListFault<T, Seen | NameOf<H>>
-  : never;
-
-// A definition's literal checks: its states list kept literal and well formed, and a non-empty id.
-type DefinitionCheck<States, Id extends string> = (string extends NamesOf<States>
-  ? { readonly states: "a states list widened to string[]: write it inline" }
-  : [ListFault<States>] extends [never]
-    ? Record<never, never>
-    : { readonly states: ListFault<States> }) &
-  (Id extends "" ? { readonly id: "a non-empty id" } : Record<never, never>);
-
 type DefinitionConfig<
   States extends StateTree,
   Ev extends Readonly<Record<string, EventFields>>,
@@ -178,6 +119,7 @@ type DefinitionConfig<
   Cx extends ContextConfig,
   Id extends string,
   Sch extends ScheduleDecls,
+  Tr extends Readonly<Record<string, Placed>>,
 > = {
   readonly id: Id;
   readonly persist?: boolean;
@@ -188,7 +130,7 @@ type DefinitionConfig<
   readonly context?: Cx;
   readonly operations?: (tokens: { readonly E: Tokens<In, Id> }) => O;
   readonly schedules?: Sch;
-  readonly traits?: Readonly<Record<string, Container>>;
+  readonly traits?: Tr;
 };
 
 /**
@@ -237,8 +179,13 @@ export type Definition<
   Cx extends ContextConfig = ContextConfig,
   Id extends string = string,
   Sch extends ScheduleDecls = ScheduleDecls,
+  Tr extends Readonly<Record<string, Placed>> = Record<never, never>,
+  Fragment extends boolean = false,
 > = Branded<"definition"> & {
-  readonly [Declared]: Declaration<States, Ev, In, M, O, Cx, Sch>;
+  readonly [Declared]: Declaration<States, Ev, In, M, O, Cx, Sch> & {
+    readonly traits: Tr;
+    readonly fragment: Fragment;
+  };
   readonly id: Id;
   readonly persist: boolean;
   readonly M: {
@@ -252,7 +199,7 @@ export type Definition<
   readonly S: StateTokens<States, "", Id, LeavesOf<States>, ProvidedBy<States, M>> & {
     readonly root: RootToken<LeavesOf<States>, NamesOf<States>>;
   };
-  readonly E: Tokens<Ev & In, Id>;
+  readonly E: Tokens<Ev & In, Id> & RaiseFamilies<SlotsOf<States, Tr>, MemoryOf<M>, Id>;
   readonly O: Handles<O, MemoryOf<M>, Id, LeavesOf<States>, Partial<ContextOf<Cx>>>;
   readonly Event: Schema.Codec<
     { readonly [K in keyof Ev & string]: Envelope<K, PayloadOf<Ev[K]>> }[keyof Ev & string],
@@ -386,9 +333,12 @@ export const definition = door<
     Cx extends ContextConfig = Record<never, never>,
     const Id extends string = string,
     const Sch extends ScheduleDecls = Record<never, never>,
+    Tr extends Readonly<Record<string, Placed>> = Record<never, never>,
   >(
-    config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch> & DefinitionCheck<States, Id>,
-  ) => Definition<States, Ev, In, M, O, Cx, Id, Sch>
+    config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch, Tr> &
+      DefinitionCheck<States, Id> &
+      SlotCheck<SlotsOf<States, Tr>, MemoryOf<M>>,
+  ) => Definition<States, Ev, In, M, O, Cx, Id, Sch, Tr>
 >("definition", (config: ErasedConfig) => declare(config, false));
 
 /**
@@ -411,10 +361,17 @@ export const erasedDefinition = door<
  * A fragment's own definition: its declaration built as a definition's, its states list possibly
  * empty.
  */
-export const fragmentDefinition = door<(config: ErasedConfig) => AnyDefinition>(
-  "definition",
-  (config: ErasedConfig) => declare(config, true),
-);
+export const fragmentDefinition = door<
+  (
+    config: ErasedConfig,
+  ) => Definition<
+    StateTree,
+    Readonly<Record<string, EventFields>>,
+    Readonly<Record<string, EventFields>>,
+    MemoryConfig,
+    Record<never, never>
+  >
+>("definition", (config: ErasedConfig) => declare(config, true));
 
 /**
  * A definition's construction, for `definition` and for a fragment's own declaration: a fragment's

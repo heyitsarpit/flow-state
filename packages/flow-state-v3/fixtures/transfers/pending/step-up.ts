@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Flow, subroutine } from "../../../src/index.ts";
+import { deny, Flow, subroutine } from "../../../src/index.ts";
 
 /**
  * The bank's extra check on a large transfer: the code it texted, checked by the bank. A code the
@@ -17,7 +17,7 @@ export const StepUp = subroutine(
       Accepted: exits.Verified,
       Refused: [
         {
-          guard: [({ memory }) => memory.tries < 2],
+          guard: [({ memory }) => memory.tries < 2 || deny("OutOfTries")],
           updateMemory: ({ memory }) => ({ tries: memory.tries + 1 }),
         },
         exits.Failed.from(({ memory }) => ({ tries: memory.tries + 1 })),

@@ -55,6 +55,22 @@ const unescaped = (key: string) =>
 const SEGMENT = /^([^[\]/]+)(?:\[([^[\]/]*)\])?$/u;
 
 /**
+ * The Compiled of the scope at an address, through each slot's fragment from the host's; none when
+ * a slot on the way is undeclared.
+ */
+export const scopeAt = (compiled: Compiled, address: Address) =>
+  address.reduce<Option.Option<Compiled>>(
+    (scope, segment) =>
+      Option.flatMap(scope, (c) =>
+        Option.map(
+          Option.fromUndefinedOr(c.slots.find((s) => s.name === segment.slot)),
+          (s) => s.fragment,
+        ),
+      ),
+    Option.some(compiled),
+  );
+
+/**
  * The address an address text names, read back as {@link addressKey} wrote it; none for a text it
  * never writes. The writer's codec for a saved instance's place.
  */

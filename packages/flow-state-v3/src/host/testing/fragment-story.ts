@@ -3,7 +3,7 @@ import { is } from "../../config.ts";
 import { InternalsId, Source, type Values } from "../../core/compiled.ts";
 import { defect } from "../../core/defect.ts";
 import { erasedDefinition } from "../../definition.ts";
-import { entry } from "../../entry.ts";
+import { door } from "../../entry.ts";
 import { Flow } from "../../flow.ts";
 import type { FragmentInternals } from "../../fragment.ts";
 import { erasedMachine } from "../../machine.ts";
@@ -11,7 +11,7 @@ import { type Branded, type Container, internalsOf, isMade } from "../../made.ts
 import { actorRef, app, configOf, runtimeSetup } from "../runtime.ts";
 import type { StoryRun } from "./run.ts";
 import { type Step, StepData } from "./steps.ts";
-import { type Story, storyOf } from "./story.ts";
+import { type NewName, type Story, storyOf } from "./story.ts";
 
 // RETURN_TYPE: a type guard states the made value it narrows to.
 const isFragment = (value: Container): value is Branded<"fragment"> => isMade("fragment")(value);
@@ -123,21 +123,41 @@ const hostOf = (fragment: Container) => {
  * A fragment's Story: the fragment alone in a stand-in host, entered with its input, sent its
  * host events, and left; its exits and callbacks are the run's `Exited` and `Called` records.
  */
-export type FragmentStory = {
-  readonly enter: (input: Values) => FragmentStory;
-  readonly send: (event: { readonly _tag: string }) => FragmentStory;
-  readonly leave: () => FragmentStory;
-  readonly advance: (duration: Duration.Input) => FragmentStory;
-  readonly checkpoint: (name: string) => FragmentStory;
+export type FragmentStory<F extends Storied = Storied, Names extends string = never> = {
+  readonly enter: (input: F["Input"]["Type"]) => FragmentStory<F, Names>;
+  readonly send: (event: F["Event"]["Type"]) => FragmentStory<F, Names>;
+  readonly leave: () => FragmentStory<F, Names>;
+  readonly advance: (duration: Duration.Input) => FragmentStory<F, Names>;
+  readonly checkpoint: <const N extends string>(
+    name: N & NewName<N, Names>,
+  ) => FragmentStory<F, Names | N>;
+  readonly run: () => Promise<StoryRun<Names>>;
+};
+
+/**
+ * What `Story.fragment` takes: a trait or a subroutine, by its `Input` and `Event` Schemas.
+ */
+export type Storied = Branded<"fragment"> & {
+  readonly Input: { readonly Type: Values };
+  readonly Event: { readonly Type: { readonly _tag: string } };
+};
+
+// The fragment Story as the stand-in host runs it, its names erased.
+type Erased = {
+  readonly enter: (input: Values) => Erased;
+  readonly send: (event: { readonly _tag: string }) => Erased;
+  readonly leave: () => Erased;
+  readonly advance: (duration: Duration.Input) => Erased;
+  readonly checkpoint: (name: string) => Erased;
   readonly run: () => Promise<StoryRun<string>>;
 };
 
-// RETURN_TYPE: each word returns the fragment Story contract.
+// RETURN_TYPE: each word returns the erased fragment Story.
 const fragmentStoryOf = (
   empty: Story,
   steps: ReadonlyArray<Step>,
   ref: ReturnType<typeof hostOf>["ref"],
-): FragmentStory => {
+): Erased => {
   const next = (...words: ReadonlyArray<(story: Story) => Story>) =>
     fragmentStoryOf(empty, [...steps, ...words.flatMap((word) => word(empty).steps)], ref);
 
@@ -169,19 +189,19 @@ const fragmentStoryOf = (
  * out. Every exit taken is an `Exited` record and every callback notified (`whenAbandoned`'s
  * included) a `Called` record of the run.
  */
-export const fragmentStory = entry(
-  "Story.fragment",
-  (fragment: Container, options: { readonly id: string }) => {
-    const { machine, ref } = hostOf(fragment);
+export const fragmentStory = door<
+  // RETURN_TYPE: the exported fragment Story with no checkpoints yet.
+  <F extends Storied>(fragment: F, options: { readonly id: string }) => FragmentStory<F>
+>("Story.fragment", (fragment: Container, options: { readonly id: string }) => {
+  const { machine, ref } = hostOf(fragment);
 
-    const setup = runtimeSetup({
-      app: app({ id: `story-${options.id}`, machines: { alone: machine } }),
-    });
+  const setup = runtimeSetup({
+    app: app({ id: `story-${options.id}`, machines: { alone: machine } }),
+  });
 
-    return fragmentStoryOf(
-      storyOf({ config: configOf(setup), fixtures: [], world: [] }, options.id),
-      [],
-      ref,
-    );
-  },
-);
+  return fragmentStoryOf(
+    storyOf({ config: configOf(setup), fixtures: [], world: [] }, options.id),
+    [],
+    ref,
+  );
+});

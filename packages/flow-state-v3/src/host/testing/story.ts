@@ -222,9 +222,7 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
  * - A fixture must not resume a fiber from a host Promise: a run never yields to the host.
  */
 export const Story = {
-  fragment: entry("Story.fragment", (...args: Parameters<typeof fragmentStory>) =>
-    fragmentStory(...args),
-  ),
+  fragment: fragmentStory,
   app: entry(
     "Story.app",
     // RETURN_TYPE: the exported Story contract with no checkpoints yet.

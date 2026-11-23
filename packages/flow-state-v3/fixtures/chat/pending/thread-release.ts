@@ -57,7 +57,7 @@ export const ResetThread = definition({
     replyTo: Flow.initial(Schema.String, ""),
     drafts: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
   },
-  traits: { composer: Composer },
+  traits: { composer: Composer.resetOn(Schema.String) },
   context: { author: Flow.context(Account.M.who) },
   operations: ({ E }) => ({
     history: history.outcomes({

@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { actorRef, definition, Flow, machine, send } from "../../../src/index.ts";
+import { actorRef, definition, deny, Flow, machine, send } from "../../../src/index.ts";
 import { SyncMachine } from "../machines/sync.ts";
 import { RateLimit } from "./rate-limit.ts";
 
@@ -80,7 +80,7 @@ export const RepoMachine = machine(Repo, ({ S, E, C }) => ({
     },
     LimitSeen: [
       {
-        guard: [({ event }) => event.limited],
+        guard: [({ event }) => event.limited || deny("NotLimited")],
         updateMemory: () => ({ limited: true }),
         raise: [E.limit.Limited],
       },

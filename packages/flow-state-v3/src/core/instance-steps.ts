@@ -4,12 +4,14 @@ import { StepShown } from "./evidence.ts";
 import {
   type AddressKey,
   addressKey,
+  addressOf,
   type Instance,
   type Instances,
   InstanceStep,
   releases,
   ROOT,
   reconcile,
+  scopeAt,
 } from "./instances.ts";
 import { historyAfter, type Move } from "./tree.ts";
 import { type ActivationId, type ActorId, type ActorRecord, actorKey } from "./world.ts";
@@ -254,30 +256,59 @@ export const startsOf = (incarnation: { readonly instances: Instances }) =>
 
 const addressKeyOf = (instance: Instance) => addressKey(instance.address.slice(0, -1));
 
+// The id of the fragment whose instance is at an address text.
+const fragmentAt = (compiled: Compiled, text: string) =>
+  Option.getOrElse(
+    Option.map(
+      Option.flatMap(addressOf(text), (address) => scopeAt(compiled, address)),
+      (c) => c.id,
+    ),
+    () => text,
+  );
+
 /**
  * The ports a turn's parts used, as evidence acts: each exit taken and each callback notified or
- * told on abandonment, at the instance whose port it is.
+ * told on abandonment, at the instance whose port it is, named by its fragment.
  */
-export const portsOf = (actor: ActorId, turn: Turn) =>
+export const portsOf = (compiled: Compiled, actor: ActorId, turn: Turn) =>
   turn.parts.flatMap((part) =>
     Option.toArray(
       PartCause.$match(part.cause, {
         Source: () => Option.none<Act>(),
         Raise: () => Option.none<Act>(),
-        Exit: ({ from }) =>
-          Option.some(
-            Act.Exited({ actor, address: turn.parts[from]?.address ?? "", exit: part.event.tag }),
-          ),
-        Notify: ({ from }) =>
+        Exit: ({ from }) => {
+          const address = turn.parts[from]?.address ?? "";
+
+          return Option.some(
+            Act.Exited({
+              actor,
+              address,
+              fragment: fragmentAt(compiled, address),
+              exit: part.event.tag,
+            }),
+          );
+        },
+        Notify: ({ from }) => {
+          const address = turn.parts[from]?.address ?? "";
+
+          return Option.some(
+            Act.Called({
+              actor,
+              address,
+              fragment: fragmentAt(compiled, address),
+              callback: part.event.tag,
+            }),
+          );
+        },
+        Abandoned: ({ of }) =>
           Option.some(
             Act.Called({
               actor,
-              address: turn.parts[from]?.address ?? "",
+              address: of,
+              fragment: fragmentAt(compiled, of),
               callback: part.event.tag,
             }),
           ),
-        Abandoned: ({ of }) =>
-          Option.some(Act.Called({ actor, address: of, callback: part.event.tag })),
       }),
     ),
   );

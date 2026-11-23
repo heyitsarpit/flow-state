@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Story } from "../../../src/host/testing/index.ts";
+import { evidenceOf, Story } from "../../../src/host/testing/index.ts";
 
 // `Story.fragment` runs a trait or a subroutine alone in a stand-in host (Testing O1: enter, leave,
 // public events and `hostEvents` sendable; notifications, `whenAbandoned`'s included, are callback
@@ -7,12 +7,6 @@ import { Story } from "../../../src/host/testing/index.ts";
 // inside each test, since `trait` and `subroutine` are not built.
 
 const threeDs = () => import("../../../fixtures/shop/pending/three-d-secure.ts");
-
-// The records a fragment Story's run shows for its exits and callbacks, by name.
-const recordsOf = (evidence: ReadonlyArray<unknown>, kind: "exit" | "callback") =>
-  evidence.flatMap((e) =>
-    typeof e === "object" && e !== null && kind in e ? [(e as Record<string, unknown>)[kind]] : [],
-  );
 
 describe("Story.fragment (Testing O1)", () => {
   it("Testing O1: a subroutine alone enters at its default, hears its host events, and its exit is an exit record", async () => {
@@ -25,8 +19,8 @@ describe("Story.fragment (Testing O1)", () => {
       .checkpoint("passed")
       .run();
 
-    expect(recordsOf(run.evidence, "exit")).toEqual(["Passed"]);
-    expect(recordsOf(run.evidence, "callback")).toEqual([]);
+    expect(evidenceOf(run, ThreeDSecure.exits.Passed).map((e) => e.exit)).toEqual(["Passed"]);
+    expect(evidenceOf(run, ThreeDSecure.callbacks.onLeftOpen)).toEqual([]);
   });
 
   it("Testing O1: leaving a subroutine alone abandons it, and its `whenAbandoned` is one callback record", async () => {
@@ -38,7 +32,9 @@ describe("Story.fragment (Testing O1)", () => {
       .checkpoint("left")
       .run();
 
-    expect(recordsOf(run.evidence, "exit")).toEqual([]);
-    expect(recordsOf(run.evidence, "callback")).toEqual(["onLeftOpen"]);
+    expect(run.evidence.filter((e) => e._tag === "Exited")).toEqual([]);
+    expect(evidenceOf(run, ThreeDSecure.callbacks.onLeftOpen).map((e) => e.callback)).toEqual([
+      "onLeftOpen",
+    ]);
   });
 });

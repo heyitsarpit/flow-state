@@ -38,20 +38,27 @@ export type Placeable = {
   readonly events: Readonly<Record<string, EventFields>>;
 };
 
-// A placement's face: each further option returns a new placement.
+// A placement's face: each further option returns a new placement; a placement of copies has no
+// `.resetOn`, since a copy's key names its instance.
 // RETURN_TYPE: recursive: each option returns a placement of the same face.
-const placementOf = (internals: PlacementInternals): Container =>
-  made(
-    "placement",
-    Symbol("flow-state/placement"),
-    {
-      resumable: builder("resumable", () => placementOf({ ...internals, resumable: true })),
-      resetOn: builder("resetOn", (schema: Plain) =>
-        placementOf({ ...internals, reset: Option.some(schema) }),
-      ),
-    },
-    internals,
-  );
+const placementOf = (internals: PlacementInternals): Container => {
+  const resumable = builder("resumable", () => placementOf({ ...internals, resumable: true }));
+  const owner = Symbol("flow-state/placement");
+
+  return Option.isSome(internals.each)
+    ? made("placement", owner, { resumable }, internals)
+    : made(
+        "placement",
+        owner,
+        {
+          resumable,
+          resetOn: builder("resetOn", (schema: Plain) =>
+            placementOf({ ...internals, reset: Option.some(schema) }),
+          ),
+        },
+        internals,
+      );
+};
 
 // An `.each` spec as written, read once: a field that is no string, or a max that is no count, is
 // left for the host's compile to refuse.

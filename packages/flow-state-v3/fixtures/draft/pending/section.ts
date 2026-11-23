@@ -20,7 +20,7 @@ export const Section = trait(
       heading: Flow.input(Schema.String),
       picked: Flow.initial(Schema.NullOr(Picked), null),
     },
-    traits: { picture: ImageUpload },
+    traits: { picture: ImageUpload.resetOn(Schema.NullOr(Schema.String)) },
   },
   () => ({
     traits: {

@@ -3,14 +3,15 @@ import type { Fields } from "./contract.ts";
 import type { Declaration } from "./declaration-of.ts";
 import type {
   AnyDefinition,
-  ChildrenOf,
   ContextOf,
   Envelope,
   LeavesOf,
   NamesOf,
   PathsOf,
+  WrittenOf,
 } from "./definition.ts";
-import type { Input, Plain, Private, Uncertain } from "./flow.ts";
+import type { Abandoned, Fillings, SlotFilling } from "./fragment-types.ts";
+import type { Input, Plain, PlacedState, Private, Uncertain } from "./flow.ts";
 import type { Branded, Kind } from "./made.ts";
 import type { Change, ContextTokens, On, StateConfig, StateToken } from "./tokens.ts";
 
@@ -82,6 +83,7 @@ export type Parts<D extends AnyDefinition> = D extends {
   : never;
 
 type PartsOf<X extends Declaration, Id extends string> = {
+  readonly Traits: X extends { readonly traits: infer T } ? T : Record<never, never>;
   readonly Id: Id;
   readonly Tree: X["states"];
   readonly S: PathsOf<X["states"]>;
@@ -89,7 +91,9 @@ type PartsOf<X extends Declaration, Id extends string> = {
   readonly Public: X["events"];
   readonly Events: X["events"] & X["internalEvents"];
   readonly Memory: MemoryOf<X["memory"]>;
-  readonly Writable: WritableOf<X["memory"]>;
+  readonly Writable: X extends { readonly fragment: true }
+    ? MemoryOf<X["memory"]>
+    : WritableOf<X["memory"]>;
   readonly Outside: OutsideOf<X["memory"]>;
   readonly Input: InputOf<X["memory"]>;
   readonly Slots: X["context"];
@@ -126,33 +130,83 @@ type LeafBody<D extends AnyDefinition> = StateConfig<
   Parts<D>["Schedules"]
 >;
 
-type StatesBody<D extends AnyDefinition, L, P extends string> = {
-  readonly [N in NamesOf<L>]?: NodeBody<D, ChildrenOf<L, N>, `${P}${N}.`>;
+// Whether a state body must be written: it fills a slot that must be filled.
+type Must<X> = Empty extends Omit<X, "default"> ? false : true;
+
+type StatesBody<D extends AnyDefinition, L, P extends string> =
+  string extends NamesOf<L>
+    ? { readonly [N in NamesOf<L>]?: NodeBody<D, WrittenOf<L, N>, `${P}${N}.`> }
+    : LiteralStatesBody<D, L, P>;
+
+type LiteralStatesBody<D extends AnyDefinition, L, P extends string> = {
+  readonly [
+    N in NamesOf<L> as Must<NodeBody<D, WrittenOf<L, N>, `${P}${N}.`>> extends true ? N : never
+  ]: NodeBody<D, WrittenOf<L, N>, `${P}${N}.`>;
+} & {
+  readonly [
+    N in NamesOf<L> as Must<NodeBody<D, WrittenOf<L, N>, `${P}${N}.`>> extends true ? never : N
+  ]?: NodeBody<D, WrittenOf<L, N>, `${P}${N}.`>;
 };
 
-type NodeBody<D extends AnyDefinition, C, P extends string> = [C] extends [never]
+type StatesKey<D extends AnyDefinition, L, P extends string> =
+  string extends NamesOf<L>
+    ? { readonly states?: StatesBody<D, L, P> }
+    : Must<StatesBody<D, L, P>> extends true
+      ? { readonly states: StatesBody<D, L, P> }
+      : { readonly states?: StatesBody<D, L, P> };
+
+type NodeBody<D extends AnyDefinition, W, P extends string> = [W] extends [never]
   ? LeafBody<D>
-  : CompoundBody<D, C, P>;
+  : [W] extends [PlacedState<infer C, infer T>]
+    ? NodeBody<D, C, P> & SlotFillings<D, T>
+    : [W] extends [Branded<"fragment">]
+      ? LeafBody<D> & SlotFilling<Parts<D>, W>
+      : [W] extends [ReadonlyArray<unknown>]
+        ? CompoundBody<D, W, P>
+        : LeafBody<D>;
+
+type SlotFillings<D extends AnyDefinition, T> = [keyof T] extends [never]
+  ? Empty
+  : Empty extends Fillings<Parts<D>, T>
+    ? { readonly traits?: Fillings<Parts<D>, T> }
+    : { readonly traits: Fillings<Parts<D>, T> };
+
+type Empty = Record<never, never>;
 
 type CompoundBody<D extends AnyDefinition, L, P extends string> = {
   readonly on?: Handlers<D>;
   readonly schedules?: LeafBody<D>["schedules"];
   readonly activities?: LeafBody<D>["activities"];
   readonly default: StateToken<`${P}${NamesOf<L>}`, Parts<D>["Id"]>;
-  readonly states?: StatesBody<D, L, P>;
-};
+} & StatesKey<D, L, P>;
 
 /**
  * What a machine body returns: the root's default child, handlers and reactions, and each state's
  * body, mirroring the definition's tree: a compound has a default direct child and its children's
  * bodies; a leaf has neither. `onContext` holds the `C.slot.change` reactions, live in every state.
+ * A slot is filled where it is placed: a root trait under the root's `traits`, a state's under its
+ * own, and a subroutine state's `input`, `callbacks` and `exits` in that state's body.
  */
 export type MachineBody<D extends AnyDefinition> = {
   readonly on?: Handlers<D>;
   readonly onContext?: ReadonlyArray<Change>;
   readonly default: StateToken<`${NamesOf<Parts<D>["Tree"]>}`, Parts<D>["Id"]>;
-  readonly states?: StatesBody<D, Parts<D>["Tree"], "">;
-};
+} & StatesKey<D, Parts<D>["Tree"], ""> &
+  SlotFillings<D, Parts<D>["Traits"]>;
+
+/**
+ * What a fragment's body returns: a machine body's parts with its default optional (a trait has
+ * none, a subroutine may declare it), its root's schedules and activities, and what an abandoned
+ * instance does, in order (`whenAbandoned`).
+ */
+export type FragmentBody<D extends AnyDefinition> = {
+  readonly on?: Handlers<D>;
+  readonly default?: StateToken<`${NamesOf<Parts<D>["Tree"]>}`, Parts<D>["Id"]>;
+  readonly schedules?: LeafBody<D>["schedules"];
+  readonly activities?: LeafBody<D>["activities"];
+  readonly whenAbandoned?: Abandoned<Parts<D>["Id"]>;
+} & StatesKey<D, Parts<D>["Tree"], ""> &
+  SlotFillings<D, Parts<D>["Traits"]>;
 
 /**
  * The tokens a machine body receives: the definition's `S`, `E` and `O`, and `C`, its context

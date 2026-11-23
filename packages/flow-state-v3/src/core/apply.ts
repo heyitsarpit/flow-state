@@ -314,7 +314,9 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
         }),
       );
 
-      for (const ported of portsOf(incarnation.actor, turn)) tx.act(ported);
+      const compiled = tx.machines.get(incarnation.actor.machine) ?? defect("a turn of no machine");
+
+      for (const ported of portsOf(compiled, incarnation.actor, turn)) tx.act(ported);
 
       for (const [ended, operation] of endedReleases(before, turn))
         lanes.cancelOwned(incarnation, ended, operation);

@@ -94,9 +94,9 @@ export const CartMachine = machine(Cart, ({ S, E, O }) => ({
             wanted: { ...memory.wanted, [payload.lineId]: 0 },
           }),
           actions: [
-            O.set.commit(({ memory, payload }) => ({
+            O.set.commit(({ memory, event }) => ({
               cartId: memory.owner,
-              lineId: payload.lineId,
+              lineId: event.lineId,
               quantity: 0,
             })),
           ],
