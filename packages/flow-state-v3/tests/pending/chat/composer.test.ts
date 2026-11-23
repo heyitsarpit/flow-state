@@ -40,6 +40,10 @@ const uploadLanes = (cut: Cut) =>
     ),
   );
 
+// The codes a run's boots reported.
+const reportedCodes = (run: { readonly evidence: ReadonlyArray<{ readonly _tag: string }> }) =>
+  run.evidence.flatMap((e) => (e._tag === "Reported" ? [String(Reflect.get(e, "code"))] : []));
+
 const laneOf = (cut: Cut, ref: string) =>
   Object.entries(uploadLanes(cut)).flatMap(([key, state]) => (key.includes(ref) ? [state] : []));
 
@@ -158,7 +162,7 @@ describe("an ending that waits for its subject (Changes R17, I9 subject-held hal
 });
 
 describe("a slot the definition no longer declares (Changes End table, Dropped; Records Carried)", () => {
-  it.fails("Changes End table, Dropped: under a release with no composer, the composer and its uploads are dropped with no callback and no release; the upload's lane is carried as Retired", async () => {
+  it("Changes End table, Dropped: under a release with no composer, the composer and its uploads are dropped with no callback and no release; the upload's lane is carried as Retired", async () => {
     const { writing, composerDropped } = await stories();
     const first = await playedFragments(writing("chat/composer-before-drop").checkpoint("saved"));
     const run = await playedFragments(
@@ -173,6 +177,7 @@ describe("a slot the definition no longer declares (Changes End table, Dropped; 
         e._tag === "Ended" && e.reason === "Cancelled" ? [`${e.channel} ${e.reason}`] : [],
       ),
     ).toEqual([]);
-    expect(laneOf(run.checkpoints.booted, "photo")).toEqual(["Held"]);
+    expect(laneOf(run.checkpoints.booted, "photo")).toEqual([]);
+    expect(reportedCodes(run)).toContain("ObligationCarried");
   });
 });

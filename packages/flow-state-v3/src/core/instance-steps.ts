@@ -14,8 +14,9 @@ import {
   scopeAt,
 } from "./instances.ts";
 import { historyAfter, type Move } from "./tree.ts";
-import { type ActivationId, type ActorId, type ActorRecord, actorKey } from "./world.ts";
+import type { ActivationId, ActorId, ActorRecord } from "./world.ts";
 import { Act } from "./evidence-of.ts";
+import { keyText, RecordKey } from "./record-key.ts";
 import { PartCause, type Turn } from "./walk-types.ts";
 import type { Reported } from "./evidence.ts";
 
@@ -202,7 +203,11 @@ export const begunInstances = (
   for (const r of Option.toArray(record))
     for (const step of reconciled.steps)
       if (InstanceStep.$is("End")(step) && step.cause === "Reset")
-        report({ code: "InstanceReset", record: Option.some(actorKey(r.actor)), reason: step.at });
+        report({
+          code: "InstanceReset",
+          record: Option.some(keyText(RecordKey.Actor({ owner: r.actor }))),
+          reason: step.at,
+        });
 
   return applySteps(mint, placed, root, {
     steps: reconciled.steps,

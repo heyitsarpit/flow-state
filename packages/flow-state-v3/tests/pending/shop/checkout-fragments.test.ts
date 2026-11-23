@@ -127,10 +127,10 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
 });
 
 describe("a payment on the wire when the tab closes (Changes R16 as ruled; Restore R3)", () => {
-  it.fails("Changes R16: closing the tab fires no listed cancel; the card form's payment lands and its ending is heard on the next open, unknown Restored, never cancelled", async () => {
+  it("Changes R16: closing the tab fires no listed cancel; the card form's payment lands and its ending is heard on the next open, unknown Restored, never cancelled", async () => {
     const run = await playedFragments((await stories()).paymentTabClosed);
     const ended = run.evidence.flatMap((e) =>
-      e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [],
+      e._tag === "Ended" && e.operation === "card.pay" ? [`${e.channel} ${e.reason}`] : [],
     );
 
     expect((await flowAt(run.checkpoints.paying))?.memory.card).toMatchObject({

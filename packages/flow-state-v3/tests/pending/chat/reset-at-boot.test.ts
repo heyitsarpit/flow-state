@@ -16,7 +16,7 @@ const uploadLanes = (cut: Cut) =>
   cut.unsettled.flatMap((u) => u.lanes.filter((l) => l.operation.endsWith("upload")));
 
 describe("a reset value changed by a release (Restore R2, I19)", () => {
-  it.fails("Restore I19: the composer resets at the boot, before anything else reaches the thread, handing nothing back", async () => {
+  it("Restore I19: the composer resets at the boot, before anything else reaches the thread, handing nothing back", async () => {
     const { savedWriting, resetAtBoot, resetGeneral } = await stories();
     const first = await playedFragments(savedWriting);
 
@@ -32,7 +32,7 @@ describe("a reset value changed by a release (Restore R2, I19)", () => {
     });
   });
 
-  it.fails("Restore R2, InstanceReset: the boot reports the composer it reset, once, naming its record and its place", async () => {
+  it("Restore R2, InstanceReset: the boot reports the composer it reset, once, naming its record and its place", async () => {
     const { savedWriting, resetAtBoot } = await stories();
     const first = await playedFragments(savedWriting);
     const run = await playedFragments(resetAtBoot(first.checkpoints.saved.records.stored));

@@ -24,11 +24,12 @@ export const ownedRowsSaved = {
 };
 
 // What a start reports between its Incarnated and its first turn: the published snapshot, each
-// row it queues, and each unknown Restored it owes.
+// row it queues, each unknown Restored it owes, and each instance its boot reset (Restore R2).
 const START_REPORTS: ReadonlySet<Evidence["_tag"]> = new Set<Evidence["_tag"]>([
   "Published",
   "Unparked",
   "Ended",
+  "Reported",
 ]);
 
 // A turn that starts or thaws an instance: the delivery point of the rows held for its address
