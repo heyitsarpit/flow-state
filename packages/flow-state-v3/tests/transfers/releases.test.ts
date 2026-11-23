@@ -153,6 +153,31 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
     expect(endedIn(run, 3)).toEqual([]);
   });
 
+  it.fails("Records I4, I11, Fates Kept(Newer): a plain dispose and a fresh ensure of the kept account leave its newer position's bytes, so the group is never split from its newer work record", async () => {
+    const first = checked(await lostThenReload.run());
+    const written = first.checkpoints.sending.records.stored;
+
+    const stored = new Map(
+      [...written].map(([key, text]) => [key, key === ACCOUNT_WORK ? newerOf(text) : text]),
+    );
+
+    const run = checked(
+      await bankStory("transfers/newer-record-disposed")
+        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+        .reload()
+        .ensure(account)
+        .dispose(account)
+        .ensure(account)
+        .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    expect(run.checkpoints.again.records.stored.get(ACCOUNT)).toBe(stored.get(ACCOUNT));
+    expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
+  });
+
   it.fails("Records Fates Kept(Newer), I11: both keys of the group are reported RecordKept, the position held with the work record though it is of this format", async () => {
     const { run } = await newer();
 
@@ -283,7 +308,7 @@ describe("a release that names transfers by number (Records reference table, lan
     expect([...endedIn(run, 2), ...endedIn(run, 3)]).toEqual([]);
   });
 
-  it("Records Identity, Carried (@plan.Pending D42): transfer 7 is sent and lands while t1, saved under its text id, stays carried and reported ObligationCarried", async () => {
+  it("Records Identity, Carried: transfer 7 is sent and lands while t1, saved under its text id, stays carried and reported ObligationCarried", async () => {
     const first = checked(await lostThenReload.run());
 
     const run = checked(

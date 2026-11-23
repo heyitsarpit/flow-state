@@ -452,4 +452,13 @@ export const recordFaults: ReadonlyArray<Fault> = [
     "    !actor.name.startsWith(LOCAL_PREFIX);",
     "    (actor.name.startsWith(LOCAL_PREFIX) || true);",
   ),
+  fault(
+    "capture-ignores-fate",
+    "Records I4, R10, Fates Kept",
+    ["tests/transfers/releases.test.ts"],
+    "capture writes over a key the boot kept, so a newer build's record is replaced by this build's",
+    "src/core/persist.ts",
+    "  const keptUnread = (key: string) =>\n    Option.exists(",
+    '  const keptUnread = (key: string) =>\n    key === "" &&\n    Option.exists(',
+  ),
 ];

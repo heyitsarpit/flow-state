@@ -893,6 +893,32 @@ tasks
             (outside range). Flip A: 9 clean; 3 per-key RecordNotPersisted reds accepted as blocker 3; 4 stamp-first
             reds changed to a note. Flip B: guard conflict accepted as blocker 2; pin gap noted; other cheats are caught
             by cited guards (spot-checked). Cohesion: the dispose writer accepted as blocker 1; the rest noted.
+        comment     2026-11-23T13:38:31Z
+            Requirements fix round (requirements lead, 2026-11-23), the review's three blockers, each verified: 1.
+            Dispose column for the fate table: a plain dispose keeps every fate (Live: the record stays; Reset: bytes
+            kept; any Kept, Dormant: fate and bytes kept), and only forget leaves. Origin: `incarnations.ts#dispose`
+            drops the position's `quarantined` mark on every end, and `persist.ts#keptUnread` reads that mark, so the
+            next capture writes over a newer position while its work record stays newer. Red:
+            `tests/transfers/releases.test.ts` "a plain dispose and a fresh ensure of the kept account" (fails on the
+            position's bytes). Fault `capture-ignores-fate` (Records I4, caught by the same file's kept-bytes guard); a
+            dispose-specific fault lands with the fix, since today's code is the wrong side. 2. Tests that flip with the
+            build: `tests/transfers/durability.test.ts`, `tests/shop/unread-owed.test.ts`,
+            `tests/restore/restore.test.ts` (newer work record) and `tests/restore/saved-records.test.ts` (orphan) keep
+            their guards with the code left out and gain an `it.fails` naming RecordKept. 3. @spec.Records Fates revised
+            to one report per key per boot, logged in `wiki/specs/specs.log`. The D42 test title now cites
+            Records Identity.
+        comment     2026-11-23T13:38:31Z
+            [decided: agent requirements 2026-11-23] Revises the report-code decision above: RecordKept for Kept(Newer)
+            and Kept(Orphan) only, records this build does not read by design; Kept(Foreign) and Kept(Name) stay
+            RecordUndecodable with Reset and Kept(Structure). Why: a key or name that does not parse is a record that
+            fails to read, and existing guards (`saved-records.test.ts` Stage 1 row 1, `restore.test.ts` odd names)
+            already pin it. Reverse: RecordKept for every Kept.
+        comment     2026-11-23T13:38:32Z
+            Owed by the build (requirements review, routed): a reload while transfer 7 is out, asserting t1's bytes and
+            ObligationCarried; forget exits of Kept(Newer) and of an orphan's scope, with other keys surviving; the
+            stamp reds re-read once stamps are written (their sorted-names and omitted-events claims); the `FORMAT` and
+            Shapes' hash pin; the codecSig stability test (two load orders, a minified build); one home for the three
+            new report codes; the dispose-path fault; the unsettledWrites step samples.
     T22
         title       CLI check, explain and graph
         status      draft

@@ -508,7 +508,7 @@ algorithm
         mark every key that is Live and dirty, and every Discard
         hand entries to the entry store and entity records to the entity store's judge, with the source
         for each identity with a Live position that is owed anything: ensure(actor, wake)
-        // reports are derived from a.fates and carried, once per machine with a count
+        // reports are derived from a.fates and carried, one per key per boot
 
     encodeStore(app)(world, marked):
         for key in marked, fate not Kept, not Dormant, and its machine has persist: true:
@@ -598,20 +598,22 @@ algorithm
             Ensure, send, wake: not woken; the next ensure starts fresh and then hears what its work side owes;
             reported `RecordUndecodable`, or `RecordShapeChanged` when the stamp differs. Leaves by: the first save;
             forget.
-        Kept(Newer)  When: any key of the group has a format above `FORMAT`. Bytes: kept. Capture: withheld, reported
-            once. Ensure, send, wake: the actor runs unsaved; nothing owed is delivered; a send that needs an
-            acknowledgement ends `notSent StorageRefused`. Leaves by: a build that reads it; forget.
+        Kept(Newer)  When: any key of the group has a format above `FORMAT`. Bytes: kept. Capture: withheld; each key
+            reported `RecordKept` at each boot. Ensure, send, wake: the actor runs unsaved; nothing owed is delivered;
+            a send that needs an acknowledgement ends `notSent StorageRefused`; a plain dispose and a later ensure keep
+            the fate. Leaves by: a build that reads it; forget.
         Kept(Structure)  When: the work side fails stage 1. Bytes: kept. Capture: withheld. Ensure, send, wake: the
             position is judged on its own; nothing owed is delivered; sends as for `Newer`. Leaves by: forget.
         Kept(Orphan)  When: the machine is declared nowhere in the app. Bytes: kept. Capture: cannot happen, no ref
-            names it. Leaves by: forget of the scope; a build that declares it.
+            names it. Each key reported `RecordKept` at each boot. Leaves by: forget of the scope; a build that
+            declares it.
         Kept(Name)  When: the name text does not decode by the machine's name codec to an `ActorName` that encodes
             back; a local name. Bytes: kept. Capture: cannot happen. Leaves by: forget of the scope.
         Kept(Foreign)  When: the key is not this format's. Bytes: kept. Capture: cannot happen. Leaves by: forget of
             the scope.
         Kept(NotPersisted)  When: the machine is declared with `persist: false` and a key of an earlier build exists.
             Bytes: kept; nothing is read or written. Capture: cannot happen. Ensure, send, wake: the actor starts
-            fresh in memory; reported `RecordNotPersisted` once per machine with a count (one more `CATALOG` row,
+            fresh in memory; each key reported `RecordNotPersisted` at each boot (one more `CATALOG` row,
             class Failure, issue false, report true). Leaves by: forget of the identity or scope; a build that
             persists the machine again. **Keep, not remove** [decided: user 2026-11-22] Why: removing loses what the 
                 record owed. Reverse:

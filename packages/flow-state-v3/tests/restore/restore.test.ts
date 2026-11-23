@@ -189,9 +189,27 @@ describe("record formats (Records Stage 1, Fates)", () => {
     );
 
     expect(run.checkpoints.reloaded.records.stored.get(work.key)).toBe(text);
+    expect(reports(run, 2).map((r) => r.split(" ")[1])).toEqual([
+      "actor/Bank/Transfers/acct-1",
+      work.key,
+    ]);
+  });
+
+  it.fails("Records Fates Kept(Newer): a newer work record and its position are each reported RecordKept, not RecordUndecodable", async () => {
+    const work = await heldWork();
+    const text = work.text.replace('"format":6', '"format":7');
+
+    const run = checked(
+      await heldTransfer
+        .world(Fake.storage.put(work.key, text))
+        .reload()
+        .checkpoint("reloaded")
+        .run(),
+    );
+
     expect(reports(run, 2)).toEqual([
-      "RecordUndecodable actor/Bank/Transfers/acct-1",
-      `RecordUndecodable ${work.key}`,
+      "RecordKept actor/Bank/Transfers/acct-1",
+      `RecordKept ${work.key}`,
     ]);
   });
 

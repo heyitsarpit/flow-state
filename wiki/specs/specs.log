@@ -745,3 +745,8 @@ note 2026-11-23T07:41:58Z
     Operations deviations, T122's fix round: read changes are `read.set(key, value)` and `read.update(key, f)`, with
     InvalidUpdate (@plan.Pending D41; first `resource.write`, still in T121's and T122's notes); Written applies an
     update to data asked before the commit, else Invalidate; a throwing `writes` is InvalidWrite. Spec text unchanged.
+
+note 2026-11-23T13:38:17Z
+    Records Fates: RecordKept for Kept(Newer) and Kept(Orphan), RecordNotPersisted, each one per key per boot (was once
+    per machine with a count); a plain dispose keeps a kept fate. Why: @task.V3.T56 requirements, the per-key ruling on
+    @task.V3.T92.

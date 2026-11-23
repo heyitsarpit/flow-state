@@ -470,8 +470,23 @@ describe("keys the boot reads no identity from (Records Stage 1 row 1, Fates Kep
         .run(),
     );
 
-    expect(reports(run, 2)).toContain(`RecordUndecodable ${key}`);
+    expect(reports(run, 2).filter((r) => r.endsWith(` ${key}`))).toHaveLength(1);
     expect(run.checkpoints.after.records.stored.get(key)).toBe(text);
+  });
+
+  it.fails("Records Fates Kept(Orphan): the record of a machine the app no longer declares is reported RecordKept, not RecordUndecodable", async () => {
+    const key = "work/Gone/x";
+    const text = transferWork({ displaced: [], head: head("Out", { cents: 500 }), queue: [] });
+
+    const run = checked(
+      await bankStory("records/orphan-reported")
+        .world(Fake.storage.put(key, text))
+        .reload()
+        .checkpoint("after")
+        .run(),
+    );
+
+    expect(reports(run, 2)).toContain(`RecordKept ${key}`);
   });
 });
 
