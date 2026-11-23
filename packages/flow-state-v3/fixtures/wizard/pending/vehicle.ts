@@ -8,7 +8,7 @@ export const Vehicle = subroutine(
   {
     id: "Wizard/Vehicle",
     hostEvents: { Car: { make: Schema.String, year: Schema.Number } },
-    exits: { Chosen: Flow.Exit({ make: Schema.String, year: Schema.Number }) },
+    exits: { Chosen: Flow.exit({ make: Schema.String, year: Schema.Number }) },
     memory: { make: Flow.input(Schema.String) },
   },
   ({ exits }) => ({

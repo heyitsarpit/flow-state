@@ -25,10 +25,10 @@ export const AttachmentUpload = trait(
       Lost: Flow.uncertain({}), // `Restored`: a reload mid-upload. Its bytes cannot exist in a fresh tab, so it is over
     },
     callbacks: {
-      // existing: callbacks, Flow.optional, Flow.Callback
-      onStored: Flow.optional(Flow.Callback({ ref: Schema.String, url: Schema.String })),
+      // existing: callbacks, Flow.optional, Flow.callback
+      onStored: Flow.optional(Flow.callback({ ref: Schema.String, url: Schema.String })),
       onFailed: Flow.optional(
-        Flow.Callback({
+        Flow.callback({
           ref: Schema.String,
           problem: Schema.Literals(["TooLarge", "FileGone", "GaveUp"]),
         }),

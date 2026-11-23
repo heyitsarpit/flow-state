@@ -60,7 +60,7 @@ export const ResolveWizard = subroutine(
     guards: {
       // The host's policy, consulted before the wizard lets a resolution go. Annotated, so Inspection, agents and
       // `check()` explain each refusal without reading the host (2.2.1).
-      canResolve: Flow.annotate(Flow.Guard, {
+      canResolve: Flow.annotate(Flow.guard, {
         title: "May resolve",
         description: "Whether this ticket may be closed from the field now.",
         denials: {
@@ -70,13 +70,13 @@ export const ResolveWizard = subroutine(
       }),
     },
     callbacks: {
-      onProgressed: Flow.Callback({ step: Step }), // the host's step bar follows the wizard
-      onPartAdded: Flow.Callback({ partNumber: Schema.String }), // the host reserves it (a host write: rule 48)
-      onDraft: Flow.optional(Flow.Callback({ draft: Draft })), // left without an exit: keep the draft
+      onProgressed: Flow.callback({ step: Step }), // the host's step bar follows the wizard
+      onPartAdded: Flow.callback({ partNumber: Schema.String }), // the host reserves it (a host write: rule 48)
+      onDraft: Flow.optional(Flow.callback({ draft: Draft })), // left without an exit: keep the draft
     },
     exits: {
-      Resolved: Flow.Exit({ resolution: Resolution }),
-      Abandoned: Flow.Exit({ parts: Schema.Array(Schema.String) }), // what the host must give back
+      Resolved: Flow.exit({ resolution: Resolution }),
+      Abandoned: Flow.exit({ parts: Schema.Array(Schema.String) }), // what the host must give back
     },
     memory: {
       draft: Flow.input(Draft), // the host seeds it: empty, or what an abandoned entry handed back

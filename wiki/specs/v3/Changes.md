@@ -15,13 +15,13 @@ An editor holds a list of attachments. Each attachment is one copy of an `Upload
 while the editor is in `EDITING` and is frozen, not dropped, in `PREVIEW`.
 
 ```ts
-// existing in the Plan, unbuilt: trait, .each, .resumable, Flow.state, Flow.Callback, raise, notify, emit,
+// existing in the Plan, unbuilt: trait, .each, .resumable, Flow.state, Flow.callback, raise, notify, emit,
 //   whenAbandoned, onEmit            existing: definition, machine, Flow.input, Flow.initial, O.x.commit, O.x.cancel
 // user-defined: Upload, Outline, Editor, Attach, CancelAll, Preview, Back, Cancel, Done, onGone, send, autosave,
 //   attachments, gone, uploads, outline, EDITING, PREVIEW
 const Upload = trait(
   { id: "Upload", events: { Cancel: {} }, emits: { Done: { ref: Schema.String } },
-    callbacks: { onGone: Flow.Callback({ ref: Schema.String }) },
+    callbacks: { onGone: Flow.callback({ ref: Schema.String }) },
     memory: { ref: Flow.input(Schema.String) }, operations: { send: SendFile } },
   ({ callbacks, emits, O }) => ({
     on: { Cancel: { emit: [emits.Done.from(({ memory }) => ({ ref: memory.ref }))],

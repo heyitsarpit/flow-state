@@ -21,11 +21,11 @@ export const ThreeDSecure = subroutine(
     },
     internalEvents: { GiveUp: {} },
     exits: {
-      Passed: Flow.Exit({ authId: Schema.String }),
-      Declined: Flow.Exit({ code: Schema.String }),
-      TimedOut: Flow.Exit({}),
+      Passed: Flow.exit({ authId: Schema.String }),
+      Declined: Flow.exit({ code: Schema.String }),
+      TimedOut: Flow.exit({}),
     },
-    callbacks: { onLeftOpen: Flow.Callback({ intentId: Schema.String }) },
+    callbacks: { onLeftOpen: Flow.callback({ intentId: Schema.String }) },
     memory: {
       intentId: Flow.input(Schema.String),
       helpOpened: Flow.initial(Schema.Number, 0),

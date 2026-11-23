@@ -20,7 +20,7 @@ export const Sensor = trait(
       Fault: { ids: Schema.Array(Schema.String) },
     },
     internalEvents: { Read: { celsius: Schema.Number }, Unread: {}, Recheck: {} },
-    callbacks: { onFailed: Flow.Callback({ id: Schema.String }) },
+    callbacks: { onFailed: Flow.callback({ id: Schema.String }) },
     memory: {
       id: Flow.input(Schema.String),
       room: Flow.input(Schema.String),

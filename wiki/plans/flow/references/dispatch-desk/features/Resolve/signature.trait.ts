@@ -17,7 +17,7 @@ export const Signature = trait(
   {
     id: "Signature",
     events: { Signed: { ref: Schema.String } }, // the view kept the image in `PendingSignatures` under `ref`
-    callbacks: { onSigned: Flow.Callback({ ref: Schema.String }) },
+    callbacks: { onSigned: Flow.callback({ ref: Schema.String }) },
     memory: { ref: Flow.initial(Schema.NullOr(Schema.String), null) },
     operations: () => ({ upload: uploadSignature }), // bare (rule 48): progress in the row, endings as evidence
   },

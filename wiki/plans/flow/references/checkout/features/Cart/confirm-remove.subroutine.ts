@@ -7,7 +7,7 @@ export const ConfirmRemove = subroutine(
   {
     id: "ConfirmRemove",
     events: { Yes: {}, No: {} },
-    exits: { Remove: Flow.Exit({ lineId: Schema.String }), Keep: Flow.Exit({}) },
+    exits: { Remove: Flow.exit({ lineId: Schema.String }), Keep: Flow.exit({}) },
     memory: { lineId: Flow.input(Schema.String) },
   },
   ({ exits }) => ({

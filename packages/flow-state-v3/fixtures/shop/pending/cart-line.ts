@@ -9,7 +9,7 @@ export const CartLine = trait(
   {
     id: "Shop/CartLine",
     hostEvents: { Clear: {} },
-    callbacks: { onCleared: Flow.Callback({ lineId: Schema.String }) },
+    callbacks: { onCleared: Flow.callback({ lineId: Schema.String }) },
     memory: {
       lineId: Flow.input(Schema.String),
       variantId: Flow.input(Schema.String),

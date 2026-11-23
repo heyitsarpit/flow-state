@@ -17,10 +17,10 @@ export const Driver = subroutine(
       Previous: {},
     },
     exits: {
-      Done: Flow.Exit({ licence: Schema.String, claims: Schema.Number }),
-      Skipped: Flow.Exit({}),
+      Done: Flow.exit({ licence: Schema.String, claims: Schema.Number }),
+      Skipped: Flow.exit({}),
     },
-    callbacks: { onDraft: Flow.optional(Flow.Callback({ licence: Schema.String })) },
+    callbacks: { onDraft: Flow.optional(Flow.callback({ licence: Schema.String })) },
     memory: { licence: Flow.input(Schema.String) },
   },
   ({ S, exits, callbacks }) => ({

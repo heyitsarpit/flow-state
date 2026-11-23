@@ -7,7 +7,7 @@ export const PartLine = trait(
   {
     id: "PartLine",
     events: { SetQuantity: { quantity: Schema.Int }, Remove: {} },
-    callbacks: { onRemove: Flow.Callback({ partNumber: Schema.String }) },
+    callbacks: { onRemove: Flow.callback({ partNumber: Schema.String }) },
     memory: {
       partNumber: Flow.input(Schema.String),
       available: Flow.input(Schema.NullOr(Schema.Int)), // null: the lookup failed, so the line is unvalidated (R4)

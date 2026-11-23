@@ -9,7 +9,7 @@ export const Filters = trait(
   {
     id: "Search/Filters",
     hostEvents: { Toggle: { facet: Schema.String } },
-    callbacks: { onChanged: Flow.Callback({ count: Schema.Number }) },
+    callbacks: { onChanged: Flow.callback({ count: Schema.Number }) },
     memory: { chosen: Flow.initial(Schema.Array(Schema.String), []) },
   },
   ({ callbacks }) => ({

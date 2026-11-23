@@ -15,7 +15,7 @@ export const Countdown = (p: { length: Duration.Input }) =>
       id: "Countdown",
       hostEvents: { Shown: {} },
       internalEvents: { Expired: {} },
-      callbacks: { onExpired: Flow.Callback({}) },
+      callbacks: { onExpired: Flow.callback({}) },
       schedules: { expire: {} },
     },
     ({ E, callbacks }) => ({

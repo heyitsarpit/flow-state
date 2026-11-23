@@ -33,9 +33,9 @@ export const ThreeDS = subroutine(
     hostEvents: { Answered: { authId: Schema.String }, Failed: { code: Schema.String } },
     internalEvents: { GiveUp: {} },
     exits: {
-      Passed: Flow.Exit({ authId: Schema.String }),
-      Declined: Flow.Exit({ code: Schema.String }),
-      TimedOut: Flow.Exit({}),
+      Passed: Flow.exit({ authId: Schema.String }),
+      Declined: Flow.exit({ code: Schema.String }),
+      TimedOut: Flow.exit({}),
     },
     memory: {
       intentId: Flow.input(Schema.String),

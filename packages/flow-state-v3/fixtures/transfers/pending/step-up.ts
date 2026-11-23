@@ -9,7 +9,7 @@ export const StepUp = subroutine(
   {
     id: "Bank/StepUp",
     hostEvents: { Accepted: {}, Refused: {} },
-    exits: { Verified: Flow.Exit({}), Failed: Flow.Exit({ tries: Schema.Number }) },
+    exits: { Verified: Flow.exit({}), Failed: Flow.exit({ tries: Schema.Number }) },
     memory: { cents: Flow.input(Schema.Number), tries: Flow.initial(Schema.Number, 0) },
   },
   ({ exits }) => ({

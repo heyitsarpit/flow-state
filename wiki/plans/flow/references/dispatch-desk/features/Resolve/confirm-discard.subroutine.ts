@@ -7,7 +7,7 @@ export const ConfirmDiscard = subroutine(
   {
     id: "ConfirmDiscard",
     events: { Keep: {}, Discard: {} },
-    exits: { Kept: Flow.Exit({}), Discarded: Flow.Exit({}) },
+    exits: { Kept: Flow.exit({}), Discarded: Flow.exit({}) },
   },
   ({ exits }) => ({ on: { Keep: exits.Kept, Discard: exits.Discarded } }),
 );

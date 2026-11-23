@@ -109,7 +109,7 @@ export const Comments = trait(
     },
     callbacks: {
       // The ticket does not exist (any more): the editor closes itself, the preview shows its notice.
-      onTicketGone: Flow.optional(Flow.Callback({})),
+      onTicketGone: Flow.optional(Flow.callback({})),
     },
     memory: {
       workspaceId: Flow.input(Schema.String),

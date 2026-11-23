@@ -8,7 +8,7 @@ export const RowFlash = trait(
   {
     id: "RowFlash",
     internalEvents: { Faded: {} },
-    callbacks: { onFaded: Flow.Callback({ ticketId: Schema.String }) },
+    callbacks: { onFaded: Flow.callback({ ticketId: Schema.String }) },
     memory: { ticketId: Flow.input(Schema.String) },
     schedules: { fade: {} },
   },

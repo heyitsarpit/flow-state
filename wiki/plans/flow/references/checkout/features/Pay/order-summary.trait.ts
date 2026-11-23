@@ -23,7 +23,7 @@ export const OrderSummary = trait(
       QuoteUnsure: Flow.uncertain({}),
     },
     guards: {
-      mayPay: Flow.annotate(Flow.Guard, {
+      mayPay: Flow.annotate(Flow.guard, {
         title: "May pay",
         description: "Whether this shopper may pay for this cart now.",
         denials: {
@@ -32,7 +32,7 @@ export const OrderSummary = trait(
       }),
     },
     callbacks: {
-      onPay: Flow.Callback({ paymentMethodId: Schema.String, shippingSlotId: Schema.String }),
+      onPay: Flow.callback({ paymentMethodId: Schema.String, shippingSlotId: Schema.String }),
     },
     memory: {
       cartId: Flow.input(Schema.String),

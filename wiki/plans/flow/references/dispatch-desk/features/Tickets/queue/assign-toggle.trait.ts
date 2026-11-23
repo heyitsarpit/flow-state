@@ -21,7 +21,7 @@ export const AssignToggle = trait(
       Unsure: Flow.uncertain({}),
     },
     callbacks: {
-      onHeld: Flow.optional(Flow.Callback({ ticketId: Schema.String, holder: Schema.String })),
+      onHeld: Flow.optional(Flow.callback({ ticketId: Schema.String, holder: Schema.String })),
     },
     memory: {
       workspaceId: Flow.input(Schema.String),

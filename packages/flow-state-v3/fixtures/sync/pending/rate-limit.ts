@@ -10,7 +10,7 @@ export const RateLimit = trait(
     id: "Git/RateLimit",
     hostEvents: { Limited: {}, Cleared: {} },
     internalEvents: { Retry: { attempt: Schema.Number } },
-    callbacks: { onRetry: Flow.Callback({ attempt: Schema.Number }) },
+    callbacks: { onRetry: Flow.callback({ attempt: Schema.Number }) },
     memory: { retries: Flow.initial(Schema.Number, 0) },
     schedules: { backoff: {} },
   },

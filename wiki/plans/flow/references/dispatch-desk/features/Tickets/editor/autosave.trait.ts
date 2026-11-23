@@ -32,7 +32,7 @@ export const Autosave = trait(
     },
     callbacks: {
       // F17: the editor's "all saved" badge listens. Optional: a host that shows no badge leaves it unfilled.
-      onSaved: Flow.optional(Flow.Callback({ field: FieldName })),
+      onSaved: Flow.optional(Flow.callback({ field: FieldName })),
     },
     memory: {
       workspaceId: Flow.input(Schema.String),

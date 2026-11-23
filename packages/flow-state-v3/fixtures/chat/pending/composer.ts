@@ -20,7 +20,7 @@ export const Composer = trait(
       StopAll: {},
       Discard: {},
     },
-    callbacks: { onDraft: Flow.Callback({ replyTo: Schema.String, text: Schema.String }) },
+    callbacks: { onDraft: Flow.callback({ replyTo: Schema.String, text: Schema.String }) },
     memory: {
       replyTo: Flow.input(Schema.String),
       text: Flow.input(Schema.String),

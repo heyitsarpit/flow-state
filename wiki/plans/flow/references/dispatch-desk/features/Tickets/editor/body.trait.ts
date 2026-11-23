@@ -28,7 +28,7 @@ export const Body = trait(
       ResendDue: {},
     },
     // F15: optional. A host that shows the body read-only leaves it unfilled and the trait carries on.
-    callbacks: { onConflict: Flow.optional(Flow.Callback({ theirs: Schema.String })) },
+    callbacks: { onConflict: Flow.optional(Flow.callback({ theirs: Schema.String })) },
     memory: {
       workspaceId: Flow.input(Schema.String),
       ticketId: Flow.input(Schema.String),

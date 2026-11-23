@@ -11,7 +11,7 @@ export const Reservation = (p: { length: Duration.Input }) =>
       id: "Reservation",
       hostEvents: { Start: {}, Stop: {} },
       internalEvents: { Expired: {} },
-      callbacks: { onExpired: Flow.Callback({}) },
+      callbacks: { onExpired: Flow.callback({}) },
       schedules: { expire: {} },
     },
     ({ E, callbacks }) => ({

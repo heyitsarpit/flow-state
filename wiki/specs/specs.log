@@ -768,3 +768,7 @@ note 2026-11-23T15:09:55Z
 note 2026-11-23T15:31:24Z
     WriteLanes Q7 resolved: every displaced Attempt is saved, owed or not, and restores as unknown Restored (Records
     Lanes and rows). Why: @task.V3.T56 fix round 2, the orchestrator's ruling 2.
+
+note 2026-11-23T17:30:52Z
+    Changes.md: Flow.Exit, Flow.Callback and Flow.Guard renamed Flow.exit, Flow.callback and Flow.guard, as every Flow
+    member (the user's naming ruling, 2026-11-23); the Plan change is in @plan.Pending.

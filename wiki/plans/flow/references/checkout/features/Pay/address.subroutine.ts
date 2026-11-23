@@ -20,10 +20,10 @@ export const AddressStep = subroutine(
       Confirm: {},
     },
     callbacks: {
-      onPostcode: Flow.Callback({ postcode: Schema.String }), // the host quotes shipping (a host write: rule 48)
-      onDraft: Flow.optional(Flow.Callback({ address: Address })),
+      onPostcode: Flow.callback({ postcode: Schema.String }), // the host quotes shipping (a host write: rule 48)
+      onDraft: Flow.optional(Flow.callback({ address: Address })),
     },
-    exits: { Done: Flow.Exit({ address: Address }) },
+    exits: { Done: Flow.exit({ address: Address }) },
     memory: { address: Flow.input(Address) },
   },
   ({ S, exits, callbacks }) => ({

@@ -10,7 +10,7 @@ export const AddressForm = trait(
   {
     id: "Shop/AddressForm",
     hostEvents: { Typed: { text: Schema.String } },
-    callbacks: { onDraft: Flow.Callback({ line1: Schema.String }) },
+    callbacks: { onDraft: Flow.callback({ line1: Schema.String }) },
     memory: {
       line1: Flow.input(Schema.String),
       edits: Flow.initial(Schema.Number, 0),

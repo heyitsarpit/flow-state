@@ -11,8 +11,8 @@ export const QuantityStepper = trait(
     id: "QuantityStepper",
     events: { Increment: {}, Decrement: {} },
     callbacks: {
-      onChange: Flow.Callback({ quantity: Schema.Int }),
-      onRemoveAsked: Flow.Callback({}), // "−" at one: the host asks first (ConfirmRemove)
+      onChange: Flow.callback({ quantity: Schema.Int }),
+      onRemoveAsked: Flow.callback({}), // "−" at one: the host asks first (ConfirmRemove)
     },
     memory: { quantity: Flow.input(Schema.Int) },
   },

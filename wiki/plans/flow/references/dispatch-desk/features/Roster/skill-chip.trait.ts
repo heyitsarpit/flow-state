@@ -8,7 +8,7 @@ export const SkillChip = trait(
   {
     id: "SkillChip",
     events: { Remove: {} }, // the chip's own button: `E.chips.key(skill).Remove()`
-    callbacks: { onRemove: Flow.Callback({ skill: Schema.String }) },
+    callbacks: { onRemove: Flow.callback({ skill: Schema.String }) },
     memory: { skill: Flow.input(Schema.String) },
   },
   ({ callbacks }) => ({

@@ -12,8 +12,8 @@ export const ConfirmMerge = subroutine(
     id: "ConfirmMerge",
     events: { Pick: { survivorId: Schema.String }, Confirm: {}, Cancel: {} },
     exits: {
-      Merge: Flow.Exit({ survivorId: Schema.String, mergedId: Schema.String }),
-      Cancelled: Flow.Exit({}),
+      Merge: Flow.exit({ survivorId: Schema.String, mergedId: Schema.String }),
+      Cancelled: Flow.exit({}),
     },
     memory: {
       first: Flow.input(Schema.String), // the two customer ids, as the admin picked them
