@@ -650,3 +650,14 @@ note 2026-11-23T14:48:19Z
 note 2026-11-23T14:52:59Z
     [decided: user 2026-11-23] Narrow unknown endings to what the runtime can prove, later: new draft @task.V3.T147 in
     P9.
+
+note 2026-11-23T15:00:26Z
+    T56 close review ISSUES at 0da868be (uncaught dispose fault, kept records' report code, Q2 NotSent); fix round back
+    to the builder.
+
+note 2026-11-23T15:30:55Z
+    T56 fix round 1 in at fe367732; fix round 2 sent before the close review (displaced Attempt saved, held-store case
+    unknown Restored, I15 fault).
+
+note 2026-11-23T15:42:30Z
+    T56 back in review at dda149fa after fix round 2; close review returns to its reviewer.
