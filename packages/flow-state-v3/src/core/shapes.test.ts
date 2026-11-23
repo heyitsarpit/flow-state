@@ -1,17 +1,10 @@
 import { Brand, Option } from "effect";
+import { Fate } from "./fate.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { Delivery, Origin, type Owed, type OwedId, Route } from "./ledger.ts";
 import { Trigger } from "./trigger.ts";
 import { activation, chain, incarnation } from "./test/ids.ts";
-import {
-  type ActivationId,
-  type Head,
-  type Incarnation,
-  laneId,
-  Mail,
-  OwnedBy,
-  Quarantine,
-} from "./world.ts";
+import { type ActivationId, type Head, type Incarnation, laneId, Mail, OwnedBy } from "./world.ts";
 
 const actor = { machine: "Test/Shelf", name: "s" };
 
@@ -65,10 +58,10 @@ const typed = () => [
 const quarantines = () => [
   // Records Fates: a record the boot did not read names why from the fate table, so nothing reads
   // a reason's text.
-  Quarantine.Reset({ why: "State", detail: "state GONE" }),
-  Quarantine.Kept({ why: "Structure", detail: "schema" }),
+  Fate.Reset({ why: "State", detail: "state GONE" }),
+  Fate.Kept({ why: "Structure", detail: "schema" }),
   // @ts-expect-error Records Fates: a misspelt fate is no reason
-  Quarantine.Kept({ why: "Structur", detail: "schema" }),
+  Fate.Kept({ why: "Structur", detail: "schema" }),
 
   // WriteLanes I15: Flow's restored marker is the row's origin, never its reason.
   { ...row, origin: Origin.ReadBack() } satisfies Owed,

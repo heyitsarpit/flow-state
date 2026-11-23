@@ -59,13 +59,16 @@ const POSITION = ["graph", "instances", "memory", "schedules", "slots", "state"]
 const formBreaches = (store: ReadonlyMap<string, Schema.Json>) =>
   [...store].flatMap(([key, json]) => {
     const kind = key.slice(0, key.indexOf("/") + 1);
-    const envelope = membersOf(json).filter((m) => m !== "shape");
+    const envelope = membersOf(json);
     const body = membersOf(at(json, "body")).filter((m) => m !== "bookmarks");
     const breaches: Array<string> = [];
 
     if (kind !== "actor/" && kind !== "work/") breaches.push(`${key}: a key of kind ${kind}`);
 
-    if (envelope.join() !== "body,format") breaches.push(`${key}: envelope ${envelope.join()}`);
+    if (envelope.join() !== "body,format,shape")
+      breaches.push(`${key}: envelope ${envelope.join()}`);
+
+    if (!Predicate.isString(at(json, "shape"))) breaches.push(`${key}: no stamp`);
 
     if (at(json, "format") !== 6)
       breaches.push(`${key}: format ${canonicalText(at(json, "format") ?? null)}`);
@@ -80,7 +83,7 @@ const formBreaches = (store: ReadonlyMap<string, Schema.Json>) =>
   });
 
 describe("what the Runtime writes is the format's normal form (Records R4, R11, I8; Types)", () => {
-  it("Records R4, R11, I8: every key the Runtime writes is an actor or work record whose envelope holds only body and format and whose body holds only its Shape's members, never the identity its key names", async () => {
+  it("Records R4, R11, I8: every key the Runtime writes is an actor or work record whose envelope holds only body, format and its definition's stamp (R19), and whose body holds only its Shape's members, never the identity its key names", async () => {
     const stores = await Promise.all(
       [heldTransfer, named(lanes.stories, "answeredWhileDisposing"), homeUsual, sessionUsual].map(
         storeOf,

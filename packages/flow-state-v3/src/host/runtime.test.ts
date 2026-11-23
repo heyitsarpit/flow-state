@@ -22,7 +22,8 @@ import { buildRuntime } from "./runtime.ts";
 import { snapshotIn } from "./snapshot.ts";
 import { bootWith } from "./testing/seam.ts";
 import { Life } from "../core/life.ts";
-import { emptyWorld, Quarantine } from "../core/world.ts";
+import { Fate } from "../core/fate.ts";
+import { emptyWorld } from "../core/world.ts";
 import { loose } from "../test/loose.ts";
 import { compiledOf } from "../compiled-of.ts";
 
@@ -520,7 +521,7 @@ describe("a Runtime a defect stopped (Actors R25)", () => {
     await Effect.runPromiseExit(runtime.dispose());
   });
 
-  it("Actors R25: an identity with only a saved record, a quarantined one, or an ended actor reads stopped too", () => {
+  it("Actors R25: an identity with only a saved record, a kept one, or an ended actor reads stopped too", () => {
     const machines = new Map([[compiledOf(TallyMachine).id, compiledOf(TallyMachine)]]);
     const saved = { machine: compiledOf(TallyMachine).id, name: "saved" };
     const garbled = { machine: compiledOf(TallyMachine).id, name: "garbled" };
@@ -544,10 +545,10 @@ describe("a Runtime a defect stopped (Actors R25)", () => {
           },
         ],
       ]),
-      quarantined: new Map([
+      kept: new Map([
         [
           `actor/${garbled.machine}/${garbled.name}`,
-          Quarantine.Reset({ why: "Structure", detail: "text" }),
+          Fate.Reset({ why: "Structure", detail: "text" }),
         ],
       ]),
       ended: new Map([

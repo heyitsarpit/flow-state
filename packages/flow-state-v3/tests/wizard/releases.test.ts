@@ -41,7 +41,7 @@ const rolledBack = (stored: ReadonlyMap<string, string>) =>
     .then(checked);
 
 describe("a rollback to the release that does not save the picker (Records R8, R13; Fates Kept(NotPersisted))", () => {
-  it.fails("Records R8: the first release reads none of the picker records the second left: the picker starts fresh and hears nothing its hold owes", async () => {
+  it("Records R8: the first release reads none of the picker records the second left: the picker starts fresh and hears nothing its hold owes", async () => {
     const second = checked(await confirmingInUse.run());
     const run = await rolledBack(second.checkpoints.holding.records.stored);
 
@@ -49,7 +49,7 @@ describe("a rollback to the release that does not save the picker (Records R8, R
     expect(heard(run, 2, "holdSlot")).toEqual([]);
   });
 
-  it.fails("Records R8, I4: the first release writes and removes none of the picker records, though the picker runs, and reports each RecordNotPersisted", async () => {
+  it("Records R8, I4: the first release writes and removes none of the picker records, though the picker runs, and reports each RecordNotPersisted", async () => {
     const second = checked(await confirmingInUse.run());
     const stored = second.checkpoints.holding.records.stored;
     const run = await rolledBack(stored);
@@ -61,7 +61,7 @@ describe("a rollback to the release that does not save the picker (Records R8, R
     expect(run.checkpoints.used.records.stored.get(PICKER_WORK)).toBe(stored.get(PICKER_WORK));
   });
 
-  it.fails("Records Fates Kept(NotPersisted), forget: forgetting the picker under the first release removes the records it kept", async () => {
+  it("Records Fates Kept(NotPersisted), forget: forgetting the picker under the first release removes the records it kept", async () => {
     const second = checked(await confirmingInUse.run());
 
     const run = checked(
@@ -85,7 +85,7 @@ describe("a rollback to the release that does not save the picker (Records R8, R
     expect(run.checkpoints.forgot.records.stored.has(PICKER_WORK)).toBe(false);
   });
 
-  it.fails("Records R13, Fates exits (a build that persists the machine again): the second release, back, reads the picker records the first kept, and the hold the reload cut is heard unknown once (Records R16)", async () => {
+  it("Records R13, Fates exits (a build that persists the machine again): the second release, back, reads the picker records the first kept, and the hold the reload cut is heard unknown once (Records R16)", async () => {
     const second = checked(await confirmingInUse.run());
     const back = await rolledBack(second.checkpoints.holding.records.stored);
 
@@ -130,7 +130,7 @@ describe("a rollback to the release whose booking has no terms step (Records R7,
     expect(run.checkpoints.booted.records.stored.get(BOOKING)).toBe(stored.get(BOOKING));
   });
 
-  it.fails("Records Fates Reset, The definition fingerprint (a): the reset is reported RecordShapeChanged, since the record's stamp is the second release's", async () => {
+  it("Records Fates Reset, The definition fingerprint (a): the reset is reported RecordShapeChanged, since the record's stamp is the second release's", async () => {
     const second = checked(await confirmingInUse.run());
     const run = await rolledBack(second.checkpoints.holding.records.stored);
 
@@ -156,7 +156,7 @@ describe("an upgrade to the release with a terms step (Records R7, R19; Schedule
     expect(run.checkpoints.expired.read(confirmingBooking)?.state).toBe("EXPIRED");
   });
 
-  it.fails("Records R19, I13: each release stamps the booking it writes with its own definition: the stamps differ, and the second release's rewrite of the first's record carries the second's stamp", async () => {
+  it("Records R19, I13: each release stamps the booking it writes with its own definition: the stamps differ, and the second release's rewrite of the first's record carries the second's stamp", async () => {
     const first = checked(await slotsUsual.run());
     const second = checked(await confirmingInUse.run());
     const firstStamp = stampIn(first.checkpoints.held.records.stored, BOOKING);

@@ -512,7 +512,7 @@ tasks
             **Supersedes:** code:packages/flow-state-v3/src/core/record-shape.ts#FORMAT,
             code:packages/flow-state-v3/src/core/record-shape.ts#FormatOf;
             code:packages/flow-state-v3/src/core/actor-record.ts#stepFour;
-            code:packages/flow-state-v3/src/core/world.ts#Quarantine;
+            `world.ts` `Quarantine` (replaced by code:packages/flow-state-v3/src/core/fate.ts#Fate);
             code:packages/flow-state-v3/src/host/driver.ts#Quarantine;
             code:packages/flow-state-v3/src/core/persist.ts#capture,
             code:packages/flow-state-v3/src/core/persist.ts#byIdentity,
@@ -919,6 +919,12 @@ tasks
             stamp reds re-read once stamps are written (their sorted-names and omitted-events claims); the `FORMAT` and
             Shapes' hash pin; the codecSig stability test (two load orders, a minified build); one home for the three
             new report codes; the dispose-path fault; the unsettledWrites step samples.
+        comment     2026-11-23T13:45:02Z
+            [decided: agent builder 2026-11-23] codecSig is A: each saved leaf's encoded side as its JSON Schema
+            document (`Schema.toJsonSchemaDocument`), names sorted, digested by `Hash.string` over the canonical text
+            (code:packages/flow-state-v3/src/core/stamp.ts#stampOf). Why: the deciding test held, every fixture
+            machine's stamp equal under two module load orders and an esbuild-minified bundle (57 machines, no opaque
+            leaf), and A also catches a retyped field. Reverse: B, names and kinds only, if a build's stamps differ.
     T22
         title       CLI check, explain and graph
         status      draft

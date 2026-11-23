@@ -30,13 +30,13 @@ describe("a release for shared computers (Records R8, I4; Fates Kept(NotPersiste
     return { stored, run };
   };
 
-  it.fails("Records R8: the account, no longer kept, starts signed out: Ada's saved sign-in is not read", async () => {
+  it("Records R8: the account, no longer kept, starts signed out: Ada's saved sign-in is not read", async () => {
     const { run } = await shared();
 
     expect(run.checkpoints.booted.read(sessionMe)?.state).toBe("SIGNED_OUT");
   });
 
-  it.fails("Records R8, I4: the saved account keeps its bytes across two boots and is reported RecordNotPersisted at each", async () => {
+  it("Records R8, I4: the saved account keeps its bytes across two boots and is reported RecordNotPersisted at each", async () => {
     const { stored, run } = await shared();
 
     expect(run.checkpoints.again.records.stored.get(ACCOUNT)).toBe(stored.get(ACCOUNT));

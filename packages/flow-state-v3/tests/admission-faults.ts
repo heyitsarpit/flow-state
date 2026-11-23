@@ -59,8 +59,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [SAVED],
     "a record of a machine no entry declares is left unreported",
     "src/core/admit.ts",
-    "      quarantined: group.keys.filter((key) => !settled.has(key)).map((key) => [key, why] as const),",
-    "      quarantined: group.keys.filter(() => compiled !== undefined).map((key) => [key, why] as const),",
+    "      kept: group.keys.filter((key) => !settled.has(key)).map((key) => [key, why] as const),",
+    "      kept: group.keys.filter(() => compiled !== undefined).map((key) => [key, why] as const),",
   ),
   fault(
     "binding-unchecked",
@@ -196,8 +196,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [RESTORE],
     "a position the boot resets is not reported",
     "src/core/admit.ts",
-    "    ...[...quarantined].map(",
-    '    ...[...quarantined].filter(([, q]) => q._tag === "Kept").map(',
+    "    ...[...kept].map(",
+    '    ...[...kept].filter(([, q]) => q._tag === "Kept").map(',
   ),
   fault(
     "boot-wakes-in-flight-only",
@@ -259,8 +259,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [RESTORE],
     "the boot forgets what it kept, so a send on a kept work record is acknowledged",
     BOOT,
-    '    tx.replace("quarantined", new Map(admitted.quarantined));',
-    '    tx.replace("quarantined", new Map());',
+    '    tx.replace("kept", new Map(admitted.kept));',
+    '    tx.replace("kept", new Map());',
   ),
   // Sends, cancels, disposal and forget over what the boot did not read.
   fault(
@@ -269,8 +269,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [RESTORE],
     "a commit on an identity whose work record was kept unread is acknowledged",
     "src/core/lanes.ts",
-    '        Quarantine.$is("Kept"),\n      )\n    ) {',
-    "        () => false,\n      )\n    ) {",
+    "    if (workKept(tx.world(), incarnation.actor)) {",
+    "    if (false) {",
   ),
   fault(
     "cancel-keeps-quarantine",
@@ -287,8 +287,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     ["tests/shop/renewals.test.ts"],
     "a disposed identity's reset position stays kept aside",
     BOOT,
-    '    if (tx.world().quarantined.has(positionKey(actor))) tx.drop("quarantined", positionKey(actor));',
-    "",
+    "        (f) => !keepsBytes(f),",
+    "        () => false,",
   ),
   fault(
     "forget-keeps-gone-hold",
@@ -305,7 +305,7 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     ["tests/shop/renewals.test.ts"],
     "a send to an identity whose position the boot reset is dropped as NoRecord",
     BOOT,
-    '        reason: tx.world().quarantined.has(positionKey(actor)) ? "RecordUndecodable" : "NoRecord",',
+    '        reason: tx.world().kept.has(positionKey(actor)) ? "RecordUndecodable" : "NoRecord",',
     '        reason: "NoRecord",',
   ),
   fault(

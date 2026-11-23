@@ -1,4 +1,5 @@
 import { makeFreezer } from "./frozen.ts";
+import { Fate } from "./fate.ts";
 import assert from "node:assert/strict";
 import { Brand, Effect, Option, Result, Schema } from "effect";
 import { describe, it } from "vite-plus/test";
@@ -35,7 +36,6 @@ import {
   OwnedBy,
   type IncarnationId,
   Place,
-  Quarantine,
   type World,
 } from "./world.ts";
 import { compiledOf } from "../compiled-of.ts";
@@ -444,9 +444,7 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
           ],
         ],
       ]),
-      quarantined: new Map<string, Quarantine>([
-        [garbled, Quarantine.Kept({ why: "Structure", detail: "schema" })],
-      ]),
+      kept: new Map<string, Fate>([[garbled, Fate.Kept({ why: "Structure", detail: "schema" })]]),
     };
 
     const out = step(payMachines, world, Input.Forget({ actor: shopper }), {
@@ -456,7 +454,7 @@ describe("forget lets carried parts go (Actors R21; Records Carried)", () => {
       step: () => Option.none(),
     });
 
-    assert.deepStrictEqual([...out.world.quarantined.keys()], []);
+    assert.deepStrictEqual([...out.world.kept.keys()], []);
     assert.deepStrictEqual([...out.world.carried.keys()], []);
     assert.deepStrictEqual(out.evidence.filter((e) => e._tag === "HoldForgotten").length, 2);
   });

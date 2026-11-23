@@ -12,6 +12,7 @@ import { structureFaults } from "./structure-faults.ts";
 import { constructionFaults } from "./construction-faults.ts";
 import { admissionFaults } from "./admission-faults.ts";
 import { recordFaults } from "./record-faults.ts";
+import { releaseFaults } from "./release-faults.ts";
 import { restoreFaults } from "./restore-faults.ts";
 import { ruleFaults } from "./rule-faults.ts";
 import { stepFaults } from "./step-faults.ts";
@@ -259,6 +260,7 @@ const planted: ReadonlyArray<Fault> = [
   ...placementFaults,
   ...restoreFaults,
   ...recordFaults,
+  ...releaseFaults,
   ...admissionFaults,
   ...ruleFaults,
   ...structureFaults,

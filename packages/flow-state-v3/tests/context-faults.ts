@@ -216,7 +216,7 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "        onSome: (r) => context.restoredBaselines(actor, r),",
+        find: "        onSome: (r) => context.restoredBaselines(actor, r, bound.baselines),",
         replace: "        onSome: () => bound.baselines,",
       },
     ],

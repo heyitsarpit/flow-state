@@ -102,7 +102,7 @@ describe("an upgrade to the release with autopay (Records R7, reference table; S
     });
   });
 
-  it.fails("Records R19, I13: the second release rewrites the customer it read under its own stamp, which differs from the first's", async () => {
+  it("Records R19, I13: the second release rewrites the customer it read under its own stamp, which differs from the first's", async () => {
     const { first, run } = await upgraded();
     const firstStamp = stampIn(first.checkpoints["power reminded"].records.stored, CUSTOMER);
     const secondStamp = stampIn(run.checkpoints.restored.records.stored, CUSTOMER);
@@ -153,7 +153,7 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
     expect(endedIn(run, 3)).toEqual([]);
   });
 
-  it.fails("Records I4, I11, Fates Kept(Newer): a plain dispose and a fresh ensure of the kept account leave its newer position's bytes, so the group is never split from its newer work record", async () => {
+  it("Records I4, I11, Fates Kept(Newer): a plain dispose and a fresh ensure of the kept account leave its newer position's bytes, so the group is never split from its newer work record", async () => {
     const first = checked(await lostThenReload.run());
     const written = first.checkpoints.sending.records.stored;
 
@@ -178,7 +178,7 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
   });
 
-  it.fails("Records Fates Kept(Newer), I11: both keys of the group are reported RecordKept, the position held with the work record though it is of this format", async () => {
+  it("Records Fates Kept(Newer), I11: both keys of the group are reported RecordKept, the position held with the work record though it is of this format", async () => {
     const { run } = await newer();
 
     expect(reports(run, 2)).toEqual(
@@ -216,7 +216,7 @@ describe("holds of a contract the release no longer has, forgotten and reloaded 
     ).toEqual([]);
   });
 
-  it.fails("Actors R21: forget drops each of the three holds with its own HoldForgotten, not one for the contract that carried them", async () => {
+  it("Actors R21: forget drops each of the three holds with its own HoldForgotten, not one for the contract that carried them", async () => {
     const run = await forgotten();
 
     expect(inOpen(run, 2).filter((e) => e._tag === "HoldForgotten")).toHaveLength(3);
@@ -243,13 +243,13 @@ describe("a release that keeps no account history (Records R8, Fates Kept(NotPer
     return { stored, run };
   };
 
-  it.fails("Records R8: the switcher, no longer saved, starts with no history: its saved list is not read", async () => {
+  it("Records R8: the switcher, no longer saved, starts with no history: its saved list is not read", async () => {
     const { run } = await onDevice();
 
     expect(run.checkpoints.booted.read(onDeviceSwitcher)?.memory.recent).toEqual([]);
   });
 
-  it.fails("Records R8, I4: the saved switcher record keeps its bytes across two boots and is reported RecordNotPersisted at each", async () => {
+  it("Records R8, I4: the saved switcher record keeps its bytes across two boots and is reported RecordNotPersisted at each", async () => {
     const { stored, run } = await onDevice();
 
     expect(stored.get(SWITCHER)).toEqual(expect.any(String));

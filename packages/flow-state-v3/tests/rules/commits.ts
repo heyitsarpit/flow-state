@@ -94,12 +94,21 @@ const opensOf = (run: StoryRun) => {
   return { owner, operation, ended, started, unread: unreadBy(run, places) };
 };
 
-// The records each open's boot could not read, by key.
+// The report codes of a record the boot did not read: kept or reset, whatever its fate (Records
+// S10).
+const UNREAD = new Set([
+  "RecordUndecodable",
+  "RecordShapeChanged",
+  "RecordKept",
+  "RecordNotPersisted",
+]);
+
+// The records each open's boot did not read, by key.
 const unreadBy = (run: StoryRun, places: ReturnType<typeof placesOf>) => {
   const unread = new Map<string, Set<number>>();
 
   for (const [at, e] of run.evidence.entries())
-    if (e._tag === "Reported" && e.code === "RecordUndecodable")
+    if (e._tag === "Reported" && UNREAD.has(e.code))
       for (const key of Option.toArray(e.record)) addTo(unread, key, places[at]?.open ?? 0);
 
   return unread;

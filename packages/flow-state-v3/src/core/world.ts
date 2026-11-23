@@ -8,6 +8,7 @@ import type { SavedSchedules } from "./record-shape.ts";
 import type { Values } from "./compiled.ts";
 import type { Selected } from "./slots.ts";
 import type { Alarmed } from "./alarms.ts";
+import type { Fate } from "./fate.ts";
 import type { Scheduled, TimerKey } from "./timers.ts";
 import {
   type Entry,
@@ -402,11 +403,13 @@ export type ActorRecord = {
 
 /**
  * A record key a step changed: an identity's position or work, with the identity whose record it
- * is, or a saved read entry, with the text it is written as (none to delete it).
+ * is; a key of an identity's that the boot kept unread and forget let go, removed; or a saved read
+ * entry, with the text it is written as (none to delete it).
  */
 export type Mark = Data.TaggedEnum<{
   Actor: { actor: ActorId };
   Work: { actor: ActorId };
+  Gone: { actor: ActorId };
   Entry: { saved: Option.Option<string> };
 }>;
 
@@ -420,27 +423,6 @@ export const Mark = Data.taggedEnum<Mark>();
  * first marked.
  */
 export type Marks = ReadonlyMap<string, Mark>;
-
-/**
- * Why a boot read a record no further: a position it resets (it failed its structure, or names a
- * state or holds a memory field the machine no longer reads), or a record it keeps byte for byte
- * (another format's key, a newer format, a work side that failed its structure, a machine no longer
- * declared, a name that does not read), with what failed.
- */
-export type Quarantine = Data.TaggedEnum<{
-  Reset: { why: "Structure" | "State" | "Memory"; detail: string };
-  Kept: { why: "Foreign" | "Newer" | "Orphan" | "Name" | "Structure"; detail: string };
-}>;
-
-/**
- * Constructors and matchers for {@link Quarantine}.
- */
-export const Quarantine = Data.taggedEnum<Quarantine>();
-
-/**
- * A quarantine's reason as snapshots show it: what failed.
- */
-export const quarantineText = (q: Quarantine) => q.detail;
 
 /**
  * Where a carried part sits in an identity's work record: a whole subject, a contract's lanes, one
@@ -485,8 +467,8 @@ export type Carried = ReadonlyArray<CarriedPart>;
  * capture last took it; `withheld` each identity whose actor record could not encode at the last
  * capture, whose keys stay marked until it can.
  *
- * `quarantined` holds each record the boot did not read, by its key, with why: its bytes stay until
- * the identity saves a position over a reset one, or forget removes them. `carried` holds each
+ * `kept` holds the fate of each record the boot did not read, by its key: a reset position's bytes
+ * stay until the identity saves over them, and every other fate's until forget removes them. `carried` holds each
  * identity's carried work parts, and `legacy` the format 5 keys its next work write removes.
  *
  * `alarms` holds the one host alarm of each owner fact that has a deadline, by the fact's key;
@@ -515,7 +497,7 @@ export type World = {
   readonly persistence: boolean;
   readonly marked: Marks;
   readonly withheld: ReadonlyMap<string, ActorId>;
-  readonly quarantined: ReadonlyMap<string, Quarantine>;
+  readonly kept: ReadonlyMap<string, Fate>;
   readonly carried: ReadonlyMap<string, Carried>;
   readonly legacy: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly ended: ReadonlyMap<string, Ended>;
@@ -569,7 +551,7 @@ export const emptyWorld = (persistence: boolean): World => ({
   persistence,
   marked: new Map(),
   withheld: new Map(),
-  quarantined: new Map(),
+  kept: new Map(),
   carried: new Map(),
   legacy: new Map(),
   ended: new Map(),

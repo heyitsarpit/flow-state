@@ -4,6 +4,7 @@ import { InternalsId, type Compiled, Source, type Values } from "./compiled.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
 import { parseOwner } from "./record-key.ts";
 import { FORMAT } from "./record-shape.ts";
+import { stampOf } from "./stamp.ts";
 import { sameForm, type Selected } from "./slots.ts";
 import type { ActorId, ActorRecord } from "./world.ts";
 
@@ -11,10 +12,19 @@ const reasonOf = (failure: CodecFailure) =>
   CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });
 
 /**
- * A record's canonical text in its envelope, or why it has none.
+ * A record's canonical text in its envelope, stamped with the definition that wrote it, or why it
+ * has none.
  */
-export const textOf = (body: Values) =>
-  Result.mapError(encodeCanonical({ body, format: FORMAT }), reasonOf);
+export const textOf = (body: Values, shape: Option.Option<string>) =>
+  Result.mapError(
+    encodeCanonical(
+      Option.match(shape, {
+        onNone: () => ({ body, format: FORMAT }),
+        onSome: (stamp) => ({ body, format: FORMAT, shape: stamp }),
+      }),
+    ),
+    reasonOf,
+  );
 
 const isLocal = (actor: ActorId) => actor.name.startsWith(LOCAL_PREFIX);
 
@@ -113,20 +123,25 @@ const graphOf = (machines: ReadonlyMap<string, Compiled>, record: ActorRecord) =
 /**
  * A position as its record's canonical text: its state, its memory without the fields its name
  * holds, its schedules, one entry per slot, the wiring of providers that keep no record of their
- * own, and no instances; or why it cannot encode.
+ * own, and no instances, stamped with its definition (or the given stamp, as the boot compares a
+ * stored text); or why it cannot encode.
  */
 export const encodePosition = (
   machines: ReadonlyMap<string, Compiled>,
   compiled: Compiled,
   record: ActorRecord,
+  shape: Option.Option<string> = Option.some(stampOf(compiled)),
 ) =>
   Result.flatMap(memoryText(compiled, record.memory), (memory) =>
-    textOf({
-      state: record.state,
-      memory,
-      schedules: record.schedules,
-      slots: slotsOf(compiled, record),
-      graph: graphOf(machines, record),
-      instances: {},
-    }),
+    textOf(
+      {
+        state: record.state,
+        memory,
+        schedules: record.schedules,
+        slots: slotsOf(compiled, record),
+        graph: graphOf(machines, record),
+        instances: {},
+      },
+      shape,
+    ),
   );

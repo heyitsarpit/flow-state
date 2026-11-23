@@ -22,7 +22,7 @@ import { checked } from "../rules/rules.ts";
 const PASSWORD = "actor/Auth/PasswordSignIn/password";
 
 describe("an upgrade to the release whose return page greets the handle (Records R15, slots rows; Turn R22)", () => {
-  it.fails("Records R15, Turn R22: the return page the first release left restores silently: the handle slot the second release added is read at the restore, and no greeting is heard", async () => {
+  it("Records R15, Turn R22: the return page the first release left restores silently: the handle slot the second release added is read at the restore, and no greeting is heard", async () => {
     const first = checked(await handleRetry.run());
 
     expect(first.checkpoints.released.read(mainReturn)?.state).toBe("RETURNED");
@@ -89,7 +89,7 @@ describe("a rollback to the release with no password sign-in (Records R6, R13; F
     expect(run.checkpoints.after.records.stored.get(PASSWORD)).toBe(stored.get(PASSWORD));
   });
 
-  it.fails("Records Fates Kept(Orphan): the record of a machine the first release does not declare is reported RecordKept, once per boot, never RecordUndecodable", async () => {
+  it("Records Fates Kept(Orphan): the record of a machine the first release does not declare is reported RecordKept, once per boot, never RecordUndecodable", async () => {
     const { run } = await rolledBack();
 
     expect(reports(run, 2)).toContain(`RecordKept ${PASSWORD}`);

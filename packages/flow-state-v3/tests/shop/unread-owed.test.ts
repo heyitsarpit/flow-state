@@ -25,7 +25,7 @@ describe("an owed record the boot cannot read (Records Stage 1 row 4)", () => {
     expect(run.checkpoints["second boot"].records.stored.get(checkoutOwed)).toContain('"format":7');
   });
 
-  it.fails("Records Fates Kept(Newer): each record of the newer group is reported RecordKept at each boot, not RecordUndecodable", async () => {
+  it("Records Fates Kept(Newer): each record of the newer group is reported RecordKept at each boot, not RecordUndecodable", async () => {
     const run = checked(await unreadOwed.run());
     const kept = ["RecordKept actor/Checkout/Pay/checkout-1", `RecordKept ${checkoutOwed}`];
 

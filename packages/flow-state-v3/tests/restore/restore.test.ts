@@ -195,7 +195,7 @@ describe("record formats (Records Stage 1, Fates)", () => {
     ]);
   });
 
-  it.fails("Records Fates Kept(Newer): a newer work record and its position are each reported RecordKept, not RecordUndecodable", async () => {
+  it("Records Fates Kept(Newer): a newer work record and its position are each reported RecordKept, not RecordUndecodable", async () => {
     const work = await heldWork();
     const text = work.text.replace('"format":6', '"format":7');
 

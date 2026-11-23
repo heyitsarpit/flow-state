@@ -165,8 +165,8 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     ["tests/rules/reloads.test.ts"],
     "a reload of a consistent saved world owes an onContext wave: every restored baseline is lost",
     "src/core/context.ts",
-    "      Option.map(record.baselines[at] ?? Option.none(), (b) => ({",
-    "      Option.map(Option.none<Selected>(), (b) => ({",
+    "        ? Option.map(record.baselines[at] ?? Option.none(), (b) => ({",
+    "        ? Option.map(Option.none<Selected>(), (b) => ({",
   ),
   fault(
     "load-failure-unreported",

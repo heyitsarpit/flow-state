@@ -106,7 +106,7 @@ describe("many documents across a release that changes no saved name (Records R1
     );
   });
 
-  it.fails("Records R19, The definition fingerprint: the sharing release stamps a document as the first release did, since the stamp sorts saved names and omits events", async () => {
+  it("Records R19, The definition fingerprint: the sharing release stamps a document as the first release did, since the stamp sorts saved names and omits events", async () => {
     const { stored, run } = await across();
     const firstStamp = stampIn(stored, positionOf(0));
 

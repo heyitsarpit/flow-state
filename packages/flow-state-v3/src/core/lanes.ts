@@ -20,9 +20,8 @@ import {
   type LaneId,
   OwnedBy,
   Phase,
-  Quarantine,
 } from "./world.ts";
-import { type Persistence, workKey } from "./persist.ts";
+import { type Persistence, workKept } from "./persist.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
 
 // A commit's cue by its operation's concurrency policy.
@@ -219,12 +218,7 @@ export const makeLanes = (
     const id = laneId(incarnation.actor, operation.name, text.value);
 
     // A work record the boot kept unread cannot be written, so nothing new is acknowledged on it.
-    if (
-      Option.exists(
-        Option.fromUndefinedOr(tx.world().quarantined.get(workKey(incarnation.actor))),
-        Quarantine.$is("Kept"),
-      )
-    ) {
+    if (workKept(tx.world(), incarnation.actor)) {
       decline(incarnation.actor, operation.name, "StorageRefused", input);
 
       return member;

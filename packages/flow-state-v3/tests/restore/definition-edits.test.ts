@@ -127,7 +127,7 @@ describe("restore after the booking's definition is edited (Records R7, referenc
     }
   });
 
-  it("Records reference table, state: a saved state the definition lacks (removed or renamed) resets the position to the initial state and memory, reported, never restored", async () => {
+  it("Records reference table, state: a saved state the definition lacks (removed or renamed) resets the position to the initial state and memory, reported RecordShapeChanged (Records S10), never restored", async () => {
     for (const states of [
       ["PICKING", "HELD", "EXPIRED"],
       ["PICKING", "HELD", "CONFIRMED", "EXPIRED"],
@@ -136,8 +136,9 @@ describe("restore after the booking's definition is edited (Records R7, referenc
 
       expect(restored.state).toBe("PICKING");
       expect(restored.memory).toEqual({ slotId: "", heldUntil: 0, warning: false });
+      // The record was written under the definition before the edit: its stamp is not this one's.
       expect(restored.reports.map((r) => `${r.code} ${r.record}`)).toEqual([
-        `RecordUndecodable ${BOOKING}`,
+        `RecordShapeChanged ${BOOKING}`,
       ]);
     }
   });
@@ -188,7 +189,7 @@ describe("restore after the booking's definition is edited (Records R7, referenc
       ).toHaveLength(1);
   });
 
-  it("Records R7: a memory field that no longer reads resets the position to the initial state and memory, reported", async () => {
+  it("Records R7: a memory field that no longer reads resets the position to the initial state and memory, reported RecordShapeChanged (Records S10)", async () => {
     const restored = await bookingUnder({
       states: STATES,
       memory: { ...MEMORY, heldUntil: Flow.initial(Schema.String, "") },
@@ -198,7 +199,7 @@ describe("restore after the booking's definition is edited (Records R7, referenc
     expect(restored.state).toBe("PICKING");
     expect(restored.memory).toEqual({ slotId: "", heldUntil: "", warning: false });
     expect(restored.reports.map((r) => `${r.code} ${r.record}`)).toContain(
-      `RecordUndecodable ${BOOKING}`,
+      `RecordShapeChanged ${BOOKING}`,
     );
   });
 });

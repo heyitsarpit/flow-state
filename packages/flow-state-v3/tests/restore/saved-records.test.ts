@@ -474,7 +474,7 @@ describe("keys the boot reads no identity from (Records Stage 1 row 1, Fates Kep
     expect(run.checkpoints.after.records.stored.get(key)).toBe(text);
   });
 
-  it.fails("Records Fates Kept(Orphan): the record of a machine the app no longer declares is reported RecordKept, not RecordUndecodable", async () => {
+  it("Records Fates Kept(Orphan): the record of a machine the app no longer declares is reported RecordKept, not RecordUndecodable", async () => {
     const key = "work/Gone/x";
     const text = transferWork({ displaced: [], head: head("Out", { cents: 500 }), queue: [] });
 

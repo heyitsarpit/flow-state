@@ -1,4 +1,5 @@
 import { savedSchedulesOf } from "./schedule-restore.ts";
+import { Fate, keepsBytes } from "./fate.ts";
 import { Duration, Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import { Act } from "./evidence-of.ts";
@@ -19,11 +20,11 @@ import {
   type Lane,
   type LaneId,
   Mark,
-  Quarantine,
   type Marks,
   type Ticket,
   type TicketId,
   type Wiring,
+  type World,
   type Write,
 } from "./world.ts";
 
@@ -36,6 +37,20 @@ export const positionKey = (actor: ActorId) => keyText(RecordKey.Actor({ owner: 
  * The key an identity's work is stored under.
  */
 export const workKey = (actor: ActorId) => keyText(RecordKey.Work({ owner: actor }));
+
+/**
+ * Whether an identity's work cannot be written because of what the boot kept: a work record kept
+ * unread, or a group a newer build wrote, kept whole with its position.
+ */
+export const workKept = (world: World, actor: ActorId) =>
+  Option.exists(
+    Option.fromUndefinedOr(world.kept.get(workKey(actor))),
+    (fate) => keepsBytes(fate) && !(Fate.$is("Kept")(fate) && fate.why === "NotPersisted"),
+  ) ||
+  Option.exists(
+    Option.fromUndefinedOr(world.kept.get(positionKey(actor))),
+    (fate) => Fate.$is("Kept")(fate) && fate.why === "Newer",
+  );
 
 // A row whose try is still in the mailbox: a step that ends with one (a drain stopped at its cap)
 // marks the work record, which no move into or out of a saved delivery did.
@@ -52,13 +67,14 @@ const sameGraph = (a: Wiring, b: Wiring) =>
   a.size === b.size && [...a].every(([key, bound]) => b.get(key) === bound);
 
 // An identity's records in the order a batch writes them: its position, then its work.
-const rank = Mark.$match({ Actor: () => 0, Work: () => 1, Entry: () => 2 });
+const rank = Mark.$match({ Actor: () => 0, Work: () => 1, Gone: () => 2, Entry: () => 3 });
 
 // The identity whose record a mark is, if it is one's.
 const actorOf = (m: Mark) =>
   Mark.$match(m, {
     Actor: ({ actor }) => Option.some(actor),
     Work: ({ actor }) => Option.some(actor),
+    Gone: ({ actor }) => Option.some(actor),
     Entry: () => Option.none<ActorId>(),
   });
 
@@ -67,6 +83,7 @@ const groupOf = (key: string, m: Mark) =>
   Mark.$match(m, {
     Actor: ({ actor }) => actorKey(actor),
     Work: ({ actor }) => actorKey(actor),
+    Gone: ({ actor }) => actorKey(actor),
     Entry: () => key,
   });
 
@@ -166,7 +183,7 @@ export const makePersistence = (tx: Tx) => {
 
   // A record the boot kept unread is never written over: its bytes stay until forget.
   const keptUnread = (key: string) =>
-    Option.exists(Option.fromUndefinedOr(tx.world().quarantined.get(key)), Quarantine.$is("Kept"));
+    Option.exists(Option.fromUndefinedOr(tx.world().kept.get(key)), keepsBytes);
 
   // An identity's actor record from the World: its live incarnation's, else the one the World
   // keeps for it, else a removal.
@@ -191,7 +208,7 @@ export const makePersistence = (tx: Tx) => {
   const workWrite = (actor: ActorId) => {
     const key = workKey(actor);
 
-    if (keptUnread(key)) return Result.succeed<ReadonlyArray<Write>>([]);
+    if (workKept(tx.world(), actor)) return Result.succeed<ReadonlyArray<Write>>([]);
 
     const world = tx.world();
 
@@ -236,6 +253,7 @@ export const makePersistence = (tx: Tx) => {
     Mark.$match(m, {
       Actor: ({ actor }) => actorWrite(actor),
       Work: ({ actor }) => workWrite(actor),
+      Gone: () => Result.succeed<ReadonlyArray<Write>>([{ key, record: Option.none() }]),
       Entry: ({ saved }) => Result.succeed<ReadonlyArray<Write>>([{ key, record: saved }]),
     });
 
@@ -299,6 +317,20 @@ export const makePersistence = (tx: Tx) => {
     if (!persisted(actor)) return;
     now = true;
     mark(positionKey(actor), Mark.Actor({ actor }));
+  };
+
+  /**
+   * Lets go of the keys the boot kept unread for a forgotten identity: each loses its fate and is
+   * removed at once, whatever its machine persists.
+   */
+  const forgetKept = (actor: ActorId, keys: ReadonlyArray<string>) => {
+    if (keys.length === 0) return;
+    now = true;
+
+    for (const key of keys) {
+      tx.drop("kept", key);
+      mark(key, Mark.Gone({ actor }));
+    }
   };
 
   /**
@@ -455,7 +487,7 @@ export const makePersistence = (tx: Tx) => {
    *
    * An identity whose actor record cannot encode writes none of its records: its keys stay marked,
    * it is reported once as it starts to wait, and a ticket its sends await is refused. A record
-   * written over a quarantined one is quarantined no more.
+   * written over a kept one is kept no more.
    */
   const capture = (tickets: ReadonlyArray<Ticket>, again: Marks) => {
     const projected = byIdentity(again).map((keys) => ({
@@ -475,8 +507,8 @@ export const makePersistence = (tx: Tx) => {
 
     const writes = went.flatMap((w) => w.writes);
 
-    for (const write of tx.world().quarantined.size > 0 ? writes : [])
-      if (tx.world().quarantined.has(write.key)) tx.drop("quarantined", write.key);
+    for (const write of tx.world().kept.size > 0 ? writes : [])
+      if (tx.world().kept.has(write.key)) tx.drop("kept", write.key);
 
     const refused = tickets.filter((t) =>
       Option.exists(identityOf(t), (actor) => withheld.has(actorKey(actor))),
@@ -496,6 +528,7 @@ export const makePersistence = (tx: Tx) => {
     saveActor,
     keepEnded,
     removeActor,
+    forgetKept,
     saveEntry,
     saveWork,
     saveAwaited,

@@ -19,13 +19,17 @@ export type LaneFact =
 
 /**
  * A diagnostic about the Runtime's records: one that cannot encode, one the boot did not read and
- * kept or reset, a part of one the boot dropped because the definition no longer reads it, a work
+ * kept or reset (undecodable, or written by another definition), one it keeps unread by design (a
+ * newer build's or an undeclared machine's), one of a machine no longer persisted, a part of one the boot dropped because the definition no longer reads it, a work
  * part it carries unread, a store that failed to load or has not answered its load yet, or a work
  * record no actor holds, reported at each boot.
  */
 export type ReportCode =
   | "UnencodableValue"
   | "RecordUndecodable"
+  | "RecordShapeChanged"
+  | "RecordKept"
+  | "RecordNotPersisted"
   | "FieldDropped"
   | "ObligationCarried"
   | "StorageFailure"

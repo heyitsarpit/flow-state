@@ -1,4 +1,4 @@
-import { Duration, Option } from "effect";
+import { Duration, Option, Schema } from "effect";
 import type { Values } from "./compiled.ts";
 import { inputOfName } from "./identity.ts";
 import type { Start } from "./input.ts";
@@ -14,6 +14,7 @@ import type { EntrySteps } from "./entries.ts";
 import { isEntryKey } from "./entry-store.ts";
 import type { LedgerSteps } from "./ledger.ts";
 import { admit } from "./admit.ts";
+import { keepsBytes } from "./fate.ts";
 import { positionKey, workKey } from "./persist.ts";
 import { ownerText, parseKey, RecordKey } from "./record-key.ts";
 import { RuntimeDefaults } from "./defaults.ts";
@@ -22,6 +23,7 @@ import {
   type ActorId,
   actorKey,
   type ActorRecord,
+  type CarriedPart,
   Mail,
   Place,
   byStart,
@@ -179,8 +181,9 @@ export const makeIncarnations = (
 
   /**
    * Disposes an identity or forgets it: its live incarnation ends without a record, its record is
-   * removed, and its lanes stay, unbound until an adopting ensure. Forget also lets go of its
-   * parked and kept endings, as evidence.
+   * removed, and its lanes stay, unbound until an adopting ensure. A reset position's bytes go with
+   * the record; a plain dispose keeps every other fate the boot gave its keys; forget also lets go of its parked endings, its carried parts and
+   * every key the boot kept unread, as evidence.
    */
   const dispose = (actor: ActorId, forgetting: boolean) => {
     const key = actorKey(actor);
@@ -194,57 +197,79 @@ export const makeIncarnations = (
 
     tx.drop("records", key);
     tx.dropUses(actor);
-    removeActor(actor);
 
-    if (tx.world().quarantined.has(positionKey(actor))) tx.drop("quarantined", positionKey(actor));
+    if (
+      Option.exists(
+        Option.fromUndefinedOr(tx.world().kept.get(positionKey(actor))),
+        (f) => !keepsBytes(f),
+      )
+    )
+      tx.drop("kept", positionKey(actor));
 
     if (forgetting) forgetUnread(actor);
+
+    removeActor(actor);
   };
 
-  // What an earlier build left that this one could not read: carried parts and records kept
-  // unread. Forget lets each go; the identity's next work write removes the kept records.
+  const asObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json));
+
+  // The holds a carried part keeps, one per lane or displaced Attempt it holds: a whole subject's
+  // or contract's lanes are counted inside its saved JSON.
+  const holdsOf = (part: CarriedPart) => {
+    const entries = (json: Schema.Json) =>
+      Option.match(asObject(json), { onNone: () => [], onSome: (o) => Object.values(o) });
+
+    const count = Place.$match(part.place, {
+      Subject: () => entries(part.json).reduce((n: number, lanes) => n + entries(lanes).length, 0),
+      Contract: () => entries(part.json).length,
+      Lane: () => 1,
+      Displaced: () => 1,
+      Row: () => 1,
+    });
+
+    const operation = Option.match(part.held, {
+      onNone: () =>
+        Place.$match(part.place, {
+          Subject: ({ subject }) => subject,
+          Contract: ({ contract }) => contract,
+          Lane: ({ contract }) => contract,
+          Displaced: ({ contract }) => contract,
+          Row: () => "",
+        }),
+      onSome: (h) => h.operation,
+    });
+
+    return Array.from({ length: Math.max(count, 1) }, () => operation);
+  };
+
+  // What an earlier build left that this one could not read: carried parts and the keys the boot
+  // kept unread. Forget lets each go, with one HoldForgotten per hold and per kept work key; the
+  // kept keys are removed whatever the machine persists.
   const forgetUnread = (actor: ActorId) => {
     const carried = tx.world().carried.get(actorKey(actor)) ?? [];
 
-    const kept = [...tx.world().quarantined.keys()].flatMap((record) =>
+    const kept = [...tx.world().kept.keys()].flatMap((record) =>
       Option.toArray(
-        Option.filter(
-          parseKey(record),
-          (key) => ownerText(key.owner) === actorKey(actor) && record !== positionKey(actor),
-        ),
+        Option.filter(parseKey(record), (key) => ownerText(key.owner) === actorKey(actor)),
       ).map((key) => ({ record, key })),
     );
 
     if (carried.length === 0 && kept.length === 0) return;
 
-    for (const { record } of kept) tx.drop("quarantined", record);
-    tx.drop("carried", actorKey(actor));
-    tx.put("legacy", actorKey(actor), [
-      ...(tx.world().legacy.get(actorKey(actor)) ?? []),
-      ...kept.map((k) => k.record).filter((record) => record !== workKey(actor)),
-    ]);
-    persistence.saveWork(actor);
+    persistence.forgetKept(
+      actor,
+      kept.map((k) => k.record),
+    );
 
-    for (const part of carried)
-      tx.act(
-        Act.HoldForgotten({
-          actor,
-          operation: Option.match(part.held, {
-            onNone: () =>
-              Place.$match(part.place, {
-                Subject: ({ subject }) => subject,
-                Contract: ({ contract }) => contract,
-                Lane: ({ contract }) => contract,
-                Displaced: ({ contract }) => contract,
-                Row: () => "",
-              }),
-            onSome: (h) => h.operation,
-          }),
-          record: workKey(actor),
-        }),
-      );
+    if (carried.length > 0) {
+      tx.drop("carried", actorKey(actor));
+      persistence.saveWork(actor);
+    }
 
-    for (const { record, key } of kept)
+    for (const operation of carried.flatMap(holdsOf))
+      tx.act(Act.HoldForgotten({ actor, operation, record: workKey(actor) }));
+
+    for (const { record, key } of kept.filter((k) => k.record !== positionKey(actor)))
       tx.act(
         Act.HoldForgotten({
           actor,
@@ -287,7 +312,7 @@ export const makeIncarnations = (
       Act.SendTargetAbsent({
         actor,
         event: event.tag,
-        reason: tx.world().quarantined.has(positionKey(actor)) ? "RecordUndecodable" : "NoRecord",
+        reason: tx.world().kept.has(positionKey(actor)) ? "RecordUndecodable" : "NoRecord",
         sender,
       }),
     );
@@ -330,7 +355,7 @@ export const makeIncarnations = (
     tx.replace("records", new Map(admitted.records.map((r) => [actorKey(r.actor), r])));
 
     for (const [id, lane] of admitted.lanes) tx.putLane(id, lane);
-    tx.replace("quarantined", new Map(admitted.quarantined));
+    tx.replace("kept", new Map(admitted.kept));
     tx.replace("carried", new Map(admitted.carried));
     tx.replace("legacy", new Map(admitted.legacy));
     ledger.restore(admitted.rows);

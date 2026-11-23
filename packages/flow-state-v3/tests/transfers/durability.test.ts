@@ -125,7 +125,7 @@ describe("records the boot cannot read (Records Stage 1 row 4, Fates)", () => {
     expect(named(3)).toEqual(kept);
   });
 
-  it.fails("Records Fates Kept(Newer): each record of the newer group is reported RecordKept at each boot, not RecordUndecodable", async () => {
+  it("Records Fates Kept(Newer): each record of the newer group is reported RecordKept at each boot, not RecordUndecodable", async () => {
     const run = checked(await quarantined.run());
     const kept = [acct1Record, t1Lane, OWED].map((key) => `RecordKept ${key}`).toSorted();
 

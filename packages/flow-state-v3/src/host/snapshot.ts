@@ -19,10 +19,10 @@ import {
   byCodeUnits,
   type Incarnation,
   type Issue,
-  quarantineText,
   sourceText,
   type World,
 } from "../core/world.ts";
+import { Fate, fateText } from "../core/fate.ts";
 import { Arming, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
 import type { AnyDefinition, KeyOfDecl, ReasonOfDecl, Machine, Operations } from "../definition.ts";
 import type { Parts } from "../derive.ts";
@@ -236,7 +236,7 @@ const HELP_OF = {
     "Make the read's lookup stop when interrupted; the issue clears when the call ends.",
 } as const satisfies Record<IssueCode, string>;
 
-// The memory an ensure would start an identity with: what a quarantined record's snapshot shows.
+// The memory an ensure would start an identity with: what a kept record's snapshot shows.
 const freshStart = (compiled: Compiled, actor: ActorId) =>
   create(compiled, inputOfName(compiled, actor.name));
 
@@ -296,10 +296,15 @@ export const snapshotIn = (
     );
 
   const compiled = machines.get(actor.machine);
-  const quarantined = world.quarantined.get(positionKey(actor));
 
-  // A record the boot could not read shows the fresh start an ensure would make, with its issue.
-  if (quarantined !== undefined && compiled !== undefined)
+  const kept = Option.filter(
+    Option.fromUndefinedOr(world.kept.get(positionKey(actor))),
+    (fate) => !(Fate.$is("Kept")(fate) && fate.why === "NotPersisted"),
+  );
+
+  // A record the boot could not read shows the fresh start an ensure would make, with its issue; a
+  // machine no longer persisted reads no record at all.
+  if (Option.isSome(kept) && compiled !== undefined)
     return Option.some(
       shown({
         state: compiled.initial,
@@ -310,7 +315,7 @@ export const snapshotIn = (
             classification: "Failure",
             code: "RecordUndecodable",
             path: [actor.machine, actor.name],
-            details: { reason: quarantineText(quarantined) },
+            details: { reason: fateText(kept.value) },
             summary: `the saved record of ${actor.name} could not be read`,
             help: "Ensure the actor to start it fresh; its first save replaces the record.",
           }),

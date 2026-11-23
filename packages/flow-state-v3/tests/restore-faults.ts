@@ -45,8 +45,8 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/snapshot.ts",
-        find: "  if (quarantined !== undefined && compiled !== undefined)",
-        replace: "  if (quarantined !== undefined && Number.isNaN(0) && compiled !== undefined)",
+        find: "  if (Option.isSome(kept) && compiled !== undefined)",
+        replace: "  if (Option.isSome(kept) && Number.isNaN(0) && compiled !== undefined)",
       },
     ],
   },

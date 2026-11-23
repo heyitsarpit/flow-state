@@ -7,6 +7,7 @@ import { admit } from "./admit.ts";
 import { encodePosition } from "./record.ts";
 import { FORMAT } from "./record-shape.ts";
 import { compiledOf } from "../compiled-of.ts";
+import { stampOf } from "./stamp.ts";
 
 const Feed = definition({
   id: "Test/Feed",
@@ -113,7 +114,7 @@ describe("the format-1 step (Restore R5, T6)", () => {
 
     const seen = restored.records[0]?.seen;
 
-    expect([...restored.quarantined.keys()]).toEqual([]);
+    expect([...restored.kept.keys()]).toEqual([]);
     expect(seen?.get("first")?.value).toEqual(Option.none());
     expect(seen?.has("last")).toBe(true);
     expect(seen?.get("count")?.value).toBe(0);
@@ -125,7 +126,7 @@ describe("the format-1 step (Restore R5, T6)", () => {
       new Map([[key, formatOne('{"count":{"value":"many","~":"json"}}')]]),
     );
 
-    expect([...restored.quarantined.keys()]).toEqual([]);
+    expect([...restored.kept.keys()]).toEqual([]);
     expect(restored.records[0]?.seen.has("count")).toBe(false);
   });
 
@@ -133,7 +134,7 @@ describe("the format-1 step (Restore R5, T6)", () => {
     for (const form of ['{"~":"__proto__"}', '{"~":"constructor"}', '{"~":"some"}', "[]"]) {
       const restored = admit(machines, new Map([[key, formatOne(`{"first":${form}}`)]]));
 
-      expect([...restored.quarantined.keys()]).toEqual([key]);
+      expect([...restored.kept.keys()]).toEqual([key]);
     }
   });
 });
@@ -145,7 +146,7 @@ describe("format 2 records at the boot (Restore R5)", () => {
       new Map([["actor/Test/Shout/s", shout('{"word":"boom"}', "[null]")]]),
     );
 
-    expect([...restored.quarantined.keys()]).toEqual([]);
+    expect([...restored.kept.keys()]).toEqual([]);
     expect(restored.records.map((r) => [...r.seen.keys()])).toEqual([[]]);
     expect(restored.reports.map((r) => `${r.code} ${r.reason}`)).toEqual([
       "FieldDropped dropped slots.word",
@@ -158,7 +159,7 @@ describe("format 2 records at the boot (Restore R5)", () => {
       new Map([["actor/Test/Shout/s", shout('{"word":"hi"}', "[null,null]")]]),
     );
 
-    expect([...restored.quarantined.keys()]).toEqual([]);
+    expect([...restored.kept.keys()]).toEqual([]);
     expect(valuesOf(restored.records)).toEqual(["hi"]);
   });
 
@@ -171,7 +172,7 @@ describe("format 2 records at the boot (Restore R5)", () => {
 
     const restored = admit(machines, new Map([["actor/Test/Shout/s", two]]));
 
-    expect([...restored.quarantined.keys()]).toEqual([]);
+    expect([...restored.kept.keys()]).toEqual([]);
     expect(valuesOf(restored.records)).toEqual(["ho"]);
   });
 });
@@ -219,7 +220,7 @@ describe("a reaction's baseline is its slot's value (Actors R18, Turn R22, Resto
   it("Restore R5, Actors R18: the format-3 step reads a reaction's baseline from its frame's value of the reaction's slot, so a kept baseline is neither lost nor made up", () => {
     const restored = restoredWatch('{"memory":0,"slots":{"count":{"value":1}}}');
 
-    expect([...restored.quarantined.keys()]).toEqual([]);
+    expect([...restored.kept.keys()]).toEqual([]);
     expect(valuesOf(restored.records)).toEqual([1]);
   });
 
@@ -242,7 +243,7 @@ describe("format 4 saves a reaction's baseline only where it differs from its sl
     '"graph":{},"machine":"Test/Watch","memory":{"heard":0},"name":"w","schedules":[],' +
     '"seen":{"count":2},"state":"SHOWN"}';
 
-  it("Restore R5, Actors R18: a slot whose baselines equal it is left out, a baseline that differs is saved under its slot and event by its value, and none as an empty object; each reads back and writes the same text in format 6", () => {
+  it("Restore R5, Actors R18: a slot whose baselines equal it is left out, a baseline that differs is saved under its slot and event by its value, and none as an empty object; each reads back and writes the same text in format 6, stamped (Records R19)", () => {
     for (const [baselines, value] of [
       ["{}", 2],
       ['{"count":{"Heard":{"value":1}}}', 1],
@@ -259,7 +260,7 @@ describe("format 4 saves a reaction's baseline only where it differs from its sl
           : encodePosition(watchMachines, compiledOf(WatchMachine), record),
       ).toEqual(
         Result.succeed(
-          `{"body":{"graph":{},"instances":{},"memory":{"heard":0},"schedules":{},"slots":{"count":{"baselines":${baselines.replace(/^\{"count":(.*)\}$/u, "$1")},"provider":{"machine":"Test/Feed","name":"f"},"seen":{"value":2}}},"state":"SHOWN"},"format":6}`,
+          `{"body":{"graph":{},"instances":{},"memory":{"heard":0},"schedules":{},"slots":{"count":{"baselines":${baselines.replace(/^\{"count":(.*)\}$/u, "$1")},"provider":{"machine":"Test/Feed","name":"f"},"seen":{"value":2}}},"state":"SHOWN"},"format":6,"shape":"${stampOf(compiledOf(WatchMachine))}"}`,
         ),
       );
     }

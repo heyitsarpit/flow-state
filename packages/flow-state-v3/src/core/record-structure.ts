@@ -14,7 +14,8 @@ import {
   type Work,
   WorkRecord,
 } from "./record-shape.ts";
-import { byCodeUnits, Quarantine } from "./world.ts";
+import { Fate } from "./fate.ts";
+import { byCodeUnits } from "./world.ts";
 
 type Json = Schema.Json;
 
@@ -61,6 +62,7 @@ export type Group = {
     readonly key: string;
     readonly body: Position;
     readonly text: Option.Option<string>;
+    readonly shape: Option.Option<string>;
   }>;
   readonly work: Option.Option<{
     readonly key: string;
@@ -153,7 +155,7 @@ const positionBody = (machines: ReadonlyMap<string, Compiled>, owner: Owner, rea
   if (read.format === FORMAT)
     return Result.mapBoth(strictly(PositionRecord)(read.json), {
       onFailure: () => "schema",
-      onSuccess: (r) => r.body,
+      onSuccess: (r) => ({ body: r.body, shape: Option.fromUndefinedOr(r.shape) }),
     });
 
   const compiled = machines.get(owner.machine);
@@ -162,7 +164,11 @@ const positionBody = (machines: ReadonlyMap<string, Compiled>, owner: Owner, rea
 
   return Result.flatMap(
     Result.mapError(positionFromOlder(compiled, owner, read.format, read.json), () => "step"),
-    (body) => Result.mapError(strictly(SteppedPosition)(body), () => "schema"),
+    (body) =>
+      Result.mapBoth(strictly(SteppedPosition)(body), {
+        onFailure: () => "schema",
+        onSuccess: (stepped) => ({ body: stepped, shape: Option.none<string>() }),
+      }),
   );
 };
 
@@ -224,7 +230,7 @@ const positionSide = (
   if (failed !== undefined)
     return {
       position: Option.none(),
-      kept: [[failed.key, Quarantine.Reset({ why: "Structure", detail: failed.detail })] as const],
+      kept: [[failed.key, Fate.Reset({ why: "Structure", detail: failed.detail })] as const],
     };
 
   return Option.match(Option.fromUndefinedOr(raw.position[0]), {
@@ -233,12 +239,13 @@ const positionSide = (
       Result.match(positionBody(machines, raw.owner, read), {
         onFailure: (detail) => ({
           position: Option.none(),
-          kept: [[read.key, Quarantine.Reset({ why: "Structure", detail })] as const],
+          kept: [[read.key, Fate.Reset({ why: "Structure", detail })] as const],
         }),
-        onSuccess: (body) => ({
+        onSuccess: ({ body, shape }) => ({
           position: Option.some({
             key: read.key,
             body,
+            shape,
             text:
               read.format < FORMAT
                 ? Option.none<string>()
@@ -267,7 +274,7 @@ const workSide = (raw: Raw) => {
       legacy: [],
       emptied: false,
       kept: [...raw.work.map((w) => w.key), ...legacy, ...failed.map((f) => f.key)].map(
-        (key) => [key, Quarantine.Kept({ why: "Structure", detail })] as const,
+        (key) => [key, Fate.Kept({ why: "Structure", detail })] as const,
       ),
     }),
     onSuccess: (side) => ({
@@ -289,14 +296,13 @@ export const structure = (
   machines: ReadonlyMap<string, Compiled>,
   stored: ReadonlyMap<string, string>,
 ) => {
-  const quarantined = new Map<string, Quarantine>();
+  const kept = new Map<string, Fate>();
   const raws = new Map<string, Raw>();
 
   for (const [text, value] of [...stored].toSorted(([a], [b]) => byCodeUnits(a, b))) {
     const read = readKey(text, value);
 
-    if (KeyRead.$is("Foreign")(read))
-      quarantined.set(text, Quarantine.Kept({ why: "Foreign", detail: "key" }));
+    if (KeyRead.$is("Foreign")(read)) kept.set(text, Fate.Kept({ why: "Foreign", detail: "key" }));
     else
       raws.set(
         ownerText(read.owner),
@@ -310,15 +316,14 @@ export const structure = (
     const keys = keysOf(raw);
 
     if (raw.newer.length > 0) {
-      for (const key of keys)
-        quarantined.set(key, Quarantine.Kept({ why: "Newer", detail: "format" }));
+      for (const key of keys) kept.set(key, Fate.Kept({ why: "Newer", detail: "format" }));
       continue;
     }
 
     const position = positionSide(machines, stored, raw);
     const work = workSide(raw);
 
-    for (const [key, q] of [...position.kept, ...work.kept]) quarantined.set(key, q);
+    for (const [key, q] of [...position.kept, ...work.kept]) kept.set(key, q);
 
     groups.push({
       owner: raw.owner,
@@ -333,5 +338,5 @@ export const structure = (
     });
   }
 
-  return { groups, quarantined };
+  return { groups, kept };
 };

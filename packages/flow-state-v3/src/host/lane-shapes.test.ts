@@ -80,7 +80,7 @@ const exactRecords = [
     | "persistence"
     | "marked"
     | "withheld"
-    | "quarantined"
+    | "kept"
     | "carried"
     | "legacy"
     | "ended"

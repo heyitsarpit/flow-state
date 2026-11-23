@@ -4,6 +4,7 @@ import type { Compiled, Operation, Values } from "./compiled.ts";
 import { Delivery, type Owed, toIdentity } from "./ledger.ts";
 import { keyTextOfLane } from "./record-key.ts";
 import { textOf } from "./record.ts";
+import { stampOf } from "./stamp.ts";
 import { encodedBy, Lane as LaneCodec, Row } from "./record-shape.ts";
 import {
   type ActorId,
@@ -400,7 +401,7 @@ export const encodeWork = (machines: ReadonlyMap<string, Compiled>, parts: WorkP
       text:
         Object.keys(body.lanes).length === 0 && body.rows.length === 0
           ? Option.none<string>()
-          : Option.some(yield* textOf(body)),
+          : Option.some(yield* textOf(body, Option.some(stampOf(compiled)))),
       unsaved: rows.filter((r) => r.unsaved).length,
       lost: rows.filter((r) => Option.isNone(r.json)).length,
     };

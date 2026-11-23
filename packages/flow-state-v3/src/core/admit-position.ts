@@ -5,7 +5,8 @@ import { parseOwner } from "./record-key.ts";
 import type { Position } from "./record-shape.ts";
 import { readSelected, type Selected } from "./slots.ts";
 import { create } from "./tree.ts";
-import { type ActorId, type ActorRecord, actorKey, Quarantine } from "./world.ts";
+import { Fate } from "./fate.ts";
+import { type ActorId, type ActorRecord, actorKey } from "./world.ts";
 
 type Slot = Position["slots"][string];
 
@@ -28,7 +29,7 @@ const memoryOf = (compiled: Compiled, memory: Position["memory"]) => {
       const value = field.walk.decode(json);
 
       if (Result.isFailure(value))
-        return Result.fail(Quarantine.Reset({ why: "Memory", detail: `memory.${name}` }));
+        return Result.fail(Fate.Reset({ why: "Memory", detail: `memory.${name}` }));
       read[name] = value.success;
     }
   }
@@ -208,7 +209,7 @@ export const resolvePosition = (
   body: Position,
 ) =>
   Option.match(namesOf(compiled).state(body.state), {
-    onNone: () => Result.fail(Quarantine.Reset({ why: "State", detail: `state ${body.state}` })),
+    onNone: () => Result.fail(Fate.Reset({ why: "State", detail: `state ${body.state}` })),
     onSome: (state) =>
       Result.map(memoryOf(compiled, body.memory), (memory) => {
         const schedules = schedulesOf(compiled, body.schedules);

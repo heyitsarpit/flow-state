@@ -386,8 +386,8 @@ export const recordFaults: ReadonlyArray<Fault> = [
     [RESTORE],
     "a position that fails stage 1 takes its identity's work with it",
     STRUCTURE,
-    "    for (const [key, q] of [...position.kept, ...work.kept]) quarantined.set(key, q);\n",
-    "    for (const [key, q] of [...position.kept, ...work.kept]) quarantined.set(key, q);\n\n    if (position.kept.length > 0) continue;\n",
+    "    for (const [key, q] of [...position.kept, ...work.kept]) kept.set(key, q);\n",
+    "    for (const [key, q] of [...position.kept, ...work.kept]) kept.set(key, q);\n\n    if (position.kept.length > 0) continue;\n",
   ),
   fault(
     "format-four-drops-deadlines",
@@ -440,8 +440,8 @@ export const recordFaults: ReadonlyArray<Fault> = [
     ["tests/wizard/releases.test.ts"],
     "a position the boot resets for a state the build lacks is marked, so the boot's capture removes its bytes before a fresh actor saves",
     "src/core/admit.ts",
-    "    onFailure: (q) => ({ ...nothing, quarantined: [[position.key, q]] }) satisfies Share,",
-    "    onFailure: (q) =>\n      ({\n        ...nothing,\n        quarantined: [[position.key, q]],\n        dirty: [[position.key, Mark.Actor({ actor: named.actor })]],\n      }) satisfies Share,",
+    "    onFailure: (q) => ({ ...nothing, kept: [[position.key, q]] }) satisfies Share,",
+    "    onFailure: (q) =>\n      ({\n        ...nothing,\n        kept: [[position.key, q]],\n        dirty: [[position.key, Mark.Actor({ actor: named.actor })]],\n      }) satisfies Share,",
   ),
   fault(
     "local-actor-saved",

@@ -143,7 +143,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       context: bound.context,
       baselines: Option.match(record, {
         onNone: () => bound.baselines,
-        onSome: (r) => context.restoredBaselines(actor, r),
+        onSome: (r) => context.restoredBaselines(actor, r, bound.baselines),
       }),
     };
 

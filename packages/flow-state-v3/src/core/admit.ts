@@ -1,9 +1,13 @@
-import { Option, Result } from "effect";
+import { Option, Predicate, Result } from "effect";
+import { parseCanonical } from "./codec.ts";
+import type { ReportCode } from "./evidence.ts";
+import { stampOf } from "./stamp.ts";
+import { Fate } from "./fate.ts";
 import type { Compiled, Values } from "./compiled.ts";
 import { resolvePosition } from "./admit-position.ts";
 import { type Owing, resolveWork } from "./admit-work.ts";
 import { actorNamed } from "./record-names.ts";
-import { keyText, RecordKey } from "./record-key.ts";
+import { keyText, parseKey, RecordKey } from "./record-key.ts";
 import { encodePosition } from "./record.ts";
 import { type Group, structure } from "./record-structure.ts";
 import {
@@ -16,7 +20,6 @@ import {
   type LaneId,
   Mark,
   Place,
-  Quarantine,
 } from "./world.ts";
 
 export type { RestoredRow } from "./admit-work.ts";
@@ -25,7 +28,7 @@ export type { RestoredRow } from "./admit-work.ts";
  * A record the boot judged, as a report names it.
  */
 export type RecordReport = {
-  readonly code: "RecordUndecodable" | "FieldDropped" | "ObligationCarried" | "UnboundLane";
+  readonly code: ReportCode;
   readonly record: string;
   readonly reason: string;
 };
@@ -42,7 +45,7 @@ export type Admitted = {
   readonly rows: ReadonlyArray<Owing>;
   readonly carried: ReadonlyMap<string, Carried>;
   readonly legacy: ReadonlyMap<string, ReadonlyArray<string>>;
-  readonly quarantined: ReadonlyMap<string, Quarantine>;
+  readonly kept: ReadonlyMap<string, Fate>;
   readonly reports: ReadonlyArray<RecordReport>;
   readonly dirty: ReadonlyArray<readonly [string, Mark]>;
   readonly owing: ReadonlyArray<ActorId>;
@@ -62,10 +65,61 @@ const placeText = (place: Place) =>
     Row: ({ after }) => `row after ${after}`,
   });
 
-const quarantineReason = (q: Quarantine) =>
-  Quarantine.$match(q, {
+const fateReason = (q: Fate) =>
+  Fate.$match(q, {
     Reset: ({ why, detail }) => `reset (${why}): ${detail}`,
     Kept: ({ why, detail }) => `kept (${why}): ${detail}`,
+    Dormant: ({ detail }) => `dormant: ${detail}`,
+  });
+
+// The stamp a stored text's envelope carries, if it parses as an object with one.
+const stampOfText = (text: string) =>
+  Option.flatMap(Result.getSuccess(parseCanonical(text)), (json) =>
+    Predicate.isObject(json) && !Array.isArray(json) && Predicate.isString(json["shape"])
+      ? Option.some(json["shape"])
+      : Option.none(),
+  );
+
+// A record that failed to read is reported RecordShapeChanged when the definition that wrote it is
+// not this build's, by its stamp, and RecordUndecodable otherwise.
+// RETURN_TYPE: a ReportCode, so both codes widen to the evidence's union.
+const failedCode = (
+  machines: ReadonlyMap<string, Compiled>,
+  stored: ReadonlyMap<string, string>,
+  key: string,
+): ReportCode => {
+  const compiled = Option.flatMap(parseKey(key), (k) =>
+    Option.fromUndefinedOr(machines.get(k.owner.machine)),
+  );
+
+  const stamp = Option.flatMap(Option.fromUndefinedOr(stored.get(key)), stampOfText);
+
+  return Option.isSome(compiled) && Option.isSome(stamp) && stamp.value !== stampOf(compiled.value)
+    ? "RecordShapeChanged"
+    : "RecordUndecodable";
+};
+
+// Each fate's one report code: a record this build does not read by design is kept, one of a
+// machine no longer persisted is not persisted, and one that failed to read is coded by its stamp.
+// RETURN_TYPE: a ReportCode, whichever fate decides it.
+const codeOf = (
+  machines: ReadonlyMap<string, Compiled>,
+  stored: ReadonlyMap<string, string>,
+  key: string,
+  fate: Fate,
+): ReportCode =>
+  Fate.$match(fate, {
+    Reset: () => failedCode(machines, stored, key),
+    // RETURN_TYPE: a ReportCode, whichever why decides it.
+    Kept: ({ why }): ReportCode => {
+      if (why === "Newer" || why === "Orphan") return "RecordKept";
+
+      if (why === "NotPersisted") return "RecordNotPersisted";
+
+      return why === "Foreign" ? "RecordUndecodable" : failedCode(machines, stored, key);
+    },
+    // RETURN_TYPE: a ReportCode, as the other fates give.
+    Dormant: (): ReportCode => "RecordKept",
   });
 
 // One identity's share of the admission.
@@ -75,7 +129,7 @@ type Share = {
   readonly rows: ReadonlyArray<Owing>;
   readonly carried: ReadonlyArray<readonly [string, Carried]>;
   readonly legacy: ReadonlyArray<readonly [string, ReadonlyArray<string>]>;
-  readonly quarantined: ReadonlyArray<readonly [string, Quarantine]>;
+  readonly kept: ReadonlyArray<readonly [string, Fate]>;
   readonly reports: ReadonlyArray<RecordReport>;
   readonly dirty: ReadonlyArray<readonly [string, Mark]>;
   readonly owing: ReadonlyArray<ActorId>;
@@ -87,7 +141,7 @@ const nothing: Share = {
   rows: [],
   carried: [],
   legacy: [],
-  quarantined: [],
+  kept: [],
   reports: [],
   dirty: [],
   owing: [],
@@ -100,7 +154,7 @@ const joined = (a: Share, b: Share): Share => ({
   rows: [...a.rows, ...b.rows],
   carried: [...a.carried, ...b.carried],
   legacy: [...a.legacy, ...b.legacy],
-  quarantined: [...a.quarantined, ...b.quarantined],
+  kept: [...a.kept, ...b.kept],
   reports: [...a.reports, ...b.reports],
   dirty: [...a.dirty, ...b.dirty],
   owing: [...a.owing, ...b.owing],
@@ -121,9 +175,10 @@ const positionShare = (
   position: SavedPosition,
 ) =>
   Result.match(resolvePosition(machines, compiled, named.actor, named.input, position.body), {
-    onFailure: (q) => ({ ...nothing, quarantined: [[position.key, q]] }) satisfies Share,
+    onFailure: (q) => ({ ...nothing, kept: [[position.key, q]] }) satisfies Share,
     onSuccess: ({ record, dropped }) => {
-      const again = encodePosition(machines, compiled, record);
+      // A stamp alone never makes a record dirty: the text is compared under its own stamp.
+      const again = encodePosition(machines, compiled, record, position.shape);
       const same = Result.isSuccess(again) && Option.contains(position.text, again.success);
 
       const reported: ReadonlyArray<RecordReport> =
@@ -176,12 +231,22 @@ const workShare = (compiled: Compiled, actor: ActorId, live: boolean, work: Save
   };
 };
 
+// Why stage 2 reads none of a group: its machine is declared nowhere, it is declared with
+// `persist: false`, or its name does not read.
+const unreadWhy = (machine: Option.Option<Compiled>) => {
+  if (Option.isNone(machine)) return Fate.Kept({ why: "Orphan", detail: "machine" });
+
+  return machine.value.persist
+    ? Fate.Kept({ why: "Name", detail: "name" })
+    : Fate.Kept({ why: "NotPersisted", detail: "persist: false" });
+};
+
 // Stage 2 for one group: its machine first, then its name, then each side through the reference
 // table.
 // RETURN_TYPE: a Share, so its pairs are typed as the admission joins them.
 const groupShare = (
   machines: ReadonlyMap<string, Compiled>,
-  settled: ReadonlyMap<string, Quarantine>,
+  settled: ReadonlyMap<string, Fate>,
   group: Group,
 ): Share => {
   const compiled = machines.get(group.owner.machine);
@@ -190,15 +255,12 @@ const groupShare = (
     actorNamed(machines, group.owner.machine, group.owner.name),
   );
 
-  if (compiled === undefined || Option.isNone(named)) {
-    const why =
-      compiled === undefined
-        ? Quarantine.Kept({ why: "Orphan", detail: "machine" })
-        : Quarantine.Kept({ why: "Name", detail: "name" });
+  if (compiled === undefined || !compiled.persist || Option.isNone(named)) {
+    const why = unreadWhy(Option.fromUndefinedOr(compiled));
 
     return {
       ...nothing,
-      quarantined: group.keys.filter((key) => !settled.has(key)).map((key) => [key, why] as const),
+      kept: group.keys.filter((key) => !settled.has(key)).map((key) => [key, why] as const),
     };
   }
 
@@ -234,30 +296,34 @@ const groupShare = (
  * **Details**
  *
  * - A key that is not this format's, a group holding a newer format, a work side that fails stage
- *   1, a machine no longer declared and a name that does not read are kept unread; a position that
- *   fails, names a state the machine lacks or holds a memory field that does not read resets.
+ *   1, a machine no longer declared, one declared with `persist: false` and a name that does not
+ *   read are kept unread; a position that fails, names a state the machine lacks or holds a memory
+ *   field that does not read resets.
  * - A position leaf whose name is gone or does not read is dropped and reported; a work part whose
  *   names do not read is carried byte for byte, its lane key still held, and reported.
- * - Each record's report names its key, once per boot.
+ * - Each record's report names its key, once per boot: RecordKept for a newer group or an
+ *   undeclared machine, RecordNotPersisted for a machine no longer persisted, and for a record that
+ *   failed to read RecordShapeChanged when its stamp is another definition's, else
+ *   RecordUndecodable.
  */
 export const admit = (
   machines: ReadonlyMap<string, Compiled>,
   stored: ReadonlyMap<string, string>,
 ) => {
-  const { groups, quarantined: settled } = structure(machines, stored);
+  const { groups, kept: settled } = structure(machines, stored);
 
   const share = groups.map((group) => groupShare(machines, settled, group)).reduce(joined, nothing);
 
-  const quarantined = new Map([...settled, ...share.quarantined]);
+  const kept = new Map([...settled, ...share.kept]);
 
   const reports = [
     ...share.reports,
-    ...[...quarantined].map(
+    ...[...kept].map(
       ([key, q]) =>
         ({
-          code: "RecordUndecodable",
+          code: codeOf(machines, stored, key, q),
           record: key,
-          reason: quarantineReason(q),
+          reason: fateReason(q),
         }) satisfies RecordReport,
     ),
   ];
@@ -268,7 +334,7 @@ export const admit = (
     rows: share.rows,
     carried: new Map(share.carried),
     legacy: new Map(share.legacy),
-    quarantined,
+    kept,
     reports: reports.toSorted((a, b) => byCodeUnits(a.record, b.record)),
     dirty: share.dirty,
     owing: share.owing,

@@ -387,15 +387,22 @@ export const makeContext = (tx: Tx, needs: ContextNeeds) => {
 
   /**
    * The baselines a consumer starting from a record takes: the ones its record saved, a baseline a
-   * defect kept included. A reaction whose slot's value differs is owed one wave; a reload of a
-   * consistent saved world owes nothing.
+   * defect kept included; a slot the record does not hold (a later release added it) takes the
+   * value the start reads, silently. A reaction whose slot's value differs is owed one wave; a reload of a consistent
+   * saved world owes nothing.
    */
-  const restoredBaselines = (actor: ActorId, record: ActorRecord) =>
-    (tx.machines.get(actor.machine)?.[InternalsId].reactions ?? []).map((_, at) =>
-      Option.map(record.baselines[at] ?? Option.none(), (b) => ({
-        ...b,
-        value: tx.env.admit(b.value),
-      })),
+  const restoredBaselines = (
+    actor: ActorId,
+    record: ActorRecord,
+    started: ReadonlyArray<Option.Option<Selected>>,
+  ) =>
+    (tx.machines.get(actor.machine)?.[InternalsId].reactions ?? []).map((reaction, at) =>
+      record.context.has(reaction.slot)
+        ? Option.map(record.baselines[at] ?? Option.none(), (b) => ({
+            ...b,
+            value: tx.env.admit(b.value),
+          }))
+        : (started[at] ?? Option.none()),
     );
 
   // The outcomes after their edits: a raise replaces its source's issue and is reported; a clear
