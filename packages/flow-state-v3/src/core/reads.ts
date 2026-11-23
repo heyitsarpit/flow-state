@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import type { ScheduleInput, Values } from "./compiled.ts";
+import type { FillInput, PayloadInput, ScheduleInput, Values } from "./compiled.ts";
 import type { TimerKey } from "./timers.ts";
 import type { Incarnation } from "./world.ts";
 
@@ -8,7 +8,12 @@ import type { Incarnation } from "./world.ts";
  * view of a turn is the pre-turn scope; the after view has the turn's memory; the committed view
  * is the incarnation's.
  */
-export type Scope = { readonly state: string; readonly memory: Values; readonly context: Values };
+export type Scope = {
+  readonly state: string;
+  readonly memory: Values;
+  readonly context: Values;
+  readonly copy: Values;
+};
 
 /**
  * What each callback reads beyond its scope.
@@ -34,37 +39,56 @@ export type Extras = {
   };
   readonly Reaction: Record<string, never>;
   readonly Place: Record<string, never>;
+  // FLOW_STATE_ALLOW_UNKNOWN: a copy's entry of its host's list, of the list's own type.
+  readonly Fill: { readonly item: unknown; readonly key: string };
+  readonly Payload: { readonly event: Values };
 };
 
+// A filling hears its port's payload as its event, named `payload`; a copy's callbacks read its
+// `key` and `item` beside its memory.
 type Reads = {
   readonly Guard: {
     readonly state: string;
     readonly memory: Values;
     readonly context: Values;
     readonly event: Values;
+    readonly payload: Values;
   };
   readonly Patch: {
     readonly memory: Values;
     readonly context: Values;
     readonly event: Values;
+    readonly payload: Values;
     readonly now: number;
   };
-  readonly Select: { readonly memory: Values; readonly event: Values };
+  readonly Select: { readonly memory: Values; readonly event: Values; readonly payload: Values };
   readonly Schedule: ScheduleInput;
   readonly Reaction: { readonly memory: Values };
   readonly Place: { readonly memory: Values; readonly context: Values };
+  readonly Fill: FillInput;
+  readonly Payload: PayloadInput;
 };
 
 const builders: { readonly [K in keyof Extras]: (scope: Scope, extra: Extras[K]) => Reads[K] } = {
   Guard: (scope, { event }) => ({
+    ...scope.copy,
     state: scope.state,
     memory: scope.memory,
     context: scope.context,
     event,
+    payload: event,
   }),
-  Patch: (scope, { event, now }) => ({ memory: scope.memory, context: scope.context, event, now }),
-  Select: (scope, { event }) => ({ memory: scope.memory, event }),
+  Patch: (scope, { event, now }) => ({
+    ...scope.copy,
+    memory: scope.memory,
+    context: scope.context,
+    event,
+    payload: event,
+    now,
+  }),
+  Select: (scope, { event }) => ({ ...scope.copy, memory: scope.memory, event, payload: event }),
   Schedule: (scope, { key, operations, now }) => ({
+    ...scope.copy,
     key: Option.getOrUndefined(Option.map(key, (k) => k.value)),
     memory: scope.memory,
     context: scope.context,
@@ -72,6 +96,8 @@ const builders: { readonly [K in keyof Extras]: (scope: Scope, extra: Extras[K])
     now,
   }),
   Reaction: (scope) => ({ memory: scope.memory }),
+  Fill: (scope, { item, key }) => ({ memory: scope.memory, item, key }),
+  Payload: (scope, { event }) => ({ ...scope.copy, memory: scope.memory, event, payload: event }),
   Place: (scope) => ({ memory: scope.memory, context: scope.context }),
 };
 
@@ -82,6 +108,7 @@ export const scopeOf = (incarnation: Incarnation) => ({
   state: incarnation.state,
   memory: incarnation.memory,
   context: Object.fromEntries([...incarnation.context].map(([slot, s]) => [slot, s.value])),
+  copy: {},
 });
 
 /**

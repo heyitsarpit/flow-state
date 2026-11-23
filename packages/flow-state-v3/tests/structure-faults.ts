@@ -47,7 +47,7 @@ export const structureFaults: ReadonlyArray<Fault> = [
     rule: "Turn R14",
     edits: [
       {
-        file: "src/core/walk.ts",
+        file: "src/core/walk-route.ts",
         find: "return written ? levels : Option.toArray(implicit(input));",
         replace:
           "return Option.isSome(implicit(input)) ? Option.toArray(implicit(input)) : levels;",
@@ -284,7 +284,7 @@ export const structureFaults: ReadonlyArray<Fault> = [
     rule: "Turn R14, R20",
     edits: [
       {
-        file: "src/core/walk.ts",
+        file: "src/core/walk-route.ts",
         find: "  for (const path of (input.compiled.states.get(input.state)?.chain ?? []).slice(0, input.from))",
         replace: "  for (const path of input.compiled.states.get(input.state)?.chain ?? [])",
       },

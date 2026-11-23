@@ -161,6 +161,7 @@ export const makePersistence = (tx: Tx) => {
     actor: incarnation.actor,
     state: incarnation.state,
     memory: incarnation.memory,
+    instances: incarnation.instances,
     schedules: savedSchedulesOf(tx.machines, incarnation),
     context: incarnation.bound,
     seen: new Map([...incarnation.context].filter(([slot]) => incarnation.bound.has(slot))),

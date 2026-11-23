@@ -18,7 +18,7 @@ const field = async (cut: Cut, name: string) =>
   (await probesAt(cut)).map((p: Record<string, unknown>) => [p["key"], p[name]]);
 
 describe("a raise into the probes (Changes R15, W10)", () => {
-  it.fails("Changes R15: a calibration raised into the probes reaches every live copy once", async () => {
+  it("Changes R15: a calibration raised into the probes reaches every live copy once", async () => {
     const run = await playedFragments((await stories()).probesUsual);
 
     expect(await field(run.checkpoints.calibrated, "calibrations")).toEqual([
@@ -28,7 +28,7 @@ describe("a raise into the probes (Changes R15, W10)", () => {
     ]);
   });
 
-  it.fails("Changes R15: the vacation pauses every probe and coming home resumes every probe", async () => {
+  it("Changes R15: the vacation pauses every probe and coming home resumes every probe", async () => {
     const run = await playedFragments((await stories()).probesUsual);
 
     expect(await field(run.checkpoints.away, "paused")).toEqual([
@@ -43,7 +43,7 @@ describe("a raise into the probes (Changes R15, W10)", () => {
     ]);
   });
 
-  it.fails("Changes W10: a raise with no live copy is recorded and does nothing: no issue, no skip, no refusal", async () => {
+  it("Changes W10: a raise with no live copy is recorded and does nothing: no issue, no skip, no refusal", async () => {
     const run = await playedFragments((await stories()).probesNone);
 
     expect(await probesAt(run.checkpoints.away)).toEqual([]);
@@ -56,7 +56,7 @@ describe("a raise into the probes (Changes R15, W10)", () => {
     expect(run.checkpoints.away.read((await stories()).lounge)?.issues).toEqual([]);
   });
 
-  it.fails("Changes R15: under a burst of list changes, the pause reaches the 32 live copies, a copy removed after it is gone; a copy's input is taken once, at its start", async () => {
+  it("Changes R15: under a burst of list changes, the pause reaches the 32 live copies, a copy removed after it is gone; a copy's input is taken once, at its start", async () => {
     const run = await playedFragments((await stories()).probesMany);
     const away = await field(run.checkpoints.away, "paused");
 

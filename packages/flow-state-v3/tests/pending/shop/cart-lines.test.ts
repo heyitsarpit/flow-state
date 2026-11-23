@@ -16,20 +16,20 @@ const lineKeys = async (cut: Cut) =>
   ((await cartAt(cut))?.memory.cartLines ?? []).map((l: { key: string }) => l.key);
 
 describe("cart lines (Changes R13, R15, W5; Machines O1)", () => {
-  it.fails("Machines O1: each answered line is a copy keyed by its line id, in the cart's order", async () => {
+  it("Machines O1: each answered line is a copy keyed by its line id, in the cart's order", async () => {
     const run = await playedFragments((await stories()).clearCart);
 
     expect(await lineKeys(run.checkpoints.lined)).toEqual(["l000", "l001", "l002"]);
   });
 
-  it.fails("Changes W5: clearing raises into every line, whose fillings fold into one write of the wishes; each answered 0 ends its line", async () => {
+  it("Changes W5: clearing raises into every line, whose fillings fold into one write of the wishes; each answered 0 ends its line", async () => {
     const run = await playedFragments((await stories()).clearCart);
 
     expect((await cartAt(run.checkpoints.cleared))?.memory.lines).toEqual({});
     expect(await lineKeys(run.checkpoints.cleared)).toEqual([]);
   });
 
-  it.fails("Changes Instances: a line past the cart's `max` gets no copy and is not cleared; once the others go it becomes a copy", async () => {
+  it("Changes Instances: a line past the cart's `max` gets no copy and is not cleared; once the others go it becomes a copy", async () => {
     const run = await playedFragments((await stories()).clearManyLines);
 
     expect(await lineKeys(run.checkpoints.full)).toHaveLength(200);
@@ -45,7 +45,7 @@ describe("cart lines (Changes R13, R15, W5; Machines O1)", () => {
     expect(await lineKeys(run.checkpoints.answered)).toEqual(["l200"]);
   });
 
-  it.fails("Changes I14: a reload with a line edit on the wire keeps every line copy as it was", async () => {
+  it("Changes I14: a reload with a line edit on the wire keeps every line copy as it was", async () => {
     const run = await playedFragments((await stories()).linesReloaded);
 
     expect((await cartAt(run.checkpoints.reloaded))?.memory.cartLines).toEqual(
@@ -53,7 +53,7 @@ describe("cart lines (Changes R13, R15, W5; Machines O1)", () => {
     );
   });
 
-  it.fails("Changes I14: a reload at every step of the checkout fragments Stories breaks no run rule (with the cart lines)", async () => {
+  it("Changes I14: a reload at every step of the checkout fragments Stories breaks no run rule (with the cart lines)", async () => {
     const { clearCart, linesReloaded } = await stories();
 
     await sweptClean([clearCart, linesReloaded]);

@@ -27,9 +27,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));",
+        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));",
         replace:
-          '          if (!Change.$is("Turn")(change) || sendsOf(change.turn).length > 0)\n          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));',
+          '          if (!Change.$is("Turn")(change) || sendsOf(change.turn).length > 0)\n          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));',
       },
     ],
   },
@@ -172,10 +172,10 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes R22, T15",
     edits: [
       {
-        file: "src/core/walk.ts",
-        find: '  const read = readsOf(input, "Guard", { event: input.payload });',
+        file: "src/core/walk-route.ts",
+        find: '  const read = readsOf(view, "Guard", { event: input.payload });',
         replace:
-          "  const read = { state: input.state, memory: input.memory, context: {}, event: input.payload };",
+          "  const read = { state: view.state, memory: view.memory, context: {}, event: input.payload, payload: input.payload };",
       },
     ],
   },
@@ -253,9 +253,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes R24",
     edits: [
       {
-        file: "src/core/apply.ts",
-        find: "                tx.act(Act.Unhandled({ actor: mail.actor, event: mail.tag }));",
-        replace: "                void mail;",
+        file: "src/core/apply-mail.ts",
+        find: "              tx.act(Act.Unhandled({ actor: mail.actor, event: mail.tag }));",
+        replace: "              void mail;",
       },
     ],
   },
@@ -266,9 +266,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes Q9, R2",
     edits: [
       {
-        file: "src/core/apply.ts",
-        find: "              (b) => b.state !== incarnation.state || b.memory !== incarnation.memory,",
-        replace: "              (b) => b.state !== incarnation.state,",
+        file: "src/core/apply-mail.ts",
+        find: "            (b) => b.state !== incarnation.state || b.memory !== incarnation.memory,",
+        replace: "            (b) => b.state !== incarnation.state,",
       },
     ],
   },

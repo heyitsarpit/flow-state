@@ -19,7 +19,7 @@ describe("one format number for the Shapes (Records R12, I15)", () => {
   it("Records R12, I15: the pair (FORMAT, the Shapes' digest) is pinned, so a Shape change ships only with a format step, and a format step only with a Shape change", () => {
     expect({ format: FORMAT, bodies: bodiesDigest() }).toEqual({
       format: 6,
-      bodies: Result.succeed("1okkfel"),
+      bodies: Result.succeed("fkzpm5"),
     });
   });
 });

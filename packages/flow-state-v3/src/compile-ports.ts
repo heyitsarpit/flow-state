@@ -1,0 +1,104 @@
+import { Option, Result } from "effect";
+import type { ExitTo, Notify, PayloadInput, Raise, Values } from "./core/compiled.ts";
+import { type Compile, foreign, type Path, slotOf } from "./compile-names.ts";
+import { invalid } from "./error.ts";
+import { slot } from "./handles.ts";
+import { type Branded, type Container, madeOf } from "./made.ts";
+import { raiseOf } from "./placement.ts";
+
+/**
+ * A subroutine's exit as its body names it: `exits.X`, or `exits.X.from(f)`.
+ */
+export type ExitToken = Branded<"exitTo">;
+
+/**
+ * What an exit or callback token keeps for the compile: its port and its payload's mapper, none
+ * for a constant empty payload.
+ */
+export type PortInternals = {
+  readonly name: string;
+  readonly from: Option.Option<(input: PayloadInput) => Values>;
+};
+
+// A port's payload as Compiled holds it, at its place.
+const payloadOf = (from: Option.Option<(input: never) => Values>, at: Path) =>
+  Option.map(from, (run) => slot<(input: PayloadInput) => Values>(slotOf(at), run));
+
+/**
+ * The raises an alternative writes, each checked to be one of this definition's slot tokens.
+ */
+export const raisesOf = (compile: Compile, given: ReadonlyArray<Container>, at: Path) =>
+  given.flatMap((element, i) =>
+    Option.match(raiseOf(element), {
+      onNone: () => {
+        compile.findings.push(
+          invalid(
+            [...at, i],
+            "WrongKind",
+            "a raise is not a slot's event token",
+            "Raise into a slot with E.slot.X or E.slot.X.from(f).",
+          ),
+        );
+
+        return [];
+      },
+      onSome: (raise) => {
+        if (raise.owner !== compile.owner) compile.findings.push(foreign([...at, i], "a raise"));
+
+        return [
+          {
+            slot: raise.slot,
+            event: raise.event,
+            payload: payloadOf(raise.from, [...at, i]),
+          } satisfies Raise,
+        ];
+      },
+    }),
+  );
+
+/**
+ * The callbacks an alternative notifies, each checked to be one of this fragment's ports.
+ */
+export const notifiesOf = (compile: Compile, given: ReadonlyArray<Container>, at: Path) =>
+  given.flatMap((element, i) =>
+    Result.match(madeOf<PortInternals>("notify", Option.some(compile.owner))(element, [...at, i]), {
+      onFailure: (finding) => {
+        compile.findings.push(finding);
+
+        return [];
+      },
+      onSuccess: ({ internals }) => [
+        {
+          callback: internals.name,
+          payload: payloadOf(internals.from, [...at, i]),
+        } satisfies Notify,
+      ],
+    }),
+  );
+
+/**
+ * The callback a `whenAbandoned` element notifies, or none when the element is not a port.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: an authored element, recognised as made.
+export const notifyOf = (compile: Compile, element: unknown, at: Path) =>
+  Option.map(
+    Result.getSuccess(madeOf<PortInternals>("notify", Option.some(compile.owner))(element, at)),
+    ({ internals }) =>
+      ({ callback: internals.name, payload: payloadOf(internals.from, at) }) satisfies Notify,
+  );
+
+/**
+ * The exit an alternative takes, by its target: an exit token of this subroutine.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: an authored target, recognised as made.
+export const exitOf = (compile: Compile, target: unknown, at: Path) =>
+  Option.map(
+    Result.getSuccess(
+      madeOf<PortInternals>("exitTo", Option.some(compile.owner))(target, [...at, "target"]),
+    ),
+    ({ internals }) =>
+      ({
+        exit: internals.name,
+        payload: payloadOf(internals.from, [...at, "target"]),
+      }) satisfies ExitTo,
+  );

@@ -378,9 +378,9 @@ export const actorFaults: ReadonlyArray<Fault> = [
     rule: "Turn I30",
     edits: [
       {
-        file: "src/core/walk.ts",
-        find: "        onNone: () => memory,",
-        replace: "        onNone: () => ({ ...memory }),",
+        file: "src/core/walk-state.ts",
+        find: "    after: new Map([[ROOT, input.memory]]),",
+        replace: "    after: new Map([[ROOT, { ...input.memory }]]),",
       },
     ],
   },

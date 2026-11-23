@@ -7,7 +7,7 @@ import type { Owed } from "./ledger.ts";
 import type { Firing } from "./schedule-decision.ts";
 import type { Failure } from "./timers.ts";
 import { routeOf, type Trigger } from "./trigger.ts";
-import type { Turn } from "./walk.ts";
+import type { Turn } from "./walk-types.ts";
 import type { ActorId, ActorRecord, StoredSource, Wiring } from "./world.ts";
 
 /**

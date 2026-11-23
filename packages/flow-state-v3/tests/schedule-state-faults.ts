@@ -203,9 +203,9 @@ export const scheduleStateFaults: ReadonlyArray<Fault> = [
     says: "an operation's outcome whose own schedule start is refused refuses its whole turn again",
     edits: [
       {
-        file: "src/core/walk.ts",
-        find: "      if (Option.isSome(first) && !input.unrepeatable)",
-        replace: "      if (Option.isSome(first))",
+        file: "src/core/walk-record.ts",
+        find: "  if (Option.isSome(failedArm) && !input.unrepeatable)",
+        replace: "  if (Option.isSome(failedArm))",
       },
     ],
   },

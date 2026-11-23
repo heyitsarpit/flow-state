@@ -32,7 +32,7 @@ export const recordFaults: ReadonlyArray<Fault> = [
     [WRITTEN],
     "a memory field declared Flow.input is saved, though the name holds it",
     "src/core/record.ts",
-    '        .filter((f) => !Source.$is("Input")(f.source) && Object.hasOwn(memory, f.name))',
+    '        .filter((f) => !(named && Source.$is("Input")(f.source)) && Object.hasOwn(memory, f.name))',
     "        .filter((f) => Object.hasOwn(memory, f.name))",
   ),
   fault(

@@ -7,6 +7,7 @@ import { FORMAT } from "./record-shape.ts";
 import { stampOf } from "./stamp.ts";
 import { sameForm, type Selected } from "./slots.ts";
 import type { ActorId, ActorRecord } from "./world.ts";
+import type { Instance, Instances } from "./instances.ts";
 
 const reasonOf = (failure: CodecFailure) =>
   CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });
@@ -28,12 +29,13 @@ export const textOf = (body: Values, shape: Option.Option<string>) =>
 
 const isLocal = (actor: ActorId) => actor.name.startsWith(LOCAL_PREFIX);
 
-// A memory's fields as canonical text, each kept by its value, without the fields its name holds.
-const memoryText = (compiled: Compiled, memory: Values) =>
+// A memory's fields as canonical text, each kept by its value, without the fields its name holds
+// (a fragment's input fields are its own memory, and saved).
+const memoryText = (compiled: Compiled, memory: Values, named = true) =>
   Result.map(
     Result.all(
       compiled[InternalsId].fields
-        .filter((f) => !Source.$is("Input")(f.source) && Object.hasOwn(memory, f.name))
+        .filter((f) => !(named && Source.$is("Input")(f.source)) && Object.hasOwn(memory, f.name))
         .map((f) =>
           Result.mapBoth(f.walk.text(memory[f.name]), {
             onFailure: (why) => why.replace(" at $", ` at $.body.memory.${f.name}`),
@@ -120,6 +122,31 @@ const graphOf = (machines: ReadonlyMap<string, Compiled>, record: ActorRecord) =
     }),
   );
 
+// One instance's saved fields: its status, its reset value's text when it has one, its memory, its
+// schedules (none yet) and a subroutine's state.
+const savedFields = (instance: Instance, memory: Values) => [
+  ["status", instance.status] as const,
+  ...Option.toArray(Option.map(instance.reset, (reset) => ["reset", reset] as const)),
+  ["memory", memory] as const,
+  ["schedules", {}] as const,
+  ...[["state", instance.state] as const].filter(() => instance.slot.subroutine),
+];
+
+// Each instance as its position saves it, by its address text: its status, its reset value's
+// text, its memory by its fragment's fields, a subroutine's state, and no schedules yet.
+const instancesText = (instances: Instances) =>
+  Result.map(
+    Result.all(
+      [...instances.values()].map((instance) =>
+        Result.map(
+          memoryText(instance.slot.fragment, instance.memory, false),
+          (memory) => [instance.at, Object.fromEntries(savedFields(instance, memory))] as const,
+        ),
+      ),
+    ),
+    (entries) => Object.fromEntries(entries),
+  );
+
 /**
  * A position as its record's canonical text: its state, its memory without the fields its name
  * holds, its schedules, one entry per slot, the wiring of providers that keep no record of their
@@ -132,16 +159,18 @@ export const encodePosition = (
   record: ActorRecord,
   shape: Option.Option<string> = Option.some(stampOf(compiled)),
 ) =>
-  Result.flatMap(memoryText(compiled, record.memory), (memory) =>
-    textOf(
-      {
-        state: record.state,
-        memory,
-        schedules: record.schedules,
-        slots: slotsOf(compiled, record),
-        graph: graphOf(machines, record),
-        instances: {},
-      },
-      shape,
-    ),
+  Result.flatMap(
+    Result.all([memoryText(compiled, record.memory), instancesText(record.instances)]),
+    ([memory, instances]) =>
+      textOf(
+        {
+          state: record.state,
+          memory,
+          schedules: record.schedules,
+          slots: slotsOf(compiled, record),
+          graph: graphOf(machines, record),
+          instances,
+        },
+        shape,
+      ),
   );

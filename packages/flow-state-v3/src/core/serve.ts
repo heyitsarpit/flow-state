@@ -1,7 +1,9 @@
 import { Option, Result } from "effect";
 import { callSlot, type Mapping, Operation, type Values } from "./compiled.ts";
 import { Act } from "./evidence-of.ts";
-import { runTurn, TurnResult } from "./walk.ts";
+import { runTurn } from "./walk.ts";
+import { TurnResult } from "./walk-types.ts";
+import { ROOT } from "./instances.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import { Change, refusalOf } from "./change.ts";
 import { scopeOf } from "./reads.ts";
@@ -124,6 +126,8 @@ export const makeServe = (
       ...scopeOf(incarnation),
       activations: incarnation.activations,
       history: incarnation.history,
+      instances: incarnation.instances,
+      at: ROOT,
       tag,
       payload: tx.env.admit(payload),
       late: Option.isSome(route.late),

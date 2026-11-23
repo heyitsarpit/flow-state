@@ -22,7 +22,7 @@ const field = async (cut: Cut, name: string) =>
   (await probesAt(cut)).map((p: Record<string, unknown>) => [p["key"], p[name]]);
 
 describe("probes placed per listed sensor (Changes R12, R13, I1, I2; Machines O1, O8)", () => {
-  it.fails("Changes R13: each listed sensor is a live copy in list order, each with its key and its input filled from its item", async () => {
+  it("Changes R13: each listed sensor is a live copy in list order, each with its key and its input filled from its item", async () => {
     const run = await playedFragments((await stories()).probesUsual);
 
     expect(await probesAt(run.checkpoints.listed)).toMatchObject([
@@ -73,7 +73,7 @@ describe("probes frozen while the room is offline (Changes Instances, Holders; O
     );
   });
 
-  it.fails("Changes Instances: a frozen copy whose key leaves the list ends there, and only the others thaw", async () => {
+  it("Changes Instances: a frozen copy whose key leaves the list ends there, and only the others thaw", async () => {
     const run = await playedFragments((await stories()).probeRemovedOffline);
 
     expect(await keysAt(run.checkpoints.removed)).toEqual(["t1", "t2"]);
@@ -85,7 +85,7 @@ describe("probes frozen while the room is offline (Changes Instances, Holders; O
 });
 
 describe("a probe that drops its own sensor (Changes R12, I10, X3; the views and the fold)", () => {
-  it.fails("Changes R12: the copy whose callback removes its key ends in the same turn, and the walk's one filling writes the list", async () => {
+  it("Changes R12: the copy whose callback removes its key ends in the same turn, and the walk's one filling writes the list", async () => {
     const run = await playedFragments((await stories()).probeFailed);
 
     expect(await keysAt(run.checkpoints.failed)).toEqual(["t1", "t2"]);
@@ -95,7 +95,7 @@ describe("a probe that drops its own sensor (Changes R12, I10, X3; the views and
     ]);
   });
 
-  it.fails("Changes I10: an ended copy's schedule is not armed in the turn that ended it, so no alarm outlives its scope (I12, judged at every cut by `played`); healthy copies hold theirs", async () => {
+  it("Changes I10: an ended copy's schedule is not armed in the turn that ended it, so no alarm outlives its scope (I12, judged at every cut by `played`); healthy copies hold theirs", async () => {
     const run = await playedFragments((await stories()).probeFailed);
 
     expect(await field(run.checkpoints.later, "faults")).toEqual([
@@ -106,7 +106,7 @@ describe("a probe that drops its own sensor (Changes R12, I10, X3; the views and
 });
 
 describe("two copies whose callbacks write one host field in one turn (Changes, the views and the fold; W5)", () => {
-  it.fails("Changes W5: the one filling reached by two copies folds its writes in walk order, so both sensors leave the list and the turn is not refused", async () => {
+  it("Changes W5: the one filling reached by two copies folds its writes in walk order, so both sensors leave the list and the turn is not refused", async () => {
     const run = await playedFragments((await stories()).probesFailedTogether);
 
     expect(await keysAt(run.checkpoints.failed)).toEqual(["m1"]);
@@ -138,7 +138,7 @@ describe("probes across reloads (Changes I14, R26; Restore R1)", () => {
 });
 
 describe("the repaired list (Changes Instances; Machines O1)", () => {
-  it.fails("Machines O1: keys past `max` are dropped with their repair, never refused, and a dropped key becomes a copy when an earlier key leaves", async () => {
+  it("Machines O1: keys past `max` are dropped with their repair, never refused, and a dropped key becomes a copy when an earlier key leaves", async () => {
     const run = await playedFragments((await stories()).probesPastMax);
 
     expect(await keysAt(run.checkpoints.full)).toHaveLength(32);
@@ -149,7 +149,7 @@ describe("the repaired list (Changes Instances; Machines O1)", () => {
     );
   });
 
-  it.fails("Changes Instances: a repeated key keeps its first position, with its repair, and the turn is not refused", async () => {
+  it("Changes Instances: a repeated key keeps its first position, with its repair, and the turn is not refused", async () => {
     const run = await playedFragments((await stories()).probesDuplicate);
 
     expect(await probesAt(run.checkpoints.twice)).toMatchObject([
@@ -193,7 +193,7 @@ describe("probes under load and when their room ends (L5, S6; Changes Instances,
     expect(await keysAt(run.checkpoints.again)).toEqual([]);
   });
 
-  it.fails("Changes Instances: copies removed before their room is disposed end one by one, and the room ensured again starts with none", async () => {
+  it("Changes Instances: copies removed before their room is disposed end one by one, and the room ensured again starts with none", async () => {
     const run = await playedFragments((await stories()).probesChildFirst);
 
     expect(await keysAt(run.checkpoints.emptied)).toEqual([]);

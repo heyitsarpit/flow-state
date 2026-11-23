@@ -15,21 +15,14 @@ import type { ScheduleSteps } from "./schedules.ts";
 import { Alarm } from "./alarms.ts";
 import type { Failure, Scheduled } from "./timers.ts";
 import { historyAfter } from "./tree.ts";
-import { Resolved } from "./turn.ts";
-import type { Turn } from "./walk.ts";
 import { routeOf } from "./trigger.ts";
 import { makePlacements } from "./placements.ts";
 import type { Tx } from "./tx.ts";
 import { create } from "./tree.ts";
-import {
-  type ActorId,
-  type ActorRecord,
-  actorKey,
-  Command,
-  type Incarnation,
-  Mail,
-  trackOf,
-} from "./world.ts";
+import { begunInstances, stepsShown, turnedInstances } from "./instance-steps.ts";
+import { makeMail, sendsOf } from "./apply-mail.ts";
+import { shownIn } from "./shown.ts";
+import { type ActorId, type ActorRecord, actorKey, Command, type Incarnation } from "./world.ts";
 
 /**
  * What the applier needs: the record writes, the owed rows, the lanes, the schedules' decision
@@ -50,9 +43,14 @@ export type ApplierParts = {
   ) => void;
 };
 
-// The sends of a turn, in walk order.
-const sendsOf = (turn: Turn) =>
-  turn.parts.flatMap((part) => part.actions.filter(Resolved.$is("Send")));
+// Whether a change that publishes only what it changed changed what a snapshot shows.
+const differs = (change: Change, before: Incarnation, after: Incarnation) =>
+  (Change.$is("Inputs")(change) && change.read.changed) ||
+  before.state !== after.state ||
+  before.memory !== after.memory ||
+  before.instances !== after.instances ||
+  before.issues !== after.issues ||
+  before.schedules !== after.schedules;
 
 /**
  * The one applier: every change to an actor runs its seven rows in order, each once.
@@ -72,6 +70,7 @@ const refusalIn = (failure: Failure) => ({ code: failure.code, slot: Option.some
 export const makeApply = (tx: Tx, parts: ApplierParts) => {
   const { persistence, ledger, lanes, schedules, context } = parts;
   const { incarnationOf } = tx;
+  const mailed = makeMail(tx, context, parts.deliver, (actor) => context.wave(actor));
   const { decide } = makePlacements(tx, parts.entries);
 
   // An incarnation written, with its record marked when the change touches what it saves.
@@ -125,18 +124,31 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     // Its slots bind before its first publication: the baselines are silent.
     const bound = context.bind(actor, saved, change.wiring, change.graph);
 
+    const activations = (compiled.states.get(state)?.chain ?? []).map(() => tx.mintActivation());
+
+    const memory = tx.env.admit(
+      Origin.$match(origin, {
+        Fresh: ({ input }) => create(compiled, input),
+        Restored: ({ record: r }) => r.memory,
+      }),
+    );
+
+    const instances = begunInstances(
+      tx.mintActivation,
+      { compiled, state, activations },
+      memory,
+      record,
+      (reported) => tx.act(Act.Reported(reported)),
+    );
+
     const base: Incarnation = {
       ...minted,
       actor,
       state,
-      activations: (compiled.states.get(state)?.chain ?? []).map(() => tx.mintActivation()),
+      activations,
       history: new Map(),
-      memory: tx.env.admit(
-        Origin.$match(origin, {
-          Fresh: ({ input }) => create(compiled, input),
-          Restored: ({ record: r }) => r.memory,
-        }),
-      ),
+      instances,
+      memory,
       schedules: new Map(),
       issues: [],
       bound: bound.bound,
@@ -180,6 +192,17 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
             {
               ...incarnation,
               ...moved,
+              instances: turnedInstances(
+                tx.mintActivation,
+                incarnation,
+                {
+                  compiled:
+                    tx.machines.get(incarnation.actor.machine) ?? defect("a turn of no machine"),
+                  state: "state" in moved ? moved.state : incarnation.state,
+                  activations: "activations" in moved ? moved.activations : incarnation.activations,
+                },
+                turn,
+              ),
               memory: tx.env.admit(turn.memory),
               issues: outcomesAfter(
                 incarnation,
@@ -271,9 +294,15 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           ),
           to: incarnation.state,
           parts: turn.parts.map((p) => p.part),
+          steps: stepsShown(turn.steps),
           members: recorded,
         }),
       );
+
+      for (const repair of turn.repairs)
+        tx.act(
+          Act.Repaired({ actor: incarnation.actor, address: repair.address, keys: repair.keys }),
+        );
 
       lanes.flushLanes(incarnation.actor);
     }
@@ -402,16 +431,9 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     return { after: next, overdue };
   };
 
-  // Whether a change that publishes only what it changed changed what a snapshot shows.
-  const differs = (change: Change, before: Incarnation, after: Incarnation) =>
-    (Change.$is("Inputs")(change) && change.read.changed) ||
-    before.state !== after.state ||
-    before.memory !== after.memory ||
-    before.issues !== after.issues ||
-    before.schedules !== after.schedules;
-
-  // The publish row: one publication, built here alone, carrying the incarnation and why: always for a start, a
-  // turn, a refusal and an unturned ending; once it differs for the rest; `Finished` for an end.
+  // The publish row: one publication, built here alone, carrying the incarnation, why and the
+  // memory it shows: always for a start, a turn, a refusal and an unturned ending; once it differs
+  // for the rest; `Finished` for an end.
   const published = (
     change: Change,
     before: Option.Option<Incarnation>,
@@ -428,85 +450,12 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
     for (const why of Option.toArray(whyOf(change)))
       for (const incarnation of Option.toArray(after))
-        if (always || Option.exists(before, (b) => differs(change, b, incarnation)))
-          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));
+        if (always || Option.exists(before, (b) => differs(change, b, incarnation))) {
+          const shown = shownIn(tx.machines, incarnation, before);
+
+          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));
+        }
   };
-
-  // The mail row: the change's mail: a start's owed context update; a turn's wave to its consumers and its
-  // sends, in walk order; an update's reaction events at the front; a returning use's overdue
-  // firings; an end's providers released and, when disposed or forgotten, its mailbox dropped.
-  const mailed = (
-    change: Change,
-    before: Option.Option<Incarnation>,
-    after: Option.Option<Incarnation>,
-    overdue: ReadonlyArray<Due>,
-  ) =>
-    Change.$match(change, {
-      Begin: () => {
-        for (const incarnation of Option.toArray(after))
-          if (context.owes(incarnation)) tx.owe(incarnation.actor);
-      },
-      Turn: ({ turn }) => {
-        for (const incarnation of Option.toArray(after)) {
-          if (
-            Option.exists(
-              before,
-              (b) => b.state !== incarnation.state || b.memory !== incarnation.memory,
-            )
-          )
-            context.wave(incarnation.actor);
-
-          for (const sent of sendsOf(turn))
-            parts.deliver(
-              sent.actor,
-              { tag: sent.tag, payload: sent.payload },
-              Option.some(incarnation.actor),
-            );
-        }
-      },
-      Refused: () => undefined,
-      Unturned: () => undefined,
-      Inputs: ({ read }) => {
-        for (const incarnation of Option.toArray(after))
-          tx.front(
-            read.events.map((event) =>
-              Mail.Event({
-                actor: incarnation.actor,
-                ...event,
-                chain: tx.chainNow(),
-                resendable: false,
-              }),
-            ),
-          );
-      },
-      Lanes: () => undefined,
-      Settled: () => undefined,
-      Shown: () => undefined,
-      Use: () => {
-        for (const incarnation of Option.toArray(after))
-          for (const { tracked, run } of overdue)
-            tx.enqueue(
-              Mail.Firing({
-                actor: incarnation.actor,
-                incarnation: incarnation.id,
-                schedule: tracked.name,
-                track: trackOf(tracked.name, tracked.key),
-                arming: run.arming,
-              }),
-            );
-      },
-      End: ({ how }) => {
-        for (const incarnation of Option.toArray(before)) {
-          if (ENDS[how._tag].releases) context.unbind(incarnation);
-
-          // An event its mailbox held finds its actor gone: it is unhandled, never dropped unseen.
-          if (ENDS[how._tag].dropsMail)
-            for (const mail of tx.dropMail(incarnation.actor))
-              if (Mail.$is("Event")(mail))
-                tx.act(Act.Unhandled({ actor: mail.actor, event: mail.tag }));
-        }
-      },
-    });
 
   /**
    * Applies one change to its actor, whose live incarnation is `before` (none exactly for a

@@ -9,6 +9,7 @@ import type { Values } from "./compiled.ts";
 import type { Selected } from "./slots.ts";
 import type { Alarmed } from "./alarms.ts";
 import type { Unread } from "./fate.ts";
+import type { Instances } from "./instances.ts";
 import type { Scheduled, TimerKey } from "./timers.ts";
 import {
   type Entry,
@@ -158,6 +159,7 @@ export type Incarnation = {
   readonly activations: ReadonlyArray<ActivationId>;
   readonly history: ReadonlyMap<string, string>;
   readonly memory: Values;
+  readonly instances: Instances;
   readonly schedules: ReadonlyMap<string, Scheduled>;
   readonly issues: ReadonlyArray<StoredIssue>;
   readonly bound: ReadonlyMap<string, ActorId>;
@@ -393,6 +395,8 @@ export type ActorRecord = {
   readonly actor: ActorId;
   readonly state: string;
   readonly memory: Values;
+  // Its fragment instances as saved, each read against its slot; ids are minted at the start.
+  readonly instances: Instances;
   readonly schedules: SavedSchedules;
   readonly context: ReadonlyMap<string, ActorId>;
   // Each slot's last selection; a slot never selected has none.

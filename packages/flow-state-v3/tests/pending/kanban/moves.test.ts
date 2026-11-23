@@ -30,7 +30,7 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
     });
   });
 
-  it.fails("Operations O3: a move the service refuses leaves the card where it was, with the refusal shown", async () => {
+  it("Operations O3: a move the service refuses leaves the card where it was, with the refusal shown", async () => {
     const run = await playedFragments((await stories()).boardMoves);
 
     expect((await stacksAt(run.checkpoints.refused)).doing).toContain("c3");
@@ -39,7 +39,7 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
     );
   });
 
-  it.fails("Operations O2, `latest`: of three quick moves of one card, the first and the last are sent and the card lands in the last's column", async () => {
+  it("Operations O2, `latest`: of three quick moves of one card, the first and the last are sent and the card lands in the last's column", async () => {
     const run = await playedFragments((await stories()).boardMoves);
     const { Boards } = await import("../../../fixtures/kanban/pending/boards-server.ts");
 
@@ -54,7 +54,7 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
 });
 
 describe("a card's detail panel (Machines O7)", () => {
-  it.fails("Machines O7: a local detail panel reads the board's columns as context, and sees one added", async () => {
+  it("Machines O7: a local detail panel reads the board's columns as context, and sees one added", async () => {
     const run = await playedFragments((await stories()).cardDetail);
     const panel = (cut: Cut) =>
       cut.inspection.actors.find(({ snapshot }) => snapshot.memory["card"] === "c1")?.snapshot;

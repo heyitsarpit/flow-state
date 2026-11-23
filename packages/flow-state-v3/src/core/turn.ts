@@ -16,7 +16,7 @@ import type { Step } from "./schedule-plan.ts";
 import type { readsOf } from "./reads.ts";
 import { sameValue } from "./same.ts";
 import { atOrBelow, type Move, moveOf } from "./tree.ts";
-import type { TurnInput } from "./walk.ts";
+import type { TurnInput } from "./walk-types.ts";
 import { compiledOption } from "../compiled-of.ts";
 
 /**

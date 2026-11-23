@@ -7,7 +7,7 @@ import { playedFragments } from "../fragments.ts";
 const stories = () => import("../../../fixtures/search/pending/stories.ts");
 
 describe("filters that belong to the query (Changes Instances)", () => {
-  it.fails("Changes Instances: facets toggle and send the page back to its first; a new query resets the filters, fresh", async () => {
+  it("Changes Instances: facets toggle and send the page back to its first; a new query resets the filters, fresh", async () => {
     const { filtersUsual } = await stories();
     const { filteredPage } = await import("../../../fixtures/search/pending/app.ts");
     const run = await playedFragments(filtersUsual);

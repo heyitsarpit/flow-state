@@ -6,7 +6,8 @@ import { type Member, MemberTarget } from "./evidence.ts";
 import { type At, keyTextOf, makeMoves, onWireAs, awaits } from "./lane-moves.ts";
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
-import type { Turn } from "./walk.ts";
+import type { Turn } from "./walk-types.ts";
+import { ROOT } from "./instances.ts";
 import { isInFlight, pick, type Tx } from "./tx.ts";
 import type { Channel, Decline } from "./vocabulary.ts";
 import {
@@ -432,6 +433,8 @@ export const makeLanes = (
       );
 
     for (const part of turn.parts) {
+      if (part.address !== ROOT) continue;
+
       const owner = Option.match(turn.move, {
         onNone: () => (part.handler === "" ? OwnedBy.Root() : ownerOf(part.handler)),
         onSome: (move) => ownerOf(move.target),

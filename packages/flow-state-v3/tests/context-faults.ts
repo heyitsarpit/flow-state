@@ -105,9 +105,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "            context.wave(incarnation.actor);",
+        find: "(actor) => context.wave(actor)",
         replace:
-          "            for (const consumer of tx.consumersOf(incarnation.actor)) for (const read of Option.toArray(context.inputsOf(consumer))) apply(Option.some(consumer), Change.Inputs({ read }));",
+          "(actor) => { for (const consumer of tx.consumersOf(actor)) for (const read of Option.toArray(context.inputsOf(consumer))) apply(Option.some(consumer), Change.Inputs({ read })); }",
       },
     ],
   },
@@ -321,10 +321,10 @@ export const contextFaults: ReadonlyArray<Fault> = [
     rule: "Actors R9",
     edits: [
       {
-        file: "src/core/apply.ts",
-        find: "          if (context.owes(incarnation)) tx.owe(incarnation.actor);",
+        file: "src/core/apply-mail.ts",
+        find: "        if (context.owes(incarnation)) tx.owe(incarnation.actor);",
         replace:
-          '          if (context.owes(incarnation) && incarnation.actor.name === "") tx.owe(incarnation.actor);',
+          '        if (context.owes(incarnation) && incarnation.actor.name === "") tx.owe(incarnation.actor);',
       },
     ],
   },
@@ -335,9 +335,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     rule: "Actors R9",
     edits: [
       {
-        file: "src/core/apply.ts",
-        find: "          tx.front(",
-        replace: "          ((mails: ReadonlyArray<Mail>) => mails.forEach((m) => tx.enqueue(m)))(",
+        file: "src/core/apply-mail.ts",
+        find: "        tx.front(",
+        replace: "        ((mails: ReadonlyArray<Mail>) => mails.forEach((m) => tx.enqueue(m)))(",
       },
     ],
   },
@@ -418,9 +418,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));",
+        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));",
         replace:
-          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));\n            if (Change.$is("Inputs")(change) && Option.exists(before, (b) => b.issues !== incarnation.issues)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));\n          }',
+          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));\n            if (Change.$is("Inputs")(change) && Option.exists(before, (b) => b.issues !== incarnation.issues)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));\n          }',
       },
     ],
   },

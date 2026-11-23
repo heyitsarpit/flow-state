@@ -3,6 +3,8 @@ import type { Channel, IssueCode } from "./vocabulary.ts";
 import type { ActorId } from "./world.ts";
 import type { Values } from "./compiled.ts";
 import type { Input } from "./input.ts";
+import type { EndCause, Status } from "./instances.ts";
+import type { PartCause } from "./walk-types.ts";
 
 export type { Channel } from "./vocabulary.ts";
 
@@ -34,7 +36,8 @@ export type ReportCode =
   | "ObligationCarried"
   | "StorageFailure"
   | "StorageSilent"
-  | "UnboundLane";
+  | "UnboundLane"
+  | "InstanceReset";
 
 /**
  * What a diagnostic reports: its code, the record it names when it names one, and the reason.
@@ -85,9 +88,37 @@ export type Member = {
 };
 
 /**
- * One alternative a turn ran: its place and the node that held it, and its target.
+ * One alternative a turn ran: its place and the node that held it, its target, the scope it ran
+ * in (`""` for the root, else an instance's address text) and why it ran.
  */
-export type Part = { readonly at: string; readonly node: string; readonly target: string };
+export type Part = {
+  readonly at: string;
+  readonly node: string;
+  readonly target: string;
+  readonly address: string;
+  readonly cause: PartCause;
+};
+
+/**
+ * One instance a publication shows: its address text, its id and its status.
+ */
+export type Shown = { readonly address: string; readonly id: string; readonly status: Status };
+
+/**
+ * One instance step of a turn, as evidence names it: a start, an end with its cause, a freeze or a
+ * thaw, at an address text.
+ */
+export type StepShown = Data.TaggedEnum<{
+  Start: { address: string };
+  End: { address: string; cause: EndCause };
+  Freeze: { address: string };
+  Thaw: { address: string };
+}>;
+
+/**
+ * Constructors and matchers for {@link StepShown}.
+ */
+export const StepShown = Data.taggedEnum<StepShown>();
 
 /**
  * Why a publication was made: an incarnation's start, an accepted turn, or any other change.
@@ -114,8 +145,10 @@ export type Evidence = Data.TaggedEnum<{
     from: string;
     to: string;
     parts: ReadonlyArray<Part>;
+    steps: ReadonlyArray<StepShown>;
     members: ReadonlyArray<Member>;
   };
+  ListRepair: { actor: Who; address: string; keys: ReadonlyArray<string> };
   Minted: {
     operation: string;
     attempt: string;
@@ -175,7 +208,14 @@ export type Evidence = Data.TaggedEnum<{
   Incarnated: { actor: Who };
   Finished: { actor: Who };
   RuntimeDisposed: {};
-  Published: { actor: Who; incarnation: string; why: Why; state: string; memory: Values };
+  Published: {
+    actor: Who;
+    incarnation: string;
+    why: Why;
+    state: string;
+    memory: Values;
+    instances: ReadonlyArray<Shown>;
+  };
   Reported: Reported;
   HoldForgotten: { actor: Who; operation: string; record: string };
   SlowWork: { work: "turn" | "capture"; input: Input["_tag"]; ms: number; budgetMs: number };

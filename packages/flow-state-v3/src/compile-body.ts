@@ -27,7 +27,8 @@ import {
   slot,
 } from "./handles.ts";
 import { endingOf } from "./events.ts";
-import { internalsOf, ownerOf } from "./made.ts";
+import { type Container, internalsOf, isMade, ownerOf } from "./made.ts";
+import { exitOf, type ExitToken, notifiesOf, raisesOf } from "./compile-ports.ts";
 import type { TokenInternals } from "./definition.ts";
 import type { ActionToken, ActivityToken, Change, ErasedPlacement, GuardToken } from "./tokens.ts";
 
@@ -36,13 +37,13 @@ type AnyGuard = StateToken | GuardToken<never> | ((input: never) => true | Denia
 
 // One alternative as the compiler reads it, its callbacks taking `never`.
 type AnyConfig = {
-  readonly target?: StateToken | HistoryToken | "self";
+  readonly target?: StateToken | HistoryToken | ExitToken | "self";
   readonly guard?: AnyGuard | ReadonlyArray<AnyGuard>;
   readonly updateMemory?: (input: never) => Values;
   readonly actions?: ReadonlyArray<ActionToken<never> | SendToken>;
+  readonly raise?: ReadonlyArray<Container>;
+  readonly notify?: ReadonlyArray<Container>;
 };
-
-type AnyAlternative = AnyConfig | StateToken | HistoryToken;
 
 /**
  * A state's body as the compiler walks it, its literal types erased: every callback takes `never`
@@ -51,6 +52,10 @@ type AnyAlternative = AnyConfig | StateToken | HistoryToken;
  */
 export type AnyState = {
   readonly default?: StateToken;
+  readonly traits?: Readonly<Partial<Record<string, AnyFilling>>> | undefined;
+  readonly input?: ((input: never) => Values) | undefined;
+  readonly callbacks?: AnyHandlers | undefined;
+  readonly exits?: AnyHandlers | undefined;
   readonly on?:
     | Readonly<Partial<Record<string, AnyAlternative | ReadonlyArray<AnyAlternative>>>>
     | undefined;
@@ -60,9 +65,31 @@ export type AnyState = {
 };
 
 /**
- * A machine body as the compiler walks it: the root's state body and its `onContext` reactions.
+ * Handlers by name, as a slot's callbacks and a subroutine's exits are filled.
  */
-export type AnyBody = AnyState & { readonly onContext?: ReadonlyArray<Change> };
+export type AnyHandlers = Readonly<
+  Partial<Record<string, AnyAlternative | ReadonlyArray<AnyAlternative>>>
+>;
+
+/**
+ * A slot's filling as the compiler reads it: its input filler, its reset value, and its callbacks'
+ * handlers.
+ */
+export type AnyFilling = {
+  readonly input?: ((input: never) => Values) | undefined;
+  // FLOW_STATE_ALLOW_UNKNOWN: a reset value is of its slot's declared type.
+  readonly resetOn?: ((input: never) => unknown) | undefined;
+  readonly callbacks?: AnyHandlers | undefined;
+};
+
+/**
+ * A machine body as the compiler walks it: the root's state body and its `onContext` reactions;
+ * a fragment's body adds what an abandoned instance does.
+ */
+export type AnyBody = AnyState & {
+  readonly onContext?: ReadonlyArray<Change>;
+  readonly whenAbandoned?: ReadonlyArray<Container>;
+};
 
 /**
  * A machine's body function as the compiler calls it: the definition's `S`, `E`, `O` and its
@@ -73,6 +100,8 @@ export type BodyFunction = (tokens: {
   readonly E: Values;
   readonly O: Values;
   readonly C: Values;
+  readonly exits?: Values;
+  readonly callbacks?: Values;
 }) => AnyBody;
 
 const unknownEvent = (at: Path, event: string, help: string) =>
@@ -105,7 +134,7 @@ const guardOf = (compile: Compile, element: AnyGuard, at: Path): Guard => {
 // RETURN_TYPE: the Compiled shape this part builds.
 const targetOf = (
   compile: Compile,
-  given: Option.Option<StateToken | HistoryToken | "self">,
+  given: Option.Option<StateToken | HistoryToken | ExitToken | "self">,
   at: Path,
 ): Option.Option<Target> => {
   if (Option.isNone(given) || given.value === "self") return Option.none();
@@ -187,11 +216,27 @@ const sendOf = (compile: Compile, token: SendToken, at: Path) => {
   });
 };
 
-// RETURN_TYPE: the Compiled shape this part builds.
-const alternativeOf = (compile: Compile, raw: AnyAlternative, at: Path): Alternative => {
-  const config: AnyConfig = is.state(raw) || is.history(raw) ? { target: raw } : raw;
+/**
+ * One handler alternative as the compiler reads it.
+ */
+export type AnyAlternative = AnyConfig | StateToken | HistoryToken | ExitToken;
 
-  const target = targetOf(compile, Option.fromUndefinedOr(config.target), at);
+// RETURN_TYPE: a type guard states the token it narrows to.
+const isExit = (raw: AnyAlternative): raw is ExitToken => isMade("exitTo")(raw);
+
+/**
+ * One alternative compiled at its place: a state or history token is its target, an exit token
+ * its exit.
+ */
+// RETURN_TYPE: the Compiled shape this part builds.
+export const alternativeOf = (compile: Compile, raw: AnyAlternative, at: Path): Alternative => {
+  const config: AnyConfig = is.state(raw) || is.history(raw) || isExit(raw) ? { target: raw } : raw;
+
+  const exit = exitOf(compile, config.target, at);
+
+  const target = Option.isSome(exit)
+    ? Option.none<Target>()
+    : targetOf(compile, Option.fromUndefinedOr(config.target), at);
 
   const guarded = (config.guard === undefined ? [] : [config.guard].flat()).map((g, i) =>
     guardOf(compile, g, [...at, "guard", i]),
@@ -219,6 +264,9 @@ const alternativeOf = (compile: Compile, raw: AnyAlternative, at: Path): Alterna
       slot<(input: UpdateInput) => Values>(slotOf([...at, "updateMemory"]), run),
     ),
     actions,
+    raises: raisesOf(compile, config.raise ?? [], [...at, "raise"]),
+    notifies: notifiesOf(compile, config.notify ?? [], [...at, "notify"]),
+    exit,
   };
 };
 
@@ -386,9 +434,10 @@ const levelFacts = (
   if (isLeaf && state.default !== undefined)
     compile.findings.push(leafHasChildren(here, [...at, "default"]));
 
-  const chosen = isLeaf
-    ? Option.none<string>()
-    : chosenOf(compile, state, new Set(paths), here, [...at, "default"]);
+  const chosen =
+    isLeaf || paths.length === 0
+      ? Option.none<string>()
+      : chosenOf(compile, state, new Set(paths), here, [...at, "default"]);
 
   const on = levelOf(compile, state.on ?? {}, at);
 

@@ -21,7 +21,7 @@ declare const input: Input;
 
 declare const published: EvidenceOf<"Published">;
 
-const scope = { state: "ON", memory: {}, context: {} };
+const scope = { state: "ON", memory: {}, context: {}, copy: {} };
 
 describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", () => {
   it("Changes R11: a Change is one of ten tags, and its why is a function of its tag", () => {
@@ -118,6 +118,7 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
       readonly memory: Values;
       readonly context: Values;
       readonly event: Values;
+      readonly payload: Values;
     }>();
     expectTypeOf(readsOf(scope, "Reaction", {})).toEqualTypeOf<{ readonly memory: Values }>();
 

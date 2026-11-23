@@ -7,6 +7,7 @@ import {
   type LaneFact,
   type Member,
   type Part,
+  type StepShown,
   type RecordedWhy,
   type Reported,
   type SendDrop,
@@ -34,8 +35,10 @@ export type Act = Data.TaggedEnum<{
     from: string;
     to: string;
     parts: ReadonlyArray<Part>;
+    steps: ReadonlyArray<StepShown>;
     members: ReadonlyArray<Member>;
   };
+  Repaired: { actor: ActorId; address: string; keys: ReadonlyArray<string> };
   Unhandled: { actor: ActorId; event: string };
   SendTargetAbsent: {
     actor: ActorId;
@@ -59,7 +62,13 @@ export type Act = Data.TaggedEnum<{
     slot: Option.Option<string>;
   };
   Started: { actor: ActorId };
-  Published: { actor: ActorId; incarnation: Incarnation; why: Why };
+  Published: {
+    actor: ActorId;
+    incarnation: Incarnation;
+    why: Why;
+    // The memory it shows, its slots' instances under their names.
+    shown: Values;
+  };
   Finished: { actor: ActorId };
   Defect: {};
   RuntimeEnded: {};
@@ -158,9 +167,11 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
         from: turn.from,
         to: turn.to,
         parts: turn.parts,
+        steps: turn.steps,
         members: turn.members,
       }),
     ],
+    Repaired: (repair) => [Evidence.ListRepair(repair)],
     Unhandled: ({ actor, event }) => [Evidence.Unhandled({ actor, event })],
     SendTargetAbsent: (absent) => [Evidence.SendTargetAbsent(absent)],
     Denied: ({ actor, event, reasons }) => [Evidence.Denied({ actor, event, reasons })],
@@ -178,13 +189,18 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
       }),
     ],
     Started: ({ actor }) => [Evidence.Incarnated({ actor })],
-    Published: ({ actor, incarnation, why }) => [
+    Published: ({ actor, incarnation, why, shown }) => [
       Evidence.Published({
         actor,
         incarnation: incarnation.id,
         why,
         state: incarnation.state,
-        memory: incarnation.memory,
+        memory: shown,
+        instances: [...incarnation.instances.values()].map((i) => ({
+          address: i.at,
+          id: String(i.id),
+          status: i.status,
+        })),
       }),
     ],
     Finished: ({ actor }) => [Evidence.Finished({ actor })],

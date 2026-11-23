@@ -1,4 +1,4 @@
-import { Option, Result } from "effect";
+import { Brand, Option, Result, type Schema } from "effect";
 import { InternalsId, type Compiled, type ContextSlot, Source, type Values } from "./compiled.ts";
 import { actorNamed, namesOf } from "./record-names.ts";
 import { parseOwner } from "./record-key.ts";
@@ -6,7 +6,14 @@ import type { Position } from "./record-shape.ts";
 import { readSelected, type Selected } from "./slots.ts";
 import { create } from "./tree.ts";
 import { Fate } from "./fate.ts";
-import { type ActorId, type ActorRecord, actorKey } from "./world.ts";
+import { type ActivationId, type ActorId, type ActorRecord, actorKey } from "./world.ts";
+import {
+  type Address,
+  type AddressKey,
+  addressKey,
+  addressOf,
+  type Instance,
+} from "./instances.ts";
 
 type Slot = Position["slots"][string];
 
@@ -36,6 +43,103 @@ const memoryOf = (compiled: Compiled, memory: Position["memory"]) => {
 
   return Result.succeed<Resolved<Values>>({ value: read, dropped });
 };
+
+// A saved instance's slot, through the slots of its read host: none for an address the machine no
+// longer declares, or a copy's key where the slot places one instance (or the reverse).
+const slotAt = (compiled: Compiled, read: ReadonlyMap<AddressKey, Instance>, segments: Address) => {
+  const host = segments.slice(0, -1);
+  const last = segments.at(-1);
+
+  const scope =
+    host.length === 0
+      ? Option.some(compiled)
+      : Option.map(Option.fromUndefinedOr(read.get(addressKey(host))), (h) => h.slot.fragment);
+
+  return Option.flatMap(scope, (c) =>
+    Option.filter(
+      Option.fromUndefinedOr(c.slots.find((s) => s.name === last?.slot)),
+      (slot) => Option.isSome(slot.each) === Option.isSome(last?.key ?? Option.none()),
+    ),
+  );
+};
+
+// A saved instance's memory by its fragment's fields: none when a field is undeclared or does not
+// read.
+const savedMemoryOf = (fragment: Compiled, saved: Readonly<Record<string, Schema.Json>>) => {
+  const fields = new Map(fragment[InternalsId].fields.map((f) => [f.name, f]));
+
+  const decoded = Object.entries(saved).map(([name, json]) =>
+    Option.flatMap(Option.fromUndefinedOr(fields.get(name)), (f) =>
+      Option.map(Result.getSuccess(f.walk.decode(json)), (value) => [name, value] as const),
+    ),
+  );
+
+  return Option.map(Option.all(decoded), (entries) => ({
+    ...create(fragment, {}),
+    ...Object.fromEntries(entries),
+  }));
+};
+
+// The saved fragment instances the machine still declares, each read against its slot, hosts
+// before their children: an instance whose address, host or memory does not read is dropped with
+// its descendants; a subroutine keeps its saved state if it still has it. Ids are minted at the
+// start.
+const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
+  const read = new Map<AddressKey, Instance>();
+  const dropped: Array<string> = [];
+
+  const depthOf = (address: Option.Option<Address>) =>
+    Option.getOrElse(
+      Option.map(address, (a) => a.length),
+      () => 0,
+    );
+
+  const ordered = Object.entries(saved)
+    .map(([text, body]) => ({ text, body, address: addressOf(text) }))
+    .toSorted((a, b) => depthOf(a.address) - depthOf(b.address));
+
+  for (const { text, body, address } of ordered) {
+    const found = Option.flatMap(address, (segments) =>
+      Option.flatMap(slotAt(compiled, read, segments), (slot) =>
+        Option.map(savedMemoryOf(slot.fragment, body.memory), (memory) => ({
+          slot,
+          segments,
+          memory,
+        })),
+      ),
+    );
+
+    if (Option.isNone(found)) {
+      dropped.push(`instances.${text}`);
+      continue;
+    }
+
+    const { slot, segments, memory } = found.value;
+
+    const leaf =
+      body.state !== undefined && slot.fragment.states.get(body.state)?.children.length === 0;
+
+    read.set(addressKey(segments), {
+      id: UNREAD,
+      address: segments,
+      at: addressKey(segments),
+      slot,
+      place: Option.none(),
+      reset: Option.fromUndefinedOr(body.reset),
+      status: body.status,
+      memory,
+      state: leaf ? body.state : slot.fragment.initial,
+      activations: [],
+      history: new Map(),
+      schedules: new Map(),
+    });
+  }
+
+  return { value: read, dropped };
+};
+
+// The id a read instance holds until its start mints one.
+const UNREAD = Brand.nominal<ActivationId>()(0);
 
 // The saved schedules under the states the machine declares, each by a name its state declares.
 const schedulesOf = (compiled: Compiled, schedules: Position["schedules"]) => {
@@ -215,11 +319,13 @@ export const resolvePosition = (
         const schedules = schedulesOf(compiled, body.schedules);
         const slots = slotsOf(machines, compiled, body.slots);
         const graph = graphOf(machines, body.graph);
+        const instances = instancesOf(compiled, body.instances);
 
         const record: ActorRecord = {
           actor,
           state,
           memory: { ...create(compiled, input), ...memory.value },
+          instances: instances.value,
           schedules: schedules.value,
           context: slots.value.context,
           seen: slots.value.seen,
@@ -237,7 +343,7 @@ export const resolvePosition = (
             ...schedules.dropped,
             ...slots.dropped,
             ...graph.dropped,
-            ...Object.keys(body.instances).map((address) => `instances.${address}`),
+            ...instances.dropped,
           ],
         };
       }),

@@ -3,7 +3,7 @@ import type { Compiled, Schedule } from "./compiled.ts";
 import { readsOf, type Scope } from "./reads.ts";
 import { firstStep } from "./schedule-plan.ts";
 import type { Arming } from "./turn.ts";
-import type { TurnInput } from "./walk.ts";
+import type { TurnInput } from "./walk-types.ts";
 
 // The schedules a turn arms and disarms on the states active after it.
 

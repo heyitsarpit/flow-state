@@ -19,7 +19,7 @@ import type {
 } from "./definition.ts";
 import { type Finding, invalid } from "./error.ts";
 import type { Entry, Uncertain } from "./flow.ts";
-import { type Container, isMade, type Kind } from "./made.ts";
+import { type Branded, type Container, isMade, type Kind } from "./made.ts";
 import type { SendToken as SendTokenOf } from "./send.ts";
 
 const Fn = Schema.declare(Predicate.isFunction);
@@ -32,6 +32,14 @@ const madeKind = (kind: Kind, help: string) =>
     // FLOW_STATE_ALLOW_UNKNOWN: an authored value, recognised as made before it is trusted.
     // RETURN_TYPE: a type guard states the made value it narrows to.
     (x: unknown): x is Container => isMade(kind)(x),
+  ).annotate({ ...WHOLE, help });
+
+// A made value of one kind, typed by its kind's brand.
+const madeBrand = <K extends Kind>(kind: K, help: string) =>
+  Schema.declare(
+    // FLOW_STATE_ALLOW_UNKNOWN: an authored value, recognised as made before it is trusted.
+    // RETURN_TYPE: a type guard states the made value it narrows to.
+    (x: unknown): x is Branded<K> => isMade(kind)(x),
   ).annotate({ ...WHOLE, help });
 
 // A value whose parts are judged as one: when it fails, it is one wrong kind at its own path.
@@ -68,12 +76,22 @@ const Events = Schema.Record(Schema.String, Schema.Union([UncertainEvent, Payloa
   help: "Write events as a record of payloads: field Schemas, or Flow.uncertain(fields); {} means none.",
 });
 
+// A placement a slot names: a fragment, or its `.each`, `.resumable()` or `.resetOn` placement.
+const Placement = Schema.Union([
+  madeKind("fragment", "Place a trait or a subroutine Flow made."),
+  madeKind("placement", "Place a trait with .each, .resumable() or .resetOn."),
+]);
+
 const States: Schema.Codec<StateTree> = Schema.Array(
   Schema.Union([
     Schema.String,
     Schema.Record(
       Schema.String,
-      Schema.suspend(() => States),
+      Schema.Union([
+        Schema.suspend(() => States),
+        madeBrand("placed", "Place traits on a state with Flow.state(children, { traits })."),
+        madeBrand("fragment", "A subroutine state names the subroutine."),
+      ]),
     ).check(Schema.makeFilter((compound) => Object.keys(compound).length === 1)),
   ]),
 ).annotate({
@@ -123,20 +141,31 @@ const DefinitionConfig = Schema.Struct({
   context: Schema.optionalKey(Schema.Record(Schema.String, ContextSlot)),
   operations: Schema.optionalKey(Fn.annotate({ help: "Declare operations as ({ E }) => record." })),
   schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleDecl)),
+  traits: Schema.optionalKey(Schema.Record(Schema.String, Placement)),
 }).annotate({
-  help: "Declare id, states and events; a definition may also declare persist, internalEvents, memory, context, operations and schedules.",
+  help: "Declare id, states and events; a definition may also declare persist, internalEvents, memory, context, operations, schedules and traits.",
 });
 
 const GuardElement = Schema.Union([StateToken, GuardToken, Fn]);
 
+const ExitToken = madeKind("exitTo", "Take an exit with the exits tokens the body receives.");
+
 const Alternative = Schema.Struct({
-  target: Schema.optionalKey(Schema.Union([StateToken, HistoryToken, Schema.Literal("self")])),
+  target: Schema.optionalKey(
+    Schema.Union([StateToken, HistoryToken, ExitToken, Schema.Literal("self")]),
+  ),
   guard: Schema.optionalKey(Schema.Union([GuardElement, Schema.Array(GuardElement)])),
   updateMemory: Schema.optionalKey(Fn),
   actions: Schema.optionalKey(Schema.Array(Schema.Union([ActionToken, SendToken]))),
+  raise: Schema.optionalKey(
+    Schema.Array(madeKind("raise", "Raise into a slot with E.slot.X or E.slot.X.from(f).")),
+  ),
+  notify: Schema.optionalKey(
+    Schema.Array(madeKind("notify", "Notify the host with callbacks.x or callbacks.x.from(f).")),
+  ),
 });
 
-const Handler = Schema.Union([StateToken, HistoryToken, Alternative]);
+const Handler = Schema.Union([StateToken, HistoryToken, ExitToken, Alternative]);
 
 const On = Schema.Record(
   Schema.String,
@@ -193,6 +222,15 @@ const Activity = madeKind("activity", "Place a read with O.x.subscribe(select)."
 // A slot's change reaction, as `C.slot.change` makes it: when a change counts, and its event.
 const Change = madeKind("change", "Write a reaction as C.slot.change({ when, event }).");
 
+// A slot's filling: its input filler, its reset value and its callbacks' handlers.
+const Filling = Schema.Struct({
+  input: Schema.optionalKey(Fn),
+  resetOn: Schema.optionalKey(Fn),
+  callbacks: Schema.optionalKey(On),
+}).annotate({ help: "Fill a slot with { input, resetOn, callbacks }." });
+
+const Fillings = Schema.Record(Schema.String, Schema.UndefinedOr(Filling));
+
 // RETURN_TYPE: recursive: a state body holds its children's bodies; only its decoding is read.
 // FLOW_STATE_ALLOW_UNKNOWN: an authored body, decoded here before it is trusted.
 const StateBody: Schema.Decoder<unknown> = Schema.Struct({
@@ -200,19 +238,35 @@ const StateBody: Schema.Decoder<unknown> = Schema.Struct({
   on: Schema.optionalKey(On),
   schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleEntry)),
   activities: Schema.optionalKey(Schema.Array(Activity)),
+  traits: Schema.optionalKey(Fillings),
+  input: Schema.optionalKey(Fn),
+  callbacks: Schema.optionalKey(On),
+  exits: Schema.optionalKey(On),
   states: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.UndefinedOr(Schema.suspend(() => StateBody))),
   ),
 }).annotate({
-  help: "A state body declares on, schedules and activities, and a compound default and states.",
+  help: "A state body declares on, schedules, activities and traits, a compound default and states, and a subroutine state its input, callbacks and exits.",
 });
+
+// What an abandoned fragment instance does: a callback, or an operation's cancel.
+const Abandoned = Schema.Union([
+  madeKind("notify", "Notify the host with callbacks.x.from(f)."),
+  ActionToken,
+]);
 
 const MachineBody = Schema.Struct({
   default: Schema.optionalKey(StateToken),
   on: Schema.optionalKey(On),
   onContext: Schema.optionalKey(Schema.Array(Change)),
+  schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleEntry)),
+  activities: Schema.optionalKey(Schema.Array(Activity)),
+  traits: Schema.optionalKey(Fillings),
+  whenAbandoned: Schema.optionalKey(Schema.Array(Abandoned)),
   states: Schema.optionalKey(Schema.Record(Schema.String, Schema.UndefinedOr(StateBody))),
-}).annotate({ help: "A machine body declares default, on, onContext and states." });
+}).annotate({
+  help: "A machine body declares default, on, onContext, traits and states; a fragment's body adds schedules, activities and whenAbandoned.",
+});
 
 // FLOW_STATE_ALLOW_UNKNOWN: an annotation's value is whatever its Schema was annotated with.
 const helpIn = (

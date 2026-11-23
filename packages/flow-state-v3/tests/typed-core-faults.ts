@@ -179,9 +179,9 @@ export const typedCoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/walk.ts",
-        find: "          const written = recordFrom(",
+        find: "        Result.mapError(\n          recordFrom(",
         replace:
-          "          const written = ((slot: typeof update, read: Parameters<typeof update.run>[0]) => Result.try({ try: () => slot.run(read), catch: () => ({ slot: slot.slot }) }))(",
+          "        Result.mapError(\n          ((slot: typeof update, read: Parameters<typeof update.run>[0]) => Result.try({ try: () => slot.run(read), catch: () => ({ slot: slot.slot }) }))(",
       },
     ],
   },

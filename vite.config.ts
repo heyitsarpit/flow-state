@@ -260,6 +260,8 @@ export default defineConfig({
           `${productionSource}/tokens.ts`,
           `${productionSource}/compile-body.ts`,
           `${productionSource}/flow.ts`,
+          `${productionSource}/fragment.ts`,
+          `${productionSource}/placement.ts`,
           `${productionSource}/error.ts`,
           `${productionSource}/host/runtime.ts`,
           `${productionSource}/host/setup.ts`,

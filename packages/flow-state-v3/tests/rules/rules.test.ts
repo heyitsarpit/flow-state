@@ -83,7 +83,14 @@ const delivered = Evidence.Delivered({
 });
 
 const published = (memory: Readonly<Record<string, unknown>>, why: "Begin" | "Turn" = "Turn") =>
-  Evidence.Published({ actor: who, incarnation: "inc-1", why, state: "IDLE", memory });
+  Evidence.Published({
+    actor: who,
+    incarnation: "inc-1",
+    why,
+    state: "IDLE",
+    memory,
+    instances: [],
+  });
 
 describe("run rules over crafted runs", () => {
   it("Actors I19: one actor's endings heard out of the order they were owed is a breach; in order it is not", async () => {
@@ -226,6 +233,7 @@ describe("run rules over crafted runs", () => {
           why: "Other",
           state: "PAYING",
           memory: {},
+          instances: [],
         }),
       ),
       at(1)(Evidence.Minted({ operation: "pay", attempt, actor: who, key: {} })),
@@ -249,6 +257,7 @@ describe("run rules over crafted runs", () => {
           why: "Other",
           state: "IDLE",
           memory: {},
+          instances: [],
         }),
       ),
       at(1)(Evidence.Minted({ operation: "sync", attempt: queued, actor: other, key: {} })),

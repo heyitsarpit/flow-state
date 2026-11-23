@@ -17,7 +17,7 @@ const doneAt = async (cut: Cut, column: string, card: string) =>
     ?.checklist.map((i: { key: string; done: boolean }) => [i.key, i.done]);
 
 describe("check all, raised through three levels of copies (Changes R15, W10)", () => {
-  it.fails("Changes R15: the raise reaches every live copy at each level, and only the named card checks its items", async () => {
+  it("Changes R15: the raise reaches every live copy at each level, and only the named card checks its items", async () => {
     const run = await playedFragments((await stories()).boardUsual);
 
     expect(await doneAt(run.checkpoints.checked, "todo", "c1")).toEqual([
@@ -28,7 +28,7 @@ describe("check all, raised through three levels of copies (Changes R15, W10)", 
     expect(await doneAt(run.checkpoints.checked, "doing", "c3")).toEqual([]);
   });
 
-  it.fails("Changes W10: a copy whose alternatives all decline refuses the whole turn: no item is checked, and the refusal is one issue", async () => {
+  it("Changes W10: a copy whose alternatives all decline refuses the whole turn: no item is checked, and the refusal is one issue", async () => {
     const run = await playedFragments((await stories()).boardCheckSignOff);
     const refused = await boardAt(run.checkpoints.refused);
 
@@ -40,7 +40,7 @@ describe("check all, raised through three levels of copies (Changes R15, W10)", 
     expect(refused?.issues).toHaveLength(1);
   });
 
-  it.fails("Changes W10: a raise into a card with no items, or to a card no column holds, reaches no item copy: both turns are accepted with no part at an item and change nothing", async () => {
+  it("Changes W10: a raise into a card with no items, or to a card no column holds, reaches no item copy: both turns are accepted with no part at an item and change nothing", async () => {
     const run = await playedFragments((await stories()).boardCheckNone);
     const checkAlls = run.evidence.flatMap((e) =>
       e._tag === "Turn" && e.event === "CheckAll" ? [e] : [],
@@ -57,7 +57,7 @@ describe("check all, raised through three levels of copies (Changes R15, W10)", 
     expect(tagged(run, "Unhandled")).toEqual([]);
   });
 
-  it.fails("Changes W10: a raise sent while every column is frozen reaches no copy; back on the board the items are as they were", async () => {
+  it("Changes W10: a raise sent while every column is frozen reaches no copy; back on the board the items are as they were", async () => {
     const run = await playedFragments((await stories()).boardCheckInTable);
 
     expect(await doneAt(run.checkpoints["checked in table"], "todo", "c1")).toEqual([
@@ -71,7 +71,7 @@ describe("check all, raised through three levels of copies (Changes R15, W10)", 
     expect((await boardAt(run.checkpoints["board again"]))?.issues).toEqual([]);
   });
 
-  it.fails("Changes R15: under a burst of two hundred cards, the raise passes every copy of the column in list order and checks the last card's item", async () => {
+  it("Changes R15: under a burst of two hundred cards, the raise passes every copy of the column in list order and checks the last card's item", async () => {
     const run = await playedFragments((await stories()).boardManyCards);
     const doing = (await boardAt(run.checkpoints.many))?.memory.lanes.find(
       (c: { key: string }) => c.key === "doing",

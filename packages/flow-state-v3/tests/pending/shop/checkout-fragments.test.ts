@@ -15,7 +15,7 @@ const flowAt = async (cut: Cut) =>
   cut.read((await import("../../../fixtures/shop/pending/app.ts")).flow);
 
 describe("the address form, a node trait (Changes R13, R16; Machines O1)", () => {
-  it.fails("Changes R13: the form lives while its node is on the chain, its input read from the host at its start", async () => {
+  it("Changes R13: the form lives while its node is on the chain, its input read from the host at its start", async () => {
     const run = await playedFragments((await stories()).addressDraft);
 
     expect((await flowAt(run.checkpoints.typing))?.memory.form).toEqual({
@@ -24,7 +24,7 @@ describe("the address form, a node trait (Changes R13, R16; Machines O1)", () =>
     });
   });
 
-  it.fails("Changes R16: leaving the node ends the form (Left) and its `whenAbandoned` hands the typed line back in the same turn", async () => {
+  it("Changes R16: leaving the node ends the form (Left) and its `whenAbandoned` hands the typed line back in the same turn", async () => {
     const run = await playedFragments((await stories()).addressDraft);
     const left = await flowAt(run.checkpoints.left);
 
@@ -33,7 +33,7 @@ describe("the address form, a node trait (Changes R13, R16; Machines O1)", () =>
     expect(left?.memory.draft).toBe("12 Canal St");
   });
 
-  it.fails("Changes Instances: entering the node again starts a new form with fresh memory, its input the draft handed back", async () => {
+  it("Changes Instances: entering the node again starts a new form with fresh memory, its input the draft handed back", async () => {
     const run = await playedFragments((await stories()).addressDraft);
 
     expect((await flowAt(run.checkpoints.resumed))?.memory.form).toEqual({
@@ -42,7 +42,7 @@ describe("the address form, a node trait (Changes R13, R16; Machines O1)", () =>
     });
   });
 
-  it.fails("Changes Instances: an ended form's own memory is what its `whenAbandoned` mapper reads, beside the host's own write in the same turn", async () => {
+  it("Changes Instances: an ended form's own memory is what its `whenAbandoned` mapper reads, beside the host's own write in the same turn", async () => {
     const run = await playedFragments((await stories()).addressDraft);
     const entered = await flowAt(run.checkpoints.entered);
 
@@ -53,7 +53,7 @@ describe("the address form, a node trait (Changes R13, R16; Machines O1)", () =>
 });
 
 describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", () => {
-  it.fails("Machines O2: a subroutine state is entered at its default, its slice shown under the state's name", async () => {
+  it("Machines O2: a subroutine state is entered at its default, its slice shown under the state's name", async () => {
     const run = await playedFragments((await stories()).challengePassed);
     const open = await flowAt(run.checkpoints.open);
 
@@ -61,7 +61,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     expect(open?.memory.CHALLENGE).toMatchObject({ intentId: "pi_1", helpOpened: 0 });
   });
 
-  it.fails("Machines O2: an exit is a finish: the host's exit filling moves it, and no `whenAbandoned` runs", async () => {
+  it("Machines O2: an exit is a finish: the host's exit filling moves it, and no `whenAbandoned` runs", async () => {
     const run = await playedFragments((await stories()).challengePassed);
     const passed = await flowAt(run.checkpoints.passed);
 
@@ -71,7 +71,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     expect(passed?.memory.CHALLENGE).toBeUndefined();
   });
 
-  it.fails("Machines O2: a decline by the subroutine's exit is a finish, its payload in the host's filling", async () => {
+  it("Machines O2: a decline by the subroutine's exit is a finish, its payload in the host's filling", async () => {
     const run = await playedFragments((await stories()).challengeDeclined);
     const declined = await flowAt(run.checkpoints.declined);
 
@@ -79,7 +79,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     expect(declined?.memory.notice).toBe("Your bank declined (insufficient_funds).");
   });
 
-  it.fails("Changes R16: a subroutine left by the host's own transition is abandoned, and told once in that turn", async () => {
+  it("Changes R16: a subroutine left by the host's own transition is abandoned, and told once in that turn", async () => {
     const run = await playedFragments((await stories()).challengeBack);
     const left = await flowAt(run.checkpoints.left);
 
@@ -96,7 +96,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     expect(out?.memory.notice).toBe("The bank's check timed out.");
   });
 
-  it.fails("Changes R16: an emptied cart takes the checkout back to browsing, abandoning the open check, told once", async () => {
+  it("Changes R16: an emptied cart takes the checkout back to browsing, abandoning the open check, told once", async () => {
     const run = await playedFragments((await stories()).challengeCartEmptied);
     const emptied = await flowAt(run.checkpoints.emptied);
 
@@ -104,7 +104,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
     expect(emptied?.memory.notice).toBe("The bank's check for pi_1 was left open.");
   });
 
-  it.fails("Changes R5, I14: a reload mid-check keeps the subroutine's slice and state, and fires no `whenAbandoned`", async () => {
+  it("Changes R5, I14: a reload mid-check keeps the subroutine's slice and state, and fires no `whenAbandoned`", async () => {
     const run = await playedFragments((await stories()).challengeReloaded);
     const help = await flowAt(run.checkpoints.help);
     const reloaded = await flowAt(run.checkpoints.reloaded);

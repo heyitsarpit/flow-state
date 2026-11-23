@@ -1,0 +1,184 @@
+import { Option, Result } from "effect";
+import type { Alternative, Compiled, FragmentSlot, Values } from "./compiled.ts";
+import {
+  type AddressKey,
+  type Instance,
+  type InstanceStep,
+  type Repair,
+  ROOT,
+} from "./instances.ts";
+import { readsOf } from "./reads.ts";
+import { sameValue } from "./same.ts";
+import { type Move, moveOf } from "./tree.ts";
+import { resolve } from "./turn.ts";
+import { armingsOf, disarmedBy } from "./turn-arms.ts";
+import { type PartRun, type TurnInput, TurnResult } from "./walk-types.ts";
+import type { ActivationId } from "./world.ts";
+
+/**
+ * One scope as the walk reads it: the root, or an instance of a fragment, with its control and its
+ * before memory (the pre-turn memory, or a started instance's first memory), its host and slot.
+ */
+export type View = {
+  readonly key: AddressKey;
+  readonly compiled: Compiled;
+  readonly state: string;
+  readonly activations: ReadonlyArray<ActivationId>;
+  readonly history: ReadonlyMap<string, string>;
+  readonly before: Values;
+  readonly context: Values;
+  readonly copy: Values;
+  readonly slot: Option.Option<FragmentSlot>;
+  readonly host: AddressKey;
+};
+
+/**
+ * One part as the walk keeps it: its run, the alternative it ran, its scope and node, and its site
+ * (one alternative at one address).
+ */
+export type Visited = {
+  readonly run: PartRun;
+  readonly alternative: Alternative;
+  readonly scope: AddressKey;
+  readonly handler: string;
+  readonly site: string;
+};
+
+/**
+ * What the walk leaves for the turn's record.
+ */
+export type Walked = {
+  readonly parts: ReadonlyArray<Visited>;
+  readonly changers: ReadonlyMap<AddressKey, Visited>;
+  readonly ended: ReadonlyMap<AddressKey, Instance>;
+  readonly live: ReadonlyMap<AddressKey, Instance>;
+  readonly after: ReadonlyMap<AddressKey, Values>;
+  readonly firsts: ReadonlyMap<AddressKey, Values>;
+  readonly steps: ReadonlyArray<InstanceStep>;
+  readonly repairs: ReadonlyArray<Repair>;
+  readonly skipped: ReadonlyArray<AddressKey>;
+  readonly memoryOf: (key: AddressKey) => Values;
+  readonly viewOf: (key: AddressKey) => Option.Option<View>;
+};
+
+// Each part's actions resolved on the after view of its scope; a select that fails refuses.
+const resolvedParts = (walked: Walked) => {
+  const resolved: Array<PartRun> = [];
+
+  for (const { run, alternative, scope } of walked.parts) {
+    const copy = Option.match(walked.viewOf(scope), { onNone: () => ({}), onSome: (v) => v.copy });
+
+    const select = readsOf(
+      { state: "", memory: walked.memoryOf(scope), context: {}, copy },
+      "Select",
+      {
+        event: run.event.payload,
+      },
+    );
+
+    const actions = Result.all(alternative.actions.map((action) => resolve(action, select)));
+
+    if (Result.isFailure(actions)) return Result.fail(actions.failure.slot);
+
+    resolved.push({ ...run, actions: actions.success });
+  }
+
+  return Result.succeed(resolved);
+};
+
+// Each scope's move by its changer, for every scope the turn did not end.
+const movesOf = (walked: Walked) => {
+  const moves = new Map<AddressKey, Move>();
+
+  for (const [key, changer] of walked.changers)
+    for (const target of Option.toArray(changer.alternative.target))
+      for (const view of Option.toArray(walked.viewOf(key)))
+        if (!walked.ended.has(key))
+          moves.set(key, moveOf(view.compiled, view.state, changer.handler, target, view.history));
+
+  return moves;
+};
+
+// Each live instance's memory after the turn: written, or started.
+const memoriesOf = (walked: Walked) =>
+  new Map(
+    [...walked.live.keys()].flatMap((key) =>
+      Option.toArray(
+        Option.map(
+          Option.fromUndefinedOr(walked.after.get(key) ?? walked.firsts.get(key)),
+          (m) => [key, m] as const,
+        ),
+      ),
+    ),
+  );
+
+// The repairs of the lists the turn changed: a list the turn left as it was repairs nothing new.
+const changedRepairs = (input: TurnInput, walked: Walked) =>
+  walked.repairs.filter((repair) => {
+    const before = repair.host === ROOT ? input.memory : input.instances.get(repair.host)?.memory;
+
+    return (
+      before === undefined ||
+      !sameValue(before[repair.field], walked.memoryOf(repair.host)[repair.field])
+    );
+  });
+
+/**
+ * The turn's record on the after view: each part's actions resolved in its scope, the moves, the
+ * memories, the repairs and the root's schedule work; a turn's own arm with a bad delay refuses
+ * it, but one its source cannot send again commits with that start refused.
+ */
+// RETURN_TYPE: each branch builds one TurnResult variant; the union is the contract.
+export const accepted = (input: TurnInput, walked: Walked): TurnResult => {
+  const resolved = resolvedParts(walked);
+
+  if (Result.isFailure(resolved))
+    return TurnResult.Refused({ code: "InvalidTurn", slot: resolved.failure });
+
+  const moves = movesOf(walked);
+  const move = Option.fromUndefinedOr(moves.get(ROOT));
+  const leaf = Option.match(move, { onNone: () => input.state, onSome: (m) => m.leaf });
+  const entered = new Set(Option.match(move, { onNone: () => [], onSome: (m) => m.enters }));
+  const source = walked.parts[0];
+  const handler = source?.scope === ROOT ? source.handler : "";
+  const tag = input.at === ROOT ? input.tag : "";
+
+  const started = armingsOf(
+    input.compiled,
+    leaf,
+    entered,
+    tag,
+    { state: leaf, memory: walked.memoryOf(ROOT), context: input.context, copy: {} },
+    input.now,
+    input.step,
+  );
+
+  const failedArm = Option.flatMap(
+    Option.fromUndefinedOr(started.find((a) => Result.isFailure(a.first))),
+    (a) => Result.getFailure(a.first),
+  );
+
+  if (Option.isSome(failedArm) && !input.unrepeatable)
+    return TurnResult.Refused({ code: "InvalidTurn", slot: failedArm.value });
+
+  return TurnResult.Accepted({
+    turn: {
+      parts: resolved.success,
+      move,
+      moves,
+      memory: walked.memoryOf(ROOT),
+      memories: memoriesOf(walked),
+      steps: walked.steps,
+      repairs: changedRepairs(input, walked),
+      skipped: walked.skipped,
+      work: [
+        {
+          scope: ROOT,
+          path: handler === "" ? Option.none() : Option.some(handler),
+          disarmed: disarmedBy(input.compiled, leaf, tag),
+          started,
+        },
+      ],
+    },
+  });
+};

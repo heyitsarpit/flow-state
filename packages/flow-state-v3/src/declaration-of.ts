@@ -8,6 +8,17 @@ import type {
 } from "./definition.ts";
 import type { TreeNode } from "./construction.ts";
 import { type Container, internalsOf } from "./made.ts";
+import type { PlacementInternals } from "./placement.ts";
+
+/**
+ * A slot a definition declares: its name, the state it sits on ("" for the root), and what it
+ * places.
+ */
+export type DeclaredSlot = {
+  readonly name: string;
+  readonly at: string;
+  readonly placement: PlacementInternals;
+};
 
 /**
  * A definition's declaration: its states, events, memory, context slots, operations and
@@ -44,6 +55,7 @@ export type DefinitionInternals = {
   readonly tokens: ReadonlyMap<unknown, string>;
   // FLOW_STATE_ALLOW_UNKNOWN: a value a body names, recognised by identity.
   readonly histories: ReadonlyMap<unknown, string>;
+  readonly slots: ReadonlyArray<DeclaredSlot>;
 };
 
 /**

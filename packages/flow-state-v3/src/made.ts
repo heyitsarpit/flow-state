@@ -42,7 +42,16 @@ export type Kind =
   | "entry"
   | "context"
   | "memory"
-  | "stateName";
+  | "stateName"
+  | "fragment"
+  | "placement"
+  | "placed"
+  | "exit"
+  | "callback"
+  | "raise"
+  | "notify"
+  | "exitTo"
+  | "optional";
 
 /**
  * A type's kind of made value, as a phantom key: what tells one kind from another in the types.

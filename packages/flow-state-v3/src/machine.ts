@@ -1,21 +1,22 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { walkerOf } from "./core/boundary.ts";
 import { nameSchemaOf } from "./core/identity.ts";
-import { InternalsId, type Values } from "./core/compiled.ts";
+import { type FragmentFacts, InternalsId, type Values } from "./core/compiled.ts";
 import { definitionInternalsOf } from "./declaration-of.ts";
+import { slotsOf } from "./compile-slots.ts";
 import type { AnyDefinition, Machine } from "./definition.ts";
 import type { BodyTokens, MachineBody } from "./derive.ts";
 import { bodyFindings, inDeclarationOrder } from "./config.ts";
 import { type Finding, flowErrorOf, invalid, raise, refuse } from "./error.ts";
 import { builder, type Callable, door } from "./entry.ts";
-import { internalsOf, type KindOf, made, madeOf } from "./made.ts";
+import { internalsOf, type KindOf, made, madeOf, ownerOf } from "./made.ts";
 import { endingOf, structOf } from "./events.ts";
 import { defect } from "./core/defect.ts";
 import { eventsOf, fieldOf, mappingOf, memoryCodec, operationOf } from "./compiled-parts.ts";
 import type { ActorId } from "./core/world.ts";
 import type { Change } from "./tokens.ts";
 import { slotReadsOf } from "./flow.ts";
-import { type BodyFunction, walkOf } from "./compile-body.ts";
+import { type AnyBody, type BodyFunction, walkOf } from "./compile-body.ts";
 import { indexOf } from "./compile-index.ts";
 import type { Compile } from "./compile-names.ts";
 import type { MachineInternals } from "./compiled-of.ts";
@@ -228,8 +229,23 @@ const reactionFindings = (
   });
 };
 
-// The erased construction a machine's door and a rebuild share.
-const build = (definition: AnyDefinition, body: BodyFunction) => {
+/**
+ * What a fragment's compile adds to a machine's: the tokens its body receives beside `S`, `E` and
+ * `O` (its exits and callbacks), and its facts, read from the compile and the written body.
+ */
+export type FragmentExtras = {
+  readonly tokens: Values;
+  readonly facts: (compile: Compile, body: AnyBody) => FragmentFacts;
+};
+
+/**
+ * The Compiled of a definition and its body: what a machine and a fragment both build.
+ */
+export const compiledFrom = (
+  definition: AnyDefinition,
+  body: BodyFunction,
+  extras: Option.Option<FragmentExtras>,
+) => {
   const read = madeOf("definition")(definition, ["definition"]);
 
   const wrong: Array<Finding> = Result.match(read, {
@@ -262,6 +278,10 @@ const build = (definition: AnyDefinition, body: BodyFunction) => {
     E: definition.E,
     O: definition.O,
     C: changeTokens(Object.keys(declaration.context), reactor),
+    ...Option.getOrElse(
+      Option.map(extras, (e) => e.tokens),
+      () => ({}),
+    ),
   };
 
   const written = Result.try({
@@ -302,13 +322,18 @@ const build = (definition: AnyDefinition, body: BodyFunction) => {
     nodes: new Map(tree.nodes.map((n) => [n.path, n])),
     tokens,
     histories,
-    events: new Set(Object.keys(definition.E)),
+    events: new Set([
+      ...Object.keys(declaration.events),
+      ...Object.keys(declaration.internalEvents),
+    ]),
     sends: new Set(Object.values(definition.E)),
     findings: [],
   };
 
   const walked = walkOf(compile, config);
   const index = indexOf(walked);
+  const slots = slotsOf(compile, definitionInternalsOf(definition).slots, config);
+  const fragment = Option.map(extras, (e) => e.facts(compile, config));
 
   const reactions = (config.onContext ?? []).map((change, i) => ({
     change,
@@ -367,6 +392,8 @@ const build = (definition: AnyDefinition, body: BodyFunction) => {
     context: new Map(context),
     schedules: scheduleCodecsOf(declaration.schedules),
     wiring: new Map<string, ActorId>(),
+    slots,
+    fragment,
     [InternalsId]: {
       fields,
       walk: walkerOf(memoryJson),
@@ -384,7 +411,17 @@ const build = (definition: AnyDefinition, body: BodyFunction) => {
     },
   };
 
-  return made("machine", owner, { definition }, { compiled, body } satisfies MachineInternals);
+  return compiled;
+};
+
+// The erased construction a machine's door and a rebuild share.
+const build = (definition: AnyDefinition, body: BodyFunction) => {
+  const compiled = compiledFrom(definition, body, Option.none());
+
+  return made("machine", ownerOf("definition", definition), { definition }, {
+    compiled,
+    body,
+  } satisfies MachineInternals);
 };
 
 /**

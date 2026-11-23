@@ -158,6 +158,8 @@ const evidenceText = (evidence: Evidence) =>
       `hold forgotten ${operation} of ${actorKey(actor)}: ${record}`,
     SlowWork: ({ work, input, ms, budgetMs }) =>
       `slow ${work} ${input}: ${ms} ms, budget ${budgetMs} ms`,
+    ListRepair: ({ actor, address, keys }) =>
+      `list repair ${address} at ${actorKey(actor)}${listText("dropped", keys)}`,
   });
 
 const recordText = (record: TraceRecord) =>

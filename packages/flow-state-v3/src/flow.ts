@@ -52,6 +52,34 @@ export type Uncertain<F extends Fields = Fields> = Branded<"uncertain"> & {
 };
 
 /**
+ * A subroutine's exit, as its declaration names it (`Flow.exit(fields)`): the payload the host's
+ * exit filling hears.
+ */
+export type Exit<F extends Fields = Fields> = Branded<"exit"> & { readonly fields: F };
+
+/**
+ * A fragment's callback port, as its declaration names it (`Flow.callback(fields)`): the payload
+ * the host's filling hears; `optional` when the host may leave it unfilled.
+ */
+export type Callback<F extends Fields = Fields> = Branded<"callback"> & { readonly fields: F };
+
+/**
+ * A callback port the host may leave unfilled (`Flow.optional(Flow.callback(fields))`).
+ */
+export type OptionalCallback<F extends Fields = Fields> = Branded<"optional"> & {
+  readonly of: Callback<F>;
+};
+
+/**
+ * A state of a states list with what sits on it (`Flow.state(children, { traits })`): its children,
+ * none for a leaf, and the traits placed on it.
+ */
+export type PlacedState<C = unknown, T = unknown> = Branded<"placed"> & {
+  readonly children: C;
+  readonly options: { readonly traits: T };
+};
+
+/**
  * The entry of a schedule's owner state, as an `armOn` element (`Flow.entry`).
  */
 export type Entry = Branded<"entry">;
@@ -61,7 +89,16 @@ const FREE = Symbol("flow-state/free");
 
 // A marker: a made value of its kind holding what it was given, owned by no definition.
 const marker = <
-  K extends "initial" | "input" | "private" | "uncertain" | "entry",
+  K extends
+    | "initial"
+    | "input"
+    | "private"
+    | "uncertain"
+    | "entry"
+    | "exit"
+    | "callback"
+    | "optional"
+    | "placed",
   A extends Container,
 >(
   kind: K,
@@ -315,6 +352,30 @@ export const Flow = {
   ),
   entry,
   context: door<ContextOfTokens>("Flow.context", contextSlot, "builder"),
+  state: builder(
+    "Flow.state",
+    // RETURN_TYPE: the marker keeps its children's and traits' literal types for the tree.
+    <const C, const T extends Readonly<Record<string, unknown>>>(
+      children: C,
+      options: { readonly traits: T },
+    ): PlacedState<C, T> => marker("placed", { children, options }),
+  ),
+  exit: builder(
+    "Flow.exit",
+    // RETURN_TYPE: the marker's fields type the exit's payload.
+    <const F extends Fields>(fields: F): Exit<F> => marker("exit", { fields }),
+  ),
+  callback: builder(
+    "Flow.callback",
+    // RETURN_TYPE: the marker's fields type the callback's payload.
+    <const F extends Fields>(fields: F): Callback<F> => marker("callback", { fields }),
+  ),
+  optional: builder(
+    "Flow.optional",
+    // RETURN_TYPE: the marker keeps its payload and is optional.
+    <F extends Fields>(callback: Callback<F>): OptionalCallback<F> =>
+      marker("optional", { of: callback }),
+  ),
 };
 
 /**

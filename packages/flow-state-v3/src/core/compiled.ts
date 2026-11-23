@@ -94,9 +94,11 @@ export type Action = Data.TaggedEnum<{
     operation: string;
     key: Option.Option<Slot<(input: SelectInput) => Values>>;
   };
+  // `onDispose`: whether a cancel listed in `whenAbandoned` applies at the actor's disposal.
   Cancel: {
     operation: string;
     key: Option.Option<Slot<(input: SelectInput) => Values>>;
+    onDispose: boolean;
   };
   Lookup: { operation: string; select: Slot<(input: SelectInput) => Values> };
   // A read's slot asked again, and the entries a partial key names made stale or emptied.
@@ -137,8 +139,39 @@ export type Target = Data.TaggedEnum<{
 export const Target = Data.taggedEnum<Target>();
 
 /**
- * One alternative of a handler: its place, its target, its guards, its memory patch and its
- * actions.
+ * What a payload mapper reads: the before view's memory and the part's event.
+ */
+export type PayloadInput = {
+  readonly memory: Values;
+  readonly event: Values;
+  readonly payload: Values;
+};
+
+/**
+ * A payload a part hands on: constant, or mapped from the part's before view.
+ */
+export type Payload = Option.Option<Slot<(input: PayloadInput) => Values>>;
+
+/**
+ * An event a part raises into one of its scope's slots: the slot, the event and its payload.
+ */
+export type Raise = { readonly slot: string; readonly event: string; readonly payload: Payload };
+
+/**
+ * A callback a part notifies its host of, by the fragment's callback port, with its payload.
+ */
+export type Notify = { readonly callback: string; readonly payload: Payload };
+
+/**
+ * A subroutine's exit a part takes, with its payload: the host's exit filling runs, and the
+ * subroutine ends by its exit.
+ */
+export type ExitTo = { readonly exit: string; readonly payload: Payload };
+
+/**
+ * One alternative of a handler: its place, its target, its guards, its memory patch, its actions,
+ * and, with fragments, the events it raises into its slots in written order, the callbacks it
+ * notifies, and the exit it takes.
  */
 export type Alternative = {
   readonly at: string;
@@ -146,6 +179,9 @@ export type Alternative = {
   readonly guards: ReadonlyArray<Guard>;
   readonly update: Option.Option<Slot<(input: UpdateInput) => Values>>;
   readonly actions: ReadonlyArray<Action>;
+  readonly raises: ReadonlyArray<Raise>;
+  readonly notifies: ReadonlyArray<Notify>;
+  readonly exit: Option.Option<ExitTo>;
 };
 
 /**
@@ -594,6 +630,74 @@ export type ServiceKeys = ReadonlyArray<Context.Key<unknown, unknown>>;
 export const Operation = Data.taggedEnum<Operation>();
 
 /**
+ * What a slot's input filler, list read and `resetOn` read: the host scope's memory, and under
+ * `.each` the copy's key and its entry of the host's list.
+ */
+export type FillInput = {
+  readonly memory: Values;
+  // FLOW_STATE_ALLOW_UNKNOWN: a copy's entry of the host's list, of the list's own type.
+  readonly item: unknown;
+  readonly key: string;
+};
+
+/**
+ * What a fragment does when an instance of it is abandoned (`whenAbandoned`): notify its host by a
+ * callback port, or cancel an operation's lanes of its subject (`onDispose: false` keeps them at
+ * the actor's disposal).
+ */
+export type Abandon = Data.TaggedEnum<{
+  Notify: { notify: Notify };
+  Cancel: { operation: string; onDispose: boolean };
+}>;
+
+/**
+ * Constructors and matchers for {@link Abandon}.
+ */
+export const Abandon = Data.taggedEnum<Abandon>();
+
+/**
+ * A slot of a scope: its name, the node it sits on ("" for the scope's root), whether it is a
+ * subroutine slice (named by its node), how its copies are placed (none for one instance),
+ * whether a left node freezes it, its reset value's read and canonical text, its input filler,
+ * the host's fillings of its callbacks and exits, and the fragment it places.
+ */
+export type FragmentSlot = {
+  readonly name: string;
+  readonly at: string;
+  readonly subroutine: boolean;
+  readonly each: Option.Option<{
+    readonly of: string;
+    readonly by: Option.Option<string>;
+    readonly max: number;
+  }>;
+  readonly resumable: boolean;
+  readonly reset: Option.Option<{
+    // FLOW_STATE_ALLOW_UNKNOWN: a reset value is of its slot's declared type.
+    readonly read: Slot<(input: FillInput) => unknown>;
+    // FLOW_STATE_ALLOW_UNKNOWN: a reset value's JSON codec, from its slot's declared Schema.
+    readonly codec: Option.Option<Schema.Codec<unknown, unknown>>;
+  }>;
+  readonly input: Option.Option<Slot<(input: FillInput) => Values>>;
+  readonly callbacks: ReadonlyMap<string, ReadonlyArray<Alternative>>;
+  readonly exits: ReadonlyMap<string, ReadonlyArray<Alternative>>;
+  readonly fragment: Compiled;
+};
+
+/**
+ * What a fragment's Compiled adds: its kind, its exits' and callbacks' payload Schemas (a callback
+ * the host may leave unfilled is optional), and what an abandoned instance does, in written order.
+ */
+export type FragmentFacts = {
+  readonly kind: "trait" | "subroutine";
+  readonly exits: ReadonlyMap<string, EventEntry>;
+  readonly callbacks: ReadonlyMap<
+    string,
+    { readonly entry: EventEntry; readonly optional: boolean }
+  >;
+  readonly abandoned: ReadonlyArray<Abandon>;
+};
+
+/**
  * A machine as the runtime boots it: plain data plus Slots.
  *
  * **Details**
@@ -617,6 +721,8 @@ export type Compiled = {
   readonly context: ReadonlyMap<string, ContextSlot>;
   readonly schedules: ReadonlyMap<string, ScheduleCodecs>;
   readonly wiring: ReadonlyMap<string, { readonly machine: string; readonly name: string }>;
+  readonly slots: ReadonlyArray<FragmentSlot>;
+  readonly fragment: Option.Option<FragmentFacts>;
   readonly [InternalsId]: CompiledInternals;
 };
 

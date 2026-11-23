@@ -44,7 +44,7 @@ const sets = [
 
 describe("the fragment fixtures' samples (fixtures.md, step samples)", () => {
   for (const [name, load] of sets)
-    it.fails(`fixtures.md step samples: ${name}'s fragment samples draw a usual and a stress run with evidence`, async () => {
+    it(`fixtures.md step samples: ${name}'s fragment samples draw a usual and a stress run with evidence`, async () => {
       const samples = await load();
 
       expect(generate(samples, { drawing: "usual", seed: 1 }).run.evidence.length).toBeGreaterThan(

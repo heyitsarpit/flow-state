@@ -88,17 +88,23 @@ const member = (owner: symbol, operation: string, make: (at: string) => Action):
 const guard = (owner: symbol, operation: string, make: (at: string) => Guard): GuardToken =>
   made("guard", owner, { operation }, { make } satisfies GuardInternals);
 
+// A retry or cancel member, keyed or keyless; a cancel kept at the actor's disposal when
+// `onDispose` is false.
 const keyed =
-  (kind: "Retry" | "Cancel", owner: symbol, operation: string) =>
+  (kind: "Retry" | "Cancel", owner: symbol, operation: string, onDispose = true) =>
   (key: Option.Option<(input: SelectArg<Values>) => Values>) =>
-    member(owner, operation, (at) =>
-      Action[kind]({
-        operation,
-        key: Option.map(key, (run) => slot<(input: SelectInput) => Values>(`${at}.key`, run)),
-      }),
-    );
+    member(owner, operation, (at) => {
+      const selected = Option.map(key, (run) =>
+        slot<(input: SelectInput) => Values>(`${at}.key`, run),
+      );
 
-// A keyless member that is also the builder of its keyed form: one action token, callable.
+      return kind === "Retry"
+        ? Action.Retry({ operation, key: selected })
+        : Action.Cancel({ operation, key: selected, onDispose });
+    });
+
+// A keyless member that is also the builder of its keyed form: one action token, callable. A
+// cancel given `{ onDispose: false }` is keyless and kept at the actor's disposal.
 const keylessOrKeyed = (kind: "Retry" | "Cancel", owner: symbol, operation: string) => {
   const of = keyed(kind, owner, operation);
 
@@ -107,11 +113,17 @@ const keylessOrKeyed = (kind: "Retry" | "Cancel", owner: symbol, operation: stri
     owner,
     builder(
       `O.${operation}.${kind === "Retry" ? "retry" : "cancel"}`,
-      (key: (input: SelectArg<Values>) => Values) => of(Option.some(key)),
+      (key: ((input: SelectArg<Values>) => Values) | { readonly onDispose: false }) =>
+        Predicate.isFunction(key)
+          ? of(Option.some(key))
+          : keyed(kind, owner, operation, false)(Option.none()),
     ),
     { operation },
     {
-      make: () => Action[kind]({ operation, key: Option.none() }),
+      make: () =>
+        kind === "Retry"
+          ? Action.Retry({ operation, key: Option.none() })
+          : Action.Cancel({ operation, key: Option.none(), onDispose: true }),
     } satisfies ActionInternals,
   );
 };

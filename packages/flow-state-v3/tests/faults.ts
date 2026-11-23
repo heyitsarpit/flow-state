@@ -183,7 +183,7 @@ const planted: ReadonlyArray<Fault> = [
     rule: "Turn I2",
     edits: [
       {
-        file: "src/core/walk.ts",
+        file: "src/core/walk-route.ts",
         find: "return written ? levels : Option.toArray(implicit(input));",
         replace: "return written ? levels.toReversed() : Option.toArray(implicit(input));",
       },
@@ -320,9 +320,9 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));",
+        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));",
         replace:
-          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));\n            if (Change.$is("Turn")(change) && Option.exists(before, (b) => b.state !== incarnation.state)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why }));\n          }',
+          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));\n            if (Change.$is("Turn")(change) && Option.exists(before, (b) => b.state !== incarnation.state)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));\n          }',
       },
     ],
   },
@@ -347,8 +347,8 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/evidence-of.ts",
-        find: "        memory: incarnation.memory,",
-        replace: "        memory: { held: { run: () => incarnation.memory } },",
+        find: "        memory: shown,",
+        replace: "        memory: { held: { run: () => shown } },",
       },
     ],
   },
@@ -404,7 +404,7 @@ const planted: ReadonlyArray<Fault> = [
     rule: "Turn R2",
     edits: [
       {
-        file: "src/core/walk.ts",
+        file: "src/core/walk-route.ts",
         find: "    for (const alternative of level.alternatives) {",
         replace: "    for (const alternative of level.alternatives.toReversed()) {",
       },
@@ -417,9 +417,9 @@ const planted: ReadonlyArray<Fault> = [
     rule: "Turn R13",
     edits: [
       {
-        file: "src/core/walk.ts",
-        find: "      reasons.push(code);",
-        replace: "      reasons.splice(0, reasons.length, code);",
+        file: "src/core/walk-route.ts",
+        find: "          reasons.push(code);",
+        replace: "          reasons.splice(0, reasons.length, code);",
       },
     ],
   },

@@ -26,7 +26,7 @@ const doneAt = async (cut: Cut, column: string, card: string) =>
   (await cardAt(cut, column, card))?.checklist.map((i) => [i.key, i.done]);
 
 describe("copies of copies (Changes R13, I2; Machines O1, O8)", () => {
-  it.fails("Machines O8: each column, card and item is a keyed copy in list order, nested in its host's slice", async () => {
+  it("Machines O8: each column, card and item is a keyed copy in list order, nested in its host's slice", async () => {
     const run = await playedFragments((await stories()).boardUsual);
     const lanes = await lanesAt(run.checkpoints.filled);
 
@@ -45,13 +45,13 @@ describe("copies of copies (Changes R13, I2; Machines O1, O8)", () => {
     });
   });
 
-  it.fails("Changes Instances: a card removed from its column ends with its checklist; its siblings stay", async () => {
+  it("Changes Instances: a card removed from its column ends with its checklist; its siblings stay", async () => {
     const run = await playedFragments((await stories()).boardCardRemoved);
 
     expect((await lanesAt(run.checkpoints.removed))[0]?.stack.map((k) => k.key)).toEqual(["c2"]);
   });
 
-  it.fails("Machines O1: items past a card's `max` are dropped with their repair, never refused", async () => {
+  it("Machines O1: items past a card's `max` are dropped with their repair, never refused", async () => {
     const run = await playedFragments((await stories()).boardChecklistFull);
 
     expect(await cardAt(run.checkpoints.full, "todo", "c2")).toMatchObject({
@@ -66,7 +66,7 @@ describe("copies of copies (Changes R13, I2; Machines O1, O8)", () => {
 });
 
 describe("the table view freezes the columns (Changes Instances, I2; Machines O1)", () => {
-  it.fails("Changes Instances: leaving the board view freezes every column with its cards and items, kept and shown; the node trait there ends", async () => {
+  it("Changes Instances: leaving the board view freezes every column with its cards and items, kept and shown; the node trait there ends", async () => {
     const run = await playedFragments((await stories()).boardTable);
     const table = await boardAt(run.checkpoints.table);
 
@@ -75,7 +75,7 @@ describe("the table view freezes the columns (Changes Instances, I2; Machines O1
     expect(table?.memory.filter).toBeUndefined();
   });
 
-  it.fails("Changes Instances: while frozen, a removed column's copy ends and an added one does not start", async () => {
+  it("Changes Instances: while frozen, a removed column's copy ends and an added one does not start", async () => {
     const run = await playedFragments((await stories()).boardTable);
 
     expect((await lanesAt(run.checkpoints["table edited"])).map((c) => c.key)).toEqual([
@@ -84,7 +84,7 @@ describe("the table view freezes the columns (Changes Instances, I2; Machines O1
     ]);
   });
 
-  it.fails("Changes Instances: back on the board view the frozen columns thaw with their descendants as they were, the added one starts, and the node trait starts again", async () => {
+  it("Changes Instances: back on the board view the frozen columns thaw with their descendants as they were, the added one starts, and the node trait starts again", async () => {
     const run = await playedFragments((await stories()).boardTable);
     const again = await boardAt(run.checkpoints["board again"]);
 

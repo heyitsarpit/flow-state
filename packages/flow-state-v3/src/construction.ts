@@ -1,7 +1,7 @@
 import { Exit, Option, Predicate, Schema, SchemaAST } from "effect";
 import { inDeclarationOrder, isUncertain } from "./config.ts";
 import { invalid } from "./error.ts";
-import { isMade } from "./made.ts";
+import { type Container, isMade } from "./made.ts";
 import type { Bound } from "./contract.ts";
 import { operationFindings } from "./operation-checks.ts";
 import type { ContextConfig, EventFields, MemoryConfig, StateTree } from "./definition.ts";
@@ -17,6 +17,9 @@ export type TreeNode = {
   readonly name: string;
   readonly parent: Option.Option<string>;
   readonly children: ReadonlyArray<string>;
+  // The slots placed on the state, by name: its traits, and a subroutine slice under the state's
+  // own name.
+  readonly placed: ReadonlyArray<readonly [string, Container]>;
 };
 
 /**
@@ -87,17 +90,55 @@ const emptyCompound = (at: ReadonlyArray<string | number>) =>
     "Give every compound at least one child state.",
   );
 
-// A state list's element as its name and child list: a leaf, or a compound's one key.
+const NOTHING_PLACED: ReadonlyArray<readonly [string, Container]> = [];
+
+// The slots a `Flow.state` marker places: its traits by name, each a made value.
+// FLOW_STATE_ALLOW_UNKNOWN: an authored marker, read by its fields.
+const traitsOf = (marker: unknown) => {
+  const options = Predicate.hasProperty(marker, "options") ? marker.options : {};
+  const traits = Predicate.hasProperty(options, "traits") ? options.traits : {};
+
+  return Predicate.isObject(traits)
+    ? Object.entries(traits).flatMap(([slot, p]) =>
+        Predicate.isObject(p) ? [[slot, p] as const] : [],
+      )
+    : NOTHING_PLACED;
+};
+
+// A compound's value as its child list and what sits on the state: a list, a `Flow.state` marker
+// (its children, none for a leaf, and its traits), or a subroutine, a leaf whose slice is named by
+// the state.
+// FLOW_STATE_ALLOW_UNKNOWN: an authored compound value, told apart by its kind.
+const valueOf = (name: string, value: unknown) => {
+  if (isMade("fragment")(value) && Predicate.isObject(value))
+    return { kids: Option.none<StateTree>(), placed: [[name, value] as const] };
+
+  if (isMade("placed")(value) && Predicate.hasProperty(value, "children")) {
+    const children: StateTree = Array.isArray(value.children) ? value.children : [];
+
+    return {
+      kids: children.length === 0 ? Option.none<StateTree>() : Option.some(children),
+      placed: traitsOf(value),
+    };
+  }
+
+  return {
+    kids: Option.some<StateTree>(Array.isArray(value) ? value : []),
+    placed: NOTHING_PLACED,
+  };
+};
+
+// A state list's element as its name, child list and slots: a leaf, or a compound's one key.
 const entriesOf = (element: StateTree[number]) =>
   Predicate.isString(element)
-    ? [{ name: element, kids: Option.none<StateTree>() }]
-    : Object.entries(element).map(([name, kids]) => ({ name, kids: Option.some(kids) }));
+    ? [{ name: element, kids: Option.none<StateTree>(), placed: NOTHING_PLACED }]
+    : Object.entries(element).map(([name, value]) => ({ name, ...valueOf(name, value) }));
 
 /**
  * A decoded tree's nodes in declaration order, and the findings of its rules: names, reserved
  * names, duplicate siblings and empty compounds.
  */
-export const treeOf = (states: StateTree) => {
+export const treeOf = (states: StateTree, fragment = false) => {
   const nodes: Array<TreeNode> = [];
   const findings: Array<Finding> = [];
 
@@ -107,11 +148,11 @@ export const treeOf = (states: StateTree) => {
     parent: Option.Option<string>,
     at: ReadonlyArray<string | number>,
   ): ReadonlyArray<string> => {
-    if (list.length === 0) findings.push(emptyCompound(at));
+    if (list.length === 0 && !(fragment && Option.isNone(parent))) findings.push(emptyCompound(at));
 
     const names = new Set<string>();
 
-    return list.flatMap(entriesOf).map(({ name, kids }) => {
+    return list.flatMap(entriesOf).map(({ name, kids, placed }) => {
       const path = Option.match(parent, { onNone: () => name, onSome: (p) => `${p}.${name}` });
       const here = [...at, name];
 
@@ -129,10 +170,16 @@ export const treeOf = (states: StateTree) => {
       names.add(name);
 
       const slot = nodes.length;
-      nodes.push({ path, name, parent, children: [] });
+      nodes.push({ path, name, parent, children: [], placed });
 
       if (Option.isSome(kids))
-        nodes[slot] = { path, name, parent, children: walk(kids.value, Option.some(path), here) };
+        nodes[slot] = {
+          path,
+          name,
+          parent,
+          children: walk(kids.value, Option.some(path), here),
+          placed,
+        };
 
       return path;
     });

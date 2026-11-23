@@ -30,6 +30,8 @@ export { definition } from "./definition.ts";
 
 export { machine } from "./machine.ts";
 
+export { subroutine, trait } from "./fragment.ts";
+
 export { send } from "./send.ts";
 
 export type { Definition, Machine, ScheduleDecl, ScheduleDecls } from "./definition.ts";

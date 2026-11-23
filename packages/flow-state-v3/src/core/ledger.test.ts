@@ -91,6 +91,7 @@ const live = (world: World): World => ({
         state: "S",
         activations: [activation(7)],
         history: new Map(),
+        instances: new Map(),
         issues: [],
         bound: new Map(),
         context: new Map(),

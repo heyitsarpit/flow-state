@@ -81,6 +81,7 @@ const Instance = Schema.Struct({
   reset: Schema.optionalKey(Schema.String),
   memory: Schema.Record(Schema.String, Schema.Json),
   schedules: ScheduleMap,
+  state: Schema.optionalKey(Schema.String),
 });
 
 const PositionFields = Schema.Struct({
@@ -97,7 +98,7 @@ const filled = <V>(map: Readonly<Record<string, V>>) => Object.keys(map).length 
 /**
  * Where an identity was, exactly as the writer saves it: its state, its memory without the fields
  * its name holds, its schedules, one entry per slot that holds something, the wiring of providers
- * that keep no record of their own (never an empty one), and no instances yet.
+ * that keep no record of their own (never an empty one), and its fragment instances by address.
  */
 export const Position = PositionFields.check(
   Schema.makeFilter((p) => Object.values(p.graph).every(filled), {
@@ -110,7 +111,6 @@ export const Position = PositionFields.check(
       ),
     { expected: "each slot entry holds something" },
   ),
-  Schema.makeFilter((p) => !filled(p.instances), { expected: "no instances" }),
 );
 
 /**

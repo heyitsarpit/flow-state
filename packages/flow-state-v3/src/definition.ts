@@ -1,4 +1,4 @@
-import { Predicate, Result, Schema } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
 import { atOrBelow } from "./core/tree.ts";
 import type { Bound, BoundInternals, Fields } from "./contract.ts";
@@ -7,7 +7,7 @@ import { readHandle, writeHandle } from "./handles.ts";
 import { configFindings, inDeclarationOrder, operationsFindings } from "./config.ts";
 import { flowErrorOf, raise, refuse } from "./error.ts";
 import { door, entry } from "./entry.ts";
-import type { Declaration, DefinitionInternals } from "./declaration-of.ts";
+import type { Declaration, DeclaredSlot, DefinitionInternals } from "./declaration-of.ts";
 import type { Declared, InputOf, MemoryOf, OutsideOf, PayloadOf } from "./derive.ts";
 import { type Branded, type Container, frozen, internalsOf, made } from "./made.ts";
 import {
@@ -20,6 +20,7 @@ import {
   unwrapPrivate,
 } from "./construction.ts";
 import { type Field, type Reader, slotReadsOf, type Uncertain } from "./flow.ts";
+import { placedBy, raiseTokensOf } from "./placement.ts";
 
 export type EventFields = Fields | Uncertain;
 
@@ -76,7 +77,9 @@ import type { Tokens } from "./event-tokens.ts";
 /**
  * A state tree: leaf names, and single-key compounds holding their children's list.
  */
-export type StateTree = ReadonlyArray<string | { readonly [name: string]: StateTree }>;
+export type StateTree = ReadonlyArray<
+  string | { readonly [name: string]: StateTree | Branded<"placed"> | Branded<"fragment"> }
+>;
 
 type NameOf<X> = X extends string ? X : keyof X & string;
 
@@ -185,10 +188,13 @@ type DefinitionConfig<
   readonly context?: Cx;
   readonly operations?: (tokens: { readonly E: Tokens<In, Id> }) => O;
   readonly schedules?: Sch;
+  readonly traits?: Readonly<Record<string, Container>>;
 };
 
-// A definition's configuration as its implementation reads it, its literal types erased.
-type ErasedConfig = {
+/**
+ * A definition's configuration as its implementation reads it, its literal types erased.
+ */
+export type ErasedConfig = {
   readonly id: string;
   readonly persist?: boolean;
   readonly states: StateTree;
@@ -198,6 +204,7 @@ type ErasedConfig = {
   readonly context?: ContextConfig;
   readonly operations?: (tokens: { readonly E: Values }) => Readonly<Record<string, Bound>>;
   readonly schedules?: ScheduleDecls;
+  readonly traits?: Readonly<Record<string, Container>>;
 };
 
 /**
@@ -382,7 +389,22 @@ export const definition = door<
   >(
     config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch> & DefinitionCheck<States, Id>,
   ) => Definition<States, Ev, In, M, O, Cx, Id, Sch>
->("definition", (config: ErasedConfig) => {
+>("definition", (config: ErasedConfig) => declare(config, false));
+
+/**
+ * A fragment's own definition: its declaration built as a definition's, its states list possibly
+ * empty.
+ */
+export const fragmentDefinition = door<(config: ErasedConfig) => AnyDefinition>(
+  "definition",
+  (config: ErasedConfig) => declare(config, true),
+);
+
+/**
+ * A definition's construction, for `definition` and for a fragment's own declaration: a fragment's
+ * states list may be empty, since a trait has one level.
+ */
+const declare = (config: ErasedConfig, fragment: boolean) => {
   const keys = Predicate.isObject(config) ? Object.keys(config) : [];
 
   refuse(inDeclarationOrder(keys, configFindings(config)));
@@ -393,16 +415,16 @@ export const definition = door<
   const context = config.context ?? {};
   const memory = config.memory ?? {};
   const schedules = config.schedules ?? {};
-  const E = tokensOf(config.id, owner, { ...config.events, ...internal });
-  const declare = config.operations;
+  const events = tokensOf(config.id, owner, { ...config.events, ...internal });
+  const operationsOf = config.operations;
 
   const none: Readonly<Record<string, Bound>> = {};
 
   const called =
-    declare === undefined
+    operationsOf === undefined
       ? Result.succeed(none)
       : Result.try({
-          try: () => declare({ E: pick(E, Object.keys(internal)) }),
+          try: () => operationsOf({ E: pick(events, Object.keys(internal)) }),
           // FLOW_STATE_ALLOW_UNKNOWN: what an author's callback threw, kept whole as the cause.
           catch: (cause: unknown) => cause,
         });
@@ -424,7 +446,15 @@ export const definition = door<
 
   const malformed = operationsFindings(called.success);
   const operations = malformed.length === 0 ? called.success : none;
-  const tree = treeOf(config.states);
+  const tree = treeOf(config.states, fragment);
+  const slots = slotsOf(config.traits ?? {}, tree.nodes);
+
+  const E = {
+    ...events,
+    ...Object.fromEntries(
+      slots.map(({ name, placement }) => [name, raiseTokensOf(owner, name, placement.events)]),
+    ),
+  };
 
   refuse(
     inDeclarationOrder(keys, [
@@ -441,7 +471,7 @@ export const definition = door<
         tree.findings,
         operations,
         keys,
-      ),
+      ).filter((f) => !fragment || f.code !== "IdentityFieldOptional"),
       ...Object.entries(context).flatMap(([name, slot]) =>
         Result.match(slotReadsOf(name, slot), { onFailure: (f) => f, onSuccess: () => [] }),
       ),
@@ -533,8 +563,28 @@ export const definition = door<
     tree: { nodes: tree.nodes, top: tree.top },
     tokens,
     histories,
+    slots,
   } satisfies DefinitionInternals);
-});
+};
+
+// Every slot of a definition, by name: its root traits, then each state's, in declaration order,
+// a subroutine slice under its state's name.
+// RETURN_TYPE: the declaration's slot list, as DefinitionInternals holds it.
+const slotsOf = (
+  traits: Readonly<Record<string, Container>>,
+  nodes: ReadonlyArray<TreeNode>,
+): ReadonlyArray<DeclaredSlot> =>
+  [
+    ...Object.entries(traits).map(([name, value]) => ({ name, at: "", value })),
+    ...nodes.flatMap((node) =>
+      node.placed.map(([name, value]) => ({ name, at: node.path, value })),
+    ),
+  ].flatMap(({ name, at, value }) =>
+    Option.match(placedBy(value), {
+      onNone: () => [],
+      onSome: (placement) => [{ name, at, placement }],
+    }),
+  );
 
 /**
  * What every definition has, whatever its literal types: what `machine` and the Runtime read.

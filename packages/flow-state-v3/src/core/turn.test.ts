@@ -3,7 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { definition, machine } from "../index.ts";
 import { activation } from "./test/ids.ts";
 import { LaneView } from "./turn.ts";
-import { runTurn, TurnResult } from "./walk.ts";
+import { runTurn } from "./walk.ts";
+import { TurnResult } from "./walk-types.ts";
+import { ROOT } from "./instances.ts";
 import { compiledOf } from "../compiled-of.ts";
 
 const Player = definition({
@@ -36,6 +38,8 @@ const turn = (late: boolean, from: number) =>
     history: new Map(),
     memory: {},
     context: {},
+    instances: new Map(),
+    at: ROOT,
     tag: "Saved",
     payload: {},
     late,

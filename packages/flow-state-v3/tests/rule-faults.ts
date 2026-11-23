@@ -227,9 +227,9 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     "Turn R5",
     ["tests/transfers/transfers.test.ts"],
     "an accepted turn publishes its snapshot twice",
-    "src/core/apply.ts",
-    "            context.wave(incarnation.actor);",
-    '          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why: "Turn" }));\n          context.wave(incarnation.actor);',
+    "src/core/apply-mail.ts",
+    "          wave(incarnation.actor);",
+    '          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why: "Turn", shown: incarnation.memory }));\n          wave(incarnation.actor);',
   ),
   fault(
     "late-leaves-owner",

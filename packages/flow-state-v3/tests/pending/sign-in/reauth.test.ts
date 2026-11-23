@@ -11,7 +11,7 @@ const sessionAt = async (cut: Cut) =>
   cut.read((await import("../../../fixtures/sign-in/pending/app.ts")).reauthSession);
 
 describe("signing in again (Machines O2; Changes R16, I14)", () => {
-  it.fails("Machines O2: a refused answer moves to the retry screen, an accepted one exits back signed in, nothing noted", async () => {
+  it("Machines O2: a refused answer moves to the retry screen, an accepted one exits back signed in, nothing noted", async () => {
     const run = await playedFragments((await stories()).reauthConfirmed);
 
     expect((await sessionAt(run.checkpoints.prompt))?.state).toMatch(/^REAUTH/u);
@@ -19,7 +19,7 @@ describe("signing in again (Machines O2; Changes R16, I14)", () => {
     expect((await sessionAt(run.checkpoints.confirmed))?.memory.notice).toBe("");
   });
 
-  it.fails("Changes R16: signing out mid-prompt abandons it, told once in that turn", async () => {
+  it("Changes R16: signing out mid-prompt abandons it, told once in that turn", async () => {
     const run = await playedFragments((await stories()).reauthSignedOut);
     const out = await sessionAt(run.checkpoints["signed out"]);
 
@@ -37,7 +37,7 @@ describe("signing in again (Machines O2; Changes R16, I14)", () => {
     expect((await sessionAt(run.checkpoints["timed out"]))?.state).toBe("SIGNED_OUT");
   });
 
-  it.fails("Changes I14: a reload at every step of the sign-in-again Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at every step of the sign-in-again Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).reauthStories));
   });
 });

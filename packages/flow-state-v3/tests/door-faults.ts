@@ -17,11 +17,6 @@ export const doorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/machine.ts",
-        find: 'import { internalsOf, type KindOf, made, madeOf } from "./made.ts";',
-        replace: 'import { internalsOf, type KindOf, made, madeOf, ownerOf } from "./made.ts";',
-      },
-      {
-        file: "src/machine.ts",
         find: '  const read = madeOf("definition")(definition, ["definition"]);',
         replace:
           '  const read =\n    Predicate.hasProperty(definition, "S") && Predicate.isObject(definition.S)\n      ? Result.succeed({ owner: ownerOf("state", Object.values(definition.S)[0] ?? {}) })\n      : madeOf("definition")(definition, ["definition"]);',
@@ -62,9 +57,9 @@ export const doorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/machine.ts",
-        find: '  return made("machine", owner, { definition }, { compiled, body } satisfies MachineInternals);',
+        find: '  return made("machine", ownerOf("definition", definition), { definition }, {',
         replace:
-          '  return made("machine", owner, { definition, compiled }, { compiled, body } satisfies MachineInternals);',
+          '  return made("machine", ownerOf("definition", definition), { definition, compiled }, {',
       },
     ],
   },

@@ -176,6 +176,7 @@ const NAMES_EVENT = {
   Reported: false,
   HoldForgotten: false,
   SlowWork: false,
+  ListRepair: false,
 } as const satisfies {
   readonly [K in Evidence["_tag"]]: K extends EventRecord["_tag"] ? true : false;
 };

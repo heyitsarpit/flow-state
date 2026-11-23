@@ -6,6 +6,7 @@ import { publicMemory } from "../core/compiled.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import { inputOfName } from "../core/identity.ts";
 import { positionKey } from "../core/persist.ts";
+import { shownMemory, shownOf } from "../core/shown.ts";
 import { create } from "../core/tree.ts";
 import { actorLifecycleOf, type Lifecycle, restingLifecycleOf } from "../core/life.ts";
 import type { AnyRow } from "../core/rows.ts";
@@ -292,7 +293,10 @@ export const snapshotIn = (
         ]),
         {
           state: live.state,
-          memory: live.memory,
+          memory: Option.match(Option.fromUndefinedOr(machines.get(actor.machine)), {
+            onNone: () => live.memory,
+            onSome: (compiled) => shownOf(compiled, live, Option.none()),
+          }),
           lifecycle: actorLifecycleOf(world.life),
           context: Object.fromEntries([...live.context].map(([slot, s]) => [slot, s.value])),
           issues: issuesOf(world, machines, live).map((issue) => issueOf(actor, issue)),
@@ -305,7 +309,10 @@ export const snapshotIn = (
     return Option.some(
       shown({
         state: record.state,
-        memory: record.memory,
+        memory: Option.match(Option.fromUndefinedOr(machines.get(actor.machine)), {
+          onNone: () => record.memory,
+          onSome: (compiled) => shownMemory(compiled, record.memory, record.instances),
+        }),
         lifecycle: restingLifecycleOf(world.life, "active"),
         issues: savedScheduleIssues(machines, record).map((issue) => issueOf(actor, issue)),
         schedules: savedTimersOf(record.schedules),
