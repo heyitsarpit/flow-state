@@ -12,9 +12,11 @@ import {
   type Displaced,
   type Lane,
   type LaneId,
+  laneOperation,
   Phase,
   Place,
   OwnedBy,
+  subjectOf,
 } from "./world.ts";
 
 type Json = Schema.Json;
@@ -131,7 +133,7 @@ const laneEntry = (operation: Operation, lane: Lane, rows: ReadonlyArray<Owed>) 
 const displacedEntry = (operation: Operation, d: Displaced) =>
   Option.match(
     Option.all({
-      text: keyTextOfLane(d.actor, d.operation, d.lane),
+      text: keyTextOfLane(d.actor, laneOperation(d.operation, subjectOf(d.head.owner)), d.lane),
       rest: Result.getSuccess(restOf(operation, d.head.input)),
     }),
     {

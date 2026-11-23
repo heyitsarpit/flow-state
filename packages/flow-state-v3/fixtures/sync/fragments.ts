@@ -18,10 +18,10 @@ export const syncFragments = {
     {
       samples: limitSamples,
       reach: {
-        writes: false,
+        writes: true,
         persisted: false,
         cancelsAcknowledging: false,
-        retainsUnknown: false,
+        retainsUnknown: true,
         storesBeside: false,
         resends: true,
       },

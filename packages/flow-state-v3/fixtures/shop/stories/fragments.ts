@@ -130,7 +130,7 @@ export const clearCart = linedCart("shop/clear-cart", 3)
  * Two hundred lines, the most a cart places, plus one past it; the cart is cleared while the
  * service holds its first answer, so every line is asked at once and the answers come later.
  */
-export const clearManyLines = linedCart("shop/stress-clear-many-lines", 201)
+export const clearManyLines = linedCart("shop/load-clear-many-lines", 201)
   .checkpoint("full")
   .world(Carts.setQuantity.hold())
   .send(mainCart, Cart.E.ClearCart())

@@ -1,9 +1,10 @@
 import { Option } from "effect";
 import { benchTurn, manifest } from "../manifest.ts";
-import { kanbanApp, kanbanSetup } from "./app.ts";
+import { board, kanbanApp, kanbanSetup } from "./app.ts";
+import { seededStress } from "./stories/load.ts";
 import { savedBoard } from "./stories/releases.ts";
 import { boardSamples } from "./stories/samples.ts";
-import { boardManyCards, boardStories, boardUsual, roadmap } from "./stories/usual.ts";
+import { boardManyCards, boardStories, boardUsual } from "./stories/usual.ts";
 
 /**
  * The kanban fixture, as every runner reads it once fragments load. Its saved stress Story is
@@ -13,11 +14,11 @@ export const kanban = manifest({
   name: "kanban",
   setup: kanbanSetup,
   app: kanbanApp,
-  stories: { ...boardStories, savedBoard },
+  stories: { ...boardStories, savedBoard, seededStress },
   samples: [boardSamples],
   stressSamples: [boardSamples],
   long: Option.none(),
-  savedStress: { story: boardUsual, seed: 36 },
+  savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: boardSamples, stress: boardSamples }),
   pairs: [
     {
@@ -33,7 +34,7 @@ export const kanban = manifest({
     },
   ],
   bench: {
-    probe: () => roadmap,
+    probe: (n) => board(`board-${String(n)}`),
     persist: Option.some(() => boardUsual),
     stories: [benchTurn(() => boardManyCards)],
   },

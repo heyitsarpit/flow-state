@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
-import type { Cut } from "../../src/host/testing/index.ts";
+import { type Cut, generate } from "../../src/host/testing/index.ts";
+import { breachesOf } from "../rules/rules.ts";
 import { playedFragments, sweptClean } from "../fragments.ts";
 
 // Draft's sections: `Section` copies `.each(...).resumable()` on the document's EDITING node, each
@@ -89,5 +90,14 @@ describe("sections while the document is closed (Changes Instances, Holders)", (
 
   it("Changes I14: a reload at every step of the sections Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).sectionsStories));
+  });
+});
+
+describe("a copy's work saved under its subject (WriteAhead I21; Records Carried)", () => {
+  it("WriteAhead I21: a copy's displaced put is saved under its subject, so the document is never withheld (stress seed 6)", async () => {
+    const { sectionsSamples } = await import("../../fixtures/draft/stories/fragment-samples.ts");
+    const drawn = generate(sectionsSamples, { drawing: "stress", seed: 6 });
+
+    expect(breachesOf(drawn.run)).toEqual([]);
   });
 });

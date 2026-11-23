@@ -70,6 +70,12 @@ export const actorKey = (actor: ActorId) => {
 export const sameActor = (a: ActorId, b: ActorId) => a.machine === b.machine && a.name === b.name;
 
 /**
+ * The operation part of a lane's text: an instance's lane names its subject's address before it.
+ */
+export const laneOperation = (operation: string, subject: Option.Option<AddressKey>) =>
+  Option.match(subject, { onNone: () => operation, onSome: (at) => `${at}#${operation}` });
+
+/**
  * The id a write lane is kept under: its identity, its subject (the instance whose work it is,
  * none for the root's), its operation and its key text. Two instances with one key keep two lanes.
  */
@@ -78,14 +84,7 @@ export const laneId = (
   operation: string,
   keyText: string,
   subject: Option.Option<AddressKey> = Option.none(),
-) =>
-  laneIdOf(
-    laneText(
-      actor,
-      Option.match(subject, { onNone: () => operation, onSome: (at) => `${at}#${operation}` }),
-      keyText,
-    ),
-  );
+) => laneIdOf(laneText(actor, laneOperation(operation, subject), keyText));
 
 /**
  * The subject an owner's work is kept under: an instance's address, none for the root's.

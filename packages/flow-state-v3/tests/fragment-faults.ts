@@ -7,6 +7,19 @@ const SECTIONS = "tests/draft/sections.test.ts";
  */
 export const fragmentFaults: ReadonlyArray<Fault> = [
   {
+    name: "displaced-subject-dropped",
+    tests: [SECTIONS],
+    says: "a copy's displaced Attempt is read back without its subject, so its identity is withheld",
+    rule: "WriteAhead I21",
+    edits: [
+      {
+        file: "src/core/record-work.ts",
+        find: "      text: keyTextOfLane(d.actor, laneOperation(d.operation, subjectOf(d.head.owner)), d.lane),",
+        replace: "      text: keyTextOfLane(d.actor, d.operation, d.lane),",
+      },
+    ],
+  },
+  {
     name: "freeze-drops-memory",
     tests: ["tests/home/probes.test.ts"],
     says: "a frozen copy loses its memory",
@@ -162,9 +175,8 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/world.ts",
-        find: "      Option.match(subject, { onNone: () => operation, onSome: (at) => `${at}#${operation}` }),",
-        replace:
-          "      Option.match(subject, { onNone: () => operation, onSome: () => operation }),",
+        find: "  Option.match(subject, { onNone: () => operation, onSome: (at) => `${at}#${operation}` });",
+        replace: "  Option.match(subject, { onNone: () => operation, onSome: () => operation });",
       },
     ],
   },

@@ -362,12 +362,17 @@ export const swept = (result: Awaited<ReturnType<typeof sweep>>) => {
   expect(result.variants).toBeGreaterThan(result.skipped);
 };
 
+// A load Story (`<app>/load-...`): hundreds of fragment copies over hundreds of steps, swept by its
+// own app's reload test at sampled positions (`tests/fragments.ts#sweptClean`), never here.
+const sweepable = fixtureStories.filter((s) => !s.id.includes("/load-"));
+
 /**
- * The stress Stories, which are long enough to need a sweep of their own, and the rest.
+ * The stress Stories, which are long enough to need a sweep of their own, and the rest; the load
+ * Stories are left to their own apps' sweeps.
  */
 export const slices = {
-  stress: fixtureStories.filter((s) => s.id.includes("stress")),
-  rest: fixtureStories.filter((s) => !s.id.includes("stress")),
+  stress: sweepable.filter((s) => s.id.includes("stress")),
+  rest: sweepable.filter((s) => !s.id.includes("stress")),
 };
 
 /**
