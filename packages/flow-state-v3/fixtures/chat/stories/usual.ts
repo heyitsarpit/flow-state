@@ -6,13 +6,19 @@ import { Account } from "../machines/account.ts";
 import { Hub } from "../machines/hub.ts";
 import { Thread } from "../machines/thread.ts";
 import { Chat } from "../server/chat.ts";
-import { AssistantFake, HistoryFake, HistoryFakeSteadfast, MessagesFake } from "../server/layer.ts";
+import {
+  AssistantFake,
+  HistoryFake,
+  HistoryFakeSteadfast,
+  MessagesFake,
+  UploadsFake,
+} from "../server/layer.ts";
 
 /**
  * The chat app over its port fakes, with no steps yet.
  */
 export const chatStory = (id: string) =>
-  Story.app(chatSetup, { id, fixtures: [HistoryFake, MessagesFake, AssistantFake] });
+  Story.app(chatSetup, { id, fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake] });
 
 /**
  * Ada signed in, with the sidebar and the general thread open.
@@ -175,7 +181,7 @@ export const askTwice = joined("chat/ask-twice")
 export const releaseOverdue = signedIn(
   Story.app(chatSetup, {
     id: "chat/release-overdue",
-    fixtures: [HistoryFakeSteadfast, MessagesFake, AssistantFake],
+    fixtures: [HistoryFakeSteadfast, MessagesFake, AssistantFake, UploadsFake],
   }),
 )
   .world(Chat.history.hold())

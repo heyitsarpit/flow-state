@@ -9,10 +9,10 @@ import { AttachmentMachine } from "../machines/attachment.ts";
 import { HubMachine } from "../machines/hub.ts";
 import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
 import { Uploads } from "../server/uploads.ts";
-import { chatSetup, general as firstGeneral } from "../app.ts";
-import { chatComposerSetup, general, hub, me } from "./app.ts";
-import { Thread } from "./thread.ts";
-import { ResetThread, ResetThreadMachine } from "./thread-release.ts";
+import { beforeComposerSetup, generalBeforeComposer } from "./before-composer.ts";
+import { chatComposerSetup, general, hub, me } from "../grown-app.ts";
+import { Thread } from "../machines/thread.ts";
+import { ResetThread, ResetThreadMachine } from "../machines/thread-release.ts";
 
 /**
  * The grown chat app over its port fakes: every composer Story starts here.
@@ -128,14 +128,14 @@ export const photoReattached = writing("chat/photo-reattached")
  * photo on its way up: the composer and its uploads are no longer declared.
  */
 export const composerDropped = (stored: ReadonlyMap<string, string>) =>
-  Story.app(chatSetup, {
+  Story.app(beforeComposerSetup, {
     id: "chat/composer-dropped",
-    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    fixtures: [HistoryFake, MessagesFake, AssistantFake],
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false })
     .ensure(me)
-    .ensure(firstGeneral)
+    .ensure(generalBeforeComposer)
     .checkpoint("booted");
 
 /**

@@ -1,17 +1,29 @@
-import { Schema } from "effect";
-import { definition, deny, Flow, machine } from "../../../src/index.ts";
+import { Layer, Schema } from "effect";
+import {
+  actorRef,
+  app,
+  definition,
+  deny,
+  Flow,
+  machine,
+  runtimeSetup,
+} from "../../../src/index.ts";
+import { layerIndexedDb } from "../../../src/host/persistence.ts";
+import { ChatLive } from "../adapters/chat.ts";
+import { me } from "../app.ts";
+import { AccountMachine } from "../machines/account.ts";
+import { HubMachine } from "../machines/hub.ts";
 import { history } from "../operations/reads.ts";
 import { ask, deleteMessage, send } from "../operations/writes.ts";
 import { Message } from "../services.ts";
 import { Account } from "../machines/account.ts";
-import { Composer } from "./composer.ts";
 
 /**
- * One chat thread, named by its id: its messages as last read, with the ones the user sent since
+ * The chat thread of the release before the composer, as it was, named by its id: its messages as last read, with the ones the user sent since
  * kept after them, each shown at once under its client id until the server's id replaces it, the undo links of deleted messages,
  * the assistant's last answer and a notice.
  */
-export const Thread = definition({
+export const ThreadBeforeComposer = definition({
   id: "Chat/Thread",
   persist: true,
   states: ["JOINING", "READY"],
@@ -26,12 +38,6 @@ export const Thread = definition({
     Delete: { messageId: Schema.String },
     LetGo: { messageId: Schema.String },
     Ask: { question: Schema.String },
-    Reply: { to: Schema.String },
-    Type: { text: Schema.String },
-    Attach: { ref: Schema.String, chunks: Schema.Number },
-    Detach: { ref: Schema.String },
-    StopAll: {},
-    Discard: {},
   },
   internalEvents: {
     Joined: { messages: Schema.Array(Message) },
@@ -54,10 +60,7 @@ export const Thread = definition({
     undo: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
     answer: Flow.initial(Schema.String, ""),
     notice: Flow.initial(Schema.String, ""),
-    replyTo: Flow.initial(Schema.String, ""),
-    drafts: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
   },
-  traits: { composer: Composer.resetOn(Schema.String) },
   context: { author: Flow.context(Account.M.who) },
   operations: ({ E }) => ({
     history: history.outcomes({
@@ -102,7 +105,7 @@ export const Thread = definition({
   }),
 });
 
-const byThread = ({ memory }: { readonly memory: typeof Thread.Memory.Type }) => ({
+const byThread = ({ memory }: { readonly memory: typeof ThreadBeforeComposer.Memory.Type }) => ({
   thread: memory.thread,
 });
 
@@ -110,36 +113,11 @@ const byThread = ({ memory }: { readonly memory: typeof Thread.Memory.Type }) =>
  * Joining reads the thread's history, again on each join; once joined, a send shows the message
  * at once and posts it, a resend tries an unsure send again at most twice, a delete removes a
  * message the server confirms, letting go stops waiting on a delete, and a question goes to the
- * assistant. One composer writes the next message, for the message it replies to: replying elsewhere
- * starts another, and the one left hands its text back as that reply's draft.
+ * assistant.
  */
-export const ThreadMachine = machine(Thread, ({ S, E, O }) => ({
+export const ThreadBeforeComposerMachine = machine(ThreadBeforeComposer, ({ S, O }) => ({
   default: S.JOINING,
-  traits: {
-    composer: {
-      input: ({ memory }) => ({
-        replyTo: memory.replyTo,
-        text: memory.drafts[memory.replyTo] ?? "",
-      }),
-      resetOn: ({ memory }) => memory.replyTo,
-      callbacks: {
-        onDraft: {
-          updateMemory: ({ memory, payload }) => ({
-            drafts: { ...memory.drafts, [payload.replyTo]: payload.text },
-          }),
-        },
-      },
-    },
-  },
   on: {
-    Reply: { updateMemory: ({ event }) => ({ replyTo: event.to }) },
-    Type: { raise: [E.composer.Type.from(({ event }) => ({ text: event.text }))] },
-    Attach: {
-      raise: [E.composer.Attach.from(({ event }) => ({ ref: event.ref, chunks: event.chunks }))],
-    },
-    Detach: { raise: [E.composer.Detach.from(({ event }) => ({ ref: event.ref }))] },
-    StopAll: { raise: [E.composer.StopAll] },
-    Discard: { raise: [E.composer.Discard] },
     Join: { actions: [O.history.lookup(({ memory }) => ({ thread: memory.thread }))] },
     // The server's push that someone posted: the history is stale, read again by whoever waits.
     Posted: { actions: [O.history.invalidate(byThread)] },
@@ -257,3 +235,25 @@ export const ThreadMachine = machine(Thread, ({ S, E, O }) => ({
     },
   },
 }));
+
+/**
+ * The thread most Stories use, under the release before the composer.
+ */
+export const generalBeforeComposer = actorRef(ThreadBeforeComposerMachine, { thread: "general" });
+
+/**
+ * The chat app's setup in the release before the composer, under the chat's app id and scope.
+ */
+export const beforeComposerSetup = runtimeSetup({
+  app: app({
+    id: "chat",
+    machines: {
+      account: AccountMachine,
+      hub: { machine: HubMachine, context: { who: me } },
+      thread: { machine: ThreadBeforeComposerMachine, context: { author: me } },
+    },
+  }),
+  services: Layer.merge(ChatLive("https://chat.example"), layerIndexedDb()),
+  scope: "chat",
+  persistence: { captureMs: 0 },
+});

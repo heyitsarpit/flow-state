@@ -3,7 +3,7 @@ import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { history } from "../operations/reads.ts";
 import { ask, deleteMessage, send } from "../operations/writes.ts";
 import { Message } from "../services.ts";
-import { Account } from "../machines/account.ts";
+import { Account } from "./account.ts";
 import { Composer } from "./composer.ts";
 
 /**

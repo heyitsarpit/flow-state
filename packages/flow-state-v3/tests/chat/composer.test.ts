@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
-import type { Cut } from "../../../src/host/testing/index.ts";
+import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import {
   droppedOracles,
   instanceResets,
   playedFragments,
   repairsOf,
   sweptClean,
-} from "../../fragments.ts";
+} from "../fragments.ts";
 
 // Fragments in the chat fixture: `Composer`, a root trait on `Thread` reset by the message it
 // replies to, whose `Upload` copies (`.each({ of: "attachments", by: "ref", max: 10 })`) own the
@@ -16,10 +16,10 @@ import {
 // key-less cancel in `whenAbandoned` releases that copy's lanes) and Machines O1 and O8. The
 // fixture loads inside each test, since `trait` is not built.
 
-const stories = () => import("../../../fixtures/chat/pending/stories.ts");
+const stories = () => import("../../fixtures/chat/stories/fragments.ts");
 
 const threadAt = async (cut: Cut) =>
-  cut.read((await import("../../../fixtures/chat/pending/app.ts")).general);
+  cut.read((await import("../../fixtures/chat/grown-app.ts")).general);
 
 const composerAt = async (cut: Cut) => (await threadAt(cut))?.memory.composer;
 
@@ -41,8 +41,8 @@ const uploadLanes = (cut: Cut) =>
   );
 
 // The codes a run's boots reported.
-const reportedCodes = (run: { readonly evidence: ReadonlyArray<{ readonly _tag: string }> }) =>
-  run.evidence.flatMap((e) => (e._tag === "Reported" ? [String(Reflect.get(e, "code"))] : []));
+const reportedCodes = (run: StoryRun) =>
+  run.evidence.flatMap((e) => (e._tag === "Reported" ? [e.code] : []));
 
 const laneOf = (cut: Cut, ref: string) =>
   Object.entries(uploadLanes(cut)).flatMap(([key, state]) => (key.includes(ref) ? [state] : []));
@@ -136,7 +136,7 @@ describe("the composer across reloads (Changes R5, I14)", () => {
     // Start), which the copy hears as Unsure after the boot: its only change.
     expect(await composerAt(run.checkpoints.reloaded)).toEqual({
       ...writing,
-      uploads: writing.uploads.map((u: Record<string, unknown>) => ({ ...u, stopped: true })),
+      uploads: writing?.uploads.map((u) => ({ ...u, stopped: true })),
     });
     expect(laneOf(run.checkpoints.reloaded, "photo")).toHaveLength(1);
     expect(instanceResets(run)).toEqual([]);
@@ -165,13 +165,18 @@ describe("a slot the definition no longer declares (Changes End table, Dropped; 
   it("Changes End table, Dropped: under a release with no composer, the composer and its uploads are dropped with no callback and no release; the upload's lane is carried as Retired", async () => {
     const { writing, composerDropped } = await stories();
     const first = await playedFragments(writing("chat/composer-before-drop").checkpoint("saved"));
+
     const run = await playedFragments(
       composerDropped(first.checkpoints.saved.records.stored),
       droppedOracles,
     );
-    const { general } = await import("../../../fixtures/chat/app.ts");
 
-    expect(run.checkpoints.booted.read(general)?.memory).not.toHaveProperty("composer");
+    const { generalBeforeComposer } =
+      await import("../../fixtures/chat/stories/before-composer.ts");
+
+    expect(run.checkpoints.booted.read(generalBeforeComposer)?.memory).not.toHaveProperty(
+      "composer",
+    );
     expect(
       run.evidence.flatMap((e) =>
         e._tag === "Ended" && e.reason === "Cancelled" ? [`${e.channel} ${e.reason}`] : [],

@@ -50,7 +50,11 @@ export const chatApp = app({
  */
 export const chatSetup = runtimeSetup({
   app: chatApp,
-  services: Layer.merge(ChatLive("https://chat.example"), layerIndexedDb()),
+  services: Layer.mergeAll(
+    ChatLive("https://chat.example"),
+    UploadsLive("https://uploads.chat.example"),
+    layerIndexedDb(),
+  ),
   scope: "chat",
   persistence: { captureMs: 0 },
 });

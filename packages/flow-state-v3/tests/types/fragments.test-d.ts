@@ -14,7 +14,7 @@ import { evidenceOf, type FragmentStory, Story } from "../../src/host/testing/in
 import { Sensor } from "../../fixtures/home/machines/sensor.ts";
 import { Room } from "../../fixtures/home/machines/room.ts";
 import { ThreeDSecure } from "../../fixtures/shop/pending/three-d-secure.ts";
-import { Composer } from "../../fixtures/chat/pending/composer.ts";
+import { Composer } from "../../fixtures/chat/machines/composer.ts";
 import { putImage } from "../../fixtures/draft/operations/writes.ts";
 
 // Fragment typing (Machines O1; Types R9; Testing O1), two-sided: each positive line compiles with

@@ -11,7 +11,8 @@ const sets = [
   ],
   [
     "chat",
-    () => import("../../../fixtures/chat/pending/samples.ts").then((m) => m.composerSamples),
+    () =>
+      import("../../../fixtures/chat/stories/fragment-samples.ts").then((m) => m.composerSamples),
   ],
   [
     "shop",

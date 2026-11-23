@@ -4,7 +4,7 @@ import { Account } from "../machines/account.ts";
 import { Hub } from "../machines/hub.ts";
 import { Thread } from "../machines/thread.ts";
 import { Chat } from "../server/chat.ts";
-import { AssistantFake, HistoryFake, MessagesFake } from "../server/layer.ts";
+import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
 import { longSend } from "./samples.ts";
 import { chatStory, signedIn } from "./usual.ts";
 
@@ -14,7 +14,7 @@ import { chatStory, signedIn } from "./usual.ts";
  */
 export const seededStress = Story.app(chatSetup, {
   id: "chat/stress-36",
-  fixtures: [HistoryFake, MessagesFake, AssistantFake],
+  fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
 })
   .world(Chat.undoLinks({ working: false }))
   .ensure(me)

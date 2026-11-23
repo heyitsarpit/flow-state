@@ -1,12 +1,12 @@
 import { Layer } from "effect";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { ChatLive } from "../adapters/chat.ts";
-import { UploadsLive } from "../adapters/uploads.ts";
-import { AccountMachine } from "../machines/account.ts";
-import { AttachmentMachine } from "../machines/attachment.ts";
-import { HubMachine } from "../machines/hub.ts";
-import { ThreadMachine } from "./thread.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { ChatLive } from "./adapters/chat.ts";
+import { UploadsLive } from "./adapters/uploads.ts";
+import { AccountMachine } from "./machines/account.ts";
+import { AttachmentMachine } from "./machines/attachment.ts";
+import { HubMachine } from "./machines/hub.ts";
+import { ThreadMachine } from "./machines/thread.ts";
 
 /**
  * The signed-in account.

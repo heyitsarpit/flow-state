@@ -1,9 +1,9 @@
 import { samplesOf } from "../../../src/host/testing/index.ts";
 import { Account } from "../machines/account.ts";
 import { Uploads } from "../server/uploads.ts";
-import { general, me } from "./app.ts";
-import { composerStory } from "./stories.ts";
-import { Thread } from "./thread.ts";
+import { general, me } from "../grown-app.ts";
+import { composerStory } from "./fragments.ts";
+import { Thread } from "../machines/thread.ts";
 
 const long = "x".repeat(4000);
 

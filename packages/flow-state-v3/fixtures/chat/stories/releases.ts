@@ -1,3 +1,4 @@
+import { UploadsLive } from "../adapters/uploads.ts";
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
@@ -5,7 +6,7 @@ import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../..
 import { ChatLive } from "../adapters/chat.ts";
 import { me } from "../app.ts";
 import { Account } from "../machines/account.ts";
-import { AssistantFake, HistoryFake, MessagesFake } from "../server/layer.ts";
+import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
 import { chatStory } from "./usual.ts";
 
 /**
@@ -40,7 +41,11 @@ export const SessionAccountMachine = machine(SessionAccount, ({ S }) => ({
  */
 export const sharedComputerSetup = runtimeSetup({
   app: app({ id: "chat", machines: { account: SessionAccountMachine } }),
-  services: Layer.merge(ChatLive("https://chat.example"), layerIndexedDb()),
+  services: Layer.mergeAll(
+    ChatLive("https://chat.example"),
+    UploadsLive("https://uploads.chat.example"),
+    layerIndexedDb(),
+  ),
   scope: "chat",
   persistence: { captureMs: 0 },
 });
@@ -54,7 +59,10 @@ export const sessionMe = actorRef(SessionAccountMachine, "me");
  * The shared-computer release over the store a release left, as a Story with no steps yet.
  */
 export const sharedComputerOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(sharedComputerSetup, { id, fixtures: [HistoryFake, MessagesFake, AssistantFake] })
+  Story.app(sharedComputerSetup, {
+    id,
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+  })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
