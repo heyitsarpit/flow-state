@@ -5,14 +5,9 @@ import { manifests } from "../../fixtures/index.ts";
 
 const root = new URL("../../fixtures/", import.meta.url);
 
-// Whether a fixture folder holds only `pending/`: an app written ahead of the API it needs, which
-// registers once that API is built.
-const onlyPending = (name: string) =>
-  readdirSync(new URL(`${name}/`, root)).every((entry) => entry === "pending");
-
 // `services/` holds the services several fixtures share; it is no fixture.
 const folders = readdirSync(root, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && entry.name !== "services" && !onlyPending(entry.name))
+  .filter((entry) => entry.isDirectory() && entry.name !== "services")
   .map((entry) => entry.name)
   .toSorted();
 

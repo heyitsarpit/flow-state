@@ -19,10 +19,10 @@ const frozen = [
   "tools/oxlint/**",
 ];
 
-// Requirements written ahead of the API they need: fixtures and tests that use members the package
-// does not have yet. They run (each red) but are not type-checked or linted until the build moves
-// them out of `pending/` and deletes these patterns.
-const pending = [`${production}/fixtures/*/pending/**`, `${production}/tests/pending/**`];
+// Requirements written ahead of the API they need: tests that use members the package does not have
+// yet (the fragments' `.rules(build)` pins, which the Rules build lifts). They are not
+// type-checked or linted until that build moves them out of `pending/`.
+const pending = [`${production}/tests/pending/**`];
 
 // The stress runs (stress Stories, their reload sweeps, generated stress seeds) live in
 // `*.stress.test.ts` files: left out by default, and the only files run under FLOW_STRESS=1
