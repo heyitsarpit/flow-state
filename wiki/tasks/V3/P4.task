@@ -3556,6 +3556,28 @@ tasks
             - `transfers/step-up.test.ts` 15>18,19,20; 23>27,28; 31>34,35,36; 39>S
             - `wizard/quote.test.ts` 16>21,22,23,24,25,26; 29>34,35,36,37,38; 41>44; 49>53,54,55; 58>61; 66>70,71,72;
               77>81,85; 91>S; 97>101,102,103; 106>110,111,112,113
+        comment     2026-11-23T18:49:15Z
+            [decided: agent builder 2026-11-24] A subroutine instance keeps its own control (state, activations,
+            history); the host's state stops at the slice's node, and its route starts there. Why: a subroutine's
+            handlers read its own memory, and Story checks match the host leaf by prefix. Reverse: join the subroutine's
+            states to the host chain (Changes W, 'subroutine states included').
+        comment     2026-11-23T18:49:15Z
+            [decided: agent builder 2026-11-24] Record FORMAT stays 6: the instances partition, never written before
+            this build, gains an optional state for a subroutine (Records InstanceShape) and the Shapes digest is
+            re-pinned. Why: no build ever wrote an instance, so no reader holds one. Reverse: a format 7 step. Needs the
+            user's read.
+        comment     2026-11-23T18:49:16Z
+            [decided: agent builder 2026-11-24] Inside a fragment, Flow.input fields are its starting memory and
+            writable; a filling reads its port's payload as payload (and event); each scope has its own changer (W3 per
+            scope). Why: Composer and AddressForm write their inputs; fillings in the fixtures read payload; a
+            subroutine's own move cannot clash with its host's tree. Reverse: inputs read-only, one changer per turn.
+        comment     2026-11-23T19:17:28Z
+            Build progress (builder, 2026-11-24): f6f02392 instances, the multi-scope walk, saved instances; 9c3c41ca
+            fragment schedules per instance scope; 525dc5a6 Story.fragment with Exited and Called evidence. 78 of 120
+            pending checks green; the rest stay it.fails. Left: fragment operations (lanes and rows by subject, endings
+            into the instance scope, whenAbandoned cancels, disposal rules, reads and placements per scope, freeze
+            rows), instance schedules saved across a reload, types (A8), faults A6, routed items, close gates. Planted
+            fault firing-not-yet-due is MISSED after the schedule split; cause not found yet.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress
