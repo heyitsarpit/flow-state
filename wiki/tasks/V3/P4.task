@@ -944,6 +944,13 @@ tasks
             codecSig A; Reset leaves by dispose; machine-first fates; Fate without Live and Discard (Records Spec,
             tagged). 24 new faults caught; nub run test 25,504 passed, 11 expected fail; test:stress 133 passed;
             generated over 5 fresh seeds green; check at zero.
+        comment     2026-11-23T14:48:17Z
+            [decided: user 2026-11-23] Q2: "if we know something wasn't sent then it makes sense NotSent is used". A row
+            parked at Runtime disposal whose Attempt surely never left (NotSent { Disposed }) is saved and heard after
+            reload, not replaced by unknown { Restored }; Records I12 gains that exception. Owed by T56's fix round: the
+            cells never-sent-disposed inverted test passes. The two unknown cases (cells disposed-on-wire, the restore
+            displaced Attempt) follow the same rule where the final write can carry them; where it cannot, unknown {
+            Restored } stands and the test is rewritten to say so (orchestrator, within the ruling).
     T22
         title       CLI check, explain and graph
         status      draft
