@@ -42,6 +42,18 @@ Proposed by the orchestrator at slice T21's close (2026-11-23); none is decided.
    predates the slice. Proposed: one owner for the lane head, owned by the next Task that touches lanes.
 5. **The review lead that stays across a slice works well.** One reviewer took all four close reviews and both fix
    rounds by message, re-running its own probes; it caught the shared-read and optimistic-hold seams. Keep.
+6. **A planted fault can go stale silently** (slice T56). `refusal-reaches-first-namespace-only` matched `lane/`
+   keys the writer stopped emitting at format 6, so it planted nothing and read as an ordinary miss. Proposed: the
+   faults runner fails a fault whose plant changed no line, apart from one its targets miss.
+7. **A lost ending reported as "needs a ruling" stalls a round** (slice T56). The builder handed over with the
+   displaced Attempt lost and asked whether to fix it, though a lost ending is the blocking class and the Spec
+   already had the shape. Proposed: a lost, doubled or made-up ending in the Task's range goes into the fix round
+   by default; only a user-level call (a guarantee, a public name, a Plan) waits.
+8. **A piped gate hides its exit code** (slice T56). A stress run printed one failure beside "exit code 0", from a
+   `tail` after the command. Proposed: briefs say gates run unpiped, or read the command's own status.
+9. **Pair depth misses lifecycle bugs** (slice T56): dispose then capture over a kept record was found by hand, not
+   by the generated tests. Taken up as @task.V3.T146 (the user, 2026-11-23); listed so later reviews name it when a
+   finding needs three or more steps.
 
 ## Already merged
 

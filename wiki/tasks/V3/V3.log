@@ -661,3 +661,7 @@ note 2026-11-23T15:30:55Z
 
 note 2026-11-23T15:42:30Z
     T56 back in review at dda149fa after fix round 2; close review returns to its reviewer.
+
+note 2026-11-23T15:49:11Z
+    T56 done (close review 2 PASS at e4d41686). Page @page.T56-release-versions written; loop findings 6-9 proposed.
+    Next slice: Fragments (@task.V3.T133).

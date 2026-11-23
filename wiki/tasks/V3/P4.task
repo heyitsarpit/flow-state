@@ -474,7 +474,7 @@ tasks
             7ce526a3; the user read @page.T21-reads-and-operations.
     T56
         title       Durability: release versions, key fingerprints and record migration
-        status      review
+        status      done
         priority    high
         blocked_by  [@task.V3.T20, @T57, @T92, @T124]
         satisfies   [
