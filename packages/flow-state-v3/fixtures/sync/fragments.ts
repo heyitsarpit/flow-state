@@ -1,7 +1,7 @@
-import { benchTurn } from "../../manifest.ts";
-import { gitLimited, gitLimitedSetup } from "./app.ts";
-import { limitSamples } from "./samples.ts";
-import { limitBackoff, limitStories } from "./stories.ts";
+import { benchTurn } from "../manifest.ts";
+import { gitLimited, gitLimitedSetup } from "./grown-app.ts";
+import { limitSamples } from "./stories/fragment-samples.ts";
+import { limitBackoff, limitStories } from "./stories/fragments.ts";
 
 /**
  * What sync's manifest takes once fragments load: the grown app and setup, which replace the

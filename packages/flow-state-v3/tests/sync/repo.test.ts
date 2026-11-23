@@ -22,6 +22,7 @@ describe("a repository around the sync client", () => {
       lastHead: "",
       heads: 0,
       limited: false,
+      limit: { retries: 0 },
     });
     expect(at("synced")?.memory).toEqual(expect.objectContaining({ lastHead: "a1b2c3", heads: 1 }));
     expect(at("cooling")?.memory).toEqual(expect.objectContaining({ limited: true }));

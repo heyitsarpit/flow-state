@@ -1,6 +1,7 @@
 import { Schema } from "effect";
-import { actorRef, definition, Flow, machine, send } from "../../../src/index.ts";
+import { actorRef, definition, deny, Flow, machine, send } from "../../../src/index.ts";
 import { SyncMachine } from "./sync.ts";
+import { RateLimit } from "./rate-limit.ts";
 
 const Sync = SyncMachine.definition;
 
@@ -26,16 +27,32 @@ export const Repo = definition({
     head: Flow.context(Sync.M.head),
     cooling: Flow.context(Sync.S.COOLING),
   },
+  traits: { limit: RateLimit },
 });
 
 const toClient = () => actorRef(SyncMachine, "client");
 
 /**
  * The repository: each new head its client reads is counted, and its backoff shown; a commit tells
- * the main client to sync it, and a push the host reports tells the client it was pushed.
+ * the main client to sync it, and a push the host reports tells the client it was pushed. While its
+ * client is limited, its rate limit asks the client to sync it again, backing off.
  */
 export const RepoMachine = machine(Repo, ({ S, E, C }) => ({
   default: S.OPEN,
+  traits: {
+    limit: {
+      callbacks: {
+        onRetry: {
+          actions: [
+            send(
+              toClient,
+              Sync.E.SyncRepo.from(({ memory }) => ({ repo: memory.repo })),
+            ),
+          ],
+        },
+      },
+    },
+  },
   onContext: [
     C.head.change({ event: E.HeadSeen.from((head) => ({ head })) }),
     C.cooling.change({ event: E.LimitSeen.from((limited) => ({ limited })) }),
@@ -61,6 +78,13 @@ export const RepoMachine = machine(Repo, ({ S, E, C }) => ({
     HeadSeen: {
       updateMemory: ({ memory, event }) => ({ lastHead: event.head, heads: memory.heads + 1 }),
     },
-    LimitSeen: { updateMemory: ({ event }) => ({ limited: event.limited }) },
+    LimitSeen: [
+      {
+        guard: [({ event }) => event.limited || deny("NotLimited")],
+        updateMemory: () => ({ limited: true }),
+        raise: [E.limit.Limited],
+      },
+      { updateMemory: () => ({ limited: false }), raise: [E.limit.Cleared] },
+    ],
   },
 }));

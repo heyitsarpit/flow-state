@@ -3,7 +3,7 @@ import { Git } from "../../services/git/server/git.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
 import { client } from "../app.ts";
 import { Sync } from "../machines/sync.ts";
-import { gitLimitedSetup, limitedRepo } from "./app.ts";
+import { gitLimitedSetup, limitedRepo } from "../grown-app.ts";
 
 /**
  * The docs repository's client is rate limited for 9 seconds: the repository asks it to sync again

@@ -1,8 +1,8 @@
-import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
-import { GitLive } from "../../services/git/adapters/git.ts";
-import { client } from "../app.ts";
-import { SyncMachine } from "../machines/sync.ts";
-import { RepoMachine } from "./repo.ts";
+import { actorRef, app, runtimeSetup } from "../../src/index.ts";
+import { GitLive } from "../services/git/adapters/git.ts";
+import { client } from "./app.ts";
+import { SyncMachine } from "./machines/sync.ts";
+import { RepoMachine } from "./machines/repo.ts";
 
 /**
  * The docs repository, with its rate limit.

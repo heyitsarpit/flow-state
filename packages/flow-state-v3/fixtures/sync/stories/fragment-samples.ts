@@ -3,8 +3,8 @@ import { Git } from "../../services/git/server/git.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
 import { client } from "../app.ts";
 import { Sync } from "../machines/sync.ts";
-import { gitLimitedSetup, limitedRepo } from "./app.ts";
-import { Repo } from "./repo.ts";
+import { gitLimitedSetup, limitedRepo } from "../grown-app.ts";
+import { Repo } from "../machines/repo.ts";
 
 /**
  * What a repository and its client do under rate limits, for generated runs: syncs, commits and

@@ -35,7 +35,10 @@ const sets = [
     "sign-in",
     () => import("../../../fixtures/sign-in/pending/samples.ts").then((m) => m.reauthSamples),
   ],
-  ["sync", () => import("../../../fixtures/sync/pending/samples.ts").then((m) => m.limitSamples)],
+  [
+    "sync",
+    () => import("../../../fixtures/sync/stories/fragment-samples.ts").then((m) => m.limitSamples),
+  ],
   [
     "search",
     () => import("../../../fixtures/search/pending/samples.ts").then((m) => m.filterSamples),

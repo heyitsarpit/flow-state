@@ -1,6 +1,7 @@
+import { syncFragments } from "./fragments.ts";
 import { Option } from "effect";
 import { benchStress, benchTurn, manifest } from "../manifest.ts";
-import { gitWatched, gitWatchedSetup, clientOf } from "./app.ts";
+import { clientOf } from "./app.ts";
 import {
   pullFirstPause,
   pullPaused,
@@ -41,10 +42,11 @@ import {
  */
 export const sync = manifest({
   name: "sync",
-  setup: gitWatchedSetup,
-  app: gitWatched,
+  setup: syncFragments.setup,
+  app: syncFragments.app,
   stories: {
     ...stories,
+    ...syncFragments.stories,
     repoOpenedInBackoff,
     openRepo,
     emptyName,
@@ -69,8 +71,8 @@ export const sync = manifest({
     pullFirstPause,
     pullRepaused,
   },
-  samples: [samples, repoSamples, mirrorSamples, pullSamples],
-  stressSamples: [samples, repoSamples, mirrorSamples, pullSamples],
+  samples: [samples, repoSamples, mirrorSamples, pullSamples, ...syncFragments.samples],
+  stressSamples: [samples, repoSamples, mirrorSamples, pullSamples, ...syncFragments.stressSamples],
   long: Option.some(long),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.none(),
@@ -105,10 +107,11 @@ export const sync = manifest({
         storesBeside: false,
       },
     },
+    ...syncFragments.pairs,
   ],
   bench: {
     probe: (n) => clientOf(n),
     persist: Option.none(),
-    stories: [benchStress(benchTurn(() => mirrorChainWithStatus))],
+    stories: [benchStress(benchTurn(() => mirrorChainWithStatus)), ...syncFragments.bench],
   },
 });
