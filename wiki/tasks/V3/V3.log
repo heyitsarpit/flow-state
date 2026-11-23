@@ -684,3 +684,7 @@ note 2026-11-23T17:09:47Z
 note 2026-11-23T17:14:33Z
     Fragments requirements complete at 205b98bf (108 reds, Q3 and Q4 folded in); requirements review started. Open for
     the user: Q5 resetOn's Schema site, Q6 an exit as a guarded alternative, Q7 Story.fragment names.
+
+note 2026-11-23T17:30:36Z
+    [decided: user 2026-11-23] Flow.exit, Flow.callback, Flow.guard lowercase; @plan.Pending D43; rename under way in
+    the fixtures and reference apps.

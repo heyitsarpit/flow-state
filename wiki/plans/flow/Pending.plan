@@ -321,3 +321,10 @@ decisions
         idempotency key's job. The code carries such a lane today. **Proven by:** `tests/transfers/releases.test.ts`'s
         numbered release, plus a Story where the new release's key 7 is sent while t1 stays carried.
         Owner: @task.V3.T56.
+    D43  @plan.Machines.O1, @plan.Package: fragment ports are `Flow.exit`, `Flow.callback` and `Flow.guard`
+         (accepted by the user 2026-11-23, not merged)
+        **Before:** the Plans name fragment ports `Flow.Exit`, `Flow.Callback` and `Flow.Guard`. **After:** they are
+        lowercase, as every other `Flow` member is (`initial`, `input`, `private`, `uncertain`, `entry`, `context`,
+        `keyed`, `state`, `optional`); `Flow.uncertain` already builds an event shape from a fields record in lowercase.
+        **Why:** one naming rule for the namespace; the capitals came from one prose line, never a naming decision.
+        **Proven by:** the fragment fixtures and type tests on the lowercase names. Owner: @task.V3.T109.

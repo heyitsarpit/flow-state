@@ -3392,6 +3392,20 @@ tasks
             onDispose: false })`, beside the bare `O.x.cancel`, and takes only `false`. Why: the user named the option;
             the call form keeps it on the cancel it qualifies and needs no new token. Reverse: another spelling once the
             option's final form is reviewed.
+        comment     2026-11-23T17:22:03Z
+            [decided: user 2026-11-23] Q7 "keep is fine": Story.fragment(F, { id }) with .enter(input) and .leave(),
+            evidence kinds "exit" and "callback", as the pending tests write them.
+        comment     2026-11-23T17:24:55Z
+            [decided: user 2026-11-23] Q5 A: a trait's reset Schema is chained on the placement,
+            Composer.resetOn(Schema.String), beside .each and .resumable; .resetOn exists only on a plain placement, not
+            after .each.
+        comment     2026-11-23T17:29:34Z
+            [decided: user 2026-11-23] Q6 yes: exits follow the state target rules exactly: a bare exits.X wherever a
+            bare S.X works (whole handler, list alternative), { target: exits.X } wherever a state needs target; no exit
+            property (dropped in round 12).
+        comment     2026-11-23T17:30:35Z
+            [decided: user 2026-11-23] Fragment ports are Flow.exit, Flow.callback and Flow.guard (lowercase, as every
+            Flow member); the Plan wording waits in @plan.Pending D43.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      open
