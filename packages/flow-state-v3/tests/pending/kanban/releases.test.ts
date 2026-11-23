@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { playedFragments } from "../fragments.ts";
+import { editedOracles, playedFragments } from "../fragments.ts";
 
 // The board's saved instances across a second release that reorders, renames, removes and adds a
 // slot. Expected results are the Changes Spec's instance table under `Begin` from a record (a kept
@@ -10,10 +10,13 @@ import { playedFragments } from "../fragments.ts";
 const release = () => import("../../../fixtures/kanban/pending/releases.ts");
 
 describe("instances across a definition edit (Changes Instances, Begin; Restore R1)", () => {
-  it.fails("Changes Instances: a reordered slot keeps its saved instance; a renamed one starts fresh under its new name; a removed one is dropped; an added one starts", async () => {
+  it("Changes Instances: a reordered slot keeps its saved instance; a renamed one starts fresh under its new name; a removed one is dropped; an added one starts", async () => {
     const { savedBoard, editedOver, editedRoadmap } = await release();
     const first = await playedFragments(savedBoard);
-    const run = await playedFragments(editedOver(first.checkpoints.saved.records.stored));
+    const run = await playedFragments(
+      editedOver(first.checkpoints.saved.records.stored),
+      editedOracles,
+    );
     const restored = run.checkpoints.restored.read(editedRoadmap);
 
     expect(restored?.state).toBe("BOARD");
@@ -33,10 +36,13 @@ describe("instances across a definition edit (Changes Instances, Begin; Restore 
     expect(restored?.memory.banner).toEqual({ text: "" });
   });
 
-  it.fails("Changes Instances: the renamed slot's copies take turns as any copy: a card lands in its column", async () => {
+  it("Changes Instances: the renamed slot's copies take turns as any copy: a card lands in its column", async () => {
     const { savedBoard, editedOver, editedRoadmap } = await release();
     const first = await playedFragments(savedBoard);
-    const run = await playedFragments(editedOver(first.checkpoints.saved.records.stored));
+    const run = await playedFragments(
+      editedOver(first.checkpoints.saved.records.stored),
+      editedOracles,
+    );
 
     const added = run.checkpoints.added.read(editedRoadmap)?.memory.columnViews;
 

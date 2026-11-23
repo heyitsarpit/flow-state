@@ -3674,6 +3674,18 @@ tasks
             here: .rules exists on no value yet and @task.V3.T106 builds it, blocked by this Task. The pins wait in
             code:packages/flow-state-v3/tests/pending/types/fragment-rules.test-d.ts for T106 to lift. Needs the user's
             yes, since it moves an acceptance item.
+        comment     2026-11-23T21:05:53Z
+            [decided: agent builder 2026-11-24] Read holders name their instance (Holder.subject) and an instance's
+            reads are placed under its slot's path, owned by its scope; a frozen copy's rows wait in a new Held delivery
+            that its thaw queues (not Waiting, which only a start may queue, Actors R10). An ended instance drops its
+            slots with no row. Why: copies reading one entry must each hear it, and a reused address must not hear its
+            predecessor's reads (R17). Reverse: per-incarnation holders, losing copies' reads.
+        comment     2026-11-23T21:05:54Z
+            Requirements defects fixed (builder, 2026-11-24): the Sensor fixture used lookup on a subscribe binding,
+            which Operations forbids (one verb per operation), so calibration now has its own lookup binding of the same
+            resource; probes-reloaded compared read counts across a reload, which places each copy's read again
+            (Operations P12); the disposal checks expected no snapshot, but a disposed actor shows lifecycle disposed
+            (Runtime Plan), so they check that and its instances ended.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress

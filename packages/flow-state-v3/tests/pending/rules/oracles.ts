@@ -28,6 +28,22 @@ const none = () => 0;
 const at = (live: boolean, addresses: ReadonlyArray<string>) =>
   live ? { live: addresses, frozen: [] } : { live: [], frozen: addresses };
 
+// A board's column copies under the slot `name`, each with its cards' copies and theirs.
+const columnsOf = (memory: Memory, name: string) =>
+  keysBy(memory["columns"], "id", 20).flatMap((c) => {
+    const column = copiesOf(memory, name, c);
+
+    return [
+      `${name}[${c}]`,
+      ...keysBy(column["cards"], "id", 500).flatMap((k) => [
+        `${name}[${c}]/stack[${k}]`,
+        ...keysBy(copiesOf(column, "stack", k)["items"], "id", 50).map(
+          (i) => `${name}[${c}]/stack[${k}]/checklist[${i}]`,
+        ),
+      ]),
+    ];
+  });
+
 /**
  * The fixtures' oracles, by machine id.
  */
@@ -88,21 +104,7 @@ export const oracles: Readonly<Record<string, Oracle>> = {
   "Kanban/Board": {
     wanted: (state, memory) => {
       const board = state === "BOARD";
-      const columns = keysBy(memory["columns"], "id", 20);
-      const nested = columns.flatMap((c) => {
-        const column = copiesOf(memory, "lanes", c);
-
-        return [
-          `lanes[${c}]`,
-          ...keysBy(column["cards"], "id", 500).flatMap((k) => [
-            `lanes[${c}]/stack[${k}]`,
-            ...keysBy(copiesOf(column, "stack", k)["items"], "id", 50).map(
-              (i) => `lanes[${c}]/stack[${k}]/checklist[${i}]`,
-            ),
-          ]),
-        ];
-      });
-      const own = at(board, nested);
+      const own = at(board, columnsOf(memory, "lanes"));
 
       return { live: ["presence", ...(board ? ["filter"] : []), ...own.live], frozen: own.frozen };
     },
@@ -131,4 +133,27 @@ export const oracles: Readonly<Record<string, Oracle>> = {
   },
   "Git/Repo": { wanted: () => ({ live: ["limit"], frozen: [] }), callbacks: none },
   "Search/SearchPage": { wanted: () => ({ live: ["filters"], frozen: [] }), callbacks: none },
+};
+
+/**
+ * The oracles of the kanban board's later release: `columnViews` and `filter` on BOARD, `banner` on
+ * the root, no `presence`.
+ */
+export const editedOracles: Readonly<Record<string, Oracle>> = {
+  "Kanban/Board": {
+    wanted: (state, memory) => {
+      const board = state === "BOARD";
+      const own = at(board, columnsOf(memory, "columnViews"));
+
+      return { live: ["banner", ...(board ? ["filter"] : []), ...own.live], frozen: own.frozen };
+    },
+    callbacks: none,
+  },
+};
+
+/**
+ * The oracle of the chat thread's release with no composer: no instance at all.
+ */
+export const droppedOracles: Readonly<Record<string, Oracle>> = {
+  "Chat/Thread": { wanted: () => ({ live: [], frozen: [] }), callbacks: none },
 };

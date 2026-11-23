@@ -27,7 +27,7 @@ import {
  * - `Retrying`: refused once, or a Kept row on its one try at a start; its try is in the mailbox.
  * - `Waiting`: nothing can hear it now; the identity's next start queues it.
  * - `Kept`: refused twice; one try at each start; it blocks its lane's key.
- * - `Held`: its instance is frozen; the instance's thaw queues it.
+ * - `Held`: its instance is frozen or not there; a thaw or a start there queues it.
  */
 export type Delivery = Data.TaggedEnum<{
   Queued: {};
@@ -461,22 +461,25 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
   };
 
   /**
-   * A row its frozen instance cannot hear yet: held, out of the mailbox, until the instance thaws.
+   * A row its instance cannot hear yet, frozen or not there: held, out of the mailbox, until an
+   * instance there thaws or starts.
    */
   const frozen = (id: OwedId, actor: ActorId) => {
     for (const row of Option.toArray(find(actor, id))) {
       replace(row, Option.some({ ...row, delivery: Delivery.Held() }));
       unreferenced(row);
+      tx.act(Act.RowWaits({ row }));
       saved(row, Delivery.Held());
     }
   };
 
   /**
-   * An instance thawed: each row held for it queues, in the order owed.
+   * An instance thawed or started: each row held for its address queues, in the order owed.
    */
   const thawed = (actor: ActorId, at: AddressKey) => {
     for (const row of rowsOf(tx.world().owed, actor))
       if (row.scope === at && Delivery.$is("Held")(row.delivery)) {
+        tx.act(Act.RowQueued({ row }));
         queue(row, Delivery.Queued());
         saved(row, Delivery.Queued());
       }

@@ -304,6 +304,18 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     for (const incarnation of Option.toArray(after)) {
       const { turn, trigger } = change;
       const reports = tx.evidenceCount();
+
+      // The turn's instance steps first, so the rows they queue follow its record: an end drops
+      // its instance's reads, a freeze owes its waiting lookups, a start or thaw queues the rows
+      // held for its address.
+      for (const step of turn.steps)
+        InstanceStep.$match(step, {
+          Start: ({ at }) => ledger.thawed(incarnation.actor, at),
+          End: ({ at }) => parts.entries.endScope(incarnation, at),
+          Freeze: ({ at }) => parts.entries.freeze(incarnation, at),
+          Thaw: ({ at }) => ledger.thawed(incarnation.actor, at),
+        });
+
       const recorded = lanes.membersOf(incarnation, turn, routeOf(trigger).own);
 
       tx.insertAct(
@@ -328,14 +340,6 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
       for (const [ended, operation] of endedReleases(before, turn))
         lanes.cancelOwned(incarnation, ended, operation);
-
-      for (const step of turn.steps)
-        InstanceStep.$match(step, {
-          Start: () => undefined,
-          End: ({ at }) => parts.entries.endScope(incarnation, at),
-          Freeze: ({ at }) => parts.entries.freeze(incarnation, at),
-          Thaw: ({ at }) => ledger.thawed(incarnation.actor, at),
-        });
 
       for (const repair of turn.repairs)
         tx.act(

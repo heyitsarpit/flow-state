@@ -184,11 +184,17 @@ export const makeServe = (
       endingMapping(op, ending),
     );
 
-    // An instance's ending is heard by the live instance at its address, waits while it is
-    // frozen, and with none there is let go as evidence.
+    // An instance's ending is heard by the live instance at its address. It is held while that
+    // instance is frozen, and an identity's row (a lane's) is held for the next instance there
+    // while there is none; a life's row with none there is let go as evidence.
     const instance = Option.fromUndefinedOr(incarnation.instances.get(ending.scope));
 
-    if (ending.scope !== ROOT && Option.exists(instance, (i) => i.status === "Frozen")) {
+    const held = Option.match(instance, {
+      onNone: () => Option.isNone(ending.life),
+      onSome: (i) => i.status === "Frozen",
+    });
+
+    if (ending.scope !== ROOT && held) {
       ledger.frozen(ending.id, ending.actor);
 
       return;

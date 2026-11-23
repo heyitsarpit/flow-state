@@ -4,8 +4,10 @@ import { played } from "../rules/played.ts";
 import { forked } from "../rules/sweep.ts";
 
 export { LIMITS } from "../limits.ts";
-import { instanceRules } from "./rules/instances.ts";
+import { instanceRules, type Oracle } from "./rules/instances.ts";
 import { oracles } from "./rules/oracles.ts";
+
+export { droppedOracles, editedOracles } from "./rules/oracles.ts";
 
 /**
  * The evidence of a run with the given tag.
@@ -14,12 +16,16 @@ export const tagged = (run: StoryRun, tag: string) => run.evidence.filter((e) =>
 
 /**
  * Runs a fragment Story as `played` does, then checks the instance rules (Changes I1, I2, I3, I8,
- * I10, I11 by the oracle of Changes T4) after every step it published.
+ * I10, I11 by the oracle of Changes T4) after every step it published; a Story of a later release
+ * names the oracles of the machines that release edits.
  */
-export const playedFragments = async <Names extends string>(story: Story<Names>) => {
+export const playedFragments = async <Names extends string>(
+  story: Story<Names>,
+  release: Readonly<Record<string, Oracle>> = {},
+) => {
   const run = await played(story);
 
-  expect(instanceRules(oracles).flatMap((r) => r.breaches(run))).toEqual([]);
+  expect(instanceRules({ ...oracles, ...release }).flatMap((r) => r.breaches(run))).toEqual([]);
 
   return run;
 };

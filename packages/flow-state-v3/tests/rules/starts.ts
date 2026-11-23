@@ -31,9 +31,15 @@ const START_REPORTS: ReadonlySet<Evidence["_tag"]> = new Set<Evidence["_tag"]>([
   "Ended",
 ]);
 
+// A turn that starts or thaws an instance: the delivery point of the rows held for its address
+// (Changes Holders), which it queues right after its record.
+const startsInstance = (e: StoryRun["evidence"][number]) =>
+  e._tag === "Turn" && e.steps.some((s) => s._tag === "Start" || s._tag === "Thaw");
+
 /**
  * Actors R10, I40: a start is the one delivery point, so a row leaves Waiting (Unparked) only in
- * an identity's start, right after its Incarnated; a boot, a turn or a send queues no row.
+ * an identity's start, right after its Incarnated, or for a fragment instance in the turn that
+ * starts or thaws it, right after its record; a boot, any other turn or a send queues no row.
  */
 export const oneStart = {
   rule: "Actors R10",
@@ -41,7 +47,7 @@ export const oneStart = {
     let starting = false;
 
     return run.evidence.flatMap((e, n) => {
-      if (e._tag === "Incarnated") starting = true;
+      if (e._tag === "Incarnated" || startsInstance(e)) starting = true;
       else if (!START_REPORTS.has(e._tag)) starting = false;
 
       return e._tag === "Unparked" && !starting

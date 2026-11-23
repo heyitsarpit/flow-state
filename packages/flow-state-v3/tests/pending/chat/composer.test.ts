@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { instanceResets, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
+import {
+  droppedOracles,
+  instanceResets,
+  playedFragments,
+  repairsOf,
+  sweptClean,
+} from "../fragments.ts";
 
 // Fragments in the chat fixture: `Composer`, a root trait on `Thread` reset by the message it
 // replies to, whose `Upload` copies (`.each({ of: "attachments", by: "ref", max: 10 })`) own the
@@ -141,7 +147,7 @@ describe("the composer across reloads (Changes R5, I14)", () => {
 });
 
 describe("an ending that waits for its subject (Changes R17, I9 subject-held half)", () => {
-  it.fails("Changes R17: a stopped upload's ending, owed to an attachment that left, is heard by the next attachment at the same place", async () => {
+  it("Changes R17: a stopped upload's ending, owed to an attachment that left, is heard by the next attachment at the same place", async () => {
     const run = await playedFragments((await stories()).photoReattached);
 
     expect(await uploadKeys(run.checkpoints.detached)).toEqual([]);
@@ -155,7 +161,10 @@ describe("a slot the definition no longer declares (Changes End table, Dropped; 
   it.fails("Changes End table, Dropped: under a release with no composer, the composer and its uploads are dropped with no callback and no release; the upload's lane is carried as Retired", async () => {
     const { writing, composerDropped } = await stories();
     const first = await playedFragments(writing("chat/composer-before-drop").checkpoint("saved"));
-    const run = await playedFragments(composerDropped(first.checkpoints.saved.records.stored));
+    const run = await playedFragments(
+      composerDropped(first.checkpoints.saved.records.stored),
+      droppedOracles,
+    );
     const { general } = await import("../../../fixtures/chat/app.ts");
 
     expect(run.checkpoints.booted.read(general)?.memory).not.toHaveProperty("composer");
