@@ -1,0 +1,187 @@
+import { type Duration, Option, Predicate, Schema } from "effect";
+import { is } from "../../config.ts";
+import { InternalsId, Source, type Values } from "../../core/compiled.ts";
+import { defect } from "../../core/defect.ts";
+import { erasedDefinition } from "../../definition.ts";
+import { entry } from "../../entry.ts";
+import { Flow } from "../../flow.ts";
+import type { FragmentInternals } from "../../fragment.ts";
+import { erasedMachine } from "../../machine.ts";
+import { type Branded, type Container, internalsOf, isMade } from "../../made.ts";
+import { actorRef, app, configOf, runtimeSetup } from "../runtime.ts";
+import type { StoryRun } from "./run.ts";
+import { type Step, StepData } from "./steps.ts";
+import { type Story, storyOf } from "./story.ts";
+
+// RETURN_TYPE: a type guard states the made value it narrows to.
+const isFragment = (value: Container): value is Branded<"fragment"> => isMade("fragment")(value);
+
+// The host's state the fragment sits in, and the slot a trait sits in there.
+const INSIDE = "INSIDE";
+
+const OUTSIDE = "OUTSIDE";
+
+const SLOT = "fragment";
+
+// A state token of the stand-in host, by name.
+const stateIn = (S: Values, name: string) =>
+  Option.getOrElse(Option.filter(Option.fromUndefinedOr(S[name]), is.state), () =>
+    defect(`the stand-in host has no state ${name}`),
+  );
+
+// FLOW_STATE_ALLOW_UNKNOWN: a raise token's `from`, recognised before it is called.
+// RETURN_TYPE: a type guard states the mapper builder it narrows to.
+const isFrom = (x: unknown): x is (map: (input: { readonly event: Values }) => Values) => unknown =>
+  Predicate.isFunction(x);
+
+// A host event's raise into the fragment, its payload passed through as heard.
+const raiseIn = (E: Values, slot: string, tag: string) => {
+  const family = E[slot];
+  const token = Predicate.hasProperty(family, tag) ? family[tag] : undefined;
+
+  return Predicate.hasProperty(token, "from") && isFrom(token.from)
+    ? Option.getOrElse(
+        Option.filter(
+          Option.fromUndefinedOr<unknown>(
+            token.from(({ event }: { readonly event: Values }) => event),
+          ),
+          Predicate.isObject,
+        ),
+        () => defect(`the stand-in host cannot raise ${tag}`),
+      )
+    : defect(`the stand-in host cannot raise ${tag}`);
+};
+
+// The stand-in host of a fragment: OUTSIDE, then INSIDE, where a subroutine is the state and a
+// trait sits on it. Enter goes in with the fragment's input, Leave comes out (an abandonment), each
+// host event is raised in, each exit comes out and each callback is heard as is.
+const hostOf = (fragment: Container) => {
+  const { kind, compiled, placement } = internalsOf<FragmentInternals>("fragment", fragment);
+  const inputs = compiled[InternalsId].fields.filter((f) => Source.$is("Input")(f.source));
+  const facts = Option.toArray(compiled.fragment);
+  const exits = facts.flatMap((f) => [...f.exits.keys()]);
+  const callbacks = facts.flatMap((f) => [...f.callbacks.keys()]);
+  const subroutine = kind === "subroutine";
+  const slot = subroutine ? INSIDE : SLOT;
+
+  const Host = erasedDefinition({
+    id: `Story/${compiled.id}`,
+    states: [
+      OUTSIDE,
+      {
+        [INSIDE]:
+          subroutine && isFragment(fragment)
+            ? fragment
+            : Flow.state({}, { traits: { [SLOT]: fragment } }),
+      },
+    ],
+    events: {
+      Enter: Object.fromEntries(inputs.map((f) => [f.name, f.schema])),
+      Leave: {},
+      ...placement.events,
+    },
+    memory: Object.fromEntries(inputs.map((f) => [f.name, Schema.optionalKey(f.schema)])),
+  });
+
+  const machine = erasedMachine(Host, ({ S, E }) => {
+    const filling = {
+      input: ({ memory }: { readonly memory: Values }) =>
+        Object.fromEntries(inputs.map((f) => [f.name, memory[f.name]])),
+      callbacks: Object.fromEntries(callbacks.map((name) => [name, {}])),
+    };
+
+    const exitsOut = Object.fromEntries(exits.map((name) => [name, stateIn(S, OUTSIDE)]));
+
+    const raised = Object.fromEntries(
+      Object.keys(placement.events).map((tag) => [tag, { raise: [raiseIn(E, slot, tag)] }]),
+    );
+
+    const inside = { on: { Leave: stateIn(S, OUTSIDE), ...raised } };
+
+    return {
+      default: stateIn(S, OUTSIDE),
+      states: {
+        [OUTSIDE]: {
+          on: {
+            Enter: {
+              target: stateIn(S, INSIDE),
+              updateMemory: ({ event }: { readonly event: Values }) => event,
+            },
+          },
+        },
+        [INSIDE]: subroutine
+          ? { ...inside, ...filling, exits: exitsOut }
+          : { ...inside, traits: { [SLOT]: filling } },
+      },
+    };
+  });
+
+  return { machine, ref: actorRef(machine, "alone") };
+};
+
+/**
+ * A fragment's Story: the fragment alone in a stand-in host, entered with its input, sent its
+ * host events, and left; its exits and callbacks are the run's `Exited` and `Called` records.
+ */
+export type FragmentStory = {
+  readonly enter: (input: Values) => FragmentStory;
+  readonly send: (event: { readonly _tag: string }) => FragmentStory;
+  readonly leave: () => FragmentStory;
+  readonly advance: (duration: Duration.Input) => FragmentStory;
+  readonly checkpoint: (name: string) => FragmentStory;
+  readonly run: () => Promise<StoryRun<string>>;
+};
+
+// RETURN_TYPE: each word returns the fragment Story contract.
+const fragmentStoryOf = (
+  empty: Story,
+  steps: ReadonlyArray<Step>,
+  ref: ReturnType<typeof hostOf>["ref"],
+): FragmentStory => {
+  const next = (...words: ReadonlyArray<(story: Story) => Story>) =>
+    fragmentStoryOf(empty, [...steps, ...words.flatMap((word) => word(empty).steps)], ref);
+
+  return {
+    enter: (input) =>
+      next(
+        (s) => s.ensure(ref),
+        (s) => s.send(ref, { _tag: "Enter", ...input }),
+      ),
+    send: (event) => next((s) => s.send(ref, event)),
+    leave: () => next((s) => s.send(ref, { _tag: "Leave" })),
+    advance: (duration) => next((s) => s.advance(duration)),
+    checkpoint: (name) => fragmentStoryOf(empty, [...steps, StepData.checkpoint({ name })], ref),
+    run: () => empty.run({ steps }),
+  };
+};
+
+/**
+ * A Story of one fragment alone (`Story.fragment(F, { id })`).
+ *
+ * **When to use**
+ *
+ * To test a trait or a subroutine by itself: `.enter(input)` places it with its input, `.send`
+ * sends one of its host events, `.leave()` leaves it, as its host's own transition would.
+ *
+ * **Details**
+ *
+ * The fragment sits in a stand-in host that fills each callback with nothing and takes each exit
+ * out. Every exit taken is an `Exited` record and every callback notified (`whenAbandoned`'s
+ * included) a `Called` record of the run.
+ */
+export const fragmentStory = entry(
+  "Story.fragment",
+  (fragment: Container, options: { readonly id: string }) => {
+    const { machine, ref } = hostOf(fragment);
+
+    const setup = runtimeSetup({
+      app: app({ id: `story-${options.id}`, machines: { alone: machine } }),
+    });
+
+    return fragmentStoryOf(
+      storyOf({ config: configOf(setup), fixtures: [], world: [] }, options.id),
+      [],
+      ref,
+    );
+  },
+);

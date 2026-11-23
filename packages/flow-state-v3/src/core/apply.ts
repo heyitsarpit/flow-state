@@ -19,7 +19,13 @@ import { routeOf } from "./trigger.ts";
 import { makePlacements } from "./placements.ts";
 import type { Tx } from "./tx.ts";
 import { create } from "./tree.ts";
-import { begunInstances, startsOf, stepsShown, turnedInstances } from "./instance-steps.ts";
+import {
+  begunInstances,
+  portsOf,
+  startsOf,
+  stepsShown,
+  turnedInstances,
+} from "./instance-steps.ts";
 import { ROOT } from "./instances.ts";
 import { makeMail, sendsOf } from "./apply-mail.ts";
 import { shownIn } from "./shown.ts";
@@ -299,6 +305,8 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           members: recorded,
         }),
       );
+
+      for (const ported of portsOf(incarnation.actor, turn)) tx.act(ported);
 
       for (const repair of turn.repairs)
         tx.act(

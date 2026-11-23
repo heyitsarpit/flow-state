@@ -4,6 +4,8 @@ import type { EventFields } from "./definition.ts";
 import { builder, entry } from "./entry.ts";
 import type { Plain } from "./flow.ts";
 import { type Container, made, madeCallable, madeOf } from "./made.ts";
+import type { TreeNode } from "./construction.ts";
+import type { DeclaredSlot } from "./declaration-of.ts";
 
 /**
  * How copies of a fragment are placed: one per entry of the host's memory field `of`, keyed by the
@@ -174,3 +176,24 @@ export const raiseOf = (value: unknown) =>
     ...card.internals,
     owner: card.owner,
   }));
+
+/**
+ * Every slot of a definition, by name: its root traits, then each state's, in declaration order,
+ * a subroutine slice under its state's name.
+ */
+// RETURN_TYPE: the declaration's slot list, as DefinitionInternals holds it.
+export const declaredSlotsOf = (
+  traits: Readonly<Record<string, Container>>,
+  nodes: ReadonlyArray<TreeNode>,
+): ReadonlyArray<DeclaredSlot> =>
+  [
+    ...Object.entries(traits).map(([name, value]) => ({ name, at: "", value })),
+    ...nodes.flatMap((node) =>
+      node.placed.map(([name, value]) => ({ name, at: node.path, value })),
+    ),
+  ].flatMap(({ name, at, value }) =>
+    Option.match(placedBy(value), {
+      onNone: () => [],
+      onSome: (placement) => [{ name, at, placement }],
+    }),
+  );

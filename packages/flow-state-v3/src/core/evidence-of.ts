@@ -39,6 +39,8 @@ export type Act = Data.TaggedEnum<{
     members: ReadonlyArray<Member>;
   };
   Repaired: { actor: ActorId; address: string; keys: ReadonlyArray<string> };
+  Exited: { actor: ActorId; address: string; exit: string };
+  Called: { actor: ActorId; address: string; callback: string };
   Unhandled: { actor: ActorId; event: string };
   SendTargetAbsent: {
     actor: ActorId;
@@ -172,6 +174,8 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
       }),
     ],
     Repaired: (repair) => [Evidence.ListRepair(repair)],
+    Exited: (exited) => [Evidence.Exited(exited)],
+    Called: (called) => [Evidence.Called(called)],
     Unhandled: ({ actor, event }) => [Evidence.Unhandled({ actor, event })],
     SendTargetAbsent: (absent) => [Evidence.SendTargetAbsent(absent)],
     Denied: ({ actor, event, reasons }) => [Evidence.Denied({ actor, event, reasons })],

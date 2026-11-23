@@ -1,4 +1,4 @@
-import { Option, Predicate, Result, Schema } from "effect";
+import { Predicate, Result, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
 import { atOrBelow } from "./core/tree.ts";
 import type { Bound, BoundInternals, Fields } from "./contract.ts";
@@ -7,7 +7,7 @@ import { readHandle, writeHandle } from "./handles.ts";
 import { configFindings, inDeclarationOrder, operationsFindings } from "./config.ts";
 import { flowErrorOf, raise, refuse } from "./error.ts";
 import { door, entry } from "./entry.ts";
-import type { Declaration, DeclaredSlot, DefinitionInternals } from "./declaration-of.ts";
+import type { Declaration, DefinitionInternals } from "./declaration-of.ts";
 import type { Declared, InputOf, MemoryOf, OutsideOf, PayloadOf } from "./derive.ts";
 import { type Branded, type Container, frozen, internalsOf, made } from "./made.ts";
 import {
@@ -20,7 +20,7 @@ import {
   unwrapPrivate,
 } from "./construction.ts";
 import { type Field, type Reader, slotReadsOf, type Uncertain } from "./flow.ts";
-import { placedBy, raiseTokensOf } from "./placement.ts";
+import { declaredSlotsOf, raiseTokensOf } from "./placement.ts";
 
 export type EventFields = Fields | Uncertain;
 
@@ -392,6 +392,22 @@ export const definition = door<
 >("definition", (config: ErasedConfig) => declare(config, false));
 
 /**
+ * A definition built from an erased configuration, as `definition` builds one: for a host Flow
+ * writes itself, such as a Story's stand-in host of a fragment.
+ */
+export const erasedDefinition = door<
+  (
+    config: ErasedConfig,
+  ) => Definition<
+    StateTree,
+    Readonly<Record<string, EventFields>>,
+    Readonly<Record<string, EventFields>>,
+    MemoryConfig,
+    Record<never, never>
+  >
+>("definition", (config: ErasedConfig) => declare(config, false));
+
+/**
  * A fragment's own definition: its declaration built as a definition's, its states list possibly
  * empty.
  */
@@ -447,7 +463,7 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
   const malformed = operationsFindings(called.success);
   const operations = malformed.length === 0 ? called.success : none;
   const tree = treeOf(config.states, fragment);
-  const slots = slotsOf(config.traits ?? {}, tree.nodes);
+  const slots = declaredSlotsOf(config.traits ?? {}, tree.nodes);
 
   const E = {
     ...events,
@@ -566,25 +582,6 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
     slots,
   } satisfies DefinitionInternals);
 };
-
-// Every slot of a definition, by name: its root traits, then each state's, in declaration order,
-// a subroutine slice under its state's name.
-// RETURN_TYPE: the declaration's slot list, as DefinitionInternals holds it.
-const slotsOf = (
-  traits: Readonly<Record<string, Container>>,
-  nodes: ReadonlyArray<TreeNode>,
-): ReadonlyArray<DeclaredSlot> =>
-  [
-    ...Object.entries(traits).map(([name, value]) => ({ name, at: "", value })),
-    ...nodes.flatMap((node) =>
-      node.placed.map(([name, value]) => ({ name, at: node.path, value })),
-    ),
-  ].flatMap(({ name, at, value }) =>
-    Option.match(placedBy(value), {
-      onNone: () => [],
-      onSome: (placement) => [{ name, at, placement }],
-    }),
-  );
 
 /**
  * What every definition has, whatever its literal types: what `machine` and the Runtime read.

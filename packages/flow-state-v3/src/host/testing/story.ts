@@ -26,6 +26,7 @@ import { Step, StepData, type WorldWord } from "./steps.ts";
 import { overridesBy } from "../wiring.ts";
 import { entry } from "../../entry.ts";
 import { compiledOf } from "../../compiled-of.ts";
+import { fragmentStory } from "./fragment-story.ts";
 
 /**
  * A fixture: a Layer of the app's own services that may require only the run's fake servers.
@@ -50,7 +51,10 @@ export type Covering<R, Fx extends ReadonlyArray<Fixture>> = [
     : { readonly "two fixtures of": Twice<Fx> }
   : { readonly "no fixture for": Exclude<R, Layer.Success<Fx[number]>> };
 
-type NewName<N extends string, Names extends string> = string extends N
+/**
+ * A checkpoint name a Story does not hold yet.
+ */
+export type NewName<N extends string, Names extends string> = string extends N
   ? never
   : N extends Names
     ? never
@@ -218,6 +222,9 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
  * - A fixture must not resume a fiber from a host Promise: a run never yields to the host.
  */
 export const Story = {
+  fragment: entry("Story.fragment", (...args: Parameters<typeof fragmentStory>) =>
+    fragmentStory(...args),
+  ),
   app: entry(
     "Story.app",
     // RETURN_TYPE: the exported Story contract with no checkpoints yet.

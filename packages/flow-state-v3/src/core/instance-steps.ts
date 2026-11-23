@@ -11,7 +11,9 @@ import {
   reconcile,
 } from "./instances.ts";
 import { historyAfter, type Move } from "./tree.ts";
-import { type ActivationId, type ActorRecord, actorKey } from "./world.ts";
+import { type ActivationId, type ActorId, type ActorRecord, actorKey } from "./world.ts";
+import { Act } from "./evidence-of.ts";
+import { PartCause, type Turn } from "./walk-types.ts";
 import type { Reported } from "./evidence.ts";
 
 /**
@@ -245,3 +247,31 @@ export const startsOf = (incarnation: { readonly instances: Instances }) =>
   );
 
 const addressKeyOf = (instance: Instance) => addressKey(instance.address.slice(0, -1));
+
+/**
+ * The ports a turn's parts used, as evidence acts: each exit taken and each callback notified or
+ * told on abandonment, at the instance whose port it is.
+ */
+export const portsOf = (actor: ActorId, turn: Turn) =>
+  turn.parts.flatMap((part) =>
+    Option.toArray(
+      PartCause.$match(part.cause, {
+        Source: () => Option.none<Act>(),
+        Raise: () => Option.none<Act>(),
+        Exit: ({ from }) =>
+          Option.some(
+            Act.Exited({ actor, address: turn.parts[from]?.address ?? "", exit: part.event.tag }),
+          ),
+        Notify: ({ from }) =>
+          Option.some(
+            Act.Called({
+              actor,
+              address: turn.parts[from]?.address ?? "",
+              callback: part.event.tag,
+            }),
+          ),
+        Abandoned: ({ of }) =>
+          Option.some(Act.Called({ actor, address: of, callback: part.event.tag })),
+      }),
+    ),
+  );

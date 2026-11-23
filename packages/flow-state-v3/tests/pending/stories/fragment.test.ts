@@ -15,7 +15,7 @@ const recordsOf = (evidence: ReadonlyArray<unknown>, kind: "exit" | "callback") 
   );
 
 describe("Story.fragment (Testing O1)", () => {
-  it.fails("Testing O1: a subroutine alone enters at its default, hears its host events, and its exit is an exit record", async () => {
+  it("Testing O1: a subroutine alone enters at its default, hears its host events, and its exit is an exit record", async () => {
     const { ThreeDSecure } = await threeDs();
     const run = await Story.fragment(ThreeDSecure, { id: "shop/three-d-secure-alone" })
       .enter({ intentId: "pi_1" })
@@ -29,7 +29,7 @@ describe("Story.fragment (Testing O1)", () => {
     expect(recordsOf(run.evidence, "callback")).toEqual([]);
   });
 
-  it.fails("Testing O1: leaving a subroutine alone abandons it, and its `whenAbandoned` is one callback record", async () => {
+  it("Testing O1: leaving a subroutine alone abandons it, and its `whenAbandoned` is one callback record", async () => {
     const { ThreeDSecure } = await threeDs();
     const run = await Story.fragment(ThreeDSecure, { id: "shop/three-d-secure-left" })
       .enter({ intentId: "pi_1" })

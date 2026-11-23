@@ -457,6 +457,14 @@ export const machine = door<
 >("machine", build);
 
 /**
+ * A machine built from a definition and an erased body, as `machine` builds one: for a host Flow
+ * writes itself.
+ */
+export const erasedMachine = door<
+  <D extends AnyDefinition>(definition: D, body: BodyFunction) => Machine<D>
+>("machine", build);
+
+/**
  * A machine built again from the definition and body it was built from: what timing a
  * construction, or comparing two constructions of one source, calls.
  */

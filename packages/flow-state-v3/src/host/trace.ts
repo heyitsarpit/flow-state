@@ -160,6 +160,9 @@ const evidenceText = (evidence: Evidence) =>
       `slow ${work} ${input}: ${ms} ms, budget ${budgetMs} ms`,
     ListRepair: ({ actor, address, keys }) =>
       `list repair ${address} at ${actorKey(actor)}${listText("dropped", keys)}`,
+    Exited: ({ actor, address, exit }) => `exit ${exit} of ${address} at ${actorKey(actor)}`,
+    Called: ({ actor, address, callback }) =>
+      `callback ${callback} of ${address} at ${actorKey(actor)}`,
   });
 
 const recordText = (record: TraceRecord) =>
