@@ -1,7 +1,7 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { walkerOf } from "./core/boundary.ts";
 import { nameSchemaOf } from "./core/identity.ts";
-import { type FragmentFacts, InternalsId, type Values } from "./core/compiled.ts";
+import { type Compiled, type FragmentFacts, InternalsId, type Values } from "./core/compiled.ts";
 import { definitionInternalsOf } from "./declaration-of.ts";
 import { slotsOf } from "./compile-slots.ts";
 import type { AnyDefinition, Machine } from "./definition.ts";
@@ -229,6 +229,14 @@ const reactionFindings = (
   });
 };
 
+// A slot's fragment's operations, each named by the slot's path from its host: the host's lanes,
+// rows and entries name them so.
+const qualifiedOperations = (slotName: string, fragment: Compiled) =>
+  [...fragment.operations].map(
+    ([name, operation]) =>
+      [`${slotName}.${name}`, { ...operation, name: `${slotName}.${name}` }] as const,
+  );
+
 /**
  * What a fragment's compile adds to a machine's: the tokens its body receives beside `S`, `E` and
  * `O` (its exits and callbacks), and its facts, read from the compile and the written body.
@@ -384,12 +392,12 @@ export const compiledFrom = (
     events: eventsOf(definition),
     memory,
     memoryJson,
-    operations: new Map(
-      Object.entries(declaration.operations).map(([name, bound]) => [
-        name,
-        operationOf(name, bound),
-      ]),
-    ),
+    operations: new Map([
+      ...Object.entries(declaration.operations).map(
+        ([name, bound]) => [name, operationOf(name, bound)] as const,
+      ),
+      ...slots.flatMap((s) => qualifiedOperations(s.name, s.fragment)),
+    ]),
     context: new Map(context),
     schedules: scheduleCodecsOf(declaration.schedules),
     wiring: new Map<string, ActorId>(),

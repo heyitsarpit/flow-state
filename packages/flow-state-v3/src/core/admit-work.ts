@@ -25,7 +25,10 @@ type Key = { readonly [field: string]: Json };
  * A saved row as the boot reads it back: owed to its identity, delivered current from the active
  * leaf, Kept or waiting for the identity's next start.
  */
-export type RestoredRow = Omit<Owed, "id" | "delivery" | "life" | "origin" | "refusal"> & {
+export type RestoredRow = Omit<
+  Owed,
+  "id" | "delivery" | "life" | "origin" | "refusal" | "scope"
+> & {
   readonly kept: boolean;
 };
 

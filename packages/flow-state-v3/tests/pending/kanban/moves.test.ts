@@ -67,7 +67,7 @@ describe("a card's detail panel (Machines O7)", () => {
 });
 
 describe("a write the author keeps when the actor ends (Changes R16, its default)", () => {
-  it.fails("Changes R16: a disposal applies only the cancels a fragment lists; a card's comment, listing none, stays on the wire", async () => {
+  it("Changes R16: a disposal applies only the cancels a fragment lists; a card's comment, listing none, stays on the wire", async () => {
     const run = await playedFragments((await stories()).boardDisposedMidComment);
     const commentLanes = (cut: Cut) =>
       cut.unsettled

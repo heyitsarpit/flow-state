@@ -13,7 +13,7 @@ const uploadsAt = async (cut: Cut) =>
     ?.uploads;
 
 describe("a raise from a trait into its copies (Changes R15, W10)", () => {
-  it.fails("Changes R15: StopAll raised by the composer reaches each of its upload copies once, and each stops its upload on the wire", async () => {
+  it("Changes R15: StopAll raised by the composer reaches each of its upload copies once, and each stops its upload on the wire", async () => {
     const run = await playedFragments((await stories()).composerStopAll);
 
     expect(

@@ -1,3 +1,4 @@
+import { ROOT } from "./instances.ts";
 import { makeFreezer } from "./frozen.ts";
 import { Fate } from "./fate.ts";
 import assert from "node:assert/strict";
@@ -59,6 +60,7 @@ const workOf = (
           ...r,
           id: Brand.nominal<OwedId>()(`owed-${n}`),
           origin: Origin.Decided(),
+          scope: ROOT,
           actor,
           life: Option.none(),
           operation: "pay",

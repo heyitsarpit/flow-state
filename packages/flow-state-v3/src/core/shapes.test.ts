@@ -1,3 +1,4 @@
+import { ROOT } from "./instances.ts";
 import { Brand, Option } from "effect";
 import { Fate } from "./fate.ts";
 import { describe, expect, it } from "vite-plus/test";
@@ -11,6 +12,7 @@ const actor = { machine: "Test/Shelf", name: "s" };
 const row: Owed = {
   id: Brand.nominal<OwedId>()("owed-1"),
   origin: Origin.Decided(),
+  scope: ROOT,
   actor,
   life: Option.none(),
   operation: "save",

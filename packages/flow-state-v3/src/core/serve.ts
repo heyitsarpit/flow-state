@@ -27,9 +27,12 @@ import { makeFirings } from "./firings.ts";
 // The scope a trigger is for: a firing's instance, by its timer's scope; the root otherwise.
 const scopeOfTrigger = (incarnation: Incarnation, trigger: Trigger) =>
   Option.getOrElse(
-    Option.flatMap(
-      Option.flatMap(routeOf(trigger).firing, (f) => f.scope),
-      (id) => Option.map(instanceWithId(incarnation, id), (i) => i.at),
+    Option.orElse(
+      Option.flatMap(
+        Option.flatMap(routeOf(trigger).firing, (f) => f.scope),
+        (id) => Option.map(instanceWithId(incarnation, id), (i) => i.at),
+      ),
+      () => Option.map(routeOf(trigger).ending, (row) => row.scope),
     ),
     () => ROOT,
   );
@@ -46,6 +49,7 @@ export const pendingOwners = (lanes: Iterable<Lane>) => {
     OwnedBy.$match(owner, {
       Root: () => undefined,
       State: ({ activation }) => void owners.add(activation),
+      Scope: () => undefined,
     });
 
   for (const lane of lanes) {
@@ -180,7 +184,12 @@ export const makeServe = (
       endingMapping(op, ending),
     );
 
-    if (operation === undefined || Option.isNone(mapping)) {
+    // An instance's ending is heard by the live instance at its address; with none there it is
+    // let go as evidence.
+    const unheard =
+      ending.scope !== ROOT && incarnation.instances.get(ending.scope)?.status !== "Live";
+
+    if (operation === undefined || Option.isNone(mapping) || unheard) {
       ledger.afterTry(ending.id, ending.actor, Heard.Unmapped());
 
       return;
@@ -211,6 +220,7 @@ export const makeServe = (
             incarnation.activations.includes(activation)
               ? Option.none<ActivationId>()
               : Option.some(activation),
+          Scope: () => Option.none<ActivationId>(),
         }),
     });
 

@@ -58,6 +58,7 @@ const exactRecords = [
     | "delivery"
     | "input"
     | "refusal"
+    | "scope"
   >,
   true satisfies Equal<keyof Lane, "actor" | "operation" | "head" | "queue">,
   true satisfies Equal<

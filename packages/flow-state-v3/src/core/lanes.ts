@@ -7,7 +7,12 @@ import { type At, keyTextOf, makeMoves, onWireAs, awaits } from "./lane-moves.ts
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
-import { ROOT } from "./instances.ts";
+import { type Instance, ROOT } from "./instances.ts";
+
+// The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
+// operations are held under.
+const slotPathOf = (instance: Instance) => instance.address.map((s) => s.slot).join(".");
+
 import { isInFlight, pick, type Tx } from "./tx.ts";
 import type { Channel, Decline } from "./vocabulary.ts";
 import {
@@ -433,17 +438,36 @@ export const makeLanes = (
       );
 
     for (const part of turn.parts) {
-      if (part.address !== ROOT) continue;
+      // An instance's part names its fragment's operations, which its host holds under the slot's
+      // path; its work is the instance's. A part of an instance the turn ended runs nothing.
+      const scoped = Option.map(
+        Option.fromUndefinedOr(incarnation.instances.get(part.address)),
+        (i) => ({
+          prefix: `${slotPathOf(i)}.`,
+          owner: OwnedBy.Scope({ at: i.at }),
+        }),
+      );
 
-      const owner = Option.match(turn.move, {
-        onNone: () => (part.handler === "" ? OwnedBy.Root() : ownerOf(part.handler)),
-        onSome: (move) => ownerOf(move.target),
-      });
+      if (part.address !== ROOT && Option.isNone(scoped)) continue;
+
+      const owner = Option.getOrElse(
+        Option.map(scoped, (s) => s.owner),
+        () =>
+          Option.match(turn.move, {
+            onNone: () => (part.handler === "" ? OwnedBy.Root() : ownerOf(part.handler)),
+            onSome: (move) => ownerOf(move.target),
+          }),
+      );
+
+      const prefix = Option.getOrElse(
+        Option.map(scoped, (s) => s.prefix),
+        () => "",
+      );
 
       for (const action of part.actions) {
         const operation = Resolved.$is("Send")(action)
           ? undefined
-          : compiled?.operations.get(action.operation);
+          : compiled?.operations.get(`${prefix}${action.operation}`);
 
         if (operation !== undefined)
           ran.push(...memberOf(incarnation, operation, action, own, owner));
@@ -489,8 +513,28 @@ export const makeLanes = (
       Send: () => [],
     });
 
+  /**
+   * Cancels every lane of an ended instance's operation that the instance owns, as a key-less
+   * `O.x.cancel` its `whenAbandoned` lists: each lane at its own key.
+   */
+  const cancelOwned = (incarnation: Incarnation, instance: Instance, operation: string) => {
+    const named = tx.machines
+      .get(incarnation.actor.machine)
+      ?.operations.get(`${slotPathOf(instance)}.${operation}`);
+
+    for (const op of Option.toArray(Option.fromUndefinedOr(named)))
+      for (const [, lane] of lanesOf(incarnation.actor))
+        if (
+          lane.operation === op.name &&
+          OwnedBy.$is("Scope")(lane.head.owner) &&
+          lane.head.owner.at === instance.at
+        )
+          cancel(incarnation, op, Option.some(pick(lane.head.input, op.keyFields)), Option.none());
+  };
+
   return {
     membersOf,
+    cancelOwned,
     commit,
     retry,
     cancel,

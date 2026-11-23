@@ -9,7 +9,7 @@ import type { Values } from "./compiled.ts";
 import type { Selected } from "./slots.ts";
 import type { Alarmed } from "./alarms.ts";
 import type { Unread } from "./fate.ts";
-import type { Instances } from "./instances.ts";
+import type { AddressKey, Instances } from "./instances.ts";
 import type { Scheduled, TimerKey } from "./timers.ts";
 import {
   type Entry,
@@ -108,7 +108,12 @@ export type ChainId = number & Brand.Brand<"flow-state/ChainId">;
  * Who owns a piece of work: the root, which lives as long as the incarnation, or the activation of
  * the state that started it.
  */
-export type OwnedBy = Data.TaggedEnum<{ Root: {}; State: { activation: ActivationId } }>;
+export type OwnedBy = Data.TaggedEnum<{
+  Root: {};
+  State: { activation: ActivationId };
+  // An instance's work, by its address: heard by the instance there while it is live.
+  Scope: { at: AddressKey };
+}>;
 
 /**
  * Constructors and matchers for {@link OwnedBy}.

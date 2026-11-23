@@ -1,3 +1,4 @@
+import { ROOT } from "../core/instances.ts";
 import { Brand, Effect, Option, Result, Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 import { admit } from "../core/admit.ts";
@@ -127,6 +128,7 @@ it("a Held head whose unknown is still owed saves it in its slot, and a boot owe
   const unknown: Owed = {
     id: Brand.nominal<OwedId>()("owed-1"),
     origin: Origin.Decided(),
+    scope: ROOT,
     actor,
     life: Option.none(),
     operation: "write",

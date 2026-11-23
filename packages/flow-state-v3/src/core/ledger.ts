@@ -6,6 +6,7 @@ import type { Tx } from "./tx.ts";
 import type { Channel, IssueCode } from "./vocabulary.ts";
 import { Life } from "./life.ts";
 import type { Values } from "./compiled.ts";
+import { type AddressKey, ROOT } from "./instances.ts";
 import {
   type ActorId,
   actorKey,
@@ -94,12 +95,14 @@ export type Owed = {
   // The input of the call it ends, which its mapper reads and its saved row keeps with its key.
   readonly input: Option.Option<Values>;
   readonly refusal: Option.Option<Refusal>;
+  // The scope that hears it: an instance's address when its owner is an instance, else the root.
+  readonly scope: AddressKey;
 };
 
 /**
  * What a new row carries: everything but what the ledger writes itself.
  */
-export type Ending = Omit<Owed, "id" | "delivery" | "origin" | "refusal">;
+export type Ending = Omit<Owed, "id" | "delivery" | "origin" | "refusal" | "scope">;
 
 /**
  * How a row closes: heard by a turn, or recorded as evidence or let go.
@@ -260,6 +263,23 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
     saved(row, Delivery.Waiting());
   };
 
+  // The scope an ending's row is heard in: its owner's, by its route or else its lane's head.
+  const scopeOf = (ending: Ending) => {
+    const owner = Route.$match(ending.route, {
+      Current: () =>
+        Option.map(
+          Option.flatMap(ending.lane, (id) => Option.fromUndefinedOr(tx.world().lanes.get(id))),
+          (lane) => lane.head.owner,
+        ),
+      From: ({ owner: o }) => Option.some(o),
+    });
+
+    return Option.getOrElse(
+      Option.flatMap(owner, (o) => (OwnedBy.$is("Scope")(o) ? Option.some(o.at) : Option.none())),
+      () => ROOT,
+    );
+  };
+
   const added = (ending: Ending, origin: Origin) => {
     const row: Owed = {
       ...ending,
@@ -267,6 +287,7 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       origin,
       delivery: Delivery.Queued(),
       refusal: Option.none(),
+      scope: scopeOf(ending),
     };
 
     setRows(row.actor, [...rowsOf(tx.world().owed, row.actor), row]);
@@ -416,6 +437,7 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
         origin: Origin.ReadBack(),
         delivery: kept ? Delivery.Kept() : Delivery.Waiting(),
         refusal: Option.none(),
+        scope: ROOT,
       };
 
       setRows(row.actor, [...rowsOf(tx.world().owed, row.actor), row]);

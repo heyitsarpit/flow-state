@@ -34,7 +34,7 @@ describe("probes placed per listed sensor (Changes R12, R13, I1, I2; Machines O1
 });
 
 describe("probes frozen while the room is offline (Changes Instances, Holders; Operations FreezeAndCalls)", () => {
-  it.fails("Changes Instances: a resumable copy whose node is left freezes, keeping its memory, and is still shown", async () => {
+  it("Changes Instances: a resumable copy whose node is left freezes, keeping its memory, and is still shown", async () => {
     const run = await playedFragments((await stories()).probesOffline);
 
     expect(await field(run.checkpoints.offline, "calibrations")).toEqual([
@@ -64,7 +64,7 @@ describe("probes frozen while the room is offline (Changes Instances, Holders; O
     ]);
   });
 
-  it.fails("Operations FreezeAndCalls: a freeze leaves the entry's request running while the card still holds it", async () => {
+  it("Operations FreezeAndCalls: a freeze leaves the entry's request running while the card still holds it", async () => {
     const run = await playedFragments((await stories()).probesOffline);
     const { Sensors } = await import("../../../fixtures/home/server/sensors.ts");
 

@@ -38,7 +38,7 @@ const laneOf = (cut: Cut, ref: string) =>
   Object.entries(uploadLanes(cut)).flatMap(([key, state]) => (key.includes(ref) ? [state] : []));
 
 describe("the composer and its uploads (Changes R13, I1, I2; Machines O1, O8)", () => {
-  it.fails("Changes R13: a root trait is live from the start, and its child copies follow its own list, nested in its slice", async () => {
+  it("Changes R13: a root trait is live from the start, and its child copies follow its own list, nested in its slice", async () => {
     const run = await playedFragments((await stories()).composerUsual);
 
     expect(await composerAt(run.checkpoints.attached)).toMatchObject({
@@ -51,7 +51,7 @@ describe("the composer and its uploads (Changes R13, I1, I2; Machines O1, O8)", 
     });
   });
 
-  it.fails("Operations O7, Changes R16: a removed copy's `whenAbandoned` cancel stops its own upload on the wire and no other copy's", async () => {
+  it("Operations O7, Changes R16: a removed copy's `whenAbandoned` cancel stops its own upload on the wire and no other copy's", async () => {
     const run = await playedFragments((await stories()).composerUsual);
 
     expect(await uploadKeys(run.checkpoints.detached)).toEqual(["photo"]);
@@ -63,7 +63,7 @@ describe("the composer and its uploads (Changes R13, I1, I2; Machines O1, O8)", 
     ]);
   });
 
-  it.fails("Machines O1: attachments past the composer's `max` are dropped, each with its repair", async () => {
+  it("Machines O1: attachments past the composer's `max` are dropped, each with its repair", async () => {
     const run = await playedFragments((await stories()).composerFull);
 
     expect(await uploadKeys(run.checkpoints.full)).toEqual([
@@ -95,7 +95,7 @@ describe("what an ended composer runs, by cause (Changes R16, I8; the End table)
     expect(back?.memory.drafts).toEqual({ "": "Lunch at noon?", "m-7": "Yes, see you" });
   });
 
-  it.fails("Changes I8: a composer that stays hands nothing back when its attachments are dropped; each dropped copy stops its own upload", async () => {
+  it("Changes I8: a composer that stays hands nothing back when its attachments are dropped; each dropped copy stops its own upload", async () => {
     const run = await playedFragments((await stories()).composerDiscarded);
     const discarded = await threadAt(run.checkpoints.discarded);
 
@@ -127,7 +127,7 @@ describe("the composer across reloads (Changes R5, I14)", () => {
     });
   });
 
-  it.fails("Changes I14: a reload at every step of the composer Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at every step of the composer Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).composerStories));
   });
 });

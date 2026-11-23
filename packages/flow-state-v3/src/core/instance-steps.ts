@@ -7,6 +7,7 @@ import {
   type Instance,
   type Instances,
   InstanceStep,
+  releases,
   ROOT,
   reconcile,
 } from "./instances.ts";
@@ -274,4 +275,31 @@ export const portsOf = (actor: ActorId, turn: Turn) =>
           Option.some(Act.Called({ actor, address: of, callback: part.event.tag })),
       }),
     ),
+  );
+
+/**
+ * The cancels an ended instance's `whenAbandoned` lists that its end applies: every end but an
+ * exit or a dropped slot releases; an actor's disposal applies only the cancels kept for it.
+ */
+export const releasesOf = (instance: Instance, disposal: boolean) =>
+  Option.toArray(instance.slot.fragment.fragment)
+    .flatMap((f) => f.abandoned)
+    .flatMap((a) => (a._tag === "Cancel" && (!disposal || a.onDispose) ? [a.operation] : []));
+
+/**
+ * Each instance a turn ended with each cancel its `whenAbandoned` lists that the end applies: not
+ * on its own exit or a dropped slot.
+ */
+export const endedReleases = (
+  before: Option.Option<{ readonly instances: Instances }>,
+  turn: Turn,
+) =>
+  turn.steps.flatMap((step) =>
+    InstanceStep.$is("End")(step) && releases(step.cause)
+      ? Option.toArray(
+          Option.flatMap(before, (b) => Option.fromUndefinedOr(b.instances.get(step.at))),
+        ).flatMap((ended) =>
+          releasesOf(ended, false).map((operation) => [ended, operation] as const),
+        )
+      : [],
   );

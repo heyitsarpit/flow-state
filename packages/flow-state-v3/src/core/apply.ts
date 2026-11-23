@@ -21,7 +21,9 @@ import type { Tx } from "./tx.ts";
 import { create } from "./tree.ts";
 import {
   begunInstances,
+  endedReleases,
   portsOf,
+  releasesOf,
   startsOf,
   stepsShown,
   turnedInstances,
@@ -258,6 +260,12 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
         for (const incarnation of Option.toArray(before)) {
           if (!ending.drops) continue;
 
+          // An actor's end is a drop: each instance applies the cancels its fragment lists for it;
+          // no callback runs.
+          for (const instance of incarnation.instances.values())
+            for (const operation of releasesOf(instance, true))
+              lanes.cancelOwned(incarnation, instance, operation);
+
           if (ending.keepsRecord) persistence.keepEnded(incarnation);
           tx.dropIncarnation(incarnation.actor);
           // What it leaves for its handles to read.
@@ -307,6 +315,9 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       );
 
       for (const ported of portsOf(incarnation.actor, turn)) tx.act(ported);
+
+      for (const [ended, operation] of endedReleases(before, turn))
+        lanes.cancelOwned(incarnation, ended, operation);
 
       for (const repair of turn.repairs)
         tx.act(
