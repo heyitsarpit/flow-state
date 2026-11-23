@@ -69,10 +69,28 @@ export const actorKey = (actor: ActorId) => {
 export const sameActor = (a: ActorId, b: ActorId) => a.machine === b.machine && a.name === b.name;
 
 /**
- * The id a write lane is kept under: its identity, operation and key text.
+ * The id a write lane is kept under: its identity, its subject (the instance whose work it is,
+ * none for the root's), its operation and its key text. Two instances with one key keep two lanes.
  */
-export const laneId = (actor: ActorId, operation: string, keyText: string) =>
-  laneIdOf(laneText(actor, operation, keyText));
+export const laneId = (
+  actor: ActorId,
+  operation: string,
+  keyText: string,
+  subject: Option.Option<AddressKey> = Option.none(),
+) =>
+  laneIdOf(
+    laneText(
+      actor,
+      Option.match(subject, { onNone: () => operation, onSome: (at) => `${at}#${operation}` }),
+      keyText,
+    ),
+  );
+
+/**
+ * The subject an owner's work is kept under: an instance's address, none for the root's.
+ */
+export const subjectOf = (owner: OwnedBy) =>
+  OwnedBy.$is("Scope")(owner) ? Option.some(owner.at) : Option.none<AddressKey>();
 
 /**
  * A storage ticket's id: the batch an acknowledgement or capture waits on.

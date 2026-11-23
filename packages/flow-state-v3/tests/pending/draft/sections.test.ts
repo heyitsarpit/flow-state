@@ -22,6 +22,22 @@ const imageLane = (cut: Cut, image: string) =>
     )
     .map((l) => l.state);
 
+describe("two copies with one operation key (Changes R17; Operations O2)", () => {
+  it("Changes R17: two sections putting one image each own their lane, so the cancel policy stops neither and both land", async () => {
+    const run = await playedFragments((await stories()).imageShared);
+
+    expect(imageLane(run.checkpoints["both uploading"], "logo")).toEqual(["InFlight", "InFlight"]);
+    expect(
+      (await docAt(run.checkpoints["both landed"]))?.memory.parts.map(
+        (p: { key: string; picture: { stored: boolean } }) => [p.key, p.picture.stored],
+      ),
+    ).toEqual([
+      ["goals", true],
+      ["risks", true],
+    ]);
+  });
+});
+
 describe("a section's image (Changes R16; Operations O7)", () => {
   it("Changes R16: an image replaced resets its upload, whose `whenAbandoned` cancel stops the first put on the wire; the second goes up", async () => {
     const run = await playedFragments((await stories()).imageReplaced);

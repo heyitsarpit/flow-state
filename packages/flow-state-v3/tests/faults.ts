@@ -1,3 +1,4 @@
+import { fragmentFaults } from "./fragment-faults.ts";
 import { actorFaults } from "./actor-faults.ts";
 import { boundaryFaults } from "./boundary-faults.ts";
 import { consolidationFaults } from "./consolidation-faults.ts";
@@ -263,6 +264,7 @@ const planted: ReadonlyArray<Fault> = [
   ...releaseFaults,
   ...admissionFaults,
   ...ruleFaults,
+  ...fragmentFaults,
   ...structureFaults,
   ...constructionFaults,
   ...mixFaults,

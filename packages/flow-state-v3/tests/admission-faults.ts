@@ -121,8 +121,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
       },
       {
         file: "src/core/record-names.ts",
-        find: '      [...compiled.operations.values()].find((o) => o._tag === "Write" && o.contract === name),',
-        replace: "      [...compiled.operations.values()].find((o) => o.contract === name),",
+        find: '        (o) => o._tag === "Write" && o.contract === name && !o.name.includes("."),',
+        replace: '        (o) => o.contract === name && !o.name.includes("."),',
       },
     ],
   },
@@ -141,8 +141,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [SAVED],
     "a lane that does not read is told unknown Restored as it is carried",
     ADMIT_WORK,
-    '      onNone: () =>\n        carriedPart({\n          place: Place.Lane({ subject: root, contract, keyText: text }),\n          json: lane,\n          why: "Unread",\n          held: Option.some({ operation: operation.name, keyText: text }),\n        }),',
-    '      onNone: () =>\n        both(\n          { ...none, derived: "head" in lane ? [{ actor, operation: operation.name, route: Route.Current(), kept: false, attempt: Option.some(lane.head.attempt), lane: Option.none(), channel: "unknown" as const, reason: "Restored", value: undefined, input: Option.none() }] : [] },\n          carriedPart({\n            place: Place.Lane({ subject: root, contract, keyText: text }),\n            json: lane,\n            why: "Unread",\n            held: Option.some({ operation: operation.name, keyText: text }),\n          }),\n        ),',
+    '      onNone: () =>\n        carriedPart({\n          place: Place.Lane({\n            subject: where.subject,\n            contract: where.contract,\n            keyText: where.text,\n          }),\n          json: lane,\n          why: "Unread",\n          held: Option.some({ operation: operation.name, keyText: where.text }),\n        }),',
+    '      onNone: () =>\n        both(\n          { ...none, derived: "head" in lane ? [{ actor, operation: operation.name, route: Route.Current(), kept: false, attempt: Option.some(lane.head.attempt), lane: Option.none(), channel: "unknown" as const, reason: "Restored", value: undefined, input: Option.none() }] : [] },\n          carriedPart({\n            place: Place.Lane({ subject: where.subject, contract: where.contract, keyText: where.text }),\n            json: lane,\n            why: "Unread",\n            held: Option.some({ operation: operation.name, keyText: where.text }),\n          }),\n        ),',
   ),
   // What the boot derives, reports and wakes (Records R16, R10, R17, wake; Restore I1, I6).
   fault(

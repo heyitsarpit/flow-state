@@ -202,7 +202,7 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
   fault(
     "firing-not-yet-due",
     "Turn R17",
-    [HOME],
+    [HOME, "src/core/firings.test.ts"],
     "a firing queued twice for one step fires again before the next step is due",
     "src/core/schedule-firing.ts",
     "      (due) => due.run.arming === arming && due.dueAt <= tx.env.now,",

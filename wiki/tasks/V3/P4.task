@@ -3612,6 +3612,44 @@ tasks
             Schemas, typed body, typed placements), shown by two-sided type tests in the type check. Why: fragment.ts
             erases every declaration to Container, so no helper can be typed from a fragment (the user's review of
             src/fragment.ts against src/definition.ts).
+        comment     2026-11-23T19:38:09Z
+            [decided: agent orchestrator 2026-11-24] Record FORMAT stays 6; saved instances gain an optional state for a
+            subroutine. Why: no build ever wrote an instance. Reverse: a format 7 step.
+        comment     2026-11-23T19:38:11Z
+            [decided: agent orchestrator 2026-11-24] The I3 instance rule judges ids within one incarnation. Why: ids
+            are minted per world. Reverse: ids unique across reloads.
+        comment     2026-11-23T19:38:12Z
+            [decided: agent orchestrator 2026-11-24] Flow.guard is built here with one fixture scenario (a host filling
+            a guard its fragment asks), or routed in a T109 comment with the later Task and why. Why: the Machines Plan
+            lists guard ports and the user approved the lowercase name. Reverse: route it.
+        comment     2026-11-23T19:38:16Z
+            [decided: agent orchestrator 2026-11-24] Subroutine states join the host's state as the Changes Spec says;
+            the builder's separate-control call is withdrawn unless two traces of one Story show a lost or made-up
+            ending. Why: the snapshot's state is public and the Spec includes them. Reverse: separate control, by
+            the user.
+        comment     2026-11-23T19:38:17Z
+            [decided: agent orchestrator 2026-11-24] Lanes are keyed per instance subject, not per slot path, proven by
+            a Story of two copies with one key and a planted fault. Why: a latest lane would supersede another copy's
+            upload, a wrong ending. Reverse: none named.
+        comment     2026-11-23T19:39:41Z
+            Root cause of firing-not-yet-due going MISSED: commit 011a5c41 (one host wake, the alarm heap). Caught at
+            011a5c41~1, missed from 011a5c41 on, so this slice did not cause it. With one alarm per due run taken once
+            per tick, no Story in tests/home/schedules.test.ts queues a firing twice for one step any more, so the dueAt
+            <= now guard in schedule-firing.ts#firingRun has no target. The guard still matters: an overdue firing
+            queued by a use's return, then an alarm a later sync sets at that past deadline, queues it twice. Re-aim: a
+            test that serves two Firing mails of one arming.
+        comment     2026-11-23T19:45:05Z
+            [decided: agent builder 2026-11-24] Per the orchestrator's ruling, a host's state includes its subroutine's
+            states wherever it is shown (snapshot, Published evidence: CHALLENGE.OPEN.BANK). The subroutine's leaf is
+            stored once, on its instance (the saved instance's state the FORMAT ruling accepted), and the host's shown
+            state is derived from it (src/core/shown.ts#shownState). Why: one fact in one place, and the public state
+            matches the Changes Spec. Reverse: store the subroutine's states in the host's own state and activations.
+        comment     2026-11-23T19:53:31Z
+            Requirements defect fixed (builder, 2026-11-24): chat/composer-reloaded asserted the composer unchanged
+            across the reload, but its photo upload is on the wire there, so the boot owes it unknown Restored (Changes
+            Holders, Start) and the copy hears Unsure (stopped: true). The test now expects exactly that change. It
+            passed before only because instance rows were heard at the root and dropped. Per-subject lanes, now saved
+            and restored under their subject, made it show.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress

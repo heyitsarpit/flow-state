@@ -7,7 +7,7 @@ import { type At, keyTextOf, makeMoves, onWireAs, awaits } from "./lane-moves.ts
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
-import { type Instance, ROOT } from "./instances.ts";
+import { type AddressKey, type Instance, ROOT } from "./instances.ts";
 
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
 // operations are held under.
@@ -26,6 +26,7 @@ import {
   type LaneId,
   OwnedBy,
   Phase,
+  subjectOf,
 } from "./world.ts";
 import { type Persistence, workKept } from "./persist.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
@@ -94,6 +95,7 @@ export const makeLanes = (
     operation: Operation,
     key: Option.Option<Values>,
     own: Option.Option<LaneId>,
+    subject: Option.Option<AddressKey>,
   ) => {
     // An unkeyed operation has one lane, which a key-less member names wherever it runs.
     const named = Option.isSome(key) || operation.keyFields.length === 0;
@@ -104,7 +106,7 @@ export const makeLanes = (
             operation,
             Option.getOrElse(key, () => ({})),
           ),
-          (text) => laneId(incarnation.actor, operation.name, text),
+          (text) => laneId(incarnation.actor, operation.name, text, subject),
         )
       : Option.filter(own, (id) => tx.world().lanes.get(id)?.operation === operation.name);
   };
@@ -114,8 +116,9 @@ export const makeLanes = (
     operation: Operation,
     key: Option.Option<Values>,
     own: Option.Option<LaneId>,
+    subject: Option.Option<AddressKey>,
   ) =>
-    Option.map(idFor(incarnation, operation, key, own), (id) => {
+    Option.map(idFor(incarnation, operation, key, own, subject), (id) => {
       const lane = tx.world().lanes.get(id);
 
       return lane === undefined
@@ -221,7 +224,7 @@ export const makeLanes = (
       return member;
     }
 
-    const id = laneId(incarnation.actor, operation.name, text.value);
+    const id = laneId(incarnation.actor, operation.name, text.value, subjectOf(owner));
 
     // A work record the boot kept unread cannot be written, so nothing new is acknowledged on it.
     if (workKept(tx.world(), incarnation.actor)) {
@@ -281,7 +284,7 @@ export const makeLanes = (
     own: Option.Option<LaneId>,
     owner: OwnedBy,
   ) => {
-    const at = atFor(incarnation, operation, key, own);
+    const at = atFor(incarnation, operation, key, own, subjectOf(owner));
     const target = targetOf(key, at);
     applyNamed(operation, incarnation.actor, at, Cue.Retry({ owner }));
 
@@ -293,6 +296,7 @@ export const makeLanes = (
     operation: Operation,
     key: Option.Option<Values>,
     own: Option.Option<LaneId>,
+    subject: Option.Option<AddressKey>,
   ) =>
     Operation.$match(operation, {
       Read: () => {
@@ -305,7 +309,7 @@ export const makeLanes = (
         } satisfies Member;
       },
       Write: () => {
-        const at = atFor(incarnation, operation, key, own);
+        const at = atFor(incarnation, operation, key, own, subject);
         const target = targetOf(key, at);
 
         // A cancel on an Idle lane lets its Kept rows go, and lets go of a carried lane on its
@@ -408,7 +412,7 @@ export const makeLanes = (
     (operation: string, key: Option.Option<Values>) =>
       Option.match(
         Option.flatMap(operationOf(incarnation.actor, operation), (op) =>
-          Option.flatMap(idFor(incarnation, op, key, own), (id) =>
+          Option.flatMap(idFor(incarnation, op, key, own, Option.none()), (id) =>
             Option.fromUndefinedOr(tx.world().lanes.get(id)),
           ),
         ),
@@ -489,7 +493,9 @@ export const makeLanes = (
     Resolved.$match(action, {
       Commit: ({ input, optimistic }) => [commit(incarnation, operation, input, owner, optimistic)],
       Retry: ({ key }) => [retry(incarnation, operation, tx.env.admit(key), own, owner)],
-      Cancel: ({ key }) => [cancel(incarnation, operation, tx.env.admit(key), own)],
+      Cancel: ({ key }) => [
+        cancel(incarnation, operation, tx.env.admit(key), own, subjectOf(owner)),
+      ],
       Lookup: ({ input }) => {
         entries.lookup(incarnation, operation, input, owner);
 
@@ -529,7 +535,13 @@ export const makeLanes = (
           OwnedBy.$is("Scope")(lane.head.owner) &&
           lane.head.owner.at === instance.at
         )
-          cancel(incarnation, op, Option.some(pick(lane.head.input, op.keyFields)), Option.none());
+          cancel(
+            incarnation,
+            op,
+            Option.some(pick(lane.head.input, op.keyFields)),
+            Option.none(),
+            Option.some(instance.at),
+          );
   };
 
   return {

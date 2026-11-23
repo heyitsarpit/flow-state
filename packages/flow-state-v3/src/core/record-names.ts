@@ -1,3 +1,4 @@
+import { addressOf } from "./instances.ts";
 import { type Brand, Option, Predicate, Result, Schema } from "effect";
 import { parseCanonical, writeJson } from "./codec.ts";
 import type { Compiled, Operation } from "./compiled.ts";
@@ -64,7 +65,10 @@ const namesFrom = (compiled: Compiled) => {
     [...compiled.states.values()].flatMap((n) => (n.children.length === 0 ? [n.path] : [])),
   );
 
-  const writes = [...compiled.operations.values()].filter((o) => o._tag === "Write");
+  // The root's own writes: a fragment's are named under its slot's path, by subject.
+  const writes = [...compiled.operations.values()].filter(
+    (o) => o._tag === "Write" && !o.name.includes("."),
+  );
 
   return {
     machine: decoded(
@@ -82,7 +86,9 @@ const namesFrom = (compiled: Compiled) => {
       ),
     ),
     subject: decoded(
-      holding((text) => text === "").pipe(Schema.brand("flow-state/SubjectAddress")),
+      holding((text) => text === "" || Option.isSome(slotPathAt(compiled, text))).pipe(
+        Schema.brand("flow-state/SubjectAddress"),
+      ),
     ),
     keyText: (operation: Operation) =>
       decoded(
@@ -139,6 +145,49 @@ export const actorNamed = (
   });
 
 /**
+ * The path of the slot an instance's address names, by slot names from the root: none for an
+ * address text the machine declares no slot for.
+ */
+export const slotPathAt = (compiled: Compiled, text: string) =>
+  Option.flatMap(addressOf(text), (address) => {
+    let scope: Option.Option<Compiled> = Option.some(compiled);
+
+    for (const segment of address)
+      scope = Option.flatMap(scope, (c) =>
+        Option.map(
+          Option.fromUndefinedOr(c.slots.find((s) => s.name === segment.slot)),
+          (s) => s.fragment,
+        ),
+      );
+
+    return Option.map(scope, () => address.map((s) => s.slot).join("."));
+  });
+
+/**
+ * The write operation a saved contract key names under a subject: the root's own (subject ""), or
+ * the fragment's its subject's slot places; a stepped body names a root operation.
+ */
+export const operationAt = (
+  compiled: Compiled,
+  subject: string,
+  contract: string,
+  stepped: boolean,
+) =>
+  subject === ""
+    ? operationNamed(compiled, contract, stepped)
+    : Option.flatMap(slotPathAt(compiled, subject), (path) =>
+        Option.fromUndefinedOr(
+          [...compiled.operations.values()].find(
+            (o) =>
+              o._tag === "Write" &&
+              o.contract === contract &&
+              o.name.startsWith(`${path}.`) &&
+              !o.name.slice(path.length + 1).includes("."),
+          ),
+        ),
+      );
+
+/**
  * The write operation a saved contract key names: a stepped body names an operation, a written one
  * a write contract; a read's contract is no lane's.
  */
@@ -151,7 +200,9 @@ export const operationNamed = (compiled: Compiled, contract: string, stepped: bo
 
   return Option.flatMap(namesOf(compiled).contract(contract), (name) =>
     Option.fromUndefinedOr(
-      [...compiled.operations.values()].find((o) => o._tag === "Write" && o.contract === name),
+      [...compiled.operations.values()].find(
+        (o) => o._tag === "Write" && o.contract === name && !o.name.includes("."),
+      ),
     ),
   );
 };

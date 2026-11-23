@@ -63,7 +63,25 @@ export const imageDocumentDisposed = withImage("draft/image-document-disposed")
 /**
  * Every sections Story, by name.
  */
+/**
+ * Two sections take one image at once: each section's upload is its own, so neither cancels the
+ * other, and both land.
+ */
+export const imageShared = sectionsStory("draft/image-shared")
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .send(sectioned, Document.E.AddSection({ id: "goals", heading: "Goals" }))
+  .send(sectioned, Document.E.AddSection({ id: "risks", heading: "Risks" }))
+  .world(Images.put.hold())
+  .send(sectioned, Document.E.AttachImage({ section: "goals", image: "logo", size: 512 }))
+  .world(Images.put.hold())
+  .send(sectioned, Document.E.AttachImage({ section: "risks", image: "logo", size: 512 }))
+  .checkpoint("both uploading")
+  .world(Images.put.release(), Images.put.release())
+  .checkpoint("both landed");
+
 export const sectionsStories = {
+  imageShared,
   imageReplaced,
   sectionDeleted,
   sectionsClosed,

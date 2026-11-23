@@ -15,6 +15,7 @@ import {
 import type { IssueCode } from "./vocabulary.ts";
 import { type ActorId, Command, type Incarnation, Phase } from "./world.ts";
 import type { Why } from "./evidence.ts";
+import { shownState } from "./shown.ts";
 
 // An owed row as its reports name it.
 type RowRef = { readonly operation: string; readonly attempt: Option.Option<string> };
@@ -198,7 +199,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
         actor,
         incarnation: incarnation.id,
         why,
-        state: incarnation.state,
+        state: shownState(incarnation.state, incarnation.instances),
         memory: shown,
         instances: [...incarnation.instances.values()].map((i) => ({
           address: i.at,

@@ -117,9 +117,14 @@ describe("the composer across reloads (Changes R5, I14)", () => {
   it("Changes I14: a reload keeps the composer and its upload as they were, hands nothing back and releases nothing", async () => {
     const run = await playedFragments((await stories()).composerReloaded);
 
-    expect(await composerAt(run.checkpoints.reloaded)).toEqual(
-      await composerAt(run.checkpoints.writing),
-    );
+    const writing = await composerAt(run.checkpoints.writing);
+
+    // The upload on the wire at the reload is owed its unknown Restored ending (Changes Holders,
+    // Start), which the copy hears as Unsure after the boot: its only change.
+    expect(await composerAt(run.checkpoints.reloaded)).toEqual({
+      ...writing,
+      uploads: writing.uploads.map((u: Record<string, unknown>) => ({ ...u, stopped: true })),
+    });
     expect(laneOf(run.checkpoints.reloaded, "photo")).toHaveLength(1);
     expect(instanceResets(run)).toEqual([]);
     expect((await threadAt(run.checkpoints["replying reloaded"]))?.memory.drafts).toEqual({

@@ -112,3 +112,24 @@ export const shownIn = (
     onNone: () => incarnation.memory,
     onSome: (compiled) => shownOf(compiled, incarnation, before),
   });
+
+/**
+ * A scope's state as a snapshot shows it: its leaf, and below it the leaf of the live subroutine
+ * sliced there, so a host's public state holds its subroutine's states.
+ */
+// RETURN_TYPE: recursive: a subroutine's own slice extends its state the same way.
+export const shownState = (state: string, instances: Instances, scope: Address = []): string => {
+  const host = addressKey(scope);
+
+  const slice = [...instances.values()].find(
+    (i) =>
+      i.slot.subroutine &&
+      i.slot.at === state &&
+      i.address.length === scope.length + 1 &&
+      addressKey(i.address.slice(0, -1)) === host,
+  );
+
+  if (slice === undefined || slice.state === "") return state;
+
+  return `${state}.${shownState(slice.state, instances, slice.address)}`;
+};

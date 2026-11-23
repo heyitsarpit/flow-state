@@ -437,7 +437,7 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
         origin: Origin.ReadBack(),
         delivery: kept ? Delivery.Kept() : Delivery.Waiting(),
         refusal: Option.none(),
-        scope: ROOT,
+        scope: scopeOf({ ...ending, life: Option.none() }),
       };
 
       setRows(row.actor, [...rowsOf(tx.world().owed, row.actor), row]);

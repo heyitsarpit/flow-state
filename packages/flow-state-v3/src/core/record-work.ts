@@ -14,6 +14,7 @@ import {
   type LaneId,
   Phase,
   Place,
+  OwnedBy,
 } from "./world.ts";
 
 type Json = Schema.Json;
@@ -74,7 +75,15 @@ const endingJson = (row: Pick<Owed, "channel" | "reason" | "value">) =>
     },
   );
 
-type Entry = { readonly contract: string; readonly keyText: string; readonly lane: LaneJson };
+type Entry = {
+  readonly subject: string;
+  readonly contract: string;
+  readonly keyText: string;
+  readonly lane: LaneJson;
+};
+
+// The subject a lane's work is saved under: its owner instance's address, "" for the root's.
+const subjectOfOwner = (owner: OwnedBy) => (OwnedBy.$is("Scope")(owner) ? owner.at : "");
 
 // A lane as its work record saves it, with its head's one unknown from the rows owed for its
 // Attempt.
@@ -111,6 +120,7 @@ const laneEntry = (operation: Operation, lane: Lane, rows: ReadonlyArray<Owed>) 
     };
 
     return {
+      subject: subjectOfOwner(lane.head.owner),
       contract: operation.contract,
       keyText: text,
       lane: { head: Option.some(head), queue, displaced: [] },
@@ -128,6 +138,7 @@ const displacedEntry = (operation: Operation, d: Displaced) =>
       onNone: () => Result.fail("displaced"),
       onSome: ({ text, rest }) =>
         Result.succeed({
+          subject: subjectOfOwner(d.head.owner),
           contract: operation.contract,
           keyText: text,
           lane: { head: Option.none(), queue: [], displaced: [{ attempt: d.head.id, rest }] },
@@ -206,14 +217,19 @@ const rowJson = (operation: Option.Option<Operation>, row: Owed): RowSaved => {
     // without one, since it has no lane and its mapper takes no input.
     onNone: () => ({
       json: Option.filter(
-        Option.map(operation, (op) => ({ subject: "", contract: op.contract, ending, kept })),
+        Option.map(operation, (op) => ({
+          subject: row.scope,
+          contract: op.contract,
+          ending,
+          kept,
+        })),
         () => isUnencodableDecline(row),
       ),
       unsaved: false,
     }),
     onSome: ({ contract, keyText, rest }) => ({
       json: Option.some({
-        subject: "",
+        subject: row.scope,
         contract,
         keyText,
         ...Option.match(row.attempt, { onNone: () => ({}), onSome: (attempt) => ({ attempt }) }),
@@ -286,7 +302,7 @@ const lanesOf = (entries: ReadonlyArray<Entry>, carried: Carried) => {
   const subjects = new Map<string, Json>();
   const contracts = new Map<string, Map<string, Json>>();
 
-  for (const e of entries) merge(laneAt(lanes, "", e.contract), e.keyText, e.lane);
+  for (const e of entries) merge(laneAt(lanes, e.subject, e.contract), e.keyText, e.lane);
 
   for (const part of carried)
     Place.$match(part.place, {

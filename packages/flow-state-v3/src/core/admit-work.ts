@@ -1,7 +1,16 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
 import { Route, type Owed } from "./ledger.ts";
-import { keyFieldsOf, namesOf, operationNamed } from "./record-names.ts";
+import { keyFieldsOf, namesOf, operationAt } from "./record-names.ts";
+import { addressKey, addressOf, type AddressKey } from "./instances.ts";
+
+// A saved subject as the lanes and rows under it name it: none for the root's, else an instance's
+// address.
+const subjectAt = (subject: string) =>
+  subject === ""
+    ? Option.none<AddressKey>()
+    : Option.map(addressOf(subject), (address) => addressKey(address));
+
 import type { SavedEnding, SavedHead, SavedLane, SavedRow, Work } from "./record-shape.ts";
 import { isUnencodableDecline } from "./record-work.ts";
 import { Decline } from "./vocabulary.ts";
@@ -152,11 +161,12 @@ const readable = (operation: Operation, key: Key, text: string, lane: SavedLane)
 const restored = (
   actor: ActorId,
   operation: Operation,
-  contract: string,
-  text: string,
+  where: { readonly contract: string; readonly text: string; readonly subject: string },
   lane: Readable,
 ): Part => {
-  const id = laneId(actor, operation.name, text);
+  const { contract, text } = where;
+  const subject = subjectAt(where.subject);
+  const id = laneId(actor, operation.name, text, subject);
   const ended = { actor, operation: operation.name, route: Route.Current(), kept: false };
 
   const queued = lane.queue.map(
@@ -246,7 +256,10 @@ const restored = (
                 id: saved.attempt,
                 input,
                 retryCount: saved.retryCount,
-                owner: OwnedBy.Root(),
+                owner: Option.match(subject, {
+                  onNone: () => OwnedBy.Root(),
+                  onSome: (at) => OwnedBy.Scope({ at }),
+                }),
                 phase: Phase.Held(),
                 progress: Option.none(),
                 started: Option.none(),
@@ -270,34 +283,36 @@ const resolveLane = (
   compiled: Compiled,
   actor: ActorId,
   operation: Operation,
-  contract: string,
-  text: string,
+  where: { readonly contract: string; readonly text: string; readonly subject: string },
   lane: SavedLane,
 ) =>
   Option.match(
     Option.flatMap(
-      Option.flatMap(namesOf(compiled).keyText(operation)(text), (kept) =>
+      Option.flatMap(namesOf(compiled).keyText(operation)(where.text), (kept) =>
         keyFieldsOf(operation, kept),
       ),
-      (key) => readable(operation, key, text, lane),
+      (key) => readable(operation, key, where.text, lane),
     ),
     {
       onNone: () =>
         carriedPart({
-          place: Place.Lane({ subject: root, contract, keyText: text }),
+          place: Place.Lane({
+            subject: where.subject,
+            contract: where.contract,
+            keyText: where.text,
+          }),
           json: lane,
           why: "Unread",
-          held: Option.some({ operation: operation.name, keyText: text }),
+          held: Option.some({ operation: operation.name, keyText: where.text }),
         }),
-      onSome: (read) => restored(actor, operation, contract, text, read),
+      onSome: (read) => restored(actor, operation, where, read),
     },
   );
 
 // A saved row against its machine: read whole, or none, so it is carried. A decline whose input
 // had no encoded form is read with no key.
 const resolveRow = (compiled: Compiled, actor: ActorId, row: SavedRow, stepped: boolean) => {
-  const operation =
-    row.subject === root ? operationNamed(compiled, row.contract, stepped) : Option.none();
+  const operation = operationAt(compiled, row.subject, row.contract, stepped);
 
   const common = { actor, route: Route.Current(), kept: row.kept, ...endingOf(row.ending) };
 
@@ -325,7 +340,9 @@ const resolveRow = (compiled: Compiled, actor: ActorId, row: SavedRow, stepped: 
           ...common,
           operation: op.name,
           attempt: Option.fromUndefinedOr(row.attempt),
-          lane: Option.map(Option.fromUndefinedOr(row.attempt), () => laneId(actor, op.name, text)),
+          lane: Option.map(Option.fromUndefinedOr(row.attempt), () =>
+            laneId(actor, op.name, text, subjectAt(row.subject)),
+          ),
           input: Option.some(input),
         })),
       ),
@@ -344,7 +361,7 @@ const resolveSubject = (
 ) =>
   Object.entries(byContract)
     .map(([contract, byKey]) =>
-      Option.match(operationNamed(compiled, contract, stepped), {
+      Option.match(operationAt(compiled, subject, contract, stepped), {
         onNone: () =>
           carriedPart({
             place: Place.Contract({ subject, contract }),
@@ -354,7 +371,9 @@ const resolveSubject = (
           }),
         onSome: (operation) =>
           Object.entries(byKey)
-            .map(([text, lane]) => resolveLane(compiled, actor, operation, contract, text, lane))
+            .map(([text, lane]) =>
+              resolveLane(compiled, actor, operation, { contract, text, subject }, lane),
+            )
             .reduce(both, none),
       }),
     )

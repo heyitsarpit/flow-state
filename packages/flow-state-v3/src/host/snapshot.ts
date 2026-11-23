@@ -6,7 +6,7 @@ import { publicMemory } from "../core/compiled.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import { inputOfName } from "../core/identity.ts";
 import { positionKey } from "../core/persist.ts";
-import { shownMemory, shownOf } from "../core/shown.ts";
+import { shownMemory, shownOf, shownState } from "../core/shown.ts";
 import { create } from "../core/tree.ts";
 import { actorLifecycleOf, type Lifecycle, restingLifecycleOf } from "../core/life.ts";
 import type { AnyRow } from "../core/rows.ts";
@@ -292,7 +292,7 @@ export const snapshotIn = (
           ...readRowsOf(world, machines, live),
         ]),
         {
-          state: live.state,
+          state: shownState(live.state, live.instances),
           memory: Option.match(Option.fromUndefinedOr(machines.get(actor.machine)), {
             onNone: () => live.memory,
             onSome: (compiled) => shownOf(compiled, live, Option.none()),
@@ -308,7 +308,7 @@ export const snapshotIn = (
   if (record !== undefined)
     return Option.some(
       shown({
-        state: record.state,
+        state: shownState(record.state, record.instances),
         memory: Option.match(Option.fromUndefinedOr(machines.get(actor.machine)), {
           onNone: () => record.memory,
           onSome: (compiled) => shownMemory(compiled, record.memory, record.instances),
