@@ -100,7 +100,7 @@ describe("a placed fragment's tokens and fillings (Machines O1, O8)", () => {
   });
 });
 
-describe("a listed cancel's disposal option (Changes R16 as ruled)", () => {
+describe("a listed cancel's disposal option (Changes R16)", () => {
   it("`O.x.cancel({ onDispose: false })` is listed in `whenAbandoned`; only `false` is taken, and only on a cancel", () => {
     const put = trait(
       {

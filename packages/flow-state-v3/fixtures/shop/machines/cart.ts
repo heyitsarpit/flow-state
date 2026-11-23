@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Schema, Record as Rec } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { addLine, setQuantity } from "../operations/writes.ts";
 import { Shopper } from "./shopper.ts";
@@ -63,8 +63,7 @@ export const Cart = definition({
   }),
 });
 
-const without = <A>(record: Readonly<Record<string, A>>, key: string) =>
-  Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+const without = <A>(record: Readonly<Record<string, A>>, key: string) => Rec.remove(record, key);
 
 // The answered line replaces the stored one, and 0 removes it.
 const answered = (lines: typeof Cart.M.lines.Type, line: typeof Cart.E.Added.Type) =>

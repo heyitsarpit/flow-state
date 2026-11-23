@@ -772,3 +772,8 @@ note 2026-11-23T15:31:24Z
 note 2026-11-23T17:30:52Z
     Changes.md: Flow.Exit, Flow.Callback and Flow.Guard renamed Flow.exit, Flow.callback and Flow.guard, as every Flow
     member (the user's naming ruling, 2026-11-23); the Plan change is in @plan.Pending.
+
+note 2026-11-23T23:09:35Z
+    Changes: C4 Begin names the boot reset's End(Reset) and InstanceReset report (Q3); a runtime disposal ends instances
+    in an actor's order but applies no listed cancel (Q4); the W10 fault is deny-copy-not-refused, since a denying copy
+    refuses the turn. Refs @task.V3.T109.

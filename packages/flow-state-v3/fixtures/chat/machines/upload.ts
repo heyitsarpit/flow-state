@@ -11,7 +11,7 @@ import { upload } from "../operations/writes.ts";
 export const Upload = trait(
   {
     id: "Chat/Upload",
-    events: { Stop: {} },
+    hostEvents: { Stop: {} },
     internalEvents: { Begin: {}, Uploaded: {}, Unsure: Flow.uncertain({}) },
     memory: {
       ref: Flow.input(Schema.String),

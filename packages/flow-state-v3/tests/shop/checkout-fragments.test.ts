@@ -126,7 +126,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
   );
 });
 
-describe("a payment on the wire when the tab closes (Changes R16 as ruled; Restore R3)", () => {
+describe("a payment on the wire when the tab closes (Changes R16; Restore R3)", () => {
   it("Changes R16: closing the tab fires no listed cancel; the card form's payment lands and its ending is heard on the next open, unknown Restored, never cancelled", async () => {
     const run = await playedFragments((await stories()).paymentTabClosed);
 

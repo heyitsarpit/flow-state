@@ -3745,6 +3745,15 @@ tasks
             them), started-host-starts-no-child (no fixture starts a host with children in one reconcile),
             id-kept-on-reset, abandoned-at-begin, ended-scope-arms, repair-refuses, guard-reads-other-subject (no target
             Story isolates them yet). Each needs a fixture scenario; routed to the fixture catalog.
+        comment     2026-11-23T23:13:45Z
+            Routed items resolved (builder, 2026-11-24): type test in tests/types with exact positives; three Spec fixes
+            in Changes (C4 Begin's boot reset, Runtime disposal applies no listed cancel, deny-copy-not-refused) logged
+            in specs.log; evidence fields built as listed; cohesion: Composer and Upload declare hostEvents, Cart uses
+            Record.remove, the as-ruled wording is gone. Judged, not changed: CardForm.outcome is a trait's status, and
+            a trait has no states to hold it. Key removed and re-added in one turn: confirmed refused by W4 (two sites
+            write the list); the reachable same-turn End then Start is a reset value change. sweptClean compares run
+            rules only: a reload legitimately changes views (Operations P12 re-places reads, unknown Restored rows), so
+            each app's reload test asserts what survives instead.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress

@@ -61,12 +61,12 @@ it. Steps 9 (browser), 10 (CLI) and 17 (Story words) add no feature, so no cell 
 | `Flow.input` value-named actors                                              | 1   | .   | .   | 1   | U   | .   | U   | .   | .   | U   | .   | .   | .   | 2   | 4   | 4   |
 | `Flow.private`                                                               | .   | .   | .   | 1   | .   | 1   | .   | .   | .   | U   | .   | .   | .   | .   | .   | .   |
 | guards, `deny`, `check`                                                      | 1   | .   | .   | U   | .   | U   | .   | U   | U   | .   | 2   | 4   | .   | .   | .   | .   |
-| `trait`                                                                      | 2   | .   | .   | 2   | .   | .   | .   | .   | .   | .   | .   | 4   | 2   | .   | 4   | 4   |
-| `whenAbandoned`                                                              | 4   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | 4   |
-| `subroutine` with exits                                                      | 2   | .   | .   | .   | 2   | 2   | .   | .   | .   | .   | 2   | .   | .   | .   | .   | .   |
-| `.each({ of, max, by })`                                                     | 2   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 2   | 2   | 4   | 4   |
-| `.resumable()`                                                               | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 2   | 2   | .   | 4   |
-| raise into copies                                                            | 2   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 2   | 2   | .   | .   |
+| `trait`                                                                      | U   | .   | .   | U   | .   | .   | .   | .   | .   | .   | .   | U   | U   | .   | U   | U   |
+| `whenAbandoned`                                                              | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | U   | U   |
+| `subroutine` with exits                                                      | U   | .   | .   | .   | U   | U   | .   | .   | .   | .   | U   | .   | .   | .   | .   | .   |
+| `.each({ of, max, by })`                                                     | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | U   | U   | U   | U   |
+| `.resumable()`                                                               | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | U   | U   | .   | U   |
+| raise into copies                                                            | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | U   | U   | .   | .   |
 | `schedules` with `armOn`                                                     | U   | .   | .   | U   | U   | U   | .   | .   | U   | U   | U   | .   | U   | .   | .   | .   |
 | declared `key`, `pausedBy`, `restartOn`; placed `keys`, `paused`, `disarmOn` | .   | .   | .   | 2   | .   | .   | .   | .   | .   | .   | .   | .   | U   | 8   | 4   | 4   |
 | an Effect `Schedule` as `schedule`                                           | .   | .   | .   | 2   | .   | .   | .   | .   | .   | .   | .   | .   | U   | .   | 4   | .   |
@@ -216,14 +216,14 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
   - **step 18:** server rendering, hydration (`ProductPage`); `DehydrateCommitInFlight`, `DehydrateUnsettled`,
     `Hydration*` (a request rendered while `addLine` is in flight (`DehydrateCommitInFlight`)).
 - **Scenarios:**
-  - [ ] **Fragments (@task.V3.T109; red until its build, in `fixtures/shop/pending/`):** `AddressForm` on ADDRESS hands
+  - [x] **Fragments (@task.V3.T109, built):** `AddressForm` on ADDRESS hands
     its line back when the step is left, `shop/address-draft`; `ThreeDSecure` is a state beside PAY (`CHALLENGE`, not
     inside PAY: PAY is a leaf older records name), `shop/challenge-passed`, `-declined`, `-timed-out`, `-back` (the
     wrong ending), `-cart-emptied` (S6 with a challenge open), `-reloaded` (E8); `CardForm`, a root trait paying by card, whose
     listed cancel does not fire when the tab closes, `shop/payment-tab-closed`. `CartLine` copies over the cart's lines (a
     record by line id: `.each({ of: "lines", max: 200 })`, one copy per key): `shop/clear-cart` (clear cart, the
     fold), `shop/clear-many-lines` (S2 × 201 with E4 past max, the clear under a held answer), `shop/lines-reloaded`.
-    Samples `shop-fragments`; registered by the build (`fixtures/shop/pending/manifest.ts`).
+    Samples `shop-fragments`; registered in its manifest.
   - **Mini cart (slice T21; registered by @task.V3.T123):** `MiniCart`, R `cart` (the carts server gains a
     `cart` endpoint), T `quickAdd`; tests in
     `tests/shop/mini-cart.test.ts`.
@@ -258,8 +258,8 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       `shop/stress-many-shoppers`.
   - **Structure:**
     - [x] S1: `Shopper` → `Cart` → `CartBadge`, with S9 at the badge, under L3. built: `shop/chain`.
-    - [ ] S1 and S9 through `CartLine`. left: @task.V3.T109 (its red Story is in this block's fragments item), needs `.each`.
-    - [ ] S2: 1,000 `CartLine`s under L5, with "clear cart" raised. left: @task.V3.T109 (its red Story is in this block's fragments item), needs `.each` and raise into
+    - [x] S1 and S9 through `CartLine`. built by @task.V3.T109 (its Story is in this block\'s fragments item), with `.each`.
+    - [x] S2: 1,000 `CartLine`s under L5, with "clear cart" raised. built by @task.V3.T109 (its Story is in this block\'s fragments item), with `.each` and raise into
       copies.
     - [x] S3: 64 shoppers under L3. built: `shop/stress-many-shoppers`.
     - [x] S6 × {flow first, shopper forgotten, reloaded}. built: `shop/flow-first`, `shop/shopper-forgotten`,
@@ -274,7 +274,7 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       (@plan.Operations.O3). No source. built: `shop/busy-kept-an-hour`.
     - [x] S6: a checkout flow bound after its cart has a line begins: inverted (Turn R12; its mirror's baseline is
       silent, Turn R22), owner @task.V3.T57. built: `shop/flow-bound-late`.
-    - [ ] S6 with a challenge open. left: @task.V3.T109 (its red Story is in this block's fragments item), needs `subroutine` (`ThreeDSecure`).
+    - [x] S6 with a challenge open. built by @task.V3.T109 (its Story is in this block\'s fragments item), with `subroutine` (`ThreeDSecure`).
     - [x] S7: a second `Cart` ref with another shopper, refused `ConflictingActorRef` (Actors R5, Stories R3). built:
       the `conflictingCart` builder.
     - [ ] S7: a duplicate `.each` key, repaired with its evidence, never refused (Changes Instances): left: @task.V3.T109, needs `.each` over the cart's lines. A missing service at boot: left:
@@ -289,12 +289,12 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       hydration". built: `shop/browse` ("empty").
     - [x] Quantity 0 removes the line. Copies [cart.test.ts:951][hy-cart] "decrease to zero routes to remove (quantity:
       0)". built: `shop/quantity-zero`; 0 and negative quantities in the `shop` samples.
-    - [ ] E4: 1,000 lines and one past the cart's `max`. left: @task.V3.T109 (its red Story is in this block's fragments item), needs `.each({ max })`.
+    - [x] E4: 1,000 lines and one past the cart's `max`. built by @task.V3.T109 (its Story is in this block\'s fragments item), with `.each({ max })`.
     - [x] E5: the retry delay at 0, 2^31 − 1 and 2^31 ms. built: `shop/busy-edges`. At −1 (have: `busyRefused`) it is
       refused today; Turn R14 counts it as 0 once @task.V3.T57 moves that check.
     - [x] E7: an owed record of a newer format (have: `unreadOwed`). E8: a reload mid-charge and mid-add. built:
       `shop/unread-owed`, `shop/lost-confirm`, `shop/reloaded-mid-add`.
-    - [ ] E8: a reload mid-challenge. left: @task.V3.T109 (its red Story is in this block's fragments item), needs `subroutine` (`ThreeDSecure`).
+    - [x] E8: a reload mid-challenge. built by @task.V3.T109 (its Story is in this block\'s fragments item), with `subroutine` (`ThreeDSecure`).
   - **Combinations:**
     - [ ] A change that fails while the first load is in flight restores the loaded cart. Copies
       [cart.test.ts:5971][hy-cart] "restores the loaded cart after a change that fails while the first load is in
@@ -482,7 +482,7 @@ retry.
   - **step 7:** release versions, saved-shape reset, migration (release 2 of `Repo`).
   - **step 11:** `delivers: "latest"`, `Feed.callback`, `dropAt` (S `headPushes` into `Repo`).
 - **Scenarios:**
-  - [ ] **RateLimit (@task.V3.T109; red until the build, in `fixtures/sync/pending/`):** a root trait on `Repo` whose
+  - [x] **RateLimit (@task.V3.T109, built):** a root trait on `Repo` whose
     exponential `Schedule` asks the client to sync again while limited: `sync/limit-backoff`. Samples `sync-limits`.
   - **Context forms** (@task.V3.T107; tests in `tests/sync/context.test.ts`):
     - [x] Usual: pulls while watching, a rate limit shown once. built: `sync/auto-pull-watching`. No source.
@@ -591,7 +591,7 @@ kamp.us for rows restored after a failure.
   - **@task.V3.T81:** an event field whose Schema transforms (`StandingOrder`'s `DateFromString` dates); construction
     refusals (builders in `stories/structure.ts`).
 - **Scenarios:**
-  - [ ] **StepUp (@task.V3.T109; red until the build, in `fixtures/transfers/pending/`):** the bank's extra check
+  - [x] **StepUp (@task.V3.T109, built):** the bank's extra check
     as a subroutine of `TransferForm`: `transfers/step-up-verified`, `-failed` (its exit), `-abandoned` (a change of
     account mid-check, then a reload: the form is not persisted). Samples `transfers-step-up`.
   - **Balance card and cheque deposit (slice T21; registered by @task.V3.T123):** `BalanceCard` (R `available`,
@@ -633,7 +633,7 @@ kamp.us for rows restored after a failure.
     long for the sweep. built: `transfers/stress-large-receipts`, `transfers/stress-many-receipts`.
   - **Structure:**
     - [x] S1: `Customer` → `TransferForm`, with S9 at the form. built: `transfers/chain`.
-    - [ ] S1 and S9 inside `StepUp`. left: @task.V3.T109 (its red Story is in this block's fragments item), needs `subroutine`.
+    - [x] S1 and S9 inside `StepUp`. built by @task.V3.T109 (its Story is in this block\'s fragments item), with `subroutine`.
     - [x] S3 × 64 accounts, one forgotten while the rest reload (L4). built: `transfers/stress-many-accounts`; one
       quarantined (have): `transfers/quarantined`.
     - [x] S6 × {form first, customer forgotten, reloaded}. built: `transfers/form-first`,
@@ -773,7 +773,7 @@ not checked here).
   - **@task.V3.T81:** an event field whose Schema transforms (`TrustedDevice`'s `DateFromString` dates);
     construction refusals (builders in `stories/structure.ts`).
 - **Scenarios:**
-  - [ ] **Reauth (@task.V3.T109; red until the build, in `fixtures/sign-in/pending/`):** signing in again as a
+  - [x] **Reauth (@task.V3.T109, built):** signing in again as a
     subroutine of `AuthSession`: `sign-in/reauth-confirmed`, `-signed-out` (S6: abandoned by signing out),
     `-reloaded` (S9 at its retry screen, then its own timer's exit). Samples `sign-in-reauth`.
   - **AuthSession's idle sign-out (@task.V3.T118),** no source (Schedules R1, R3, R5, R11, R14; tests in
@@ -804,7 +804,7 @@ not checked here).
     `sign-in/stress-many-new-sessions`. Samples `auth-session-email-edges`: E1 and E3 emails choose a handle.
   - [x] **Structure:** S6: a return saved after its session signed in returns at once: inverted (Turn R12), owner
     @task.V3.T57. built: `sign-in/return-saved-late`.
-  - [ ] **Structure:** S6 while `Reauth` runs, and S9 inside `Reauth`. left: @task.V3.T109 (its red Story is in this block's fragments item), needs `subroutine`.
+  - [x] **Structure:** S6 while `Reauth` runs, and S9 inside `Reauth`. built by @task.V3.T109 (its Story is in this block\'s fragments item), with `subroutine`.
   - **Edges:**
     - [x] A blank handle never calls the server. Copies [AuthPage.test.tsx:164][kp-auth] "a blank username field never
       touches setUsername and never holds the gate". built: `sign-in/blank-handle`.
@@ -1141,7 +1141,7 @@ here) for the booking; no source for the quote.
   - **step 15:** lazy entries `{ id, load }`, adoption, dormant records (`Explainer`); `EntryMismatch`, a failed load, a
     send to an unadopted entry (`Explainer`'s failed load).
 - **Scenarios:**
-  - [ ] **Quote (@task.V3.T109; red until the build, in `fixtures/wizard/pending/`):** `Driver` at two depths and
+  - [x] **Quote (@task.V3.T109, built):** `Driver` at two depths and
     `Vehicle`: `wizard/quote-usual`, `-back-mid-driver` (the wrong ending), `-second-skipped`, `-reloaded-deep` (S9),
     `wizard/quotes-many` (S3 × 16). Samples `wizard-quotes`.
   - **Slot picker (slice T21; written red at requirements, checked at the build's close):** `SlotPicker`
@@ -1193,7 +1193,7 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a saved shape that doesn't match
     (`HydrationIncompatible`)).
 - **Scenarios:**
-  - [ ] **Filters (@task.V3.T109; red until the build, in `fixtures/search/pending/`):** a root trait on `SearchPage`
+  - [x] **Filters (@task.V3.T109, built):** a root trait on `SearchPage`
     reset by the query: `search/filters-usual`. Samples `search-filters`.
   - **Slice T21 (written red at requirements, checked at the build's close):** `Typeahead` (registered);
     `SearchPage` and `Saved`, registered by @task.V3.T123, with the grown app in `results-app.ts`.
@@ -1270,7 +1270,7 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
     `liveReadings`); `Feed.multiplex`, `DuplicateSession`, `UnplacedStream` (one connection for every room).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule events).
 - **Scenarios:**
-  - [ ] **Fragments (@task.V3.T109, @task.V3.T110; red until the build, in `fixtures/home/pending/`):** `Sensor`
+  - [x] **Fragments (@task.V3.T109, @task.V3.T110, built):** `Sensor`
     copies `.each(...).resumable()` on ONLINE (frozen while the room is offline, not offscreen): `home/probes-usual`,
     `-offline` (a frozen lookup's Interrupted row), `-removed-offline`, `-failed` (X3), `-failed-together` (the fold),
     `-reloaded`, `-past-max` (E4), `-duplicate` (a repaired key, not refused), `-none`, `-many`, `-returned` (R17,
@@ -1327,7 +1327,7 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
       100 (`session/wall-100`), each a `bench` entry measured with `--dev`.
     - [ ] X3, an ended copy's schedule callbacks not run in the turn that ended it. left: @task.V3.T109, needs
       instances.
-    - [ ] I9's life-held and subject-held halves, R15 and R17. left: @task.V3.T109, needs instances.
+    - [x] I9's life-held and subject-held halves, R15 and R17. built by @task.V3.T109 (`home/probe-returned`, `chat/composer-photo-reattached`).
     - [x] `Collect` and `Release` alarms, set and taken: judged at every cut by the harness (a Release alarm
       while held). built: `search/repeat-query` (@task.V3.T122), `home/release-meets-schedule` (@task.V3.T123).
     - [ ] I12's `Silent` row. left: @task.V3.T112, needs the store's unanswered batches kept in the World.
@@ -1396,12 +1396,12 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a render with a move unsettled
     (`DehydrateUnsettled`)).
 - **Scenarios:**
-  - [ ] **Board (@task.V3.T109, @task.V3.T110; red until the build, whole fixture in `fixtures/kanban/pending/`):**
+  - [x] **Board (@task.V3.T109, @task.V3.T110, built):**
     `Column` copies `.resumable()` on the board view (the table view freezes them; a freeze is per placement node, so
     not per collapsed column), `Card` and `ChecklistItem` copies inside: `kanban/board-usual`, `-table`, `-check-sign-off`
     (a denying item refuses check-all), `-check-none`, `-reloaded` (S9 at an item), `-card-removed`, `-many-cards`,
     `-checklist-full` (E4); release 2 renames, reorders, removes and adds slots (`kanban/release-edited`). Left for the
-    build: registration (`fixtures/kanban/pending/index.ts`; its saved stress Story is printed at the first run).
+    build: registration (`fixtures/kanban/index.ts`; its saved stress Story is still `boardUsual`).
     Built red: T `moveCard` (`latest` per card, a locked column refused) in `kanban/board-moves`, `CardDetail` (a
     local actor ⇠ the roadmap's columns) in `kanban/card-detail`, T `addComment` (`serialize` per card, owned by
     `Card`, no cancel listed, so a disposal keeps it on the wire) in `kanban/board-disposed-mid-comment`; samples `kanban-board` (a repeated card key among
@@ -1527,7 +1527,7 @@ checked here).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (a sink).
   - **step 18:** `useActor` (React) (Strict Mode).
 - **Scenarios:**
-  - [ ] **Composer (@task.V3.T109, @task.V3.T110; red until the build, in `fixtures/chat/pending/`):** a root trait
+  - [x] **Composer (@task.V3.T109, @task.V3.T110, built):** a root trait
     reset by `replyTo`, with `Upload` copies (the catalog's `Attachment ◂ Composer`; `Chat/Attachment` names the older
     machine): `chat/composer-usual`, `-replied` (Reset hands the draft back), `-stop-all`, `-discarded`, `-disposed`,
     `-reloaded`, `-full`, `chat/photo-reattached` (R17, subject-held), `chat/composer-dropped` (a release with no
@@ -1675,7 +1675,7 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     non-durable (quota and a slow read).
   - **step 14:** multi-tab ownership (Web Lock, second tab) (a second tab).
 - **Scenarios:**
-  - [ ] **Sections (@task.V3.T109; red until the build, in `fixtures/draft/pending/`):** `Section` copies
+  - [x] **Sections (@task.V3.T109, built):** `Section` copies
     `.resumable()` on EDITING (frozen while the document is closed), each with an `ImageUpload` reset by its image
     and owning the new T `putImage` (`concurrency: "cancel"`), released when abandoned: `draft/image-replaced`,
     `draft/section-deleted`, `draft/sections-closed`, `draft/image-document-disposed` (its cancel listed with

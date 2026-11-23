@@ -62,7 +62,7 @@ describe("a section's image (Changes R16; Operations O7)", () => {
   });
 });
 
-describe("a listed cancel kept from the actor's disposal (Changes R16 as ruled; `onDispose: false`)", () => {
+describe("a listed cancel kept from the actor's disposal (Changes R16; `onDispose: false`)", () => {
   it("Changes R16: a cancel listed with `onDispose: false` does not fire when the document's actor is disposed; the put stays on the wire", async () => {
     const run = await playedFragments((await stories()).imageDocumentDisposed);
 

@@ -3,7 +3,7 @@ import { playedFragments } from "../fragments.ts";
 import { Option } from "effect";
 import type { Cut } from "../../src/host/testing/index.ts";
 
-// A reset found at the boot (Restore R2, I19 as ruled; Changes R5, Instances under `Begin`): a
+// A reset found at the boot (Restore R2, I19; Changes R5, Instances under `Begin`): a
 // later release takes the composer's reset value again and finds it changed, so the composer
 // resets inside the restore, before anything reaches the thread. It runs no `whenAbandoned`: its
 // text is dropped, not handed back, and the boot reports each instance it resets so

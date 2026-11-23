@@ -13,7 +13,7 @@ const Attached = Schema.Struct({ ref: Schema.String, chunks: Schema.Number });
 export const Composer = trait(
   {
     id: "Chat/Composer",
-    events: {
+    hostEvents: {
       Type: { text: Schema.String },
       Attach: Attached.fields,
       Detach: { ref: Schema.String },

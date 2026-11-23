@@ -673,7 +673,8 @@ algorithm
         C3 Members: `Turn` only: each part's members in walk order, owned by the part's scope; the turn's record
             before their reports; lanes flushed. `Unturned`: none, its lane cell was applied at admission.
         C4 Holders:
-            Begin: `Start` for the root and each kept `Live` instance
+            Begin: `Start` for the root and each kept `Live` instance; `End(Reset)` for an instance whose
+                reset value the boot finds changed, with no callback, reported `InstanceReset`
             Turn: each step, in order (Holders); `afterTry(row, Heard)` when the trigger is an ending
             Refused: `afterTry(row, Refused{refusal})` when the change carries an ending, else none
             Unturned: `afterTry(row, Unmapped)`
@@ -784,7 +785,8 @@ algorithm
         The order of ends is one function, `endOrder(world)`: identities each after every live consumer bound to it,
         the oldest ready one first (`consumersFirst`); inside an identity, instances children first, siblings in
         address order, the root last; after them entries and sessions (`Operations`), then the tab lock (`Host`).
-        `EndWork.owners` is that list, so a runtime disposal ends instances by the same rows as an actor's end.
+        `EndWork.owners` is that list, so a runtime disposal ends instances in the same order as an actor's end, but
+        applies no listed cancel (an actor's disposal applies them; the user's Q4).
 
     What each scope's schedules hear. A scope is a state's activation or an instance. `Schedules`' map is keyed by
         the scope's id, and `decide` sees no scope. Row C5 is the one caller of `Schedules`' `pass`, once per scope;
@@ -1151,7 +1153,8 @@ tests
                  I10, T10
              `id-kept-on-reset`, `restore-keeps-ids`: I3, the id ledger
              `thaw-fresh-memory`, `freeze-moves-timer`, `thaw-skips-context`: T11, I12
-             `fanout-reaches-frozen`, `fanout-sorted-order`, `copy-denial-skips`: I10, rows W10
+             `fanout-reaches-frozen`, `fanout-sorted-order`, `deny-copy-not-refused` (a denying copy refuses the
+                 turn): I10, rows W10
              `child-outlives-host`, `started-host-starts-no-child`: I2, I1
              `life-row-reaches-next`, `queued-row-stays-on-freeze`, `ending-heard-while-frozen`,
                  `frozen-kept-adopts-at-restore`: I9, T8
