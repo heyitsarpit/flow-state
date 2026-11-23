@@ -623,3 +623,10 @@ note 2026-11-23T13:18:54Z
 note 2026-11-23T13:26:43Z
     [decided: user 2026-11-23] Q1 B: a changed key's lane is carried and other keys send; Plan change in @plan.Pending
     D42, decision on @task.V3.T56.
+
+note 2026-11-23T13:29:08Z
+    T56 fixtures gaps closed at eb4e8da6 (D42 folded in); requirements review started (Opus lead, five Haiku sidecars).
+
+note 2026-11-23T13:36:40Z
+    T56 requirements review ISSUES at e908a7d6 (dispose clears the kept mark; two old tests to flip; Records Fates
+    text); fix round back to the requirements lead.
