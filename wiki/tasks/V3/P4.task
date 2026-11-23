@@ -801,6 +801,56 @@ tasks
             OldVersion hold, no previous. Why and Plan change: @plan.Pending D42. Corrects the 13:17:27Z comment, where
             Records Identity item 4 is the user's (accepted 2026-11-23), not agent-decided. The catalog's OldVersion and
             previous items are cut; add a Story where key 7 sends while t1 stays carried.
+        comment     2026-11-23T13:27:52Z
+            Requirements, round 2 (requirements lead, 2026-11-23), added to the list above: 15. A3, @plan.Pending D42:
+            in transfers' numbered release, transfer 7 is sent and lands while t1 stays carried and reported
+            ObligationCarried (guard, `tests/transfers/releases.test.ts`). 16. A3 variety: persist off in chat
+            (`SessionAccount`; 2 reds: not read; bytes kept and RecordNotPersisted per boot; exit guard) and a key
+            change in draft (`RevisionDocument`, save keyed by document and revision: carried, reported, bytes kept;
+            guard). 17. A1, Schedules R14, Turn R17, E5: a hold past due across a release expires at once on boot
+            (guard, wizard). 18. A2: faults `reset-overwritten-at-boot` (Restore I11, target the new wizard guard "the
+            reset booking keeps its bytes") and `local-actor-saved` (WriteAhead I3, target
+            `tests/draft/local-documents.test.ts`), both caught. 19. A6: release-bytes sample sets `wizard-releases`,
+            `auth-releases`, `bank-releases`, `draft-releases`, `lanes-releases` in each manifest's `samples` and
+            `stressSamples`, their texts checked against each release's own
+            writer (`tests/restore/release-records.test.ts`).
+            20. Routed items: bigint key (decided below; guard `tests/restore/key-names.test.ts`); T99 L5, S6
+                child-first and forget-with-hold (guard `transfers/forget-with-holds` in
+                `tests/actors/runtime-life.test.ts`; the unsettledWrites step samples stay with the build); new
+                incarnation ids and owed endings before a new send (guards in `tests/restore/restore.test.ts`); input
+                from the name at ensure (guard: draft's restored plan reads its id from its name,
+                `tests/draft/releases.test.ts`); the pending reset, Restore I19, routed to @task.V3.T109, since only a
+                writing placement has one and placements of fragments are built there. Correction: Records Identity item
+                4 (no version tags) was accepted by the user on 2026-11-23, not agent-decided as my earlier
+                comment said.
+        comment     2026-11-23T13:27:53Z
+            [decided: agent requirements 2026-11-23] The bigint key row holds through the key Schema: `Schema.BigInt`
+            encodes 1n as "1", so the lane's key text is `{"seq":"1"}`, the post is sent and its lane restores (guard
+            `tests/restore/key-names.test.ts`). Why: a key is the encoded side of its Schema (decode once at the
+            boundary), so no key holds a raw bigint for @plan.Operations.O1's "$1n" to name. Reverse: name raw bigints
+            "$1n" in the codec.
+        comment     2026-11-23T13:27:54Z
+            Fixtures proof, round 2 (@convention.fixtures), release versions (@spec.Records R6 to R8, R12, R13, R15,
+            R19), in place of the first: fixtures changed: wizard, sign-in, transfers, draft, lanes, chat; each later
+            release of an existing machine written in full in `stories/releases.ts`, plus `PasswordSignIn` (new); usual
+            `wizard/release-confirming`, `sign-in/release-password`, `chat/release-signed-in`; load L1 draft 200
+            documents (first guess) and bench `records-at-boot`, L3 a lost answer at each release, L4 two boots
+            (sign-in) and three (transfers), L5 five lost transfers then forget (`transfers/forget-with-holds`);
+            structure S6 forget under a rollback (wizard), child first with holds (transfers), S3 200 documents;
+            samples: `*-releases` sets in five fixtures, each a later release's writer-checked records put under the
+            earlier one; edges E5 a past-due hold across a release, E7 records an earlier build cannot read, E8 a call
+            out at each release; combos schedules, context slots, held writes, forget, entries (draft); variety: field
+            edits in four apps, a missing machine in two, persist off in three (wizard, transfers, chat), a key change
+            in three (lanes, transfers, draft); sources: none checked. Red today: 16 `it.fails`. Registration: release
+            Stories that run one setup are registered, joined two-release tests run in their files; the sample sets
+            reach the generator, profiles and stress generator. Left: kanban, wizard's Quote step and draft sections
+            (@task.V3.T109, @task.V3.T110); unsettledWrites step samples (with the build). Cut: sync (persists nothing),
+            `OldVersion` and `previous` (@plan.Pending D42).
+        comment     2026-11-23T13:27:54Z
+            Round 2 checks (requirements lead, 2026-11-23): no new sidecar round; each added check was run and each red
+            flipped to show its failing line. Two expected reds held today and became guards (E5 past-due expiry; the
+            switcher and chat exits); the bigint row's "$1n" spelling was the test's error, not the runtime's
+            (decided above).
     T22
         title       CLI check, explain and graph
         status      draft

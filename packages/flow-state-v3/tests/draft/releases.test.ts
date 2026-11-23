@@ -2,6 +2,8 @@ import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Docs } from "../../fixtures/draft/server/docs.ts";
 import {
+  revisionOver,
+  revisionPlan,
   manyEdited,
   saveOut,
   SharedDocument,
@@ -10,7 +12,7 @@ import {
   taggedOver,
   taggedPlan,
 } from "../../fixtures/draft/stories/releases.ts";
-import { heard, inOpen, reportsWithReasons, stampIn } from "../restore/opens.ts";
+import { heard, inOpen, reports, reportsWithReasons, stampIn } from "../restore/opens.ts";
 import { checked } from "../rules/rules.ts";
 
 // Releases of the draft editor over one store. Expected results: a save out when the release is
@@ -110,5 +112,34 @@ describe("many documents across a release that changes no saved name (Records R1
 
     expect(Option.isSome(firstStamp)).toBe(true);
     expect(stampIn(run.checkpoints.fresh.records.stored, positionOf(MANY))).toEqual(firstStamp);
+  });
+});
+
+describe("a save out when the release keyed by revision replaces the first (Records reference table, lanes key text; Carried; I4, I16)", () => {
+  const WORK = 'work/Draft/Document/{"id":"doc-1"}';
+
+  const upgraded = async () => {
+    const first = checked(await saveOut.run());
+    const stored = first.checkpoints.out.records.stored;
+
+    const run = checked(
+      await revisionOver("draft/release-by-revision", stored)
+        .ensure(revisionPlan)
+        .checkpoint("booted")
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    return { stored, run };
+  };
+
+  it("Records Carried, I16, I4: the save saved under the document's key is carried unheard, reported at each boot, its bytes kept", async () => {
+    const { stored, run } = await upgraded();
+
+    expect(reports(run, 2)).toContain(`ObligationCarried ${WORK}`);
+    expect(reports(run, 3)).toContain(`ObligationCarried ${WORK}`);
+    expect([...heard(run, 2, "save"), ...heard(run, 3, "save")]).toEqual([]);
+    expect(run.checkpoints.again.records.stored.get(WORK)).toBe(stored.get(WORK));
   });
 });

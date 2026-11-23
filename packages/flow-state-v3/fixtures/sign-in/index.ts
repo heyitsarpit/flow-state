@@ -2,7 +2,7 @@ import { Option } from "effect";
 import { benchPoint, benchStress, benchTurn, manifest } from "../manifest.ts";
 import { authIdle, authIdleSetup, sessionOf } from "./app.ts";
 import { idleSamples, idleStories } from "./stories/idle.ts";
-import { passwordRemembered } from "./stories/releases.ts";
+import { passwordRemembered, releaseSamples } from "./stories/releases.ts";
 import {
   bannerLoadFails,
   bannerNewAccount,
@@ -103,6 +103,7 @@ export const signIn = manifest({
     bannerSamples,
     idleSamples,
     recordSamples,
+    releaseSamples,
   ],
   stressSamples: [
     samples,
@@ -112,6 +113,7 @@ export const signIn = manifest({
     bannerSamples,
     idleSamples,
     recordSamples,
+    releaseSamples,
   ],
   long: Option.some(long),
   savedStress: { story: seededStress, seed: 36 },

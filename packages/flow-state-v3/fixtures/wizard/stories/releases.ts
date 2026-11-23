@@ -1,6 +1,6 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -12,10 +12,11 @@ import {
   send,
 } from "../../../src/index.ts";
 import { BookingLive } from "../adapters/booking.ts";
-import { WARN_MS } from "../machines/booking.ts";
+import { booking, picker, wizardGrownSetup } from "../app.ts";
+import { Booking, WARN_MS } from "../machines/booking.ts";
 import { area, slots } from "../operations/reads.ts";
 import { holdSlot } from "../operations/writes.ts";
-import { normal } from "../machines/slot-picker.ts";
+import { normal, SlotPicker } from "../machines/slot-picker.ts";
 import { Inspections } from "../server/booking.ts";
 import { BookingFake } from "../server/layer.ts";
 
@@ -283,3 +284,46 @@ export const confirmingInUse = Story.app(wizardConfirmingSetup, {
   .world(Inspections.hold.hold({ at: "response" }))
   .send(savedPicker, SavedSlotPicker.E.Pick({ slot: `${DAY}T11:00` }))
   .checkpoint("holding");
+
+/**
+ * The records the second release writes while the terms are read and a hold is out, as the store
+ * holds them.
+ */
+export const confirmingRecords: ReadonlyArray<readonly [string, string]> = [
+  [
+    "actor/Wizard/Booking/inspection",
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"acceptedTerms":false,"heldUntil":600000,"slotId":"1970-01-02T09:00","warning":false},"schedules":{"CONFIRMING":{"expire":{"arming":{"_tag":"Due","armedAt":0,"attempt":0,"dueAt":600000}}}},"slots":{},"state":"CONFIRMING"},"format":6}`,
+  ],
+  [
+    "actor/Wizard/SlotPicker/picker",
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"area":"london","day":"1970-01-02","notice":"","open":["1970-01-02T09:00","1970-01-02T11:00"],"postcode":"SW1A 1AA"},"schedules":{},"slots":{},"state":"HOLDING"},"format":6}`,
+  ],
+  [
+    "work/Wizard/SlotPicker/picker",
+    String.raw`{"body":{"lanes":{"":{"Wizard/holdSlot":{"{}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a31-1","claims":[],"hold":"Out","rest":{"area":"london","slot":"1970-01-02T11:00"},"retryCount":0},"queue":[]}}}},"rows":[]},"format":6}`,
+  ],
+];
+
+/**
+ * What a customer and the booking service do around the first release's picker, for generated
+ * runs, with the second release's records put in the store: a booking in a state the first lacks
+ * and a picker it does not save.
+ */
+export const releaseSamples = samplesOf({
+  id: "wizard-releases",
+  story: Story.app(wizardGrownSetup, { id: "wizard-releases/samples", fixtures: [BookingFake] }),
+  names: { setup: "wizardGrownSetup", fixtures: ["BookingFake"] },
+  actors: { booking, picker },
+  servers: { Inspections },
+  failures: confirmingRecords.map(([key, text]) => Fake.storage.put(key, text)),
+  landedFailures: [],
+  values: {},
+  controls: [],
+  steps: (story) =>
+    story
+      .send(picker, SlotPicker.E.Postcode({ text: "SW1A 1AA" }))
+      .send(picker, SlotPicker.E.Day({ day: DAY }))
+      .send(picker, SlotPicker.E.Pick({ slot: `${DAY}T09:00` }))
+      .send(booking, Booking.E.Book())
+      .send(booking, Booking.E.PickAgain()),
+});

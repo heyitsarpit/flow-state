@@ -1,7 +1,7 @@
 import { actorRef } from "../../src/index.ts";
 import { SerializeMachine } from "./machines/clients.ts";
 import { Option } from "effect";
-import { syncOut } from "./stories/releases.ts";
+import { releaseSamples, syncOut } from "./stories/releases.ts";
 import { benchPoint, benchSeries, manifest } from "../manifest.ts";
 import { lanesGrown, lanesGrownSetup } from "./app.ts";
 import { recordSamples, samples, seededStress, stories, stressSamples } from "./stories/usual.ts";
@@ -32,8 +32,8 @@ export const lanes = manifest({
     twoSpellings,
     negativeZero,
   },
-  samples: [samples, recordSamples],
-  stressSamples: [stressSamples, recordSamples],
+  samples: [samples, recordSamples, releaseSamples],
+  stressSamples: [stressSamples, recordSamples, releaseSamples],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: samples, stress: stressSamples }),

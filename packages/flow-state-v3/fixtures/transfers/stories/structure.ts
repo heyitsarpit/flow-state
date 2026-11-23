@@ -4,7 +4,9 @@ import { Customer } from "../machines/customer.ts";
 import { fromAccount, StandingOrder } from "../machines/standing-order.ts";
 import { TransferForm } from "../machines/transfer-form.ts";
 import { balance } from "../operations/reads.ts";
-import { mainCustomer, rent, sendForm } from "../app.ts";
+import { account, mainCustomer, rent, sendForm } from "../app.ts";
+import { Transfers } from "../machines/transfers.ts";
+import { Bank } from "../server/bank.ts";
 import { grownStory, planRent, plannedStory } from "./usual.ts";
 
 const bound = (id: string) =>
@@ -19,6 +21,28 @@ const bound = (id: string) =>
 export const chain = bound("transfers/chain")
   .reload({ reattach: false })
   .ensure(sendForm)
+  .checkpoint("reloaded");
+
+/**
+ * A burst of five transfers whose answers are lost; the form goes first, then the customer, then
+ * the account is forgotten with its five holds, and the tab reloads twice.
+ */
+export const forgetWithHolds = [1, 2, 3, 4, 5]
+  .reduce(
+    (story, n) =>
+      story
+        .world(Bank.transfer.drop({ at: "response" }))
+        .send(account, Transfers.E.Send({ transferId: `t${String(n)}`, cents: 100 * n })),
+    bound("transfers/forget-with-holds").ensure(account),
+  )
+  .advance("30 seconds")
+  .checkpoint("held")
+  .dispose(sendForm)
+  .dispose(mainCustomer)
+  .dispose(account, { how: "forget" })
+  .checkpoint("forgotten")
+  .reload({ reattach: false })
+  .reload({ reattach: false })
   .checkpoint("reloaded");
 
 /**

@@ -9,6 +9,7 @@ import {
   listingOver,
   numberedAccount,
   numberedOver,
+  NumberedTransfers,
   onDeviceOver,
   onDeviceSwitcher,
   threeOut,
@@ -26,6 +27,7 @@ import {
   reportsWithReasons,
   stampIn,
 } from "../restore/opens.ts";
+import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { checked } from "../rules/rules.ts";
 
 // Releases of the bank over one store. Expected results: a memory field the build lacks is
@@ -279,6 +281,28 @@ describe("a release that names transfers by number (Records reference table, lan
     expect(reports(run, 2)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);
     expect(reports(run, 3)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);
     expect([...endedIn(run, 2), ...endedIn(run, 3)]).toEqual([]);
+  });
+
+  it("Records Identity, Carried (@plan.Pending D42): transfer 7 is sent and lands while t1, saved under its text id, stays carried and reported ObligationCarried", async () => {
+    const first = checked(await lostThenReload.run());
+
+    const run = checked(
+      await numberedOver(
+        "transfers/release-numbered-send",
+        first.checkpoints.sending.records.stored,
+      )
+        .ensure(numberedAccount)
+        .send(numberedAccount, NumberedTransfers.E.Send({ transferId: 7, cents: 300 }))
+        .checkpoint("sent")
+        .run(),
+    );
+
+    expect(run.checkpoints.sent.read(Bank.transfer)).toHaveLength(1);
+    expect(run.checkpoints.sent.read(numberedAccount)?.memory.notice.startsWith("sent ")).toBe(
+      true,
+    );
+    expect(reports(run, 2)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);
+    expect(endedIn(run, 2).filter((e) => e.startsWith("success"))).toHaveLength(1);
   });
 
   it("Records I4: the carried transfer's record keeps its bytes across both boots", async () => {

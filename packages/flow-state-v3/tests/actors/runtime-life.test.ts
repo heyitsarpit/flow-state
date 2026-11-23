@@ -31,6 +31,7 @@ import {
   owedForgotten,
   unsureAccountRemoved,
 } from "../../fixtures/transfers/stories/usual.ts";
+import { forgetWithHolds } from "../../fixtures/transfers/stories/structure.ts";
 import type { Evidence } from "../../src/host/inspect.ts";
 import type { ActorRef } from "../../src/index.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
@@ -107,6 +108,30 @@ const forgetsRetiredHold = async (
   expect(undecodable(afterwards, key)).toEqual([]);
   expect(run.checkpoints["reloaded"]?.records.stored.has(key)).toBe(false);
 };
+
+describe("forget with holds, the child first, after a burst (Actors R20, R21, R26; fixtures.md L5, S6)", () => {
+  it("Actors R21, R26: forgetting the account keeps its five holds, listed unbound, and two later boots report and list them, deliver nothing and forget none", async () => {
+    const run = await forgetWithHolds.run();
+    const { held, forgotten, reloaded } = run.checkpoints;
+    const afterwards = run.evidence.slice(before(run, "forgotten").length);
+
+    expect(unsettledAt(held).flatMap((u) => u.lanes)).toHaveLength(5);
+    expect(unsettledAt(forgotten)).toEqual([
+      expect.objectContaining({
+        actor: { machine: "Bank/Transfers", name: "acct-1" },
+        bound: false,
+      }),
+    ]);
+    expect(unsettledAt(reloaded).flatMap((u) => u.lanes)).toHaveLength(5);
+    expect(unbound(afterwards)).toEqual([
+      "work/Bank/Transfers/acct-1",
+      "work/Bank/Transfers/acct-1",
+    ]);
+    expect(afterwards.filter((e) => e._tag === "HoldForgotten" || e._tag === "Delivered")).toEqual(
+      [],
+    );
+  });
+});
 
 describe("unsettledWrites (Actors R20, R26)", () => {
   it("Actors R26: the transfer the bank has not taken is listed by its account, and nothing once it answers", async () => {

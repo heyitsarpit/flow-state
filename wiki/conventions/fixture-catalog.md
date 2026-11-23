@@ -97,12 +97,12 @@ it. Steps 9 (browser), 10 (CLI) and 17 (Story words) add no feature, so no cell 
 | Attempts: `O.x.retry`, `retryable`, `StillUnknown`                           | U   | .   | U   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   |
 | `NotSent { Restored }`, `unknown { Restored }`                               | U   | .   | .   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   |
 | `StorageRefused`, `NoPersistence`                                            | 13  | .   | .   | .   | U   | .   | 1   | .   | .   | .   | .   | .   | .   | .   | .   | 13  |
-| `NotSent { OldVersion }`                                                     | .   | .   | 7   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 7   | .   | 7   |
+| `NotSent { OldVersion }` (cut: @plan.Pending D42)                            | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   |
 | `NotSent { Disposed }`, `unknown { Disposed }`                               | .   | 1   | .   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   |
 | `notSent:`, `otherwise`, `Flow.ignore`, mapper `Defect`                      | 1   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   | 2   | .   | .   |
 | canonical keys, `InvalidKey`, `KeyOmitsInput`                                | .   | .   | U   | .   | 1   | .   | .   | .   | .   | .   | .   | 4   | .   | .   | .   | .   |
 | `progress`                                                                   | .   | .   | .   | .   | 4   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | 4   |
-| `previous` holds, `O.x.previous`                                             | .   | .   | 7   | .   | 7   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 7   |
+| `previous` holds, `O.x.previous` (cut: @plan.Pending D42)                    | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   |
 | `idempotency`                                                                | 4   | .   | .   | .   | 4   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   |
 | `guarded`                                                                    | .   | .   | .   | .   | 12  | .   | .   | .   | .   | .   | .   | .   | .   | 12  | 12  | .   |
 | owed endings, quarantine                                                     | U   | .   | .   | .   | U   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | 4   |
@@ -405,8 +405,8 @@ A sync client whose three remotes differ only in lane policy. Kept as it is. Sou
     canonical forms added at step 1); `persist`, restore, reload (persisted lanes).
   - **step 1:** a deep mailbox, no ending lost (events well past the old scale to one `Lanes/*` actor); `serialize`, a
     deep queue, no ending lost (`Lanes/serialize` well past the old 64 queued).
-  - **step 7:** `NotSent { OldVersion }` (release 2 changes the `sync` key fingerprint); `previous` holds,
-    `O.x.previous` (the old-key lane held under release 2).
+  - **step 7:** release 2 changes the `sync` key: the old-key lane is carried and other keys send. `NotSent {
+    OldVersion }` and `previous` holds: cut: @plan.Pending D42.
 - **Scenarios:**
   - [x] **Usual and load:** `usual`, `seededStress`, `nearBound` (12 queued) (have). built: `lanes/usual`,
     `lanes/stress-36`, `lanes/stress-near-bound`.
@@ -429,7 +429,7 @@ A sync client whose three remotes differ only in lane policy. Kept as it is. Sou
     whose key holds a page number.
   - [ ] **Combinations:** release 2 keys `serialize` by repository and branch: the lane held under the old key is
     carried, reported at each boot and read again by release 1 (`tests/lanes/releases.test.ts`, @task.V3.T56).
-    `NotSent { OldVersion }` and `previous` wait on the user's question on @task.V3.T56.
+    `NotSent { OldVersion }` and `previous`: cut: @plan.Pending D42.
   - [x] **Findings:** `stressDisplacedPastItems` and `displacedOnWire` (have). built:
     `lanes/stress-displaced-past-items`, `lanes/displaced-on-wire`.
 
@@ -568,8 +568,8 @@ kamp.us for rows restored after a failure.
     (R `balance` on an account switch); `O.x.setData`, `O.x.invalidate`, `O.x.clear` (`invalidate` R `balance` after T
     `transfer`); `optimistic` values on a read (a pending balance on R `balance`); `progress` (T `depositCheque` in
     `ChequeDeposit`); `idempotency` (T `transfer` by transfer id (one-line edit)).
-  - **step 7:** `previous` holds, `O.x.previous` (a held transfer under a changed key); release versions, saved-shape
-    reset, migration (release 2 of `Customer`).
+  - **step 7:** release versions, saved-shape reset, migration (release 2 of `Customer`); a held transfer under a
+    changed key is carried while other keys send. `previous` holds: cut: @plan.Pending D42.
   - **step 12:** `guarded` (a record version ends an unknown transfer); `entity`, `domain`,
     `read(...).list`/`.one`/`.byKey` (R `transfers` domain); `predicts`, repair, `basedOn` (a pending transfer
     predicted); `.gone` tombstones (a cancelled scheduled transfer); `pagedBy`, `more` (statement pages).
@@ -641,7 +641,7 @@ kamp.us for rows restored after a failure.
   - [ ] **Releases (step 7, @task.V3.T56; `tests/transfers/releases.test.ts`):** `AutopayCustomer` renames, adds and
     reorders memory with reminders running; a newer build's group kept whole (`transfers/newer-record`); retired holds
     forgotten, then three boots (L4); `OnDeviceSwitcher` stops saving the history (persist off); `NumberedTransfers`
-    changes the key, its old lane carried (`previous` waits on the user's question).
+    changes the key: transfer 7 is sent while t1's old lane stays carried (`previous`: cut: @plan.Pending D42).
   - [x] **Variety:** a shared account against a form of its own. built: `transfers/check-and-send`.
   - [ ] **Variety:** a local form. left: @task.V3.T76, needs a Story word that drives a `createActor` actor
     (`Story.machine`); the form is shared until then.
@@ -701,8 +701,10 @@ kamp.us for rows restored after a failure.
       `transfers/interrupt-cleanup-fails`, port fake `BankFakeCleanupThrows`.
     - [x] E7: forget drops a held wire whose operation and contract an earlier release had, with HoldForgotten, and
       the next boot neither reports nor keeps it (Actors R21). No source. built: `transfers/forgotten-retired-wire`.
-    - [ ] L5, S6 child-first and forget-with-hold orders, and step samples offering hold, drop and release words for
-      `unsettledWrites`. left: owner @task.V3.T56 (forget and reload orders over held lanes).
+    - [ ] L5, S6 child-first and forget-with-hold: a burst of five lost transfers, the form then the customer
+      disposed, the account forgotten with its holds and two boots (`transfers/forget-with-holds`,
+      `tests/actors/runtime-life.test.ts`, @task.V3.T56). Step samples offering hold, drop and release words for
+      `unsettledWrites`: left: @task.V3.T56 builder, with the generator's samples.
     - [ ] CleanupFailed under load. left: owner @task.V3.T100. HoldForgotten under load. left: owner @task.V3.T56.
 
 ### sign-in
@@ -1337,8 +1339,8 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
   - **step 4:** `resource`, `O.x.lookup` (R `cards`, `comments`); `O.x.subscribe`, `staleTime`, `gcTime`, `O.x.refetch`
     (R `cards`); resource `subscribe.each` (R `cards` per column); `placeholder({ previous, input })` (R `cards` on a
     filter change); `serialize`, a deep queue, no ending lost (T `addComment` per card).
-  - **step 7:** `NotSent { OldVersion }` (a move held across release 2); release versions, saved-shape reset, migration
-    (release 2 of `Board`).
+  - **step 7:** release versions, saved-shape reset, migration (release 2 of `Board`). `NotSent { OldVersion }`:
+    cut: @plan.Pending D42.
   - **step 8:** `keys`, `paused`, `pausedBy`, `restartOn`, `disarmOn` (`Toast`'s pause reasons); `props`, `onProps`
     (`AssigneePicker`); `emits`, `onEmit` (`AssigneePicker`'s `Picked`); `send(ref, event)` (`CardMenu` sends
     `CardArrived` to another `Board`).
@@ -1550,6 +1552,8 @@ checked here).
       `testShouldReconnectTrueGrowsTheBackoff`, `testSyncedSessionResetsTheBackoff`,
       `testTerminalCloseStopsReconnecting` (not checked here).
   - [ ] **Variety:** `every` against `latest`; with and without `catchUp`; one connection against one per thread.
+  - [ ] **Releases (step 7, @task.V3.T56):** a release for shared computers stops saving `Account`: its record is
+    kept unread and reported, and the release back reads Ada (`tests/chat/releases.test.ts`).
   - **Findings:**
     - [ ] Only the latest of two overlapping resumes applies. Copies [chat.test.ts:1814][ai-chat] "should only apply the
       latest overlapping resumed stream".
@@ -1604,8 +1608,9 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     endings, `Flow.uncertain`, `unknown` (T `save`, `upload`); Attempts: `O.x.retry`, `retryable`, `StillUnknown` (T
     `upload` retried); `progress` (T `upload`); owed endings, quarantine (T `save`); `persist`, restore, reload
     (`Document`); Runtime per scope, `dispose` (a Runtime per document scope).
-  - **step 7:** `NotSent { OldVersion }` (a save held across release 2); `previous` holds, `O.x.previous` (T `upload`'s
-    old-key lane); release versions, saved-shape reset, migration (release 2 migrates sections).
+  - **step 7:** release versions, saved-shape reset, migration (release 2 migrates sections); a save held across a
+    release whose key changed is carried (`draft/release-by-revision`). `NotSent { OldVersion }` and `previous`
+    holds: cut: @plan.Pending D42.
   - **step 8:** `createActor`, `disposeActor` (`Outline`); resource `subscribe.each` (R `children` per outline branch).
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `ops`); `reconnect`, `idleTime`, `Flapping`,
     `ReleaseOverdue` (S `ops`); `Feed.live` proof, `missed` (`Unproven`, `Lost`, `Reset`) (S `ops`).

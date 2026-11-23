@@ -434,4 +434,22 @@ export const recordFaults: ReadonlyArray<Fault> = [
     '                        channel: "unknown" as const,\n                        reason: "Restored",\n                        value: undefined,',
     '                        channel: "notSent" as const,\n                        reason: "Restored",\n                        value: { why: "Restored" },',
   ),
+  fault(
+    "reset-overwritten-at-boot",
+    "Restore I11, Records I4",
+    ["tests/wizard/releases.test.ts"],
+    "a position the boot resets for a state the build lacks is marked, so the boot's capture removes its bytes before a fresh actor saves",
+    "src/core/admit.ts",
+    "    onFailure: (q) => ({ ...nothing, quarantined: [[position.key, q]] }) satisfies Share,",
+    "    onFailure: (q) =>\n      ({\n        ...nothing,\n        quarantined: [[position.key, q]],\n        dirty: [[position.key, Mark.Actor({ actor: named.actor })]],\n      }) satisfies Share,",
+  ),
+  fault(
+    "local-actor-saved",
+    "WriteAhead I3",
+    ["tests/draft/local-documents.test.ts"],
+    "a local actor of a persisted machine has its records written",
+    "src/core/tx.ts",
+    "    !actor.name.startsWith(LOCAL_PREFIX);",
+    "    (actor.name.startsWith(LOCAL_PREFIX) || true);",
+  ),
 ];

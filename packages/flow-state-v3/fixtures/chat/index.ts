@@ -1,4 +1,5 @@
 import { Option } from "effect";
+import { adaKept } from "./stories/releases.ts";
 import { benchTurn, manifest } from "../manifest.ts";
 import { chatGrownApp, chatSetup, threadOf } from "./app.ts";
 import { manyThreads, seededStress, sendBurst } from "./stories/load.ts";
@@ -13,7 +14,15 @@ export const chat = manifest({
   name: "chat",
   setup: chatSetup,
   app: chatGrownApp,
-  stories: { ...stories, sendBurst, manyThreads, seededStress, uploadProgress, uploadStopped },
+  stories: {
+    ...stories,
+    sendBurst,
+    manyThreads,
+    seededStress,
+    uploadProgress,
+    uploadStopped,
+    adaKept,
+  },
   samples: [samples, attachmentSamples],
   stressSamples: [samples, attachmentSamples],
   long: Option.none(),

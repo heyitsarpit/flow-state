@@ -1,5 +1,5 @@
 import { actorRef } from "../../src/index.ts";
-import { threeOut } from "./stories/releases.ts";
+import { releaseSamples, threeOut } from "./stories/releases.ts";
 import { TransfersMachine } from "./machines/transfers.ts";
 import { Option } from "effect";
 import { benchPoint, benchStress, benchTurn, manifest } from "../manifest.ts";
@@ -49,6 +49,7 @@ import {
   customerForgotten,
   formBoundLate,
   formFirst,
+  forgetWithHolds,
   orderChain,
   orderCustomerForgotten,
   orderFirst,
@@ -71,6 +72,7 @@ export const transfers = manifest({
     checkAndSend,
     chain,
     formFirst,
+    forgetWithHolds,
     customerForgotten,
     manyAccounts,
     owedAtBoot,
@@ -104,6 +106,7 @@ export const transfers = manifest({
     recordSamples,
     balanceSamples,
     depositSamples,
+    releaseSamples,
   ],
   stressSamples: [
     stressSamples,
@@ -115,6 +118,7 @@ export const transfers = manifest({
     recordSamples,
     balanceSamples,
     depositSamples,
+    releaseSamples,
   ],
   long: Option.some(long),
   savedStress: { story: seededStress, seed: 45 },

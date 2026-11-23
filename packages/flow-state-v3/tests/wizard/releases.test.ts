@@ -8,6 +8,7 @@ import {
   confirmingInUse,
   confirmingOver,
   savedPicker,
+  wizardConfirmingSetup,
 } from "../../fixtures/wizard/stories/releases.ts";
 import { slotsUsual } from "../../fixtures/wizard/stories/slots.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
@@ -111,6 +112,24 @@ describe("a rollback to the release whose booking has no terms step (Records R7,
     expect(run.checkpoints.booted.read(booking)?.state).toBe("PICKING");
   });
 
+  it("Records I4, Restore I11: the reset booking keeps its bytes until a fresh booking saves: a boot that ensures nothing writes none of them", async () => {
+    const second = checked(await confirmingInUse.run());
+    const stored = second.checkpoints.holding.records.stored;
+
+    const run = checked(
+      await Story.app(wizardGrownSetup, {
+        id: "wizard/rolled-back-unread",
+        fixtures: [BookingFake],
+      })
+        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+        .reload({ reattach: false })
+        .checkpoint("booted")
+        .run(),
+    );
+
+    expect(run.checkpoints.booted.records.stored.get(BOOKING)).toBe(stored.get(BOOKING));
+  });
+
   it.fails("Records Fates Reset, The definition fingerprint (a): the reset is reported RecordShapeChanged, since the record's stamp is the second release's", async () => {
     const second = checked(await confirmingInUse.run());
     const run = await rolledBack(second.checkpoints.holding.records.stored);
@@ -154,5 +173,29 @@ describe("an upgrade to the release with a terms step (Records R7, R19; Schedule
     expect(Option.isSome(secondStamp)).toBe(true);
     expect(firstStamp).not.toEqual(secondStamp);
     expect(stampIn(run.checkpoints.restored.records.stored, BOOKING)).toEqual(secondStamp);
+  });
+
+  it("Schedules R14, Turn R17 (fixtures.md E5): a hold whose end passed while no release ran expires at once when the second release boots, never a full hold later", async () => {
+    const first = checked(await slotsUsual.run());
+
+    const run = checked(
+      await Story.app(wizardConfirmingSetup, {
+        id: "wizard/release-past-due",
+        fixtures: [BookingFake],
+      })
+        .world(
+          ...[...first.checkpoints.held.records.stored].map(([key, text]) =>
+            Fake.storage.put(key, text),
+          ),
+        )
+        .advance("15 minutes")
+        .reload({ reattach: false })
+        .ensure(confirmingBooking)
+        .checkpoint("restored")
+        .run(),
+    );
+
+    expect(run.checkpoints.restored.read(confirmingBooking)?.state).toBe("EXPIRED");
+    expect(run.checkpoints.restored.read(confirmingBooking)?.memory.slotId).toBe("");
   });
 });

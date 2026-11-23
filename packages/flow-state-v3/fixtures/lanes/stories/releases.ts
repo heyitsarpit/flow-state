@@ -1,6 +1,6 @@
 import { Effect, Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -120,3 +120,51 @@ export const syncOut = lanesStory("lanes/release-sync-out")
   .world(Git.sync.hold({ at: "response" }))
   .send(serializeClient, Serialize.E.Commit({ repo: "flow" }))
   .checkpoint("out");
+
+/**
+ * The records the branch release writes for a sync of `flow`'s `main` that is out, as the store
+ * holds them.
+ */
+export const branchRecords: ReadonlyArray<readonly [string, string]> = [
+  [
+    "actor/Lanes/serialize/serialize-1",
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{},"schedules":{},"slots":{},"state":"READY"},"format":6}`,
+  ],
+  [
+    "work/Lanes/serialize/serialize-1",
+    String.raw`{"body":{"lanes":{"":{"Lanes/sync-serialize":{"{\"repo\":\"flow\",\"branch\":\"main\"}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a32-1","claims":[],"hold":"Out","rest":{},"retryCount":0},"queue":[]}}}},"rows":[]},"format":6}`,
+  ],
+];
+
+/**
+ * What the first release's `serialize` client and the Git host do, for generated runs, with the
+ * branch release's records put in the store: a lane whose key the first release cannot read.
+ */
+export const releaseSamples = samplesOf({
+  id: "lanes-releases",
+  story: lanesStory("lanes-releases/samples"),
+  names: { setup: "lanesSetup", fixtures: ["GitFake"] },
+  actors: { serializeClient },
+  servers: { Git },
+  failures: branchRecords.map(([key, text]) => Fake.storage.put(key, text)),
+  landedFailures: [],
+  values: {},
+  controls: [],
+  steps: (story) =>
+    story
+      .send(serializeClient, Serialize.E.Commit({ repo: "flow" }))
+      .send(serializeClient, Serialize.E.Twice({ repo: "flow" }))
+      .send(serializeClient, Serialize.E.Cancel({ repo: "flow" }))
+      .send(serializeClient, Serialize.E.Retry({ repo: "flow" })),
+});
+
+/**
+ * The branch release in use, as a Story built on call: a sync of `flow`'s `main` is out when the
+ * store is read.
+ */
+export const branchOut = () =>
+  branchesOver("lanes/release-branch-out", new Map())
+    .ensure(branchClient)
+    .world(Git.sync.hold({ at: "response" }))
+    .send(branchClient, BranchSerialize.E.Commit({ repo: "flow", branch: "main" }))
+    .checkpoint("written");

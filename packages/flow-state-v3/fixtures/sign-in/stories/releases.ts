@@ -1,6 +1,6 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -12,7 +12,9 @@ import {
 } from "../../../src/index.ts";
 import { AuthLive } from "../adapters/auth.ts";
 import { ProfileLive } from "../adapters/profiles.ts";
-import { mainSession } from "../app.ts";
+import { authGrownSetup, mainReturn, mainSession } from "../app.ts";
+import { ReturnTo } from "../machines/return-to.ts";
+import { Profiles } from "../server/profiles.ts";
 import { AuthSession, AuthSessionMachine } from "../machines/session.ts";
 import { SignInMachine } from "../machines/sign-in.ts";
 import { AuthFake, ProfileFake } from "../server/layer.ts";
@@ -169,3 +171,38 @@ export const passwordRemembered = Story.app(authPasswordSetup, {
   .send(passwordForm, PasswordSignIn.E.Email({ email: "elif@kamp.us" }))
   .send(passwordForm, PasswordSignIn.E.StaySignedIn({ stay: true }))
   .checkpoint("remembered");
+
+/**
+ * The record the second release writes for a remembered password form, as the store holds it.
+ */
+export const passwordRecords: ReadonlyArray<readonly [string, string]> = [
+  [
+    "actor/Auth/PasswordSignIn/password",
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"email":"elif@kamp.us","stay":true},"schedules":{},"slots":{},"state":"REMEMBERED"},"format":6}`,
+  ],
+];
+
+/**
+ * What Elif and the profile service do in the first release, for generated runs, with the second
+ * release's password form put in the store: a machine the first release does not declare.
+ */
+export const releaseSamples = samplesOf({
+  id: "auth-releases",
+  story: Story.app(authGrownSetup, {
+    id: "auth-releases/samples",
+    fixtures: [AuthFake, ProfileFake],
+  }),
+  names: { setup: "authGrownSetup", fixtures: ["AuthFake", "ProfileFake"] },
+  actors: { mainSession, mainReturn },
+  servers: { Profiles },
+  failures: passwordRecords.map(([key, text]) => Fake.storage.put(key, text)),
+  landedFailures: [],
+  values: {},
+  controls: [],
+  steps: (story) =>
+    story
+      .send(mainReturn, ReturnTo.E.Save({ route: "/sozluk/effect", draft: "merhaba" }))
+      .send(mainSession, AuthSession.E.SignedIn())
+      .send(mainSession, AuthSession.E.Handle({ handle: "elif-kaya" }))
+      .send(mainSession, AuthSession.E.SubmitHandle()),
+});

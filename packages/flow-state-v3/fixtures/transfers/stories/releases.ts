@@ -1,6 +1,6 @@
 import { Effect, Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -13,7 +13,7 @@ import {
 } from "../../../src/index.ts";
 import { AccountsLive } from "../adapters/accounts.ts";
 import { BankLive } from "../adapters/bank.ts";
-import { account, mainCustomer } from "../app.ts";
+import { account, bankGrownSetup, mainCustomer } from "../app.ts";
 import { RECENT } from "../machines/account-switcher.ts";
 import { Bills, Customer, CustomerMachine, dueOf } from "../machines/customer.ts";
 import { BankApi } from "../services.ts";
@@ -338,3 +338,68 @@ export const numberedOver = (id: string, stored: ReadonlyMap<string, string>) =>
   Story.app(bankNumberedSetup, { id, fixtures: [BankFake] })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
+
+/**
+ * The records later releases write: the autopay release's customer, and the numbered release's
+ * account with transfer 7 out, as the store holds them.
+ */
+export const laterRecords: ReadonlyArray<readonly [string, string]> = [
+  [
+    "actor/Bank/Customer/me",
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"account":"","autopay":true,"bills":[],"lastReminded":{},"snoozed":false},"schedules":{"ACTIVE":{"remind":[]}},"slots":{},"state":"ACTIVE"},"format":6}`,
+  ],
+  [
+    "actor/Bank/Transfers/acct-1",
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"notice":""},"schedules":{},"slots":{},"state":"READY"},"format":6}`,
+  ],
+  [
+    "work/Bank/Transfers/acct-1",
+    String.raw`{"body":{"lanes":{"":{"Bank/transfer":{"{\"transferId\":7}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a32-1","claims":[],"hold":"Out","rest":{"cents":500},"retryCount":0},"queue":[]}}}},"rows":[]},"format":6}`,
+  ],
+];
+
+/**
+ * What the customer, the account and the bank do in the first release, for generated runs, with
+ * later releases' records put in the store: a customer with fields the first lacks, and a lane
+ * whose key the first cannot read.
+ */
+export const releaseSamples = samplesOf({
+  id: "bank-releases",
+  story: Story.app(bankGrownSetup, {
+    id: "bank-releases/samples",
+    fixtures: [BankFake, AccountsFake],
+  }),
+  names: { setup: "bankGrownSetup", fixtures: ["BankFake", "AccountsFake"] },
+  actors: { account, mainCustomer },
+  servers: { Bank },
+  failures: laterRecords.map(([key, text]) => Fake.storage.put(key, text)),
+  landedFailures: [],
+  values: {},
+  controls: [],
+  steps: (story) =>
+    story
+      .send(mainCustomer, Customer.E.Choose({ account: "acct-1" }))
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .send(account, Transfers.E.Resend({ transferId: "t1" }))
+      .send(account, Transfers.E.Abandon({ transferId: "t1" })),
+});
+
+/**
+ * The autopay release in use, as a Story built on call: the customer turns autopay on.
+ */
+export const autopayOn = () =>
+  autopayOver("transfers/release-autopay-on", new Map())
+    .ensure(autopayCustomer)
+    .send(autopayCustomer, AutopayCustomer.E.Autopay({ on: true }))
+    .checkpoint("written");
+
+/**
+ * The numbered release in use, as a Story built on call: transfer 7's answer is held when the
+ * store is read.
+ */
+export const numberedOut = () =>
+  numberedOver("transfers/release-numbered-out", new Map())
+    .ensure(numberedAccount)
+    .world(Bank.transfer.hold({ at: "response" }))
+    .send(numberedAccount, NumberedTransfers.E.Send({ transferId: 7, cents: 500 }))
+    .checkpoint("written");

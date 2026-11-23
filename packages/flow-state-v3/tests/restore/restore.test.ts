@@ -21,7 +21,7 @@ import { account } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
-import { Fake, type StoryRun } from "../../src/host/testing/index.ts";
+import { evidenceOf, Fake, type StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { checked } from "../rules/rules.ts";
 import { reportsWithReasons } from "./opens.ts";
@@ -436,5 +436,42 @@ describe("kill points of a first send (Restore R3, I8)", () => {
     expect(run.checkpoints.after.inspection.lanes).toEqual([
       expect.objectContaining({ state: "Held" }),
     ]);
+  });
+});
+
+describe("what a reload gives the next tab (Persistence O4; Restore R1, R3, I7)", () => {
+  // A transfer's answer is lost and the tab reloads; right after it, the account sends again.
+  const resent = () =>
+    bankStory("restore/send-after-reload")
+      .ensure(account)
+      .world(Bank.transfer.hold({ at: "response" }))
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .reload()
+      .send(account, Transfers.E.Send({ transferId: "t2", cents: 700 }))
+      .checkpoint("sent")
+      .run()
+      .then(checked);
+
+  it("Persistence O4: the restored account is a new incarnation, never the earlier tab's", async () => {
+    const run = await resent();
+
+    const incarnations = (open: number) =>
+      inOpen(run, open).flatMap((e) => (e._tag === "Published" ? [e.incarnation] : []));
+
+    expect(incarnations(1).length > 0).toBe(true);
+    expect(incarnations(2).length > 0).toBe(true);
+    expect(incarnations(2).filter((id) => incarnations(1).includes(id))).toEqual([]);
+  });
+
+  it("Restore R1, I7: the owed unknown of the lost transfer is heard before the send made right after the reload runs", async () => {
+    const run = await resent();
+    const unsure = evidenceOf(run, Transfers.E.Unsure).filter((e) => e._tag === "Delivered");
+    const sends = evidenceOf(run, Transfers.E.Send).filter((e) => e._tag === "Turn");
+
+    expect(unsure).toHaveLength(1);
+    expect(sends).toHaveLength(2);
+    const at = (e: (typeof run.evidence)[number]) => run.evidence.indexOf(e);
+
+    expect(unsure.map(at).every((u) => sends.slice(1).every((s) => u < at(s)))).toBe(true);
   });
 });

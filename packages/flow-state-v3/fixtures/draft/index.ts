@@ -2,7 +2,7 @@ import { Option } from "effect";
 import { benchSeries, manifest } from "../manifest.ts";
 import { documentApp, documentSetup, libraryOf } from "./app.ts";
 import { documentSamples, documentStories } from "./stories/document.ts";
-import { bootOver, saveOut } from "./stories/releases.ts";
+import { bootOver, releaseSamples, saveOut } from "./stories/releases.ts";
 import { samples, savedEntry, seededStress, stories } from "./stories/usual.ts";
 
 /**
@@ -13,8 +13,8 @@ export const draft = manifest({
   setup: documentSetup,
   app: documentApp,
   stories: { ...stories, ...documentStories, saveOut },
-  samples: [samples, documentSamples],
-  stressSamples: [samples, documentSamples],
+  samples: [samples, documentSamples, releaseSamples],
+  stressSamples: [samples, documentSamples, releaseSamples],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: samples, stress: samples }),
