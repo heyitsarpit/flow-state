@@ -3705,6 +3705,16 @@ tasks
             the host's before view across the instance boundary as an emit does, so its type face, compile and walk row
             land with that port family and a Story of their own, not as an untested row here. Flow.exit, Flow.callback
             and Flow.optional are built.
+        comment     2026-11-23T21:28:58Z
+            Resume note (builder, 2026-11-24): un-pend plan, one app per commit. Per app: git mv the grown machine
+            (room, thread, document, search-page, cart, checkout-flow, session, repo, transfer-form) over machines/, the
+            fragments into machines/, pending/stories.ts to stories/fragments.ts and samples.ts to
+            stories/fragment-samples.ts, fold pending/app.ts into app.ts (its setup's added services and refs join the
+            base ones), spread pending/manifest.ts into index.ts, move tests/pending/<app> to tests/<app> with fixed
+            imports, then fix the fallout (Stories missing a fake for a fragment's service, snapshots now showing
+            slots). Kanban joins fixtures/index.ts and flow.config.ts. Last: lift the pending excludes (tsconfig,
+            vite.config, registry tests), fix the pending tests' type errors, rg pending. Faults after, with
+            final paths.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress
