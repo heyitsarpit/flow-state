@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, tagged } from "../fragments.ts";
+import { playedFragments, tagged } from "../../fragments.ts";
 
 // "Check all": a raise from the board into its columns, from each column into its cards, and from
 // the named card into its checklist (Changes R15, W10; Machines O1, O3). The fixture loads inside

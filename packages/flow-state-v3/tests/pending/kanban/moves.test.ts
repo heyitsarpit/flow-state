@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { playedFragments } from "../fragments.ts";
+import { playedFragments } from "../../fragments.ts";
 import type { Cut } from "../../../src/host/testing/index.ts";
 
 // Kanban's moves (`moveCard`, `latest` per card) and a card's detail panel (a local actor reading

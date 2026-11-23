@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, tagged } from "../fragments.ts";
+import { playedFragments, tagged } from "../../fragments.ts";
 
 // A raise into `Room`'s probes, placed `.each` on its ONLINE node: every live copy, in list order,
 // and no frozen one (Changes R15, W10; Machines O1). The fixture loads inside each test, since

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, sweptClean } from "../fragments.ts";
+import { playedFragments, sweptClean } from "../../fragments.ts";
 
 // Transfers' extra check, the `StepUp` subroutine in `TransferForm` (not persisted). Expected
 // results: Machines O1, O2 (entered at its state; left by an exit or abandoned by a host

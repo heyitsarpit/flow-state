@@ -7,7 +7,7 @@ import {
   playedFragments,
   repairsOf,
   sweptClean,
-} from "../fragments.ts";
+} from "../../fragments.ts";
 
 // Fragments in the chat fixture: `Composer`, a root trait on `Thread` reset by the message it
 // replies to, whose `Upload` copies (`.each({ of: "attachments", by: "ref", max: 10 })`) own the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, repairsOf, sweptClean } from "../fragments.ts";
+import { playedFragments, repairsOf, sweptClean } from "../../fragments.ts";
 
 // `CartLine` copies over `Cart`'s lines, a record by line id (`.each({ of: "lines", max: 200 })`:
 // one copy per key, in the record's order). Clearing the cart is a raise into every line, each

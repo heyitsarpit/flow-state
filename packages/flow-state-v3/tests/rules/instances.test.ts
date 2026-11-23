@@ -1,51 +1,79 @@
+import { Brand } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
-import { instanceRules, type Oracle } from "./instances.ts";
+import { Evidence, type EvidenceOf } from "../../src/host/inspect.ts";
+import { instanceBreaches, type Oracle } from "./instances.ts";
 
 // The instance rules can fail: each breach the Changes Spec names (its T13 faults) is caught on a
 // hand-written run, and the same run without the breach passes.
 
 const actor = { machine: "Test/Host", name: "h" };
 
+const keysIn = (memory: EvidenceOf<"Published">["memory"]) => {
+  const keys = memory["keys"];
+
+  return Array.isArray(keys) ? keys.map(String) : [];
+};
+
 const oracle: Oracle = {
   wanted: (state, memory) => ({
-    live:
-      state === "OPEN" ? (memory["keys"] as ReadonlyArray<string>).map((k) => `items[${k}]`) : [],
-    frozen:
-      state === "OPEN" ? [] : (memory["keys"] as ReadonlyArray<string>).map((k) => `items[${k}]`),
+    live: state === "OPEN" ? keysIn(memory).map((k) => `items[${k}]`) : [],
+    frozen: state === "OPEN" ? [] : keysIn(memory).map((k) => `items[${k}]`),
   }),
   callbacks: (address) => (address.startsWith("items[") ? 1 : 0),
 };
 
-const runOf = (evidence: ReadonlyArray<object>) => ({ evidence }) as unknown as StoryRun;
-
-const breaches = (evidence: ReadonlyArray<object>) =>
-  instanceRules({ "Test/Host": oracle }).flatMap((r) => r.breaches(runOf(evidence)));
+const breaches = (evidence: ReadonlyArray<Evidence>) =>
+  instanceBreaches({ "Test/Host": oracle }, evidence);
 
 const published = (
   state: string,
   keys: ReadonlyArray<string>,
   ids: ReadonlyArray<string>,
-  status = "Live",
-) => ({
-  _tag: "Published",
-  actor,
-  state,
-  memory: { keys },
-  instances: keys.map((k, n) => ({ address: `items[${k}]`, id: ids[n], status })),
+  status: "Live" | "Frozen" = "Live",
+) =>
+  Evidence.Published({
+    actor,
+    incarnation: "i1",
+    why: "Turn",
+    state,
+    memory: { keys },
+    instances: keys.map((k, n) => ({ address: `items[${k}]`, id: ids[n] ?? "", status })),
+  });
+
+type Step = EvidenceOf<"Turn">["steps"][number];
+
+type Cause = EvidenceOf<"Turn">["parts"][number]["cause"];
+
+const addressOf = Brand.nominal<Extract<Cause, { readonly _tag: "Abandoned" }>["of"]>();
+
+const part = (cause: Cause) => ({
+  at: "",
+  node: "root",
+  target: "self",
+  address: "",
+  cause,
 });
 
-const turn = (steps: ReadonlyArray<object>, abandoned: ReadonlyArray<string>) => ({
-  _tag: "Turn",
-  actor,
-  steps,
-  parts: [
-    { address: "", cause: { _tag: "Source" } },
-    ...abandoned.map((of) => ({ address: "", cause: { _tag: "Abandoned", of } })),
-  ],
-});
+const turn = (steps: ReadonlyArray<Step>, abandoned: ReadonlyArray<string>) =>
+  Evidence.Turn({
+    actor,
+    event: "Go",
+    from: "OPEN",
+    to: "OPEN",
+    steps,
+    members: [],
+    parts: [
+      part({ _tag: "Source" }),
+      ...abandoned.map((of) => part({ _tag: "Abandoned", of: addressOf(of) })),
+    ],
+  });
 
-const end = (address: string, cause: string) => ({ _tag: "End", address, cause });
+// RETURN_TYPE: a step of any kind, as a turn's steps list holds it.
+const end = (address: string, cause: Extract<Step, { readonly _tag: "End" }>["cause"]): Step => ({
+  _tag: "End",
+  address,
+  cause,
+});
 
 describe("the instance rules catch the Spec's faults (Changes T4, T13)", () => {
   it("a key that leaves, told once, passes", () => {
@@ -69,7 +97,7 @@ describe("the instance rules catch the Spec's faults (Changes T4, T13)", () => {
   });
 
   it("Changes I8, faults abandoned-at-actor-end and abandoned-with-host: a callback at ActorEnded, HostEnded, Dropped or Exit is caught", () => {
-    for (const cause of ["ActorEnded", "HostEnded", "Dropped", "Exit"])
+    for (const cause of ["ActorEnded", "HostEnded", "Dropped", "Exit"] as const)
       expect(breaches([turn([end("items[a]", cause)], ["items[a]"])])).not.toEqual([]);
   });
 
@@ -84,27 +112,25 @@ describe("the instance rules catch the Spec's faults (Changes T4, T13)", () => {
   });
 
   it("Changes I1: a published Live set other than the wanted one is caught", () => {
-    expect(
-      breaches([
-        published("OPEN", ["a"], ["1"]),
-        { ...published("OPEN", ["a"], []), instances: [] },
-      ]),
-    ).not.toEqual([]);
+    const none = Evidence.Published({ ...published("OPEN", ["a"], ["1"]), instances: [] });
+
+    expect(breaches([published("OPEN", ["a"], ["1"]), none])).not.toEqual([]);
   });
 
   it("Changes I2: a Live instance under a Frozen host is caught", () => {
     expect(
       breaches([
-        {
-          _tag: "Published",
+        Evidence.Published({
           actor: { machine: "Other/M", name: "m" },
+          incarnation: "i1",
+          why: "Turn",
           state: "X",
           memory: {},
           instances: [
             { address: "a", id: "1", status: "Frozen" },
             { address: "a/b", id: "2", status: "Live" },
           ],
-        },
+        }),
       ]),
     ).not.toEqual([]);
   });

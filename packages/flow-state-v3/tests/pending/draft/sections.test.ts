@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, sweptClean } from "../fragments.ts";
+import { playedFragments, sweptClean } from "../../fragments.ts";
 
 // Draft's sections: `Section` copies `.each(...).resumable()` on the document's EDITING node, each
 // with an `ImageUpload` reset by its image, owning the image's put and releasing it when

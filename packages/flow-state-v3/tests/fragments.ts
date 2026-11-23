@@ -1,9 +1,10 @@
 import { expect } from "vite-plus/test";
-import { Step, type Story, type StoryRun } from "../../src/host/testing/index.ts";
-import { played } from "../rules/played.ts";
-import { forked } from "../rules/sweep.ts";
+import { Step, type Story, type StoryRun } from "../src/host/testing/index.ts";
+import { played } from "./rules/played.ts";
+import { forked } from "./rules/sweep.ts";
 
-export { LIMITS } from "../limits.ts";
+export { LIMITS } from "./limits.ts";
+
 import { instanceRules, type Oracle } from "./rules/instances.ts";
 import { oracles } from "./rules/oracles.ts";
 
@@ -67,9 +68,7 @@ export const sweptClean = async (stories: ReadonlyArray<Story<string>>, every = 
  */
 export const repairsOf = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "ListRepair"
-      ? [{ address: String(Reflect.get(e, "address")), keys: Reflect.get(e, "keys") }]
-      : [],
+    e._tag === "ListRepair" ? [{ address: e.address, keys: e.keys }] : [],
   );
 
 /**

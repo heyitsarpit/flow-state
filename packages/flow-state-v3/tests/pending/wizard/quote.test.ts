@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, sweptClean } from "../fragments.ts";
+import { playedFragments, sweptClean } from "../../fragments.ts";
 
 // Subroutines in the wizard's `Quote`: `Driver` placed at two depths (DETAILS.MAIN_DRIVER and
 // EXTRAS.NAMED.SECOND_DRIVER) and `Vehicle`, a leaf subroutine. Expected results are Machines O1

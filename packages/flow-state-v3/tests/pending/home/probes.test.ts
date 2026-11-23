@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
+import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../../fragments.ts";
 
 // Fragments in the home fixture: `Sensor` placed once per listed sensor on `Room`'s ONLINE node,
 // `.each({ of: "sensors", by: "id", max: 32 }).resumable()`. Expected results are the Changes Spec's

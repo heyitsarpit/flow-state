@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { LIMITS, playedFragments, sweptClean } from "../fragments.ts";
+import { LIMITS, playedFragments, sweptClean } from "../../fragments.ts";
 
 // Fragments in the shop's checkout: `AddressForm`, a trait on the ADDRESS node, and
 // `ThreeDSecure`, a subroutine state. Expected results are Machines O1 and O2 (a subroutine is

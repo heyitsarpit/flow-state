@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
+import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../../fragments.ts";
 
 // The kanban board: `Column` copies `.each(...).resumable()` on the BOARD node, each holding `Card`
 // copies, each holding `ChecklistItem` copies, beside a node trait (`FilterBar`) and a root trait

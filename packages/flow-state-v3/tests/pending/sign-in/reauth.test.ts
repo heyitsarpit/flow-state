@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { playedFragments, sweptClean } from "../fragments.ts";
+import { playedFragments, sweptClean } from "../../fragments.ts";
 
 // Signing in again, the `Reauth` subroutine in the persisted `AuthSession`. Expected results:
 // Machines O1, O2, the Changes End table (Left runs `whenAbandoned`; an exit does not) and I14.

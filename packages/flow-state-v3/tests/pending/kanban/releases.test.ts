@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { editedOracles, playedFragments } from "../fragments.ts";
+import { editedOracles, playedFragments } from "../../fragments.ts";
 
 // The board's saved instances across a second release that reorders, renames, removes and adds a
 // slot. Expected results are the Changes Spec's instance table under `Begin` from a record (a kept

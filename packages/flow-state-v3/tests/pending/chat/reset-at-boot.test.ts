@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { playedFragments } from "../fragments.ts";
+import { playedFragments } from "../../fragments.ts";
 import { Option } from "effect";
 import type { Cut } from "../../../src/host/testing/index.ts";
 

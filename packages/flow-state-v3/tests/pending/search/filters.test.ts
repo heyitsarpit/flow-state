@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { playedFragments } from "../fragments.ts";
+import { playedFragments } from "../../fragments.ts";
 
 // Search's `Filters`, a root trait on `SearchPage` reset by the query. Expected results: Changes
 // R13 and Instances (a changed reset value ends the instance and starts another, fresh).

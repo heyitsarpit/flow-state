@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { playedFragments } from "../fragments.ts";
+import { playedFragments } from "../../fragments.ts";
 
 // Sync's `RateLimit`, a root trait on `Repo` whose own exponential schedule asks the client to
 // sync again while it is limited. Expected results: Changes R13, R23 (an instance's schedules are
