@@ -597,3 +597,7 @@ note 2026-11-23T11:22:08Z
     Run paused (2026-11-23, the user): records compacted (9936f1bc), cron removed, caffeinate stopped. Resume: the user
     reads @page.T21-reads-and-operations, then close slice T21 and start the next P4 slice; skills proposal waits on the
     user's Q1-Q3.
+
+note 2026-11-23T12:22:14Z
+    [decided: user 2026-11-23] Commit 6b7288e in the 2026-11-15T10:02:30Z note is the skills library's (workflow/skills,
+    2026-11-14), pinned by 66d49f38.

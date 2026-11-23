@@ -165,7 +165,7 @@ description
     - Build-time choice: a block in a Task description giving two approaches, the reasoning for each and the test that
       decides; the builder runs that test, picks one and records a `[decided: agent <role> <date>]` tag with Why and
       Reverse (the user, 2026-11-22).
-skill        workflow@4f316bf
+skill        workflow@0f65845
 run
     To start: "run the loop in wiki/tasks/V3/epic.task". You are the orchestrator: you start, track and route agents;
     you never build.

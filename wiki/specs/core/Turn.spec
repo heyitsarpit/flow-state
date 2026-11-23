@@ -103,7 +103,8 @@ requirements
                 schedule is a construction error. A fixed delay outside 0 to the host timer's limit, 2^31 - 1 ms
                 (`TIMER_LIMIT_MS`, a platform limit; so a fixed negative one) is a construction error
                 (InvalidConfiguration, details.reason DelayOutOfRange); a raw number that is not finite, NaN or
-                Infinity, fails the same range check. A Duration input is read as Effect's Duration reads it, a NaN
+                Infinity, fails the same range check (the user, 2026-11-23: the code wins). A Duration input is read as 
+                Effect's Duration reads it, a NaN
                 part as zero, with no NaN guard of Flow's (the user, 2026-11-22). A
                 computed finite negative delay counts as zero:
                 due at once, fired once on the next turn, never in the arming turn. A computed delay that is NaN,

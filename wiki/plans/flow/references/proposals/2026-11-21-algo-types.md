@@ -803,7 +803,7 @@ Recommendation first. Every departure from TM, SC, a Plan, the code or an accept
    required; a declared reason with no callback is a type error. B: optional; then `pausedBy` may name a reason
    that can never hold at that placement. Both compile.
    Why: recorded in @spec.Types.Q4 (the user, 2026-11-22).
-5. **A rule has no `enabled`.** [open: 2026-11-21; recommend A] Departs from SC 3.4. Trace today's text:
+5. **A rule has no `enabled`.** [accepted: user 2026-11-23] Departs from SC 3.4. Trace today's text:
    `enabled: import.meta.env.DEV` is evaluated in the body at import; under the plain CLI `import.meta.env` is
    undefined, the body throws, and the machine is refused. A: rules are always in `Compiled`; the Runtime setup
    chooses whether to judge (`rules: "judge" | "off"`, read from the app's own environment at the host edge);

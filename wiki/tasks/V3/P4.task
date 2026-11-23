@@ -3338,6 +3338,11 @@ tasks
             Story drives an actor send into a bad own arm, so flipping it to `true` stays green
             (`unrepeatable-arm.test.ts` drives only the reaction); no standing plant guards the resting snapshot's
             selection branch (only a temporary swap showed it red) and its keyed branch is uncovered.
+        comment     2026-11-23T12:22:12Z
+            [decided: user 2026-11-23] The code wins on raw NaN: a raw NaN or infinite delay stays refused by Flow's
+            range check (@spec.Turn.R14); the 2026-11-22 08:00Z removal applies to the Duration NaN part only. Why:
+            code:packages/flow-state-v3/src/compile-schedules.ts#fixedDelay refuses it and tests pin it. Reverse: drop
+            the check.
 
     T119
         title       Turn parts: the walk, the applier, alarms and mail
@@ -5185,3 +5190,7 @@ tasks
             R10 breach and the !opened guard gets its test; owed-forgotten checks R21's evidence and letGo closing;
             worker-takes-any-flag plants only what it describes. The guard applies to --only runs; no whole faults run
             (the user's demand only), so other mis-caught faults surface as later Tasks run theirs.
+        comment     2026-11-23T12:22:13Z
+            [decided: user 2026-11-23] The code wins: a catch counts when any failing target test fails; the rule-id
+            citation guard of 2026-11-22T15:53Z is dropped, as the 15:57Z ruling said. Why: code:tools/faults/run.ts
+            never built it. Reverse: build the guard.
