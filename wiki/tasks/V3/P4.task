@@ -3558,7 +3558,7 @@ tasks
               77>81,85; 91>S; 97>101,102,103; 106>110,111,112,113
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      open
+        status      in_progress
         priority    high
         parent      [@T133]
 

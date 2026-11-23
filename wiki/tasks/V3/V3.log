@@ -692,3 +692,11 @@ note 2026-11-23T17:30:36Z
 note 2026-11-23T17:32:29Z
     Fragments requirements review ISSUES (Changes Invariants unchecked per step, frozen-copy raise, R17 life-held, weak
     checks, three Spec cases); fix round to the requirements lead after its rename.
+
+note 2026-11-23T17:42:38Z
+    Fragments requirements fix round in at 698a07a3 (the close review checks it); rename at 7225f9d7; building lead
+    started in a fresh 5-hour window.
+
+note 2026-11-23T17:42:44Z
+    [decided: user 2026-11-23] "T56-release-versions.md has been read": slice T56's page is read, so the Fragments slice
+    may close on its own page; loop findings 6-9 stay proposed until the user confirms them.
