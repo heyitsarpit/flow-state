@@ -205,3 +205,41 @@ tasks
         comment     2026-11-21T19:27:01Z
             Contradiction resolved: Owes and acceptance now use the user's Symbol.for("flow-state/Made") mark plus the
             owner compare (@spec.Operations.R10), not WeakSet; Diagnostics and Compile cites re-pointed.
+
+    T147
+        title       Unknown endings narrowed to what the runtime can prove
+        status      draft
+        priority    medium
+        description
+            Every `unknown` ending the runtime gives is narrowed to the most precise ending its state can prove.
+
+            **Why now:** an `unknown` tells the app "check with the server", even where the runtime knew more: T56 found
+            a charge parked at Runtime disposal that surely never left, which reloaded as `unknown { Restored }` until
+            the user ruled it `NotSent` (the user, 2026-11-23). Other unknowns may hide the same lost knowledge.
+
+            **Read first:** @spec.Operations (endings), @spec.Records (Carried, life-held rows), @task.V3.T56's Q2
+            ruling, @task.V3.T146 (the deeper sweep, which can list every unknown it reaches).
+
+            **Approach:** list every place an `unknown` is minted and, for each, what the state at that moment proves
+            (never sent, surely sent, answer lost); narrow each provable case, keeping `unknown` only where the runtime
+            truly cannot tell. A narrowing never claims more than the state proves: a wrong `NotSent` makes an app retry
+            a charge that went through.
+
+            May change: `packages/flow-state-v3/src/`, `tests/`, `fixtures/`. Evidence: this Task's comments.
+
+            False pass: a narrowing proven only on the path a test drives → caught by the deeper sweep reaching each
+            minting site across lifecycle sequences.
+        acceptance
+            - An inventory of every site that mints `unknown`, each with what the runtime's state proves there, in a
+              Task comment.
+            - Each provable case ends with the precise ending, shown by a Story of the case and a planted fault that
+              mints `unknown` there instead.
+            - No case is narrowed beyond what its state proves: a Story for each narrowed site where the write did leave
+              shows `unknown` or the received answer, never `NotSent`.
+            - Correctness: a fixture app shows each narrowed ending as its user would see it; Stories test it, plus the
+              Spec's Story of the wrong ending; each new runtime rule has a planted fault its own target tests catch.
+              Names the @spec.Operations ending Requirements covered.
+        comment     2026-11-23T14:52:57Z
+            [decided: user 2026-11-23] "if there are a lot of unknown cases and can say with certainty about the nature
+            of what happened then we should try to narrow that down. idk if to do this now but later for sure". Placed
+            in P9 (hardening) by the orchestrator; reverse: move it into P4 or P5 on the user's word.
