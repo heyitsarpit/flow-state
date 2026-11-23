@@ -3723,6 +3723,11 @@ tasks
             instances) before they move; reverted. The type test needs one exact positive per refusal (flow-state
             paired-refusals) before it joins tests/types. A move script that rewrites relative imports is the next
             session's first tool. Then the per-app un-pend, then the A6 and T110 A2 faults with final paths.
+        comment     2026-11-23T21:32:14Z
+            [decided: agent orchestrator 2026-11-24] A8 (.rules(build) on a trait and a subroutine typed) moves to
+            @task.V3.T106, which builds .rules and is blocked by this Task; the pins wait in
+            tests/pending/types/fragment-rules.test-d.ts for T106. Why: no value has .rules yet, so the item cannot pass
+            here. Reverse: build a .rules stub here.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress
