@@ -4,8 +4,7 @@ import { Board } from "../../fixtures/kanban/machines/board.ts";
 import { playedFragments, tagged } from "../fragments.ts";
 
 // "Check all": a raise from the board into its columns, from each column into its cards, and from
-// the named card into its checklist (Changes R15, W10; Machines O1, O3). The fixture loads inside
-// each test, since `trait` is not built.
+// the named card into its checklist (Changes R15, W10; Machines O1, O3).
 
 const stories = () => import("../../fixtures/kanban/stories/usual.ts");
 

@@ -3,9 +3,9 @@ import type { Cut } from "../../src/host/testing/index.ts";
 import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
 
 // Fragments in the home fixture: `Sensor` placed once per listed sensor on `Room`'s ONLINE node,
-// `.each({ of: "sensors", by: "id", max: 32 }).resumable()`. Expected results are the Changes Spec's
-// instance table (`algorithm`, Instances), Holders table and R12 to R17, and Machines O1 and O8.
-// Every case loads its fixture inside the test, since `trait` and `Flow.state` are not built.
+// `.each({ of: "sensors", by: "id", max: 32 }).resumable()`. Expected results are the Changes
+// Spec's instance table (`algorithm`, Instances), Holders table and R12 to R17, and Machines O1 and
+// O8.
 
 const stories = () => import("../../fixtures/home/stories/fragments.ts");
 

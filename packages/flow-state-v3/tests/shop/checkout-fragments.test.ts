@@ -2,12 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../src/host/testing/index.ts";
 import { LIMITS, playedFragments, sweptClean, under } from "../fragments.ts";
 
-// Fragments in the shop's checkout: `AddressForm`, a trait on the ADDRESS node, and
-// `ThreeDSecure`, a subroutine state. Expected results are Machines O1 and O2 (a subroutine is
-// left by an exit, or abandoned by a transition that exits it; an exit is a finish), the Changes
-// Spec's End table (Exit runs nothing; Left runs `whenAbandoned` inside the turn) and R5 (a reload
-// fires no `whenAbandoned`). The fixture loads inside each test, since `trait`, `subroutine` and
-// `Flow.state` are not built.
+// Fragments in the shop's checkout: `AddressForm`, a trait on the ADDRESS node, and `ThreeDSecure`,
+// a subroutine state. Expected results are Machines O1 and O2 (a subroutine is left by an exit, or
+// abandoned by a transition that exits it; an exit is a finish), the Changes Spec's End table (Exit
+// runs nothing; Left runs `whenAbandoned` inside the turn) and R5 (a reload fires no
+// `whenAbandoned`).
 
 const stories = () => import("../../fixtures/shop/stories/fragments.ts");
 

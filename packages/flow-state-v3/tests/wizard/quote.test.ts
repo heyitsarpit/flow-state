@@ -4,9 +4,8 @@ import { playedFragments, sweptClean, under } from "../fragments.ts";
 
 // Subroutines in the wizard's `Quote`: `Driver` placed at two depths (DETAILS.MAIN_DRIVER and
 // EXTRAS.NAMED.SECOND_DRIVER) and `Vehicle`, a leaf subroutine. Expected results are Machines O1
-// and O2 (entered at its default; left by an exit, or abandoned by a transition that exits it;
-// an optional callback ignores) and the Changes Spec's End table and R5. The fixture loads inside
-// each test, since `subroutine` is not built.
+// and O2 (entered at its default; left by an exit, or abandoned by a transition that exits it; an
+// optional callback ignores) and the Changes Spec's End table and R5.
 
 const stories = () => import("../../fixtures/wizard/stories/fragments.ts");
 

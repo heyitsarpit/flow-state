@@ -4,7 +4,7 @@ import { Option } from "effect";
 import type { Cut } from "../../src/host/testing/index.ts";
 
 // A raise from a trait into its own `.each` copies: `Composer`'s StopAll into its uploads (Changes
-// R15, W10). The fixture loads inside each test, since `trait` is not built.
+// R15, W10).
 
 const stories = () => import("../../fixtures/chat/stories/fragments.ts");
 

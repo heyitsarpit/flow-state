@@ -11,10 +11,9 @@ import {
 
 // Fragments in the chat fixture: `Composer`, a root trait on `Thread` reset by the message it
 // replies to, whose `Upload` copies (`.each({ of: "attachments", by: "ref", max: 10 })`) own the
-// upload write and release it when abandoned. Expected results are the Changes Spec's
-// R12, R13, R16, R17, I8 and its `End` table (What an `End` runs, by cause), Operations O7 (a
-// key-less cancel in `whenAbandoned` releases that copy's lanes) and Machines O1 and O8. The
-// fixture loads inside each test, since `trait` is not built.
+// upload write and release it when abandoned. Expected results are the Changes Spec's R12, R13,
+// R16, R17, I8 and its `End` table (What an `End` runs, by cause), Operations O7 (a key-less cancel
+// in `whenAbandoned` releases that copy's lanes) and Machines O1 and O8.
 
 const stories = () => import("../../fixtures/chat/stories/fragments.ts");
 

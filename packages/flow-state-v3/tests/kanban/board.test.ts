@@ -6,7 +6,6 @@ import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "
 // copies, each holding `ChecklistItem` copies, beside a node trait (`FilterBar`) and a root trait
 // (`Presence`). Expected results are the Changes Spec's instance table, I1 and I2 (a frozen
 // instance's descendants are frozen; a thaw thaws them in address order) and Machines O1 and O8.
-// The fixture loads inside each test, since `trait` and `Flow.state` are not built.
 
 const stories = () => import("../../fixtures/kanban/stories/usual.ts");
 
