@@ -1,12 +1,21 @@
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import { Schema } from "effect";
-import { definition, Flow, machine, subroutine, trait } from "../../../src/index.ts";
-import { evidenceOf, Story } from "../../../src/host/testing/index.ts";
-import { Sensor } from "../../../fixtures/home/pending/sensor.ts";
-import { Room } from "../../../fixtures/home/pending/room.ts";
-import { ThreeDSecure } from "../../../fixtures/shop/pending/three-d-secure.ts";
-import { Composer } from "../../../fixtures/chat/pending/composer.ts";
-import { putImage } from "../../../fixtures/draft/operations/writes.ts";
+import {
+  definition,
+  type EachOf,
+  Flow,
+  type Machine,
+  machine,
+  type Placement,
+  subroutine,
+  trait,
+} from "../../src/index.ts";
+import { evidenceOf, type FragmentStory, Story } from "../../src/host/testing/index.ts";
+import { Sensor } from "../../fixtures/home/pending/sensor.ts";
+import { Room } from "../../fixtures/home/pending/room.ts";
+import { ThreeDSecure } from "../../fixtures/shop/pending/three-d-secure.ts";
+import { Composer } from "../../fixtures/chat/pending/composer.ts";
+import { putImage } from "../../fixtures/draft/operations/writes.ts";
 
 // Fragment typing (Machines O1; Types R9; Testing O1), two-sided: each positive line compiles with
 // no annotation, each `@ts-expect-error` line names the rule that refuses it. It joins the type
@@ -15,16 +24,18 @@ import { putImage } from "../../../fixtures/draft/operations/writes.ts";
 describe("a placed fragment's tokens and fillings (Machines O1, O8)", () => {
   it("an `.each` slot's raise tokens are the trait's events, under the slot's name", () => {
     expectTypeOf(Room.E.probes.Pause).not.toBeAny();
+    expectTypeOf(Room.E.SetTarget.Type).toEqualTypeOf<{ readonly celsius: number }>();
     // @ts-expect-error Machines O1: a misspelt slot is a type error
-    expectTypeOf(Room.E.probez).not.toBeAny();
+    void Room.E.probez;
     // @ts-expect-error Machines O1: a trait's own event is reached only through its slot
-    expectTypeOf(Room.E.Pause).not.toBeAny();
+    void Room.E.Pause;
   });
 
   it("an `.each` filling's `item` is the host list's entry and `key` its `by` field, with no annotation", () => {
     const Tag = trait({ id: "Types/Tag", memory: { label: Flow.input(Schema.String) } }, () => ({
       on: {},
     }));
+
     const Note = definition({
       id: "Types/Note",
       states: ["OPEN"],
@@ -38,27 +49,39 @@ describe("a placed fragment's tokens and fillings (Machines O1, O8)", () => {
       traits: { chips: Tag.each({ of: "tags", by: "id", max: 5 }) },
     });
 
-    machine(Note, ({ S }) => ({
-      default: S.OPEN,
-      traits: {
-        chips: {
-          input: ({ item, key }) => {
-            expectTypeOf(item).toEqualTypeOf<{ readonly id: string; readonly label: string }>();
-            expectTypeOf(key).toEqualTypeOf<string>();
+    expectTypeOf(
+      machine(Note, ({ S }) => ({
+        default: S.OPEN,
+        traits: {
+          chips: {
+            input: ({ item, key }) => {
+              expectTypeOf(item).toEqualTypeOf<{ readonly id: string; readonly label: string }>();
+              expectTypeOf(key).toEqualTypeOf<string>();
 
-            return { label: item.label };
+              return { label: item.label };
+            },
           },
         },
-      },
-    }));
+      })),
+    ).toEqualTypeOf<Machine<typeof Note>>();
 
-    machine(Note, ({ S }) => ({
+    void machine(Note, ({ S }) => ({
       default: S.OPEN,
       // @ts-expect-error Machines O1: an input filler returns the fragment's Input, `label` included
       traits: { chips: { input: () => ({}) } },
     }));
 
-    definition({
+    expectTypeOf(
+      definition({
+        id: "Types/NoteOk",
+        states: ["OPEN"],
+        events: {},
+        memory: { tags: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []) },
+        traits: { chips: Tag.each({ of: "tags", by: "id", max: 5 }) },
+      }).id,
+    ).toEqualTypeOf<"Types/NoteOk">();
+
+    void definition({
       id: "Types/NoteBad",
       states: ["OPEN"],
       events: {},
@@ -69,7 +92,9 @@ describe("a placed fragment's tokens and fillings (Machines O1, O8)", () => {
   });
 
   it("a subroutine's exits are filled with their payloads typed", () => {
-    expectTypeOf(ThreeDSecure.E.Answered).not.toBeAny();
+    expectTypeOf(ThreeDSecure.E.Answered({ authId: "a" })).toEqualTypeOf<
+      { readonly _tag: "Answered" } & { readonly authId: string }
+    >();
     // @ts-expect-error Machines O1: a hostEvent's payload is checked by its fields
     ThreeDSecure.E.Answered({ code: "x" });
   });
@@ -77,7 +102,7 @@ describe("a placed fragment's tokens and fillings (Machines O1, O8)", () => {
 
 describe("a listed cancel's disposal option (Changes R16 as ruled)", () => {
   it("`O.x.cancel({ onDispose: false })` is listed in `whenAbandoned`; only `false` is taken, and only on a cancel", () => {
-    trait(
+    const put = trait(
       {
         id: "Types/Put",
         internalEvents: { Stored: {}, Unsure: Flow.uncertain({}) },
@@ -90,7 +115,10 @@ describe("a listed cancel's disposal option (Changes R16 as ruled)", () => {
         whenAbandoned: [O.putImage.cancel, O.putImage.cancel({ onDispose: false })],
       }),
     );
-    trait(
+
+    expectTypeOf(put.id).toEqualTypeOf<"Types/Put">();
+    expectTypeOf(trait({ id: "Types/PutPlain" }, () => ({})).id).toEqualTypeOf<"Types/PutPlain">();
+    void trait(
       {
         id: "Types/PutTrue",
         internalEvents: { Stored: {}, Unsure: Flow.uncertain({}) },
@@ -102,7 +130,7 @@ describe("a listed cancel's disposal option (Changes R16 as ruled)", () => {
       // @ts-expect-error Changes R16: `onDispose` takes only `false` (a listed cancel fires on disposal by default)
       ({ O }) => ({ whenAbandoned: [O.putImage.cancel({ onDispose: true })] }),
     );
-    trait(
+    void trait(
       {
         id: "Types/PutTypo",
         internalEvents: { Stored: {}, Unsure: Flow.uncertain({}) },
@@ -119,11 +147,17 @@ describe("a listed cancel's disposal option (Changes R16 as ruled)", () => {
 
 describe("Story.fragment (Testing O1)", () => {
   it("takes a trait or a subroutine, and refuses a machine", () => {
-    Story.fragment(ThreeDSecure, { id: "types/fragment-subroutine" });
-    Story.fragment(Sensor, { id: "types/fragment-trait" });
+    expectTypeOf(Story.fragment(ThreeDSecure, { id: "types/fragment-subroutine" })).toEqualTypeOf<
+      FragmentStory<typeof ThreeDSecure>
+    >();
+    expectTypeOf(Story.fragment(Sensor, { id: "types/fragment-trait" })).toEqualTypeOf<
+      FragmentStory<typeof Sensor>
+    >();
+
     const M = machine(definition({ id: "Types/M", states: ["A"], events: {} }), ({ S }) => ({
       default: S.A,
     }));
+
     // @ts-expect-error Testing O1: handing the wrong kind of subject to a constructor is a type error
     Story.fragment(M, { id: "types/fragment-machine" });
   });
@@ -143,17 +177,28 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
       readonly replyTo: string;
       readonly text: string;
     }>();
-    const draftOf = (memory: typeof Composer.Memory.Type) =>
-      // @ts-expect-error Machines O1: a field the fragment's memory does not declare
-      memory.draft;
 
-    expectTypeOf(draftOf).not.toBeAny();
+    expectTypeOf(
+      (memory: typeof Composer.Memory.Type) => memory.text,
+    ).returns.toEqualTypeOf<string>();
+
+    const draftOf = (memory: typeof Composer.Memory.Type) => {
+      // @ts-expect-error Machines O1: a field the fragment's memory does not declare
+      const draft: string = memory.draft;
+
+      return draft;
+    };
+
+    expectTypeOf(draftOf).returns.toEqualTypeOf<string>();
+    expectTypeOf(Composer.E.Attach({ ref: "a", chunks: 1 })).toEqualTypeOf<
+      { readonly _tag: "Attach" } & { readonly ref: string; readonly chunks: number }
+    >();
     // @ts-expect-error Machines O1: a payload field the event does not declare
     Composer.E.Attach({ ref: "a", chunks: 1, size: 2 });
   });
 
   it("a trait's handlers read typed `memory` and `event`, and write only its memory", () => {
-    trait(
+    const counter = trait(
       {
         id: "Types/Counter",
         hostEvents: { Add: { by: Schema.Number } },
@@ -171,7 +216,13 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
         },
       }),
     );
-    trait(
+
+    expectTypeOf(trait({ id: "Types/Plain" }, () => ({})).id).toEqualTypeOf<"Types/Plain">();
+    expectTypeOf(counter.Memory.Type).toEqualTypeOf<{
+      readonly label: string;
+      readonly count: number;
+    }>();
+    void trait(
       {
         id: "Types/CounterBad",
         hostEvents: { Add: { by: Schema.Number } },
@@ -201,8 +252,14 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
     );
 
     expectTypeOf(Ask.State.Type).toEqualTypeOf<"ASKING">();
+    expectTypeOf(
+      subroutine(
+        { id: "Types/AskOk", hostEvents: { Quit: {} }, exits: { Quit: Flow.exit({}) } },
+        ({ exits }) => ({ on: { Quit: exits.Quit } }),
+      ).id,
+    ).toEqualTypeOf<"Types/AskOk">();
 
-    subroutine(
+    void subroutine(
       {
         id: "Types/AskBare",
         hostEvents: { Said: { text: Schema.String } },
@@ -211,7 +268,7 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
       // @ts-expect-error Machines O1: a bare exit with a payload fills no field
       ({ exits }) => ({ on: { Said: exits.Answered } }),
     );
-    subroutine(
+    void subroutine(
       {
         id: "Types/AskWrong",
         hostEvents: { Said: { text: Schema.String } },
@@ -226,7 +283,7 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
     const Host = definition({
       id: "Types/Host",
       states: ["IDLE", { CHALLENGE: ThreeDSecure }],
-      events: {},
+      events: { Help: {} },
       memory: { intentId: Flow.initial(Schema.String, ""), auth: Flow.initial(Schema.String, "") },
     });
 
@@ -234,30 +291,32 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
       "IDLE" | "CHALLENGE.OPEN.BANK" | "CHALLENGE.OPEN.WAITING" | "CHALLENGE.HELP"
     >();
 
-    machine(Host, ({ S, E }) => ({
-      default: S.IDLE,
-      states: {
-        CHALLENGE: {
-          input: ({ memory }) => ({ intentId: memory.intentId }),
-          callbacks: { onLeftOpen: {} },
-          exits: {
-            Passed: {
-              target: S.IDLE,
-              updateMemory: ({ payload }) => {
-                expectTypeOf(payload).toEqualTypeOf<{ readonly authId: string }>();
+    expectTypeOf(
+      machine(Host, ({ S, E }) => ({
+        default: S.IDLE,
+        states: {
+          CHALLENGE: {
+            input: ({ memory }) => ({ intentId: memory.intentId }),
+            callbacks: { onLeftOpen: {} },
+            exits: {
+              Passed: {
+                target: S.IDLE,
+                updateMemory: ({ payload }) => {
+                  expectTypeOf(payload).toEqualTypeOf<{ readonly authId: string }>();
 
-                return { auth: payload.authId };
+                  return { auth: payload.authId };
+                },
               },
+              Declined: S.IDLE,
+              TimedOut: S.IDLE,
             },
-            Declined: S.IDLE,
-            TimedOut: S.IDLE,
+            on: { Help: { raise: [E.CHALLENGE.Help] } },
           },
-          on: { Help: { raise: [E.CHALLENGE.Help] } } as Record<never, never>,
         },
-      },
-    }));
+      })),
+    ).toEqualTypeOf<Machine<typeof Host>>();
 
-    machine(Host, ({ S }) => ({
+    void machine(Host, ({ S }) => ({
       default: S.IDLE,
       states: {
         CHALLENGE: {
@@ -269,7 +328,7 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
       },
     }));
 
-    machine(Host, ({ S }) => ({
+    void machine(Host, ({ S }) => ({
       default: S.IDLE,
       states: {
         CHALLENGE: {
@@ -294,6 +353,7 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
       },
       () => ({}),
     );
+
     const Form = definition({
       id: "Types/Form",
       states: ["OPEN"],
@@ -302,15 +362,17 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
       traits: { field: Field },
     });
 
-    machine(Form, ({ S }) => ({
-      default: S.OPEN,
-      traits: {
-        field: {
-          callbacks: { onChange: { updateMemory: ({ payload }) => ({ text: payload.text }) } },
+    expectTypeOf(
+      machine(Form, ({ S }) => ({
+        default: S.OPEN,
+        traits: {
+          field: {
+            callbacks: { onChange: { updateMemory: ({ payload }) => ({ text: payload.text }) } },
+          },
         },
-      },
-    }));
-    machine(Form, ({ S }) => ({
+      })),
+    ).toEqualTypeOf<Machine<typeof Form>>();
+    void machine(Form, ({ S }) => ({
       default: S.OPEN,
       // @ts-expect-error Machines O1: a callback that is not `Flow.optional` is filled
       traits: { field: { callbacks: { onBlur: {} } } },
@@ -318,10 +380,31 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
   });
 
   it("a host raises into a slot with the slot's event payload; a reset placement takes its selector", () => {
-    machine(Room, ({ S, E }) => ({
+    expectTypeOf(
+      machine(Room, ({ S, E }) => ({
+        default: S.OFFLINE,
+        on: {
+          HubFailed: { raise: [E.probes.Fault.from(({ event }) => ({ ids: event.ids }))] },
+          SensorFailed: { raise: [E.probes.Fault.from(({ event }) => ({ ids: [event.id] }))] },
+          Calibrate: { raise: [E.probes.Calibrate] },
+        },
+        states: {
+          ONLINE: {
+            default: S.ONLINE.IDLE,
+            traits: {
+              probes: {
+                input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
+                callbacks: { onFailed: {} },
+              },
+            },
+          },
+        },
+      })),
+    ).toEqualTypeOf<Machine<typeof Room>>();
+
+    void machine(Room, ({ S, E }) => ({
       default: S.OFFLINE,
       on: {
-        HubFailed: { raise: [E.probes.Fault.from(({ event }) => ({ ids: event.ids }))] },
         // @ts-expect-error Machines O1: a raise's mapper returns the slot event's payload
         SensorFailed: { raise: [E.probes.Fault.from(({ event }) => ({ id: event.id }))] },
         // @ts-expect-error Machines O1: a bare raise with a payload fills no field
@@ -342,8 +425,11 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
 
     const Reset = trait({ id: "Types/Reset", memory: {} }, () => ({}));
 
+    expectTypeOf(Reset.each({ of: "xs", max: 1 })).toEqualTypeOf<
+      Placement<typeof Reset, EachOf<"xs", never>>
+    >();
     // @ts-expect-error Machines O1: `.resetOn` exists only on a plain placement, not after `.each`
-    expectTypeOf(Reset.each({ of: "xs", max: 1 }).resetOn).not.toBeAny();
+    Reset.each({ of: "xs", max: 1 }).resetOn(Schema.String);
 
     const Holder = definition({
       id: "Types/Holder",
@@ -353,12 +439,14 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
       traits: { reset: Reset.resetOn(Schema.String) },
     });
 
-    machine(Holder, ({ S }) => ({
-      default: S.OPEN,
-      traits: { reset: { resetOn: ({ memory }) => memory.q } },
-    }));
+    expectTypeOf(
+      machine(Holder, ({ S }) => ({
+        default: S.OPEN,
+        traits: { reset: { resetOn: ({ memory }) => memory.q } },
+      })),
+    ).toEqualTypeOf<Machine<typeof Holder>>();
     // @ts-expect-error Machines O1: a reset placement's selector is filled
-    machine(Holder, ({ S }) => ({ default: S.OPEN }));
+    void machine(Holder, ({ S }) => ({ default: S.OPEN }));
   });
 
   it("a fragment Story's `enter` takes the fragment's Input, `send` its events, `run` its checkpoints", async () => {
@@ -366,9 +454,13 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
       .enter({ intentId: "pi_1" })
       .send(ThreeDSecure.E.Answered({ authId: "a" }))
       .checkpoint("answered");
+
     const run = await story.run();
 
-    expectTypeOf(run.checkpoints).toHaveProperty("answered");
+    expectTypeOf<keyof typeof run.checkpoints>().toEqualTypeOf<"answered">();
+    expectTypeOf(Story.fragment(ThreeDSecure, { id: "types/fragment-again" })).toEqualTypeOf<
+      FragmentStory<typeof ThreeDSecure>
+    >();
     expectTypeOf(evidenceOf(run, ThreeDSecure.exits.Passed)[0]?.exit).toEqualTypeOf<
       "Passed" | undefined
     >();
@@ -378,7 +470,7 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
     // @ts-expect-error Testing O1: an exit the subroutine does not declare
     evidenceOf(run, ThreeDSecure.exits.Escaped);
     // @ts-expect-error Testing O1: a checkpoint the Story never names
-    expectTypeOf(run.checkpoints).toHaveProperty("missing");
+    void run.checkpoints.missing;
     // @ts-expect-error Testing O1: `enter` takes the fragment's Input
     Story.fragment(ThreeDSecure, { id: "types/fragment-bad" }).enter({ intent: "pi_1" });
   });

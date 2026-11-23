@@ -32,6 +32,8 @@ export { machine } from "./machine.ts";
 
 export { subroutine, trait } from "./fragment.ts";
 
+export type { EachOf, Placement, Subroutine, Trait } from "./fragment-types.ts";
+
 export { send } from "./send.ts";
 
 export type { Definition, Machine, ScheduleDecl, ScheduleDecls } from "./definition.ts";

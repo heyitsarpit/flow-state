@@ -40,6 +40,8 @@ export type { Cut, Reload, RunFault, StoryRun } from "./run.ts";
 
 export { evidenceOf, publishedOf, turnsOf } from "./select.ts";
 
+export type { FragmentStory } from "./fragment-story.ts";
+
 export type { EventRecord, PublishedOf, Recorded } from "./select.ts";
 
 export { generate, profileTables, propertyTest } from "./generate.ts";
