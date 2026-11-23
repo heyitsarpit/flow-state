@@ -63,10 +63,10 @@ description
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128), the UI slice (@task.V3.T72:
     @task.V3.T129, @task.V3.T130, @task.V3.T78, @task.V3.T73), the Errors and CLI slice (@task.V3.T134: @task.V3.T22,
     @task.V3.T100, @task.V3.T23); the host track after @task.V3.T119: Host A (@task.V3.T135: @task.V3.T112,
-    @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T117). [decided: user 2026-11-22] Why: the algorithm
-    designs put the typed machine, the turn walk and the records first, and every slice after them. Reverse: the order
-    of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only; where several
-    Tasks are ready, take the earliest in this order.
+    @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T117, @task.V3.T146). [decided: user 2026-11-22] Why:
+    the algorithm designs put the typed machine, the turn walk and the records first, and every slice after them.
+    Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency
+    only; where several Tasks are ready, take the earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
@@ -5529,3 +5529,65 @@ tasks
             [decided: user 2026-11-23] The code wins: a catch counts when any failing target test fails; the rule-id
             citation guard of 2026-11-22T15:53Z is dropped, as the 15:57Z ruling said. Why: code:tools/faults/run.ts
             never built it. Reverse: build the guard.
+
+    T146
+        title       The pair sweep goes deeper: lifecycle sequences until no new state is reached
+        status      draft
+        priority    high
+        parent      [@T136]
+        description
+            The existing pair sweep is extended, not joined by a second one: pairs become its depth 2, and it goes on
+            crossing lifecycle steps on the real runtime, depth by depth, until a depth reaches no runtime cut the
+            earlier depths did not (at least depth 5).
+
+            **Why now:** the pair sweep crosses one write phase with one fault, two steps deep, so a bug that needs
+            three or more steps across several verbs is never reached. T56's requirements review found one by hand: a
+            plain dispose cleared a kept record's mark and the next capture overwrote a newer release's bytes (boot,
+            ensure, dispose, capture). A design-time spike with tla-ts reproduced it in 5 steps; the user chose
+            enumeration on the real core over a model (the user, 2026-11-23).
+
+            **Read first:** code:packages/flow-state-v3/src/host/testing/sweep.ts#FAULTS,
+            code:packages/flow-state-v3/tests/generated/pairs.ts, @spec.Records (I4, R13), @convention.bench.
+
+            **Approach:** grow `sweep.ts` and `pairs.ts` in place: its phases and faults stay, and the verbs boot,
+            ensure, send, capture, dispose, forget, reload and a newer release's write join them as steps. Search
+            breadth first from each fixture's start, extending only sequences that reached a new runtime cut, so the
+            work grows with distinct states, not with depth; apply the run rules after every step and end each sequence
+            with the existing closing so every owed ending must be delivered (a bounded check of "eventually"). The
+            default tier keeps today's pairs within the fast-test bound; deeper tiers sit behind `FLOW_STRESS`, the
+            deepest running to saturation.
+
+            **Risk:** run time. A Story costs milliseconds; without the new-cut pruning, depth 5 over 8 verbs is tens of
+            thousands of runs. Each tier's depth is set from a bench measurement, recorded, not guessed; a fixture that
+            does not saturate within the 10-minute proof cap reports the depth it reached.
+
+            May change: `packages/flow-state-v3/src/host/testing/`, `tests/generated/`, `tests/`, `fixtures/`, `bench/`.
+            Evidence: this Task's comments.
+
+            False pass: a sweep that reaches few distinct states (every sequence collapsing to the same cut) → caught by
+            reporting the distinct cuts reached per fixture, and by the planted faults below.
+        acceptance
+            - The pair sweep itself runs sequences of depth 2 and up over the verbs above on every fixture with
+              persisted records, until a depth adds no new runtime cut (at least depth 5), with the run rules checked
+              after each step and the closing at the end; each failing sequence prints as a Story. No second sweep
+              exists beside it.
+            - A run rule that a kept record's bytes never change (@spec.Records I4) applies to every run.
+            - Planted faults: the dispose that clears a kept mark, and the capture that ignores a record's fate, are
+              each caught by the sequence sweep alone, with their hand-written tests left out of the targets.
+            - The depth and count per tier come from a recorded bench measurement; the default tier stays within the
+              fast-test bound and the full depth runs under `FLOW_STRESS`.
+            - The report names the distinct runtime cuts each fixture reached at each depth.
+            - Correctness: the sweep is test tooling, so its correctness is shown by the planted faults above and the
+              dead core failing it; no new fixture feature. Covers @spec.Records I4 and R13 across sequences.
+        comment     2026-11-23T14:05:28Z
+            [decided: user 2026-11-23] "your first recommendation with 3-5 step depth seems good": enumerate lifecycle
+            sequences on the real core. A tla-ts model, even design-time, was not taken up; the spike's notes are in
+            this session's scratchpad only. Joins slice Host B (test tooling) as the orchestrator's placement; reverse:
+            make it its own slice earlier in P4's Order.
+        comment     2026-11-23T14:34:09Z
+            [decided: user 2026-11-23] "we should go deeper": the existing pair sweep is extended in place (no second
+            sweep), and depth grows until no new runtime cut appears, at least 5, not capped at 5.
+        comment     2026-11-23T14:37:49Z
+            Takes the unsettledWrites step samples (Runtime life L5, S6 orders) from @task.V3.T56 as verbs of the deeper
+            sweep (orchestrator, 2026-11-23; acceptance amendment within authority). Reverse: route them back to a
+            Runtime life Task.

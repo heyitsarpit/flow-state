@@ -633,3 +633,12 @@ note 2026-11-23T13:36:40Z
 
 note 2026-11-23T13:41:10Z
     T56 requirements fix round in at b8c5a989 (the close review checks it); building lead started.
+
+note 2026-11-23T14:05:29Z
+    [decided: user 2026-11-23] Lifecycle sequences 3 to 5 steps deep in the generated tests: new @task.V3.T146 under
+    slice Host B (@task.V3.T136).
+
+note 2026-11-23T14:37:50Z
+    T56 in review at 1846ae9f (codecSig A); close review sent to the requirements reviewer. Open for the user: Records
+    I12, whether a row parked at Runtime disposal is saved (three inverted tests). unsettledWrites step samples moved to
+    @task.V3.T146.
