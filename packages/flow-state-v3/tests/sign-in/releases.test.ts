@@ -97,6 +97,27 @@ describe("a rollback to the release with no password sign-in (Records R6, R13; F
     expect(reports(run, 2).filter((r) => r.endsWith(PASSWORD))).toHaveLength(1);
   });
 
+  it("Records Fates Kept(Orphan), exits (forget of the scope): a Runtime disposed with forget removes the kept password form with the rest of the scope", async () => {
+    const second = checked(await passwordRemembered.run());
+
+    const run = checked(
+      await sessionStory("sign-in/rolled-back-forgotten")
+        .world(
+          ...[...second.checkpoints.remembered.records.stored].map(([key, text]) =>
+            Fake.storage.put(key, text),
+          ),
+        )
+        .reload({ reattach: false })
+        .ensure(mainSession)
+        .disposeRuntime({ forget: true })
+        .checkpoint("forgotten")
+        .run(),
+    );
+
+    expect(reports(run, 2)).toContain(`RecordKept ${PASSWORD}`);
+    expect([...run.checkpoints.forgotten.records.stored.keys()]).toEqual([]);
+  });
+
   it("Records R13, Fates exits (a build that declares it again): the second release, back, reads the password form the first release kept", async () => {
     const { run } = await rolledBack();
 

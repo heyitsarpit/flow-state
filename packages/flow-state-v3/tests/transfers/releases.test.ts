@@ -45,6 +45,20 @@ const ACCOUNT_WORK = "work/Bank/Transfers/acct-1";
 
 const JsonText = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json));
 
+// A work record's lanes by subject, contract and key text, each lane's JSON as saved.
+const WorkText = Schema.fromJsonString(
+  Schema.Struct({
+    body: Schema.Struct({
+      lanes: Schema.Record(
+        Schema.String,
+        Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Json)),
+      ),
+    }),
+  }),
+);
+
+const T1 = '{"transferId":"t1"}';
+
 // A record as the writer left it, its format one past the one it was written in: what a newer
 // build leaves for this one.
 const newerOf = (text: string) => {
@@ -176,6 +190,39 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
 
     expect(run.checkpoints.again.records.stored.get(ACCOUNT)).toBe(stored.get(ACCOUNT));
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
+  });
+
+  it("Records Fates Kept(Newer), exits (forget): forgetting the kept account removes both keys of its group, and every other key keeps its bytes", async () => {
+    const first = checked(await lostThenReload.run());
+    const customer = checked(await remindersUsual.run());
+
+    const written = new Map([
+      ...customer.checkpoints["power reminded"].records.stored,
+      ...first.checkpoints.sending.records.stored,
+    ]);
+
+    const stored = new Map(
+      [...written].map(([key, text]) => [key, key === ACCOUNT_WORK ? newerOf(text) : text]),
+    );
+
+    const run = checked(
+      await bankStory("transfers/newer-record-forgotten")
+        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+        .reload()
+        .ensure(account)
+        .dispose(account, { how: "forget" })
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    const after = run.checkpoints.again.records.stored;
+    const others = [...stored].filter(([key]) => key !== ACCOUNT && key !== ACCOUNT_WORK);
+
+    expect(after.has(ACCOUNT)).toBe(false);
+    expect(after.has(ACCOUNT_WORK)).toBe(false);
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.filter(([key, text]) => after.get(key) !== text)).toEqual([]);
   });
 
   it("Records Fates Kept(Newer), I11: both keys of the group are reported RecordKept, the position held with the work record though it is of this format", async () => {
@@ -328,6 +375,34 @@ describe("a release that names transfers by number (Records reference table, lan
     );
     expect(reports(run, 2)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);
     expect(endedIn(run, 2).filter((e) => e.startsWith("success"))).toHaveLength(1);
+  });
+
+  it("Records Identity, Carried, I4: a reload while transfer 7 is out hears 7 unknown Restored, and t1's carried lane keeps its saved JSON and is reported ObligationCarried again", async () => {
+    const first = checked(await lostThenReload.run());
+    const stored = first.checkpoints.sending.records.stored;
+
+    const run = checked(
+      await numberedOver("transfers/release-numbered-out", stored)
+        .ensure(numberedAccount)
+        .world(Bank.transfer.hold({ at: "response" }))
+        .send(numberedAccount, NumberedTransfers.E.Send({ transferId: 7, cents: 300 }))
+        .checkpoint("out")
+        .reload()
+        .checkpoint("again")
+        .run(),
+    );
+
+    const t1Of = (records: ReadonlyMap<string, string>) =>
+      Option.flatMap(Option.fromUndefinedOr(records.get(ACCOUNT_WORK)), (text) =>
+        Option.fromUndefinedOr(
+          Schema.decodeUnknownSync(WorkText)(text).body.lanes[""]?.["Bank/transfer"]?.[T1],
+        ),
+      );
+
+    expect(Option.isSome(t1Of(stored))).toBe(true);
+    expect(t1Of(run.checkpoints.again.records.stored)).toEqual(t1Of(stored));
+    expect(reports(run, 3)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);
+    expect(endedIn(run, 3).filter((e) => e.startsWith("unknown Restored"))).toHaveLength(1);
   });
 
   it("Records I4: the carried transfer's record keeps its bytes across both boots", async () => {

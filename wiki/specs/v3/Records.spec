@@ -3,7 +3,7 @@ status        proposed
 basis         Pre-coding analysis, to follow as best-guess guidance and revisable whenever building shows it
               wrong; each change and its reason is recorded in wiki/specs/specs.log.
 location      packages/flow-state-v3/src
-provides      structure, admit, install, encodeStore, Fate, RecordKey, Shape types, steps, shapeOf
+provides      structure, admit, install, encodeStore, Fate, RecordKey, Shape types, steps, stampOf
 derives_from  [
               @plan.Persistence.O2,
               @plan.Persistence.O3,
@@ -123,7 +123,7 @@ requirements
 
     R19  The definition fingerprint never admits
         source  @plan.Persistence.O5.
-        must    `shapeOf` is one function with three uses. A stored record is never refused by its stamp; decode
+        must    `stampOf` is one function with three uses. A stored record is never refused by its stamp; decode
                 admits.
 
     R20  The fault model
@@ -155,7 +155,9 @@ open
         outcome  A coverage pass against the tables; each gap becomes a Requirement or a stated departure.
 
     Q4  `codecSig` is not spiked: stable under module load order and a minified build. Blocks build for @task.V3.T56.
-        outcome  A spike. A miss is harmless for records (R19) and costs a refused hydrate.
+        outcome  Spiked [decided: agent builder 2026-11-23]: A, each saved leaf's encoded side as its JSON Schema
+                 document; every fixture machine stamps alike under two load orders and a minified bundle
+                 (`tests/restore/stamp-builds.test.ts`). Why: A also catches a retyped field. Reverse: B.
 
     Q5  The types are not compiled: `RefMapsOf`, `RefRows` and the step table's totality are stated, not proved. Blocks 
         build.
@@ -232,7 +234,7 @@ model
         S6  marks: keys to write. Owner `persist.ts`. Writers setters, the turn's `apply`, `install`. Reader capture.
             Not saved.
         S7  `FORMAT`: 6. Owner `record-format.ts`. Writer a build. Readers envelope codec, steps. In every envelope.
-        S8  shape stamp: text per machine. Owner `core/shape.ts` (new). Writer compile. Readers envelope encoder,
+        S8  shape stamp: text per machine. Owner `core/stamp.ts` (`stampOf`). Writer compile. Readers envelope encoder,
             report code, hydrate's refusal. In every envelope.
         S9  a head's unknown: absent or `{ ending, kept }`. Owner the ledger (`Operations`). Writers boot derivation,
             the wire, a heard turn. Readers `Start`, the work encoder. Saved in the head.
@@ -362,13 +364,14 @@ model
         type Carried = ReadonlyArray<{ place: Place; json: Json; why: "Retired" | "Unread" | "Waits" }>;
 
         // NEW: core/fate.ts
-        type Fate = Data.TaggedEnum<{
-            Live: { dropped: ReadonlyArray<Dropped>; dirty: boolean };
+        type Fate = Data.TaggedEnum<{                                // each with `detail`: what failed
             Reset: { why: "Structure" | "State" | "Memory" };            // position only
             Kept: { why: "Foreign" | "Newer" | "Orphan" | "Name" | "Structure" | "NotPersisted" };   // CHANGED: last
             Dormant: {};                                                  // structure read; leaves wait for adoption
-            Discard: {};                                                  // entry and entity only
         }>;
+        **Live and Discard are not members** [decided: agent builder 2026-11-23]: a key with no fate in
+        `World.kept` is Live, and Discard is the entry store's. Why: no state holds either (store facts only).
+        Reverse: the five-member union.
         type Source = Data.TaggedEnum<{ Boot: {}; Adopt: { entry: EntryId }; Hydrate: { token: Token } }>;
 
         `ending` is saved by a codec per contract that is the union of exactly the endings a writer emits. That
@@ -514,7 +517,7 @@ algorithm
         for key in marked, fate not Kept, not Dormant, and its machine has persist: true:
             body = the Shape of the World's value in normal form, leaves by m.saved encoders, carried JSON at its Place
             absent value (an ended actor, a work side with no lane, row or carried part) -> remove key
-            else write key = canonicalText({ body, format: FORMAT, shape: shapeOf(m) })
+            else write key = canonicalText({ body, format: FORMAT, shape: stampOf(m) })
             a work key also removes its group's legacy keys
 
     resolve(row, saved, declared) is one loop over a saved map's entries and one over the declared names the map
@@ -587,7 +590,8 @@ algorithm
             stepped from, in its own batch. No other write removes a key it does not replace.
         - A future step that moves facts out of a released format's key leaves that key as a stub of the new format, so
             a rolled-back build sees `Newer`. Tests that pin `"6"` as "newer" pin `FORMAT + 1`.
-        - A test pins the pair (`FORMAT`, the hash of the `Shape` Schemas).
+        - A test pins the pair (`FORMAT`, the hash of the `Shape` Schemas' bodies as JSON Schema; the envelopes name
+            `FORMAT` themselves): `src/core/record-format.test.ts`.
 
     Fates. Every key has exactly one fate after `admit`. The machine is stage 2's first question.
         Live  When: structure holds; the machine is loaded; position: its state and every field read. Bytes:
@@ -597,7 +601,9 @@ algorithm
             read. Bytes: kept until the first save. Capture: writes; the fresh actor's first save replaces it.
             Ensure, send, wake: not woken; the next ensure starts fresh and then hears what its work side owes;
             reported `RecordUndecodable`, or `RecordShapeChanged` when the stamp differs. Leaves by: the first save;
-            forget.
+            a dispose, whose removal of the record is that save
+            **Reset leaves by dispose** [decided: agent builder 2026-11-23] (Why: Actors R20, a disposed identity
+            has no record, so a send drops `NoRecord`; Reverse: keep the bytes, against R20); forget.
         Kept(Newer)  When: any key of the group has a format above `FORMAT`. Bytes: kept. Capture: withheld; each key
             reported `RecordKept` at each boot. Ensure, send, wake: the actor runs unsaved; nothing owed is delivered;
             a send that needs an acknowledgement ends `notSent StorageRefused`; a plain dispose and a later ensure keep
@@ -770,14 +776,15 @@ algorithm
         - A cache record carries no obligation: every failure is `Discard`.
 
     The definition fingerprint. One function, three uses. The stamp never admits anything; decode does.
-        // NEW: core/shape.ts
+        // NEW: core/stamp.ts (`stampOf`: lint refuses "shape" in a symbol's name)
         const signatureOf: (c: Compiled) => Json;       // canonical; sorted names; one `codecSig` per saved leaf
-        const shapeOf = (c: Compiled): ShapeStamp => digest(canonicalText(signatureOf(c)));   // pure, no host API
+        const stampOf = (c: Compiled): ShapeStamp => digest(canonicalText(signatureOf(c)));   // pure, no host API
         - `signatureOf` holds exactly what `Compiled.saved` holds: leaf state paths; memory fields; the name codec;
             slots with their provider machine id; schedules with key, reasons and selection; fragments by slot;
             operations with input, key fields and ending. It omits props, emits, events and guards.
-        - `codecSig` is the encoded side of a Schema as canonical JSON. How Effect's representation gives it stably
-            under load order and minification is not spiked (open Q4).
+        - `codecSig` is the encoded side of a Schema as its JSON Schema document (`Schema.toJsonSchemaDocument`), in
+            canonical text, digested by `Hash.string` (Q4). Operations sign their failure reasons for "ending";
+            fragments by slot wait for fragment placements.
         - Uses: (a) the report code of a failing record: `RecordShapeChanged` when the stamp differs,
             `RecordUndecodable` when equal or absent; (b) hydrate may refuse a piece whose stamp differs before decoding
             it, because refusing a payload loses nothing (the client fetches); a piece whose stamp matches is still
@@ -799,7 +806,7 @@ composition
         Offers
             `structure`, `admit`, `install`, `Fate`, `RefRows`: the one admission path for boot, adoption and hydrate.
             `RecordKey`, `Envelope`, the `Shape` types and `steps`: the one saved-format plan.
-            `shapeOf`: the one definition fingerprint.
+            `stampOf`: the one definition fingerprint.
             The mutation alphabet (`tests`, Alphabet) as data with the oracle, for `Fake.storage.mutate`.
 
         Needs
@@ -882,12 +889,12 @@ realization typescript
         capture of a work record: `O(changed lanes) + O(b)` to join. New cost: a send in one lane rewrites the
             identity's whole work text, O(b) in its bytes; a per-lane text memo keeps the encode to the changed lane.
             The bench decides.
-        `shapeOf`: once per machine at compile.
+        `stampOf`: once per machine at compile.
         marks per step: `O(touched identities)`; today `markMailbox` scans every owed row while mail is queued: mark
             from the tx's touched rows instead.
         saved timers: `O(timers)`; today idle timers by states by schedules: `Schedules` saves every timer as a 
             `TimerShape`.
-        Indexes built once at compile: `Compiled.saved`; declared names per reference map as a `Map`; `shapeOf`.
+        Indexes built once at compile: `Compiled.saved`; declared names per reference map as a `Map`; `stampOf`.
         Hot-path allocations: one body object and one text per marked key; no per-row list copies. The body re-encode
         in row 7 doubles the boot's encode work; the bench decides whether it runs in production or only under the
         run rule.

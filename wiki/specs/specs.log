@@ -750,3 +750,8 @@ note 2026-11-23T13:38:17Z
     Records Fates: RecordKept for Kept(Newer) and Kept(Orphan), RecordNotPersisted, each one per key per boot (was once
     per machine with a count); a plain dispose keeps a kept fate. Why: @task.V3.T56 requirements, the per-key ruling on
     @task.V3.T92.
+
+note 2026-11-23T14:05:51Z
+    Records, T56 build: codecSig is A (Q4, spiked); the stamp's owner is core/stamp.ts as stampOf (lint bans 'shape');
+    Fate keeps Reset, Kept, Dormant (no Live, Discard members); a Reset leaves by dispose (Actors R20); the pin hashes
+    the Shapes' bodies. Why: @task.V3.T56 build; tagged in the Spec.

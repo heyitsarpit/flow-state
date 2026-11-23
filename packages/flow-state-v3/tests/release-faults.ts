@@ -137,4 +137,13 @@ export const releaseFaults: ReadonlyArray<Fault> = [
     "  rows: Schema.Array(Row),\n",
     "  rows: Schema.Array(Row),\n  note: Schema.optionalKey(Schema.String),\n",
   ),
+  fault(
+    "stamp-reads-code-names",
+    "Records R19, Q4",
+    ["tests/restore/stamp-builds.test.ts"],
+    "a stamp signs a function's name, which a minified build renames",
+    "src/core/stamp.ts",
+    '    Result.try({ try: () => Schema.toJsonSchemaDocument(codec), catch: () => "opaque" }),',
+    '    Result.try({\n      try: () => [Schema.toJsonSchemaDocument(codec), stampOf.name],\n      catch: () => "opaque",\n    }),',
+  ),
 ];
