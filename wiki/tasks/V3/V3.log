@@ -704,3 +704,7 @@ note 2026-11-23T17:42:44Z
 note 2026-11-23T19:37:40Z
     T109 acceptance amended (the user, 2026-11-23): fragments get a typed face like a definition. Builder paused
     mid-slice at a8eaf814 (98 of 118 checks green); resumed with rulings on its five decisions.
+
+note 2026-11-23T20:07:38Z
+    [decided: user 2026-11-24] Plan-to-types parity slice @task.V3.T148 (T149 to T152) added to P4 before the host
+    slices, from the 2026-11-24 type audit.

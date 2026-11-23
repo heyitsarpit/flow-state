@@ -62,7 +62,8 @@ description
     @task.V3.T121 to @task.V3.T124, @task.V3.T56, the Fragments slice (@task.V3.T133: @task.V3.T109, @task.V3.T110), the
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128), the UI slice (@task.V3.T72:
     @task.V3.T129, @task.V3.T130, @task.V3.T78, @task.V3.T73), the Errors and CLI slice (@task.V3.T134: @task.V3.T22,
-    @task.V3.T100, @task.V3.T23); the host track after @task.V3.T119: Host A (@task.V3.T135: @task.V3.T112,
+    @task.V3.T100, @task.V3.T23), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150,
+    @task.V3.T151, @task.V3.T152); the host track after @task.V3.T119: Host A (@task.V3.T135: @task.V3.T112,
     @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T117, @task.V3.T146). [decided: user 2026-11-22] Why:
     the algorithm designs put the typed machine, the turn walk and the records first, and every slice after them.
     Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency
@@ -6462,3 +6463,158 @@ tasks
             Takes the unsettledWrites step samples (Runtime life L5, S6 orders) from @task.V3.T56 as verbs of the deeper
             sweep (orchestrator, 2026-11-23; acceptance amendment within authority). Reverse: route them back to a
             Runtime life Task.
+
+    T148
+        title       Slice: Plan-to-types parity
+        status      draft
+        priority    high
+        description
+            Execution slice: its children run together through one requirements phase, requirements review, build and
+            build review.
+
+            **Why now:** a type audit (2026-11-24) found Plan promises the code does not keep, mostly typed surfaces
+            that were erased, narrowed by an agent's own tag, or routed to a Task that closed without them. Each child
+            is written type-tests-first: every Plan sentence that names a typed surface gets a two-sided test, red,
+            then built.
+        acceptance
+            - Every child accepted, and the seams between the children checked by the slice review.
+        comment     2026-11-23T20:07:37Z
+            [decided: user 2026-11-24] "add these as task to be later in P4, before hosts maybe": the type audit's gaps
+            1 to 7 (with 8 and 9 as review items) become this slice, after Errors and CLI and before Host A. Gap 6
+            (nested schedule placements refused) reverses the orchestrator's own tag. Loop checks and the pending type
+            measures are not part of this ruling.
+
+    T149
+        title       Unknown endings by reason and the whole mapper context
+        status      draft
+        priority    high
+        parent      [@T148]
+
+        description
+            Unknown endings carry their reason, and ending mappers receive the whole context.
+
+            **Why now:** @plan.Operations "Mapping" gives `unknown:` either one event or a record over `Flow.Unknown`'s
+            tags (Outcome, StillUnknown, Defect, Cancelled, Restored, Interrupted, StorageRefused, Disposed) with a
+            required `otherwise`, a mapper that receives the `Flow.Unknown`, and `Flow.ignore` as a target; mappers
+            receive `(value, { input, attempt, progress, key })`. Today `unknown:` takes one field-free event
+            (code:packages/flow-state-v3/src/contract.ts#MapperContext has only `input` and `key`) and `Flow.ignore`
+            does not exist; the record form was routed from P3 to @task.V3.T21, which closed without it.
+
+            **Read first:** @plan.Operations.O3, @spec.Operations (endings),
+            code:packages/flow-state-v3/src/contract.ts, @task.V3.T147 (narrowing unknowns later builds on these tags).
+
+            May change: `packages/flow-state-v3/src/`, `fixtures/`, `tests/`. Evidence: this Task's comments.
+
+            False pass: a reason checked only in evidence → caught by a machine handler that branches on the tag and a
+            Story per tag.
+        acceptance
+            - `unknown:` takes one event or a record over `Flow.Unknown`'s tags with a required `otherwise` (a missing
+              `otherwise` is a type error and a construction error); the mapper receives the `Flow.Unknown`;
+              `Flow.ignore` is a target for `unknown:`, `failure:` and `notSent:` entries.
+            - Every mapper receives `(value, { input, attempt, progress, key })`, each typed from its contract.
+            - Two-sided type tests for each, in `tests/types/`.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
+              feature is typed fully and correctly, the way a user would expect (two-sided pins, and no annotations
+              needed in user code); each new runtime rule has a planted fault its own target tests catch. The last line
+              names the Spec Requirements covered and the Invariants checked after every step.
+    T150
+        title       Write rows complete and typed, and a typed row lookup
+        status      draft
+        priority    high
+        parent      [@T148]
+
+        description
+            Write rows are complete and typed, and reads have a typed row lookup.
+
+            **Why now:** @plan.Operations.O6 gives a write row `{ pending, uncertain, waiting, retryCount, attempt?,
+            progress? }`, `outstanding` under serialize, and keyed rows as a keyed list `{ key, ...row }`; guards and
+            callbacks read rows with `O.x.get(operations, k)`. Today code:packages/flow-state-v3/src/core/rows.ts has no
+            `attempt` or `outstanding`, rows are a `Map<string, AnyRow>`, row `data`, `error` and `progress` are
+            `unknown`, and `O.x.get` reads write rows only. Owed by slice T21 and left by a builder's tag with no owner.
+
+            **Read first:** @plan.Operations.O6, code:packages/flow-state-v3/src/core/rows.ts,
+            code:packages/flow-state-v3/src/host/snapshot.ts, code:packages/flow-state-v3/src/handles.ts.
+
+            May change: `packages/flow-state-v3/src/`, `fixtures/`, `tests/`. Evidence: this Task's comments.
+
+            False pass: a type test that pins today's loose `Map` → caught by tests written from the Plan's row
+            sentence, not from the code.
+        acceptance
+            - A write row has `attempt` and `outstanding` as @plan.Operations.O6 says; keyed rows are a typed
+              keyed list.
+            - A row's `data`, `error` and `progress` carry the read's value, the lookup's error and the contract's
+              progress types; `O.x.get` reads read rows as well as write rows, typed.
+            - The type tests that pin the loose `Map<string, AnyRow>` are replaced by two-sided tests from the Plan.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
+              feature is typed fully and correctly, the way a user would expect (two-sided pins, and no annotations
+              needed in user code); each new runtime rule has a planted fault its own target tests catch. The last line
+              names the Spec Requirements covered and the Invariants checked after every step.
+    T151
+        title       Schedule metadata named and typed, and nested placements allowed
+        status      draft
+        priority    high
+        parent      [@T148]
+
+        description
+            Schedule metadata names its schedule and types its output, and one schedule may be placed in a state and
+            a descendant.
+
+            **Why now:** the Machines Plan's send metadata holds `name, attempt, armedAt, dueAt, firedAt, output, key`,
+            and `wiki/specs/v3/Schedules.md` reads the name; code:packages/flow-state-v3/src/tokens.ts#ScheduleMetadata
+            has no `name` and an `unknown` output. The refusal of a schedule placed in a state and in its descendant
+            (`DuplicateName`) came from an orchestrator tag, against @task.V3.T120's note that the timers are
+            independent (@spec.Schedules.R8).
+
+            **Read first:** @plan.Machines.O5, @spec.Schedules.R8,
+            code:packages/flow-state-v3/src/core/schedule-firing.ts,
+            code:packages/flow-state-v3/src/compile-schedules.ts.
+
+            May change: `packages/flow-state-v3/src/`, `fixtures/`, `tests/`. Evidence: this Task's comments.
+
+            False pass: nested placement tested with one timer → caught by a Story where both run and one is disarmed.
+        acceptance
+            - Send metadata carries the schedule's `name`, and `output` is typed from the Effect Schedule given.
+            - A schedule placed in a state and in a descendant runs two independent timers; the refusal is removed.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
+              feature is typed fully and correctly, the way a user would expect (two-sided pins, and no annotations
+              needed in user code); each new runtime rule has a planted fault its own target tests catch. The last line
+              names the Spec Requirements covered and the Invariants checked after every step.
+    T152
+        title       Read placements typed and pinned, and the loose public types closed
+        status      draft
+        priority    high
+        parent      [@T148]
+        description
+            Read placements are typed and pinned, and the remaining loose public types are closed.
+
+            **Why now:** no type test exists for `subscribe`, `placeholder` or a commit's `optimistic`, though
+            @task.V3.T122 and @task.V3.T123 promised them; `turnsOf(…).actor.machine` is `string` though the token
+            carries its literal id; public token types default their context to `Values`; the definition Schemas'
+            encoded side is `Record<string, unknown>`. Placement deviations decided only by agent tags (keyed by life
+            and operation, a key-less select as a Defect, `set()` on an empty entry) are put to the user here.
+
+            **Read first:** code:packages/flow-state-v3/src/tokens.ts, @task.V3.T122, @task.V3.T123,
+            @spec.Operations (placements).
+
+            May change: `packages/flow-state-v3/src/`, `fixtures/`, `tests/`. Evidence: this Task's comments.
+
+            User's read: each placement deviation, as two traces with a recommendation.
+        acceptance
+            - Two-sided type tests for `subscribe`, `placeholder` (`previous` included) and `optimistic`, written from
+              the Plan.
+            - `turnsOf(…).actor.machine` is the literal id; public token types carry the definition's context, with no
+              `Values` default a user meets; the definition Schemas' encoded side is the declared encoded shape, or the
+              reason it stays loose is a user decision.
+            - Each placement deviation is the Spec's or a user decision.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
+              feature is typed fully and correctly, the way a user would expect (two-sided pins, and no annotations
+              needed in user code); each new runtime rule has a planted fault its own target tests catch. The last line
+              names the Spec Requirements covered and the Invariants checked after every step.
