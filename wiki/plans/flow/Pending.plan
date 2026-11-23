@@ -307,3 +307,17 @@ decisions
         pins for a wrong key, a wrong data shape and a mutating updater, and the draft and search fixtures on `writes`.
         Owner: @task.V3.T122. [deferred: user 2026-11-23] A machine action that writes read data. Reopen if: a push that
         carries the new data comes from a source that is not a stream, and an `invalidate` refetch is too costly.
+    D42  @plan.Persistence.O5, @plan.Operations.O3, @plan.Diagnostics.O1: a lane whose key no longer decodes is
+         carried, and other keys send (accepted by the user 2026-11-23, not merged)
+        **Before:** a lane of an older key fingerprint is an old-version hold: every commit of that operation for that
+        identity declines `NotSent { OldVersion }` until it ends, and the contract declares `previous: [{ key }]` with
+        `O.x.previous[i].retry`, `.cancel` and `.retryable` to end it; the boot reports `OldVersionLane`. **After:** the
+        lane is carried (@spec.Records, Carried): its bytes are kept, it is not delivered, it holds only its own key, it
+        is reported `ObligationCarried` at each boot, and commits on other keys send. Drop `OldVersion`, `previous`,
+        `PreviousIsCurrent` and `OldVersionLane` from the Plans. **Why:** with an undecodable key carried and never
+        delivered (@spec.Records Identity items 4 and 5, accepted 2026-11-23), the hold never ends, so every commit of
+        the operation for that identity would decline forever unless the app ships `previous`, a new public API; lanes
+        never serialized different keys, and a renumbered key that names the same server object is the server's
+        idempotency key's job. The code carries such a lane today. **Proven by:** `tests/transfers/releases.test.ts`'s
+        numbered release, plus a Story where the new release's key 7 is sent while t1 stays carried.
+        Owner: @task.V3.T56.

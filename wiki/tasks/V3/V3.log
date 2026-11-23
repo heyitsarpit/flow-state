@@ -614,3 +614,12 @@ note 2026-11-23T12:51:25Z
 note 2026-11-23T12:51:29Z
     Skills update merged (the user, 2026-11-23): applied in the skills library at 0f65845, which the Epic pins;
     the workflow-skills-update proposal deleted (full text at a1ed87f0).
+
+note 2026-11-23T13:18:54Z
+    T56 requirements in at 5d62f215 (14 reds); fixtures-proof gaps sent back to the requirements lead before the
+    requirements review. Open for the user: changed key Schema, Plan's OldVersion hold vs Spec's carried lane (T56
+    comment 13:17:27Z).
+
+note 2026-11-23T13:26:43Z
+    [decided: user 2026-11-23] Q1 B: a changed key's lane is carried and other keys send; Plan change in @plan.Pending
+    D42, decision on @task.V3.T56.

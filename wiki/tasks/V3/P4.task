@@ -796,6 +796,11 @@ tasks
             timer read later), `tests/record-faults.ts` (two faults), `tests/restore/opens.ts` (stamp reader),
             `fixtures/wizard/machines/slot-picker.ts` and `fixtures/transfers/machines/customer.ts` (helpers exported),
             the five fixtures' `index.ts`.
+        comment     2026-11-23T13:26:39Z
+            [decided: user 2026-11-23] Q1 B: a lane whose key no longer decodes is carried and other keys send; no
+            OldVersion hold, no previous. Why and Plan change: @plan.Pending D42. Corrects the 13:17:27Z comment, where
+            Records Identity item 4 is the user's (accepted 2026-11-23), not agent-decided. The catalog's OldVersion and
+            previous items are cut; add a Story where key 7 sends while t1 stays carried.
     T22
         title       CLI check, explain and graph
         status      draft
