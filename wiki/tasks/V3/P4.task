@@ -3715,6 +3715,14 @@ tasks
             slots). Kanban joins fixtures/index.ts and flow.config.ts. Last: lift the pending excludes (tsconfig,
             vite.config, registry tests), fix the pending tests' type errors, rg pending. Faults after, with
             final paths.
+        comment     2026-11-23T21:31:49Z
+            Resume note (builder, 2026-11-24): stopped before the un-pend. Tried moving the shared helpers
+            (tests/pending/fragments.ts, rules/instances.ts, rules/oracles.ts) out: they fail lint once checked (about
+            70 findings: casts to hand-written TurnRecord and Published, JSON.stringify, Reflect.get), so they need a
+            rewrite on the typed evidence (EvidenceOf Turn and Published now carry steps, parts' address and cause,
+            instances) before they move; reverted. The type test needs one exact positive per refusal (flow-state
+            paired-refusals) before it joins tests/types. A move script that rewrites relative imports is the next
+            session's first tool. Then the per-app un-pend, then the A6 and T110 A2 faults with final paths.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress
