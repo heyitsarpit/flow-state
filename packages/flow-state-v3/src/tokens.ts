@@ -185,10 +185,13 @@ export type ActivityToken<Id extends string = string> = Branded<"activity"> & {
 export type PlacementArg<M, Cx = Values> = { readonly memory: M; readonly context: Cx };
 
 /**
- * A placement's options: `placeholder`, the data shown while a new key has none, from the
- * placement's last key's input and data (none before its first) and the new key's input.
+ * A placement's options: `when`, read on the committed memory, places the read only while it
+ * holds; `placeholder`, the data shown while a new key has none, from the placement's last key's
+ * input and data (none before its first) and the new key's input.
  */
-export type SubscribeOptions<I, A> = {
+export type SubscribeOptions<I, A, M = Values, Cx = Values> = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without `when` is placed while its state is active
+  readonly when?: (input: PlacementArg<M, Cx>) => boolean;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without a placeholder shows nothing while a new key has no data
   readonly placeholder?: (
     input: PlaceholderArg<I, A>,
@@ -214,7 +217,10 @@ export type PlaceholderArg<I, A> = {
 export type PlacedReadHandle<M, I, A, Id extends string = string, Cx = Values> = {
   readonly subscribe: {
     (select: (input: PlacementArg<M, Cx>) => I): ActivityToken<Id>;
-    (select: (input: PlacementArg<M, Cx>) => I, options: SubscribeOptions<I, A>): ActivityToken<Id>;
+    (
+      select: (input: PlacementArg<M, Cx>) => I,
+      options: SubscribeOptions<I, A, M, Cx>,
+    ): ActivityToken<Id>;
   };
   // FLOW_STATE_ALLOW_UNKNOWN: a keyless member reads no event, so it fits a handler of any.
   readonly refetch: ActionToken<unknown, Id>;

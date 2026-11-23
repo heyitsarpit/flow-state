@@ -14,6 +14,7 @@ import type { Scheduled, TimerKey } from "./timers.ts";
 import {
   type Entry,
   type EntryKey,
+  type Held,
   type Holder,
   holderText,
   type Placement,
@@ -518,8 +519,8 @@ export type World = {
   readonly lanes: ReadonlyMap<LaneId, Lane>;
   readonly owed: Ledger;
   readonly entries: ReadonlyMap<EntryKey, Entry>;
-  readonly slots: ReadonlyMap<IncarnationId, ReadonlyMap<string, ReadSlot>>;
-  readonly placements: ReadonlyMap<IncarnationId, ReadonlyMap<string, Placement>>;
+  readonly slots: ReadonlyMap<IncarnationId, ReadonlyMap<string, Held<ReadSlot>>>;
+  readonly placements: ReadonlyMap<IncarnationId, ReadonlyMap<string, Held<Placement>>>;
   readonly releasing: ReadonlyMap<CallId, Releasing>;
   readonly displaced: ReadonlyMap<string, Displaced>;
   readonly mail: ReadonlyMap<string, ReadonlyArray<Mail>>;
@@ -655,12 +656,12 @@ const entryIndexesOf = (world: World) => {
   const held = (entry: EntryKey, h: Holder) =>
     holders.set(entry, (holders.get(entry) ?? new Map<string, Holder>()).set(holderText(h), h));
 
-  for (const [life, slots] of world.slots)
-    for (const [operation, slot] of slots) held(slot.entry, { life, operation });
+  for (const slots of world.slots.values())
+    for (const { holder, value } of slots.values()) held(value.entry, holder);
 
-  for (const [life, placed] of world.placements)
-    for (const [operation, placement] of placed)
-      if (placement._tag === "Placed") held(placement.entry, { life, operation });
+  for (const placed of world.placements.values())
+    for (const { holder, value } of placed.values())
+      if (value._tag === "Placed") held(value.entry, holder);
 
   return { callHome, holders };
 };

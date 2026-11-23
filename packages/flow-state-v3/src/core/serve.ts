@@ -184,10 +184,17 @@ export const makeServe = (
       endingMapping(op, ending),
     );
 
-    // An instance's ending is heard by the live instance at its address; with none there it is
-    // let go as evidence.
-    const unheard =
-      ending.scope !== ROOT && incarnation.instances.get(ending.scope)?.status !== "Live";
+    // An instance's ending is heard by the live instance at its address, waits while it is
+    // frozen, and with none there is let go as evidence.
+    const instance = Option.fromUndefinedOr(incarnation.instances.get(ending.scope));
+
+    if (ending.scope !== ROOT && Option.exists(instance, (i) => i.status === "Frozen")) {
+      ledger.frozen(ending.id, ending.actor);
+
+      return;
+    }
+
+    const unheard = ending.scope !== ROOT && Option.isNone(instance);
 
     if (operation === undefined || Option.isNone(mapping) || unheard) {
       ledger.afterTry(ending.id, ending.actor, Heard.Unmapped());

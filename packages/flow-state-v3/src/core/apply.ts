@@ -28,9 +28,9 @@ import {
   stepsShown,
   turnedInstances,
 } from "./instance-steps.ts";
-import { ROOT } from "./instances.ts";
+import { InstanceStep, ROOT } from "./instances.ts";
 import { makeMail, sendsOf } from "./apply-mail.ts";
-import { shownIn } from "./shown.ts";
+import { shownIn, shownMemory } from "./shown.ts";
 import { type ActorId, type ActorRecord, actorKey, Command, type Incarnation } from "./world.ts";
 
 /**
@@ -272,10 +272,14 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
           if (ending.keepsRecord) persistence.keepEnded(incarnation);
           tx.dropIncarnation(incarnation.actor);
-          // What it leaves for its handles to read.
+          // What it leaves for its handles to read: its instances ended with it.
           tx.put("ended", actorKey(incarnation.actor), {
             state: incarnation.state,
-            memory: incarnation.memory,
+            memory: shownMemory(
+              tx.machines.get(incarnation.actor.machine) ?? defect("an end of no machine"),
+              incarnation.memory,
+              new Map(),
+            ),
           });
 
           parts.entries.end(incarnation);
@@ -324,6 +328,14 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
       for (const [ended, operation] of endedReleases(before, turn))
         lanes.cancelOwned(incarnation, ended, operation);
+
+      for (const step of turn.steps)
+        InstanceStep.$match(step, {
+          Start: () => undefined,
+          End: ({ at }) => parts.entries.endScope(incarnation, at),
+          Freeze: ({ at }) => parts.entries.freeze(incarnation, at),
+          Thaw: ({ at }) => ledger.thawed(incarnation.actor, at),
+        });
 
       for (const repair of turn.repairs)
         tx.act(

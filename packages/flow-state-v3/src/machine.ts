@@ -388,6 +388,7 @@ export const compiledFrom = (
     states: index.states,
     root: walked.root,
     rootSchedules: walked.rootSchedules,
+    rootPlacements: walked.rootPlacements,
     handledTags: index.handledTags,
     events: eventsOf(definition),
     memory,

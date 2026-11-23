@@ -7,11 +7,10 @@ import { type At, keyTextOf, makeMoves, onWireAs, awaits } from "./lane-moves.ts
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
-import { type AddressKey, type Instance, ROOT } from "./instances.ts";
+import { type AddressKey, type Instance, ROOT, slotPathOf } from "./instances.ts";
 
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
 // operations are held under.
-const slotPathOf = (instance: Instance) => instance.address.map((s) => s.slot).join(".");
 
 import { isInFlight, pick, type Tx } from "./tx.ts";
 import type { Channel, Decline } from "./vocabulary.ts";
@@ -300,7 +299,7 @@ export const makeLanes = (
   ) =>
     Operation.$match(operation, {
       Read: () => {
-        entries.cancel(incarnation, operation.name);
+        entries.cancel({ life: incarnation.id, operation: operation.name, subject });
 
         return {
           operation: operation.name,
@@ -502,7 +501,7 @@ export const makeLanes = (
         return [];
       },
       Refetch: () => {
-        entries.refetch(incarnation, operation.name);
+        entries.refetch(incarnation, operation.name, owner);
 
         return [];
       },

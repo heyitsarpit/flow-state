@@ -55,6 +55,13 @@ const unescaped = (key: string) =>
 const SEGMENT = /^([^[\]/]+)(?:\[([^[\]/]*)\])?$/u;
 
 /**
+ * The path of an instance's slot from the root, as its host holds the fragment's operations
+ * (`composer.uploads`).
+ */
+export const slotPathOf = (instance: Pick<Instance, "address">) =>
+  instance.address.map((s) => s.slot).join(".");
+
+/**
  * The Compiled of the scope at an address, through each slot's fragment from the host's; none when
  * a slot on the way is undeclared.
  */

@@ -5,11 +5,11 @@ import { readings } from "../operations/reads.ts";
 /**
  * One of a room's sensors, placed once per sensor the room lists: its kind, whether the house's
  * vacation holds it, its last reading of the room and how many it heard, how often it was
- * calibrated, how many reads
- * came back with nothing, and its faults. A
- * live sensor keeps its room's reading shown. The house's mode reaches a probe only while its room
- * is online. A fault reported for it is counted and handed to the
- * room, which drops it, and a faulty sensor is checked again a minute per fault later.
+ * calibrated, how many reads came back with nothing, and its faults. A live sensor keeps its
+ * room's reading shown while it is not paused. The house's mode reaches a probe only while its
+ * room is online; a calibration asks for the reading again through its own lookup. A fault
+ * reported for it is counted and handed to the room, which drops it, and a faulty sensor is
+ * checked again a minute per fault later.
  */
 export const Sensor = trait(
   {
@@ -38,6 +38,10 @@ export const Sensor = trait(
         value: E.Read.from((v) => ({ celsius: v.celsius })),
         failure: { NoResponse: E.Unread, Defect: E.Unread, Interrupted: E.Unread },
       }),
+      probe: readings.outcomes({
+        success: E.Read.from((v) => ({ celsius: v.celsius })),
+        failure: { NoResponse: E.Unread, Defect: E.Unread, Interrupted: E.Unread },
+      }),
     }),
     schedules: { recheck: { pausedBy: ["Healthy"] } },
   },
@@ -60,7 +64,7 @@ export const Sensor = trait(
       Resume: { updateMemory: () => ({ paused: false }) },
       Calibrate: {
         updateMemory: ({ memory }) => ({ calibrations: memory.calibrations + 1 }),
-        actions: [O.readings.lookup(({ memory }) => ({ room: memory.room }))],
+        actions: [O.probe.lookup(({ memory }) => ({ room: memory.room }))],
       },
       Read: {
         updateMemory: ({ event, memory }) => ({ celsius: event.celsius, reads: memory.reads + 1 }),

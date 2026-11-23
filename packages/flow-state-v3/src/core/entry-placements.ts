@@ -11,14 +11,16 @@ import {
   type Entry,
   type EntryKey,
   entryKeyOf,
+  type Held,
   type Holder,
+  holderName,
   Placement,
   ReadEnding,
   withOne,
 } from "./entry-view.ts";
 import { Origin } from "./ledger.ts";
 import type { Tx } from "./tx.ts";
-import type { ActorId, Incarnation, OwnedBy } from "./world.ts";
+import { type ActorId, type Incarnation, type OwnedBy, subjectOf } from "./world.ts";
 
 /**
  * A placement holding its entry, with its holder.
@@ -64,11 +66,14 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
    * A holder's placement, if it has one.
    */
   const placementOf = (h: Holder) =>
-    Option.fromUndefinedOr(tx.world().placements.get(h.life)?.get(h.operation));
+    Option.map(
+      Option.fromUndefinedOr(tx.world().placements.get(h.life)?.get(holderName(h))),
+      (held) => held.value,
+    );
 
   const setPlacement = (h: Holder, placement: Option.Option<Placement>) => {
     const placements = withOne(
-      tx.world().placements.get(h.life) ?? new Map<string, Placement>(),
+      tx.world().placements.get(h.life) ?? new Map<string, Held<Placement>>(),
       h,
       placement,
     );
@@ -164,7 +169,7 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
     selected: Result.Result<Values, string>,
     owner: OwnedBy,
   ) => {
-    const h = { life: incarnation.id, operation: operation.name };
+    const h = { life: incarnation.id, operation: operation.name, subject: subjectOf(owner) };
     const current = placementOf(h);
     const input = Result.map(selected, (given) => tx.env.admit(given));
 
@@ -204,8 +209,7 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
   /**
    * A placement left: its hold goes, and its last key's input and data stay for the next one.
    */
-  const unplace = (incarnation: Incarnation, operation: string) => {
-    const h = { life: incarnation.id, operation };
+  const unplace = (h: Holder) => {
     const current = placementOf(h);
 
     if (Option.isNone(current) || Placement.$is("Left")(current.value)) return;
@@ -219,11 +223,10 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
   };
 
   /**
-   * The operations a life's placements hold or keep, placed or left.
+   * The holders of a life's placements, placed or left.
    */
-  const placementsOf = (incarnation: Incarnation) => [
-    ...(tx.world().placements.get(incarnation.id)?.keys() ?? []),
-  ];
+  const placementsOf = (incarnation: Incarnation) =>
+    [...(tx.world().placements.get(incarnation.id)?.values() ?? [])].map((held) => held.holder);
 
   return { place, unplace, placementsOf, placementOf, placedOn, show };
 };

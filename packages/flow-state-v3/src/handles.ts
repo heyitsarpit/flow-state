@@ -218,6 +218,8 @@ export const readHandle = (operation: string, owner: symbol) => ({
       options: {
         // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without a placeholder shows nothing while a new key has no data
         readonly placeholder?: (input: PlaceholderInput) => unknown;
+        // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without `when` is placed while its state is active
+        readonly when?: (input: PlaceInput) => boolean;
       } = {},
     ) =>
       made("activity", owner, { operation }, {
@@ -226,6 +228,9 @@ export const readHandle = (operation: string, owner: symbol) => ({
           select: slot<(input: PlaceInput) => Values>(`${at}.select`, select),
           placeholder: Option.map(Option.fromUndefinedOr(options.placeholder), (placeholder) =>
             slot<(input: PlaceholderInput) => unknown>(`${at}.placeholder`, placeholder),
+          ),
+          when: Option.map(Option.fromUndefinedOr(options.when), (when) =>
+            slot<(input: PlaceInput) => boolean>(`${at}.when`, when),
           ),
         }),
       } satisfies ActivityInternals),

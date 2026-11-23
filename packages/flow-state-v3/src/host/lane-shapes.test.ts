@@ -41,7 +41,7 @@ const exactRecords = [
   true satisfies Equal<CaseKeys<Phase, "Cancelling">, "call">,
   true satisfies Equal<CaseKeys<Phase, "Held">, never>,
   true satisfies Equal<LaneState["_tag"], "Idle" | "Head">,
-  true satisfies Equal<Delivery["_tag"], "Queued" | "Retrying" | "Waiting" | "Kept">,
+  true satisfies Equal<Delivery["_tag"], "Queued" | "Retrying" | "Waiting" | "Kept" | "Held">,
   true satisfies Equal<
     keyof Owed,
     | "id"

@@ -27,8 +27,15 @@ import {
  * - `Retrying`: refused once, or a Kept row on its one try at a start; its try is in the mailbox.
  * - `Waiting`: nothing can hear it now; the identity's next start queues it.
  * - `Kept`: refused twice; one try at each start; it blocks its lane's key.
+ * - `Held`: its instance is frozen; the instance's thaw queues it.
  */
-export type Delivery = Data.TaggedEnum<{ Queued: {}; Retrying: {}; Waiting: {}; Kept: {} }>;
+export type Delivery = Data.TaggedEnum<{
+  Queued: {};
+  Retrying: {};
+  Waiting: {};
+  Kept: {};
+  Held: {};
+}>;
 
 /**
  * Constructors and matchers for {@link Delivery}.
@@ -147,6 +154,7 @@ const SAVED_DELIVERY = {
   Retrying: false,
   Waiting: true,
   Kept: true,
+  Held: true,
 } as const satisfies Record<Delivery["_tag"], boolean>;
 
 /**
@@ -157,6 +165,7 @@ export const IN_MAILBOX = {
   Retrying: true,
   Waiting: false,
   Kept: false,
+  Held: false,
 } as const satisfies Record<Delivery["_tag"], boolean>;
 
 const isSaved = (row: Pick<Owed, "delivery">) => SAVED_DELIVERY[row.delivery._tag];
@@ -345,6 +354,7 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       },
       Waiting: () => undefined,
       Kept: () => undefined,
+      Held: () => undefined,
     });
 
   /**
@@ -404,6 +414,7 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
         },
         Queued: () => undefined,
         Retrying: () => undefined,
+        Held: () => undefined,
       });
   };
 
@@ -449,7 +460,29 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
     }
   };
 
-  return { owe, tried, afterTry, suspend, start, letGoKept, restore };
+  /**
+   * A row its frozen instance cannot hear yet: held, out of the mailbox, until the instance thaws.
+   */
+  const frozen = (id: OwedId, actor: ActorId) => {
+    for (const row of Option.toArray(find(actor, id))) {
+      replace(row, Option.some({ ...row, delivery: Delivery.Held() }));
+      unreferenced(row);
+      saved(row, Delivery.Held());
+    }
+  };
+
+  /**
+   * An instance thawed: each row held for it queues, in the order owed.
+   */
+  const thawed = (actor: ActorId, at: AddressKey) => {
+    for (const row of rowsOf(tx.world().owed, actor))
+      if (row.scope === at && Delivery.$is("Held")(row.delivery)) {
+        queue(row, Delivery.Queued());
+        saved(row, Delivery.Queued());
+      }
+  };
+
+  return { owe, tried, afterTry, suspend, start, letGoKept, restore, frozen, thawed };
 };
 
 /**

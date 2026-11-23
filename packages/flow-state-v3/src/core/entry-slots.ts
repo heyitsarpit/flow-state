@@ -6,7 +6,9 @@ import {
   type Entry,
   type EntryKey,
   entryKeyOf,
+  type Held,
   type Holder,
+  holderName,
   ReadEnding,
   type ReadSlot,
   viewOf,
@@ -15,7 +17,8 @@ import {
 import { Act } from "./evidence-of.ts";
 import { type LedgerSteps, Route } from "./ledger.ts";
 import type { Tx } from "./tx.ts";
-import type { ActorId, Incarnation, OwnedBy } from "./world.ts";
+import { type ActorId, type Incarnation, type OwnedBy, subjectOf } from "./world.ts";
+import type { AddressKey } from "./instances.ts";
 
 /**
  * What the slots need of the entry table: its holds and holders, an entry made for a new hold, a
@@ -51,10 +54,17 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
    * A holder's slot, if it has one.
    */
   const slotOf = (h: Holder) =>
-    Option.fromUndefinedOr(tx.world().slots.get(h.life)?.get(h.operation));
+    Option.map(
+      Option.fromUndefinedOr(tx.world().slots.get(h.life)?.get(holderName(h))),
+      (held) => held.value,
+    );
 
   const setSlot = (h: Holder, slot: Option.Option<ReadSlot>) => {
-    const slots = withOne(tx.world().slots.get(h.life) ?? new Map<string, ReadSlot>(), h, slot);
+    const slots = withOne(
+      tx.world().slots.get(h.life) ?? new Map<string, Held<ReadSlot>>(),
+      h,
+      slot,
+    );
 
     if (slots.size === 0) tx.drop("slots", h.life);
     else tx.put("slots", h.life, slots);
@@ -137,7 +147,7 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
     if (Option.isNone(text)) return refused(incarnation, operation.name, input, owner);
 
     const key = entryKeyOf(operation.contract, text.value);
-    const h = { life: incarnation.id, operation: operation.name };
+    const h = { life: incarnation.id, operation: operation.name, subject: subjectOf(owner) };
 
     for (const slot of Option.toArray(slotOf(h))) {
       if (slot.waiting) tx.act(Act.ReadReplaced({ operation: operation.name }));
@@ -156,9 +166,7 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
   /**
    * A read's cancel: its slot is dropped with no row.
    */
-  const cancel = (incarnation: Incarnation, operation: string) => {
-    const h = { life: incarnation.id, operation };
-
+  const cancel = (h: Holder) => {
     for (const slot of Option.toArray(slotOf(h))) {
       setSlot(h, Option.none());
       hold(slot.entry, h, false);
@@ -166,12 +174,38 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
   };
 
   /**
+   * An instance froze: each of its waiting slots is owed one Interrupted row, heard after its
+   * thaw, and dropped; the entry's request runs on for its other holders.
+   */
+  const freeze = (incarnation: Incarnation, at: AddressKey) => {
+    for (const { holder, value: slot } of Array.from(
+      tx.world().slots.get(incarnation.id)?.values() ?? [],
+    ))
+      if (slot.waiting && Option.exists(holder.subject, (s) => s === at)) {
+        const entry = tx.world().entries.get(slot.entry);
+
+        if (entry !== undefined) owe(holder, slot, entry, ReadEnding.Interrupted());
+
+        cancel(holder);
+      }
+  };
+
+  /**
+   * An instance ended: each of its slots is dropped with no row, so a later instance at its
+   * address never hears its reads.
+   */
+  const endScope = (incarnation: Incarnation, at: AddressKey) => {
+    for (const { holder } of Array.from(tx.world().slots.get(incarnation.id)?.values() ?? []))
+      if (Option.exists(holder.subject, (s) => s === at)) cancel(holder);
+  };
+
+  /**
    * A life ended: each of its slots is dropped with no row.
    */
   const end = (incarnation: Incarnation) => {
-    for (const operation of Array.from(tx.world().slots.get(incarnation.id)?.keys() ?? []))
-      cancel(incarnation, operation);
+    for (const { holder } of Array.from(tx.world().slots.get(incarnation.id)?.values() ?? []))
+      cancel(holder);
   };
 
-  return { slotOf, waited, serve, wait, oweWaiters, lookup, cancel, end };
+  return { slotOf, waited, serve, wait, oweWaiters, lookup, cancel, freeze, endScope, end };
 };

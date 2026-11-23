@@ -32,7 +32,14 @@ import { Act } from "./evidence-of.ts";
 import { CallResult } from "./input.ts";
 import { type LedgerSteps, Origin, Route } from "./ledger.ts";
 import { pick, type Tx } from "./tx.ts";
-import { type ActorId, type CallId, Command, type Incarnation, type OwnedBy } from "./world.ts";
+import {
+  type ActorId,
+  type CallId,
+  Command,
+  type Incarnation,
+  type OwnedBy,
+  subjectOf,
+} from "./world.ts";
 
 // Who a row goes to: the identity and the activation that owns the ask or the placement.
 type Recipient = { readonly actor: ActorId; readonly owner: OwnedBy };
@@ -374,8 +381,8 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
    * A read's refetch through its slot or its placement: its entry is asked again; with neither,
    * nothing.
    */
-  const refetch = (incarnation: Incarnation, operation: string) => {
-    const h = { life: incarnation.id, operation };
+  const refetch = (incarnation: Incarnation, operation: string, owner: OwnedBy) => {
+    const h = { life: incarnation.id, operation, subject: subjectOf(owner) };
 
     for (const slot of Option.toArray(slotOf(h)))
       apply(slot.entry, Cue.Ask({ asker: Option.some({ h, slot }), refetch: true }));
@@ -402,7 +409,7 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
   const end = (incarnation: Incarnation) => {
     slots.end(incarnation);
 
-    for (const operation of placementsOf(incarnation)) unplace(incarnation, operation);
+    for (const holder of placementsOf(incarnation)) unplace(holder);
 
     tx.drop("placements", incarnation.id);
   };
@@ -471,6 +478,8 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
     invalidate: onNamed(Cue.Invalidate()),
     clear: onNamed(Cue.Clear()),
     cancel: slots.cancel,
+    freeze: slots.freeze,
+    endScope: slots.endScope,
     end,
     settled: settledCall,
     collectDue: collect,

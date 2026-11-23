@@ -2,6 +2,7 @@ import { Data, Option, Result } from "effect";
 import { Operation, type Previous, type Values } from "./compiled.ts";
 import { CallResult } from "./input.ts";
 import type { Channel } from "./vocabulary.ts";
+import type { AddressKey } from "./instances.ts";
 import type { AttemptId, CallId, IncarnationId, OwnedBy, ActorId } from "./world.ts";
 
 /**
@@ -150,28 +151,51 @@ export type Releasing = {
 };
 
 /**
- * A slot or a placement as its entry's holders name it: its life and its operation.
+ * A slot or a placement as its entry's holders name it: its life, its operation, and the instance
+ * whose read it is (none for the life's own).
  */
-export type Holder = { readonly life: IncarnationId; readonly operation: string };
+export type Holder = {
+  readonly life: IncarnationId;
+  readonly operation: string;
+  readonly subject: Option.Option<AddressKey>;
+};
+
+/**
+ * A holder's name within its life: its operation, after its instance's address when it has one.
+ */
+export const holderName = (h: Pick<Holder, "operation" | "subject">) =>
+  Option.match(h.subject, {
+    onNone: () => h.operation,
+    onSome: (at) => `${at}\u0000${h.operation}`,
+  });
+
+/**
+ * A slot's or a placement's record with the holder it is.
+ */
+export type Held<V> = { readonly holder: Holder; readonly value: V };
 
 /**
  * A life's records with one holder's set or dropped.
  */
-export const withOne = <V>(kept: ReadonlyMap<string, V>, h: Holder, value: Option.Option<V>) => {
+export const withOne = <V>(
+  kept: ReadonlyMap<string, Held<V>>,
+  h: Holder,
+  value: Option.Option<V>,
+) => {
   const next = new Map(kept);
 
   Option.match(value, {
-    onNone: () => next.delete(h.operation),
-    onSome: (v) => next.set(h.operation, v),
+    onNone: () => next.delete(holderName(h)),
+    onSome: (v) => next.set(holderName(h), { holder: h, value: v }),
   });
 
   return next;
 };
 
 /**
- * A holder's text, which its entry's holders are kept under.
+ * A holder's text, unique across lives: its life, then its name.
  */
-export const holderText = (h: Holder) => `${h.life}\u0000${h.operation}`;
+export const holderText = (h: Holder) => `${h.life}\u0000${holderName(h)}`;
 
 /**
  * An entry's phase in its table, derived from its request: Idle, or Running with the request

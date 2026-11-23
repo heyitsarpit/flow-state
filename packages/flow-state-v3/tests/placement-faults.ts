@@ -92,9 +92,9 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/placements.ts",
-        find: "      if (!active.has(operation)) entries.unplace(incarnation, operation);",
+        find: "      if (!active.has(holderName(holder))) entries.unplace(holder);",
         replace:
-          "      if (active.has(operation) && !active.has(operation)) entries.unplace(incarnation, operation);",
+          "      if (active.has(holderName(holder)) && !active.size) entries.unplace(holder);",
       },
     ],
   },

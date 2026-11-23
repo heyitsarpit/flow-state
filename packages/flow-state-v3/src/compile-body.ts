@@ -8,6 +8,7 @@ import {
   type GuardInput,
   type Level,
   type Node,
+  type Placement,
   type SelectInput,
   Target,
   type UpdateInput,
@@ -368,6 +369,7 @@ export type NodeFacts = Omit<Node, "chain" | "depth" | "leaf">;
 export type Walked = {
   readonly root: Level;
   readonly rootSchedules: ReadonlyArray<Schedule>;
+  readonly rootPlacements: ReadonlyArray<Placement>;
   readonly initial: string;
   readonly nodes: ReadonlyArray<NodeFacts>;
 };
@@ -415,7 +417,7 @@ export const walkOf = (compile: Compile, body: AnyBody) => {
     for (const child of children)
       visit(written[child.name] ?? {}, Option.some(child), [...at, "states", child.name]);
 
-    return { on, initial, schedules };
+    return { on, initial, schedules, placements };
   };
 
   const root = visit(body, Option.none(), []);
@@ -423,6 +425,7 @@ export const walkOf = (compile: Compile, body: AnyBody) => {
   return {
     root: root.on,
     rootSchedules: root.schedules,
+    rootPlacements: root.placements,
     initial: Option.getOrElse(root.initial, () => ""),
     nodes,
   };

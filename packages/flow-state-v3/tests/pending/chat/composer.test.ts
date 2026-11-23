@@ -105,10 +105,13 @@ describe("what an ended composer runs, by cause (Changes R16, I8; the End table)
     expect(laneOf(run.checkpoints.discarded, "menu")).toEqual(["Held"]);
   });
 
-  it.fails("Changes R16: an actor's disposal runs no callback, and each upload's listed cancel stops it on the wire (ActorEnded)", async () => {
+  it("Changes R16: an actor's disposal runs no callback, and each upload's listed cancel stops it on the wire (ActorEnded)", async () => {
     const run = await playedFragments((await stories()).composerDisposed);
 
-    expect(await threadAt(run.checkpoints.disposed)).toBeUndefined();
+    expect(await threadAt(run.checkpoints.disposed)).toMatchObject({
+      lifecycle: "disposed",
+      memory: { drafts: {} },
+    });
     expect(laneOf(run.checkpoints.disposed, "photo")).toEqual(["Held"]);
   });
 });

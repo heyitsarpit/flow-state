@@ -44,7 +44,7 @@ const endingIssues = (world: World, machines: Machines, incarnation: Incarnation
 // A read's issue: one per slot of the incarnation whose entry's last landed ending is a Defect,
 // at its operation and key; gone at the next landed success, a Clear, or when the slot leaves.
 const entryIssues = (world: World, machines: Machines, incarnation: Incarnation) =>
-  [...(world.slots.get(incarnation.id) ?? [])].flatMap(([operation, slot]) =>
+  [...(world.slots.get(incarnation.id)?.values() ?? [])].flatMap(({ holder, value: slot }) =>
     Option.toArray(
       Option.flatMap(Option.fromUndefinedOr(world.entries.get(slot.entry)), (entry) =>
         Option.map(
@@ -52,8 +52,8 @@ const entryIssues = (world: World, machines: Machines, incarnation: Incarnation)
           () =>
             ({
               source: IssueSource.Entry({
-                operation,
-                key: keyTextIn(machines, incarnation.actor.machine, operation, entry.key),
+                operation: holder.operation,
+                key: keyTextIn(machines, incarnation.actor.machine, holder.operation, entry.key),
               }),
               code: "Defect",
               slot: Option.none(),
@@ -66,22 +66,23 @@ const entryIssues = (world: World, machines: Machines, incarnation: Incarnation)
 // A placement's issue: one per placement whose select's last run named no key, at its select's
 // slot; gone at its next clean run or when it leaves.
 const placementIssues = (world: World, incarnation: Incarnation) =>
-  [...(world.placements.get(incarnation.id) ?? [])].flatMap(([operation, placement]) =>
-    Option.toArray(
-      Option.map(
-        Placement.$match(placement, {
-          Placed: ({ failed }) => failed,
-          Unkeyed: ({ failed }) => Option.some(failed),
-          Left: () => Option.none<string>(),
-        }),
-        (slot) =>
-          ({
-            source: IssueSource.Placement({ operation }),
-            code: "Defect",
-            slot: Option.some(slot),
-          }) satisfies Issue,
+  [...(world.placements.get(incarnation.id)?.values() ?? [])].flatMap(
+    ({ holder, value: placement }) =>
+      Option.toArray(
+        Option.map(
+          Placement.$match(placement, {
+            Placed: ({ failed }) => failed,
+            Unkeyed: ({ failed }) => Option.some(failed),
+            Left: () => Option.none<string>(),
+          }),
+          (slot) =>
+            ({
+              source: IssueSource.Placement({ operation: holder.operation }),
+              code: "Defect",
+              slot: Option.some(slot),
+            }) satisfies Issue,
+        ),
       ),
-    ),
   );
 
 // A released call's issue: one per key the incarnation holds whose released call's alarm was

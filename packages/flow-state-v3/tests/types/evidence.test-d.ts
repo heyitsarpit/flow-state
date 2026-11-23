@@ -127,7 +127,7 @@ describe("Stories R16, Turn R23: evidence a selector returns names its definitio
 describe("Diagnostics R7, WriteLanes R10: the runtime cut's rows use Flow's closed vocabularies", () => {
   it("an owed row's delivery and channel, a lane's phase and a timer's kind", () => {
     expectTypeOf(cut.owed[0]?.delivery).toEqualTypeOf<
-      "Queued" | "Retrying" | "Waiting" | "Kept" | undefined
+      "Queued" | "Retrying" | "Waiting" | "Kept" | "Held" | undefined
     >();
     expectTypeOf(cut.owed[0]?.channel).toEqualTypeOf<Channel | undefined>();
     expectTypeOf(cut.lanes[0]?.phase).toEqualTypeOf<PhaseTag | undefined>();

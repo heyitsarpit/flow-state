@@ -362,6 +362,8 @@ export type Placement = {
   readonly select: Slot<(input: PlaceInput) => Values>;
   // FLOW_STATE_ALLOW_UNKNOWN: a placeholder is the read's own value, or nothing.
   readonly placeholder: Option.Option<Slot<(input: PlaceholderInput) => unknown>>;
+  // While it reads false, the read is not placed (`{ when }`); none places it always.
+  readonly when: Option.Option<Slot<(input: PlaceInput) => boolean>>;
 };
 
 /**
@@ -715,6 +717,8 @@ export type Compiled = {
   readonly root: Level;
   // The schedules written on the root's own level: a fragment's, live for its instance's life.
   readonly rootSchedules: ReadonlyArray<Schedule>;
+  // The reads placed on the root's own level: a fragment's, placed for its instance's life.
+  readonly rootPlacements: ReadonlyArray<Placement>;
   readonly handledTags: ReadonlySet<string>;
   readonly events: ReadonlyMap<string, EventEntry>;
   readonly memory: Schema.Codec<Values, Values>;

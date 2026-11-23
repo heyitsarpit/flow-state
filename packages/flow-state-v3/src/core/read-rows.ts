@@ -34,9 +34,11 @@ const rowOf = (entry: Entry) => {
  * holds it.
  */
 export const heldBy = (world: World, incarnation: Incarnation) => [
-  ...[...(world.slots.get(incarnation.id) ?? [])].map(([operation, s]) => [operation, s.entry]),
-  ...[...(world.placements.get(incarnation.id) ?? [])].flatMap(([operation, p]) =>
-    Placement.$is("Placed")(p) ? [[operation, p.entry] as const] : [],
+  ...[...(world.slots.get(incarnation.id)?.values() ?? [])].map(
+    ({ holder, value }) => [holder.operation, value.entry] as const,
+  ),
+  ...[...(world.placements.get(incarnation.id)?.values() ?? [])].flatMap(({ holder, value }) =>
+    Placement.$is("Placed")(value) ? [[holder.operation, value.entry] as const] : [],
   ),
 ];
 
