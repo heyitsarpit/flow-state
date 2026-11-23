@@ -301,7 +301,7 @@ tasks
             @task.V3.T112; a disarmed or restarted series leak at `schedule-steps.ts:54`.
     T21
         title       Reads and operations (slice 5)
-        status      draft
+        status      done
         priority    high
         blocked_by  [@T57]
         satisfies   [
@@ -469,9 +469,12 @@ tasks
             - Left for others: T48's record of the Install cell; the Q15 warning with @task.V3.T22; one constructor for
               an ended wire word with @task.V3.T97.
             - The slice closes only after the user reads its page.
+        comment     2026-11-23T12:51:24Z
+            Slice closed (orchestrator, 2026-11-23): children T121 to T124 done, seams checked by close review 2 at
+            7ce526a3; the user read @page.T21-reads-and-operations.
     T56
         title       Durability: release versions, key fingerprints and record migration
-        status      draft
+        status      in_progress
         priority    high
         blocked_by  [@task.V3.T20, @T57, @T92, @T124]
         satisfies   [

@@ -601,3 +601,16 @@ note 2026-11-23T11:22:08Z
 note 2026-11-23T12:22:14Z
     [decided: user 2026-11-23] Commit 6b7288e in the 2026-11-15T10:02:30Z note is the skills library's (workflow/skills,
     2026-11-14), pinned by 66d49f38.
+
+note 2026-11-23T12:42:16Z
+    Run resumed at a1ed87f0 (orchestrator, 2026-11-23): next slice @task.V3.T56 by P4's Order (the 2026-11-22 Order
+    supersedes the 2026-11-19 hold on T56); requirements lead starting. Slice T21's close still waits on the user's read
+    of @page.T21-reads-and-operations; skills Q1-Q3 still open. Cron 7 * * * *, caffeinate on.
+
+note 2026-11-23T12:51:25Z
+    [decided: user 2026-11-23] "i have read T21-reads-and-operations.md": slice T21 closed. Its loop findings 1-5 in
+    @proposal.loop-findings stay proposed until the user confirms them.
+
+note 2026-11-23T12:51:29Z
+    Skills update merged (the user, 2026-11-23): applied in the skills library at 0f65845, which the Epic pins;
+    the workflow-skills-update proposal deleted (full text at a1ed87f0).
