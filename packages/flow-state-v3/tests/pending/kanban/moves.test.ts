@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
+import { playedFragments } from "../fragments.ts";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { played } from "../../rules/played.ts";
 
 // Kanban's moves (`moveCard`, `latest` per card) and a card's detail panel (a local actor reading
 // the board's columns as context). Expected results: Operations O1 to O3 (endings mapped to
@@ -21,7 +21,7 @@ const stacksAt = async (cut: Cut) =>
 
 describe("moves (Operations O1 to O3; Changes R15)", () => {
   it.fails("Changes R15: a confirmed move leaves the card's column and joins the other", async () => {
-    const run = await played((await stories()).boardMoves);
+    const run = await playedFragments((await stories()).boardMoves);
 
     expect(await stacksAt(run.checkpoints.moved)).toEqual({
       todo: ["c2"],
@@ -31,7 +31,7 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
   });
 
   it.fails("Operations O3: a move the service refuses leaves the card where it was, with the refusal shown", async () => {
-    const run = await played((await stories()).boardMoves);
+    const run = await playedFragments((await stories()).boardMoves);
 
     expect((await stacksAt(run.checkpoints.refused)).doing).toContain("c3");
     expect(run.checkpoints.refused.read((await stories()).roadmap)?.memory.notice).toBe(
@@ -40,7 +40,7 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
   });
 
   it.fails("Operations O2, `latest`: of three quick moves of one card, the first and the last are sent and the card lands in the last's column", async () => {
-    const run = await played((await stories()).boardMoves);
+    const run = await playedFragments((await stories()).boardMoves);
     const { Boards } = await import("../../../fixtures/kanban/pending/boards-server.ts");
 
     expect(
@@ -55,7 +55,7 @@ describe("moves (Operations O1 to O3; Changes R15)", () => {
 
 describe("a card's detail panel (Machines O7)", () => {
   it.fails("Machines O7: a local detail panel reads the board's columns as context, and sees one added", async () => {
-    const run = await played((await stories()).cardDetail);
+    const run = await playedFragments((await stories()).cardDetail);
     const panel = (cut: Cut) =>
       cut.inspection.actors.find(({ snapshot }) => snapshot.memory["card"] === "c1")?.snapshot;
 
@@ -68,7 +68,7 @@ describe("a card's detail panel (Machines O7)", () => {
 
 describe("a write the author keeps when the actor ends (Changes R16, its default)", () => {
   it.fails("Changes R16: a disposal applies only the cancels a fragment lists; a card's comment, listing none, stays on the wire", async () => {
-    const run = await played((await stories()).boardDisposedMidComment);
+    const run = await playedFragments((await stories()).boardDisposedMidComment);
     const commentLanes = (cut: Cut) =>
       cut.unsettled
         .flatMap((u) => u.lanes)

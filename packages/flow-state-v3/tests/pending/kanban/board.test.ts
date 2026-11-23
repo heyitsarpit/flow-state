@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { played } from "../../rules/played.ts";
-import { sweptClean, tagged } from "../fragments.ts";
+import { instanceResets, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
 
 // The kanban board: `Column` copies `.each(...).resumable()` on the BOARD node, each holding `Card`
 // copies, each holding `ChecklistItem` copies, beside a node trait (`FilterBar`) and a root trait
@@ -28,7 +27,7 @@ const doneAt = async (cut: Cut, column: string, card: string) =>
 
 describe("copies of copies (Changes R13, I2; Machines O1, O8)", () => {
   it.fails("Machines O8: each column, card and item is a keyed copy in list order, nested in its host's slice", async () => {
-    const run = await played((await stories()).boardUsual);
+    const run = await playedFragments((await stories()).boardUsual);
     const lanes = await lanesAt(run.checkpoints.filled);
 
     expect(lanes.map((c) => [c.key, c.stack.map((k) => k.key)])).toEqual([
@@ -47,13 +46,13 @@ describe("copies of copies (Changes R13, I2; Machines O1, O8)", () => {
   });
 
   it.fails("Changes Instances: a card removed from its column ends with its checklist; its siblings stay", async () => {
-    const run = await played((await stories()).boardCardRemoved);
+    const run = await playedFragments((await stories()).boardCardRemoved);
 
     expect((await lanesAt(run.checkpoints.removed))[0]?.stack.map((k) => k.key)).toEqual(["c2"]);
   });
 
   it.fails("Machines O1: items past a card's `max` are dropped with their repair, never refused", async () => {
-    const run = await played((await stories()).boardChecklistFull);
+    const run = await playedFragments((await stories()).boardChecklistFull);
 
     expect(await cardAt(run.checkpoints.full, "todo", "c2")).toMatchObject({
       checklist: expect.arrayContaining([expect.objectContaining({ key: "j49" })]),
@@ -62,13 +61,13 @@ describe("copies of copies (Changes R13, I2; Machines O1, O8)", () => {
     expect(
       (await cardAt(run.checkpoints.full, "todo", "c2"))?.checklist.map((i) => i.key),
     ).not.toContain("j50");
-    expect(tagged(run, "ListRepair").length).toBeGreaterThan(0);
+    expect(repairsOf(run)).toEqual([{ address: "lanes[todo]/stack[c2]/checklist", keys: ["j50"] }]);
   });
 });
 
 describe("the table view freezes the columns (Changes Instances, I2; Machines O1)", () => {
   it.fails("Changes Instances: leaving the board view freezes every column with its cards and items, kept and shown; the node trait there ends", async () => {
-    const run = await played((await stories()).boardTable);
+    const run = await playedFragments((await stories()).boardTable);
     const table = await boardAt(run.checkpoints.table);
 
     expect(table?.state).toBe("TABLE");
@@ -77,7 +76,7 @@ describe("the table view freezes the columns (Changes Instances, I2; Machines O1
   });
 
   it.fails("Changes Instances: while frozen, a removed column's copy ends and an added one does not start", async () => {
-    const run = await played((await stories()).boardTable);
+    const run = await playedFragments((await stories()).boardTable);
 
     expect((await lanesAt(run.checkpoints["table edited"])).map((c) => c.key)).toEqual([
       "todo",
@@ -86,7 +85,7 @@ describe("the table view freezes the columns (Changes Instances, I2; Machines O1
   });
 
   it.fails("Changes Instances: back on the board view the frozen columns thaw with their descendants as they were, the added one starts, and the node trait starts again", async () => {
-    const run = await played((await stories()).boardTable);
+    const run = await playedFragments((await stories()).boardTable);
     const again = await boardAt(run.checkpoints["board again"]);
 
     expect((await lanesAt(run.checkpoints["board again"])).map((c) => c.key)).toEqual([
@@ -104,10 +103,11 @@ describe("the table view freezes the columns (Changes Instances, I2; Machines O1
 
 describe("the board across reloads (Changes I14, I2)", () => {
   it.fails("Changes I14: a reload keeps every copy at every depth, live or frozen, with its memory", async () => {
-    const run = await played((await stories()).boardReloaded);
+    const run = await playedFragments((await stories()).boardReloaded);
     const checked = await lanesAt(run.checkpoints.checked);
 
     expect(await lanesAt(run.checkpoints.reloaded)).toEqual(checked);
+    expect(instanceResets(run)).toEqual([]);
     expect(await lanesAt(run.checkpoints["reloaded in table"])).toEqual(checked);
     expect(await lanesAt(run.checkpoints["board again"])).toEqual(checked);
   });

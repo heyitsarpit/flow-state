@@ -4,7 +4,8 @@ import { readings } from "../operations/reads.ts";
 
 /**
  * One of a room's sensors, placed once per sensor the room lists: its kind, whether the house's
- * vacation holds it, its last reading of the room, how often it was calibrated, how many reads
+ * vacation holds it, its last reading of the room and how many it heard, how often it was
+ * calibrated, how many reads
  * came back with nothing, and its faults. A
  * live sensor keeps its room's reading shown. The house's mode reaches a probe only while its room
  * is online. A fault reported for it is counted and handed to the
@@ -27,6 +28,7 @@ export const Sensor = trait(
       kind: Flow.input(Schema.Literals(["temperature", "motion"])),
       paused: Flow.initial(Schema.Boolean, false),
       celsius: Flow.initial(Schema.NullOr(Schema.Number), null),
+      reads: Flow.initial(Schema.Number, 0),
       calibrations: Flow.initial(Schema.Number, 0),
       misses: Flow.initial(Schema.Number, 0),
       faults: Flow.initial(Schema.Number, 0),
@@ -60,7 +62,9 @@ export const Sensor = trait(
         updateMemory: ({ memory }) => ({ calibrations: memory.calibrations + 1 }),
         actions: [O.readings.lookup(({ memory }) => ({ room: memory.room }))],
       },
-      Read: { updateMemory: ({ event }) => ({ celsius: event.celsius }) },
+      Read: {
+        updateMemory: ({ event, memory }) => ({ celsius: event.celsius, reads: memory.reads + 1 }),
+      },
       Unread: { updateMemory: ({ memory }) => ({ celsius: null, misses: memory.misses + 1 }) },
       Fault: [
         {

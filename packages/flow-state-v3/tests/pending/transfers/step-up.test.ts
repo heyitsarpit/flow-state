@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { played } from "../../rules/played.ts";
-import { sweptClean } from "../fragments.ts";
+import { playedFragments, sweptClean } from "../fragments.ts";
 
 // Transfers' extra check, the `StepUp` subroutine in `TransferForm` (not persisted). Expected
 // results: Machines O1, O2 (entered at its state; left by an exit or abandoned by a host
@@ -14,7 +13,7 @@ const formAt = async (cut: Cut) =>
 
 describe("the extra check (Machines O1, O2; Changes R16)", () => {
   it.fails("Machines O2: a large ready transfer goes into the check; a refused code stays in it, an accepted one exits verified", async () => {
-    const run = await played((await stories()).stepUpVerified);
+    const run = await playedFragments((await stories()).stepUpVerified);
 
     expect((await formAt(run.checkpoints.checking))?.state).toMatch(/^STEP_UP/u);
     expect((await formAt(run.checkpoints.confirmed))?.state).toBe("CONFIRMED");
@@ -22,7 +21,7 @@ describe("the extra check (Machines O1, O2; Changes R16)", () => {
   });
 
   it.fails("Machines O2: three refused codes take the check's failing exit, its payload in the host's filling", async () => {
-    const run = await played((await stories()).stepUpFailed);
+    const run = await playedFragments((await stories()).stepUpFailed);
     const failed = await formAt(run.checkpoints.failed);
 
     expect(failed?.state).toBe("EDITING");
@@ -30,7 +29,7 @@ describe("the extra check (Machines O1, O2; Changes R16)", () => {
   });
 
   it.fails("Machines O2: a change of account mid-check is the form's own transition, abandoning the check; the form is not persisted, so a reload starts it again", async () => {
-    const run = await played((await stories()).stepUpAbandoned);
+    const run = await playedFragments((await stories()).stepUpAbandoned);
 
     expect((await formAt(run.checkpoints.abandoned))?.state).toBe("EDITING");
     expect((await formAt(run.checkpoints.abandoned))?.memory.STEP_UP).toBeUndefined();

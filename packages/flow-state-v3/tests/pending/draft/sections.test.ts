@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { played } from "../../rules/played.ts";
-import { sweptClean } from "../fragments.ts";
+import { playedFragments, sweptClean } from "../fragments.ts";
 
 // Draft's sections: `Section` copies `.each(...).resumable()` on the document's EDITING node, each
 // with an `ImageUpload` reset by its image, owning the image's put and releasing it when
@@ -25,7 +24,7 @@ const imageLane = (cut: Cut, image: string) =>
 
 describe("a section's image (Changes R16; Operations O7)", () => {
   it.fails("Changes R16: an image replaced resets its upload, whose `whenAbandoned` cancel stops the first put on the wire; the second goes up", async () => {
-    const run = await played((await stories()).imageReplaced);
+    const run = await playedFragments((await stories()).imageReplaced);
 
     expect(imageLane(run.checkpoints.uploading, "chart-1")).toEqual(["InFlight"]);
     expect(imageLane(run.checkpoints.replaced, "chart-1")).toEqual(["Held"]);
@@ -37,7 +36,7 @@ describe("a section's image (Changes R16; Operations O7)", () => {
   });
 
   it.fails("Changes End table, HostEnded: a deleted section ends its image's upload with it, released, with no callback", async () => {
-    const run = await played((await stories()).sectionDeleted);
+    const run = await playedFragments((await stories()).sectionDeleted);
 
     expect(
       (await docAt(run.checkpoints.deleted))?.memory.parts.map((p: { key: string }) => p.key),
@@ -48,7 +47,7 @@ describe("a section's image (Changes R16; Operations O7)", () => {
 
 describe("a listed cancel kept from the actor's disposal (Changes R16 as ruled; `onDispose: false`)", () => {
   it.fails("Changes R16: a cancel listed with `onDispose: false` does not fire when the document's actor is disposed; the put stays on the wire", async () => {
-    const run = await played((await stories()).imageDocumentDisposed);
+    const run = await playedFragments((await stories()).imageDocumentDisposed);
 
     expect(imageLane(run.checkpoints.disposed, "chart-1")).toEqual(["InFlight"]);
   });
@@ -56,7 +55,7 @@ describe("a listed cancel kept from the actor's disposal (Changes R16 as ruled; 
 
 describe("sections while the document is closed (Changes Instances, Holders)", () => {
   it.fails("Changes Holders, Freeze: closing freezes the sections, the image's put stays on the wire, and opening again thaws them as they were", async () => {
-    const run = await played((await stories()).sectionsClosed);
+    const run = await playedFragments((await stories()).sectionsClosed);
     const closed = await docAt(run.checkpoints.closed);
 
     expect(closed?.state).toBe("LOADING");

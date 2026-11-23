@@ -91,6 +91,27 @@ export const quotesMany = Array.from({ length: 16 }, (_, n) => n)
   .checkpoint("all");
 
 /**
+ * Skipping the main driver at its first screen: the quote's own move to the car and the driver
+ * step's exit back to the holder are two moves in one turn, so the turn is refused whole.
+ */
+export const quoteTwoMoves = quoteStory("wizard/quote-two-moves")
+  .ensure(ada)
+  .send(ada, Quote.E.Holder({ name: "Ada Lovelace" }))
+  .send(ada, Quote.E.SkipDriver())
+  .checkpoint("refused");
+
+/**
+ * A licence typed with a character no licence has, then Back: the driver step's handing back of
+ * it throws, so the Back is refused whole and the step stays as it was.
+ */
+export const quoteUnreadableLicence = quoteStory("wizard/quote-unreadable-licence")
+  .ensure(ada)
+  .send(ada, Quote.E.Holder({ name: "Ada Lovelace" }))
+  .send(ada, Quote.E.Licence({ number: "LOVEL?815" }))
+  .send(ada, Quote.E.Back())
+  .checkpoint("refused");
+
+/**
  * Every quote Story, by name.
  */
 export const quoteStories = {
@@ -99,4 +120,6 @@ export const quoteStories = {
   quoteSecondSkipped,
   quoteReloadedDeep,
   quotesMany,
+  quoteTwoMoves,
+  quoteUnreadableLicence,
 };

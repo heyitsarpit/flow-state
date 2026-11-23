@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { played } from "../../rules/played.ts";
-import { sweptClean } from "../fragments.ts";
+import { playedFragments, sweptClean } from "../fragments.ts";
 
 // Fragments in the shop's checkout: `AddressForm`, a trait on the ADDRESS node, and
 // `ThreeDSecure`, a subroutine state. Expected results are Machines O1 and O2 (a subroutine is
@@ -17,7 +16,7 @@ const flowAt = async (cut: Cut) =>
 
 describe("the address form, a node trait (Changes R13, R16; Machines O1)", () => {
   it.fails("Changes R13: the form lives while its node is on the chain, its input read from the host at its start", async () => {
-    const run = await played((await stories()).addressDraft);
+    const run = await playedFragments((await stories()).addressDraft);
 
     expect((await flowAt(run.checkpoints.typing))?.memory.form).toEqual({
       line1: "12 Canal St",
@@ -26,7 +25,7 @@ describe("the address form, a node trait (Changes R13, R16; Machines O1)", () =>
   });
 
   it.fails("Changes R16: leaving the node ends the form (Left) and its `whenAbandoned` hands the typed line back in the same turn", async () => {
-    const run = await played((await stories()).addressDraft);
+    const run = await playedFragments((await stories()).addressDraft);
     const left = await flowAt(run.checkpoints.left);
 
     expect(left?.state).toBe("BROWSING");
@@ -35,7 +34,7 @@ describe("the address form, a node trait (Changes R13, R16; Machines O1)", () =>
   });
 
   it.fails("Changes Instances: entering the node again starts a new form with fresh memory, its input the draft handed back", async () => {
-    const run = await played((await stories()).addressDraft);
+    const run = await playedFragments((await stories()).addressDraft);
 
     expect((await flowAt(run.checkpoints.resumed))?.memory.form).toEqual({
       line1: "12 Canal St",
@@ -44,7 +43,7 @@ describe("the address form, a node trait (Changes R13, R16; Machines O1)", () =>
   });
 
   it.fails("Changes Instances: an ended form's own memory is what its `whenAbandoned` mapper reads, beside the host's own write in the same turn", async () => {
-    const run = await played((await stories()).addressDraft);
+    const run = await playedFragments((await stories()).addressDraft);
     const entered = await flowAt(run.checkpoints.entered);
 
     expect(entered?.state).toBe("SHIPPING.METHOD");
@@ -55,7 +54,7 @@ describe("the address form, a node trait (Changes R13, R16; Machines O1)", () =>
 
 describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", () => {
   it.fails("Machines O2: a subroutine state is entered at its default, its slice shown under the state's name", async () => {
-    const run = await played((await stories()).challengePassed);
+    const run = await playedFragments((await stories()).challengePassed);
     const open = await flowAt(run.checkpoints.open);
 
     expect(open?.state).toMatch(/^CHALLENGE/u);
@@ -63,7 +62,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
   });
 
   it.fails("Machines O2: an exit is a finish: the host's exit filling moves it, and no `whenAbandoned` runs", async () => {
-    const run = await played((await stories()).challengePassed);
+    const run = await playedFragments((await stories()).challengePassed);
     const passed = await flowAt(run.checkpoints.passed);
 
     expect(passed?.state).toBe("PAY");
@@ -73,7 +72,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
   });
 
   it.fails("Machines O2: a decline by the subroutine's exit is a finish, its payload in the host's filling", async () => {
-    const run = await played((await stories()).challengeDeclined);
+    const run = await playedFragments((await stories()).challengeDeclined);
     const declined = await flowAt(run.checkpoints.declined);
 
     expect(declined?.state).toBe("PAY");
@@ -81,7 +80,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
   });
 
   it.fails("Changes R16: a subroutine left by the host's own transition is abandoned, and told once in that turn", async () => {
-    const run = await played((await stories()).challengeBack);
+    const run = await playedFragments((await stories()).challengeBack);
     const left = await flowAt(run.checkpoints.left);
 
     expect(left?.state).toBe("PAY");
@@ -90,7 +89,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
   });
 
   it.fails("Machines O2: an exit taken from the subroutine's own schedule is a finish too", async () => {
-    const run = await played((await stories()).challengeTimedOut);
+    const run = await playedFragments((await stories()).challengeTimedOut);
     const out = await flowAt(run.checkpoints["timed out"]);
 
     expect(out?.state).toBe("PAY");
@@ -98,7 +97,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
   });
 
   it.fails("Changes R16: an emptied cart takes the checkout back to browsing, abandoning the open check, told once", async () => {
-    const run = await played((await stories()).challengeCartEmptied);
+    const run = await playedFragments((await stories()).challengeCartEmptied);
     const emptied = await flowAt(run.checkpoints.emptied);
 
     expect(emptied?.state).toBe("BROWSING");
@@ -106,7 +105,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
   });
 
   it.fails("Changes R5, I14: a reload mid-check keeps the subroutine's slice and state, and fires no `whenAbandoned`", async () => {
-    const run = await played((await stories()).challengeReloaded);
+    const run = await playedFragments((await stories()).challengeReloaded);
     const help = await flowAt(run.checkpoints.help);
     const reloaded = await flowAt(run.checkpoints.reloaded);
 
@@ -125,7 +124,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
 
 describe("a payment on the wire when the tab closes (Changes R16 as ruled; Restore R3)", () => {
   it.fails("Changes R16: closing the tab fires no listed cancel; the card form's payment lands and its ending is heard on the next open, unknown Restored, never cancelled", async () => {
-    const run = await played((await stories()).paymentTabClosed);
+    const run = await playedFragments((await stories()).paymentTabClosed);
     const ended = run.evidence.flatMap((e) =>
       e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [],
     );

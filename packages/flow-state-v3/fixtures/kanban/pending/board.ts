@@ -76,8 +76,8 @@ export const Board = definition({
 });
 
 /**
- * The board: columns are added and removed in any view; cards, checklist items and "check all"
- * reach the columns only in the board view, where a card or item lands in the column or card it
+ * The board: columns are added and removed, and "check all" sent, in any view; cards and checklist
+ * items reach the columns only in the board view, where a card or item lands in the column or card it
  * names. Switching to the table and back keeps every column as it was. A move goes to the boards
  * service first: the card leaves its column and joins the other once the move is confirmed, its
  * title with it and its checklist left behind; a refused or unsure move leaves it where it was.
@@ -96,6 +96,7 @@ export const BoardMachine = machine(Board, ({ S, E, O }) => ({
       }),
     },
     Seen: { raise: [E.presence.Seen.from(({ event }) => ({ member: event.member }))] },
+    CheckAll: { raise: [E.lanes.CheckAll.from(({ event }) => ({ card: event.card }))] },
   },
   states: {
     BOARD: {
@@ -124,7 +125,6 @@ export const BoardMachine = machine(Board, ({ S, E, O }) => ({
             })),
           ],
         },
-        CheckAll: { raise: [E.lanes.CheckAll.from(({ event }) => ({ card: event.card }))] },
         Comment: {
           raise: [E.lanes.Comment.from(({ event }) => ({ card: event.card, text: event.text }))],
         },

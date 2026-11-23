@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
+import { playedFragments } from "../fragments.ts";
 import { Option } from "effect";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { played } from "../../rules/played.ts";
 
 // A raise from a trait into its own `.each` copies: `Composer`'s StopAll into its uploads (Changes
 // R15, W10). The fixture loads inside each test, since `trait` is not built.
@@ -14,7 +14,7 @@ const uploadsAt = async (cut: Cut) =>
 
 describe("a raise from a trait into its copies (Changes R15, W10)", () => {
   it.fails("Changes R15: StopAll raised by the composer reaches each of its upload copies once, and each stops its upload on the wire", async () => {
-    const run = await played((await stories()).composerStopAll);
+    const run = await playedFragments((await stories()).composerStopAll);
 
     expect(
       (await uploadsAt(run.checkpoints.stopped)).map((u: { key: string; stopped: boolean }) => [

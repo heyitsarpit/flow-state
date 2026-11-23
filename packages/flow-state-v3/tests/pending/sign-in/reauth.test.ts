@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../../src/host/testing/index.ts";
-import { played } from "../../rules/played.ts";
-import { sweptClean } from "../fragments.ts";
+import { playedFragments, sweptClean } from "../fragments.ts";
 
 // Signing in again, the `Reauth` subroutine in the persisted `AuthSession`. Expected results:
 // Machines O1, O2, the Changes End table (Left runs `whenAbandoned`; an exit does not) and I14.
@@ -13,7 +12,7 @@ const sessionAt = async (cut: Cut) =>
 
 describe("signing in again (Machines O2; Changes R16, I14)", () => {
   it.fails("Machines O2: a refused answer moves to the retry screen, an accepted one exits back signed in, nothing noted", async () => {
-    const run = await played((await stories()).reauthConfirmed);
+    const run = await playedFragments((await stories()).reauthConfirmed);
 
     expect((await sessionAt(run.checkpoints.prompt))?.state).toMatch(/^REAUTH/u);
     expect((await sessionAt(run.checkpoints.confirmed))?.state).toBe("SIGNED_IN");
@@ -21,7 +20,7 @@ describe("signing in again (Machines O2; Changes R16, I14)", () => {
   });
 
   it.fails("Changes R16: signing out mid-prompt abandons it, told once in that turn", async () => {
-    const run = await played((await stories()).reauthSignedOut);
+    const run = await playedFragments((await stories()).reauthSignedOut);
     const out = await sessionAt(run.checkpoints["signed out"]);
 
     expect(out?.state).toBe("SIGNED_OUT");
@@ -29,7 +28,7 @@ describe("signing in again (Machines O2; Changes R16, I14)", () => {
   });
 
   it.fails("Changes I14: a reload at the retry screen keeps it with nothing noted, and its own timer exits two minutes on", async () => {
-    const run = await played((await stories()).reauthReloaded);
+    const run = await playedFragments((await stories()).reauthReloaded);
     const retry = await sessionAt(run.checkpoints.retry);
     const reloaded = await sessionAt(run.checkpoints.reloaded);
 

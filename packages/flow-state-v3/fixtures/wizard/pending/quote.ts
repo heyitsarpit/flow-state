@@ -26,6 +26,7 @@ export const Quote = definition({
     Car: { make: Schema.String, year: Schema.Number },
     Cover: { level: Schema.Literals(["third party", "comprehensive"]) },
     Back: {},
+    SkipDriver: {},
   },
   memory: {
     quote: Flow.input(Schema.String),
@@ -46,7 +47,8 @@ export const Quote = definition({
  * skipped, and the cover; then the review. Back from a driver's step returns to the step before
  * it, and a main driver left that way keeps the licence typed so far for the next visit; a driver
  * step entered again starts from that licence, or else from the main driver's. Back from
- * the review returns to the extras where they were left.
+ * the review returns to the extras where they were left. Skipping the main driver moves to the car
+ * and also asks the driver step to go back, two moves in one turn, which the quote refuses.
  */
 export const QuoteMachine = machine(Quote, ({ S, E }) => ({
   default: S.DETAILS,
@@ -87,6 +89,7 @@ export const QuoteMachine = machine(Quote, ({ S, E }) => ({
             Claims: { raise: [E.MAIN_DRIVER.Claims.from(({ event }) => ({ count: event.count }))] },
             Previous: { raise: [E.MAIN_DRIVER.Previous] },
             Back: S.DETAILS.HOLDER,
+            SkipDriver: { target: S.CAR, raise: [E.MAIN_DRIVER.Previous] },
           },
         },
       },

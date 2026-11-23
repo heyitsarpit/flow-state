@@ -18,8 +18,14 @@ export const limitBackoff = Story.app(gitLimitedSetup, {
   .world(Git.rateLimit({ retryAfterMs: 9000 }))
   .send(client, Sync.E.SyncRepo({ repo: "docs" }))
   .checkpoint("limited")
-  .advance("7 seconds")
-  .checkpoint("backing off")
+  .advance("999 millis")
+  .checkpoint("just before 1 s")
+  .advance("1 millis")
+  .checkpoint("at 1 s")
+  .advance("2 seconds")
+  .checkpoint("at 3 s")
+  .advance("4 seconds")
+  .checkpoint("at 7 s")
   .advance("10 seconds")
   .checkpoint("cleared");
 

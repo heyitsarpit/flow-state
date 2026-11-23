@@ -77,6 +77,17 @@ export const boardCheckNone = filled("kanban/board-check-none")
   .checkpoint("nothing");
 
 /**
+ * "Check all" sent from the table view, where every column waits frozen: the raise reaches no copy,
+ * and back on the board the items are as they were.
+ */
+export const boardCheckInTable = filled("kanban/board-check-in-table")
+  .send(roadmap, Board.E.ShowTable())
+  .send(roadmap, Board.E.CheckAll({ card: "c1" }))
+  .checkpoint("checked in table")
+  .send(roadmap, Board.E.ShowBoard())
+  .checkpoint("board again");
+
+/**
  * Reloads with the board live and in the table view: every column, card and item comes back as it
  * was, at every depth, the frozen ones frozen.
  */
@@ -180,6 +191,7 @@ export const boardStories = {
   boardTable,
   boardCheckSignOff,
   boardCheckNone,
+  boardCheckInTable,
   boardReloaded,
   boardCardRemoved,
   boardManyCards,
