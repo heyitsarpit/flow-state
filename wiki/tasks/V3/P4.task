@@ -7616,6 +7616,12 @@ tasks
             unknown (core/rows.ts:25-34), the element of Snapshot.operations and Cut.inspection; Row.progress is unknown
             (rows.ts:62,69) because the write contract's P (contract.ts:353) is never carried onto Bound or Row; O.x.get
             returns Option<Row>. These are this Task's typed rows.
+        comment     2026-11-24T06:34:50Z
+            Links for the erased row types this Task fixes (orchestrator, 2026-11-24):
+            code:packages/flow-state-v3/src/core/rows.ts#ReadRow (data, key, error),
+            code:packages/flow-state-v3/src/core/rows.ts#Row and code:packages/flow-state-v3/src/core/rows.ts#Progress
+            (progress unknown), and the write contract's progress never carried
+            onto code:packages/flow-state-v3/src/contract.ts#Bound.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
         status      draft
@@ -7731,6 +7737,16 @@ tasks
             (flow.ts:385), and Story.fragment's Storied host (fragment-story.ts:203-206). Pattern: phantom-typed
             declaration data is not re-typed on run-time results, and a Cx default silently drops where a call site
             omits it.
+        comment     2026-11-24T06:34:44Z
+            Links for the erased public types this Task fixes (orchestrator, 2026-11-24): guards' context
+            code:packages/flow-state-v3/src/handles.ts#GuardArg (Cx defaults to Values) and
+            code:packages/flow-state-v3/src/tokens.ts#WriteHandle (no Cx); evidence payloads
+            code:packages/flow-state-v3/src/core/evidence.ts#Evidence (Emitted, PropsChanged, Published, Minted, Paused,
+            Resumed hold Values); step data code:packages/flow-state-v3/src/host/testing/steps.ts#StepData; lanes
+            keyedBy code:packages/flow-state-v3/src/host/inspect.ts#RuntimeCut; to verify:
+            code:packages/flow-state-v3/src/flow.ts#PlacedState and
+            code:packages/flow-state-v3/src/host/testing/fragment-story.ts#Storied. Each is held to
+            @convention.public-types: an exact two-sided pin, then the fix.
 
     T153
         title       Last will: listed cancels release only work from before the ending turn
