@@ -55,6 +55,19 @@ Proposed by the orchestrator at slice T21's close (2026-11-23); none is decided.
    by the generated tests. Taken up as @task.V3.T146 (the user, 2026-11-23); listed so later reviews name it when a
    finding needs three or more steps.
 
+10. **Excluded `pending/` fixtures hid the type gap** (slice T133). The fragment face was erased to `object` for the
+    whole build because the fixtures and type tests sat outside `tsc`, and the type requirements asked only "not
+    `any`". Proposed: typed-face tests live in `tests/types/` from the requirements commit, and the builder reports
+    an advisory `pending/` type-error count at each checkpoint.
+11. **"No fault can show it" was wrong twice** (slice T133). The faults tool plants several edits at once, and one
+    target Story never exercised its rule. Proposed: a reviewer rejects "unplantable" unless the builder shows the
+    multi-edit plant failing to reach any test.
+12. **Three fix rounds in one area** (slice T133): each round in the instance-end and walk-state code found the next
+    defect there. Proposed: a third finding in one area triggers skill:policy-convergence's area redesign instead of
+    a fourth patch.
+13. **One builder could not finish the slice** (slice T133): it rotated at its fourth compaction before the fix
+    round. Proposed: split a slice whose requirements exceed about 100 reds into two builder runs at the start.
+
 ## Already merged
 
 - Merged into the Epic's instructions (the user, 2026-11-23): every Requirement in range, not only Invariants (was 12);

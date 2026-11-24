@@ -2270,6 +2270,10 @@ tasks
         comment     2026-11-23T09:35:29Z
             Routed from slice T21's close review (orchestrator, 2026-11-23): a lost answer is built in three places (the
             fake, the sweep, generate.ts); give it one shared constructor.
+        comment     2026-11-24T02:11:33Z
+            Routed from the Fragments close review (orchestrator, 2026-11-24): tests/turn/ending-turn-commands.test.ts
+            drives its fake server through a module-level flag instead of a world step; move it onto Story and
+            Fake words.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -2898,7 +2902,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      review
+        status      done
         priority    high
         parent      [@T133]
 
@@ -3968,7 +3972,7 @@ tasks
                 thinner reload sweep for `load-` Stories.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      review
+        status      done
         priority    high
         parent      [@T133]
 
@@ -6977,3 +6981,6 @@ tasks
               feature is typed fully and correctly, the way a user would expect (two-sided pins, and no annotations
               needed in user code); each new runtime rule has a planted fault its own target tests catch. The last line
               names the Spec Requirements covered and the Invariants checked after every step.
+        comment     2026-11-24T02:11:32Z
+            Routed from the Fragments close review (orchestrator, 2026-11-24): a dropped refetch leaves no record,
+            though the Operations Spec says it should; add it with the read placement items.

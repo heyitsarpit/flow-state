@@ -740,3 +740,8 @@ note 2026-11-24T01:47:07Z
 
 note 2026-11-24T02:01:49Z
     Fragments fix round 3 in at 988d4372 (ending-turn commands kept); re-review sent.
+
+note 2026-11-24T02:12:16Z
+    Fragments T109 and T110 done (close review PASS at f6dd7bb9). Page @page.T133-fragments written; loop findings 10-13
+    proposed. Slice T133 closes when the user reads the page and rules on the raised limits and the thin load sweep.
+    Next slice: Channels (@task.V3.T77).
