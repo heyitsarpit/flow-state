@@ -6506,6 +6506,16 @@ tasks
             slowest part 1.2 s; `LIMITS.scheduleSequences` from 1.2 s. Full suite at 392dceb4f alone: 155.1 s green, its
             longest files schedule-sequences (95 s under load) and restore/corrupt (89 s); a suite's wall is bounded by
             its longest file, so these two set it. Faults on the file: two sampled, caught.
+        comment     2026-11-24T18:50:04Z
+            Suite tail kept: the full default suite alone went from 152.0 to 115.8 and 117.0 s (n=2, both green; -23%).
+            Cause: tests/generated/profiles.test.ts drew every generated run at collection, 65 s of import that no test
+            owned, so the sequencer, which knew it as 0.2 s, started it last and the suite waited 60 s on it alone; the
+            runs are now drawn by each profile's first test (`LIMITS.usualProfile` 8.6 s, `LIMITS.stressProfile` 56.3 s
+            alone), so the file starts first. Also: restore/corrupt's session fixture runs in its own file
+            (tests/restore/corrupt-session.test.ts, 27.8 s alone), so the two halves run side by side. Tried and
+            reverted: forking each corruption's boot from one own run, which needs a clean reload before the put and so
+            breaks WriteLanes I27's count for two fixtures. The profiles file is now the tail (116 s under load, 65 s
+            alone): its stress runs are the next cost.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

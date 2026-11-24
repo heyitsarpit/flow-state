@@ -1,5 +1,6 @@
 import { Duration, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { LIMITS } from "../limits.ts";
 import {
   generate,
   type Generated,
@@ -56,6 +57,24 @@ const runsOf = (profile: "usual" | "stress") => {
   return runs;
 };
 
+// A describe's runs, drawn by its first test that reads them: their time is a test's, so the
+// sequencer knows this file is long and starts it early.
+// RETURN_TYPE: the made value's own type, read by every test of the describe.
+const once = <A>(make: () => A): (() => A) => {
+  const made: Array<A> = [];
+
+  return () => {
+    const known = made[0];
+
+    if (known !== undefined) return known;
+
+    const value = make();
+    made.push(value);
+
+    return value;
+  };
+};
+
 describe("generated runs: seeds (Testing O6)", () => {
   it("the same seed gives the same steps and the same printed Story; another seed gives others", () => {
     const one = generate(pay, { drawing: "stress", seed: 3 });
@@ -70,85 +89,125 @@ describe("generated runs: seeds (Testing O6)", () => {
 });
 
 describe("generated runs: the usual profile", () => {
-  const runs = runsOf("usual");
-  const steps = runs.flatMap((r) => r.steps);
-  const words = runs.flatMap(wordsOf);
-  const calls = runs.flatMap((r) => r.run.end.calls);
+  const usual = once(() => {
+    const runs = runsOf("usual");
 
-  it("takes no reload, no disposal, and no lost or refused answer or write", () => {
-    expect(
-      steps.filter(
-        (s) => s._tag === "reload" || s._tag === "disposeRuntime" || s._tag === "dispose",
-      ),
-    ).toEqual([]);
-    expect(
-      words.filter(
-        (w) =>
-          w._tag === "storage" || (w._tag === "wire" && (w.word === "drop" || w.word === "lose")),
-      ),
-    ).toEqual([]);
-    expect(calls.filter((c) => c.status.startsWith("dropped"))).toEqual([]);
+    return {
+      steps: runs.flatMap((r) => r.steps),
+      words: runs.flatMap(wordsOf),
+      calls: runs.flatMap((r) => r.run.end.calls),
+    };
   });
 
-  it("moves time by think times of 80 ms to 20 s, cut at answers, and the quiet phase's 2 minutes", () => {
-    expect(steps.filter((s) => millisOf(s) > 20_000 && millisOf(s) !== 120_000)).toEqual([]);
-    expect(steps.some((s) => millisOf(s) >= 80)).toBe(true);
-  });
+  it(
+    "takes no reload, no disposal, and no lost or refused answer or write",
+    () => {
+      const { steps, words, calls } = usual();
+      expect(
+        steps.filter(
+          (s) => s._tag === "reload" || s._tag === "disposeRuntime" || s._tag === "dispose",
+        ),
+      ).toEqual([]);
+      expect(
+        words.filter(
+          (w) =>
+            w._tag === "storage" || (w._tag === "wire" && (w.word === "drop" || w.word === "lose")),
+        ),
+      ).toEqual([]);
+      expect(calls.filter((c) => c.status.startsWith("dropped"))).toEqual([]);
+    },
+    LIMITS.usualProfile,
+  );
 
-  it("holds each answer for a latency and draws at most 5% domain failures", () => {
-    const failing = new Set(samples.flatMap((s) => s.failures));
+  it(
+    "moves time by think times of 80 ms to 20 s, cut at answers, and the quiet phase's 2 minutes",
+    () => {
+      const { steps } = usual();
+      expect(steps.filter((s) => millisOf(s) > 20_000 && millisOf(s) !== 120_000)).toEqual([]);
+      expect(steps.some((s) => millisOf(s) >= 80)).toBe(true);
+    },
+    LIMITS.usualProfile,
+  );
 
-    const failures = words.filter((w) => failing.has(w)).length;
+  it(
+    "holds each answer for a latency and draws at most 5% domain failures",
+    () => {
+      const { words, calls } = usual();
+      const failing = new Set(samples.flatMap((s) => s.failures));
 
-    expect(
-      share(calls.filter((c) => c.status === "answered" && c.step >= 0).length, calls.length),
-    ).toBeGreaterThan(0.5);
-    expect(0.05).toBeGreaterThanOrEqual(share(failures, calls.length));
-  });
+      const failures = words.filter((w) => failing.has(w)).length;
+
+      expect(
+        share(calls.filter((c) => c.status === "answered" && c.step >= 0).length, calls.length),
+      ).toBeGreaterThan(0.5);
+      expect(0.05).toBeGreaterThanOrEqual(share(failures, calls.length));
+    },
+    LIMITS.usualProfile,
+  );
 });
 
 describe("generated runs: the stress profile", () => {
-  const runs = runsOf("stress");
-  const calls = runs.flatMap((r) => r.run.end.calls);
-  const batches = runs.flatMap((r) => r.run.end.records.batches);
+  const stress = once(() => {
+    const runs = runsOf("stress");
 
-  it("has exactly one offline span of 5 to 120 s per run, in which every answer is lost or never comes", () => {
-    const spans = runs.flatMap((r) => Option.toArray(r.offline));
-
-    const late = runs.flatMap((r) =>
-      Option.match(r.offline, {
-        onNone: () => [],
-        onSome: (o) =>
-          r.run.end.calls.filter(
-            (c) =>
-              c.step >= o.fromStep && c.step < o.untilStep && c.status !== "dropped at request",
-          ),
-      }),
-    );
-
-    expect(spans).toHaveLength(runs.length);
-    expect(spans.filter((o) => !(o.fromStep < o.untilStep && o.untilStep < Infinity))).toEqual([]);
-    expect(spans.filter((o, n) => timeAt(runs[n]?.run.steps ?? [], o.untilStep) < o.until)).toEqual(
-      [],
-    );
-    expect(spans.filter((o) => o.until - o.from < 5000 || o.until - o.from > 120_000)).toEqual([]);
-    expect(late).toEqual([]);
+    return {
+      runs,
+      calls: runs.flatMap((r) => r.run.end.calls),
+      batches: runs.flatMap((r) => r.run.end.records.batches),
+      // Each distinct draw once: Arbitrary favours the ends of its range, so runs repeat a draw's
+      // digit, and a repeated draw is one sample, not many.
+      draws: new Map(runs.flatMap((r) => [...r.tally])),
+    };
   });
 
-  it("reloads, disposes, and bursts 50 to 2,000 sends", () => {
-    const steps = runs.flatMap((r) => r.steps);
-    const bursts = runs.flatMap((r) => burstsOf(r.steps)).filter((n) => n >= 50);
+  it(
+    "has exactly one offline span of 5 to 120 s per run, in which every answer is lost or never comes",
+    () => {
+      const { runs } = stress();
+      const spans = runs.flatMap((r) => Option.toArray(r.offline));
 
-    expect(steps.some((s) => s._tag === "reload")).toBe(true);
-    expect(steps.some((s) => s._tag === "disposeRuntime")).toBe(true);
-    expect(bursts.length).toBeGreaterThan(0);
-    expect(bursts.filter((n) => n > 2000)).toEqual([]);
-  });
+      const late = runs.flatMap((r) =>
+        Option.match(r.offline, {
+          onNone: () => [],
+          onSome: (o) =>
+            r.run.end.calls.filter(
+              (c) =>
+                c.step >= o.fromStep && c.step < o.untilStep && c.status !== "dropped at request",
+            ),
+        }),
+      );
 
-  // Each distinct draw once: Arbitrary favours the ends of its range, so runs repeat a draw's digit,
-  // and a repeated draw is one sample, not many.
-  const draws = new Map(runs.flatMap((r) => [...r.tally]));
-  const drawn = (kind: string) => [...draws.values()].filter((k) => k === kind).length;
+      expect(spans).toHaveLength(runs.length);
+      expect(spans.filter((o) => !(o.fromStep < o.untilStep && o.untilStep < Infinity))).toEqual(
+        [],
+      );
+      expect(
+        spans.filter((o, n) => timeAt(runs[n]?.run.steps ?? [], o.untilStep) < o.until),
+      ).toEqual([]);
+      expect(spans.filter((o) => o.until - o.from < 5000 || o.until - o.from > 120_000)).toEqual(
+        [],
+      );
+      expect(late).toEqual([]);
+    },
+    LIMITS.stressProfile,
+  );
+
+  it(
+    "reloads, disposes, and bursts 50 to 2,000 sends",
+    () => {
+      const { runs } = stress();
+      const steps = runs.flatMap((r) => r.steps);
+      const bursts = runs.flatMap((r) => burstsOf(r.steps)).filter((n) => n >= 50);
+
+      expect(steps.some((s) => s._tag === "reload")).toBe(true);
+      expect(steps.some((s) => s._tag === "disposeRuntime")).toBe(true);
+      expect(bursts.length).toBeGreaterThan(0);
+      expect(bursts.filter((n) => n > 2000)).toEqual([]);
+    },
+    LIMITS.stressProfile,
+  );
+
+  const drawn = (kind: string) => [...stress().draws.values()].filter((k) => k === kind).length;
 
   // The shares drawn that fall outside three standard errors of their mix, in percent.
   const offMix = (mix: Readonly<Record<string, number>>) => {
@@ -162,15 +221,24 @@ describe("generated runs: the stress profile", () => {
     });
   };
 
-  it("draws each answer outside the offline span from its mix, within three standard errors", () => {
-    expect(offMix(ANSWER_MIX)).toEqual([]);
-  });
+  it(
+    "draws each answer outside the offline span from its mix, within three standard errors",
+    () => {
+      expect(offMix(ANSWER_MIX)).toEqual([]);
+    },
+    LIMITS.stressProfile,
+  );
 
-  it("draws each write from its mix, within three standard errors", () => {
-    expect(offMix(WRITE_MIX)).toEqual([]);
-    expect(
-      share(batches.filter((b) => b.status === "refused").length, batches.length),
-    ).toBeGreaterThan(0.05);
-    expect(calls.filter((c) => c.status === "dropped at request").length).toBeGreaterThan(0);
-  });
+  it(
+    "draws each write from its mix, within three standard errors",
+    () => {
+      const { calls, batches } = stress();
+      expect(offMix(WRITE_MIX)).toEqual([]);
+      expect(
+        share(batches.filter((b) => b.status === "refused").length, batches.length),
+      ).toBeGreaterThan(0.05);
+      expect(calls.filter((c) => c.status === "dropped at request").length).toBeGreaterThan(0);
+    },
+    LIMITS.stressProfile,
+  );
 });

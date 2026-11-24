@@ -86,6 +86,10 @@ export const LIMITS = {
   corruptRecords: limitFrom(27_800),
   /** One part of three-step schedule sequences, at most 1,000, run once for the part: slowest 1.2 s alone. */
   scheduleSequences: limitFrom(1200),
+  /** The generated runs of every sample and seed under the usual profile, drawn by one test: 8.6 s alone. */
+  usualProfile: limitFrom(8600),
+  /** The same under the stress profile: 56.3 s alone. */
+  stressProfile: limitFrom(56_300),
   /** 5,000 badges under one wall, renamed and pinged: 4.0 s. */
   stressWall: limitFrom(4000),
 } as const;
