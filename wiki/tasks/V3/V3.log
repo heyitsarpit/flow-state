@@ -752,3 +752,8 @@ note 2026-11-24T02:12:27Z
 note 2026-11-24T03:00:52Z
     Channels requirements written (@task.V3.T77): 52 runtime reds in tests/pending, the slice's type reds in
     tests/types/channels.test-d.ts; five questions for the user in the lead's report. Next: the requirements review.
+
+note 2026-11-24T03:04:34Z
+    Channels requirements in at fbd1933e (52 runtime reds, 7 type reds in tests/types); gaps round and rulings Q2, Q4,
+    Q5 sent to the requirements lead. For the user: Q1 the Plan's onProps text (Pending), Q3 the new public names (P,
+    emits, Props, Emits, Emitted, PropsChanged, InvalidProps, guards).
