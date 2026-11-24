@@ -6422,6 +6422,10 @@ tasks
             [decided: user 2026-11-24] Track R runs in order: Vitest-only options, then Bun-only, then the best Vitest
             set under Bun, with one table of the suite and stress run times (baseline, Vitest, Bun, both) so the effects
             and their compounding show.
+        comment     2026-11-24T17:03:22Z
+            [decided: user 2026-11-24] Track R: each Haiku experiment is reviewed by a separate Haiku that checks every
+            prescription from the Vitest and Bun docs was applied, applied correctly for our versions, and in effect in
+            the run; a misapplied one is re-run before its number counts.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
