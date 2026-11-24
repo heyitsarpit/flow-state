@@ -833,3 +833,7 @@ note 2026-11-24T09:14:03Z
     Amendment (2026-11-24, user): loop findings 1-17 merged: one reviewer per slice, slice sizing, faults only skipped
     past a probed bound, hand-over evidence, unpiped and solo gates, lost endings fixed by default, redesign at a third
     finding, git commit -- paths. Commit: 62ff869d.
+
+note 2026-11-24T09:37:37Z
+    UI requirements complete at 4ac688b4 (gaps round: release restore, lost archive, failed load, reload mid-archive,
+    archive toast); requirements review started. Q1 (stepper value) with the user.
