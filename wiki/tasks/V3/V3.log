@@ -764,3 +764,7 @@ note 2026-11-24T03:11:02Z
 
 note 2026-11-24T03:17:48Z
     [decided: user 2026-11-24] Last-will rule for ending-turn commands: new @task.V3.T153 in the Channels slice.
+
+note 2026-11-24T03:29:54Z
+    Channels requirements complete at 7a47a5f5 (61 runtime reds, 7 type blocks, T153 folded in); requirements review
+    waits for the 5-hour reset (79% used, resets 03:40Z).
