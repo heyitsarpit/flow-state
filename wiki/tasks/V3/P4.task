@@ -8918,6 +8918,15 @@ tasks
             pins; T22 is the larger half (construction as a value, check, explain, graph, the location spike); if one
             builder window cannot hold it, the split is T22's graph and explain into a slice of their own (the
             user's call).
+        comment     2026-11-24T22:15:34Z
+            [decided: user 2026-11-25] "all accepted": (1) a Diagnostic's summary and help are computed from code, path
+            and details, not stored (constructor and encoded form drop them); (2) render(d, format?) and
+            renderAll(error, format?) are exported from the root route; (3) store refusals are one name, StorageFailure,
+            replacing StorageRefused and StoreRefused (saved records renamed), StorageSilent kept apart; (4) RunFailed
+            and RecordKept join the Plan's code list via @plan.Pending, PropWithoutDefault and MissingService become
+            InvalidConfiguration reasons, InvalidProps a SchemaValidation; (5) FlowError.evidence moves to @task.V3.T114
+            with its type pin; (6) CLI layouts and the silencing option and result document names are settled
+            at @task.V3.T31.
 
     T135
         title       Slice: Host A

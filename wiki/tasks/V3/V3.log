@@ -950,3 +950,7 @@ note 2026-11-24T21:54:54Z
 note 2026-11-24T22:10:14Z
     Errors and CLI requirements in at 467da6b10 (43 reds, 9 type pins); requirements review started. Six questions for
     the user.
+
+note 2026-11-24T22:15:37Z
+    [decided: user 2026-11-25] Errors and CLI questions 1-6 accepted as recommended; @plan.Pending D45; evidence to
+    @task.V3.T114, layouts to @task.V3.T31.

@@ -600,6 +600,9 @@ tasks
         comment     2026-11-20T13:02:15Z
             Breakdown review (orchestrator, 2026-11-20, R48): blocked_by adds T22, T49 and T106 (people outputs read
             their state).
+        comment     2026-11-24T22:15:36Z
+            Takes from the Errors and CLI slice (the user, 2026-11-25): the exact CLI output layouts of check, explain
+            and graph, the name of check's silencing option and of its result document.
     T30
         title       React and Next.js bindings
         status      draft
@@ -965,6 +968,9 @@ tasks
             @task.V3.T111's (the orchestrator's ruling on @task.V3.T142's re-review); `verdictOf` is only a reader of
             `project(incarnation)`. The ratchet `MOST` in `tests/surface/derivation.test.ts` stands until T111
             builds it.
+        comment     2026-11-24T22:15:35Z
+            Takes FlowError.evidence from @task.V3.T100 (the user, 2026-11-25): a Story rejection fills it; its type pin
+            moves here.
     T115
         title       Server data: dehydrate, hydrate and the merge table
         status      draft
