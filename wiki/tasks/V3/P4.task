@@ -6158,6 +6158,48 @@ tasks
             restore; Q3 the hard-coded limits of restore/corrupt.test.ts and turn/schedule-sequences.test.ts move into
             LIMITS from a measurement. T117 runs as a hill-climb (skill:hillclimb), timeboxed to 90 minutes, with Haiku
             sidecars; code quality may not drop.
+        comment     2026-11-24T14:15:16Z
+            Requirements review (independent reviewer, 2026-11-24, at ee63c29e): ISSUES. Revise F1 to F4 before the
+            build: none of the four incremental-state changes states a complete invalidation rule, and each planted
+            fault proves one stale path only. The measurements hold.
+
+            - B1 F1 key incomplete. `laneEntry` reads the head's unknown row
+              (code:packages/flow-state-v3/src/core/record-work.ts#laneEntry, the `rows.find`), and `savedRows` drops an
+              unknown once a later row answers its Attempt or it becomes a head, so a text kept by its entry object goes
+              stale without that object changing. Needed: the key as every input the derive reads (lane plus its head's
+              rows; a row plus the heads set and later rows of its Attempt), and a wrong-ending Story: a head's unknown
+              answered by a later row, then a reload, restores no unknown. The cached unit also keeps its
+              `unsaved`/`lost` counts, so `UnencodableValue` is still reported each write.
+            - B2 F4 identity diff misses status and wakefulness. A freeze keeps the instance's `schedules` map (`{
+              ...instance, status: "Frozen" }`, code:packages/flow-state-v3/src/core/instance-steps.ts) while
+              `dueRunsOf` drops non-Live instances, and `awake` turns on use and life alone. Needed: invalidation on
+              instance status, presence, incarnation id and `awake`, with a fault `alarm-sync-skips-freeze` and the
+              vacation Story asserted per firing. Its named check is wrong: Schedules I18 is the identity rule and T8 is
+              a bench, and `alarmDrift` runs only at checkpoints and the run's end
+              (code:packages/flow-state-v3/src/host/testing/run.ts#cut), not after every step.
+            - B3 F2 and F3 keys unstated. Instance schedule text is read from `record.instanceSchedules` (fresh maps
+              from the restore path), not `instance.schedules`, so an instance-keyed cache misses or mixes sources; key
+              it on the live instance. The copy index must key by list and `each.by` (two slots over one list); identity
+              rests on admitted values being immutable, frozen only in dev and test.
+            - B4 No path-independent check. Add one drift rule per cache, beside `indexDrift` and `alarmDrift`, at every
+              step: each stored actor and work text equals a fresh `encodePosition`/`encodeWork`, and each copy's item
+              equals a `list.find`; Host I18 exempts drift checks. Then any stale path is red in every Story, not only
+              the planted one. Open the list with the state inventory (each cached value, its one owner, its writers,
+              updated in the same transition); F2 extends the existing `liveText` cache rather than adding a second.
+
+            Routed into the same revision: F7 and F8 check variant counts (positions x three modes per named Story), so
+            a dropped Story or a one-mode `sweptClean` fails; F9 keeps both halves of `underAnotherWorld` (other seed
+            and reload) per Story; F5 names faults `child-outlives-host` and `started-host-starts-no-child`, which a
+            changed-only judge would miss; targets are recorded alone-times with limits from `limitFrom`, stated as
+            such. M1's cause also lists 011a5c41 (`syncAlarms` replaced the deduplicating sync) and `shownIn` run on
+            every write since dd58636a (4.6% here).
+
+            Re-profiled alone (load 2.4 to 3.4): 4,200 cancels 24.8 s, `encodeWork` 80.6% (M4 holds; mostly the
+            per-entry codec check and canonical text). Land shard 0 144 s: actor record 16.5%, schedule work 17%
+            (`passIn` 11, `syncAlarms` 5.4), `reconcile` 8.3%, `shownIn` 4.6%: M1's order holds, its schedule share
+            (27%) reads high. Sidecars (Haiku, high): blind, flip A, flip B, cohesion, profile; B1 to B4 accepted after
+            reading the code; flip A's "targets are not limits" changed to a wording note (the convention sets limits by
+            `limitFrom`); F2 shape/stamp key rejected (constant per definition).
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
