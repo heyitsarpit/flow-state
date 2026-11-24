@@ -1504,6 +1504,46 @@ tasks
             nothing; boards failed); `local-lane-resumed` (Persistence O2, a local actor's write resumed after a reload;
             reload mid-archive) and `reload-emits` (Changes R19, I14; same Story); `ended-scope-ending-to-host` (Changes
             R17, an ended subroutine's write ending delivered to its host; `menu-toast.test.ts` second case).
+        comment     2026-11-24T09:50:34Z
+            Requirements review, UI slice (T129, T130, T78; reviewer, 2026-11-24): ISSUES, two blockers, at 4ac688b4.
+            Reds re-run (7 files, 52 expected fail, `preferences-release` green); Q1 judged as ruled, B: the stepper
+            Stories fit it.
+
+            - Blocker 1, the toast undo (origin: inventory tables 1 and 2, fixture requirements). `toasterUndo` cannot
+              pass as specified: the swiped `Release` while the restore is out is Denied Busy, and a Denied turn writes
+              nothing (code:packages/flow-state-v3/src/core/walk-types.ts, `Denied`), so t1 stays in `pressed` and the
+              expected `due("t1", 16_000)` at "restored" is `held(…, ["Pressing"])` (tests/kanban/toaster.test.ts, undo
+              case). A finger lifted is then a press left behind, the `-press-gone` wrong ending. Same root: busy is
+              modelled as refusing `Expired`, which spends the one-shot timer, so an undo held past expiry then refused
+              or lost leaves a toast no timer ever closes (a hang); `Undo` and `RestoreUnsure` have no row and no Story.
+              Fix: one owner for the hold, the undo out as a declared pause reason beside `Hovered`, `Hidden`,
+              `Pressing`, a refused swipe still letting go of the press, rows and Story steps for an undo refused and
+              lost after expiry.
+            - Blocker 2, a failed boards load (origin: the test). `menuBoardsFailed` names "stuck loading" as its wrong
+              ending but checks `under(state, "OPEN.MOVE")`, which `OPEN.MOVE.LOADING` passes (tests/fragments.ts
+              `under`); a `MoveTo` that ignores `Unloaded` passes, since Back and Move restart it. Assert it
+              listed, empty.
+            - Routed, with the fix round (same files): a kind-only update restarts (`-updated` changes only titles;
+              Schedules R11); Hidden with Hovered held at once, cleared in either order; Preferences changed while
+              toasts show (an undecided row: live context or not); the order form's restock: no row says what re-reads
+              pears' stock after 31 s (resources refetch only on a trigger), and "replaces the one held" contradicts
+              `latest` (replaces a queued save; assert call statuses); the inventory names the new host `Archived` and
+              `ArchiveDone`, owners for `pressed`, `lines`, `highlighted`, and T72's description drops `maxVisible` and
+              `{ title, type }`.
+            - Routed, mapping (user's read): T129 is 23 ported and 11 dropped of 34, not 21 and 13; T130's line numbers
+              do not match ui-sdk 98ba9fd (`menu-headless` cases sit at :7, :11, :45, :58, :72, :104, :122, :138, :147),
+              and :58, destructive items, is unlisted (a view drop).
+            - Noted: burst, edges, full, boards-failed and busy Stories have no `.emits` (a Dismissed per Shown under
+              load is unchecked); `menu-toast` claims "offering Undo" with nothing asserting it; `kanbanUi` registers
+              the local `menu`; `MenuAction`'s `Go` has no sender; `typed.props.value` (stepper test) restates its
+              own step.
+            - Sidecars (five Haiku, high). Accepted: both blockers (flip B 7, flip A 5; blind B 1), kind restart (blind
+              A 1, flip B 1), Hidden combo (flip B 3, blind B 8), live preferences (flip B 9), restock (flip A 1, 2),
+              inventory (cohesion 1 to 5), mapping (blind B 18, 20, 23), no-emits and undo claim (blind A 9, flip B 4,
+              5). Rejected: error priority (Shown only on a new id), `handled` for a released read (search's precedent),
+              `T78 builds` pins (public-types sanctions them), NUMBER Story ids (kept from T71), reload re-emits (the
+              emit run rule in `played`), a persisted toaster (not declared persist). Blind A read the comments by
+              mistake: a cross-check only.
 
     T76
         title        Declared props on local actors
@@ -2502,6 +2542,9 @@ tasks
             fractionDigits, wheel, disabled }); Change { by } is emitted per step, wheel turn, key and parsed text, and
             the view applies it; no value in memory and no Set event. Supersedes W8b's "updates value when it parses"
             for the value's owner (R7: one owner, a hold outruns the parent's render).
+        comment     2026-11-24T09:50:40Z
+            Requirements review (reviewer, 2026-11-24): no blocker here; the Stories fit Q1 B; the order form's restock
+            re-read is routed. See @task.V3.T72.
     T89
         title       Slice: Foundations
         status      done
@@ -7183,6 +7226,9 @@ tasks
             ending would reach a new toast of the same id (Changes R17, subject-held; two traces: undo then close then
             reshow under A misdelivers, under B it shows on none). Reverse: `operations` on `Toast` with `whenAbandoned`
             listing the undo's cancel.
+        comment     2026-11-24T09:50:38Z
+            Requirements review (reviewer, 2026-11-24): ISSUES; blocker 1, the toast undo's busy rule and refused swipe,
+            is this Task's. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
         status      open
@@ -7295,6 +7341,9 @@ tasks
             [decided: agent requirements 2026-11-24] The menu tells the view `Moving { board }` instead of sending
             `CardArrived` to the other board. Why: every other choice of the menu goes to its view; a moved card is the
             board's and the server's, and a machine Story has no board. Reverse: a `send(board(to), …)` action on Pick.
+        comment     2026-11-24T09:50:39Z
+            Requirements review (reviewer, 2026-11-24): ISSUES; blocker 2, the failed boards load's unchecked wrong
+            ending, is this Task's. See @task.V3.T72.
     T131
         title       Construction trust: the doors
         status      done
