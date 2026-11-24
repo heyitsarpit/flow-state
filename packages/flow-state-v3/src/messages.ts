@@ -94,6 +94,11 @@ const CLEANUP = {
       `a cleanup failed as the Runtime closed, in its ${String(path[1] ?? "work")}`,
       "Fix the failing cleanup; its cause is on this error.",
     ),
+  RunEnded: () =>
+    said(
+      "a cleanup failed as the Effect runPromise ran ended",
+      "Fix the failing cleanup; its cause is on this error.",
+    ),
   Quarantined: (path) =>
     said(
       `${String(path.at(-1) ?? "an actor")}'s cleanup failed when its actor ended`,

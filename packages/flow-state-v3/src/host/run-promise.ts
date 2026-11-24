@@ -1,22 +1,9 @@
-import { Cause, Effect, Exit, Option } from "effect";
+import { Effect, Exit, Option } from "effect";
 import { endedBy, Verdict } from "../core/life.ts";
 import { Input } from "../core/step.ts";
-import { flowError, flowErrorOf, lifeRejection } from "../error.ts";
+import { flowError, lifeRejection } from "../error.ts";
+import { runFailure } from "./owners/failure.ts";
 import type { Driver } from "./driver.ts";
-
-// A host Effect's whole Cause, as the FlowError runPromise rejects with.
-// FLOW_STATE_ALLOW_UNKNOWN: a host Effect fails with its own error.
-const runFailed = (cause: Cause.Cause<unknown>) =>
-  flowErrorOf(
-    [
-      {
-        code: "RunFailed",
-        path: ["runPromise"],
-        details: {},
-      },
-    ],
-    cause,
-  );
 
 /**
  * A Runtime's `runPromise` over the app's services `R`, as the Runtime type states it: admitted as
@@ -64,7 +51,7 @@ export const makeRunPromise = <R>(driver: Driver) => {
       return yield* Exit.isSuccess(exit)
         ? Effect.succeed(exit.value)
         : // oxlint-disable-next-line flow-state/owners-only -- the run Owner already judged this Exit and handed it whole; the public Promise rejects with its Cause
-          Effect.fail(runFailed(exit.cause));
+          Effect.fail(runFailure(exit.cause));
     });
 
   return <A, E>(

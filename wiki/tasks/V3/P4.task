@@ -3833,8 +3833,8 @@ tasks
             in `wiki/specs/specs.log`.
 
             **Supersedes:** code:packages/flow-state-v3/src/error.ts (the code catalog, `classify` and `code`);
-            code:packages/flow-state-v3/src/host/close.ts#cleanupsFailed (and `releaseOverdue`; `unsettledOf` stays);
-            code:packages/flow-state-v3/src/host/run-promise.ts#runFailed; the exit mapping and `Cause.pretty` in
+            `close.ts`'s one CleanupFailed for every failed cleanup (and `releaseOverdue`; `unsettledOf` stays);
+            `run-promise.ts`'s `runFailed`; the exit mapping and `Cause.pretty` in
             code:packages/flow-state-v3/src/host/cli/main.ts (lines 128-136);
             code:packages/flow-state-v3/src/host/print.ts#shown;
             code:packages/flow-state-v3/src/host/snapshot.ts#issueOf and its issue-code table. Do not delete it before

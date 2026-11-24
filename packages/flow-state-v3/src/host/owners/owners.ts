@@ -74,10 +74,97 @@ const notAnEffect = <A, E>(work: Effect.Effect<A, E>) =>
   );
 
 /**
+ * One failed cleanup as its Owner heard it: its whole Cause, and where it ran: the Owner's path,
+ * then the task's key, or `scope` for the Owner's own finalizers.
+ */
+export type Heard = {
+  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
+  readonly cause: Cause.Cause<unknown>;
+  readonly at: ReadonlyArray<string>;
+};
+
+/**
  * Who hears the failed cleanups an Owner's close collected: the one who started that close.
  */
-// FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-export type Hear = (failures: ReadonlyArray<Cause.Cause<unknown>>) => void;
+export type Hear = (failures: ReadonlyArray<Heard>) => void;
+
+// How a task the boot waits on ended: with its value, refused by its own typed failure, cut short
+// by an interrupt (its whole Cause kept, a failed cleanup included), or dead.
+type Waited<A> = Data.TaggedEnum<{
+  Got: { value: A };
+  Refused: {};
+  // A cut task's typed failures are its cleanup's, kept as defects: no caller can recover them.
+  Cut: { cause: Cause.Cause<never> };
+  Dead: { cause: Cause.Cause<never> };
+}>;
+
+interface WaitedOf extends Data.TaggedEnum.WithGenerics<1> {
+  readonly taggedEnum: Waited<this["A"]>;
+}
+
+const Waited = Data.taggedEnum<WaitedOf>();
+
+// A Cause whose typed failures are kept as defects: what a waiter that cannot recover them holds.
+// FLOW_STATE_ALLOW_UNKNOWN: a task's Cause holds whatever it and its cleanup raised.
+const asDefects = (cause: Cause.Cause<unknown>) =>
+  cause.reasons.reduce<Cause.Cause<never>>(
+    (all, reason) =>
+      Cause.combine(
+        all,
+        Cause.isFailReason(reason) ? Cause.die(reason.error) : Cause.fromReasons([reason]),
+      ),
+    Cause.empty,
+  );
+
+// A waited task's whole Exit, judged once: what its waiter does next.
+// FLOW_STATE_ALLOW_UNKNOWN: a task's error and defect are its own.
+const waitedOf = <A>(exit: Exit.Exit<A, unknown>) => {
+  if (Exit.isSuccess(exit)) return Waited.Got({ value: exit.value });
+
+  if (Cause.hasInterrupts(exit.cause)) return Waited.Cut<A>({ cause: asDefects(exit.cause) });
+
+  return Cause.hasDies(exit.cause)
+    ? Waited.Dead<A>({ cause: asDefects(exit.cause) })
+    : Waited.Refused<A>();
+};
+
+/**
+ * Runs a task its caller waits on in an Owner, so the Owner's close interrupts it: its value, none
+ * when it refused with its own typed failure, `cut` with its whole Cause when an interrupt cut it
+ * short (a failed cleanup's typed failure kept as a defect), or its defect.
+ */
+export const awaitTask = <A, E, E2>(
+  owner: Owner,
+  key: string,
+  work: Effect.Effect<A, E>,
+  cut: (cause: Cause.Cause<never>) => Effect.Effect<never, E2>,
+) =>
+  Effect.callback<Waited<A>>((resume) =>
+    owner.forkWhole(key, work, (exit) => resume(Effect.succeed(waitedOf(exit)))),
+  ).pipe(
+    Effect.flatMap(
+      Waited.$match({
+        Got: ({ value }) => Effect.succeed(Option.some(value)),
+        Refused: () => Effect.succeed(Option.none<A>()),
+        Cut: (waited) => cut(waited.cause),
+        Dead: (waited) => Effect.failCause(waited.cause),
+      }),
+    ),
+  );
+
+/**
+ * Every Cause of failed cleanups, combined: what one report of them keeps.
+ */
+export const combinedOf = (failures: ReadonlyArray<Heard>) =>
+  failures.map((f) => f.cause).reduce((all, cause) => Cause.combine(all, cause), Cause.empty);
+
+/**
+ * The interrupts of a Cause alone: how an interrupted task's own ending is classed, apart from the
+ * cleanup that failed beside it.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a task fails with whatever it raised.
+export const interruptsOf = (cause: Cause.Cause<unknown>) =>
+  Cause.fromReasons(cause.reasons.filter(Cause.isInterruptReason));
 
 /**
  * What an Owner tells a dev trace: each task as it starts and as it ends, and each close's report.
@@ -157,12 +244,11 @@ type HeardBy = "closer" | "parent";
 export const makeOwner = (
   parent: Scope.Scope,
   context: () => Context.Context<never>,
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  judged: (failure: Cause.Cause<unknown>) => void,
+  judged: (failure: Heard) => void,
   name: string,
   traced: Traced,
 ): Owner =>
-  build(parent, context, judged, { name, parent: Option.none() }, traced, () => undefined);
+  build(parent, context, judged, { path: [name], parent: Option.none() }, traced, () => undefined);
 
 // An Owner as its parent holds it: with the close the parent's own close starts.
 type Held = Owner & { readonly close: (hear: Hear, by: HeardBy) => Deferred.Deferred<void> };
@@ -171,18 +257,17 @@ type Held = Owner & { readonly close: (hear: Hear, by: HeardBy) => Deferred.Defe
 const build = (
   parent: Scope.Scope,
   context: () => Context.Context<never>,
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  judged: (failure: Cause.Cause<unknown>) => void,
-  named: { readonly name: string; readonly parent: Option.Option<string> },
+  judged: (failure: Heard) => void,
+  named: { readonly path: ReadonlyArray<string>; readonly parent: Option.Option<string> },
   traced: Traced,
   closed: () => void,
 ): Held => {
+  const name = named.path.join("/");
   // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- an Owner's Scope is a child of its parent's, closed by the Owner's own close
   const scope = Scope.forkUnsafe(parent);
   // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- an Owner is built synchronously, in its parent's Scope
   const tasks = Effect.runSync(FiberMap.make<string>().pipe(Scope.provide(scope)));
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  const failures: Array<Cause.Cause<unknown>> = [];
+  const failures: Array<Heard> = [];
   const children = new Set<Held>();
   let phase: Phase = Phase.Open();
   let numbered = 0;
@@ -200,9 +285,7 @@ const build = (
     numbered += 1;
 
     if (Option.isSome(traced))
-      traced.value(
-        OwnerRecord.Task({ owner: named.name, task, key, phase: "started", failed: false }),
-      );
+      traced.value(OwnerRecord.Task({ owner: name, task, key, phase: "started", failed: false }));
 
     // A value that is not an Effect (a host's runPromise of anything) dies inside the task, so it
     // is judged too: Effect's own loop ends such a fiber without running its finalizers.
@@ -214,7 +297,7 @@ const build = (
           if (Option.isSome(traced))
             traced.value(
               OwnerRecord.Task({
-                owner: named.name,
+                owner: name,
                 task,
                 key,
                 phase: ending._tag,
@@ -223,8 +306,9 @@ const build = (
             );
 
           for (const cause of Option.toArray(failure)) {
-            failures.push(cause);
-            judged(cause);
+            const heard = { cause, at: [...named.path, key] };
+            failures.push(heard);
+            judged(heard);
           }
 
           onEnd(ending, exit);
@@ -244,24 +328,27 @@ const build = (
 
     run(
       Effect.gen(function* () {
-        // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-        const nested: Array<Cause.Cause<unknown>> = [];
+        const nested: Array<Heard> = [];
 
         for (const child of children)
           yield* Deferred.await(child.close((found) => void nested.push(...found), "parent"));
 
         const task = numbered;
         numbered += 1;
-        const own = yield* releaseTraced(scope, traced, named.name, task);
 
-        for (const cause of own) judged(cause);
+        const own = (yield* releaseTraced(scope, traced, name, task)).map((cause) => ({
+          cause,
+          at: [...named.path, "scope"],
+        }));
+
+        for (const heard of own) judged(heard);
 
         const heard = [...failures, ...nested, ...own];
 
         if (Option.isSome(traced))
           traced.value(
             OwnerRecord.Report({
-              owner: named.name,
+              owner: name,
               parent: named.parent,
               heardBy: by,
               causes: heard.length,
@@ -292,12 +379,12 @@ const build = (
 
       for (const child of children) child.cancel(key);
     },
-    child: (name) => {
+    child: (child) => {
       const made = build(
         scope,
         context,
         judged,
-        { name: `${named.name}/${name}`, parent: Option.some(named.name) },
+        { path: [...named.path, child], parent: Option.some(name) },
         traced,
         () => void children.delete(made),
       );
@@ -413,8 +500,7 @@ export const releaseTraced = (
  * host's report once it has stopped waiting.
  */
 type Hearing = Data.TaggedEnum<{
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  Waiting: { failures: ReadonlyArray<Cause.Cause<unknown>> };
+  Waiting: { failures: ReadonlyArray<Heard> };
   Late: {};
 }>;
 
@@ -435,7 +521,7 @@ export const makeRuntimeReport = (report: (cause: Cause.Cause<unknown>) => void)
       hearing = Hearing.$match(hearing, {
         Waiting: ({ failures }) => Hearing.Waiting({ failures: [...failures, ...found] }),
         Late: (late) => {
-          for (const cause of found) report(cause);
+          for (const heard of found) report(heard.cause);
 
           return late;
         },

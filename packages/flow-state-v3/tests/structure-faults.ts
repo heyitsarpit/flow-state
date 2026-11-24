@@ -421,8 +421,9 @@ export const structureFaults: ReadonlyArray<Fault> = [
       },
       {
         file: "src/host/driver.ts",
-        find: '  Result,\n} from "effect";',
-        replace: '  Result,\n  Schema,\n} from "effect";',
+        find: 'import { Cause, Clock, Context, Deferred, Duration, Effect, Exit, Option, Result } from "effect";',
+        replace:
+          'import { Cause, Clock, Context, Deferred, Duration, Effect, Exit, Option, Result, Schema } from "effect";',
       },
     ],
   },

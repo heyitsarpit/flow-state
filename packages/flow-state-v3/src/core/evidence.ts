@@ -119,6 +119,15 @@ export type Why = "Begin" | "Turn" | "Other";
 export type Who = ActorId;
 
 /**
+ * The work an issue names: an operation of an actor, with the Attempt it ran when it has one.
+ */
+export type CleanupOf = {
+  readonly operation: string;
+  readonly attempt: Option.Option<string>;
+  readonly actor: Who;
+};
+
+/**
  * One Runtime decision, in the order it happened.
  *
  * **Details**
@@ -189,11 +198,7 @@ export type Evidence = Data.TaggedEnum<{
   };
   Issue: {
     code: IssueCode;
-    ending: Option.Option<{
-      readonly operation: string;
-      readonly attempt: Option.Option<string>;
-      readonly actor: Who;
-    }>;
+    ending: Option.Option<CleanupOf>;
     slot: Option.Option<string>;
   };
   Incarnated: { actor: Who };

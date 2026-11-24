@@ -1,5 +1,6 @@
 import { Data, type Option } from "effect";
 import type { Values } from "./compiled.ts";
+import type { CleanupOf } from "./evidence.ts";
 import type { ActorId, CallId, Marks, Ticket, TicketId, Use, Wiring } from "./world.ts";
 
 /**
@@ -66,7 +67,7 @@ export type Input = Data.TaggedEnum<{
   // A host's Effect run with the app's services; the core admits it and changes nothing.
   Run: {};
   // The host judged one failed cleanup of a task it ended, as it found it.
-  CleanupFailed: {};
+  CleanupFailed: { ending: Option.Option<CleanupOf> };
 }>;
 
 /**

@@ -189,16 +189,21 @@ describe("a cleanup outside a call that fails at the close (Actors R23, I33)", (
     assert.ok(firstCauseIn(ended).includes("the bell did not hang up"));
   });
 
-  it("Actors R23, Restore R10: dispose({ forget: true }) that fails CleanupFailed keeps the forget's StorageFailure beside it", () => {
+  it("Actors R23, Restore R10, Operations I17: dispose({ forget: true }) that fails CleanupFailed keeps the forget's StorageFailure beside it, in phase order in one FlowError", () => {
     const tab = platformOver(new Map(), 1, true);
     const runtime = readyOver(tab.platform, brokenLine);
     runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
     tab.settle();
 
-    assert.deepStrictEqual(codesIn(disposedPastBounds(tab, runtime, { forget: true })), [
-      "CleanupFailed",
-      "StorageFailure",
-    ]);
+    const { errors, diagnostics } = diagnosticsIn(
+      disposedPastBounds(tab, runtime, { forget: true }),
+    );
+
+    assert.equal(errors, 1);
+    assert.deepStrictEqual(
+      diagnostics.map((d) => d.code),
+      ["StorageFailure", "CleanupFailed"],
+    );
   });
 });
 
@@ -238,10 +243,15 @@ describe("a cleanup that does not end (Actors R22, R23)", () => {
 
     assert.ok(kept.size > 0, "the note landed");
 
-    assert.deepStrictEqual(codesIn(disposedPastBounds(tab, runtime, { forget: true })), [
-      "ReleaseOverdue",
-      "StorageFailure",
-    ]);
+    const { errors, diagnostics } = diagnosticsIn(
+      disposedPastBounds(tab, runtime, { forget: true }),
+    );
+
+    assert.equal(errors, 1);
+    assert.deepStrictEqual(
+      diagnostics.map((d) => d.code),
+      ["StorageFailure", "ReleaseOverdue"],
+    );
 
     assert.deepStrictEqual(store, kept);
   });

@@ -14,7 +14,7 @@ import {
 } from "./evidence.ts";
 import type { IssueCode } from "./vocabulary.ts";
 import { type ActorId, Command, type Incarnation, Phase } from "./world.ts";
-import type { Why } from "./evidence.ts";
+import type { CleanupOf, Why } from "./evidence.ts";
 import { shownState } from "./shown.ts";
 import type { Emit } from "./walk-types.ts";
 
@@ -81,7 +81,7 @@ export type Act = Data.TaggedEnum<{
   Defect: {};
   RuntimeEnded: {};
   WriteFailed: {};
-  CleanupFailed: {};
+  CleanupFailed: { ending: Option.Option<CleanupOf> };
   HoldForgotten: { actor: ActorId; operation: string; record: string };
   Lane: {
     actor: ActorId;
@@ -225,8 +225,8 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
     WriteFailed: () => [
       Evidence.Issue({ code: "StorageFailure", ending: Option.none(), slot: Option.none() }),
     ],
-    CleanupFailed: () => [
-      Evidence.Issue({ code: "CleanupFailed", ending: Option.none(), slot: Option.none() }),
+    CleanupFailed: ({ ending }) => [
+      Evidence.Issue({ code: "CleanupFailed", ending, slot: Option.none() }),
     ],
     HoldForgotten: (forgotten) => [Evidence.HoldForgotten(forgotten)],
     Reported: (report) => [Evidence.Reported(report)],

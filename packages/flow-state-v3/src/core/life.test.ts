@@ -39,7 +39,7 @@ const inputs = {
   Refused: Input.Refused({ ticket }),
   Capture: Input.Capture({ tickets: [], again: new Map() }),
   Run: Input.Run(),
-  CleanupFailed: Input.CleanupFailed(),
+  CleanupFailed: Input.CleanupFailed({ ending: Option.none() }),
 } as const;
 
 const lives = {

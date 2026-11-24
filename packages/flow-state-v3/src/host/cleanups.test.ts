@@ -760,7 +760,7 @@ describe("a store write interrupted at the close (Restore R10, Actors R23)", () 
       [],
     );
     tab.settle();
-    work.stop((found) => void heard.push(...found));
+    work.stop((found) => void heard.push(...found.map((f) => f.cause)));
     tab.settle();
 
     assert.deepStrictEqual(answers, []);
@@ -784,7 +784,7 @@ describe("an Owner's own Scope (Actors R23, I47, I48)", () => {
     const owner = makeOwner(
       Scope.makeUnsafe(),
       () => tab.platform,
-      (cause) => void judged.push(cause),
+      (failure) => void judged.push(failure.cause),
       "work",
       Option.some((record) => void records.push(record)),
     );
@@ -793,7 +793,7 @@ describe("an Owner's own Scope (Actors R23, I47, I48)", () => {
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a finalizer that dies is what this test plants
       throw died;
     });
-    owner.stop((found) => void heard.push(...found));
+    owner.stop((found) => void heard.push(...found.map((f) => f.cause)));
     tab.settle();
 
     const scopeTasks = records.filter((r) => OwnerRecord.$is("Task")(r) && r.key === "scope");

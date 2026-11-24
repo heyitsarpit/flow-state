@@ -103,4 +103,69 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "cleanup-failures-squashed",
+    tests: ["src/host/close.test.ts"],
+    says: "the cleanups that failed in a crossing are one CleanupFailed, not one each",
+    rule: "Operations R9, I17",
+    edits: [
+      {
+        file: "src/host/owners/failure.ts",
+        find: '    ...inPhase("work"),',
+        replace: '    ...inPhase("work").slice(0, 1),',
+      },
+    ],
+  },
+  {
+    name: "cleanup-phase-reordered",
+    tests: ["src/host/close.test.ts"],
+    says: "the services' failed cleanups come before the forget's failure",
+    rule: "Operations R9, I17",
+    edits: [
+      {
+        file: "src/host/owners/failure.ts",
+        find: '    ...forget,\n    ...inPhase("services"),',
+        replace: '    ...inPhase("services"),\n    ...forget,',
+      },
+    ],
+  },
+  {
+    name: "interrupt-not-primary",
+    tests: ["src/host/runtime.test.ts"],
+    says: "an aborted run's own failure is classed by its whole Cause, so the cleanup's die hides the cancellation",
+    rule: "Diagnostics O3",
+    edits: [
+      {
+        file: "src/host/owners/failure.ts",
+        find: "        cause: interrupted ? interruptsOf(cause) : cause,",
+        replace: "        cause: interrupted ? cause : interruptsOf(cause),",
+      },
+    ],
+  },
+  {
+    name: "cleanup-unnamed",
+    tests: ["tests/shop/cleanups.test.ts"],
+    says: "a failed call cleanup's issue names no actor or operation",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/host/driver.ts",
+        find: "    for (const work of Option.toArray(workOfCall(world, id))) workOfTask.set(key, work);",
+        replace: "    void workOfCall;",
+      },
+    ],
+  },
+  {
+    name: "boot-cut-hangs",
+    tests: ["src/host/close.test.ts"],
+    says: "a boot whose load a disposal interrupts never ends, so ready hangs",
+    rule: "Runtime O6",
+    edits: [
+      {
+        file: "src/host/owners/owners.ts",
+        find: "        Cut: (waited) => cut(waited.cause),",
+        replace: "        Cut: () => Effect.never,",
+      },
+    ],
+  },
 ];

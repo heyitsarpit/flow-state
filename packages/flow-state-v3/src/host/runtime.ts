@@ -1,4 +1,4 @@
-import { Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
+import { Cause, Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import type { Compiled } from "../core/compiled.ts";
 import type { Evidence } from "../core/evidence.ts";
@@ -12,6 +12,7 @@ import type { Parts } from "../derive.ts";
 import {
   type FlowError,
   flowError,
+  flowErrorOf,
   foreignActorRef,
   lifeRejection,
   raise,
@@ -24,7 +25,7 @@ import { makeDriver, type Driver } from "./driver.ts";
 import { actorIdOf, type ActorRef, refOf } from "./refs.ts";
 import { defect } from "../core/defect.ts";
 import { browserPlatform } from "./platform/browser.ts";
-import { Ending, makeOwner, makeRuntimeReport, type Traced } from "./owners/owners.ts";
+import { Ending, makeOwner, makeRuntimeReport, type Traced, awaitTask } from "./owners/owners.ts";
 import { makeRunPromise } from "./run-promise.ts";
 import { makeWiring } from "./wiring.ts";
 import { Host, type Platform } from "./host.ts";
@@ -186,6 +187,9 @@ const verdictOf = (compiled: Compiled) => {
 
 const LOAD_SILENT = "load silent";
 
+// The store's load, a task of the Runtime's work, so a disposal during the boot interrupts it.
+const LOAD = "load";
+
 /**
  * Builds a Runtime over a platform, with its driver beside it for Flow's own suite (the public
  * Runtime does not carry it); `traced` hears each Owner's tasks and reports for a dev trace.
@@ -222,8 +226,16 @@ export const buildRuntime = <R = never, A extends App = App>(
   const servicesScope = Scope.forkUnsafe(root);
   let services = Context.empty();
   const context = () => Context.merge(services, platform);
+
   // Each failed cleanup is an Issue as it is judged.
-  const work = makeOwner(root, context, () => driver.input(Input.CleanupFailed()), "work", traced);
+  const work = makeOwner(
+    root,
+    context,
+    (heard) => driver.input(Input.CleanupFailed({ ending: driver.workAt(heard.at) })),
+    "work",
+    traced,
+  );
+
   const report = makeRuntimeReport(host.report);
   const booted = Deferred.makeUnsafe<void, FlowError>();
 
@@ -264,6 +276,21 @@ export const buildRuntime = <R = never, A extends App = App>(
 
   const rejected = (code: "RuntimeNotReady" | "RuntimeDisposed") =>
     flowError([lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))]);
+
+  // A boot a disposal cut short: ready fails as the life says, with the cut task's whole Cause.
+  const cutShort = (cause: Cause.Cause<never>) =>
+    Effect.suspend(() => {
+      driver.input(Input.BootFailed());
+      const verdict = driver.verdict(Input.Boot({ stored: Option.none() }));
+      const code = Verdict.$is("Reject")(verdict) ? verdict.code : "RuntimeDisposed";
+
+      const error = flowErrorOf(
+        [lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],
+        cause,
+      );
+
+      return Effect.failCause(Cause.combine(Cause.fail(error), cause));
+    });
 
   // The services, the Store among them, are acquired whole, since one Layer cannot be split; then
   // storage is read and validated before any actor starts. The core's life decides whether the boot
@@ -309,7 +336,9 @@ export const buildRuntime = <R = never, A extends App = App>(
     if (persistence && Option.isNone(store)) return yield* failed(noStore);
 
     // A load the store refused boots with nothing and no persistence; the core reports it. A load
-    // still unanswered at the storage silence default is reported, and waited for.
+    // still unanswered at the storage silence default is reported, and waited for. A disposal
+    // during the boot interrupts the load: ready fails as the life says, keeping the load's whole
+    // Cause, its cleanup's failure included.
     const stored = yield* Option.match(store, {
       onNone: () => Effect.succeed(Option.some<ReadonlyMap<string, string>>(new Map())),
       onSome: (given) => {
@@ -317,8 +346,7 @@ export const buildRuntime = <R = never, A extends App = App>(
           if (Ending.$is("Done")(ending)) driver.input(Input.LoadSilent());
         });
 
-        return given.load.pipe(
-          Effect.option,
+        return awaitTask(work, LOAD, given.load, cutShort).pipe(
           Effect.ensuring(Effect.sync(() => work.cancel(LOAD_SILENT))),
         );
       },

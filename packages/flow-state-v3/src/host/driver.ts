@@ -1,23 +1,12 @@
 import { asItIs, makeFreezer } from "../core/frozen.ts";
-import {
-  Cause,
-  Clock,
-  Context,
-  Data,
-  Deferred,
-  Duration,
-  Effect,
-  Exit,
-  Option,
-  Result,
-} from "effect";
+import { Cause, Clock, Context, Deferred, Duration, Effect, Exit, Option, Result } from "effect";
 import { admitted } from "../core/boundary.ts";
 import { RuntimeDefaults, TIMER_LIMIT_MS } from "../core/defaults.ts";
 import { makeScheduleSteps } from "./owners/schedule-steps.ts";
 import { Operation, operationOf } from "../core/compiled.ts";
 import { defect } from "../core/defect.ts";
 import type { Values } from "../core/compiled.ts";
-import { Evidence, type EvidenceOf } from "../core/evidence.ts";
+import { type CleanupOf, Evidence, type EvidenceOf } from "../core/evidence.ts";
 import { admit, endedBy, isDisposed, Verdict } from "../core/life.ts";
 import {
   CallResult,
@@ -41,7 +30,16 @@ import {
 import { flowError, flowErrorOf, lifeRejection, raise } from "../error.ts";
 import { OutcomeFailure, OutcomeUnknown, reasonOf } from "../flow.ts";
 import { makeEdge } from "./edge.ts";
-import { Ending, type Owner, type RuntimeReport, sleepUntil } from "./owners/owners.ts";
+import {
+  combinedOf,
+  Ending,
+  type Heard,
+  type Owner,
+  type RuntimeReport,
+  sleepUntil,
+} from "./owners/owners.ts";
+import { workOfCall } from "../core/call-work.ts";
+import { failedIn, Quarantine, unheardOf, wholeOf } from "./quarantine.ts";
 import { Host, type Platform } from "./host.ts";
 import type { Store } from "./store.ts";
 
@@ -80,46 +78,6 @@ const resultOf = (kind: "read" | "write") => (ending: Ending<unknown>) =>
       return CallResult.Failure({ reason: reasonOf(error), error });
     },
   });
-
-// A ref whose ended actors' cleanups failed: failures no ensure has reported, failures one has, or
-// both, when a failure lands after an ensure reported the earlier ones.
-type Quarantine = Data.TaggedEnum<{
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  Unheard: { unheard: Cause.Cause<unknown> };
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  Heard: { heard: Cause.Cause<unknown> };
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  Partly: { heard: Cause.Cause<unknown>; unheard: Cause.Cause<unknown> };
-}>;
-
-const Quarantine = Data.taggedEnum<Quarantine>();
-
-// The quarantine once a cleanup failure lands: it joins the failures no ensure has reported.
-// FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-const failedIn = (held: Option.Option<Quarantine>, cause: Cause.Cause<unknown>) =>
-  Option.match(held, {
-    onNone: () => Quarantine.Unheard({ unheard: cause }),
-    onSome: Quarantine.$match({
-      Unheard: ({ unheard }) => Quarantine.Unheard({ unheard: Cause.combine(unheard, cause) }),
-      Heard: ({ heard }) => Quarantine.Partly({ heard, unheard: cause }),
-      Partly: ({ heard, unheard }) =>
-        Quarantine.Partly({ heard, unheard: Cause.combine(unheard, cause) }),
-    }),
-  });
-
-// Every failure a quarantine holds, in the order they landed: what an ensure reports.
-const wholeOf = Quarantine.$match({
-  Unheard: ({ unheard }) => unheard,
-  Heard: ({ heard }) => heard,
-  Partly: ({ heard, unheard }) => Cause.combine(heard, unheard),
-});
-
-// The failures no ensure has reported, if any: what a lift or the Runtime's close reports.
-const unheardOf = Quarantine.$match({
-  Unheard: ({ unheard }) => Option.some(unheard),
-  Heard: () => Option.none(),
-  Partly: ({ unheard }) => Option.some(unheard),
-});
 
 /**
  * The one impure loop: it owns the world, runs each step, and performs the step's commands with
@@ -171,13 +129,19 @@ export const makeDriver = (options: {
 
   // Each ref whose ended actor's cleanup failed, by identity: an ensure reports it until a
   // disposeActor of that identity lifts it.
-  const quarantined = new Map<string, Quarantine>();
+  const quarantined = new Map<string, { readonly actor: ActorId; readonly held: Quarantine }>();
+
+  // An identity's unreported cleanup failure as the Runtime's report hears it: at the identity.
+  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
+  const heardAt = (actor: ActorId) => (cause: Cause.Cause<unknown>) => ({
+    cause,
+    at: ["work", actor.machine, actor.name],
+  });
 
   // The Owner of each incarnation's reads, made at its first read, until its work ends.
   const incarnations = new Map<string, { readonly owner: Owner; readonly actor: ActorId }>();
 
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  const quarantine = (actor: ActorId, failures: ReadonlyArray<Cause.Cause<unknown>>) => {
+  const quarantine = (actor: ActorId, failures: ReadonlyArray<Heard>) => {
     if (failures.length === 0) return;
 
     // Once no ensure can run, no ensure can report it: the Runtime's report hears it instead.
@@ -185,13 +149,13 @@ export const makeDriver = (options: {
 
     const key = actorKey(actor);
 
-    quarantined.set(
-      key,
-      failedIn(
-        Option.fromUndefinedOr(quarantined.get(key)),
-        failures.reduce((all, cause) => Cause.combine(all, cause)),
+    quarantined.set(key, {
+      actor,
+      held: failedIn(
+        Option.map(Option.fromUndefinedOr(quarantined.get(key)), (q) => q.held),
+        combinedOf(failures),
       ),
-    );
+    });
   };
 
   const edge = makeEdge(options.platform, work, {
@@ -209,16 +173,27 @@ export const makeDriver = (options: {
       defect(`no operation ${machine}.${operation}`),
     );
 
+  // The work each call's task runs for, by its task key, named when the call starts: a write's
+  // lane, or a read's first holder; a failed cleanup's issue names it.
+  const workOfTask = new Map<string, CleanupOf>();
+
   const call = (
     kind: "read" | "write",
     owner: Owner,
     id: CallId,
     // FLOW_STATE_ALLOW_UNKNOWN: a call's value, error and services are the contract's own.
     effect: () => Effect.Effect<unknown, unknown, unknown>,
-  ) =>
-    owner.fork(`call/${id}`, provided(Effect.suspend(effect)), (ending) =>
-      input(Input.Settled({ call: id, result: resultOf(kind)(ending) })),
-    );
+  ) => {
+    const key = `call/${id}`;
+
+    for (const work of Option.toArray(workOfCall(world, id))) workOfTask.set(key, work);
+
+    // A task's failed cleanup is judged before its ending, so its work is named until then.
+    owner.fork(key, provided(Effect.suspend(effect)), (ending) => {
+      workOfTask.delete(key);
+      input(Input.Settled({ call: id, result: resultOf(kind)(ending) }));
+    });
+  };
 
   // A task that only wakes the core when it runs to its end: a sleep or a yield.
   // FLOW_STATE_ALLOW_UNKNOWN: whatever the task returns, which only its end matters.
@@ -535,9 +510,9 @@ export const makeDriver = (options: {
     quarantine: (actor: ActorId) => {
       const key = actorKey(actor);
 
-      return Option.map(Option.fromUndefinedOr(quarantined.get(key)), (held) => {
+      return Option.map(Option.fromUndefinedOr(quarantined.get(key)), ({ held }) => {
         const cause = wholeOf(held);
-        quarantined.set(key, Quarantine.Heard({ heard: cause }));
+        quarantined.set(key, { actor, held: Quarantine.Heard({ heard: cause }) });
 
         return flowErrorOf(
           [
@@ -557,13 +532,23 @@ export const makeDriver = (options: {
       const key = actorKey(actor);
 
       report.hear(
-        Option.toArray(Option.flatMap(Option.fromUndefinedOr(quarantined.get(key)), unheardOf)),
+        Option.toArray(
+          Option.map(
+            Option.flatMap(Option.fromUndefinedOr(quarantined.get(key)), (q) => unheardOf(q.held)),
+            heardAt(actor),
+          ),
+        ),
       );
 
       quarantined.delete(key);
     },
+    // The work a failed cleanup ran for, by where it ran: a call's actor and operation, or none.
+    workAt: (at: ReadonlyArray<string>) => Option.fromUndefinedOr(workOfTask.get(at.at(-1) ?? "")),
     // Every quarantined failure no ensure reported, for the Runtime's close.
-    unheard: () => [...quarantined.values()].flatMap((q) => Option.toArray(unheardOf(q))),
+    unheard: () =>
+      [...quarantined.values()].flatMap((q) =>
+        Option.toArray(Option.map(unheardOf(q.held), heardAt(q.actor))),
+      ),
   };
 };
 

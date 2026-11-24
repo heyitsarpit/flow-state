@@ -16,7 +16,9 @@ import { laneKeyText } from "../core/lane-moves.ts";
 import { Input } from "../core/step.ts";
 import { isInFlight } from "../core/tx.ts";
 import { actorKey, type AttemptId, byCodeUnits } from "../core/world.ts";
-import { type Finding, type FlowError, flowError, flowErrorOf } from "../error.ts";
+import { type Finding, type FlowError, flowError } from "../error.ts";
+import type { StorageReason } from "../core/catalog.ts";
+import { failureOf } from "./owners/failure.ts";
 import type { Driver } from "./driver.ts";
 import {
   detach,
@@ -89,19 +91,6 @@ export function unsettledOf(driver: Driver): ReadonlyArray<Unsettled> {
     }));
 }
 
-// The finding of the cleanups that failed as the Runtime closed, if any.
-// FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-const cleanupsFailed = (failures: ReadonlyArray<Cause.Cause<unknown>>) =>
-  failures.length === 0
-    ? []
-    : [
-        {
-          code: "CleanupFailed",
-          path: ["dispose"],
-          details: { reason: "Closing" },
-        } satisfies Finding,
-      ];
-
 // The finding of the Runtime's own close still running at its bound: one fact, one name.
 const releaseOverdue: Finding = {
   code: "ReleaseOverdue",
@@ -109,13 +98,9 @@ const releaseOverdue: Finding = {
   details: {},
 };
 
-const forgetFailed = flowError([
-  {
-    code: "StorageFailure",
-    path: ["dispose", "forget"],
-    details: { reason: "failed" },
-  },
-]);
+// A forget that cannot know it deleted everything, or whose store refused: the store's reason.
+const forgetFailed = (reason: StorageReason = "failed") =>
+  flowError([{ code: "StorageFailure", path: ["dispose", "forget"], details: { reason } }]);
 
 /**
  * `dispose({ forget: true })`'s deletion: every record the scope holds, in one batch, after the
@@ -143,13 +128,13 @@ export const makeForget = (
       : false;
 
     if (!opened || Option.isNone(store) || !driver.world().persistence || !driver.stored())
-      return yield* Effect.fail(forgetFailed);
+      return yield* Effect.fail(forgetFailed());
 
     yield* store.value.load.pipe(
       Effect.flatMap((saved) =>
         store.value.write([...saved.keys()].map((key) => ({ key, value: Option.none() }))),
       ),
-      Effect.mapError(() => forgetFailed),
+      Effect.mapError((refused) => forgetFailed(refused.reason)),
     );
   });
 
@@ -212,7 +197,7 @@ export const makeClose = (
   const services = Effect.gen(function* () {
     const released = yield* releaseTraced(root, traced, "root", 0);
 
-    for (const _ of released) driver.input(Input.CleanupFailed());
+    for (const _ of released) driver.input(Input.CleanupFailed({ ending: Option.none() }));
 
     if (Option.isSome(traced))
       traced.value(
@@ -224,7 +209,7 @@ export const makeClose = (
         }),
       );
 
-    report.hear(released);
+    report.hear(released.map((cause) => ({ cause, at: ["services"] })));
   });
 
   const close = Effect.gen(function* () {
@@ -239,8 +224,15 @@ export const makeClose = (
 
     const forgot = wanted.forget;
 
-    const deletion = () => (workClosed ? forget() : Effect.fail(forgetFailed));
-    const forgotten = forgot ? yield* Effect.exit(deletion()) : Exit.void;
+    const deletion = () => (workClosed ? forget() : Effect.fail(forgetFailed()));
+
+    // The forget's own failure, when it failed: its diagnostics join the close's one FlowError.
+    const forgotten = forgot
+      ? yield* Effect.match(deletion(), {
+          onFailure: (error) => error.diagnostics,
+          onSuccess: () => [],
+        })
+      : [];
 
     const released = detach(Effect.andThen(Fiber.await(work), services), context);
 
@@ -278,26 +270,10 @@ export const makeClose = (
           traced.value(record);
     }
 
-    // Every cleanup that failed, then the overdue close: one FlowError keeping every Cause.
-    const causes = [...report.late(), ...driver.unheard()];
+    // Every cleanup that failed, in the phase it ran in.
+    const cleanups = [...report.late(), ...driver.unheard()];
 
-    const failed = Arr.match([...cleanupsFailed(causes), ...overdue], {
-      onEmpty: () => Option.none<FlowError>(),
-      onNonEmpty: (findings) =>
-        Option.some(flowErrorOf(findings, causes.reduce(Cause.combine, Cause.empty))),
-    });
-
-    const closed = Option.match(failed, {
-      onNone: () => ended,
-      onSome: (error) =>
-        // oxlint-disable-next-line flow-state/owners-only -- the core's own end, not a task's: a defect that stopped the Runtime leads its rejection
-        Exit.match(ended, {
-          onFailure: (defect) => Exit.failCause(Cause.combine(defect, Cause.die(error))),
-          onSuccess: () => Exit.fail(error),
-        }),
-    });
-
-    return { closed, forgot, forgotten };
+    return { ended, cleanups, overdue, forgot, forgotten };
   });
 
   const shared = detach(close, context);
@@ -307,13 +283,33 @@ export const makeClose = (
     wantForget: () => {
       wanted.forget = true;
     },
-    // What the close ended with, and the forget's result when one was wanted.
+    // What the close ended with: one FlowError for the whole crossing, the forget's failure in its
+    // phase when one was wanted; a defect that stopped the Runtime leads it.
     join: (forgetting: boolean) =>
-      Effect.flatMap(Fiber.join(shared), ({ closed, forgot, forgotten }) => {
-        if (!forgetting) return closed;
-
+      Effect.flatMap(Fiber.join(shared), ({ ended, cleanups, overdue, forgot, forgotten }) => {
         // A forget asked once the close passed its own finds the Store released.
-        return Exit.asVoidAll([closed, forgot ? forgotten : Exit.fail(forgetFailed)]);
+        const late = forgot ? forgotten : forgetFailed().diagnostics;
+        const forget = forgetting ? late : [];
+
+        return Option.match(
+          failureOf({
+            where: ["dispose"],
+            reason: "Closing",
+            primary: [],
+            cleanups,
+            forget,
+            overdue,
+          }),
+          {
+            onNone: () => ended,
+            onSome: (error) =>
+              // oxlint-disable-next-line flow-state/owners-only -- the core's own end, not a task's: a defect that stopped the Runtime leads its rejection
+              Exit.match(ended, {
+                onFailure: (defect) => Exit.failCause(Cause.combine(defect, Cause.die(error))),
+                onSuccess: () => Exit.fail(error),
+              }),
+          },
+        );
       }),
   };
 };
