@@ -123,7 +123,25 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     expect(evidence).toEqual([]);
   });
 
-  it("Changes Mail: a props update for a menu disposed earlier in the same slice is dropped, as its mailbox is; the last snapshot keeps the old props", async () => {
+  it("Changes R20: a props update sent before its menu is disposed in the same slice is served first, first in first served; the last snapshot shows the new props", async () => {
+    const { runtime, Menu, MenuMachine, menuCommands } = await local();
+    const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
+    let first = true;
+
+    attachInspector(runtime, (e) => {
+      if (!first || e._tag !== "Turn") return;
+      first = false;
+      menu.setProps({ commands: [] });
+      runtime.disposeActor(menu);
+    });
+    menu.send(Menu.E.Typed({ text: "c" }));
+
+    expect(Option.map(menu.getSnapshot(), (s) => [s.lifecycle, s.props.commands])).toEqual(
+      Option.some(["disposed", []]),
+    );
+  });
+
+  it("Changes Props: a setProps after its menu was disposed changes nothing: the last snapshot keeps the old props", async () => {
     const { runtime, Menu, MenuMachine, menuCommands } = await local();
     const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
     let first = true;

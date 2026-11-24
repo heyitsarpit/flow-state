@@ -61,9 +61,9 @@ export const endingFaults: ReadonlyArray<Fault> = [
     rule: "Changes R16, End table",
     edits: [
       {
-        file: "src/core/lane-releases.ts",
-        find: "    if (tx.world().lanes.has(id)) lanes.stepAside(at);",
-        replace: "",
+        file: "src/core/cells.ts",
+        find: "    Cancelling: () => Move.StepAside(),",
+        replace: "    Cancelling: stay,",
       },
     ],
   },

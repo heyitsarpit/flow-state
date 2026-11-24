@@ -57,7 +57,7 @@ export const makeLanes = (
   const { lanesOf } = tx;
 
   const moves = makeMoves(tx, persistence, ledger);
-  const { operationOf, atOf, report, applyDisplaced, endQueue, dropQueued, stepAside } = moves;
+  const { operationOf, atOf, report, applyDisplaced, endQueue, dropQueued } = moves;
 
   // A cue on a lane. The head's Attempt moves its optimistic updates as it goes: by its answer's
   // channel and reason, or removed when a cancel interrupts it, or it is displaced, replaced or
@@ -523,7 +523,8 @@ export const makeLanes = (
     membersOf,
     atOf,
     dropQueued,
-    stepAside,
+    // A head an ended instance cancelled steps aside for the ending turn's queued work.
+    stepAside: (at: At) => void apply(at, Cue.Yield()),
     commit,
     retry,
     cancel,

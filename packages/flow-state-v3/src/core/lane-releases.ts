@@ -87,7 +87,7 @@ export const makeReleases = (tx: Tx, lanes: LaneSteps) => {
         Option.some(instance.at),
       );
 
-    if (tx.world().lanes.has(id)) lanes.stepAside(at);
+    if ((tx.world().lanes.get(id)?.queue.length ?? 0) > 0) lanes.stepAside(at);
   };
 
   /**

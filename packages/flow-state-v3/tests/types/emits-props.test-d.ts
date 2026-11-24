@@ -14,7 +14,7 @@ import {
   type Snapshot,
   trait,
 } from "../../src/index.ts";
-import { Story } from "../../src/host/testing/index.ts";
+import { type MachineStory, Story } from "../../src/host/testing/index.ts";
 
 // Emits, props and guard ports (Machines O1, O2, O4, O7, O8; Runtime O3, O4; Testing O1; Host's
 // emit listener inputs), two-sided: each positive line compiles with no annotation and is pinned
@@ -218,6 +218,10 @@ describe("declared emits (Machines O2; Changes R19)", () => {
     expectTypeOf(screen.onEmit({})).toEqualTypeOf<() => void>();
     // @ts-expect-error Machines O2: no emit of that name
     screen.onEmit({ SignedIn: () => undefined, LoggedIn: () => undefined });
+    // A root emit's handler takes its payload and nothing else, so a second parameter is refused.
+    expectTypeOf<
+      Parameters<NonNullable<Parameters<typeof screen.onEmit>[0]["SignedIn"]>>
+    >().toEqualTypeOf<[payload: { readonly email: string }]>();
     // @ts-expect-error Host CallbackInputs: a root emit's listener hears its payload only
     screen.onEmit({ SignedIn: (_, { key }) => key });
   });
@@ -287,6 +291,19 @@ describe("declared props (Machines O1, O7, O8; Runtime O3)", () => {
       // @ts-expect-error Machines O7: no prop of that name
       onProps: [P.count.change({ event: E.Shrunk })],
     }));
+  });
+
+  it("Story.machine's props step and its options take the declaration's props and input exactly", () => {
+    type Pagers = MachineStory<never, typeof Pager>;
+
+    expectTypeOf<Parameters<Pagers["props"]>[0]>().toEqualTypeOf<{
+      readonly [K in keyof PagerProps]?: PagerProps[K] | undefined;
+    }>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof Story.machine<typeof Pager>>[1]["input"]>
+    >().toEqualTypeOf<Record<never, never>>();
+    // @ts-expect-error Testing O1: a prop is of its declared Schema
+    Story.machine(PagerMachine, { id: "types/pager-wrong", props: { total: "3" } });
   });
 
   it("Story.machine takes props and a props step typed by the declaration", () => {
@@ -401,6 +418,10 @@ describe("the Story's emits step and a fragment Story's guard answers (Testing O
     story.emits(screenRef, [{ name: "LoggedIn", payload: {} }]);
     // @ts-expect-error Testing O1: SignedIn's payload is `{ email }`
     story.emits(screenRef, [{ name: "SignedIn", payload: { mail: "a" } }]);
+    // @ts-expect-error Testing O1: a root emit lists no address
+    story.emits(screenRef, [{ name: "Cleared", payload: {}, address: "stack[c1]" }]);
+    // @ts-expect-error Testing O1: a fragment's emit lists its address
+    story.emits(boardRef, [{ name: "Checked", payload: { text: "a" } }]);
   });
 
   it("a fragment Story answers the guards its fragment asks, true or a denial, by name", () => {

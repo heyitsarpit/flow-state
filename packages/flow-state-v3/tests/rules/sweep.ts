@@ -220,11 +220,31 @@ export type Swept = {
     | { readonly kind: "failed"; readonly fault: string };
 };
 
-// A variant's steps after its reload, without the Story's emits steps: they state what the run with
-// no reload tells, which a reload may change (a local actor made again starts its memory over);
-// the emit run rule judges every variant's emits instead.
-const afterReload = (story: Scripted<string>, at: number) =>
-  story.steps.slice(at).filter((step) => step._tag !== "emits");
+// The machines whose actors a reload brings back as they were: every fixture app's persisted ones.
+const persisted = new Set(
+  manifests.flatMap((m) =>
+    Object.values(m.app.machines).flatMap((entry) => {
+      const made = "machine" in entry ? entry.machine : entry;
+
+      return made.definition.persist ? [made.definition.id] : [];
+    }),
+  ),
+);
+
+/**
+ * Whether a reload may change what a Story's emits step states: the reload attaches nothing, so no
+ * actor wakes for it, or the step's actor is local, made again from fresh memory, or of a machine
+ * that is not persisted, which a reload starts over. A persisted actor the reload attaches again
+ * keeps its emits steps compared (Changes I14).
+ */
+export const startsOver = (step: Step, reload: Reload) =>
+  step._tag === "emits" &&
+  (!reload.reattach || step.actor.name.startsWith("~") || !persisted.has(step.actor.machine));
+
+// A variant's steps after its reload, without the emits steps the reload may change; the emit run
+// rule judges every variant's emits.
+const afterReload = (story: Scripted<string>, at: number, reload: Reload) =>
+  story.steps.slice(at).filter((step) => !startsOver(step, reload));
 
 // The cut right after the reload lets Restore I1 judge every position.
 const reloaded = Step.checkpoint({ name: "~reloaded" });
@@ -243,7 +263,13 @@ export const replayed = async (
 
   for (let at = 0; at <= story.steps.length; at += 1) {
     if (!positions(at)) continue;
-    const steps = [...story.steps.slice(0, at), reload, reloaded, ...afterReload(story, at)];
+
+    const steps = [
+      ...story.steps.slice(0, at),
+      reload,
+      reloaded,
+      ...afterReload(story, at, reload),
+    ];
 
     // oxlint-disable-next-line no-await-in-loop -- one run at a time: each variant is its own world
     const variant = await story
@@ -276,7 +302,7 @@ export const forked = (
   return Effect.runPromise(
     forkReloads(story, (at, fork) =>
       positions(at)
-        ? fork(reload, [reloaded, ...afterReload(story, at)]).pipe(
+        ? fork(reload, [reloaded, ...afterReload(story, at, reload)]).pipe(
             Effect.match({
               onSuccess: (run) => ({ kind: "ran", run }) satisfies Variant,
               onFailure: faultOf,

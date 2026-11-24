@@ -27,6 +27,8 @@ export type Cue = Data.TaggedEnum<{
   Answered: { channel: Channel; reason: string; value: unknown };
   DisposalStarts: {};
   BoundPassed: {};
+  // An ended instance's release of a head it cancelled earlier, so the ending turn's queued work goes.
+  Yield: {};
 }>;
 
 /**
@@ -65,6 +67,8 @@ export type NotSentWhy = typeof NotSentWhy.Type;
  * - `Interrupt`: the call is interrupted; the head is `Cancelling`.
  * - `Flush`: the turn ended; the head is acknowledged or captured, or invoked when nothing persists.
  * - `Send`, `Resend`: the head is invoked, a re-send counting one more.
+ * - `StepAside`: a cancelled head leaves the lane to await its call, its ending owed, and the
+ *   oldest queued commit is promoted.
  * - `HoldRefused`: a refused capture holds the head and ends it unknown `StorageRefused`.
  * - `Answer`: the call's ending, as its Attempt delivers it, is owed; an unknown holds the head,
  *   any other ending promotes the next queued commit. A promoted commit mints a new head, and a
@@ -88,6 +92,7 @@ export type Move = Data.TaggedEnum<{
   Send: {};
   Resend: {};
   HoldRefused: {};
+  StepAside: {};
   Answer: {
     channel: Channel;
     reason: string;
@@ -323,6 +328,17 @@ export const table = {
     Cancelling: disposedOnWire,
     Held: stay,
   },
+  Yield: {
+    Idle: stay,
+    Acknowledging: stay,
+    Unsent: stay,
+    Withdrawing: stay,
+    Recapturing: stay,
+    Resending: stay,
+    OnWire: stay,
+    Cancelling: () => Move.StepAside(),
+    Held: stay,
+  },
 } as const satisfies Table;
 
 /**
@@ -368,4 +384,5 @@ export const cell = (state: LaneState, cue: Cue) =>
     Answered: (c) => at(table.Answered, state, c),
     DisposalStarts: (c) => at(table.DisposalStarts, state, c),
     BoundPassed: (c) => at(table.BoundPassed, state, c),
+    Yield: (c) => at(table.Yield, state, c),
   });

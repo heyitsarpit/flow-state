@@ -368,7 +368,8 @@ export const makeIncarnations = (
   // A local actor's props patch waits in its mailbox, at the back, until it is served; an actor
   // that has ended has no mailbox to take it.
   const setProps = (actor: ActorId, patch: Values) => {
-    if (incarnationOf(actor) !== undefined) tx.enqueue(Mail.Props({ actor, patch }));
+    if (incarnationOf(actor) !== undefined)
+      tx.enqueue(Mail.Props({ actor, patch: tx.env.admit(patch) }));
   };
 
   return {

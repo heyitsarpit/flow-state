@@ -68,6 +68,7 @@ const shown = (move: Move) =>
     Send: () => "Send",
     Resend: () => "Resend",
     HoldRefused: () => "HoldRefused",
+    StepAside: () => "StepAside",
     Answer: ({ channel, reason, interrupt }) =>
       `Answer ${channel} ${reason}${Option.isSome(interrupt) ? " interrupt" : ""}`,
     Impossible: () => "Impossible",
@@ -253,6 +254,14 @@ const rows: ReadonlyArray<{
       OnWire: "Answer unknown Disposed interrupt",
       Cancelling: "Answer unknown Disposed interrupt",
     },
+  },
+  // an ended instance's release yields: a head it left Cancelling steps aside for the ending
+  // turn's queued work (Changes R16); nothing elsewhere.
+  {
+    cue: "yield",
+    sent: false,
+    of: Cue.Yield(),
+    expected: { ...allOf("Stay"), Cancelling: "StepAside" },
   },
 ];
 

@@ -239,6 +239,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       Answered: notACommit,
       DisposalStarts: notACommit,
       BoundPassed: notACommit,
+      Yield: notACommit,
     });
   };
 
@@ -260,6 +261,22 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       Replace: ({ input, owner }) => {
         const lane = laneAt(at);
         setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
+      },
+      // The head leaves to await its call, its ending owed; the oldest queued commit is the head.
+      StepAside: () => {
+        const lane = laneAt(at);
+        const { key, head } = waitOf(lane);
+
+        const displaced = {
+          actor: at.actor,
+          operation: at.operation,
+          lane: at.id,
+          head,
+          owed: true,
+        };
+
+        tx.put("displaced", key, displaced);
+        vacate(at, lane);
       },
       Displace: ({ input, owner, owed }) => {
         const lane = laneAt(at);
@@ -416,6 +433,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       Queue: impossible,
       Replace: impossible,
       Displace: impossible,
+      StepAside: impossible,
       Become: impossible,
       Owe: impossible,
       Withdraw: impossible,
@@ -458,30 +476,8 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       });
   };
 
-  /**
-   * A head a cancel left awaiting its call moves off its lane, so the commits queued behind it go
-   * out: its ending is owed when its call answers, and the oldest queued commit is the lane's head.
-   */
-  const stepAside = (at: At) => {
-    const lane = laneAt(at);
-
-    if (!Phase.$is("Cancelling")(lane.head.phase) || lane.queue.length === 0) return;
-    const before = stateAt(at.id);
-    const from = tx.commandCount();
-    const { key, head } = waitOf(lane);
-    tx.put("displaced", key, {
-      actor: at.actor,
-      operation: at.operation,
-      lane: at.id,
-      head,
-      owed: true,
-    });
-    vacate(at, lane);
-    report({ ...at, key: Option.some(at.key) }, before, Cue.Cancel(), from, stateAt(at.id));
-  };
-
   // ── members.
-  return { operationOf, atOf, report, apply, applyDisplaced, endQueue, dropQueued, stepAside };
+  return { operationOf, atOf, report, apply, applyDisplaced, endQueue, dropQueued };
 };
 
 /**

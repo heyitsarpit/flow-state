@@ -9,6 +9,16 @@ const COURIER = "tests/shop/courier.test.ts";
 const STEP = "tests/stories/emits-step.test.ts";
 const REPORT = "src/host/emit-report.test.ts";
 const PORTS = "tests/turn/guard-ports.test.ts";
+const WIZARD = "tests/wizard/priced.test.ts";
+const PROPS = "src/host/props.test.ts";
+
+const many = (
+  name: string,
+  tests: ReadonlyArray<string>,
+  says: string,
+  rule: string,
+  edits: Fault["edits"],
+) => ({ name, tests, says, rule, edits }) satisfies Fault;
 
 const one = (
   name: string,
@@ -24,7 +34,7 @@ const one = (
  * The planted faults of emits, props and guard ports: when emits are told and delivered, how a
  * props patch is merged and reacted to, and how a host answers its fragment's guards.
  */
-export const channelFaults: ReadonlyArray<Fault> = [
+export const emitFaults: ReadonlyArray<Fault> = [
   one(
     "emit-per-step",
     [SIGN_IN],
@@ -177,5 +187,126 @@ export const channelFaults: ReadonlyArray<Fault> = [
     "src/core/walk-payload.ts",
     "                memory: host.before,",
     "                memory: view.before,",
+  ),
+  one(
+    "emit-on-refused",
+    [PALETTE, SIGN_IN],
+    "a turn refused InvalidTurn is accepted with what it did, its emits told",
+    "Changes R1, R19",
+    "src/core/walk.ts",
+    "      return Option.match(Option.fromUndefinedOr(w.refusals[0]), {",
+    '      return Option.match(Option.fromUndefinedOr(w.refusals.find((r) => r.code !== "InvalidTurn")), {',
+  ),
+  one(
+    "emit-replayed-on-restore",
+    [SIGN_IN, PALETTE],
+    "a reload tells again the emits the run told before it",
+    "Changes R5, I14",
+    "src/host/testing/run.ts",
+    "    for (const made of remade) createIn(opened, made.machine, made.input, made.props);",
+    '    for (const made of remade) createIn(opened, made.machine, made.input, made.props);\n    evidence.push(...evidence.filter((e) => e._tag === "Emitted"));',
+  ),
+  one(
+    "emit-address-at-delivery",
+    [SIGN_IN],
+    "an instance's emit is told only while its instance is still live at the publication",
+    "Changes Emits",
+    "src/core/apply.ts",
+    "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));",
+    '          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits: emits.filter((e) => e.address === "" || incarnation.instances.has(e.address)) }));',
+  ),
+  one(
+    "each-emits-insertion-order",
+    [WIZARD],
+    "copies are reached in the order they were made, not the list's",
+    "Changes R15, W10",
+    "src/core/walk.ts",
+    "      return instances.toSorted((a, b) => at(a) - at(b));",
+    "      return instances.toSorted((a, b) => (at(a) < 0 ? at(b) : at(b) - at(b)));",
+  ),
+  many(
+    "deliver-on-change-only",
+    [SIGN_IN],
+    "an emit equal to one already delivered is not delivered again",
+    "Host R3",
+    [
+      {
+        file: "src/host/emits.ts",
+        find: "  const sets = new Map<string, ReadonlyArray<Listener>>();",
+        replace:
+          "  const sets = new Map<string, ReadonlyArray<Listener>>();\n  const seen = new Set<string>();",
+      },
+      {
+        file: "src/host/emits.ts",
+        find: "    for (const found of Option.toArray(handlerAt(listener.handlers, e.address, e.name))) {",
+        replace:
+          "    const told = `${e.address}/${e.name}/${JSON.stringify(e.payload)}`;\n    if (seen.has(told)) return;\n    seen.add(told);\n    for (const found of Option.toArray(handlerAt(listener.handlers, e.address, e.name))) {",
+      },
+    ],
+  ),
+  one(
+    "listener-detached-on-throw",
+    [REPORT],
+    "a listener that throws is dropped with every listener of its actor",
+    "Host R3, throw",
+    "src/host/emits.ts",
+    "      if (Result.isFailure(ran))",
+    "      if (Result.isFailure(ran) && sets.delete(actorKey(e.actor)))",
+  ),
+  many(
+    "report-per-slice",
+    [REPORT],
+    "one emit's listener throws are reported once, not once each",
+    "Host R3, throw",
+    [
+      {
+        file: "src/host/emits.ts",
+        find: "  const sets = new Map<string, ReadonlyArray<Listener>>();",
+        replace:
+          "  const sets = new Map<string, ReadonlyArray<Listener>>();\n  const reported = new Set<string>();",
+      },
+      {
+        file: "src/host/emits.ts",
+        find: "      if (Result.isFailure(ran))",
+        replace:
+          "      if (Result.isFailure(ran) && !reported.has(e.name) && Boolean(reported.add(e.name)))",
+      },
+    ],
+  ),
+  many(
+    "emits-step-contains",
+    [STEP],
+    "the Story's emits step passes when the heard emits contain the listed ones",
+    "Testing O1",
+    [
+      {
+        file: "src/host/testing/run.ts",
+        find: "          heard.length !== emits.length ||",
+        replace: "          heard.length < 0 ||",
+      },
+      {
+        file: "src/host/testing/run.ts",
+        find: "          heard.some((h, i) => !same(h, Option.fromUndefinedOr(emits.at(i))))",
+        replace: "          emits.some((w) => !heard.some((h) => same(h, Option.some(w))))",
+      },
+    ],
+  ),
+  one(
+    "props-reaction-throw-refuses-patch",
+    [MENU],
+    "a props reaction whose `when` throws refuses the whole patch",
+    "Changes Props",
+    "src/core/context.ts",
+    "      props: Option.some(next),",
+    '      props: reacted.some((r) => r.outcomes.some((o) => o._tag === "Raise")) ? Option.none() : Option.some(next),',
+  ),
+  one(
+    "props-patch-unadmitted",
+    [PROPS],
+    "a props patch is taken as the caller holds it, never admitted",
+    "Changes Props",
+    "src/core/incarnations.ts",
+    "      tx.enqueue(Mail.Props({ actor, patch: tx.env.admit(patch) }));",
+    "      tx.enqueue(Mail.Props({ actor, patch }));",
   ),
 ];

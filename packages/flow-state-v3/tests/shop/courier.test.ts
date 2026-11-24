@@ -43,6 +43,10 @@ describe("the courier's longest line (Machines O1, O4)", () => {
     expect(run.checkpoints.taken.read(flow)?.memory.form).toEqual(
       expect.objectContaining({ line1: LINE_30 }),
     );
+    // The 35-character line under express is a refused turn: the first and the 30-character
+    // lines are the only typing turns, and the refusal is an Issue.
+    expect(turnsOf(run, CheckoutFlow.E.AddressTyped)).toHaveLength(2);
+    expect(run.evidence.filter((e) => e._tag === "Issue")).not.toEqual([]);
   });
 
   it("Machines O1, Testing O1: the form alone takes every line; with the stand-in host saying no it takes none", async () => {
