@@ -6466,6 +6466,23 @@ tasks
             not tried. Untried and applicable per the reviewer: `vitest doctor`, `fileParallelism: false`. Not re-run:
             the two unverified rows and a warm compile cache; none could reach the 10% the noise allows. Kept: no
             runner change.
+        comment     2026-11-24T18:15:37Z
+            Per-design review of A1+A2 (independent reviewer, 2026-11-24, at e17a911a): ISSUES. The alarm delta is
+            complete for what the code writes today: walk parts, moves, written and first memories, and every step's
+            scope (start, end, freeze, thaw), plus the firing's scope, the root when its schedules object changed, and
+            `All` for begin, end and use. Inputs and lane changes re-check the root alone. Fault
+            `scope-delta-skips-touched` is caught by home/probe-recheck-frozen (`nub run faults --only`, 1 of 1).
+
+            - Q4 is not in the code: `instancesTurned` still visits every instance and decides `heardBy` by its own
+              rule. That gives two derivations of one fact (`Turn.touched` in
+              code:packages/flow-state-v3/src/core/walk-record.ts#touchedOf, and `heardBy`), which agree today only by
+              reading. Make `heardBy` read `Turn.touched`, one owner.
+            - No Schedules R13 revision is in the Spec or `wiki/specs/specs.log`.
+            - No `scopeDrift`: `Scopes` is checked only through its alarm consequence (`touchedAlarmDrift` per step).
+              C's persist marks and A3 to A5 will read it unchecked. Add the per-step check of `Scopes` against the
+              scopes whose instance or schedules object changed by identity, before C builds on it.
+
+            Code no worse than before; `syncAlarms` and `wake` moved intact. Timings not re-run.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
