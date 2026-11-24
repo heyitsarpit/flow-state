@@ -721,3 +721,7 @@ note 2026-11-24T00:18:39Z
 note 2026-11-24T00:19:53Z
     Fragments builder rotated out at its fourth compaction before the fix round (resume note on @task.V3.T109); a fresh
     building lead takes the fix round.
+
+note 2026-11-24T01:07:22Z
+    Fragments fix round in at f3419911 by a fresh builder; T109 and T110 back at review; re-review sent to the close
+    reviewer.
