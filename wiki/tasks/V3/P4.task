@@ -1594,6 +1594,47 @@ tasks
                   0..left; Stocked clamps the line down. `left`: Stocked only. Recheck (new, sent by the view when the
                   page is back in view) refetches every line's stock: a read refetches only when asked. Names: the Task
                   text's `maxVisible` is the context slot `visible`, and its `{ title, type }` is `{ title, kind }`.
+        comment     2026-11-24T11:29:08Z
+            Build close, UI slice (building lead, 2026-11-24): T129, T130 and T78 at `review`; commits d182fa1b,
+            7ee85293, a44c7c96 and the close commit. Shared close steps:
+
+            - `nub run check`: exit 0. Full suite alone: 25879 passed, 8 expected fail (the old inverted), exit 0.
+            - Stress alone (`nub run test:stress`): 10 failed under full load. Fixed: the saved `number-input/stress-36`
+              reprinted after the fix round. Routed to @task.V3.T117 (report, no limit raised): the 8 stress sweep
+              shards time out at 295 s under load; shard abort-0 alone passes in 151 s, 131 s of it
+              `home/stress-many-rooms`, the same with this slice's W0 change reverted; bench proofs time out at 84 s
+              under load and pass alone in 38.8 s.
+            - Fresh seeds: `FLOW_SEEDS=10` over `tests/generated`: 242 passed, 1 old expected fail; with
+              `FLOW_STRESS=1`: 131 passed. A first default run found a breach (kanban-toaster seed 2), fixed in the
+              runtime (T129's decision).
+            - `rg` gates: no machine or trait body `() => ({})` in fixtures (session.ts's two are retry key selects); no
+              `@ts-expect-error T78|T129|T130 builds`; no `pending/` but T106's `tests/pending/types`; no
+              `"flow-state-v3/fixtures/(pay|sync)/` (A64); `commands.ts` beside the palette's app (A65).
+            - Faults (`nub run faults --only`, 18 of `tests/ui-faults.ts` plus `armon-keeps-deadline`,
+              `first-guard-only`): every one caught by its own targets. Catalog: the slice's rows marked built or left.
+        comment     2026-11-24T11:29:09Z
+            Sidecar log, build (7 Haiku; building lead, 2026-11-24). Locators (medium): 18 plants proposed; used as
+            given 15; changed `held-time-counts` (their edit was unreachable in `-hidden`; planted as "a reason never
+            holds"); rejected `ended-scope-ending-to-host` (probe MISSED: the host has no handler for MenuAction's
+            internal events, so a routed ending is Unhandled) and `local-lane-resumed` (it is `local-actor-saved`;
+            CardMenu declares no persist). Reviews (high), each finding replayed or read in code:
+
+            - Toaster: accepted undo while archiving, undo after restore, Update swallowing an answer (redesign: one
+              archive lifecycle per card), a reported swipe skipping the undo rule, a swipe with no press, `visible` 0
+              holding every toast, the hand-typed `say`. Changed: DismissAll past 50 copies (recorded as a decision).
+              Rejected: Show of a known id dropping its card (a Show replaces the toast), two toasts about one card,
+              lasts-only Show not restarting (ruled `restartOn {title, kind}`), vacuous `expireAt` (snapshots list each
+              schedule), sweep stride (the house default), variety and mix rows (not this slice's).
+            - Menu: accepted a long press opening a disabled menu, a pick on a board turned read-only, the long-press
+              button doc, the Mouse refusal unasserted. Recorded as decisions: a stale answer reaching a later RUNNING
+              (the card is archived either way), OtherButton, the opener at PressDown. Rejected: a shortcut refusal emit
+              (no such emit declared), Pick while loading (a decline inside the raise refuses the turn), registration
+              (machine Stories).
+            - Number input: accepted a step to the same value told as `Change 0`, non-finite props and `by`, a negative
+              step, the wheel turned off mid-wheel, a change before its line's stock, the `?? Infinity` ceiling, the
+              hand-typed `memory`, the duplicated grid props and `LINES`. Rejected: Blur in WHEELING keeping text
+              (releases, as before), float edges past 1e12 (inherited), NUMBER Story ids (kept from T71), the order
+              mix (left).
 
     T76
         title        Declared props on local actors
@@ -2454,7 +2495,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -2601,6 +2642,42 @@ tasks
             a newer save "replaces the one held", which `latest` does not do to a save on the wire; it now asserts both
             saves answered in order, the order ending as the newer. Fault added: `recheck-skips-lines` (Operations'
             refetch: a recheck that reads no line; `orders.test.ts`).
+        comment     2026-11-24T11:12:58Z
+            [decided: agent builder 2026-11-24] The order form reads each line's stock through a LineStock .each copy
+            (at most 64 lines; a 65th refused Full), and a Quantity waits for its line's stock (Unstocked). A step that
+            would move nothing is refused, never told as Change 0; props and Quantity's by are finite; a step of 0 or
+            less is NoStep. Why: one placement per operation per instance (entries.ts#refetch) so Recheck can read every
+            line; STYLE's no ?? Infinity; sidecar review. Reverse: one placement on the newest line.
+        comment     2026-11-24T11:29:31Z
+            Hand-over, T78 (building lead, 2026-11-24): at `review`. Shared steps on @task.V3.T72.
+
+            - Reds: the 12 tests of `stepper.test.ts`, 4 of `orders.test.ts` and `order-release.test.ts`, red since
+              4ac688b4, switched to `it` before the build; each failed at its flip line (first `.emits` step, "nothing
+              held" at the save, or first assertion: orders :21, :46, :51; release :22; stress :104). Built in 7ee85293
+              and a44c7c96; the pending face moved over the original (`machines/stepper.ts`), its tests to
+              `tests/number-input/`; 19 green now.
+            - E6 fixed in `stepping.ts#stepsBetween`; `rg "@ts-expect-error T78 builds"` empty, the helper pinned.
+            - Faults caught by their targets: `recheck-skips-lines`, `armon-keeps-deadline` and `first-guard-only`
+              (re-aimed at `stepper.test.ts`), `dropped-field-kept`, `added-field-unset`.
+            - Registration (R8): the number-input manifest runs `orderApp` with the order Stories, samples
+              `number-input` and its saved stress `number-input/stress-36`; the stepper's machine Stories run in their
+              tests. Left: the order form in the mix.
+            - A64 and A65 landed in 7ee85293; @task.V3.T106's link to the deleted stress test re-pointed.
+        comment     2026-11-24T11:29:31Z
+            Hand-over, T78 (building lead, 2026-11-24): at `review`. Shared steps on @task.V3.T72.
+
+            - Reds: the 12 tests of `stepper.test.ts`, 4 of `orders.test.ts` and `order-release.test.ts`, red since
+              4ac688b4, switched to `it` before the build; each failed at its flip line (first `.emits` step, "nothing
+              held" at the save, or first assertion: orders :21, :46, :51; release :22; stress :104). Built in 7ee85293
+              and a44c7c96; the pending face moved over the original (`machines/stepper.ts`), its tests to
+              `tests/number-input/`; 18 green now.
+            - E6 fixed in `stepping.ts#stepsBetween`; `rg "@ts-expect-error T78 builds"` empty, the helper pinned.
+            - Faults caught by their targets: `recheck-skips-lines`, `armon-keeps-deadline` and `first-guard-only`
+              (re-aimed at `stepper.test.ts`), `dropped-field-kept`, `added-field-unset`.
+            - Registration (R8): the number-input manifest runs `orderApp` with the order Stories, samples
+              `number-input` and its saved stress `number-input/stress-36`; the stepper's machine Stories run in their
+              tests. Left: the order form in the mix.
+            - A64 and A65 landed in 7ee85293; @task.V3.T106's link to the deleted stress test re-pointed.
     T89
         title       Slice: Foundations
         status      done
@@ -7173,7 +7250,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -7310,9 +7387,45 @@ tasks
             running toast keeps its length. Why: the Hidden reason is a level check read on every occasion, while a
             delay is read once per start (Schedules R10, R11). Reverse: restart running toasts on a length change
             through `restartOn`. Story `kanban/toaster-preferences-live`.
+        comment     2026-11-24T11:12:50Z
+            [decided: agent builder 2026-11-24] A card's archive is one lifecycle per card in memory archives
+            (Archiving, Archived, Refused, Unsure, Restored) and its toast's words are written from it; an undo is
+            offered only once Archived. Why: the Entry shape is pinned exactly, and reading the phase from kind let an
+            undo run while the archive was out, a second undo after a restore, and an Update swallow the answer (sidecar
+            review). Reverse: phase read from kind, card title kept beside the list.
+        comment     2026-11-24T11:12:53Z
+            [decided: agent builder 2026-11-24] DismissAll raises Close into each Toast copy, whose onClosed callback
+            removes it and emits Dismissed all at the root, in list order; a toast past the 50-copy bound stays until it
+            is placed. Why: an alternative's emits are fixed, and the copies are the only fan-out inside one turn.
+            Reverse: a root emit per list entry, a public word for the user.
+        comment     2026-11-24T11:12:55Z
+            [decided: agent builder 2026-11-24] A retried schedule start refused as before raises no new issue record;
+            the issue stands from state (Schedules R11 note, R5;
+            code:packages/flow-state-v3/src/core/schedule-decision.ts#refusedAlready). Why: generated seed 2 of
+            kanban-toaster re-raised the issue on a later tick, which run rule I14 read as a refused event turn with no
+            snapshot. Reverse: raise on every occasion and teach I14 an occasion's issue. Story
+            kanban/toaster-far-length; fault refused-start-reraised.
+        comment     2026-11-24T11:29:29Z
+            Hand-over, T129 (building lead, 2026-11-24): at `review`. Shared steps, the sidecar log and the stress and
+            seed runs are on @task.V3.T72.
+
+            - Reds: the 23 tests of `tests/kanban/toaster.test.ts`, red since 4ac688b4 (fix round ba7a6e00), switched to
+              `it` before the build; each failed at its flip line: a Story's first `.emits` step, "nothing held" at the
+              archive or restore, or its first assertion (burst :322, full :336, edges :374, the sweep :381). Built in
+              d182fa1b and a44c7c96; 26 green now, three added: `-archive-out`, `-undo-out`, `-far-length`.
+            - Runtime: a refused start's issue raised once (decision above; fault `refused-start-reraised`).
+            - Faults caught by their targets: `firing-by-key`, `due-order-by-arming`, `one-reason-resumes`,
+              `restart-on-any-change`, `held-time-counts`, `emit-dropped-on-removal`, `refused-start-reraised`,
+              `undo-refuses-expiry`, `press-kept-on-refused-swipe`, `dropped-field-kept` and `added-field-unset`
+              (with `preferences-release`).
+            - Registration (R8): Stories in `fixtures/kanban/stories/toaster.ts` and `preferences-release.ts`, the
+              manifest's app `kanbanUi`, samples `kanban-toaster`, bench `turn.kanban.load-toaster-burst`.
+            - Test corrections: the edges issue path is `states.READY.schedules.expire.schedule` (a machine body places
+              no root schedule); a swipe needs a press; `toaster-preferences` refuses none visible and a
+              negative length.
     T130
         title       UI primitives wave 2: menu
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -7448,6 +7561,38 @@ tasks
                 reason to refuse); :203, :210 a menubar menu (no menubar in this app).
               - menu-long-press.test.ts: :34, :42, :51 `-long-press`. menu-trigger-unmount.test.ts: :29, :40, :50, :62
                 `-trigger-gone`. menu-data.test.ts: :83 and :95 dropped (framework renderer source checks).
+        comment     2026-11-24T11:12:44Z
+            [decided: agent builder 2026-11-24] W0 settles after the source's patch and move, so Choose archive's raised
+            Go reaches the MenuAction its target enters (Changes R15, W0 text and
+            code:packages/flow-state-v3/src/core/walk.ts#runTurn). Why: Flow has no entry action, and under the pre-turn
+            chain the raise was refused (InvalidTurn), while a 0 ms begin timer loses the archive to a Close in the same
+            tick (menu-toast case 2); the suite stayed green with the change. Reverse: the pre-turn chain at W0 and a
+            begin timer in MenuAction. Fault: w0-before-move.
+        comment     2026-11-24T11:12:47Z
+            [decided: agent builder 2026-11-24] Pick of the card's own board is refused on the host's MOVE handler
+            (SameBoard, and ReadOnly when the board turned read-only), and MoveTo's current input is dropped; Open from
+            another button while open is refused OtherButton; the opener is written at PressDown as well as Open. Why: a
+            decline inside a raised subroutine refuses the turn (W9), not Denied; LongPressed carries no trigger, and
+            nothing reads the opener while CLOSED. Reverse: guard in MoveTo; re-anchor on another button; a keyed long
+            press carrying its trigger.
+        comment     2026-11-24T11:29:30Z
+            Hand-over, T130 (building lead, 2026-11-24): at `review`. Shared steps on @task.V3.T72.
+
+            - Reds: the 14 tests of `tests/kanban/menu.test.ts` and 2 of `menu-toast.test.ts`, red since 4ac688b4,
+              switched to `it` before the build; each failed at its flip line (first `.emits` step, "nothing held", or
+              first assertion: :61, :124, :134, :202; menu-toast :89, :117). Built in d182fa1b and a44c7c96; all
+              16 green.
+            - Runtime: W0 after the source's move (decision above; fault `w0-before-move`).
+            - Faults caught by their targets: `orphan-key-kept`, `abandoned-load-kept`, `read-failure-silent`,
+              `unknown-as-success`, `reload-emits`, `w0-before-move`. Not planted, with the probe:
+              `life-row-reaches-successor` stays on `home/probes` (a read rule; the menu's archive is a write);
+              `ended-scope-ending-to-host` MISSED by every menu target, since the host has no handler of MenuAction's
+              internal events and an ending routed there is Unhandled; `local-lane-resumed` is `local-actor-saved`.
+            - Left (R6): menu Stories are machine Stories, which no manifest takes; samples and the bench entry need
+              @task.V3.T97's step-level `props` word.
+            - Test corrections: Choose's denial reads `Archive,ReadOnly` (reasons gather over alternatives);
+              `-read-only` refuses a pick on a board turned read-only; `-long-press` asserts the Mouse refusal and a
+              disabled pen press.
     T131
         title       Construction trust: the doors
         status      done

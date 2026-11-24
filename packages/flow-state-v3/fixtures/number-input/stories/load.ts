@@ -33,7 +33,6 @@ export const seededStress = Story.app(orderSetup, {
   .world(Fake.storage.refuse())
   .send(basket, OrderForm.E.Quantity({ product: "plums", by: 1 }))
   .send(basket, OrderForm.E.Quantity({ product: "apples", by: 1 }))
-  .world(Fake.storage.refuse())
   .send(basket, OrderForm.E.Save())
   .send(basket, OrderForm.E.Add({ product: "pears" }))
   .send(basket, OrderForm.E.Add({ product: "apples" }))

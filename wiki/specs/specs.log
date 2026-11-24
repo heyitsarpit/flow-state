@@ -811,3 +811,11 @@ note 2026-11-24T08:12:49Z
     Correction: a step serves at most drainYield mail items and owes the rest, so a props patch can wait behind owed
     mail; coalescing, merge at enqueue, reactions behind mail, a patch outliving its actor and an emit of a disposed
     local actor are observable (src/host/backlog.test.ts) and planted. The earlier note was wrong. Refs @task.V3.T76.
+
+note 2026-11-24T11:13:06Z
+    Changes R15 and W0: a raise reaches the instances live after the source's patch and move, so a subroutine its target
+    enters hears it (menu archive, @task.V3.T130).
+
+note 2026-11-24T11:13:07Z
+    Schedules R11: a retried start refused as before raises no new issue record; the issue stands (R5). Found by a
+    generated toaster run (@task.V3.T129).

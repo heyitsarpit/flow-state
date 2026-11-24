@@ -1113,18 +1113,23 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
     `latest`, `Superseded` (T `saveOrder`).
   - **step 18:** `useActor` (React) (Strict Mode).
 - **Scenarios:**
-  - [ ] **Props and emits (@task.V3.T78; red at requirements, `tests/pending/number-input/stepper.test.ts`):**
-    NUMBER-1 to NUMBER-12 on the new face and `number-input/edges`; the order form in
-    `tests/number-input/orders.test.ts`: `number-input/order-usual`, `-order-restocked`, `-order-many` (S2 × 64).
-  - [ ] **Usual:** step, hold, type, blur (have). Stepping stops on the grid. Copies
+  - [x] **Props and emits (@task.V3.T78; `tests/number-input/stepper.test.ts`):** built: NUMBER-1 to NUMBER-12 on
+    the new face and `number-input/edges`, `-max-lowered`; the order form in `tests/number-input/orders.test.ts`:
+    `number-input/order-usual`, `-order-restocked`, `-order-many` (S2 × 64), `-order-unstocked`; samples
+    `number-input` (the order form) with its saved stress `number-input/stress-36`.
+  - [x] **Usual:** step, hold, type, blur. Stepping stops on the grid. built: `number-input/usual`, `NUMBER-2`. Copies
     [number-input.test.ts:53][ui-number] "End and the increment button stop at the highest value on the step grid".
-  - [ ] **Load:** 150 steps (have); L5: press and release interleaved with the wheel for thousands of turns.
-  - [ ] **Structure:** S2: 64 steppers in one form under L5; S6 × {form first, stepper first} during a hold.
-  - [ ] **Edges:** typed junk (have); E6: 2^53; a step of 0; min above max. A step from an empty field starts at 0,
+  - [ ] **Load:** 150 gestures with reloads, built: `number-input/stress`. Thousands of turns: left, the count is the
+    recorded one (counts change only by a recorded re-measurement).
+  - [ ] **Structure:** S2: 64 lines in one form, built: `number-input/order-many`. S6 × {form first, stepper first}
+    during a hold: left: @task.V3.T111, needs a view joining the form and its steppers.
+  - [x] **Edges:** typed junk; E6: 2^53; a step of 0 or less; min above max. built: `number-input/edges`,
+    `NUMBER-6`. A step from an empty field starts at 0,
     clamped into the bounds. Copies [number-input.test.ts:176][ui-number] "steps from empty start at 0, within the
     bounds".
-  - [ ] **Combinations:** props and emits (step 6); Strict Mode (step 18).
-  - [ ] **Findings:** a user's change back to an earlier value after one set from outside. Copies
+  - [ ] **Combinations:** props and emits (step 6), built: `number-input/usual`; the view relaying `Change` as
+    `Quantity`, and Strict Mode (step 18): left: @task.V3.T111.
+  - [x] **Findings:** a user's change back to an earlier value after one set from outside. built: `NUMBER-7`. Copies
     [number-input.test.ts:185][ui-number] "a commit after a value set from outside reports the user's change back to an
     earlier value".
 
@@ -1268,8 +1273,8 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
     - [x] E1 defaults and E6 totals at 2^53; E7 refused patches. built: `search/pager-defaults`, `search/pager-edges`.
     - [x] Load: L5, 96 totals in a row, the page moving only when one drops it. built: `search/pager-burst`. Reload at
       every step: the pager comes back from the Story's props as last set.
-    - [ ] Variety: props in a third unrelated app. left: @task.V3.T78 (number-input's `Stepper`) and @task.V3.T73
-      (kanban's `AssigneePicker`), each needs its own step.
+    - [ ] Variety: props in a third unrelated app. built: number-input's `Stepper` (@task.V3.T78); left: @task.V3.T73
+      (kanban's `AssigneePicker`), which needs its own step.
     - [x] Refused shapes: a prop colliding with a memory field, state, trait, operation or emit; a prop with no
       default; a ref on a machine with props. built: the builders in `pager.test.ts`.
   - [x] **Filters (@task.V3.T109, built):** a root trait on `SearchPage`
@@ -1507,25 +1512,28 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     local actor ⇠ the roadmap's columns) in `kanban/card-detail`, T `addComment` (`serialize` per card, owned by
     `Card`, no cancel listed, so a disposal keeps it on the wire) in `kanban/board-disposed-mid-comment`; samples `kanban-board` (a repeated card key among
     them, repaired).
-  - **Toaster (@task.V3.T129; red at requirements, `tests/kanban/toaster.test.ts`):** toasts newest first, one keyed
-    `expire` timer per toast held by `Hovered`, `Hidden` (context `visible`) and `Pressing`, restarted by title or
-    kind; the archive and its undo owned by the toaster, which outlives its toasts. Sources: [toast.test.ts][ui-toast],
-    [toast-swipe.test.ts][ui-swipe] (mapping on @task.V3.T129).
-    - [ ] Usual and queue: red: `kanban/toaster-usual`, `-queue`, `-preferences`, `-focus`, `-swiped`.
-    - [ ] Timers: red: `kanban/toaster-paused` (several reasons at once), `-hidden`, `-arrives-hidden`, `-updated`,
+  - **Toaster (@task.V3.T129; `tests/kanban/toaster.test.ts`):** toasts newest first, one keyed
+    `expire` timer per toast held by `Hovered`, `Hidden` (context `visible`), `Pressing` and `Undoing`, restarted by
+    title or kind; the archive and its undo owned by the toaster, which outlives its toasts. Sources:
+    [toast.test.ts][ui-toast], [toast-swipe.test.ts][ui-swipe] (mapping on @task.V3.T129).
+    - [x] Usual and queue: built: `kanban/toaster-usual`, `-queue`, `-preferences`, `-focus`, `-swiped`.
+    - [x] Timers: built: `kanban/toaster-paused` (several reasons at once), `-hidden`, `-arrives-hidden`, `-updated`,
       `-same-deadline`, `-reshown` (wrong ending), `-press-gone` (wrong ending).
-    - [ ] Archive and undo: red: `kanban/toaster-archive` (lost answer, closed while out), `-undo` (late refusal on a
-      reused id, wrong ending), `-undo-late` (an undo refused or lost after the toast's time; wrong ending).
-    - [ ] Reasons and preferences: red: `kanban/toaster-kind-changed`, `-hidden-hovered`, `-preferences-live`.
-    - [ ] Load, structure, edges: red: `kanban/load-toaster-burst` (L5, S8), `-full` (E4, S2), `-edges` (E1, E5).
-  - **Card menu (@task.V3.T130; red at requirements, `tests/kanban/menu.test.ts`):** local, by `Story.machine`.
+    - [x] Archive and undo: built: `kanban/toaster-archive` (lost answer, closed while out), `-undo` (late refusal on a
+      reused id, wrong ending), `-undo-late` (an undo refused or lost after the toast's time; wrong ending),
+      `-archive-out` and `-undo-out` (when an undo is offered).
+    - [x] Reasons and preferences: built: `kanban/toaster-kind-changed`, `-hidden-hovered`, `-preferences-live`.
+    - [x] Load, structure, edges: built: `kanban/load-toaster-burst` (L5, S8), `-full` (E4, S2), `-edges` (E1, E5),
+      `-far-length` (a refused start's issue raised once); samples `kanban-toaster`.
+  - **Card menu (@task.V3.T130; `tests/kanban/menu.test.ts`):** local, by `Story.machine`; machine Stories join no
+    manifest, so samples and the bench entry are left: @task.V3.T97 (a step-level `props` word for the generator).
     Sources: the `menu-*.test.ts` files of [ui-menu-pending][ui-menu-pending] and [ui-menu-unmount][ui-menu-unmount]
     and their siblings (mapping on @task.V3.T130).
-    - [ ] Usual: red: `kanban/menu-usual`, `-read-only`, `-priority`.
-    - [ ] Archive: red: `kanban/menu-archive`, `-archive-refused`, `-archive-reopened` (wrong ending), `-shortcut`.
-    - [ ] Gestures and buttons: red: `kanban/menu-long-press`, `-trigger-gone`.
-    - [ ] Submenu abandoned mid-load: red: `kanban/menu-move-abandoned` (wrong ending).
-    - [ ] Load and lost answers: red: `kanban/load-menu-busy` (L5), `-archive-lost`, `-boards-failed` (L3),
+    - [x] Usual: built: `kanban/menu-usual`, `-read-only`, `-priority`.
+    - [x] Archive: built: `kanban/menu-archive`, `-archive-refused`, `-archive-reopened` (wrong ending), `-shortcut`.
+    - [x] Gestures and buttons: built: `kanban/menu-long-press`, `-trigger-gone`.
+    - [x] Submenu abandoned mid-load: built: `kanban/menu-move-abandoned` (wrong ending).
+    - [x] Load and lost answers: built: `kanban/load-menu-busy` (L5), `-archive-lost`, `-boards-failed` (L3),
       `-reload-mid-archive` (E8); the archive as a toast in `tests/kanban/menu-toast.test.ts`.
     - **The move goes through the view** [decided: agent requirements 2026-11-24] Why: a local menu tells its view
       `Moving`, as every other choice of the menu does, and a menu Story (`Story.machine`) has no board to send to.
@@ -1539,10 +1547,10 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     - [ ] A comment's temporary id becomes the server's. Copies
       [optimisticCommentAdd.realstore.test.ts:121][kp-cadd-real] "reconciles the temp id to the server id on the HTTP
       result (no orphan temp)".
-    - [ ] The menu stays open while its items load. Copies [menu-pending.test.ts:17][ui-menu-pending] "stays pending,
-      and the menu open, until it resolves".
-    - [ ] A toast for an async archive shows its result with a fresh duration. Copies [toast.test.ts:135][ui-toast] "a
-      promise toast loads, then shows the result with a fresh duration".
+    - [x] The menu stays open while its items load. Copies [menu-pending.test.ts:17][ui-menu-pending] "stays pending,
+      and the menu open, until it resolves". built: `kanban/menu-archive`.
+    - [x] A toast for an async archive shows its result with a fresh duration. Copies [toast.test.ts:135][ui-toast] "a
+      promise toast loads, then shows the result with a fresh duration". built: `kanban/toaster-archive`.
   - [ ] **Load:** L1 × 1,024 cards; L5: bursts of moves; L3; E8 with a move pending. A toast pushed out of view keeps
     its time. Copies [toast.test.ts:261][ui-toast] "a toast pushed out of view waits with its time, and one never shown
     never starts".
@@ -1590,15 +1598,17 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
       report for an id no longer in the connection".
     - [ ] A repair read stops after its probe budget. Copies [readback.test.ts:32][kp-readback] "refetches
       deterministically once the probe budget is spent".
-    - [ ] The menu: [trigger-menu.test.ts:183][ui-trigger] "a stale load never lands, and its signal aborts",
+    - [x] The menu: [trigger-menu.test.ts:183][ui-trigger] "a stale load never lands, and its signal aborts",
       [menu-pending.test.ts:58][ui-menu-pending] "resolving after the menu closed and reopened leaves it open" and
-      [menu-trigger-unmount.test.ts:29][ui-menu-unmount] "closes when the trigger that opened it leaves".
+      [menu-trigger-unmount.test.ts:29][ui-menu-unmount] "closes when the trigger that opened it leaves". built:
+      `kanban/menu-move-abandoned`, `-archive-reopened`, `-trigger-gone`.
     - [ ] The picker: [combobox.test.ts:126][ui-combo] "a value set before its items load shows their label once they
       arrive", [combobox.test.ts:155][ui-combo] "resolving after the list closed and reopened leaves it open" and
       [combobox.test.ts:169][ui-combo] "with multiple, text typed while it was pending stays".
-    - [ ] Toasts: [toast.test.ts:175][ui-toast] "a promise toast dismissed while loading stays closed",
+    - [x] Toasts: [toast.test.ts:175][ui-toast] "a promise toast dismissed while loading stays closed",
       [toast.test.ts:232][ui-toast] "pausing keeps the time left, and resuming continues from it" and
-      [toast-swipe.test.ts:65][ui-swipe] "a swipe cut short by its region going away lets go of the toast".
+      [toast-swipe.test.ts:65][ui-swipe] "a swipe cut short by its region going away lets go of the toast". built:
+      `kanban/toaster-archive`, `-paused`, `-press-gone`.
 
 ### chat
 
