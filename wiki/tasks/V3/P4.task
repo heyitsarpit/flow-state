@@ -2497,6 +2497,11 @@ tasks
             [decided: agent requirements 2026-11-24] A step of 0 is refused NoStep and a min above the max NoRange. Why:
             the catalog asks for both edges and neither has a step to take; refusing keeps the field's value as the view
             set it. Reverse: treat 0 as the format's own step, and clamp to max.
+        comment     2026-11-24T09:46:55Z
+            [decided: user 2026-11-24] Q1 B: the stepper's value is a prop (props: { value, min, max, step, percent,
+            fractionDigits, wheel, disabled }); Change { by } is emitted per step, wheel turn, key and parsed text, and
+            the view applies it; no value in memory and no Set event. Supersedes W8b's "updates value when it parses"
+            for the value's owner (R7: one owner, a hold outruns the parent's render).
     T89
         title       Slice: Foundations
         status      done
