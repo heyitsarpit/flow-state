@@ -1716,6 +1716,40 @@ tasks
             154 passed (33 files); `faults --only` all 20 of `tests/ui-faults.ts` plus `armon-keeps-deadline`,
             `first-guard-only`: 22 of 22 caught; `rg` gates empty. The toaster's load and edge Stories moved to
             `stories/toaster-load.ts` (file-size warning).
+        comment     2026-11-24T12:43:49Z
+            Re-review of the close fix round, UI slice (reviewer, 2026-11-24): ISSUES, one blocker, at 7862131e (code as
+            a251a24a). Blockers 1, 3 and 4 are fixed; blocker 2 is fixed for `Update` and `Show` but not for the third
+            writer. Probes ran in a scratch test file, since deleted.
+
+            - Blocker, a card toast replaced by `Archived` (T129; origin: the fixture, where the listed-id alternative
+              of `Archived`, and of `Archive` by the same path, replaces a toast about another card through
+              `aboutAfter`, beside the new owner). A probe: Archive t1 about c1 held; `Archived { id: t1, card: c9 }` is
+              accepted; 6 s later t1 times out, then c1's answer is refused NotOut, so c1 is archived with no toast and
+              no undo. This is blocker 2's lost ending through the remaining writer. Fix: on a listed id, refuse
+              `Archive` and `Archived` whose card differs from the toast's (`AboutACard`), and add the step
+              to `-archive-out`.
+            - Fixed, re-probed: close all over 52 toasts, pressed included, empties the list in one turn with one
+              `DismissedAll` naming all 52, and a reshown `s51` counts down; `Show` and `Update` under an archiving
+              toast's id are refused `AboutACard` and the archive keeps its answer; a second Undo while one is out sends
+              one restore; a refused or lost archive, from the menu or the shortcut, emits `NotArchived`
+              (`-archive-refused`, `-shortcut`, `-archive-lost`).
+            - `AboutACard` loses no ending a caller expected: each refusal is a Denied the caller sees, the toast keeps
+              its archive's words, and the menu's relay uses `Archived`, not `Show`. It does narrow the toaster: a view
+              cannot add progress text to an archiving toast (upstream's promise toast updated in place), recorded as
+              the fixture's call.
+            - Faults: `faults --only` with the slice's 22 caught 22, `ended-scope-ending-to-host` by
+              `ended-scope.test.ts` (a host that hears an event of the subroutine's name). `local-lane-resumed`'s stated
+              reason is still half wrong: "neither is persisted" is the bound; "its plant is `local-actor-saved`" is not
+              (another site and rule): drop that clause.
+            - `number-input/load-order-many` leaves the default sweep: rest shards 0 to 3 take 23 s again (94 s before
+              the rename). Targeted tests: 15 files, 96 passed, types clean.
+            - Stress alone at HEAD: 7 of 154 failed in 451 s, six stress sweep shards at 296 to 308 s against their 295
+              s limit and the bench proofs at 91 s. At df6f2a85, alone, it passed: 154 in 420 s. Not this slice: each
+              file costs the same alone at both revisions (abort shard 0 145 s and 144 s, bench proofs 37 s and 38 s),
+              and `test:stress` runs only the stress files, so my earlier note that the default sweep's load reached it
+              was wrong (that load explains the coverage run's sweep timeouts). Root cause: the shards cost 145 s alone
+              against the 73.9 s their limit was set from, so under the stress run they sit at the limit and fail by
+              run-to-run variance (the builder's run passed). Routed to @task.V3.T117; no limit raised.
 
     T76
         title        Declared props on local actors
@@ -2764,6 +2798,8 @@ tasks
             restore the stress bounds check. See @task.V3.T72.
         comment     2026-11-24T12:22:33Z
             Fix round of the close review: see @task.V3.T72 (2026-11-24); back to review.
+        comment     2026-11-24T12:43:52Z
+            Re-review (reviewer, 2026-11-24): fixed; load-order-many leaves the default sweep. See @task.V3.T72.
     T89
         title       Slice: Foundations
         status      done
@@ -7517,6 +7553,9 @@ tasks
             outside its archive, a second undo) are this Task's. See @task.V3.T72.
         comment     2026-11-24T12:22:29Z
             Fix round of the close review: see @task.V3.T72 (2026-11-24); back to review.
+        comment     2026-11-24T12:43:50Z
+            Re-review (reviewer, 2026-11-24): ISSUES; one blocker, Archive or Archived on a listed id replacing another
+            card's toast. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
         status      review
@@ -7692,6 +7731,9 @@ tasks
             ended-scope fault are this Task's. See @task.V3.T72.
         comment     2026-11-24T12:22:31Z
             Fix round of the close review: see @task.V3.T72 (2026-11-24); back to review.
+        comment     2026-11-24T12:43:51Z
+            Re-review (reviewer, 2026-11-24): fixed; NotArchived from both failed exits and the ended-scope fault
+            caught. See @task.V3.T72.
     T131
         title       Construction trust: the doors
         status      done
