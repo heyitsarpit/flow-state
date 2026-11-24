@@ -16,6 +16,7 @@ import type { IssueCode } from "./vocabulary.ts";
 import { type ActorId, Command, type Incarnation, Phase } from "./world.ts";
 import type { Why } from "./evidence.ts";
 import { shownState } from "./shown.ts";
+import type { Emit } from "./walk-types.ts";
 
 // An owed row as its reports name it.
 type RowRef = { readonly operation: string; readonly attempt: Option.Option<string> };
@@ -72,6 +73,8 @@ export type Act = Data.TaggedEnum<{
     why: Why;
     // The memory it shows, its slots' instances under their names.
     shown: Values;
+    // The emits of the turn it shows, in walk order; none for any other change.
+    emits: ReadonlyArray<Emit>;
   };
   Finished: { actor: ActorId };
   Defect: {};
@@ -196,7 +199,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
       }),
     ],
     Started: ({ actor }) => [Evidence.Incarnated({ actor })],
-    Published: ({ actor, incarnation, why, shown }) => [
+    Published: ({ actor, incarnation, why, shown, emits }) => [
       Evidence.Published({
         actor,
         incarnation: incarnation.id,
@@ -209,6 +212,9 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
           status: i.status,
         })),
       }),
+      ...emits.map(({ address, name, payload }) =>
+        Evidence.Emitted({ actor, address, name, payload }),
+      ),
     ],
     Finished: ({ actor }) => [Evidence.Finished({ actor })],
     Defect: () => [Evidence.Issue({ code: "Defect", ending: Option.none(), slot: Option.none() })],

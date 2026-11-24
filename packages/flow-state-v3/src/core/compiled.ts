@@ -169,9 +169,14 @@ export type Notify = { readonly callback: string; readonly payload: Payload };
 export type ExitTo = { readonly exit: string; readonly payload: Payload };
 
 /**
+ * An emit a part tells its actor's listeners, by its declared name, with its payload.
+ */
+export type EmitPort = { readonly name: string; readonly payload: Payload };
+
+/**
  * One alternative of a handler: its place, its target, its guards, its memory patch, its actions,
- * and, with fragments, the events it raises into its slots in written order, the callbacks it
- * notifies, and the exit it takes.
+ * the emits it tells, and, with fragments, the events it raises into its slots in written order,
+ * the callbacks it notifies, and the exit it takes.
  */
 export type Alternative = {
   readonly at: string;
@@ -181,6 +186,7 @@ export type Alternative = {
   readonly actions: ReadonlyArray<Action>;
   readonly raises: ReadonlyArray<Raise>;
   readonly notifies: ReadonlyArray<Notify>;
+  readonly emits: ReadonlyArray<EmitPort>;
   readonly exit: Option.Option<ExitTo>;
 };
 
@@ -721,6 +727,7 @@ export type Compiled = {
   readonly rootPlacements: ReadonlyArray<Placement>;
   readonly handledTags: ReadonlySet<string>;
   readonly events: ReadonlyMap<string, EventEntry>;
+  readonly emits: ReadonlyMap<string, EventEntry>;
   readonly memory: Schema.Codec<Values, Values>;
   readonly memoryJson: Schema.Codec<Values, Values>;
   readonly operations: ReadonlyMap<string, Operation>;

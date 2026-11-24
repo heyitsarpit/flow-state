@@ -230,9 +230,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     rule: "Actors R14",
     edits: [
       {
-        file: "src/host/runtime.ts",
-        find: '      if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))',
-        replace: "      if (Object.is(event, event.constructor))",
+        file: "src/host/actor-handle.ts",
+        find: '        if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))',
+        replace: "        if (Object.is(event, event.constructor))",
       },
     ],
   },

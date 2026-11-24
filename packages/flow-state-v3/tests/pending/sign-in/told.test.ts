@@ -5,7 +5,7 @@ import { runtimeSetup } from "../../../src/index.ts";
 import { AuthApi, ProfileApi } from "../../../fixtures/sign-in/services.ts";
 import { played } from "../../rules/played.ts";
 import { sweptClean } from "../../fragments.ts";
-import { emitBreaches, settled } from "../channels.ts";
+import { emitBreaches, settled } from "../../rules/emits.ts";
 
 // The sign-in screen and session tell the page what happened, and signing in again tells it to ask
 // again or go on. Each Story's `emits` steps hold the exact ordered emits since the step before

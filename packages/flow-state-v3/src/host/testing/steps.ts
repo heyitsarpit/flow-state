@@ -72,6 +72,15 @@ export type Step = Data.TaggedEnum<{
   hide: {};
   show: {};
   checkpoint: { name: string };
+  // The exact emits of an actor since its previous emits step, in order; `""` the root's address.
+  emits: {
+    actor: ActorId;
+    emits: ReadonlyArray<{
+      readonly name: string;
+      readonly payload: Values;
+      readonly address: string;
+    }>;
+  };
 }>;
 
 /**

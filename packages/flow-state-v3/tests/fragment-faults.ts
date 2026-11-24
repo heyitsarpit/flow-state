@@ -363,8 +363,8 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          for (const operation of releasesOf(instance, true))",
-        replace: "          for (const operation of releasesOf(instance, true).slice(0, 0))",
+        find: "      for (const operation of releasesOf(instance, true))",
+        replace: "      for (const operation of releasesOf(instance, true).slice(0, 0))",
       },
     ],
   },
@@ -424,19 +424,19 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
         file: "src/core/disposal.ts",
         find: 'import { Cue } from "./cells.ts";',
         replace:
-          'import { Cue } from "./cells.ts";\nimport { releasesOf } from "./instance-steps.ts";',
+          'import { Cue } from "./cells.ts";\nimport { releasesOf } from "./instance-steps.ts";\nimport { makeReleases } from "./lane-releases.ts";',
       },
       {
         file: "src/core/disposal.ts",
         find: "    lanes.everyLane(Cue.DisposalStarts());",
         replace:
-          "    for (const incarnation of tx.world().incarnations.values())\n      for (const instance of incarnation.instances.values())\n        for (const operation of releasesOf(instance, true))\n          lanes.cancelOwned(incarnation, instance, operation);\n\n    lanes.everyLane(Cue.DisposalStarts());",
+          "    for (const incarnation of tx.world().incarnations.values())\n      for (const instance of incarnation.instances.values())\n        for (const operation of releasesOf(instance, true))\n          makeReleases(tx, lanes).releaseOwned(incarnation, instance, operation, makeReleases(tx, lanes).workBefore(incarnation.actor));\n\n    lanes.everyLane(Cue.DisposalStarts());",
       },
       {
         file: "src/core/apply.ts",
-        find: "          if (!ending.drops) continue;",
+        find: "          if (ending.drops) dropped(incarnation, ending);",
         replace:
-          "          if (!ending.drops) {\n            for (const instance of incarnation.instances.values())\n              for (const operation of releasesOf(instance, true))\n                lanes.cancelOwned(incarnation, instance, operation);\n\n            continue;\n          }",
+          "          if (ending.drops) dropped(incarnation, ending);\n          else\n            for (const instance of incarnation.instances.values())\n              for (const operation of releasesOf(instance, true))\n                releaseOwned(incarnation, instance, operation, workBefore(incarnation.actor));",
       },
     ],
   },

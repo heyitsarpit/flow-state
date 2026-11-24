@@ -324,9 +324,9 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));",
+        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));",
         replace:
-          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));\n            if (Change.$is("Turn")(change) && Option.exists(before, (b) => b.state !== incarnation.state)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));\n          }',
+          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));\n            if (Change.$is("Turn")(change) && Option.exists(before, (b) => b.state !== incarnation.state)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));\n          }',
       },
     ],
   },

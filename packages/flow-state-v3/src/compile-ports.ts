@@ -1,5 +1,6 @@
 import { Option, Result } from "effect";
-import type { ExitTo, Notify, PayloadInput, Raise, Values } from "./core/compiled.ts";
+import type { EmitPort, ExitTo, Notify, PayloadInput, Raise, Values } from "./core/compiled.ts";
+import type { EmitInternals } from "./emit-tokens.ts";
 import { type Compile, foreign, type Path, slotOf } from "./compile-names.ts";
 import { invalid } from "./error.ts";
 import { slot } from "./handles.ts";
@@ -72,6 +73,26 @@ export const notifiesOf = (compile: Compile, given: ReadonlyArray<Container>, at
           callback: internals.name,
           payload: payloadOf(internals.from, [...at, i]),
         } satisfies Notify,
+      ],
+    }),
+  );
+
+/**
+ * The emits an alternative tells, each checked to be one of this definition's emit tokens.
+ */
+export const emitsOf = (compile: Compile, given: ReadonlyArray<Container>, at: Path) =>
+  given.flatMap((element, i) =>
+    Result.match(madeOf<EmitInternals>("emit", Option.some(compile.owner))(element, [...at, i]), {
+      onFailure: (finding) => {
+        compile.findings.push(finding);
+
+        return [];
+      },
+      onSuccess: ({ internals }) => [
+        {
+          name: internals.name,
+          payload: payloadOf(internals.from, [...at, i]),
+        } satisfies EmitPort,
       ],
     }),
   );

@@ -13,7 +13,15 @@ import type {
 import type { Abandoned, Fillings, SlotFilling } from "./fragment-types.ts";
 import type { Input, Plain, PlacedState, Private, Uncertain } from "./flow.ts";
 import type { Branded, Kind } from "./made.ts";
-import type { Change, ContextTokens, On, StateConfig, StateToken } from "./tokens.ts";
+import type {
+  Change,
+  ContextTokens,
+  EmitTokens,
+  On,
+  PropTokens,
+  StateConfig,
+  StateToken,
+} from "./tokens.ts";
 
 type FieldsOf<X> = X extends Uncertain<infer F> ? F : X extends Fields ? X : never;
 
@@ -100,6 +108,9 @@ type PartsOf<X extends Declaration, Id extends string> = {
   readonly Context: Partial<ContextOf<X["context"]>>;
   readonly Operations: X["operations"];
   readonly Schedules: X["schedules"];
+  readonly Emits: X["emits"];
+  readonly Props: Schema.Struct<X["props"]>["Type"];
+  readonly Reads: { readonly props: Schema.Struct<X["props"]>["Type"] };
 };
 
 /**
@@ -116,7 +127,8 @@ type Handlers<D extends AnyDefinition> = On<
   Parts<D>["Writable"],
   Parts<D>["Id"],
   Parts<D>["Leaves"],
-  Parts<D>["Context"]
+  Parts<D>["Context"],
+  Parts<D>["Reads"]
 >;
 
 type LeafBody<D extends AnyDefinition> = StateConfig<
@@ -127,7 +139,8 @@ type LeafBody<D extends AnyDefinition> = StateConfig<
   Parts<D>["Id"],
   Parts<D>["Leaves"],
   Parts<D>["Context"],
-  Parts<D>["Schedules"]
+  Parts<D>["Schedules"],
+  Parts<D>["Reads"]
 >;
 
 // Whether a state body must be written: it fills a slot that must be filled.
@@ -190,6 +203,7 @@ type CompoundBody<D extends AnyDefinition, L, P extends string> = {
 export type MachineBody<D extends AnyDefinition> = {
   readonly on?: Handlers<D>;
   readonly onContext?: ReadonlyArray<Change>;
+  readonly onProps?: ReadonlyArray<Change>;
   readonly default: StateToken<`${NamesOf<Parts<D>["Tree"]>}`, Parts<D>["Id"]>;
 } & StatesKey<D, Parts<D>["Tree"], ""> &
   SlotFillings<D, Parts<D>["Traits"]>;
@@ -209,8 +223,8 @@ export type FragmentBody<D extends AnyDefinition> = {
   SlotFillings<D, Parts<D>["Traits"]>;
 
 /**
- * The tokens a machine body receives: the definition's `S`, `E` and `O`, and `C`, its context
- * slots' change reactions.
+ * The tokens a machine body receives: the definition's `S`, `E` and `O`; `C` and `P`, its context
+ * slots' and props' change reactions; and `emits`, its emit tokens.
  *
  * **When to use**
  *
@@ -227,4 +241,11 @@ export type BodyTokens<D extends AnyDefinition> = {
   readonly E: D["E"];
   readonly O: D["O"];
   readonly C: ContextTokens<Parts<D>["Slots"], Parts<D>["Memory"], Parts<D>["Id"]>;
+  readonly P: PropTokens<Parts<D>["Props"], Parts<D>["Memory"], Parts<D>["Id"]>;
+  readonly emits: EmitTokens<
+    Parts<D>["Emits"],
+    Parts<D>["Memory"],
+    Parts<D>["Reads"],
+    Parts<D>["Id"]
+  >;
 };

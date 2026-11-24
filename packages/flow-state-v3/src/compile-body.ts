@@ -30,7 +30,7 @@ import {
 } from "./handles.ts";
 import { endingOf } from "./events.ts";
 import { type Container, internalsOf, isMade, ownerOf } from "./made.ts";
-import { exitOf, type ExitToken, notifiesOf, raisesOf } from "./compile-ports.ts";
+import { emitsOf, exitOf, type ExitToken, notifiesOf, raisesOf } from "./compile-ports.ts";
 import type { TokenInternals } from "./definition.ts";
 import type { ActionToken, ActivityToken, Change, ErasedPlacement, GuardToken } from "./tokens.ts";
 
@@ -44,6 +44,7 @@ type AnyConfig = {
   readonly updateMemory?: (input: never) => Values;
   readonly actions?: ReadonlyArray<ActionToken<never> | SendToken>;
   readonly raise?: ReadonlyArray<Container>;
+  readonly emit?: ReadonlyArray<Container>;
   readonly notify?: ReadonlyArray<Container>;
 };
 
@@ -102,8 +103,11 @@ export type BodyFunction = (tokens: {
   readonly E: Values;
   readonly O: Values;
   readonly C: Values;
+  readonly P: Values;
+  readonly emits: Values;
   readonly exits?: Values;
   readonly callbacks?: Values;
+  readonly guards?: Values;
 }) => AnyBody;
 
 const unknownEvent = (at: Path, event: string, help: string) =>
@@ -268,6 +272,7 @@ export const alternativeOf = (compile: Compile, raw: AnyAlternative, at: Path): 
     actions,
     raises: raisesOf(compile, config.raise ?? [], [...at, "raise"]),
     notifies: notifiesOf(compile, config.notify ?? [], [...at, "notify"]),
+    emits: emitsOf(compile, config.emit ?? [], [...at, "emit"]),
     exit,
   };
 };

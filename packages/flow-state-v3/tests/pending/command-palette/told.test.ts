@@ -5,7 +5,7 @@ import { runtimeSetup } from "../../../src/index.ts";
 import { AppCommands } from "../../../fixtures/command-palette/adapters/commands.ts";
 import { played } from "../../rules/played.ts";
 import { sweptClean } from "../../fragments.ts";
-import { emitBreaches } from "../channels.ts";
+import { emitBreaches } from "../../rules/emits.ts";
 
 // The shared palette tells the page what ran; the view's own menu tells it what was chosen.
 // Expected results: Changes R1, R5, R7, R19, I5, I14; Host R3, I4 (deliver once per publication,
@@ -172,7 +172,7 @@ describe("listeners (Host R3, I4; Runtime O3)", () => {
     expect(calls).toEqual(["first cut", "second cut"]);
   });
 
-  it.fails("Changes R19, W8, I15: an emit whose payload fails its Schema refuses the whole turn: nothing is told and nothing changes", async () => {
+  it("Changes R19, W8, I15: an emit whose payload fails its Schema refuses the whole turn: nothing is told and nothing changes", async () => {
     const { app, definition, machine } = await import("../../../src/index.ts");
     const { loose } = await import("../../../src/test/loose.ts");
     const { Schema } = await import("effect");

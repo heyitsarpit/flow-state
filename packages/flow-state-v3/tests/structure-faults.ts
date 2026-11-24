@@ -231,7 +231,7 @@ export const structureFaults: ReadonlyArray<Fault> = [
     rule: "Turn R23",
     edits: [
       {
-        file: "src/host/runtime.ts",
+        file: "src/host/actor-handle.ts",
         find: "        Option.map(snapshotOf(driver, actor), (x) => outside(machine, x)),",
         replace: "        snapshotOf(driver, actor),",
       },

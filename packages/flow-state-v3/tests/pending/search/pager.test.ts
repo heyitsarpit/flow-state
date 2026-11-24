@@ -4,7 +4,7 @@ import { actorRef, definition, Flow, FlowError, runtimeSetup, trait } from "../.
 import { results } from "../../../fixtures/search/operations/reads.ts";
 import { played } from "../../rules/played.ts";
 import { sweptClean } from "../../fragments.ts";
-import { emitBreaches } from "../channels.ts";
+import { emitBreaches } from "../../rules/emits.ts";
 
 // The results list's pager: the total and the page size are the view's props; the page is the
 // pager's own. Expected results: Changes R8, R20, I16 and its applier row C6 (an Inputs change

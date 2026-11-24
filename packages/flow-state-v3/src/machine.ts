@@ -10,7 +10,8 @@ import { bodyFindings, inDeclarationOrder } from "./config.ts";
 import { type Finding, flowErrorOf, invalid, raise, refuse } from "./error.ts";
 import { builder, type Callable, door } from "./entry.ts";
 import { internalsOf, type KindOf, made, madeOf, ownerOf } from "./made.ts";
-import { endingOf, structOf } from "./events.ts";
+import { endingOf, payloadOf, structOf } from "./events.ts";
+import { emitTokensOf } from "./emit-tokens.ts";
 import { defect } from "./core/defect.ts";
 import { eventsOf, fieldOf, mappingOf, memoryCodec, operationOf } from "./compiled-parts.ts";
 import type { ActorId } from "./core/world.ts";
@@ -286,6 +287,8 @@ export const compiledFrom = (
     E: definition.E,
     O: definition.O,
     C: changeTokens(Object.keys(declaration.context), reactor),
+    P: {},
+    emits: emitTokensOf(owner, Object.keys(declaration.emits)),
     ...Option.getOrElse(
       Option.map(extras, (e) => e.tokens),
       () => ({}),
@@ -392,6 +395,12 @@ export const compiledFrom = (
     rootPlacements: walked.rootPlacements,
     handledTags: index.handledTags,
     events: eventsOf(definition),
+    emits: new Map(
+      Object.entries(declaration.emits).map(
+        ([name, fields]) =>
+          [name, { ...payloadOf(fields), public: false, uncertain: false }] as const,
+      ),
+    ),
     memory,
     memoryJson,
     operations: new Map([

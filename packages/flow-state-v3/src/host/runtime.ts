@@ -1,14 +1,4 @@
-import {
-  Context,
-  Deferred,
-  Duration,
-  Effect,
-  Layer,
-  Option,
-  Predicate,
-  Result,
-  Scope,
-} from "effect";
+import { Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import type { Compiled } from "../core/compiled.ts";
 import type { Evidence } from "../core/evidence.ts";
@@ -18,7 +8,7 @@ import { type ActorId, actorKey, sameActor, type Wiring } from "../core/world.ts
 import { heldUntilReleased, makeClose, makeForget, type Unsettled, unsettledOf } from "./close.ts";
 import { inputFieldsOf, LOCAL_PREFIX } from "../core/identity.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
-import type { EventOf, Parts } from "../derive.ts";
+import type { Parts } from "../derive.ts";
 import {
   type FlowError,
   flowError,
@@ -37,8 +27,9 @@ import { browserPlatform } from "./platform/browser.ts";
 import { Ending, makeOwner, makeRuntimeReport, type Traced } from "./owners/owners.ts";
 import { makeRunPromise } from "./run-promise.ts";
 import { makeWiring } from "./wiring.ts";
-import { outside, type Snapshot, snapshotOf } from "./snapshot.ts";
 import { Host, type Platform } from "./host.ts";
+import { makeEmits } from "./emits.ts";
+import { type Actor, isHandle, linkOf, makeHandles } from "./actor-handle.ts";
 import { Store, StoreScope } from "./store.ts";
 
 export {
@@ -85,22 +76,7 @@ export { app } from "./app.ts";
 import { app } from "./app.ts";
 import { compiledOf } from "../compiled-of.ts";
 
-/**
- * A handle to an actor: it follows the identity, not the incarnation.
- */
-export type Actor<D extends AnyDefinition = AnyDefinition> = {
-  readonly machine: Machine<D>;
-  // A method, so a handle of one machine reads as a handle of any machine.
-  send(event: EventOf<D>): void;
-  readonly getSnapshot: () => Option.Option<Snapshot<D, "outside">>;
-};
-
-// The Runtime and identity each handle belongs to, kept beside it rather than on it, so no
-// caller reaches the driver through a handle.
-const handles = new WeakMap<WeakKey, { readonly runtime: Driver; readonly actor: ActorId }>();
-
-// RETURN_TYPE: a type guard states the type it narrows to.
-const isHandle = (target: Actor | ActorRef): target is Actor => handles.has(target);
+export type { Actor } from "./actor-handle.ts";
 
 /**
  * What a Runtime keeps beside it for Flow's own tools: its driver, which `inspect(runtime)` reads,
@@ -229,6 +205,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
   const sinks = new Set<(evidence: Evidence) => void>();
   const host = Context.get(platform, Host);
+  const emits = makeEmits(host.report);
   // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the Runtime owns one Scope for its whole life: its services and its work; dispose() closes it
   const root = Scope.makeUnsafe();
   // The services' Scope comes first and the work's second, so the root releases work first.
@@ -266,6 +243,7 @@ export const buildRuntime = <R = never, A extends App = App>(
     store: () => Option.getOrElse(store, () => defect("a capture before the store was found")),
     captureMs: config.persistence?.captureMs ?? Duration.toMillis(RuntimeDefaults.captureInterval),
     admit,
+    deliver: (emitted, finished) => emits.deliver(emitted, finished),
     // A callback that throws detaches only itself; sinks never change a step.
     sink: (batch) => {
       for (const e of batch)
@@ -375,27 +353,7 @@ export const buildRuntime = <R = never, A extends App = App>(
   // Local actors are numbered by the Runtime that creates them; they never persist or outlive it.
   let locals = 0;
 
-  // RETURN_TYPE: the Actor contract keeps its machine's definition type.
-  const handleOf = <D extends AnyDefinition>(machine: Machine<D>, actor: ActorId): Actor<D> => {
-    const handle: Actor<D> = {
-      machine,
-      send: entry(`send to ${actor.name}`, (event: EventOf<D>) => {
-        // An event a caller without types sent: no tag names no event, so the driver refuses it.
-        if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
-          return driver.send(actor, "", {});
-
-        const { _tag: tag, ...payload } = event;
-        driver.send(actor, tag, payload);
-      }),
-      getSnapshot: entry(`getSnapshot of ${actor.name}`, () =>
-        Option.map(snapshotOf(driver, actor), (x) => outside(machine, x)),
-      ),
-    };
-
-    handles.set(handle, { runtime: driver, actor });
-
-    return handle;
-  };
+  const handleOf = makeHandles(driver, emits);
 
   // A ref names an identity only of a machine this Runtime's app runs.
   const ownRef = (ref: ActorRef) => {
@@ -408,7 +366,7 @@ export const buildRuntime = <R = never, A extends App = App>(
   const identityOf = (target: Actor | ActorRef) => {
     if (!isHandle(target)) return ownRef(target);
 
-    const link = handles.get(target) ?? defect("a handle without its Runtime");
+    const link = linkOf(target);
 
     if (link.runtime === driver) return link.actor;
 
@@ -544,6 +502,7 @@ export const buildRuntime = <R = never, A extends App = App>(
         return Effect.suspend(() => {
           if (forgetting) close.wantForget();
           driver.input(Input.DisposeRuntime());
+          emits.clear();
 
           return close.join(forgetting);
         });

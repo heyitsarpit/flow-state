@@ -166,6 +166,10 @@ const printStep = (samples: Samples, step: Step) =>
     hide: () => ".hide()",
     show: () => ".show()",
     checkpoint: ({ name }) => `.checkpoint(${Formatter.formatJson(name)})`,
+    emits: ({ actor, emits }) =>
+      `.emits(${actorName(samples, actor)}, ${literal(
+        emits.map((e) => (e.address === "" ? { name: e.name, payload: e.payload } : e)),
+      )})`,
   });
 
 /**

@@ -38,7 +38,7 @@ const ScreenMachine = machine(Screen, ({ S, emits }) => ({
       emit: [
         emits.SignedIn.from(({ memory, event }) => {
           expectTypeOf(memory).toEqualTypeOf<{ readonly email: string }>();
-          expectTypeOf(event).toEqualTypeOf<{ readonly _tag: "Code"; readonly code: string }>();
+          expectTypeOf(event).toEqualTypeOf<{ readonly code: string }>();
 
           return { email: memory.email };
         }),

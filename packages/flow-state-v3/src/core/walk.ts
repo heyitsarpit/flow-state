@@ -1,13 +1,10 @@
 import { Option, Result } from "effect";
-import { admitted } from "./boundary.ts";
 import {
   type Alternative,
-  type EventEntry,
   type ExitTo,
   type FragmentSlot,
   InternalsId,
   type Notify,
-  type Payload,
   type Raise,
   type Values,
 } from "./compiled.ts";
@@ -32,6 +29,7 @@ import {
   endedViewOf,
 } from "./walk-state.ts";
 import { PartCause, type PartRun, type TurnInput, TurnResult } from "./walk-types.ts";
+import { emitsOf, payloadFor } from "./walk-payload.ts";
 
 // The input the selection of one scope reads, as the root's turn input does, at that scope (its
 // guards read its own lanes); a fragment reads no context and is never late.
@@ -160,6 +158,10 @@ const visit = (
     moveOf(view.compiled, view.state, handler, target, view.history),
   );
 
+  const emits = emitsOf(w, { view, site, before, heard: event.payload }, alternative);
+
+  if (!walkingOn(w)) return Option.none<number>();
+
   const run: PartRun = {
     part: {
       at: alternative.at,
@@ -167,12 +169,14 @@ const visit = (
       target: Option.match(move, { onNone: () => "self", onSome: (m) => m.target }),
       address: view.key,
       cause,
+      emits: emits.map((e) => e.name),
     },
     handler,
     address: view.key,
     cause,
     event,
     patch: patch.success,
+    emits,
     actions: [],
   };
 
@@ -183,49 +187,6 @@ const visit = (
   if (Option.isSome(alternative.target)) w.changers.set(view.key, visited);
 
   return Option.some(w.parts.length - 1);
-};
-
-// A payload a part hands on: its mapper read on the part's view before its own patch (its scope's
-// before memory and its site's earlier writes), checked by the port's or event's Schema (W7, W8).
-const payloadFor = (
-  w: Walking,
-  from: {
-    readonly view: View;
-    readonly site: string;
-    readonly before: Values;
-    readonly heard: Values;
-  },
-  given: Payload,
-  check: Option.Option<EventEntry>,
-) => {
-  const { view, site, before, heard } = from;
-
-  const mapped = Option.match(given, {
-    onNone: () => Result.succeed<Values>({}),
-    onSome: (map) =>
-      recordFrom(
-        map,
-        readsOf({ state: view.state, memory: before, context: {}, copy: view.copy }, "Payload", {
-          event: heard,
-        }),
-      ),
-  });
-
-  if (Result.isFailure(mapped)) {
-    refuse(w, "Defect", mapped.failure.slot);
-
-    return Option.none<Values>();
-  }
-
-  const checked = Option.match(check, {
-    onNone: () => Option.some(mapped.success),
-    onSome: (c) => admitted(c.walk, c.names, mapped.success),
-  });
-
-  if (Option.isNone(checked))
-    refuse(w, "InvalidTurn", Option.match(given, { onNone: () => site, onSome: (m) => m.slot }));
-
-  return checked;
 };
 
 // The host's filling of a port runs as a part in the host scope: the first alternative whose

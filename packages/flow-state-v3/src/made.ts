@@ -51,6 +51,7 @@ export type Kind =
   | "raise"
   | "notify"
   | "exitTo"
+  | "emit"
   | "optional";
 
 /**

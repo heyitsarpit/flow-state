@@ -25,9 +25,19 @@ export type PartCause = Data.TaggedEnum<{
 export const PartCause = Data.taggedEnum<PartCause>();
 
 /**
+ * One emit a part told: the address of the scope that told it, held by value, its name and its
+ * payload, checked by its codec.
+ */
+export type Emit = {
+  readonly address: AddressKey;
+  readonly name: string;
+  readonly payload: Values;
+};
+
+/**
  * One alternative a turn ran in one scope: where it was written, the scope's address, why it ran,
- * the event it heard, its patch (none when it wrote nothing) and its actions resolved on the after
- * view.
+ * the event it heard, its patch (none when it wrote nothing), its emits and its actions resolved
+ * on the after view.
  */
 export type PartRun = {
   readonly part: Part;
@@ -36,6 +46,7 @@ export type PartRun = {
   readonly cause: PartCause;
   readonly event: { readonly tag: string; readonly payload: Values };
   readonly patch: Option.Option<Values>;
+  readonly emits: ReadonlyArray<Emit>;
   readonly actions: ReadonlyArray<Resolved>;
 };
 

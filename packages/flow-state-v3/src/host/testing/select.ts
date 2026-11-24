@@ -180,6 +180,7 @@ const NAMES_EVENT = {
   ListRepair: false,
   Exited: false,
   Called: false,
+  Emitted: false,
 } as const satisfies {
   readonly [K in Evidence["_tag"]]: K extends EventRecord["_tag"] ? true : false;
 };

@@ -9,6 +9,7 @@ import { mailboxOrder } from "./mailbox.ts";
 import { everyTaskAccounted } from "./owners.ts";
 import { refusedTurnIssueOnly } from "./refusals.ts";
 import { unchangedPartsKept } from "./memory.ts";
+import { emitsAfterPublication } from "./emits.ts";
 import type { Evidence, EvidenceOf } from "../../src/host/inspect.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
@@ -17,6 +18,7 @@ import {
   type Delivery,
   deliveries,
   consumerOf,
+  endingText,
   isContextIssue,
   isTurnStart,
   nameOf,
@@ -37,9 +39,6 @@ export type Rule = {
   readonly rule: string;
   readonly breaches: (run: StoryRun<string>) => ReadonlyArray<string>;
 };
-
-const endingText = (d: Delivery) =>
-  d.ending.known ? `${d.ending.channel} ${d.ending.reason}` : "an ending";
 
 /**
  * WriteLanes I15: per Attempt and per incarnation, each ending is either delivered once or
@@ -592,6 +591,7 @@ export const rules: ReadonlyArray<Rule> = [
   oneBatchOut,
   mailboxOrder,
   everyTaskAccounted,
+  emitsAfterPublication,
 ];
 
 /**

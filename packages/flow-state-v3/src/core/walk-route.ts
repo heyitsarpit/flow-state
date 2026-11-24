@@ -55,6 +55,7 @@ const implicit = (input: TurnInput) => {
     actions: [],
     raises: [],
     notifies: [],
+    emits: [],
     exit: Option.none(),
   };
 

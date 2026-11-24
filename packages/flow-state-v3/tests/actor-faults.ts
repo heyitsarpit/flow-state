@@ -108,8 +108,8 @@ export const actorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: '          tx.put("ended", actorKey(incarnation.actor), {',
-        replace: "          void actorKey(incarnation.actor), void ({",
+        find: '    tx.put("ended", actorKey(incarnation.actor), {',
+        replace: "    void actorKey(incarnation.actor), void ({",
       },
     ],
   },
@@ -173,8 +173,8 @@ export const actorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/driver.ts",
-        find: "      if (owesServe(world))",
-        replace: "      if (owesServe(world) && out.commands.length < 0)",
+        find: "    if (owesServe(world))",
+        replace: "    if (owesServe(world) && inbox.length < 0)",
       },
     ],
   },

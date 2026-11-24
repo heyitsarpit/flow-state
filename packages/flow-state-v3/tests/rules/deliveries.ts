@@ -337,6 +337,7 @@ const follow = (ledger: Ledger, e: Evidence, at: number) =>
     SendTargetAbsent: nothing,
     HoldForgotten: nothing,
     SlowWork: nothing,
+    Emitted: nothing,
   });
 
 /**
@@ -392,3 +393,9 @@ export const consumerOf = (records: ReadonlyArray<Evidence>) =>
   Option.fromUndefinedOr(
     records.flatMap((r) => (r._tag === "Published" ? [nameOf(r.actor)] : []))[0],
   );
+
+/**
+ * A delivery's ending as a breach names it: its channel and reason, when known.
+ */
+export const endingText = (d: Delivery) =>
+  d.ending.known ? `${d.ending.channel} ${d.ending.reason}` : "an ending";

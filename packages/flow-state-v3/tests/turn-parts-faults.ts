@@ -27,9 +27,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));",
+        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));",
         replace:
-          '          if (!Change.$is("Turn")(change) || sendsOf(change.turn).length > 0)\n          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));',
+          '          if (!Change.$is("Turn")(change) || sendsOf(change.turn).length > 0)\n          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));',
       },
     ],
   },

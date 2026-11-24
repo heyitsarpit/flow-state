@@ -4,7 +4,7 @@ import { runtimeSetup } from "../../../src/index.ts";
 import { BoardsApi } from "../../../fixtures/kanban/services.ts";
 import { played } from "../../rules/played.ts";
 import { sweptClean } from "../../fragments.ts";
-import { emitBreaches } from "../channels.ts";
+import { emitBreaches } from "../../rules/emits.ts";
 
 // Checklist items, copies of copies of copies, tell the board's view when they are checked.
 // Expected results: Changes R15, R19, W10 (a fan-out reaches the live copies in list order, never a

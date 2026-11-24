@@ -89,7 +89,8 @@ export type Member = {
 
 /**
  * One alternative a turn ran: its place and the node that held it, its target, the scope it ran
- * in (`""` for the root, else an instance's address text) and why it ran.
+ * in (`""` for the root, else an instance's address text), why it ran and the names of the emits
+ * it told, in order.
  */
 export type Part = {
   readonly at: string;
@@ -97,6 +98,7 @@ export type Part = {
   readonly target: string;
   readonly address: string;
   readonly cause: PartCause;
+  readonly emits: ReadonlyArray<string>;
 };
 
 /**
@@ -219,6 +221,7 @@ export type Evidence = Data.TaggedEnum<{
     memory: Values;
     instances: ReadonlyArray<Shown>;
   };
+  Emitted: { actor: Who; address: string; name: string; payload: Values };
   Reported: Reported;
   HoldForgotten: { actor: Who; operation: string; record: string };
   SlowWork: { work: "turn" | "capture"; input: Input["_tag"]; ms: number; budgetMs: number };

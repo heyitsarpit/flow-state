@@ -253,7 +253,7 @@ export type GuardElement<
  */
 // FLOW_STATE_ALLOW_UNKNOWN: a bare port reads no event, so it fits a handler of any.
 export type Port<
-  K extends "exitTo" | "notify" | "raise",
+  K extends "exitTo" | "notify" | "raise" | "emit",
   Id extends string = string,
   P = unknown,
 > = Branded<K> & {
@@ -296,6 +296,7 @@ export type AlternativeConfig<
   readonly actions?: ReadonlyArray<ActionToken<P, Id> | SendToken<M, P>>;
   readonly raise?: ReadonlyArray<Port<"raise", Id, P>>;
   readonly notify?: ReadonlyArray<Port<"notify", Id, P>>;
+  readonly emit?: ReadonlyArray<Port<"emit", Id, P>>;
 };
 
 type OneAlternative<M, P, S extends string, W, Id extends string, L extends string, Cx, X> =
@@ -325,8 +326,9 @@ export type On<
   Id extends string = string,
   L extends string = string,
   Cx = Values,
+  X = Record<never, never>,
 > = {
-  readonly [K in keyof Ev]?: Handler<M, PayloadOf<Ev[K]>, S, W, Id, L, Cx>;
+  readonly [K in keyof Ev]?: Handler<M, PayloadOf<Ev[K]>, S, W, Id, L, Cx, X>;
 };
 
 /**
@@ -408,18 +410,18 @@ type ScheduleEvent<Ev, Id extends string> = {
 // FLOW_STATE_ALLOW_UNKNOWN: any Effect Schedule, whatever its output; the host reads only its delays.
 type AnySchedule = Schedule.Schedule<unknown>;
 
-type In<M, Cx, Dc> = Omit<ScheduleInput<M, Cx, KeyOfDecl<Dc>>, "now">;
+type In<M, Cx, Dc, X> = Omit<ScheduleInput<M, Cx, KeyOfDecl<Dc>>, "now"> & X;
 
 /**
  * A placement of a declared schedule in a state: its delay, the event it sends, what arms
  * and disarms it, and, as its declaration `Dc` requires, its `keys`, its `restartOn` selection
  * and a callback for each of its pause reasons. Every callback reads the declared key.
  */
-export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc> = {
+export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc, X = Record<never, never>> = {
   readonly schedule:
     | Duration.Input
     | AnySchedule
-    | ((input: ScheduleInput<M, Cx, KeyOfDecl<Dc>>) => Duration.Input | AnySchedule);
+    | ((input: ScheduleInput<M, Cx, KeyOfDecl<Dc>> & X) => Duration.Input | AnySchedule);
   readonly send: (
     | { readonly tag: keyof Ev & string }
     | { readonly ending: { readonly event: keyof Ev & string } }
@@ -430,20 +432,22 @@ export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc> = {
 } & ([KeyOfDecl<Dc>] extends [undefined]
   ? { readonly keys?: never }
   : {
-      readonly keys: (input: {
-        readonly memory: M;
-        readonly operations: ScheduleOperations;
-      }) => ReadonlyArray<KeyRecordOf<Dc>>;
+      readonly keys: (
+        input: {
+          readonly memory: M;
+          readonly operations: ScheduleOperations;
+        } & X,
+      ) => ReadonlyArray<KeyRecordOf<Dc>>;
     }) &
   ([SelOfDecl<Dc>] extends [never]
     ? { readonly restartOn?: never }
-    : { readonly restartOn: (input: In<M, Cx, Dc>) => SelOfDecl<Dc> }) &
+    : { readonly restartOn: (input: In<M, Cx, Dc, X>) => SelOfDecl<Dc> }) &
   ([ReasonOfDecl<Dc>] extends [never]
     ? { readonly paused?: never }
     : {
         readonly paused: {
           readonly [P in ReasonOfDecl<Dc>]: (
-            input: In<M, Cx, Dc> & { readonly operations: ScheduleOperations },
+            input: In<M, Cx, Dc, X> & { readonly operations: ScheduleOperations },
           ) => boolean;
         };
       });
@@ -451,8 +455,8 @@ export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc> = {
 /**
  * A state's `schedules`: a placement of each declared schedule it arms, by name.
  */
-export type SchedulesOf<M, Ev, Id extends string, Cx, Sch> = {
-  readonly [N in keyof Sch & string]?: ScheduleBodyOf<M, Ev, Id, Cx, Sch[N]>;
+export type SchedulesOf<M, Ev, Id extends string, Cx, Sch, X = Record<never, never>> = {
+  readonly [N in keyof Sch & string]?: ScheduleBodyOf<M, Ev, Id, Cx, Sch[N], X>;
 };
 
 /**
@@ -483,9 +487,10 @@ export type StateConfig<
   L extends string = string,
   Cx = Values,
   Sch = ScheduleDecls,
+  X = Record<never, never>,
 > = {
-  readonly on?: On<M, Ev, S, W, Id, L, Cx>;
-  readonly schedules?: SchedulesOf<M, Ev, Id, Cx, Sch>;
+  readonly on?: On<M, Ev, S, W, Id, L, Cx, X>;
+  readonly schedules?: SchedulesOf<M, Ev, Id, Cx, Sch, X>;
   readonly activities?: ReadonlyArray<ActivityToken<Id>>;
 };
 
@@ -621,4 +626,56 @@ export type ContextTokens<Cx, Memory, Id extends string> = {
   readonly [K in keyof Cx & string]: {
     readonly change: (spec: ChangeSpec<ContextOf<Cx>[K], Memory, Id>) => Change;
   };
+};
+
+/**
+ * What `P.prop.change` takes: when a change of the prop's value `V` counts, given its value now
+ * and before the update, and the event it enqueues, mapped from the value.
+ */
+export type PropChangeSpec<V, Memory, Id extends string> = {
+  readonly when?: (now: V, before: V, extra: { readonly memory: Memory }) => boolean;
+  readonly event: Ending<V, Id>;
+};
+
+/**
+ * A local machine's prop tokens: one per declared prop, each with `.change`.
+ */
+export type PropTokens<Pr, Memory, Id extends string> = {
+  readonly [K in keyof Pr & string]: {
+    readonly change: (spec: PropChangeSpec<Pr[K], Memory, Id>) => Change;
+  };
+};
+
+type Empty = Record<never, never>;
+
+type Exactly<R, T> = R & { readonly [K in Exclude<keyof R, keyof T>]: never };
+
+/**
+ * What an emit's mapper reads (`emits.X.from(f)`): the part's memory before its own patch, its
+ * event, also read as `payload`, and `X`, what every reader of the definition reads besides.
+ */
+export type EmitArg<M, P, X> = {
+  readonly memory: M;
+  readonly event: P;
+  readonly payload: P;
+} & X;
+
+/**
+ * One emit of a definition (`emits.X`): called with its payload, or with none for an empty one;
+ * `.from(f)` to compute it from the part's view.
+ */
+export type EmitToken<T, M, X, Id extends string> = ((
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a payload-free emit takes no argument
+  ...payload: Empty extends T ? [payload?: T] : [payload: T]
+) => Port<"emit", Id>) & {
+  readonly from: <P = unknown, R extends T = T>(
+    map: (input: EmitArg<M, NoInfer<P>, X>) => Exactly<R, T>,
+  ) => Port<"emit", Id, P>;
+};
+
+/**
+ * A definition's emit tokens, by name.
+ */
+export type EmitTokens<Em, M, X, Id extends string> = {
+  readonly [K in keyof Em & string]: EmitToken<PayloadOf<Em[K]>, M, X, Id>;
 };

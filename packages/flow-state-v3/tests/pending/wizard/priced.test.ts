@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { played } from "../../rules/played.ts";
 import { sweptClean } from "../../fragments.ts";
-import { emitBreaches } from "../channels.ts";
+import { emitBreaches } from "../../rules/emits.ts";
 
 // A previewed cover reprices every add-on, each telling the view once to flash its row.
 // Expected results: Changes R15, R19 (a fan-out reaches copies in list order, and their emits are

@@ -1,6 +1,8 @@
 import { type Duration, Effect, type Layer, Option } from "effect";
 import type { AnyDefinition, Machine } from "../../definition.ts";
 import type { EventOf, Parts } from "../../derive.ts";
+import type { EmitEntryOf } from "../../emit-types.ts";
+import type { Values } from "../../core/compiled.ts";
 import { foreignActorRef } from "../../error.ts";
 import {
   actorIdOf,
@@ -106,6 +108,8 @@ export type Story<Names extends string = never, Ds extends AnyDefinition = AnyDe
   readonly hide: () => Story<Names, Ds>;
   readonly show: () => Story<Names, Ds>;
   readonly checkpoint: <N extends string>(name: N & NewName<N, Names>) => Story<Names | N, Ds>;
+  // A method, so two Stories of one app compare without expanding every emit entry.
+  emits<D extends Ds>(ref: ActorRef<D>, emits: ReadonlyArray<EmitEntryOf<D>>): Story<Names, Ds>;
   readonly run: {
     (): Promise<StoryRun<Names, Ds>>;
     <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds>>;
@@ -126,6 +130,14 @@ export type Steps<Names extends string = string> = ReadonlyArray<Step> & {
 };
 
 const actorOf = <D extends AnyDefinition>(ref: ActorRef<D>) => actorIdOf(ref);
+
+// An emits step's entry as the runner reads it, its literal types erased.
+type ListedEmit = {
+  readonly name: string;
+  readonly payload: Values;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a root emit lists no address
+  readonly address?: string;
+};
 
 /**
  * A Story of a subject with no steps yet: `Story.app` makes one from a setup, and a generated run
@@ -180,6 +192,17 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
       hide: () => next(StepData.hide()),
       show: () => next(StepData.show()),
       checkpoint: (name) => chain([...steps, StepData.checkpoint({ name })]),
+      emits: (ref: ActorRef, emits: ReadonlyArray<ListedEmit>) =>
+        next(
+          StepData.emits({
+            actor: own(ref),
+            emits: emits.map((e) => ({
+              name: e.name,
+              payload: e.payload,
+              address: e.address ?? "",
+            })),
+          }),
+        ),
       // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- run() runs the Story's own steps; an omitted seed keeps the Story's own world
       run: (given?: { readonly steps: ReadonlyArray<Step>; readonly seed?: number }) =>
         run<Names>(subject, id, given?.steps ?? steps, Option.fromUndefinedOr(given?.seed)).then(

@@ -177,6 +177,27 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     return install({ ...base, issues: outcomesAfter(base, bound.outcomes) }, true);
   };
 
+  // An actor's end is a drop: each instance applies the cancels its fragment lists for it, no
+  // callback runs, and its handles read what it leaves: its instances ended with it.
+  const dropped = (incarnation: Incarnation, ending: { readonly keepsRecord: boolean }) => {
+    for (const instance of incarnation.instances.values())
+      for (const operation of releasesOf(instance, true))
+        releaseOwned(incarnation, instance, operation, workBefore(incarnation.actor));
+
+    if (ending.keepsRecord) persistence.keepEnded(incarnation);
+    tx.dropIncarnation(incarnation.actor);
+    tx.put("ended", actorKey(incarnation.actor), {
+      state: incarnation.state,
+      memory: shownMemory(
+        tx.machines.get(incarnation.actor.machine) ?? defect("an end of no machine"),
+        incarnation.memory,
+        new Map(),
+      ),
+    });
+    parts.entries.end(incarnation);
+    tx.command(Command.EndWork({ owners: [incarnation.id], reportTo: "ref" }));
+  };
+
   // The write: the incarnation after the change's own write; none once it has ended.
   const write = (before: Option.Option<Incarnation>, change: Change) =>
     Change.$match(change, {
@@ -263,31 +284,8 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       End: ({ how }) => {
         const ending = ENDS[how._tag];
 
-        for (const incarnation of Option.toArray(before)) {
-          if (!ending.drops) continue;
-
-          // An actor's end is a drop: each instance applies the cancels its fragment lists for it;
-          // no callback runs.
-          for (const instance of incarnation.instances.values())
-            for (const operation of releasesOf(instance, true))
-              releaseOwned(incarnation, instance, operation, workBefore(incarnation.actor));
-
-          if (ending.keepsRecord) persistence.keepEnded(incarnation);
-          tx.dropIncarnation(incarnation.actor);
-          // What it leaves for its handles to read: its instances ended with it.
-          tx.put("ended", actorKey(incarnation.actor), {
-            state: incarnation.state,
-            memory: shownMemory(
-              tx.machines.get(incarnation.actor.machine) ?? defect("an end of no machine"),
-              incarnation.memory,
-              new Map(),
-            ),
-          });
-
-          parts.entries.end(incarnation);
-
-          tx.command(Command.EndWork({ owners: [incarnation.id], reportTo: "ref" }));
-        }
+        for (const incarnation of Option.toArray(before))
+          if (ending.drops) dropped(incarnation, ending);
 
         return ending.drops ? Option.none<Incarnation>() : before;
       },
@@ -507,6 +505,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     }
 
     const always = publishesAlways(change);
+    const emits = Change.$is("Turn")(change) ? change.turn.parts.flatMap((p) => p.emits) : [];
 
     for (const incarnation of Option.toArray(after)) {
       // Every written incarnation's shown memory follows its predecessor's, published or not, so
@@ -515,7 +514,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
       for (const why of Option.toArray(whyOf(change)))
         if (always || Option.exists(before, (b) => differs(change, b, incarnation)))
-          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));
+          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));
     }
   };
 

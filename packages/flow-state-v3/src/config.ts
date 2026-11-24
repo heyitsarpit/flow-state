@@ -142,8 +142,18 @@ const DefinitionConfig = Schema.Struct({
   operations: Schema.optionalKey(Fn.annotate({ help: "Declare operations as ({ E }) => record." })),
   schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleDecl)),
   traits: Schema.optionalKey(Schema.Record(Schema.String, Placement)),
+  emits: Schema.optionalKey(
+    Schema.Record(Schema.String, Payload).annotate({
+      help: "Declare emits as a record of payloads: field Schemas; {} means none.",
+    }),
+  ),
+  props: Schema.optionalKey(
+    Schema.Record(Schema.String, FieldSchema).annotate({
+      help: "Declare props as a record of Schemas, each with its decoding default.",
+    }),
+  ),
 }).annotate({
-  help: "Declare id, states and events; a definition may also declare persist, internalEvents, memory, context, operations, schedules and traits.",
+  help: "Declare id, states and events; a definition may also declare persist, internalEvents, memory, context, operations, schedules, traits, emits and props.",
 });
 
 const GuardElement = Schema.Union([StateToken, GuardToken, Fn]);
@@ -162,6 +172,9 @@ const Alternative = Schema.Struct({
   ),
   notify: Schema.optionalKey(
     Schema.Array(madeKind("notify", "Notify the host with callbacks.x or callbacks.x.from(f).")),
+  ),
+  emit: Schema.optionalKey(
+    Schema.Array(madeKind("emit", "Emit with emits.X(payload) or emits.X.from(f).")),
   ),
 });
 
@@ -259,13 +272,16 @@ const MachineBody = Schema.Struct({
   default: Schema.optionalKey(StateToken),
   on: Schema.optionalKey(On),
   onContext: Schema.optionalKey(Schema.Array(Change)),
+  onProps: Schema.optionalKey(
+    Schema.Array(madeKind("change", "Write a reaction as P.prop.change({ when, event }).")),
+  ),
   schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleEntry)),
   activities: Schema.optionalKey(Schema.Array(Activity)),
   traits: Schema.optionalKey(Fillings),
   whenAbandoned: Schema.optionalKey(Schema.Array(Abandoned)),
   states: Schema.optionalKey(Schema.Record(Schema.String, Schema.UndefinedOr(StateBody))),
 }).annotate({
-  help: "A machine body declares default, on, onContext, traits and states; a fragment's body adds schedules, activities and whenAbandoned.",
+  help: "A machine body declares default, on, onContext, onProps, traits and states; a fragment's body adds schedules, activities and whenAbandoned.",
 });
 
 // FLOW_STATE_ALLOW_UNKNOWN: an annotation's value is whatever its Schema was annotated with.

@@ -52,6 +52,7 @@ const part = (cause: Cause) => ({
   target: "self",
   address: "",
   cause,
+  emits: [],
 });
 
 const turn = (steps: ReadonlyArray<Step>, abandoned: ReadonlyArray<string>) =>

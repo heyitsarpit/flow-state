@@ -1,4 +1,4 @@
-import type { Bound } from "./contract.ts";
+import type { Bound, Fields } from "./contract.ts";
 import type {
   ContextConfig,
   EventFields,
@@ -21,9 +21,9 @@ export type DeclaredSlot = {
 };
 
 /**
- * A definition's declaration: its states, events, memory, context slots, operations and
- * schedules, as `definition` was given them. With no arguments, their literal types erased, as
- * Flow keeps it.
+ * A definition's declaration: its states, events, memory, context slots, operations, schedules,
+ * emits and props, as `definition` was given them. With no arguments, their literal types erased,
+ * as Flow keeps it.
  */
 export type Declaration<
   States extends StateTree = StateTree,
@@ -33,6 +33,8 @@ export type Declaration<
   O extends Readonly<Record<string, Bound>> = Readonly<Record<string, Bound>>,
   Cx extends ContextConfig = ContextConfig,
   Sch extends ScheduleDecls = ScheduleDecls,
+  Em extends EmitsConfig = EmitsConfig,
+  Pr extends PropsConfig = PropsConfig,
 > = {
   readonly states: States;
   readonly events: Ev;
@@ -41,7 +43,19 @@ export type Declaration<
   readonly context: Cx;
   readonly operations: O;
   readonly schedules: Sch;
+  readonly emits: Em;
+  readonly props: Pr;
 };
+
+/**
+ * What a definition tells its listeners: each emit's payload fields, by name.
+ */
+export type EmitsConfig = Readonly<Record<string, Fields>>;
+
+/**
+ * What a local actor's creator sets: each prop's Schema, with its decoding default, by name.
+ */
+export type PropsConfig = Fields;
 
 /**
  * What a definition keeps for `machine`, the compile and the Runtime under the internals key: its

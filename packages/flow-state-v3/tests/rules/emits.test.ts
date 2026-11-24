@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { emitBreaches } from "../channels.ts";
+import { emitBreaches } from "./emits.ts";
 
 // The emit run rule's own wrong endings (Changes R19, I5), on hand-written evidence: it must pass
 // the right order and catch each wrong one, so a run it passes is not passed by an empty rule.

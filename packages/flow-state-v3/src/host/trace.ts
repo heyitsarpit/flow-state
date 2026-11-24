@@ -108,6 +108,7 @@ const stepText = (step: Step) =>
     hide: () => "hide",
     show: () => "show",
     checkpoint: ({ name }) => `checkpoint ${name}`,
+    emits: ({ actor, emits }) => `emits ${actorKey(actor)} ${json(emits)}`,
   });
 
 // A keyed schedule's key, as a trace line names it.
@@ -164,6 +165,8 @@ const evidenceText = (evidence: Evidence) =>
       `exit ${fragment}.${exit} of ${address} at ${actorKey(actor)}`,
     Called: ({ actor, address, fragment, callback }) =>
       `callback ${fragment}.${callback} of ${address} at ${actorKey(actor)}`,
+    Emitted: ({ actor, address, name, payload }) =>
+      `emitted ${name}${address === "" ? "" : ` of ${address}`} at ${actorKey(actor)} ${json(payload)}`,
   });
 
 const recordText = (record: TraceRecord) =>

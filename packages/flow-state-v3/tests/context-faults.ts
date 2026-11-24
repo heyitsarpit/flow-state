@@ -418,9 +418,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));",
+        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));",
         replace:
-          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));\n            if (Change.$is("Inputs")(change) && Option.exists(before, (b) => b.issues !== incarnation.issues)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown }));\n          }',
+          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));\n            if (Change.$is("Inputs")(change) && Option.exists(before, (b) => b.issues !== incarnation.issues)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));\n          }',
       },
     ],
   },

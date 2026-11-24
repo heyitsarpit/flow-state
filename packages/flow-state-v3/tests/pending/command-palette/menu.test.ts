@@ -5,7 +5,7 @@ import { runtimeSetup } from "../../../src/index.ts";
 import { AppCommands } from "../../../fixtures/command-palette/adapters/commands.ts";
 import { command } from "../../../fixtures/command-palette/machines/commands.ts";
 import { played } from "../../rules/played.ts";
-import { emitBreaches } from "../channels.ts";
+import { emitBreaches } from "../../rules/emits.ts";
 
 // The view's own command menu: its commands, auto-highlight, wait and visibility are props.
 // Expected results: Changes R6, R8, R20, R21, I16 and its Props paragraph (a props update writes

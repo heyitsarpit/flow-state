@@ -17,7 +17,7 @@ import { makeScheduleSteps } from "./owners/schedule-steps.ts";
 import { Operation, operationOf } from "../core/compiled.ts";
 import { defect } from "../core/defect.ts";
 import type { Values } from "../core/compiled.ts";
-import { Evidence } from "../core/evidence.ts";
+import { Evidence, type EvidenceOf } from "../core/evidence.ts";
 import { admit, endedBy, isDisposed, Verdict } from "../core/life.ts";
 import {
   CallResult,
@@ -143,6 +143,10 @@ export const makeDriver = (options: {
   readonly captureMs: number;
   readonly sink: (evidence: ReadonlyArray<Evidence>) => void;
   readonly admit: (evidence: ReadonlyArray<Evidence>) => void;
+  readonly deliver: (
+    emitted: ReadonlyArray<EvidenceOf<"Emitted">>,
+    finished: ReadonlyArray<ActorId>,
+  ) => void;
 }) => {
   const { machines } = options;
   const clock = Context.get(options.platform, Clock.Clock);
@@ -150,6 +154,12 @@ export const makeDriver = (options: {
   let world: World = emptyWorld(options.persistence);
   const inbox: Array<Input> = [];
   let running = false;
+
+  // The emits of every turn since the last publication, and the actors finished with them: what
+  // the next slice that leaves no mail owed delivers. Never saved.
+  const owedEmits: Array<EvidenceOf<"Emitted">> = [];
+  const owedFinished: Array<ActorId> = [];
+
   const disposed = Deferred.makeUnsafe<void>();
 
   const { work, report } = options;
@@ -282,6 +292,8 @@ export const makeDriver = (options: {
   const stop = (defect: unknown) => {
     world = stopped(world);
     inbox.length = 0;
+    owedEmits.length = 0;
+    owedFinished.length = 0;
     Deferred.doneUnsafe(disposed, Exit.die(defect));
   };
 
@@ -303,6 +315,38 @@ export const makeDriver = (options: {
         }),
       ),
     );
+
+  // The slice ends with no mail owed: the turns since the last publication are shown, so their
+  // emits are delivered, in turn order. Once the Runtime leaves Open they were never shown, and are
+  // dropped.
+  const publish = () => {
+    const emitted = owedEmits.splice(0);
+    const finished = owedFinished.splice(0);
+
+    if (
+      Verdict.$is("Run")(admit(world.life, Input.Run())) &&
+      (emitted.length > 0 || finished.length > 0)
+    )
+      options.deliver(emitted, finished);
+  };
+
+  // A step's emits and finished actors wait for the publication that shows them.
+  const owe = (evidence: ReadonlyArray<Evidence>) => {
+    owedEmits.push(...evidence.filter(Evidence.$is("Emitted")));
+    owedFinished.push(...evidence.filter(Evidence.$is("Finished")).map((e) => e.actor));
+  };
+
+  // Mail the step's drain left is served by a later step, after a yield to the host's tasks; a
+  // step that leaves none ends the slice, which publishes.
+  const sliceEnd = () => {
+    if (owesServe(world))
+      work.fork(
+        "serve",
+        Effect.yieldNow,
+        onDone(() => input(Input.Serve())),
+      );
+    else publish();
+  };
 
   // Runs each queued input's step and performs its work. A defect in the step, or a throw while
   // its work is performed, stops the Runtime; a throw from the host's admit hook (or its work clock)
@@ -359,6 +403,7 @@ export const makeDriver = (options: {
       world = out.world;
 
       if (evidence.length > 0) options.sink(evidence);
+      owe(evidence);
 
       const performed = Result.try({
         try: () => {
@@ -373,13 +418,7 @@ export const makeDriver = (options: {
         return Option.none();
       }
 
-      // Mail the step's drain left is served by a later step, after a yield to the host's tasks.
-      if (owesServe(world))
-        work.fork(
-          "serve",
-          Effect.yieldNow,
-          onDone(() => input(Input.Serve())),
-        );
+      sliceEnd();
 
       if (isDisposed(world.life)) Deferred.doneUnsafe(disposed, Exit.void);
     }

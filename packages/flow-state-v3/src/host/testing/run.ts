@@ -1,6 +1,7 @@
-import { type Cause, Context, Effect, Exit, Layer, Option, Predicate } from "effect";
+import { type Cause, Context, Effect, Exit, Formatter, Layer, Option, Predicate } from "effect";
 import { TestClock } from "effect/testing";
 import type { Evidence } from "../../core/evidence.ts";
+import { sameValue } from "../../core/same.ts";
 import type { EvidenceIn } from "./select.ts";
 import { dependentsOf, Input } from "../../core/step.ts";
 import type { Life } from "../../core/life.ts";
@@ -246,6 +247,8 @@ export type Saved = {
   readonly steps: ReadonlyArray<Step>;
   readonly open: number;
   readonly now: number;
+  // Where each actor's previous emits step stood in the evidence, by identity.
+  readonly told: ReadonlyMap<string, number>;
 };
 
 /**
@@ -264,6 +267,7 @@ const before: Saved = {
   steps: [],
   open: 1,
   now: 0,
+  told: new Map(),
 };
 
 /**
@@ -287,6 +291,7 @@ export const startRun = <Names extends string>(
   const late: Array<Cause.Cause<unknown>> = [];
   const checkpoints = new Map(saved.checkpoints);
   const uses = new Map(saved.uses);
+  const told = new Map(saved.told);
 
   let current = saved.open;
   let stepAt = saved.steps.length - 1;
@@ -638,6 +643,34 @@ export const startRun = <Names extends string>(
         if (checkpoints.has(name)) scriptFault(`checkpoint ${name} twice`);
         checkpoints.set(name, cut());
       },
+      emits: ({ actor, emits }) => {
+        own(actor);
+        const since = told.get(actorKey(actor)) ?? 0;
+
+        const heard = evidence
+          .slice(since)
+          .flatMap((e) =>
+            e._tag === "Emitted" && actorKey(e.actor) === actorKey(actor)
+              ? [{ name: e.name, payload: e.payload, address: e.address }]
+              : [],
+          );
+
+        told.set(actorKey(actor), evidence.length);
+
+        const same = (h: (typeof heard)[number], want: Option.Option<(typeof emits)[number]>) =>
+          Option.exists(
+            want,
+            (w) => h.name === w.name && h.address === w.address && sameValue(h.payload, w.payload),
+          );
+
+        if (
+          heard.length !== emits.length ||
+          heard.some((h, i) => !same(h, Option.fromUndefinedOr(emits.at(i))))
+        )
+          scriptFault(
+            `step ${n}: the emits of ${actor.name} were ${Formatter.formatJson(heard)}, not ${Formatter.formatJson(emits)}`,
+          );
+      },
     });
 
     settled(tab, n);
@@ -654,6 +687,7 @@ export const startRun = <Names extends string>(
     steps: [...steps],
     open: current,
     now: tab.now(),
+    told: new Map(told),
   });
 
   // RETURN_TYPE: the Drawn contract keeps the checkpoints' names.

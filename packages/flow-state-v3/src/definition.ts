@@ -7,7 +7,12 @@ import { readHandle, writeHandle } from "./handles.ts";
 import { configFindings, inDeclarationOrder, operationsFindings } from "./config.ts";
 import { flowErrorOf, raise, refuse } from "./error.ts";
 import { door, entry } from "./entry.ts";
-import type { Declaration, DefinitionInternals } from "./declaration-of.ts";
+import type {
+  Declaration,
+  DefinitionInternals,
+  EmitsConfig,
+  PropsConfig,
+} from "./declaration-of.ts";
 import type { Declared, InputOf, MemoryOf, OutsideOf, PayloadOf } from "./derive.ts";
 import { type Branded, type Container, frozen, internalsOf, made } from "./made.ts";
 import {
@@ -120,6 +125,8 @@ type DefinitionConfig<
   Id extends string,
   Sch extends ScheduleDecls,
   Tr extends Readonly<Record<string, Placed>>,
+  Em extends EmitsConfig,
+  Pr extends PropsConfig,
 > = {
   readonly id: Id;
   readonly persist?: boolean;
@@ -131,6 +138,8 @@ type DefinitionConfig<
   readonly operations?: (tokens: { readonly E: Tokens<In, Id> }) => O;
   readonly schedules?: Sch;
   readonly traits?: Tr;
+  readonly emits?: Em;
+  readonly props?: Pr;
 };
 
 /**
@@ -147,6 +156,8 @@ export type ErasedConfig = {
   readonly operations?: (tokens: { readonly E: Values }) => Readonly<Record<string, Bound>>;
   readonly schedules?: ScheduleDecls;
   readonly traits?: Readonly<Record<string, Container>>;
+  readonly emits?: EmitsConfig;
+  readonly props?: PropsConfig;
 };
 
 /**
@@ -181,8 +192,10 @@ export type Definition<
   Sch extends ScheduleDecls = ScheduleDecls,
   Tr extends Readonly<Record<string, Placed>> = Record<never, never>,
   Fragment extends boolean = false,
+  Em extends EmitsConfig = Record<never, never>,
+  Pr extends PropsConfig = Record<never, never>,
 > = Branded<"definition"> & {
-  readonly [Declared]: Declaration<States, Ev, In, M, O, Cx, Sch> & {
+  readonly [Declared]: Declaration<States, Ev, In, M, O, Cx, Sch, Em, Pr> & {
     readonly traits: Tr;
     readonly fragment: Fragment;
   };
@@ -212,6 +225,8 @@ export type Definition<
     { readonly state: LeavesOf<States>; readonly memory: OutsideOf<M> },
     Values
   >;
+  readonly Emits: { readonly [K in keyof Em]: Schema.Struct<Em[K]> };
+  readonly Props: Schema.Struct<Pr>;
 };
 
 const pick = (tokens: Values, names: ReadonlyArray<string>) =>
@@ -334,11 +349,13 @@ export const definition = door<
     const Id extends string = string,
     const Sch extends ScheduleDecls = Record<never, never>,
     Tr extends Readonly<Record<string, Placed>> = Record<never, never>,
+    const Em extends EmitsConfig = Record<never, never>,
+    Pr extends PropsConfig = Record<never, never>,
   >(
-    config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch, Tr> &
+    config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch, Tr, Em, Pr> &
       DefinitionCheck<States, Id> &
       SlotCheck<SlotsOf<States, Tr>, MemoryOf<M>>,
-  ) => Definition<States, Ev, In, M, O, Cx, Id, Sch, Tr>
+  ) => Definition<States, Ev, In, M, O, Cx, Id, Sch, Tr, false, Em, Pr>
 >("definition", (config: ErasedConfig) => declare(config, false));
 
 /**
@@ -388,6 +405,8 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
   const context = config.context ?? {};
   const memory = config.memory ?? {};
   const schedules = config.schedules ?? {};
+  const emits = config.emits ?? {};
+  const props = config.props ?? {};
   const events = tokensOf(config.id, owner, { ...config.events, ...internal });
   const operationsOf = config.operations;
 
@@ -488,6 +507,8 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
     context,
     operations,
     schedules,
+    emits,
+    props,
   } satisfies Declaration);
 
   const { S, tokens, histories } = tokenTree(tree.nodes, tree.top, origin);
@@ -535,6 +556,10 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
         ),
       ),
     }),
+    Emits: Object.fromEntries(
+      Object.entries(emits).map(([name, fields]) => [name, Schema.Struct(fields)]),
+    ),
+    Props: Schema.Struct(props),
   };
 
   return made("definition", owner, face, {
