@@ -2,6 +2,11 @@ import { Schema } from "effect";
 import { definition, Flow, machine } from "../../../src/index.ts";
 
 /**
+ * How long a toast shows, in milliseconds, and how many show at once, until the member says.
+ */
+export const TOASTS_AS_THEY_START = { showFor: 5000, visible: 3 } as const;
+
+/**
  * The member's display preferences on this device: how long a toast shows, in milliseconds, and
  * how many toasts show at once.
  */
@@ -11,8 +16,8 @@ export const Preferences = definition({
   states: ["READY"],
   events: { SetToasts: { showFor: Schema.Number, visible: Schema.Number } },
   memory: {
-    toastMs: Flow.initial(Schema.Number, 5000),
-    visibleToasts: Flow.initial(Schema.Number, 3),
+    toastMs: Flow.initial(Schema.Number, TOASTS_AS_THEY_START.showFor),
+    visibleToasts: Flow.initial(Schema.Number, TOASTS_AS_THEY_START.visible),
   },
 });
 

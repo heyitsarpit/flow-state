@@ -452,10 +452,10 @@ const rounds = (w: Walking) => {
  * ancestor. At each level the first alternative whose guards all pass wins. When no level handles
  * the event and an active state's schedule lists it in `armOn` or `disarmOn`, that state handles it
  * with an unguarded "self". The source's part, then everything it raises, notifies and exits, walk
- * in written order, depth first; the instances settle after the source's patch and again after
- * the walk, in rounds, with each abandoned instance's `whenAbandoned` callbacks as parts. A guard,
- * update, mapper, select or schedule callback that throws, or an invalid delay, refuses the whole
- * turn.
+ * in written order, depth first; the instances settle after the source's patch and move, so its
+ * raises reach a subroutine its target enters, and again after the walk, in rounds, with each
+ * abandoned instance's `whenAbandoned` callbacks as parts. A guard, update, mapper, select or
+ * schedule callback that throws, or an invalid delay, refuses the whole turn.
  */
 // RETURN_TYPE: each branch builds one TurnResult variant; the union is the contract.
 export const runTurn = (input: TurnInput): TurnResult => {
@@ -475,7 +475,7 @@ export const runTurn = (input: TurnInput): TurnResult => {
       const event = { tag: input.tag, payload: input.payload };
       const first = visit(w, view, chosen, PartCause.Source(), event, []);
 
-      settle(w, false, false, true);
+      settle(w, true, false, true);
 
       for (const index of Option.toArray(first)) walkOut(w, index, view, []);
 

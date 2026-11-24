@@ -109,7 +109,7 @@ requirements
                 operation's outcome, an actor's send, an onContext reaction): that turn commits, and its start is
                 `Refused` with its issue, tried again on every occasion; every later
                 start (a new key, a restart, creation, an instance's start, a wake) is `Refused` with an issue
-                and refuses no turn.
+                and refuses no turn. A retry refused as before raises no new issue record: the issue stands (R5).
                 **Refused own arm on an outcome** [decided: user 2026-11-22] answered "B" to the question of a refused 
                 own arm on an operation's
                 outcome: the outcome has happened, so refusing its turn would lose the ending (a sign-in left

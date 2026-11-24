@@ -3,7 +3,7 @@ import {
   editedPreferences,
   preferencesEditedOver,
   preferencesSaved,
-} from "../../fixtures/kanban/pending/preferences-release.ts";
+} from "../../fixtures/kanban/stories/preferences-release.ts";
 import { reportsWithReasons } from "../restore/opens.ts";
 import { played } from "../rules/played.ts";
 

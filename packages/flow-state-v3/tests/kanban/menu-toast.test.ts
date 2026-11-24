@@ -74,7 +74,7 @@ const started = () => {
 };
 
 describe("the menu's archive shown as a toast (Changes R19; the view joins two actors)", () => {
-  it.fails("Changes R19: the archive done, the view shows a success toast about the card, offering Undo", async () => {
+  it("Changes R19: the archive done, the view shows a success toast about the card, offering Undo", async () => {
     const { page, menu, archived, restored, release, toasts } = started();
 
     menu.send(CardMenu.E.Open({ trigger: "row-c1" }));
@@ -104,7 +104,7 @@ describe("the menu's archive shown as a toast (Changes R19; the view joins two a
     expect(restored).toEqual(["c1"]);
   });
 
-  it.fails("Changes R16, R17: an archive the menu left behind when it closed goes out but tells nothing, so no toast claims it. Wrong ending: a toast for a menu the user closed", async () => {
+  it("Changes R16, R17: an archive the menu left behind when it closed goes out but tells nothing, so no toast claims it. Wrong ending: a toast for a menu the user closed", async () => {
     const { menu, archived, release, toasts } = started();
 
     menu.send(CardMenu.E.Open({ trigger: "row-c1" }));

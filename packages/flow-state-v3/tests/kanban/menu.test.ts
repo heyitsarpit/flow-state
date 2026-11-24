@@ -32,7 +32,7 @@ const calls = (run: Awaited<ReturnType<typeof played>>, endpoint: string) =>
   run.end.calls.filter((c) => c.server === "Workspaces" && c.endpoint === endpoint);
 
 describe("the card menu opens, chooses and closes", () => {
-  it.fails("a button opens and toggles it; Escape closes it and gives focus back to that button; Rename tells the view and closes; the card's own board cannot be picked; a picked board tells where the card goes and closes the submenu with the menu", async () => {
+  it("a button opens and toggles it; Escape closes it and gives focus back to that button; Rename tells the view and closes; the card's own board cannot be picked; a picked board tells where the card goes and closes the submenu with the menu", async () => {
     const run = await played(S.menuUsual);
 
     expect(at(run, "open")).toBe("OPEN.MAIN");
@@ -55,7 +55,7 @@ describe("the card menu opens, chooses and closes", () => {
     expect(run.checkpoints.moved.memory.nav).toBeUndefined();
   });
 
-  it.fails("a read-only board refuses Move to and Archive and leaves the menu as it was; a disabled menu never opens", async () => {
+  it("a read-only board refuses Move to and Archive and leaves the menu as it was; a disabled menu never opens", async () => {
     const run = await played(S.menuReadOnly);
 
     expect(at(run, "read-only")).toBe("OPEN.MAIN");
@@ -63,11 +63,11 @@ describe("the card menu opens, chooses and closes", () => {
       run.evidence.flatMap((e) =>
         e._tag === "Denied" ? [`${e.event} ${e.reasons.join(",")}`] : [],
       ),
-    ).toEqual(["Move ReadOnly", "Choose ReadOnly", "Open Disabled"]);
+    ).toEqual(["Move ReadOnly", "Choose Archive,ReadOnly", "Open Disabled"]);
     expect(at(run, "disabled")).toBe("CLOSED.IDLE");
   });
 
-  it.fails("a priority asked for tells the view once and keeps the menu open; asking for the one the view already shows tells nothing", async () => {
+  it("a priority asked for tells the view once and keeps the menu open; asking for the one the view already shows tells nothing", async () => {
     const run = await played(S.menuPriority);
 
     expect(at(run, "still open")).toBe("OPEN.MAIN");
@@ -75,7 +75,7 @@ describe("the card menu opens, chooses and closes", () => {
 });
 
 describe("an item's archive (Changes R12, R16, R17)", () => {
-  it.fails("Changes R12: the menu stays open while the archive is out, a second press starts nothing, and the archive done closes it", async () => {
+  it("Changes R12: the menu stays open while the archive is out, a second press starts nothing, and the archive done closes it", async () => {
     const run = await played(S.menuArchive);
 
     expect(inside(run, "pending", "OPEN.RUNNING")).toBe(true);
@@ -85,7 +85,7 @@ describe("an item's archive (Changes R12, R16, R17)", () => {
     expect(run.checkpoints.archived.read(Workspaces).archived).toEqual(["c1"]);
   });
 
-  it.fails("a refused archive keeps the menu open and shows the reason on the item", async () => {
+  it("a refused archive keeps the menu open and shows the reason on the item", async () => {
     const run = await played(S.menuArchiveRefused);
 
     expect(at(run, "refused")).toBe("OPEN.MAIN");
@@ -95,7 +95,7 @@ describe("an item's archive (Changes R12, R16, R17)", () => {
     });
   });
 
-  it.fails("Changes R16, R17: an archive left behind by a closed menu still goes out, and its answer neither closes the reopened menu nor shows on it. Wrong ending: a stale answer closes it", async () => {
+  it("Changes R16, R17: an archive left behind by a closed menu still goes out, and its answer neither closes the reopened menu nor shows on it. Wrong ending: a stale answer closes it", async () => {
     const run = await played(S.menuArchiveReopened);
 
     expect(at(run, "still open")).toBe("OPEN.MAIN");
@@ -106,7 +106,7 @@ describe("an item's archive (Changes R12, R16, R17)", () => {
     expect(run.checkpoints["still open"].read(Workspaces).archived).toEqual(["c1"]);
   });
 
-  it.fails("a shortcut archives with the menu closed, starts nothing while its archive is out, and a refusal is handled", async () => {
+  it("a shortcut archives with the menu closed, starts nothing while its archive is out, and a refusal is handled", async () => {
     const run = await played(S.menuShortcut);
 
     expect(inside(run, "running", "CLOSED.SHORTCUT")).toBe(true);
@@ -118,7 +118,7 @@ describe("an item's archive (Changes R12, R16, R17)", () => {
 });
 
 describe("gestures and buttons (Schedules R11, R12)", () => {
-  it.fails("a touch held half a second opens the menu; a finger that moves off, or a mouse, opens nothing", async () => {
+  it("a touch held half a second opens the menu; a finger that moves off, or a mouse, opens nothing", async () => {
     const run = await played(S.menuLongPress);
 
     expect(at(run, "pressing")).toBe("CLOSED.PRESSING");
@@ -128,7 +128,7 @@ describe("gestures and buttons (Schedules R11, R12)", () => {
     expect(at(run, "mouse")).toBe("CLOSED.IDLE");
   });
 
-  it.fails("Schedules R11, R12: the menu closes fifty milliseconds after its own button leaves; the button mounted again at once or a millisecond later, or another button leaving, keeps it open", async () => {
+  it("Schedules R11, R12: the menu closes fifty milliseconds after its own button leaves; the button mounted again at once or a millisecond later, or another button leaving, keeps it open", async () => {
     const run = await played(S.menuTriggerGone);
 
     expect(at(run, "other gone")).toBe("OPEN.MAIN");
@@ -140,7 +140,7 @@ describe("gestures and buttons (Schedules R11, R12)", () => {
 });
 
 describe("submenus (Changes R13, R17)", () => {
-  it.fails("Changes R13, R17: a submenu closed mid-load closes with its menu, gives focus back, and lets its load go; reopened it loads afresh, and Back returns with Move to highlighted. Wrong ending: a late answer fills a submenu nobody opened", async () => {
+  it("Changes R13, R17: a submenu closed mid-load closes with its menu, gives focus back, and lets its load go; reopened it loads afresh, and Back returns with Move to highlighted. Wrong ending: a late answer fills a submenu nobody opened", async () => {
     const run = await played(S.menuMoveAbandoned);
 
     expect(inside(run, "loading", "OPEN.MOVE")).toBe(true);
@@ -157,7 +157,7 @@ describe("submenus (Changes R13, R17)", () => {
 });
 
 describe("lost answers, failed loads and reloads (fixtures.md L3, E8)", () => {
-  it.fails("Changes R12: a lost archive answer leaves the menu open with the item unsure, and tells no archive", async () => {
+  it("Changes R12: a lost archive answer leaves the menu open with the item unsure, and tells no archive", async () => {
     const run = await played(S.menuArchiveLost);
 
     expect(at(run, "unsure")).toBe("OPEN.MAIN");
@@ -168,7 +168,7 @@ describe("lost answers, failed loads and reloads (fixtures.md L3, E8)", () => {
     expect(evidenceOf(run, MenuAction.exits.Failed)).toHaveLength(1);
   });
 
-  it.fails("Changes R13: a failed boards load leaves the submenu listed and empty, not stuck loading; Move to again loads afresh", async () => {
+  it("Changes R13: a failed boards load leaves the submenu listed and empty, not stuck loading; Move to again loads afresh", async () => {
     const run = await played(S.menuBoardsFailed);
 
     expect(at(run, "failed")).toBe("OPEN.MOVE.LISTED");
@@ -181,7 +181,7 @@ describe("lost answers, failed loads and reloads (fixtures.md L3, E8)", () => {
     ]);
   });
 
-  it.fails("Changes R19, I14: a reload mid-archive remakes the menu closed from its props, resumes no archive and tells nothing; it archives again from scratch", async () => {
+  it("Changes R19, I14: a reload mid-archive remakes the menu closed from its props, resumes no archive and tells nothing; it archives again from scratch", async () => {
     const run = await played(S.menuReloadMidArchive);
 
     expect(at(run, "remade")).toBe("CLOSED.IDLE");
@@ -193,7 +193,7 @@ describe("lost answers, failed loads and reloads (fixtures.md L3, E8)", () => {
 });
 
 describe("the card menu under load (Changes I1, I2, I11)", () => {
-  it.fails("three hundred moves up to two milliseconds apart: every archive started is answered, and the menu ends closed or open, never in a submenu it left", async () => {
+  it("three hundred moves up to two milliseconds apart: every archive started is answered, and the menu ends closed or open, never in a submenu it left", async () => {
     const run = await played(S.menuBusy);
 
     expect(S.menuBusy.steps.length).toBeGreaterThanOrEqual(BUSY);

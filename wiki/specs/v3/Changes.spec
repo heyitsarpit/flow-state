@@ -98,8 +98,9 @@ requirements
 
     R15  Who a raise reaches
         source  @plan.Machines.O1; @plan.Machines.O3.
-        must    A raise reaches the instances live after the source's own patch (W0). An `.each` raise reaches
-                every live copy in list order and no frozen one; a plain slot that is frozen or absent refuses.
+        must    A raise reaches the instances live after the source's own patch and move (W0): a subroutine its
+                target enters is reached, one it leaves is not. An `.each` raise reaches every live copy in list
+                order and no frozen one; a plain slot that is frozen or absent refuses.
 
     R16  When `whenAbandoned` runs
         source  @plan.Machines.O1.
@@ -604,12 +605,13 @@ algorithm
         Dropped: no; no (its lanes are `Retired`, see `Operations`)
 
     Rounds, reconcile inside the turn. `reconcile` runs at two points with the same table and the facts as they stand.
-        W0, after the source's patch: facts are the pre-turn chain and the memory with the source's patch; steps
-            applied: every `End` and every `Start`.
+        W0, after the source's patch: facts are the chain after the source's move (the pre-turn chain when it has
+            no target) and the memory with the source's patch; steps applied: every `End` and every `Start`.
         rounds, after the walk: facts are the chain after the changer's move and the memory with every patch so
             far; steps applied: every `End`, each round; then, once stable, every `Start`, `Freeze` and `Thaw`.
         W0 decides which instances the source's raises reach: a copy its patch added is reached, a copy its patch
-        removed is not, and a trait its patch reset is the new one. A started instance's before view is its initial
+        removed is not, a trait its patch reset is the new one, and a slot its move enters or leaves is started or
+        ended. A started instance's before view is its initial
         memory. Only W0 and the rounds change who is live: a copy whose key a notify removed in mid-walk is still
         reached by a raise already under way. After the walk, the `Abandoned` parts owed by W0's ends are visited
         first, in step order, each with everything it notifies. Then a round: `reconcile`; for each new `End` whose
@@ -885,7 +887,7 @@ algorithm
             acc = { parts: [], changer: none, written: Map<scope, Map<key, Site>>, memory: before,
                 live: input.instances, steps: [], owed: [] }     // owed: ends whose Abandoned parts are to run
             visit(acc, source, Source, input.event, path = [])
-            settle(acc, facts(the pre-turn chain, acc.memory), starts = true)                    // W0
+            settle(acc, facts(the chain after the source's move, acc.memory), starts = true)    // W0
             walkOut(acc, parts[0], path = [source's site])
             loop:                                       // after the walk
                 for end in acc.owed, in step order: for callback in its whenAbandoned:

@@ -204,6 +204,12 @@ const selected = (pass: Pass, timer: Tracked) => {
   } as const;
 };
 
+// A retried start refused as it was before: its issue is standing, so it is not raised again.
+const refusedAlready = (timer: Tracked, failure: Failure) =>
+  Arming.$is("Refused")(timer.arming) &&
+  timer.arming.failure.code === failure.code &&
+  timer.arming.failure.slot === failure.slot;
+
 // Table Arming, row A2: a run from step one, idle when its series is complete at once, refused
 // with its failure.
 const started = (pass: Pass, timer: Tracked) => {
@@ -216,7 +222,8 @@ const started = (pass: Pass, timer: Tracked) => {
   });
 
   if (Result.isFailure(first)) {
-    raise(pass, "arming", { key: timer.key, ...first.failure });
+    if (Option.isSome(given) || !refusedAlready(timer, first.failure))
+      raise(pass, "arming", { key: timer.key, ...first.failure });
 
     return Arming.Refused({ failure: first.failure });
   }

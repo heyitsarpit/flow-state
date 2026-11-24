@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { definition, Flow, machine } from "../../../src/index.ts";
+import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { MenuAction } from "./menu-action.ts";
 import { MenuNav } from "./menu-nav.ts";
 import { MoveTo } from "./move-to.ts";
@@ -69,34 +69,167 @@ export const CardMenu = definition({
   schedules: { longPress: {}, orphaned: { key: { trigger: Schema.String } } },
 });
 
+type Memory = typeof CardMenu.Memory.Type;
+
+// Focus goes back to the button that opened the menu.
+const focusBack = ({ memory }: { readonly memory: Memory }) => ({ trigger: memory.opener ?? "" });
+
 /**
- * The card menu: closed, and each submenu and running action placed where its state is.
+ * The card menu: opened by one of its buttons, or by a touch or pen held half a second on the
+ * card, unless the view disables it; the same button again closes it. Escape closes it with focus
+ * back to its button; a click outside, or its button gone from the page for fifty milliseconds,
+ * closes it without. Rename and copy link tell the view and close; Archive tells the view and
+ * waits, open, for the archive, which closes it when done and shows its failure on the item
+ * otherwise; Archive's shortcut does the same with the menu closed. "Move to" lists the workspace's
+ * boards; picking another tells the view where the card goes and closes. A read-only board refuses
+ * Archive and Move to; a priority other than the view's asks the view for it.
  */
-export const CardMenuMachine = machine(CardMenu, ({ S }) => ({
+export const CardMenuMachine = machine(CardMenu, ({ S, E, emits }) => ({
   default: S.CLOSED,
   states: {
     CLOSED: {
       default: S.CLOSED.IDLE,
       states: {
-        IDLE: {},
-        PRESSING: {},
+        IDLE: {
+          on: {
+            Open: {
+              target: S.OPEN,
+              guard: [({ props }) => !props.disabled || deny("Disabled")],
+              updateMemory: ({ event }) => ({ opener: event.trigger }),
+            },
+            PressDown: {
+              target: S.CLOSED.PRESSING,
+              guard: [
+                ({ props }) => !props.disabled || deny("Disabled"),
+                ({ event }) => event.pointer !== "mouse" || deny("Mouse"),
+              ],
+              updateMemory: ({ event }) => ({ opener: event.trigger }),
+            },
+            Shortcut: {
+              target: S.CLOSED.SHORTCUT,
+              guard: [({ props }) => !props.readOnly || deny("ReadOnly")],
+              emit: [emits.Chose.from(({ event }) => ({ item: event.item }))],
+              raise: [E.SHORTCUT.Go],
+            },
+          },
+        },
+        PRESSING: {
+          on: { LongPressed: S.OPEN, PressMoved: S.CLOSED.IDLE, PressUp: S.CLOSED.IDLE },
+          schedules: {
+            longPress: { schedule: "500 millis", send: E.LongPressed, armOn: [Flow.entry] },
+          },
+        },
         SHORTCUT: {
           input: ({ memory }) => ({ card: memory.card }),
-          exits: { Done: S.CLOSED.IDLE, Failed: S.CLOSED.IDLE },
+          exits: {
+            Done: {
+              target: S.CLOSED.IDLE,
+              emit: [emits.Archived.from(({ memory }) => ({ card: memory.card }))],
+            },
+            Failed: S.CLOSED.IDLE,
+          },
         },
       },
     },
     OPEN: {
       default: S.OPEN.MAIN,
+      on: {
+        Open: [
+          {
+            target: S.CLOSED,
+            guard: [({ memory, event }) => event.trigger === memory.opener || deny("OtherButton")],
+          },
+        ],
+        Close: [
+          {
+            target: S.CLOSED,
+            guard: [({ event }) => event.reason === "escape" || deny("Outside")],
+            emit: [emits.Focus.from(focusBack)],
+          },
+          S.CLOSED,
+        ],
+        OpenerGone: S.CLOSED,
+        Highlight: { raise: [E.nav.Highlight.from(({ event }) => ({ item: event.item }))] },
+      },
+      schedules: {
+        orphaned: {
+          keys: ({ memory, props }) =>
+            memory.opener !== null && !props.triggers.includes(memory.opener)
+              ? [{ trigger: memory.opener }]
+              : [],
+          schedule: "50 millis",
+          send: E.OpenerGone,
+        },
+      },
       states: {
-        MAIN: {},
+        MAIN: {
+          on: {
+            Choose: [
+              {
+                target: S.CLOSED,
+                guard: [({ event }) => event.item !== "archive" || deny("Archive")],
+                emit: [
+                  emits.Chose.from(({ event }) => ({ item: event.item })),
+                  emits.Focus.from(focusBack),
+                ],
+              },
+              {
+                target: S.OPEN.RUNNING,
+                guard: [({ props }) => !props.readOnly || deny("ReadOnly")],
+                emit: [emits.Chose.from(({ event }) => ({ item: event.item }))],
+                raise: [E.RUNNING.Go],
+              },
+            ],
+            Move: {
+              target: S.OPEN.MOVE,
+              guard: [({ props }) => !props.readOnly || deny("ReadOnly")],
+            },
+            Priority: {
+              guard: [({ props, event }) => event.level !== props.priority || deny("AlreadySet")],
+              emit: [emits.Prioritized.from(({ event }) => ({ level: event.level }))],
+            },
+          },
+        },
         RUNNING: {
           input: ({ memory }) => ({ card: memory.card }),
-          exits: { Done: S.CLOSED, Failed: S.OPEN.MAIN },
+          exits: {
+            Done: {
+              target: S.CLOSED,
+              emit: [
+                emits.Archived.from(({ memory }) => ({ card: memory.card })),
+                emits.Focus.from(focusBack),
+              ],
+            },
+            Failed: {
+              target: S.OPEN.MAIN,
+              raise: [
+                E.nav.Failed.from(({ payload }) => ({ item: "archive", reason: payload.reason })),
+              ],
+            },
+          },
         },
         MOVE: {
-          input: ({ memory }) => ({ workspace: memory.workspace, current: memory.board }),
-          exits: { Picked: S.CLOSED, Back: S.OPEN.MAIN },
+          input: ({ memory }) => ({ workspace: memory.workspace }),
+          on: {
+            Pick: {
+              guard: [({ event, memory }) => event.board !== memory.board || deny("SameBoard")],
+              raise: [E.MOVE.Pick.from(({ event }) => ({ board: event.board }))],
+            },
+            Back: { raise: [E.MOVE.Back] },
+          },
+          exits: {
+            Picked: {
+              target: S.CLOSED,
+              emit: [
+                emits.Moving.from(({ payload }) => ({ board: payload.board })),
+                emits.Focus.from(focusBack),
+              ],
+            },
+            Back: {
+              target: S.OPEN.MAIN,
+              raise: [E.nav.Highlight({ item: "move" })],
+            },
+          },
         },
       },
     },

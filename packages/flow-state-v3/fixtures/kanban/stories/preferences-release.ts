@@ -6,7 +6,7 @@ import { WorkspaceLive } from "../adapters/workspace.ts";
 import { Preferences } from "../machines/preferences.ts";
 import { WorkspaceFake } from "../server/workspace.ts";
 import { preferences } from "../ui-app.ts";
-import { toasterStory } from "./toaster-stories.ts";
+import { toasterStory } from "./toaster.ts";
 
 /**
  * The member's preferences in a second release: how many toasts show comes first, how long a

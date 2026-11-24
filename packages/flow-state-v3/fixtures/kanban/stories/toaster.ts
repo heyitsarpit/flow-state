@@ -480,7 +480,8 @@ export const toasterArrivesHidden = toasterStory("kanban/toaster-arrives-hidden"
 /**
  * E1 and E5: on an empty toaster, closing all, closing, pressing and updating an unknown toast do
  * nothing and are refused where they name one; lengths of 0 and −1 ms run out at once, in the next
- * turn; 2^31 − 1 ms is armed; 2^31 ms is shown with its timer refused and its issue showing.
+ * turn; 2^31 − 1 ms is armed; 2^31 ms is shown with its timer refused and its issue showing, and
+ * its issue stands, not raised again, through a later archive and a minute's ticks.
  */
 export const toasterEdges = toasterStory("kanban/toaster-edges")
   .send(toaster, E.DismissAll())
@@ -493,7 +494,12 @@ export const toasterEdges = toasterStory("kanban/toaster-edges")
   .send(toaster, plain("longest", 2 ** 31 - 1))
   .send(toaster, plain("past", 2 ** 31))
   .advance("1 millis")
-  .checkpoint("ran out");
+  .checkpoint("ran out")
+  .world(Workspaces.archive.hold())
+  .send(toaster, E.Archive({ id: "t1", card: "c1", title: "Write the spec" }))
+  .advance("1 minute")
+  .world(Workspaces.archive.release())
+  .checkpoint("still standing");
 
 /**
  * How many steps of toasts the burst takes: each shows one, and some also hover, press or close.

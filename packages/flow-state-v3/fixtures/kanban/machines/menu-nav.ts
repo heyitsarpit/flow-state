@@ -20,5 +20,12 @@ export const MenuNav = trait(
       ),
     },
   },
-  () => ({}),
+  () => ({
+    on: {
+      Highlight: { updateMemory: ({ event }) => ({ highlighted: event.item }) },
+      Failed: {
+        updateMemory: ({ event }) => ({ failed: { item: event.item, reason: event.reason } }),
+      },
+    },
+  }),
 );
