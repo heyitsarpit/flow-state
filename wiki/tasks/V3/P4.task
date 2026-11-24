@@ -61,8 +61,8 @@ description
     (@task.V3.T142: @task.V3.T113, @task.V3.T143, @task.V3.T144), @task.V3.T119, @task.V3.T92, @task.V3.T21's children
     @task.V3.T121 to @task.V3.T124, @task.V3.T56, the Fragments slice (@task.V3.T133: @task.V3.T109, @task.V3.T110), the
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128, @task.V3.T153), the UI slice
-    (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), the Errors and CLI slice (@task.V3.T134: @task.V3.T22,
-    @task.V3.T100, @task.V3.T23), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150,
+    (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), the Errors and CLI slice (@task.V3.T134: @task.V3.T100,
+    @task.V3.T22, @task.V3.T23), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150,
     @task.V3.T151, @task.V3.T152); the host track after @task.V3.T119: Host A (@task.V3.T135: @task.V3.T112,
     @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T117, @task.V3.T146). [decided: user 2026-11-22] Why:
     the algorithm designs put the typed machine, the turn walk and the records first, and every slice after them.
@@ -1088,7 +1088,7 @@ tasks
         status      draft
         priority    medium
         parent      [@T134]
-        blocked_by  [@task.V3.T17, @T77, @T109, @T110, @T57, @T76]
+        blocked_by  [@task.V3.T17, @T77, @T109, @T110, @T57, @T76, @T100]
         satisfies   [
                     @plan.CommandLine.O1,
                     @plan.CommandLine.O3,
@@ -1192,6 +1192,9 @@ tasks
             Routed from the Fragments slice (the user's Q4, 2026-11-23): flow check warns when a fragment's
             whenAbandoned lists a cancel for a persisted operation whose lane its actor owns (ownership in the
             wrong place).
+        comment     2026-11-24T11:04:01Z
+            Now built after @task.V3.T100 (orchestrator, 2026-11-24): the code catalog moved to T100 with its message
+            table; this Task prints diagnostics through T100's formatters.
     T23
         title       `nub run verify` builds and checks v3
         status      draft
@@ -3450,7 +3453,6 @@ tasks
         priority    medium
         parent      [@T134]
 
-        blocked_by  [@T22]
         satisfies   [@plan.Diagnostics.O1, @plan.Diagnostics.O3, @plan.Diagnostics.O4]
         description
             Finish Diagnostics: a safe Diagnostic renderer (@plan.Diagnostics.O4) and whole Causes kept through cleanup
@@ -3570,6 +3572,11 @@ tasks
             wording, every printed fact also in data, escaping once (Diagnostics O4); prior art Effect's Schema issue
             formatters and TypeScript and Rust message tables. Reverse: keep summary and help strings composed at the
             throw site.
+        comment     2026-11-24T11:04:00Z
+            [decided: agent orchestrator 2026-11-24] Built before @task.V3.T22, with the code catalog
+            (code:packages/flow-state-v3/src/error.ts) moving here from T22: the Diagnostic's data, the message table
+            and the formatters are what check, explain and graph print. Why: the user's point that diagnostics come
+            first, and T100's message table owns the catalog. Reverse: T100 blocked by T22 again.
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
