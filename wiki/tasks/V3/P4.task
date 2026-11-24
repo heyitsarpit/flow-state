@@ -6516,6 +6516,19 @@ tasks
             reverted: forking each corruption's boot from one own run, which needs a clean reload before the put and so
             breaks WriteLanes I27's count for two fixtures. The profiles file is now the tail (116 s under load, 65 s
             alone): its stress runs are the next cost.
+        comment     2026-11-24T18:50:19Z
+            Resume note (lead, at 6a4d9a6c1): kept A0 (a4f3c9025, f2bd20366: touched actors, drift every step
+            everywhere), A1+A2 (e17a911ac, neutral), F7 (abe1cbe8f), F9 (473881d00), F10 and Q3 (392dceb4f), sequence
+            parts (fda39f2e1), suite tail (6a4d9a6c1: suite 152 to 117 s); no runner change (track R table above). Gaps
+            alone: cancels 5.15 s (7.9, met); owed rows 3.21 s (2.4); rest shard 4 8.8 s (20.8, met); seeds 1.2 s a test
+            (3.8, met); rooms, cart, board, stress shards unchanged. Next, in order: (1) the A1+A2 review fixes before C
+            or A3 to A5 (comment 4d5336e22): `heardBy` reads `Turn.touched` and `instancesTurned` visits only touched
+            scopes, the root hearing a turn only when touched (Q4), with Schedules R13 revised and logged; `Out` carries
+            each actor's `Scopes` (also C's persist marks, Q5) and a per-step `scopeDrift` compares them with the
+            instance and schedule objects that changed, with a fault. (2) The profiles file is the suite's tail (65 s
+            alone, stress runs 56 s): its runs' per-turn cost. (3) F's O(1) fork saves (not visible in the shard 4
+            profile: forks running the rest of a Story are 67%, judging 21%). (4) G1, A3 to A5, C, B; D and E deferred
+            to P9.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
