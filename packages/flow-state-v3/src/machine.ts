@@ -462,7 +462,11 @@ const reactionOf = ({
 // nothing; a prop with no default is refused by its definition.
 const propsEntryOf = (props: Fields) => ({
   checks: new Map(
-    Object.entries(props).map(([name, schema]) => [name, Schema.is(Schema.toType(schema))]),
+    Object.entries(props).map(([name, schema]) => [
+      name,
+      // FLOW_STATE_ALLOW_UNKNOWN: a value a host gives a prop, checked by the prop's Schema.
+      slot<(value: unknown) => boolean>(`props.${name}`, Schema.is(Schema.toType(schema))),
+    ]),
   ),
   defaults: Result.getOrElse(Schema.decodeUnknownResult(Schema.Struct(props))({}), () => ({})),
 });

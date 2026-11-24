@@ -54,6 +54,7 @@ export const Palette = definition({
       unknown: E.Unsure,
     }),
   }),
+  emits: { CommandRan: { command: Schema.String } },
 });
 
 /**
@@ -138,9 +139,11 @@ const hasPage = (memory: PaletteMemory, key: Option.Option<string>) =>
  * A command palette: typing ranks the commands and highlights the best match; Run or Enter runs a
  * command, or opens its page when it has sub-commands; Back and Escape step back; each command
  * runs on its own keyed write, so a running command cannot run again while others can, a failed
- * one keeps its reason until it runs again, and an unknown one may be run once more.
+ * one keeps its reason until it runs again, and an unknown one may be run once more. Starting a
+ * command tells the page once which, so it can close the palette and give focus back, whatever
+ * the command's answer turns out to be; opening a page, a retry or a refused run tells it nothing.
  */
-export const PaletteMachine = machine(Palette, ({ S, O }) => ({
+export const PaletteMachine = machine(Palette, ({ S, O, emits }) => ({
   default: S.READY,
   on: {
     Ran: {},
@@ -192,6 +195,7 @@ export const PaletteMachine = machine(Palette, ({ S, O }) => ({
               errors: withoutKey(memory.errors, event.key),
             }),
             actions: [O.run.commit(({ event }) => ({ command: event.key }))],
+            emit: [emits.CommandRan.from(({ event }) => ({ command: event.key }))],
           },
           {
             guard: [
@@ -221,6 +225,7 @@ export const PaletteMachine = machine(Palette, ({ S, O }) => ({
               errors: withoutKey(memory.errors, highlightOf(memory) ?? ""),
             }),
             actions: [O.run.commit(({ memory }) => ({ command: highlightOf(memory) ?? "" }))],
+            emit: [emits.CommandRan.from(({ memory }) => ({ command: highlightOf(memory) ?? "" }))],
           },
           {
             guard: [

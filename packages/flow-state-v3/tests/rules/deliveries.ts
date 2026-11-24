@@ -170,6 +170,7 @@ export const isTurnStart = (e: Evidence, evidence: ReadonlyArray<Evidence>) =>
   isOutcome(e, evidence) ||
   e._tag === "Delivered" ||
   e._tag === "Incarnated" ||
+  e._tag === "PropsChanged" ||
   e._tag === "Finished" ||
   e._tag === "RuntimeDisposed";
 

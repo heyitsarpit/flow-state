@@ -2,6 +2,8 @@ import { Option, Schema } from "effect";
 import type {
   Alternative,
   Compiled,
+  Denial,
+  GuardInput,
   FillInput,
   FragmentSlot,
   Level,
@@ -12,6 +14,7 @@ import { atOrBelow } from "./core/tree.ts";
 import {
   type AnyAlternative,
   type AnyBody,
+  type AnyGuardFillings,
   type AnyHandlers,
   type AnyState,
   alternativeOf,
@@ -71,6 +74,45 @@ const unfilledPorts = (
   }
 };
 
+// A slot's guard fillings, each at its place: a required port left unfilled, and a filling of no
+// port the fragment declares, are refused.
+const guardFillingsOf = (
+  compile: Compile,
+  fragment: Compiled,
+  given: AnyGuardFillings,
+  at: Path,
+) => {
+  const ports = Option.match(fragment.fragment, {
+    onNone: () => new Map<string, { readonly optional: boolean }>(),
+    onSome: (f) => f.guards,
+  });
+
+  for (const [name, port] of ports)
+    if (!port.optional && given[name] === undefined)
+      compile.findings.push(unfilled(at, "guard", name));
+
+  return new Map(
+    Object.entries(given).flatMap(([name, run]) => {
+      if (run === undefined) return [];
+
+      if (!ports.has(name)) {
+        compile.findings.push(
+          invalid(
+            [...at, name],
+            "UnknownField",
+            `the slot's fragment asks no guard ${name}`,
+            "Fill only the guards the fragment declares.",
+          ),
+        );
+
+        return [];
+      }
+
+      return [[name, slot<(input: GuardInput) => true | Denial>(slotOf([...at, name]), run)]];
+    }),
+  );
+};
+
 /**
  * Each slot a definition declares, compiled with its filling from the body: a root trait's from
  * the root's `traits`, a state's trait's from that state's `traits`, a subroutine slice's from its
@@ -92,6 +134,7 @@ export const slotsOf = (
     const callbacks = handlersOf(compile, filling.callbacks ?? {}, [...place, "callbacks"]);
     const exits = handlersOf(compile, exitsGiven ?? {}, [...place, "exits"]);
     const resetOn = "resetOn" in filling ? filling.resetOn : undefined;
+    const guards = guardFillingsOf(compile, fragment, filling.guards ?? {}, [...place, "guards"]);
 
     unfilledPorts(compile, fragment, callbacks, exits, place);
 
@@ -123,6 +166,7 @@ export const slotsOf = (
       ),
       callbacks,
       exits,
+      guards,
       fragment,
     };
   });

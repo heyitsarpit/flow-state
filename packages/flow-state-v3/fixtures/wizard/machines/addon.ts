@@ -33,7 +33,8 @@ export const AddonNote = trait(
  * A level or note for this add-on is taken, or both at once; anything for another passes it by.
  * The note starts again whenever the level changes, keeping the last one's text, so a note written
  * with a new level goes to the note of the level before. An add-on removed or left before
- * the quote moves on hands its level back to the quote, so the next visit starts from it.
+ * the quote moves on hands its level back to the quote, so the next visit starts from it. A cover
+ * previewed on the quote reprices every add-on, each telling the view once to flash its row.
  */
 export const Addon = trait(
   {
@@ -42,6 +43,7 @@ export const Addon = trait(
       Level: { addon: Schema.String, level: Schema.String },
       Note: { addon: Schema.String, text: Schema.String },
       Choose: { addon: Schema.String, level: Schema.String, text: Schema.String },
+      Price: { cover: Schema.String },
     },
     callbacks: { onDraft: Flow.callback({ addon: Schema.String, level: Schema.String }) },
     memory: {
@@ -50,8 +52,9 @@ export const Addon = trait(
       lastNote: Flow.initial(Schema.String, ""),
     },
     traits: { note: AddonNote.resetOn(Schema.String) },
+    emits: { Repriced: { addon: Schema.String, cover: Schema.String } },
   },
-  ({ E, callbacks }) => ({
+  ({ E, callbacks, emits }) => ({
     traits: {
       note: {
         resetOn: ({ memory }) => memory.level,
@@ -81,6 +84,11 @@ export const Addon = trait(
         },
         {},
       ],
+      Price: {
+        emit: [
+          emits.Repriced.from(({ event, memory }) => ({ addon: memory.id, cover: event.cover })),
+        ],
+      },
     },
     whenAbandoned: [
       callbacks.onDraft.from(({ memory }) => ({ addon: memory.id, level: memory.level })),

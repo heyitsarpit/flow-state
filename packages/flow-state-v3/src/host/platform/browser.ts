@@ -1,5 +1,5 @@
-import { Context, Option, Predicate } from "effect";
-import { flowErrorOf } from "../../error.ts";
+import { Cause, Context, Option, Predicate } from "effect";
+import { FlowError, flowErrorOf } from "../../error.ts";
 import { Host } from "../host.ts";
 
 // A fresh 128-bit seed per boot from the platform's entropy, as 32 hex digits, so no two boots
@@ -52,21 +52,24 @@ export const browserPlatform = () =>
       sessionSeed: entropy(),
       freezeValues: false,
       workClock: Option.none(),
-      // A cleanup that failed after dispose stopped waiting is reported as an unhandled error is,
-      // as a FlowError keeping its whole Cause.
+      // A failure no caller can be handed is reported as an unhandled error is: one Flow named
+      // already as itself, a cleanup that failed after dispose stopped waiting as a FlowError
+      // keeping its whole Cause.
       report: (cause) =>
         globalThis.reportError(
-          flowErrorOf(
-            [
-              {
-                code: "CleanupFailed",
-                path: ["dispose"],
-                summary: "a cleanup failed after dispose stopped waiting for it",
-                help: "Fix the failing cleanup; its cause is on this error.",
-              },
-            ],
-            cause,
-          ),
+          Cause.squash(cause) instanceof FlowError
+            ? Cause.squash(cause)
+            : flowErrorOf(
+                [
+                  {
+                    code: "CleanupFailed",
+                    path: ["dispose"],
+                    summary: "a cleanup failed after dispose stopped waiting for it",
+                    help: "Fix the failing cleanup; its cause is on this error.",
+                  },
+                ],
+                cause,
+              ),
         ),
     }),
   );

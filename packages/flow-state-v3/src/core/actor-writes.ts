@@ -115,6 +115,7 @@ export const makeActorWrites = (
         incarnation.memory,
         new Map(),
       ),
+      props: incarnation.props,
     });
     parts.entries.end(incarnation);
     tx.command(Command.EndWork({ owners: [incarnation.id], reportTo: "ref" }));

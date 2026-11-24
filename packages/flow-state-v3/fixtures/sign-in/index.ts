@@ -1,3 +1,4 @@
+import { toldStories } from "./stories/told.ts";
 import { signInFragments } from "./fragments.ts";
 import { Option } from "effect";
 import { benchPoint, benchStress, benchTurn, manifest } from "../manifest.ts";
@@ -62,6 +63,7 @@ export const signIn = manifest({
   setup: signInFragments.setup,
   app: signInFragments.app,
   stories: {
+    ...toldStories,
     ...stories,
     passwordRemembered,
     bannerSignsIn,

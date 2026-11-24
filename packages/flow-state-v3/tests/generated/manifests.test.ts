@@ -26,11 +26,14 @@ const storyFiles = (name: string) => {
 };
 
 // FLOW_STATE_ALLOW_UNKNOWN: a module's exports are untyped until each is checked for a Story's shape.
+// An app's Story: a machine's Story (the one with a `props` word) runs its own stand-in app, so no
+// manifest lists it.
 const storyIdOf = (value: unknown) =>
   Predicate.hasProperty(value, "steps") &&
   Predicate.hasProperty(value, "run") &&
   Predicate.hasProperty(value, "id") &&
-  Predicate.isString(value.id)
+  Predicate.isString(value.id) &&
+  !Predicate.hasProperty(value, "props")
     ? [value.id]
     : [];
 

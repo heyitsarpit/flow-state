@@ -2,7 +2,7 @@ import { Option, Result } from "effect";
 import { callSlot, type Mapping, Operation, type Values } from "./compiled.ts";
 import { Act } from "./evidence-of.ts";
 import { runTurn } from "./walk.ts";
-import { TurnResult } from "./walk-types.ts";
+import { TurnResult, NO_ASKS } from "./walk-types.ts";
 import { ROOT } from "./instances.ts";
 import { instanceWithId } from "./schedule-plan.ts";
 import { RuntimeDefaults } from "./defaults.ts";
@@ -145,6 +145,7 @@ export const makeServe = (
       at: scopeOfTrigger(incarnation, trigger),
       tag,
       payload: tx.env.admit(payload),
+      asks: NO_ASKS,
       late: Option.isSome(route.late),
       unrepeatable: route.unrepeatable,
       from: Option.match(route.late, {

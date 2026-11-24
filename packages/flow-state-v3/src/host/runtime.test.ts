@@ -554,7 +554,7 @@ describe("a Runtime a defect stopped (Actors R25)", () => {
         ] as const,
       ]),
       ended: new Map([
-        [`${gone.machine}/${gone.name}`, { state: "COUNTING", memory: { count: 2 } }],
+        [`${gone.machine}/${gone.name}`, { state: "COUNTING", memory: { count: 2 }, props: {} }],
       ]),
     };
 

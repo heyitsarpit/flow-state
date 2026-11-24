@@ -71,6 +71,20 @@ export type OptionalCallback<F extends Fields = Fields> = Branded<"optional"> & 
 };
 
 /**
+ * A fragment's guard port, as its declaration names it (`Flow.guard(fields)`): a guard the
+ * fragment asks and its host answers, true or a denial, on the payload the fragment maps.
+ */
+export type GuardPort<F extends Fields = Fields> = Branded<"guardPort"> & { readonly fields: F };
+
+/**
+ * A guard port the host may leave unfilled (`Flow.optional(Flow.guard(fields))`): unfilled, it
+ * allows.
+ */
+export type OptionalGuard<F extends Fields = Fields> = Branded<"optional"> & {
+  readonly of: GuardPort<F>;
+};
+
+/**
  * A state of a states list with what sits on it (`Flow.state(children, { traits })`): its children,
  * none for a leaf, and the traits placed on it.
  */
@@ -97,6 +111,7 @@ const marker = <
     | "entry"
     | "exit"
     | "callback"
+    | "guardPort"
     | "optional"
     | "placed",
   A extends Container,
@@ -106,6 +121,18 @@ const marker = <
 ) => made(kind, FREE, face, {});
 
 const entry: Entry = marker("entry", {});
+
+// A port the host may leave unfilled: a callback, or a guard, which allows when unfilled.
+// RETURN_TYPE: each overload keeps its port's payload and marks it optional.
+function optionalOf<F extends Fields>(port: Callback<F>): OptionalCallback<F>;
+// RETURN_TYPE: as above.
+function optionalOf<F extends Fields>(port: GuardPort<F>): OptionalGuard<F>;
+// RETURN_TYPE: the implementation's marker holds either port.
+function optionalOf(
+  port: Callback | GuardPort,
+): Branded<"optional"> & { readonly of: Callback | GuardPort } {
+  return marker("optional", { of: port });
+}
 
 /**
  * How a token reads its provider: the definition that made it, by identity and by id, the read's
@@ -370,12 +397,12 @@ export const Flow = {
     // RETURN_TYPE: the marker's fields type the callback's payload.
     <const F extends Fields>(fields: F): Callback<F> => marker("callback", { fields }),
   ),
-  optional: builder(
-    "Flow.optional",
-    // RETURN_TYPE: the marker keeps its payload and is optional.
-    <F extends Fields>(callback: Callback<F>): OptionalCallback<F> =>
-      marker("optional", { of: callback }),
+  guard: builder(
+    "Flow.guard",
+    // RETURN_TYPE: the marker's fields type the guard's payload.
+    <const F extends Fields>(fields: F): GuardPort<F> => marker("guardPort", { fields }),
   ),
+  optional: builder("Flow.optional", optionalOf),
 };
 
 /**

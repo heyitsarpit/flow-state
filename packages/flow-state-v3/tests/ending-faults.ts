@@ -17,8 +17,8 @@ export const endingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "      const earlier = workBefore(incarnation.actor);\n      const recorded",
-        replace: "      const recorded",
+        find: "      const earlier = workFor(incarnation.actor, released);",
+        replace: "      const earlier = workFor(incarnation.actor, []);",
       },
       {
         file: "src/core/apply.ts",

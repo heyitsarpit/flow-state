@@ -1,3 +1,4 @@
+import { toldStories } from "./stories/told.ts";
 import { Option } from "effect";
 import { benchTurn, manifest } from "../manifest.ts";
 import { board, kanbanApp, kanbanSetup } from "./app.ts";
@@ -15,7 +16,7 @@ export const kanban = manifest({
   name: "kanban",
   setup: kanbanSetup,
   app: kanbanApp,
-  stories: { ...boardStories, ...commentStories, savedBoard, seededStress },
+  stories: { ...boardStories, ...commentStories, ...toldStories, savedBoard, seededStress },
   samples: [boardSamples],
   stressSamples: [boardSamples],
   long: Option.none(),

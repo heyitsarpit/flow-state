@@ -44,6 +44,7 @@ export const SignIn = definition({
     }),
   }),
   schedules: { cooldown: {}, unlock: {} },
+  emits: { SignedIn: { email: Schema.String } },
 });
 
 const typed = ({ event }: { readonly event: typeof SignIn.E.Email.Type }) => ({
@@ -61,14 +62,19 @@ const withCode = ({
 /**
  * Sign-in with a one-time code: email, then a code, a resend cooldown and a lockout after five
  * wrong codes; an unknown answer lets its call go and starts over. A local actor, never persisted.
+ * A verified code tells the page once that this email signed in, so it can open the session and
+ * leave the screen; a wrong code, a lockout or a reload tells it nothing.
  */
-export const SignInMachine = machine(SignIn, ({ S, E, O }) => ({
+export const SignInMachine = machine(SignIn, ({ S, E, O, emits }) => ({
   default: S.EMAIL,
   on: {
     Sent: { updateMemory: () => ({ notice: "We sent you a code." }) },
     Throttled: { updateMemory: () => ({ notice: "Too many codes. Wait a minute." }) },
     Refused: { updateMemory: ({ event }) => ({ notice: event.why }) },
-    Verified: { target: S.DONE },
+    Verified: {
+      target: S.DONE,
+      emit: [emits.SignedIn.from(({ memory }) => ({ email: memory.email }))],
+    },
     Wrong: { updateMemory: ({ memory }) => ({ tries: memory.tries + 1, notice: "Wrong code." }) },
     Unsure: {
       target: S.EMAIL,

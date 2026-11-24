@@ -9,9 +9,19 @@ import type {
 } from "./definition.ts";
 import type { Declared, InputOf, MemoryOf, PayloadOf } from "./derive.ts";
 import type { NamesOf } from "./state-tree.ts";
-import type { Callback, Exit, OptionalCallback, Plain, PlacedState } from "./flow.ts";
+import type {
+  Callback,
+  Exit,
+  GuardPort,
+  OptionalCallback,
+  OptionalGuard,
+  Plain,
+  PlacedState,
+} from "./flow.ts";
+import type { Denial } from "./core/compiled.ts";
+import type { EmitsConfig } from "./declaration-of.ts";
 import type { Branded } from "./made.ts";
-import type { ActionToken, Handler, Port, ScheduleDecls } from "./tokens.ts";
+import type { ActionToken, GuardToken, Handler, Port, ScheduleDecls } from "./tokens.ts";
 
 type Empty = Record<never, never>;
 
@@ -27,6 +37,7 @@ export type FragmentDecl = {
   readonly hosted: Events;
   readonly exits: Readonly<Record<string, Exit>>;
   readonly callbacks: Readonly<Record<string, Callback | OptionalCallback>>;
+  readonly guards: Readonly<Record<string, GuardPort | OptionalGuard>>;
 };
 
 /**
@@ -65,7 +76,28 @@ type PayloadOfPort<X> =
       ? PayloadOf<F>
       : X extends Exit<infer F>
         ? PayloadOf<F>
-        : never;
+        : X extends OptionalGuard<infer F>
+          ? PayloadOf<F>
+          : X extends GuardPort<infer F>
+            ? PayloadOf<F>
+            : never;
+
+// FLOW_STATE_ALLOW_UNKNOWN: a bare guard port reads no event, so it fits a handler of any.
+type BareGuard<Id extends string> = GuardToken<unknown, Id>;
+
+/**
+ * A fragment's guard ports as its body names them: bare in a `guard` list for an empty payload,
+ * `.from(f)` to map the payload `T` from the part's memory `M` and event; its host answers.
+ */
+export type GuardTokens<Ports, M, Id extends string> = {
+  readonly [N in keyof Ports & string]: (Empty extends PayloadOfPort<Ports[N]>
+    ? BareGuard<Id>
+    : Empty) & {
+    readonly from: <P = unknown, R extends PayloadOfPort<Ports[N]> = PayloadOfPort<Ports[N]>>(
+      map: (input: PortArg<M, NoInfer<P>>) => Exactly<R, PayloadOfPort<Ports[N]>>,
+    ) => GuardToken<P, Id>;
+  };
+};
 
 /**
  * A fragment's ports of one kind, by name.
@@ -117,7 +149,17 @@ export type Fragment<X extends FragmentDecl> = Branded<"fragment"> &
   Pick<
     X["definition"],
     Extract<
-      typeof Declared | "id" | "M" | "S" | "E" | "O" | "Event" | "State" | "Input" | "Memory",
+      | typeof Declared
+      | "id"
+      | "M"
+      | "S"
+      | "E"
+      | "O"
+      | "Event"
+      | "State"
+      | "Input"
+      | "Memory"
+      | "Emits",
       keyof X["definition"]
     >
   > & {
@@ -131,6 +173,7 @@ export type Fragment<X extends FragmentDecl> = Branded<"fragment"> &
       MemoryOfDefinition<X["definition"]>,
       IdOf<X>
     >;
+    readonly guards: GuardTokens<X["guards"], MemoryOfDefinition<X["definition"]>, IdOf<X>>;
     readonly each: <const Of extends string, const By extends string = never>(spec: {
       readonly of: Of;
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a record's copies are keyed by the record's key
@@ -159,12 +202,15 @@ export type Trait<
   Sch extends ScheduleDecls = ScheduleDecls,
   Cb extends Readonly<Record<string, Callback | OptionalCallback>> = Empty,
   Tr extends Readonly<Record<string, Placed>> = Empty,
+  Em extends EmitsConfig = Empty,
+  G extends Readonly<Record<string, GuardPort | OptionalGuard>> = Empty,
 > = Fragment<{
   readonly kind: "trait";
-  readonly definition: Definition<readonly [], Hosted, In, M, O, Empty, Id, Sch, Tr, true>;
+  readonly definition: Definition<readonly [], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
   readonly hosted: Hosted;
   readonly exits: Empty;
   readonly callbacks: Cb;
+  readonly guards: G;
 }>;
 
 /**
@@ -182,12 +228,15 @@ export type Subroutine<
   Ex extends Readonly<Record<string, Exit>> = Empty,
   Cb extends Readonly<Record<string, Callback | OptionalCallback>> = Empty,
   Tr extends Readonly<Record<string, Placed>> = Empty,
+  Em extends EmitsConfig = Empty,
+  G extends Readonly<Record<string, GuardPort | OptionalGuard>> = Empty,
 > = Fragment<{
   readonly kind: "subroutine";
-  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true>;
+  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
   readonly hosted: Hosted;
   readonly exits: Ex;
   readonly callbacks: Cb;
+  readonly guards: G;
 }>;
 
 /**
@@ -303,8 +352,25 @@ type FillHandler<H extends HostView, P> = Handler<
 >;
 
 type RequiredKeys<R> = {
-  readonly [K in keyof R]: R[K] extends OptionalCallback ? never : K;
+  readonly [K in keyof R]: R[K] extends OptionalCallback | OptionalGuard ? never : K;
 }[keyof R];
+
+// A host's answer to one guard port: on the port's payload and the host's own view, true or a
+// denial, never false.
+type GuardFilling<H extends HostView, P> = (input: {
+  readonly payload: P;
+  readonly memory: H["Memory"];
+  readonly context: H["Context"];
+}) => true | Denial;
+
+type GuardFillings<H extends HostView, Ports> = {
+  readonly [N in RequiredKeys<Ports> & string]: GuardFilling<H, PayloadOfPort<Ports[N]>>;
+} & {
+  readonly [N in Exclude<keyof Ports, RequiredKeys<Ports>> & string]?: GuardFilling<
+    H,
+    PayloadOfPort<Ports[N]>
+  >;
+};
 
 type PortFillings<H extends HostView, Ports> = {
   readonly [N in RequiredKeys<Ports> & string]: FillHandler<H, PayloadOfPort<Ports[N]>>;
@@ -338,6 +404,11 @@ export type SlotFilling<H extends HostView, Pl> = Needed<
     SomeRequired<SlotOf<Pl>["decl"]["callbacks"]>
   > &
   Needed<"exits", PortFillings<H, SlotOf<Pl>["decl"]["exits"]>, Some<SlotOf<Pl>["decl"]["exits"]>> &
+  Needed<
+    "guards",
+    GuardFillings<H, SlotOf<Pl>["decl"]["guards"]>,
+    SomeRequired<SlotOf<Pl>["decl"]["guards"]>
+  > &
   ([SlotOf<Pl>["reset"]] extends [never]
     ? Empty
     : {

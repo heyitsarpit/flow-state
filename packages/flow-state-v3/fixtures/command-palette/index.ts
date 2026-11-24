@@ -1,3 +1,4 @@
+import { toldStories } from "./stories/told.ts";
 import { actorRef } from "../../src/index.ts";
 import { PaletteMachine } from "./machines/palette.ts";
 import { Option } from "effect";
@@ -14,7 +15,14 @@ export const commandPalette = manifest({
   name: "command-palette",
   setup: paletteSetup,
   app: paletteApp,
-  stories: { ...stories, framesEight, twoPalettes, emptyQueryOrder, typingUnderHeldStore },
+  stories: {
+    ...stories,
+    ...toldStories,
+    framesEight,
+    twoPalettes,
+    emptyQueryOrder,
+    typingUnderHeldStore,
+  },
   samples: [samples],
   stressSamples: [stressSamples],
   long: Option.none(),

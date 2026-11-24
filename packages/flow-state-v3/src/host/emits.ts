@@ -2,12 +2,14 @@ import { Cause, Option, Predicate, Result } from "effect";
 import type { Values } from "../core/compiled.ts";
 import type { EvidenceOf } from "../core/evidence.ts";
 import { LOCAL_PREFIX } from "../core/identity.ts";
+import { flowErrorOf } from "../error.ts";
 import { addressOf } from "../core/instances.ts";
 import { type ActorId, actorKey } from "../core/world.ts";
 
 /**
- * An `onEmit` record as the host reads it, its literal types erased: a handler per root emit, and
- * a record per slot holding its fragment's handlers the same way.
+ * An `onEmit` record as the listener sets hold it, behind the face: the handle's `onEmit` takes
+ * `EmitHandlersOf<D>`, typed by the definition's emits and slots, and only this owner reads the
+ * record erased, by key.
  */
 // FLOW_STATE_ALLOW_UNKNOWN: an authored record of handlers and records, read by key.
 export type EmitHandlers = Readonly<Record<string, unknown>>;
@@ -93,7 +95,22 @@ export const makeEmits = (report: (cause: Cause.Cause<unknown>) => void) => {
         found.root ? handler(e.payload) : handler(e.payload, found.heard),
       );
 
-      if (Result.isFailure(ran)) report(Cause.die(ran.failure));
+      if (Result.isFailure(ran))
+        report(
+          Cause.die(
+            flowErrorOf(
+              [
+                {
+                  code: "Defect",
+                  path: [e.actor.machine, e.actor.name, "onEmit", e.name],
+                  summary: `a listener of ${e.name} threw`,
+                  help: "Fix the listener; what it threw is this error's cause.",
+                },
+              ],
+              ran.failure,
+            ),
+          ),
+        );
     }
   };
 

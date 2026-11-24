@@ -7,6 +7,9 @@ import { AddressForm } from "./address-form.ts";
 import { CardForm } from "./card-form.ts";
 import { ThreeDSecure } from "./three-d-secure.ts";
 
+// The longest address line each delivery method's courier prints on a label.
+const COURIER_LINE = { standard: 35, express: 30 };
+
 /**
  * A cart's checkout steps: address, then shipping (a method, then a delivery slot), then pay. It
  * reads its cart's item count and whether the cart still waits on the cart service, its shopper's
@@ -118,6 +121,12 @@ export const CheckoutFlowMachine = machine(CheckoutFlow, ({ S, E, C }) => ({
         form: {
           input: ({ memory }) => ({ line1: memory.draft }),
           callbacks: { onDraft: { updateMemory: ({ payload }) => ({ draft: payload.line1 }) } },
+          guards: {
+            allowed: ({ payload, memory }) =>
+              payload.text.length <=
+                (memory.method === "express" ? COURIER_LINE.express : COURIER_LINE.standard) ||
+              deny("LongerThanTheCourierTakes"),
+          },
         },
       },
       on: {

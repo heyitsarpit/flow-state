@@ -1,7 +1,7 @@
 import { expect } from "vite-plus/test";
 import { Step, type Scripted, type StoryRun } from "../../src/host/testing/index.ts";
 import { render, TraceRecord } from "../../src/host/trace.ts";
-import { RuntimeDefaults } from "../../src/index.ts";
+import { type Machine, RuntimeDefaults } from "../../src/index.ts";
 import { checked } from "./rules.ts";
 
 const disposals = (run: StoryRun, open: number) =>
@@ -17,7 +17,9 @@ const disposals = (run: StoryRun, open: number) =>
  * the same trace (Turn I17, Stories I21); and the same steps, then the Runtime's disposal and its
  * disposal bound (`RuntimeDefaults.disposalBound`), end the disposal once in the last open (Actors R22, R23).
  */
-export const played = async <Names extends string>(story: Scripted<Names>) => {
+export const played = async <Names extends string, C>(
+  story: Scripted<Names, Machine["definition"], C>,
+) => {
   const run = checked(await story.run());
   const again = await story.run();
 

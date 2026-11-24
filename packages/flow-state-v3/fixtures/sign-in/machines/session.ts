@@ -79,6 +79,7 @@ export const AuthSession = definition({
     }),
   }),
   schedules: { idle: { restartOn: Schema.Number } },
+  emits: { SignedOut: { why: Schema.Literals(["idle", "user"]) } },
 });
 
 /**
@@ -109,9 +110,10 @@ const account = ({ memory }: { readonly memory: typeof AuthSession.Memory.Type }
  * again, and a playing video stops it until the user is active again. A policy longer than the
  * longest timer, or an activity report the page cannot read, is the session's issue until the next
  * policy or report. A sensitive change asks the user to sign in again first; signing out meanwhile
- * interrupts it, which the session notes.
+ * interrupts it, which the session notes. Signing out tells the page once why: idle, so it can say
+ * the session timed out, or the user's own.
  */
-export const AuthSessionMachine = machine(AuthSession, ({ S, E, O }) => ({
+export const AuthSessionMachine = machine(AuthSession, ({ S, E, O, emits }) => ({
   default: S.SIGNED_OUT,
   on: {
     Handle: { updateMemory: ({ event }) => ({ handle: event.handle, edited: true }) },
@@ -241,17 +243,21 @@ export const AuthSessionMachine = machine(AuthSession, ({ S, E, O }) => ({
       exits: {
         Confirmed: { target: S.SIGNED_IN, updateMemory: () => ({ notice: "" }) },
         Cancelled: S.SIGNED_IN,
-        TimedOut: S.SIGNED_OUT,
+        TimedOut: { target: S.SIGNED_OUT, emit: [emits.SignedOut({ why: "idle" })] },
       },
       on: {
         ReauthAccepted: { raise: [E.REAUTH.Accepted] },
         ReauthRefused: { raise: [E.REAUTH.Refused] },
         ReauthCancelled: { raise: [E.REAUTH.Cancel] },
-        SignOut: S.SIGNED_OUT,
+        SignOut: { target: S.SIGNED_OUT, emit: [emits.SignedOut({ why: "user" })] },
       },
     },
     SIGNED_IN: {
-      on: { TimedOut: S.SIGNED_OUT, SignOut: S.SIGNED_OUT, Reauthenticate: S.REAUTH },
+      on: {
+        TimedOut: { target: S.SIGNED_OUT, emit: [emits.SignedOut({ why: "idle" })] },
+        SignOut: { target: S.SIGNED_OUT, emit: [emits.SignedOut({ why: "user" })] },
+        Reauthenticate: S.REAUTH,
+      },
       schedules: {
         idle: {
           schedule: ({ memory }) => memory.idleMs,

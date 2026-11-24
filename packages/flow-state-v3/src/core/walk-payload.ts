@@ -1,11 +1,17 @@
 import { Option, Result } from "effect";
 import { admitted } from "./boundary.ts";
-import type { Alternative, EventEntry, Payload, Values } from "./compiled.ts";
+import {
+  type Alternative,
+  callSlot,
+  type EventEntry,
+  type Payload,
+  type Values,
+} from "./compiled.ts";
 import { readsOf } from "./reads.ts";
 import { recordFrom } from "./turn.ts";
 import type { View } from "./walk-record.ts";
-import { refuse, type Walking, walkingOn } from "./walk-state.ts";
-import type { Emit } from "./walk-types.ts";
+import { refuse, viewOf, type Walking, walkingOn } from "./walk-state.ts";
+import type { Asks, Emit } from "./walk-types.ts";
 
 /**
  * Where a part's payloads are read: its scope's view, its site, its before memory with its site's
@@ -84,3 +90,48 @@ export const emitsOf = (w: Walking, from: PayloadFrom, alternative: Alternative)
         )
       : [],
   );
+
+/**
+ * How an instance's guard ports are answered in a walk: its host's filling, read on the host's
+ * before view with the payload as its `payload`, after the port's Schema checks the payload; a
+ * port the host left unfilled is optional, and allows.
+ */
+export const asksOf =
+  // RETURN_TYPE: the Asks contract a turn input holds.
+  (w: Walking, view: View): Asks =>
+    (port, payload) => {
+      const ports = Option.flatMap(view.slot, (slot) =>
+        Option.map(slot.fragment.fragment, (facts) => ({ slot, facts })),
+      );
+
+      for (const { slot, facts } of Option.toArray(ports))
+        for (const host of Option.toArray(viewOf(w, view.host))) {
+          const filling = slot.guards.get(port);
+          const entry = facts.guards.get(port);
+
+          if (filling === undefined || entry === undefined) return Result.succeed(true);
+
+          const checked = admitted(entry.entry.walk, entry.entry.names, payload);
+
+          if (Option.isNone(checked)) return Result.fail({ slot: filling.slot });
+
+          const answer = callSlot(
+            filling,
+            readsOf(
+              {
+                state: host.state,
+                memory: host.before,
+                context: host.context,
+                props: host.props,
+                copy: host.copy,
+              },
+              "Guard",
+              { event: checked.value },
+            ),
+          );
+
+          return Result.mapError(answer, (slot) => ({ slot }));
+        }
+
+      return Result.succeed(true);
+    };

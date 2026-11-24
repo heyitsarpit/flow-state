@@ -3,6 +3,7 @@ import {
   Abandon,
   type Compiled,
   type EventEntry,
+  Guard,
   type PayloadInput,
   type Values,
 } from "./core/compiled.ts";
@@ -24,13 +25,14 @@ import {
 } from "./definition.ts";
 import type { BodyTokens, FragmentBody, Parts } from "./derive.ts";
 import type { Tokens } from "./event-tokens.ts";
-import type { Placed, PortTokens, Subroutine, Trait } from "./fragment-types.ts";
+import type { GuardTokens, Placed, PortTokens, Subroutine, Trait } from "./fragment-types.ts";
+import type { EmitsConfig } from "./declaration-of.ts";
 import { is } from "./config.ts";
 import { builder, door } from "./entry.ts";
 import { invalid } from "./error.ts";
 import { payloadOf } from "./events.ts";
-import type { Callback, Exit, OptionalCallback } from "./flow.ts";
-import type { ActionInternals } from "./handles.ts";
+import type { Callback, Exit, GuardPort, OptionalCallback, OptionalGuard } from "./flow.ts";
+import { type ActionInternals, type GuardInternals, slot } from "./handles.ts";
 import { compiledFrom, type Exact, type FragmentExtras } from "./machine.ts";
 import { type Container, internalsOf, isMade, made, madeCallable, ownerOf } from "./made.ts";
 import { type PlacementInternals, placementsOf } from "./placement.ts";
@@ -47,6 +49,8 @@ type FragmentConfig = {
   readonly internalEvents?: Readonly<Record<string, EventFields>>;
   readonly exits?: Readonly<Record<string, Exit>>;
   readonly callbacks?: Readonly<Record<string, Callback | OptionalCallback>>;
+  readonly guards?: Readonly<Record<string, GuardPort | OptionalGuard>>;
+  readonly emits?: ErasedConfig["emits"];
   readonly memory?: ErasedConfig["memory"];
   readonly operations?: ErasedConfig["operations"];
   readonly schedules?: ErasedConfig["schedules"];
@@ -95,6 +99,39 @@ const portsOf = (
   port: { readonly owner: symbol; readonly fragment: string },
   names: ReadonlyArray<string>,
 ) => Object.fromEntries(names.map((name) => [name, portToken(kind, port, name)]));
+
+// The guard tokens of a fragment's ports: `guards.x` asks with an empty payload, `guards.x.from(f)`
+// maps it from the part's view; each compiles at its place to a port its host answers.
+const guardTokensOf = (owner: symbol, names: ReadonlyArray<string>) =>
+  Object.fromEntries(
+    names.map((name) => {
+      const asked = (payload: Option.Option<(input: PayloadInput) => Values>) =>
+        made("guard", owner, { operation: `guards.${name}` }, {
+          make: (at) =>
+            Guard.Port({
+              port: name,
+              payload: Option.map(payload, (run) => slot<(input: PayloadInput) => Values>(at, run)),
+            }),
+        } satisfies GuardInternals);
+
+      return [
+        name,
+        made(
+          "guard",
+          owner,
+          {
+            operation: `guards.${name}`,
+            from: builder(`guards.${name}.from`, (map: (input: PayloadInput) => Values) =>
+              asked(Option.some(map)),
+            ),
+          },
+          {
+            make: () => Guard.Port({ port: name, payload: Option.none() }),
+          } satisfies GuardInternals,
+        ),
+      ];
+    }),
+  );
 
 // RETURN_TYPE: the Compiled event entry of a port's payload.
 const entryOf = (fields: Fields): EventEntry => ({
@@ -155,13 +192,16 @@ const fragmentOf = (kind: "trait" | "subroutine", config: FragmentConfig, body: 
     schedules: config.schedules ?? {},
     traits: config.traits ?? {},
     operations: config.operations ?? noOperations,
+    emits: config.emits ?? {},
   });
 
   const owner = ownerOf("definition", definition);
+  const guards = config.guards ?? {};
 
   const tokens = {
     exits: portsOf("exitTo", { owner, fragment: config.id }, Object.keys(exits)),
     callbacks: portsOf("notify", { owner, fragment: config.id }, Object.keys(callbacks)),
+    guards: guardTokensOf(owner, Object.keys(guards)),
   };
 
   // RETURN_TYPE: the written body with its declared default, as the compiler reads every body.
@@ -193,6 +233,14 @@ const fragmentOf = (kind: "trait" | "subroutine", config: FragmentConfig, body: 
             : { entry: entryOf(port.fields), optional: false },
         ]),
       ),
+      guards: new Map(
+        Object.entries(guards).map(([name, port]) => [
+          name,
+          "of" in port
+            ? { entry: entryOf(port.of.fields), optional: true }
+            : { entry: entryOf(port.fields), optional: false },
+        ]),
+      ),
       abandoned: abandonedOf(compile, written),
     }),
   };
@@ -211,8 +259,10 @@ const fragmentOf = (kind: "trait" | "subroutine", config: FragmentConfig, body: 
     State: definition.State,
     Input: definition.Input,
     Memory: definition.Memory,
+    Emits: definition.Emits,
     exits: tokens.exits,
     callbacks: tokens.callbacks,
+    guards: tokens.guards,
     each,
     resumable,
     resetOn,
@@ -249,12 +299,16 @@ type SharedConfig<
   Sch extends ScheduleDecls,
   Cb,
   Tr,
+  Em,
+  G,
 > = {
   readonly id: Id;
   readonly hostEvents?: Hosted;
   readonly events?: Ev;
   readonly internalEvents?: In;
   readonly callbacks?: Cb;
+  readonly guards?: G;
+  readonly emits?: Em;
   readonly memory?: M;
   readonly operations?: (tokens: { readonly E: Tokens<In, Id> }) => O;
   readonly schedules?: Sch;
@@ -265,16 +319,17 @@ type SharedConfig<
  * The tokens a fragment's body receives: its own definition's `S`, `E`, `O` and `C`, and its
  * `exits` and `callbacks` tokens.
  */
-export type FragmentTokens<D extends AnyDefinition, Ex, Cb> = BodyTokens<D> & {
+export type FragmentTokens<D extends AnyDefinition, Ex, Cb, G = Empty> = BodyTokens<D> & {
   readonly exits: PortTokens<"exitTo", Ex, Parts<D>["Memory"], Parts<D>["Id"]>;
   readonly callbacks: PortTokens<"notify", Cb, Parts<D>["Memory"], Parts<D>["Id"]>;
+  readonly guards: GuardTokens<G, Parts<D>["Memory"], Parts<D>["Id"]>;
 };
 
 // The body function, its result captured as B and held to the fragment's body at every depth, as
 // a machine's is.
-type BodyOf<D, Ex, Cb, B> = [D] extends [AnyDefinition]
+type BodyOf<D, Ex, Cb, B, G = Empty> = [D] extends [AnyDefinition]
   ? (
-      tokens: FragmentTokens<D, Ex, Cb>,
+      tokens: FragmentTokens<D, Ex, Cb, G>,
     ) => [FragmentBody<D>] extends [B] ? B : B & Exact<B, FragmentBody<D>>
   : never;
 
@@ -286,7 +341,8 @@ type TraitDefinition<
   Id extends string,
   Sch extends ScheduleDecls,
   Tr extends Readonly<Record<string, Placed>>,
-> = Definition<readonly [], Hosted, In, M, O, Empty, Id, Sch, Tr, true>;
+  Em extends EmitsConfig = Empty,
+> = Definition<readonly [], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
 
 /**
  * Declares a trait: a fragment of memory and handlers placed on a machine's root or on a state,
@@ -315,12 +371,14 @@ export const trait = door<
     const Sch extends ScheduleDecls = Empty,
     const Cb extends Ports<Callback | OptionalCallback> = Empty,
     Tr extends Readonly<Record<string, Placed>> = Empty,
-    D extends AnyDefinition = TraitDefinition<Hosted & Ev, In, M, O, Id, Sch, Tr>,
+    const Em extends EmitsConfig = Empty,
+    const G extends Ports<GuardPort | OptionalGuard> = Empty,
+    D extends AnyDefinition = TraitDefinition<Hosted & Ev, In, M, O, Id, Sch, Tr, Em>,
     B extends FragmentBody<D> = FragmentBody<D>,
   >(
-    config: SharedConfig<Hosted, Ev, In, M, O, Id, Sch, Cb, Tr>,
-    body: BodyOf<NoInfer<D>, Empty, NoInfer<Cb>, B>,
-  ) => Trait<Hosted & Ev, In, M, O, Id, Sch, Cb, Tr>
+    config: SharedConfig<Hosted, Ev, In, M, O, Id, Sch, Cb, Tr, Em, G>,
+    body: BodyOf<NoInfer<D>, Empty, NoInfer<Cb>, B, NoInfer<G>>,
+  ) => Trait<Hosted & Ev, In, M, O, Id, Sch, Cb, Tr, Em, G>
 >("trait", (config: FragmentConfig, body: BodyFunction) => fragmentOf("trait", config, body));
 
 /**
@@ -352,16 +410,18 @@ export const subroutine = door<
     const Ex extends Ports<Exit> = Empty,
     const Cb extends Ports<Callback | OptionalCallback> = Empty,
     Tr extends Readonly<Record<string, Placed>> = Empty,
-    D extends AnyDefinition = SubroutineDefinition<States, Hosted & Ev, In, M, O, Id, Sch, Tr>,
+    const Em extends EmitsConfig = Empty,
+    const G extends Ports<GuardPort | OptionalGuard> = Empty,
+    D extends AnyDefinition = SubroutineDefinition<States, Hosted & Ev, In, M, O, Id, Sch, Tr, Em>,
     B extends FragmentBody<D> = FragmentBody<D>,
   >(
-    config: SharedConfig<Hosted, Ev, In, M, O, Id, Sch, Cb, Tr> & {
+    config: SharedConfig<Hosted, Ev, In, M, O, Id, Sch, Cb, Tr, Em, G> & {
       readonly states?: States;
       readonly default?: NamesOf<States>;
       readonly exits?: Ex;
     },
-    body: BodyOf<NoInfer<D>, NoInfer<Ex>, NoInfer<Cb>, B>,
-  ) => Subroutine<States, Hosted & Ev, In, M, O, Id, Sch, Ex, Cb, Tr>
+    body: BodyOf<NoInfer<D>, NoInfer<Ex>, NoInfer<Cb>, B, NoInfer<G>>,
+  ) => Subroutine<States, Hosted & Ev, In, M, O, Id, Sch, Ex, Cb, Tr, Em, G>
 >("subroutine", (config: FragmentConfig, body: BodyFunction) =>
   fragmentOf("subroutine", config, body),
 );
@@ -375,4 +435,5 @@ type SubroutineDefinition<
   Id extends string,
   Sch extends ScheduleDecls,
   Tr extends Readonly<Record<string, Placed>>,
-> = Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true>;
+  Em extends EmitsConfig = Empty,
+> = Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;

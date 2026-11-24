@@ -29,12 +29,12 @@ import {
   endedViewOf,
 } from "./walk-state.ts";
 import { PartCause, type PartRun, type TurnInput, TurnResult } from "./walk-types.ts";
-import { emitsOf, payloadFor } from "./walk-payload.ts";
+import { asksOf, emitsOf, payloadFor } from "./walk-payload.ts";
 
 // The input the selection of one scope reads, as the root's turn input does, at that scope (its
 // guards read its own lanes); a fragment reads no context and is never late.
 // RETURN_TYPE: the selection of every scope reads one TurnInput shape.
-const inputOf = (input: TurnInput, view: View, event: Values, tag: string): TurnInput =>
+const inputOf = (w: Walking, input: TurnInput, view: View, event: Values, tag: string): TurnInput =>
   view.key === ROOT
     ? { ...input, at: ROOT, tag, payload: event }
     : {
@@ -46,6 +46,8 @@ const inputOf = (input: TurnInput, view: View, event: Values, tag: string): Turn
         history: view.history,
         memory: view.before,
         context: {},
+        props: {},
+        asks: asksOf(w, view),
         tag,
         payload: event,
         late: false,
@@ -201,7 +203,7 @@ const fill = (
   path: ReadonlyArray<string>,
 ) =>
   Selected.$match(
-    choose(inputOf(w.input, host, event.payload, event.tag), [level], {
+    choose(inputOf(w, w.input, host, event.payload, event.tag), [level], {
       state: host.state,
       memory: host.before,
       context: host.context,
@@ -229,7 +231,7 @@ const reach = (
   path: ReadonlyArray<string>,
 ) => {
   for (const view of Option.toArray(viewOf(w, target.at))) {
-    const scoped = inputOf(w.input, view, event.payload, raise.event);
+    const scoped = inputOf(w, w.input, view, event.payload, raise.event);
 
     Selected.$match(choose(scoped, levelsOf(scoped), { ...view, memory: view.before }), {
       Chosen: (chosen) => {
@@ -463,7 +465,7 @@ export const runTurn = (input: TurnInput): TurnResult => {
   if (Option.isNone(source)) return TurnResult.Unhandled();
 
   const view = source.value;
-  const scoped = inputOf(input, view, input.payload, input.tag);
+  const scoped = inputOf(w, input, view, input.payload, input.tag);
 
   return Selected.$match(choose(scoped, levelsOf(scoped), { ...view, memory: view.before }), {
     Defect: ({ slot }) => TurnResult.Refused({ code: "GuardDefect", slot }),

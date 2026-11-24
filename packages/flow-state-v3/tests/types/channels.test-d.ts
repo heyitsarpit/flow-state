@@ -306,12 +306,12 @@ describe("guard ports (Machines O1, O4)", () => {
     states: ["OPEN"],
     events: {},
     memory: {
-      items: Flow.initial(
+      lines: Flow.initial(
         Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
         [],
       ),
     },
-    traits: { items: Item.each({ of: "items", by: "id", max: 50 }) },
+    traits: { items: Item.each({ of: "lines", by: "id", max: 50 }) },
   });
 
   it("a host fills a required guard with its declared payload and its own memory; an optional one may be left unfilled", () => {
@@ -325,7 +325,7 @@ describe("guard ports (Machines O1, O4)", () => {
               mayCheck: ({ payload, memory }) => {
                 expectTypeOf(payload).toEqualTypeOf<{ readonly text: string }>();
 
-                return memory.items.length > 1 || deny("LastItem");
+                return memory.lines.length > 1 || deny("LastItem");
               },
             },
           },

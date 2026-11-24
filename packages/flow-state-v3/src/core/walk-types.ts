@@ -1,5 +1,5 @@
-import { Data, type Option } from "effect";
-import type { Compiled, Series, Values } from "./compiled.ts";
+import { Data, type Option, Result } from "effect";
+import type { Compiled, Denial, Series, Values } from "./compiled.ts";
 import type { Part } from "./evidence.ts";
 import type { AddressKey, InstanceStep, Instances, Repair } from "./instances.ts";
 import type { Move } from "./tree.ts";
@@ -127,6 +127,7 @@ export type TurnInput = {
   readonly memory: Values;
   readonly context: Values;
   readonly props: Values;
+  readonly asks: Asks;
   readonly instances: Instances;
   readonly at: AddressKey;
   readonly tag: string;
@@ -149,3 +150,18 @@ export type TurnInput = {
     readonly output: unknown;
   }>;
 };
+
+/**
+ * How a scope's guard ports are answered: a fragment's by its host's filling on the payload,
+ * true or a denial, an unfilled optional one true; a filling that throws, or a payload its port's
+ * Schema refuses, fails with its slot.
+ */
+export type Asks = (
+  port: string,
+  payload: Values,
+) => Result.Result<true | Denial, { readonly slot: string }>;
+
+/**
+ * The root's answers: it asks no port, since only a fragment declares them.
+ */
+export const NO_ASKS: Asks = () => Result.succeed(true);

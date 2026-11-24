@@ -29,8 +29,9 @@ export const BatchFacts = Context.Reference<{
  * monotonic millisecond reader (`performance.now` in dev): a host that gives one has each step
  * timed, and a step slower than `RuntimeDefaults.slowWorkBudget` reported SlowWork; production
  * gives none and times nothing. A test host gives none unless its test controls the readings, so
- * evidence stays deterministic. `report` takes each cleanup failure found after `dispose()` stopped
- * waiting for its bound, with its whole Cause, as a page reports an unhandled error.
+ * evidence stays deterministic. `report` takes each failure no caller can be handed, as a page
+ * reports an unhandled error: a cleanup failure found after `dispose()` stopped waiting for its
+ * bound, with its whole Cause, and an emit listener's throw, as a FlowError keeping what it threw.
  */
 export class Host extends Context.Service<
   Host,
@@ -40,7 +41,7 @@ export class Host extends Context.Service<
     readonly sessionSeed: string;
     readonly freezeValues: boolean;
     readonly workClock: Option.Option<() => number>;
-    // FLOW_STATE_ALLOW_UNKNOWN: a late cleanup fails with whatever it threw.
+    // FLOW_STATE_ALLOW_UNKNOWN: a late cleanup or a listener fails with whatever it threw.
     readonly report: (cause: Cause.Cause<unknown>) => void;
   }
 >()("flow-state/Host") {}

@@ -52,6 +52,7 @@ export type Kind =
   | "notify"
   | "exitTo"
   | "emit"
+  | "guardPort"
   | "optional";
 
 /**

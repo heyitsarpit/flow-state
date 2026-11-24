@@ -17,7 +17,11 @@ export const search = manifest({
   name: "search",
   setup: searchFragments.setup,
   app: searchFragments.app,
-  stories: { ...typeaheadStories, ...resultsStories, ...searchFragments.stories },
+  stories: {
+    ...typeaheadStories,
+    ...resultsStories,
+    ...searchFragments.stories,
+  },
   samples: [typeaheadSamples, resultsSamples, ...searchFragments.samples],
   stressSamples: [typeaheadSamples, resultsSamples, ...searchFragments.stressSamples],
   long: Option.none(),

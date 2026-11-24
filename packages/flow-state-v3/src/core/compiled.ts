@@ -67,6 +67,8 @@ export type Guard = Data.TaggedEnum<{
     key: Option.Option<Slot<(input: GuardInput) => Values>>;
     times: number;
   };
+  // A fragment's guard port, answered by its host's filling on the payload it maps.
+  Port: { port: string; payload: Payload };
 }>;
 
 /**
@@ -691,6 +693,8 @@ export type FragmentSlot = {
   readonly input: Option.Option<Slot<(input: FillInput) => Values>>;
   readonly callbacks: ReadonlyMap<string, ReadonlyArray<Alternative>>;
   readonly exits: ReadonlyMap<string, ReadonlyArray<Alternative>>;
+  // The host's filling of each guard port it fills.
+  readonly guards: ReadonlyMap<string, Slot<(input: GuardInput) => true | Denial>>;
   readonly fragment: Compiled;
 };
 
@@ -705,6 +709,7 @@ export type FragmentFacts = {
     string,
     { readonly entry: EventEntry; readonly optional: boolean }
   >;
+  readonly guards: ReadonlyMap<string, { readonly entry: EventEntry; readonly optional: boolean }>;
   readonly abandoned: ReadonlyArray<Abandon>;
 };
 
@@ -714,7 +719,7 @@ export type FragmentFacts = {
  */
 export type PropsEntry = {
   // FLOW_STATE_ALLOW_UNKNOWN: a prop's value is of its declared type, checked here.
-  readonly checks: ReadonlyMap<string, (value: unknown) => boolean>;
+  readonly checks: ReadonlyMap<string, Slot<(value: unknown) => boolean>>;
   readonly defaults: Values;
 };
 

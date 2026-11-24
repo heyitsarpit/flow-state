@@ -36,7 +36,10 @@ export type MachineStoryRun<Names extends string, D extends AnyDefinition> = Sto
  * A scripted run of one local actor of a machine: its subject, made from its input and props as
  * the Story's first step; `send(event)`, `props(values)` and `emits([...])` act on it alone.
  */
-export type MachineStory<Names extends string, D extends AnyDefinition> = Scripted<Names, D> & {
+export type MachineStory<Names extends string, D extends AnyDefinition> = Omit<
+  Scripted<Names, D, Cut<D> & Snapshot<D>>,
+  "run"
+> & {
   // Methods, so two Stories of one machine compare without expanding every word.
   send(event: EventOf<D>): MachineStory<Names, D>;
   props(values: PropsPatchOf<D>): MachineStory<Names, D>;
@@ -95,7 +98,7 @@ export const machineStory = entry(
       config: configOf(setup),
       fixtures: options.fixtures ?? [],
       world: [],
-      focus: Option.some(actor),
+      focus: Option.some({ actor, slot: Option.none() }),
     };
 
     const created = StepData.create({

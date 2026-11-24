@@ -52,6 +52,7 @@ export const Quote = definition({
     AddonChosen: { addon: Schema.String, level: Schema.String, text: Schema.String },
     ReverseAddons: {},
     ClearAddons: {},
+    PreviewCover: { level: Schema.Literals(["third party", "comprehensive"]) },
   },
   memory: {
     quote: Flow.input(Schema.String),
@@ -78,7 +79,8 @@ export const Quote = definition({
  * and also asks the step to go back, two moves in one turn, which the quote refuses. On the
  * cover, add-ons are added, removed and put in reverse order; each starts from the level it was
  * left at. Clearing them forgets those levels while each removed add-on hands its level back, two
- * writes of the levels in one turn, which the quote refuses.
+ * writes of the levels in one turn, which the quote refuses. Previewing a cover reprices every
+ * add-on, in the order of the picked list.
  */
 export const QuoteMachine = machine(Quote, ({ S, E }) => ({
   default: S.DETAILS,
@@ -221,6 +223,9 @@ export const QuoteMachine = machine(Quote, ({ S, E }) => ({
                 },
                 ReverseAddons: {
                   updateMemory: ({ memory }) => ({ picked: memory.picked.toReversed() }),
+                },
+                PreviewCover: {
+                  raise: [E.addons.Price.from(({ event }) => ({ cover: event.level }))],
                 },
                 ClearAddons: { updateMemory: () => ({ picked: [], addonDrafts: {} }) },
               },

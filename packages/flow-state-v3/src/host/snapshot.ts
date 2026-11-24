@@ -355,6 +355,7 @@ export const snapshotIn = (
     shown({
       state: x.state,
       memory: x.memory,
+      props: x.props,
       lifecycle: restingLifecycleOf(world.life, "disposed"),
     }),
   );

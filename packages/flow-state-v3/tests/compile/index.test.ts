@@ -80,7 +80,17 @@ const authoredDefault = (machine: unknown, compiled: Compiled) => {
   const S = field(definition, "S");
   const C = new Proxy({}, { get: () => ({ change: () => ({}) }) });
   const body = field(field(field(machine, InternalsId), "internals"), "body");
-  const written = called(body, { S, E: field(definition, "E"), O: field(definition, "O"), C });
+  const emits = new Proxy({}, { get: () => Object.assign(() => ({}), { from: () => ({}) }) });
+
+  const written = called(body, {
+    S,
+    E: field(definition, "E"),
+    O: field(definition, "O"),
+    C,
+    P: C,
+    emits,
+  });
+
   const chosen = field(written, "default");
 
   return (

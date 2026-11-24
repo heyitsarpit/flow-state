@@ -32,9 +32,16 @@ type Branded = Pick<Story<string>, typeof StoryId | typeof SubjectId | "id" | "s
 // RETURN_TYPE: a type guard states the type it narrows to.
 const isConfig = (value: unknown): value is Config => Predicate.hasProperty(value, ConfigId);
 
+// An app's Story: a machine's or a fragment's Story runs its own stand-in app, which no config
+// lists, so it is no app's Story.
 // FLOW_STATE_ALLOW_UNKNOWN: a Story file's exports are whatever its module exports.
 // RETURN_TYPE: a type guard states the type it narrows to.
-const isStory = (value: unknown): value is Branded => Predicate.hasProperty(value, StoryId);
+const isStory = (value: unknown): value is Branded =>
+  Predicate.hasProperty(value, StoryId) &&
+  Predicate.hasProperty(value, SubjectId) &&
+  Predicate.hasProperty(value[SubjectId], "focus") &&
+  Option.isOption(value[SubjectId].focus) &&
+  Option.isNone(value[SubjectId].focus);
 
 // FLOW_STATE_ALLOW_UNKNOWN: a module's namespace holds whatever the file exports.
 type Module = Readonly<Record<string, unknown>>;

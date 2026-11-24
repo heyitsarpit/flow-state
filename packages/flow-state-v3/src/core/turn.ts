@@ -11,6 +11,7 @@ import {
   isReadWrites,
   type ReadWrite,
   type Values,
+  type Denial,
 } from "./compiled.ts";
 import type { Step } from "./schedule-plan.ts";
 import type { readsOf } from "./reads.ts";
@@ -155,6 +156,13 @@ const retryableVerdict = (view: LaneView, times: number) =>
     Held: ({ retryCount }) => (retryCount < times ? PASSED : RETRY_LIMIT),
   });
 
+// A guard port asked with no payload asks with the empty one.
+const NO_PAYLOAD = Result.succeed<Values>({});
+
+// A host's answer to a guard port as a guard's verdict.
+const answered = (answer: true | Denial) =>
+  answer === true ? PASSED : Verdict.Declined({ code: answer.code });
+
 const verdictOf = (checked: Result.Result<Verdict, Failed>) =>
   Result.getOrElse(checked, (failed) => Verdict.Defect({ slot: failed.slot }));
 
@@ -179,6 +187,19 @@ const guardCheck = (guard: Guard, input: TurnInput, read: GuardRead) =>
       verdictOf(
         Result.map(keyOf(key, read), (k) =>
           retryableVerdict(input.lane(input.at, operation, k), times),
+        ),
+      ),
+    Port: ({ port, payload }) =>
+      verdictOf(
+        Result.map(
+          Result.flatMap(
+            Option.match(payload, {
+              onNone: () => NO_PAYLOAD,
+              onSome: (map) => recordFrom(map, read),
+            }),
+            (given) => input.asks(port, given),
+          ),
+          answered,
         ),
       ),
   });

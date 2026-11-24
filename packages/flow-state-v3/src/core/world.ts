@@ -261,10 +261,10 @@ export type StoredSource = Exclude<IssueSource, { readonly _tag: "Schedule" | "E
 export type StoredIssue = Issue & { readonly source: StoredSource };
 
 /**
- * What an identity showed when its last incarnation ended: its terminal snapshot's state and
- * memory, kept until the identity starts again.
+ * What an identity showed when its last incarnation ended: its terminal snapshot's state, memory
+ * and props, kept until the identity starts again.
  */
-export type Ended = { readonly state: string; readonly memory: Values };
+export type Ended = { readonly state: string; readonly memory: Values; readonly props: Values };
 
 /**
  * Where a lane's head stands: one tag per history and wait, never a flag (WriteLanes model).

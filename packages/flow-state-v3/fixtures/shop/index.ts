@@ -1,3 +1,4 @@
+import { courierStories } from "./stories/courier.ts";
 import { shopFragments } from "./fragments.ts";
 import { actorRef } from "../../src/index.ts";
 import { PayMachine } from "../services/shop/machines/pay.ts";
@@ -77,6 +78,7 @@ export const shop = manifest({
   setup: shopFragments.setup,
   app: shopFragments.app,
   stories: {
+    ...courierStories,
     ...stories,
     flowBoundLate,
     browse,

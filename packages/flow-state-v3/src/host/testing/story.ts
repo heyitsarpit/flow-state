@@ -80,18 +80,22 @@ export const SubjectId = "~flow-state/Subject";
  * What every Story is, whatever its words: its id, its subject, its steps, and its run, over its
  * own steps or another array of them. The helpers that run, sweep and judge Stories take it.
  */
-export type Scripted<Names extends string = never, Ds extends AnyDefinition = AnyDefinition> = {
+export type Scripted<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+  C = Cut<Ds>,
+> = {
   readonly [StoryId]: string;
   readonly [SubjectId]: Subject;
   readonly id: string;
   readonly steps: Steps<Names>;
   readonly run: {
-    (): Promise<StoryRun<Names, Ds>>;
-    <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds>>;
+    (): Promise<StoryRun<Names, Ds, C>>;
+    <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds, C>>;
     <N extends string>(options: {
       readonly steps: Steps<N>;
       readonly seed: number;
-    }): Promise<StoryRun<N, Ds>>;
+    }): Promise<StoryRun<N, Ds, C>>;
   };
 };
 

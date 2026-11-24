@@ -10,7 +10,7 @@ import type { EventOf, Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { entry } from "../entry.ts";
 import type { Driver } from "./driver.ts";
-import type { EmitHandlers, Emits } from "./emits.ts";
+import type { Emits } from "./emits.ts";
 import type { ActorRef } from "./refs.ts";
 import { outside, type Snapshot, snapshotOf } from "./snapshot.ts";
 
@@ -48,8 +48,7 @@ export type PropsPatchOf<D extends AnyDefinition> = {
  * - A patch with a prop its Schema refuses throws `InvalidProps` and sends nothing.
  */
 export type LocalActor<D extends AnyDefinition = AnyDefinition> = Actor<D> & {
-  // A method, so a handle of one machine reads as a handle of any machine.
-  setProps(patch: PropsPatchOf<D>): void;
+  readonly setProps: (patch: PropsPatchOf<D>) => void;
 };
 
 /**
@@ -60,7 +59,9 @@ export const checkedProps = (compiled: Compiled, given: Values, what: string) =>
   const refused = Object.entries(given).filter(
     ([name, value]) =>
       value !== undefined &&
-      !Option.exists(Option.fromUndefinedOr(compiled.props.checks.get(name)), (is) => is(value)),
+      !Option.exists(Option.fromUndefinedOr(compiled.props.checks.get(name)), (is) =>
+        is.run(value),
+      ),
   );
 
   const [first, ...rest] = refused.map(
@@ -119,7 +120,7 @@ export const makeHandles = (driver: Driver, emits: Emits) => {
     getSnapshot: entry(`getSnapshot of ${actor.name}`, () =>
       Option.map(snapshotOf(driver, actor), (x) => outside(machine, x)),
     ),
-    onEmit: entry(`onEmit of ${actor.name}`, (handlers: EmitHandlers) =>
+    onEmit: entry(`onEmit of ${actor.name}`, (handlers: EmitHandlersOf<D>) =>
       emits.listen(actor, handlers),
     ),
   });

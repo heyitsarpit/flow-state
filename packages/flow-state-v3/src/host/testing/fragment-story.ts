@@ -1,15 +1,15 @@
 import { type Duration, Option, Predicate, Schema } from "effect";
 import { is } from "../../config.ts";
-import { InternalsId, Source, type Values } from "../../core/compiled.ts";
+import { type Denial, InternalsId, Source, type Values } from "../../core/compiled.ts";
 import { defect } from "../../core/defect.ts";
-import { erasedDefinition } from "../../definition.ts";
+import { type AnyDefinition, erasedDefinition } from "../../definition.ts";
 import { door } from "../../entry.ts";
 import { Flow } from "../../flow.ts";
 import type { FragmentInternals } from "../../fragment.ts";
 import { erasedMachine } from "../../machine.ts";
 import { type Branded, type Container, internalsOf, isMade } from "../../made.ts";
-import { actorRef, app, configOf, runtimeSetup } from "../runtime.ts";
-import type { StoryRun } from "./run.ts";
+import { actorIdOf, actorRef, app, configOf, runtimeSetup } from "../runtime.ts";
+import type { Cut, StoryRun } from "./run.ts";
 import { type Step, StepData } from "./steps.ts";
 import { type NewName, type Story, storyOf } from "./story.ts";
 
@@ -52,6 +52,24 @@ const raiseIn = (E: Values, slot: string, tag: string) => {
     : defect(`the stand-in host cannot raise ${tag}`);
 };
 
+// The stand-in host's answers to its fragment's guards, by port: true, or a denial.
+const Answers = Schema.Record(
+  Schema.String,
+  Schema.Union([
+    Schema.Literal(true),
+    Schema.Struct({ _tag: Schema.Literal("Flow/Denial"), code: Schema.String }),
+  ]),
+);
+
+const ANSWERS = "answers";
+
+// FLOW_STATE_ALLOW_UNKNOWN: a stand-in memory field, of the Answers Schema it was declared with.
+const recordOf = (value: unknown) => (Schema.is(Answers)(value) ? value : {});
+
+// A port's answer as the Story last set it; a port it never answered allows.
+// FLOW_STATE_ALLOW_UNKNOWN: as above.
+const answerOf = (answers: unknown, port: string) => recordOf(answers)[port] ?? true;
+
 // The stand-in host of a fragment: OUTSIDE, then INSIDE, where a subroutine is the state and a
 // trait sits on it. Enter goes in with the fragment's input, Leave comes out (an abandonment), each
 // host event is raised in, each exit comes out and each callback is heard as is.
@@ -61,6 +79,7 @@ const hostOf = (fragment: Container) => {
   const facts = Option.toArray(compiled.fragment);
   const exits = facts.flatMap((f) => [...f.exits.keys()]);
   const callbacks = facts.flatMap((f) => [...f.callbacks.keys()]);
+  const guards = facts.flatMap((f) => [...f.guards.keys()]);
   const subroutine = kind === "subroutine";
   const slot = subroutine ? INSIDE : SLOT;
 
@@ -78,9 +97,13 @@ const hostOf = (fragment: Container) => {
     events: {
       Enter: Object.fromEntries(inputs.map((f) => [f.name, f.schema])),
       Leave: {},
+      Answer: { answers: Answers },
       ...placement.events,
     },
-    memory: Object.fromEntries(inputs.map((f) => [f.name, Schema.optionalKey(f.schema)])),
+    memory: {
+      ...Object.fromEntries(inputs.map((f) => [f.name, Schema.optionalKey(f.schema)])),
+      [ANSWERS]: Flow.initial(Answers, {}),
+    },
   });
 
   const machine = erasedMachine(Host, ({ S, E }) => {
@@ -88,6 +111,13 @@ const hostOf = (fragment: Container) => {
       input: ({ memory }: { readonly memory: Values }) =>
         Object.fromEntries(inputs.map((f) => [f.name, memory[f.name]])),
       callbacks: Object.fromEntries(callbacks.map((name) => [name, {}])),
+      // Each guard the fragment asks is answered as the Story last said, else allowed.
+      guards: Object.fromEntries(
+        guards.map((name) => [
+          name,
+          ({ memory }: { readonly memory: Values }) => answerOf(memory[ANSWERS], name),
+        ]),
+      ),
     };
 
     const exitsOut = Object.fromEntries(exits.map((name) => [name, stateIn(S, OUTSIDE)]));
@@ -100,6 +130,19 @@ const hostOf = (fragment: Container) => {
 
     return {
       default: stateIn(S, OUTSIDE),
+      on: {
+        Answer: {
+          updateMemory: ({
+            event,
+            memory,
+          }: {
+            readonly event: Values;
+            readonly memory: Values;
+          }) => ({
+            [ANSWERS]: { ...recordOf(memory[ANSWERS]), ...recordOf(event["answers"]) },
+          }),
+        },
+      },
       states: {
         [OUTSIDE]: {
           on: {
@@ -116,7 +159,7 @@ const hostOf = (fragment: Container) => {
     };
   });
 
-  return { machine, ref: actorRef(machine, "alone") };
+  return { machine, ref: actorRef(machine, "alone"), slot };
 };
 
 /**
@@ -127,18 +170,48 @@ export type FragmentStory<F extends Storied = Storied, Names extends string = ne
   readonly enter: (input: F["Input"]["Type"]) => FragmentStory<F, Names>;
   readonly send: (event: F["Event"]["Type"]) => FragmentStory<F, Names>;
   readonly leave: () => FragmentStory<F, Names>;
+  // A method, so two Stories of one fragment compare without expanding every answer.
+  guards(answers: GuardAnswersOf<F>): FragmentStory<F, Names>;
   readonly advance: (duration: Duration.Input) => FragmentStory<F, Names>;
   readonly checkpoint: <const N extends string>(
     name: N & NewName<N, Names>,
   ) => FragmentStory<F, Names | N>;
-  readonly run: () => Promise<StoryRun<Names>>;
+  readonly run: () => Promise<FragmentStoryRun<F, Names>>;
 };
+
+/**
+ * A finished fragment Story's run: each checkpoint is a cut that also shows the fragment's
+ * memory, as its instance had it there (undefined while it is not placed).
+ */
+export type FragmentStoryRun<F extends Storied, Names extends string> = StoryRun<
+  Names,
+  AnyDefinition,
+  Cut & {
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a snapshot shows an unplaced slot as absent, as the host's memory does
+    readonly memory: F["Memory"]["Type"] | undefined;
+  }
+>;
+
+// Any of a fragment's guards answered by name; one the Story leaves unanswered allows.
+type Answering<G> = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a guard the Story leaves unanswered allows
+  readonly [N in keyof G]?: true | Denial;
+};
+
+/**
+ * What a fragment Story's `guards` takes: any of the guards its fragment asks, by name, each
+ * answered true or with a denial, never false.
+ */
+export type GuardAnswersOf<F> = F extends { readonly guards: infer G }
+  ? Answering<G>
+  : Record<never, never>;
 
 /**
  * What `Story.fragment` takes: a trait or a subroutine, by its `Input` and `Event` Schemas.
  */
 export type Storied = Branded<"fragment"> & {
   readonly Input: { readonly Type: Values };
+  readonly Memory: { readonly Type: Values };
   readonly Event: { readonly Type: { readonly _tag: string } };
 };
 
@@ -147,6 +220,7 @@ type Erased = {
   readonly enter: (input: Values) => Erased;
   readonly send: (event: { readonly _tag: string }) => Erased;
   readonly leave: () => Erased;
+  readonly guards: (answers: Readonly<Record<string, true | Denial>>) => Erased;
   readonly advance: (duration: Duration.Input) => Erased;
   readonly checkpoint: (name: string) => Erased;
   readonly run: () => Promise<StoryRun<string>>;
@@ -169,6 +243,11 @@ const fragmentStoryOf = (
       ),
     send: (event) => next((s) => s.send(ref, event)),
     leave: () => next((s) => s.send(ref, { _tag: "Leave" })),
+    guards: (answers) =>
+      next(
+        (s) => s.ensure(ref),
+        (s) => s.send(ref, { _tag: "Answer", answers }),
+      ),
     advance: (duration) => next((s) => s.advance(duration)),
     checkpoint: (name) => fragmentStoryOf(empty, [...steps, StepData.checkpoint({ name })], ref),
     run: () => empty.run({ steps }),
@@ -193,14 +272,22 @@ export const fragmentStory = door<
   // RETURN_TYPE: the exported fragment Story with no checkpoints yet.
   <F extends Storied>(fragment: F, options: { readonly id: string }) => FragmentStory<F>
 >("Story.fragment", (fragment: Container, options: { readonly id: string }) => {
-  const { machine, ref } = hostOf(fragment);
+  const { machine, ref, slot } = hostOf(fragment);
 
   const setup = runtimeSetup({
     app: app({ id: `story-${options.id}`, machines: { alone: machine } }),
   });
 
   return fragmentStoryOf(
-    storyOf({ config: configOf(setup), fixtures: [], world: [], focus: Option.none() }, options.id),
+    storyOf(
+      {
+        config: configOf(setup),
+        fixtures: [],
+        world: [],
+        focus: Option.some({ actor: actorIdOf(ref), slot: Option.some(slot) }),
+      },
+      options.id,
+    ),
     [],
     ref,
   );

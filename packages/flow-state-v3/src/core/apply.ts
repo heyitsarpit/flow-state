@@ -78,7 +78,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
   const { incarnationOf } = tx;
   const mailed = makeMail(tx, context, parts.deliver, (actor) => context.wave(actor));
   const { decide } = makePlacements(tx, parts.entries);
-  const { workBefore, releaseOwned } = makeReleases(tx, lanes);
+  const { workBefore, workFor, releaseOwned } = makeReleases(tx, lanes);
 
   // An incarnation written, with its record marked when the change touches what it saves.
   const install = (next: Incarnation, save: boolean) => {
@@ -234,7 +234,8 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           Thaw: ({ at }) => ledger.thawed(incarnation.actor, at),
         });
 
-      const earlier = workBefore(incarnation.actor);
+      const released = endedReleases(before, turn);
+      const earlier = workFor(incarnation.actor, released);
       const recorded = lanes.membersOf(incarnation, turn, routeOf(trigger).own);
 
       tx.insertAct(
@@ -258,7 +259,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
       for (const ported of portsOf(compiled, incarnation.actor, turn)) tx.act(ported);
 
-      for (const [ended, operation] of endedReleases(before, turn))
+      for (const [ended, operation] of released)
         releaseOwned(incarnation, ended, operation, earlier);
 
       for (const repair of turn.repairs)

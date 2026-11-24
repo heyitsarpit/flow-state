@@ -125,8 +125,8 @@ const doubledAt = async (
     end,
   }: { readonly at: number; readonly slots: ReadonlySet<string>; readonly end: boolean },
 ) => {
-  const once = await reactionTurnsOf(story, ran.toSpliced(at, 0, reload));
-  const twice = await reactionTurnsOf(story, ran.toSpliced(at, 0, reload, reload));
+  const once = await reactionTurnsOf(story, reloadedAt(ran, at, [reload]));
+  const twice = await reactionTurnsOf(story, reloadedAt(ran, at, [reload, reload]));
   const both = [once, twice];
 
   if (both.some((v) => Predicate.isString(v) && v.startsWith("faulted")))
@@ -180,4 +180,11 @@ export const onceShard = (shard: number, of: number) => {
     },
     LIMITS.reloadSweep,
   );
-};
+}; // Steps with reloads inserted at `at`, without the Story's emits steps after them: they state what
+
+// the run with no reload tells, which a reload may change.
+const reloadedAt = (steps: ReadonlyArray<Step>, at: number, reloads: ReadonlyArray<Step>) => [
+  ...steps.slice(0, at),
+  ...reloads,
+  ...steps.slice(at).filter((step) => step._tag !== "emits"),
+];

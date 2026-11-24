@@ -4698,7 +4698,7 @@ tasks
 
             **Supersedes:** code:packages/flow-state-v3/src/host/driver.ts#drainInbox,
             code:packages/flow-state-v3/src/host/driver.ts#run, code:packages/flow-state-v3/src/host/driver.ts#stop;
-            code:packages/flow-state-v3/src/host/runtime.ts#getSnapshot;
+            code:packages/flow-state-v3/src/host/actor-handle.ts#getSnapshot;
             code:packages/flow-state-v3/src/host/edge.ts#pump, code:packages/flow-state-v3/src/host/edge.ts#settle;
             code:packages/flow-state-v3/src/core/tx.ts#Out; code:packages/flow-state-v3/src/core/step.ts#Capture. Do not
             delete it before its replacement lands and the suite passes.

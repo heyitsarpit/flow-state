@@ -24,6 +24,11 @@ export type EarlierWork = {
 };
 
 /**
+ * No work: what a turn whose ends release nothing takes before its members.
+ */
+export const NO_WORK: EarlierWork = { heads: new Map(), queued: new Set() };
+
+/**
  * What an ended instance's listed cancels release: only the work on its lanes commanded before the
  * turn that ended it. One owner decides that scope, for a turn's ends and an actor's end alike.
  */
@@ -107,5 +112,11 @@ export const makeReleases = (tx: Tx, lanes: LaneSteps) => {
         release(incarnation, instance, id, lane, earlier);
   };
 
-  return { workBefore, releaseOwned };
+  /**
+   * The work before a turn's members, taken only when the turn's ends release any.
+   */
+  const workFor = (actor: ActorId, ends: ReadonlyArray<readonly [Instance, string]>) =>
+    ends.length > 0 ? workBefore(actor) : NO_WORK;
+
+  return { workBefore, workFor, releaseOwned };
 };

@@ -121,8 +121,9 @@ export type Subject = {
   readonly config: RuntimeConfig;
   readonly fixtures: ReadonlyArray<Layer.Layer<never, unknown, FakeWorld>>;
   readonly world: ReadonlyArray<WorldWord>;
-  // A machine Story's one local actor, whose snapshot each checkpoint shows; none for an app's.
-  readonly focus: Option.Option<ActorId>;
+  // A machine Story's one local actor, whose snapshot each checkpoint shows, or a fragment
+  // Story's stand-in host with the slot whose memory it shows; none for an app's.
+  readonly focus: Option.Option<{ readonly actor: ActorId; readonly slot: Option.Option<string> }>;
 };
 
 type Target = ActorRef | EndpointHandle | { readonly "~server": AnyServer };
@@ -585,10 +586,14 @@ export const startRun = <Names extends string>(
   const focused = (at: Cut) =>
     Option.match(subject.focus, {
       onNone: () => at,
-      onSome: (actor) =>
+      onSome: ({ actor, slot }) =>
         Option.match(snapshotIn(tab.built.driver.world(), tab.built.driver.machines, actor), {
           onNone: () => at,
-          onSome: (shown) => ({ ...at, ...shown }),
+          onSome: (shown) =>
+            Option.match(slot, {
+              onNone: () => ({ ...at, ...shown }),
+              onSome: (name) => ({ ...at, memory: shown.memory[name] }),
+            }),
         }),
     });
 

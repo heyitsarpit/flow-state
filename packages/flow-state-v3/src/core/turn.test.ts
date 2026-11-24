@@ -4,7 +4,7 @@ import { definition, machine } from "../index.ts";
 import { activation } from "./test/ids.ts";
 import { LaneView } from "./turn.ts";
 import { runTurn } from "./walk.ts";
-import { TurnResult } from "./walk-types.ts";
+import { TurnResult, NO_ASKS } from "./walk-types.ts";
 import { ROOT } from "./instances.ts";
 import { compiledOf } from "../compiled-of.ts";
 
@@ -39,6 +39,7 @@ const turn = (late: boolean, from: number) =>
     memory: {},
     context: {},
     props: {},
+    asks: NO_ASKS,
     instances: new Map(),
     at: ROOT,
     tag: "Saved",

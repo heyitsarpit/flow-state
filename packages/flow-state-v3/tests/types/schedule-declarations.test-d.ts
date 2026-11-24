@@ -24,6 +24,7 @@ describe("a definition declares its schedules (Types R8; Schedules R16)", () => 
       | "state"
       | "exit"
       | "callback"
+      | "guard"
       | "optional"
     >();
   });

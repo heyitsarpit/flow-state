@@ -240,7 +240,8 @@ const Filling = Schema.Struct({
   input: Schema.optionalKey(Fn),
   resetOn: Schema.optionalKey(Fn),
   callbacks: Schema.optionalKey(On),
-}).annotate({ help: "Fill a slot with { input, resetOn, callbacks }." });
+  guards: Schema.optionalKey(Schema.Record(Schema.String, Fn)),
+}).annotate({ help: "Fill a slot with { input, resetOn, callbacks, guards }." });
 
 const Fillings = Schema.Record(Schema.String, Schema.UndefinedOr(Filling));
 
@@ -254,6 +255,7 @@ const StateBody: Schema.Decoder<unknown> = Schema.Struct({
   traits: Schema.optionalKey(Fillings),
   input: Schema.optionalKey(Fn),
   callbacks: Schema.optionalKey(On),
+  guards: Schema.optionalKey(Schema.Record(Schema.String, Fn)),
   exits: Schema.optionalKey(On),
   states: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.UndefinedOr(Schema.suspend(() => StateBody))),

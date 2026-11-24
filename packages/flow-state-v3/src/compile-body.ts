@@ -58,6 +58,7 @@ export type AnyState = {
   readonly traits?: Readonly<Partial<Record<string, AnyFilling>>> | undefined;
   readonly input?: ((input: never) => Values) | undefined;
   readonly callbacks?: AnyHandlers | undefined;
+  readonly guards?: AnyGuardFillings | undefined;
   readonly exits?: AnyHandlers | undefined;
   readonly on?:
     | Readonly<Partial<Record<string, AnyAlternative | ReadonlyArray<AnyAlternative>>>>
@@ -83,7 +84,14 @@ export type AnyFilling = {
   // FLOW_STATE_ALLOW_UNKNOWN: a reset value is of its slot's declared type.
   readonly resetOn?: ((input: never) => unknown) | undefined;
   readonly callbacks?: AnyHandlers | undefined;
+  readonly guards?: AnyGuardFillings | undefined;
 };
+
+/**
+ * A host's fillings of a slot's guard ports as the compiler reads them, by port.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a filling's answer is checked to be true or a denial when it runs.
+export type AnyGuardFillings = Readonly<Partial<Record<string, (input: never) => unknown>>>;
 
 /**
  * A machine body as the compiler walks it: the root's state body and its `onContext` reactions;
