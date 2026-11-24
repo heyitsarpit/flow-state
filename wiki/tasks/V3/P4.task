@@ -1252,6 +1252,9 @@ tasks
             `located` (a written key and a computed one), `warnings` (FanOutNeverHandled, SharedTransaction, an
             unreachable exit, an owned listed cancel), `dies` (a config read that throws). Real-app source for a
             warning: draft's `outline` (persist, gcTime 0).
+        comment     2026-11-24T22:18:50Z
+            Requirements review ISSUES (reviewer, 2026-11-25): items 3-4 (harness), 11-13 and the proposed split into
+            check vs. graph and explain are this Task's; see @task.V3.T134's verdict.
     T23
         title       `nub run verify` builds and checks v3
         status      open
@@ -1313,6 +1316,9 @@ tasks
             server join with @task.V3.T111 and @task.V3.T30. Why: a route to a missing module fails the smoke check.
             Reverse: six routes now, with stubs. Routed: `verify` runs `test:stress` already (done). Faults: none (build
             and script rules; the smoke check is its own red).
+        comment     2026-11-24T22:18:51Z
+            Requirements review ISSUES (reviewer, 2026-11-25): item 3 of @task.V3.T134's verdict is this Task's:
+            `tests/cli/cli.test.ts` 'public routes' asserts no exports or bin, against `tests/package/routes.test.ts`.
     T73
         title       UI primitives, third wave: combobox, tree and token input fixtures
         status      draft
@@ -4026,6 +4032,9 @@ tasks
             [decided: agent requirements 2026-11-25] Escaped: Unicode Cc (C0, DEL, C1), U+2028, U+2029 and the bidi
             controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069). Why: O4 covers log-line forging and
             display spoofing, not only terminal commands. Reverse: Cc only.
+        comment     2026-11-24T22:18:49Z
+            Requirements review ISSUES (reviewer, 2026-11-25): items 1-10 and 14 of @task.V3.T134's verdict are this
+            Task's; 1 and 2 need the user or the requirements lead before the build.
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
@@ -8927,6 +8936,87 @@ tasks
             InvalidConfiguration reasons, InvalidProps a SchemaValidation; (5) FlowError.evidence moves to @task.V3.T114
             with its type pin; (6) CLI layouts and the silencing option and result document names are settled
             at @task.V3.T31.
+        comment     2026-11-24T22:18:48Z
+            Requirements review (independent reviewer, 2026-11-25): ISSUES. The 25 runtime reds I re-ran
+            (`tests/cli/check`, `codes`, `construction-value`, `shop/cleanups`, `package/routes`, the last describes of
+            `close.test` and `runtime.test`) fail for the right reason. Judged against the user's six answers. Fixes 1
+            to 3 need the requirements lead before the build. Fixes 4 to 14 are test edits the builder makes in the
+            first commit.
+
+            1. One more code question for the user. `ReportCode` (`src/core/evidence.ts:29`) has seven codes that are
+               not in `PLAN_CODES` (`tests/pending/diagnostics/catalog.test.ts:17`): UnencodableValue, StorageSilent,
+               FieldDropped and UnboundLane are in the Plan's list; RecordNotPersisted, ObligationCarried and
+               InstanceReset are in no Plan. The I18 pin (`ReportCode` within `Code`) and the R7 test (`Code` within the
+               Plan's list) cannot both pass. Also add RunFailed and RecordKept to `PLAN_CODES` (@plan.Pending D45).
+               Recommendation: put the three into D45, or make them reasons of an existing code.
+            2. The store-refusal rename has no check that guards saved records. Answer 3 renames saved text, but A4.13
+               is only an `rg` over `src`. A rename that skips the format step passes that gate and breaks restores of
+               records written before it. Add a red: a saved `notSent`/`unknown` record carrying `StorageRefused`
+               restores as `StorageFailure` through a format step (Operations Q8, Records "owed reason text"), and the
+               `record-format.test.ts` pin moves with it. EntityDomains.plan:184 still names `StorageRefused`, so D45 or
+               a new Pending item takes that line too.
+            3. Two tests contradict the new ones and are still green. `tests/compile/codes.test.ts`'s first test pins
+               today's 29 codes; restate it as the D45 list or delete it in favour of the catalog test.
+               `tests/cli/cli.test.ts:130-141` asserts there is no `exports` and no `bin`,
+               against `tests/package/routes.test.ts`.
+            4. Cause at each exit. Only `renderAll` and the CLI are checked. Snapshots, traces and saved records have no
+               check (Diagnostics T5). Add a run rule: thrown messages planted in shop's dying cleanup appear in no
+               snapshot, trace export or store value. Server payloads go to @task.V3.T30. Also, `tests/cli/run.ts:22`
+               prints a non-string Console value as "(not a string)", so a Cause logged as an object passes every leak
+               check; print it with `String`/inspect instead.
+            5. The no-sentence gate is not sound. There are 29 hits today, not 27. The gate misses `"…" + x`, helpers, a
+               value on the next line, and sentences passed through `invalid(`. Make it structural: after answer 1, pin
+               that `Diagnostic`'s and `Finding`'s constructors refuse `summary`/`help` and that `invalid(` takes no
+               string; then `rg "\b(summary|help)\s*:" src` outside the table module, any value form. The inventory also
+               misses a third `reasonOf` (`src/flow.ts:450`), the CLI's message getters (`cli/main.ts:8-27`,
+               `discover.ts`) and `config.ts`'s annotation `help:` strings.
+            6. "Only the renderer escapes" has no check. Keep the escaper private to the renderer module and grep for
+               its character class outside it. `construction.ts#UNSAFE` refuses ids; it does not display them, so
+               it stays.
+            7. Messages and the catalog. The I5 test (`catalog.test.ts:132`) loops over random samples; make it walk
+               every `Code` and every reason. Add a test that an unknown code is refused on decode (Plan O1). The
+               derived-text round trip is a guard on answer 1's structure. Its `message-reads-outside-data` fault must
+               make it fail, for example a message that reads module state.
+            8. Rendering. `renderAll`'s order check (`render.test.ts:175`) passes when a header naming `error.code`
+               comes before diagnostics printed in reverse; compare the parsed JSON's codes instead. Terse has no
+               line-count check. State whether JSON carries the derived summary and help; recommended: yes, so text and
+               JSON describe the same result (CommandLine O3).
+            9. Cleanup rows. "each at its own path" (`close.test.ts:426`) asserts no path; assert `["dispose", phase,
+               ...owner]`. `shop/cleanups.test.ts` never checks the alternating dies and fails; assert Defect and
+               Failure by cleanup. The deadline-race row (A2.10, flipping `runtime-life`'s `it.fails`) is sound.
+            10. Type pins (`tests/types/diagnostics.test-d.ts`). Move the `evidence` pin to @task.V3.T114 (answer 5), or
+                the `T100 builds` close gate never empties. Drop `"silent"` from `StorageReason`: answer 3 keeps
+                StorageSilent apart. Acceptance A9 says FlowError keeps an exported Schema; it has none
+                (Data.TaggedError, Diagnostics R1), so fix the text.
+            11. Locations (Q7 spike). The deciding test cannot tell a reader that follows the definition path from a
+                text search for the key's name. Add a second machine in `located/lamp.ts` that also writes `colour` on a
+                later line, and expect that line. Anchor `lamp.ts:13` (it also matches `:130`). `run.ts` gives
+                `FileSystem.layerNoop`, so an adapter that reads the file through Effect's FileSystem fails in the
+                harness; give it `readFileString`.
+            12. Graph. `check.test.ts:126` checks each name as a substring of stdout, so a graph that prints every name
+                passes. Check against the edge names a parsed result carries, or one name per line.
+            13. Silencing. Answer 6 moves the option's name to @task.V3.T31, after this slice, so state whether B5's
+                silent half closes here under a provisional name or moves to T31. `pending/cli/silenced.test.ts` has one
+                shared transaction; add a second, unsilenced one so a global silence fails.
+            14. T99's open items. Rules that lose no ending: (a) dispose during Booting: every `ready` fails
+                RuntimeDisposed, and its Cause keeps the boot's own failure and the interrupt; `dispose` fails only when
+                an acquired service's finalizer fails (CleanupFailed, phase services, primary); one disposal (extends
+                `life.test.ts:267`). (b) Close hardening: a failure of the close fiber itself, or a throwing Owner
+                callback, is a CleanupFailed at its phase's path in the one FlowError; the remaining phases still run,
+                and nothing is ignored. Each item: a red at the build's first commit and a planted fault.
+
+            T22's size: split it along disjoint state. T22 keeps check (construction as a value, `CHECKS` rows,
+            locations, exits, config O6). A new slice takes graph and explain (`edgesOf`, explain lines, whose reds B3
+            already defers to the build). They share no writer, only `Compiled` as a reader. This is the user's call.
+
+            Sidecars (5 Haiku). Accepted, after checking each against the code: 1, 2 (my trace), 3, 4, 5, 7, 8, 9, 10,
+            11, 12, 13. Rejected:
+            - "ByCause is a fourth classification": it is the catalog's rule, Diagnostics R6.
+            - "SharedTransaction has no Plan line": the user decided it on 2026-11-23.
+            - Hostile details keys: Schema drops unknown keys.
+            - Huge-graph bounds: CommandLine Q1 defers them.
+            - Lone surrogates: not a control or reorder character.
+            - JSON.stringify of a FlowError carrying its cause: in process, which O3 allows.
 
     T135
         title       Slice: Host A
