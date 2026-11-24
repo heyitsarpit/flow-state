@@ -2440,7 +2440,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      open
+        status      in_progress
         priority    medium
         parent      [@T72]
 
@@ -7294,7 +7294,7 @@ tasks
             through `restartOn`. Story `kanban/toaster-preferences-live`.
     T130
         title       UI primitives wave 2: menu
-        status      open
+        status      in_progress
         priority    medium
         parent      [@T72]
 
