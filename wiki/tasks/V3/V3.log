@@ -768,3 +768,6 @@ note 2026-11-24T03:17:48Z
 note 2026-11-24T03:29:54Z
     Channels requirements complete at 7a47a5f5 (61 runtime reds, 7 type blocks, T153 folded in); requirements review
     waits for the 5-hour reset (79% used, resets 03:40Z).
+
+note 2026-11-24T03:43:31Z
+    Channels requirements review started after the window reset (Opus lead, five Haiku sidecars).
