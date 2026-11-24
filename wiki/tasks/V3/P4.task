@@ -1142,7 +1142,8 @@ tasks
             - Fixtures first (@convention.fixtures): step 10 of @convention.fixture-catalog: every fixture run with no
               new feature, as the step says; each scenario red before the build, and the step's cells marked used at
               the close.
-            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -4721,7 +4722,8 @@ tasks
             - `host/snapshot.ts#project` holds the snapshot's one cast and `asOutside` is gone; the cast check in
               `tests/surface/derivation.test.ts` is the exact list of crossings (@spec.Types.I4, @spec.Types.T7); the
               planted fault `project-second-cast` is caught by `nub run faults --only` with its name (@spec.Types.R13).
-            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7561,7 +7563,8 @@ tasks
               `Flow.ignore` is a target for `unknown:`, `failure:` and `notSent:` entries.
             - Every mapper receives `(value, { input, attempt, progress, key })`, each typed from its contract.
             - Two-sided type tests for each, in `tests/types/`.
-            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7598,7 +7601,8 @@ tasks
             - A row's `data`, `error` and `progress` carry the read's value, the lookup's error and the contract's
               progress types; `O.x.get` reads read rows as well as write rows, typed.
             - The type tests that pin the loose `Map<string, AnyRow>` are replaced by two-sided tests from the Plan.
-            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7607,6 +7611,11 @@ tasks
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
               none", with why; each new runtime rule has a planted fault its own target tests catch. The last line names
               the Spec Requirements covered and the Invariants checked after every step.
+        comment     2026-11-24T06:24:09Z
+            Routed from the erased-type sweep (orchestrator, 2026-11-24): ReadRow has data: unknown, key: Values, error:
+            unknown (core/rows.ts:25-34), the element of Snapshot.operations and Cut.inspection; Row.progress is unknown
+            (rows.ts:62,69) because the write contract's P (contract.ts:353) is never carried onto Bound or Row; O.x.get
+            returns Option<Row>. These are this Task's typed rows.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
         status      draft
@@ -7633,7 +7642,8 @@ tasks
         acceptance
             - Send metadata carries the schedule's `name`, and `output` is typed from the Effect Schedule given.
             - A schedule placed in a state and in a descendant runs two independent timers; the refusal is removed.
-            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7680,7 +7690,8 @@ tasks
               `Values` is caught as `object` is. An alias of `object` (`Container`) cannot launder the erasure, since
               the test compares resolved types. A function that returns `unknown` by design is listed in the test with
               its PT4 reason. It checks results, not parameters. A type test has no planted fault.
-            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7709,6 +7720,17 @@ tasks
             Routed from @convention.public-types: `type Empty = Record<never, never>` is written in five files and
             `Exactly` twice identically (`tokens.ts`, `fragment-types.ts`), with a third shape in `contract-reads.ts`;
             give each one home in `derive.ts`.
+        comment     2026-11-24T06:24:08Z
+            Routed from the erased-type sweep (orchestrator, 2026-11-24), public items: (1) write-guard callbacks lose
+            the context: O.x.idle and O.x.retryable take GuardArg<M, P, L> with Cx defaulting to Values
+            (tokens.ts:133-139; WriteHandle has no Cx), so ({ context }) => context.user fails; (4) StoryRun evidence is
+            not narrowed by definition: Emitted.payload, PropsChanged.props, Published.memory and the key of Minted,
+            Paused, Resumed are Values (core/evidence.ts:161-225); (5) Step data is Values
+            (host/testing/steps.ts:38-83); (7) RuntimeCut lanes[].keyedBy is ReadonlyArray<unknown>
+            (host/inspect.ts:80); unconfirmed: Flow.state traits constrained only to Record<string, unknown>
+            (flow.ts:385), and Story.fragment's Storied host (fragment-story.ts:203-206). Pattern: phantom-typed
+            declaration data is not re-typed on run-time results, and a Cx default silently drops where a call site
+            omits it.
 
     T153
         title       Last will: listed cancels release only work from before the ending turn

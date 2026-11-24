@@ -786,3 +786,8 @@ note 2026-11-24T06:15:47Z
 note 2026-11-24T06:19:11Z
     Amendment (2026-11-24, user): the Correctness item's type clause points to @convention.public-types and each Task
     states a "Types:" item. Commit: this commit (full text of the merged proposal at d4cd8170).
+
+note 2026-11-24T06:24:10Z
+    Erased-type sweep (2026-11-24): 7 public leaks confirmed and 2 unconfirmed, routed to @task.V3.T150 (rows) and
+    @task.V3.T152 (guards' context, evidence, steps, keyedBy); about 280 markers are behind the face; ActorRef.value
+    stays with @task.V3.T29.
