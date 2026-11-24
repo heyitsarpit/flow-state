@@ -800,3 +800,7 @@ note 2026-11-24T06:50:05Z
 note 2026-11-24T07:20:02Z
     Channels close review ISSUES at 2624cb9e (14 rules without faults, two tests miss their rule, types not two-sided,
     emits dropped after reloads); fix round to the builder. Four user decisions held.
+
+note 2026-11-24T07:29:26Z
+    [decided: user 2026-11-24] Channels decisions all as recommended (names, load Stories, discovery, group-replays tier
+    with @task.V3.T117); on @task.V3.T77.

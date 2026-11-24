@@ -2090,6 +2090,13 @@ tasks
                 - Machine and fragment Stories are left out of app manifests and CLI discovery (builder's call). This
                   touches CLI inspection.
                 - `player/group-replays` and its shard limit (cost above).
+        comment      2026-11-24T07:29:24Z
+            [decided: user 2026-11-24] "all recommended": (1) public names LocalActor, PropsPatchOf, Scripted,
+            MachineStory, MachineStoryRun and the error code LeavesPlacement accepted; (2) the 128-device and 64-run
+            Stories keep load- ids off the app-wide reload sweeps, swept in their own app's tests, until @task.V3.T117
+            restores them; (3) machine and fragment Stories stay out of app manifests and CLI discovery (@task.V3.T29
+            may add them to flow story later); (4) player/group-replays moves to its own stress sweep tier, owned by
+            @task.V3.T117, instead of raising the shard limit.
 
     T78
         title       Number input on declared props and emits
@@ -5267,6 +5274,9 @@ tasks
             Owns from the Fragments slice (the user, 2026-11-24): win back the fragment copy cost (re-checking every
             copy and re-encoding the whole saved record each turn) under the old limits, and restore the full reload
             sweep of the two load- Stories.
+        comment     2026-11-24T07:29:25Z
+            Owns from the Channels slice (the user, 2026-11-24): give player/group-replays (107 reload positions) its
+            own stress sweep tier, and restore the full app-wide sweeps of the 128-device and 64-run load Stories.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
