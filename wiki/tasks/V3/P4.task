@@ -6005,6 +6005,151 @@ tasks
         comment     2026-11-24T12:05:54Z
             Routed from the UI close review (2026-11-24): the stress sweep shards take about 145 s alone, twice the 73.9
             s their limit was set from; this predates the UI slice.
+        comment     2026-11-24T14:03:32Z
+            Measurements (requirements lead, 2026-11-24, at 264a183a, 12 cores, each row alone with nothing else
+            running; "full" is the full default or stress run, alone, today: both passed, 156 s and 402 s). The runtime
+            is about 85% of every slow row; the test tooling is the rest. Profiles: `--cpu-prof` on the row's own test
+            or one Story's sweep.
+
+            - M1 Stress sweep shards (12 files, `stressReloadSweep` 295.6 s from 73.9 s, set at d8c06dbf from 62 to 74
+              s; before that 41 s, 164 s): land-0 147.2 s alone; full 184 to 263 s (abort 259 to 263 s, 11% under the
+              limit; earlier runs timed out). `home/stress-many-rooms` is 127.5 s of it: 491 steps, 8,194 turns (mostly
+              timer firings), own run 1.15 s (0.14 ms a turn); each of 123 positions forks a suffix that replays most
+              firings. Profile: schedule work per firing about 27% (`syncAlarms` re-derives every due run of the root
+              and of every instance before and after each firing; `passIn`, `heldBy`), record encode about 19% (the
+              room's whole record, instance schedules included), copy reconcile about 10%, run rules 9%, host tooling
+              2%. Cause: Story size times sweep breadth, and a per-turn cost that doubled since d8c06dbf while
+              `fixtures/home/stories/load.ts` stayed unchanged (since then: fragment schedules per instance 9c3c41ca,
+              instance schedules saved b57b1e12, home's probes dd58636a; not bisected).
+            - M2 Rest sweep shard 4 (`reloadSweep` 83.2 s from 20.8 s): 39.9, 39.4 and 22.5 s alone; full 77.1, 46.3 and
+              23.5 s. `player/group-replays` (106 steps, 7,760 turns, own run 0.25 s) is 27.8, 27.6 and 13.7 s of it.
+              Cause: one Story's size in the rest tier.
+            - M3 `tests/rules/seeds.test.ts` (`otherWorld` 15.2 s from 3.8 s): 7.5 and 6.2 s alone; full 14.0 and 11.9
+              s; 15.3 s under coverage (fails). Each test runs all 460 rest Stories twice (3.4 s a pass). Cause: one
+              test over the whole catalog, which grows each slice.
+            - M4 4,200 cancels (`laneBound` 103.2 s from 25.8 s; 7.9 s before 2026-11-23): 24.7 s alone; full 46.2 s.
+              81% is `encodeWork`: the actor's whole work record, over 4,096 displaced Attempts, encoded every step
+              (O(n²) a run); `workWrite` also scans every displaced Attempt in the world. Cause: runtime.
+            - M5 1,300 owed rows (`durability` 29.6 s from 7.4 s; 2.4 s before 2026-11-23): 6.6 s alone; full 11.9 s.
+              62% is `encodeWork` over every owed row each step. Cause: runtime.
+            - M6 Thousand-line cart (`largeCart` 20.4 s from 5.1 s; 2.4 s before 0464d108): 5.1 s alone; full 10.4 s;
+              10.1 s under coverage. `reconcile` re-checks every copy each turn (23%), `encodePosition` re-encodes the
+              whole record each changed turn (23%). Cause: runtime.
+            - M7 Fragment sweeps (`fragmentSweep` 42.8 s from 10.7 s, new at b57b1e12; vitest's 5 s before): checkout
+              12.8 s, board 8.2 s, home probes 2.7 s alone; full 25.3 and 16.5 s; board 18.5 s under coverage. Checkout
+              profile: `reconcile` 27%, the instance run rules 17% (Changes I1 and I2 re-read every instance of every
+              publication, O(publications x copies), against Host I18), record encode. Cause: runtime, then tooling.
+            - M8 64 rooms (`manyRooms` 16 s from 4.0 s, new at dd58636a; vitest's 5 s before): 3.4 s alone; 7.8 s under
+              coverage. The M1 per-firing costs. Cause: runtime.
+            - M9 Bench proofs (`benchProofs` 84.4 s from 21.1 s): 36.4 s alone; full 56.3 s (timed out at 84 s on the UI
+              close). Each bench Story runs; persist capture 22%. Cause: runtime (encode), and the bench Stories' size.
+            - M10 Load Stories' full reload sweep, three modes at every position (today `sweepable` leaves out `/load-`;
+              `sweptClean` forks at most 24 positions, abort only): `shop/load-clear-many-lines` 307 s (own 665 ms, 1.1
+              ms a turn), `kanban/load-board-many-cards` 179 s (own 394 ms, 1.9 ms a turn),
+              `number-input/load-order-many` 85 s, `kanban/load-toaster-burst` 66 s, `sign-in/load-told-many-devices`
+              8.0 s, `palette/load-told-burst` 5.5 s; every variant passes. Board profile: `itemIn` finds each copy's
+              item by `list.find` over its host list, for every copy in every `settle` (O(copies²) a turn), and
+              `reconcile` visits every copy. Cause: runtime. `kanban/load-menu-busy` is swept nowhere, and the toaster
+              Story is filtered out of its app's sampled sweep.
+            - M11 Coverage: under `--coverage` alone each test takes 1.9 to 2.3x (M3, M6 to M8, `shop/cart-lines` 2.1 to
+              3.9 s); `seeds.test.ts` fails alone at 15.3 s. No report is written on a failure unless
+              `--coverage.reportOnFailure` is passed; with it, 82% lines over these six files.
+            - M12 Not routed, found: `tests/restore/corrupt.test.ts` session row 27.1 s alone, 53.0 s full, under a
+              literal 600 s limit; `tests/turn/schedule-sequences.test.ts` "bad appears" 20.9 s alone, 67.2 s full,
+              under a literal 120 s limit. Neither limit is in `LIMITS`.
+        comment     2026-11-24T14:03:33Z
+            Requirements (requirements lead, 2026-11-24), one per measured row above; owner: T117's building lead. Each
+            target is a time alone on a quiet machine, checked alone and then in the full run it belongs to, and
+            recorded in a comment; a missed target goes to the user with its re-measurement, never a raised limit.
+            Runtime work comes first (F1 to F4), since M1 and M4 to M10 share it; tooling and tiers (F5 to F10) follow.
+
+            - F1 Work record per changed entry (M4, M5). `workWrite` re-encodes only the lanes, displaced Attempts and
+              owed rows that changed: each entry's text kept by its immutable entry object and written in the transition
+              that makes the entry; the actor's displaced Attempts read from an index, not a scan of `world.displaced`.
+              Target: 4,200 cancels under 7.9 s and 1,300 owed rows under 2.4 s, and `LIMITS.laneBound` and
+              `LIMITS.durability` re-measured back to those bases. Check: both tests; a new `linear` bench series over
+              owed rows (100, 1,000, 3,000) under `nub run bench --only <ids> --dev`. Wrong-ending Story: a displaced
+              Attempt answered between two saves, then a reload, restores without it; a row delivered, then a reload, is
+              not delivered again. Planted fault `work-entry-text-stale` (an entry's old text kept after it changed),
+              caught by those Stories.
+            - F2 Actor record per changed part (M1, M6, M8, M9). `encodePosition` reuses the text of each unchanged
+              instance, instance schedule set and memory, kept by object identity, and joins the parts. Target: the
+              thousand-line cart under 2.4 s (`LIMITS.largeCart` back to it), bench proofs under 21.1 s. Check: both
+              tests; a `linear` bench series over cart lines. Wrong-ending Story: one cart line's quantity changed, then
+              a reload, restores the new quantity; a sensor added to one room, then a reload, restores it. Planted
+              fault `instance-text-stale`.
+            - F3 Copies checked per change (M6, M7, M10). A copy's item comes from an index of its host list kept by the
+              list object (built once per list), not `list.find` per copy per `settle`; `reconcile` revisits only copies
+              whose list entry, reads or facts changed. Target: `kanban/load-board-many-cards` and
+              `shop/load-clear-many-lines` at 0.2 ms a turn or less (1.9 and 1.1 ms today); the fragment sweeps
+              (checkout, board, probes) under 1.25 s each, so `LIMITS.fragmentSweep` goes. Check: those tests; a
+              `linear` bench series over kanban cards (50, 200, 800). Wrong-ending Story: a card renamed in place (same
+              key, new item) shows the new title in its copy that turn; a line removed and added again under its key
+              starts a fresh copy. Planted fault `copy-index-stale` (the index kept across a new list).
+            - F4 Schedule work per firing (M1, M8; Schedules R17, I18). A firing syncs alarms only for the timers whose
+              schedule entry changed, compared by identity (an unchanged timer is the same object), never every due run
+              of the root and every instance on both sides; `instancesTurned` visits only instances the turn heard or
+              touched. Target: `home/stress-many-rooms` own run at 0.07 ms a turn or less (0.14 today); 64 rooms under
+              1.25 s, so `LIMITS.manyRooms` goes. Check: the 64-room test; Schedules I18's run rule (T8) after every
+              step; a `linear` bench series over rooms (16, 64, 256). Wrong-ending Story: in `home/stress-many-rooms`,
+              every room's poll alarm moves to its next due time after each firing, all clear under the vacation, and
+              all return on arrival. Planted fault `alarm-sync-skips-changed` (an instance whose schedule entry changed
+              is skipped).
+            - F5 Instance run rules per change (M7; Host R10, I18). Changes I1 and I2 judge only the instances a
+              publication changed against the actor's previous one. Target: run rules under 3% of the board sweep's
+              profile (9 to 17% today). Check: the profile; `nub run faults --only` with the instance-rule faults, each
+              still caught. No new fault: it changes the tooling, and the existing faults are its check.
+            - F6 Stress sweep shards (M1). After F2 to F4, each of the 12 shards under 73.9 s alone and under 147.8 s in
+              the full stress run; if still over, deal positions over more shards per mode (`sweepShard`'s `of`), which
+              changes no count. Stretch: 41 s, the 164 s bound. Check: each shard alone, then the full stress run.
+            - F7 `player/group-replays` in its own stress tier (the user, 2026-11-24). Out of `slices.rest` into a
+              stress sweep file of its own, three modes, every position. Target: shard 4's three tests under 20.8 s
+              alone (39.9, 39.4, 22.5 today); the new file's tests under 73.9 s (27.8, 27.6, 13.7 today). Check: both
+              alone; `tools/stress/select.test.ts`.
+            - F8 Load Stories swept in full again (the user, 2026-11-24). `sign-in/load-told-many-devices` and
+              `palette/load-told-burst` return to the app-wide sweep now (8.0 and 5.5 s for three modes); after F1 to
+              F3, `kanban/load-board-many-cards` and `shop/load-clear-many-lines` are swept at every position in three
+              modes, in the rest tier if each shard test stays under 20.8 s, else in the stress tier under 73.9 s per
+              shard (179 and 307 s today). `sweptClean`'s sampling stays only for Stories this list does not name.
+              Check: the sweeps alone; no variant fails, none skips past its bound.
+            - F9 Seeds per Story (M3). `underAnotherWorld` gives each Story its own test, or shards by run cost as the
+              sweep does, so no test grows with the catalog. Target: each test under 3.8 s alone (`otherWorld`), the
+              file green in the full suite and under coverage. Check: alone and in the full suite.
+            - F10 Coverage run (M11; @proposal.spec-test-tooling R11). `coverage.reportOnFailure` set in
+              `vite.config.ts`, so a failing run still writes `coverage/flow-state-v3/`; flags given to `nub run
+              test:coverage` reach vitest and filter no files; the timeout factor under coverage as the user rules
+              (question below). Check: `nub run test:coverage` alone exits 0 and writes its summary; one failing test
+              still writes it.
+
+            Close: every `LIMITS` entry this Task touches is re-measured alone and recorded beside its value; the quick
+            bench tier is recorded once at the end (@convention.bench). Types: none: no public word changes
+            (@convention.public-types). Fixtures: the wrong-ending Stories above go in their apps (transfers or lanes,
+            shop, kanban, home); each new runtime rule (F1 to F4) has its planted fault in `tests/faults.ts`, caught by
+            its own target.
+        comment     2026-11-24T14:03:34Z
+            [decided: agent requirements 2026-11-24] Each target is the basis a limit had before it was raised: 7.9 s
+            and 2.4 s for the cancels and owed rows (the user, 2026-11-23), 2.4 s for the large cart, and 1.25 s for the
+            64 rooms and the fragment sweeps, which ran under vitest's 5 s before; the shards keep T141's recorded 73.9
+            s, with 41 s a stretch. Why: the user routed the raised limits here as costs to win back; T141 re-measured
+            and recorded the shards' 73.9 s. Reverse: target the bases at 264a183a and keep every raised limit.
+        comment     2026-11-24T14:03:35Z
+            [open: 2026-11-24; recommend A] Coverage limits (F10): tests run 1.9 to 2.3x slower under `--coverage`
+            alone, so `seeds.test.ts` fails there at 15.3 s against 15.2 s. A: one factor, 2.5, from the slowest
+            measured 2.3x, applied by `limitFrom` when `test:coverage` sets a switch; one source, as R11 of
+            @proposal.spec-test-tooling asks. B: leave the stress-sized tests out of the coverage run. C: raise
+            `HEADROOM` from 4 for every run, which hides slowdowns. A changes no limit outside the coverage run.
+        comment     2026-11-24T14:03:36Z
+            [open: 2026-11-24; recommend A] Load Stories nobody routed (M10): `number-input/load-order-many` (85 s for a
+            full three-mode sweep today), `kanban/load-toaster-burst` (66 s, filtered out of its app's sampled sweep)
+            and `kanban/load-menu-busy` (swept nowhere) have the same gap as the four F8 restores. A: add them to F8
+            under the same targets, after F1 to F3. B: leave them sampled or unswept, with the reason
+            beside `sweepable`.
+        comment     2026-11-24T14:03:37Z
+            [open: 2026-11-24; recommend A] Two slow tests nobody routed (M12): the session row of
+            `restore/corrupt.test.ts` (27.1 s alone, 53.0 s full, a literal 600 s limit) and
+            `turn/schedule-sequences.test.ts` "bad appears" (20.9 s alone, 67.2 s full, a literal 120 s limit). A: T117
+            also moves both limits into `LIMITS` from a measurement and reports whether F1 to F4 cut them; speed work on
+            them only if they stay over. B: route them to a later Task.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
