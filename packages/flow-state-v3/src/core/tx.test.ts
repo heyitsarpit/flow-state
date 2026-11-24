@@ -19,7 +19,7 @@ describe("a step's world (Turn realization)", () => {
       env,
     ).world;
 
-    expect(() => step(new Map(), booting, Input.Serve(), env)).toThrow(/Defect/);
+    expect(() => step(new Map(), booting, Input.Serve(), env)).toThrow(/^InvariantViolation: /);
     expect(open.life._tag).toBe("Open");
   });
 

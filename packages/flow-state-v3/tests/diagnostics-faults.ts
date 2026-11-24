@@ -181,4 +181,17 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "defect-uncatalogued",
+    tests: ["src/core/tx.test.ts"],
+    says: "a defect throws a plain Error, not the catalogued InvariantViolation",
+    rule: "Diagnostics O1",
+    edits: [
+      {
+        file: "src/core/defect.ts",
+        find: '  raise(flowError([{ code: "InvariantViolation", path: [], details: { name: rule } }]));',
+        replace: "  raise(new Error(rule) as never);",
+      },
+    ],
+  },
 ];

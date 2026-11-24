@@ -1,5 +1,5 @@
 import { Cause, Data, Option, Schema, type SchemaAST, SchemaGetter } from "effect";
-import { CATALOG, Code, type DetailsOf } from "./core/catalog.ts";
+import { CATALOG, Code, DETAILS, type DetailsOf } from "./core/catalog.ts";
 import type { CheckReason, Subject } from "./core/checks.ts";
 import { MESSAGES, type Message } from "./messages.ts";
 
@@ -25,7 +25,7 @@ const AnyDetails = Schema.Record(Schema.String, Schema.Unknown);
 // Each code's details Schema, refusing a key the code does not name.
 const fits = (code: Code, details: Readonly<Record<string, unknown>>) =>
   Option.isSome(
-    Schema.decodeUnknownOption(Schema.Struct(CATALOG[code].details))(details, {
+    Schema.decodeUnknownOption(DETAILS[code])(details, {
       onExcessProperty: "error",
     }),
   );
@@ -37,7 +37,7 @@ const variantOf = (code: Code) =>
     classification: Classification,
     code: Schema.Literal(code),
     path: Path,
-    details: Schema.Struct(CATALOG[code].details),
+    details: DETAILS[code],
   });
 
 class DiagnosticData extends Schema.TaggedError<DiagnosticData>()(
@@ -58,11 +58,11 @@ class DiagnosticData extends Schema.TaggedError<DiagnosticData>()(
   },
 ) {
   get summary() {
-    return messageOf(this).summary;
+    return messageOf(this.code, this.path, this.details).summary;
   }
 
   get help() {
-    return messageOf(this).help;
+    return messageOf(this.code, this.path, this.details).help;
   }
 }
 
@@ -75,15 +75,14 @@ function drawn(): SchemaAST.Link {
   });
 }
 
-// What a diagnostic says, read from the message table by its code.
+// What a diagnostic says: its code's message entry over the details its code's Schema decodes.
 // RETURN_TYPE: the Message every table entry returns.
-const messageOf = (d: DiagnosticData): Message =>
-  // SAFETY: the class's check decoded `details` with its code's own Schema, so they are that code's.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one table entry per code, called with that code's details
-  (MESSAGES[d.code] as (path: typeof d.path, details: typeof d.details) => Message)(
-    d.path,
-    d.details,
-  );
+const messageOf = <C extends Code>(
+  code: C,
+  path: ReadonlyArray<string | number>,
+  // FLOW_STATE_ALLOW_UNKNOWN: the class's check decoded these with this code's Schema.
+  details: unknown,
+): Message => MESSAGES[code](path, Schema.decodeUnknownSync(DETAILS[code])(details));
 
 type DiagnosticOf<C extends Code> = Omit<DiagnosticData, "code" | "details"> & {
   readonly code: C;

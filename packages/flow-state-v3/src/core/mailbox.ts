@@ -25,22 +25,20 @@ export type MailAccess = {
  */
 export const makeMailbox = (access: MailAccess) => {
   const { dirty, chainNow } = access;
-  const ownBoxes = new Set<string>();
+  const owned = new Map<string, Array<Mail>>();
   let fresh: Array<Mail> = [];
   let frontMail: Array<Mail> = [];
 
   const box = (key: string) => {
     const mail = access.draft();
     const own = mail.get(key);
+    const mine = owned.get(key);
 
-    if (own !== undefined && ownBoxes.has(key))
-      // SAFETY: a mailbox this step copied is its own array; the World only reads it.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the step owns the copy it made
-      return own as Array<Mail>;
+    if (mine !== undefined && mine === own) return mine;
 
     const copy = [...(own ?? [])];
     mail.set(key, copy);
-    ownBoxes.add(key);
+    owned.set(key, copy);
     dirty.add(key);
 
     return copy;
@@ -89,7 +87,7 @@ export const makeMailbox = (access: MailAccess) => {
 
   const emptied = (key: string) => {
     access.draft().delete(key);
-    ownBoxes.delete(key);
+    owned.delete(key);
     dirty.add(key);
   };
 
@@ -140,7 +138,7 @@ export const makeMailbox = (access: MailAccess) => {
 
     for (const key of access.world().mail.keys()) dirty.add(key);
     access.replace(new Map());
-    ownBoxes.clear();
+    owned.clear();
 
     return held;
   };

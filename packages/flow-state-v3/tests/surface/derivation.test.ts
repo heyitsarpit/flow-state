@@ -66,9 +66,9 @@ const castsOf = (file: string) => {
 
 // Types T7's ratchet, exact: the count of cast disables in production, and apart in the test
 // tooling. A deletion lowers it; the exact list of crossings is owed by the Task that builds
-// host/snapshot.ts#project. Two are the Diagnostic's: one class whose type is the union narrowed
-// by code (error.ts#Diagnostic), and its message read with that code's details (error.ts#messageOf).
-const MOST = 22;
+// host/snapshot.ts#project. One is the Diagnostic's: one class whose type is the union narrowed by
+// code (error.ts#Diagnostic), since a constructor returns one object type.
+const MOST = 20;
 
 const MOST_IN_TESTING = 8;
 

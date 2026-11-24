@@ -1,5 +1,8 @@
+import { flowError, raise } from "../error.ts";
+
 /**
- * Throws a defect: a state Flow's own rules rule out, never an expected failure.
+ * Throws a defect: a state Flow's own rules rule out, never an expected failure, as the
+ * catalogued InvariantViolation naming the rule it broke.
  *
  * **When to use**
  *
@@ -7,7 +10,5 @@
  * expected failure is a value.
  */
 // RETURN_TYPE: never, so a call stands in any expression.
-export const defect = (what: string): never => {
-  // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a defect is Flow's own bug, never the app's; only defects are thrown
-  throw new Error(`Defect: ${what}`);
-};
+export const defect = (rule: string): never =>
+  raise(flowError([{ code: "InvariantViolation", path: [], details: { name: rule } }]));

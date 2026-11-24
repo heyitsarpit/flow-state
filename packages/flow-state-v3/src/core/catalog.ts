@@ -192,7 +192,27 @@ export const Code = Schema.Literals(Struct.keys(CATALOG));
  */
 export type Code = typeof Code.Type;
 
-type OwnDetails<C extends Code> = Schema.Struct.Type<(typeof CATALOG)[C]["details"]>;
+/**
+ * The details one code's catalog row decodes.
+ */
+export type OwnDetails<C extends Code> = (typeof DETAILS)[C]["Type"];
+
+interface DetailsSchema extends Struct.Lambda {
+  (row: Row): Schema.Struct<Schema.Struct.Fields>;
+  readonly "~lambda.out": Schema.Struct<
+    this["~lambda.in"] extends { readonly details: infer F extends Schema.Struct.Fields }
+      ? F
+      : never
+  >;
+}
+
+/**
+ * Each code's details Schema, from its catalog row.
+ */
+export const DETAILS = Struct.map(
+  CATALOG,
+  Struct.lambda<DetailsSchema>((row) => Schema.Struct(row.details)),
+);
 
 type DetailKey<C extends Code> = keyof (typeof CATALOG)[C]["details"];
 

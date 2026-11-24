@@ -1,4 +1,4 @@
-import type { Code, DetailsOf } from "./core/catalog.ts";
+import type { Code, DetailsOf, OwnDetails } from "./core/catalog.ts";
 import type { CheckReason, Subject } from "./core/checks.ts";
 
 /**
@@ -14,7 +14,7 @@ export type Path = ReadonlyArray<string | number>;
 /**
  * How one code's diagnostics read, from their path and details alone.
  */
-export type Wording<C extends Code> = (path: Path, details: DetailsOf<C>) => Message;
+export type Wording<C extends Code> = (path: Path, details: OwnDetails<C>) => Message;
 
 /**
  * A message from its summary and its help.
