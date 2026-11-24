@@ -1259,6 +1259,12 @@ tasks
             [decided: agent orchestrator 2026-11-25] Split: this Task keeps flow check and the location spike; flow
             graph and flow explain move to @task.V3.T154, its own slice after this one. Why: they share no writer and
             T22 would not fit one builder run (requirements review b46a4999c). Reverse: merge T154 back.
+        comment     2026-11-24T22:27:30Z
+            Split (orchestrator, 2026-11-25): this Task keeps `flow check` and the location spike; `flow graph` and
+            `flow explain` move to their own Task, a slice after this one. Their three reds stay in
+            `tests/cli/check.test.ts` ("flow graph and flow explain"), owned by that Task, with B2, B3 and the explain
+            half of B4 above; this slice's build leaves them red. Builder items 7 to 9 on @task.V3.T134 apply here
+            (7, 9) and there (8).
     T23
         title       `nub run verify` builds and checks v3
         status      open
@@ -1323,6 +1329,10 @@ tasks
         comment     2026-11-24T22:18:51Z
             Requirements review ISSUES (reviewer, 2026-11-25): item 3 of @task.V3.T134's verdict is this Task's:
             `tests/cli/cli.test.ts` 'public routes' asserts no exports or bin, against `tests/package/routes.test.ts`.
+        comment     2026-11-24T22:27:31Z
+            Flipping with the build (requirements lead, fix round, 2026-11-25): `tests/cli/cli.test.ts`'s "exports no
+            CLI from the package's routes" asserts no `exports` and no `bin`; its package.json half is replaced by
+            `tests/package/routes.test.ts`, its no-`main` half stays.
     T73
         title       UI primitives, third wave: combobox, tree and token input fixtures
         status      draft
@@ -4039,6 +4049,29 @@ tasks
         comment     2026-11-24T22:18:49Z
             Requirements review ISSUES (reviewer, 2026-11-25): items 1-10 and 14 of @task.V3.T134's verdict are this
             Task's; 1 and 2 need the user or the requirements lead before the build.
+        comment     2026-11-24T22:27:27Z
+            Fix round (requirements lead, 2026-11-25), on the review of b46a4999c and the user's answers. The code list
+            test walks the code union, which must hold every report code (Operations I18): the Plan's list gains
+            RunFailed and RecordKept (@plan.Pending D45) and the four report codes the Plan names (UnencodableValue,
+            FieldDropped, StorageSilent, UnboundLane); RecordNotPersisted, ObligationCarried and InstanceReset are
+            allowed pending the user's answer (`AWAITING` in `tests/pending/diagnostics/catalog.test.ts`). The rename: a
+            work record from the writer's own Schema holding a NotSent StorageRefused row restores with no old name in
+            stored text or evidence (`tests/pending/restore/old-refusal-name.test.ts`; red: the bytes keep it);
+            EntityDomains O1's mention is @plan.Pending D46. Flipping with the build: `tests/compile/codes.test.ts`'s
+            exact list (T100) and `tests/cli/cli.test.ts`'s no `exports`, no `bin` (T23). `FlowError.evidence`'s pin
+            is T114's.
+        comment     2026-11-24T22:27:28Z
+            [decided: agent orchestrator 2026-11-25] Dispose during Booting makes `ready` fail RuntimeDisposed, keeping
+            the boot's own failure and its interrupt in the Cause. Red: `src/host/close.test.ts`, "dispose during
+            Booting" (ready still running today). Why: a caller awaiting ready learns the Runtime is gone and loses no
+            failure. Reverse: ready interrupted with no FlowError.
+        comment     2026-11-24T22:27:29Z
+            [decided: agent orchestrator 2026-11-25] A failed close or a throwing Owner callback is a CleanupFailed at
+            its phase, and the remaining phases still run. Red: `src/host/close.test.ts`, "a failed forget does not stop
+            the services phase" (no phase in the path today). A throwing Owner callback has no public trigger (the
+            Host's `report` runs only after dispose has ended), so its red is the builder's first commit against the
+            Owner seam in `src/host/owners/`. Why: one cleanup's failure never hides another phase. Reverse: stop at the
+            first failed phase.
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
@@ -9021,6 +9054,28 @@ tasks
             - Huge-graph bounds: CommandLine Q1 defers them.
             - Lone surrogates: not a control or reorder character.
             - JSON.stringify of a FlowError carrying its cause: in process, which O3 allows.
+        comment     2026-11-24T22:27:26Z
+            Builder items from the requirements review (requirements lead, fix round, 2026-11-25), for the build to
+            carry; each is a check to add or strengthen, not a new rule.
+
+            1. Cause at every exit: plant one sentinel Cause and check snapshots, traces (text and JSON), saved records,
+               fake server logs, CLI stdout and stderr, and the CLI harness's "(not a string)" printing
+               in `tests/cli/run.ts`.
+            2. The no-sentence gate as a type check, per the user's answer to Q1: a `@ts-expect-error` that `new
+               Diagnostic` refuses a `summary` key, beside the `rg` gate.
+            3. Escaping only in the renderer: the escaping function has one caller module, by `rg`, beside the
+               data-stays-raw guard.
+            4. Walk every code and every reason, not samples alone: one Diagnostic per (code, reason) pair rendered in
+               each format.
+            5. `renderAll` order by position of whole rendered entries, not by substring.
+            6. CleanupFailed: its path (`["dispose", phase, ...owner]`) and its class (Defect for a die, Failure for a
+               typed fail, as shop's `stress-many-checks-cleanups-fail` alternates them).
+            7. The location deciding test must tell a reader that follows the definition path from a text search: add a
+               key that also appears earlier in the file outside the body (a comment or another machine) and require the
+               body's line.
+            8. The graph check beyond substrings (for the graph Task): an edge's source state and its name on one line,
+               from the `--json` document once its shape is accepted.
+            9. Silencing with two shared transactions: silence one, the other still warns.
 
     T135
         title       Slice: Host A

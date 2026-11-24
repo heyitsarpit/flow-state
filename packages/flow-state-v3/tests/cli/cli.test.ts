@@ -128,6 +128,8 @@ describe("unknown operands", () => {
 });
 
 describe("public routes", () => {
+  // Flips when the package gains its exports map and the flow bin
+  // (tests/package/routes.test.ts); only the routes' no-`main` half stays.
   it("exports no CLI from the package's routes", () => {
     expect(Object.keys(root)).not.toContain("main");
     expect(Object.keys(testing)).not.toContain("main");

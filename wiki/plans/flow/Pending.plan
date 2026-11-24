@@ -339,3 +339,8 @@ decisions
         and `RecordKept` (a saved record kept unread) join it; `PropWithoutDefault` and `MissingService` are
         `InvalidConfiguration` reasons and `InvalidProps` a `SchemaValidation`. **Why:** one closed code list matching
         what the runtime raises. **Proven by:** the message-table test walking the code union. Owner: @task.V3.T100.
+    D46  @plan.EntityDomains.O1: a store refusal is named StorageFailure (accepted by the user 2026-11-25, not merged)
+        **Before:** EntityDomains O1 lists `StorageRefused` among the NotSent reasons. **After:** it reads
+        `StorageFailure`, the one store refusal name of @plan.Diagnostics.O2; a saved record holding the old name is
+        renamed by the format step that reads it. **Why:** one name for one fact. **Proven by:** the restore red for an
+        older record with the old name. Owner: @task.V3.T100.

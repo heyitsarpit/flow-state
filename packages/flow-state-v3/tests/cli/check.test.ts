@@ -32,7 +32,7 @@ describe("flow check over every fixture app (CommandLine O5; the catalog's step 
     for (const m of manifests) expect(checked.stdout).toContain(m.app.id);
   });
 
-  // Routed from slice T21's close review: Operations Q15's construction finding is a warning.
+  // Operations Q15's construction finding is a warning.
   it("Operations Q15: a saved read kept no time once unshown is a warning, not an error: draft's outline", async () => {
     const checked = await cli(["check", ...at(projectRoot)]);
 

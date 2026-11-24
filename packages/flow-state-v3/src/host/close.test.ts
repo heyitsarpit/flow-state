@@ -473,3 +473,80 @@ describe("one failure for a crossing of cleanup (Operations R9, I17; Diagnostics
     );
   });
 });
+
+// A tab whose store load never answers, and whose interrupted load's cleanup dies with `cleanup`.
+const bootHangsTab = (cleanup: string) => {
+  const tab = platformOver(new Map(), 1);
+
+  const store: Store["Service"] = {
+    load: Effect.onInterrupt(Effect.never, () => Effect.die(cleanup)),
+    write: () => Effect.void,
+  };
+
+  return { ...tab, platform: Context.add(tab.platform, Store, store) };
+};
+
+describe("the close's own failures (Runtime O6)", () => {
+  it("Runtime O6: dispose during Booting makes ready fail RuntimeDisposed, keeping the boot's own failure and its interrupt", () => {
+    const tab = bootHangsTab("the store's load did not abort");
+
+    const built = testing.build(
+      { app: notes, services: bell, scope: "test", persistence: { captureMs: 0 } },
+      tab.platform,
+    );
+
+    const booting = Effect.runFork(built.runtime.ready());
+    tab.settle();
+    const disposing = Effect.runFork(built.runtime.dispose());
+    tab.settle();
+    tab.advance(Duration.toMillis(RuntimeDefaults.disposalBound));
+    tab.advance(Duration.toMillis(RuntimeDefaults.disposalBound));
+
+    const ready = Option.fromUndefinedOr(booting.pollUnsafe());
+
+    assert.deepStrictEqual(codesIn(ready), ["RuntimeDisposed"]);
+    assert.ok(
+      Option.exists(Option.filter(ready, Exit.isFailure), (e) => Cause.hasInterrupts(e.cause)),
+      "the boot's interrupt kept",
+    );
+    assert.ok(
+      firstCauseIn(ready).includes("the store's load did not abort"),
+      "the boot's failure kept",
+    );
+    assert.ok(Option.isSome(Option.fromUndefinedOr(disposing.pollUnsafe())), "dispose ended");
+  });
+
+  it("Runtime O6: a failed forget does not stop the services phase, and a services finalizer that throws is a CleanupFailed at services", () => {
+    const tab = platformOver(new Map(), 1, true);
+    const released: Array<string> = [];
+
+    const services = Layer.merge(
+      bell,
+      Layer.effectDiscard(
+        Effect.addFinalizer(() =>
+          Effect.sync(() => void released.push("line")).pipe(
+            Effect.andThen(Effect.die("the bell's line did not close")),
+          ),
+        ),
+      ),
+    );
+
+    const runtime = readyOver(tab.platform, services);
+    runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
+    tab.settle();
+
+    const { errors, diagnostics } = diagnosticsIn(
+      disposedPastBounds(tab, runtime, { forget: true }),
+    );
+
+    assert.deepStrictEqual(released, ["line"]);
+    assert.equal(errors, 1);
+    assert.deepStrictEqual(
+      diagnostics.map((d) => [d.code, d.phase]),
+      [
+        ["StorageFailure", "forget"],
+        ["CleanupFailed", "services"],
+      ],
+    );
+  });
+});

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { Diagnostic } from "../../src/index.ts";
 
 describe("the closed code list (Diagnostics R7)", () => {
+  // Flips when the union becomes the catalog's keys, and this list is
+  // replaced by the catalog test's walk of the code union.
   it("Diagnostics R7: the public union holds exactly the codes Flow produces today", () => {
     expect([...Diagnostic.fields.code.literals].toSorted()).toEqual(
       [

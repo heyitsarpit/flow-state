@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { cli } from "../../cli/run.ts";
 
-// SharedTransaction silenced per transaction in flow.config.ts (the user, 2026-11-23): the same app
+// SharedTransaction silenced per transaction in flow.config.ts: the same app
 // that warns in tests/cli/check.test.ts is silent here, and every other warning still shows.
 
 const root = fileURLToPath(new URL("./projects/silenced", import.meta.url));

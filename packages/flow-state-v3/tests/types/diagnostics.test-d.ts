@@ -47,7 +47,7 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
 
   it("FlowError carries typed evidence, not unknown", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the build makes compile */
-    // @ts-expect-error T100 builds evidence (Diagnostics O1); delete this line when it types
+    // @ts-expect-error T114 builds evidence (Diagnostics O1; moved by the user 2026-11-25); delete this line when it types
     expectTypeOf(error.evidence).toEqualTypeOf<Option.Option<ReadonlyArray<Evidence>>>();
   });
 

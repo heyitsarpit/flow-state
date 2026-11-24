@@ -12,8 +12,9 @@ import { Diagnostic } from "../../../src/index.ts";
 const SAMPLES = 200;
 
 // Every code Diagnostics O2 lists that Flow produces today or that this slice adds
-// (InvariantViolation, O2; the command line's three, CommandLine O1, O3, O6). A code outside the
-// Plan's closed vocabulary is a defect in Flow (Diagnostics R7).
+// (InvariantViolation, O2; the command line's three, CommandLine O1, O3, O6), with RunFailed and
+// RecordKept and the report codes of `src/core/evidence.ts` the Plan names. A code
+// outside the Plan's closed vocabulary is a defect in Flow (Diagnostics R7).
 const PLAN_CODES = [
   "SchemaValidation",
   "InvalidConfiguration",
@@ -43,7 +44,17 @@ const PLAN_CODES = [
   "InvalidUsage",
   "ConfigLoadFailed",
   "OutputFailed",
+  "RunFailed",
+  "RecordKept",
+  "UnencodableValue",
+  "FieldDropped",
+  "StorageSilent",
+  "UnboundLane",
 ] as const;
+
+// Report codes no Plan names, put to the user: allowed until the answer, then
+// either joined to PLAN_CODES or removed from the runtime.
+const AWAITING = ["RecordNotPersisted", "ObligationCarried", "InstanceReset"] as const;
 
 // Each sample's encoded form, as JSON carries it.
 const encoded = (d: Diagnostic) => JSON.parse(JSON.stringify(Schema.encodeSync(Diagnostic)(d)));
@@ -57,8 +68,13 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
     expect(Object.keys(Errors.CATALOG).toSorted()).toEqual([...Errors.Code.literals].toSorted());
   });
 
-  it("Diagnostics R7: every code Flow produces is in the Plan's closed vocabulary", () => {
-    expect([...Errors.Code.literals].filter((c) => !PLAN_CODES.includes(c))).toEqual([]);
+  it("Diagnostics R7, Operations I18: walking the code union, which holds every report and issue code, every code is in the Plan's closed vocabulary", () => {
+    const known: ReadonlyArray<string> = [...PLAN_CODES, ...AWAITING];
+    const codes: ReadonlyArray<string> = Errors.Code.literals;
+
+    for (const report of [...PLAN_CODES.slice(-4), ...AWAITING, "RecordKept"])
+      expect(codes).toContain(report);
+    expect(codes.filter((c) => !known.includes(c))).toEqual([]);
   });
 
   it("Diagnostics O2: InvariantViolation is a code, classed Defect, and a core invariant failure raises it", () => {
@@ -104,7 +120,7 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
   });
 });
 
-describe("one message table (Diagnostics O1, O2; the user's 2026-11-24 decision)", () => {
+describe("one message table (Diagnostics O1, O2)", () => {
   it("Diagnostics O2: every code has a message entry, and no entry names a code outside the catalog", () => {
     expect(Errors.MESSAGES).toBeDefined();
     expect(Object.keys(Errors.MESSAGES).toSorted()).toEqual([...Errors.Code.literals].toSorted());
