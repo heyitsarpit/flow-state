@@ -20,29 +20,25 @@ const ensureOf = (actor: Ensure["actor"], context: Ensure["context"]): Step => (
  */
 export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted<string>>) =>
   describe(`${which} under another world`, () => {
-    it(
-      "under another seed, so other session ids and a shuffled load order, every Story keeps every rule (WriteLanes I6)",
-      async () => {
-        for (const story of stories) {
-          // oxlint-disable-next-line no-await-in-loop -- one run at a time: each Story is its own world
+    for (const story of stories)
+      it(
+        `${story.id}: under another seed, so other session ids and a shuffled load order, it keeps every rule (WriteLanes I6)`,
+        async () => {
           const first = await story.run();
-          // oxlint-disable-next-line no-await-in-loop -- one run at a time: each Story is its own world
           const other = checked(await story.run({ steps: story.steps, seed: 2 }));
 
           const mints = (run: typeof first) =>
             run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
 
           expect(mints(other).filter((id) => mints(first).includes(id))).toEqual([]);
-        }
-      },
-      LIMITS.otherWorld,
-    );
+        },
+        LIMITS.otherWorld,
+      );
 
-    it(
-      "ended by a reload, then every actor that wrote attached, every Story keeps every rule (Restore I1)",
-      async () => {
-        for (const story of stories) {
-          // oxlint-disable-next-line no-await-in-loop -- one run at a time: each Story is its own world
+    for (const story of stories)
+      it(
+        `${story.id}: ended by a reload, then every actor that wrote attached, it keeps every rule (Restore I1)`,
+        async () => {
           const first = await story.run();
 
           const writers = new Map(
@@ -70,12 +66,10 @@ export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted
             Step.advance({ duration: RuntimeDefaults.disposalBound }),
           ];
 
-          // oxlint-disable-next-line no-await-in-loop -- one run at a time: each Story is its own world
           const run = checked(await story.run({ steps }));
 
           expect(Object.keys(run.checkpoints)).toContain("~reloaded");
-        }
-      },
-      LIMITS.otherWorld,
-    );
+        },
+        LIMITS.otherWorld,
+      );
   });

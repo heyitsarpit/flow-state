@@ -6489,6 +6489,10 @@ tasks
             shards leave it out, while seeds and the once-reloads still run it. Shard 4 alone: 39.95, 39.45, 22.2 s
             before; 8.8, 8.0, 5.3 s after (target 20.8). The long file alone: 29.7, 29.2, 14.3 s (target 73.9).
             tools/stress/select.test.ts: 34 stress files, 262 default.
+        comment     2026-11-24T18:19:14Z
+            F9 kept: `underAnotherWorld` gives each Story its own two tests (another seed; ended by a reload), so no
+            test grows with the catalog. tests/rules/seeds.test.ts alone: 7.6 and 6.4 s for its two tests before; now
+            924 tests, the slowest 1.2 s (target 3.8 s), the file 15.2 s wall. Both halves kept per Story.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
