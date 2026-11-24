@@ -1786,6 +1786,25 @@ tasks
             the other toaster faults: 8 of 8 caught. Evidence: check 0; suite alone 25880 passed, 8 old expected fail;
             stress alone 151 passed, 3 timed out (two land shards at 295.6 s, bench proofs at 84.4 s; the previous run
             passed all 154): @task.V3.T117's, nothing raised; `rg` gates empty.
+        comment     2026-11-24T13:13:46Z
+            Re-review 3, UI slice (reviewer, 2026-11-24): PASS, no blocker, at 3ec8d31f. The redesign holds: a card has
+            one toast, its title, description and kind are derived in `withToasts` from the card's archive, and no event
+            writes them, so a writer that slips past a guard cannot keep stale words (`card-words-written`). Re-probed,
+            scratch file since deleted: Archive t1 for c1 held, then `Archived { t2, c1 }`: no t2; t1 reads "Archived
+            Spec" and times out.
+
+            - Attacked, each ending right: two cards at once (each toast its own result, both time out); a card toast
+              closed while its archive is out, then archived again under t3 (both calls answered, t3 shows the result;
+              refused shows "Couldn't archive"); close all with an archive out (the list empties, the card is archived,
+              no toast, as `-archive` "closed while out"); a reload mid-archive (the toaster is not persisted and comes
+              back empty; the held call ends `handled`, nothing is made up); Undo after its toast was closed with the
+              restore out (refused NothingToUndo, one restore sent).
+            - Earlier toaster Stories unchanged but for `-archive-out`'s new step and its assertion; targeted tests 96
+              passed, types clean; `faults --only` with the 14 toaster faults, `card-toast-doubled`,
+              `card-words-written` and `archive-takes-other-toast` among them: 14 of 14 caught.
+            - Routed, not blocking: Stories for two cards at once and for archiving again after a close (green on probe,
+              no Story); the coverage-reader sites and cohesion items from the close review; the stress timeouts
+              are @task.V3.T117's.
 
     T76
         title        Declared props on local actors
@@ -2838,6 +2857,8 @@ tasks
             Re-review (reviewer, 2026-11-24): fixed; load-order-many leaves the default sweep. See @task.V3.T72.
         comment     2026-11-24T12:58:20Z
             Re-review 2 (reviewer, 2026-11-24): nothing new. See @task.V3.T72.
+        comment     2026-11-24T13:13:49Z
+            Re-review 3 (reviewer, 2026-11-24): PASS. See @task.V3.T72.
     T89
         title       Slice: Foundations
         status      done
@@ -7623,6 +7644,8 @@ tasks
             and Archive or Archived for a card with a toast address that toast whatever id they carry. Why: store facts,
             derive views (AGENTS.md); the third finding on who writes a card toast's words. Reverse: words written per
             event with guards. Faults: card-toast-doubled, card-words-written, archive-takes-other-toast.
+        comment     2026-11-24T13:13:47Z
+            Re-review 3 (reviewer, 2026-11-24): PASS. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
         status      review
@@ -7803,6 +7826,8 @@ tasks
             caught. See @task.V3.T72.
         comment     2026-11-24T12:58:19Z
             Re-review 2 (reviewer, 2026-11-24): nothing new. See @task.V3.T72.
+        comment     2026-11-24T13:13:48Z
+            Re-review 3 (reviewer, 2026-11-24): PASS. See @task.V3.T72.
     T131
         title       Construction trust: the doors
         status      done
