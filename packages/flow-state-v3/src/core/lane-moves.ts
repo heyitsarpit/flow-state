@@ -84,9 +84,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
   const stateAt = (id: LaneId) => {
     const lane = tx.world().lanes.get(id);
 
-    return lane === undefined
-      ? LaneState.Idle()
-      : LaneState.Head({ head: lane.head, queued: lane.queue.length });
+    return lane === undefined ? LaneState.Idle() : headState(lane);
   };
 
   const laneAt = (at: At) => {
@@ -483,6 +481,17 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
 /**
  * Whether a lane's head is on the wire as a call, cancelled or not.
  */
+/**
+ * A lane's state as the table reads it: its head and how many inputs wait behind it.
+ */
+export const headState = (lane: Lane) =>
+  LaneState.Head({ head: lane.head, queued: lane.queue.length });
+
+/**
+ * Whether a cue moves a lane: a cell other than `Stay`, read from the one table.
+ */
+export const cueMoves = (lane: Lane, cue: Cue) => !Move.$is("Stay")(cell(headState(lane), cue));
+
 export const onWireAs = (lane: Lane, call: string) =>
   Phase.$match(lane.head.phase, {
     Acknowledging: () => false,

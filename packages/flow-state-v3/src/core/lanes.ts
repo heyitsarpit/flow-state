@@ -3,7 +3,7 @@ import { Cue, LaneState, Move } from "./cells.ts";
 import { type Concurrency, Operation, type ReadWrite, type Values } from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";
 import { type Member, MemberTarget } from "./evidence.ts";
-import { type At, keyTextOf, makeMoves, onWireAs, awaits } from "./lane-moves.ts";
+import { type At, keyTextOf, makeMoves, cueMoves, onWireAs, awaits } from "./lane-moves.ts";
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
@@ -336,10 +336,12 @@ export const makeLanes = (
     });
 
   /**
-   * After a turn: each of the identity's lanes hears that its turn ended.
+   * After a turn: each of the identity's lanes the turn's end moves hears it; for the rest the
+   * table's cell is `Stay`, which writes and reports nothing.
    */
   const flushLanes = (actor: ActorId) => {
-    for (const [id, lane] of lanesOf(actor)) apply(atOf(id, lane), Cue.TurnEnded());
+    for (const [id, lane] of lanesOf(actor))
+      if (cueMoves(lane, Cue.TurnEnded())) apply(atOf(id, lane), Cue.TurnEnded());
   };
 
   /**

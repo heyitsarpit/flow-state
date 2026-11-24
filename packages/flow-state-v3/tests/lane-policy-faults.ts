@@ -152,4 +152,17 @@ export const lanePolicyFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "turn-end-skips-lone-head",
+    tests: ["tests/write-lanes/payment-endings.test.ts"],
+    says: "a turn's end skips a lane with nothing queued behind its head, so its write is never stored or sent",
+    rule: "WriteLanes R2",
+    edits: [
+      {
+        file: "src/core/lanes.ts",
+        find: "      if (cueMoves(lane, Cue.TurnEnded())) apply(",
+        replace: "      if (cueMoves(lane, Cue.TurnEnded()) && lane.queue.length > 0) apply(",
+      },
+    ],
+  },
 ];

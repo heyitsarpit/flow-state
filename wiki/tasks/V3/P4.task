@@ -6560,6 +6560,11 @@ tasks
             Suite alone 128 s at load 8 to 14, green; tail is tests/generated/profiles.test.ts (stress draws 50 s alone
             over 69 samples x 20 seeds, spread evenly: per-turn cost). Faults on reloads.test.ts: 2 of 2 caught.
             `LIMITS.reloadAtEnd` gone.
+        comment     2026-11-24T19:27:27Z
+            G1 kept: a turn's end reaches only the lanes whose TurnEnded cell is not Stay, read from the same table
+            (code:packages/flow-state-v3/src/core/lane-moves.ts#cueMoves); a Stay cell writes and reports nothing. 1,300
+            owed rows alone, interleaved n=2: 3.60, 3.58 s before; 2.69, 2.70 s after (-25%; target 2.4). 4,200 cancels
+            unchanged (5.9 s; 7.9). Fault `turn-end-skips-lone-head` caught (payment-endings). Suite alone 121 s, green.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
