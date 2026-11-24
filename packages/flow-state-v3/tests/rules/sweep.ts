@@ -410,13 +410,19 @@ export const swept = (result: Awaited<ReturnType<typeof sweep>>) => {
 // own app's reload test at sampled positions (`tests/fragments.ts#sweptClean`), never here.
 const sweepable = fixtureStories.filter((s) => !s.id.includes("/load-"));
 
+// The rest's Stories whose sweep alone outlasts a rest shard's limit: swept in the stress run, at
+// every position in all three modes, by a file of their own.
+const LONG = new Set(["player/group-replays"]);
+
 /**
  * The stress Stories, which are long enough to need a sweep of their own, and the rest; the load
- * Stories are left to their own apps' sweeps.
+ * Stories are left to their own apps' sweeps. `long` is the part of the rest whose reload sweep runs
+ * in the stress run (`sweepShard("long", ...)`); every other check of the rest still runs it.
  */
 export const slices = {
   stress: sweepable.filter((s) => s.id.includes("stress")),
   rest: sweepable.filter((s) => !s.id.includes("stress")),
+  long: sweepable.filter((s) => LONG.has(s.id)),
 };
 
 /**
@@ -457,17 +463,31 @@ export type SweepMode = "abort" | "land" | "unattached";
  * mode.
  */
 export const sweepShard = (
-  scope: "rest" | "stress",
+  scope: "rest" | "stress" | "long",
   shard: number,
   of: number,
   ms: number,
   modes: ReadonlyArray<SweepMode> = ["abort", "land", "unattached"],
 ) => {
-  const mine = scope === "rest" ? shardOf(slices.rest, sweepCost, shard, of) : slices.stress;
-  const positions: Positions = scope === "rest" ? every : (at) => at % of === shard;
+  const mine = {
+    rest: () =>
+      shardOf(
+        slices.rest.filter((s) => !slices.long.includes(s)),
+        sweepCost,
+        shard,
+        of,
+      ),
+    stress: () => slices.stress,
+    long: () => slices.long,
+  }[scope]();
 
-  const stories =
-    scope === "rest" ? "every fixture Story but the stress ones" : "every stress Story";
+  const positions: Positions = scope === "stress" ? (at) => at % of === shard : every;
+
+  const stories = {
+    rest: "every fixture Story but the stress and long ones",
+    stress: "every stress Story",
+    long: `the long Stories (${[...LONG].join(", ")})`,
+  }[scope];
 
   const titles: Record<SweepMode, string> = {
     abort: `a reload at every step of ${stories} breaks no rule`,
@@ -485,7 +505,14 @@ export const sweepShard = (
     it(
       titles[mode],
       async () => {
-        swept(await runs[mode]());
+        const result = await runs[mode]();
+        swept(result);
+
+        // A long Story is swept whole here: one variant at every position, each run or skipped.
+        if (scope === "long")
+          expect(result.variants).toBe(
+            slices.long.reduce((n, story) => n + story.steps.length + 1, 0),
+          );
       },
       ms,
     );

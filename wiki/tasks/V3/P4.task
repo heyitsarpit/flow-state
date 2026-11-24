@@ -6483,6 +6483,12 @@ tasks
               scopes whose instance or schedules object changed by identity, before C builds on it.
 
             Code no worse than before; `syncAlarms` and `wake` moved intact. Timings not re-run.
+        comment     2026-11-24T18:17:58Z
+            F7 kept: `player/group-replays` is swept in the stress run by tests/rules/sweep-long.stress.test.ts
+            (`slices.long`), every position, three modes, its variant count asserted (positions x modes); the rest's
+            shards leave it out, while seeds and the once-reloads still run it. Shard 4 alone: 39.95, 39.45, 22.2 s
+            before; 8.8, 8.0, 5.3 s after (target 20.8). The long file alone: 29.7, 29.2, 14.3 s (target 73.9).
+            tools/stress/select.test.ts: 34 stress files, 262 default.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

@@ -21,6 +21,7 @@ const stressMaterial = [
   /import \{[^}]*\bstress[A-Z]\w*\b[^}]*\} from "[^"]*fixtures\//u,
   /\bslices\.stress\b/u,
   /\bsweepShard\("stress"/u,
+  /\bsweepShard\("long"/u,
   /\bseededStress\b/u,
   /\bsavedStress\b/u,
   /\bseededRuns\("stress"/u,
