@@ -6565,6 +6565,16 @@ tasks
             (code:packages/flow-state-v3/src/core/lane-moves.ts#cueMoves); a Stay cell writes and reports nothing. 1,300
             owed rows alone, interleaved n=2: 3.60, 3.58 s before; 2.69, 2.70 s after (-25%; target 2.4). 4,200 cancels
             unchanged (5.9 s; 7.9). Fault `turn-end-skips-lone-head` caught (payment-endings). Suite alone 121 s, green.
+        comment     2026-11-24T19:28:07Z
+            Resume note (lead, at b01e25c60): kept d65b090cc (A1+A2 review fixes: Scopes one owner, root heard only when
+            touched, per-step scopeDrift), be28a9321 (catalog rules per Story; double reloads forked), b01e25c60 (G1:
+            owed rows 3.6 to 2.7 s). Suite alone 121 s green; its tail is tests/generated/profiles.test.ts (stress draws
+            50 s alone, spread over 69 samples: per-turn cost only). Not done: F's O(1) fork saves (unmeasured; prior
+            profiles put saves near 2%, forks' suffix runs 67%, judging 21%), stress shards not re-measured. 64 rooms
+            profile now: persist capture 18% (`encodePosition` 14%, design C), `placeAll` 11% (A4), root `turned` 11%.
+            Next, in order: (1) A4 `placeScopes` with a per-step oracle of a full `activeOf` for touched actors (a
+            copy's view reads its host's item, so an untouched copy may still re-key: check before trusting Scopes); (2)
+            C with persist marks carrying Scopes (Q5); (3) B; then the stress shards and the quick bench tier.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
