@@ -1338,7 +1338,7 @@ tasks
 
     T76
         title        Declared props on local actors
-        status       draft
+        status       open
         priority     high
         parent       [@T77]
 
@@ -5778,7 +5778,7 @@ tasks
             is superseded.
     T127
         title       Declared emits at the root
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T77]
 
@@ -5822,7 +5822,7 @@ tasks
             step 3 rows added to acceptance. R48 breakdown review (2026-11-22, P4 comment).
     T128
         title       Fragment emits
-        status      draft
+        status      open
         priority    medium
         parent      [@T77]
 
