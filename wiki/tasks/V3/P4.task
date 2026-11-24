@@ -1517,6 +1517,9 @@ tasks
         comment      2026-11-24T06:49:18Z
             [decided: agent builder 2026-11-24] Machine and fragment Stories stay out of app manifests and CLI discovery
             (their subject has a focus). Why: they run their own stand-in app. Reverse: a manifest slot for them.
+        comment      2026-11-24T07:19:18Z
+            Close review: ISSUES at aa1c828c; blocking 1 (props faults, the dispose test) and 2a; the unadmitted
+            setProps patch routed; full verdict on @task.V3.T77.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -1985,6 +1988,108 @@ tasks
               - `stories/emits-step.test.ts` 28>31; 36>46; 49>53,54; 57>64,67,70
               - `wizard/priced.test.ts` 13>R,15; 18>R,21; 24>S
               - `tests/turn/ending-turn-commands.test.ts` 157>R,168,169; 303>R,315; 318>R,329,330; 353>377
+        comment      2026-11-24T07:19:16Z
+            Close review: ISSUES at aa1c828c (slice range 4da5bc39..c997bfaa; fix round 432bb684; close lead,
+            2026-11-24). The six requirements blockers are each met by a check. The code is correct where traced: last
+            will, listener release, owed turns at stop, props merge and order, guard before view. Two items block, both
+            broken acceptance items; the user decisions are listed last.
+
+              Runs: coverage 94.84% statements, with 8 tests that time out only under instrumentation (no assertion
+              failed), the known class; the report was rerun with `reportOnFailure`. Stress once: 34 files, 154 tests
+              passed, 391 s. The T153 reds at 432bb684, flipped to `it`, each fail at their flip line
+              (`ending-turn-commands.test.ts` 168, 315, 330, the builder at 377-387; `kanban/comment.test.ts` in the
+              Story's own run, at 49 and in the sweep). Seven planted faults were each caught.
+
+              Blocking:
+
+                1. Fourteen rules the requirements named have no planted fault, against "each new runtime rule has a
+                   planted fault its own target tests catch": `emit-on-refused`, `emit-replayed-on-restore`,
+                   `emit-address-at-delivery`, `each-emits-insertion-order`, `deliver-on-change-only`,
+                   `listener-detached-on-throw`, `emit-to-disposed-dropped`, `report-per-slice`, `emits-step-contains`,
+                   `props-coalesced`, `props-merged-at-enqueue`, `props-reaction-behind-mail`,
+                   `props-mail-survives-dispose` and `props-reaction-throw-refuses-patch`. `tests/channel-faults.ts`
+                   plants 17 and `tests/ending-faults.ts` 6. Two targets are already shown blind: (a)
+                   `shop/courier.test.ts:35`, the express test, passes under `guard-reads-instance-view`. At its
+                   "refused" checkpoint the form already holds `LINE_35`, so an accepted 35-character line and a refused
+                   one leave the same memory. Assert the refused turn, as the line test does (one typing turn, an
+                   Issue). (b) The props-dispose test (`command-palette/menu.test.ts:126`). In the fix round's order
+                   (setProps, then disposeActor), the patch is served first under FIFO, as Changes R20 orders it, and
+                   the props change; I re-ran it: it fails at :139 with the commands emptied. So the requirement was
+                   wrong, and the builder's swap is right in kind. But the swapped test checks only that a setProps
+                   after disposal is ignored (`incarnations.ts:371`), while its title claims the patch is dropped with
+                   the mailbox; a plant at `change.ts:43` passes it. Retitle the test, and check the mailbox drop where
+                   a patch can wait. Origin: the build planted the faults its close comments name and dropped the rest
+                   without a word. Missed because no gate compares the requirements' fault list with the fault files.
+                2. Types (the Types items, @convention.public-types PT7). (a) `Story.machine(...).props(...)` is pinned
+                   only through `.checkpoint("one").id` as `string` (`tests/types/emits-props.test-d.ts:292`). The
+                   step's parameter needs an exact pin to `PropsPatchOf<D>`, and the `input` option needs one too. (b)
+                   The emits step's fragment entry has no negative for an omitted `address`, and the root entry none for
+                   a non-empty one. (c) Line 221 fails on arity, not on its stated reason. Origin: positives were
+                   written to compile, not pinned. This is the "not any" pattern the convention exists to stop.
+
+              Builder's changes, judged:
+                - (1) Requirement tests corrected. The emit mapper's `event` pin changed to the payload: accepted,
+                  matching every `.from` mapper (`tests/types/send.test-d.ts:42`). The pager's refused shapes now build
+                  a valid operation: accepted, since each is now refused only for its collision. The Shelf
+                  rename: accepted.
+                - (2) `LeavesPlacement` (a raise into a slot the same alternative's target leaves; a callback leaving
+                  its placement): accepted. @plan.Machines.O1 (Machines.plan:183, :305) decides both.
+                - (3) Reload sweeps drop every `emits` step after the reload. This weakens the check. The run rule still
+                  judges names, addresses, order and publication, but no payload after a reload is compared. That is
+                  right for a machine Story's local subject, whose memory starts over (Q5), and wrong for persisted
+                  subjects, where Changes I14 says a reload changes nothing a Story observes. Narrow the drop to machine
+                  Stories (`tests/rules/sweep.ts#afterReload`, `tests/rules/reloads.ts#reloadedAt`); not blocking.
+                - (5) Two more `/load-` Stories leave the app-wide sweeps: the user's decision (below).
+                - (6) New public names: the user's decision (below).
+                - (9) Props-dispose reorder: see blocker 1b.
+
+              Stress, `player/group-replays`: not this slice's cost. One forked reload sweep of the Story takes 25.7 s
+              at HEAD and 25.1 s at 4da5bc39 (107 variants, 25,890 events; a plain run is 250 ms on both). It stays in
+              rest shard 4, whose summed sweep cost rose 2.4% (31,350 to 32,094) with three new Stories. The cost is the
+              Story's own: about 107 positions, each replaying the rest of a 40-replay, 64-room run, about 36% of its
+              shard. The 6.9 s record is not reproduced at 4da5bc39. Limits are the user's.
+
+              Routed (non-blocking; in a fix round if one runs, otherwise to their owners):
+                - T76: a `setProps` patch is never admitted (`src/core/serve.ts:275`, `context.ts:446`). Every other
+                  host value goes through `tx.env.admit`, including `begun`'s props (`actor-writes.ts:85`). A probe
+                  showed a caller's array mutated after `setProps` changes `getSnapshot().props` with no turn and
+                  no PropsChanged.
+                - Lanes: `stepAside` (`src/core/lane-moves.ts:465`) is a second writer of displaced rows and lane heads
+                  outside the Move table's `Displace` row (:264). Make it a row.
+                - Uncovered lines that decide an ending, each wanting a Story:
+                  - `walk-payload.ts:91`: emits after a refused payload.
+                  - `walk-payload.ts:136`: a guard asked of an unslotted instance.
+                  - `compile-slots.ts:92`, `:99`: an unfilled required guard, and a filling of no port.
+                  - `context.ts:416`: a reaction's `.from` mapper.
+                  - `emits.ts:82`: a stop called twice.
+                - T29: `Story.fragment` has no `emits` step (PT5), though fragments declare emits.
+                - T29: a remade local's name is guessed from a counter (`run.ts:451-456`), a second count of
+                  the Runtime's.
+                - Style: `run.ts:722` uses `_tag ===` (use `Evidence.$is`). `tests/rules/emits.ts:9-27` hand-writes
+                  evidence shapes (use `EvidenceOf`). `tests/rules/reloads.ts:183` has a comment split around `};`.
+                  `tests/channel-faults.ts` carries the slice name. `emits.ts:126` tells a local actor by its
+                  name's prefix.
+
+              Sidecars (five Haiku):
+                - Blind: rejected "delivery per input, not per slice", since Host.spec:587 makes each step that leaves
+                  no mail owed a slice, the interim T77 decided. Accepted the remade-name note.
+                - Cohesion: accepted `stepAside`, `_tag`, the hand-written shapes, the slice name and the split comment.
+                  Rejected: `loose.ts` imports (an established test pattern) and "the Plan's" suppression reasons (no
+                  temporary record named). The `Exactly` duplicates were already routed to T152.
+                - Types: accepted 2a to 2c and the fragment emits step. The close gate is clean (no `T<n> builds` pin),
+                  and `check:effect` reports 0 errors.
+                - Coverage reader: accepted the ending-deciding lines. `lane-releases.ts` is at 100%.
+                - Flip A: accepted 1a and 1b (I re-ran 1b) and the missing-fault list. Rejected "comment.test.ts:28
+                  missing from the flip list" (a line shift).
+
+              For the user:
+                - Public names: `LocalActor`, `PropsPatchOf` (`src/index.ts`); `Scripted`, `MachineStory`,
+                  `MachineStoryRun` (`src/host/testing/index.ts`); error code `LeavesPlacement`.
+                - Two more load Stories skip the app-wide reload sweeps (`sign-in/load-told-many-devices`,
+                  `palette/load-told-burst`); approved so far only for the two Fragments load Stories.
+                - Machine and fragment Stories are left out of app manifests and CLI discovery (builder's call). This
+                  touches CLI inspection.
+                - `player/group-replays` and its shard limit (cost above).
 
     T78
         title       Number input on declared props and emits
@@ -6483,6 +6588,8 @@ tasks
         comment     2026-11-24T06:49:16Z
             [decided: agent builder 2026-11-24] An emit mapper's `event` is the payload, as every port mapper's; the
             type pin was corrected. Why: the walk hands mappers the payload. Reverse: add `_tag` to every mapper.
+        comment     2026-11-24T07:19:17Z
+            Close review: ISSUES at aa1c828c; blocking 1 (emit faults) and 2b, 2c (types); full verdict on @task.V3.T77.
     T128
         title       Fragment emits
         status      review
@@ -6578,6 +6685,9 @@ tasks
             guard-reads-instance-view. New test `tests/turn/guard-ports.test.ts` covers an unfilled optional port.
             Fragment Story checkpoints show the fragment's memory. The Shelf type pin renamed its memory field
             (`lines`): a slot named like a field is refused.
+        comment     2026-11-24T07:19:19Z
+            Close review: ISSUES at aa1c828c; blocking 1a (the express guard test is blind); fragment Story emits step
+            routed; full verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
         status      draft
@@ -7905,3 +8015,6 @@ tasks
             ending-turn-command-cancelled, retry-scoped-by-admission, stale-kept-beside-new, stale-blocks-new,
             leaving-raise-builds, leaving-callback-builds. The wizard's SkipDriver now targets its own step, keeping the
             two-moves refusal; Changes R16 text and specs.log updated.
+        comment     2026-11-24T07:19:19Z
+            Close review: ISSUES at aa1c828c; no blocker of its own: reds checked at 432bb684, faults caught; stepAside
+            routed; full verdict on @task.V3.T77.
