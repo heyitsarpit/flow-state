@@ -11,6 +11,7 @@ import {
   reconcile,
   tells,
 } from "./instances.ts";
+import { startedOf } from "./instance-steps.ts";
 import { type Move, moveOf } from "./tree.ts";
 import type { View, Visited } from "./walk-record.ts";
 import type { TurnInput } from "./walk-types.ts";
@@ -293,23 +294,13 @@ const applied = (w: Walking, step: InstanceStep, stable: boolean, starts: boolea
 
       return true;
     },
-    Start: ({ at, address, slot, first, reset }) => {
+    Start: (start) => {
       if (starts) {
-        w.live.set(at, {
-          id: UNMINTED,
-          address,
-          at,
-          slot,
-          place: Option.none(),
-          reset,
-          status: "Live",
-          memory: first,
-          state: slot.fragment.initial,
-          activations: [],
-          history: new Map(),
-          schedules: new Map(),
-        });
-        w.firsts.set(at, first);
+        w.live.set(
+          start.at,
+          startedOf(start, { id: UNMINTED, activations: [], place: start.place }),
+        );
+        w.firsts.set(start.at, start.first);
         w.steps.push(step);
       }
 

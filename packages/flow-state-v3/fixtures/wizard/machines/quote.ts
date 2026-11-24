@@ -2,12 +2,14 @@ import { Schema } from "effect";
 import { definition, Flow, machine } from "../../../src/index.ts";
 import { Driver } from "./driver.ts";
 import { Vehicle } from "./vehicle.ts";
+import { Addon } from "./addon.ts";
 
 const Named = Schema.Struct({ licence: Schema.String, claims: Schema.Number });
 
 /**
  * A car insurance quote, named by its id: the policyholder, the main driver, the car, an optional
- * second driver and the cover, each step in turn; the licence of a main driver left half-entered.
+ * second driver and the cover with its add-ons, each step in turn; the licence of a main driver
+ * left half-entered, and the level of each add-on left half-chosen.
  */
 export const Quote = definition({
   id: "Wizard/Quote",
@@ -15,7 +17,21 @@ export const Quote = definition({
   states: [
     { DETAILS: ["HOLDER", { MAIN_DRIVER: Driver }] },
     { CAR: Vehicle },
-    { EXTRAS: [{ NAMED: [{ SECOND_DRIVER: Driver }, "COVER"] }] },
+    {
+      EXTRAS: [
+        {
+          NAMED: [
+            { SECOND_DRIVER: Driver },
+            {
+              COVER: Flow.state(
+                {},
+                { traits: { addons: Addon.each({ of: "picked", by: "id", max: 5 }) } },
+              ),
+            },
+          ],
+        },
+      ],
+    },
     "REVIEW",
   ],
   events: {
@@ -27,6 +43,14 @@ export const Quote = definition({
     Cover: { level: Schema.Literals(["third party", "comprehensive"]) },
     Back: {},
     SkipDriver: {},
+    More: {},
+    Fewer: {},
+    AddAddon: { id: Schema.String },
+    RemoveAddon: { id: Schema.String },
+    AddonLevel: { addon: Schema.String, level: Schema.String },
+    AddonNote: { addon: Schema.String, text: Schema.String },
+    ReverseAddons: {},
+    ClearAddons: {},
   },
   memory: {
     quote: Flow.input(Schema.String),
@@ -39,6 +63,8 @@ export const Quote = definition({
     ),
     cover: Flow.initial(Schema.String, ""),
     licenceDraft: Flow.initial(Schema.String, ""),
+    picked: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []),
+    addonDrafts: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
   },
 });
 
@@ -48,7 +74,10 @@ export const Quote = definition({
  * it, and a main driver left that way keeps the licence typed so far for the next visit; a driver
  * step entered again starts from that licence, or else from the main driver's. Back from
  * the review returns to the extras where they were left. Skipping the main driver moves to the car
- * and also asks the driver step to go back, two moves in one turn, which the quote refuses.
+ * and also asks the driver step to go back, two moves in one turn, which the quote refuses. On the
+ * cover, add-ons are added, removed and put in reverse order; each starts from the level it was
+ * left at. Clearing them forgets those levels while each removed add-on hands its level back, two
+ * writes of the levels in one turn, which the quote refuses.
  */
 export const QuoteMachine = machine(Quote, ({ S, E }) => ({
   default: S.DETAILS,
@@ -88,6 +117,8 @@ export const QuoteMachine = machine(Quote, ({ S, E }) => ({
             },
             Claims: { raise: [E.MAIN_DRIVER.Claims.from(({ event }) => ({ count: event.count }))] },
             Previous: { raise: [E.MAIN_DRIVER.Previous] },
+            More: { raise: [E.MAIN_DRIVER.More] },
+            Fewer: { raise: [E.MAIN_DRIVER.Fewer] },
             Back: S.DETAILS.HOLDER,
             SkipDriver: { target: S.CAR, raise: [E.MAIN_DRIVER.Previous] },
           },
@@ -133,11 +164,55 @@ export const QuoteMachine = machine(Quote, ({ S, E }) => ({
                   raise: [E.SECOND_DRIVER.Claims.from(({ event }) => ({ count: event.count }))],
                 },
                 Previous: { raise: [E.SECOND_DRIVER.Previous] },
+                More: { raise: [E.SECOND_DRIVER.More] },
+                Fewer: { raise: [E.SECOND_DRIVER.Fewer] },
               },
             },
             COVER: {
+              traits: {
+                addons: {
+                  input: ({ item, memory }) => ({
+                    id: item.id,
+                    level: memory.addonDrafts[item.id] ?? "",
+                  }),
+                  callbacks: {
+                    onDraft: {
+                      updateMemory: ({ memory, payload }) => ({
+                        addonDrafts: { ...memory.addonDrafts, [payload.addon]: payload.level },
+                      }),
+                    },
+                  },
+                },
+              },
               on: {
                 Cover: { target: S.REVIEW, updateMemory: ({ event }) => ({ cover: event.level }) },
+                AddAddon: {
+                  updateMemory: ({ event, memory }) => ({
+                    picked: [...memory.picked, { id: event.id }],
+                  }),
+                },
+                RemoveAddon: {
+                  updateMemory: ({ event, memory }) => ({
+                    picked: memory.picked.filter((a) => a.id !== event.id),
+                  }),
+                },
+                AddonLevel: {
+                  raise: [
+                    E.addons.Level.from(({ event }) => ({
+                      addon: event.addon,
+                      level: event.level,
+                    })),
+                  ],
+                },
+                AddonNote: {
+                  raise: [
+                    E.addons.Note.from(({ event }) => ({ addon: event.addon, text: event.text })),
+                  ],
+                },
+                ReverseAddons: {
+                  updateMemory: ({ memory }) => ({ picked: memory.picked.toReversed() }),
+                },
+                ClearAddons: { updateMemory: () => ({ picked: [], addonDrafts: {} }) },
               },
             },
           },

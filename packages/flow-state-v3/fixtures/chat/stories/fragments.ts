@@ -104,6 +104,17 @@ export const composerReloaded = writing("chat/composer-reloaded")
   .checkpoint("replying reloaded");
 
 /**
+ * The photo's upload is lost on the wire, so its end is unknown; retrying all sends it again, from
+ * the photo's own attachment, while the menu, sent, has nothing to send again.
+ */
+export const photoRetried = writing("chat/photo-retried")
+  .world(Uploads.chunk.lose())
+  .send(general, Thread.E.Attach({ ref: "menu", chunks: 1 }))
+  .checkpoint("lost")
+  .send(general, Thread.E.RetryAll())
+  .checkpoint("retried");
+
+/**
  * Twelve attachments on a composer that places ten: the last two get no upload.
  */
 export const composerFull = Array.from({ length: 11 }, (_, n) => `f${String(n)}`)
@@ -200,4 +211,5 @@ export const composerStories = {
   composerReloaded,
   composerFull,
   photoReattached,
+  photoRetried,
 };

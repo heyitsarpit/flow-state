@@ -7,8 +7,9 @@ const Attached = Schema.Struct({ ref: Schema.String, chunks: Schema.Number });
 /**
  * The message being written in a thread, for the message it replies to (none for the thread
  * itself): its text and its attachments, each one an upload. Stopping all stops every upload;
- * discarding clears the text and drops every attachment. A composer left any way hands its text
- * back to the thread, so the next composer for the same reply starts from it.
+ * discarding clears the text and drops every attachment; retrying all retries each attachment's
+ * upload. A composer left any way hands its text back to the thread, so the next composer for the
+ * same reply starts from it.
  */
 export const Composer = trait(
   {
@@ -18,6 +19,7 @@ export const Composer = trait(
       Attach: Attached.fields,
       Detach: { ref: Schema.String },
       StopAll: {},
+      RetryAll: {},
       Discard: {},
     },
     callbacks: { onDraft: Flow.callback({ replyTo: Schema.String, text: Schema.String }) },
@@ -43,6 +45,7 @@ export const Composer = trait(
         }),
       },
       StopAll: { raise: [E.uploads.Stop] },
+      RetryAll: { raise: [E.uploads.Retry] },
       Discard: { updateMemory: () => ({ text: "", attachments: [] }) },
     },
     whenAbandoned: [

@@ -185,3 +185,22 @@ describe("a slot the definition no longer declares (Changes End table, Dropped; 
     expect(reportedCodes(run)).toContain("ObligationCarried");
   });
 });
+
+describe("a retry guard in each attachment (Operations R15, I21)", () => {
+  it("Operations R15: an attachment's retry guard reads its own copy's lane: the photo, lost on the wire, is sent again; the menu, sent, has nothing to send again", async () => {
+    const run = await playedFragments((await stories()).photoRetried);
+
+    const shown = async (cut: Cut) =>
+      ((await composerAt(cut))?.uploads ?? []).map((u) => [u.key, u.sent, u.stopped]);
+
+    expect(await shown(run.checkpoints.lost)).toEqual([
+      ["photo", false, true],
+      ["menu", true, false],
+    ]);
+    expect(await shown(run.checkpoints.retried)).toEqual([
+      ["photo", true, false],
+      ["menu", true, false],
+    ]);
+    expect(run.checkpoints.retried.calls.length - run.checkpoints.lost.calls.length).toBe(2);
+  });
+});

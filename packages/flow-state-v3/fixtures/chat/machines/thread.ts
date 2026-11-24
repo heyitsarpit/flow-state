@@ -31,6 +31,7 @@ export const Thread = definition({
     Attach: { ref: Schema.String, chunks: Schema.Number },
     Detach: { ref: Schema.String },
     StopAll: {},
+    RetryAll: {},
     Discard: {},
   },
   internalEvents: {
@@ -139,6 +140,7 @@ export const ThreadMachine = machine(Thread, ({ S, E, O }) => ({
     },
     Detach: { raise: [E.composer.Detach.from(({ event }) => ({ ref: event.ref }))] },
     StopAll: { raise: [E.composer.StopAll] },
+    RetryAll: { raise: [E.composer.RetryAll] },
     Discard: { raise: [E.composer.Discard] },
     Join: { actions: [O.history.lookup(({ memory }) => ({ thread: memory.thread }))] },
     // The server's push that someone posted: the history is stale, read again by whoever waits.

@@ -330,6 +330,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           to: incarnation.state,
           parts: turn.parts.map((p) => p.part),
           steps: stepsShown(turn.steps),
+          skipped: turn.skipped,
           members: recorded,
         }),
       );

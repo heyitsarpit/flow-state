@@ -172,12 +172,14 @@ const guardCheck = (guard: Guard, input: TurnInput, read: GuardRead) =>
     Idle: ({ operation, key }) =>
       verdictOf(
         Result.map(recordFrom(key, read), (k) =>
-          idleVerdict(input.lane(operation, Option.some(k))),
+          idleVerdict(input.lane(input.at, operation, Option.some(k))),
         ),
       ),
     Retryable: ({ operation, key, times }) =>
       verdictOf(
-        Result.map(keyOf(key, read), (k) => retryableVerdict(input.lane(operation, k), times)),
+        Result.map(keyOf(key, read), (k) =>
+          retryableVerdict(input.lane(input.at, operation, k), times),
+        ),
       ),
   });
 

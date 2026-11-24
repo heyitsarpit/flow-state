@@ -1,4 +1,4 @@
-import { Option, Predicate, Schema } from "effect";
+import { Predicate } from "effect";
 import type { EvidenceOf } from "../../src/host/inspect.ts";
 import type { Oracle } from "./instances.ts";
 
@@ -10,23 +10,21 @@ type Memory = EvidenceOf<"Published">["memory"];
 const NONE: Memory = {};
 
 // FLOW_STATE_ALLOW_UNKNOWN: a shown entry's fields, each read by the oracle that names it.
-const Entry = Schema.Record(Schema.String, Schema.Unknown);
+type Entry = { readonly [field: string]: unknown };
 
-const Entries = Schema.Array(Entry);
-
-// A shown list's entries, each a record; nothing for any other value.
+// A shown list's entries, each a record; nothing for any other value. Read plainly, not by a
+// Schema: the oracles run on every published record of every reload variant.
 // FLOW_STATE_ALLOW_UNKNOWN: a published memory field, read by its shape.
-const list = (value: unknown) =>
-  Option.getOrElse(Schema.decodeUnknownOption(Entries)(value), () => []);
+const list = (value: unknown) => (Array.isArray(value) ? value.filter(Predicate.isObject) : []);
 
 // A shown record; empty for any other value.
 // FLOW_STATE_ALLOW_UNKNOWN: a published memory field, read by its shape.
 const recordOf = (value: unknown) =>
-  Option.getOrElse(Schema.decodeUnknownOption(Entry)(value), () => NONE);
+  Predicate.isObject(value) && !Array.isArray(value) ? value : NONE;
 
 // The repaired list: keys by `by`, a repeated key at its first position, keys past `max` dropped.
 const repaired = (entries: ReadonlyArray<string>, max: number) =>
-  entries.filter((k, n) => entries.indexOf(k) === n).slice(0, max);
+  [...new Set(entries)].slice(0, max);
 
 // FLOW_STATE_ALLOW_UNKNOWN: a published memory field, read by its shape.
 const keysBy = (value: unknown, by: string, max: number) =>
@@ -37,8 +35,12 @@ const keysBy = (value: unknown, by: string, max: number) =>
 
 const slice = (memory: Memory, name: string) => recordOf(memory[name]);
 
-const copiesOf = (memory: Memory, name: string, key: string) =>
-  list(memory[name]).find((c) => c["key"] === key) ?? NONE;
+// A slot's shown copies by key.
+const copiesIn = (memory: Entry, name: string) =>
+  new Map(list(memory[name]).map((c) => [String(c["key"]), c] as const));
+
+const copiesOf = (memory: Entry, name: string, key: string) =>
+  copiesIn(memory, name).get(key) ?? NONE;
 
 const none = () => 0;
 
@@ -46,27 +48,40 @@ const at = (live: boolean, addresses: ReadonlyArray<string>) =>
   live ? { live: addresses, frozen: [] } : { live: [], frozen: addresses };
 
 // A board's column copies under the slot `name`, each with its cards' copies and theirs.
-const columnsOf = (memory: Memory, name: string) =>
-  keysBy(memory["columns"], "id", 20).flatMap((c) => {
-    const column = copiesOf(memory, name, c);
+const columnsOf = (memory: Memory, name: string) => {
+  const columns = copiesIn(memory, name);
+
+  return keysBy(memory["columns"], "id", 20).flatMap((c) => {
+    const column = columns.get(c) ?? NONE;
+    const cards = copiesIn(column, "stack");
 
     return [
       `${name}[${c}]`,
       ...keysBy(column["cards"], "id", 500).flatMap((k) => [
         `${name}[${c}]/stack[${k}]`,
-        ...keysBy(copiesOf(column, "stack", k)["items"], "id", 50).map(
+        ...keysBy((cards.get(k) ?? NONE)["items"], "id", 50).map(
           (i) => `${name}[${c}]/stack[${k}]/checklist[${i}]`,
         ),
       ]),
     ];
   });
+};
 
-// The quote's subroutine states, each live while the quote's state is at or below it.
+// The quote's subroutine states, each live while the quote's state is at or below it, with the
+// claims screen's stepper.
 const QUOTE_STEPS = [
   ["DETAILS.MAIN_DRIVER", "MAIN_DRIVER"],
+  ["DETAILS.MAIN_DRIVER.CLAIMS", "MAIN_DRIVER/stepper"],
   ["CAR", "CAR"],
   ["EXTRAS.NAMED.SECOND_DRIVER", "SECOND_DRIVER"],
+  ["EXTRAS.NAMED.SECOND_DRIVER.CLAIMS", "SECOND_DRIVER/stepper"],
 ] as const;
+
+// The cover's add-ons, each with its note, placed on COVER alone, not resumable.
+const addonsOf = (state: string, memory: Memory) =>
+  state === "EXTRAS.NAMED.COVER"
+    ? keysBy(memory["picked"], "id", 5).flatMap((k) => [`addons[${k}]`, `addons[${k}]/note`])
+    : [];
 
 // The board's filter bar: placed on BOARD alone, not resumable.
 const barOf = (board: boolean) => ["filter"].filter(() => board);
@@ -115,11 +130,14 @@ export const oracles = {
     callbacks: none,
   },
   "Wizard/Quote": {
-    wanted: (state) => ({
-      live: QUOTE_STEPS.filter(([prefix]) => state.startsWith(prefix)).map(([, slot]) => slot),
+    wanted: (state, memory) => ({
+      live: [
+        ...QUOTE_STEPS.filter(([prefix]) => state.startsWith(prefix)).map(([, slot]) => slot),
+        ...addonsOf(state, memory),
+      ],
       frozen: [],
     }),
-    callbacks: (address) => (address === "MAIN_DRIVER" ? 1 : 0),
+    callbacks: (address) => (address === "MAIN_DRIVER" || address.startsWith("addons[") ? 1 : 0),
   },
   "Kanban/Board": {
     wanted: (state, memory) => {

@@ -112,6 +112,76 @@ export const quoteUnreadableLicence = quoteStory("wizard/quote-unreadable-licenc
   .checkpoint("refused");
 
 /**
+ * Ada's quote at its cover, the second driver skipped.
+ */
+export const atCover = (id: string) =>
+  atMainClaims(id)
+    .send(ada, Quote.E.Claims({ count: 1 }))
+    .send(ada, Quote.E.Car({ make: "Volvo", year: 2019 }))
+    .send(ada, Quote.E.Previous());
+
+/**
+ * Add-ons on the cover. Breakdown cover is chosen at roadside, its note starting again for that
+ * level, and a note for the desk is written; legal cover joins, and breakdown carries on as it was.
+ * In reverse order, a level for one add-on passes legal first, then breakdown. A new level for
+ * breakdown starts its note again, which hands its text back. Legal is removed: it hands its level
+ * back to the quote, and its note says nothing. On to the review, breakdown hands its level back;
+ * back on the cover, it starts again from that level, with a new note.
+ */
+export const quoteAddons = atCover("wizard/quote-addons")
+  .send(ada, Quote.E.AddAddon({ id: "breakdown" }))
+  .send(ada, Quote.E.AddonLevel({ addon: "breakdown", level: "roadside" }))
+  .send(ada, Quote.E.AddonNote({ addon: "breakdown", text: "keys at the desk" }))
+  .checkpoint("one")
+  .send(ada, Quote.E.AddAddon({ id: "legal" }))
+  .checkpoint("two")
+  .send(ada, Quote.E.ReverseAddons())
+  .send(ada, Quote.E.AddonLevel({ addon: "legal", level: "basic" }))
+  .checkpoint("sorted")
+  .send(ada, Quote.E.AddonLevel({ addon: "breakdown", level: "national" }))
+  .checkpoint("relevelled")
+  .send(ada, Quote.E.RemoveAddon({ id: "legal" }))
+  .checkpoint("removed")
+  .send(ada, Quote.E.Cover({ level: "comprehensive" }))
+  .checkpoint("review")
+  .send(ada, Quote.E.Back())
+  .checkpoint("cover again");
+
+/**
+ * Clearing the add-ons while one is chosen: the clear forgets every level while the removed add-on
+ * hands its level back, two writes of the levels in one turn, so the clear is refused whole.
+ */
+export const quoteAddonsCleared = atCover("wizard/quote-addons-cleared")
+  .send(ada, Quote.E.AddAddon({ id: "breakdown" }))
+  .send(ada, Quote.E.AddonLevel({ addon: "breakdown", level: "roadside" }))
+  .send(ada, Quote.E.ClearAddons())
+  .checkpoint("refused");
+
+/**
+ * The quote is disposed on its cover with an add-on and its note written: the add-on and its note
+ * end with it and hand nothing back.
+ */
+export const quoteAddonsDisposed = atCover("wizard/quote-addons-disposed")
+  .send(ada, Quote.E.AddAddon({ id: "breakdown" }))
+  .send(ada, Quote.E.AddonNote({ addon: "breakdown", text: "keys at the desk" }))
+  .checkpoint("chosen")
+  .dispose(ada)
+  .checkpoint("disposed");
+
+/**
+ * The main driver's claims counted on the claims screen's stepper, then a reload: the stepper, two
+ * levels into the quote, comes back with its count.
+ */
+export const quoteStepperReloaded = atMainClaims("wizard/quote-stepper-reloaded")
+  .send(ada, Quote.E.More())
+  .send(ada, Quote.E.More())
+  .checkpoint("counted")
+  .reload()
+  .checkpoint("reloaded")
+  .send(ada, Quote.E.Fewer())
+  .checkpoint("one fewer");
+
+/**
  * Every quote Story, by name.
  */
 export const quoteStories = {
@@ -122,4 +192,8 @@ export const quoteStories = {
   quotesMany,
   quoteTwoMoves,
   quoteUnreadableLicence,
+  quoteAddons,
+  quoteAddonsCleared,
+  quoteAddonsDisposed,
+  quoteStepperReloaded,
 };

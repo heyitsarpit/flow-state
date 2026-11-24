@@ -11,7 +11,7 @@ import {
   type Raise,
   type Values,
 } from "./compiled.ts";
-import { addressKey, type Instance, ROOT } from "./instances.ts";
+import { addressKey, type Instance, ROOT, rowsOf } from "./instances.ts";
 import { readsOf } from "./reads.ts";
 import { sameValue } from "./same.ts";
 import { moveOf } from "./tree.ts";
@@ -33,14 +33,15 @@ import {
 } from "./walk-state.ts";
 import { PartCause, type PartRun, type TurnInput, TurnResult } from "./walk-types.ts";
 
-// The input the selection of one scope reads, as the root's turn input does; a fragment reads no
-// context and is never late.
+// The input the selection of one scope reads, as the root's turn input does, at that scope (its
+// guards read its own lanes); a fragment reads no context and is never late.
 // RETURN_TYPE: the selection of every scope reads one TurnInput shape.
 const inputOf = (input: TurnInput, view: View, event: Values, tag: string): TurnInput =>
   view.key === ROOT
-    ? { ...input, tag, payload: event }
+    ? { ...input, at: ROOT, tag, payload: event }
     : {
         ...input,
+        at: view.key,
         compiled: view.compiled,
         state: view.state,
         activations: view.activations,
@@ -286,6 +287,30 @@ const reach = (
   }
 };
 
+// A slot's instances in the order of its host's repaired list as it stands; a copy whose key left
+// the list since the last settle, still Live until the rounds end it, comes after them. A plain
+// slot's one as it is.
+const inListOrder = (
+  w: Walking,
+  view: View,
+  slot: FragmentSlot,
+  instances: ReadonlyArray<Instance>,
+) =>
+  Option.match(slot.each, {
+    onNone: () => instances,
+    onSome: (each) => {
+      const position = new Map(
+        rowsOf(each, memoryOf(w, view.key)).rows.map((row, n) => [Option.getOrNull(row.key), n]),
+      );
+
+      const at = (instance: Instance) =>
+        position.get(Option.getOrNull(instance.address.at(-1)?.key ?? Option.none())) ??
+        position.size;
+
+      return instances.toSorted((a, b) => at(a) - at(b));
+    },
+  });
+
 // A raise into one of a scope's slots: the live instances there, a plain slot's one or every
 // copy in list order and no frozen one; a plain slot with none refuses (W9, W10).
 const raiseInto = (
@@ -306,9 +331,14 @@ const raiseInto = (
     Option.fromUndefinedOr(slot.fragment.events.get(raise.event)),
   );
 
-  const targets = [...w.live.values()].filter(
-    (i) =>
-      i.slot === slot && i.status === "Live" && addressKey(i.address.slice(0, -1)) === view.key,
+  const targets = inListOrder(
+    w,
+    view,
+    slot,
+    [...w.live.values()].filter(
+      (i) =>
+        i.slot === slot && i.status === "Live" && addressKey(i.address.slice(0, -1)) === view.key,
+    ),
   );
 
   if (Option.isNone(slot.each) && targets.length === 0) return refuse(w, "InvalidTurn", raise.slot);

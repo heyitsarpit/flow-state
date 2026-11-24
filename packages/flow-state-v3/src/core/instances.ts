@@ -161,8 +161,9 @@ export const tells = (cause: EndCause) =>
 export const releases = (cause: EndCause) => cause !== "Exit" && cause !== "Dropped";
 
 /**
- * One change to the instances, as `reconcile` decides it: a start (with its slot, the node it sits
- * on, its reset value and its first memory), an end with its cause, a freeze or a thaw.
+ * One change to the instances, as `reconcile` decides it: a start (with its slot, its host, the
+ * activation of the node it sits on as the facts give it, none for a node entered this turn, its
+ * reset value and its first memory), an end with its cause, a freeze or a thaw.
  */
 export type InstanceStep = Data.TaggedEnum<{
   Start: {
@@ -170,6 +171,7 @@ export type InstanceStep = Data.TaggedEnum<{
     at: AddressKey;
     slot: FragmentSlot;
     host: AddressKey;
+    place: Option.Option<ActivationId>;
     reset: Option.Option<string>;
     first: Values;
   };
@@ -443,7 +445,7 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
     address: Address,
     host: AddressKey,
     input: FillInput,
-    reset: Option.Option<string>,
+    anchor: { readonly place: Option.Option<ActivationId>; readonly reset: Option.Option<string> },
   ) =>
     Result.map(
       Option.match(slot.input, {
@@ -459,7 +461,8 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
             at: addressKey(address),
             slot,
             host,
-            reset,
+            place: anchor.place,
+            reset: anchor.reset,
             first,
           }),
         );
@@ -504,7 +507,7 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
           address,
           host,
           input,
-          Wanted.$is("Live")(wanted) ? wanted.reset : Option.none(),
+          Wanted.$is("Live")(wanted) ? wanted : { place: Option.none(), reset: Option.none() },
         );
 
       const kept = (instance: Instance) =>

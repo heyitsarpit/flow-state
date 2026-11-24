@@ -13,6 +13,8 @@ import {
 } from "../../src/host/testing/index.ts";
 import { switchedOn } from "../switches.ts";
 import { breachesOf } from "./rules.ts";
+import { instanceRules } from "./instances.ts";
+import { oracles } from "./oracles.ts";
 
 /**
  * Every Story of every fixture, the stress Stories included.
@@ -178,6 +180,11 @@ const faultOf = (fault: unknown) =>
 
 const nameAt = (story: Story<string>, at: number) => `${story.id} with a reload at ${at}`;
 
+// The instance rules (Changes I1, I2, I3, I8, I10, I11) on a reload variant: a reload brings each
+// instance back as it was, so they hold at every position as on the Story's own run.
+const instanceBreachesOf = (run: StoryRun) =>
+  instanceRules(oracles).flatMap((rule) => rule.breaches(run));
+
 // What the variant at position `at` adds to the sweep: a skip, or the breaches and faults it shows.
 const judgedVariant = (story: Story<string>, at: number, variant: Variant) => {
   const name = nameAt(story, at);
@@ -191,7 +198,12 @@ const judgedVariant = (story: Story<string>, at: number, variant: Variant) => {
   return {
     at,
     skipped: false,
-    failed: [...breachesOf(variant.run).map((b) => `${name}: ${b}`), ...silent],
+    failed: [
+      ...[...breachesOf(variant.run), ...instanceBreachesOf(variant.run)].map(
+        (b) => `${name}: ${b}`,
+      ),
+      ...silent,
+    ],
   };
 };
 

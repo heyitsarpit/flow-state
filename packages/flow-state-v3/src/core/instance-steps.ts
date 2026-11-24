@@ -1,4 +1,4 @@
-import { Option, Result } from "effect";
+import { type Data, Option, Result } from "effect";
 import type { Compiled, Values } from "./compiled.ts";
 import { StepShown } from "./evidence.ts";
 import {
@@ -12,6 +12,7 @@ import {
   ROOT,
   reconcile,
   scopeAt,
+  slotPathOf,
 } from "./instances.ts";
 import { historyAfter, type Move } from "./tree.ts";
 import type { ActivationId, ActorId, ActorRecord } from "./world.ts";
@@ -38,6 +39,57 @@ export const linksOf = (control: Control) =>
     path,
     activation: Option.fromUndefinedOr(control.activations[i]),
   }));
+
+/**
+ * The instance a start makes, Live with its first memory and its fragment's first state, whoever
+ * applies it.
+ *
+ * **Details**
+ *
+ * The applier gives its id, its first chain's activations and its place. The walk mints nothing,
+ * so it gives the start's own place, none for a node the turn entered; `apply` gives the same
+ * place, or for a node the turn entered the activation it minted there.
+ */
+// RETURN_TYPE: an Instance, whose history and schedules start as empty maps of its own types.
+export const startedOf = (
+  start: Data.TaggedEnum.Value<InstanceStep, "Start">,
+  given: {
+    readonly id: ActivationId;
+    readonly activations: ReadonlyArray<ActivationId>;
+    readonly place: Option.Option<ActivationId>;
+  },
+): Instance => ({
+  ...given,
+  address: start.address,
+  at: start.at,
+  slot: start.slot,
+  reset: start.reset,
+  status: "Live",
+  memory: start.first,
+  state: start.slot.fragment.initial,
+  history: new Map(),
+  schedules: new Map(),
+});
+
+/**
+ * The operation a scope's guard names, as its host holds it, with its subject: the root's by its
+ * name, an instance's under its slot's path, its subject its address (a copy started this turn
+ * included); none for an address text no instance has.
+ */
+export const operationAt = (scope: AddressKey, operation: string) =>
+  scope === ROOT
+    ? Option.some({ name: operation, subject: Option.none<AddressKey>() })
+    : Option.map(addressOf(scope), (address) => ({
+        name: `${slotPathOf({ address })}.${operation}`,
+        subject: Option.some(scope),
+      }));
+
+// A subroutine instance's own control, as a host of the instances in its states.
+const controlOfInstance = (instance: Instance) => ({
+  compiled: instance.slot.fragment,
+  state: instance.state,
+  activations: instance.activations,
+});
 
 // The activation of the state a slot sits on, in its host's chain; none for a scope's root.
 const placeIn = (control: Control, at: string) =>
@@ -87,11 +139,7 @@ export const applySteps = (
   const controlOf = (host: AddressKey) =>
     host === ROOT
       ? Option.some(root)
-      : Option.map(Option.fromUndefinedOr(next.get(host)), (i) => ({
-          compiled: i.slot.fragment,
-          state: i.state,
-          activations: i.activations,
-        }));
+      : Option.map(Option.fromUndefinedOr(next.get(host)), controlOfInstance);
 
   for (const step of change.steps)
     InstanceStep.$match(step, {
@@ -106,25 +154,19 @@ export const applySteps = (
 
         if (instance !== undefined) next.set(at, { ...instance, status: "Live" });
       },
-      Start: ({ at, address, slot, host, reset, first }) => {
-        const fragment = slot.fragment;
+      Start: (start) => {
+        const fragment = start.slot.fragment;
 
-        const instance: Instance = {
-          id: mint(),
-          address,
-          at,
-          slot,
-          place: Option.flatMap(controlOf(host), (c) => placeIn(c, slot.at)),
-          reset,
-          status: "Live",
-          memory: first,
-          state: fragment.initial,
-          activations: (fragment.states.get(fragment.initial)?.chain ?? []).map(() => mint()),
-          history: new Map(),
-          schedules: new Map(),
-        };
-
-        next.set(at, instance);
+        next.set(
+          start.at,
+          startedOf(start, {
+            id: mint(),
+            activations: (fragment.states.get(fragment.initial)?.chain ?? []).map(() => mint()),
+            place: Option.orElse(start.place, () =>
+              Option.flatMap(controlOf(start.host), (c) => placeIn(c, start.slot.at)),
+            ),
+          }),
+        );
       },
     });
 
@@ -139,9 +181,9 @@ export const applySteps = (
 };
 
 /**
- * The instances an incarnation starts with: those saved in its record (each with a new id, a node
- * trait or slice its node's restored activation as its place), reconciled once against its facts
- * with no callback. A read that throws keeps what the record gave.
+ * The instances an incarnation starts with: those saved in its record (each with a new id, and as
+ * its place its node's activation in its host's restored chain, at any depth), reconciled once
+ * against its facts with no callback. A read that throws keeps what the record gave.
  */
 export const begunInstances = (
   mint: () => ActivationId,
@@ -155,20 +197,31 @@ export const begunInstances = (
     onSome: (r) => r.instances,
   });
 
+  const restored = new Map(
+    [...saved].map(([key, instance]) => [
+      key,
+      {
+        ...instance,
+        id: mint(),
+        activations: (instance.slot.fragment.states.get(instance.state)?.chain ?? []).map(() =>
+          mint(),
+        ),
+      },
+    ]),
+  );
+
   const placed = new Map(
-    [...saved].map(([key, instance]) => {
-      const host = instance.address.length === 1 ? Option.some(root) : Option.none<Control>();
+    [...restored].map(([key, instance]) => {
+      const host = addressKeyOf(instance);
+
+      const control =
+        host === ROOT
+          ? Option.some(root)
+          : Option.map(Option.fromUndefinedOr(restored.get(host)), controlOfInstance);
 
       return [
         key,
-        {
-          ...instance,
-          id: mint(),
-          place: Option.flatMap(host, (c) => placeIn(c, instance.slot.at)),
-          activations: (instance.slot.fragment.states.get(instance.state)?.chain ?? []).map(() =>
-            mint(),
-          ),
-        },
+        { ...instance, place: Option.flatMap(control, (c) => placeIn(c, instance.slot.at)) },
       ] as const;
     }),
   );
@@ -179,13 +232,7 @@ export const begunInstances = (
 
       const instance = placed.get(key);
 
-      return instance === undefined
-        ? []
-        : linksOf({
-            compiled: instance.slot.fragment,
-            state: instance.state,
-            activations: instance.activations,
-          });
+      return instance === undefined ? [] : linksOf(controlOfInstance(instance));
     },
     memoryOf: (key: AddressKey) =>
       key === ROOT
@@ -254,6 +301,7 @@ export const startsOf = (incarnation: { readonly instances: Instances }) =>
       at: i.at,
       slot: i.slot,
       host: addressKeyOf(i),
+      place: i.place,
       reset: i.reset,
       first: i.memory,
     }),

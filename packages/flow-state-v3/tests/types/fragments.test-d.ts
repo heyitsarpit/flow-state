@@ -89,6 +89,30 @@ describe("a placed fragment's tokens and fillings (Machines O1, O8)", () => {
       // @ts-expect-error Machines O1: `of` names a list field of the host's memory
       traits: { chips: Tag.each({ of: "nope", by: "id", max: 5 }) },
     });
+
+    void definition({
+      id: "Types/NoteNoKey",
+      states: ["OPEN"],
+      events: {},
+      memory: { tags: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []) },
+      // @ts-expect-error Machines O1: an `.each` over a list names its entries' key field with `by`
+      traits: { chips: Tag.each({ of: "tags", max: 5 }) },
+    });
+
+    expectTypeOf(
+      definition({
+        id: "Types/NoteByKey",
+        states: ["OPEN"],
+        events: {},
+        memory: {
+          tags: Flow.initial(
+            Schema.Record(Schema.String, Schema.Struct({ label: Schema.String })),
+            {},
+          ),
+        },
+        traits: { chips: Tag.each({ of: "tags", max: 5 }) },
+      }).id,
+    ).toEqualTypeOf<"Types/NoteByKey">();
   });
 
   it("a subroutine's exits are filled with their payloads typed", () => {

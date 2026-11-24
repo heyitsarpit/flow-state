@@ -37,6 +37,7 @@ export type Act = Data.TaggedEnum<{
     to: string;
     parts: ReadonlyArray<Part>;
     steps: ReadonlyArray<StepShown>;
+    skipped: ReadonlyArray<string>;
     members: ReadonlyArray<Member>;
   };
   Repaired: { actor: ActorId; address: string; keys: ReadonlyArray<string> };
@@ -171,6 +172,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
         to: turn.to,
         parts: turn.parts,
         steps: turn.steps,
+        skipped: turn.skipped,
         members: turn.members,
       }),
     ],

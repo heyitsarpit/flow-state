@@ -536,7 +536,7 @@ algorithm
         W9  a raise into a plain slot with no `Live` instance, with no handler or with only declines: refused
         W10 a raise into an `.each` slot: one part per `Live` copy, in list order, by three rows
             a copy with a handler that accepts: its part joins
-            a copy with no handler on its path: skipped; its address goes to `Turn.skipped` (`Unhandled` evidence)
+            a copy with no handler on its path: skipped; its address goes to `Turn.skipped`, shown on the Turn record
             a copy whose alternatives all decline: refused
         W11 a part that notifies a callback: the host's filling joins; an optional, unfilled callback is ignored
         W12 a part that takes an exit: the host's exit filling joins and is the changer (W2, W3)

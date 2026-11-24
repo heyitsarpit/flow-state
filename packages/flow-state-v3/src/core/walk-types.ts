@@ -104,7 +104,8 @@ export const TurnResult = Data.taggedEnum<TurnResult>();
  *   root for a public event.
  * - `late`: the event is a late ending, routed from `from`, the depth of the owner's nearest
  *   surviving ancestor (0 for the root); a current event is routed from the leaf.
- * - `lane(operation, key)`: a lane's view; a `None` key names the ending's own lane.
+ * - `lane(scope, operation, key)`: the view of a lane of the scope's own operation, an instance's
+ *   under its subject; a `None` key names the ending's own lane.
  * - `owns(activation)`: that activation owns an InFlight head, so a late turn may not exit it.
  */
 export type TurnInput = {
@@ -124,7 +125,7 @@ export type TurnInput = {
   readonly unrepeatable: boolean;
   readonly from: number;
   readonly now: number;
-  readonly lane: (operation: string, key: Option.Option<Values>) => LaneView;
+  readonly lane: (scope: AddressKey, operation: string, key: Option.Option<Values>) => LaneView;
   readonly owns: (activation: ActivationId) => boolean;
   readonly step: (
     name: string,

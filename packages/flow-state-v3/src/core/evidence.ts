@@ -146,6 +146,7 @@ export type Evidence = Data.TaggedEnum<{
     to: string;
     parts: ReadonlyArray<Part>;
     steps: ReadonlyArray<StepShown>;
+    skipped: ReadonlyArray<string>;
     members: ReadonlyArray<Member>;
   };
   ListRepair: { actor: Who; address: string; keys: ReadonlyArray<string> };

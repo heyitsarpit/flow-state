@@ -61,6 +61,7 @@ const turn = (steps: ReadonlyArray<Step>, abandoned: ReadonlyArray<string>) =>
     from: "OPEN",
     to: "OPEN",
     steps,
+    skipped: [],
     members: [],
     parts: [
       part({ _tag: "Source" }),

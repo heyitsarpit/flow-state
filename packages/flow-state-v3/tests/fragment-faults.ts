@@ -2,6 +2,8 @@ import type { Fault } from "./faults.ts";
 
 const SECTIONS = "tests/draft/sections.test.ts";
 
+const ADDONS = "tests/wizard/addons.test.ts";
+
 /**
  * The fragments slice's planted faults: instances, their walk and their work.
  */
@@ -61,14 +63,14 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "each-out-of-order",
-    tests: ["tests/home/fan-out.test.ts", "tests/kanban/fan-out.test.ts"],
-    says: "a raise reaches the copies in reverse list order",
+    tests: ["tests/home/fan-out.test.ts", "tests/kanban/fan-out.test.ts", ADDONS],
+    says: "a raise reaches the copies in the order they started, not their list's order",
     rule: "Changes R15",
     edits: [
       {
         file: "src/core/walk.ts",
-        find: "  const targets = [...w.live.values()].filter(",
-        replace: "  const targets = [...w.live.values()].toReversed().filter(",
+        find: "      return instances.toSorted((a, b) => at(a) - at(b));",
+        replace: "      return instances.toSorted((a, b) => at(a) * 0 - at(b) * 0);",
       },
     ],
   },
@@ -177,6 +179,206 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
         file: "src/core/world.ts",
         find: "  Option.match(subject, { onNone: () => operation, onSome: (at) => `${at}#${operation}` });",
         replace: "  Option.match(subject, { onNone: () => operation, onSome: () => operation });",
+      },
+    ],
+  },
+  {
+    name: "added-copy-restarts",
+    tests: [ADDONS],
+    says: "a copy added on a state is restarted in the turn that adds it, its callback run and its memory reset",
+    rule: "Changes R12, the instances table",
+    edits: [
+      {
+        file: "src/core/walk-state.ts",
+        find: "          startedOf(start, { id: UNMINTED, activations: [], place: start.place }),",
+        replace:
+          "          startedOf(start, { id: UNMINTED, activations: [], place: Option.none() }),",
+      },
+    ],
+  },
+  {
+    name: "boot-place-root-only",
+    tests: [ADDONS],
+    says: "the boot gives a place only to instances one level deep, so a trait inside a subroutine's state restarts at every reload",
+    rule: "Changes I14; Restore R1",
+    edits: [
+      {
+        file: "src/core/instance-steps.ts",
+        find: "          : Option.map(Option.fromUndefinedOr(restored.get(host)), controlOfInstance);",
+        replace: "          : Option.map(Option.none<Instance>(), controlOfInstance);",
+      },
+    ],
+  },
+  {
+    name: "each-without-key-accepted",
+    tests: ["tests/compile/each.test.ts"],
+    says: "an .each over a list with no by is accepted, so every entry is keyed alike and all but one dropped",
+    rule: "Machines O1, .each by",
+    edits: [
+      {
+        file: "src/placement.ts",
+        find: "          if (!read.list) return [];",
+        replace: "          if (!read.list || Option.isNone(each.by)) return [];",
+      },
+    ],
+  },
+  {
+    name: "skipped-copy-unnamed",
+    tests: ["tests/turn/fan-out-skip.test.ts"],
+    says: "a copy a raise finds no handler in is skipped without being named on the turn",
+    rule: "Changes W10",
+    edits: [
+      {
+        file: "src/core/walk.ts",
+        find: "          onSome: () => void w.skipped.push(target.at),",
+        replace: "          onSome: () => undefined,",
+      },
+    ],
+  },
+  {
+    name: "host-ended-runs-callback",
+    tests: [ADDONS],
+    says: "an instance ended with its host runs its whenAbandoned",
+    rule: "Changes I8, End table HostEnded",
+    edits: [
+      {
+        file: "src/core/instances.ts",
+        find: '  cause === "Left" || cause === "KeyGone" || cause === "Reset";',
+        replace:
+          '  cause === "Left" || cause === "KeyGone" || cause === "Reset" || cause === "HostEnded";',
+      },
+    ],
+  },
+  {
+    name: "keygone-untold",
+    tests: [ADDONS],
+    says: "a copy whose key left its list runs no whenAbandoned",
+    rule: "Changes I8, End table KeyGone",
+    edits: [
+      {
+        file: "src/core/instances.ts",
+        find: '  cause === "Left" || cause === "KeyGone" || cause === "Reset";',
+        replace: '  cause === "Left" || cause === "Reset";',
+      },
+    ],
+  },
+  {
+    name: "reset-untold",
+    tests: [ADDONS, "tests/chat/composer.test.ts"],
+    says: "an instance reset by its reset value runs no whenAbandoned",
+    rule: "Changes I8, End table Reset",
+    edits: [
+      {
+        file: "src/core/instances.ts",
+        find: '  cause === "Left" || cause === "KeyGone" || cause === "Reset";',
+        replace: '  cause === "Left" || cause === "KeyGone";',
+      },
+    ],
+  },
+  {
+    name: "started-host-starts-no-child",
+    tests: [ADDONS],
+    says: "an instance started in a reconcile does not start its own children in it",
+    rule: "Changes I1, the instances table",
+    edits: [
+      {
+        file: "src/core/instances.ts",
+        find: "    for (const slot of scope.compiled.slots) {",
+        replace: "    for (const slot of scope.starting ? [] : scope.compiled.slots) {",
+      },
+    ],
+  },
+  {
+    name: "id-kept-on-reset",
+    tests: [ADDONS],
+    says: "an instance restarted at its address keeps the id of the one it replaced",
+    rule: "Changes I3",
+    edits: [
+      {
+        file: "src/core/instance-steps.ts",
+        find: "          startedOf(start, {\n            id: mint(),",
+        replace:
+          "          startedOf(start, {\n            id: stored.get(start.at)?.id ?? mint(),",
+      },
+    ],
+  },
+  {
+    name: "boot-reset-unreported",
+    tests: ["tests/chat/reset-at-boot.test.ts"],
+    says: "an instance the boot resets is dropped with no InstanceReset report",
+    rule: "Changes R5; Restore R2",
+    edits: [
+      {
+        file: "src/core/instance-steps.ts",
+        find: '      if (InstanceStep.$is("End")(step) && step.cause === "Reset")',
+        replace: '      if (InstanceStep.$is("End")(step) && step.cause === "Exit")',
+      },
+    ],
+  },
+  {
+    name: "repair-refuses",
+    tests: ["tests/shop/cart-lines.test.ts", "tests/chat/composer.test.ts"],
+    says: "a repaired list refuses the turn instead of keeping each key's first position",
+    rule: "Changes Instances, repair",
+    edits: [
+      {
+        file: "src/core/walk-state.ts",
+        find: "  for (const repair of reconciled.success.repairs) w.repaired.set(repair.address, repair);",
+        replace:
+          '  for (const repair of reconciled.success.repairs) refuse(w, "InvalidTurn", repair.address);',
+      },
+    ],
+  },
+  {
+    name: "guard-reads-other-subject",
+    tests: ["tests/chat/composer.test.ts"],
+    says: "a guard in a copy reads a lane by its operation without the copy's subject, never its own",
+    rule: "Operations R15, I21",
+    edits: [
+      {
+        file: "src/core/instance-steps.ts",
+        find: "        subject: Option.some(scope),",
+        replace: "        subject: Option.none<AddressKey>(),",
+      },
+    ],
+  },
+  {
+    name: "second-site-overwrites",
+    tests: [ADDONS],
+    says: "a key written by two sites in one turn takes the later write instead of refusing the turn",
+    rule: "Changes W4",
+    edits: [
+      {
+        file: "src/core/walk.ts",
+        find: "  if (Object.keys(written).some((field) => (owned.get(field) ?? site) !== site)) return false;",
+        replace: "  if (Object.keys(written).some(() => false)) return false;",
+      },
+    ],
+  },
+  {
+    name: "actor-end-keeps-cancels",
+    tests: ["tests/chat/composer.test.ts"],
+    says: "an actor's disposal applies none of the cancels its instances' whenAbandoned lists",
+    rule: "Changes R16, End table ActorEnded",
+    edits: [
+      {
+        file: "src/core/apply.ts",
+        find: "          for (const operation of releasesOf(instance, true))",
+        replace: "          for (const operation of releasesOf(instance, true).slice(0, 0))",
+      },
+    ],
+  },
+  {
+    name: "actor-end-ignores-on-dispose",
+    tests: ["tests/draft/sections.test.ts"],
+    says: "an actor's disposal applies a listed cancel kept from it with onDispose: false",
+    rule: "Changes R16, End table ActorEnded",
+    edits: [
+      {
+        file: "src/core/instance-steps.ts",
+        find: '    .flatMap((a) => (a._tag === "Cancel" && (!disposal || a.onDispose) ? [a.operation] : []));',
+        replace:
+          '    .flatMap((a) => (a._tag === "Cancel" && (disposal || !disposal) ? [a.operation] : []));',
       },
     ],
   },

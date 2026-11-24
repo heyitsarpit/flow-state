@@ -1,4 +1,4 @@
-import { Option, Predicate, Result } from "effect";
+import { Option, Predicate, Result, SchemaAST } from "effect";
 import type { Compiled, Values } from "./core/compiled.ts";
 import type { EventFields } from "./definition.ts";
 import { builder, entry } from "./entry.ts";
@@ -6,6 +6,7 @@ import type { Plain } from "./flow.ts";
 import { type Container, made, madeCallable, madeOf } from "./made.ts";
 import type { TreeNode } from "./construction.ts";
 import type { DeclaredSlot } from "./declaration-of.ts";
+import { invalid } from "./error.ts";
 
 /**
  * How copies of a fragment are placed: one per entry of the host's memory field `of`, keyed by the
@@ -202,5 +203,74 @@ export const declaredSlotsOf = (
     Option.match(placedBy(value), {
       onNone: () => [],
       onSome: (placement) => [{ name, at, placement }],
+    }),
+  );
+
+// The type an `.each` field reads: its list's entries, a record's values, or neither.
+const entriesRead = (ast: SchemaAST.AST) => {
+  const type = SchemaAST.toType(ast);
+
+  if (SchemaAST.isArrays(type))
+    return Option.some({
+      list: true,
+      fields: type.rest.flatMap((entry) => {
+        const item = SchemaAST.toType(entry);
+
+        return SchemaAST.isObjects(item) ? item.propertySignatures.map((p) => String(p.name)) : [];
+      }),
+    });
+
+  return SchemaAST.isObjects(type) ? Option.some({ list: false, fields: [] }) : Option.none();
+};
+
+/**
+ * The construction twin of the `.each` type checks: each `.each` placement's `of` names a list or
+ * record of the host's memory, and a list's copies name their key field with `by`, a field of its
+ * entries; one copy per key, so a list with no key would place one copy and drop the rest.
+ */
+export const eachFindings = (
+  slots: ReadonlyArray<DeclaredSlot>,
+  memory: (field: string) => Option.Option<SchemaAST.AST>,
+) =>
+  slots.flatMap(({ name, at, placement }) =>
+    Option.toArray(placement.each).flatMap((each) => {
+      const path =
+        at === "" ? ["traits", name, "each"] : ["states", ...at.split("."), "traits", name, "each"];
+
+      return Option.match(Option.flatMap(memory(each.of), entriesRead), {
+        onNone: () => [
+          invalid(
+            [...path, "of"],
+            "UnknownField",
+            `.each of "${each.of}" names no list or record of the host's memory`,
+            "Name a memory field that holds a list or a record.",
+          ),
+        ],
+        onSome: (read) => {
+          if (!read.list) return [];
+
+          return Option.match(each.by, {
+            onNone: () => [
+              invalid(
+                [...path, "by"],
+                "MissingField",
+                `.each over the list "${each.of}" names no key field`,
+                "Name the entries' key field with by, so each entry is its own copy.",
+              ),
+            ],
+            onSome: (by) =>
+              read.fields.length === 0 || read.fields.includes(by)
+                ? []
+                : [
+                    invalid(
+                      [...path, "by"],
+                      "UnknownField",
+                      `.each by "${by}" names no field of the entries of "${each.of}"`,
+                      "Name a field of the list's entries.",
+                    ),
+                  ],
+          });
+        },
+      });
     }),
   );

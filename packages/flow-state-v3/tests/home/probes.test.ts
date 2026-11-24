@@ -1,3 +1,4 @@
+import { Struct } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../src/host/testing/index.ts";
 import { instanceResets, LIMITS, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
@@ -17,8 +18,8 @@ const probesAt = async (cut: Cut) => {
 };
 
 // Copies without their read count: a reload places each copy's read again (Operations P12).
-const unread = (probes: ReadonlyArray<{ readonly reads: number }>) =>
-  probes.map(({ reads: _, ...rest }) => rest);
+const unread = <P extends { readonly reads: number }>(probes: ReadonlyArray<P>) =>
+  probes.map((probe) => Struct.omit(probe, ["reads"]));
 
 const keysAt = async (cut: Cut) => (await probesAt(cut)).map((p) => p.key);
 

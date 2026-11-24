@@ -396,14 +396,14 @@ export type ShownMemory<D, Memory> = [keyof SlotsOfDefinition<D>] extends [never
   ? Memory
   : Memory & ShownSlots<SlotsOfDefinition<D>>;
 
-// An `.each` slot whose `of` names no list or record of the host's memory, or whose `by` names no
-// field of its entries.
+// An `.each` slot whose `of` names no list or record of the host's memory, a list's whose `by` is
+// missing (each copy is keyed by it), or whose `by` names no field of its entries.
 type EachFault<Each, HM> =
   Each extends EachOf<infer Of, infer By>
     ? Of extends keyof HM
       ? HM[Of] extends ReadonlyArray<infer I>
         ? [By] extends [never]
-          ? never
+          ? "an .each over a list names its entries' key field with `by`"
           : By extends keyof I
             ? never
             : "an .each `by` that names no field of the list's entries"

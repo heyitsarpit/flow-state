@@ -1,4 +1,4 @@
-import { Predicate, Result, Schema } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
 import { atOrBelow } from "./core/tree.ts";
 import type { Bound, BoundInternals, Fields } from "./contract.ts";
@@ -21,7 +21,7 @@ import {
 } from "./construction.ts";
 import { type Field, type Reader, slotReadsOf, type Uncertain } from "./flow.ts";
 import type { Placed, RaiseFamilies, SlotCheck, SlotsOf } from "./fragment-types.ts";
-import { declaredSlotsOf, raiseTokensOf } from "./placement.ts";
+import { declaredSlotsOf, eachFindings, raiseTokensOf } from "./placement.ts";
 
 export type EventFields = Fields | Uncertain;
 
@@ -447,6 +447,11 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
       ).filter((f) => !fragment || f.code !== "IdentityFieldOptional"),
       ...Object.entries(context).flatMap(([name, slot]) =>
         Result.match(slotReadsOf(name, slot), { onFailure: (f) => f, onSuccess: () => [] }),
+      ),
+      ...eachFindings(slots, (field) =>
+        Object.hasOwn(memory, field)
+          ? Option.map(Option.fromUndefinedOr(memory[field]), (f) => schemaOfField(f).ast)
+          : Option.none(),
       ),
     ]),
   );

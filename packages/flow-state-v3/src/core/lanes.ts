@@ -8,6 +8,7 @@ import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
 import { type AddressKey, type Instance, ROOT, slotPathOf } from "./instances.ts";
+import { operationAt } from "./instance-steps.ts";
 
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
 // operations are held under.
@@ -408,11 +409,13 @@ export const makeLanes = (
 
   const viewOf =
     (incarnation: Incarnation, own: Option.Option<LaneId>) =>
-    (operation: string, key: Option.Option<Values>) =>
+    (scope: AddressKey, operation: string, key: Option.Option<Values>) =>
       Option.match(
-        Option.flatMap(operationOf(incarnation.actor, operation), (op) =>
-          Option.flatMap(idFor(incarnation, op, key, own, Option.none()), (id) =>
-            Option.fromUndefinedOr(tx.world().lanes.get(id)),
+        Option.flatMap(operationAt(scope, operation), (scoped) =>
+          Option.flatMap(operationOf(incarnation.actor, scoped.name), (op) =>
+            Option.flatMap(idFor(incarnation, op, key, own, scoped.subject), (id) =>
+              Option.fromUndefinedOr(tx.world().lanes.get(id)),
+            ),
           ),
         ),
         {

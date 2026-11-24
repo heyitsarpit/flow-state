@@ -777,3 +777,7 @@ note 2026-11-23T23:09:35Z
     Changes: C4 Begin names the boot reset's End(Reset) and InstanceReset report (Q3); a runtime disposal ends instances
     in an actor's order but applies no listed cancel (Q4); the W10 fault is deny-copy-not-refused, since a denying copy
     refuses the turn. Refs @task.V3.T109.
+
+note 2026-11-24T00:50:57Z
+    Changes W10: a skipped copy is shown on the Turn record's skipped list, not as an Unhandled record, which run rules
+    read as a mail's outcome. Refs @task.V3.T110.

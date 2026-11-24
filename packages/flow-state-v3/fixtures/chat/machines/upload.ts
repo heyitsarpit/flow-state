@@ -5,13 +5,15 @@ import { upload } from "../operations/writes.ts";
 /**
  * One file attached to the message being written, placed once per attachment: its ref, how many
  * chunks it has, and whether it was sent or stopped. It starts sending as soon as it is attached;
- * stopping interrupts the chunk on the wire. A removed attachment is worth nothing, so an
- * attachment that ends any way but by its own finish releases its upload.
+ * stopping interrupts the chunk on the wire; an upload whose end is unknown is sent again on retry,
+ * at most twice, while an attachment with nothing to send again passes the retry by. A removed
+ * attachment is worth nothing, so an attachment that ends any way but by its own finish releases
+ * its upload.
  */
 export const Upload = trait(
   {
     id: "Chat/Upload",
-    hostEvents: { Stop: {} },
+    hostEvents: { Stop: {}, Retry: {} },
     internalEvents: { Begin: {}, Uploaded: {}, Unsure: Flow.uncertain({}) },
     memory: {
       ref: Flow.input(Schema.String),
@@ -38,6 +40,14 @@ export const Upload = trait(
         updateMemory: () => ({ stopped: true }),
         actions: [O.upload.cancel(({ memory }) => ({ uploadId: memory.ref }))],
       },
+      Retry: [
+        {
+          guard: [O.upload.retryable(({ memory }) => ({ uploadId: memory.ref }), { times: 2 })],
+          updateMemory: () => ({ stopped: false }),
+          actions: [O.upload.retry(({ memory }) => ({ uploadId: memory.ref }))],
+        },
+        {},
+      ],
     },
     whenAbandoned: [O.upload.cancel],
   }),
