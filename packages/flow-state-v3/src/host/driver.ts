@@ -28,6 +28,7 @@ import {
   step,
   stopped,
 } from "../core/step.ts";
+import { Touched } from "../core/tx.ts";
 import {
   type ActorId,
   actorKey,
@@ -152,6 +153,9 @@ export const makeDriver = (options: {
   const clock = Context.get(options.platform, Clock.Clock);
   const host = Context.get(options.platform, Host);
   let world: World = emptyWorld(options.persistence);
+  // The actors the steps touched since the test tooling last took them; none for every actor,
+  // which it stays until the first take.
+  let touched = Option.none<Set<string>>();
   const inbox: Array<Input> = [];
   let running = false;
 
@@ -291,6 +295,7 @@ export const makeDriver = (options: {
   // FLOW_STATE_ALLOW_UNKNOWN: a defect is whatever the step threw.
   const stop = (defect: unknown) => {
     world = stopped(world);
+    touched = Option.none();
     inbox.length = 0;
     owedEmits.length = 0;
     owedFinished.length = 0;
@@ -401,6 +406,14 @@ export const makeDriver = (options: {
 
       const evidence = admitted.success;
       world = out.world;
+      Touched.$match(out.touched, {
+        All: () => {
+          touched = Option.none();
+        },
+        Some: ({ actors }) => {
+          for (const since of Option.toArray(touched)) for (const key of actors) since.add(key);
+        },
+      });
 
       if (evidence.length > 0) options.sink(evidence);
       owe(evidence);
@@ -469,6 +482,17 @@ export const makeDriver = (options: {
     // The Runtime's work, whose tasks are judged as the driver's own are: a host's Effect runs here.
     work,
     world: () => world,
+    // The actors the steps touched since the last take, for the test tooling's drift checks.
+    takeTouched: () => {
+      const taken = Option.match(touched, {
+        onNone: () => Touched.All(),
+        onSome: (actors) => Touched.Some({ actors }),
+      });
+
+      touched = Option.some(new Set());
+
+      return taken;
+    },
     pending: () => inbox.length > 0,
     stored: () => edge.settled(),
     send: (

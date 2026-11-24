@@ -190,14 +190,14 @@ const savedRows = (rows: ReadonlyArray<Owed>, heads: ReadonlySet<string>) => {
 
 // What one row saves: its JSON, or nothing when its input has no key (counted lost), with whether
 // its value was saved as unknown Restored.
-type RowSaved = { readonly json: Option.Option<Part>; readonly unsaved: boolean };
+export type RowSaved = { readonly json: Option.Option<Part>; readonly unsaved: boolean };
 
 // Each row's saved form, kept by the row: an owed row is immutable, so a capture encodes only the
 // rows owed since the last one, not every row the identity still owes.
 const rowsSaved = new WeakMap<Owed, Result.Result<RowSaved, "shape">>();
 
 // A row's saved form, encoded by the row codec.
-const savedRow = (operation: Option.Option<Operation>, row: Owed, kept: boolean) => {
+export const savedRow = (operation: Option.Option<Operation>, row: Owed, kept: boolean) => {
   const known = kept ? rowsSaved.get(row) : undefined;
 
   if (known !== undefined) return known;
@@ -263,7 +263,7 @@ const rowJson = (operation: Option.Option<Operation>, row: Owed): RowSaved => {
   });
 };
 
-const laneJson = (lane: LaneJson) => ({
+export const laneJson = (lane: LaneJson) => ({
   ...Option.match(lane.head, { onNone: () => ({}), onSome: (head) => ({ head }) }),
   queue: lane.queue,
   displaced: lane.displaced,
@@ -384,7 +384,7 @@ const rowsOf = (rows: ReadonlyArray<Part>, carried: Carried) =>
 
 // An entry as a write joins it: its head, queue and displaced parts written once, and its lane
 // codec check.
-type Saved = {
+export type Saved = {
   readonly entry: Result.Result<Entry, string>;
   readonly checked: Result.Result<true, string>;
 };
@@ -431,7 +431,7 @@ const byOperation = <K extends WeakKey, V>(
 };
 
 // A displaced Attempt's saved entry, kept unless `kept` is false.
-const displacedOf = (operation: Operation, d: Displaced, kept: boolean) => {
+export const displacedOf = (operation: Operation, d: Displaced, kept: boolean) => {
   if (!kept) return savedOf(displacedEntry(operation, d));
 
   const byDisplaced = byOperation(displacedSaved, operation);

@@ -6345,6 +6345,25 @@ tasks
             2. A1 to A6 as posted, each with `scopeDrift` on A0's cadence; fold the H3 patch (scratch
                `f4-identity-diff.patch`) into A2 over `Scopes`.
             3. G1 (lane turn ends that stay) is the cheapest next win for the owed rows target; then C, B, D, E, F.
+        comment     2026-11-24T16:00:49Z
+            Design A0 (lead): a step returns the actors it touched. State: `Out.touched` (`Touched`: All, or Some actor
+            keys), and the World index `alarmsOfActor`. Owner: `tx`, in the call that writes the fact (an incarnation,
+            lane, use, mail, alarm, owed row, displaced Attempt or carried part; All when the life moves or an
+            actor-keyed map is replaced whole); `setAlarm`/`clearAlarm` keep the index, checked by `indexDrift` (now
+            code:packages/flow-state-v3/src/core/world-indexes.ts#indexDrift). Consumer: the driver unions it until the
+            test run takes it; after each step of a Story's own run the run checks the touched actors' alarms
+            (`touchedAlarmDrift`), list indexes and new work entries (`madeEntryDrift`); everything at cuts and on All.
+            Fault `alarm-kept-after-freeze`.
+        comment     2026-11-24T16:12:39Z
+            A0 kept: a step returns the actors it touched (`Out.touched`), the World keeps `alarmsOfActor`, and every
+            step of a Story's own run checks the touched actors' alarms, list indexes and new displaced and row entries
+            (lanes and whole records at cuts: a lane is new at every queue move). Baseline 44df5d44. Metric:
+            `turn/schedule-sequences.test.ts` "bad appears" alone, vitest: 20.8 s before (n=1); 21.9 s after (n=1; 58.7
+            s with an alarm scan per step, replaced by the index). Deep queue 1,000 commits 2.26 s, unchanged. Full
+            default suite alone 157.1 s, green but `rules/seeds.test.ts` at its limit under load (M3, alone 7.6 s,
+            unchanged). Fault `alarm-kept-after-run-left` caught in tests/kanban/toaster.test.ts only per step (cut-only
+            misses 9 tests there and in booking, menu, home schedules). Check 0. Verdict: kept; Q2's per-step drift
+            costs about 5% on the sequence test.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
@@ -6748,7 +6767,7 @@ tasks
             code:packages/flow-state-v3/src/core/world.ts#OwnedBy, code:packages/flow-state-v3/src/core/world.ts#Mail,
             code:packages/flow-state-v3/src/core/world.ts#Command,
             code:packages/flow-state-v3/src/core/world.ts#indexesOf,
-            code:packages/flow-state-v3/src/core/world.ts#indexDrift,
+            code:packages/flow-state-v3/src/core/world-indexes.ts#indexDrift,
             `packages/flow-state-v3/src/core/world.ts#withIssue`, `packages/flow-state-v3/src/core/world.ts#withIssues`,
             `packages/flow-state-v3/src/core/world.ts#withoutIssue`;
             code:packages/flow-state-v3/src/host/driver.ts#perform, `packages/flow-state-v3/src/host/driver.ts#ownerOf`;

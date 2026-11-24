@@ -364,7 +364,7 @@ today's four-walk result on every wave in the cart and palette Stories; fault `s
 
 Each is a scan or a copy in proportion to the World where the step changed one item. The World already keeps indexes
 this way (`lanesOfActor`, `laneOfWait`, `consumersOf`, `callHome`, `holders`), maintained by `tx` put and drop in the
-same call and checked by `indexDrift` (code:packages/flow-state-v3/src/core/world.ts#indexDrift).
+same call and checked by `indexDrift` (code:packages/flow-state-v3/src/core/world-indexes.ts#indexDrift).
 
 - An identity's displaced Attempts: `workPartsOf` (`work-drift.ts`, called from `persist.ts`) filters every displaced
   Attempt per dirty identity. NEW index `displacedOfActor`.

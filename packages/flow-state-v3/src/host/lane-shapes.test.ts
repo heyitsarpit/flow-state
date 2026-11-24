@@ -87,6 +87,7 @@ const exactRecords = [
     | "ended"
     | "life"
     | "lanesOfActor"
+    | "alarmsOfActor"
     | "laneOfWait"
     | "consumersOf"
     | "callHome"

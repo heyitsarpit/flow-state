@@ -267,7 +267,7 @@ Tree, ledger, world, evidence, host:
 - code:packages/flow-state-v3/src/core/world.ts#Incarnation, code:packages/flow-state-v3/src/core/world.ts#OwnedBy,
   code:packages/flow-state-v3/src/core/world.ts#Mail, code:packages/flow-state-v3/src/core/world.ts#Command
   change: as the Spec's model; `withIssue`, `withIssues`, `withoutIssue` go with their callers.
-- code:packages/flow-state-v3/src/core/world.ts#indexesOf, code:packages/flow-state-v3/src/core/world.ts#indexDrift
+- code:packages/flow-state-v3/src/core/world.ts#indexesOf, code:packages/flow-state-v3/src/core/world-indexes.ts#indexDrift
   change: every index of the Spec's `realization`.
 - `evidence.ts` and `evidence-of.ts`: change: the turn's record and `Published`; the public `Emit` and `listRepair`
   records are projections.

@@ -8,10 +8,17 @@ import { LOCAL_PREFIX } from "../../core/identity.ts";
 import type { Values } from "../../core/compiled.ts";
 import { checkedProps } from "../actor-handle.ts";
 import type { Life } from "../../core/life.ts";
-import { retain } from "../../core/tx.ts";
-import { type ActorId, actorKey, indexDrift, type Wiring } from "../../core/world.ts";
-import { alarmDrift } from "../../core/alarm-drift.ts";
-import { workDrift } from "../../core/work-drift.ts";
+import { retain, Touched } from "../../core/tx.ts";
+import { type ActorId, actorKey, type Wiring, type World } from "../../core/world.ts";
+import { indexDrift } from "../../core/world-indexes.ts";
+import { alarmDrift, touchedAlarmDrift } from "../../core/alarm-drift.ts";
+import {
+  madeEntryDrift,
+  type WorkEntry,
+  workDrift,
+  workEntriesOf,
+  workHolders,
+} from "../../core/work-drift.ts";
 import { copyIndexDrift } from "../../core/copy-drift.ts";
 import type { AnyDefinition } from "../../definition.ts";
 import { FlowError, foreignActorRef } from "../../error.ts";
@@ -522,42 +529,74 @@ export const startRun = <Names extends string>(
     return DISPOSED[life._tag];
   };
 
-  // RETURN_TYPE: the exported Cut contract with its overloaded read.
-  const cut = (): Cut => {
-    const world = tab.built.driver.world();
-    // The cut reads this world after later steps run: they must not take its maps.
-    retain(world);
-    const drift = indexDrift(world);
+  // Each work entry a drift check has seen: a kept entry is written once, by its object.
+  const seen = new WeakSet<WorkEntry>();
 
-    if (drift.length > 0)
+  // The world's derived state against a fresh derivation from its facts: every index, alarm, work
+  // record and list index at a cut or after a step that touched every actor; after any other step
+  // of a Story's own run, the alarms, list indexes and new work entries of the actors it touched.
+  const drifted = (world: World, touched: Touched) => {
+    const whole = Touched.$is("All")(touched);
+
+    const actors = Touched.$match(touched, {
+      All: () => new Set(world.incarnations.keys()),
+      Some: ({ actors }) => actors,
+    });
+
+    const indexes = whole ? indexDrift(world) : [];
+
+    if (indexes.length > 0)
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an index out of step with its facts is a defect in Flow, never the app's
       throw new Error(
-        `Defect: the world's ${drift.join(", ")} index is out of step with its facts`,
+        `Defect: the world's ${indexes.join(", ")} index is out of step with its facts`,
       );
 
     // The alarms its owner facts owe, one per fact and no other, and the host's one wake at the
     // earliest of them.
-    const alarms = alarmDrift(world);
+    const alarms = whole ? alarmDrift(world) : touchedAlarmDrift(world, actors);
 
     if (alarms.length > 0)
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an alarm out of step with its facts is a defect in Flow, never the app's
       throw new Error(
         `Defect: the world's alarms are out of step with its facts: ${alarms.join("; ")}`,
       );
+
+    // Each work record written from its kept parts, as one written fresh from every part; after
+    // a step, each entry no check saw before, as its fresh form.
     const machines = tab.built.driver.machines;
-    // Each work record written from its kept parts, as one written fresh from every part.
-    const works = workDrift(world, machines);
+
+    const works = whole
+      ? workDrift(world, machines)
+      : madeEntryDrift(world, machines, actors, (entry) => !seen.has(entry));
 
     if (works.length > 0)
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a kept record part out of step with its facts is a defect in Flow, never the app's
       throw new Error(
         `Defect: the work records of ${works.join(", ")} are out of step with their parts`,
       );
-    const copies = copyIndexDrift(world);
+
+    for (const key of whole ? workHolders(world).keys() : actors)
+      for (const entry of workEntriesOf(world, key)) seen.add(entry);
+
+    const copies = copyIndexDrift(
+      [...actors].flatMap((key) =>
+        Option.toArray(Option.fromUndefinedOr(world.incarnations.get(key))),
+      ),
+    );
 
     if (copies.length > 0)
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an index out of step with its list is a defect in Flow, never the app's
       throw new Error(`Defect: the list index of copies ${copies.join(", ")} is out of step`);
+  };
+
+  // RETURN_TYPE: the exported Cut contract with its overloaded read.
+  const cut = (): Cut => {
+    const world = tab.built.driver.world();
+    // The cut reads this world after later steps run: they must not take its maps.
+    retain(world);
+    tab.built.driver.takeTouched();
+    drifted(world, Touched.All());
+    const machines = tab.built.driver.machines;
     const truths = fakes.truths();
     const log = fakes.log();
 
@@ -760,6 +799,8 @@ export const startRun = <Names extends string>(
     });
 
     settled(tab, n);
+
+    if (Option.isNone(from)) drifted(tab.built.driver.world(), tab.built.driver.takeTouched());
   };
 
   // RETURN_TYPE: the exported Saved contract a fork starts from.

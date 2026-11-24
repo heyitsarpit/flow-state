@@ -275,14 +275,14 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
           owed: true,
         };
 
-        tx.put("displaced", key, displaced);
+        tx.putDisplaced(key, displaced);
         vacate(at, lane);
       },
       Displace: ({ input, owner, owed }) => {
         const lane = laneAt(at);
         const { key, head } = waitOf(lane);
         const displaced = { actor: at.actor, operation: at.operation, lane: at.id, head, owed };
-        tx.put("displaced", key, displaced);
+        tx.putDisplaced(key, displaced);
         setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
       },
       // A declined commit has no Attempt and no lane; its ending is a row like any other.
@@ -413,7 +413,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
 
     if (Move.$is("Stay")(move)) return true;
 
-    tx.drop("displaced", key);
+    tx.dropDisplaced(key);
     saveWork(d.actor);
 
     // A displaced head only stays, ends with its call's answer, or ends unsent.

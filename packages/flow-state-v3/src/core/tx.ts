@@ -1,6 +1,6 @@
-import { Brand, Equal, Option, Result, Struct } from "effect";
+import { Brand, Data, Equal, Option, Result, Struct } from "effect";
 import { RuntimeDefaults } from "./defaults.ts";
-import { Alarm, alarmKey, earliest } from "./alarms.ts";
+import { Alarm, alarmActor, alarmKey, earliest } from "./alarms.ts";
 import type { Compiled, StepSchedule, Values } from "./compiled.ts";
 import { defect } from "./defect.ts";
 import { makeFollowing } from "./following.ts";
@@ -20,11 +20,11 @@ import {
   type CallId,
   type ChainId,
   Command,
+  type Displaced,
   type Incarnation,
   type IncarnationId,
   type Issue,
   type Lane,
-  type Out,
   Phase,
   rootOf,
   type TicketId,
@@ -32,6 +32,36 @@ import {
   waitOf,
   type World,
 } from "./world.ts";
+
+/**
+ * What one step returns: the next world, its commands and its evidence, in order.
+ */
+export type Out = {
+  readonly world: World;
+  readonly commands: ReadonlyArray<Command>;
+  readonly evidence: ReadonlyArray<Evidence>;
+  readonly touched: Touched;
+};
+
+/**
+ * The actors a step touched, by key: each whose incarnation, lanes, uses, mail, alarms, owed rows,
+ * displaced Attempts or carried parts it wrote. `All` when it moved the Runtime's life or replaced
+ * one of those maps whole.
+ *
+ * **When to use**
+ *
+ * By a reader that checks what a step changed, such as the test tooling's drift checks after each
+ * step: the actors left out are the same as before the step.
+ */
+export type Touched = Data.TaggedEnum<{
+  All: {};
+  Some: { actors: ReadonlySet<string> };
+}>;
+
+/**
+ * Constructors and matchers for {@link Touched}.
+ */
+export const Touched = Data.taggedEnum<Touched>();
 
 /**
  * The machines a Runtime runs, by machine id.
@@ -88,11 +118,13 @@ type MapField = {
 
 type Indexed =
   | "incarnations"
+  | "displaced"
   | "lanes"
   | "mail"
   | "alarms"
   | "uses"
   | "lanesOfActor"
+  | "alarmsOfActor"
   | "laneOfWait"
   | "consumersOf";
 
@@ -100,6 +132,9 @@ type Indexed =
  * A World map a step writes entry by entry with `put` and `drop`.
  */
 export type Plain = Exclude<MapField, Indexed>;
+
+// The maps kept by actor key: writing one of their entries touches that actor.
+const BY_ACTOR: ReadonlySet<MapField> = new Set(["owed", "carried", "records"]);
 
 type KeyIn<F extends MapField> = World[F] extends ReadonlyMap<infer K, infer _V> ? K : never;
 
@@ -147,6 +182,10 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
   const world: Draft = { ...world0 };
   const copied = new Set<MapField>(owned);
   const dirty = new Set<string>();
+  // The actors this step touched beyond `dirty`'s (`Out.touched`), and whether it touched every
+  // actor: it moved the life or replaced an actor-keyed map whole.
+  const touched = new Set<string>();
+  let touchedAll = false;
   // The identities whose lanes changed since their keys and pauses were last re-checked.
   let moved = new Set<string>();
   const commands: Array<Command> = [];
@@ -168,13 +207,20 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     return copied.has(field) ? map : own(field, new Map(map));
   };
 
-  const put = <F extends Plain>(field: F, key: KeyIn<F>, value: ValueIn<F>) =>
-    void draft(field).set(key, value);
+  const put = <F extends Plain>(field: F, key: KeyIn<F>, value: ValueIn<F>) => {
+    if (BY_ACTOR.has(field)) touched.add(String(key));
+    draft(field).set(key, value);
+  };
 
-  const drop = <F extends Plain>(field: F, key: KeyIn<F>) => void draft(field).delete(key);
+  const drop = <F extends Plain>(field: F, key: KeyIn<F>) => {
+    if (BY_ACTOR.has(field)) touched.add(String(key));
+    draft(field).delete(key);
+  };
 
-  const replace = <F extends Plain>(field: F, map: Map<KeyIn<F>, ValueIn<F>>) =>
-    void own(field, map);
+  const replace = <F extends Plain>(field: F, map: Map<KeyIn<F>, ValueIn<F>>) => {
+    if (BY_ACTOR.has(field)) touchedAll = true;
+    own(field, map);
+  };
 
   const mint = <K extends keyof Ids>(kind: K) => {
     world.counter += 1;
@@ -210,12 +256,20 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     return chainOf(world.chainCount);
   };
 
-  const addTo = (field: "lanesOfActor" | "consumersOf", key: string, member: string) => {
+  const addTo = (
+    field: "lanesOfActor" | "alarmsOfActor" | "consumersOf",
+    key: string,
+    member: string,
+  ) => {
     const index = draft(field);
     index.set(key, new Set(index.get(key)).add(member));
   };
 
-  const removeFrom = (field: "lanesOfActor" | "consumersOf", key: string, member: string) => {
+  const removeFrom = (
+    field: "lanesOfActor" | "alarmsOfActor" | "consumersOf",
+    key: string,
+    member: string,
+  ) => {
     const index = draft(field);
     const members = new Set(index.get(key));
     members.delete(member);
@@ -287,6 +341,19 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     unwait(id, before);
   };
 
+  const putDisplaced = (key: string, displaced: Displaced) => {
+    draft("displaced").set(key, displaced);
+    touched.add(actorKey(displaced.actor));
+  };
+
+  const dropDisplaced = (key: string) => {
+    const before = world.displaced.get(key);
+
+    if (before === undefined) return;
+    draft("displaced").delete(key);
+    touched.add(actorKey(before.actor));
+  };
+
   const lanesOf = (actor: ActorId) =>
     [...(world.lanesOfActor.get(actorKey(actor)) ?? [])].flatMap((id) =>
       Option.toArray(
@@ -319,9 +386,17 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
   const setAlarm = (alarm: Alarm, at: number) => {
     const key = alarmKey(alarm);
 
-    if (world.alarms.get(key)?.at === at) return;
+    const before = world.alarms.get(key);
+
+    if (before?.at === at) return;
     alarmsMoved = true;
     draft("alarms").set(key, { alarm, at });
+
+    for (const actor of Option.toArray(alarmActor(alarm))) {
+      touched.add(actorKey(actor));
+
+      if (before === undefined) addTo("alarmsOfActor", actorKey(actor), key);
+    }
   };
 
   const clearAlarm = (alarm: Alarm) => {
@@ -330,6 +405,11 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     if (!world.alarms.has(key)) return;
     alarmsMoved = true;
     draft("alarms").delete(key);
+
+    for (const actor of Option.toArray(alarmActor(alarm))) {
+      touched.add(actorKey(actor));
+      removeFrom("alarmsOfActor", actorKey(actor), key);
+    }
 
     if (Alarm.$is("Grace")(alarm)) dirty.add(actorKey(alarm.actor));
   };
@@ -416,6 +496,7 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     replace,
     setLife: (life: World["life"]) => {
       world.life = life;
+      touchedAll = true;
     },
     noPersistence: () => {
       world.persistence = false;
@@ -449,6 +530,8 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     consumersOf,
     putLane,
     dropLane,
+    putDisplaced,
+    dropDisplaced,
     lanesOf,
     laneWaiting,
     putUses,
@@ -476,7 +559,14 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     out: () => {
       handed.set(world, new Set(copied));
 
-      return { world, commands, evidence } satisfies Out;
+      for (const key of dirty) touched.add(key);
+
+      return {
+        world,
+        commands,
+        evidence,
+        touched: touchedAll ? Touched.All() : Touched.Some({ actors: touched }),
+      } satisfies Out;
     },
   };
 };

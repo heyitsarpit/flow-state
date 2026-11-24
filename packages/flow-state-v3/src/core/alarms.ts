@@ -53,6 +53,19 @@ export const alarmKey = (alarm: Alarm) =>
     Schedule: ({ incarnation, arming }) => `schedule ${incarnation} ${String(arming)}`,
   });
 
+/**
+ * The actor an alarm is for: a schedule's or a grace's; none for a Runtime-wide or entry alarm.
+ */
+export const alarmActor = (alarm: Alarm) =>
+  Alarm.$match(alarm, {
+    Bound: () => Option.none<ActorId>(),
+    Silent: () => Option.none<ActorId>(),
+    Release: () => Option.none<ActorId>(),
+    Collect: () => Option.none<ActorId>(),
+    Grace: ({ actor }) => Option.some(actor),
+    Schedule: ({ actor }) => Option.some(actor),
+  });
+
 // The order of the kinds due at one instant: endings and releases settle before a firing reads
 // the lanes.
 const KIND_ORDER = {

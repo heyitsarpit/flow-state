@@ -367,4 +367,13 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  fault(
+    "alarm-kept-after-run-left",
+    "Schedules I9",
+    ["tests/kanban/toaster.test.ts"],
+    "an alarm whose run left is cleared only when the incarnation after the change still has the run",
+    "src/core/schedules.ts",
+    "      for (const due of dueRunsOf(incarnation)) {",
+    "      for (const due of dueRunsOf(Option.getOrElse(after, () => incarnation))) {",
+  ),
 ];

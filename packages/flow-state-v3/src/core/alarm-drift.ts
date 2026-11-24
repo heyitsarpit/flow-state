@@ -6,31 +6,32 @@ import { alarmOf, dueRunsOf } from "./schedule-plan.ts";
 import { isInFlight } from "./tx.ts";
 import { actorKey, type Incarnation, type World } from "./world.ts";
 
+// The alarms one incarnation owes, by key: a `Schedule` alarm per due run while it is awake (used,
+// the Runtime open), at its deadline; a `Grace` while it is free (live, unused, no lane in flight,
+// no mail).
+const owedBy = (world: World, incarnation: Incarnation) => {
+  const open = Life.$is("Open")(world.life);
+  const key = actorKey(incarnation.actor);
+  const used = (world.uses.get(key) ?? []).length > 0;
+
+  const inFlight = [...(world.lanesOfActor.get(key) ?? [])].some((id) =>
+    Option.exists(Option.fromUndefinedOr(world.lanes.get(id)), isInFlight),
+  );
+
+  const schedules = open && used ? dueRunsOf(incarnation) : [];
+  const free = open && !used && !inFlight && !world.mail.has(key);
+  const grace = Alarm.Grace({ actor: incarnation.actor, incarnation: incarnation.id });
+
+  const owes = schedules.map((due) => [alarmKey(alarmOf(due)), Option.some(due.dueAt)] as const);
+
+  return free ? [...owes, [alarmKey(grace), Option.none<number>()] as const] : owes;
+};
+
 /**
- * The alarms a world owes, by key, from its owner facts: a `Schedule` alarm per due run of an awake
- * actor (used, the Runtime open), at its deadline; a `Grace` per free actor (live, unused, no lane
- * in flight, no mail); a `Bound` while the Runtime disposes; a `Collect` per Idle unheld entry.
+ * The alarms a world owes, by key, from its owner facts: each incarnation's (`owedBy`), a `Bound`
+ * while the Runtime disposes, and a `Collect` per Idle unheld entry.
  */
 const owed = (world: World) => {
-  const open = Life.$is("Open")(world.life);
-
-  const owedBy = (incarnation: Incarnation) => {
-    const key = actorKey(incarnation.actor);
-    const used = (world.uses.get(key) ?? []).length > 0;
-
-    const inFlight = [...(world.lanesOfActor.get(key) ?? [])].some((id) =>
-      Option.exists(Option.fromUndefinedOr(world.lanes.get(id)), isInFlight),
-    );
-
-    const schedules = open && used ? dueRunsOf(incarnation) : [];
-    const free = open && !used && !inFlight && !world.mail.has(key);
-    const grace = Alarm.Grace({ actor: incarnation.actor, incarnation: incarnation.id });
-
-    const owes = schedules.map((due) => [alarmKey(alarmOf(due)), Option.some(due.dueAt)] as const);
-
-    return free ? [...owes, [alarmKey(grace), Option.none<number>()] as const] : owes;
-  };
-
   const bound = Life.$is("Disposing")(world.life)
     ? [[alarmKey(Alarm.Bound()), Option.none<number>()] as const]
     : [];
@@ -42,7 +43,11 @@ const owed = (world: World) => {
       : [],
   );
 
-  return new Map([...[...world.incarnations.values()].flatMap(owedBy), ...bound, ...collects]);
+  return new Map([
+    ...[...world.incarnations.values()].flatMap((incarnation) => owedBy(world, incarnation)),
+    ...bound,
+    ...collects,
+  ]);
 };
 
 // Whether a held alarm stands for a fact the world still owes it for, by `owed`. A silence is not
@@ -83,6 +88,46 @@ export const alarmDrift = (world: World) => {
 
   const orphans = [...world.alarms].flatMap(([key, alarmed]) =>
     owns(key, alarmed) ? [] : [`${key} has no owner fact`],
+  );
+
+  const missing = [...wanted.keys()].flatMap((key) =>
+    world.alarms.has(key) ? [] : [`${key} has no alarm`],
+  );
+
+  return [...held, ...orphans, ...missing];
+};
+
+/**
+ * The alarms' match for the given actors: the `Schedule` and `Grace` alarms held for them that no
+ * owner fact owes, and their owner facts with no alarm; and the host's wake at the earliest alarm.
+ *
+ * **When to use**
+ *
+ * In test tooling after each step, over the actors the step touched (`Out.touched`): an untouched
+ * actor's facts and alarms are the ones last checked. {@link alarmDrift} judges every alarm at cuts.
+ */
+export const touchedAlarmDrift = (world: World, actors: ReadonlySet<string>) => {
+  const wanted = new Map(
+    [...actors].flatMap((key) =>
+      Option.match(Option.fromUndefinedOr(world.incarnations.get(key)), {
+        onNone: () => [],
+        onSome: (incarnation) => owedBy(world, incarnation),
+      }),
+    ),
+  );
+
+  const owns = ownedBy(world, wanted);
+
+  const held = Equal.equals(earliest(world.alarms), world.wake)
+    ? []
+    : [`the host's wake is not at the earliest alarm`];
+
+  const orphans = [...actors].flatMap((actor) =>
+    [...(world.alarmsOfActor.get(actor) ?? [])].flatMap((key) =>
+      Option.exists(Option.fromUndefinedOr(world.alarms.get(key)), (alarmed) => owns(key, alarmed))
+        ? []
+        : [`${key} has no owner fact`],
+    ),
   );
 
   const missing = [...wanted.keys()].flatMap((key) =>
