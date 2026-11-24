@@ -2165,6 +2165,12 @@ tasks
                      spans steps.
 
               User decisions: the four recorded on T77 (2026-11-24) stand. Nothing new needs the user.
+        comment      2026-11-24T08:24:16Z
+            Fix round 2 (building lead, 2026-11-24), at the commit after this note's parent: `src/host/backlog.test.ts`
+            puts a local props actor behind 350 owed mail items (over drainYield); emit-to-disposed-dropped,
+            props-coalesced, props-merged-at-enqueue, props-reaction-behind-mail and props-mail-survives-dispose are
+            planted against it, all 38 slice faults caught. A host test, not a Story: a Story step runs to idle, so no
+            host call lands between owed steps. specs.log corrected. Suite 25,817 passed, stress 154/154, check at zero.
 
     T78
         title       Number input on declared props and emits
