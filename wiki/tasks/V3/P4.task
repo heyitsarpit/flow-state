@@ -6333,6 +6333,18 @@ tasks
             no longer re-spreads its set per element; the Story `transfers/unknown-answered-then-reload` (an unknown
             answered by its resend, then a reload, restores no unknown) with its test
             in tests/transfers/transfers.test.ts.
+        comment     2026-11-24T15:47:29Z
+            Resume note (lead, at 2faccf42): kept H1 (77e324e2), H2 (b117ff51), H4 (339d646d); rejected H3 (identity
+            alarm diff) and H5 (per-step drift). Gaps alone: cancels 5.15 s (target 7.9, met); owed rows 3.21 s (2.4);
+            board own run 225 ms (0.2 ms a turn needs B); rooms, cart, sweeps unchanged. Next, in order:
+            1. A0, the step's change set: `tx` collects the actor keys `apply` changed in a step and the step's Out
+               returns them; the driver keeps them for the testing run since its last read. Per-step drift (Q2) then
+               checks only those actors: alarms (owedBy per actor), copies, work entries made (patch in scratch:
+               `madeEntryDrift`, `touchedAlarmDrift`); indexes and whole records at cuts. Measure
+               `turn/schedule-sequences.test.ts` `bad appears` alone (20.9 s) and the suite.
+            2. A1 to A6 as posted, each with `scopeDrift` on A0's cadence; fold the H3 patch (scratch
+               `f4-identity-diff.patch`) into A2 over `Scopes`.
+            3. G1 (lane turn ends that stay) is the cheapest next win for the owed rows target; then C, B, D, E, F.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
