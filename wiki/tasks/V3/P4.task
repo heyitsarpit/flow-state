@@ -2898,7 +2898,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      in_progress
+        status      review
         priority    high
         parent      [@T133]
 
@@ -3839,9 +3839,38 @@ tasks
             vs instance-steps.ts:117, one Start owner; (2) walk.ts:309 iterates w.live, order by repaired rows; (3)
             EachFault in fragment-types.ts and instances.ts:224-229; (5) Turn.skipped never emitted, evidence.ts lacks a
             field; (6) sweep.ts:194 add instanceRules.
+        comment     2026-11-24T01:06:40Z
+            Fix round close (builder, 2026-11-24), at f3419911: the six blocking findings are fixed; ready for review.
+            - (1) A Start carries the place reconcile saw; one constructor (instance-steps.ts#startedOf) serves the walk
+              and apply, which takes the activation it minted for a node the turn entered. The boot now places saved
+              instances at every depth (the review's unverified candidate, red by wizard/quote-stepper-reloaded).
+            - (2) A raise reaches copies in the order of the repaired list (walk.ts#inListOrder). (3) An .each over a
+              list without by is a type error and a construction refusal (MissingField; placement.ts#eachFindings). (5)
+              Skipped copies are named on the Turn record (T110). (6) Reload sweeps judge the instance rules; the
+              oracles now read memory plainly (I1 cost 852 ms to 8 ms per run on boardManyCards).
+            - (4) 16 new faults in tests/fragment-faults.ts, each caught by nub run faults --only: added-copy-restarts,
+              boot-place-root-only, each-without-key-accepted, skipped-copy-unnamed, host-ended-runs-callback,
+              keygone-untold, reset-untold, started-host-starts-no-child, id-kept-on-reset, boot-reset-unreported,
+              repair-refuses, guard-reads-other-subject, second-site-overwrites, actor-end-keeps-cancels,
+              actor-end-ignores-on-dispose; each-out-of-order re-aimed at insertion order. Targets: wizard add-ons on
+              COVER and the Driver's stepper (tests/wizard/addons.test.ts), chat
+              photo-retried, tests/turn/fan-out-skip.test.ts.
+            - Not plantable, with why: ended-scope-arms and a Runtime disposal's cancels are each held by a second guard
+              (instancesTurned walks only live instances; DisposalStarts ends every lane first), so a single plant is
+              unobservable; the boot and an actor's end run no walk, so no callback path exists to plant.
+            - Gates: nub run check zero; nub run test 25700 passed, 8 expected-fail; test:stress 154 passed;
+              FLOW_SEEDS=20 generated 240 passed; docs:build passes.
+            - Candidates routed, not fixed: a slot named like a memory field is accepted and the snapshot shows one over
+              the other (found building the add-ons); applySteps drops a move of an instance started that turn (sidecar,
+              unverified); a restart at one address in one turn could hand the ended scope's arms to its successor;
+              shop/cart-lines clearManyLines timed out once at 5 s under a full-suite load (2.2 s alone).
+        comment     2026-11-24T01:06:46Z
+            [decided: agent builder 2026-11-24] A fragment's guard reads its lanes under its scope's address as subject,
+            a copy started this turn included (instance-steps.ts#operationAt). Why: Operations R15, and a reused address
+            hears its predecessor's lane rows. Reverse: read only instances stored before the turn.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      in_progress
+        status      review
         priority    high
         parent      [@T133]
 
@@ -3975,6 +4004,15 @@ tasks
             Close review: ISSUES; see @task.V3.T109's close review comment (2026-11-24). T110's blockers: 2 (a raise
             reaches copies in insertion order, not list order, proven red after a reorder) and 5 (a skipped copy records
             no `Unhandled` evidence, and has no Story or fault).
+        comment     2026-11-24T01:06:47Z
+            [decided: agent builder 2026-11-24] A skipped copy is named on the Turn record's skipped list, not as an
+            Unhandled record (Changes W10 updated, specs.log). Why: run rules read an Unhandled record as a mail's
+            outcome. Reverse: an Unhandled record per skipped copy, with the rules taught to tell them apart.
+        comment     2026-11-24T01:06:48Z
+            Fix round close (builder, 2026-11-24), at f3419911: ready for review. A raise reaches copies in the repaired
+            list's order, not insertion order (fault each-out-of-order re-aimed, caught on wizard add-ons reversed); a
+            copy with no handler is skipped and named on Turn.skipped (tests/turn/fan-out-skip.test.ts, fault
+            skipped-copy-unnamed). Gates and open candidates: see @task.V3.T109's close comment.
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
