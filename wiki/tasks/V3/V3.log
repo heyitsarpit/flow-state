@@ -812,3 +812,6 @@ note 2026-11-24T07:57:43Z
 note 2026-11-24T08:10:54Z
     Channels re-review ISSUES at 2e094f1e: the five unplanted props faults are reachable past the 100-item mail drain;
     fix round 2 to the builder. Full suite green alone.
+
+note 2026-11-24T08:24:37Z
+    Channels fix round 2 in at da623e50 (five faults planted against a 350-item backlog host test); re-review sent.
