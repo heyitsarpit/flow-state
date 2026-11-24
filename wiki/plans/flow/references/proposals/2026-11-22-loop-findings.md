@@ -68,6 +68,16 @@ Proposed by the orchestrator at slice T21's close (2026-11-23); none is decided.
 13. **One builder could not finish the slice** (slice T133): it rotated at its fourth compaction before the fix
     round. Proposed: split a slice whose requirements exceed about 100 reds into two builder runs at the start.
 
+14. **"Holds by construction" was wrong again** (slice T77): five props faults were called unreachable after a check
+    at 10 devices; the 100-item mail drain makes them reachable at 128. Proposed: a construction claim names the bound
+    it relies on and is probed past that bound before a fault is skipped.
+15. **The builder skipped two close steps** (slice T77): each red's flip line before building, and the Haiku review
+    sidecars. Proposed: the hand-over comment lists each close step with its evidence, and a missing one returns the
+    Task before review.
+16. **Parallel runs starved the suite** (slice T77): the builder's own concurrent suites and stress pushed load to
+    about 15, and only time limits failed. Proposed: the full suite and the stress run each run alone.
+17. **Type requirements in `tests/types/` worked** (slice T77): no erased public type shipped this slice. Keep.
+
 ## Already merged
 
 - Merged into the Epic's instructions (the user, 2026-11-23): every Requirement in range, not only Invariants (was 12);

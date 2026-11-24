@@ -1347,7 +1347,7 @@ tasks
 
     T76
         title        Declared props on local actors
-        status       review
+        status       done
         priority     high
         parent       [@T77]
 
@@ -2195,6 +2195,9 @@ tasks
                 - The `Yield` row's queue check stays in its one caller (`lane-releases.ts:90`): accepted. The cell
                   table is keyed on the head's phase, the queue is lane state, and the caller sits in the release's one
                   owner, so no second place decides it.
+        comment      2026-11-24T08:34:48Z
+            Slice built (orchestrator, 2026-11-24): T127, T76, T128, T153 done on the close review's PASS at e069de66;
+            page @page.T77-channels written; the slice closes when the user reads it.
 
     T78
         title       Number input on declared props and emits
@@ -6563,7 +6566,7 @@ tasks
             is superseded.
     T127
         title       Declared emits at the root
-        status      review
+        status      done
         priority    high
         parent      [@T77]
 
@@ -6705,7 +6708,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T128
         title       Fragment emits
-        status      review
+        status      done
         priority    medium
         parent      [@T77]
 
@@ -8022,7 +8025,7 @@ tasks
 
     T153
         title       Last will: listed cancels release only work from before the ending turn
-        status      review
+        status      done
         priority    high
         parent      [@T77]
         description

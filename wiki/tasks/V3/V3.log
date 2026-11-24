@@ -815,3 +815,7 @@ note 2026-11-24T08:10:54Z
 
 note 2026-11-24T08:24:37Z
     Channels fix round 2 in at da623e50 (five faults planted against a 350-item backlog host test); re-review sent.
+
+note 2026-11-24T08:34:49Z
+    Channels T127, T76, T128, T153 done (close review PASS at e069de66). Page @page.T77-channels written; loop findings
+    14-17 proposed. Next slice: UI (@task.V3.T72).
