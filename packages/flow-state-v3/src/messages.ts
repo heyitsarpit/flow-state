@@ -82,6 +82,11 @@ const DEFECT = {
       "the services Layer failed to build",
       "Fix the failing service; its cause is on this error.",
     ),
+  CommandDied: () =>
+    said(
+      "the command failed on a defect in the project's code or in Flow",
+      "Run the project's Stories with the test runner to see what threw.",
+    ),
 } as const satisfies Record<
   NonNullable<DefectDetails["reason"]>,
   (path: Path, details: DefectDetails) => Message

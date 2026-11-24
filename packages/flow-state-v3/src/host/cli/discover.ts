@@ -1,20 +1,11 @@
 // @effect-diagnostics unstableApiUsage:off -- discovery runs inside effect/cli's environment and uses its FileSystem and Path services, which Effect marks unstable.
-import { Data, Effect, FileSystem, Option, Path, Predicate } from "effect";
+import { Effect, FileSystem, Option, Path, Predicate } from "effect";
+import type { DetailsOf } from "../../core/catalog.ts";
+import { type FlowError, flowError } from "../../error.ts";
 import { type Config, ConfigId } from "../testing/config.ts";
 import { runEffect } from "../testing/run.ts";
 import type { Step } from "../testing/steps.ts";
 import { StoryId, SubjectId, type Story } from "../testing/story.ts";
-
-/**
- * The project's `flow.config.ts` is missing, does not load, or lists Stories it cannot have.
- */
-export class ConfigLoadFailed extends Data.TaggedError("ConfigLoadFailed")<{
-  readonly problem: string;
-}> {
-  override get message() {
-    return this.problem;
-  }
-}
 
 /**
  * A Story the config lists, with the id of the app it is listed under.
@@ -46,20 +37,21 @@ const isStory = (value: unknown): value is Branded =>
 // FLOW_STATE_ALLOW_UNKNOWN: a module's namespace holds whatever the file exports.
 type Module = Readonly<Record<string, unknown>>;
 
-const failed = (problem: string) => new ConfigLoadFailed({ problem });
+type LoadReason = DetailsOf<"ConfigLoadFailed">["reason"];
 
-// FLOW_STATE_ALLOW_UNKNOWN: a rejected import or a platform failure carries any value.
-const because = (problem: string) => (fault: unknown) =>
-  failed(`${problem}: ${fault instanceof Error ? fault.message : String(fault)}`);
+// The project's `flow.config.ts` is missing, does not load, or lists Stories it cannot have: what
+// failed and the name it names, never what a module threw.
+const failed = (reason: LoadReason, name = "") =>
+  flowError([{ code: "ConfigLoadFailed", path: ["flow.config.ts"], details: { reason, name } }]);
 
 const load = Effect.fn("load")(function* (file: string, what: string) {
   const path = yield* Path.Path;
-  const url = yield* Effect.mapError(path.toFileUrl(file), because(`${what} has no file URL`));
+  const url = yield* Effect.mapError(path.toFileUrl(file), () => failed("NotLoaded", what));
 
   // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: loading a project's own module is a dynamic import, a Promise.
-  return yield* Effect.tryPromise<Module, ConfigLoadFailed>({
+  return yield* Effect.tryPromise<Module, FlowError>({
     try: () => import(url.href),
-    catch: (fault) => because(`${what} did not load`)(fault),
+    catch: () => failed("NotLoaded", what),
   });
 });
 
@@ -67,12 +59,11 @@ const matches = Effect.fn("matches")(function* (root: string, pattern: string) {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
 
-  const files = yield* Effect.mapError(
-    fs.glob(pattern, { root }),
-    because(`the glob ${pattern} could not be read`),
+  const files = yield* Effect.mapError(fs.glob(pattern, { root }), () =>
+    failed("GlobUnreadable", pattern),
   );
 
-  if (files.length === 0) return yield* failed(`the glob ${pattern} matches no file`);
+  if (files.length === 0) return yield* failed("GlobEmpty", pattern);
 
   const escaping = files.find((file) => {
     const inside = path.relative(root, path.resolve(root, file));
@@ -80,7 +71,7 @@ const matches = Effect.fn("matches")(function* (root: string, pattern: string) {
     return inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
   });
 
-  if (escaping !== undefined) return yield* failed(`${escaping} is outside the project root`);
+  if (escaping !== undefined) return yield* failed("OutsideRoot", escaping);
 
   return files.toSorted().map((file) => path.resolve(root, file));
 });
@@ -103,8 +94,7 @@ const storiesIn = Effect.fn("storiesIn")(function* (
   const stories = [...new Set((yield* Effect.forEach(files, exported, { concurrency: 1 })).flat())];
   const foreign = stories.find((story) => Option.exists(app, (id) => story[StoryId] !== id));
 
-  if (foreign !== undefined)
-    return yield* failed(`the Story ${foreign.id} is listed under an app it does not run`);
+  if (foreign !== undefined) return yield* failed("ForeignStory", foreign.id);
 
   return stories.map((story) => ({
     id: story.id,
@@ -124,8 +114,7 @@ export const discover = Effect.fn("discover")(function* (root: string) {
   const loaded = yield* load(path.join(root, "flow.config.ts"), "flow.config.ts");
   const config = loaded["default"];
 
-  if (!isConfig(config))
-    return yield* failed("flow.config.ts does not export a defineConfig result as its default");
+  if (!isConfig(config)) return yield* failed("NotAConfig");
 
   const groups = [
     ...config.apps.map(({ app, stories }) => ({ app: Option.some(app.id), stories })),
@@ -140,9 +129,9 @@ export const discover = Effect.fn("discover")(function* (root: string) {
 
   const twice = found.find((story, n) => found.findIndex(({ id }) => id === story.id) !== n);
 
-  if (twice !== undefined) return yield* failed(`two Stories have the id ${twice.id}`);
+  if (twice !== undefined) return yield* failed("DuplicateStory", twice.id);
 
-  if (found.length === 0) return yield* failed("flow.config.ts lists no Story");
+  if (found.length === 0) return yield* failed("NoStory");
 
   return found;
 });

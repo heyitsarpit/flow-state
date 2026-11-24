@@ -105,7 +105,15 @@ export const CATALOG = {
   InvariantViolation: row("Defect", named),
   Defect: optionalReasons(
     "Defect",
-    ["OperationsThrew", "BodyThrew", "CallFailed", "ReadThrew", "ListenerThrew", "ServicesFailed"],
+    [
+      "OperationsThrew",
+      "BodyThrew",
+      "CallFailed",
+      "ReadThrew",
+      "ListenerThrew",
+      "ServicesFailed",
+      "CommandDied",
+    ],
     { ...named, ...issue },
   ),
   GuardDefect: row("Defect", issue),

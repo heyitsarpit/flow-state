@@ -168,4 +168,17 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "cli-prints-cause",
+    tests: ["tests/cli/check.test.ts"],
+    says: "a defect while a command runs prints its Cause, with the thrown message and stack",
+    rule: "Diagnostics O3",
+    edits: [
+      {
+        file: "src/host/cli/main.ts",
+        find: "    Effect.catchCause(() => refused(commandDied)),",
+        replace: "    Effect.catchCause((cause) => Effect.as(Console.error(String(cause)), 2)),",
+      },
+    ],
+  },
 ];

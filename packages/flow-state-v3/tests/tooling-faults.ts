@@ -215,8 +215,9 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/main.ts",
-        find: "      Effect.as(Console.error(`flow: ${error.message}`), 2),",
-        replace: "      Effect.as(Console.error(`flow: ${error.message}`), 0),",
+        find: 'const refused = (error: FlowError) => Effect.as(Console.error(renderAll(error, "text")), 2);',
+        replace:
+          'const refused = (error: FlowError) => Effect.as(Console.error(renderAll(error, "text")), 0);',
       },
     ],
   },

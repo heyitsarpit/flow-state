@@ -1,5 +1,6 @@
 // @effect-diagnostics unstableApiUsage:off -- main needs effect/cli's environment, whose services Effect marks unstable; these are its test layers.
 import { glob } from "node:fs/promises";
+import { inspect } from "node:util";
 import {
   Effect,
   FileSystem,
@@ -17,9 +18,13 @@ import { main } from "../../src/host/cli/main.ts";
 
 const unused = Effect.die("unused");
 
+// Everything the CLI wrote, as a person would read it: a value that is no string is shown whole,
+// so a Cause written as an object fails every leak check.
 // FLOW_STATE_ALLOW_UNKNOWN: Console records whatever it was given; main gives it strings.
 const text = (lines: ReadonlyArray<unknown>) =>
-  lines.map((line) => `${Predicate.isString(line) ? line : "(not a string)"}\n`).join("");
+  lines
+    .map((line) => `${Predicate.isString(line) ? line : inspect(line, { depth: 8 })}\n`)
+    .join("");
 
 /**
  * Runs `flow` over `argv` with a real file system glob and a test console: its exit code and

@@ -1,24 +1,29 @@
 // @effect-diagnostics unstableApiUsage:off -- the CLI is built on effect/cli and its Path service, which Effect marks unstable; chosen over parsing argv by hand.
-import { Cause, Console, Data, Effect, Option, Path } from "effect";
+import { Console, Effect, Option, Path } from "effect";
+import { type FlowError, flowError } from "../../error.ts";
+import { renderAll } from "../../render.ts";
 import { Argument, Command, Flag } from "effect/cli";
 import type { StoryRun } from "../testing/run.ts";
 import { render } from "../trace.ts";
 import { discover, type Found } from "./discover.ts";
 
-class UnknownStory extends Data.TaggedError("UnknownStory")<{ readonly id: string }> {
-  override get message() {
-    return `no Story has the id ${this.id}`;
-  }
-}
+// A Story id no Story of the config has.
+const unknownStory = (id: string) =>
+  flowError([
+    { code: "InvalidUsage", path: ["story", id], details: { reason: "UnknownStory", name: id } },
+  ]);
 
-class RunRejected extends Data.TaggedError("RunRejected")<{
-  readonly id: string;
-  readonly problem: string;
-}> {
-  override get message() {
-    return `the Story ${this.id} was rejected: ${this.problem}`;
-  }
-}
+// A run the Story rejected: the run's own failure, never what it threw.
+const runRejected = (id: string) =>
+  flowError([{ code: "RunFailed", path: ["story", id], details: {} }]);
+
+// A defect while the command ran: a Diagnostic with no stack, Cause or thrown message.
+const commandDied = flowError([
+  { code: "Defect", path: ["flow"], details: { reason: "CommandDied" } },
+]);
+
+// Every diagnostic of a refusal, printed for people on stderr, the exit code 2.
+const refused = (error: FlowError) => Effect.as(Console.error(renderAll(error, "text")), 2);
 
 const document = (texts: ReadonlyArray<string>) => Console.log(texts.join("\n"));
 
@@ -38,16 +43,13 @@ const stories = Effect.fn("stories")(function* (root: string) {
 const find = Effect.fn("find")(function* (root: string, id: string) {
   const story = (yield* stories(root)).find((found) => found.id === id);
 
-  if (story === undefined) return yield* new UnknownStory({ id });
+  if (story === undefined) return yield* Effect.fail(unknownStory(id));
 
   return story;
 });
 
 const runOnce = Effect.fn("runOnce")(function* (story: Found) {
-  return yield* Effect.mapError(
-    story.run,
-    (fault) => new RunRejected({ id: story.id, problem: fault.message }),
-  );
+  return yield* Effect.mapError(story.run, () => runRejected(story.id));
 });
 
 const checkpointLines = (run: StoryRun<string>) =>
@@ -110,8 +112,9 @@ const flow = Command.make("flow").pipe(
  * actor's state; `flow trace <story-id>` runs it once and prints `render(run.trace, "text")`. Each
  * takes `--project-root`, the folder holding `flow.config.ts`, by default the working folder.
  * Every result is one newline-terminated document written with `Console.log`. A config that does
- * not load, an unknown Story or a rejected run writes one `flow: ` line with `Console.error` and
- * returns 2. A usage error prints the command's help with `Console.log` and its errors with
+ * not load (`ConfigLoadFailed`), an unknown Story (`InvalidUsage`), a rejected run (`RunFailed`) or
+ * a defect (`Defect`) writes its Diagnostics with `Console.error`, rendered, never a Cause or a
+ * stack, and returns 2. A usage error prints the command's help with `Console.log` and its errors with
  * `Console.error`, as effect/cli renders them, and returns 2; help asked for, or a command named
  * without its subcommand, prints help and returns 0. Otherwise it returns 0.
  *
@@ -128,9 +131,7 @@ const flow = Command.make("flow").pipe(
 export const main = (argv: ReadonlyArray<string>) =>
   Command.runWith(flow, { version: "0.0.0" })(argv).pipe(
     Effect.as(0),
-    Effect.catchTag(["ConfigLoadFailed", "UnknownStory", "RunRejected"], (error) =>
-      Effect.as(Console.error(`flow: ${error.message}`), 2),
-    ),
+    Effect.catchTag("FlowError", refused),
     Effect.catchTag("ShowHelp", (help) => Effect.succeed(help.errors.length === 0 ? 0 : 2)),
-    Effect.catchCause((cause) => Effect.as(Console.error(`flow: ${Cause.pretty(cause)}`), 2)),
+    Effect.catchCause(() => refused(commandDied)),
   );
