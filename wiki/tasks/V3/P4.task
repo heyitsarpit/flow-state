@@ -3921,6 +3921,26 @@ tasks
             - Gates: nub run check zero; nub run test 25703 passed, 8 expected-fail; test:stress 154 passed;
               FLOW_SEEDS=20 generated 240 passed; nub run faults --only, all 20 faults of this slice caught;
               docs:build passes.
+        comment     2026-11-24T01:46:20Z
+            Re-review 2 (independent, 2026-11-24): ISSUES at 1324c36b. Both earlier findings are fixed: my probes now
+            pass (a fresh instance after a reset inherits no alarm; a slot named like a memory field is refused by the
+            types and at construction). `ended-scope-arms` plants both guards together and is caught.
+            `shop/payment-runtime-disposed` really disposes the Runtime, and `runtime-disposal-cancels` is caught there.
+            `nub run faults --only`: 20 of 20 caught. Targeted tests: 162 passed. Stress: 154 passed. One blocking
+            finding, from the clearing check:
+              1. A write a copy commits in the turn its instance ends is dropped with no evidence: no Minted, no call,
+                 no ending. Probe (kept in the scratchpad, not committed): an `.each` copy's own event commits
+                 `Chat/upload` and notifies a callback whose filling removes the copy (End(KeyGone)). The upload never
+                 reaches the server and nothing records it. Changes Holders, End, says a subject-held lane stays unless
+                 a release names it, so the user's write is lost. It was already red at f3419911. 1324c36b makes it the
+                 rule: `walk-record.ts#resolvedParts` keeps only Sends for parts walked before an End, so a commit,
+                 cancel or retry commanded in that turn is dropped too. Messages to other actors are kept, and the
+                 clearing loses no ending owed to another actor. Missed because no Story has an instance end itself in
+                 the turn it commands lane work. Fix: apply that part's lane work as the Holders End row says (a commit
+                 goes out and its ending waits for the next Start at its subject; a cancel applies). If the rule is
+                 meant to be "not sent", it needs a Spec row, evidence for each dropped command, and the user's yes,
+                 since it drops a write. Judged: T110's amended acceptance (`Turn.skipped`, list order) matches the code
+                 and tests. The other fixes of this round hold.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      review
@@ -4079,6 +4099,10 @@ tasks
         comment     2026-11-24T01:36:10Z
             Re-review fix round (builder, 2026-11-24), at 1324c36b: no T110 change; the skipped-copy call stands as
             accepted. Ready for review with @task.V3.T109.
+        comment     2026-11-24T01:46:36Z
+            Re-review 2: T110's own work holds (list order, `Turn.skipped`, the amended acceptance). The slice stays
+            ISSUES on one T109 finding, a write dropped in the turn its copy ends; see @task.V3.T109's re-review 2
+            comment (2026-11-24).
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
