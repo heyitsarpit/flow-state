@@ -4,6 +4,7 @@ import { toaster } from "../../fixtures/kanban/ui-app.ts";
 import { Workspaces } from "../../fixtures/kanban/server/workspace.ts";
 import { BURST, toasterStories } from "../../fixtures/kanban/stories/toaster.ts";
 import { type Cut, evidenceOf, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
+import { Preferences } from "../../fixtures/kanban/machines/preferences.ts";
 import { Toaster } from "../../fixtures/kanban/machines/toaster.ts";
 import { sweptClean } from "../fragments.ts";
 import { played } from "../rules/played.ts";
@@ -44,6 +45,11 @@ const counting = (cut: Cut) => {
     ? Array.from<unknown>(list).filter((t) => Predicate.hasProperty(t, "dueAt")).length
     : 0;
 };
+
+const issuesAt = (cut: Cut) =>
+  (cut.read(toaster)?.issues ?? []).map(
+    (i) => `${String(i.path.at(-1))} ${String(i.details["slot"])}`,
+  );
 
 const due = (id: string, dueAt: number) => ({ key: { id }, dueAt });
 
@@ -100,8 +106,14 @@ describe("the toaster's queue", () => {
     expect(ids(run.checkpoints.end)).toEqual([]);
   });
 
-  it("the member's preferences, read as context, set the default length; a sticky toast is never timed", async () => {
+  it("the member's preferences, read as context, set the default length, none visible or a negative length refused; a sticky toast is never timed", async () => {
     const run = await played(S.toasterPreferences);
+
+    expect(
+      evidenceOf(run, Preferences.E.SetToasts).flatMap((e) =>
+        e._tag === "Denied" ? e.reasons : [],
+      ),
+    ).toEqual(["NoneVisible", "NegativeLength"]);
 
     expect(expireAt(run.checkpoints.before)).toEqual([due("a", 8000)]);
     expect(ids(run.checkpoints["pinned stays"])).toEqual(["pinned"]);
@@ -312,6 +324,34 @@ describe("undo, kind, overlapping reasons and live preferences (Schedules R6, R7
   });
 });
 
+describe("when an undo is offered (Changes R17; Schedules R6)", () => {
+  it("while the archive is out an undo is refused and an update does not swallow the archive's answer", async () => {
+    const run = await played(S.toasterArchiveOut);
+
+    expect(memoryAt(run.checkpoints.archived).toasts).toEqual([
+      expect.objectContaining({ id: "t1", title: "Archived Write the spec", kind: "success" }),
+    ]);
+    expect(
+      evidenceOf(run, Toaster.E.Undo).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
+    ).toEqual(["NothingToUndo"]);
+  });
+
+  it("while the undo is out a reported swipe and an unpressed release keep the toast; the card back, a second undo is refused", async () => {
+    const run = await played(S.toasterUndoOut);
+
+    expect(ids(run.checkpoints.kept)).toEqual(["t1"]);
+    expect(memoryAt(run.checkpoints.restored).toasts).toEqual([
+      expect.objectContaining({ id: "t1", title: "Restored Write the spec" }),
+    ]);
+    expect(
+      [Toaster.E.Undo, Toaster.E.Dismiss, Toaster.E.Release].map(
+        (token) => evidenceOf(run, token).filter((e) => e._tag === "Denied").length,
+      ),
+    ).toEqual([1, 1, 0]);
+    expect(run.checkpoints.restored.read(Workspaces).archived).toEqual([]);
+  });
+});
+
 describe("the toaster under load and at its edges (Schedules I5, I7, I15; Changes I14)", () => {
   it("Schedules I5, I7: two hundred toasts over forty ids, hovered, pressed, swiped and closed at most four milliseconds apart: each toast is closed at most once per showing, and after a quiet minute none is left and no timer is", async () => {
     const run = await played(S.toasterBurst);
@@ -359,13 +399,8 @@ describe("the toaster under load and at its edges (Schedules I5, I7, I15; Change
     expect(ids(run.checkpoints.end)).toEqual([]);
   });
 
-  it("E1, E5: an empty toaster refuses what names a toast; 0 and −1 ms run out at once, 2^31 − 1 ms is armed, and 2^31 ms is shown with its timer refused and the issue standing, raised once (Schedules R5, R11)", async () => {
+  it("E1, E5: an empty toaster refuses what names a toast; 0 and −1 ms run out at once, 2^31 − 1 ms is armed, and 2^31 ms is shown with its timer refused and the issue showing", async () => {
     const run = await played(S.toasterEdges);
-
-    const issuesAt = (cut: Cut) =>
-      (cut.read(toaster)?.issues ?? []).map(
-        (i) => `${String(i.path.at(-1))} ${String(i.details["slot"])}`,
-      );
 
     const issues = issuesAt(run.checkpoints["ran out"]);
 
@@ -380,7 +415,15 @@ describe("the toaster under load and at its edges (Schedules I5, I7, I15; Change
     expect(issues).toEqual([
       'schedule expire {"id":"past"} states.READY.schedules.expire.schedule',
     ]);
-    expect(issuesAt(run.checkpoints["still standing"])).toEqual(issues);
+  });
+
+  it("Schedules R5, R11: a toast too long to time has its issue raised once; it stands through later ticks and answers, and no occasion is taken for a refused turn", async () => {
+    const run = await played(S.toasterFarLength);
+
+    expect(issuesAt(run.checkpoints["still standing"])).toEqual([
+      'schedule expire {"id":"past"} states.READY.schedules.expire.schedule',
+    ]);
+    expect(run.evidence.filter((e) => e._tag === "Issue")).toHaveLength(1);
   });
 
   it("Changes I14: a reload at every step of the toaster's Stories breaks no run rule", async () => {

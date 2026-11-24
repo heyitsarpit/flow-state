@@ -91,12 +91,16 @@ export const menuArchiveReopened = menuStory("kanban/menu-archive-reopened")
   .checkpoint("still open");
 
 /**
- * On a read-only board, "Move to" and Archive are refused and the menu stays as it was; a
- * disabled menu refuses to open from any button.
+ * A board made read-only while "Move to" is open refuses the pick; on a read-only board, "Move to"
+ * and Archive are refused and the menu stays as it was; a disabled menu refuses to open from any
+ * button.
  */
 export const menuReadOnly = menuStory("kanban/menu-read-only")
-  .props({ readOnly: true })
   .send(E.Open({ trigger: "row-c1" }))
+  .send(E.Move())
+  .props({ readOnly: true })
+  .send(E.Pick({ board: "bugs" }))
+  .send(E.Back())
   .send(E.Move())
   .send(E.Choose({ item: "archive" }))
   .checkpoint("read-only")
@@ -121,7 +125,8 @@ export const menuPriority = menuStory("kanban/menu-priority")
 
 /**
  * A finger held half a second on the card opens the menu; a finger that moves off to scroll, or
- * lifts before half a second, opens nothing; a mouse held there leaves it to the right click.
+ * lifts before half a second, opens nothing; a mouse held there leaves it to the right click; a pen
+ * held while the view disables the menu opens nothing.
  */
 export const menuLongPress = menuStory("kanban/menu-long-press")
   .props({ triggers: ["row-c1", "header", "card-c1"] })
@@ -143,6 +148,10 @@ export const menuLongPress = menuStory("kanban/menu-long-press")
   .send(E.PressDown({ trigger: "card-c1", pointer: "mouse" }))
   .advance("500 millis")
   .checkpoint("mouse")
+  .send(E.PressDown({ trigger: "card-c1", pointer: "pen" }))
+  .props({ disabled: true })
+  .advance("500 millis")
+  .checkpoint("disabled")
   .emits([]);
 
 /**

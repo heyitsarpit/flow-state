@@ -82,10 +82,16 @@ describe("the stepper's ported cases on props and emits (NUMBER-1 to NUMBER-12)"
     expect(run.checkpoints.stopped.state).toBe("HOLD_STOPPED");
   });
 
-  it("E6: + from 2^53 − 3 asks for exactly 1; a step of 0 and a min above the max refuse every step", async () => {
+  it("E6: + from 2^53 − 3 asks for exactly 1; a step of 0 or less and a min above the max refuse every step; a step that would move nothing is refused", async () => {
     const run = await played(fieldStories.edges);
 
-    expect(denials(run)).toEqual(["Press NoStep", "Press NoRange", "Key NoRange"]);
+    expect(denials(run)).toEqual([
+      "Press NoStep",
+      "Press NoRange",
+      "Key NoRange",
+      "Press NoStep",
+      "Press AtBound",
+    ]);
   });
 
   it("NUMBER-12: a hundred and fifty gestures and view values with reloads: every change asked for is a finite non-zero step, nothing is stored but the hold, and every timer fires", async () => {

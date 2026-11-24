@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { definition, Flow, machine } from "../../../src/index.ts";
+import { definition, deny, Flow, machine } from "../../../src/index.ts";
 
 /**
  * How long a toast shows, in milliseconds, and how many show at once, until the member says.
@@ -22,12 +22,17 @@ export const Preferences = definition({
 });
 
 /**
- * The preferences: the member sets how long toasts show and how many show at once.
+ * The preferences: the member sets how long toasts show and how many show at once, at least one
+ * and never a negative length.
  */
 export const PreferencesMachine = machine(Preferences, ({ S }) => ({
   default: S.READY,
   on: {
     SetToasts: {
+      guard: [
+        ({ event }) => event.visible >= 1 || deny("NoneVisible"),
+        ({ event }) => event.showFor >= 0 || deny("NegativeLength"),
+      ],
       updateMemory: ({ event }) => ({ toastMs: event.showFor, visibleToasts: event.visible }),
     },
   },

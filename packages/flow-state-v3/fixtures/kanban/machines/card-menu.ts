@@ -15,7 +15,8 @@ export const Item = Schema.Literals(["rename", "archive", "copy-link"]);
 export const Level = Schema.Literals(["low", "medium", "high"]);
 
 /**
- * The menu a view opens for one card, by its "⋯" buttons or a long press on the card: rename,
+ * The menu a view opens for one card, by its "⋯" buttons or a long press on the card (whose body
+ * the view lists among its buttons, so the menu stays open while it is mounted): rename,
  * archive, copy a link, move to another board through a submenu, and the card's priority. The
  * buttons mounted, whether the board is read-only or the menu disabled, and the card's priority
  * are the view's props; the menu tells the view what was chosen, that the card was archived,
@@ -82,7 +83,8 @@ const focusBack = ({ memory }: { readonly memory: Memory }) => ({ trigger: memor
  * waits, open, for the archive, which closes it when done and shows its failure on the item
  * otherwise; Archive's shortcut does the same with the menu closed. "Move to" lists the workspace's
  * boards; picking another tells the view where the card goes and closes. A read-only board refuses
- * Archive and Move to; a priority other than the view's asks the view for it.
+ * Archive, Move to and a pick; a disabled menu does not open, by a button or a long press; another
+ * button while it is open is refused; a priority other than the view's asks the view for it.
  */
 export const CardMenuMachine = machine(CardMenu, ({ S, E, emits }) => ({
   default: S.CLOSED,
@@ -114,7 +116,14 @@ export const CardMenuMachine = machine(CardMenu, ({ S, E, emits }) => ({
           },
         },
         PRESSING: {
-          on: { LongPressed: S.OPEN, PressMoved: S.CLOSED.IDLE, PressUp: S.CLOSED.IDLE },
+          on: {
+            LongPressed: [
+              { target: S.OPEN, guard: [({ props }) => !props.disabled || deny("Disabled")] },
+              S.CLOSED.IDLE,
+            ],
+            PressMoved: S.CLOSED.IDLE,
+            PressUp: S.CLOSED.IDLE,
+          },
           schedules: {
             longPress: { schedule: "500 millis", send: E.LongPressed, armOn: [Flow.entry] },
           },
@@ -212,7 +221,10 @@ export const CardMenuMachine = machine(CardMenu, ({ S, E, emits }) => ({
           input: ({ memory }) => ({ workspace: memory.workspace }),
           on: {
             Pick: {
-              guard: [({ event, memory }) => event.board !== memory.board || deny("SameBoard")],
+              guard: [
+                ({ props }) => !props.readOnly || deny("ReadOnly"),
+                ({ event, memory }) => event.board !== memory.board || deny("SameBoard"),
+              ],
               raise: [E.MOVE.Pick.from(({ event }) => ({ board: event.board }))],
             },
             Back: { raise: [E.MOVE.Back] },

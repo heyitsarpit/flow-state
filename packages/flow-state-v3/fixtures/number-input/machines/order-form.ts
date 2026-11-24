@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import { saveOrder } from "../operations/writes.ts";
 import { LineStock } from "./line-stock.ts";
@@ -25,7 +25,7 @@ export const OrderForm = definition({
   states: ["EDITING"],
   events: {
     Add: { product: Schema.String },
-    Quantity: { product: Schema.String, by: Schema.Number },
+    Quantity: { product: Schema.String, by: Schema.Finite },
     Save: {},
     Recheck: {},
   },
@@ -45,26 +45,27 @@ type Memory = typeof OrderForm.Memory.Type;
 
 const listed = (memory: Memory, product: string) => memory.lines.some((l) => l.product === product);
 
-// The most a line may hold: what is left of its product, unbounded until its stock is read.
-const ceilingOf = (memory: Memory, product: string) =>
-  memory.left[product] ?? Number.POSITIVE_INFINITY;
+const stocked = (memory: Memory, product: string) => Option.fromUndefinedOr(memory.left[product]);
 
-// The one writer of the lines: a line added at 0, a change kept within 0 and the line's stock, and
-// a new reading of the stock bringing its line down to it.
-const linesAfter = (memory: Memory, product: string, quantity: (now: number) => number) =>
+// The one writer of the lines: a change kept within 0 and the line's stock, and a new reading of
+// the stock bringing its line down to it.
+const linesAfter = (
+  memory: Memory,
+  product: string,
+  left: number,
+  quantity: (now: number) => number,
+) =>
   memory.lines.map((l) =>
     l.product === product
-      ? {
-          product,
-          quantity: Math.min(Math.max(quantity(l.quantity), 0), ceilingOf(memory, product)),
-        }
+      ? { product, quantity: Math.min(Math.max(quantity(l.quantity), 0), left) }
       : l,
   );
 
 /**
- * The order form: a product added once, as a line at zero; each change relayed from its stepper
- * applied within zero and the line's stock; a new reading of a product's stock brings its line down
- * to it; Recheck reads every line's stock again; Save sends the order's lines.
+ * The order form: a product added once, as a line at zero, up to its most lines; each change relayed
+ * from its stepper applied within zero and the line's stock, and refused until that stock is read;
+ * a new reading of a product's stock brings its line down to it; Recheck reads every line's stock
+ * again; Save sends the order's lines.
  */
 export const OrderFormMachine = machine(OrderForm, ({ S, E, O }) => ({
   default: S.EDITING,
@@ -73,11 +74,10 @@ export const OrderFormMachine = machine(OrderForm, ({ S, E, O }) => ({
       input: ({ item }) => ({ product: item.product }),
       callbacks: {
         onStocked: {
-          updateMemory: ({ memory, payload }) => {
-            const read = { ...memory, left: { ...memory.left, [payload.product]: payload.left } };
-
-            return { left: read.left, lines: linesAfter(read, payload.product, (q) => q) };
-          },
+          updateMemory: ({ memory, payload }) => ({
+            left: { ...memory.left, [payload.product]: payload.left },
+            lines: linesAfter(memory, payload.product, payload.left, (q) => q),
+          }),
         },
       },
     },
@@ -93,9 +93,17 @@ export const OrderFormMachine = machine(OrderForm, ({ S, E, O }) => ({
       }),
     },
     Quantity: {
-      guard: [({ memory, event }) => listed(memory, event.product) || deny("NoLine")],
+      guard: [
+        ({ memory, event }) => listed(memory, event.product) || deny("NoLine"),
+        ({ memory, event }) => Option.isSome(stocked(memory, event.product)) || deny("Unstocked"),
+      ],
       updateMemory: ({ memory, event }) => ({
-        lines: linesAfter(memory, event.product, (q) => q + event.by),
+        lines: linesAfter(
+          memory,
+          event.product,
+          Option.getOrThrow(stocked(memory, event.product)),
+          (q) => q + event.by,
+        ),
       }),
     },
     Recheck: { raise: [E.stock.Recheck] },

@@ -4,19 +4,15 @@ import {
   atBound,
   changeTo,
   Direction,
+  GridProps,
   parsed,
   Size,
   snapped,
   stepFrom,
+  Switches,
   unusable,
   Value,
 } from "./stepping.ts";
-
-const Bound = Schema.NullOr(Schema.Number).pipe(
-  Schema.withDecodingDefaultKey(Effect.succeed(null)),
-);
-
-const Flag = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)));
 
 /**
  * A number field with − and + buttons, a local actor its view makes. The value is the view's: it
@@ -44,13 +40,8 @@ export const Stepper = definition({
   },
   props: {
     value: Value.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-    min: Bound,
-    max: Bound,
-    step: Bound,
-    percent: Flag,
-    fractionDigits: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
-    wheel: Flag,
-    disabled: Flag,
+    ...GridProps,
+    ...Switches,
   },
   emits: { Change: { by: Schema.Number } },
   schedules: { delay: {}, repeat: {}, settle: {} },
@@ -58,7 +49,9 @@ export const Stepper = definition({
 
 type Props = typeof Stepper.Props.Type;
 
-type Move = (typeof Stepper.Memory.Type)["held"];
+type Memory = typeof Stepper.Memory.Type;
+
+type Move = Memory["held"];
 
 // A field its view disabled refuses every change.
 const unlocked = ({ props }: { readonly props: Props }) => !props.disabled || deny("Disabled");
@@ -67,11 +60,13 @@ const unlocked = ({ props }: { readonly props: Props }) => !props.disabled || de
 const usable = ({ props }: { readonly props: Props }) =>
   Option.match(unusable(props), { onNone: () => true as const, onSome: (why) => deny(why) });
 
-const free = (props: Props, move: Move) =>
-  !atBound(props, props.value, move.direction, move.size) || deny("AtBound");
-
 const stepped = (props: Props, move: Move) =>
   changeTo(props.value, stepFrom(props, props.value, move.direction, move.size));
+
+// A step that moves nothing, at the bound it goes toward or clamped back to the value, is refused.
+const free = (props: Props, move: Move) =>
+  (!atBound(props, props.value, move.direction, move.size) && stepped(props, move) !== 0) ||
+  deny("AtBound");
 
 // The value typed text asks for while it is a number within the bounds.
 const typedTo = (props: Props, text: string) =>
@@ -85,7 +80,7 @@ const leftTo = (props: Props, text: string) =>
   Option.map(Option.fromNullOr(parsed(props, text)), (n) => snapped(props, n));
 
 // The bound Home or End asks for: the min, or the highest value on the grid within the max.
-const boundTo = (props: Props, key: "Home" | "End") =>
+const boundTo = (props: Props, key: (typeof Stepper.E.Key.Type)["key"]) =>
   key === "Home"
     ? Option.fromNullOr(props.min)
     : Option.map(Option.fromNullOr(props.max), (max) => snapped(props, max));
@@ -115,7 +110,7 @@ export const StepperMachine = machine(Stepper, ({ S, E, emits }) => {
     guard: [
       unlocked,
       usable,
-      ({ props, memory }: { readonly props: Props; readonly memory: { readonly held: Move } }) =>
+      ({ props, memory }: { readonly props: Props; readonly memory: Memory }) =>
         free(props, memory.held),
     ],
     emit: [emits.Change.from(({ props, memory }) => ({ by: stepped(props, memory.held) }))],
@@ -208,6 +203,7 @@ export const StepperMachine = machine(Stepper, ({ S, E, emits }) => {
         on: {
           Wheel: {
             guard: [
+              ({ props }) => props.wheel || deny("WheelOff"),
               unlocked,
               usable,
               ({ props, event }) => free(props, { direction: event.direction, size: "step" }),

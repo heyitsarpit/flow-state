@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { basket } from "../../fixtures/number-input/order-app.ts";
 import { Orders } from "../../fixtures/number-input/server/orders.ts";
-import { LINES, orderStories } from "../../fixtures/number-input/stories/orders.ts";
-import type { Cut } from "../../src/host/testing/index.ts";
+import { MOST_LINES, OrderForm } from "../../fixtures/number-input/machines/order-form.ts";
+import { orderStories } from "../../fixtures/number-input/stories/orders.ts";
+import { type Cut, evidenceOf } from "../../src/host/testing/index.ts";
 import { sweptClean } from "../fragments.ts";
 import { played } from "../rules/played.ts";
 
@@ -40,14 +41,28 @@ describe("an order form fed by its steppers", () => {
     expect(run.checkpoints.saved.read(Orders).saved).toEqual({ "o-1": { pears: 1, apples: 0 } });
   });
 
-  it("S2: sixty-four lines with no stock each end at zero, and one save holds them all", async () => {
+  it("S2: sixty-four lines, the most, with no stock each end at zero, a sixty-fifth is refused, and one save holds them all", async () => {
     const run = await played(orderStories.orderMany);
 
-    expect(lines(run.checkpoints.saved)).toHaveLength(LINES);
+    expect(lines(run.checkpoints.saved)).toHaveLength(MOST_LINES);
     expect(lines(run.checkpoints.saved)?.every((l) => l.quantity === 0)).toBe(true);
+    expect(evidenceOf(run, OrderForm.E.Add).filter((e) => e._tag === "Denied")).toHaveLength(1);
+  });
+
+  it("a change before its line's stock is read is refused, and one after lands within the stock", async () => {
+    const run = await played(orderStories.orderUnstocked);
+
+    expect(lines(run.checkpoints.stocked)).toEqual([{ product: "pears", quantity: 3 }]);
+    expect(
+      evidenceOf(run, OrderForm.E.Quantity).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
+    ).toEqual(["Unstocked"]);
   });
 
   it("Changes I14: a reload at every step of the order Stories breaks no run rule", async () => {
-    await sweptClean([orderStories.orderUsual, orderStories.orderRestocked]);
+    await sweptClean([
+      orderStories.orderUsual,
+      orderStories.orderRestocked,
+      orderStories.orderUnstocked,
+    ]);
   });
 });

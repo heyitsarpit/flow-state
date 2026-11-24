@@ -207,8 +207,9 @@ export const maxLowered = fieldStory("number-input/max-lowered", { value: 5, max
   .checkpoint("stopped");
 
 /**
- * E6 and the settings no field should get: + from 2^53 − 3 asks for exactly 1; a step of 0 and a
- * min above the max refuse every step, NoStep and NoRange, and ask nothing.
+ * E6 and the settings no field should get: + from 2^53 − 3 asks for exactly 1; a step of 0 or less
+ * and a min above the max refuse every step, NoStep and NoRange, and ask nothing; + on an empty
+ * field whose max is 0 would move nothing, so it is refused at the bound.
  */
 export const edges = fieldStory("number-input/edges", { value: 2 ** 53 - 3 })
   .send(E.Press({ direction: 1, size: "step" }))
@@ -219,6 +220,10 @@ export const edges = fieldStory("number-input/edges", { value: 2 ** 53 - 3 })
   .props({ step: 1, min: 10, max: 5 })
   .send(E.Press({ direction: -1, size: "step" }))
   .send(E.Key({ key: "End" }))
+  .props({ step: -1, min: null, max: null })
+  .send(E.Press({ direction: 1, size: "step" }))
+  .props({ value: null, step: 1, max: 0 })
+  .send(E.Press({ direction: 1, size: "step" }))
   .emits([])
   .checkpoint("refused");
 

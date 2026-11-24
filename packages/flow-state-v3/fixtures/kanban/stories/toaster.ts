@@ -108,10 +108,13 @@ export const toasterQueue = toasterStory("kanban/toaster-queue")
   .checkpoint("closed");
 
 /**
- * The member asks for eight-second toasts: a toast with no length of its own shows for eight
- * seconds; a sticky one stays until it is closed.
+ * The member asks for eight-second toasts, after asking for none at once and for a negative
+ * length, both refused: a toast with no length of its own shows for eight seconds; a sticky one
+ * stays until it is closed.
  */
 export const toasterPreferences = toasterStory("kanban/toaster-preferences")
+  .send(preferences, Preferences.E.SetToasts({ showFor: 8000, visible: 0 }))
+  .send(preferences, Preferences.E.SetToasts({ showFor: -1, visible: 3 }))
   .send(preferences, Preferences.E.SetToasts({ showFor: 8000, visible: 3 }))
   .send(toaster, plain("a"))
   .send(toaster, plain("pinned", "sticky"))
@@ -232,8 +235,8 @@ export const toasterArchive = toasterStory("kanban/toaster-archive")
 /**
  * An archived card's toast offers Undo. While the undo is out the toast waits with its time
  * (`Undoing`), and a swipe lets go of the press but cannot take the toast; the card back, the
- * toast reads "Restored <title>" and counts five seconds again. A refused undo shows its reason on the toast; the toast closed by its button and shown
- * again under its id shows none. An undo refused after its toast was closed and its id taken by
+ * toast reads "Restored <title>" and counts five seconds again. A refused undo shows its reason on
+ * the toast; the toast closed by its button and shown again under its id shows none. An undo refused after its toast was closed and its id taken by
  * another toast shows on none. Wrong ending: the refusal shows on a toast about another thing.
  */
 export const toasterUndo = toasterStory("kanban/toaster-undo")
@@ -480,8 +483,7 @@ export const toasterArrivesHidden = toasterStory("kanban/toaster-arrives-hidden"
 /**
  * E1 and E5: on an empty toaster, closing all, closing, pressing and updating an unknown toast do
  * nothing and are refused where they name one; lengths of 0 and −1 ms run out at once, in the next
- * turn; 2^31 − 1 ms is armed; 2^31 ms is shown with its timer refused and its issue showing, and
- * its issue stands, not raised again, through a later archive and a minute's ticks.
+ * turn; 2^31 − 1 ms is armed; 2^31 ms is shown with its timer refused and its issue showing.
  */
 export const toasterEdges = toasterStory("kanban/toaster-edges")
   .send(toaster, E.DismissAll())
@@ -494,12 +496,50 @@ export const toasterEdges = toasterStory("kanban/toaster-edges")
   .send(toaster, plain("longest", 2 ** 31 - 1))
   .send(toaster, plain("past", 2 ** 31))
   .advance("1 millis")
-  .checkpoint("ran out")
+  .checkpoint("ran out");
+
+/**
+ * A toast too long to time, shown beside an archive whose answer comes two minutes later: its
+ * issue is raised once and stands through every later tick and answer, never raised again as if a
+ * turn had been refused.
+ */
+export const toasterFarLength = toasterStory("kanban/toaster-far-length")
+  .world(Workspaces.archive.hold())
+  .send(toaster, plain("past", 2 ** 31))
+  .send(toaster, E.Archive({ id: "t1", card: "c1", title: "Write the spec" }))
+  .advance("2 minutes")
+  .world(Workspaces.archive.release())
+  .advance("2 minutes")
+  .checkpoint("still standing");
+
+/**
+ * While a card's archive is out its toast offers no undo, and an update of the loading toast does
+ * not swallow the archive's answer.
+ */
+export const toasterArchiveOut = toasterStory("kanban/toaster-archive-out")
   .world(Workspaces.archive.hold())
   .send(toaster, E.Archive({ id: "t1", card: "c1", title: "Write the spec" }))
-  .advance("1 minute")
+  .send(toaster, E.Undo({ id: "t1" }))
+  .send(toaster, E.Update({ id: "t1", title: "Still going", description: "", kind: "default" }))
   .world(Workspaces.archive.release())
-  .checkpoint("still standing");
+  .checkpoint("archived")
+  .emits(toaster, [shown("t1")]);
+
+/**
+ * While a card's undo is out, a swipe the view reports keeps its toast, and a release that was
+ * never pressed takes nothing; the card back, its toast offers no second undo.
+ */
+export const toasterUndoOut = toasterStory("kanban/toaster-undo-out")
+  .send(toaster, E.Archive({ id: "t1", card: "c1", title: "Write the spec" }))
+  .world(Workspaces.restore.hold())
+  .send(toaster, E.Undo({ id: "t1" }))
+  .send(toaster, E.Dismiss({ id: "t1", how: "swipe" }))
+  .send(toaster, E.Release({ id: "t1", swiped: true }))
+  .checkpoint("kept")
+  .world(Workspaces.restore.release())
+  .send(toaster, E.Undo({ id: "t1" }))
+  .checkpoint("restored")
+  .emits(toaster, [shown("t1")]);
 
 /**
  * How many steps of toasts the burst takes: each shows one, and some also hover, press or close.
@@ -576,6 +616,9 @@ export const toasterStories = {
   toasterKindChanged,
   toasterHiddenHovered,
   toasterPreferencesLive,
+  toasterArchiveOut,
+  toasterUndoOut,
+  toasterFarLength,
   toasterBurst,
   toasterFull,
 };

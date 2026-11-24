@@ -55,7 +55,7 @@ describe("the card menu opens, chooses and closes", () => {
     expect(run.checkpoints.moved.memory.nav).toBeUndefined();
   });
 
-  it("a read-only board refuses Move to and Archive and leaves the menu as it was; a disabled menu never opens", async () => {
+  it("a read-only board refuses a pick, Move to and Archive and leaves the menu as it was; a disabled menu never opens", async () => {
     const run = await played(S.menuReadOnly);
 
     expect(at(run, "read-only")).toBe("OPEN.MAIN");
@@ -63,7 +63,7 @@ describe("the card menu opens, chooses and closes", () => {
       run.evidence.flatMap((e) =>
         e._tag === "Denied" ? [`${e.event} ${e.reasons.join(",")}`] : [],
       ),
-    ).toEqual(["Move ReadOnly", "Choose Archive,ReadOnly", "Open Disabled"]);
+    ).toEqual(["Pick ReadOnly", "Move ReadOnly", "Choose Archive,ReadOnly", "Open Disabled"]);
     expect(at(run, "disabled")).toBe("CLOSED.IDLE");
   });
 
@@ -118,7 +118,7 @@ describe("an item's archive (Changes R12, R16, R17)", () => {
 });
 
 describe("gestures and buttons (Schedules R11, R12)", () => {
-  it("a touch held half a second opens the menu; a finger that moves off, or a mouse, opens nothing", async () => {
+  it("a touch held half a second opens the menu; a finger that moves off, a mouse, or a pen held while the menu is disabled opens nothing", async () => {
     const run = await played(S.menuLongPress);
 
     expect(at(run, "pressing")).toBe("CLOSED.PRESSING");
@@ -126,6 +126,12 @@ describe("gestures and buttons (Schedules R11, R12)", () => {
     expect(at(run, "scrolled")).toBe("CLOSED.IDLE");
     expect(at(run, "lifted")).toBe("CLOSED.IDLE");
     expect(at(run, "mouse")).toBe("CLOSED.IDLE");
+    expect(at(run, "disabled")).toBe("CLOSED.IDLE");
+    expect(
+      run.evidence.flatMap((e) =>
+        e._tag === "Denied" ? [`${e.event} ${e.reasons.join(",")}`] : [],
+      ),
+    ).toEqual(["PressDown Mouse"]);
   });
 
   it("Schedules R11, R12: the menu closes fifty milliseconds after its own button leaves; the button mounted again at once or a millisecond later, or another button leaving, keeps it open", async () => {

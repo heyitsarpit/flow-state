@@ -1,6 +1,6 @@
 import { Duration } from "effect";
 import { Story } from "../../../src/host/testing/index.ts";
-import { OrderForm } from "../machines/order-form.ts";
+import { MOST_LINES, OrderForm } from "../machines/order-form.ts";
 import { basket, orderSetup } from "../order-app.ts";
 import { Orders, OrdersFake } from "../server/orders.ts";
 
@@ -48,15 +48,11 @@ export const orderRestocked = orderStory("number-input/order-restocked")
   .checkpoint("saved");
 
 /**
- * How many lines the big order has.
+ * Sixty-four products on one order, its most, none of them stocked, each stepped up and down at
+ * once, a millisecond apart: every line ends at zero, its stock, a sixty-fifth is refused, and one
+ * save holds them all.
  */
-export const LINES = 64;
-
-/**
- * Sixty-four products on one order, none of them stocked, each stepped up and down at once, a
- * millisecond apart: every line ends at zero, its stock, and one save holds them all.
- */
-export const orderMany = Array.from({ length: LINES }, (_, n) => `p${String(n)}`)
+export const orderMany = Array.from({ length: MOST_LINES }, (_, n) => `p${String(n)}`)
   .reduce(
     (story, product) =>
       story
@@ -66,10 +62,23 @@ export const orderMany = Array.from({ length: LINES }, (_, n) => `p${String(n)}`
         .advance(Duration.millis(1)),
     orderStory("number-input/order-many"),
   )
+  .send(basket, E.Add({ product: "one too many" }))
   .send(basket, E.Save())
   .checkpoint("saved");
 
 /**
+ * Pears added while the stock service is slow: a change before their stock is read is refused, and
+ * one after it lands within it.
+ */
+export const orderUnstocked = orderStory("number-input/order-unstocked")
+  .world(Orders.stock.hold())
+  .send(basket, E.Add({ product: "pears" }))
+  .send(basket, E.Quantity({ product: "pears", by: 5 }))
+  .world(Orders.stock.release())
+  .send(basket, E.Quantity({ product: "pears", by: 5 }))
+  .checkpoint("stocked");
+
+/**
  * Every Story of the order form, by name.
  */
-export const orderStories = { orderUsual, orderRestocked, orderMany };
+export const orderStories = { orderUsual, orderRestocked, orderMany, orderUnstocked };

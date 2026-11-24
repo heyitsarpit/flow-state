@@ -27,11 +27,24 @@ export const Entry = Schema.Struct({
   card: Schema.NullOr(Schema.String),
 });
 
+/**
+ * Where a card's archive stands, as the toaster tells it: going out, done, refused with the
+ * service's reason, its answer lost, or undone; each with the card's title.
+ */
+export const Archive = Schema.Union([
+  Schema.TaggedStruct("Archiving", { title: Schema.String }),
+  Schema.TaggedStruct("Archived", { title: Schema.String }),
+  Schema.TaggedStruct("Refused", { title: Schema.String, reason: Schema.String }),
+  Schema.TaggedStruct("Unsure", { title: Schema.String }),
+  Schema.TaggedStruct("Restored", { title: Schema.String }),
+]);
+
 const Id = { id: Schema.String };
 
 /**
- * The tracker's toaster, one per page: the toasts showing, newest first, the title of each card a
- * toast is about, whether the pointer is over them and which toasts a finger or pointer is pressing; how long a toast shows and how
+ * The tracker's toaster, one per page: the toasts showing, newest first, where the archive of each
+ * card a toast is about stands, whether the pointer is over them and which toasts a finger or
+ * pointer is pressing; how long a toast shows and how
  * many show at once are the member's preferences, read as context. A toast waits while it is
  * hovered, out of view, pressed, or its card's undo is out.
  */
@@ -67,7 +80,7 @@ export const Toaster = definition({
   },
   memory: {
     toasts: Flow.initial(Schema.Array(Entry), []),
-    subjects: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
+    archives: Flow.initial(Schema.Record(Schema.String, Archive), {}),
     hovered: Flow.initial(Schema.Boolean, false),
     pressed: Flow.initial(Schema.Array(Schema.String), []),
   },
@@ -113,6 +126,8 @@ type Memory = typeof Toaster.Memory.Type;
 
 type Listed = typeof Entry.Type;
 
+type Stand = typeof Archive.Type;
+
 const entryOf = (memory: Memory, id: string) =>
   Option.fromUndefinedOr(memory.toasts.find((t) => t.id === id));
 
@@ -126,32 +141,65 @@ const cardOf = (memory: Memory, id: string) =>
 const aboutCard = (memory: Memory, card: string) =>
   Option.fromUndefinedOr(memory.toasts.find((t) => t.card === card));
 
-const isLoadingAbout = (memory: Memory, card: string) =>
-  Option.exists(aboutCard(memory, card), (t) => t.kind === "loading");
+const standOf = (memory: Memory, card: string) => Option.fromUndefinedOr(memory.archives[card]);
+
+const stands = (memory: Memory, card: string, tag: Stand["_tag"]) =>
+  Option.exists(standOf(memory, card), (a) => a._tag === tag);
+
+// What a toast about a card says for where its archive stands.
+const wordsOf = (stand: Stand) => {
+  const said = {
+    Archiving: { title: `Archiving ${stand.title}`, description: "", kind: "loading" },
+    Archived: { title: `Archived ${stand.title}`, description: "", kind: "success" },
+    Refused: {
+      title: `Couldn't archive ${stand.title}`,
+      description: stand._tag === "Refused" ? stand.reason : "",
+      kind: "error",
+    },
+    Unsure: { title: `Not sure ${stand.title} was archived`, description: "", kind: "error" },
+    Restored: { title: `Restored ${stand.title}`, description: "", kind: "success" },
+  } as const satisfies Record<Stand["_tag"], Pick<Listed, "title" | "description" | "kind">>;
+
+  return said[stand._tag];
+};
 
 // The one writer of the list: every change of the toasts goes through it, so a press and a card's
-// title leave with the last toast about them, in the same turn.
-const withToasts = (memory: Memory, toasts: ReadonlyArray<Listed>, titles = memory.subjects) => ({
+// archive leave with the last toast about them, in the same turn.
+const withToasts = (memory: Memory, toasts: ReadonlyArray<Listed>, archives = memory.archives) => ({
   toasts,
   pressed: memory.pressed.filter((id) => toasts.some((t) => t.id === id)),
-  subjects: Object.fromEntries(
-    Object.entries(titles).filter(([card]) => toasts.some((t) => t.card === card)),
+  archives: Object.fromEntries(
+    Object.entries(archives).filter(([card]) => toasts.some((t) => t.card === card)),
   ),
 });
 
 // A toast shown: a new id is listed first; a known id is changed where it is.
-const shownAfter = (memory: Memory, entry: Listed, titles = memory.subjects) =>
+const shownAfter = (memory: Memory, entry: Listed, archives = memory.archives) =>
   withToasts(
     memory,
     isListed(memory, entry.id)
       ? memory.toasts.map((t) => (t.id === entry.id ? entry : t))
       : [entry, ...memory.toasts],
-    titles,
+    archives,
   );
 
-// A toast about a card, shown: the card's title is kept for what the toast says next.
-const aboutAfter = (memory: Memory, entry: Listed, card: string, title: string) =>
-  shownAfter(memory, entry, { ...memory.subjects, [card]: title });
+// A card's archive shown on the toast `id`, standing as `stand`.
+const aboutAfter = (memory: Memory, id: string, card: string, stand: Stand) =>
+  shownAfter(
+    memory,
+    { id, ...wordsOf(stand), lasts: "default", card },
+    { ...memory.archives, [card]: stand },
+  );
+
+// A card's archive moves on: the toast about it says so, its length kept.
+const movedAfter = (memory: Memory, card: string, stand: Stand) =>
+  withToasts(
+    memory,
+    memory.toasts.map((t) => (t.card === card ? { ...t, ...wordsOf(stand) } : t)),
+    { ...memory.archives, [card]: stand },
+  );
+
+const titleOf = (memory: Memory, card: string) => Option.getOrThrow(standOf(memory, card)).title;
 
 const removedAfter = (memory: Memory, id: string) =>
   withToasts(
@@ -159,36 +207,7 @@ const removedAfter = (memory: Memory, id: string) =>
     memory.toasts.filter((t) => t.id !== id),
   );
 
-// The toast about a card says something new: its words from the card's title, its length kept.
-const saidAfter = (
-  memory: Memory,
-  card: string,
-  say: (title: string) => Pick<Listed, "title" | "description" | "kind">,
-) =>
-  withToasts(
-    memory,
-    memory.toasts.map((t) => (t.card === card ? { ...t, ...say(memory.subjects[card] ?? "") } : t)),
-  );
-
 const plainOf = (event: typeof Toaster.E.Show.Type) => ({ ...event, card: null });
-
-const archivingOf = (event: typeof Toaster.E.Archive.Type) => ({
-  id: event.id,
-  title: `Archiving ${event.title}`,
-  description: "",
-  kind: "loading" as const,
-  lasts: "default" as const,
-  card: event.card,
-});
-
-const archivedOf = (event: typeof Toaster.E.Archived.Type) => ({
-  id: event.id,
-  title: `Archived ${event.title}`,
-  description: "",
-  kind: "success" as const,
-  lasts: "default" as const,
-  card: event.card,
-});
 
 // Where focus goes when a toast is closed by its button: the toast after it, else the one before,
 // else the page.
@@ -197,6 +216,10 @@ const focusAfter = (memory: Memory, id: string) => {
 
   return memory.toasts[at + 1]?.id ?? memory.toasts[at - 1]?.id ?? "page";
 };
+
+// A swipe that may take the toast: a pressed toast, or one the view closes by a swipe.
+const noCard = (memory: Memory, id: string) =>
+  isListed(memory, id) && Option.isNone(cardOf(memory, id));
 
 // The toasts that count down: neither loading nor sticky.
 const timed = (memory: Memory) =>
@@ -215,10 +238,11 @@ const lengthOf = (memory: Memory, id: string, showFor: number) =>
  * It waits while the pointer is over the toaster, while it is out of view (past the member's count
  * from the newest), while it is pressed and while its card's undo is out, each reason on its own.
  * Closing one by its button moves focus to the toast after it, else the one before, else the
- * page; a swipe takes it, unless its card's undo is out; closing all tells the view of each, one
- * toast at a time, in list order. An archive shows its card's toast loading until the workspace
- * answers, then its result; an undo brings the card back and says so, and a refused or lost undo
- * shows on its toast. Each toast in the list is placed as a `Toast`.
+ * page; a swipe of a pressed toast, or one the view closes by a swipe, takes it without moving
+ * focus, unless its card's undo is out; closing all tells the view of each placed toast, in list
+ * order. An archive shows its card's toast loading until the workspace answers, then its result;
+ * an undo, offered once the card is archived, brings the card back and says so, and a refused or
+ * lost undo shows on its toast. Each toast in the list is placed as a `Toast`.
  */
 export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
   default: S.READY,
@@ -259,13 +283,13 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
       {
         guard: [({ memory, event }) => !isListed(memory, event.id) || deny("Listed")],
         updateMemory: ({ memory, event }) =>
-          aboutAfter(memory, archivingOf(event), event.card, event.title),
+          aboutAfter(memory, event.id, event.card, { _tag: "Archiving", title: event.title }),
         emit: [emits.Shown.from(({ event }) => ({ id: event.id, priority: "polite" }))],
         actions: [O.archiveCard.commit(({ event }) => ({ card: event.card }))],
       },
       {
         updateMemory: ({ memory, event }) =>
-          aboutAfter(memory, archivingOf(event), event.card, event.title),
+          aboutAfter(memory, event.id, event.card, { _tag: "Archiving", title: event.title }),
         actions: [O.archiveCard.commit(({ event }) => ({ card: event.card }))],
       },
     ],
@@ -273,53 +297,50 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
       {
         guard: [({ memory, event }) => !isListed(memory, event.id) || deny("Listed")],
         updateMemory: ({ memory, event }) =>
-          aboutAfter(memory, archivedOf(event), event.card, event.title),
+          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),
         emit: [emits.Shown.from(({ event }) => ({ id: event.id, priority: "polite" }))],
       },
       {
         updateMemory: ({ memory, event }) =>
-          aboutAfter(memory, archivedOf(event), event.card, event.title),
+          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),
       },
     ],
     ArchiveDone: [
       {
-        guard: [({ memory, event }) => isLoadingAbout(memory, event.card) || deny("NotLoading")],
+        guard: [({ memory, event }) => stands(memory, event.card, "Archiving") || deny("NotOut")],
         updateMemory: ({ memory, event }) =>
-          saidAfter(memory, event.card, (title) => ({
-            title: `Archived ${title}`,
-            description: "",
-            kind: "success",
-          })),
+          movedAfter(memory, event.card, {
+            _tag: "Archived",
+            title: titleOf(memory, event.card),
+          }),
       },
       {},
     ],
     ArchiveRefused: [
       {
-        guard: [({ memory, event }) => isLoadingAbout(memory, event.card) || deny("NotLoading")],
+        guard: [({ memory, event }) => stands(memory, event.card, "Archiving") || deny("NotOut")],
         updateMemory: ({ memory, event }) =>
-          saidAfter(memory, event.card, (title) => ({
-            title: `Couldn't archive ${title}`,
-            description: event.reason,
-            kind: "error",
-          })),
+          movedAfter(memory, event.card, {
+            _tag: "Refused",
+            title: titleOf(memory, event.card),
+            reason: event.reason,
+          }),
       },
       {},
     ],
     ArchiveUnsure: [
       {
-        guard: [({ memory, event }) => isLoadingAbout(memory, event.card) || deny("NotLoading")],
+        guard: [({ memory, event }) => stands(memory, event.card, "Archiving") || deny("NotOut")],
         updateMemory: ({ memory, event }) =>
-          saidAfter(memory, event.card, (title) => ({
-            title: `Not sure ${title} was archived`,
-            description: "",
-            kind: "error",
-          })),
+          movedAfter(memory, event.card, { _tag: "Unsure", title: titleOf(memory, event.card) }),
       },
       {},
     ],
     Undo: {
       guard: [
-        ({ memory, event }) => Option.isSome(cardOf(memory, event.id)) || deny("NothingToUndo"),
+        ({ memory, event }) =>
+          Option.exists(cardOf(memory, event.id), (card) => stands(memory, card, "Archived")) ||
+          deny("NothingToUndo"),
       ],
       actions: [
         O.restoreCard.commit(({ memory, event }) => ({
@@ -329,15 +350,9 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
     },
     Restored: [
       {
-        guard: [
-          ({ memory, event }) => Option.isSome(aboutCard(memory, event.card)) || deny("Gone"),
-        ],
+        guard: [({ memory, event }) => stands(memory, event.card, "Archived") || deny("Gone")],
         updateMemory: ({ memory, event }) =>
-          saidAfter(memory, event.card, (title) => ({
-            title: `Restored ${title}`,
-            description: "",
-            kind: "success",
-          })),
+          movedAfter(memory, event.card, { _tag: "Restored", title: titleOf(memory, event.card) }),
         raise: [
           E.stack.UndoDone.from(({ memory, event }) => ({
             id: Option.getOrThrow(aboutCard(memory, event.card)).id,
@@ -374,14 +389,34 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
       },
       {},
     ],
-    Dismiss: {
-      guard: [({ memory, event }) => isListed(memory, event.id) || deny("Closed")],
-      updateMemory: ({ memory, event }) => removedAfter(memory, event.id),
-      emit: [
-        emits.Dismissed.from(({ event }) => ({ id: event.id, reason: event.how })),
-        emits.Focus.from(({ memory, event }) => ({ target: focusAfter(memory, event.id) })),
-      ],
-    },
+    Dismiss: [
+      {
+        guard: [
+          ({ memory, event }) => isListed(memory, event.id) || deny("Closed"),
+          ({ event }) => event.how === "close" || deny("Swiped"),
+        ],
+        updateMemory: ({ memory, event }) => removedAfter(memory, event.id),
+        emit: [
+          emits.Dismissed.from(({ event }) => ({ id: event.id, reason: "close" })),
+          emits.Focus.from(({ memory, event }) => ({ target: focusAfter(memory, event.id) })),
+        ],
+      },
+      {
+        guard: [({ memory, event }) => noCard(memory, event.id) || deny("AboutACard")],
+        updateMemory: ({ memory, event }) => removedAfter(memory, event.id),
+        emit: [emits.Dismissed.from(({ event }) => ({ id: event.id, reason: "swipe" }))],
+      },
+      {
+        guard: [
+          ({ memory, event }) => Option.isSome(cardOf(memory, event.id)) || deny("Closed"),
+          O.restoreCard.idle(({ memory, event }) => ({
+            card: Option.getOrThrow(cardOf(memory, event.id)),
+          })),
+        ],
+        updateMemory: ({ memory, event }) => removedAfter(memory, event.id),
+        emit: [emits.Dismissed.from(({ event }) => ({ id: event.id, reason: "swipe" }))],
+      },
+    ],
     DismissAll: { raise: [E.stack.Close] },
     Expired: {
       guard: [({ memory, event }) => isListed(memory, event.id) || deny("Closed")],
@@ -400,9 +435,7 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
       {
         guard: [
           ({ memory, event }) =>
-            (event.swiped &&
-              isListed(memory, event.id) &&
-              Option.isNone(cardOf(memory, event.id))) ||
+            (event.swiped && memory.pressed.includes(event.id) && noCard(memory, event.id)) ||
             deny("Kept"),
         ],
         updateMemory: ({ memory, event }) => removedAfter(memory, event.id),
@@ -411,7 +444,10 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
       {
         guard: [
           ({ memory, event }) =>
-            (event.swiped && Option.isSome(cardOf(memory, event.id))) || deny("Kept"),
+            (event.swiped &&
+              memory.pressed.includes(event.id) &&
+              Option.isSome(cardOf(memory, event.id))) ||
+            deny("Kept"),
           O.restoreCard.idle(({ memory, event }) => ({
             card: Option.getOrThrow(cardOf(memory, event.id)),
           })),

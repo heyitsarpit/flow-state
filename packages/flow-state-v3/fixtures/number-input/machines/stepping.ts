@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 /**
  * Which way a step goes: down or up.
@@ -10,26 +10,40 @@ export const Direction = Schema.Literals([-1, 1]);
  */
 export const Size = Schema.Literals(["step", "large", "small"]);
 
+const Bound = Schema.NullOr(Schema.Finite).pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(null)),
+);
+
+const Flag = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)));
+
 /**
- * What a step reads of the field's props: bounds (null for none), a step (null for the format's
- * own), and whether it is a percent and how many fraction digits it shows.
+ * The field's props a step reads, as its view passes them: bounds (null for none), a step (null
+ * for the format's own), and whether it is a percent and how many fraction digits it shows; each
+ * defaults when the view leaves it out.
  */
-export const Grid = Schema.Struct({
-  min: Schema.NullOr(Schema.Number),
-  max: Schema.NullOr(Schema.Number),
-  step: Schema.NullOr(Schema.Number),
-  percent: Schema.Boolean,
-  fractionDigits: Schema.Number,
-});
+export const GridProps = {
+  min: Bound,
+  max: Bound,
+  step: Bound,
+  percent: Flag,
+  fractionDigits: Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+};
+
+/**
+ * Whether the wheel steps the field and whether it is disabled, each off unless the view says.
+ */
+export const Switches = { wheel: Flag, disabled: Flag };
 
 /**
  * A field's value: a number, or null while it is empty.
  */
-export const Value = Schema.NullOr(Schema.Number);
+export const Value = Schema.NullOr(Schema.Finite);
 
 type Amount = typeof Value.Type;
 
 type Props = typeof Grid.Type;
+
+const Grid = Schema.Struct(GridProps);
 
 type Way = typeof Direction.Type;
 
@@ -142,10 +156,11 @@ export const parsed = (props: Props, text: string) => {
 };
 
 /**
- * Whether the props leave a step to take: none when the step is 0 or the min is above the max.
+ * Whether the props leave a step to take: none when the step is 0 or less, or the min is above the
+ * max.
  */
 export const unusable = (props: Props) => {
-  if (props.step === 0) return Option.some("NoStep" as const);
+  if (props.step !== null && props.step <= 0) return Option.some("NoStep" as const);
 
   return props.min !== null && props.max !== null && props.min > props.max
     ? Option.some("NoRange" as const)
