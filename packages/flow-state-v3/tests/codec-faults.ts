@@ -12,9 +12,9 @@ export const codecFaults: ReadonlyArray<Fault> = [
     rule: "Records R4",
     edits: [
       {
-        file: "src/core/boundary.ts",
-        find: "      const part = items.value.text(item);",
-        replace: "      const part = items.value.text(entries.value[0]?.[1] ?? item);",
+        file: "src/core/canonical-texts.ts",
+        find: "    const part = itemText(item);",
+        replace: "    const part = itemText(entries.value[0]?.[1] ?? item);",
       },
     ],
   },

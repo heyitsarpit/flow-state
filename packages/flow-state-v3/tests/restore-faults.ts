@@ -18,12 +18,12 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     rule: "Records, actor record (instances)",
     edits: [
       {
-        file: "src/core/persist.ts",
+        file: "src/core/live-record.ts",
         find: "  const known = saved.get(instance);",
         replace: "  const known = saved.get(instance.memory as never);",
       },
       {
-        file: "src/core/persist.ts",
+        file: "src/core/live-record.ts",
         find: "  saved.set(instance, made);",
         replace: "  saved.set(instance.memory as never, made);",
       },

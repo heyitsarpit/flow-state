@@ -19,7 +19,7 @@ import {
 import { scopeDrift } from "../../core/scope-drift.ts";
 import { Scopes } from "../../core/scopes.ts";
 import { placementDrift } from "../../core/placings.ts";
-import { partDrift } from "../../core/persist.ts";
+import { checkedOf, positionDrift } from "../../core/live-record.ts";
 import { ROOT } from "../../core/instances.ts";
 import { indexDrift } from "../../core/world-indexes.ts";
 import { alarmDrift, touchedAlarmDrift } from "../../core/alarm-drift.ts";
@@ -546,6 +546,8 @@ export const startRun = <Names extends string>(
 
   // Each work entry and kept lane entry a drift check has seen: each is written once, by its object.
   const seen = new WeakSet<WorkEntry>();
+  // The record texts the record check writes, apart from what a capture keeps, for this run only.
+  const checked = checkedOf();
   const seenLanes = new WeakSet<SavedEntry>();
 
   // The world of the last cut, and the actors every step touched since it; none for every actor.
@@ -603,18 +605,26 @@ export const startRun = <Names extends string>(
     });
   };
 
-  // Each actor's derivations that follow its scopes: the record parts of every instance at a cut,
-  // and the placements of every scope at a cut and of the scopes a step named after it.
+  // Each actor's derivations that follow its scopes: the record text of every actor at a cut and
+  // of the actors a step touched after it, and the placements of every scope at a cut and of the
+  // scopes a step named after it.
   const scopedDrifted = (world: World, touched: Touched) => {
-    const whole = Touched.$is("All")(touched);
     const machines = tab.built.driver.machines;
 
-    // Each instance's kept record part at a cut, as one written fresh.
-    const parts = whole ? partDrift(world.incarnations.values()) : [];
+    // Each record as a capture writes it from its kept texts, as one written afresh.
+    const positions = positionDrift(
+      world,
+      machines,
+      Touched.$match(touched, {
+        All: () => world.incarnations.keys(),
+        Some: ({ actors }) => actors,
+      }),
+      checked,
+    );
 
-    if (parts.length > 0)
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a kept record part out of step with its instance is a defect in Flow, never the app's
-      throw new Error(`Defect: the record parts of ${parts.join(", ")} are out of step`);
+    if (positions.length > 0)
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a kept record text out of step with its value is a defect in Flow, never the app's
+      throw new Error(`Defect: the record texts of ${positions.join(", ")} are out of step`);
 
     // Each placement of every scope at a cut, and of the scopes a step named after it, as its
     // scope's active states place it now.

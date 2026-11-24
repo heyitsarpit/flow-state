@@ -8,6 +8,7 @@ import { stampOf } from "./stamp.ts";
 import { sameForm, type Selected } from "./slots.ts";
 import type { ActorId, ActorRecord } from "./world.ts";
 import type { Instance } from "./instances.ts";
+import type { Walker } from "./boundary.ts";
 
 const reasonOf = (failure: CodecFailure) =>
   CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });
@@ -29,15 +30,40 @@ export const textOf = (body: Values, shape: Option.Option<string>) =>
 
 const isLocal = (actor: ActorId) => actor.name.startsWith(LOCAL_PREFIX);
 
-// A memory's fields as canonical text, each kept by its value, without the fields its name holds
+/**
+ * How a record's encode writes one memory field: its text kept by its value, or written afresh.
+ */
+export type FieldWrite = (
+  // FLOW_STATE_ALLOW_UNKNOWN: a field's walkers, typed at the definition.
+  walk: Walker<unknown, unknown>,
+  value: Values[string],
+) => Result.Result<Canonical, string>;
+
+/**
+ * A field's text as a capture writes it: kept by its value.
+ */
+export const keptText: FieldWrite = (walk, value) => walk.text(value);
+
+/**
+ * A field's text as a capture would write it from what its walker keeps, keeping nothing new.
+ */
+export const readText: FieldWrite = (walk, value) => walk.read(value);
+
+/**
+ * A field's text written whole by a walk that reads nothing a capture keeps: the text
+ * {@link keptText} answers as.
+ */
+export const writtenText: FieldWrite = (walk, value) => walk.written(value);
+
+// A memory's fields as canonical text, written by `write`, without the fields its name holds
 // (a fragment's input fields are its own memory, and saved).
-const memoryText = (compiled: Compiled, memory: Values, named = true) =>
+const memoryText = (compiled: Compiled, memory: Values, named: boolean, write: FieldWrite) =>
   Result.map(
     Result.all(
       compiled[InternalsId].fields
         .filter((f) => !(named && Source.$is("Input")(f.source)) && Object.hasOwn(memory, f.name))
         .map((f) =>
-          Result.mapBoth(f.walk.text(memory[f.name]), {
+          Result.mapBoth(write(f.walk, memory[f.name]), {
             onFailure: (why) => why.replace(" at $", ` at $.body.memory.${f.name}`),
             onSuccess: (text) => [f.name, text] as const,
           }),
@@ -138,8 +164,12 @@ const savedFields = (instance: Instance, memory: Values, schedules: ScheduleMap)
  * or why its memory cannot encode. A part with another value that has no form stays unwritten,
  * so the record's own write names the path that fails.
  */
-export const instancePart = (instance: Instance, schedules: ScheduleMap) =>
-  Result.map(memoryText(instance.slot.fragment, instance.memory, false), (memory) => {
+export const instancePart = (
+  instance: Instance,
+  schedules: ScheduleMap,
+  write: FieldWrite = keptText,
+) =>
+  Result.map(memoryText(instance.slot.fragment, instance.memory, false, write), (memory) => {
     const fields = Object.fromEntries<Values[string]>(savedFields(instance, memory, schedules));
 
     return Result.match(writeCanonical(fields), {
@@ -178,7 +208,8 @@ const instancesText = (record: ActorRecord, partOf: PartOf) =>
  * A position as its record's canonical text: its state, its memory without the fields its name
  * holds, its schedules, one entry per slot, the wiring of providers that keep no record of their
  * own, and its fragment instances, stamped with its definition (or the given stamp, as the boot
- * compares a stored text); or why it cannot encode. Each instance's part is read by `partOf`.
+ * compares a stored text); or why it cannot encode. Each instance's part is read by `partOf`, each
+ * memory field written by `write`.
  */
 export const encodePosition = (
   machines: ReadonlyMap<string, Compiled>,
@@ -186,9 +217,10 @@ export const encodePosition = (
   record: ActorRecord,
   shape: Option.Option<string> = Option.some(stampOf(compiled)),
   partOf: PartOf = savedPartOf(record),
+  write: FieldWrite = keptText,
 ) =>
   Result.flatMap(
-    Result.all([memoryText(compiled, record.memory), instancesText(record, partOf)]),
+    Result.all([memoryText(compiled, record.memory, true, write), instancesText(record, partOf)]),
     ([memory, instances]) =>
       textOf(
         {
