@@ -5,6 +5,7 @@ import { defect } from "./defect.ts";
 import { Change, ENDS, Origin, publishesAlways, refusalOf, Refusing, whyOf } from "./change.ts";
 import { Act } from "./evidence-of.ts";
 import type { LaneSteps } from "./lanes.ts";
+import { makeReleases } from "./lane-releases.ts";
 import type { EntrySteps } from "./entries.ts";
 import { Heard, type LedgerSteps } from "./ledger.ts";
 import type { Persistence } from "./persist.ts";
@@ -85,6 +86,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
   const { incarnationOf } = tx;
   const mailed = makeMail(tx, context, parts.deliver, (actor) => context.wave(actor));
   const { decide } = makePlacements(tx, parts.entries);
+  const { workBefore, releaseOwned } = makeReleases(tx, lanes);
 
   // An incarnation written, with its record marked when the change touches what it saves.
   const install = (next: Incarnation, save: boolean) => {
@@ -268,7 +270,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           // no callback runs.
           for (const instance of incarnation.instances.values())
             for (const operation of releasesOf(instance, true))
-              lanes.cancelOwned(incarnation, instance, operation);
+              releaseOwned(incarnation, instance, operation, workBefore(incarnation.actor));
 
           if (ending.keepsRecord) persistence.keepEnded(incarnation);
           tx.dropIncarnation(incarnation.actor);
@@ -316,6 +318,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           Thaw: ({ at }) => ledger.thawed(incarnation.actor, at),
         });
 
+      const earlier = workBefore(incarnation.actor);
       const recorded = lanes.membersOf(incarnation, turn, routeOf(trigger).own);
 
       tx.insertAct(
@@ -340,7 +343,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       for (const ported of portsOf(compiled, incarnation.actor, turn)) tx.act(ported);
 
       for (const [ended, operation] of endedReleases(before, turn))
-        lanes.cancelOwned(incarnation, ended, operation);
+        releaseOwned(incarnation, ended, operation, earlier);
 
       for (const repair of turn.repairs)
         tx.act(

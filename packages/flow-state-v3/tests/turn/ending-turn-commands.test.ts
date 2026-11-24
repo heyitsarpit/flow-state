@@ -154,7 +154,7 @@ describe("a write issued in the turn that ends its copy (Changes R16, R17)", () 
     expect(endings(run)).toEqual(["success success"]);
   });
 
-  it.fails("Changes R16: the same copy listing its cancel: the listed cancel releases only work from before the ending turn, so the post goes to the server", async () => {
+  it("Changes R16: the same copy listing its cancel: the listed cancel releases only work from before the ending turn, so the post goes to the server", async () => {
     server.lose = false;
 
     const run = await played(
@@ -300,7 +300,7 @@ const ended = (run: Awaited<ReturnType<typeof played>>, operation: string) =>
   );
 
 describe("the last will: a listed cancel releases only work commanded in earlier turns (Changes R16, End table)", () => {
-  it.fails("Changes R16: a retry the copy issues in the turn that removes it, listing its cancel, goes to the server: work commanded in the ending turn is that turn's", async () => {
+  it("Changes R16: a retry the copy issues in the turn that removes it, listing its cancel, goes to the server: work commanded in the ending turn is that turn's", async () => {
     server.lose = true;
     server.hang = false;
 
@@ -315,7 +315,7 @@ describe("the last will: a listed cancel releases only work commanded in earlier
     expect(sent(run)).toBe(2);
   });
 
-  it.fails("Changes R16, HostEnded: a slip that posts in the turn its folder is dropped, listing its cancel, still posts", async () => {
+  it("Changes R16, HostEnded: a slip that posts in the turn its folder is dropped, listing its cancel, still posts", async () => {
     server.lose = false;
     server.hang = false;
 
@@ -350,7 +350,7 @@ describe("the last will: a listed cancel releases only work commanded in earlier
     expect(ended(run, "slips.post")).toEqual(["unknown Cancelled"]);
   });
 
-  it.fails("Machines O1: a raise into a fragment the same turn's move leaves is refused at construction, so no command is issued in a Left turn", () => {
+  it("Machines O1: a raise into a fragment the same turn's move leaves is refused at construction, so no command is issued in a Left turn", () => {
     const Host = definition({
       id: "Ending/RaiseAndLeave",
       states: [
@@ -385,5 +385,28 @@ describe("the last will: a listed cancel releases only work commanded in earlier
         },
       })),
     ).toThrow(/InvalidConfiguration/u);
+  });
+
+  it("Machines O2: a callback filling that moves its host out of the placement's state is refused at construction; one that stays builds", () => {
+    expect(() =>
+      machine(leaving.Desk, ({ S }) => ({
+        default: S.OPEN,
+        states: {
+          OPEN: {
+            traits: { slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: S.SHUT } } },
+          },
+        },
+      })),
+    ).toThrow(/a callback filling moves out of OPEN/u);
+    expect(() =>
+      machine(leaving.Desk, ({ S }) => ({
+        default: S.OPEN,
+        states: {
+          OPEN: {
+            traits: { slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: S.OPEN } } },
+          },
+        },
+      })),
+    ).not.toThrow();
   });
 });

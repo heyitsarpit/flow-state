@@ -16,6 +16,7 @@ import {
   type IncarnationId,
   type Lane,
   type LaneId,
+  type Queued,
   type OwnedBy,
   Phase,
   sentBefore,
@@ -434,11 +435,19 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
    * Ends every commit queued on a lane NotSent with the given reason: a queued commit has no
    * Attempt, so its row names none.
    */
-  const endQueue = (at: At, why: NotSentWhy) => {
-    const lane = laneAt(at);
-    setLane(at.id, { ...lane, queue: [] });
+  const endQueue = (at: At, why: NotSentWhy) => dropQueued(at, () => true, why);
 
-    for (const queued of lane.queue)
+  /**
+   * Ends the commits queued on a lane that `drops` picks NotSent with the given reason, keeping the
+   * others in order.
+   */
+  const dropQueued = (at: At, drops: (queued: Queued) => boolean, why: NotSentWhy) => {
+    const lane = laneAt(at);
+
+    if (!lane.queue.some(drops)) return;
+    setLane(at.id, { ...lane, queue: lane.queue.filter((queued) => !drops(queued)) });
+
+    for (const queued of lane.queue.filter(drops))
       ledger.owe({
         ...oweOf(at, Option.none(), queued.input),
         lane: Option.none(),
@@ -449,8 +458,30 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       });
   };
 
+  /**
+   * A head a cancel left awaiting its call moves off its lane, so the commits queued behind it go
+   * out: its ending is owed when its call answers, and the oldest queued commit is the lane's head.
+   */
+  const stepAside = (at: At) => {
+    const lane = laneAt(at);
+
+    if (!Phase.$is("Cancelling")(lane.head.phase) || lane.queue.length === 0) return;
+    const before = stateAt(at.id);
+    const from = tx.commandCount();
+    const { key, head } = waitOf(lane);
+    tx.put("displaced", key, {
+      actor: at.actor,
+      operation: at.operation,
+      lane: at.id,
+      head,
+      owed: true,
+    });
+    vacate(at, lane);
+    report({ ...at, key: Option.some(at.key) }, before, Cue.Cancel(), from, stateAt(at.id));
+  };
+
   // ── members.
-  return { operationOf, atOf, report, apply, applyDisplaced, endQueue };
+  return { operationOf, atOf, report, apply, applyDisplaced, endQueue, dropQueued, stepAside };
 };
 
 /**

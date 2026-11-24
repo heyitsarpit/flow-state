@@ -91,8 +91,9 @@ export const quotesMany = Array.from({ length: 16 }, (_, n) => n)
   .checkpoint("all");
 
 /**
- * Skipping the main driver at its first screen: the quote's own move to the car and the driver
- * step's exit back to the holder are two moves in one turn, so the turn is refused whole.
+ * Skipping the main driver at its first screen: the quote's own move to the driver step (a raise
+ * into a step the same turn leaves would not build) and the step's exit back to the holder are two
+ * moves in one turn, so the turn is refused whole.
  */
 export const quoteTwoMoves = quoteStory("wizard/quote-two-moves")
   .ensure(ada)

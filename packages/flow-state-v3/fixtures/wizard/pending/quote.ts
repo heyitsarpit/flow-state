@@ -75,8 +75,8 @@ export const Quote = definition({
  * skipped, and the cover; then the review. Back from a driver's step returns to the step before
  * it, and a main driver left that way keeps the licence typed so far for the next visit; a driver
  * step entered again starts from that licence, or else from the main driver's. Back from
- * the review returns to the extras where they were left. Skipping the main driver moves to the car
- * and also asks the driver step to go back, two moves in one turn, which the quote refuses. On the
+ * the review returns to the extras where they were left. Skipping the main driver moves to its own step
+ * and also asks the step to go back, two moves in one turn, which the quote refuses. On the
  * cover, add-ons are added, removed and put in reverse order; each starts from the level it was
  * left at. Clearing them forgets those levels while each removed add-on hands its level back, two
  * writes of the levels in one turn, which the quote refuses. Previewing a cover reprices every
@@ -123,7 +123,7 @@ export const QuoteMachine = machine(Quote, ({ S, E }) => ({
             More: { raise: [E.MAIN_DRIVER.More] },
             Fewer: { raise: [E.MAIN_DRIVER.Fewer] },
             Back: S.DETAILS.HOLDER,
-            SkipDriver: { target: S.CAR, raise: [E.MAIN_DRIVER.Previous] },
+            SkipDriver: { target: S.DETAILS.MAIN_DRIVER, raise: [E.MAIN_DRIVER.Previous] },
           },
         },
       },

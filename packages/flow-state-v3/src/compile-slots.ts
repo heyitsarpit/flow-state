@@ -1,5 +1,14 @@
 import { Option, Schema } from "effect";
-import type { Alternative, Compiled, FillInput, FragmentSlot, Values } from "./core/compiled.ts";
+import type {
+  Alternative,
+  Compiled,
+  FillInput,
+  FragmentSlot,
+  Level,
+  Target,
+  Values,
+} from "./core/compiled.ts";
+import { atOrBelow } from "./core/tree.ts";
 import {
   type AnyAlternative,
   type AnyBody,
@@ -117,3 +126,58 @@ export const slotsOf = (
       fragment,
     };
   });
+
+// A place's slot name read back into its path: `states.OPEN.on.Close[0]`.
+const pathOfSlot = (name: string) =>
+  name.split(".").flatMap((segment) => {
+    const [head = "", ...indices] = segment.split("[");
+
+    return [head, ...indices.map((i) => Number.parseInt(i, 10))];
+  });
+
+const leaves = (target: Option.Option<Target>, placed: string) =>
+  placed !== "" && Option.exists(target, (t) => !atOrBelow(t.path, placed));
+
+const leavingPlacement = (at: Path, what: string, slot: string, placed: string) =>
+  invalid(
+    at,
+    "LeavesPlacement",
+    `${what} moves out of ${placed}, where ${slot} is placed, in the turn it reaches ${slot}`,
+    `Move in a later turn, or place ${slot} where the move does not leave it, so the work it issues is not ended in the turn that issues it.`,
+  );
+
+/**
+ * The turns that would issue work into an instance they end: a raise into a slot from an
+ * alternative whose target leaves the state the slot is placed on, and a callback filling whose
+ * target leaves its own placement's state. A subroutine's exits leave by design and are not read.
+ */
+export const leavingFindings = (
+  levels: ReadonlyArray<Level>,
+  slots: ReadonlyArray<FragmentSlot>,
+) => {
+  const placed = new Map(slots.map((s) => [s.name, s.at]));
+
+  const raises = levels.flatMap((level) =>
+    [...level.values()].flat().flatMap((alternative) =>
+      alternative.raises.flatMap((r, i) => {
+        const at = placed.get(r.slot) ?? "";
+
+        return leaves(alternative.target, at)
+          ? [leavingPlacement([...pathOfSlot(alternative.at), "raise", i], "a raise", r.slot, at)]
+          : [];
+      }),
+    ),
+  );
+
+  const callbacks = slots.flatMap((s) =>
+    [...s.callbacks.values()]
+      .flat()
+      .flatMap((alternative) =>
+        leaves(alternative.target, s.at)
+          ? [leavingPlacement(pathOfSlot(alternative.at), "a callback filling", s.name, s.at)]
+          : [],
+      ),
+  );
+
+  return [...raises, ...callbacks];
+};

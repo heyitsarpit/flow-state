@@ -17,6 +17,11 @@ export const workspace = actorRef(WorkspaceMachine, "main");
 export const board = (id: string) => actorRef(BoardMachine, { board: id });
 
 /**
+ * The detail panel of the roadmap's first card, with its comment box.
+ */
+export const firstCard = actorRef(CardDetailMachine, { card: "c1" });
+
+/**
  * The tracker: the workspace, its boards, each reading the member, and card details opened by the
  * view, each reading the roadmap's columns.
  */

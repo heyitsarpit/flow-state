@@ -7,7 +7,7 @@ import { type At, keyTextOf, makeMoves, onWireAs, awaits } from "./lane-moves.ts
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
-import { type AddressKey, addressOf, type Instance, slotPathOf } from "./instances.ts";
+import { type AddressKey, addressOf, slotPathOf } from "./instances.ts";
 import { operationAt } from "./instance-steps.ts";
 
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
@@ -57,7 +57,7 @@ export const makeLanes = (
   const { lanesOf } = tx;
 
   const moves = makeMoves(tx, persistence, ledger);
-  const { operationOf, atOf, report, applyDisplaced, endQueue } = moves;
+  const { operationOf, atOf, report, applyDisplaced, endQueue, dropQueued, stepAside } = moves;
 
   // A cue on a lane. The head's Attempt moves its optimistic updates as it goes: by its answer's
   // channel and reason, or removed when a cancel interrupts it, or it is displaced, replaced or
@@ -519,34 +519,11 @@ export const makeLanes = (
       Send: () => [],
     });
 
-  /**
-   * Cancels every lane of an ended instance's operation that the instance owns, as a key-less
-   * `O.x.cancel` its `whenAbandoned` lists: each lane at its own key.
-   */
-  const cancelOwned = (incarnation: Incarnation, instance: Instance, operation: string) => {
-    const named = tx.machines
-      .get(incarnation.actor.machine)
-      ?.operations.get(`${slotPathOf(instance)}.${operation}`);
-
-    for (const op of Option.toArray(Option.fromUndefinedOr(named)))
-      for (const [, lane] of lanesOf(incarnation.actor))
-        if (
-          lane.operation === op.name &&
-          OwnedBy.$is("Scope")(lane.head.owner) &&
-          lane.head.owner.at === instance.at
-        )
-          cancel(
-            incarnation,
-            op,
-            Option.some(pick(lane.head.input, op.keyFields)),
-            Option.none(),
-            Option.some(instance.at),
-          );
-  };
-
   return {
     membersOf,
-    cancelOwned,
+    atOf,
+    dropQueued,
+    stepAside,
     commit,
     retry,
     cancel,

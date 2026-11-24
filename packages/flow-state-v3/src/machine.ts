@@ -3,7 +3,7 @@ import { walkerOf } from "./core/boundary.ts";
 import { nameSchemaOf } from "./core/identity.ts";
 import { type Compiled, type FragmentFacts, InternalsId, type Values } from "./core/compiled.ts";
 import { definitionInternalsOf } from "./declaration-of.ts";
-import { slotsOf } from "./compile-slots.ts";
+import { leavingFindings, slotsOf } from "./compile-slots.ts";
 import type { AnyDefinition, Machine } from "./definition.ts";
 import type { BodyTokens, MachineBody } from "./derive.ts";
 import { bodyFindings, inDeclarationOrder } from "./config.ts";
@@ -350,6 +350,7 @@ export const compiledFrom = (
 
   compile.findings.push(
     ...reactionFindings(compile, reactions, reactor, (tag) => index.handledTags.has(tag)),
+    ...leavingFindings([walked.root, ...walked.nodes.map((n) => n.on)], slots),
   );
 
   refuse(compile.findings);

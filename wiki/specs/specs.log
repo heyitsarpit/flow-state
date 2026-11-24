@@ -791,3 +791,8 @@ note 2026-11-24T01:56:50Z
     Changes R16, R17: a commit, retry or cancel a copy issues in the turn that ends it goes to its lane, owned at its
     address; the end's listed cancels apply after it, withdrawing it. Only a read placed for the ended copy ends. Refs
     @task.V3.T109.
+
+note 2026-11-24T04:30:51Z
+    Changes R16: the last will. A listed cancel releases only work commanded in earlier turns (taken before the
+    turn's members run); the ending turn's commits and retries go out, and an earlier head left awaiting its
+    interrupted call leaves the lane so they are not stuck behind it. Replaces the note above. Refs @task.V3.T153.

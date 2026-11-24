@@ -105,7 +105,8 @@ requirements
         source  @plan.Machines.O1.
         must    The callbacks of `whenAbandoned` run only inside a turn, only for an instance ended by `Left`,
                 `KeyGone` or `Reset`, and only into a host that stays. Releases apply at every end but an exit and
-                a dropped slot.
+                a dropped slot, and release only work commanded in earlier turns: a commit or retry of the ending
+                turn goes out, and an earlier head awaiting its interrupted call steps aside for it.
 
     R17  Holders and the one stale check
         source  Problem class G3 (`Changes.md`).
