@@ -6364,6 +6364,26 @@ tasks
             unchanged). Fault `alarm-kept-after-run-left` caught in tests/kanban/toaster.test.ts only per step (cut-only
             misses 9 tests there and in booking, menu, home schedules). Check 0. Verdict: kept; Q2's per-step drift
             costs about 5% on the sequence test.
+        comment     2026-11-24T16:14:15Z
+            Per-design review of A0 (independent reviewer, 2026-11-24, at a4f3c902): ISSUES. The touched set covers
+            every write the per-step checks read: incarnations, lanes, uses and mail through `dirty`; displaced, owed,
+            carried, records and actor alarms by key; life and whole-map replaces as `All`; a mailbox rotate writes no
+            new fact. Fault `alarm-kept-after-run-left` is caught (toaster.test.ts). Index, whole-alarm and whole-work
+            checks stay at cuts.
+
+            - No check of the touched set itself. A step that leaves out an actor only skips that actor's checks, so a
+              planted `touched-drops-actor` fault can pass every Story. Add a per-step `touchedDrift` over the maps the
+              step copied (the actors whose entries differ by identity, compared with `touched`), and plant that fault.
+            - H2's lane entries are not checked per step: `madeEntryDrift` reads only displaced Attempts and owed rows
+              (`workEntriesOf`), so a stale (Lane, unknown) entry is still found only at cuts, the B1 class. Check each
+              touched lane's kept entry against a fresh `laneEntry`.
+            - The cadence differs from Q2 A: `drifted` runs per step only when `from` is none
+              (code:packages/flow-state-v3/src/host/testing/run.ts#startRun), so reload forks in the rest sweeps under
+              `tests/rules/` check at cuts only. Q2 A asks for cuts only in the stress sweeps, and restore paths are
+              where kept parts are rebuilt.
+
+            `nub run faults --only alarm-kept-after-run-left`: 1 of 1 caught. Timings not re-run (lead's numbers,
+            unverified). Minor: `takeTouched` serves only the test tooling, yet sits on the production driver.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
