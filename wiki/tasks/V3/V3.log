@@ -791,3 +791,8 @@ note 2026-11-24T06:24:10Z
     Erased-type sweep (2026-11-24): 7 public leaks confirmed and 2 unconfirmed, routed to @task.V3.T150 (rows) and
     @task.V3.T152 (guards' context, evidence, steps, keyedBy); about 280 markers are behind the face; ActorRef.value
     stays with @task.V3.T29.
+
+note 2026-11-24T06:50:05Z
+    Channels T127, T76, T128 and T153 at review (builder through 27b495db); slice close review sent to the requirements
+    reviewer. For the user, pending its verdict: new public names LocalActor and PropsPatchOf; two more load Stories
+    skipping app-wide sweeps.
