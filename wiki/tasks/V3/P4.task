@@ -2637,7 +2637,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      review
+        status      in_progress
         priority    medium
         parent      [@T72]
 
@@ -7404,7 +7404,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
-        status      review
+        status      in_progress
         priority    medium
         parent      [@T72]
 
@@ -7590,7 +7590,7 @@ tasks
             loading for good; the area is redesigned once. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
-        status      review
+        status      in_progress
         priority    medium
         parent      [@T72]
 

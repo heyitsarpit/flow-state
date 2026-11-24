@@ -869,3 +869,8 @@ note 2026-11-24T12:44:20Z
     Regrouped (orchestrator, 2026-11-24): @task.V3.T117 leaves Host B and runs as its own slice right after the UI
     slice, because the stress shards now fail their limits on run-to-run variance (about 145 s alone against a 73.9 s
     basis) and every slice's close gate needs a working stress run. Reverse: parent it to @task.V3.T136 again.
+
+note 2026-11-24T12:58:41Z
+    UI re-review 2 ISSUES at f27d0b48: a third finding on card toast words (a new id for the same card leaves a toast
+    that never closes); convergence rule applied, the builder redesigns the area once (one toast per card, words derived
+    from its archive).
