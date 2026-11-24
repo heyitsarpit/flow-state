@@ -5962,6 +5962,9 @@ tasks
             - The shard passes under its bound, or the bound is re-measured and recorded with its reason (a count may
               change only by a recorded re-measurement).
             - A per-firing cost that grew is found by profile and removed, or recorded as the cost of a rule.
+            - A write-up at the close: every optimisation made (the cost it removed, before and after, the design and
+              its proof) and the patterns to avoid in future code (whole-state work per turn, scans in loops, values
+              derived twice, caches beside their owner), proposed as a convention for the user to accept.
             - Types: none: it changes test speed and run time only, no public word (@convention.public-types).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
@@ -6396,6 +6399,9 @@ tasks
             22.5 before), stress land-0 alone 144.7 s (147.2 before). Reverse: cuts only in the stress sweeps, as Q2
             allowed. Suite alone 155.8 s, green. Faults: 5 of 5 caught (touched-drops-actor, alarm-kept-after-run-left,
             lane-entry-unknown-stale, work-entry-text-stale, copy-index-stale), plus the two moved find texts.
+        comment     2026-11-24T16:42:32Z
+            [decided: user 2026-11-24] "after T117 is done, i want a writeup for all optimisations we made and what we
+            need to avoid in the future": added as an acceptance item; the avoid-list is proposed as a convention.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
