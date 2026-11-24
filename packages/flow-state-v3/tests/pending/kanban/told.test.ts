@@ -4,7 +4,7 @@ import { runtimeSetup } from "../../../src/index.ts";
 import { BoardsApi } from "../../../fixtures/kanban/services.ts";
 import { played } from "../../rules/played.ts";
 import { sweptClean } from "../../fragments.ts";
-import { toldIn } from "../channels.ts";
+import { emitBreaches } from "../channels.ts";
 
 // Checklist items, copies of copies of copies, tell the board's view when they are checked.
 // Expected results: Changes R15, R19, W10 (a fan-out reaches the live copies in list order, never a
@@ -13,24 +13,11 @@ import { toldIn } from "../channels.ts";
 
 const stories = () => import("../../../fixtures/kanban/pending/stories.ts");
 
-const checked = (column: string, card: string, item: string, text: string) =>
-  [
-    "Kanban/Board",
-    `lanes[${column}]/stack[${card}]/checklist[${item}]`,
-    "Checked",
-    { text },
-  ] as const;
-
 describe("checklist items tell the board's view (Changes R19; Testing O1)", () => {
   it.fails("Changes R15, R19: check all tells once per item in the card's order, each under its column, card and item", async () => {
     const run = await played((await stories()).toldStories.toldChecked);
 
-    expect(toldIn(run)).toEqual([
-      checked("todo", "c1", "i1", "Draft"),
-      checked("todo", "c1", "i2", "Review"),
-      checked("todo", "c1", "i3", "Publish"),
-      checked("doing", "c3", "i1", "Bisect"),
-    ]);
+    expect(emitBreaches(run)).toEqual([]);
   });
 
   it.fails("Changes R1: an item that needs a sign-off refuses the whole check all, so no item tells and none is done; the other card still tells. Wrong ending: ticks the board never shows", async () => {
@@ -39,17 +26,13 @@ describe("checklist items tell the board's view (Changes R19; Testing O1)", () =
     const items = run.checkpoints.refused.read(roadmap)?.memory.lanes?.[0]?.stack?.[0]?.checklist;
 
     expect(items?.map((i) => i.done)).toEqual([false, false, false, false]);
-    expect(toldIn(run)).toEqual([checked("doing", "c3", "i1", "Bisect")]);
+    expect(emitBreaches(run)).toEqual([]);
   });
 
   it.fails("Changes W10, R5: frozen columns hear no check all and tell nothing; their thaw and a reload tell nothing; the next check all tells once per item", async () => {
     const run = await played((await stories()).toldStories.toldFrozen);
 
-    expect(toldIn(run)).toEqual([
-      checked("todo", "c1", "i1", "Draft"),
-      checked("todo", "c1", "i2", "Review"),
-      checked("todo", "c1", "i3", "Publish"),
-    ]);
+    expect(emitBreaches(run)).toEqual([]);
   });
 
   it.fails("Changes I14: a reload at every step of the Stories that tell breaks no run rule", async () => {

@@ -39,6 +39,36 @@ export const courierLine = Story.app(storeCourieredSetup, {
   .checkpoint("refused");
 
 /**
+ * The longest line the express courier takes.
+ */
+export const LINE_30 = "12 Canal Street, Manchester M1";
+
+/**
+ * The shopper enters a 35-character line, chooses express and comes back to the address: the
+ * express courier takes 30, so the checkout refuses the line it took before and takes a shorter
+ * one. Wrong ending: the guard reads the form's memory, not the checkout's, and takes the long
+ * line for an express label.
+ */
+export const courierExpress = Story.app(storeCourieredSetup, {
+  id: "shop/courier-express",
+  fixtures: [ShopFake, CartFake],
+})
+  .ensure(mainShopper)
+  .ensure(lined)
+  .ensure(couriered)
+  .send(lined, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
+  .send(couriered, CheckoutFlow.E.Begin())
+  .send(couriered, CheckoutFlow.E.AddressTyped({ text: LINE_35 }))
+  .send(couriered, CheckoutFlow.E.AddressEntered({ line1: LINE_35 }))
+  .send(couriered, CheckoutFlow.E.MethodChosen({ method: "express" }))
+  .send(couriered, CheckoutFlow.E.Back())
+  .send(couriered, CheckoutFlow.E.Back())
+  .send(couriered, CheckoutFlow.E.AddressTyped({ text: LINE_35 }))
+  .checkpoint("refused")
+  .send(couriered, CheckoutFlow.E.AddressTyped({ text: LINE_30 }))
+  .checkpoint("taken");
+
+/**
  * The form alone, as a host that says nothing about lines places it: every line is taken; with
  * the stand-in host saying no, none is.
  */
@@ -53,4 +83,4 @@ export const formAlone = Story.fragment(AddressForm, { id: "shop/address-form-al
 /**
  * Every Story of the checkout's courier lines, by name.
  */
-export const courierStories = { courierLine };
+export const courierStories = { courierLine, courierExpress };

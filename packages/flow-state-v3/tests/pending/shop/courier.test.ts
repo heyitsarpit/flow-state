@@ -29,6 +29,19 @@ describe("the courier's longest line (Machines O1, O4)", () => {
     expect(run.evidence.filter((e) => e._tag === "Issue")).not.toEqual([]);
   });
 
+  it.fails("Machines O1, O4: the filling reads the checkout's own memory: with express chosen, a line the standard courier took is refused and a 30-character one taken", async () => {
+    const { courierExpress, LINE_30, LINE_35 } = await stories();
+    const run = await played(courierExpress);
+    const flow = await flowOf();
+
+    expect(run.checkpoints.refused.read(flow)?.memory.form).toEqual(
+      expect.objectContaining({ line1: LINE_35 }),
+    );
+    expect(run.checkpoints.taken.read(flow)?.memory.form).toEqual(
+      expect.objectContaining({ line1: LINE_30 }),
+    );
+  });
+
   it.fails("Machines O1, Testing O1: the form alone takes every line; with the stand-in host saying no it takes none", async () => {
     const { formAlone, LINE_36 } = await stories();
     const run = await formAlone.run();

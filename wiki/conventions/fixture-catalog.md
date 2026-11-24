@@ -221,6 +221,8 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     before taking a typed line; `CheckoutFlow` fills it with its courier's 35-character limit. No source.
     - [ ] The checkout refuses a 36-character line: the whole typing turn is refused and the form keeps its line.
       red: `shop/courier-line`.
+    - [ ] The filling reads the checkout's own memory: with express chosen, its courier takes 30 characters. red:
+      `shop/courier-express`.
     - [ ] Unfilled, the optional guard allows; the fragment Story's `guards(answers)` stand-in can refuse. red:
       `shop/address-form-alone`.
   - [x] **Fragments (@task.V3.T109, built):** `AddressForm` on ADDRESS hands
@@ -795,8 +797,10 @@ not checked here).
       `sign-in/told-reauth-reloaded`.
     - [ ] Structure: S2 × 128 devices under one sign-out, the wave spanning more steps than one drain serves; a
       listener reads every device signed out (Host I4). red: `sign-in/told-many-devices` and its host test.
-    - [ ] Samples with E codes for the emitting events, and registration with every runner: left to the build, which
-      moves `fixtures/sign-in/pending/` over `machines/` (no runner loads a pending fixture).
+    - [ ] A Runtime disposed while the sign-out's slice owes mail never delivers its emit (Host Emits). red: the host
+      test in `told.test.ts`.
+    - [ ] Registration with every runner: owed by this slice's build, which moves `fixtures/sign-in/pending/` over
+      `machines/` (no runner loads a pending fixture).
   - [x] **Reauth (@task.V3.T109, built):** signing in again as a
     subroutine of `AuthSession`: `sign-in/reauth-confirmed`, `-signed-out` (S6: abandoned by signing out),
     `-reloaded` (S9 at its retry screen, then its own timer's exit). Samples `sign-in-reauth`.
@@ -1062,9 +1066,11 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
       options, and the highlight leaves with its option". red: `palette/menu-usual`, `palette/menu-shrunk`,
       `palette/menu-defaults` and the host tests in `menu.test.ts`.
     - [ ] Every reader of props: guard, `updateMemory`, an emit mapper, a delay, `restartOn`, `paused` and `keys`.
-      red: `palette/menu-waits`, `palette/menu-flash`. `check(s, event)`: left, no Task builds `check` yet.
-    - [ ] Samples with E codes for props patches, and S6 orders for a menu disposed under live work: left to the
-      build (no generator word sends props yet; @task.V3.T97 owns the generator).
+      red: `palette/menu-waits`, `palette/menu-flash`. `check(s, event)`: left: @task.V3.T152, needs `check`.
+    - [ ] Load: L5, 64 runs in a row under held answers, each told once in order. red: `palette/told-burst`. L5,
+      200 props patches in a row while the palette's run is held, served in order. red: the host test in
+      `menu.test.ts`.
+    - [ ] Samples with E codes for props patches: left: @task.V3.T97, needs a generator word that sends props.
   - [x] **Usual:** open, search, run (have). Pages are the items of their command. Copies
     [command.test.ts:193][ui-command] "pages are the items of the command with that value". built: `palette/usual`,
     `tests/command-palette/palette.test.ts` (PALETTE-PAGE-1).
@@ -1254,6 +1260,10 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
       [pagination.test.ts:328][ui-pagination] "a controlled page past a shrinking count shows the last page" (that
       test clamps a controlled page; here the pager owns its page). red: `search/pager-shrunk`.
     - [ ] E1 defaults and E6 totals at 2^53; E7 refused patches. red: `search/pager-defaults`, `search/pager-edges`.
+    - [ ] Load: L5, 96 totals in a row, the page moving only when one drops it. red: `search/pager-burst`. Reload at
+      every step: the pager comes back from the Story's props as last set.
+    - [ ] Variety: props in a third unrelated app. left: @task.V3.T78 (number-input's `Stepper`) and @task.V3.T73
+      (kanban's `AssigneePicker`), each needs its own step.
     - [ ] Refused shapes: a prop colliding with a memory field, state, trait, operation or emit; a prop with no
       default; a ref on a machine with props. red: the builders in `pager.test.ts`.
   - [x] **Filters (@task.V3.T109, built):** a root trait on `SearchPage`
@@ -1459,6 +1469,13 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a render with a move unsettled
     (`DehydrateUnsettled`)).
 - **Scenarios:**
+  - **Submit and close (@task.V3.T153; red at requirements, `tests/pending/kanban/comment.test.ts`):** `CardDetail`
+    gains a `CommentBox` trait placed while the panel comments (one placement, its events and `commenting`: the
+    panel cannot comment without them); the box posts with the existing `addComment` and lists its cancel. No source.
+    - [ ] Save and close in one turn: the comment goes out; the reopened box hears it. red:
+      `kanban/comment-save-close`.
+    - [ ] Discard with comments out: the one on the wire ends unknown, the one queued never lands. built (passes
+      today, kept): `kanban/comment-stale`.
   - **Fragment emits (@task.V3.T128; red at requirements, `tests/pending/kanban/told.test.ts`):** `ChecklistItem`
     emits `Checked { text }` on each check. No source.
     - [ ] Check all tells once per item, in list order, under `lanes[c]/stack[k]/checklist[i]`; the listener hears

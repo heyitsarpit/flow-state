@@ -16,8 +16,8 @@ import {
 import { played } from "../rules/played.ts";
 
 // Changes R16, R17: a write a copy commits, retries or cancels in the turn that ends it belongs to
-// its lane, not to the ended copy's turn state: it goes to the server unless the copy's
-// `whenAbandoned` lists its cancel, which the end applies after it (the commit is withdrawn).
+// its lane, not to the ended copy's turn state: it goes to the server, even when the copy's
+// `whenAbandoned` lists its cancel, which releases only work in flight before that turn.
 
 class Lost extends Data.TaggedError("Lost")<{ readonly slip: string }> {}
 
@@ -152,7 +152,7 @@ describe("a write issued in the turn that ends its copy (Changes R16, R17)", () 
     expect(endings(run)).toEqual(["success success"]);
   });
 
-  it("Changes R16: the same copy listing its cancel: the end applies the cancel after the commit, so the post is withdrawn unsent", async () => {
+  it.fails("Changes R16: the same copy listing its cancel: the listed cancel releases only work from before the ending turn, so the post goes to the server", async () => {
     server.lose = false;
 
     const run = await played(
@@ -163,8 +163,8 @@ describe("a write issued in the turn that ends its copy (Changes R16, R17)", () 
         .checkpoint("posted"),
     );
 
-    expect(sent(run)).toBe(0);
-    expect(endings(run)).toEqual(["notSent Cancelled"]);
+    expect(sent(run)).toBe(1);
+    expect(endings(run)).toEqual(["success success"]);
   });
 
   it("Changes R17: a retry a copy issues in the turn that removes it, listing no cancel, goes to the server", async () => {

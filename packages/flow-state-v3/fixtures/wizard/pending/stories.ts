@@ -20,6 +20,12 @@ export const pricedCover = (id: string) =>
     .send(priced, Quote.E.AddAddon({ id: "keys" }))
     .send(priced, Quote.E.AddonLevel({ addon: "breakdown", level: "roadside" }));
 
+const repriced = (addon: string, cover: string) => ({
+  name: "Repriced",
+  payload: { addon, cover },
+  address: `addons[${addon}]`,
+});
+
 /**
  * A previewed cover reprices each add-on in the picked list's order; put in reverse order, the
  * next preview reprices them in the new order; legal removed, it reprices the two left. Wrong
@@ -28,12 +34,21 @@ export const pricedCover = (id: string) =>
  */
 export const pricedReordered = pricedCover("wizard/priced-reordered")
   .send(priced, Quote.E.PreviewCover({ level: "comprehensive" }))
-  .checkpoint("added order")
+  .emits(priced, [
+    repriced("breakdown", "comprehensive"),
+    repriced("legal", "comprehensive"),
+    repriced("keys", "comprehensive"),
+  ])
   .send(priced, Quote.E.ReverseAddons())
   .send(priced, Quote.E.PreviewCover({ level: "third party" }))
-  .checkpoint("reversed")
+  .emits(priced, [
+    repriced("keys", "third party"),
+    repriced("legal", "third party"),
+    repriced("breakdown", "third party"),
+  ])
   .send(priced, Quote.E.RemoveAddon({ id: "legal" }))
   .send(priced, Quote.E.PreviewCover({ level: "comprehensive" }))
+  .emits(priced, [repriced("keys", "comprehensive"), repriced("breakdown", "comprehensive")])
   .checkpoint("removed");
 
 /**
@@ -51,11 +66,12 @@ export const pricedNone = Story.app(wizardPricedSetup, {
   .send(priced, Quote.E.Car({ make: "Volvo", year: 2019 }))
   .send(priced, Quote.E.Previous())
   .send(priced, Quote.E.PreviewCover({ level: "comprehensive" }))
-  .checkpoint("none")
+  .emits(priced, [])
   .send(priced, Quote.E.AddAddon({ id: "breakdown" }))
   .reload()
-  .checkpoint("reloaded")
+  .emits(priced, [])
   .send(priced, Quote.E.PreviewCover({ level: "third party" }))
+  .emits(priced, [repriced("breakdown", "third party")])
   .checkpoint("previewed");
 
 /**

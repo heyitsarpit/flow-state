@@ -1,5 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
-import { command } from "../machines/commands.ts";
+import { command, group } from "../machines/commands.ts";
 import { Commands } from "../server/commands.ts";
 import { CommandsFake } from "../server/layer.ts";
 import { commands, configure } from "../stories/usual.ts";
@@ -15,6 +15,8 @@ export const toldStory = (id: string) =>
     .ensure(told)
     .send(told, configure(commands));
 
+const ran = (command: string) => ({ name: "CommandRan", payload: { command } });
+
 /**
  * Enter on Profile and Run on Calendar each tell the page once which command ran, in the order
  * they ran, while both answers are held; opening the theme page, the disabled Calculator and
@@ -25,12 +27,13 @@ export const toldRan = toldStory("palette/told-ran")
   .world(Commands.run.hold(), Commands.run.hold())
   .send(told, Palette.E.Enter())
   .send(told, Palette.E.Run({ key: "calendar" }))
-  .checkpoint("ran")
+  .emits(told, [ran("profile"), ran("calendar")])
   .send(told, Palette.E.Run({ key: "theme" }))
   .send(told, Palette.E.Run({ key: "calculator" }))
   .send(told, Palette.E.Run({ key: "profile" }))
-  .checkpoint("refused")
+  .emits(told, [])
   .world(Commands.run.release(), Commands.run.release())
+  .emits(told, [])
   .checkpoint("settled");
 
 /**
@@ -41,10 +44,10 @@ export const toldRan = toldStory("palette/told-ran")
 export const toldReloaded = toldStory("palette/told-reloaded")
   .world(Commands.run.hold())
   .send(told, Palette.E.Run({ key: "settings" }))
-  .checkpoint("ran")
+  .emits(told, [ran("settings")])
   .reload()
-  .checkpoint("reloaded")
   .world(Commands.run.release())
+  .emits(told, [])
   .checkpoint("landed");
 
 /**
@@ -56,9 +59,44 @@ export const toldFailed = toldStory("palette/told-failed")
   .send(told, Palette.E.Run({ key: "profile" }))
   .world(Commands.heal({ command: "profile" }), Commands.run.drop({ at: "response" }))
   .send(told, Palette.E.Run({ key: "settings" }))
-  .checkpoint("failed and lost")
+  .emits(told, [ran("profile"), ran("settings")])
   .send(told, Palette.E.Run({ key: "settings" }))
+  .emits(told, [])
   .checkpoint("retried");
+
+/**
+ * How many commands the burst runs, each answer held.
+ */
+export const BURST = 64;
+
+const burstCommands = Array.from({ length: BURST }, (_, n) => `task-${String(n)}`);
+
+/**
+ * A burst of runs faster than their answers: a list of {@link BURST} tasks, every answer held,
+ * each run in a row and the first one again while it is still out; each tells the page once, in
+ * the order it ran, and the answers that land after tell nothing.
+ */
+export const toldBurst = burstCommands
+  .reduce(
+    (story, key) => story.send(told, Palette.E.Run({ key })),
+    Story.app(paletteToldSetup, { id: "palette/told-burst", fixtures: [CommandsFake] })
+      .ensure(told)
+      .send(
+        told,
+        configure([
+          group(
+            "Tasks",
+            burstCommands.map((key) => command(key, key)),
+          ),
+        ]),
+      )
+      .world(...burstCommands.map(() => Commands.run.hold())),
+  )
+  .send(told, Palette.E.Run({ key: "task-0" }))
+  .emits(told, burstCommands.map(ran))
+  .world(...burstCommands.map(() => Commands.run.release()))
+  .emits(told, [])
+  .checkpoint("landed");
 
 /**
  * The commands a view gives its menu: three, one disabled.
@@ -81,8 +119,10 @@ export const menuStory = (id: string) =>
  */
 export const menuUsual = menuStory("palette/menu-usual")
   .send(Menu.E.Typed({ text: "co" }))
+  .emits([])
   .checkpoint("typed")
   .send(Menu.E.Enter())
+  .emits([{ name: "Chose", payload: { command: "copy", label: "Copy" } }])
   .checkpoint("chosen");
 
 /**
@@ -98,6 +138,7 @@ export const menuShrunk = menuStory("palette/menu-shrunk")
   .props({ commands: [command("cut", "Cut"), command("paste", "Paste")] })
   .checkpoint("same")
   .send(Menu.E.Enter())
+  .emits([{ name: "Chose", payload: { command: "cut", label: "Cut" } }])
   .checkpoint("chosen");
 
 /**
@@ -122,7 +163,8 @@ export const menuWaits = menuStory("palette/menu-waits")
   .checkpoint("held")
   .props({ open: true })
   .advance("5 seconds")
-  .checkpoint("shown");
+  .checkpoint("shown")
+  .emits([]);
 
 /**
  * Copy, once chosen, flashes for a moment; Cut, chosen and then dropped by the view, stops at
@@ -133,6 +175,10 @@ export const menuFlash = menuStory("palette/menu-flash")
   .send(Menu.E.Enter())
   .send(Menu.E.Typed({ text: "cut" }))
   .send(Menu.E.Enter())
+  .emits([
+    { name: "Chose", payload: { command: "copy", label: "Copy" } },
+    { name: "Chose", payload: { command: "cut", label: "Cut" } },
+  ])
   .checkpoint("flashing")
   .props({ commands: [command("copy", "Copy")] })
   .checkpoint("cut dropped")
@@ -146,12 +192,13 @@ export const menuDefaults = Story.machine(MenuMachine, { id: "palette/menu-defau
   .checkpoint("made")
   .send(Menu.E.Enter())
   .send(Menu.E.Move({ by: 1 }))
+  .emits([])
   .checkpoint("refused");
 
 /**
  * Every Story of the palette that tells the page, by name.
  */
-export const toldStories = { toldRan, toldReloaded, toldFailed };
+export const toldStories = { toldRan, toldReloaded, toldFailed, toldBurst };
 
 /**
  * Every Story of the menu, by name.

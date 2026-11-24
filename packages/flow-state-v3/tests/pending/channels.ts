@@ -3,20 +3,6 @@ import type { StoryRun } from "../../src/host/testing/index.ts";
 import type { Runtime } from "../../src/index.ts";
 
 /**
- * One emit as a run records it: the emitting machine, the instance's address text (`""` for the
- * root), the emit's name and its payload.
- */
-export type Told = readonly [machine: string, address: string, name: string, payload: unknown];
-
-/**
- * Every emit a run recorded, in order, heard or not (Testing O1; Changes R19).
- */
-export const toldIn = (run: StoryRun<string>): ReadonlyArray<Told> =>
-  run.evidence.flatMap((e) =>
-    e._tag === "Emitted" ? [[e.actor.machine, e.address, e.name, e.payload] as const] : [],
-  );
-
-/**
  * Each emit that breaks Changes I5 and R19: an emit is recorded after its own turn's Turn and
  * Published records, with no other Turn or Begin of that actor between; with no turn before it,
  * it is made up.

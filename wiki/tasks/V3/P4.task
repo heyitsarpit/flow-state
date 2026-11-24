@@ -1753,6 +1753,47 @@ tasks
               - `sign-in/told.test.ts` 52>R,55; 60>R,64,65; 68>R,72; 75>R,79; 82>R,86; 89>92; 95>S; 101>R,106;
                 113>R,117; 122>R,128,129; 133>141; 144>158,159
               - `wizard/priced.test.ts` 13>R,15; 18>R,21; 24>S
+        comment      2026-11-24T03:26:00Z
+            State inventory, addition for @task.V3.T153 (requirements lead, 2026-11-24): 10. An instance's write work on
+            its subject's lane, split by when it was admitted. Owner: the lanes table (`lanes.ts`): `membersOf` gives
+            the ending turn's commands (commit, retry, cancel) to the lane at C3, and the end's releases at C4 apply the
+            listed cancels. One owner function decides a listed cancel's scope: the lane's work admitted before the
+            ending turn, never the members of that turn; no second check elsewhere. Saved: as today (subject-held rows).
+
+            Transition table (rows from Changes R16's End table read by the user's last-will rule): work from before the
+            ending turn under Left, KeyGone or Reset: released if its cancel is listed (a queued one never sent; one on
+            the wire ends unknown Cancelled); under Exit or Dropped: kept; under ActorEnded: released if listed, kept
+            with `onDispose: false`; under RuntimeDisposed: kept. Commands of the ending turn under every cause: owned
+            by the lane and sent; their endings heard by the next instance of the subject or recorded as evidence. An
+            actor's or Runtime's disposal is no turn, so it has no ending-turn commands.
+        comment      2026-11-24T03:26:23Z
+            Flip lines, round 3 (requirements lead, 2026-11-24); supersede rounds 1 and 2. Each `it.fails` as `test
+            line>assertion lines`; `S` a reload sweep (`tests/fragments.ts#sweptClean`); `R` the Story's own run, whose
+            `emits` steps fail inside `played`. The build switches each to `it` before the rule's code and confirms it
+            fails there.
+              - `command-palette/menu.test.ts` 33>R,36,37; 40>47; 55>67,68,69; 72>88,94; 97>107; 112>118,121; 124>137;
+                144>177,178,181; 186>R,189,190; 197>R,200,201,202,203,204; 207>R,211,217; 220>R,223,224,225
+              - `command-palette/told.test.ts` 32>33; 36>37; 40>41; 44>R,47,48; 51>S; 59>73; 76>93,94; 99>111; 114>129;
+                132>150,151; 154>172; 175>203,204,205
+              - `kanban/comment.test.ts` 20>R,24,25,26,27; 43>S
+              - `kanban/told.test.ts` 17>R,20; 23>R,28,29; 32>R,35; 38>S; 44>80
+              - `search/pager.test.ts` 17>R,20,21,22; 25>R,28,29,30,31,32,33,40; 49>R,52,53,54,55; 58>R,62,63,64,65;
+                68>R,71,72; 75>S; 79>91,94,97,100; 124>133,146; 153>154; 166>169
+              - `shop/courier.test.ts` 16>R,22,25,28,29; 32>R,37,40; 45>49,52; 57>S
+              - `sign-in/told.test.ts` 52>R,55; 60>R,64,65; 68>R,72; 75>R,79; 82>R,86; 89>R,96,100; 103>S; 109>R,114;
+                121>R,125; 130>R,136,137; 141>149; 152>166,167
+              - `wizard/priced.test.ts` 13>R,15; 18>R,21; 24>S
+              - `tests/turn/ending-turn-commands.test.ts` 155>R,166,167
+        comment      2026-11-24T03:26:23Z
+            Sidecar review of the gaps round (one Haiku on every new `emits` step, the bursts, the express Story and the
+            new counts), verified and logged: accepted and fixed: the pager burst's doc named 200 totals where 96 are
+            sent (now built from 95 down to 0); the I5 test counted no emits, so it could pass on a build that records
+            none (it now also requires the 13 emits the sign-in Stories make). Rejected: `Emitted` and `PropsChanged`
+            are not evidence tags today (they are the records this slice adds, decided on @task.V3.T77); a recorded emit
+            must already be delivered (Host Emits: the sink runs per step, delivery waits for the publication, so a
+            Runtime disposed with mail owed records and never delivers); an exit filling cannot emit (a subroutine's
+            exit filling is a host part, `PartCause.Exit`, and parts carry emits). Every `emits` list, both bursts and
+            the express Story traced as expected.
 
     T78
         title       Number input on declared props and emits
@@ -7413,3 +7454,27 @@ tasks
             [decided: user 2026-11-24] "add a task for this": the last-will rule replaces fix round 3's ordering (listed
             cancels after ending-turn commands). Joins the Channels slice because it changes the same lane code
             (orchestrator's placement; reverse: its own slice after Channels).
+        comment     2026-11-24T03:26:00Z
+            Requirements (requirements lead, 2026-11-24), one per acceptance item in order; the state and its table are
+            on @task.V3.T77.
+
+              D1 Submit-and-close (Changes R16 as the last-will rule reads it; R17): kanban `CommentBox` on the card
+              panel (`fixtures/kanban/pending/`), `kanban/comment-save-close`: the comment posted in the turn the panel
+              closes the box goes out; the reopened box hears its answer. `tests/pending/kanban/comment.test.ts` first
+              test, red today: the post is withdrawn, so nothing is held to release (the Story's run faults "nothing
+              held at Boards.comment"). D2 Stale work is still released: `kanban/comment-stale`, a plain `it` that
+              passes today and must keep passing: the comment on the wire ends `unknown Cancelled` and the one queued
+              behind it never lands. D3 `tests/turn/ending-turn-commands.test.ts`'s listed-cancel Story is flipped and
+              titled by the rule ("the listed cancel releases only work from before the ending turn, so the post goes to
+              the server"), `it.fails`, red at line 166 (sent 0). The actor-disposal, Runtime-disposal and `onDispose:
+              false` Stories (`chat/composer-disposed`, the draft image Stories) are unchanged. D4 Planted fault
+              `ending-turn-command-cancelled` (a listed cancel that also takes the ending turn's own members), targets
+              D1 and D3; it is today's behaviour, so it is planted after the build. D5 Correctness: the fixture above (a
+              card panel's comment box, the kanban app); the Spec's Story of the wrong ending is D1 (a submitted comment
+              withdrawn); tests run both and the reload sweep; no new public type (the rule changes no signature).
+              Range: Changes R16 and its End table, R17.
+            Fixtures proof: kanban (changed: `CardDetail` gains a comment box placed by `resetOn` while commenting; new
+            trait `CommentBox` over the existing `addComment` write), usual D1, structure S6 (the box ended by its host
+            in its own turn, and a discard), S9 at every step (sweep); load and samples: none (owed by this slice's
+            build with the kanban samples); sources: none. Real resources: the boards fake server (held and released
+            calls), the store (reloads).

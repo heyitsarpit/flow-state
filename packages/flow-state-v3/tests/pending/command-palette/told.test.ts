@@ -5,7 +5,7 @@ import { runtimeSetup } from "../../../src/index.ts";
 import { AppCommands } from "../../../fixtures/command-palette/adapters/commands.ts";
 import { played } from "../../rules/played.ts";
 import { sweptClean } from "../../fragments.ts";
-import { emitBreaches, toldIn } from "../channels.ts";
+import { emitBreaches } from "../channels.ts";
 
 // The shared palette tells the page what ran; the view's own menu tells it what was chosen.
 // Expected results: Changes R1, R5, R7, R19, I5, I14; Host R3, I4 (deliver once per publication,
@@ -28,33 +28,30 @@ const grown = async () => {
 };
 
 describe("the palette tells the page what ran (Changes R19, I5, I14)", () => {
+  // Each Story's `emits` steps hold the exact ordered emits since the step before (Testing O1).
   it.fails("Changes R19: Enter on Profile and Run on Calendar each tell once, in turn order; a page, a disabled command and a running one tell nothing", async () => {
-    const run = await played((await stories()).toldRan);
-
-    expect(toldIn(run)).toEqual([
-      ["Palette/Palette", "", "CommandRan", { command: "profile" }],
-      ["Palette/Palette", "", "CommandRan", { command: "calendar" }],
-    ]);
-    expect(emitBreaches(run)).toEqual([]);
+    expect(emitBreaches(await played((await stories()).toldStories.toldRan))).toEqual([]);
   });
 
   it.fails("Changes R19: a run tells when it starts: a failure, a lost answer and a retry tell nothing", async () => {
-    const run = await played((await stories()).toldStories.toldFailed);
-
-    expect(toldIn(run)).toEqual([
-      ["Palette/Palette", "", "CommandRan", { command: "profile" }],
-      ["Palette/Palette", "", "CommandRan", { command: "settings" }],
-    ]);
+    expect(emitBreaches(await played((await stories()).toldStories.toldFailed))).toEqual([]);
   });
 
   it.fails("Changes I14, R5: a reload and the answer that lands after it tell nothing more", async () => {
-    const run = await played((await stories()).toldReloaded);
-
-    expect(toldIn(run)).toEqual([["Palette/Palette", "", "CommandRan", { command: "settings" }]]);
+    expect(emitBreaches(await played((await stories()).toldStories.toldReloaded))).toEqual([]);
   });
 
-  it.fails("Changes I14: a reload at every step of the palette's Stories breaks no run rule", async () => {
-    await sweptClean(Object.values((await stories()).toldStories));
+  it.fails("Changes R19 (L5): 64 runs in a row under held answers each tell once, in order; the first again while out and the answers landing tell nothing", async () => {
+    const run = await played((await stories()).toldStories.toldBurst);
+
+    expect(emitBreaches(run)).toEqual([]);
+    expect(run.evidence.filter((e) => e._tag === "Emitted")).toHaveLength(64);
+  });
+
+  it.fails("Changes I14: a reload at every step of the palette's and the menu's Stories breaks no run rule and tells nothing more", async () => {
+    const { toldStories, menuStories } = await stories();
+
+    await sweptClean([...Object.values(toldStories), ...Object.values(menuStories)]);
   });
 });
 

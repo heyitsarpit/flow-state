@@ -25,10 +25,6 @@ const frozen = [
 // linted until their build moves them out of `pending/` and deletes these patterns.
 const pending = [`${production}/fixtures/*/pending/**`, `${production}/tests/pending/**`];
 
-// Type requirements written ahead of the API they pin: in the type check and the test run, each
-// line red until the channels build lands; left out of lint only, whose rules read the types they
-// pin as unknown.
-const typesAhead = [`${production}/tests/types/channels.test-d.ts`];
 
 // The stress runs (stress Stories, their reload sweeps, generated stress seeds) live in
 // `*.stress.test.ts` files: left out by default, and the only files run under FLOW_STRESS=1
@@ -397,7 +393,7 @@ export default defineConfig({
         },
       },
     ],
-    ignorePatterns: [...frozen, ...pending, ...typesAhead],
+    ignorePatterns: [...frozen, ...pending],
   },
   fmt: {
     ignorePatterns: frozen,

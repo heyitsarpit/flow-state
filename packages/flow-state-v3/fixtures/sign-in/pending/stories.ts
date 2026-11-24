@@ -24,13 +24,15 @@ export const toldSignedIn = toldStory("sign-in/told-signed-in")
   .world(Profiles.saved({ email: ELIF, handle: "elif" }))
   .ensure(screen)
   .send(screen, SignIn.E.Email({ email: ELIF }))
-  .checkpoint("code sent")
+  .emits(screen, [])
   .send(screen, SignIn.E.Code({ code: CODE }))
+  .emits(screen, [{ name: "SignedIn", payload: { email: ELIF } }])
   .checkpoint("signed in")
   .ensure(elif)
   .send(elif, AuthSession.E.SignedIn())
-  .checkpoint("session")
+  .emits(elif, [])
   .send(elif, AuthSession.E.SignOut())
+  .emits(elif, [{ name: "SignedOut", payload: { why: "user" } }])
   .checkpoint("signed out");
 
 /**
@@ -43,7 +45,6 @@ export const toldOnlyOnce = toldStory("sign-in/told-only-once")
   .send(screen, SignIn.E.Email({ email: ADA }))
   .send(screen, SignIn.E.Resend())
   .send(screen, SignIn.E.Resend())
-  .checkpoint("cooling")
   .advance("30 seconds")
   .send(screen, SignIn.E.Code({ code: "000000" }))
   .send(screen, SignIn.E.Code({ code: "000001" }))
@@ -51,10 +52,39 @@ export const toldOnlyOnce = toldStory("sign-in/told-only-once")
   .send(screen, SignIn.E.Code({ code: "000003" }))
   .send(screen, SignIn.E.Code({ code: "000004" }))
   .send(screen, SignIn.E.Code({ code: CODE }))
+  .emits(screen, [])
   .checkpoint("locked")
   .advance("5 minutes")
   .send(screen, SignIn.E.Code({ code: CODE }))
+  .emits(screen, [{ name: "SignedIn", payload: { email: ADA } }])
   .checkpoint("signed in");
+
+/**
+ * The code submitted twice while its check is on the wire: the second is turned away, and the
+ * answer tells the page once.
+ */
+export const toldSubmitTwice = toldStory("sign-in/told-submit-twice")
+  .ensure(screen)
+  .send(screen, SignIn.E.Email({ email: ADA }))
+  .world(Auth.verify.hold())
+  .send(screen, SignIn.E.Code({ code: CODE }))
+  .send(screen, SignIn.E.Code({ code: CODE }))
+  .emits(screen, [])
+  .world(Auth.verify.release())
+  .emits(screen, [{ name: "SignedIn", payload: { email: ADA } }])
+  .checkpoint("signed in");
+
+/**
+ * Throttled on the first request: no code was sent, so the one typed is wrong, and the screen
+ * never tells the page.
+ */
+export const toldThrottled = toldStory("sign-in/told-throttled")
+  .world(Auth.throttle({}))
+  .ensure(screen)
+  .send(screen, SignIn.E.Email({ email: ADA }))
+  .send(screen, SignIn.E.Code({ code: CODE }))
+  .emits(screen, [])
+  .checkpoint("throttled");
 
 /**
  * Elif sits idle past the policy: the session signs out and says it was idle; a reload of the
@@ -65,18 +95,19 @@ export const toldIdle = toldStory("sign-in/told-idle")
   .world(Profiles.saved({ email: ELIF, handle: "elif" }))
   .ensure(elif)
   .send(elif, AuthSession.E.SignedIn())
-  .checkpoint("signed in")
   .advance("15 minutes")
+  .emits(elif, [{ name: "SignedOut", payload: { why: "idle" } }])
   .checkpoint("idle")
   .reload()
-  .checkpoint("reloaded out")
   .send(elif, AuthSession.E.SignedIn())
   .reload()
+  .emits(elif, [])
   .checkpoint("reloaded in");
 
 /**
  * Signing in again: a refused answer asks the page to put the cursor back, twice; an accepted
- * one tells it to go on, in the turn the step exits; then Elif signs out.
+ * one tells it to go on, in the turn the step exits; then Elif starts again and signs out
+ * mid-prompt, which says so and nothing from the step.
  */
 export const toldReauth = toldStory("sign-in/told-reauth")
   .world(Profiles.saved({ email: ELIF, handle: "elif" }))
@@ -85,11 +116,16 @@ export const toldReauth = toldStory("sign-in/told-reauth")
   .send(elif, AuthSession.E.Reauthenticate())
   .send(elif, AuthSession.E.ReauthRefused())
   .send(elif, AuthSession.E.ReauthRefused())
-  .checkpoint("asked again")
+  .emits(elif, [
+    { name: "AskAgain", payload: {}, address: "REAUTH" },
+    { name: "AskAgain", payload: {}, address: "REAUTH" },
+  ])
   .send(elif, AuthSession.E.ReauthAccepted())
+  .emits(elif, [{ name: "Passed", payload: { email: ELIF }, address: "REAUTH" }])
   .checkpoint("passed")
   .send(elif, AuthSession.E.Reauthenticate())
   .send(elif, AuthSession.E.SignOut())
+  .emits(elif, [{ name: "SignedOut", payload: { why: "user" } }])
   .checkpoint("signed out mid-prompt");
 
 /**
@@ -102,27 +138,14 @@ export const toldReauthReloaded = toldStory("sign-in/told-reauth-reloaded")
   .send(elif, AuthSession.E.SignedIn())
   .send(elif, AuthSession.E.Reauthenticate())
   .send(elif, AuthSession.E.ReauthRefused())
-  .checkpoint("retry")
+  .emits(elif, [{ name: "AskAgain", payload: {}, address: "REAUTH" }])
   .reload()
-  .checkpoint("reloaded")
+  .emits(elif, [])
   .send(elif, AuthSession.E.ReauthRefused())
-  .checkpoint("asked again")
+  .emits(elif, [{ name: "AskAgain", payload: {}, address: "REAUTH" }])
   .advance("2 minutes")
+  .emits(elif, [{ name: "SignedOut", payload: { why: "idle" } }])
   .checkpoint("timed out");
-
-/**
- * The code submitted twice while its check is on the wire: the second is turned away, and the
- * answer tells the page once.
- */
-export const toldSubmitTwice = toldStory("sign-in/told-submit-twice")
-  .ensure(screen)
-  .send(screen, SignIn.E.Email({ email: ADA }))
-  .world(Auth.verify.hold())
-  .send(screen, SignIn.E.Code({ code: CODE }))
-  .send(screen, SignIn.E.Code({ code: CODE }))
-  .checkpoint("twice")
-  .world(Auth.verify.release())
-  .checkpoint("signed in");
 
 /**
  * How many devices the many-devices Story binds to one session: more than one drain serves, so
@@ -131,8 +154,8 @@ export const toldSubmitTwice = toldStory("sign-in/told-submit-twice")
 export const DEVICES = 128;
 
 /**
- * Elif's session with {@link DEVICES} trusted devices reading it signs out: it says so once, and
- * every device hears it in the same slice.
+ * Elif's session with {@link DEVICES} trusted devices reading it signs in and out: it says so
+ * once, and every device hears each change in the same slice.
  */
 export const toldManyDevices = Array.from({ length: DEVICES }, (_, n) => n)
   .reduce(
@@ -144,18 +167,8 @@ export const toldManyDevices = Array.from({ length: DEVICES }, (_, n) => n)
   .send(elif, AuthSession.E.SignedIn())
   .checkpoint("signed in")
   .send(elif, AuthSession.E.SignOut())
+  .emits(elif, [{ name: "SignedOut", payload: { why: "user" } }])
   .checkpoint("signed out");
-
-/**
- * Throttled on the first request: no code was sent, so the one typed is wrong, and the screen
- * never tells the page.
- */
-export const toldThrottled = toldStory("sign-in/told-throttled")
-  .world(Auth.throttle({}))
-  .ensure(screen)
-  .send(screen, SignIn.E.Email({ email: ADA }))
-  .send(screen, SignIn.E.Code({ code: CODE }))
-  .checkpoint("throttled");
 
 /**
  * Every Story of the sign-in app that tells the page, by name.

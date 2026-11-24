@@ -1,11 +1,14 @@
 import { Effect, type Option, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
+  type Actor,
+  type ActorRef,
   actorRef,
   app,
   definition,
   deny,
   Flow,
+  type Machine,
   machine,
   runtimeSetup,
   type Snapshot,
@@ -179,6 +182,12 @@ const boardRef = actorRef(BoardMachine, "board");
 
 describe("declared emits (Machines O2; Changes R19)", () => {
   it("an emit token takes its declared payload, bare or mapped, and nothing else", () => {
+    expectTypeOf(
+      machine(Screen, ({ S, emits }) => ({
+        default: S.CODE,
+        on: { Code: { emit: [emits.SignedIn({ email: "a" }), emits.Cleared()] } },
+      })),
+    ).toEqualTypeOf<Machine<typeof Screen>>();
     machine(Screen, ({ S, emits }) => ({
       default: S.CODE,
       on: {
@@ -198,12 +207,13 @@ describe("declared emits (Machines O2; Changes R19)", () => {
 
   it("onEmit takes a handler per root emit with its payload, and returns its stop", () => {
     const screen = runtime.ensureActor(screenRef);
-    const stop = screen.onEmit({
-      SignedIn: (payload) => expectTypeOf(payload).toEqualTypeOf<{ readonly email: string }>(),
-      Cleared: (payload) => expectTypeOf(payload).toEqualTypeOf<{}>(),
-    });
 
-    expectTypeOf(stop).toEqualTypeOf<() => void>();
+    expectTypeOf(
+      screen.onEmit({
+        SignedIn: (payload) => expectTypeOf(payload).toEqualTypeOf<{ readonly email: string }>(),
+        Cleared: (payload) => expectTypeOf(payload).toEqualTypeOf<Record<never, never>>(),
+      }),
+    ).toEqualTypeOf<() => void>();
     // @ts-expect-error Machines O2: no emit of that name
     screen.onEmit({ LoggedIn: () => undefined });
     // @ts-expect-error Host CallbackInputs: a root emit's listener hears its payload only
@@ -213,18 +223,20 @@ describe("declared emits (Machines O2; Changes R19)", () => {
   it("a fragment's emits are heard under its slot path, with its innermost key and every key along the address", () => {
     const board = runtime.ensureActor(boardRef);
 
-    board.onEmit({
-      Opened: (payload) => expectTypeOf(payload).toEqualTypeOf<{}>(),
-      stack: {
-        checklist: {
-          Checked: (payload, { key, keys }) => {
-            expectTypeOf(payload).toEqualTypeOf<{ readonly text: string }>();
-            expectTypeOf(key).toEqualTypeOf<string>();
-            expectTypeOf(keys).toEqualTypeOf<readonly [string, string]>();
+    expectTypeOf(
+      board.onEmit({
+        Opened: (payload) => expectTypeOf(payload).toEqualTypeOf<Record<never, never>>(),
+        stack: {
+          checklist: {
+            Checked: (payload, { key, keys }) => {
+              expectTypeOf(payload).toEqualTypeOf<{ readonly text: string }>();
+              expectTypeOf(key).toEqualTypeOf<string>();
+              expectTypeOf(keys).toEqualTypeOf<readonly [string, string]>();
+            },
           },
         },
-      },
-    });
+      }),
+    ).toEqualTypeOf<() => void>();
     // @ts-expect-error React O3: a fragment's emits are heard only under its instance name
     board.onEmit({ Checked: () => undefined });
     // @ts-expect-error Machines O1: a misspelt slot
@@ -238,10 +250,14 @@ describe("declared props (Machines O1, O7, O8; Runtime O3)", () => {
 
     pager.setProps({ size: 10 });
     pager.setProps({ total: undefined });
-    expectTypeOf(pager.setProps).parameter(0).toEqualTypeOf<{
-      readonly total?: number | undefined;
-      readonly size?: number | undefined;
-    }>();
+    expectTypeOf(pager.setProps)
+      .parameter(0)
+      .toEqualTypeOf<{ readonly [K in keyof PagerProps]?: PagerProps[K] | undefined }>();
+    expectTypeOf(
+      runtime.createActor(PagerMachine, { input: {}, props: { size: 10 } }).getSnapshot(),
+    ).toEqualTypeOf<Option.Option<Snapshot<typeof Pager, "outside">>>();
+    expectTypeOf(runtime.ensureActor(screenRef)).toEqualTypeOf<Actor<typeof Screen>>();
+    expectTypeOf(actorRef(ScreenMachine, "other")).toEqualTypeOf<ActorRef<typeof Screen>>();
     // @ts-expect-error Machines O1: a prop is of its declared Schema
     pager.setProps({ total: "95" });
     // @ts-expect-error Machines O1: no prop of that name
@@ -253,12 +269,13 @@ describe("declared props (Machines O1, O7, O8; Runtime O3)", () => {
   });
 
   it("the snapshot shows props beside memory, and P names each prop", () => {
-    const pager = runtime.createActor(PagerMachine, { input: {}, props: {} });
-
-    expectTypeOf(pager.getSnapshot()).toEqualTypeOf<
-      Option.Option<Snapshot<typeof Pager, "outside">>
-    >();
     expectTypeOf<Snapshot<typeof Pager, "outside">["props"]>().toEqualTypeOf<PagerProps>();
+    expectTypeOf(
+      machine(Pager, ({ S, E, P }) => ({
+        default: S.READY,
+        onProps: [P.size.change({ event: E.Shrunk })],
+      })),
+    ).toEqualTypeOf<Machine<typeof Pager>>();
     machine(Pager, ({ S, E, P }) => ({
       default: S.READY,
       // @ts-expect-error Machines O7: no prop of that name
@@ -267,37 +284,55 @@ describe("declared props (Machines O1, O7, O8; Runtime O3)", () => {
   });
 
   it("Story.machine takes props and a props step typed by the declaration", () => {
-    const story = Story.machine(PagerMachine, { id: "types/pager", props: { total: 3 } })
-      .props({ size: 1 })
-      .checkpoint("one");
-
-    expectTypeOf(story.id).toEqualTypeOf<string>();
+    expectTypeOf(
+      Story.machine(PagerMachine, { id: "types/pager", props: { total: 3 } })
+        .props({ size: 1 })
+        .checkpoint("one").id,
+    ).toEqualTypeOf<string>();
     // @ts-expect-error Testing O1: no prop of that name
     Story.machine(PagerMachine, { id: "types/pager-bad" }).props({ count: 1 });
   });
 });
 
 describe("guard ports (Machines O1, O4)", () => {
-  it("a host fills a required guard with its declared payload; an optional one may be left unfilled", () => {
-    trait(
-      {
-        id: "Types/BadCard",
-        memory: {
-          id: Flow.input(Schema.String),
-          items: Flow.initial(
-            Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
-            [],
-          ),
-        },
-        traits: { checklist: Item.each({ of: "items", by: "id", max: 50 }) },
-      },
-      () => ({
+  const Shelf = definition({
+    id: "Types/Shelf",
+    states: ["OPEN"],
+    events: {},
+    memory: {
+      items: Flow.initial(
+        Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
+        [],
+      ),
+    },
+    traits: { items: Item.each({ of: "items", by: "id", max: 50 }) },
+  });
+
+  it("a host fills a required guard with its declared payload and its own memory; an optional one may be left unfilled", () => {
+    expectTypeOf(
+      machine(Shelf, ({ S }) => ({
+        default: S.OPEN,
         traits: {
-          // @ts-expect-error Machines O1: a required guard port left unfilled
-          checklist: { input: ({ item }) => ({ id: item.id, text: item.text }) },
+          items: {
+            input: ({ item }) => ({ id: item.id, text: item.text }),
+            guards: {
+              mayCheck: ({ payload, memory }) => {
+                expectTypeOf(payload).toEqualTypeOf<{ readonly text: string }>();
+
+                return memory.items.length > 1 || deny("LastItem");
+              },
+            },
+          },
         },
-      }),
-    );
+      })),
+    ).toEqualTypeOf<Machine<typeof Shelf>>();
+    machine(Shelf, ({ S }) => ({
+      default: S.OPEN,
+      traits: {
+        // @ts-expect-error Machines O1: a required guard port left unfilled
+        items: { input: ({ item }) => ({ id: item.id, text: item.text }) },
+      },
+    }));
   });
 });
 
@@ -308,23 +343,28 @@ describe("context-slot wiring (Actors R18; routed with props, both type a machin
     events: {},
     memory: { who: Flow.initial(Schema.String, "") },
   });
+
   const AccountMachine = machine(Account, ({ S }) => ({ default: S.IN }));
+
   const Badge = definition({
     id: "Types/Badge",
     states: ["SHOWN"],
     events: {},
     context: { who: Flow.context(Account.M.who) },
   });
+
   const BadgeMachine = machine(Badge, ({ S }) => ({ default: S.SHOWN }));
 
   it("a slot is wired to a ref of its provider's machine, and to no other", () => {
-    app({
+    const wired = app({
       id: "types-wired",
       machines: {
         account: AccountMachine,
         badge: { machine: BadgeMachine, context: { who: actorRef(AccountMachine, "a") } },
       },
     });
+
+    expectTypeOf(wired.machines.badge.machine).toEqualTypeOf<typeof BadgeMachine>();
     app({
       id: "types-miswired",
       machines: {

@@ -22,6 +22,12 @@ export const toldFilled = (id: string) =>
     .send(roadmap, Board.E.AddItem({ card: "c1", id: "i3", text: "Publish", signOff: false }))
     .send(roadmap, Board.E.AddItem({ card: "c3", id: "i1", text: "Bisect", signOff: false }));
 
+const checked = (column: string, card: string, item: string, text: string) => ({
+  name: "Checked",
+  payload: { text },
+  address: `lanes[${column}]/stack[${card}]/checklist[${item}]`,
+});
+
 /**
  * "Check all" on the first card tells the view once per item, in the card's order, each under its
  * column, card and item; then the second card's item, whose id is the first card's first, is told
@@ -29,8 +35,14 @@ export const toldFilled = (id: string) =>
  */
 export const toldChecked = toldFilled("kanban/told-checked")
   .send(roadmap, Board.E.CheckAll({ card: "c1" }))
+  .emits(roadmap, [
+    checked("todo", "c1", "i1", "Draft"),
+    checked("todo", "c1", "i2", "Review"),
+    checked("todo", "c1", "i3", "Publish"),
+  ])
   .checkpoint("first card")
   .send(roadmap, Board.E.CheckAll({ card: "c3" }))
+  .emits(roadmap, [checked("doing", "c3", "i1", "Bisect")])
   .checkpoint("second card");
 
 /**
@@ -41,8 +53,10 @@ export const toldChecked = toldFilled("kanban/told-checked")
 export const toldRefused = toldFilled("kanban/told-refused")
   .send(roadmap, Board.E.AddItem({ card: "c1", id: "i4", text: "Sign off", signOff: true }))
   .send(roadmap, Board.E.CheckAll({ card: "c1" }))
+  .emits(roadmap, [])
   .checkpoint("refused")
   .send(roadmap, Board.E.CheckAll({ card: "c3" }))
+  .emits(roadmap, [checked("doing", "c3", "i1", "Bisect")])
   .checkpoint("other card");
 
 /**
@@ -53,12 +67,18 @@ export const toldRefused = toldFilled("kanban/told-refused")
 export const toldFrozen = toldFilled("kanban/told-frozen")
   .send(roadmap, Board.E.ShowTable())
   .send(roadmap, Board.E.CheckAll({ card: "c1" }))
+  .emits(roadmap, [])
   .checkpoint("table")
   .send(roadmap, Board.E.ShowBoard())
-  .checkpoint("board again")
   .reload()
+  .emits(roadmap, [])
   .checkpoint("reloaded")
   .send(roadmap, Board.E.CheckAll({ card: "c1" }))
+  .emits(roadmap, [
+    checked("todo", "c1", "i1", "Draft"),
+    checked("todo", "c1", "i2", "Review"),
+    checked("todo", "c1", "i3", "Publish"),
+  ])
   .checkpoint("checked");
 
 /**

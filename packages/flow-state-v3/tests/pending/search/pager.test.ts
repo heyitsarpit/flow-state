@@ -3,7 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { actorRef, definition, Flow, FlowError, runtimeSetup, trait } from "../../../src/index.ts";
 import { results } from "../../../fixtures/search/operations/reads.ts";
 import { played } from "../../rules/played.ts";
-import { toldIn } from "../channels.ts";
+import { sweptClean } from "../../fragments.ts";
+import { emitBreaches } from "../channels.ts";
 
 // The results list's pager: the total and the page size are the view's props; the page is the
 // pager's own. Expected results: Changes R8, R20, I16 and its applier row C6 (an Inputs change
@@ -12,22 +13,13 @@ import { toldIn } from "../channels.ts";
 
 const stories = () => import("../../../fixtures/search/pending/pager-stories.ts");
 
-const pages = (offsets: ReadonlyArray<readonly [number, number]>) =>
-  offsets.map(([page, offset]) => ["Search/Pager", "", "PageChanged", { page, offset }] as const);
-
 describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
   it.fails("Machines O2: each move tells the view the page to read and its offset; past the end, no such page and the same page are refused and tell nothing", async () => {
     const run = await played((await stories()).pagerStories.pagerUsual);
 
     expect(run.checkpoints.last.memory.page).toBe(4);
     expect(run.checkpoints["past the end"].memory.page).toBe(4);
-    expect(toldIn(run)).toEqual(
-      pages([
-        [1, 20],
-        [4, 80],
-        [3, 60],
-      ]),
-    );
+    expect(emitBreaches(run)).toEqual([]);
   });
 
   it.fails("Machines O7, Changes R8, I16: results that shrink below the page move it to the last page by a reaction, after a props change published alone with no memory written; an equal total is silent; a growing one publishes and moves nothing. Wrong ending: page five of three", async () => {
@@ -38,13 +30,7 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     expect(run.checkpoints.same.memory.page).toBe(2);
     expect(run.checkpoints.grown.memory.page).toBe(2);
     expect(run.checkpoints.emptied.memory.page).toBe(0);
-    expect(toldIn(run)).toEqual(
-      pages([
-        [4, 80],
-        [2, 40],
-        [0, 0],
-      ]),
-    );
+    expect(emitBreaches(run)).toEqual([]);
 
     const published = run.evidence.flatMap((e) =>
       e._tag === "Published" && e.actor.machine === "Search/Pager" ? [[e.why, e.memory]] : [],
@@ -66,7 +52,7 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     expect(run.checkpoints.made.props).toEqual({ total: 0, size: 20 });
     expect(run.checkpoints.refused.memory.page).toBe(0);
     expect(run.checkpoints["second page"].memory.page).toBe(1);
-    expect(toldIn(run)).toEqual(pages([[1, 20]]));
+    expect(emitBreaches(run)).toEqual([]);
   });
 
   it.fails("E6: one exact page, 2^53 results and a page size of one; the far page's offset is exact", async () => {
@@ -76,12 +62,18 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     expect(run.checkpoints["one page"].memory.page).toBe(0);
     expect(run.checkpoints.far.memory.page).toBe(last);
     expect(run.checkpoints["size one"].memory.page).toBe(last + 1);
-    expect(toldIn(run)).toEqual(
-      pages([
-        [last, last * 20],
-        [last + 1, last + 1],
-      ]),
-    );
+    expect(emitBreaches(run)).toEqual([]);
+  });
+
+  it.fails("Changes R8, R20 (L5): 96 totals in a row move the page only when a total drops the shown page, one reaction and one emit each, in order", async () => {
+    const run = await played((await stories()).pagerStories.pagerBurst);
+
+    expect(run.checkpoints.emptied.memory.page).toBe(0);
+    expect(run.evidence.filter((e) => e._tag === "PropsChanged")).toHaveLength(95);
+  });
+
+  it.fails("Changes I14, Testing O1: a reload at every step of the pager Stories breaks no run rule; the pager comes back from the Story's props as last set", async () => {
+    await sweptClean(Object.values((await stories()).pagerStories));
   });
 
   it.fails("Changes Props (E7): a total below zero or a page size of zero is refused InvalidProps at setProps and at create, and the pager keeps its props", async () => {

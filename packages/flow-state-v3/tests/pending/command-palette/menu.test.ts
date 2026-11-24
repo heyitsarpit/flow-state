@@ -5,7 +5,7 @@ import { runtimeSetup } from "../../../src/index.ts";
 import { AppCommands } from "../../../fixtures/command-palette/adapters/commands.ts";
 import { command } from "../../../fixtures/command-palette/machines/commands.ts";
 import { played } from "../../rules/played.ts";
-import { toldIn } from "../channels.ts";
+import { emitBreaches } from "../channels.ts";
 
 // The view's own command menu: its commands, auto-highlight, wait and visibility are props.
 // Expected results: Changes R6, R8, R20, R21, I16 and its Props paragraph (a props update writes
@@ -34,7 +34,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     const run = await played((await stories()).menuStories.menuDefaults);
 
     expect(run.checkpoints.made.props).toEqual(DEFAULTS);
-    expect(toldIn(run)).toEqual([]);
+    expect(emitBreaches(run)).toEqual([]);
   });
 
   it.fails("Runtime O3: createActor overlays the given props on the defaults; the snapshot shows props beside memory", async () => {
@@ -140,13 +140,53 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
   });
 });
 
+describe("props under load (fixtures.md L5; Changes R8, R20, R21)", () => {
+  it.fails("Changes R8, R21: 200 patches sent in a row while the palette's run is held are each served in order, the equal ones silent, and the menu ends on the last list", async () => {
+    const { paletteTold, told } = await import("../../../fixtures/command-palette/pending/app.ts");
+    const { Palette } = await import("../../../fixtures/command-palette/pending/palette.ts");
+    const { Menu, MenuMachine } = await import("../../../fixtures/command-palette/pending/menu.ts");
+    const { CommandsApi } = await import("../../../fixtures/command-palette/services.ts");
+    const { commands, configure } =
+      await import("../../../fixtures/command-palette/stories/usual.ts");
+    const { Layer } = await import("effect");
+    // A test double of the commands service whose answer never comes: the run stays held.
+    const held = Layer.succeed(CommandsApi, CommandsApi.of({ run: () => Effect.never }));
+    const runtime = runtimeSetup({ app: paletteTold, services: held }).construct();
+    Effect.runSync(runtime.ready());
+    const palette = runtime.ensureActor(told);
+    const menu = runtime.createActor(MenuMachine, { input: {}, props: {} });
+    const evidence: Array<Evidence> = [];
+    const lists = Array.from({ length: 200 }, (_, n) =>
+      Array.from({ length: 1 + Math.floor(n / 2) }, (_, k) =>
+        command(`c${String(k)}`, `C${String(k)}`),
+      ),
+    );
+    let first = true;
+
+    palette.send(configure(commands));
+    palette.send(Palette.E.Run({ key: "calendar" }));
+    attachInspector(runtime, (e) => {
+      evidence.push(e);
+      if (!first || e._tag !== "Turn") return;
+      first = false;
+      for (const list of lists) menu.setProps({ commands: list });
+      menu.send(Menu.E.Enter());
+    });
+    menu.send(Menu.E.Typed({ text: "" }));
+
+    expect(evidence.filter((e) => e._tag === "PropsChanged")).toHaveLength(100);
+    expect(Option.map(menu.getSnapshot(), (s) => s.props.commands.length)).toEqual(
+      Option.some(100),
+    );
+    expect(evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : [])).at(-1)).toBe("Enter");
+  });
+});
+
 describe("every reader of memory reads the props of the same snapshot (Changes R22; Machines O3)", () => {
   it.fails("guard and emit mapper: typing then Enter chooses Copy and tells its label from the props", async () => {
     const run = await played((await stories()).menuStories.menuUsual);
 
-    expect(toldIn(run)).toEqual([
-      ["Palette/Menu", "", "Chose", { command: "copy", label: "Copy" }],
-    ]);
+    expect(emitBreaches(run)).toEqual([]);
     expect(run.checkpoints.chosen.memory).toEqual({
       query: "",
       highlighted: null,
@@ -161,7 +201,7 @@ describe("every reader of memory reads the props of the same snapshot (Changes R
     expect(run.checkpoints.shrunk.memory.highlighted).toBe(null);
     expect(run.checkpoints.same.memory).toEqual(run.checkpoints.shrunk.memory);
     expect(run.evidence.filter((e) => e._tag === "PropsChanged")).toHaveLength(1);
-    expect(toldIn(run)).toEqual([["Palette/Menu", "", "Chose", { command: "cut", label: "Cut" }]]);
+    expect(emitBreaches(run)).toEqual([]);
   });
 
   it.fails("a schedule's delay, restartOn and paused read props: the view's wait, a new list starting it over, a hidden menu holding it", async () => {

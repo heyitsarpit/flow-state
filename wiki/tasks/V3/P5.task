@@ -758,6 +758,13 @@ tasks
             Takes T109's A8 (orchestrator, 2026-11-24): .rules(build) on a trait and a subroutine typed (a trait's
             builder has E and turn, no S, terminals or in; a subroutine's has its own S and E with hostEvents; app Story
             rule tokens include placed fragments' at depth two); pins in tests/pending/types/fragment-rules.test-d.ts.
+        comment     2026-11-24T03:12:26Z
+            Routed from @task.V3.T76 (orchestrator's ruling Q4, 2026-11-24): `runRules` on Story.machine, Story.app and
+            Story.fragment together, with their judging of a machine's `.rules(...)`. Pins owed, two-sided in
+            `tests/types/`: each constructor's options take `runRules` (a run rules list) and refuse a misspelt option;
+            Story.machine(PagerMachine, { id, props, runRules }) still types its `props` step. The slice's machine
+            Stories (`palette/menu-*`, `search/pager-*`) take none until then. Why here: no constructor takes run rules
+            today, so the word lands on all three at once.
     T108
         title       Story presentation: StoryPlayer and definePresentation
         status      draft

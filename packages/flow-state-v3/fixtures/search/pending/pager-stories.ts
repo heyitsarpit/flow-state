@@ -7,6 +7,11 @@ import { Pager, PagerMachine } from "./pager.ts";
 export const pagerStory = (id: string) =>
   Story.machine(PagerMachine, { id, props: { total: 95, size: 20 } });
 
+const changed = (page: number, offset: number) => ({
+  name: "PageChanged",
+  payload: { page, offset },
+});
+
 /**
  * The user pages to the last page and back one; past the end, a page that does not exist and the
  * page already shown are refused.
@@ -14,12 +19,15 @@ export const pagerStory = (id: string) =>
 export const pagerUsual = pagerStory("search/pager-usual")
   .send(Pager.E.Next())
   .send(Pager.E.Go({ page: 4 }))
+  .emits([changed(1, 20), changed(4, 80)])
   .checkpoint("last")
   .send(Pager.E.Next())
   .send(Pager.E.Go({ page: 5 }))
   .send(Pager.E.Go({ page: 4 }))
+  .emits([])
   .checkpoint("past the end")
   .send(Pager.E.Prev())
+  .emits([changed(3, 60)])
   .checkpoint("back one");
 
 /**
@@ -30,14 +38,18 @@ export const pagerUsual = pagerStory("search/pager-usual")
  */
 export const pagerShrunk = pagerStory("search/pager-shrunk")
   .send(Pager.E.Go({ page: 4 }))
+  .emits([changed(4, 80)])
   .checkpoint("last")
   .props({ total: 41 })
+  .emits([changed(2, 40)])
   .checkpoint("shrunk")
   .props({ total: 41 })
   .checkpoint("same")
   .props({ total: 400 })
+  .emits([])
   .checkpoint("grown")
   .props({ total: 0 })
+  .emits([changed(0, 0)])
   .checkpoint("emptied");
 
 /**
@@ -49,10 +61,14 @@ export const pagerDefaults = Story.machine(PagerMachine, { id: "search/pager-def
   .send(Pager.E.Next())
   .send(Pager.E.Prev())
   .send(Pager.E.Go({ page: 0 }))
+  .emits([])
   .checkpoint("refused")
   .props({ total: 21 })
   .send(Pager.E.Next())
+  .emits([changed(1, 20)])
   .checkpoint("second page");
+
+const LAST = Math.ceil(2 ** 53 / 20) - 1;
 
 /**
  * Totals at the edges: exactly one page, 2^53 results, and a page size of one.
@@ -62,15 +78,33 @@ export const pagerEdges = Story.machine(PagerMachine, {
   props: { total: 20, size: 20 },
 })
   .send(Pager.E.Next())
+  .emits([])
   .checkpoint("one page")
   .props({ total: 2 ** 53 })
-  .send(Pager.E.Go({ page: Math.ceil(2 ** 53 / 20) - 1 }))
+  .send(Pager.E.Go({ page: LAST }))
+  .emits([changed(LAST, LAST * 20)])
   .checkpoint("far")
   .props({ size: 1 })
   .send(Pager.E.Next())
+  .emits([changed(LAST + 1, LAST + 1)])
   .checkpoint("size one");
+
+/**
+ * Results that change faster than the user pages: on the last of five pages, the view sends the
+ * totals from 95 down to 0, one result fewer each time. Only the totals that drop the shown page
+ * move it, each by one reaction that tells the view once, in order.
+ */
+export const pagerBurst = Array.from({ length: 96 }, (_, n) => 95 - n)
+  .reduce(
+    (story, total) => story.props({ total }),
+    pagerStory("search/pager-burst")
+      .send(Pager.E.Go({ page: 4 }))
+      .emits([changed(4, 80)]),
+  )
+  .emits([changed(3, 60), changed(2, 40), changed(1, 20), changed(0, 0)])
+  .checkpoint("emptied");
 
 /**
  * Every pager Story, by name.
  */
-export const pagerStories = { pagerUsual, pagerShrunk, pagerDefaults, pagerEdges };
+export const pagerStories = { pagerUsual, pagerShrunk, pagerDefaults, pagerEdges, pagerBurst };
