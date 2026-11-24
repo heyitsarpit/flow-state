@@ -1,0 +1,74 @@
+import { Duration } from "effect";
+import { Story } from "../../../src/host/testing/index.ts";
+import { OrderForm } from "../machines/order-form.ts";
+import { basket, orderSetup } from "../order-app.ts";
+import { Orders, OrdersFake } from "../server/orders.ts";
+
+const E = OrderForm.E;
+
+/**
+ * The order form with its orders server: every order Story starts here.
+ */
+export const orderStory = (id: string) =>
+  Story.app(orderSetup, { id, fixtures: [OrdersFake] }).ensure(basket);
+
+/**
+ * Apples and pears added, each with what is left of it; three apples stepped up one at a time;
+ * five pears asked for where three are left, so the line stops at three; the order saved with
+ * both lines.
+ */
+export const orderUsual = orderStory("number-input/order-usual")
+  .send(basket, E.Add({ product: "apples" }))
+  .send(basket, E.Add({ product: "pears" }))
+  .checkpoint("stocked")
+  .send(basket, E.Quantity({ product: "apples", by: 1 }))
+  .send(basket, E.Quantity({ product: "apples", by: 1 }))
+  .send(basket, E.Quantity({ product: "apples", by: 1 }))
+  .send(basket, E.Quantity({ product: "pears", by: 5 }))
+  .checkpoint("filled")
+  .send(basket, E.Save())
+  .checkpoint("saved");
+
+/**
+ * Pears restocked down to one while three are on the order: the line comes down to one, and a
+ * save made before the restock landed is replaced by the newest.
+ */
+export const orderRestocked = orderStory("number-input/order-restocked")
+  .send(basket, E.Add({ product: "pears" }))
+  .send(basket, E.Quantity({ product: "pears", by: 3 }))
+  .world(Orders.save.hold())
+  .send(basket, E.Save())
+  .world(Orders.restock({ product: "pears", left: 1 }))
+  .advance("31 seconds")
+  .send(basket, E.Add({ product: "apples" }))
+  .checkpoint("restocked")
+  .send(basket, E.Save())
+  .world(Orders.save.release())
+  .checkpoint("saved");
+
+/**
+ * How many lines the big order has.
+ */
+export const LINES = 64;
+
+/**
+ * Sixty-four products on one order, none of them stocked, each stepped up and down at once, a
+ * millisecond apart: every line ends at zero, its stock, and one save holds them all.
+ */
+export const orderMany = Array.from({ length: LINES }, (_, n) => `p${String(n)}`)
+  .reduce(
+    (story, product) =>
+      story
+        .send(basket, E.Add({ product }))
+        .send(basket, E.Quantity({ product, by: 2 }))
+        .send(basket, E.Quantity({ product, by: -1 }))
+        .advance(Duration.millis(1)),
+    orderStory("number-input/order-many"),
+  )
+  .send(basket, E.Save())
+  .checkpoint("saved");
+
+/**
+ * Every Story of the order form, by name.
+ */
+export const orderStories = { orderUsual, orderRestocked, orderMany };

@@ -1097,11 +1097,14 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
 An order form of steppers, grown around today's stepper. Source: ui-sdk's number-input tests.
 
 - **Machines:**
-  - `Number/Stepper` (have), shared. From step 6 it declares `props` (`min`, `max`, `step`) with defaults and emits
-    `Committed`, as @task.V3.T78 scopes.
-  - `OrderForm` (step 6), shared, creating one local stepper per field and hearing `Committed`.
+  - `Number/Stepper` (have), shared. From step 6 it is local and declares `props` (`value`, `min`, `max`, `step`,
+    `percent`, `fractionDigits`, `wheel`, `disabled`) with defaults and emits `Change { by }`, as @task.V3.T78 scopes
+    [proposed] (the value as a prop against W8b's value in memory is the user's question on @task.V3.T78).
+  - `Number/OrderForm` (step 6), shared, persisted; the view makes a stepper per line and relays its `Change` as
+    `Quantity`, since a machine does not hear another's emits.
 - **Operations:** R `stock` (step 6, feeds `max`); T `saveOrder` (step 6, `latest`).
-- **Journeys:** 1. Order: R `stock` → steppers get `max` → hold to repeat → blur emits `Committed` → T `saveOrder`.
+- **Journeys:** 1. Order: R `stock` → steppers get `max` → hold to repeat → each step emits `Change { by }`, which
+  the view relays as `Quantity` → T `saveOrder`.
 - **Features by step:**
   - **used today:** compound `states` (`Number/Stepper`); guards, `deny`,
     `check` (`Number/Stepper`); `schedules` with `armOn` (hold to repeat).
@@ -1110,6 +1113,9 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
     `latest`, `Superseded` (T `saveOrder`).
   - **step 18:** `useActor` (React) (Strict Mode).
 - **Scenarios:**
+  - [ ] **Props and emits (@task.V3.T78; red at requirements, `tests/pending/number-input/stepper.test.ts`):**
+    NUMBER-1 to NUMBER-12 on the new face and `number-input/edges`; the order form in
+    `tests/number-input/orders.test.ts`: `number-input/order-usual`, `-order-restocked`, `-order-many` (S2 × 64).
   - [ ] **Usual:** step, hold, type, blur (have). Stepping stops on the grid. Copies
     [number-input.test.ts:53][ui-number] "End and the increment button stop at the highest value on the step grid".
   - [ ] **Load:** 150 steps (have); L5: press and release interleaved with the wheel for thousands of turns.
@@ -1426,18 +1432,22 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     `ChecklistItem` ◂ `Card`, each via `.each`; collapsed columns are `.resumable()`.
   - `CardDetail` (step 2), local, ⇠ `board`; a lazy entry from step 15.
   - `CardMenu` and `Toaster` (step 8, @task.V3.T72), local and shared, with `Toast` ◂ `Toaster` via `.each`.
+    `Toaster` ⇠ `Preferences` (new, shared, persisted: how long a toast shows and how many show); `CardMenu` places
+    the `MenuNav` trait on OPEN and the `MenuAction` (a running archive) and `MoveTo` (boards) subroutines; app
+    `kanbanUi` (`fixtures/kanban/ui-app.ts`).
   - `AssigneePicker` (step 8, @task.V3.T73), local, with `props` and the `Picked` emit.
 - **Operations:**
   - R: `cards`, `comments` (step 4); `boards`, `users` (step 8); `cards` becomes a domain at step 12.
   - T: `moveCard` (step 2, `latest` per card; `guarded` from step 12); `addComment` (step 4, `serialize` per card);
-    `deleteComment` (step 4); `archiveCard` (step 8); `assign` (step 8).
+    `deleteComment` (step 4); `archiveCard` (step 8, `latest` per card); `restoreCard` (step 8, `serialize` per
+    card); `assign` (step 8). `boards`, `archiveCard` and `restoreCard` call the workspace service.
   - S: `boardEvents` (step 11).
 - **Journeys:**
   1. Move: drag a card; the server confirms, rejects or modifies it.
   2. Discuss: open `CardDetail` → add a comment → delete one.
   3. Checklist: "check all" raised into the items.
   4. Archive: T `archiveCard` → a toast.
-  5. Move to board: `CardMenu` loads R `boards` → sends `CardArrived` to the other `Board`.
+  5. Move to board: `CardMenu` loads R `boards` → tells the view `Moving { board }`, which moves the card.
   6. Assign: `AssigneePicker` → R `users` → T `assign`.
   7. Together: another user's change arrives on S `boardEvents` while my move is pending.
   8. Filter: R `cards` keeps the previous cards shown.
@@ -1455,8 +1465,9 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
   - **step 7:** release versions, saved-shape reset, migration (release 2 of `Board`). `NotSent { OldVersion }`:
     cut: @plan.Pending D42.
   - **step 8:** `keys`, `paused`, `pausedBy`, `restartOn`, `disarmOn` (`Toast`'s pause reasons); `props`, `onProps`
-    (`AssigneePicker`); `emits`, `onEmit` (`AssigneePicker`'s `Picked`); `send(ref, event)` (`CardMenu` sends
-    `CardArrived` to another `Board`).
+    (`AssigneePicker`; `CardMenu`'s buttons, read-only, disabled and priority); `emits`, `onEmit`
+    (`AssigneePicker`'s `Picked`; `Toaster`'s `Shown`, `Dismissed`, `Focus`; `CardMenu`'s `Chose`, `Moving`,
+    `Prioritized`, `Focus`); `send(ref, event)`: none (see the card menu's move below).
   - **step 12:** `guarded` (T `moveCard`); `entity`, `domain`, `read(...).list`/`.one`/`.byKey` (the `cards` domain);
     `predicts`, repair, `basedOn` (T `moveCard` predicts); `.gone` tombstones (a card deleted by another user);
     `pagedBy`, `more` (`cards` pages).
@@ -1496,6 +1507,27 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     local actor ⇠ the roadmap's columns) in `kanban/card-detail`, T `addComment` (`serialize` per card, owned by
     `Card`, no cancel listed, so a disposal keeps it on the wire) in `kanban/board-disposed-mid-comment`; samples `kanban-board` (a repeated card key among
     them, repaired).
+  - **Toaster (@task.V3.T129; red at requirements, `tests/kanban/toaster.test.ts`):** toasts newest first, one keyed
+    `expire` timer per toast held by `Hovered`, `Hidden` (context `visible`) and `Pressing`, restarted by title or
+    kind; the archive and its undo owned by the toaster, which outlives its toasts. Sources: [toast.test.ts][ui-toast],
+    [toast-swipe.test.ts][ui-swipe] (mapping on @task.V3.T129).
+    - [ ] Usual and queue: red: `kanban/toaster-usual`, `-queue`, `-preferences`, `-focus`, `-swiped`.
+    - [ ] Timers: red: `kanban/toaster-paused` (several reasons at once), `-hidden`, `-arrives-hidden`, `-updated`,
+      `-same-deadline`, `-reshown` (wrong ending), `-press-gone` (wrong ending).
+    - [ ] Archive and undo: red: `kanban/toaster-archive` (lost answer, closed while out), `-undo` (late refusal on a
+      reused id, wrong ending).
+    - [ ] Load, structure, edges: red: `kanban/load-toaster-burst` (L5, S8), `-full` (E4, S2), `-edges` (E1, E5).
+  - **Card menu (@task.V3.T130; red at requirements, `tests/kanban/menu.test.ts`):** local, by `Story.machine`.
+    Sources: the `menu-*.test.ts` files of [ui-menu-pending][ui-menu-pending] and [ui-menu-unmount][ui-menu-unmount]
+    and their siblings (mapping on @task.V3.T130).
+    - [ ] Usual: red: `kanban/menu-usual`, `-read-only`, `-priority`.
+    - [ ] Archive: red: `kanban/menu-archive`, `-archive-refused`, `-archive-reopened` (wrong ending), `-shortcut`.
+    - [ ] Gestures and buttons: red: `kanban/menu-long-press`, `-trigger-gone`.
+    - [ ] Submenu abandoned mid-load: red: `kanban/menu-move-abandoned` (wrong ending).
+    - [ ] Load: red: `kanban/load-menu-busy` (L5).
+    - **The move goes through the view** [decided: agent requirements 2026-11-24] Why: a local menu tells its view
+      `Moving`, as every other choice of the menu does, and a menu Story (`Story.machine`) has no board to send to.
+      Reverse: a `send(board(to), …)` action on Pick.
   - **Usual:**
     - [ ] Step 4 rows (`cards`, `comments`, `addComment`, `deleteComment`): left: @task.V3.T109 and
       @task.V3.T110, needs `.each` (kanban's `Board` holds its columns and cards by it); `subscribe.each` rows left:

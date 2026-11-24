@@ -1,0 +1,318 @@
+import { Predicate } from "effect";
+import { describe, expect, it } from "vite-plus/test";
+import { toaster } from "../../fixtures/kanban/ui-app.ts";
+import { Workspaces } from "../../fixtures/kanban/server/workspace.ts";
+import { BURST, toasterStories } from "../../fixtures/kanban/pending/toaster-stories.ts";
+import { type Cut, evidenceOf, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
+import { Toaster } from "../../fixtures/kanban/machines/toaster.ts";
+import { sweptClean } from "../fragments.ts";
+import { played } from "../rules/played.ts";
+import { timersOf } from "../timers.ts";
+
+// The kanban toaster: a shared actor listing toasts, each placed as a `Toast` copy, one keyed
+// `expire` timer per toast held by named reasons. Expected results: Schedules R8 (timers are
+// independent), R11 (starts, stops and steps; a re-armed key inherits nothing), R12 (a firing
+// names its arming; equal deadlines by key text, each its own turn; a denied send is the
+// machine's answer), Changes R19 (an emit goes out with the turn that shows it), the toaster
+// decisions (restartOn selects a toast's title and kind; keys leave out loading toasts; a shared
+// toaster's visible count is context), and the toast scenarios the catalog maps.
+
+const S = toasterStories;
+
+// A cut without the toaster fails the test.
+const memoryAt = (cut: Cut) => {
+  const snapshot = cut.read(toaster);
+
+  if (snapshot === undefined) throw new Error("the toaster has no snapshot at this cut");
+
+  return snapshot.memory;
+};
+
+const ids = (cut: Cut) => memoryAt(cut).toasts.map((t) => t.id);
+
+const expireAt = (cut: Cut) => {
+  const timers = timersOf(cut.read(toaster));
+
+  return Predicate.hasProperty(timers, "expire") ? timers.expire : [];
+};
+
+// How many toasts count down at a cut: timers due, not held.
+const counting = (cut: Cut) => {
+  const list = expireAt(cut);
+
+  return Array.isArray(list)
+    ? Array.from<unknown>(list).filter((t) => Predicate.hasProperty(t, "dueAt")).length
+    : 0;
+};
+
+const due = (id: string, dueAt: number) => ({ key: { id }, dueAt });
+
+const held = (id: string, left: number, pausedBy: ReadonlyArray<string>) => ({
+  key: { id },
+  left,
+  pausedBy,
+});
+
+// Schedules I5: each toast's timer fires at most once per arming, so a toast shown once is closed
+// by its timer at most once between its Shown and the next Shown of its id.
+const firedTwice = (run: StoryRun) => {
+  const emitted = run.evidence.flatMap((e) =>
+    e._tag === "Emitted" && Predicate.hasProperty(e.payload, "id")
+      ? [{ name: e.name, id: String(e.payload.id) }]
+      : [],
+  );
+
+  const open = new Map<string, number>();
+
+  return emitted.flatMap(({ name, id }) => {
+    if (name === "Shown") open.set(id, 0);
+
+    if (name !== "Dismissed") return [];
+    const closes = (open.get(id) ?? 0) + 1;
+    open.set(id, closes);
+
+    return closes > 1 ? [`${id} closed twice`] : [];
+  });
+};
+
+describe("the toaster's queue", () => {
+  it.fails("toasts list newest first; an id shown again changes in place and is not announced again; a close reports its reason and moves focus; close all reports each; an update of a closed toast is refused", async () => {
+    const run = await played(S.toasterQueue);
+
+    expect(ids(run.checkpoints.three)).toEqual(["c", "b", "a"]);
+    expect(memoryAt(run.checkpoints["b again"]).toasts).toEqual([
+      expect.objectContaining({ id: "c" }),
+      { id: "b", title: "b again", description: "now", kind: "success", lasts: 1000, card: null },
+      expect.objectContaining({ id: "a" }),
+    ]);
+    expect(ids(run.checkpoints.closed)).toEqual([]);
+    expect(evidenceOf(run, Toaster.E.Update).filter((e) => e._tag === "Denied")).toHaveLength(1);
+  });
+
+  it.fails("a toast with no length of its own shows for the member's length; an error is announced at once; a loading toast stays until updated, then counts from the update", async () => {
+    const run = await played(S.toasterUsual);
+
+    expect(expireAt(run.checkpoints.showing)).toEqual([due("saved", 5000)]);
+    expect(ids(run.checkpoints.gone)).toEqual([]);
+    expect(expireAt(run.checkpoints.two)).toEqual([due("sync", 13_000)]);
+    expect(ids(run.checkpoints["loading stays"])).toEqual(["upload"]);
+    expect(expireAt(run.checkpoints.updated)).toEqual([due("upload", 70_000)]);
+    expect(ids(run.checkpoints.end)).toEqual([]);
+  });
+
+  it.fails("the member's preferences, read as context, set the default length; a sticky toast is never timed", async () => {
+    const run = await played(S.toasterPreferences);
+
+    expect(expireAt(run.checkpoints.before)).toEqual([due("a", 8000)]);
+    expect(ids(run.checkpoints["pinned stays"])).toEqual(["pinned"]);
+    expect(expireAt(run.checkpoints["pinned stays"])).toEqual([]);
+  });
+
+  it.fails("closing by the button moves focus to the toast after it, else the one before, else the page", async () => {
+    await played(S.toasterFocus);
+  });
+});
+
+describe("the toaster's timers (Schedules R8, R11, R12)", () => {
+  it.fails("Schedules R8: pausing keeps the time left, reasons hold separately and in declaration order, and the countdown resumes from what was left", async () => {
+    const run = await played(S.toasterPaused);
+
+    expect(expireAt(run.checkpoints.hovered)).toEqual([held("a", 3000, ["Hovered"])]);
+    expect(expireAt(run.checkpoints.both)).toEqual([held("a", 3000, ["Hovered", "Pressing"])]);
+    expect(expireAt(run.checkpoints.pressed)).toEqual([held("a", 3000, ["Pressing"])]);
+    expect(expireAt(run.checkpoints["let go"])).toEqual([due("a", 19_000)]);
+    expect(ids(run.checkpoints.almost)).toEqual(["a"]);
+    expect(ids(run.checkpoints.end)).toEqual([]);
+  });
+
+  it.fails("Schedules R8: a toast pushed out of view waits with its time while another counts; back in view it resumes", async () => {
+    const run = await played(S.toasterHidden);
+
+    expect(expireAt(run.checkpoints.pushed)).toEqual([held("a", 1500, ["Hidden"]), due("b", 2500)]);
+    expect(expireAt(run.checkpoints.back)).toEqual([due("a", 4000)]);
+    expect(ids(run.checkpoints.almost)).toEqual(["a"]);
+  });
+
+  it.fails("Schedules R11: a changed title restarts the full length, an update that changes neither title nor kind does not, and a sticky toast given a length starts counting it", async () => {
+    const run = await played(S.toasterUpdated);
+
+    expect(expireAt(run.checkpoints.restarted)).toEqual([due("a", 1900)]);
+    expect(expireAt(run.checkpoints["same title"])).toEqual([due("a", 1900)]);
+    expect(expireAt(run.checkpoints["p counts"])).toEqual([due("p", 17_900)]);
+  });
+
+  it.fails("Schedules R12: equal deadlines fire by key text, each in its own turn", async () => {
+    const run = await played(S.toasterSameDeadline);
+
+    expect(turnsOf(run, Toaster.E.Expired)).toHaveLength(2);
+    expect(ids(run.checkpoints.end)).toEqual([]);
+  });
+
+  it.fails("Schedules R12: the old timer's firing never takes a toast shown again under its id. Wrong ending: the new toast gone at once", async () => {
+    const run = await played(S.toasterReshown);
+
+    expect(ids(run.checkpoints["old time"])).toEqual(["x"]);
+    expect(expireAt(run.checkpoints["old time"])).toEqual([due("x", 1999)]);
+    expect(ids(run.checkpoints.almost)).toEqual(["x"]);
+    expect(ids(run.checkpoints.end)).toEqual([]);
+  });
+
+  it.fails("a second press of a pressed toast is refused; a press goes with its toast, so the toast shown again counts down. Wrong ending: a press left behind holds it for good", async () => {
+    const run = await played(S.toasterPressGone);
+
+    expect(expireAt(run.checkpoints["pressed once"])).toEqual([held("a", 1000, ["Pressing"])]);
+    expect(memoryAt(run.checkpoints["shown again"]).pressed).toEqual([]);
+    expect(expireAt(run.checkpoints["shown again"])).toEqual([due("a", 1000)]);
+    expect(ids(run.checkpoints.end)).toEqual([]);
+  });
+
+  it.fails("a swipe takes the toast and moves no focus; a press let go short of a swipe leaves it", async () => {
+    const run = await played(S.toasterSwiped);
+
+    expect(ids(run.checkpoints.end)).toEqual(["a"]);
+  });
+});
+
+describe("the archive and its undo (Changes R17; Schedules R12)", () => {
+  it.fails("a loading toast waits for the archive, then shows its result for a fresh five seconds; a refusal is an error with its reason; a toast closed while its archive is out stays closed and the card is archived", async () => {
+    const run = await played(S.toasterArchive);
+
+    expect(memoryAt(run.checkpoints.archiving).toasts).toEqual([
+      {
+        id: "t1",
+        title: "Archiving Write the spec",
+        description: "",
+        kind: "loading",
+        lasts: "default",
+        card: "c1",
+      },
+    ]);
+    expect(expireAt(run.checkpoints["still archiving"])).toEqual([]);
+    expect(memoryAt(run.checkpoints.archived).toasts).toEqual([
+      {
+        id: "t1",
+        title: "Archived Write the spec",
+        description: "",
+        kind: "success",
+        lasts: "default",
+        card: "c1",
+      },
+    ]);
+    expect(expireAt(run.checkpoints.archived)).toEqual([due("t1", 65_000)]);
+    expect(ids(run.checkpoints["archived gone"])).toEqual([]);
+    expect(memoryAt(run.checkpoints.refused).toasts).toEqual([
+      {
+        id: "t2",
+        title: "Couldn't archive Pick a name",
+        description: "locked",
+        kind: "error",
+        lasts: "default",
+        card: "c2",
+      },
+    ]);
+    expect(ids(run.checkpoints["closed while out"])).toEqual(["t2"]);
+    expect(run.checkpoints["closed while out"].read(Workspaces).archived).toEqual(["c1", "c3"]);
+    expect(memoryAt(run.checkpoints.unsure).toasts[0]).toEqual({
+      id: "t4",
+      title: "Not sure Ship it was archived",
+      description: "",
+      kind: "error",
+      lasts: "default",
+      card: "c4",
+    });
+  });
+
+  it.fails("while its undo is out a toast refuses a swipe and does not time out; the card back, it says so and counts again; a refused undo shows on the toast and goes with it", async () => {
+    const run = await played(S.toasterUndo);
+
+    expect(ids(run.checkpoints.kept)).toEqual(["t1"]);
+    expect(evidenceOf(run, Toaster.E.Release).filter((e) => e._tag === "Denied")).toHaveLength(1);
+    expect(ids(run.checkpoints.waiting)).toEqual(["t1"]);
+    expect(memoryAt(run.checkpoints.restored).toasts).toEqual([
+      expect.objectContaining({ id: "t1", title: "Restored Write the spec", kind: "success" }),
+    ]);
+    expect(expireAt(run.checkpoints.restored)).toEqual([due("t1", 16_000)]);
+    expect(ids(run.checkpoints["counted again"])).toEqual(["t1"]);
+    expect(run.checkpoints["counted again"].read(Workspaces).archived).toEqual([]);
+    expect(memoryAt(run.checkpoints["undo refused"]).stack).toEqual([
+      { key: "t2", id: "t2", failed: "locked" },
+      { key: "t1", id: "t1", failed: null },
+    ]);
+    expect(memoryAt(run.checkpoints["t2 again"]).stack).toEqual([
+      { key: "t2", id: "t2", failed: null },
+      { key: "t1", id: "t1", failed: null },
+    ]);
+    expect(memoryAt(run.checkpoints["late refusal"]).stack).toEqual([
+      { key: "t3", id: "t3", failed: null },
+      { key: "t2", id: "t2", failed: null },
+      { key: "t1", id: "t1", failed: null },
+    ]);
+  });
+});
+
+describe("the toaster under load and at its edges (Schedules I5, I7, I15; Changes I14)", () => {
+  it.fails("Schedules I5, I7: two hundred toasts over forty ids, hovered, pressed, swiped and closed at most four milliseconds apart: each toast is closed at most once per showing, and after a quiet minute none is left and no timer is", async () => {
+    const run = await played(S.toasterBurst);
+
+    expect(S.toasterBurst.steps.length).toBeGreaterThanOrEqual(BURST);
+    expect(
+      run.evidence.filter((e) => e._tag === "Emitted" && e.name === "Shown").length,
+    ).toBeGreaterThanOrEqual(40);
+    expect(firedTwice(run)).toEqual([]);
+    expect(counting(run.checkpoints.burst) <= 3).toBe(true);
+    expect(ids(run.checkpoints.quiet)).toEqual([]);
+    expect(expireAt(run.checkpoints.quiet)).toEqual([]);
+    expect(memoryAt(run.checkpoints.quiet).pressed).toEqual([]);
+  });
+
+  it.fails("E4: fifty-one toasts place the fifty newest as copies; one closed, the oldest is placed", async () => {
+    const run = await played(S.toasterFull);
+
+    expect(memoryAt(run.checkpoints["at fifty"]).stack).toHaveLength(50);
+    expect(memoryAt(run.checkpoints["at fifty"]).stack.map((t) => t.id)).toContain("s0");
+    expect(memoryAt(run.checkpoints.full).stack).toHaveLength(50);
+    expect(memoryAt(run.checkpoints.full).stack.map((t) => t.id)).not.toContain("s0");
+    expect(memoryAt(run.checkpoints["one closed"]).stack.map((t) => t.id)).toContain("s0");
+  });
+
+  it.fails("Schedules I15: closing all leaves no timer armed", async () => {
+    const run = await played(S.toasterPressGone);
+
+    expect(expireAt(run.checkpoints["all closed"])).toEqual([]);
+    expect(ids(run.checkpoints["all closed"])).toEqual([]);
+  });
+
+  it.fails("Schedules R11: a toast arriving out of view is armed held with its full time and counts only once in view", async () => {
+    const run = await played(S.toasterArrivesHidden);
+
+    expect(expireAt(run.checkpoints.arrived)).toEqual([
+      held("a", 3000, ["Hidden"]),
+      due("b", 1000),
+      due("c", 2000),
+    ]);
+    expect(expireAt(run.checkpoints["b gone"])).toEqual([due("a", 4000), due("c", 2000)]);
+    expect(ids(run.checkpoints.end)).toEqual([]);
+  });
+
+  it.fails("E1, E5: an empty toaster refuses what names a toast; 0 and −1 ms run out at once, 2^31 − 1 ms is armed, and 2^31 ms is shown with its timer refused and the issue showing", async () => {
+    const run = await played(S.toasterEdges);
+
+    const issues = (run.checkpoints["ran out"].read(toaster)?.issues ?? []).map(
+      (i) => `${String(i.path.at(-1))} ${String(i.details["slot"])}`,
+    );
+
+    expect(ids(run.checkpoints.empty)).toEqual([]);
+    expect(
+      [Toaster.E.Dismiss, Toaster.E.Press, Toaster.E.Update].map((token) =>
+        evidenceOf(run, token).some((e) => e._tag === "Denied"),
+      ),
+    ).toEqual([true, true, true]);
+    expect(ids(run.checkpoints["ran out"])).toEqual(["past", "longest"]);
+    expect(expireAt(run.checkpoints["ran out"])).toEqual([due("longest", 2 ** 31 - 1)]);
+    expect(issues).toEqual(['schedule expire {"id":"past"} schedules.expire.schedule']);
+  });
+
+  it.fails("Changes I14: a reload at every step of the toaster's Stories breaks no run rule", async () => {
+    await sweptClean(Object.values(S).filter((story) => story !== S.toasterBurst));
+  });
+});
