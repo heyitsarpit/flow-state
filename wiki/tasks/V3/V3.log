@@ -841,3 +841,7 @@ note 2026-11-24T09:37:37Z
 note 2026-11-24T09:46:57Z
     [decided: user 2026-11-24] Q1 B on @task.V3.T78: the stepper's value is a prop and Change { by } is emitted per
     step.
+
+note 2026-11-24T09:51:12Z
+    UI requirements review ISSUES at 0979b177 (toast undo can never close, failed boards load passes stuck loading); fix
+    round to the requirements lead with a preferences-change ruling.
