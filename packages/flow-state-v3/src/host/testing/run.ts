@@ -11,6 +11,7 @@ import type { Life } from "../../core/life.ts";
 import { retain } from "../../core/tx.ts";
 import { type ActorId, actorKey, indexDrift, type Wiring } from "../../core/world.ts";
 import { alarmDrift } from "../../core/alarm-drift.ts";
+import { workDrift } from "../../core/work-drift.ts";
 import type { AnyDefinition } from "../../definition.ts";
 import { FlowError, foreignActorRef } from "../../error.ts";
 import { Host } from "../host.ts";
@@ -543,6 +544,14 @@ export const startRun = <Names extends string>(
         `Defect: the world's alarms are out of step with its facts: ${alarms.join("; ")}`,
       );
     const machines = tab.built.driver.machines;
+    // Each work record written from its kept parts, as one written fresh from every part.
+    const works = workDrift(world, machines);
+
+    if (works.length > 0)
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a kept record part out of step with its facts is a defect in Flow, never the app's
+      throw new Error(
+        `Defect: the work records of ${works.join(", ")} are out of step with their parts`,
+      );
     const truths = fakes.truths();
     const log = fakes.log();
 

@@ -6206,6 +6206,15 @@ tasks
             proportional to what changed, by change sets returned by each state's one owner in the same transition
             (work-record and actor encode, timer sync, the copy index), not identity caches; sidecars run only isolated
             experiments on an identified improvement; per-step drift checks stay as the proof.
+        comment     2026-11-24T14:23:06Z
+            Design F1 (work record, lead): each displaced Attempt's saved entry, its lane-codec check and its canonical
+            part text are made once, by the immutable Displaced the displacing transition creates, and kept by that
+            Displaced and its operation (code:packages/flow-state-v3/src/core/record-work.ts#displacedOf), as rows
+            already are (#savedRow). The key is the entry's whole input, so it cannot go stale; lanes stay derived each
+            write (`laneEntry` reads rows, B1). Proof: `workDrift` (code:packages/flow-state-v3/src/core/work-drift.ts)
+            compares each work record from kept parts to one written fresh at every cut, beside
+            `indexDrift`/`alarmDrift`; per step would cost the full encode this removes. Fault `work-entry-text-stale`
+            (tests/record-faults.ts) is caught by the drift rule in tests/restore/restore.test.ts.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

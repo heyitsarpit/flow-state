@@ -162,6 +162,30 @@ export const recordFaults: ReadonlyArray<Fault> = [
     "          lane: { head: Option.none(), queue: [], displaced: [{ attempt: d.head.id, rest }] },",
     "          lane: { head: Option.none(), queue: [], displaced: [] },",
   ),
+  {
+    name: "work-entry-text-stale",
+    rule: "Records R16",
+    tests: [RESTORE],
+    says: "a displaced Attempt's kept saved entry is the one kept for the Attempt displaced before it",
+    edits: [
+      {
+        file: WORK,
+        find: "const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, DisplacedSaved>>();",
+        replace:
+          "const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, DisplacedSaved>>();\nlet last: DisplacedSaved | undefined;",
+      },
+      {
+        file: WORK,
+        find: "  const known = byDisplaced.get(d);",
+        replace: "  const known = byDisplaced.get(d) ?? last;",
+      },
+      {
+        file: WORK,
+        find: "  byDisplaced.set(d, made);",
+        replace: "  byDisplaced.set(d, made);\n  last = made;",
+      },
+    ],
+  },
   fault(
     "unsaved-value-saved-null",
     "Codec R4",
@@ -213,9 +237,9 @@ export const recordFaults: ReadonlyArray<Fault> = [
     "WriteAhead I17",
     ["tests/write-lanes/policy-cells.test.ts"],
     "a lane that goes Idle loses the displaced Attempts it still owes",
-    "src/core/persist.ts",
-    "      displaced: [...world.displaced.values()].filter((d) => actorKey(d.actor) === actorKey(actor)),",
-    "      displaced: [...world.displaced.values()].filter(\n        (d) => actorKey(d.actor) === actorKey(actor) && world.lanes.has(d.lane),\n      ),",
+    "src/core/work-drift.ts",
+    "    displaced: [...world.displaced.values()].filter((d) => actorKey(d.actor) === actorKey(actor)),",
+    "    displaced: [...world.displaced.values()].filter(\n      (d) => actorKey(d.actor) === actorKey(actor) && world.lanes.has(d.lane),\n    ),",
   ),
   fault(
     "legacy-keys-left",

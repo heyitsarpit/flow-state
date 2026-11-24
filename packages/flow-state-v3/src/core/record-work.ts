@@ -1,5 +1,5 @@
 import { Option, Predicate, Result, type Schema } from "effect";
-import { toCanonicalJson } from "./codec.ts";
+import { Canonical, toCanonicalJson, writeCanonical } from "./codec.ts";
 import type { Compiled, Operation, Values } from "./compiled.ts";
 import { Delivery, type Owed, toIdentity } from "./ledger.ts";
 import { keyTextOfLane } from "./record-key.ts";
@@ -21,8 +21,9 @@ import {
 
 type Json = Schema.Json;
 
-// A part of a work body as it is written: JSON, or an input's encoded form, which is JSON.
-type Part = Json | Values;
+// A part of a work body as it is written: JSON, an input's encoded form, which is JSON, or a part's
+// canonical text written once.
+type Part = Json | Values | Canonical;
 
 type LaneJson = {
   readonly head: Option.Option<Part>;
@@ -181,8 +182,8 @@ type RowSaved = { readonly json: Option.Option<Part>; readonly unsaved: boolean 
 const rowsSaved = new WeakMap<Owed, Result.Result<RowSaved, "shape">>();
 
 // A row's saved form, encoded by the row codec.
-const savedRow = (operation: Option.Option<Operation>, row: Owed) => {
-  const known = rowsSaved.get(row);
+const savedRow = (operation: Option.Option<Operation>, row: Owed, kept: boolean) => {
+  const known = kept ? rowsSaved.get(row) : undefined;
 
   if (known !== undefined) return known;
 
@@ -194,7 +195,7 @@ const savedRow = (operation: Option.Option<Operation>, row: Owed) => {
       Result.map(encodedBy(Row)(json), (encoded) => ({ ...made, json: Option.some(encoded) })),
   });
 
-  rowsSaved.set(row, saved);
+  if (kept) rowsSaved.set(row, saved);
 
   return saved;
 };
@@ -363,6 +364,54 @@ const rowsOf = (rows: ReadonlyArray<Part>, carried: Carried) =>
     rows,
   );
 
+// A displaced Attempt's saved entry and its lane codec check, with its part written once. A
+// Displaced is immutable and its entry reads nothing else, so it is kept by the Displaced and its
+// operation, and a capture encodes only the Attempts displaced since the last one.
+type DisplacedSaved = {
+  readonly entry: Result.Result<Entry, string>;
+  readonly checked: Result.Result<true, string>;
+};
+
+const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, DisplacedSaved>>();
+
+// A part as its canonical text, copied by the writer; a part with no canonical form stays as it is,
+// so the record's own write reports it.
+const written = (part: Part) =>
+  Result.match(writeCanonical(part), {
+    onFailure: () => part,
+    onSuccess: (text) => new Canonical({ text }),
+  });
+
+const savedDisplaced = (operation: Operation, d: Displaced) => {
+  const entry = displacedEntry(operation, d);
+
+  return {
+    entry: Result.map(entry, (e) => ({
+      ...e,
+      lane: { ...e.lane, displaced: e.lane.displaced.map(written) },
+    })),
+    checked: Result.isSuccess(entry)
+      ? Result.map(encodedBy(LaneCodec)(laneJson(entry.success.lane)), () => true as const)
+      : Result.succeed(true as const),
+  } satisfies DisplacedSaved;
+};
+
+// A displaced Attempt's saved entry, kept unless `kept` is false.
+const displacedOf = (operation: Operation, d: Displaced, kept: boolean) => {
+  if (!kept) return savedDisplaced(operation, d);
+
+  const byDisplaced = displacedSaved.get(operation) ?? new WeakMap<Displaced, DisplacedSaved>();
+  displacedSaved.set(operation, byDisplaced);
+  const known = byDisplaced.get(d);
+
+  if (known !== undefined) return known;
+
+  const made = savedDisplaced(operation, d);
+  byDisplaced.set(d, made);
+
+  return made;
+};
+
 /**
  * An identity's work record as canonical text, or `None` when it holds nothing: each lane at the
  * root subject by its contract and key text, a head's input saved as its rest and its one unknown
@@ -370,7 +419,11 @@ const rowsOf = (rows: ReadonlyArray<Part>, carried: Carried) =>
  * place. Counts the rows saved as unknown Restored because their value has no canonical form, and
  * the rows left out because their input has none.
  */
-export const encodeWork = (machines: ReadonlyMap<string, Compiled>, parts: WorkParts) =>
+export const encodeWork = (
+  machines: ReadonlyMap<string, Compiled>,
+  parts: WorkParts,
+  kept = true,
+) =>
   Result.gen(function* () {
     const compiled = yield* Result.fromNullishOr(
       machines.get(parts.actor.machine),
@@ -390,21 +443,24 @@ export const encodeWork = (machines: ReadonlyMap<string, Compiled>, parts: WorkP
       ),
     );
 
-    const displaced = yield* Result.all(
+    const saved = yield* Result.all(
       parts.displaced.map((d) =>
         Option.match(operationOf(d.operation), {
           onNone: () => Result.fail("operation"),
-          onSome: (operation) => displacedEntry(operation, d),
+          onSome: (operation) => Result.succeed(displacedOf(operation, d, kept)),
         }),
       ),
     );
 
-    yield* Result.all([...lanes, ...displaced].map((e) => encodedBy(LaneCodec)(laneJson(e.lane))));
+    const displaced = yield* Result.all(saved.map((s) => s.entry));
+
+    yield* Result.all(lanes.map((e) => encodedBy(LaneCodec)(laneJson(e.lane))));
+    yield* Result.all(saved.map((s) => s.checked));
 
     const heads = new Set<string>(parts.lanes.map(([, lane]) => lane.head.id));
 
     const rows = yield* Result.all(
-      savedRows(owed, heads).map((row) => savedRow(operationOf(row.operation), row)),
+      savedRows(owed, heads).map((row) => savedRow(operationOf(row.operation), row, kept)),
     );
 
     const body = {

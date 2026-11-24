@@ -3,9 +3,10 @@ import { Fate, keepsBytes, notPersisted } from "./fate.ts";
 import { Duration, Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import { Act } from "./evidence-of.ts";
-import { IN_MAILBOX, type Owed, rowsOf, toIdentity } from "./ledger.ts";
+import { IN_MAILBOX, type Owed, toIdentity } from "./ledger.ts";
 import { encodePosition } from "./record.ts";
 import { encodeWork } from "./record-work.ts";
+import { workPartsOf } from "./work-drift.ts";
 import { keyText, ownerText, parseKey, RecordKey } from "./record-key.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import type { Tx } from "./tx.ts";
@@ -228,17 +229,7 @@ export const makePersistence = (tx: Tx) => {
 
     const world = tx.world();
 
-    const work = encodeWork(tx.machines, {
-      actor,
-      lanes: [...(world.lanesOfActor.get(actorKey(actor)) ?? [])].flatMap((id) => {
-        const lane = world.lanes.get(id);
-
-        return lane === undefined ? [] : [[id, lane] as const];
-      }),
-      displaced: [...world.displaced.values()].filter((d) => actorKey(d.actor) === actorKey(actor)),
-      rows: rowsOf(world.owed, actor),
-      carried: world.carried.get(actorKey(actor)) ?? [],
-    });
+    const work = encodeWork(tx.machines, workPartsOf(world, actor));
 
     // A value that cannot be saved even alone is reported; its row is saved as unknown Restored,
     // and a row whose input has no key is left out.

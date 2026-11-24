@@ -60,8 +60,8 @@ export const LIMITS = {
   deepName: limitFrom(2800),
   /** 300,000 commands saved as one record and reloaded: 10.6 s. */
   largeList: limitFrom(10_600),
-  /** 4,200 cancels on a lane whose calls never answer: 25.8 s alone; 39 to 51.5 s inside the full stress run. */
-  laneBound: limitFrom(25_800),
+  /** 4,200 cancels on a lane whose calls never answer: 5.3 s alone (each displaced Attempt's entry written once). */
+  laneBound: limitFrom(5300),
   /** 1,300 owed rows saved and heard after a reload: 7.4 s alone; 11 to 13.6 s inside the full stress run. */
   durability: limitFrom(7400),
   /** Every bench's proof: 21.1 s. */
