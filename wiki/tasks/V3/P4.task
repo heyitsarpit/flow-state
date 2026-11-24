@@ -1085,7 +1085,7 @@ tasks
             `it.fails` are none of T56's.
     T22
         title       CLI check, explain and graph
-        status      draft
+        status      open
         priority    medium
         parent      [@T134]
         blocked_by  [@task.V3.T17, @T77, @T109, @T110, @T57, @T76, @T100]
@@ -1197,7 +1197,7 @@ tasks
             table; this Task prints diagnostics through T100's formatters.
     T23
         title       `nub run verify` builds and checks v3
-        status      draft
+        status      open
         priority    medium
         parent      [@T134]
 
@@ -3713,7 +3713,7 @@ tasks
 
     T100
         title       Diagnostics completed: whole Causes through cleanup and a safe renderer
-        status      draft
+        status      in_progress
         priority    medium
         parent      [@T134]
 

@@ -934,3 +934,8 @@ note 2026-11-24T21:15:46Z
 note 2026-11-24T21:24:16Z
     [decided: user 2026-11-25] Revert T117's C1, C2 and their record-text drift check (suite 121 to 148 s for small
     gains); kept on local branch t117-record-text-caches; a revert run is under way, then a fresh close review.
+
+note 2026-11-24T21:25:56Z
+    [decided: user 2026-11-25] "we can move to next task directly now": T117 closes on the revert's gates with no second
+    close review; slice Errors and the CLI (@task.V3.T134: T100, T22, T23) starts now, its requirements lead told the
+    revert is running.
