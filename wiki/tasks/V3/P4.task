@@ -6639,6 +6639,24 @@ tasks
             decode of the whole selection each wave); (4) owed rows' remaining 0.3 s. Flaky under suite load, equal
             alone to baseline: generated player-room-edges (2.1 s) and cart-lines' clear-many-lines test (2.1 s) under
             vitest's 5 s default, design B's rows.
+        comment     2026-11-24T20:17:27Z
+            Per-design reviews (independent reviewer, 2026-11-25): C1 7e5afed6 ISSUES; C2 94955c69 ISSUES. Both keys are
+            sound by construction, and both faults are caught by their own targets (`nub run faults --only`, 2 of 2).
+            Neither has a check that compares the assembled record with a full encode written without the caches.
+
+            - Keys. C1 keys by the immutable instance, the part's whole input: a reset, freeze, edit or new definition
+              makes a new instance. C2 keys by item object within one walker per item Schema: a reorder, removal or
+              re-key makes a new container and re-splices it, and an in-place edit breaks Q1's contract, which dev and
+              test freeze. A probe outside the package (list, record, nested, reordered, dates) gave spliced text
+              byte-identical to encode then write.
+            - Drift. `partDrift` runs at cuts only (Q2 asks every step), and both its sides read the same walker text
+              caches, so it cannot see a stale C2 container. C2 has no drift check; its fault is caught only by
+              kanban/board's reload ending. Needed: per step, for the touched actors, the live record text equals
+              `encodePosition` over walkers with no kept texts.
+            - Q5. C1 keys by instance where the user accepted "persist marks carry the touched scopes". The lead's
+              `[decided: agent]` tag cannot reverse a user decision, so it goes to the user. Recommend accepting the
+              instance key: it is the part's whole input, and marks would add a second record of the same change.
+              Timings not re-run.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
