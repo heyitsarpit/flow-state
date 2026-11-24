@@ -1759,6 +1759,24 @@ tasks
             `local-lane-resumed` stays out because neither machine is persisted; its plant is not `local-actor-saved`.
             Evidence: check 0; suite alone 25880 passed, 8 old expected fail; stress alone 154 passed; `faults --only` 5
             of 5 (the new one and the toaster's); `rg` gates empty.
+        comment     2026-11-24T12:58:17Z
+            Re-review 2, UI slice (reviewer, 2026-11-24): ISSUES, one blocker, at 756426d6, the third blocking finding
+            in the toaster's card-toast words, so the area is redesigned once, not patched (epic "Reviews and done",
+            convergence). The fixes so far hold: the other-card probe is now refused `AboutACard` and c1's toast reads
+            "Archived Spec"; `archive-takes-other-toast` is caught; targeted tests 96 passed; `faults --only` 23 of 23;
+            the `local-lane-resumed` reason is corrected.
+
+            - Blocker, a second toast about a card rewrites the card's archive under the first (T129; origin: the
+              fixture). The new-id alternatives of `Archive` and `Archived` call `aboutAfter`, which sets
+              `archives[card]` but moves only the new toast's words. A probe: Archive t1 for c1 with its answer held,
+              then `Archived { id: t2, card: c1 }` (the menu's relay for the same card), then the answer is released.
+              ArchiveDone is refused NotOut, so after a minute t1 still reads "Archiving Spec", loading and untimed: a
+              toast that never closes. The builder's sweep ("no other" writer) missed these two paths.
+            - Root cause: the archive's stand is kept per card, but each toast keeps its own copy of the words, and two
+              toasts may be about one card. Redesign the area with its state inventory: either derive every card toast's
+              words from its card's stand (each stand change moves every toast about the card, as `movedAfter` does), or
+              keep at most one toast per card (a new id about a listed card is refused, or takes the existing toast's
+              place). Give two traces of this probe, and a Story step in `-archive-out`.
 
     T76
         title        Declared props on local actors
@@ -2809,6 +2827,8 @@ tasks
             Fix round of the close review: see @task.V3.T72 (2026-11-24); back to review.
         comment     2026-11-24T12:43:52Z
             Re-review (reviewer, 2026-11-24): fixed; load-order-many leaves the default sweep. See @task.V3.T72.
+        comment     2026-11-24T12:58:20Z
+            Re-review 2 (reviewer, 2026-11-24): nothing new. See @task.V3.T72.
     T89
         title       Slice: Foundations
         status      done
@@ -7565,6 +7585,9 @@ tasks
         comment     2026-11-24T12:43:50Z
             Re-review (reviewer, 2026-11-24): ISSUES; one blocker, Archive or Archived on a listed id replacing another
             card's toast. See @task.V3.T72.
+        comment     2026-11-24T12:58:18Z
+            Re-review 2 (reviewer, 2026-11-24): ISSUES; one blocker, a second toast about the same card leaves the first
+            loading for good; the area is redesigned once. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
         status      review
@@ -7743,6 +7766,8 @@ tasks
         comment     2026-11-24T12:43:51Z
             Re-review (reviewer, 2026-11-24): fixed; NotArchived from both failed exits and the ended-scope fault
             caught. See @task.V3.T72.
+        comment     2026-11-24T12:58:19Z
+            Re-review 2 (reviewer, 2026-11-24): nothing new. See @task.V3.T72.
     T131
         title       Construction trust: the doors
         status      done
