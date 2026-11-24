@@ -1,10 +1,10 @@
+import { savedInstancesOf, savedSchedulesOf } from "./schedule-restore.ts";
 import { Fate, keepsBytes, notPersisted } from "./fate.ts";
 import { Duration, Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import { Act } from "./evidence-of.ts";
 import { IN_MAILBOX, type Owed, toIdentity } from "./ledger.ts";
-import { liveTextOf, recordOf, textOf } from "./live-record.ts";
-import { savedPartOf } from "./record.ts";
+import { encodePosition } from "./record.ts";
 import { encodeWork } from "./record-work.ts";
 import { workPartsOf } from "./work-drift.ts";
 import { keyText, ownerText, parseKey, RecordKey } from "./record-key.ts";
@@ -13,6 +13,7 @@ import type { Tx } from "./tx.ts";
 import {
   type ActorId,
   actorKey,
+  type ActorRecord,
   type AttemptId,
   Command,
   Due,
@@ -23,6 +24,7 @@ import {
   type Marks,
   type Ticket,
   type TicketId,
+  type Wiring,
   type World,
   type Write,
 } from "./world.ts";
@@ -72,6 +74,16 @@ const positionKept = (world: World, actor: ActorId) =>
 // marks the work record, which no move into or out of a saved delivery did.
 const inMailbox = (row: Owed) => toIdentity(row) && IN_MAILBOX[row.delivery._tag];
 
+// Each live incarnation's last record text with the graph it was encoded with: an incarnation is
+// immutable, so the same one under the same bindings encodes the same text.
+const texts = new WeakMap<
+  Incarnation,
+  { readonly graph: Wiring; readonly text: Result.Result<string, string> }
+>();
+
+const sameGraph = (a: Wiring, b: Wiring) =>
+  a.size === b.size && [...a].every(([key, bound]) => b.get(key) === bound);
+
 // An identity's records in the order a batch writes them: its position, then its work.
 const rank = Mark.$match({ Actor: () => 0, Work: () => 1, Gone: () => 2, Entry: () => 3 });
 
@@ -119,6 +131,46 @@ export const makePersistence = (tx: Tx) => {
     if (!tx.world().marked.has(key)) tx.put("marked", key, made);
   };
 
+  // The bindings of every provider up a consumer's graph: a provider started for it again, saved or
+  // not, binds as it did, even when it has no record of its own yet.
+  const graphOf = (incarnation: Incarnation) => {
+    const graph = new Map<string, ReadonlyMap<string, ActorId>>();
+
+    // RETURN_TYPE: recursive: a provider's own providers are read on the way up.
+    const walk = (consumer: Incarnation): void => {
+      for (const provider of consumer.bound.values()) {
+        const key = actorKey(provider);
+        const live = incarnationOf(provider);
+
+        if (live !== undefined && !graph.has(key)) {
+          graph.set(key, live.bound);
+          walk(live);
+        }
+      }
+    };
+
+    walk(incarnation);
+
+    return graph;
+  };
+
+  // RETURN_TYPE: the Runtime's copy of a record, whose schedule list stays the record's shape.
+  const recordOf = (
+    incarnation: Incarnation,
+    graph: Wiring = graphOf(incarnation),
+  ): ActorRecord => ({
+    actor: incarnation.actor,
+    state: incarnation.state,
+    memory: incarnation.memory,
+    instances: incarnation.instances,
+    instanceSchedules: savedInstancesOf(incarnation),
+    schedules: savedSchedulesOf(tx.machines, incarnation),
+    context: incarnation.bound,
+    seen: new Map([...incarnation.context].filter(([slot]) => incarnation.bound.has(slot))),
+    baselines: incarnation.baselines,
+    graph,
+  });
+
   // A record's write, or the key and reason it cannot encode.
   const encoded = (key: string, text: Result.Result<string, string>) =>
     Result.mapBoth(text, {
@@ -126,6 +178,28 @@ export const makePersistence = (tx: Tx) => {
       onSuccess: (record): ReadonlyArray<Write> => [{ key, record: Option.some(record) }],
       onFailure: (reason) => ({ key, reason }),
     });
+
+  const textOf = (record: ActorRecord) => {
+    const compiled = tx.machines.get(record.actor.machine);
+
+    return compiled === undefined
+      ? Result.fail("machine")
+      : encodePosition(tx.machines, compiled, record);
+  };
+
+  // A live incarnation's record text, kept by the incarnation and its graph's bindings, so a ticket's
+  // check and the capture that follows encode it once.
+  const liveText = (incarnation: Incarnation) => {
+    const graph = graphOf(incarnation);
+    const known = texts.get(incarnation);
+
+    if (known !== undefined && sameGraph(known.graph, graph)) return known.text;
+
+    const text = textOf(recordOf(incarnation, graph));
+    texts.set(incarnation, { graph, text });
+
+    return text;
+  };
 
   // An identity's actor record from the World: its live incarnation's, else the one the World
   // keeps for it, else a removal.
@@ -136,13 +210,13 @@ export const makePersistence = (tx: Tx) => {
     // A record the boot kept unread is never written over: its bytes stay until forget.
     if (positionKept(tx.world(), actor)) return Result.succeed<ReadonlyArray<Write>>([]);
 
-    if (live !== undefined) return encoded(key, liveTextOf(tx.machines, incarnationOf, live));
+    if (live !== undefined) return encoded(key, liveText(live));
 
     const kept = tx.world().records.get(actorKey(actor));
 
     return kept === undefined
       ? Result.succeed<ReadonlyArray<Write>>([{ key, record: Option.none() }])
-      : encoded(key, textOf(tx.machines, kept, savedPartOf(kept)));
+      : encoded(key, textOf(kept));
   };
 
   // An identity's work record from the World: its lanes, the displaced Attempts it owes, its rows
@@ -237,11 +311,7 @@ export const makePersistence = (tx: Tx) => {
    */
   const keepEnded = (incarnation: Incarnation) => {
     if (!persisted(incarnation.actor)) return;
-    tx.put(
-      "records",
-      actorKey(incarnation.actor),
-      recordOf(tx.machines, incarnationOf, incarnation),
-    );
+    tx.put("records", actorKey(incarnation.actor), recordOf(incarnation));
     now = true;
   };
 

@@ -10,8 +10,8 @@ import {
   SchemaParser,
 } from "effect";
 import { inert } from "../entry.ts";
+import { Canonical, CodecFailure, writeCanonical } from "./codec.ts";
 import type { Values } from "./compiled.ts";
-import { canonicalOf, containerItemOf, type Texts, textsOf } from "./canonical-texts.ts";
 
 type Ast = SchemaAST.AST;
 
@@ -421,12 +421,14 @@ const compile = (root: Ast) => {
 
 /**
  * A Schema's walkers, as {@link walkerOf} builds them: its encode to its encoded form, its
- * decode, its type-side check, and its encoded form's canonical texts ({@link Texts}).
+ * decode, its type-side check, and its encoded form's canonical text, kept by the value it is.
  */
-export type Walker<A, I> = Texts & {
+export type Walker<A, I> = {
   readonly encode: (value: Value) => Result.Result<I, "schema">;
   readonly decode: (value: Value) => Result.Result<A, "schema">;
   readonly is: (value: Value) => value is A;
+  readonly text: (value: Value) => Result.Result<Canonical, string>;
+  readonly memo: () => { readonly hits: number; readonly misses: number };
 };
 
 // A walked value's result, typed by the Schema it was walked by.
@@ -438,6 +440,9 @@ const typedOf = <T>(parsed: Parsed) =>
         parsed.value as T,
       )
     : Result.fail<"schema">("schema");
+
+const reasonOf = (failure: CodecFailure) =>
+  CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });
 
 /**
  * A Schema's walkers: its encode to its encoded form, its decode, its type-side check, and its
@@ -454,9 +459,7 @@ const typedOf = <T>(parsed: Parsed) =>
  * Effect's own parser does the work, one recursion level at a time: each `Schema.suspend` is read
  * from a table of the walk's results, so a value of any depth is walked on an explicit stack and a
  * value shared twice is walked once. A value whose levels fit the budget is parsed once, directly.
- * `text` keeps each object's text, so an unchanged part (memory is immutable) is walked once;
- * `read` answers as `text` would and keeps nothing new. `written` is the text `text` must answer
- * as: written by its own walk, which reads nothing `text` keeps, and kept apart by the value it is.
+ * `text` keeps each object's text, so an unchanged part (memory is immutable) is walked once.
  *
  * **Gotchas**
  *
@@ -469,16 +472,41 @@ export const walkerOf = <S extends Schema.Constraint>(schema: S) => {
   const encoder = compile(SchemaAST.flip(schema.ast));
   const decoder = compile(schema.ast);
   const checker = compile(SchemaAST.toType(schema.ast));
+  const texts = new WeakMap<WeakKey, Result.Result<Canonical, string>>();
+  const counts = { hits: 0, misses: 0 };
+
   const encode = (value: Value) => typedOf<S["Encoded"]>(encoder(value));
 
-  const textOf = (value: Value) => Result.flatMap(encode(value), canonicalOf);
+  const textOf = (value: Value) =>
+    Result.flatMap(encode(value), (json) =>
+      Result.mapBoth(writeCanonical(json), {
+        onFailure: reasonOf,
+        onSuccess: (text) => new Canonical({ text }),
+      }),
+    );
 
-  // A container's items walked by their own Schema's walkers, so an unchanged item is walked once.
-  const items = Option.map(containerItemOf(schema.ast), (item) => walkerOf(Schema.make(item)));
+  const text = (value: Value) => {
+    if (!Predicate.isObjectOrArray(value)) return textOf(value);
+
+    const known = texts.get(value);
+
+    if (known !== undefined) {
+      counts.hits += 1;
+
+      return known;
+    }
+
+    const made = textOf(value);
+    counts.misses += 1;
+    texts.set(value, made);
+
+    return made;
+  };
 
   const walker: Walker<S["Type"], S["Encoded"]> = {
-    ...textsOf(textOf, items),
     encode,
+    text,
+    memo: () => ({ ...counts }),
     decode: (value) => typedOf<S["Type"]>(decoder(value)),
     // RETURN_TYPE: a type guard states the type it narrows to.
     is: (value): value is S["Type"] => Exit.isSuccess(checker(value)),

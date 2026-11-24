@@ -70,6 +70,11 @@ tasks
         comment     2026-11-24T20:54:59Z
             T117 handed over its unbuilt designs: B, schedule-key walkers, selectedOf, D and E, with profile shares in
             @task.V3.T117's hand-over comment and designs in @proposal.core-incremental-algorithms.
+        comment     2026-11-24T21:44:13Z
+            Also from @task.V3.T117, rejected by the user (2026-11-25) and kept on local branch
+            `t117-record-text-caches`: C1 (instance record parts kept by instance), C2 (containers spliced from item
+            texts) and their per-step record-text check. Design C should encode only the parts the turn's change set
+            names, with no cached texts.
     T37
         title       Every finding given a disposition
         status      draft

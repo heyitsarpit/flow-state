@@ -6727,6 +6727,35 @@ tasks
             basis, with or without the record check: `rules/sweep.stress` run rules 2.4 s (basis 1.2, 4.8 limit) and
             `generated/pairs-0` shop-store 10.0 to 11.3 s (basis 5.5, 22 limit). They are @task.V3.T36's with the other
             missed gates.
+        comment     2026-11-24T21:43:52Z
+            [decided: user 2026-11-25] C1 (7e5afed63), C2 (94955c69e) and the record-text drift check (4f001fcd0,
+            977bc6435) are rejected and reverted; the code stays on local branch `t117-record-text-caches`. Why: the
+            check's per-step proof made the suite alone 121 to 148 s and the profiles file 68 to 89 s, and bench proofs
+            ended slower than T117's start (36.4 to 41.4 s), while the caches' gains mostly vanished (cart 5.1 to 4.9 s,
+            rooms 3.4 to 3.3 s). Reverse: restore that branch's four commits. Faults `instance-text-stale` and
+            `container-text-item-stale` went with them. Handed to @task.V3.T36.
+        comment     2026-11-24T21:43:53Z
+            Final gate table after the revert, each alone (load 6 to 10); before = T117's M rows at 264a183a. Supersedes
+            the table at 977bc6435.
+
+            | Gate | Before (s) | After (s) | Target (s) | Met |
+            | --- | --- | --- | --- | --- |
+            | Stress land shard 0 | 147.2 | 132.4 | 73.9 | missed |
+            | Rest sweep shard 4 | 39.9 | 8.5 | 20.8 | met |
+            | Seeds, slowest test | 7.5 (one test) | 1.24 | 3.8 | met |
+            | 4,200 cancels | 24.7 | 5.8 | 7.9 | met |
+            | 1,300 owed rows | 6.6 | 2.55 | 2.4 | missed |
+            | Thousand-line cart | 5.1 | 5.06 | 2.4 | missed |
+            | Checkout fragment sweep | 12.8 | 12.1 | 1.25 | missed |
+            | Board fragment sweep | 8.2 | 7.2 | 1.25 | missed |
+            | Home probes sweep | 2.7 | 2.3 | 1.25 | missed |
+            | 64 rooms | 3.4 | 3.2 | 1.25 | missed |
+            | Bench proofs | 36.4 | 36.3 | 21.1 | missed |
+
+            Rows the revert does not touch (shard 4, seeds, cancels, owed rows) keep their 977bc6435 values. Suite alone
+            120 s green; profiles file 67.6 s. Stress tier alone 234 of 235, 408 s: `generated/pairs-0` shop-store timed
+            out at 22 s, as at close. Faults: 11 of 12 caught by their targets; `started-host-starts-no-child` is missed
+            at 17e8adc7a too, so not from this revert.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
