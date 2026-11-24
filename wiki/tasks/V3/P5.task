@@ -555,6 +555,10 @@ tasks
             Link for the erased ref value this Task owns (orchestrator, 2026-11-24):
             code:packages/flow-state-v3/src/definition.ts#ActorRef (value: unknown though actorRef checked it; context:
             Record<string, ActorRef>).
+        comment     2026-11-24T08:33:38Z
+            Routed from the Channels close review (2026-11-24): consider a Story word that leaves mail owed (a step that
+            does not settle), so a fixture can show a props patch or emit waiting behind a backlog; today only
+            src/host/backlog.test.ts reaches it, since each Story step ends idle. See @task.V3.T77.
 
     T31
         title       CLI outputs designed for people
