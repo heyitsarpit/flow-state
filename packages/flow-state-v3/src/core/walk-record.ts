@@ -150,9 +150,15 @@ const memoriesOf = (walked: Walked) =>
     ),
   );
 
-// The scopes the turn touched: each a part ran in, that moved, whose memory it wrote or started, or
-// that a step started, ended, froze or thawed; the root among them when its memory was written.
-const touchedOf = (input: TurnInput, walked: Walked, moves: ReadonlyMap<AddressKey, Move>) =>
+// The scopes the turn touched: each a part ran in, that moved, whose memory it wrote or started,
+// where it armed or disarmed a schedule, or that a step started, ended, froze or thawed; the root
+// among them when its memory was written.
+const touchedOf = (
+  input: TurnInput,
+  walked: Walked,
+  moves: ReadonlyMap<AddressKey, Move>,
+  work: ReadonlyArray<ScopeWork>,
+) =>
   new Set([
     ...walked.parts.map((p) => p.scope),
     ...moves.keys(),
@@ -160,6 +166,7 @@ const touchedOf = (input: TurnInput, walked: Walked, moves: ReadonlyMap<AddressK
       key === ROOT && memory === input.memory ? [] : [key],
     ),
     ...walked.firsts.keys(),
+    ...work.filter((w) => w.started.length > 0 || w.disarmed.length > 0).map((w) => w.scope),
     ...walked.steps.map((step) => step.at),
   ]);
 
@@ -218,6 +225,16 @@ export const accepted = (input: TurnInput, walked: Walked): TurnResult => {
   if (Option.isSome(failedArm) && !input.unrepeatable)
     return TurnResult.Refused({ code: "InvalidTurn", slot: failedArm.value });
 
+  const work = [
+    {
+      scope: ROOT,
+      path: handler === "" ? Option.none<string>() : Option.some(handler),
+      disarmed: disarmedBy(input.compiled, leaf, tag),
+      started,
+    },
+    ...instanceWork(input, walked, moves),
+  ];
+
   return TurnResult.Accepted({
     turn: {
       parts: resolved.success,
@@ -228,16 +245,8 @@ export const accepted = (input: TurnInput, walked: Walked): TurnResult => {
       steps: walked.steps,
       repairs: changedRepairs(input, walked),
       skipped: walked.skipped,
-      touched: touchedOf(input, walked, moves),
-      work: [
-        {
-          scope: ROOT,
-          path: handler === "" ? Option.none() : Option.some(handler),
-          disarmed: disarmedBy(input.compiled, leaf, tag),
-          started,
-        },
-        ...instanceWork(input, walked, moves),
-      ],
+      touched: touchedOf(input, walked, moves, work),
+      work,
     },
   });
 };

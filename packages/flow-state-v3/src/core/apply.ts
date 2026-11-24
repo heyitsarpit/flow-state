@@ -24,7 +24,7 @@ import { endedReleases, portsOf, startsOf, stepsShown, turnedInstances } from ".
 import { InstanceStep, ROOT } from "./instances.ts";
 import { makeMail, sendsOf } from "./apply-mail.ts";
 import { shownIn } from "./shown.ts";
-import { type Scopes, scopesOf } from "./scopes.ts";
+import { Scopes, scopesOf } from "./scopes.ts";
 import type { ActorId, ActorRecord, Incarnation } from "./world.ts";
 
 /**
@@ -334,9 +334,9 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
                     disarms: [],
                     fired: Option.none(),
                   }),
-                  Option.none(),
                   { steps: startsOf(current), work: [], moves: new Map() },
                   Option.none(),
+                  scopes,
                 ),
               );
             },
@@ -360,10 +360,12 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           const firing = routeOf(trigger).firing;
           const root = turn.work.filter((w) => w.scope === ROOT);
 
-          return decided(
-            current,
-            schedules.instancesTurned(
-              schedules.turned(
+          // The root hears the turn only when the turn touched it (Schedules R13).
+          const rooted = Scopes.$match(scopes, {
+            All: () => true,
+            Some: ({ scopes: touched }) => touched.has(ROOT),
+          })
+            ? schedules.turned(
                 current,
                 Option.getOrElse(
                   Option.map(before, (b) => b.schedules),
@@ -375,12 +377,10 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
                   disarms: root.flatMap((w) => w.disarmed),
                   fired: Option.filter(firing, (f) => Option.isNone(f.scope)),
                 },
-              ),
-              before,
-              turn,
-              firing,
-            ),
-          );
+              )
+            : current;
+
+          return decided(current, schedules.instancesTurned(rooted, turn, firing, scopes));
         },
         Refused: () => current,
         Unturned: () => current,
@@ -457,13 +457,16 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     decide(change, written);
 
     const current = members(change, written, before);
-    holders(
-      change,
-      Option.orElse(
-        Option.map(before, (b) => b.actor),
-        () => Option.map(current, (c) => c.actor),
-      ),
+
+    const actor = Option.orElse(
+      Option.map(before, (b) => b.actor),
+      () => Option.map(current, (c) => c.actor),
     );
+
+    holders(change, actor);
+
+    for (const a of Option.toArray(actor)) tx.scopedBy(a, scopes);
+
     const { after, overdue } = scheduled(change, before, current, scopes);
     published(change, before, after);
     mailed(change, before, after, overdue);

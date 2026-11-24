@@ -29,6 +29,7 @@ import {
   stopped,
 } from "../core/step.ts";
 import { Touched } from "../core/tx.ts";
+import { joinScopes, type Scopes } from "../core/scopes.ts";
 import {
   type ActorId,
   actorKey,
@@ -153,9 +154,9 @@ export const makeDriver = (options: {
   const clock = Context.get(options.platform, Clock.Clock);
   const host = Context.get(options.platform, Host);
   let world: World = emptyWorld(options.persistence);
-  // The actors the steps touched since the test tooling last took them; none for every actor,
-  // which it stays until the first take.
-  let touched = Option.none<Set<string>>();
+  // The actors the steps touched, and the scopes each actor's changes touched, since the test
+  // tooling last took them; none for every actor, which it stays until the first take.
+  let touched = Option.none<{ actors: Set<string>; scopes: Map<string, Scopes> }>();
   const inbox: Array<Input> = [];
   let running = false;
 
@@ -410,8 +411,16 @@ export const makeDriver = (options: {
         All: () => {
           touched = Option.none();
         },
-        Some: ({ actors }) => {
-          for (const since of Option.toArray(touched)) for (const key of actors) since.add(key);
+        Some: ({ actors, scopes }) => {
+          for (const since of Option.toArray(touched)) {
+            for (const key of actors) since.actors.add(key);
+
+            for (const [key, s] of scopes) {
+              const was = since.scopes.get(key);
+
+              since.scopes.set(key, was === undefined ? s : joinScopes(was, s));
+            }
+          }
         },
       });
 
@@ -486,10 +495,10 @@ export const makeDriver = (options: {
     takeTouched: () => {
       const taken = Option.match(touched, {
         onNone: () => Touched.All(),
-        onSome: (actors) => Touched.Some({ actors }),
+        onSome: (since) => Touched.Some(since),
       });
 
-      touched = Option.some(new Set());
+      touched = Option.some({ actors: new Set(), scopes: new Map() });
 
       return taken;
     },

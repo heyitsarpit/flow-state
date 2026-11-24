@@ -394,4 +394,13 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     "    ...walked.steps.map((step) => step.at),",
     "    ...walked.steps.flatMap(() => []),",
   ),
+  fault(
+    "scope-delta-skips-root",
+    "Schedules R13",
+    ["tests/kanban/board.test.ts"],
+    "a turn's scopes leave out the root it wrote, so the root never hears a turn and its arms are lost",
+    "src/core/scopes.ts",
+    "          ...turn.touched,",
+    "          ...[...turn.touched].filter((key) => key !== ROOT),",
+  ),
 ];

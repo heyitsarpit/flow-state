@@ -819,3 +819,7 @@ note 2026-11-24T11:13:06Z
 note 2026-11-24T11:13:07Z
     Schedules R11: a retried start refused as before raises no new issue record; the issue stands (R5). Found by a
     generated toaster run (@task.V3.T129).
+
+note 2026-11-24T19:03:37Z
+    Schedules R13: a committed turn is heard by the live scopes it touched, root and instances alike, not every live
+    scope (@proposal.core-incremental-algorithms Q4; @task.V3.T117).

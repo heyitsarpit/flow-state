@@ -582,7 +582,10 @@ algorithm
         state exited, instance end, reset's end, a copy leaves, actor end: drops the activation's entry, releases its
             armings; no occasion.
         a committed turn of the actor (event, raise, ending, a firing's send): names what it disarmed and
-            started in each scope; `Turn`, for every live scope.
+            started in each scope; `Turn`, for each live scope the turn touched (a part ran there, it moved, its
+            memory was written or started, a step was at it, the turn armed or disarmed there, its timer fired).
+            An untouched scope's memory, state and timers are the same objects, and its context, props and lanes
+            reach it through their own occasions. [decided: user 2026-11-24]
         context changed outside a turn; or, after a `Wake`, context or props differ from what the scope last heard:
             nothing; `Context`.
         a lane moved, a denied or unhandled ending's admission included: nothing; `Lanes`.

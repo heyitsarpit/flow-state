@@ -6529,6 +6529,14 @@ tasks
             alone, stress runs 56 s): its runs' per-turn cost. (3) F's O(1) fork saves (not visible in the shard 4
             profile: forks running the rest of a Story are 67%, judging 21%). (4) G1, A3 to A5, C, B; D and E deferred
             to P9.
+        comment     2026-11-24T19:09:49Z
+            A1+A2 review fixes: one owner of touched. `instancesTurned` visits only the change's `Scopes` and the root
+            hears a turn only when touched (Q4; Schedules R13 revised, specs.log); `Turn.touched` adds scopes armed or
+            disarmed in. `Out.touched` carries each actor's `Scopes`; per step `scopeDrift`
+            (code:packages/flow-state-v3/src/core/scope-drift.ts#scopeDrift) names scopes replaced but not named. Fault
+            `scope-delta-skips-root` caught (kanban/board); `scope-delta-skips-touched` still caught. Neutral: 64 rooms
+            917 to 930 ms both sides; the four tests at their limit under load equal alone to baseline (reloads 10.0 to
+            10.4 s). Suite alone green 123 s.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

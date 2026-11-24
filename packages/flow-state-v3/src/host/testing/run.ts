@@ -9,7 +9,15 @@ import type { Values } from "../../core/compiled.ts";
 import { checkedProps } from "../actor-handle.ts";
 import type { Life } from "../../core/life.ts";
 import { retain, Touched } from "../../core/tx.ts";
-import { type ActorId, actorKey, type Wiring, type World } from "../../core/world.ts";
+import {
+  type ActorId,
+  actorKey,
+  type Incarnation,
+  type Wiring,
+  type World,
+} from "../../core/world.ts";
+import { scopeDrift } from "../../core/scope-drift.ts";
+import { ROOT } from "../../core/instances.ts";
 import { indexDrift } from "../../core/world-indexes.ts";
 import { alarmDrift, touchedAlarmDrift } from "../../core/alarm-drift.ts";
 import { touchedDrift } from "../../core/touched-drift.ts";
@@ -557,11 +565,48 @@ export const startRun = <Names extends string>(
     return touched;
   };
 
+  // Each actor's incarnation after the last step, by actor key: a step that names an actor's
+  // scopes is checked against it (`scopeDrift`).
+  const incarnations = new Map<string, Incarnation>();
+
+  // The scopes each actor's changes replaced since the last step, against the scopes they named;
+  // after a step that touched every actor, every incarnation is kept afresh.
+  const scopesDrifted = (world: World, touched: Touched) => {
+    Touched.$match(touched, {
+      All: () => {
+        incarnations.clear();
+
+        for (const [key, incarnation] of world.incarnations) incarnations.set(key, incarnation);
+      },
+      Some: ({ actors, scopes }) => {
+        const drifted = [...scopes].flatMap(([key, named]) =>
+          scopeDrift(
+            Option.fromUndefinedOr(incarnations.get(key)),
+            Option.fromUndefinedOr(world.incarnations.get(key)),
+            named,
+          ).map((scope) => (scope === ROOT ? `${key}'s root` : `${key}'s ${scope}`)),
+        );
+
+        if (drifted.length > 0)
+          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a change that hides a scope it replaced is a defect in Flow, never the app's
+          throw new Error(`Defect: changes replaced ${drifted.join(", ")} and did not say so`);
+
+        for (const key of actors)
+          Option.match(Option.fromUndefinedOr(world.incarnations.get(key)), {
+            onNone: () => incarnations.delete(key),
+            onSome: (incarnation) => incarnations.set(key, incarnation),
+          });
+      },
+    });
+  };
+
   // The world's derived state against a fresh derivation from its facts: every index, alarm, work
   // record and list index at a cut or after a step that touched every actor; after any other step
   // of a Story's own run, the alarms, list indexes and new work entries of the actors it touched.
   const drifted = (world: World, touched: Touched) => {
     const whole = Touched.$is("All")(touched);
+
+    scopesDrifted(world, touched);
 
     const actors = Touched.$match(touched, {
       All: () => new Set(world.incarnations.keys()),
@@ -625,7 +670,7 @@ export const startRun = <Names extends string>(
     const world = tab.built.driver.world();
     // The cut reads this world after later steps run: they must not take its maps.
     retain(world);
-    took();
+    scopesDrifted(world, took());
 
     // Every actor whose facts changed since the last cut was touched by a step, so the per-step
     // checks looked at it.

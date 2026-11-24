@@ -9,6 +9,7 @@ import type { OwedId } from "./ledger.ts";
 import type { Evidence } from "./evidence.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
 import { Act, evidenceOf } from "./evidence-of.ts";
+import { joinScopes, type Scopes } from "./scopes.ts";
 import {
   type ActivationId,
   type ActorId,
@@ -45,8 +46,9 @@ export type Out = {
 
 /**
  * The actors a step touched, by key: each whose incarnation, lanes, uses, mail, alarms, owed rows,
- * displaced Attempts or carried parts it wrote. `All` when it moved the Runtime's life or replaced
- * one of those maps whole.
+ * displaced Attempts or carried parts it wrote, and for each actor a change was applied to, the
+ * scopes its changes touched. `All` when it moved the Runtime's life or replaced one of those maps
+ * whole.
  *
  * **When to use**
  *
@@ -55,7 +57,7 @@ export type Out = {
  */
 export type Touched = Data.TaggedEnum<{
   All: {};
-  Some: { actors: ReadonlySet<string> };
+  Some: { actors: ReadonlySet<string>; scopes: ReadonlyMap<string, Scopes> };
 }>;
 
 /**
@@ -186,6 +188,8 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
   // actor: it moved the life or replaced an actor-keyed map whole.
   const touched = new Set<string>();
   let touchedAll = false;
+  // The scopes each actor's applied changes touched this step, by actor key.
+  const scoped = new Map<string, Scopes>();
   // The identities whose lanes changed since their keys and pauses were last re-checked.
   let moved = new Set<string>();
   const commands: Array<Command> = [];
@@ -547,6 +551,13 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     serving,
     countSends,
     dirtyActors: () => dirty,
+    // Notes the scopes one change applied to an actor touched.
+    scopedBy: (actor: ActorId, scopes: Scopes) => {
+      const key = actorKey(actor);
+      const was = scoped.get(key);
+
+      scoped.set(key, was === undefined ? scopes : joinScopes(was, scopes));
+    },
     // The identities whose lanes changed since the last ask.
     takeMoved: () => {
       const taken = moved;
@@ -565,7 +576,7 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
         world,
         commands,
         evidence,
-        touched: touchedAll ? Touched.All() : Touched.Some({ actors: touched }),
+        touched: touchedAll ? Touched.All() : Touched.Some({ actors: touched, scopes: scoped }),
       } satisfies Out;
     },
   };

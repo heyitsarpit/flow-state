@@ -62,3 +62,11 @@ export const scopesOf = (change: Change, before: Option.Option<Incarnation>) =>
     Unturned: () => Scopes.Some({ scopes: NONE }),
     Shown: () => Scopes.Some({ scopes: NONE }),
   });
+
+/**
+ * The scopes two changes of one actor touched together: every scope when either touched all.
+ */
+export const joinScopes = (a: Scopes, b: Scopes) =>
+  Scopes.$is("Some")(a) && Scopes.$is("Some")(b)
+    ? Scopes.Some({ scopes: new Set([...a.scopes, ...b.scopes]) })
+    : Scopes.All();

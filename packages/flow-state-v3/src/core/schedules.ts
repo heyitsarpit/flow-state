@@ -1,4 +1,5 @@
 import { makeScheduleAlarms } from "./schedule-alarms.ts";
+import { Scopes } from "./scopes.ts";
 import { Option, Predicate, Result, Schema } from "effect";
 import {
   callSlot,
@@ -46,8 +47,8 @@ type TurnHeard = {
   readonly moves: ReadonlyMap<AddressKey, Move>;
 };
 
-// What one instance's scope heard of a turn: its parts' arms and disarms, its own move's exits, a
-// firing of its timer, and whether any of these (or its thaw) touched it.
+// What one instance's scope heard of a turn it touched: its parts' arms and disarms, its own move's
+// exits and a firing of its timer.
 const heardBy = (
   turn: TurnHeard,
   key: AddressKey,
@@ -55,19 +56,14 @@ const heardBy = (
   fired: Option.Option<Firing>,
 ) => {
   const work = turn.work.filter((w) => w.scope === key);
-  const firing = Option.filter(fired, (f) => Option.exists(f.scope, (id) => id === instance.id));
   const moved = Option.fromUndefinedOr(turn.moves.get(key));
-  const thawed = turn.steps.some((s) => s._tag === "Thaw" && s.at === key);
 
   return {
-    touched: thawed || work.length > 0 || Option.isSome(firing) || Option.isSome(moved),
-    work: {
-      exits: Option.match(moved, { onNone: () => [], onSome: (m) => m.exits }),
-      arms: work.flatMap((w) => w.started),
-      disarms: work.flatMap((w) => w.disarmed),
-      fired: firing,
-    } satisfies TurnWork,
-  };
+    exits: Option.match(moved, { onNone: () => [], onSome: (m) => m.exits }),
+    arms: work.flatMap((w) => w.started),
+    disarms: work.flatMap((w) => w.disarmed),
+    fired: Option.filter(fired, (f) => Option.exists(f.scope, (id) => id === instance.id)),
+  } satisfies TurnWork;
 };
 
 // Schedules: the owner of an incarnation's timers. Each schedule's state for an occasion is decided
@@ -431,53 +427,46 @@ export const makeSchedules = (tx: Tx) => {
 
   /**
    * Each live instance's schedules after a committed turn: a started one arms on its entry with
-   * no schedules before it; one the turn touched (a part in its scope, its own move, a firing of
-   * its timer, its memory changed, its thaw) hears the turn; the rest stay as they are.
+   * no schedules before it; one the change touched (`scopes`: a part in its scope, its own move,
+   * a firing of its timer, its memory written, a step at it) hears the turn; the rest are not
+   * visited and stay the same objects.
    */
-  // One instance after a turn: a started one arms on its entry with no schedules before it; one
-  // the turn touched hears it; the rest stay as they are.
-  const instanceAfter = (
-    incarnation: Incarnation,
-    instance: Instance,
-    heard: ReturnType<typeof heardBy>,
-    fresh: boolean,
-  ) => {
-    if (instance.status !== "Live" || !(heard.touched || fresh)) return instance;
-
-    return instanceTurned(incarnation, instance, fresh ? new Map() : instance.schedules, {
-      ...heard.work,
-      arms: [...(fresh ? instanceStartArms(incarnation, instance) : []), ...heard.work.arms],
-    });
-  };
-
   const instancesTurned = (
     incarnation: Incarnation,
-    before: Option.Option<Incarnation>,
     turn: TurnHeard,
     fired: Option.Option<Firing>,
+    scopes: Scopes,
   ) => {
     const started = new Set(turn.steps.filter((s) => s._tag === "Start").map((s) => s.at));
-    const next = new Map(incarnation.instances);
 
-    for (const [key, instance] of incarnation.instances) {
-      const was = Option.flatMap(before, (b) => Option.fromUndefinedOr(b.instances.get(key)));
+    const keys = Scopes.$match(scopes, {
+      All: () => incarnation.instances.keys(),
+      Some: ({ scopes: touched }) => touched,
+    });
+
+    const turned = [...keys].flatMap((key) => {
+      const instance = incarnation.instances.get(key);
+
+      if (instance === undefined || instance.status !== "Live") return [];
+
+      const fresh = started.has(key);
       const heard = heardBy(turn, key, instance, fired);
-      const changed = Option.exists(was, (w) => w.memory !== instance.memory);
 
-      next.set(
-        key,
-        instanceAfter(
-          incarnation,
-          instance,
-          { ...heard, touched: heard.touched || changed },
-          started.has(key),
-        ),
-      );
-    }
+      const after = instanceTurned(incarnation, instance, fresh ? new Map() : instance.schedules, {
+        ...heard,
+        arms: [...(fresh ? instanceStartArms(incarnation, instance) : []), ...heard.arms],
+      });
 
-    const changed = [...next].some(([key, i]) => incarnation.instances.get(key) !== i);
+      return after === instance ? [] : [[key, after] as const];
+    });
 
-    return changed ? { ...incarnation, instances: next } : incarnation;
+    if (turned.length === 0) return incarnation;
+
+    const instances = new Map(incarnation.instances);
+
+    for (const [key, instance] of turned) instances.set(key, instance);
+
+    return { ...incarnation, instances };
   };
 
   /**
