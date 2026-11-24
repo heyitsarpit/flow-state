@@ -828,3 +828,8 @@ note 2026-11-24T08:34:59Z
 note 2026-11-24T09:02:34Z
     [decided: user 2026-11-24] "T77-channels.md has been read": slice T77 closed; loop findings 14-17 stay proposed
     until confirmed.
+
+note 2026-11-24T09:14:03Z
+    Amendment (2026-11-24, user): loop findings 1-17 merged: one reviewer per slice, slice sizing, faults only skipped
+    past a probed bound, hand-over evidence, unpiped and solo gates, lost endings fixed by default, redesign at a third
+    finding, git commit -- paths. Commit: 62ff869d.
