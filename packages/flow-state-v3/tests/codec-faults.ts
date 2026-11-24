@@ -6,6 +6,19 @@ import type { Fault } from "./faults.ts";
  */
 export const codecFaults: ReadonlyArray<Fault> = [
   {
+    name: "container-text-item-stale",
+    tests: ["tests/kanban/board.test.ts"],
+    says: "a container's spliced text writes its first item's text for every item",
+    rule: "Records R4",
+    edits: [
+      {
+        file: "src/core/boundary.ts",
+        find: "      const part = items.value.text(item);",
+        replace: "      const part = items.value.text(entries.value[0]?.[1] ?? item);",
+      },
+    ],
+  },
+  {
     name: "codec-text-by-stringify",
     tests: ["src/core/codec.test.ts"],
     says: "canonical text is written by the host's recursive JSON.stringify, so a value 100,000 deep throws",

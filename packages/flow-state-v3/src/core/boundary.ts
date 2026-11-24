@@ -444,6 +444,44 @@ const typedOf = <T>(parsed: Parsed) =>
 const reasonOf = (failure: CodecFailure) =>
   CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });
 
+// The item Schema of a plain container Schema, one whose encoded form is its items' encoded forms
+// under the same indexes or keys: a rest-only list, or a record keyed by plain strings, either
+// with no checks or encoding of its own.
+const containerItemOf = (ast: Ast) => {
+  if (ast.checks !== undefined || ast.encoding !== undefined) return Option.none<Ast>();
+
+  if (SchemaAST.isArrays(ast))
+    return ast.elements.length === 0 && ast.rest.length === 1
+      ? Option.fromUndefinedOr(ast.rest[0])
+      : Option.none<Ast>();
+
+  if (SchemaAST.isObjects(ast))
+    return ast.propertySignatures.length === 0 && ast.indexSignatures.length === 1
+      ? Option.flatMap(Option.fromUndefinedOr(ast.indexSignatures[0]), (index) =>
+          SchemaAST.isString(index.parameter) && index.parameter.encoding === undefined
+            ? Option.some(index.type)
+            : Option.none<Ast>(),
+        )
+      : Option.none<Ast>();
+
+  return Option.none<Ast>();
+};
+
+// A container's items when every one is an object or a list, the containers `text` splices; none
+// for any other value, or a list with a hole.
+const objectItems = (value: Value) => {
+  if (!Predicate.isObjectOrArray(value))
+    return Option.none<ReadonlyArray<readonly [string, Value]>>();
+
+  const entries = Object.entries(value);
+
+  return entries.length > 0 &&
+    (!Array.isArray(value) || entries.length === value.length) &&
+    entries.every(([, item]) => Predicate.isObjectOrArray(item))
+    ? Option.some<ReadonlyArray<readonly [string, Value]>>(entries)
+    : Option.none<ReadonlyArray<readonly [string, Value]>>();
+};
+
 /**
  * A Schema's walkers: its encode to its encoded form, its decode, its type-side check, and its
  * encoded form's canonical text, each built once from the Schema's AST and run without the call
@@ -485,6 +523,41 @@ export const walkerOf = <S extends Schema.Constraint>(schema: S) => {
       }),
     );
 
+  // A list of objects under a plain list Schema (no checks, no encoding of its own) is its items'
+  // texts joined, each kept by its item, so a list with one item changed writes that item alone.
+  // Any item that has no text alone, or a hole, falls back to the whole list's walk, which names
+  // the path that fails.
+  // A container of objects under a plain container Schema is its items' texts written in it, each
+  // kept by its item, so a container with one item changed walks that item alone. Any item with no
+  // text alone falls back to the whole container's walk, which names the path that fails.
+  const items = Option.map(containerItemOf(schema.ast), (item) => walkerOf(Schema.make(item)));
+
+  const spliced = (value: Value) => {
+    const entries = objectItems(value);
+
+    if (Option.isNone(items) || Option.isNone(entries)) return Option.none();
+
+    const parts: Array<Canonical> = [];
+
+    for (const [, item] of entries.value) {
+      const part = items.value.text(item);
+
+      if (Result.isFailure(part)) return Option.none();
+      parts.push(part.success);
+    }
+
+    const container = Array.isArray(value)
+      ? parts
+      : Object.fromEntries(entries.value.map(([key], at) => [key, parts[at]]));
+
+    return Option.some(
+      Result.mapBoth(writeCanonical(container), {
+        onFailure: reasonOf,
+        onSuccess: (text) => new Canonical({ text }),
+      }),
+    );
+  };
+
   const text = (value: Value) => {
     if (!Predicate.isObjectOrArray(value)) return textOf(value);
 
@@ -496,7 +569,7 @@ export const walkerOf = <S extends Schema.Constraint>(schema: S) => {
       return known;
     }
 
-    const made = textOf(value);
+    const made = Option.getOrElse(spliced(value), () => textOf(value));
     counts.misses += 1;
     texts.set(value, made);
 
