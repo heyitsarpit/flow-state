@@ -1,5 +1,6 @@
 import { Option, Predicate, Schedule, Schema, Struct } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { LIMITS } from "../limits.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Fake, Step, Story, type StoryRun } from "../../src/host/testing/index.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
@@ -547,7 +548,7 @@ describe("every three-step sequence on two schedules, and the named deeper rows 
               breaches: [],
             });
           },
-          120_000,
+          LIMITS.scheduleSequences,
         );
     });
   }

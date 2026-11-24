@@ -6493,6 +6493,12 @@ tasks
             F9 kept: `underAnotherWorld` gives each Story its own two tests (another seed; ended by a reload), so no
             test grows with the catalog. tests/rules/seeds.test.ts alone: 7.6 and 6.4 s for its two tests before; now
             924 tests, the slowest 1.2 s (target 3.8 s), the file 15.2 s wall. Both halves kept per Story.
+        comment     2026-11-24T18:26:11Z
+            F10 and Q3 kept: `nub run test:coverage` sets FLOW_COVERAGE=1, which multiplies every `limitFrom` limit and
+            vitest's default timeout by 2.5 (the user's Q1) in that run only; coverage reports on failure. The two
+            literal limits are now `LIMITS.corruptRecords` (27.8 s alone, session) and `LIMITS.scheduleSequences` (21.9
+            s alone). Coverage run alone at 473881d00: 299.4 s, 95.7% lines, report written although one test failed:
+            "bad appears" took 145 s under coverage against its old literal 120 s, now 219 s there.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

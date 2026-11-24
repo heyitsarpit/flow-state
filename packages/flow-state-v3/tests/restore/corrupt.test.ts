@@ -1,5 +1,6 @@
 import { Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { LIMITS } from "../limits.ts";
 import { manifests } from "../../fixtures/index.ts";
 import type { Manifest } from "../../fixtures/manifest.ts";
 import {
@@ -463,7 +464,11 @@ describe("one corrupt field of any saved record (Records R4, R5, R6, R11; I3, I4
   });
 
   for (const m of manifests.filter((x) => x.pairs.some((p) => p.reach.persisted)))
-    it(`Records R5, R4, R11: every one-field corruption of ${m.name}'s saved records boots, reports no other record, starts no identity the store does not name, keeps an unread record's bytes, and invents no ending`, async () => {
-      expect(await breachesOfFixture(m)).toEqual([]);
-    }, 600_000);
+    it(
+      `Records R5, R4, R11: every one-field corruption of ${m.name}'s saved records boots, reports no other record, starts no identity the store does not name, keeps an unread record's bytes, and invents no ending`,
+      async () => {
+        expect(await breachesOfFixture(m)).toEqual([]);
+      },
+      LIMITS.corruptRecords,
+    );
 });

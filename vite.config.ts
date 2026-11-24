@@ -31,6 +31,10 @@ const pending = [`${production}/fixtures/*/pending/**`, `${production}/tests/pen
 // (`nub run test:stress`). tools/stress/select.test.ts checks both selections.
 const stressTests = `${production}/**/*.stress.test.ts`;
 const stressRun = process.env["FLOW_STRESS"] === "1";
+
+// The coverage run (`nub run test:coverage`): every test's limit is 2.5 times its own there, the
+// slowest measured coverage slowdown (2.3x), here for vitest's default and in `tests/limits.ts`.
+const coverageRun = process.env["FLOW_COVERAGE"] === "1";
 // Frozen packages are never edited and fail on their own, so every run skips them.
 const frozenTests = ["packages/flow-state/**", "packages/flow-state-rewrite/**"];
 
@@ -400,6 +404,7 @@ export default defineConfig({
   },
   test: {
     include: stressRun ? [stressTests] : ["packages/**/*.test.ts"],
+    testTimeout: coverageRun ? 12_500 : 5000,
     // The real-browser tests run only under tools/browser/vitest.config.ts (`nub run test:browser`).
     exclude: [
       ...configDefaults.exclude,
@@ -421,6 +426,8 @@ export default defineConfig({
       exclude: ["**/test/**", "**/*.d.ts"],
       reporter: ["text", "html", "json-summary"],
       reportsDirectory: "coverage/flow-state-v3",
+      // A failing run still writes its report.
+      reportOnFailure: true,
     },
   },
 });

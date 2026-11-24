@@ -10,16 +10,22 @@
  * **Details**
  *
  * `HEADROOM` is 4: under `nub run faults` (copies times workers about the core count) a test
- * measured up to about twice its alone time, and a slower machine may take as long again.
+ * measured up to about twice its alone time, and a slower machine may take as long again. The
+ * coverage run (`FLOW_COVERAGE=1`, set by `nub run test:coverage`) multiplies every limit by
+ * `COVERAGE`, 2.5, from the slowest slowdown measured under `--coverage` (2.3x); no other run does.
  */
 const HEADROOM = 4;
+
+// oxlint-disable-next-line lint-bomb/no-direct-process-env -- the test runner's own switch, read once by test tooling, as vite.config.ts reads FLOW_STRESS
+const COVERAGE = process.env["FLOW_COVERAGE"] === "1" ? 2.5 : 1;
 
 const DEFAULT_MS = 5000;
 
 /**
  * The limit of a test measured at `aloneMs` alone.
  */
-export const limitFrom = (aloneMs: number) => Math.max(DEFAULT_MS, Math.ceil(aloneMs * HEADROOM));
+export const limitFrom = (aloneMs: number) =>
+  Math.ceil(Math.max(DEFAULT_MS, aloneMs * HEADROOM) * COVERAGE);
 
 /**
  * Each long test's limit, by what it runs, measured alone at the revision that last changed it.
@@ -76,6 +82,10 @@ export const LIMITS = {
   deepSelection: limitFrom(1800),
   /** A commit whose input is 100,000 deep, sent and saved: 0.5 s. */
   deepCommit: limitFrom(543),
+  /** Every one-field corruption of one fixture's saved records: slowest 27.8 s alone (session). */
+  corruptRecords: limitFrom(27_800),
+  /** One group of three-step schedule sequences, run once for the group: slowest 21.9 s alone ("turn,turn,turn", with every step's drift check). */
+  scheduleSequences: limitFrom(21_900),
   /** 5,000 badges under one wall, renamed and pinged: 4.0 s. */
   stressWall: limitFrom(4000),
 } as const;

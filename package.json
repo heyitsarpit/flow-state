@@ -32,7 +32,7 @@
     "test:browser": "node tools/browser/run.ts",
     "test:stress": "node --experimental-strip-types tools/stress/select.test.ts && FLOW_STRESS=1 vp test run packages/flow-state-v3",
     "verify": "nub run check:toolchain && nub run lint:rules && nub run check && nub run test && nub run test:stress && nub run docs:build",
-    "test:coverage": "vp test run packages/flow-state-v3 --coverage",
+    "test:coverage": "FLOW_COVERAGE=1 vp test run packages/flow-state-v3 --coverage",
     "report:unused": "knip --workspace packages/flow-state-v3 --no-exit-code"
   },
   "devDependencies": {
