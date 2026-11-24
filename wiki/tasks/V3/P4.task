@@ -6669,6 +6669,10 @@ tasks
             handed to P9's budget work (@task.V3.T36) with designs B, the schedule-key walker, selectedOf, D and E. The
             acceptance's "every gate under its basis with 30% headroom" is amended to the achieved table by the
             user's word.
+        comment     2026-11-24T20:45:50Z
+            [decided: user 2026-11-25] The optimisation write-up, the performance-patterns proposal and the quick bench
+            tier are dropped from T117's close; the acceptance item for the write-up is withdrawn by the user's word.
+            The ledger and the final gate table on this Task stand in for them, for the later performance work.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
