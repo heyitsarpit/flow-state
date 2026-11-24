@@ -32,7 +32,8 @@ const Id = { id: Schema.String };
 /**
  * The tracker's toaster, one per page: the toasts showing, newest first, whether the pointer is
  * over them and which toasts a finger or pointer is pressing; how long a toast shows and how
- * many show at once are the member's preferences, read as context.
+ * many show at once are the member's preferences, read as context. A toast waits while it is
+ * hovered, out of view, pressed, or its card's undo is out.
  */
 export const Toaster = definition({
   id: "Kanban/Toaster",
@@ -101,7 +102,7 @@ export const Toaster = definition({
   schedules: {
     expire: {
       key: Id,
-      pausedBy: ["Hovered", "Hidden", "Pressing"],
+      pausedBy: ["Hovered", "Hidden", "Pressing", "Undoing"],
       restartOn: Schema.Struct({ title: Schema.String, kind: Kind }),
     },
   },

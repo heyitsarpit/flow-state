@@ -230,9 +230,9 @@ export const toasterArchive = toasterStory("kanban/toaster-archive")
   ]);
 
 /**
- * An archived card's toast offers Undo. While the undo is out a swipe cannot take the toast and
- * it does not time out; the card back, the toast reads "Restored <title>" and counts five seconds
- * again. A refused undo shows its reason on the toast; the toast closed by its button and shown
+ * An archived card's toast offers Undo. While the undo is out the toast waits with its time
+ * (`Undoing`), and a swipe lets go of the press but cannot take the toast; the card back, the
+ * toast reads "Restored <title>" and counts five seconds again. A refused undo shows its reason on the toast; the toast closed by its button and shown
  * again under its id shows none. An undo refused after its toast was closed and its id taken by
  * another toast shows on none. Wrong ending: the refusal shows on a toast about another thing.
  */
@@ -275,6 +275,102 @@ export const toasterUndo = toasterStory("kanban/toaster-undo")
     focus("t2"),
     shown("t3"),
   ]);
+
+/**
+ * An undo still out when its toast would have closed: the toast waits; the undo refused, the
+ * toast shows why and closes with the four seconds it had left; a second toast's undo whose
+ * answer is lost reads "unsure" and closes the same way. Wrong ending: a toast that never closes.
+ */
+export const toasterUndoLate = toasterStory("kanban/toaster-undo-late")
+  .send(toaster, E.Archive({ id: "t4", card: "c4", title: "Ship it" }))
+  .advance("1 second")
+  .world(Workspaces.restore.hold(), Workspaces.refuse({ card: "c4", reason: "locked" }))
+  .send(toaster, E.Undo({ id: "t4" }))
+  .advance("10 seconds")
+  .checkpoint("refused late")
+  .world(Workspaces.restore.release())
+  .checkpoint("t4 counts")
+  .advance("4 seconds")
+  .checkpoint("t4 closed")
+  .send(toaster, E.Archive({ id: "t5", card: "c5", title: "Plan it" }))
+  .advance("1 second")
+  .world(Workspaces.restore.hold())
+  .send(toaster, E.Undo({ id: "t5" }))
+  .advance("10 seconds")
+  .world(Workspaces.restore.lose())
+  .checkpoint("t5 unsure")
+  .advance("4 seconds")
+  .emits(toaster, [
+    shown("t4"),
+    dismissed("t4", "timeout"),
+    shown("t5"),
+    dismissed("t5", "timeout"),
+  ])
+  .checkpoint("t5 closed");
+
+/**
+ * A toast whose kind changes, its title the same, counts its full time again.
+ */
+export const toasterKindChanged = toasterStory("kanban/toaster-kind-changed")
+  .send(toaster, plain("k", 1000))
+  .advance("600 millis")
+  .send(toaster, E.Update({ id: "k", title: "k", description: "", kind: "success" }))
+  .checkpoint("restarted")
+  .advance("999 millis")
+  .checkpoint("almost")
+  .advance("1 millis")
+  .emits(toaster, [shown("k"), dismissed("k", "timeout")])
+  .checkpoint("end");
+
+/**
+ * With one toast on screen, "a" out of view and hovered at once: the hover leaving first, it
+ * still waits out of view; back in view first, it still waits for the hover. Each reason clears
+ * alone, and the time left never moves while either holds.
+ */
+export const toasterHiddenHovered = toasterStory("kanban/toaster-hidden-hovered")
+  .send(preferences, Preferences.E.SetToasts({ showFor: 5000, visible: 1 }))
+  .send(toaster, plain("a", 2000))
+  .advance("500 millis")
+  .send(toaster, plain("b", 2000))
+  .send(toaster, E.Hover({ over: true }))
+  .checkpoint("both")
+  .send(toaster, E.Dismiss({ id: "b", how: "close" }))
+  .checkpoint("hover holds")
+  .send(toaster, E.Hover({ over: false }))
+  .checkpoint("a resumes")
+  .send(toaster, plain("c", 2000))
+  .send(toaster, E.Hover({ over: true }))
+  .checkpoint("both again")
+  .send(toaster, E.Hover({ over: false }))
+  .checkpoint("hidden holds")
+  .advance("2 seconds")
+  .checkpoint("c gone")
+  .advance("1500 millis")
+  .emits(toaster, [
+    shown("a"),
+    shown("b"),
+    dismissed("b", "close"),
+    focus("a"),
+    shown("c"),
+    dismissed("c", "timeout"),
+    dismissed("a", "timeout"),
+  ])
+  .checkpoint("end");
+
+/**
+ * The member changes the preferences while two five-second toasts show: one at once and longer
+ * toasts. Visibility applies at once, so the older toast waits out of view; the running toasts
+ * keep their five seconds; a toast shown after counts eight, and puts the second out of view too.
+ */
+export const toasterPreferencesLive = toasterStory("kanban/toaster-preferences-live")
+  .send(toaster, plain("a"))
+  .send(toaster, plain("b"))
+  .advance("1 second")
+  .send(preferences, Preferences.E.SetToasts({ showFor: 8000, visible: 1 }))
+  .checkpoint("changed")
+  .send(toaster, plain("c"))
+  .checkpoint("c shown")
+  .emits(toaster, [shown("a"), shown("b"), shown("c")]);
 
 /**
  * "b" then "a" shown in the same instant both run out in the same instant: each goes in its own
@@ -470,6 +566,10 @@ export const toasterStories = {
   toasterFocus,
   toasterArrivesHidden,
   toasterEdges,
+  toasterUndoLate,
+  toasterKindChanged,
+  toasterHiddenHovered,
+  toasterPreferencesLive,
   toasterBurst,
   toasterFull,
 };

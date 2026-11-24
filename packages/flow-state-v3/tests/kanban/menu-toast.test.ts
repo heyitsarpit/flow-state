@@ -16,6 +16,7 @@ import { runtimeSetup } from "../../src/index.ts";
 // service is never called here.
 const served = () => {
   const archived: Array<string> = [];
+  const restored: Array<string> = [];
   const waiting: Array<() => void> = [];
 
   const services = Layer.mergeAll(
@@ -34,7 +35,7 @@ const served = () => {
               resume(Effect.void);
             });
           }),
-        restore: () => Effect.void,
+        restore: ({ card }) => Effect.sync(() => void restored.push(card)),
       }),
     ),
   );
@@ -43,13 +44,13 @@ const served = () => {
     for (const answer of waiting.splice(0)) answer();
   };
 
-  return { services, archived, release };
+  return { services, archived, restored, release };
 };
 
 const settled = () => Effect.runPromise(Effect.sleep("20 millis"));
 
 const started = () => {
-  const { services, archived, release } = served();
+  const { services, archived, restored, release } = served();
   const runtime = runtimeSetup({ app: kanbanUi, services }).construct();
   Effect.runSync(runtime.ready());
   runtime.ensureActor(preferences);
@@ -69,12 +70,12 @@ const started = () => {
   const toasts = () =>
     Option.match(page.getSnapshot(), { onNone: () => [], onSome: (s) => s.memory.toasts });
 
-  return { menu, archived, release, toasts };
+  return { page, menu, archived, restored, release, toasts };
 };
 
 describe("the menu's archive shown as a toast (Changes R19; the view joins two actors)", () => {
   it.fails("Changes R19: the archive done, the view shows a success toast about the card, offering Undo", async () => {
-    const { menu, archived, release, toasts } = started();
+    const { page, menu, archived, restored, release, toasts } = started();
 
     menu.send(CardMenu.E.Open({ trigger: "row-c1" }));
     menu.send(CardMenu.E.Choose({ item: "archive" }));
@@ -96,6 +97,11 @@ describe("the menu's archive shown as a toast (Changes R19; the view joins two a
         card: "c1",
       },
     ]);
+
+    page.send(Toaster.E.Undo({ id: "archived-c1" }));
+    await settled();
+
+    expect(restored).toEqual(["c1"]);
   });
 
   it.fails("Changes R16, R17: an archive the menu left behind when it closed goes out but tells nothing, so no toast claims it. Wrong ending: a toast for a menu the user closed", async () => {

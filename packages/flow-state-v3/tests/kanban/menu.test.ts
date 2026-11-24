@@ -168,12 +168,12 @@ describe("lost answers, failed loads and reloads (fixtures.md L3, E8)", () => {
     expect(evidenceOf(run, MenuAction.exits.Failed)).toHaveLength(1);
   });
 
-  it.fails("Changes R13: a failed boards load leaves the submenu empty, not stuck; Move to again loads afresh", async () => {
+  it.fails("Changes R13: a failed boards load leaves the submenu listed and empty, not stuck loading; Move to again loads afresh", async () => {
     const run = await played(S.menuBoardsFailed);
 
-    expect(inside(run, "failed", "OPEN.MOVE")).toBe(true);
+    expect(at(run, "failed")).toBe("OPEN.MOVE.LISTED");
     expect(run.checkpoints.failed.memory.MOVE?.boards).toEqual([]);
-    expect(inside(run, "loaded", "OPEN.MOVE")).toBe(true);
+    expect(at(run, "loaded")).toBe("OPEN.MOVE.LISTED");
     expect(run.checkpoints.loaded.memory.MOVE?.boards).toHaveLength(3);
     expect(run.checkpoints.loaded.read(Workspaces.boards).map((c) => c.status)).toEqual([
       "dropped at request",

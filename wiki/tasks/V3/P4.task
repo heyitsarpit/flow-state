@@ -1544,6 +1544,42 @@ tasks
               `T78 builds` pins (public-types sanctions them), NUMBER Story ids (kept from T71), reload re-emits (the
               emit run rule in `played`), a persisted toaster (not declared persist). Blind A read the comments by
               mistake: a cross-check only.
+        comment     2026-11-24T09:54:02Z
+            State inventory, fix round (requirements lead, 2026-11-24): supersedes tables 1, 2, 7 and 11 of the slice
+            inventory above; the rest stands. Origin of blocker 1: the first inventory modelled "undo out" as refusing
+            turns (a Denied turn writes nothing, and a refused expiry spends the one-shot timer), not as a hold. One
+            named owner function per multi-writer state, which the build writes.
+
+              1. Toaster `toasts`, owner `shownAfter(toasts, change)`. Rows: Show new id: prepend, emit Shown. Show
+                 known id: change in place (the only writer of `lasts`), no Shown. Update known id: title, description,
+                 kind; unknown: Denied Closed. Archive: prepend "Archiving T", kind loading, about the card; commits
+                 archiveCard (root-owned). Archived (from the view, a card archived elsewhere): prepend or change in
+                 place "Archived T", success, about the card. ArchiveDone / ArchiveRefused / ArchiveUnsure for card c:
+                 the entry about c while loading becomes "Archived T" success / "Couldn't archive T" error with the
+                 reason / "Not sure T was archived" error. Undo id: an entry with a card: commit restoreCard for it; no
+                 card or unknown id: Denied NothingToUndo. Restored c: the entry about c reads "Restored T", success.
+                 RestoreRefused c and RestoreUnsure c: raise UndoFailed { id, reason } (the reason, or "unsure") into
+                 the copy of the entry about c, if any; the list is unchanged. Dismiss close: remove, Dismissed close,
+                 Focus. Release { swiped: true }: remove, Dismissed swipe, unless the entry's card has a restore out,
+                 when the toast stays. Expired: remove, Dismissed timeout. DismissAll: empty, Dismissed all in list
+                 order. No row refuses a toast for a running undo.
+              2. Toaster `pressed`, owner `pressedAfter(pressed, toasts, change)`. Press: add (Denied when unknown or
+                 already pressed). Release: remove, always, swiped or not and whether or not the toast stays. Any
+                 removal from (1): remove in the same turn. 4'. `expire` reasons, in declaration order: Hovered
+                 (memory.hovered), Hidden (index >= context `visible`), Pressing (id in `pressed`), Undoing (a
+                 restoreCard row for the entry's card is pending, read from `operations`). An undo out therefore holds
+                 the timer's time left; its answer, any of the three, clears the reason and the toast counts on (or
+                 restarts, when Restored changes its title).
+              7. CardMenu: RUNNING and SHORTCUT are entered by Choose archive and Shortcut, whose turn raises
+                 `E.RUNNING.Go` / `E.SHORTCUT.Go`, MenuAction's only host event, which commits the archive. MenuAction's
+                 Done also emits `Archived { card }` before Focus. Unsure leaves by Failed "unsure".
+                 `MenuNav.highlighted`, owner `highlightAfter(nav, change)`: Highlight sets it, Back from MOVE sets
+                 "move", nothing else writes it. MoveTo: Loaded and Unloaded both go to LISTED (Unloaded with
+                 no boards).
+              11. OrderForm `lines`, owner `linesAfter(lines, left, change)`: Add appends at 0; Quantity clamps to
+                  0..left; Stocked clamps the line down. `left`: Stocked only. Recheck (new, sent by the view when the
+                  page is back in view) refetches every line's stock: a read refetches only when asked. Names: the Task
+                  text's `maxVisible` is the context slot `visible`, and its `{ title, type }` is `{ title, kind }`.
 
     T76
         title        Declared props on local actors
@@ -2545,6 +2581,12 @@ tasks
         comment     2026-11-24T09:50:40Z
             Requirements review (reviewer, 2026-11-24): no blocker here; the Stories fit Q1 B; the order form's restock
             re-read is routed. See @task.V3.T72.
+        comment     2026-11-24T09:54:07Z
+            Fix round (requirements lead, 2026-11-24): `number-input/order-restocked` no longer waits 31 s for a refetch
+            no row makes: the form's new `Recheck` (the page back in view) refetches every line's stock. Its title said
+            a newer save "replaces the one held", which `latest` does not do to a save on the wire; it now asserts both
+            saves answered in order, the order ending as the newer. Fault added: `recheck-skips-lines` (Operations'
+            refetch: a recheck that reads no line; `orders.test.ts`).
     T89
         title       Slice: Foundations
         status      done
@@ -7229,6 +7271,23 @@ tasks
         comment     2026-11-24T09:50:38Z
             Requirements review (reviewer, 2026-11-24): ISSUES; blocker 1, the toast undo's busy rule and refused swipe,
             is this Task's. See @task.V3.T72.
+        comment     2026-11-24T09:54:03Z
+            Fix round (requirements lead, 2026-11-24). Blocker 1 fixed as the reviewer asked: `Undoing` is a declared
+            reason (`pausedBy: ["Hovered", "Hidden", "Pressing", "Undoing"]`, type pin updated); a swipe while the undo
+            is out is accepted and lets go of the press (`-undo` asserts `pressed: []`, held `["Undoing"]`, no Denied
+            Release); new `kanban/toaster-undo-late` (an undo refused and one lost after the toast's time, each closing
+            with its time left; wrong ending: a toast that never closes). Routed: `kanban/toaster-kind-changed` (R7),
+            `kanban/toaster-hidden-hovered` (both orders), `kanban/toaster-preferences-live` (the ruling below); the
+            burst also asserts one Dismissed per Shown; `menu-toast.test.ts` asserts the Undo it offers calls restore.
+            Mapping corrected: 23 ported and 11 dropped of 34 (the per-test lines in the mapping comment stand). Faults
+            added: `undo-refuses-expiry` (Schedules R6: a running undo refusing the expiry instead of holding it;
+            `-undo-late`), `press-kept-on-refused-swipe` (`-undo` "kept").
+        comment     2026-11-24T09:54:04Z
+            [decided: agent orchestrator 2026-11-24] A preferences change while toasts show applies at once to
+            visibility (the `visible` context, through the Hidden reason) and to the length of toasts shown after it; a
+            running toast keeps its length. Why: the Hidden reason is a level check read on every occasion, while a
+            delay is read once per start (Schedules R10, R11). Reverse: restart running toasts on a length change
+            through `restartOn`. Story `kanban/toaster-preferences-live`.
     T130
         title       UI primitives wave 2: menu
         status      open
@@ -7344,6 +7403,29 @@ tasks
         comment     2026-11-24T09:50:39Z
             Requirements review (reviewer, 2026-11-24): ISSUES; blocker 2, the failed boards load's unchecked wrong
             ending, is this Task's. See @task.V3.T72.
+        comment     2026-11-24T09:54:05Z
+            Fix round (requirements lead, 2026-11-24). Blocker 2 fixed (origin: the test, which used the path check
+            `under`): `menu-boards-failed` asserts `OPEN.MOVE.LISTED` with `boards: []` at "failed" and "loaded", so a
+            MoveTo stuck in LOADING fails it. The menu's `Archived { card }` emit, `MenuAction`'s raised `Go` and
+            `MoveTo`'s Unloaded row are in the fix-round inventory on @task.V3.T72. Noted and kept: `kanbanUi` lists the
+            local `menu` (the app's machines, so `createActor` finds it).
+        comment     2026-11-24T09:54:06Z
+            Upstream mapping, corrected (requirements lead, 2026-11-24; ui-sdk 98ba9fd): supersedes the mapping above,
+            whose line numbers and counts were wrong. Ported 21, dropped 15, of 36.
+
+              - menu-headless.test.ts: :11 `kanban/menu-usual`; :45 `-usual`; :104 `-read-only`; :138 `-priority`; :147
+                `-read-only`. Dropped: :7 no document (the package has no DOM; nothing to port); :58 destructive items
+                in attributes (a view's attribute); :72 a cancellable select Event (a DOM Event); :122 a closing radio
+                item (no radio item of this menu closes on select).
+              - menu-pending.test.ts: :17 `-archive`; :41 `-archive-refused`; :58 `-archive-reopened`; :91 `-usual`
+                (Rename closes at once). Dropped: :71 a prevented onSelect (DOM preventDefault); :107 onSelect and
+                onAction both Promises (one action per item here).
+              - menu-lifecycle.test.ts: :45 and :60 `-shortcut`; :145 `-usual`, `-move-abandoned`; :249
+                `-move-abandoned`; :256 `-usual`, `-archive`. Dropped: :70 no event when closed (a DOM Event); :105,
+                :113, :121, :136 a submenu refusing to close (the view's onOpenChange veto; this menu has no product
+                reason to refuse); :203, :210 a menubar menu (no menubar in this app).
+              - menu-long-press.test.ts: :34, :42, :51 `-long-press`. menu-trigger-unmount.test.ts: :29, :40, :50, :62
+                `-trigger-gone`. menu-data.test.ts: :83 and :95 dropped (framework renderer source checks).
     T131
         title       Construction trust: the doors
         status      done

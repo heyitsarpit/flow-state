@@ -61,7 +61,9 @@ describe("the toaster's face (Changes R19; Schedules R8, R16)", () => {
     expectTypeOf<NonNullable<Expire>[number]["key"]>().toEqualTypeOf<{ readonly id: string }>();
     expectTypeOf<keyof Snapshot<typeof Toaster>["schedules"]>().toEqualTypeOf<"expire">();
     expectTypeOf<"expires">().not.toExtend<keyof Snapshot<typeof Toaster>["schedules"]>();
-    expectTypeOf<Paused["reasons"][number]>().toEqualTypeOf<"Hovered" | "Hidden" | "Pressing">();
+    expectTypeOf<Paused["reasons"][number]>().toEqualTypeOf<
+      "Hovered" | "Hidden" | "Pressing" | "Undoing"
+    >();
     expectTypeOf<"Hover">().not.toExtend<Paused["reasons"][number]>();
   });
 });

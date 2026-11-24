@@ -11,7 +11,8 @@ export const Line = Schema.Struct({ product: Schema.String, quantity: Schema.Num
 /**
  * An order form, named by its order: a stepper per product line, each line's stock read while the
  * form is open as the line's ceiling, a quantity never below zero, and the order saved when asked.
- * The view relays each stepper's change as `Quantity`.
+ * The view relays each stepper's change as `Quantity`, and sends `Recheck` when the page comes
+ * back into view, which reads every line's stock again.
  */
 export const OrderForm = definition({
   id: "Number/OrderForm",
@@ -21,6 +22,7 @@ export const OrderForm = definition({
     Add: { product: Schema.String },
     Quantity: { product: Schema.String, by: Schema.Number },
     Save: {},
+    Recheck: {},
   },
   internalEvents: {
     Stocked: { product: Schema.String, left: Schema.Number },

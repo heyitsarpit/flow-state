@@ -30,8 +30,9 @@ export const orderUsual = orderStory("number-input/order-usual")
   .checkpoint("saved");
 
 /**
- * Pears restocked down to one while three are on the order: the line comes down to one, and a
- * save made before the restock landed is replaced by the newest.
+ * Pears restocked down to one while three are on the order: the page back in view rechecks the
+ * stock, and the line comes down to one. A save asked while an earlier one is on the wire goes out
+ * after it, and the order ends as the newer save.
  */
 export const orderRestocked = orderStory("number-input/order-restocked")
   .send(basket, E.Add({ product: "pears" }))
@@ -39,7 +40,7 @@ export const orderRestocked = orderStory("number-input/order-restocked")
   .world(Orders.save.hold())
   .send(basket, E.Save())
   .world(Orders.restock({ product: "pears", left: 1 }))
-  .advance("31 seconds")
+  .send(basket, E.Recheck())
   .send(basket, E.Add({ product: "apples" }))
   .checkpoint("restocked")
   .send(basket, E.Save())

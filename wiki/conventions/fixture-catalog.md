@@ -1515,7 +1515,8 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     - [ ] Timers: red: `kanban/toaster-paused` (several reasons at once), `-hidden`, `-arrives-hidden`, `-updated`,
       `-same-deadline`, `-reshown` (wrong ending), `-press-gone` (wrong ending).
     - [ ] Archive and undo: red: `kanban/toaster-archive` (lost answer, closed while out), `-undo` (late refusal on a
-      reused id, wrong ending).
+      reused id, wrong ending), `-undo-late` (an undo refused or lost after the toast's time; wrong ending).
+    - [ ] Reasons and preferences: red: `kanban/toaster-kind-changed`, `-hidden-hovered`, `-preferences-live`.
     - [ ] Load, structure, edges: red: `kanban/load-toaster-burst` (L5, S8), `-full` (E4, S2), `-edges` (E1, E5).
   - **Card menu (@task.V3.T130; red at requirements, `tests/kanban/menu.test.ts`):** local, by `Story.machine`.
     Sources: the `menu-*.test.ts` files of [ui-menu-pending][ui-menu-pending] and [ui-menu-unmount][ui-menu-unmount]
@@ -1524,7 +1525,8 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     - [ ] Archive: red: `kanban/menu-archive`, `-archive-refused`, `-archive-reopened` (wrong ending), `-shortcut`.
     - [ ] Gestures and buttons: red: `kanban/menu-long-press`, `-trigger-gone`.
     - [ ] Submenu abandoned mid-load: red: `kanban/menu-move-abandoned` (wrong ending).
-    - [ ] Load: red: `kanban/load-menu-busy` (L5).
+    - [ ] Load and lost answers: red: `kanban/load-menu-busy` (L5), `-archive-lost`, `-boards-failed` (L3),
+      `-reload-mid-archive` (E8); the archive as a toast in `tests/kanban/menu-toast.test.ts`.
     - **The move goes through the view** [decided: agent requirements 2026-11-24] Why: a local menu tells its view
       `Moving`, as every other choice of the menu does, and a menu Story (`Story.machine`) has no board to send to.
       Reverse: a `send(board(to), …)` action on Pick.
