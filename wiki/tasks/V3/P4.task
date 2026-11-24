@@ -1692,6 +1692,30 @@ tasks
               routed sites (coverage reader), the faults and red-first records (flip A), the cohesion and types items
               above. Rejected: stepper overshoot with a lagging view (under B the view clamps), unannounced errors
               (Shown is for a new id), fixture exports as public words, convention ids in tests (house practice).
+        comment     2026-11-24T12:22:28Z
+            Fix round of the close review (building lead, 2026-11-24): all six verified, each red first; T129, T130, T78
+            back to `review`.
+
+            1. Close all past the 50 copies left the oldest (origin: my DismissAll through copy callbacks). `-full` "all
+               closed" red (`s1`, `s0` left); now the list empties in the turn and one emit `DismissedAll { ids }` names
+               each, newest first; Dismissed's reasons lose `all`, pin updated. Supersedes my DismissAll decision above.
+            2. Update or Show on an archiving toast lost the archive (origin: two writers of a card toast's words).
+               `-archive-out` red (the toast timed out); now a card toast's words have one owner, its archive: Update
+               and Show under its id are refused `AboutACard`.
+            3. A second Undo while one is out sent a second restore (origin: Undo lacked the idle check). `-undo-out`
+               red; Undo now guards `O.restoreCard.idle`. Fault `second-undo-sent`.
+            4. A refused or lost shortcut archive was told to nobody (origin: the Failed exits emitted nothing).
+               `-shortcut`, `-archive-refused`, `-archive-lost` red; both Failed exits emit `NotArchived { card,
+               reason }`.
+            5. `ended-scope-ending-to-host` planted and caught by `tests/kanban/ended-scope.test.ts` (a host that hears
+               an event of the subroutine's name hears nothing). `local-lane-resumed` stays out: neither the menu nor
+               the toaster is persisted, and its plant is `local-actor-saved`.
+            6. `number-input/order-many` is now `number-input/load-order-many`.
+
+            Evidence: `nub run check` 0; full suite alone 25880 passed, 8 old expected fail; `nub run test:stress` alone
+            154 passed (33 files); `faults --only` all 20 of `tests/ui-faults.ts` plus `armon-keeps-deadline`,
+            `first-guard-only`: 22 of 22 caught; `rg` gates empty. The toaster's load and edge Stories moved to
+            `stories/toaster-load.ts` (file-size warning).
 
     T76
         title        Declared props on local actors
@@ -2552,7 +2576,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -2738,6 +2762,8 @@ tasks
         comment     2026-11-24T12:05:20Z
             Close review (reviewer, 2026-11-24): no blocker; rename order-many as a load Story (the sweep cost) and
             restore the stress bounds check. See @task.V3.T72.
+        comment     2026-11-24T12:22:33Z
+            Fix round of the close review: see @task.V3.T72 (2026-11-24); back to review.
     T89
         title       Slice: Foundations
         status      done
@@ -7313,7 +7339,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -7489,9 +7515,11 @@ tasks
         comment     2026-11-24T12:05:18Z
             Close review (reviewer, 2026-11-24): ISSUES; blockers 1 to 3 (close all past 50, a card toast written
             outside its archive, a second undo) are this Task's. See @task.V3.T72.
+        comment     2026-11-24T12:22:29Z
+            Fix round of the close review: see @task.V3.T72 (2026-11-24); back to review.
     T130
         title       UI primitives wave 2: menu
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -7662,6 +7690,8 @@ tasks
         comment     2026-11-24T12:05:19Z
             Close review (reviewer, 2026-11-24): ISSUES; blocker 4 (a refused shortcut archive told to nobody) and the
             ended-scope fault are this Task's. See @task.V3.T72.
+        comment     2026-11-24T12:22:31Z
+            Fix round of the close review: see @task.V3.T72 (2026-11-24); back to review.
     T131
         title       Construction trust: the doors
         status      done

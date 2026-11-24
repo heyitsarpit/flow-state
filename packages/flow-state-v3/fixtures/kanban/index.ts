@@ -8,7 +8,7 @@ import { seededStress } from "./stories/load.ts";
 import { savedBoard } from "./stories/releases.ts";
 import { boardSamples, toasterSamples } from "./stories/samples.ts";
 import { preferencesSaved } from "./stories/preferences-release.ts";
-import { toasterBurst, toasterStories } from "./stories/toaster.ts";
+import { toasterBurst, toasterStories } from "./stories/toaster-load.ts";
 import { boardManyCards, boardStories, boardUsual } from "./stories/usual.ts";
 
 /**

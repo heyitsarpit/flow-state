@@ -161,6 +161,43 @@ export const uiFaults: ReadonlyArray<Fault> = [
     ],
   },
   {
+    name: "ended-scope-ending-to-host",
+    tests: ["tests/kanban/ended-scope.test.ts", MENU_TOAST],
+    says: "a write's ending whose subroutine has ended is delivered to its host",
+    rule: "Changes R17",
+    edits: [
+      {
+        file: "src/core/serve.ts",
+        find: "      () => Option.map(routeOf(trigger).ending, (row) => row.scope),",
+        replace:
+          "      () => Option.map(routeOf(trigger).ending, (row) => (incarnation.instances.has(row.scope) ? row.scope : ROOT)),",
+      },
+      {
+        file: "src/core/serve.ts",
+        find: "      onNone: () => Option.isNone(ending.life),",
+        replace: "      onNone: () => false,",
+      },
+      {
+        file: "src/core/serve.ts",
+        find: "    const unheard = ending.scope !== ROOT && Option.isNone(instance);",
+        replace: "    const unheard = false;",
+      },
+    ],
+  },
+  {
+    name: "second-undo-sent",
+    tests: [TOASTER],
+    says: "an undo while the card's restore is out sends a second restore",
+    rule: "the toaster's undo, one per card",
+    edits: [
+      {
+        file: TOASTER_MACHINE,
+        find: "        O.restoreCard.idle(({ memory, event }) => ({\n          card: Option.getOrThrow(cardOf(memory, event.id)),\n        })),\n      ],\n      actions: [",
+        replace: "      ],\n      actions: [",
+      },
+    ],
+  },
+  {
     name: "abandoned-load-kept",
     tests: [MENU],
     says: "an instance's read placement is kept after the instance ends, so its request is never let go",

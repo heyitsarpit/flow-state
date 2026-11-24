@@ -92,8 +92,9 @@ export const Toaster = definition({
     Shown: { id: Schema.String, priority: Schema.Literals(["polite", "assertive"]) },
     Dismissed: {
       id: Schema.String,
-      reason: Schema.Literals(["timeout", "close", "swipe", "all"]),
+      reason: Schema.Literals(["timeout", "close", "swipe"]),
     },
+    DismissedAll: { ids: Schema.Array(Schema.String) },
     Focus: { target: Schema.String },
   },
   operations: ({ E }) => ({
@@ -217,7 +218,7 @@ const focusAfter = (memory: Memory, id: string) => {
   return memory.toasts[at + 1]?.id ?? memory.toasts[at - 1]?.id ?? "page";
 };
 
-// A swipe that may take the toast: a pressed toast, or one the view closes by a swipe.
+// A toast about no card: its words are its own, and a swipe may take it.
 const noCard = (memory: Memory, id: string) =>
   isListed(memory, id) && Option.isNone(cardOf(memory, id));
 
@@ -239,24 +240,15 @@ const lengthOf = (memory: Memory, id: string, showFor: number) =>
  * from the newest), while it is pressed and while its card's undo is out, each reason on its own.
  * Closing one by its button moves focus to the toast after it, else the one before, else the
  * page; a swipe of a pressed toast, or one the view closes by a swipe, takes it without moving
- * focus, unless its card's undo is out; closing all tells the view of each placed toast, in list
- * order. An archive shows its card's toast loading until the workspace answers, then its result;
- * an undo, offered once the card is archived, brings the card back and says so, and a refused or
+ * focus, unless its card's undo is out; closing all empties the list and tells the view every id
+ * it closed, newest first. A toast about a card says only what its archive says: an update or a
+ * show under its id is refused. An archive shows its card's toast loading until the workspace answers, then its result;
+ * an undo, offered once the card is archived and not while one is out, brings the card back and says so, and a refused or
  * lost undo shows on its toast. Each toast in the list is placed as a `Toast`.
  */
 export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
   default: S.READY,
-  traits: {
-    stack: {
-      input: ({ item }) => ({ id: item.id }),
-      callbacks: {
-        onClosed: {
-          updateMemory: ({ memory, payload }) => removedAfter(memory, payload.id),
-          emit: [emits.Dismissed.from(({ payload }) => ({ id: payload.id, reason: "all" }))],
-        },
-      },
-    },
-  },
+  traits: { stack: { input: ({ item }) => ({ id: item.id }) } },
   on: {
     Show: [
       {
@@ -269,10 +261,16 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
           })),
         ],
       },
-      { updateMemory: ({ memory, event }) => shownAfter(memory, plainOf(event)) },
+      {
+        guard: [({ memory, event }) => noCard(memory, event.id) || deny("AboutACard")],
+        updateMemory: ({ memory, event }) => shownAfter(memory, plainOf(event)),
+      },
     ],
     Update: {
-      guard: [({ memory, event }) => isListed(memory, event.id) || deny("Closed")],
+      guard: [
+        ({ memory, event }) => isListed(memory, event.id) || deny("Closed"),
+        ({ memory, event }) => noCard(memory, event.id) || deny("AboutACard"),
+      ],
       updateMemory: ({ memory, event }) =>
         withToasts(
           memory,
@@ -341,6 +339,9 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
         ({ memory, event }) =>
           Option.exists(cardOf(memory, event.id), (card) => stands(memory, card, "Archived")) ||
           deny("NothingToUndo"),
+        O.restoreCard.idle(({ memory, event }) => ({
+          card: Option.getOrThrow(cardOf(memory, event.id)),
+        })),
       ],
       actions: [
         O.restoreCard.commit(({ memory, event }) => ({
@@ -417,7 +418,10 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
         emit: [emits.Dismissed.from(({ event }) => ({ id: event.id, reason: "swipe" }))],
       },
     ],
-    DismissAll: { raise: [E.stack.Close] },
+    DismissAll: {
+      updateMemory: ({ memory }) => withToasts(memory, []),
+      emit: [emits.DismissedAll.from(({ memory }) => ({ ids: memory.toasts.map((t) => t.id) }))],
+    },
     Expired: {
       guard: [({ memory, event }) => isListed(memory, event.id) || deny("Closed")],
       updateMemory: ({ memory, event }) => removedAfter(memory, event.id),

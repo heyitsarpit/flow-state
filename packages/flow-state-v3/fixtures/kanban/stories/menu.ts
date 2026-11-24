@@ -20,6 +20,9 @@ export const menuStory = (id: string) =>
 const chose = (item: "rename" | "archive" | "copy-link") =>
   ({ name: "Chose", payload: { item } }) as const;
 
+const notArchived = (reason: string) =>
+  ({ name: "NotArchived", payload: { card: "c1", reason } }) as const;
+
 const focus = (trigger: string) => ({ name: "Focus", payload: { trigger } }) as const;
 
 /**
@@ -65,13 +68,13 @@ export const menuArchive = menuStory("kanban/menu-archive")
   .checkpoint("archived");
 
 /**
- * A refused archive keeps the menu open and shows the service's reason on the item.
+ * A refused archive keeps the menu open, shows the service's reason on the item and tells the view.
  */
 export const menuArchiveRefused = menuStory("kanban/menu-archive-refused")
   .world(Workspaces.refuse({ card: "c1", reason: "locked" }))
   .send(E.Open({ trigger: "row-c1" }))
   .send(E.Choose({ item: "archive" }))
-  .emits([chose("archive")])
+  .emits([chose("archive"), notArchived("locked")])
   .checkpoint("refused");
 
 /**
@@ -182,7 +185,7 @@ export const menuTriggerGone = menuStory("kanban/menu-trigger-gone")
 /**
  * Archive's shortcut, with the menu closed, archives without opening it; pressed again while the
  * archive is out, it starts nothing; afterwards it archives again. Each archive it starts tells the
- * view, as a press would. A refused archive by shortcut is handled, never left unheard.
+ * view, as a press would, and so does its end: archived, or refused with the service's reason.
  */
 export const menuShortcut = menuStory("kanban/menu-shortcut")
   .world(Workspaces.archive.hold())
@@ -194,7 +197,12 @@ export const menuShortcut = menuStory("kanban/menu-shortcut")
   .world(Workspaces.refuse({ card: "c1", reason: "locked" }))
   .send(E.Shortcut({ item: "archive" }))
   .checkpoint("refused")
-  .emits([chose("archive"), { name: "Archived", payload: { card: "c1" } }, chose("archive")]);
+  .emits([
+    chose("archive"),
+    { name: "Archived", payload: { card: "c1" } },
+    chose("archive"),
+    notArchived("locked"),
+  ]);
 
 /**
  * "Move to" opened while the boards are still loading, then the menu closed with Escape: the
@@ -221,14 +229,14 @@ export const menuMoveAbandoned = menuStory("kanban/menu-move-abandoned")
   .checkpoint("closed");
 
 /**
- * L3: the archive's answer lost: the menu stays open, the item reads "unsure", and nothing says the
- * card was archived. Wrong ending: a lost answer told as an archive.
+ * L3: the archive's answer lost: the menu stays open, the item reads "unsure", and the view is told
+ * it is not sure, never that the card was archived. Wrong ending: a lost answer told as an archive.
  */
 export const menuArchiveLost = menuStory("kanban/menu-archive-lost")
   .world(Workspaces.archive.drop({ at: "response" }))
   .send(E.Open({ trigger: "row-c1" }))
   .send(E.Choose({ item: "archive" }))
-  .emits([chose("archive")])
+  .emits([chose("archive"), notArchived("unsure")])
   .checkpoint("unsure");
 
 /**

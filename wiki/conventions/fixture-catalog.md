@@ -1115,14 +1115,14 @@ An order form of steppers, grown around today's stepper. Source: ui-sdk's number
 - **Scenarios:**
   - [x] **Props and emits (@task.V3.T78; `tests/number-input/stepper.test.ts`):** built: NUMBER-1 to NUMBER-12 on
     the new face and `number-input/edges`, `-max-lowered`; the order form in `tests/number-input/orders.test.ts`:
-    `number-input/order-usual`, `-order-restocked`, `-order-many` (S2 × 64), `-order-unstocked`; samples
+    `number-input/order-usual`, `-order-restocked`, `-load-order-many` (S2 × 64), `-order-unstocked`; samples
     `number-input` (the order form) with its saved stress `number-input/stress-36`.
   - [x] **Usual:** step, hold, type, blur. Stepping stops on the grid. built: `number-input/usual`, `NUMBER-2`. Copies
     [number-input.test.ts:53][ui-number] "End and the increment button stop at the highest value on the step grid".
   - [ ] **Load:** 150 gestures with reloads, built: `number-input/stress`. Thousands of turns: left, the count is the
     recorded one (counts change only by a recorded re-measurement).
-  - [ ] **Structure:** S2: 64 lines in one form, built: `number-input/order-many`. S6 × {form first, stepper first}
-    during a hold: left: @task.V3.T111, needs a view joining the form and its steppers.
+  - [ ] **Structure:** S2: 64 lines in one form, built: `number-input/load-order-many`. S6 × {form first, stepper
+    first} during a hold: left: @task.V3.T111, needs a view joining the form and its steppers.
   - [x] **Edges:** typed junk; E6: 2^53; a step of 0 or less; min above max. built: `number-input/edges`,
     `NUMBER-6`. A step from an empty field starts at 0,
     clamped into the bounds. Copies [number-input.test.ts:176][ui-number] "steps from empty start at 0, within the

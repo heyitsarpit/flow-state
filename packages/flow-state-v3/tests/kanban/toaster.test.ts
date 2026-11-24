@@ -2,7 +2,7 @@ import { Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { toaster } from "../../fixtures/kanban/ui-app.ts";
 import { Workspaces } from "../../fixtures/kanban/server/workspace.ts";
-import { BURST, toasterStories } from "../../fixtures/kanban/stories/toaster.ts";
+import { BURST, toasterStories } from "../../fixtures/kanban/stories/toaster-load.ts";
 import { type Cut, evidenceOf, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
 import { Preferences } from "../../fixtures/kanban/machines/preferences.ts";
 import { Toaster } from "../../fixtures/kanban/machines/toaster.ts";
@@ -325,7 +325,7 @@ describe("undo, kind, overlapping reasons and live preferences (Schedules R6, R7
 });
 
 describe("when an undo is offered (Changes R17; Schedules R6)", () => {
-  it("while the archive is out an undo is refused and an update does not swallow the archive's answer", async () => {
+  it("while the archive is out an undo is refused, and an update or a show under its id is refused, so the toast keeps the archive's answer", async () => {
     const run = await played(S.toasterArchiveOut);
 
     expect(memoryAt(run.checkpoints.archived).toasts).toEqual([
@@ -334,9 +334,14 @@ describe("when an undo is offered (Changes R17; Schedules R6)", () => {
     expect(
       evidenceOf(run, Toaster.E.Undo).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
     ).toEqual(["NothingToUndo"]);
+    expect(
+      [Toaster.E.Update, Toaster.E.Show].map((token) =>
+        evidenceOf(run, token).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
+      ),
+    ).toEqual([["AboutACard"], ["Listed", "AboutACard"]]);
   });
 
-  it("while the undo is out a reported swipe and an unpressed release keep the toast; the card back, a second undo is refused", async () => {
+  it("while the undo is out a second undo is refused, and a reported swipe and an unpressed release keep the toast; the card back, another undo is refused", async () => {
     const run = await played(S.toasterUndoOut);
 
     expect(ids(run.checkpoints.kept)).toEqual(["t1"]);
@@ -347,7 +352,8 @@ describe("when an undo is offered (Changes R17; Schedules R6)", () => {
       [Toaster.E.Undo, Toaster.E.Dismiss, Toaster.E.Release].map(
         (token) => evidenceOf(run, token).filter((e) => e._tag === "Denied").length,
       ),
-    ).toEqual([1, 1, 0]);
+    ).toEqual([2, 1, 0]);
+    expect(run.checkpoints.restored.read(Workspaces.restore)).toHaveLength(1);
     expect(run.checkpoints.restored.read(Workspaces).archived).toEqual([]);
   });
 });
@@ -370,7 +376,7 @@ describe("the toaster under load and at its edges (Schedules I5, I7, I15; Change
     expect(memoryAt(run.checkpoints.quiet).pressed).toEqual([]);
   });
 
-  it("E4: fifty-one toasts place the fifty newest as copies; one closed, the oldest is placed", async () => {
+  it("E4: fifty-one toasts place the fifty newest as copies; one closed, the oldest is placed; closing all leaves none past the copies' bound", async () => {
     const run = await played(S.toasterFull);
 
     expect(memoryAt(run.checkpoints["at fifty"]).stack).toHaveLength(50);
@@ -378,6 +384,8 @@ describe("the toaster under load and at its edges (Schedules I5, I7, I15; Change
     expect(memoryAt(run.checkpoints.full).stack).toHaveLength(50);
     expect(memoryAt(run.checkpoints.full).stack.map((t) => t.id)).not.toContain("s0");
     expect(memoryAt(run.checkpoints["one closed"]).stack.map((t) => t.id)).toContain("s0");
+    expect(ids(run.checkpoints["all closed"])).toEqual([]);
+    expect(memoryAt(run.checkpoints["all closed"]).stack).toEqual([]);
   });
 
   it("Schedules I15: closing all leaves no timer armed", async () => {

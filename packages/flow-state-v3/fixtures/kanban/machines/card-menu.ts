@@ -63,6 +63,7 @@ export const CardMenu = definition({
   emits: {
     Chose: { item: Item },
     Archived: { card: Schema.String },
+    NotArchived: { card: Schema.String, reason: Schema.String },
     Moving: { board: Schema.String },
     Prioritized: { level: Level },
     Focus: { trigger: Schema.String },
@@ -80,8 +81,8 @@ const focusBack = ({ memory }: { readonly memory: Memory }) => ({ trigger: memor
  * card, unless the view disables it; the same button again closes it. Escape closes it with focus
  * back to its button; a click outside, or its button gone from the page for fifty milliseconds,
  * closes it without. Rename and copy link tell the view and close; Archive tells the view and
- * waits, open, for the archive, which closes it when done and shows its failure on the item
- * otherwise; Archive's shortcut does the same with the menu closed. "Move to" lists the workspace's
+ * waits, open, for the archive, which closes it when done and otherwise shows its failure on the
+ * item and tells the view; Archive's shortcut does the same with the menu closed. "Move to" lists the workspace's
  * boards; picking another tells the view where the card goes and closes. A read-only board refuses
  * Archive, Move to and a pick; a disabled menu does not open, by a button or a long press; another
  * button while it is open is refused; a priority other than the view's asks the view for it.
@@ -135,7 +136,15 @@ export const CardMenuMachine = machine(CardMenu, ({ S, E, emits }) => ({
               target: S.CLOSED.IDLE,
               emit: [emits.Archived.from(({ memory }) => ({ card: memory.card }))],
             },
-            Failed: S.CLOSED.IDLE,
+            Failed: {
+              target: S.CLOSED.IDLE,
+              emit: [
+                emits.NotArchived.from(({ memory, payload }) => ({
+                  card: memory.card,
+                  reason: payload.reason,
+                })),
+              ],
+            },
           },
         },
       },
@@ -211,6 +220,12 @@ export const CardMenuMachine = machine(CardMenu, ({ S, E, emits }) => ({
             },
             Failed: {
               target: S.OPEN.MAIN,
+              emit: [
+                emits.NotArchived.from(({ memory, payload }) => ({
+                  card: memory.card,
+                  reason: payload.reason,
+                })),
+              ],
               raise: [
                 E.nav.Failed.from(({ payload }) => ({ item: "archive", reason: payload.reason })),
               ],

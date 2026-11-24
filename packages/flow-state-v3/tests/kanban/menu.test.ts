@@ -85,7 +85,7 @@ describe("an item's archive (Changes R12, R16, R17)", () => {
     expect(run.checkpoints.archived.read(Workspaces).archived).toEqual(["c1"]);
   });
 
-  it("a refused archive keeps the menu open and shows the reason on the item", async () => {
+  it("a refused archive keeps the menu open, shows the reason on the item and tells the view", async () => {
     const run = await played(S.menuArchiveRefused);
 
     expect(at(run, "refused")).toBe("OPEN.MAIN");
@@ -106,7 +106,7 @@ describe("an item's archive (Changes R12, R16, R17)", () => {
     expect(run.checkpoints["still open"].read(Workspaces).archived).toEqual(["c1"]);
   });
 
-  it("a shortcut archives with the menu closed, starts nothing while its archive is out, and a refusal is handled", async () => {
+  it("a shortcut archives with the menu closed, starts nothing while its archive is out, and tells the view its refusal", async () => {
     const run = await played(S.menuShortcut);
 
     expect(inside(run, "running", "CLOSED.SHORTCUT")).toBe(true);
@@ -163,7 +163,7 @@ describe("submenus (Changes R13, R17)", () => {
 });
 
 describe("lost answers, failed loads and reloads (fixtures.md L3, E8)", () => {
-  it("Changes R12: a lost archive answer leaves the menu open with the item unsure, and tells no archive", async () => {
+  it("Changes R12: a lost archive answer leaves the menu open with the item unsure, and tells the view it is unsure, never archived", async () => {
     const run = await played(S.menuArchiveLost);
 
     expect(at(run, "unsure")).toBe("OPEN.MAIN");

@@ -35,7 +35,7 @@ describe("the toaster's face (Changes R19; Schedules R8, R16)", () => {
     }>();
     expectTypeOf(Toaster.Emits.Dismissed.Type).toEqualTypeOf<{
       readonly id: string;
-      readonly reason: "timeout" | "close" | "swipe" | "all";
+      readonly reason: "timeout" | "close" | "swipe";
     }>();
     // @ts-expect-error Changes R19: an emit the toaster does not declare
     void Toaster.Emits.Show;

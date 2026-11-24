@@ -60,7 +60,7 @@ export const orderMany = Array.from({ length: MOST_LINES }, (_, n) => `p${String
         .send(basket, E.Quantity({ product, by: 2 }))
         .send(basket, E.Quantity({ product, by: -1 }))
         .advance(Duration.millis(1)),
-    orderStory("number-input/order-many"),
+    orderStory("number-input/load-order-many"),
   )
   .send(basket, E.Add({ product: "one too many" }))
   .send(basket, E.Save())
