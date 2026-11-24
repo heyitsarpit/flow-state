@@ -2,6 +2,7 @@ import { Option, Predicate, Result, Schema } from "effect";
 import { parseCanonical, writeCanonical } from "./codec.ts";
 import { keyTextOfLane, type Owner } from "./record-key.ts";
 import { strictly } from "./record-shape.ts";
+import { RENAMED } from "./vocabulary.ts";
 
 // Format 5's lane and owed records, read only to step them into one work body. Formats 1 to 4 saved
 // them in the same shape.
@@ -78,15 +79,62 @@ const keyOf = (keyText: string) =>
 
 type RowFive = (typeof OwedFive.Type)["rows"][number];
 
-// A format 5 row's ending: a Flow-made unknown saved its missing value as null.
-const endingOf = (row: RowFive) => ({
-  channel: row.channel,
-  reason: row.reason,
-  ...Option.match(
-    Option.filter(Option.some(row.value), () => !(row.channel === "unknown" && row.value === null)),
-    { onNone: () => ({}), onSome: (value) => ({ value }) },
-  ),
-});
+// Saved text an earlier release wrote, by its current name.
+const renamed = (json: Json) => (Predicate.isString(json) ? (RENAMED.get(json) ?? json) : json);
+
+// Each member of a JSON object through the renamer its name selects; an unnamed member as it is.
+// RETURN_TYPE: JSON in, JSON out, whatever the object holds.
+const membersRenamed = (
+  json: Json,
+  renamers: Readonly<Record<string, (member: Json) => Json>>,
+): Json =>
+  isObject(json)
+    ? Object.fromEntries(
+        Object.entries(json).map(([name, member]) => [name, (renamers[name] ?? keep)(member)]),
+      )
+    : json;
+
+const keep = (json: Json) => json;
+
+// A NotSent's value with its why renamed.
+const valueRenamed = (json: Json) => membersRenamed(json, { why: renamed });
+
+// A saved ending with the text an earlier release wrote renamed: its reason, and a NotSent's why.
+const renamedEnding = (ending: Json) =>
+  membersRenamed(ending, { reason: renamed, value: valueRenamed });
+
+/**
+ * A saved work record's JSON with every ending's old text renamed (the rename table, a step that
+ * reads no definition): each `ending` object's reason and why.
+ */
+// RETURN_TYPE: recursive: each part of the record is renamed in place.
+export const withEndingsRenamed = (json: Json): Json => {
+  if (Array.isArray(json)) return json.map(withEndingsRenamed);
+
+  if (!isObject(json)) return json;
+
+  return Object.fromEntries(
+    Object.entries(json).map(([key, value]) => [
+      key,
+      key === "ending" ? renamedEnding(value) : withEndingsRenamed(value),
+    ]),
+  );
+};
+
+// A format 5 row's ending, its old text renamed: a Flow-made unknown saved its missing value as
+// null.
+const endingOf = (row: RowFive) =>
+  renamedEnding({
+    channel: row.channel,
+    reason: row.reason,
+    ...Option.match(
+      Option.filter(
+        Option.some(row.value),
+        () => !(row.channel === "unknown" && row.value === null),
+      ),
+      { onNone: () => ({}), onSome: (value) => ({ value }) },
+    ),
+  });
 
 // Each head's one unknown from the owed rows of its Attempt; a second one, or a final ending of a
 // head's Attempt, fails the step.

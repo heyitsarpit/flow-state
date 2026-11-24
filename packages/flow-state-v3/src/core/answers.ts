@@ -58,7 +58,7 @@ export const makeAnswers = (tx: Tx, lanes: LaneSteps, entries: EntrySteps) => {
   const stored = (ticket: TicketId) => answered(ticket, true);
 
   /**
-   * The store refused a ticket's batch: a first send ends NotSent StorageRefused, a re-send
+   * The store refused a ticket's batch: a first send ends NotSent StorageFailure, a re-send
    * returns to Held.
    */
   const storeRefused = (ticket: TicketId) => answered(ticket, false);

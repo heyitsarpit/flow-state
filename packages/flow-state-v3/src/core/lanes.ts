@@ -228,7 +228,7 @@ export const makeLanes = (
 
     // A work record the boot kept unread cannot be written, so nothing new is acknowledged on it.
     if (workKept(tx.world(), incarnation.actor)) {
-      decline(incarnation.actor, operation.name, "StorageRefused", input);
+      decline(incarnation.actor, operation.name, "StorageFailure", input);
 
       return member;
     }

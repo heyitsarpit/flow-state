@@ -154,7 +154,7 @@ describe("record formats (Records Stage 1, Fates)", () => {
   ] as const)
     it(`Records Stage 1 row 3, Fates Kept(Structure): a work record whose format is ${what} is kept byte for byte and reported, the position still restores, and a send on the identity is refused`, async () => {
       const work = await heldWork();
-      const text = work.text.replace('"format":6', `"format":${format}`);
+      const text = work.text.replace('"format":7', `"format":${format}`);
 
       const run = checked(
         await heldTransfer
@@ -171,13 +171,13 @@ describe("record formats (Records Stage 1, Fates)", () => {
       expect(reloaded.records.stored.get(work.key)).toBe(text);
       expect(reloaded.read(account)?.lifecycle).toBe("active");
       expect(reports(run, 2)).toEqual([`RecordUndecodable ${work.key}`]);
-      expect(declined.read(account)?.memory).toEqual({ notice: "not sent StorageRefused" });
+      expect(declined.read(account)?.memory).toEqual({ notice: "not sent StorageFailure" });
       expect(declined.records.stored.get(work.key)).toBe(text);
     });
 
   it("Records Stage 1 row 4: a work record of a newer format keeps its whole identity unread, its position too", async () => {
     const work = await heldWork();
-    const text = work.text.replace('"format":6', '"format":7');
+    const text = work.text.replace('"format":7', '"format":8');
 
     const run = checked(
       await heldTransfer
@@ -196,7 +196,7 @@ describe("record formats (Records Stage 1, Fates)", () => {
 
   it("Records Fates Kept(Newer): a newer work record and its position are each reported RecordKept, not RecordUndecodable", async () => {
     const work = await heldWork();
-    const text = work.text.replace('"format":6', '"format":7');
+    const text = work.text.replace('"format":7', '"format":8');
 
     const run = checked(
       await heldTransfer
@@ -231,7 +231,7 @@ describe("record formats (Records Stage 1, Fates)", () => {
 
   it("Records Stage 1 row 2: a record whose text is not canonical is kept, never coerced", async () => {
     const work = await heldWork();
-    const spaced = work.text.replace('"format":6', '"format": 6');
+    const spaced = work.text.replace('"format":7', '"format": 7');
 
     const run = checked(
       await heldTransfer

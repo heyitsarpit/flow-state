@@ -51,8 +51,8 @@ describe("Fake storage words", () => {
     expect(
       refused.records.batches.filter((b) => b.status === "refused").map((b) => b.purpose),
     ).toEqual(["acknowledge"]);
-    expect(endings(run)).toEqual(["notSent StorageRefused"]);
-    expect(refused.read(account)?.memory).toEqual({ notice: "not sent StorageRefused" });
+    expect(endings(run)).toEqual(["notSent StorageFailure"]);
+    expect(refused.read(account)?.memory).toEqual({ notice: "not sent StorageFailure" });
   });
 
   it('a held write aborts at a reload by default; reload({ heldWrites: "land" }) lands it unheard, so the boot restores the transfer unknown and nothing is sent (Stories R13; WriteAhead R13; Restore R3)', async () => {

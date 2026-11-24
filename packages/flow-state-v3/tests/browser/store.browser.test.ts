@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   layerIndexedDb,
   Store,
-  type StoreRefused,
+  type StorageFailure,
   StoreScope,
 } from "../../src/host/persistence.ts";
 import { storeContract } from "../../src/host/testing/index.ts";
@@ -93,7 +93,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
           Exit.isFailure(exit) &&
             Option.exists(
               Cause.findErrorOption(exit.cause),
-              (e: StoreRefused) => e.reason === "closed",
+              (e: StorageFailure) => e.reason === "closed",
             ),
         ).toBe(true);
       }),

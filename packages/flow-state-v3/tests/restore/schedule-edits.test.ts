@@ -351,7 +351,7 @@ describe("the step up from record format 4 (Turn R17)", () => {
       Object.values(saved.body.schedules).flatMap((names) => Object.entries(names)),
     );
 
-    expect(saved.format).toBe(6);
+    expect(saved.format).toBe(7);
     expect(byName).toEqual({
       expire: { arming: { _tag: "Due", armedAt: 600_000, attempt: 0, dueAt: 600_000 } },
       warn: expect.objectContaining({ arming: expect.objectContaining({}) }),

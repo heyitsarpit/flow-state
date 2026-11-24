@@ -7,7 +7,7 @@ export const Decline = Schema.Literals([
   "Cancelled",
   "Restored",
   "Rejected",
-  "StorageRefused",
+  "StorageFailure",
   "Disposed",
   "NoPersistence",
   "Unencodable",
@@ -17,6 +17,12 @@ export const Decline = Schema.Literals([
  * The decoded {@link Decline}.
  */
 export type Decline = typeof Decline.Type;
+
+/**
+ * Saved ending text an earlier release wrote, by the name that replaced it: a store's refusal was
+ * `StorageRefused` before it took the one store refusal name.
+ */
+export const RENAMED = new Map<string, Decline>([["StorageRefused", "StorageFailure"]]);
 
 /**
  * The channel an ending was decided on.

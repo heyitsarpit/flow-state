@@ -77,4 +77,30 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "old-refusal-name-kept",
+    tests: ["tests/restore/old-refusal-name.test.ts"],
+    says: "a saved ending's old store refusal name is read as it was written, never renamed",
+    rule: "Diagnostics O1",
+    edits: [
+      {
+        file: "src/core/vocabulary.ts",
+        find: 'export const RENAMED = new Map<string, Decline>([["StorageRefused", "StorageFailure"]]);',
+        replace: "export const RENAMED = new Map<string, Decline>();",
+      },
+    ],
+  },
+  {
+    name: "older-work-not-rewritten",
+    tests: ["tests/restore/old-refusal-name.test.ts"],
+    says: "a work record of an older format is read and never written again, so its old text stays stored",
+    rule: "Diagnostics O1",
+    edits: [
+      {
+        file: "src/core/admit.ts",
+        find: "    dirty: read.dirty || work.older ? [[work.key, Mark.Work({ actor })]] : [],",
+        replace: "    dirty: read.dirty ? [[work.key, Mark.Work({ actor })]] : [],",
+      },
+    ],
+  },
 ];

@@ -30,7 +30,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
         file: "src/host/testing/fake.ts",
         find: '      ))\n        mark(out, "aborted");',
         replace:
-          '      )) {\n        mark(out, "aborted");\n        Deferred.doneUnsafe(out.answer, Exit.fail(new StoreRefused({ reason: "aborted" })));\n      }',
+          '      )) {\n        mark(out, "aborted");\n        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));\n      }',
       },
     ],
   },
@@ -333,7 +333,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/fake.ts",
-        find: '        mark(out, "refused");\n        Deferred.doneUnsafe(out.answer, Exit.fail(new StoreRefused({ reason: "aborted" })));',
+        find: '        mark(out, "refused");\n        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));',
         replace:
           '        apply(out.writes);\n        mark(out, "landed");\n        Deferred.doneUnsafe(out.answer, Exit.void);',
       },

@@ -215,7 +215,7 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/platform/indexeddb.ts",
-        find: '        Option.match(failed, {\n          onSome: Effect.fail,\n          onNone: () =>\n            succeeded === requests.length\n              ? value()\n              : Effect.fail(new StoreRefused({ reason: "aborted" })),\n        }),',
+        find: '        Option.match(failed, {\n          onSome: Effect.fail,\n          onNone: () =>\n            succeeded === requests.length\n              ? value()\n              : Effect.fail(new StorageFailure({ reason: "aborted" })),\n        }),',
         replace: "        value(),",
       },
     ],

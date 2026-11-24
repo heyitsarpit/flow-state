@@ -172,7 +172,7 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
     expect(savedCount(run, "ended")).toBe(2);
   });
 
-  it("WriteAhead R12, R13: a send whose actor record cannot encode never waits: it ends NotSent StorageRefused at once, with no StorageSilent, and a sync after the record encodes is sent", async () => {
+  it("WriteAhead R12, R13: a send whose actor record cannot encode never waits: it ends NotSent StorageFailure at once, with no StorageSilent, and a sync after the record encodes is sent", async () => {
     const run = checked(
       await notesStory("restore/unencodable-send")
         .ensure(notes)
@@ -192,12 +192,12 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
     expect(silent).toEqual([]);
     expect(
       run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
-    ).toEqual(["notSent StorageRefused", "success success"]);
+    ).toEqual(["notSent StorageFailure", "success success"]);
     expect(run.checkpoints.refused.read(Git.sync)).toEqual([]);
     expect(run.checkpoints.sent.read(Git.sync)).toHaveLength(1);
   });
 
-  it("WriteAhead R13: a sync whose batch waits behind one still out, and whose actor record stops encoding before its batch is captured, ends NotSent StorageRefused and is never sent", async () => {
+  it("WriteAhead R13: a sync whose batch waits behind one still out, and whose actor record stops encoding before its batch is captured, ends NotSent StorageFailure and is never sent", async () => {
     const run = checked(
       await notesStory("restore/unencodable-before-capture")
         .ensure(notes)
@@ -213,7 +213,7 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
 
     expect(
       run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
-    ).toEqual(["notSent StorageRefused"]);
+    ).toEqual(["notSent StorageFailure"]);
     expect(run.checkpoints.refused.read(Git.sync)).toEqual([]);
     expect(savedCount(run, "refused")).toBe(1);
   });

@@ -915,7 +915,7 @@ describe("the owed ledger on the production runtime", () => {
   });
 
   // A refused capture holds the head and owes
-  // unknown { StorageRefused } (WriteAhead R13); its handler's key-less retryable and retry name
+  // unknown { StorageFailure } (WriteAhead R13); its handler's key-less retryable and retry name
   // that ending's own Attempt (WriteLanes R9), so the Held head, still under its retry limit, is
   // re-sent once its next capture lands. Today the row has no lane, so the key-less members name
   // nothing and the head stays Held: a checkout goes STUCK where R9 retries.
@@ -934,7 +934,7 @@ describe("the owed ledger on the production runtime", () => {
 
       assert.deepStrictEqual(
         endingsOf(b.seen, attempt),
-        ["unknown Error", "unknown StorageRefused"],
+        ["unknown Error", "unknown StorageFailure"],
         "the capture of the first retry was refused",
       );
       assert.deepStrictEqual(

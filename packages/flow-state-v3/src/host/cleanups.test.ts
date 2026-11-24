@@ -18,7 +18,7 @@ import { makeEdge } from "./edge.ts";
 import { makeOwner, OwnerRecord } from "./owners/owners.ts";
 import { type FlowError, RuntimeDefaults } from "../index.ts";
 import { Host } from "./host.ts";
-import { Store, StoreRefused } from "./store.ts";
+import { Store, StorageFailure } from "./store.ts";
 import type { Runtime } from "./runtime.ts";
 import {
   died,
@@ -42,7 +42,7 @@ import {
 import { platformOver } from "./testing/seam.ts";
 
 // A tab whose store writes never answer, each running `cleanup` once interrupted.
-const hungStoreTab = (cleanup: Effect.Effect<void, StoreRefused>) => {
+const hungStoreTab = (cleanup: Effect.Effect<void, StorageFailure>) => {
   const tab = platformOver(new Map(), 1);
 
   const store: Store["Service"] = {
@@ -74,7 +74,7 @@ const outcomes: ReadonlyArray<Outcome> = [
   { name: "is interrupted", cleanup: () => Effect.interrupt, failure: () => Option.none() },
 ];
 
-const storeRefused = new StoreRefused({ reason: "failed" });
+const storeRefused = new StorageFailure({ reason: "failed" });
 
 /**
  * A Runtime with one forked fiber of a kind on the wire, whose interrupt cleanup ends as the

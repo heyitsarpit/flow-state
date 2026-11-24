@@ -35,7 +35,7 @@ import { checked } from "../rules/rules.ts";
 // saved (Records R7, reference table, `memory` row); every envelope carries the stamp of the
 // definition that wrote it (R19); a group holding a record of a newer format is kept whole, never
 // read or written, its actor running unsaved and a send needing an acknowledgement declining
-// StorageRefused (Records R6, Fates Kept(Newer), I4, I11); obligations of a contract the build
+// StorageFailure (Records R6, Fates Kept(Newer), I4, I11); obligations of a contract the build
 // lacks are carried, and forget lets them go with one HoldForgotten each (Records Carried; Actors
 // R21).
 
@@ -160,10 +160,10 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
   });
 
-  it("Records Fates Kept(Newer): nothing the newer record owes is heard, and a send that needs its acknowledgement declines StorageRefused", async () => {
+  it("Records Fates Kept(Newer): nothing the newer record owes is heard, and a send that needs its acknowledgement declines StorageFailure", async () => {
     const { run } = await newer();
 
-    expect(endedIn(run, 2)).toEqual(["notSent StorageRefused -"]);
+    expect(endedIn(run, 2)).toEqual(["notSent StorageFailure -"]);
     expect(endedIn(run, 3)).toEqual([]);
   });
 
@@ -458,7 +458,7 @@ describe("a kept group with keys missing or of an earlier format (Records Fates 
       .reload()
       .checkpoint("again");
 
-  it("Records Fates Kept(Newer), Stage 1 row 4: a newer work record with no position keeps the identity unsaved: no position is written, and the send declines StorageRefused", async () => {
+  it("Records Fates Kept(Newer), Stage 1 row 4: a newer work record with no position keeps the identity unsaved: no position is written, and the send declines StorageFailure", async () => {
     const first = checked(await lostThenReload.run());
     const work = first.checkpoints.sending.records.stored.get(ACCOUNT_WORK) ?? "";
 
@@ -468,7 +468,7 @@ describe("a kept group with keys missing or of an earlier format (Records Fates 
 
     expect(run.checkpoints.again.records.stored.has(ACCOUNT)).toBe(false);
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(newerOf(work));
-    expect(endedIn(run, 2)).toEqual(["notSent StorageRefused -"]);
+    expect(endedIn(run, 2)).toEqual(["notSent StorageFailure -"]);
   });
 
   it("Records Fates Kept(Newer), dispose: a newer position alone keeps its bytes across a plain dispose and a fresh ensure that saves", async () => {
@@ -492,14 +492,14 @@ describe("a kept group with keys missing or of an earlier format (Records Fates 
     expect(reports(run, 3)).toEqual([`RecordKept ${ACCOUNT}`]);
   });
 
-  it("Records Fates Kept(Structure), Stage 1 row 5: a format 5 lane record that fails stage 1 keeps the work side: the send declines StorageRefused and no work record is written", async () => {
+  it("Records Fates Kept(Structure), Stage 1 row 5: a format 5 lane record that fails stage 1 keeps the work side: the send declines StorageFailure and no work record is written", async () => {
     const run = checked(
       await over("transfers/legacy-lane-kept", new Map([[T1_LANE, '{"format":5}']])).run(),
     );
 
     expect(run.checkpoints.again.records.stored.has(ACCOUNT_WORK)).toBe(false);
     expect(run.checkpoints.again.records.stored.get(T1_LANE)).toBe('{"format":5}');
-    expect(endedIn(run, 2)).toEqual(["notSent StorageRefused -"]);
+    expect(endedIn(run, 2)).toEqual(["notSent StorageFailure -"]);
   });
 
   it("Records R8, Fates Kept(NotPersisted): a switcher record no build could read is still kept unread as not persisted, never reset", async () => {

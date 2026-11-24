@@ -70,7 +70,7 @@ const formBreaches = (store: ReadonlyMap<string, Schema.Json>) =>
 
     if (!Predicate.isString(at(json, "shape"))) breaches.push(`${key}: no stamp`);
 
-    if (at(json, "format") !== 6)
+    if (at(json, "format") !== 7)
       breaches.push(`${key}: format ${canonicalText(at(json, "format") ?? null)}`);
 
     if (kind === "actor/" && body.join() !== POSITION.join())

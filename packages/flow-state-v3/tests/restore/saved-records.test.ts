@@ -64,7 +64,7 @@ const head = (hold: "Out" | "Held", rest: Schema.Json) => ({
 const workText = (
   lanes: { readonly [contract: string]: { readonly [keyText: string]: Schema.Json } },
   rows: ReadonlyArray<Schema.Json> = [],
-) => canonicalText({ body: { lanes: { "": lanes }, rows }, format: 6 });
+) => canonicalText({ body: { lanes: { "": lanes }, rows }, format: 7 });
 
 const T1 = '{"transferId":"t1"}';
 

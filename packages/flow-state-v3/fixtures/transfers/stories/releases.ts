@@ -346,15 +346,15 @@ export const numberedOver = (id: string, stored: ReadonlyMap<string, string>) =>
 export const laterRecords: ReadonlyArray<readonly [string, string]> = [
   [
     "actor/Bank/Customer/me",
-    String.raw`{"body":{"graph":{},"instances":{},"memory":{"account":"","autopay":true,"bills":[],"lastReminded":{},"snoozed":false},"schedules":{"ACTIVE":{"remind":[]}},"slots":{},"state":"ACTIVE"},"format":6}`,
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"account":"","autopay":true,"bills":[],"lastReminded":{},"snoozed":false},"schedules":{"ACTIVE":{"remind":[]}},"slots":{},"state":"ACTIVE"},"format":7}`,
   ],
   [
     "actor/Bank/Transfers/acct-1",
-    String.raw`{"body":{"graph":{},"instances":{},"memory":{"notice":""},"schedules":{},"slots":{},"state":"READY"},"format":6}`,
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"notice":""},"schedules":{},"slots":{},"state":"READY"},"format":7}`,
   ],
   [
     "work/Bank/Transfers/acct-1",
-    String.raw`{"body":{"lanes":{"":{"Bank/transfer":{"{\"transferId\":7}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a32-1","claims":[],"hold":"Out","rest":{"cents":500},"retryCount":0},"queue":[]}}}},"rows":[]},"format":6}`,
+    String.raw`{"body":{"lanes":{"":{"Bank/transfer":{"{\"transferId\":7}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a32-1","claims":[],"hold":"Out","rest":{"cents":500},"retryCount":0},"queue":[]}}}},"rows":[]},"format":7}`,
   ],
 ];
 

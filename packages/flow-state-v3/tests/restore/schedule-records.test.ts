@@ -243,7 +243,7 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
     );
 
     expect(savedAt(run, "saved")).toMatchObject({
-      format: 6,
+      format: 7,
       t: [
         { key: { id: "far" }, selection: "0", arming: { _tag: "Refused", slot: SLOTS.arming } },
         {
@@ -256,7 +256,7 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
     });
   });
 
-  it("Schedules R14 decode table: a format-5 record restores due, held and idle keyed timers and an unkeyed series at its third step as they were, reads its first baseline silently, and saves as format 6", async () => {
+  it("Schedules R14 decode table: a format-5 record restores due, held and idle keyed timers and an unkeyed series at its third step as they were, reads its first baseline silently, and saves as format 7", async () => {
     const lamp = lampRef(LampMachine);
 
     const run = await played(
@@ -277,7 +277,7 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
       restored: ["id=j held 30000 A", "id=k due 60000"],
       series: { s: { dueAt: 180_000 } },
       saved: {
-        format: 6,
+        format: 7,
         s: { arming: { _tag: "Due", armedAt: 0, attempt: 2, dueAt: 180_000 } },
         t: [
           {

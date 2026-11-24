@@ -124,14 +124,14 @@ describe("a Held lane whose saves are refused (WriteAhead R5, R10)", () => {
 });
 
 describe("an acknowledging write the store takes and then refuses (WriteAhead R13)", () => {
-  it("WriteAhead R13: the write is never sent and ends NotSent StorageRefused, with StorageFailure evidence", async () => {
+  it("WriteAhead R13: the write is never sent and ends NotSent StorageFailure, with StorageFailure evidence", async () => {
     const run = checked(await refusedHeldWrite.run());
     const { acknowledging, refused } = run.checkpoints;
 
     expect(acknowledging.inspection.lanes.map((l) => l.phase)).toEqual(["Acknowledging"]);
     expect(refused.inspection.lanes).toEqual([]);
     expect(refused.read(Bank.transfer)).toEqual([]);
-    expect(refused.read(account)?.memory.notice).toBe("not sent StorageRefused");
+    expect(refused.read(account)?.memory.notice).toBe("not sent StorageFailure");
     expect(refused.records.batches.map((b) => b.status)).toContain("refused");
     expect(laneFacts(run.evidence, "StorageFailure")).toBe(1);
   });

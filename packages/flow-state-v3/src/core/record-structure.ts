@@ -2,9 +2,10 @@ import { Data, Option, Predicate, Result, type Schema } from "effect";
 import { decodeCanonical } from "./codec.ts";
 import type { Compiled } from "./compiled.ts";
 import { positionFromOlder } from "./actor-record.ts";
-import { workFromFive } from "./record-step.ts";
+import { withEndingsRenamed, workFromFive } from "./record-step.ts";
 import { keyText, type Owner, ownerText, parseKey, RecordKey } from "./record-key.ts";
 import {
+  ENVELOPE_SINCE,
   FORMAT,
   FormatOf,
   type Position,
@@ -68,6 +69,7 @@ export type Group = {
     readonly key: string;
     readonly body: Work;
     readonly stepped: boolean;
+    readonly older: boolean;
   }>;
   readonly legacy: ReadonlyArray<string>;
   readonly emptied: boolean;
@@ -80,9 +82,9 @@ const sideOf = (key: RecordKey): Side => (RecordKey.$is("Actor")(key) ? "positio
 const formatFits = (key: RecordKey, format: number) =>
   RecordKey.$match(key, {
     Actor: () => format >= 1,
-    Work: () => format === FORMAT,
-    Lane: () => format >= 1 && format < FORMAT,
-    Owed: () => format >= 1 && format < FORMAT,
+    Work: () => format >= ENVELOPE_SINCE,
+    Lane: () => format >= 1 && format < ENVELOPE_SINCE,
+    Owed: () => format >= 1 && format < ENVELOPE_SINCE,
   });
 
 // A record's `format` member alone, read before its body.
@@ -152,7 +154,7 @@ const withKey = (raw: Raw, read: KeyRead): Raw =>
 
 // A position's body in the current format: its envelope's body, or an older format stepped.
 const positionBody = (machines: ReadonlyMap<string, Compiled>, owner: Owner, read: Read) => {
-  if (read.format === FORMAT)
+  if (read.format >= ENVELOPE_SINCE)
     return Result.mapBoth(strictly(PositionRecord)(read.json), {
       onFailure: () => "schema",
       onSuccess: (r) => ({ body: r.body, shape: Option.fromUndefinedOr(r.shape) }),
@@ -172,7 +174,11 @@ const positionBody = (machines: ReadonlyMap<string, Compiled>, owner: Owner, rea
   );
 };
 
-type WorkSide = Option.Option<{ readonly body: Work; readonly stepped: boolean }>;
+type WorkSide = Option.Option<{
+  readonly body: Work;
+  readonly stepped: boolean;
+  readonly older: boolean;
+}>;
 
 // A group's legacy records stepped into one work body, decoded by its Shape; none when they hold
 // nothing.
@@ -193,7 +199,7 @@ const steppedBody = (raw: Raw) =>
           Result.mapBoth(strictly(WorkRecord.fields.body)(b), {
             onFailure: () => "schema",
             onSuccess: (decoded) =>
-              Option.some({ body: decoded, stepped: true }) satisfies WorkSide,
+              Option.some({ body: decoded, stepped: true, older: true }) satisfies WorkSide,
           }),
       }),
   );
@@ -203,10 +209,18 @@ const steppedBody = (raw: Raw) =>
 const workBody = (raw: Raw) =>
   Option.match(Option.fromUndefinedOr(raw.work[0]), {
     onSome: (read) =>
-      Result.mapBoth(strictly(WorkRecord)(read.json), {
-        onFailure: () => "schema",
-        onSuccess: (r) => Option.some({ body: r.body, stepped: false }) satisfies WorkSide,
-      }),
+      Result.mapBoth(
+        strictly(WorkRecord)(read.format < FORMAT ? withEndingsRenamed(read.json) : read.json),
+        {
+          onFailure: () => "schema",
+          onSuccess: (r) =>
+            Option.some({
+              body: r.body,
+              stepped: false,
+              older: read.format < FORMAT,
+            }) satisfies WorkSide,
+        },
+      ),
     onNone: () =>
       raw.lanes.length === 0 && raw.owed.length === 0
         ? Result.succeed<WorkSide>(Option.none())
@@ -270,7 +284,7 @@ const workSide = (raw: Raw) => {
 
   return Result.match(work, {
     onFailure: (detail) => ({
-      work: Option.none<{ readonly body: Work; readonly stepped: boolean }>(),
+      work: Option.none<Option.Option.Value<WorkSide>>(),
       legacy: [],
       emptied: false,
       kept: [...raw.work.map((w) => w.key), ...legacy, ...failed.map((f) => f.key)].map(

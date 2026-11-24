@@ -26,7 +26,7 @@ import {
   type Traced,
   waitAtMost,
 } from "./owners/owners.ts";
-import { Store, StoreRefused } from "./store.ts";
+import { Store, StorageFailure } from "./store.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 
@@ -170,9 +170,9 @@ export const heldUntilReleased = (given: Store["Service"], services: Scope.Scope
       }),
     );
 
-    const guarded = <A>(use: Effect.Effect<A, StoreRefused>) =>
+    const guarded = <A>(use: Effect.Effect<A, StorageFailure>) =>
       Effect.suspend(() =>
-        open.services ? use : Effect.fail(new StoreRefused({ reason: "closed" })),
+        open.services ? use : Effect.fail(new StorageFailure({ reason: "closed" })),
       );
 
     return Store.of({ load: guarded(given.load), write: (batch) => guarded(given.write(batch)) });

@@ -330,8 +330,8 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
           ...oweOf(at, Option.some(lane.head.id), lane.head.input),
           lane: Option.none(),
           channel: "unknown",
-          reason: "StorageRefused",
-          value: { why: "StorageRefused" },
+          reason: "StorageFailure",
+          value: { why: "StorageFailure" },
           route: Route.Current(),
         });
       },

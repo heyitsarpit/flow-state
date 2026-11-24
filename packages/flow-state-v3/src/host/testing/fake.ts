@@ -14,7 +14,7 @@ import {
 import type { Fields, StructType } from "../../contract.ts";
 import type { Values } from "../../core/compiled.ts";
 import { BatchFacts, type Purpose } from "../host.ts";
-import { Store, StoreRefused, StoreScope, type StoreWrite } from "../store.ts";
+import { Store, StorageFailure, StoreScope, type StoreWrite } from "../store.ts";
 import {
   type At,
   type Cleanup,
@@ -505,7 +505,7 @@ export const makeWorld = (
  *
  * `keys` names every key the batch writes, `removes` those among them it deletes. `status`: `held`
  * waits for `Fake.storage.release()`; `landed` is in the store; `refused` failed
- * `StoreRefused`; `aborted` was released after its tab died, so it never landed. `step` is the
+ * `StorageFailure`; `aborted` was released after its tab died, so it never landed. `step` is the
  * index of the step that issued it; `answered` is the index of the step whose end first saw it
  * landed, refused or aborted, and `None` while it is held.
  */
@@ -525,7 +525,7 @@ const issuedAs = { hold: "held", refuse: "refused" } as const;
 type Out = {
   readonly batch: Batch;
   readonly writes: ReadonlyArray<StoreWrite>;
-  readonly answer: Deferred.Deferred<void, StoreRefused>;
+  readonly answer: Deferred.Deferred<void, StorageFailure>;
 };
 
 /**
@@ -598,14 +598,14 @@ export const makeStore = (
                   Random.withSeed(`${given}:${open}`),
                 ),
             })
-          : Effect.fail(new StoreRefused({ reason: "failed" })),
+          : Effect.fail(new StorageFailure({ reason: "failed" })),
       ),
       write: (writes) =>
         Effect.flatMap(Effect.service(BatchFacts), ({ purpose, acknowledges }) => {
           // A dead tab's fibers never run again, so this is unreachable; it writes nothing.
           if (!alive(open)) return Effect.never;
           const word = next.shift()?.word;
-          const answer = Deferred.makeUnsafe<void, StoreRefused>();
+          const answer = Deferred.makeUnsafe<void, StorageFailure>();
 
           const status = word === undefined ? "landed" : issuedAs[word];
           const at = step();
@@ -627,7 +627,7 @@ export const makeStore = (
           if (status === "held") return Deferred.await(answer);
 
           return status === "refused"
-            ? Effect.fail(new StoreRefused({ reason: "failed" }))
+            ? Effect.fail(new StorageFailure({ reason: "failed" }))
             : Effect.void;
         }),
     }),
@@ -642,7 +642,7 @@ export const makeStore = (
 
       if (word === "refuseHeld") {
         mark(out, "refused");
-        Deferred.doneUnsafe(out.answer, Exit.fail(new StoreRefused({ reason: "aborted" })));
+        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));
 
         return;
       }
@@ -848,7 +848,7 @@ export const Fake = {
     refuse: builder("Fake.storage.refuse", () => WorldWord.storage({ word: "refuse" })),
     release: builder("Fake.storage.release", () => WorldWord.storage({ word: "release" })),
     /**
-     * The oldest held write fails StoreRefused and lands nothing, as a store that took a write
+     * The oldest held write fails StorageFailure and lands nothing, as a store that took a write
      * and then refused it does (a transaction aborted on quota).
      */
     refuseHeld: builder("Fake.storage.refuseHeld", () => WorldWord.storage({ word: "refuseHeld" })),

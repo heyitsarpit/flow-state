@@ -180,16 +180,16 @@ const rows: ReadonlyArray<{
       Recapturing: "Resend",
     },
   },
-  // refused: Acknowledging and Withdrawing end NotSent { StorageRefused }; Recapturing goes Held
-  // with unknown { StorageRefused }; impossible elsewhere (WriteAhead R13).
+  // refused: Acknowledging and Withdrawing end NotSent { StorageFailure }; Recapturing goes Held
+  // with unknown { StorageFailure }; impossible elsewhere (WriteAhead R13).
   {
     cue: "refused",
     sent: false,
     of: Cue.Refused(),
     expected: {
       ...allOf("Impossible"),
-      Acknowledging: "EndUnsent StorageRefused",
-      Withdrawing: "EndUnsent StorageRefused",
+      Acknowledging: "EndUnsent StorageFailure",
+      Withdrawing: "EndUnsent StorageFailure",
       Recapturing: "HoldRefused",
     },
   },

@@ -39,7 +39,7 @@ export const Cue = Data.taggedEnum<Cue>();
 /**
  * Why a never-sent Attempt ends `NotSent`.
  */
-export const NotSentWhy = Decline.pick(["Rejected", "Cancelled", "StorageRefused", "Disposed"]);
+export const NotSentWhy = Decline.pick(["Rejected", "Cancelled", "StorageFailure", "Disposed"]);
 
 /**
  * The decoded {@link NotSentWhy}.
@@ -69,7 +69,7 @@ export type NotSentWhy = typeof NotSentWhy.Type;
  * - `Send`, `Resend`: the head is invoked, a re-send counting one more.
  * - `StepAside`: a cancelled head leaves the lane to await its call, its ending owed, and the
  *   oldest queued commit is promoted.
- * - `HoldRefused`: a refused capture holds the head and ends it unknown `StorageRefused`.
+ * - `HoldRefused`: a refused capture holds the head and ends it unknown `StorageFailure`.
  * - `Answer`: the call's ending, as its Attempt delivers it, is owed; an unknown holds the head,
  *   any other ending promotes the next queued commit. A promoted commit mints a new head, and a
  *   lane with nothing queued drops. `interrupt` names a call the disposal bound interrupts.
@@ -286,9 +286,9 @@ export const table = {
   },
   Refused: {
     Idle: impossible,
-    Acknowledging: () => Move.EndUnsent({ why: "StorageRefused" }),
+    Acknowledging: () => Move.EndUnsent({ why: "StorageFailure" }),
     Unsent: impossible,
-    Withdrawing: () => Move.EndUnsent({ why: "StorageRefused" }),
+    Withdrawing: () => Move.EndUnsent({ why: "StorageFailure" }),
     Recapturing: () => Move.HoldRefused(),
     Resending: impossible,
     OnWire: impossible,

@@ -1,4 +1,5 @@
 import { Context, type Effect, type Option, Schema } from "effect";
+import { StorageReason } from "../core/catalog.ts";
 
 /**
  * The store refused a load or a batch, so nothing in the batch landed.
@@ -9,8 +10,8 @@ import { Context, type Effect, type Option, Schema } from "effect";
  * `closed` when its connection was closed under it, `aborted` when it gave up the batch itself,
  * `failed` for anything else, such as a store that cannot be opened.
  */
-export class StoreRefused extends Schema.TaggedError<StoreRefused>()("StoreRefused", {
-  reason: Schema.Literals(["quota", "closed", "aborted", "failed"]),
+export class StorageFailure extends Schema.TaggedError<StorageFailure>()("StorageFailure", {
+  reason: StorageReason,
 }) {}
 
 /**
@@ -29,9 +30,9 @@ export type StoreWrite = { readonly key: string; readonly value: Option.Option<s
  *
  * **Details**
  *
- * - `load` gives every record of the scope, by key, or fails `StoreRefused` when it cannot read.
+ * - `load` gives every record of the scope, by key, or fails `StorageFailure` when it cannot read.
  * - `write(batch)` lands the whole batch or none of it: it succeeds only when every write in it
- *   landed and fails `StoreRefused` when none did. Batches land in the order they are issued.
+ *   landed and fails `StorageFailure` when none did. Batches land in the order they are issued.
  * - An interrupted write is unanswered, as a hung store is; Flow treats it as maybe landed.
  * - Records are text. A key is any string, `/`, `|` and `{}` included.
  *
@@ -43,8 +44,8 @@ export type StoreWrite = { readonly key: string; readonly value: Option.Option<s
 export class Store extends Context.Service<
   Store,
   {
-    readonly load: Effect.Effect<ReadonlyMap<string, string>, StoreRefused>;
-    readonly write: (batch: ReadonlyArray<StoreWrite>) => Effect.Effect<void, StoreRefused>;
+    readonly load: Effect.Effect<ReadonlyMap<string, string>, StorageFailure>;
+    readonly write: (batch: ReadonlyArray<StoreWrite>) => Effect.Effect<void, StorageFailure>;
   }
 >()("flow-state/Store") {}
 

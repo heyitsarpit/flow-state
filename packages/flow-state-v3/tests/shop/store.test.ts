@@ -200,7 +200,7 @@ describe("a quantity that is never answered clears its wish (WriteLanes R2, R3)"
     expect(flow).toBe("ADDRESS");
   });
 
-  it("WriteAhead R13: a quantity whose write the store refuses ends NotSent StorageRefused, and the cart stops waiting", async () => {
+  it("WriteAhead R13: a quantity whose write the store refuses ends NotSent StorageFailure, and the cart stops waiting", async () => {
     const { cart, flow } = await settledAt(quantityNotSaved);
 
     expect(cart).toEqual(expect.objectContaining({ wanted: {} }));

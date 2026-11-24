@@ -226,7 +226,7 @@ const workShare = (compiled: Compiled, actor: ActorId, live: boolean, work: Save
     rows: read.rows,
     carried: read.carried.length === 0 ? [] : [[actorKey(actor), read.carried]],
     reports: [...carriedReport(work.key, read.carried), ...unbound],
-    dirty: read.dirty ? [[work.key, Mark.Work({ actor })]] : [],
+    dirty: read.dirty || work.older ? [[work.key, Mark.Work({ actor })]] : [],
     owing: read.rows.length > 0 && live ? [actor] : [],
   };
 };

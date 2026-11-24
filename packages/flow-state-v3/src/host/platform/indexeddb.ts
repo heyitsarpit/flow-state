@@ -1,5 +1,5 @@
 import { Effect, Layer, Option, Predicate, Result, Schema } from "effect";
-import { Store, StoreRefused, StoreScope, type StoreWrite } from "../store.ts";
+import { Store, StorageFailure, StoreScope, type StoreWrite } from "../store.ts";
 
 const RECORDS = "records";
 
@@ -41,7 +41,7 @@ export type Connection = {
  */
 export type Place = { readonly app: string; readonly scope: string };
 
-const reasons = new Map<string, StoreRefused["reason"]>([
+const reasons = new Map<string, StorageFailure["reason"]>([
   ["QuotaExceededError", "quota"],
   ["InvalidStateError", "closed"],
   ["AbortError", "aborted"],
@@ -50,7 +50,7 @@ const reasons = new Map<string, StoreRefused["reason"]>([
 // Every reason is a refusal; the error's name decides the reason, kept as evidence.
 // FLOW_STATE_ALLOW_UNKNOWN: whatever IndexedDB threw or failed with.
 const refusedBy = (error: unknown) =>
-  new StoreRefused({
+  new StorageFailure({
     reason: error instanceof DOMException ? (reasons.get(error.name) ?? "failed") : "failed",
   });
 
@@ -71,10 +71,10 @@ const transact = <A>(
   mode: IDBTransactionMode,
   start: (records: Records) => {
     readonly requests: ReadonlyArray<Heard<"success" | "error">>;
-    readonly value: () => Effect.Effect<A, StoreRefused>;
+    readonly value: () => Effect.Effect<A, StorageFailure>;
   },
 ) =>
-  Effect.callback<A, StoreRefused>((resume) => {
+  Effect.callback<A, StorageFailure>((resume) => {
     const started = Result.try({
       try: () => {
         const tx = db.transaction(RECORDS, mode);
@@ -88,7 +88,7 @@ const transact = <A>(
 
     const { tx, requests, value } = started.success;
     let succeeded = 0;
-    let failed = Option.none<StoreRefused>();
+    let failed = Option.none<StorageFailure>();
 
     for (const r of requests) {
       r.addEventListener("success", () => void (succeeded += 1));
@@ -102,7 +102,7 @@ const transact = <A>(
           onNone: () =>
             succeeded === requests.length
               ? value()
-              : Effect.fail(new StoreRefused({ reason: "aborted" })),
+              : Effect.fail(new StorageFailure({ reason: "aborted" })),
         }),
       ),
     );
@@ -143,9 +143,9 @@ export const loadAll = (db: Connection, place: Place) =>
         Schema.decodeUnknownEffect(Loaded)({ keys: keys.result, values: values.result }).pipe(
           Effect.filterOrFail(
             (loaded) => loaded.keys.length === loaded.values.length,
-            () => new StoreRefused({ reason: "failed" }),
+            () => new StorageFailure({ reason: "failed" }),
           ),
-          Effect.mapError(() => new StoreRefused({ reason: "failed" })),
+          Effect.mapError(() => new StorageFailure({ reason: "failed" })),
           Effect.map(
             (loaded) =>
               new Map(
@@ -166,9 +166,9 @@ export const loadAll = (db: Connection, place: Place) =>
 // Opens the database, creating its one object store on first use; a connection another open
 // wants to upgrade or delete closes itself, so its later writes are refused, not stuck.
 const open = (name: string) =>
-  Effect.callback<IDBDatabase, StoreRefused>((resume) => {
+  Effect.callback<IDBDatabase, StorageFailure>((resume) => {
     if (!Predicate.hasProperty(globalThis, "indexedDB"))
-      return resume(Effect.fail(new StoreRefused({ reason: "failed" })));
+      return resume(Effect.fail(new StorageFailure({ reason: "failed" })));
 
     const started = Result.try({ try: () => globalThis.indexedDB.open(name, 1), catch: refusedBy });
 
@@ -220,7 +220,7 @@ export const layerIndexedDb = (
         ),
       );
 
-      const withConnection = <A>(use: (db: Connection) => Effect.Effect<A, StoreRefused>) =>
+      const withConnection = <A>(use: (db: Connection) => Effect.Effect<A, StorageFailure>) =>
         Result.match(connection, { onFailure: Effect.fail, onSuccess: use });
 
       return Store.of({

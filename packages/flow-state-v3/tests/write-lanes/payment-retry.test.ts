@@ -75,7 +75,7 @@ describe("PAY-16 (WriteLanes R2, R3, R5, R8; Restore R3; Turn I12)", () => {
     const { refused, paying, placing } = run.checkpoints;
 
     expect(state(refused)).toBe("UNSURE");
-    expect(lastReason(before(run, "refused"), "pay")).toBe("StorageRefused");
+    expect(lastReason(before(run, "refused"), "pay")).toBe("StorageFailure");
     expect(row(refused)?.uncertain).toBe(true);
     expect(row(refused)?.retryCount).toBe(0);
     expect(state(paying)).toBe("PAYING");

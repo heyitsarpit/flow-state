@@ -119,7 +119,7 @@ describe("records the boot cannot read (Records Stage 1 row 4, Fates)", () => {
     expect(read.read(account)?.lifecycle).toBe("quarantined");
     expect(named(2)).toEqual(kept);
     expect(fresh.read(account)?.lifecycle).toBe("active");
-    expect(declined.read(account)?.memory).toEqual({ notice: "not sent StorageRefused" });
+    expect(declined.read(account)?.memory).toEqual({ notice: "not sent StorageFailure" });
     expect(cleared.records.stored.get(t1Lane)).toBe(read.records.stored.get(t1Lane));
     expect(cleared.records.stored.get(acct1Record)).toBe(read.records.stored.get(acct1Record));
     expect(named(3)).toEqual(kept);

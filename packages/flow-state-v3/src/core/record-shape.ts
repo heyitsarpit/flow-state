@@ -6,7 +6,14 @@ import { Decline, IssueCode } from "./vocabulary.ts";
 /**
  * Flow's record format, one number for every kind of record.
  */
-export const FORMAT = 6;
+export const FORMAT = 7;
+
+/**
+ * The first format of the current envelopes: a work record, a position's body and a saved entry's
+ * read as they are written now; format 6 differs only in a work record's old ending text, which
+ * the boot renames.
+ */
+export const ENVELOPE_SINCE = 6;
 
 // A count the writer saves: a non-negative integer.
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -323,7 +330,11 @@ export const Work = Schema.Struct({
 export type Work = typeof Work.Type;
 
 const envelopeOf = <S extends Schema.Top>(body: S) =>
-  Schema.Struct({ body, format: Schema.Literal(FORMAT), shape: Schema.optionalKey(Schema.String) });
+  Schema.Struct({
+    body,
+    format: Schema.Literals([ENVELOPE_SINCE, FORMAT]),
+    shape: Schema.optionalKey(Schema.String),
+  });
 
 /**
  * A position record's envelope.

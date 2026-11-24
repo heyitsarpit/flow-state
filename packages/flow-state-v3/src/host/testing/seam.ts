@@ -6,7 +6,7 @@ import type { ActorId, Use, Wiring } from "../../core/world.ts";
 import type { Machine, Operations } from "../../definition.ts";
 import type { App } from "../../index.ts";
 import { Host, type Platform } from "../host.ts";
-import { Store, StoreRefused } from "../store.ts";
+import { Store, StorageFailure } from "../store.ts";
 import { attachInspector, type Evidence } from "../inspect.ts";
 import { buildRuntime, type RuntimeConfig, snapshotOf } from "../runtime.ts";
 import { tabClock } from "./clock.ts";
@@ -69,7 +69,7 @@ export class Bell extends Context.Service<
  * A platform for one boot over the Stories' own clock and event loop: fibers queue until
  * `settle`, time moves only on `advance` (TestClock), and every write to the platform's Store lands
  * at once in `store`, unless `hung`, when no write ever answers. Each entry in `refusals.left` refuses one
- * write, `StoreRefused`, in turn.
+ * write, `StorageFailure`, in turn.
  */
 export const platformOver = (
   store: Map<string, string>,
@@ -104,7 +104,7 @@ export const platformOver = (
         if (hung) return Effect.never;
 
         if (refusals.left.pop() === true)
-          return Effect.fail(new StoreRefused({ reason: "failed" }));
+          return Effect.fail(new StorageFailure({ reason: "failed" }));
 
         return Effect.sync(() => {
           for (const w of writes)

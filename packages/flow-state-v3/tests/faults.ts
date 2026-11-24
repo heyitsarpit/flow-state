@@ -243,7 +243,7 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/cells.ts",
-        find: '    Acknowledging: () => Move.EndUnsent({ why: "StorageRefused" }),',
+        find: '    Acknowledging: () => Move.EndUnsent({ why: "StorageFailure" }),',
         replace: "    Acknowledging: () => Move.Send(),",
       },
     ],

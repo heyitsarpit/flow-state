@@ -1,7 +1,7 @@
 import { Cause, Effect, Exit, Layer, Option, Predicate, Schedule, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { attachInspector } from "../../src/host/inspect.ts";
-import { layerIndexedDb, Store, StoreRefused } from "../../src/host/persistence.ts";
+import { layerIndexedDb, Store, StorageFailure } from "../../src/host/persistence.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
 
@@ -106,7 +106,7 @@ const closingStore = (records: Map<string, string>, log: Array<string>) =>
             const open = connection.get("open") === true;
             log.push(open ? what : `${what} refused`);
 
-            return open ? Effect.sync(use) : Effect.fail(new StoreRefused({ reason: "closed" }));
+            return open ? Effect.sync(use) : Effect.fail(new StorageFailure({ reason: "closed" }));
           });
 
         return Store.of({
