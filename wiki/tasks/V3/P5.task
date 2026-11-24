@@ -575,6 +575,7 @@ tasks
             Stops: the user's acceptance of the outputs.
         acceptance
             The user has accepted each output, and each has a test that states it by hand.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -635,6 +636,7 @@ tasks
             - Fixtures first (@convention.fixtures): step 18 of @convention.fixture-catalog: `pay`, `sign-in`,
               `session`, `command-palette`, `number-input`, `search`, `kanban`, `chat` gain the features, scenarios and
               sources of their rows; each scenario red before the build, and the step's cells marked used at the close.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -775,6 +777,7 @@ tasks
               for `Story.fragment` (built by @task.V3.T109).
             - Rule cost on the suite is measured with rules on and off and recorded in a comment on this Task.
             - `nub run check`, the suite and stress pass.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types

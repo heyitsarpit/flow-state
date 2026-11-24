@@ -1142,6 +1142,7 @@ tasks
             - Fixtures first (@convention.fixtures): step 10 of @convention.fixture-catalog: every fixture run with no
               new feature, as the step says; each scenario red before the build, and the step's cells marked used at
               the close.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -4720,6 +4721,7 @@ tasks
             - `host/snapshot.ts#project` holds the snapshot's one cast and `asOutside` is gone; the cast check in
               `tests/surface/derivation.test.ts` is the exact list of crossings (@spec.Types.I4, @spec.Types.T7); the
               planted fault `project-second-cast` is caught by `nub run faults --only` with its name (@spec.Types.R13).
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -5109,6 +5111,7 @@ tasks
             - The shard passes under its bound, or the bound is re-measured and recorded with its reason (a count may
               change only by a recorded re-measurement).
             - A per-firing cost that grew is found by profile and removed, or recorded as the cost of a rule.
+            - Types: none: it changes test speed and run time only, no public word (@convention.public-types).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7558,6 +7561,7 @@ tasks
               `Flow.ignore` is a target for `unknown:`, `failure:` and `notSent:` entries.
             - Every mapper receives `(value, { input, attempt, progress, key })`, each typed from its contract.
             - Two-sided type tests for each, in `tests/types/`.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7594,6 +7598,7 @@ tasks
             - A row's `data`, `error` and `progress` carry the read's value, the lookup's error and the contract's
               progress types; `O.x.get` reads read rows as well as write rows, typed.
             - The type tests that pin the loose `Map<string, AnyRow>` are replaced by two-sided tests from the Plan.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7628,6 +7633,7 @@ tasks
         acceptance
             - Send metadata carries the schedule's `name`, and `output` is typed from the Effect Schedule given.
             - A schedule placed in a state and in a descendant runs two independent timers; the refusal is removed.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7674,6 +7680,7 @@ tasks
               `Values` is caught as `object` is. An alias of `object` (`Container`) cannot launder the erasure, since
               the test compares resolved types. A function that returns `unknown` by design is listed in the test with
               its PT4 reason. It checks results, not parameters. A type test has no planted fault.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
@@ -7741,6 +7748,7 @@ tasks
             - `tests/turn/ending-turn-commands.test.ts`'s listed-cancel Story flips to "sent", titled by the rule; the
               actor-disposal, Runtime-disposal and `onDispose: false` Stories are unchanged and pass.
             - Each new runtime rule has a planted fault its own target tests catch (`ending-turn-command-cancelled`).
+            - Types: none: it changes when a listed cancel applies, no public word (@convention.public-types).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
