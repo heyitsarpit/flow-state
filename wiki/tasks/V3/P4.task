@@ -5937,7 +5937,7 @@ tasks
             `unknown` `.Type`).
     T117
         title       Fast tests again: the home-rooms stress sweep back under its bound
-        status      in_progress
+        status      review
         priority    high
 
 
@@ -6698,6 +6698,35 @@ tasks
             - Routed fix: `driftedFields` and `partDrift` mark a value or instance checked even when it holds no kept
               text yet. A text kept by a later capture is then never compared. Mark it checked only once a kept text was
               compared. Timings not re-run.
+        comment     2026-11-24T21:15:13Z
+            Final gate table, each alone at 977bc6435 (load about 4), before = T117's M rows at 264a183a; the per-step
+            record check (4f001fcd0) is in every after.
+
+            | Gate | Before (s) | After (s) | Target (s) | Met |
+            | --- | --- | --- | --- | --- |
+            | Stress land shard 0 | 147.2 | 133.4 | 73.9 | missed |
+            | Rest sweep shard 4 | 39.9 | 8.5 | 20.8 | met |
+            | Seeds, slowest test | 7.5 (one test) | 1.24 | 3.8 | met |
+            | 4,200 cancels | 24.7 | 5.8 | 7.9 | met |
+            | 1,300 owed rows | 6.6 | 2.55 | 2.4 | missed |
+            | Thousand-line cart | 5.1 | 4.9 | 2.4 | missed |
+            | Checkout fragment sweep | 12.8 | 11.6 | 1.25 | missed |
+            | Board fragment sweep | 8.2 | 6.8 | 1.25 | missed |
+            | Home probes sweep | 2.7 | 2.4 | 1.25 | missed |
+            | 64 rooms | 3.4 | 3.3 | 1.25 | missed |
+            | Bench proofs | 36.4 | 41.4 | 21.1 | missed |
+
+            Missed gates go to @task.V3.T36 with the designs handed over above; the record check costs about 0.5 s of
+            the cart, 8 s of land-0 and 21 s of the profiles file (68 to 89 s).
+        comment     2026-11-24T21:15:14Z
+            Hand-over to review (lead, at 977bc6435): T117 closes at the achieved table above, by the user's word. Kept
+            since the last resume note: the record drift check (4f001fcd0, its review fix 977bc6435). No B, keys or
+            selections work was started. Close gates: check 0; suite alone green, 148 s; faults
+            container-text-item-stale, instance-text-stale and record-forgets-provider-graph caught by their targets.
+            Stress tier alone: 233 of 235, 422 s; two tests time out under the tier's load but pass alone over their
+            basis, with or without the record check: `rules/sweep.stress` run rules 2.4 s (basis 1.2, 4.8 limit) and
+            `generated/pairs-0` shop-store 10.0 to 11.3 s (basis 5.5, 22 limit). They are @task.V3.T36's with the other
+            missed gates.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
