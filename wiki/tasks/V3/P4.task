@@ -6575,6 +6575,21 @@ tasks
             Next, in order: (1) A4 `placeScopes` with a per-step oracle of a full `activeOf` for touched actors (a
             copy's view reads its host's item, so an untouched copy may still re-key: check before trusting Scopes); (2)
             C with persist marks carrying Scopes (Q5); (3) B; then the stress shards and the quick bench tier.
+        comment     2026-11-24T19:37:35Z
+            Per-design reviews (independent reviewer, 2026-11-25): F part be28a932 PASS; G1 b01e25c6 PASS.
+
+            - F part: forked double reloads give the same verdicts as replays from boot. A scratch comparison over every
+              context Story, at every position, with one and two reloads (5,731 positions; scratch file deleted) found
+              equal outcomes and equal second-reload deltas everywhere but `home/disposed-mid-read`. There both modes
+              fault with "placements readings are out of step", from the lead's uncommitted placements edits in the
+              tree, not this commit. No variant drops out: positions come from `positionsOf` as before, with two forks
+              each, and `doubledOver` asserts one verdict per position, so a fork run cut short (its `Effect.ignore`)
+              still fails the test. Every fork is judged by `checked`. The per-Story run-rules and reload-at-end tests
+              loop over the same lists, with the same assertions.
+            - G1: correct by construction. The filter reads the same pure `cell(headState(lane), TurnEnded)` that
+              `apply` would; `Stay` performs nothing, and a Stay TurnEnded's `Act.Lane` maps to no evidence. Displaced
+              and released lanes never heard TurnEnded, before or after. No cache, so no drift check is needed.
+              `turn-end-skips-lone-head` caught by write-lanes/payment-endings (1 of 1). Timings not re-run.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
