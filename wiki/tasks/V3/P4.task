@@ -1338,7 +1338,7 @@ tasks
 
     T76
         title        Declared props on local actors
-        status       open
+        status       in_progress
         priority     high
         parent       [@T77]
 
@@ -6388,7 +6388,7 @@ tasks
               report for several throws) at A2.
     T128
         title       Fragment emits
-        status      open
+        status      in_progress
         priority    medium
         parent      [@T77]
 
@@ -7596,7 +7596,7 @@ tasks
 
     T153
         title       Last will: listed cancels release only work from before the ending turn
-        status      open
+        status      in_progress
         priority    high
         parent      [@T77]
         description
