@@ -1400,6 +1400,10 @@ tasks
             - Fixtures first (@convention.fixtures): step 5 of @convention.fixture-catalog: `command-palette`, `search`
               gain the features, scenarios and sources of their rows; each scenario red before the build, and the step's
               cells marked used at the close.
+            - Types: `Def.Props` is a Schema derived from the declaration; props are typed on create and in handlers,
+              `P.field.change({ when, event })` is typed by the field, and a user helper typed from `typeof
+              X.Props.Type` needs no hand-written shape; no public signature here erases to `object`, `Values` or
+              `unknown`. Two-sided type tests in `tests/types/`.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
@@ -1483,6 +1487,9 @@ tasks
             sends no event, is its issue until it next runs clean, and leaves the patch merged and the other reaction
             run (`menu.test.ts`, an inline gauge). Faults: `props-reactions-each-to-front` (each pushed to the front in
             turn, so Hidden first) and `props-reaction-throw-refuses-patch`.
+        comment      2026-11-24T05:13:17Z
+            [decided: user 2026-11-24] "for the channel work you can update now": a Types acceptance item added ahead of
+            the public types convention proposal.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -6312,6 +6319,10 @@ tasks
             - Fixtures first (@convention.fixtures): this Task's rows of step 3 of @convention.fixture-catalog:
               `sign-in`, `command-palette` gain the features, scenarios and sources of their rows; each scenario red
               before the build, and those cells marked used at the close.
+            - Types: `Def.Emits` is a Schema derived from the declaration, the body's `emits` tokens are typed per name,
+              `actor.onEmit({ Name })` takes a partial handler set with each payload typed, and a user helper typed from
+              `typeof X.Emits.Type` needs no hand-written shape; no public signature here takes or returns `object`,
+              `Values` or `unknown` where the declaration knows more. Two-sided type tests in `tests/types/`.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
@@ -6386,6 +6397,9 @@ tasks
               `emits` step's names, payloads and address are pinned. Faults: `emits-step-contains` (the step passes a
               superset) and `emits-step-unordered` aim at A7; `deliver-on-change-only` at A6; `report-per-slice` (one
               report for several throws) at A2.
+        comment     2026-11-24T05:13:16Z
+            [decided: user 2026-11-24] "for the channel work you can update now": a Types acceptance item added ahead of
+            the public types convention proposal.
     T128
         title       Fragment emits
         status      in_progress
@@ -6414,6 +6428,10 @@ tasks
             - Fixtures first (@convention.fixtures): this Task's rows of step 3 of @convention.fixture-catalog:
               `sign-in`, `command-palette` gain the features, scenarios and sources of their rows; each scenario red
               before the build, and those cells marked used at the close.
+            - Types: a fragment's emits and guard ports are part of its typed face; a listener hears `(payload, { key,
+              keys })` typed by the placement, a host's guard filling and `guards.allowed.from(f)` are typed by the
+              port, and helpers typed from the fragment's `.Type` members need no hand-written shape; no public
+              signature here erases to `object`, `Values` or `unknown`. Two-sided type tests in `tests/types/`.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
@@ -6462,6 +6480,9 @@ tasks
         comment     2026-11-24T04:04:48Z
             Requirements fix round (requirements lead, 2026-11-24): `guards(answers)` is pinned (names, `true` or a
             denial, never `false`), and the emits step's `address` for fragment emits (`channels.test-d.ts`).
+        comment     2026-11-24T05:13:18Z
+            [decided: user 2026-11-24] "for the channel work you can update now": a Types acceptance item added ahead of
+            the public types convention proposal.
     T129
         title       UI primitives wave 2: toaster
         status      draft
