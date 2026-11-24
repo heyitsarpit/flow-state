@@ -4071,6 +4071,22 @@ tasks
             Host's `report` runs only after dispose has ended), so its red is the builder's first commit against the
             Owner seam in `src/host/owners/`. Why: one cleanup's failure never hides another phase. Reverse: stop at the
             first failed phase.
+        comment     2026-11-24T23:41:46Z
+            [decided: agent builder 2026-11-25] Record format 7 carries the store refusal rename: format 6 envelopes
+            still read, a format 6 work record's endings are renamed by the table and the record is written again. Why:
+            Records R12, I15 pair a Shape change with a format step. Reverse: format 6 with a decode-time rename, which
+            breaks I15.
+        comment     2026-11-24T23:41:47Z
+            [decided: agent builder 2026-11-25] Defect, CleanupFailed, ForeignActorRef, RuntimeDisposed and the CLI
+            codes carry closed reasons; an issue's diagnostic carries {refused, slot} and no reason; a CleanupFailed is
+            at [crossing, ...Owner path, task key] and an issue's CleanupFailed is classed by its Cause (Failure with
+            none). Why: every printed fact in data (Diagnostics O1). Reverse: free-text details.
+        comment     2026-11-24T23:41:48Z
+            Build state (builder, 2026-11-25): A1-A4, A7-A9 built, commits e00873c3d to 07ead3884. Open: A2.10 (the
+            commit deadline race loser needs Flow to own the deadline, a contract option, not built); InvariantViolation
+            is a code but core/defect.ts still throws a plain Error. Pre-existing: faults lift-drops-unheard,
+            unheard-quarantine-dropped, heard-quarantine-repeated, ensure-forgets-unheard are MISSED since 55c51bc49 (no
+            incarnation Owner is made, so the quarantine path is dead).
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
@@ -9075,6 +9091,18 @@ tasks
             8. The graph check beyond substrings (for the graph Task): an edge's source state and its name on one line,
                from the `--json` document once its shape is accepted.
             9. Silencing with two shared transactions: silence one, the other still warns.
+        comment     2026-11-24T23:41:57Z
+            Resume note (builder, 2026-11-25): T100 built to 07ead3884 (open items on T100). Next, T22: (1) construction
+            as a value: machine() and definition() keep findings that leave every token in place on the Compiled,
+            construct() no longer refuses them, ready() fails one FlowError with every finding, paths prefixed by
+            machine id (tests/compile/construction-value.test.ts); (2) CHECKS rows for the warnings (FanOutNeverHandled,
+            SharedTransaction, an unreachable exit, an owned listed cancel, a persisted read with gcTime 0) with
+            severity; (3) a check command in src/host/cli/main.ts: one line per finding (machine id, reason or code,
+            path, location), exit 1 on any error, each app id named; (4) the Q7 location adapter (file and export by
+            identity over the project's own modules, the line along the definition path, none for a computed key), with
+            builder item 7's decoy in tests/cli/projects/located/lamp.ts; (5) the silence option in defineConfig, then
+            move tests/pending/cli into tests/cli. Then T23: exports map, flow bin, packed-consumer smoke script, verify
+            over v3. Then sidecar review and the close comments.
 
     T135
         title       Slice: Host A
