@@ -2898,7 +2898,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      in_progress
+        status      review
         priority    high
         parent      [@T133]
 
@@ -3941,9 +3941,20 @@ tasks
                  meant to be "not sent", it needs a Spec row, evidence for each dropped command, and the user's yes,
                  since it drops a write. Judged: T110's amended acceptance (`Turn.skipped`, list order) matches the code
                  and tests. The other fixes of this round hold.
+        comment     2026-11-24T02:01:30Z
+            Fix round 3 close (builder, 2026-11-24), at 988d4372: the ending-turn blocker is fixed; ready for review.
+            - Origin: lanes.ts#membersOf skipped every part whose instance the turn ended (predates the rounds), and
+              round 2 made it the rule by keeping only sends. Now a commit, retry or cancel issued before the end goes
+              to its lane, owned at the copy's address (walk-record.ts OUTLIVES table: only a read placed for the ended
+              copy ends), and the end's listed cancels apply after it.
+            - Stories (tests/turn/ending-turn-commands.test.ts): a commit then removal, no cancel listed, is sent; the
+              same with the cancel listed is withdrawn unsent (notSent Cancelled); a retry in the removing turn is sent.
+              Fault ending-turn-drops-commands caught.
+            - Gates: nub run check zero; nub run test 25706 passed, 8 expected-fail; test:stress 154 passed;
+              FLOW_SEEDS=20 generated 240 passed; nub run faults --only, all 21 faults of this slice caught.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      in_progress
+        status      review
         priority    high
         parent      [@T133]
 
@@ -4103,6 +4114,8 @@ tasks
             Re-review 2: T110's own work holds (list order, `Turn.skipped`, the amended acceptance). The slice stays
             ISSUES on one T109 finding, a write dropped in the turn its copy ends; see @task.V3.T109's re-review 2
             comment (2026-11-24).
+        comment     2026-11-24T02:01:31Z
+            Fix round 3 (builder, 2026-11-24), at 988d4372: no T110 change; ready for review with @task.V3.T109.
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
