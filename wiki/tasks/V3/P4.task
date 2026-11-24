@@ -1523,6 +1523,8 @@ tasks
         comment      2026-11-24T08:10:28Z
             Close re-review: ISSUES at 35de1cc0; blocking: four props faults are reachable (a patch waits behind owed
             mail past drainYield); verdict on @task.V3.T77.
+        comment      2026-11-24T08:33:27Z
+            Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -2171,6 +2173,28 @@ tasks
             props-coalesced, props-merged-at-enqueue, props-reaction-behind-mail and props-mail-survives-dispose are
             planted against it, all 38 slice faults caught. A host test, not a Story: a Story step runs to idle, so no
             host call lands between owed steps. specs.log corrected. Suite 25,817 passed, stress 154/154, check at zero.
+        comment      2026-11-24T08:33:25Z
+            Close re-review 2: PASS at 881c6ed8 (fix round 2 da623e50; close lead, 2026-11-24). The last blocker is
+            closed; nothing blocks and nothing new needs the user.
+
+              Runs: `faults --only` with the slice's 38 caught 38 of 38, each by its own target; the five new faults all
+              fail in `src/host/backlog.test.ts`. The targeted tests pass (backlog, props, menu, ending-turn, comment,
+              cells: 178 tests). Stress is green (154 tests, 386 s).
+
+              Judged:
+                - `src/host/backlog.test.ts` reaches each rule as the probe did: 350 Hit mails owe past `drainYield`,
+                  and the asserted snapshot shows the patch waiting. Two patches waiting together, with `seen` pinned to
+                  the `b` held when the first reaction runs, separate coalescing, merging at enqueue and a reaction
+                  behind mail. A disposal drops the waiting patch. An emit told in an owing slice and heard after its
+                  actor's disposal covers `emit-to-disposed-dropped`.
+                - A host test, not a Story: sound. Each Story step ends with its tab idle
+                  (`src/host/testing/run.ts:491`, `settled`), so no Story step lands while mail is owed. Routed to
+                  @task.V3.T29: whether a Story word should drive a backlog (a step that leaves mail owed), so a fixture
+                  can show this class too.
+                - The specs.log correction (08:12:49) replaces the wrong note and names the test.
+                - The `Yield` row's queue check stays in its one caller (`lane-releases.ts:90`): accepted. The cell
+                  table is keyed on the head's phase, the queue is lane state, and the caller sits in the release's one
+                  owner, so no second place decides it.
 
     T78
         title       Number input on declared props and emits
@@ -6677,6 +6701,8 @@ tasks
         comment     2026-11-24T08:10:27Z
             Close re-review: ISSUES at 35de1cc0; blocking: emit-to-disposed-dropped is reachable by the same owed-mail
             gap; verdict on @task.V3.T77.
+        comment     2026-11-24T08:33:26Z
+            Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T128
         title       Fragment emits
         status      review
@@ -6777,6 +6803,8 @@ tasks
             routed; full verdict on @task.V3.T77.
         comment     2026-11-24T08:10:29Z
             Close re-review: ISSUES at 35de1cc0; its fixes hold; no blocker of its own; verdict on @task.V3.T77.
+        comment     2026-11-24T08:33:28Z
+            Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
         status      draft
@@ -8109,3 +8137,5 @@ tasks
             routed; full verdict on @task.V3.T77.
         comment     2026-11-24T08:10:30Z
             Close re-review: ISSUES at 35de1cc0; its fixes hold; no blocker of its own; verdict on @task.V3.T77.
+        comment     2026-11-24T08:33:29Z
+            Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
