@@ -112,6 +112,7 @@ const table = {
   Ensure: call,
   Create: call,
   Send: call,
+  Props: call,
   Forget: call,
   DisposeActor: { ...call, Disposing: drop, Disposed: drop },
   Release: {

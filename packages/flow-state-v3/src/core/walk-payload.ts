@@ -36,9 +36,13 @@ export const payloadFor = (
     onSome: (map) =>
       recordFrom(
         map,
-        readsOf({ state: view.state, memory: before, context: {}, copy: view.copy }, "Payload", {
-          event: heard,
-        }),
+        readsOf(
+          { state: view.state, memory: before, context: {}, props: view.props, copy: view.copy },
+          "Payload",
+          {
+            event: heard,
+          },
+        ),
       ),
   });
 

@@ -17,6 +17,7 @@ const chainOf = (mail: Mail) =>
   Mail.$match(mail, {
     Event: ({ chain }) => chain,
     Context: ({ chain }) => chain,
+    Props: () => Option.none<ChainId>(),
     Ending: () => Option.none<ChainId>(),
     Firing: () => Option.none<ChainId>(),
   });

@@ -27,6 +27,7 @@ export type View = {
   readonly history: ReadonlyMap<string, string>;
   readonly before: Values;
   readonly context: Values;
+  readonly props: Values;
   readonly copy: Values;
   readonly slot: Option.Option<FragmentSlot>;
   readonly host: AddressKey;
@@ -93,7 +94,9 @@ const resolvedParts = (walked: Walked) => {
   const resolved: Array<PartRun> = [];
 
   for (const [index, { run, alternative, scope }] of walked.parts.entries()) {
-    const copy = Option.match(walked.viewOf(scope), { onNone: () => ({}), onSome: (v) => v.copy });
+    const seen = walked.viewOf(scope);
+    const copy = Option.match(seen, { onNone: () => ({}), onSome: (v) => v.copy });
+    const props = Option.match(seen, { onNone: () => ({}), onSome: (v) => v.props });
     const ended = ofEnded(walked, index, scope);
 
     const memory = Option.getOrElse(
@@ -104,7 +107,7 @@ const resolvedParts = (walked: Walked) => {
       () => walked.memoryOf(scope),
     );
 
-    const select = readsOf({ state: "", memory, context: {}, copy }, "Select", {
+    const select = readsOf({ state: "", memory, context: {}, props, copy }, "Select", {
       event: run.event.payload,
     });
 
@@ -183,7 +186,13 @@ export const accepted = (input: TurnInput, walked: Walked): TurnResult => {
     leaf,
     entered,
     tag,
-    { state: leaf, memory: walked.memoryOf(ROOT), context: input.context, copy: {} },
+    {
+      state: leaf,
+      memory: walked.memoryOf(ROOT),
+      context: input.context,
+      props: input.props,
+      copy: {},
+    },
     input.now,
     input.step,
   );
@@ -246,6 +255,7 @@ const instanceWork = (input: TurnInput, walked: Walked, moves: ReadonlyMap<Addre
             state: leaf,
             memory: walked.memoryOf(scope),
             context: {},
+            props: view.props,
             copy: view.copy,
           };
 

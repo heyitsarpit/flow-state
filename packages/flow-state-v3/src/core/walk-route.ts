@@ -94,6 +94,7 @@ export const choose = (
     readonly state: string;
     readonly memory: Values;
     readonly context: Values;
+    readonly props: Values;
     readonly copy: Values;
   },
 ) => {

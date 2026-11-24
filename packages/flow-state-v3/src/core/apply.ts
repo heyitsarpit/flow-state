@@ -6,6 +6,7 @@ import { Change, ENDS, Origin, publishesAlways, refusalOf, Refusing, whyOf } fro
 import { Act } from "./evidence-of.ts";
 import type { LaneSteps } from "./lanes.ts";
 import { makeReleases } from "./lane-releases.ts";
+import { makeActorWrites } from "./actor-writes.ts";
 import type { EntrySteps } from "./entries.ts";
 import { Heard, type LedgerSteps } from "./ledger.ts";
 import type { Persistence } from "./persist.ts";
@@ -19,20 +20,11 @@ import { historyAfter } from "./tree.ts";
 import { routeOf } from "./trigger.ts";
 import { makePlacements } from "./placements.ts";
 import type { Tx } from "./tx.ts";
-import { create } from "./tree.ts";
-import {
-  begunInstances,
-  endedReleases,
-  portsOf,
-  releasesOf,
-  startsOf,
-  stepsShown,
-  turnedInstances,
-} from "./instance-steps.ts";
+import { endedReleases, portsOf, startsOf, stepsShown, turnedInstances } from "./instance-steps.ts";
 import { InstanceStep, ROOT } from "./instances.ts";
 import { makeMail, sendsOf } from "./apply-mail.ts";
-import { shownIn, shownMemory } from "./shown.ts";
-import { type ActorId, type ActorRecord, actorKey, Command, type Incarnation } from "./world.ts";
+import { shownIn } from "./shown.ts";
+import type { ActorId, ActorRecord, Incarnation } from "./world.ts";
 
 /**
  * What the applier needs: the record writes, the owed rows, the lanes, the schedules' decision
@@ -108,100 +100,22 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
         })
       : change;
 
-  // The write of `Begin`: the incarnation minted, bound and read once. A start from a record keeps its
-  // saved selections while a selector throws, and its reactions' saved baselines.
-  const begun = (change: Extract<Change, { readonly _tag: "Begin" }>) => {
-    const { actor, origin } = change;
-    const compiled = tx.machines.get(actor.machine) ?? defect(`no machine ${actor.machine}`);
-
-    const record = Origin.$match(origin, {
-      Fresh: () => Option.none<ActorRecord>(),
-      Restored: ({ record: r }) => Option.some(r),
-    });
-
-    const minted = tx.mintIncarnation();
-    const state = Option.match(record, { onNone: () => compiled.initial, onSome: (r) => r.state });
-
-    tx.drop("ended", actorKey(actor));
-
-    // A live identity's record is read from its incarnation: the World keeps none beside it.
-    if (tx.world().records.has(actorKey(actor))) tx.drop("records", actorKey(actor));
-    tx.act(Act.Started({ actor }));
-
-    const saved = Option.match(record, {
-      onNone: () => new Map(),
-      onSome: (r) =>
-        new Map(
-          [...r.seen].map(([slot, s]) => [slot, { ...s, value: tx.env.admit(s.value) }] as const),
-        ),
-    });
-
-    // Its slots bind before its first publication: the baselines are silent.
-    const bound = context.bind(actor, saved, change.wiring, change.graph);
-
-    const activations = (compiled.states.get(state)?.chain ?? []).map(() => tx.mintActivation());
-
-    const memory = tx.env.admit(
-      Origin.$match(origin, {
-        Fresh: ({ input }) => create(compiled, input),
-        Restored: ({ record: r }) => r.memory,
-      }),
-    );
-
-    const instances = begunInstances(
-      tx.mintActivation,
-      { compiled, state, activations },
-      memory,
-      record,
-      (reported) => tx.act(Act.Reported(reported)),
-    );
-
-    const base: Incarnation = {
-      ...minted,
-      actor,
-      state,
-      activations,
-      history: new Map(),
-      instances,
-      memory,
-      schedules: new Map(),
-      issues: [],
-      bound: bound.bound,
-      context: bound.context,
-      baselines: Option.match(record, {
-        onNone: () => bound.baselines,
-        onSome: (r) => context.restoredBaselines(actor, r, bound.baselines),
-      }),
-    };
-
-    return install({ ...base, issues: outcomesAfter(base, bound.outcomes) }, true);
-  };
-
-  // An actor's end is a drop: each instance applies the cancels its fragment lists for it, no
-  // callback runs, and its handles read what it leaves: its instances ended with it.
-  const dropped = (incarnation: Incarnation, ending: { readonly keepsRecord: boolean }) => {
-    for (const instance of incarnation.instances.values())
-      for (const operation of releasesOf(instance, true))
-        releaseOwned(incarnation, instance, operation, workBefore(incarnation.actor));
-
-    if (ending.keepsRecord) persistence.keepEnded(incarnation);
-    tx.dropIncarnation(incarnation.actor);
-    tx.put("ended", actorKey(incarnation.actor), {
-      state: incarnation.state,
-      memory: shownMemory(
-        tx.machines.get(incarnation.actor.machine) ?? defect("an end of no machine"),
-        incarnation.memory,
-        new Map(),
-      ),
-    });
-    parts.entries.end(incarnation);
-    tx.command(Command.EndWork({ owners: [incarnation.id], reportTo: "ref" }));
-  };
+  const { begun, dropped } = makeActorWrites(tx, {
+    context,
+    persistence,
+    entries: parts.entries,
+    release: (incarnation, instance, operation) =>
+      releaseOwned(incarnation, instance, operation, workBefore(incarnation.actor)),
+  });
 
   // The write: the incarnation after the change's own write; none once it has ended.
   const write = (before: Option.Option<Incarnation>, change: Change) =>
     Change.$match(change, {
-      Begin: (begin) => Option.some(begun(begin)),
+      Begin: (begin) => {
+        const { base, outcomes } = begun(begin);
+
+        return Option.some(install({ ...base, issues: outcomesAfter(base, outcomes) }, true));
+      },
       Turn: ({ turn, trigger }) =>
         Option.map(before, (incarnation) => {
           const moved = Option.match(turn.move, {
@@ -266,17 +180,21 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
         }),
       Unturned: () => before,
       Inputs: ({ read }) =>
-        Option.map(before, (incarnation) =>
-          install(
+        Option.map(before, (incarnation) => {
+          for (const props of Option.toArray(read.props))
+            tx.act(Act.PropsChanged({ actor: incarnation.actor, props }));
+
+          return install(
             {
               ...incarnation,
+              props: Option.getOrElse(read.props, () => incarnation.props),
               context: read.context,
               baselines: Option.getOrElse(read.baselines, () => incarnation.baselines),
               issues: outcomesAfter(incarnation, read.outcomes),
             },
             Option.isSome(read.baselines),
-          ),
-        ),
+          );
+        }),
       Lanes: () => before,
       Settled: () => before,
       Use: () => before,

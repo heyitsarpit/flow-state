@@ -7,7 +7,7 @@ import {
   type Reload,
   Step,
   StoryFailed,
-  type Story,
+  type Scripted,
   type StoryRun,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
@@ -19,7 +19,7 @@ import { oracles } from "./oracles.ts";
 /**
  * Every Story of every fixture, the stress Stories included.
  */
-export const fixtureStories: ReadonlyArray<Story<string>> = manifests.flatMap((m) =>
+export const fixtureStories: ReadonlyArray<Scripted<string>> = manifests.flatMap((m) =>
   Object.values(m.stories),
 );
 
@@ -48,7 +48,7 @@ const closes = (word: WorldWord) =>
 const awaits = (word: WorldWord) =>
   word._tag !== "control" && word._tag !== "stored" && !closes(word);
 
-const wordsOf = (story: Story<string>) =>
+const wordsOf = (story: Scripted<string>) =>
   story.steps.flatMap((step, n) =>
     step._tag === "world" ? step.words.map((word) => ({ word, n })) : [],
   );
@@ -56,7 +56,7 @@ const wordsOf = (story: Story<string>) =>
 // The step each storage arming word (hold or refuse) is used at: the store arms its next write
 // with the oldest word given before it, so the n-th write after a word takes it. A word no write
 // took is absent.
-const usedAt = (story: Story<string>, batches: ReadonlyArray<Batch>) => {
+const usedAt = (story: Scripted<string>, batches: ReadonlyArray<Batch>) => {
   const armed = wordsOf(story).filter(
     ({ word }) => word._tag === "storage" && (word.word === "hold" || word.word === "refuse"),
   );
@@ -79,7 +79,7 @@ const usedAt = (story: Story<string>, batches: ReadonlyArray<Batch>) => {
 // Each hold paired with the release that answers it, oldest first per endpoint or the store. A
 // reload also ends a storage hold whose write was issued before it, landing or aborting that
 // write; a hold no write has taken yet stays armed across the reload.
-const windowsOf = (story: Story<string>, batches: ReadonlyArray<Batch>) => {
+const windowsOf = (story: Scripted<string>, batches: ReadonlyArray<Batch>) => {
   const open = new Map<string, Array<number>>();
   const used = usedAt(story, batches);
 
@@ -113,7 +113,7 @@ const windowsOf = (story: Story<string>, batches: ReadonlyArray<Batch>) => {
  * first; a storage hold to a storage release or refuseHeld, or to the reload that ends the write it held). The
  * Story's own run's batches tell when each storage hold was taken.
  */
-export const inHoldWindow = (story: Story<string>, batches: ReadonlyArray<Batch>) => {
+export const inHoldWindow = (story: Scripted<string>, batches: ReadonlyArray<Batch>) => {
   const windows = windowsOf(story, batches);
 
   return (at: number) => windows.some(([from, to]) => from < at && at <= to);
@@ -127,7 +127,7 @@ const nameOfSlot = (slot: string) => (slot === "storage" ? "the store" : slot);
  * falls in, each as a word acting on it names it when nothing is held there (`the store`, or a
  * server's endpoint).
  */
-export const heldSlotsAt = (story: Story<string>, batches: ReadonlyArray<Batch>) => {
+export const heldSlotsAt = (story: Scripted<string>, batches: ReadonlyArray<Batch>) => {
   const windows = windowsOf(story, batches);
 
   return (at: number) =>
@@ -150,7 +150,7 @@ const every: Positions = () => true;
  * never woken, may then not use. A reload anywhere else must run.
  */
 export const skipBound = (
-  story: Story<string>,
+  story: Scripted<string>,
   batches: ReadonlyArray<Batch>,
   reattach: boolean,
   positions: Positions = every,
@@ -178,7 +178,7 @@ const faultOf = (fault: unknown) =>
     ? ({ kind: "skipped" } satisfies Variant)
     : ({ kind: "faulted", fault: String(fault) } satisfies Variant);
 
-const nameAt = (story: Story<string>, at: number) => `${story.id} with a reload at ${at}`;
+const nameAt = (story: Scripted<string>, at: number) => `${story.id} with a reload at ${at}`;
 
 // The instance rules (Changes I1, I2, I3, I8, I10, I11) on a reload variant: a reload brings each
 // instance back as it was, so they hold at every position as on the Story's own run.
@@ -186,7 +186,7 @@ const instanceBreachesOf = (run: StoryRun) =>
   instanceRules(oracles).flatMap((rule) => rule.breaches(run));
 
 // What the variant at position `at` adds to the sweep: a skip, or the breaches and faults it shows.
-const judgedVariant = (story: Story<string>, at: number, variant: Variant) => {
+const judgedVariant = (story: Scripted<string>, at: number, variant: Variant) => {
   const name = nameAt(story, at);
 
   if (variant.kind === "skipped") return { at, skipped: true, failed: [] };
@@ -229,7 +229,7 @@ const reloaded = Step.checkpoint({ name: "~reloaded" });
  */
 // RETURN_TYPE: the Swept contract both forms give, so their verdicts compare position by position.
 export const replayed = async (
-  story: Story<string>,
+  story: Scripted<string>,
   reload: Reload,
   positions: Positions = every,
 ): Promise<Swept> => {
@@ -260,7 +260,7 @@ export const replayed = async (
  */
 // RETURN_TYPE: the Swept contract both forms give, so their verdicts compare position by position.
 export const forked = (
-  story: Story<string>,
+  story: Scripted<string>,
   reload: Reload,
   positions: Positions = every,
 ): Promise<Swept> => {
@@ -293,7 +293,7 @@ export const forked = (
  * positions, and the own run's outcome. A Story whose own run failed is swept only up to the step
  * that failed, so then only the positions both reached are compared.
  */
-export const differences = (story: Story<string>, a: Swept, b: Swept) => {
+export const differences = (story: Scripted<string>, a: Swept, b: Swept) => {
   const same = (x: Judged, y: Judged) =>
     x.skipped === y.skipped && x.failed.join("\n") === y.failed.join("\n");
 
@@ -329,7 +329,7 @@ const replay = switchedOn("FLOW_REPLAY_SWEEP");
  * the forked and replayed forms differ.
  */
 export const sweep = async (
-  stories: ReadonlyArray<Story<string>>,
+  stories: ReadonlyArray<Scripted<string>>,
   reattach: boolean,
   heldWrites: "abort" | "land" = "abort",
   positions: Positions = every,
@@ -412,7 +412,7 @@ export const shardOf = <T>(
 };
 
 /** A Story's sweep cost: a run's work grows with its steps, and a sweep runs one at every position. */
-export const sweepCost = (story: Story<string>) => (story.steps.length + 1) ** 2;
+export const sweepCost = (story: Scripted<string>) => (story.steps.length + 1) ** 2;
 
 /** The three reload sweeps: a reload that restores held writes, lands them, or attaches nothing. */
 export type SweepMode = "abort" | "land" | "unattached";

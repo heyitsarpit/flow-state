@@ -107,6 +107,7 @@ const stepOver = (
           context: new Map(),
           baselines: [],
           memory,
+          props: {},
           schedules: new Map(),
         },
       ],
@@ -449,6 +450,7 @@ const twoOver = (memory: Readonly<Record<string, unknown>>) => {
     context: new Map(),
     baselines: [],
     memory: { count: 5 },
+    props: {},
     schedules: new Map(),
   });
 

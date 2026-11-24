@@ -150,7 +150,7 @@ describe("refused props shapes (Machines O1; Runtime O3)", () => {
     ).toBe("accepted");
   });
 
-  it.fails("Machines O1: a prop whose Schema has no default is PropWithoutDefault", () => {
+  it("Machines O1: a prop whose Schema has no default is PropWithoutDefault", () => {
     expect(
       refusal(() =>
         definition({
@@ -163,7 +163,7 @@ describe("refused props shapes (Machines O1; Runtime O3)", () => {
     ).toBe("PropWithoutDefault props.total");
   });
 
-  it.fails("Runtime O3: a ref on a machine that declares props is refused InvalidConfiguration at construction", async () => {
+  it("Runtime O3: a ref on a machine that declares props is refused InvalidConfiguration at construction", async () => {
     const { PagerMachine } = await import("../../../fixtures/search/pending/pager.ts");
 
     expect(refusal(() => actorRef(PagerMachine, "shared")).split(" ")[0]).toBe(

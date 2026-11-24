@@ -44,18 +44,42 @@ export const actorRef = entry(
   "actorRef",
   // RETURN_TYPE: the ActorRef keeps its machine's definition type.
   <D extends AnyDefinition, const N>(
-    machine: Machine<D>,
+    machine: Machine<D> & Shared<D>,
     nameOrValue: N & RefName<D, N>,
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: a ref with no context uses its machine entry's wiring
     options?: { readonly context: ContextRefs<Parts<D>["Slots"]> },
-  ): ActorRef<D> =>
-    refOf(
+  ): ActorRef<D> => {
+    // A machine that declares props has only local actors: no ref names a shared one.
+    if (compiledOf(machine).props.checks.size > 0)
+      raise(
+        flowError([
+          {
+            code: "InvalidConfiguration",
+            path: [compiledOf(machine).id],
+            details: { reason: "PropsOnSharedActor" },
+            summary: `${compiledOf(machine).id} declares props, so it has no shared actors`,
+            help: "Create its actors with createActor, which takes their props.",
+          },
+        ]),
+      );
+
+    return refOf(
       machine,
       nameOrValue,
       // An untyped caller's options may lack `context`: such a ref uses its entry's wiring too.
       options?.context === undefined ? {} : slotRefs(options.context),
-    ),
+    );
+  },
 );
+
+/**
+ * A machine a ref may name: one that declares no props, whose actors are local only.
+ */
+export type Shared<D extends AnyDefinition> = string extends keyof Parts<D>["Props"]
+  ? Record<never, never>
+  : [keyof Parts<D>["Props"]] extends [never]
+    ? Record<never, never>
+    : { readonly "a machine that declares props has no shared actors": never };
 
 // The owner of every ref: a ref names its actor by its machine and value, never by owner.
 const REFS = Symbol("flow-state/ref");

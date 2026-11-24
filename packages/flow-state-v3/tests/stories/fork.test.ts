@@ -5,7 +5,7 @@ import {
   forkReloads,
   type Reload,
   Step,
-  type Story,
+  type Scripted,
   type StoryRun,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
@@ -30,12 +30,12 @@ const shown = (run: StoryRun<string>) => ({
 // FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is printed.
 const failed = (fault: unknown) => ({ failed: String(fault) });
 
-const words = (story: Story<string>) =>
+const words = (story: Scripted<string>) =>
   story.steps.flatMap((step) => (step._tag === "world" ? step.words : []));
 
 // The median-length Story with each kind of world a reload must carry over: a held call, a held write,
 // the network down, a reload of its own, and time passed, so a fork opens at the saved time.
-const kinds: ReadonlyArray<(story: Story<string>) => boolean> = [
+const kinds: ReadonlyArray<(story: Scripted<string>) => boolean> = [
   (s) => words(s).some((w: WorldWord) => w._tag === "wire" && w.word === "hold"),
   (s) => words(s).some((w: WorldWord) => w._tag === "storage" && w.word === "hold"),
   (s) => words(s).some((w: WorldWord) => w._tag === "network" && w.word === "offline"),

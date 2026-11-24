@@ -61,6 +61,8 @@ export type {
   ActorRef,
   App,
   AppEntry,
+  LocalActor,
+  PropsPatchOf,
   Runtime,
   RuntimeSetup,
   Snapshot,

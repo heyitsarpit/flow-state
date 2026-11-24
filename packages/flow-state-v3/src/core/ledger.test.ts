@@ -99,6 +99,7 @@ const live = (world: World): World => ({
         context: new Map(),
         baselines: [],
         memory: {},
+        props: {},
         schedules: new Map(),
       },
     ],

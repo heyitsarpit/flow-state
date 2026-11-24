@@ -94,7 +94,7 @@ export const instanceScoped = (incarnation: Incarnation, instance: Instance) =>
     scope: Option.some(instance.id),
     compiled: instance.slot.fragment,
     state: instance.state,
-    reads: { state: instance.state, memory: instance.memory, context: {}, copy: {} },
+    reads: { state: instance.state, memory: instance.memory, context: {}, props: {}, copy: {} },
     schedules: instance.schedules,
   }) satisfies Scoped;
 

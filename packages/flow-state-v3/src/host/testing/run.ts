@@ -4,6 +4,9 @@ import type { Evidence } from "../../core/evidence.ts";
 import { sameValue } from "../../core/same.ts";
 import type { EvidenceIn } from "./select.ts";
 import { dependentsOf, Input } from "../../core/step.ts";
+import { LOCAL_PREFIX } from "../../core/identity.ts";
+import type { Values } from "../../core/compiled.ts";
+import { checkedProps } from "../actor-handle.ts";
 import type { Life } from "../../core/life.ts";
 import { retain } from "../../core/tx.ts";
 import { type ActorId, actorKey, indexDrift, type Wiring } from "../../core/world.ts";
@@ -92,12 +95,16 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
  * A finished run: its steps, every evidence record in order, each checkpoint by name, `end`, a cut
  * after the last step, and `trace`, every step, evidence record, call and write in order.
  */
-export type StoryRun<Names extends string = never, Ds extends AnyDefinition = AnyDefinition> = {
+export type StoryRun<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+  C = Cut<Ds>,
+> = {
   // A phantom method, so a run of one app reads as a run of any app where its app is not read.
   "~app"?(app: Ds): void;
   readonly steps: ReadonlyArray<StepOf<Ds>>;
   readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
-  readonly checkpoints: { readonly [K in Names]: Cut<Ds> };
+  readonly checkpoints: { readonly [K in Names]: C };
   readonly end: Cut<Ds>;
   readonly trace: Trace;
 };
@@ -114,6 +121,8 @@ export type Subject = {
   readonly config: RuntimeConfig;
   readonly fixtures: ReadonlyArray<Layer.Layer<never, unknown, FakeWorld>>;
   readonly world: ReadonlyArray<WorldWord>;
+  // A machine Story's one local actor, whose snapshot each checkpoint shows; none for an app's.
+  readonly focus: Option.Option<ActorId>;
 };
 
 type Target = ActorRef | EndpointHandle | { readonly "~server": AnyServer };
@@ -249,6 +258,16 @@ export type Saved = {
   readonly now: number;
   // Where each actor's previous emits step stood in the evidence, by identity.
   readonly told: ReadonlyMap<string, number>;
+  // The local actors a reload makes again, in the order made: each machine, input and last props.
+  readonly remade: ReadonlyArray<Remade>;
+};
+
+// A local actor a reload makes again: its machine, its input and its props as last set.
+type Remade = {
+  readonly actor: ActorId;
+  readonly machine: string;
+  readonly input: Values;
+  props: Values;
 };
 
 /**
@@ -268,6 +287,7 @@ const before: Saved = {
   open: 1,
   now: 0,
   told: new Map(),
+  remade: [],
 };
 
 /**
@@ -292,6 +312,7 @@ export const startRun = <Names extends string>(
   const checkpoints = new Map(saved.checkpoints);
   const uses = new Map(saved.uses);
   const told = new Map(saved.told);
+  const remade = saved.remade.map((r) => ({ ...r }));
 
   let current = saved.open;
   let stepAt = saved.steps.length - 1;
@@ -309,7 +330,7 @@ export const startRun = <Names extends string>(
 
   // The open page's visibility and the hidden listeners its Runtime registered; each open starts
   // shown with none. The run's own state, written in place.
-  const page = { hidden: false, listeners: new Set<() => void>() };
+  const page = { hidden: false, listeners: new Set<() => void>(), locals: 0 };
 
   const store = makeStore(
     alive,
@@ -340,6 +361,7 @@ export const startRun = <Names extends string>(
   const boot = (open: number, now: number) => {
     const world = Layer.succeed(FakeWorld, fakes.service(open));
     page.hidden = false;
+    page.locals = 0;
     page.listeners.clear();
 
     const services = Layer.provide(Layer.mergeAll(Layer.empty, ...subject.fixtures), world);
@@ -413,6 +435,26 @@ export const startRun = <Names extends string>(
       Option.some(on.built.admission.ensure(actor, context)),
     );
 
+  const machineNamed = (machine: string) =>
+    Option.getOrElse(
+      Option.fromUndefinedOr(
+        Object.values(subject.config.app.machines)
+          .map(machineOf)
+          .find((m) => compiledOf(m).id === machine),
+      ),
+      () => scriptFault(`create of ${machine}, which the app does not run`),
+    );
+
+  // A local actor made in an open, from its input and props: the open's first is `~1`, its next
+  // `~2`, as its Runtime numbers them.
+  const createIn = (on: Opened, machine: string, input: Values, props: Values) => {
+    const made = machineNamed(machine);
+    on.built.runtime.createActor(made, { input, props });
+    page.locals += 1;
+
+    return { machine, name: `${LOCAL_PREFIX}${String(page.locals)}` };
+  };
+
   // A reload at `now`: the store ends the old open's held writes, the tab's next open boots over
   // the same store and fake servers, and every actor the Story still uses is ensured again.
   const reopen = (now: number, { reattach, heldWrites }: Reload) => {
@@ -425,6 +467,8 @@ export const startRun = <Names extends string>(
 
     for (const { actor, context, count } of uses.values())
       for (let k = 0; k < count; k++) attach(opened, actor, context);
+
+    for (const made of remade) createIn(opened, made.machine, made.input, made.props);
 
     return opened;
   };
@@ -537,6 +581,17 @@ export const startRun = <Names extends string>(
     };
   };
 
+  // A machine Story's checkpoint also shows its subject's snapshot.
+  const focused = (at: Cut) =>
+    Option.match(subject.focus, {
+      onNone: () => at,
+      onSome: (actor) =>
+        Option.match(snapshotIn(tab.built.driver.world(), tab.built.driver.machines, actor), {
+          onNone: () => at,
+          onSome: (shown) => ({ ...at, ...shown }),
+        }),
+    });
+
   const live = (what: string) => {
     if (disposed()) scriptFault(`${what} after disposeRuntime`);
   };
@@ -573,15 +628,26 @@ export const startRun = <Names extends string>(
         const count = uses.get(actorKey(actor))?.count ?? 0;
         uses.set(actorKey(actor), { actor, context, count: count + 1 });
       },
-      create: ({ machine, input }) => {
+      create: ({ machine, input, props, remade: again }) => {
         live("create");
+        const actor = createIn(tab, machine, input, props);
 
-        const made = Object.values(subject.config.app.machines)
-          .map(machineOf)
-          .find((m) => compiledOf(m).id === machine);
+        if (again) remade.push({ actor, machine, input, props });
+      },
+      props: ({ actor, patch }) => {
+        live("props");
+        own(actor);
+        const made = machineNamed(actor.machine);
+        tab.built.driver.offer(
+          Input.Props({ actor, patch: checkedProps(compiledOf(made), patch, "props") }),
+          "props",
+        );
 
-        if (made === undefined) scriptFault(`create of ${machine}, which the app does not run`);
-        else tab.built.runtime.createActor(made, { input });
+        for (const r of remade)
+          if (actorKey(r.actor) === actorKey(actor))
+            r.props = Object.fromEntries(
+              Object.entries({ ...r.props, ...patch }).filter(([, v]) => v !== undefined),
+            );
       },
       detach: ({ actor }) => {
         live("detach");
@@ -641,7 +707,7 @@ export const startRun = <Names extends string>(
       },
       checkpoint: ({ name }) => {
         if (checkpoints.has(name)) scriptFault(`checkpoint ${name} twice`);
-        checkpoints.set(name, cut());
+        checkpoints.set(name, focused(cut()));
       },
       emits: ({ actor, emits }) => {
         own(actor);
@@ -688,6 +754,7 @@ export const startRun = <Names extends string>(
     open: current,
     now: tab.now(),
     told: new Map(told),
+    remade: remade.map((r) => ({ ...r })),
   });
 
   // RETURN_TYPE: the Drawn contract keeps the checkpoints' names.

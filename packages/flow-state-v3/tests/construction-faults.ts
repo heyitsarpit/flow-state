@@ -231,8 +231,8 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/actor-handle.ts",
-        find: '        if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))',
-        replace: "        if (Object.is(event, event.constructor))",
+        find: '      if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))',
+        replace: "      if (Object.is(event, event.constructor))",
       },
     ],
   },
@@ -244,8 +244,8 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: '        if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))',
-        replace: "        if (Object.is(event, event.constructor))",
+        find: '      if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))',
+        replace: "      if (Object.is(event, event.constructor))",
       },
     ],
   },

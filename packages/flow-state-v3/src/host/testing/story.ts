@@ -21,6 +21,7 @@ import {
   runForked,
   type RunFault,
   startRun,
+  type Cut,
   type StoryRun,
   type Subject,
 } from "./run.ts";
@@ -29,6 +30,7 @@ import { overridesBy } from "../wiring.ts";
 import { entry } from "../../entry.ts";
 import { compiledOf } from "../../compiled-of.ts";
 import { fragmentStory } from "./fragment-story.ts";
+import { machineStory } from "./machine-story.ts";
 
 /**
  * A fixture: a Layer of the app's own services that may require only the run's fake servers.
@@ -73,6 +75,25 @@ export const StoryId = "~flow-state/Story";
  * generated run reuses.
  */
 export const SubjectId = "~flow-state/Subject";
+
+/**
+ * What every Story is, whatever its words: its id, its subject, its steps, and its run, over its
+ * own steps or another array of them. The helpers that run, sweep and judge Stories take it.
+ */
+export type Scripted<Names extends string = never, Ds extends AnyDefinition = AnyDefinition> = {
+  readonly [StoryId]: string;
+  readonly [SubjectId]: Subject;
+  readonly id: string;
+  readonly steps: Steps<Names>;
+  readonly run: {
+    (): Promise<StoryRun<Names, Ds>>;
+    <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds>>;
+    <N extends string>(options: {
+      readonly steps: Steps<N>;
+      readonly seed: number;
+    }): Promise<StoryRun<N, Ds>>;
+  };
+};
 
 /**
  * A scripted run of an app over fakes: inert data until `run()`. Each step word returns a new
@@ -131,8 +152,10 @@ export type Steps<Names extends string = string> = ReadonlyArray<Step> & {
 
 const actorOf = <D extends AnyDefinition>(ref: ActorRef<D>) => actorIdOf(ref);
 
-// An emits step's entry as the runner reads it, its literal types erased.
-type ListedEmit = {
+/**
+ * An emits step's entry as the runner reads it, its literal types erased.
+ */
+export type ListedEmit = {
   readonly name: string;
   readonly payload: Values;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a root emit lists no address
@@ -173,7 +196,7 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
           }),
         ),
       create: (machine, { input }) =>
-        next(StepData.create({ machine: compiledOf(machine).id, input })),
+        next(StepData.create({ machine: compiledOf(machine).id, input, props: {}, remade: false })),
       detach: (ref) => next(StepData.detach({ actor: own(ref) })),
       send: (ref, event) => next(StepData.send({ actor: own(ref), event })),
       dispose: (ref, how) =>
@@ -246,6 +269,7 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
  */
 export const Story = {
   fragment: fragmentStory,
+  machine: machineStory,
   app: entry(
     "Story.app",
     // RETURN_TYPE: the exported Story contract with no checkpoints yet.
@@ -262,6 +286,7 @@ export const Story = {
         config: configOf(setup),
         fixtures: options.fixtures,
         world: options.world ?? [],
+        focus: Option.none(),
       };
 
       return storyOf<DefsOf<A>>(subject, options.id);
@@ -269,11 +294,15 @@ export const Story = {
   ),
 };
 
-// A run of the erased runner as its Story's own definitions read it.
-const ranBy = <Names extends string, Ds extends AnyDefinition>(ran: StoryRun<Names>) =>
-  // SAFETY: a Story runs only its app's definitions, so each schedule record it holds names one of their declared schedules and reasons.
+/**
+ * A run of the erased runner as its Story's own definitions read it.
+ */
+export const ranBy = <Names extends string, Ds extends AnyDefinition, C = Cut<Ds>>(
+  ran: StoryRun<Names>,
+) =>
+  // SAFETY: a Story runs only its app's definitions, so each schedule record it holds names one of their declared schedules and reasons; a machine Story's checkpoints hold its subject's snapshot.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the runner is erased; a Story's run is typed by its app
-  ran as StoryRun<Names, Ds>;
+  ran as StoryRun<Names, Ds, C>;
 
 /**
  * Runs a reload at every position of a Story, each forked from the world saved there instead of
@@ -302,7 +331,7 @@ const ranBy = <Names extends string, Ds extends AnyDefinition>(ran: StoryRun<Nam
 export const forkReloads = entry(
   "forkReloads",
   Effect.fn("forkReloads")(function* <Names extends string, Ds extends AnyDefinition, E>(
-    story: Story<Names, Ds>,
+    story: Scripted<Names, Ds>,
     visit: (
       at: number,
       fork: (

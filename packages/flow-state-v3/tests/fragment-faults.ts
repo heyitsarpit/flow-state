@@ -362,7 +362,7 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
     rule: "Changes R16, End table ActorEnded",
     edits: [
       {
-        file: "src/core/apply.ts",
+        file: "src/core/actor-writes.ts",
         find: "      for (const operation of releasesOf(instance, true))",
         replace: "      for (const operation of releasesOf(instance, true).slice(0, 0))",
       },
@@ -431,6 +431,12 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
         find: "    lanes.everyLane(Cue.DisposalStarts());",
         replace:
           "    for (const incarnation of tx.world().incarnations.values())\n      for (const instance of incarnation.instances.values())\n        for (const operation of releasesOf(instance, true))\n          makeReleases(tx, lanes).releaseOwned(incarnation, instance, operation, makeReleases(tx, lanes).workBefore(incarnation.actor));\n\n    lanes.everyLane(Cue.DisposalStarts());",
+      },
+      {
+        file: "src/core/apply.ts",
+        find: 'import { makeActorWrites } from "./actor-writes.ts";',
+        replace:
+          'import { makeActorWrites } from "./actor-writes.ts";\nimport { releasesOf } from "./instance-steps.ts";',
       },
       {
         file: "src/core/apply.ts",

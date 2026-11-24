@@ -14,7 +14,9 @@ export type { Config } from "./config.ts";
 
 export type { EventOf } from "../../derive.ts";
 
-export type { Covering, Fixture } from "./story.ts";
+export type { Covering, Fixture, Scripted } from "./story.ts";
+
+export type { MachineStory, MachineStoryRun } from "./machine-story.ts";
 
 export { Fake, FakeCleanupDied, FakeCleanupFailed, FakeLost } from "./fake.ts";
 

@@ -215,8 +215,8 @@ export const contextFaults: ReadonlyArray<Fault> = [
     rule: "Actors R9",
     edits: [
       {
-        file: "src/core/apply.ts",
-        find: "        onSome: (r) => context.restoredBaselines(actor, r, bound.baselines),",
+        file: "src/core/actor-writes.ts",
+        find: "        onSome: (r) => parts.context.restoredBaselines(actor, r, bound.baselines),",
         replace: "        onSome: () => bound.baselines,",
       },
     ],
@@ -228,7 +228,7 @@ export const contextFaults: ReadonlyArray<Fault> = [
     rule: "Actors R18",
     edits: [
       {
-        file: "src/core/apply.ts",
+        file: "src/core/actor-writes.ts",
         find: "      context: bound.context,",
         replace: "      context: new Map([...bound.context, ...saved]),",
       },

@@ -13,6 +13,7 @@ import {
 import {
   type Actor,
   actorRef,
+  type LocalActor,
   app,
   definition,
   Flow,
@@ -74,7 +75,7 @@ describe("Actors R24, Stories T2: a Runtime and a Story take only their app's re
 
     expectTypeOf(runtime.ensureActor(plain)).toEqualTypeOf<Actor<typeof Plain>>();
     expectTypeOf(runtime.createActor(PlainMachine, { input: {} })).toEqualTypeOf<
-      Actor<typeof Plain>
+      LocalActor<typeof Plain>
     >();
     expectTypeOf(runtime.disposeActor(plain)).toEqualTypeOf<void>();
   });

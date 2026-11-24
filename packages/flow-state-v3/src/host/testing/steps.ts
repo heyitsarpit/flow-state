@@ -60,8 +60,11 @@ export const WorldWord = Data.taggedEnum<WorldWord>();
  */
 export type Step = Data.TaggedEnum<{
   ensure: { actor: ActorId; context: Wiring };
-  // A new local actor of the app's machine with this id, from its input; no ref names it.
-  create: { machine: string; input: Values };
+  // A new local actor of the app's machine with this id, from its input and props; no ref names
+  // it. A remade one, a machine Story's subject, is made again from its props at each reload.
+  create: { machine: string; input: Values; props: Values; remade: boolean };
+  // A local actor's props patch, as its handle's setProps sends it.
+  props: { actor: ActorId; patch: Values };
   detach: { actor: ActorId };
   send: { actor: ActorId; event: Envelope };
   dispose: { actor: ActorId; how: "dispose" | "forget" };

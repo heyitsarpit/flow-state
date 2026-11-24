@@ -134,7 +134,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     LoadSilent: () =>
       tx.act(Act.Reported({ code: "StorageSilent", record: Option.none(), reason: "load" })),
     Ensure: ({ actor, use, start, wiring }) => incarnations.ensure(actor, use, start, wiring),
-    Create: ({ actor, input: given }) => incarnations.create(actor, given),
+    Create: ({ actor, input: given, props }) => incarnations.create(actor, given, props),
+    Props: ({ actor, patch }) => incarnations.setProps(actor, patch),
     Serve: () => undefined,
     Release: ({ actor, use }) => incarnations.release(actor, use),
     Send: ({ actor, tag, payload }) => incarnations.deliver(actor, { tag, payload }, Option.none()),

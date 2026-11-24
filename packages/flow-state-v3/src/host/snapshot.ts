@@ -46,7 +46,8 @@ type Erased<D extends AnyDefinition> = Parts<D>["Leaves"] extends infer L
  * **Details**
  *
  * `Snapshot<D>` types `state` as the definition's leaf paths, `operations` by the definition's
- * operation names and `context` by its slots, each absent while the actor rests. `View` is whose
+ * operation names, `context` by its slots and `props` by its props, each absent while the actor
+ * rests. `View` is whose
  * memory it shows: `"inside"`, a Story's `read(ref)`, has every field, `Flow.private` ones
  * included; `"outside"`, a handle's `getSnapshot()`, omits the private ones. `Snapshot` with no
  * definition is erased: `state` is a string and `memory` and `context` are `Values`.
@@ -66,6 +67,7 @@ export type Snapshot<
     : ReadonlyMap<keyof Parts<D>["Operations"] & string, ReadonlyMap<string, AnyRow>>;
   readonly lifecycle: Lifecycle;
   readonly context: Erased<D> extends true ? Values : Parts<D>["Context"];
+  readonly props: Erased<D> extends true ? Values : Parts<D>["Props"];
   readonly issues: ReadonlyArray<Diagnostic>;
   readonly schedules: Erased<D> extends true ? Timers : TimersOf<D>;
 };
@@ -260,7 +262,7 @@ const freshStart = (compiled: Compiled, actor: ActorId) =>
   create(compiled, inputOfName(compiled, actor.name));
 
 type Shows = Pick<Snapshot, "state" | "memory" | "lifecycle"> &
-  Partial<Pick<Snapshot, "context" | "issues" | "schedules">>;
+  Partial<Pick<Snapshot, "context" | "props" | "issues" | "schedules">>;
 
 const shownAs = (operations: Operations, shows: Shows) =>
   ({
@@ -269,6 +271,7 @@ const shownAs = (operations: Operations, shows: Shows) =>
     operations,
     lifecycle: shows.lifecycle,
     context: shows.context ?? {},
+    props: shows.props ?? {},
     issues: shows.issues ?? [],
     schedules: shows.schedules ?? NO_TIMERS,
   }) satisfies Snapshot;
@@ -300,6 +303,7 @@ export const snapshotIn = (
           }),
           lifecycle: actorLifecycleOf(world.life),
           context: Object.fromEntries([...live.context].map(([slot, s]) => [slot, s.value])),
+          props: live.props,
           issues: issuesOf(world, machines, live).map((issue) => issueOf(actor, issue)),
           schedules: liveTimersOf(live),
         },

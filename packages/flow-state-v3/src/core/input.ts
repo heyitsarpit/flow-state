@@ -43,7 +43,10 @@ export type Input = Data.TaggedEnum<{
     start: Start;
     wiring: Option.Option<Wiring>;
   };
-  Create: { actor: ActorId; input: Values };
+  // A local actor's props: each given prop decoded by the host, the rest from their defaults.
+  Create: { actor: ActorId; input: Values; props: Values };
+  // A local actor's props patch, decoded by the host; an `undefined` field returns to its default.
+  Props: { actor: ActorId; patch: Values };
   Serve: {};
   Release: { actor: ActorId; use: Use };
   Send: { actor: ActorId; tag: string; payload: Values };

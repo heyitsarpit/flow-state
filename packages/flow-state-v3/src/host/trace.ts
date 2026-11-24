@@ -96,6 +96,7 @@ const stepText = (step: Step) =>
   StepData.$match(step, {
     ensure: ({ actor }) => `ensure ${actorKey(actor)}`,
     create: ({ machine }) => `create ${machine}`,
+    props: ({ actor, patch }) => `props ${actorKey(actor)} ${json(patch)}`,
     detach: ({ actor }) => `detach ${actorKey(actor)}`,
     send: ({ actor, event: { _tag, ...payload } }) =>
       `send ${actorKey(actor)} ${_tag} ${json(payload)}`,
@@ -165,6 +166,7 @@ const evidenceText = (evidence: Evidence) =>
       `exit ${fragment}.${exit} of ${address} at ${actorKey(actor)}`,
     Called: ({ actor, address, fragment, callback }) =>
       `callback ${fragment}.${callback} of ${address} at ${actorKey(actor)}`,
+    PropsChanged: ({ actor, props }) => `props of ${actorKey(actor)} ${json(props)}`,
     Emitted: ({ actor, address, name, payload }) =>
       `emitted ${name}${address === "" ? "" : ` of ${address}`} at ${actorKey(actor)} ${json(payload)}`,
   });

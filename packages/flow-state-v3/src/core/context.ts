@@ -5,6 +5,7 @@ import {
   type Compiled,
   type ContextRead,
   NO_CALL,
+  type Reaction,
   type Values,
 } from "./compiled.ts";
 import { sameValue } from "./same.ts";
@@ -58,7 +59,12 @@ export type Read = {
   readonly outcomes: ReadonlyArray<OutcomeEdit>;
   readonly events: ReadonlyArray<{ readonly tag: string; readonly payload: Values }>;
   readonly changed: boolean;
+  // A props update's merged props; none for a context update.
+  readonly props: Option.Option<Values>;
 };
+
+// A reaction's event, with its payload.
+type Event = { readonly tag: string; readonly payload: Values };
 
 // What a consumer's selection reads of it: its bindings, its last selections and its open issues.
 type Selecting = Pick<Incarnation, "bound" | "context" | "issues">;
@@ -370,6 +376,7 @@ export const makeContext = (tx: Tx, needs: ContextNeeds) => {
             outcomes: read.outcomes,
             events: [],
             changed: false,
+            props: Option.none(),
           })
         : Option.none<Read>();
     }
@@ -382,6 +389,84 @@ export const makeContext = (tx: Tx, needs: ContextNeeds) => {
       outcomes: [...read.outcomes, ...reacted.outcomes],
       events: reacted.events,
       changed,
+      props: Option.none(),
+    });
+  };
+
+  // One prop reaction on a props update: none when its prop kept its value; else its `when`, then
+  // its event mapped from the new value, or the issue of the one that threw.
+  const propReaction = (incarnation: Incarnation, reaction: Reaction, at: number, next: Values) => {
+    const now = next[reaction.slot];
+    const before = incarnation.props[reaction.slot];
+    const source = IssueSource.OnProps({ at });
+
+    if (sameValue(before, now)) return { outcomes: [], event: Option.none<Event>() };
+
+    const extra = readsOf(scopeOf(incarnation), "Reaction", {});
+
+    const sent = Result.flatMap(
+      Option.match(reaction.when, {
+        onNone: () => Result.succeed(true),
+        onSome: (when) => callSlot(when, now, before, extra),
+      }),
+      (yes) =>
+        yes
+          ? Option.match(reaction.event.from, {
+              onNone: () => Result.succeed(Option.some<Values>({})),
+              onSome: (from) => Result.map(callSlot(from, now, NO_CALL), Option.some),
+            })
+          : Result.succeed(Option.none<Values>()),
+    );
+
+    // RETURN_TYPE: a raise widens to the one edit type the outcomes hold, as a clear does.
+    const raised = (slot: string): ReadonlyArray<OutcomeEdit> =>
+      raise(incarnation.issues, { source, code: "Defect", slot: Option.some(slot) });
+
+    const cleared: ReadonlyArray<OutcomeEdit> = clear(incarnation.issues, source);
+
+    return Result.match(sent, {
+      onFailure: (slot) => ({ outcomes: raised(slot), event: Option.none<Event>() }),
+      onSuccess: (given) => ({
+        outcomes: cleared,
+        event: Option.map(given, (payload) => ({ tag: reaction.event.event, payload })),
+      }),
+    });
+  };
+
+  /**
+   * A props update's decision: the patch merged over the actor's props, a field given as
+   * `undefined` back to its default; none when every field keeps its value. Each reaction of a
+   * changed prop runs, in declaration order, keeping its event.
+   */
+  const propsOf = (incarnation: Incarnation, patch: Values) => {
+    const compiled = tx.machines.get(incarnation.actor.machine);
+
+    if (compiled === undefined) return Option.none<Read>();
+
+    const next = {
+      ...incarnation.props,
+      ...Object.fromEntries(
+        Object.entries(patch).map(([name, value]) => [
+          name,
+          value === undefined ? compiled.props.defaults[name] : value,
+        ]),
+      ),
+    };
+
+    if (Object.keys(next).every((name) => sameValue(next[name], incarnation.props[name])))
+      return Option.none<Read>();
+
+    const reacted = compiled[InternalsId].propReactions.map((reaction, at) =>
+      propReaction(incarnation, reaction, at, next),
+    );
+
+    return Option.some<Read>({
+      context: incarnation.context,
+      baselines: Option.none(),
+      outcomes: reacted.flatMap((r) => r.outcomes),
+      events: reacted.flatMap((r) => Option.toArray(r.event)),
+      changed: true,
+      props: Option.some(next),
     });
   };
 
@@ -423,7 +508,17 @@ export const makeContext = (tx: Tx, needs: ContextNeeds) => {
       incarnation.issues,
     );
 
-  return { bind, unbind, wave, settling, inputsOf, owes, restoredBaselines, outcomesAfter };
+  return {
+    bind,
+    unbind,
+    wave,
+    settling,
+    inputsOf,
+    propsOf,
+    owes,
+    restoredBaselines,
+    outcomesAfter,
+  };
 };
 
 /**

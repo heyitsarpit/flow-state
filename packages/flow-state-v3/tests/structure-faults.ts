@@ -232,7 +232,7 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/actor-handle.ts",
-        find: "        Option.map(snapshotOf(driver, actor), (x) => outside(machine, x)),",
+        find: "      Option.map(snapshotOf(driver, actor), (x) => outside(machine, x)),",
         replace: "        snapshotOf(driver, actor),",
       },
     ],

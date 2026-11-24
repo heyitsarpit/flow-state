@@ -66,6 +66,7 @@ export const walking = (input: TurnInput) =>
       history: input.history,
       before: input.memory,
       context: input.context,
+      props: input.props,
       copy: {},
       slot: Option.none(),
       host: ROOT,
@@ -165,6 +166,7 @@ const viewIn = (w: Walking, instance: Instance, before: Values) => {
       history: instance.history,
       before,
       context: {},
+      props: {},
       copy: Option.match(copyKey, {
         onNone: () => ({}),
         onSome: (k) => ({

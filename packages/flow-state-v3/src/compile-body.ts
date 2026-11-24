@@ -91,6 +91,7 @@ export type AnyFilling = {
  */
 export type AnyBody = AnyState & {
   readonly onContext?: ReadonlyArray<Change>;
+  readonly onProps?: ReadonlyArray<Change>;
   readonly whenAbandoned?: ReadonlyArray<Container>;
 };
 

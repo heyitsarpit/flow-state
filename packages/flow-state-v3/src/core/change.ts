@@ -14,7 +14,7 @@ import type { ActorId, ActorRecord, StoredSource, Wiring } from "./world.ts";
  * Where an incarnation's `Begin` starts from: a fresh input, or the record an end kept.
  */
 export type Origin = Data.TaggedEnum<{
-  Fresh: { input: Values };
+  Fresh: { input: Values; props: Values };
   Restored: { record: ActorRecord };
 }>;
 

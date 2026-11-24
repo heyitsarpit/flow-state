@@ -482,10 +482,14 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
     const address = [...scope.address, { slot: slot.name, key: listed.key }];
     const at = addressKey(address);
 
-    const input = readsOf({ state: "", memory: scope.memory, context: {}, copy: {} }, "Fill", {
-      item: listed.item,
-      key: Option.getOrElse(listed.key, () => ""),
-    });
+    const input = readsOf(
+      { state: "", memory: scope.memory, context: {}, props: {}, copy: {} },
+      "Fill",
+      {
+        item: listed.item,
+        key: Option.getOrElse(listed.key, () => ""),
+      },
+    );
 
     return Result.flatMap(resetOf(slot, input), (reset) => {
       const link = Option.fromUndefinedOr(scope.chain.find((c) => c.path === slot.at));

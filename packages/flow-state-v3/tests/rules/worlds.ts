@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { LIMITS } from "../limits.ts";
-import { Step, type Story } from "../../src/host/testing/index.ts";
+import { Step, type Scripted } from "../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
 import { checked } from "./rules.ts";
 
@@ -18,7 +18,7 @@ const ensureOf = (actor: Ensure["actor"], context: Ensure["context"]): Step => (
  * Declares the tests that run each of the given Stories under another world: another seed, and
  * an ending reload after which every actor that wrote attaches.
  */
-export const underAnotherWorld = (which: string, stories: ReadonlyArray<Story<string>>) =>
+export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted<string>>) =>
   describe(`${which} under another world`, () => {
     it(
       "under another seed, so other session ids and a shuffled load order, every Story keeps every rule (WriteLanes I6)",

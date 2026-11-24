@@ -1,10 +1,17 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { walkerOf } from "./core/boundary.ts";
 import { nameSchemaOf } from "./core/identity.ts";
-import { type Compiled, type FragmentFacts, InternalsId, type Values } from "./core/compiled.ts";
+import {
+  type Compiled,
+  type FragmentFacts,
+  InternalsId,
+  type Reaction,
+  type Values,
+} from "./core/compiled.ts";
 import { definitionInternalsOf } from "./declaration-of.ts";
 import { leavingFindings, slotsOf } from "./compile-slots.ts";
 import type { AnyDefinition, Machine } from "./definition.ts";
+import type { Fields } from "./contract.ts";
 import type { BodyTokens, MachineBody } from "./derive.ts";
 import { bodyFindings, inDeclarationOrder } from "./config.ts";
 import { type Finding, flowErrorOf, invalid, raise, refuse } from "./error.ts";
@@ -281,13 +288,14 @@ export const compiledFrom = (
 
   const { declaration, tree, tokens, histories } = definitionInternalsOf(definition);
   const reactor = Symbol(`${definition.id}/C`);
+  const propsReactor = Symbol(`${definition.id}/P`);
 
   const handed: Parameters<BodyFunction>[0] = {
     S: definition.S,
     E: definition.E,
     O: definition.O,
     C: changeTokens(Object.keys(declaration.context), reactor),
-    P: {},
+    P: changeTokens(Object.keys(declaration.props), propsReactor),
     emits: emitTokensOf(owner, Object.keys(declaration.emits)),
     ...Option.getOrElse(
       Option.map(extras, (e) => e.tokens),
@@ -322,6 +330,7 @@ export const compiledFrom = (
     inDeclarationOrder(BODY_KEYS, [
       ...bodyFindings(config),
       ...reactionKinds(Array.isArray(config.onContext) ? config.onContext : [], reactor),
+      ...reactionKinds(Array.isArray(config.onProps) ? config.onProps : [], propsReactor),
       ...placementFindings(declaration.schedules, config),
     ]),
   );
@@ -346,13 +355,16 @@ export const compiledFrom = (
   const slots = slotsOf(compile, definitionInternalsOf(definition).slots, config);
   const fragment = Option.map(extras, (e) => e.facts(compile, config));
 
-  const reactions = (config.onContext ?? []).map((change, i) => ({
-    change,
-    at: ["onContext", i],
-  }));
+  const reactionsAt = (key: "onContext" | "onProps") =>
+    (config[key] ?? []).map((change, i) => ({ change, at: [key, i] }));
+
+  const reactions = reactionsAt("onContext");
+  const propReactions = reactionsAt("onProps");
+  const handled = (tag: string) => index.handledTags.has(tag);
 
   compile.findings.push(
-    ...reactionFindings(compile, reactions, reactor, (tag) => index.handledTags.has(tag)),
+    ...reactionFindings(compile, reactions, reactor, handled),
+    ...reactionFindings(compile, propReactions, propsReactor, handled),
     ...leavingFindings([walked.root, ...walked.nodes.map((n) => n.on)], slots),
   );
 
@@ -395,6 +407,7 @@ export const compiledFrom = (
     rootPlacements: walked.rootPlacements,
     handledTags: index.handledTags,
     events: eventsOf(definition),
+    props: propsEntryOf(declaration.props),
     emits: new Map(
       Object.entries(declaration.emits).map(
         ([name, fields]) =>
@@ -418,21 +431,41 @@ export const compiledFrom = (
       fields,
       walk: walkerOf(memoryJson),
       identity: walkerOf(nameSchemaOf(fields)),
-      reactions: reactions.map(({ change, at }) => {
-        const { when, event } = internalsOf<ChangeInternals>("change", change);
-        const place = at.join(".");
-
-        return {
-          slot: change.slot,
-          when: Option.map(Option.filter(when, isCallback), (w) => slot<When>(`${place}.when`, w)),
-          event: mappingOf(event, `${place}.event`),
-        };
-      }),
+      reactions: reactions.map(reactionOf),
+      propReactions: propReactions.map(reactionOf),
     },
   };
 
   return compiled;
 };
+
+// A reaction compiled at its place: the slot or prop it watches, its when and its event.
+// RETURN_TYPE: the Compiled shape this part builds.
+const reactionOf = ({
+  change,
+  at,
+}: {
+  readonly change: Change;
+  readonly at: ReadonlyArray<string | number>;
+}): Reaction => {
+  const { when, event } = internalsOf<ChangeInternals>("change", change);
+  const place = at.join(".");
+
+  return {
+    slot: change.slot,
+    when: Option.map(Option.filter(when, isCallback), (w) => slot<When>(`${place}.when`, w)),
+    event: mappingOf(event, `${place}.event`),
+  };
+};
+
+// A machine's props: each one's type-side check and the defaults their Schemas decode from
+// nothing; a prop with no default is refused by its definition.
+const propsEntryOf = (props: Fields) => ({
+  checks: new Map(
+    Object.entries(props).map(([name, schema]) => [name, Schema.is(Schema.toType(schema))]),
+  ),
+  defaults: Result.getOrElse(Schema.decodeUnknownResult(Schema.Struct(props))({}), () => ({})),
+});
 
 // The erased construction a machine's door and a rebuild share.
 const build = (definition: AnyDefinition, body: BodyFunction) => {

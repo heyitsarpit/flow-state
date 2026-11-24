@@ -143,6 +143,7 @@ export const Target = Data.taggedEnum<Target>();
  */
 export type PayloadInput = {
   readonly memory: Values;
+  readonly props: Values;
   readonly event: Values;
   readonly payload: Values;
 };
@@ -227,6 +228,7 @@ export type ScheduleInput = {
   readonly key: Values | undefined;
   readonly memory: Values;
   readonly context: Values;
+  readonly props: Values;
   // FLOW_STATE_ALLOW_UNKNOWN: the lanes' rows, typed by the definition where the callback reads them.
   readonly operations: ReadonlyMap<string, ReadonlyMap<string, unknown>>;
   readonly now: number;
@@ -643,6 +645,7 @@ export const Operation = Data.taggedEnum<Operation>();
  */
 export type FillInput = {
   readonly memory: Values;
+  readonly props: Values;
   // FLOW_STATE_ALLOW_UNKNOWN: a copy's entry of the host's list, of the list's own type.
   readonly item: unknown;
   readonly key: string;
@@ -706,6 +709,16 @@ export type FragmentFacts = {
 };
 
 /**
+ * A local machine's props as the core reads them: each prop's type-side check, by name, and the
+ * defaults its Schemas decode, which a prop given as `undefined` returns to.
+ */
+export type PropsEntry = {
+  // FLOW_STATE_ALLOW_UNKNOWN: a prop's value is of its declared type, checked here.
+  readonly checks: ReadonlyMap<string, (value: unknown) => boolean>;
+  readonly defaults: Values;
+};
+
+/**
  * A machine as the runtime boots it: plain data plus Slots.
  *
  * **Details**
@@ -728,6 +741,7 @@ export type Compiled = {
   readonly handledTags: ReadonlySet<string>;
   readonly events: ReadonlyMap<string, EventEntry>;
   readonly emits: ReadonlyMap<string, EventEntry>;
+  readonly props: PropsEntry;
   readonly memory: Schema.Codec<Values, Values>;
   readonly memoryJson: Schema.Codec<Values, Values>;
   readonly operations: ReadonlyMap<string, Operation>;
@@ -749,6 +763,8 @@ export type CompiledInternals = {
   readonly walk: Walker<Values, Values>;
   readonly identity: Walker<Values, Values>;
   readonly reactions: ReadonlyArray<Reaction>;
+  // The `onProps` reactions, each named by its prop as `slot`.
+  readonly propReactions: ReadonlyArray<Reaction>;
 };
 
 /**

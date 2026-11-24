@@ -182,6 +182,8 @@ export type Incarnation = {
   readonly activations: ReadonlyArray<ActivationId>;
   readonly history: ReadonlyMap<string, string>;
   readonly memory: Values;
+  // A local actor's props, as its creator last set them over their defaults; never saved.
+  readonly props: Values;
   readonly instances: Instances;
   readonly schedules: ReadonlyMap<string, Scheduled>;
   readonly issues: ReadonlyArray<StoredIssue>;
@@ -207,6 +209,7 @@ export type IssueSource = Data.TaggedEnum<{
   Call: { operation: string; key: string };
   Context: { slot: string };
   OnContext: { at: number };
+  OnProps: { at: number };
 }>;
 
 /**
@@ -216,7 +219,7 @@ export const IssueSource = Data.taggedEnum<IssueSource>();
 
 /**
  * An issue source as a snapshot names it: `event X`, `schedule X` (a keyed one's `schedule X KEY`),
- * `operation X KEY`, `read X KEY`, `context X` or `onContext N`.
+ * `operation X KEY`, `read X KEY`, `context X`, `onContext N` or `onProps N`.
  */
 export const sourceText = (source: IssueSource) =>
   IssueSource.$match(source, {
@@ -232,6 +235,7 @@ export const sourceText = (source: IssueSource) =>
     Call: ({ operation, key }) => `call ${operation} ${key}`,
     Context: ({ slot }) => `context ${slot}`,
     OnContext: ({ at }) => `onContext ${at}`,
+    OnProps: ({ at }) => `onProps ${at}`,
   });
 
 /**
@@ -385,6 +389,8 @@ export type Mail = Data.TaggedEnum<{
     resendable: boolean;
   };
   Context: { actor: ActorId; chain: Option.Option<ChainId> };
+  // A local actor's props patch, decoded by the host: merged when it is served, never when queued.
+  Props: { actor: ActorId; patch: Values };
   Ending: { actor: ActorId; id: OwedId };
   // `scope`: the instance whose timer fired, by its id; none for the root's.
   Firing: {
@@ -558,6 +564,7 @@ export const rootOf = (mail: Mail) =>
   Mail.$match(mail, {
     Event: ({ actor, tag }) => `${tag} to ${actor.name}`,
     Context: ({ actor }) => `a context update of ${actor.name}`,
+    Props: ({ actor }) => `a props update of ${actor.name}`,
     Ending: ({ actor }) => `an ending of ${actor.name}`,
     Firing: ({ actor, schedule }) => `schedule ${schedule} of ${actor.name}`,
   });

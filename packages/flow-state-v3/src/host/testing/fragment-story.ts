@@ -200,7 +200,7 @@ export const fragmentStory = door<
   });
 
   return fragmentStoryOf(
-    storyOf({ config: configOf(setup), fixtures: [], world: [] }, options.id),
+    storyOf({ config: configOf(setup), fixtures: [], world: [], focus: Option.none() }, options.id),
     [],
     ref,
   );

@@ -338,6 +338,7 @@ const follow = (ledger: Ledger, e: Evidence, at: number) =>
     HoldForgotten: nothing,
     SlowWork: nothing,
     Emitted: nothing,
+    PropsChanged: nothing,
   });
 
 /**

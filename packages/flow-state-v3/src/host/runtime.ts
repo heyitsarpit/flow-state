@@ -29,7 +29,15 @@ import { makeRunPromise } from "./run-promise.ts";
 import { makeWiring } from "./wiring.ts";
 import { Host, type Platform } from "./host.ts";
 import { makeEmits } from "./emits.ts";
-import { type Actor, isHandle, linkOf, makeHandles } from "./actor-handle.ts";
+import {
+  type Actor,
+  checkedProps,
+  isHandle,
+  type LocalActor,
+  linkOf,
+  makeHandles,
+  type PropsPatchOf,
+} from "./actor-handle.ts";
 import { Store, StoreScope } from "./store.ts";
 
 export {
@@ -76,7 +84,7 @@ export { app } from "./app.ts";
 import { app } from "./app.ts";
 import { compiledOf } from "../compiled-of.ts";
 
-export type { Actor } from "./actor-handle.ts";
+export type { Actor, LocalActor, PropsPatchOf } from "./actor-handle.ts";
 
 /**
  * What a Runtime keeps beside it for Flow's own tools: its driver, which `inspect(runtime)` reads,
@@ -130,8 +138,9 @@ export type Runtime<R = never, A extends App = App> = {
   readonly ensureActor: <D extends DefsOf<A>>(ref: ActorRef<D>) => Actor<D>;
   readonly createActor: <D extends DefsOf<A>>(
     machine: Machine<D>,
-    options: { readonly input: Parts<D>["Input"] },
-  ) => Actor<D>;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public option: an omitted prop takes its default
+    options: { readonly input: Parts<D>["Input"]; readonly props?: PropsPatchOf<D> },
+  ) => LocalActor<D>;
   readonly disposeActor: <D extends DefsOf<A>>(actor: Actor<D> | ActorRef<D>) => void;
   readonly dispose: (
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public option: an omitted option keeps saved data
@@ -353,7 +362,7 @@ export const buildRuntime = <R = never, A extends App = App>(
   // Local actors are numbered by the Runtime that creates them; they never persist or outlive it.
   let locals = 0;
 
-  const handleOf = makeHandles(driver, emits);
+  const handles = makeHandles(driver, emits);
 
   // A ref names an identity only of a machine this Runtime's app runs.
   const ownRef = (ref: ActorRef) => {
@@ -457,24 +466,31 @@ export const buildRuntime = <R = never, A extends App = App>(
       const graph = admission.ensure(actor, overridesOf(ref));
       driver.offer(Input.Ensure({ ...probe, wiring: Option.some(graph) }), what);
 
-      return handleOf(ref.machine, actor);
+      return handles.shared(ref.machine, actor);
     }),
     createActor: entry(
       "createActor",
       <D extends AnyDefinition>(
         machine: Machine<D>,
-        options: { readonly input: Parts<D>["Input"] },
+        options: { readonly input: Parts<D>["Input"]; readonly props?: PropsPatchOf<D> },
       ) => {
         const compiled = compiledOf(machine);
+        const what = `createActor ${compiled.id}`;
 
         // The input is checked by its Schemas before any work, as a value ref's is.
         if (inputFieldsOf(compiled).length > 0) actorIdOf(refOf(machine, options.input, {}));
 
+        const props = Object.fromEntries(
+          Object.entries(checkedProps(compiled, options.props ?? {}, what)).filter(
+            ([, value]) => value !== undefined,
+          ),
+        );
+
         const actor = { machine: compiled.id, name: `${LOCAL_PREFIX}${locals + 1}` };
-        driver.offer(Input.Create({ actor, input: options.input }), `createActor ${compiled.id}`);
+        driver.offer(Input.Create({ actor, input: options.input, props }), what);
         locals += 1;
 
-        return handleOf(machine, actor);
+        return handles.local(machine, actor);
       },
     ),
     disposeActor: entry(

@@ -32,6 +32,8 @@ describe("the closed code list (Diagnostics R7)", () => {
         "CleanupFailed",
         "ReleaseOverdue",
         "MissingService",
+        "InvalidProps",
+        "PropWithoutDefault",
       ].toSorted(),
     );
   });

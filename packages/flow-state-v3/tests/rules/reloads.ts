@@ -10,7 +10,7 @@ import { sessionFirst } from "../../fixtures/sign-in/stories/structure.ts";
 import { syncFirst } from "../../fixtures/sync/stories/structure.ts";
 import { customerFirst } from "../../fixtures/transfers/stories/structure.ts";
 import { InternalsId } from "../../src/host/inspect.ts";
-import { Step, type Story, StoryFailed, type StoryRun } from "../../src/host/testing/index.ts";
+import { Step, type Scripted, StoryFailed, type StoryRun } from "../../src/host/testing/index.ts";
 import { checked } from "./rules.ts";
 import { switchedOn } from "../switches.ts";
 import { heldSlotsAt, shardOf, skippable, slices } from "./sweep.ts";
@@ -47,7 +47,7 @@ export const reload = Step.reload({ reattach: true, heldWrites: "abort" });
 // Every Story whose app runs a context consumer, the stress ones aside, and the steps each
 // refused-shape builder runs before the Runtime refuses its last.
 export const contextStories: ReadonlyArray<{
-  readonly story: Story<string>;
+  readonly story: Scripted<string>;
   readonly steps: number;
 }> = [
   ...manifests.flatMap((m) =>
@@ -77,7 +77,7 @@ export const contextStories: ReadonlyArray<{
 ];
 
 // The run's onContext turns, or why it could not run: a script fault a reload can cause skips it.
-export const reactionTurnsOf = async (story: Story<string>, steps: ReadonlyArray<Step>) =>
+export const reactionTurnsOf = async (story: Scripted<string>, steps: ReadonlyArray<Step>) =>
   story.run({ steps }).then(
     (run) => reactionTurns(checked(run)),
     // FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
@@ -104,7 +104,7 @@ const everyPosition = switchedOn("FLOW_EVERY_RELOAD");
 
 // The positions a context Story's first `steps` steps are reloaded twice at, each with the held
 // slots of the hold windows it is inside, the only place a reload may make a run skip.
-const positionsOf = async (story: Story<string>, steps: number) => {
+const positionsOf = async (story: Scripted<string>, steps: number) => {
   const own = await story.run({ steps: story.steps.slice(0, steps) });
   const slotsAt = heldSlotsAt(story, own.end.records.batches);
 
@@ -117,7 +117,7 @@ const positionsOf = async (story: Story<string>, steps: number) => {
 // later word needed, else why it failed: a run faulted, the second reload heard more, a run skipped
 // for a slot no window at that position holds, or the Story's end skipped. "" when it held.
 const doubledAt = async (
-  story: Story<string>,
+  story: Scripted<string>,
   ran: ReadonlyArray<Step>,
   {
     at,

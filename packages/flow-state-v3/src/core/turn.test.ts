@@ -38,6 +38,7 @@ const turn = (late: boolean, from: number) =>
     history: new Map(),
     memory: {},
     context: {},
+    props: {},
     instances: new Map(),
     at: ROOT,
     tag: "Saved",

@@ -1,5 +1,5 @@
 import { expect } from "vite-plus/test";
-import { Step, type Story, type StoryRun } from "../src/host/testing/index.ts";
+import { Step, type Scripted, type StoryRun } from "../src/host/testing/index.ts";
 import { played } from "./rules/played.ts";
 import { forked } from "./rules/sweep.ts";
 
@@ -21,7 +21,7 @@ export const tagged = (run: StoryRun, tag: string) => run.evidence.filter((e) =>
  * names the oracles of the machines that release edits.
  */
 export const playedFragments = async <Names extends string>(
-  story: Story<Names>,
+  story: Scripted<Names>,
   release: Readonly<Record<string, Oracle>> = {},
 ) => {
   const run = await played(story);
@@ -50,7 +50,7 @@ export const positionsOf = (length: number, every = false) => {
  * {@link positionsOf}), each forked from the world saved there: its own run completes, and no
  * variant breaks a run rule.
  */
-export const sweptClean = async (stories: ReadonlyArray<Story<string>>, every = false) => {
+export const sweptClean = async (stories: ReadonlyArray<Scripted<string>>, every = false) => {
   const reload = Step.reload({ reattach: true, heldWrites: "abort" });
 
   for (const story of stories) {

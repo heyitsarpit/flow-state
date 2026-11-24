@@ -1,8 +1,8 @@
-import { Exit, Option, Predicate, Schema, SchemaAST } from "effect";
+import { Exit, Option, Predicate, Result, Schema, SchemaAST } from "effect";
 import { inDeclarationOrder, isUncertain } from "./config.ts";
 import { invalid } from "./error.ts";
 import { type Container, isMade } from "./made.ts";
-import type { Bound } from "./contract.ts";
+import type { Bound, Fields } from "./contract.ts";
 import { operationFindings } from "./operation-checks.ts";
 import type { ContextConfig, EventFields, MemoryConfig, StateTree } from "./definition.ts";
 import type { Finding } from "./error.ts";
@@ -438,3 +438,32 @@ export const definitionFindings = (
     ...operationFindings(operations, config.internalEvents),
     ...scheduleDeclFindings(config.schedules),
   ]);
+
+/**
+ * A definition's props refused: one named like another of its names (a memory field, a state, a
+ * slot, an operation or an emit), since a snapshot and the body tokens share one namespace, and
+ * one whose Schema decodes no default, since a local actor shows every prop before any use.
+ */
+export const propsFindings = (props: Fields, taken: ReadonlySet<string>) =>
+  Object.entries(props).flatMap(([name, schema]) => {
+    if (taken.has(name))
+      return [
+        invalid(
+          ["props", name],
+          "NameCollision",
+          `the prop ${name} is named like another part of the definition`,
+          "Give the prop a name no memory field, state, slot, operation or emit has.",
+        ),
+      ];
+
+    return Result.isSuccess(Schema.decodeUnknownResult(Schema.Struct({ [name]: schema }))({}))
+      ? []
+      : [
+          {
+            code: "PropWithoutDefault" as const,
+            path: ["props", name],
+            summary: `the prop ${name} has no default`,
+            help: "Give the prop's Schema a decoding default, with Schema.withDecodingDefaultKey.",
+          },
+        ];
+  });

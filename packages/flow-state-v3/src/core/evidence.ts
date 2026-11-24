@@ -222,6 +222,7 @@ export type Evidence = Data.TaggedEnum<{
     instances: ReadonlyArray<Shown>;
   };
   Emitted: { actor: Who; address: string; name: string; payload: Values };
+  PropsChanged: { actor: Who; props: Values };
   Reported: Reported;
   HoldForgotten: { actor: Who; operation: string; record: string };
   SlowWork: { work: "turn" | "capture"; input: Input["_tag"]; ms: number; budgetMs: number };

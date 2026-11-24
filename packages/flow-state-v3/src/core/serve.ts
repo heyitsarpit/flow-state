@@ -271,6 +271,14 @@ export const makeServe = (
       },
       Firing: firings.firing,
       Context: ({ actor }) => update(actor),
+      Props: ({ actor, patch }) => {
+        const incarnation = incarnationOf(actor);
+
+        if (incarnation === undefined) return;
+
+        for (const read of Option.toArray(context.propsOf(incarnation, patch)))
+          apply(Option.some(incarnation), Change.Inputs({ read }));
+      },
       Ending: ({ actor, id }) => {
         const incarnation = incarnationOf(actor);
 

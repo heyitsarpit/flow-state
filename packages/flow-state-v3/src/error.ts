@@ -33,6 +33,8 @@ export const Code = Schema.Literals([
   "CleanupFailed",
   "ReleaseOverdue",
   "MissingService",
+  "InvalidProps",
+  "PropWithoutDefault",
 ]);
 
 /**

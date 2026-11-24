@@ -107,7 +107,7 @@ export const actorFaults: ReadonlyArray<Fault> = [
     rule: "Runtime O3",
     edits: [
       {
-        file: "src/core/apply.ts",
+        file: "src/core/actor-writes.ts",
         find: '    tx.put("ended", actorKey(incarnation.actor), {',
         replace: "    void actorKey(incarnation.actor), void ({",
       },

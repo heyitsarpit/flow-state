@@ -76,6 +76,7 @@ export const makeIncarnations = (
     from: Option.Option<ActorRecord>,
     input: Values,
     given: Option.Option<Wiring>,
+    props: Values = {},
   ) => {
     const compiled = tx.machines.get(actor.machine);
 
@@ -101,7 +102,7 @@ export const makeIncarnations = (
       Change.Begin({
         actor,
         origin: Option.match(from, {
-          onNone: () => Origin.Fresh({ input }),
+          onNone: () => Origin.Fresh({ input, props }),
           onSome: (record) => Origin.Restored({ record }),
         }),
         wiring,
@@ -150,8 +151,8 @@ export const makeIncarnations = (
   };
 
   // A local actor is always new and lives until disposed: the host's use is never released.
-  const createLocal = (actor: ActorId, input: Values) => {
-    start(actor, Option.none(), input, Option.none());
+  const createLocal = (actor: ActorId, input: Values, props: Values) => {
+    start(actor, Option.none(), input, Option.none(), props);
 
     if (incarnationOf(actor) === undefined) return;
 
@@ -364,9 +365,16 @@ export const makeIncarnations = (
     for (const actor of admitted.owing) ensure(actor, Option.none(), "wake", Option.none());
   };
 
+  // A local actor's props patch waits in its mailbox, at the back, until it is served; an actor
+  // that has ended has no mailbox to take it.
+  const setProps = (actor: ActorId, patch: Values) => {
+    if (incarnationOf(actor) !== undefined) tx.enqueue(Mail.Props({ actor, patch }));
+  };
+
   return {
     apply,
     dispose,
+    setProps,
     schedules,
     start,
     ensure,

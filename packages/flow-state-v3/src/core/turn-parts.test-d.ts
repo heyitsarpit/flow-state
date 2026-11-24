@@ -21,7 +21,7 @@ declare const input: Input;
 
 declare const published: EvidenceOf<"Published">;
 
-const scope = { state: "ON", memory: {}, context: {}, copy: {} };
+const scope = { state: "ON", memory: {}, context: {}, props: {}, copy: {} };
 
 describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", () => {
   it("Changes R11: a Change is one of ten tags, and its why is a function of its tag", () => {
@@ -80,6 +80,7 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
       | "LoadSilent"
       | "Ensure"
       | "Create"
+      | "Props"
       | "Serve"
       | "Release"
       | "Send"
@@ -117,6 +118,7 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
       readonly state: string;
       readonly memory: Values;
       readonly context: Values;
+      readonly props: Values;
       readonly event: Values;
       readonly payload: Values;
     }>();

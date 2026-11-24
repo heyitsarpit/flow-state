@@ -87,6 +87,7 @@ export const mixOf = (parts: ReadonlyArray<Samples>): Samples => {
     config: configOf(id, parts),
     fixtures: subjects.flatMap((s) => s.fixtures),
     world: subjects.flatMap((s) => s.world),
+    focus: Option.none(),
   };
 
   return {

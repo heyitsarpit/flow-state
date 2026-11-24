@@ -126,6 +126,7 @@ export type TurnInput = {
   readonly history: ReadonlyMap<string, string>;
   readonly memory: Values;
   readonly context: Values;
+  readonly props: Values;
   readonly instances: Instances;
   readonly at: AddressKey;
   readonly tag: string;

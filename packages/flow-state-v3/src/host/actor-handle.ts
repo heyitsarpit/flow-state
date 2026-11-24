@@ -1,8 +1,12 @@
 import { Option, Predicate } from "effect";
+import type { Compiled, Values } from "../core/compiled.ts";
+import { Input } from "../core/step.ts";
+import { compiledOf } from "../compiled-of.ts";
+import { type Finding, flowError, raise } from "../error.ts";
 import { defect } from "../core/defect.ts";
 import type { ActorId } from "../core/world.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
-import type { EventOf } from "../derive.ts";
+import type { EventOf, Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { entry } from "../entry.ts";
 import type { Driver } from "./driver.ts";
@@ -27,6 +31,53 @@ export type Actor<D extends AnyDefinition = AnyDefinition> = {
   onEmit(handlers: EmitHandlersOf<D>): () => void;
 };
 
+/**
+ * What `setProps` takes: any of a local machine's props, each of its type, or `undefined` to
+ * return it to its default.
+ */
+export type PropsPatchOf<D extends AnyDefinition> = {
+  readonly [K in keyof Parts<D>["Props"]]?: Parts<D>["Props"][K] | undefined;
+};
+
+/**
+ * A handle to a local actor: an actor's handle, and `setProps(patch)`, which merges the patch
+ * into its props when it is served, in its place among the actor's mail.
+ *
+ * **Gotchas**
+ *
+ * - A patch with a prop its Schema refuses throws `InvalidProps` and sends nothing.
+ */
+export type LocalActor<D extends AnyDefinition = AnyDefinition> = Actor<D> & {
+  // A method, so a handle of one machine reads as a handle of any machine.
+  setProps(patch: PropsPatchOf<D>): void;
+};
+
+/**
+ * A local machine's props as given, each checked by its Schema: an unknown or refused prop throws
+ * `InvalidProps`. A prop given as `undefined` is kept, for its default.
+ */
+export const checkedProps = (compiled: Compiled, given: Values, what: string) => {
+  const refused = Object.entries(given).filter(
+    ([name, value]) =>
+      value !== undefined &&
+      !Option.exists(Option.fromUndefinedOr(compiled.props.checks.get(name)), (is) => is(value)),
+  );
+
+  const [first, ...rest] = refused.map(
+    ([name]) =>
+      ({
+        code: "InvalidProps",
+        path: [compiled.id, "props", name],
+        summary: `${what} gives ${name} a value its Schema refuses, or no such prop`,
+        help: "Give each prop a value of its declared Schema.",
+      }) satisfies Finding,
+  );
+
+  if (first !== undefined) raise(flowError([first, ...rest]));
+
+  return given;
+};
+
 // The Runtime and identity each handle belongs to, kept beside it rather than on it, so no
 // caller reaches the driver through a handle.
 const handles = new WeakMap<WeakKey, { readonly runtime: Driver; readonly actor: ActorId }>();
@@ -44,31 +95,53 @@ export const linkOf = (handle: Actor) =>
   handles.get(handle) ?? defect("a handle without its Runtime");
 
 /**
- * A Runtime's handle maker: each handle sends to, reads and listens to one identity of it.
+ * A Runtime's handle makers: each handle sends to, reads and listens to one identity of it; a
+ * local actor's also sets its props.
  */
-export const makeHandles =
-  (driver: Driver, emits: Emits) =>
-  // RETURN_TYPE: the Actor contract keeps its machine's definition type.
-  <D extends AnyDefinition>(machine: Machine<D>, actor: ActorId): Actor<D> => {
-    const handle: Actor<D> = {
-      machine,
-      send: entry(`send to ${actor.name}`, (event: EventOf<D>) => {
-        // An event a caller without types sent: no tag names no event, so the driver refuses it.
-        if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
-          return driver.send(actor, "", {});
-
-        const { _tag: tag, ...payload } = event;
-        driver.send(actor, tag, payload);
-      }),
-      getSnapshot: entry(`getSnapshot of ${actor.name}`, () =>
-        Option.map(snapshotOf(driver, actor), (x) => outside(machine, x)),
-      ),
-      onEmit: entry(`onEmit of ${actor.name}`, (handlers: EmitHandlers) =>
-        emits.listen(actor, handlers),
-      ),
-    };
-
+export const makeHandles = (driver: Driver, emits: Emits) => {
+  const register = <H extends Actor>(handle: H, actor: ActorId) => {
     handles.set(handle, { runtime: driver, actor });
 
     return handle;
   };
+
+  // RETURN_TYPE: the Actor contract keeps its machine's definition type.
+  const fields = <D extends AnyDefinition>(machine: Machine<D>, actor: ActorId): Actor<D> => ({
+    machine,
+    send: entry(`send to ${actor.name}`, (event: EventOf<D>) => {
+      // An event a caller without types sent: no tag names no event, so the driver refuses it.
+      if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
+        return driver.send(actor, "", {});
+
+      const { _tag: tag, ...payload } = event;
+      driver.send(actor, tag, payload);
+    }),
+    getSnapshot: entry(`getSnapshot of ${actor.name}`, () =>
+      Option.map(snapshotOf(driver, actor), (x) => outside(machine, x)),
+    ),
+    onEmit: entry(`onEmit of ${actor.name}`, (handlers: EmitHandlers) =>
+      emits.listen(actor, handlers),
+    ),
+  });
+
+  const shared = <D extends AnyDefinition>(machine: Machine<D>, actor: ActorId) =>
+    register(fields(machine, actor), actor);
+
+  // RETURN_TYPE: the LocalActor contract keeps its machine's definition type.
+  const local = <D extends AnyDefinition>(machine: Machine<D>, actor: ActorId): LocalActor<D> =>
+    register(
+      {
+        ...fields(machine, actor),
+        setProps: entry(`setProps of ${actor.name}`, (patch: Values) => {
+          const what = `setProps of ${actor.name}`;
+          driver.offer(
+            Input.Props({ actor, patch: checkedProps(compiledOf(machine), patch, what) }),
+            what,
+          );
+        }),
+      },
+      actor,
+    );
+
+  return { shared, local };
+};

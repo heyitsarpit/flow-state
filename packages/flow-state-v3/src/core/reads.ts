@@ -4,7 +4,8 @@ import type { TimerKey } from "./timers.ts";
 import type { Incarnation } from "./world.ts";
 
 /**
- * What a scope is read as: its active leaf, its memory and its context slots' values. The before
+ * What a scope is read as: its active leaf, its memory, its context slots' values and its props
+ * (a fragment's and an actor's without props, none). The before
  * view of a turn is the pre-turn scope; the after view has the turn's memory; the committed view
  * is the incarnation's.
  */
@@ -12,6 +13,7 @@ export type Scope = {
   readonly state: string;
   readonly memory: Values;
   readonly context: Values;
+  readonly props: Values;
   readonly copy: Values;
 };
 
@@ -51,20 +53,27 @@ type Reads = {
     readonly state: string;
     readonly memory: Values;
     readonly context: Values;
+    readonly props: Values;
     readonly event: Values;
     readonly payload: Values;
   };
   readonly Patch: {
     readonly memory: Values;
     readonly context: Values;
+    readonly props: Values;
     readonly event: Values;
     readonly payload: Values;
     readonly now: number;
   };
-  readonly Select: { readonly memory: Values; readonly event: Values; readonly payload: Values };
+  readonly Select: {
+    readonly memory: Values;
+    readonly props: Values;
+    readonly event: Values;
+    readonly payload: Values;
+  };
   readonly Schedule: ScheduleInput;
   readonly Reaction: { readonly memory: Values };
-  readonly Place: { readonly memory: Values; readonly context: Values };
+  readonly Place: { readonly memory: Values; readonly context: Values; readonly props: Values };
   readonly Fill: FillInput;
   readonly Payload: PayloadInput;
 };
@@ -75,6 +84,7 @@ const builders: { readonly [K in keyof Extras]: (scope: Scope, extra: Extras[K])
     state: scope.state,
     memory: scope.memory,
     context: scope.context,
+    props: scope.props,
     event,
     payload: event,
   }),
@@ -82,23 +92,37 @@ const builders: { readonly [K in keyof Extras]: (scope: Scope, extra: Extras[K])
     ...scope.copy,
     memory: scope.memory,
     context: scope.context,
+    props: scope.props,
     event,
     payload: event,
     now,
   }),
-  Select: (scope, { event }) => ({ ...scope.copy, memory: scope.memory, event, payload: event }),
+  Select: (scope, { event }) => ({
+    ...scope.copy,
+    memory: scope.memory,
+    props: scope.props,
+    event,
+    payload: event,
+  }),
   Schedule: (scope, { key, operations, now }) => ({
     ...scope.copy,
     key: Option.getOrUndefined(Option.map(key, (k) => k.value)),
     memory: scope.memory,
     context: scope.context,
+    props: scope.props,
     operations,
     now,
   }),
   Reaction: (scope) => ({ memory: scope.memory }),
-  Fill: (scope, { item, key }) => ({ memory: scope.memory, item, key }),
-  Payload: (scope, { event }) => ({ ...scope.copy, memory: scope.memory, event, payload: event }),
-  Place: (scope) => ({ memory: scope.memory, context: scope.context }),
+  Fill: (scope, { item, key }) => ({ memory: scope.memory, props: scope.props, item, key }),
+  Payload: (scope, { event }) => ({
+    ...scope.copy,
+    memory: scope.memory,
+    props: scope.props,
+    event,
+    payload: event,
+  }),
+  Place: (scope) => ({ memory: scope.memory, context: scope.context, props: scope.props }),
 };
 
 /**
@@ -108,6 +132,7 @@ export const scopeOf = (incarnation: Incarnation) => ({
   state: incarnation.state,
   memory: incarnation.memory,
   context: Object.fromEntries([...incarnation.context].map(([slot, s]) => [slot, s.value])),
+  props: incarnation.props,
   copy: {},
 });
 

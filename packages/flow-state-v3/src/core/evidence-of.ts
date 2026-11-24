@@ -77,6 +77,7 @@ export type Act = Data.TaggedEnum<{
     emits: ReadonlyArray<Emit>;
   };
   Finished: { actor: ActorId };
+  PropsChanged: { actor: ActorId; props: Values };
   Defect: {};
   RuntimeEnded: {};
   WriteFailed: {};
@@ -217,6 +218,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
       ),
     ],
     Finished: ({ actor }) => [Evidence.Finished({ actor })],
+    PropsChanged: (changed) => [Evidence.PropsChanged(changed)],
     Defect: () => [Evidence.Issue({ code: "Defect", ending: Option.none(), slot: Option.none() })],
     RuntimeEnded: () => [Evidence.RuntimeDisposed()],
     WriteFailed: () => [
