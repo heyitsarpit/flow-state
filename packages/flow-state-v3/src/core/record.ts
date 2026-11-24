@@ -1,5 +1,5 @@
 import { Option, Result } from "effect";
-import { CodecFailure, encodeCanonical } from "./codec.ts";
+import { Canonical, CodecFailure, encodeCanonical, writeCanonical } from "./codec.ts";
 import { InternalsId, type Compiled, Source, type Values } from "./compiled.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
 import { parseOwner } from "./record-key.ts";
@@ -132,22 +132,43 @@ const savedFields = (instance: Instance, memory: Values, schedules: ScheduleMap)
   ...[["state", instance.state] as const].filter(() => instance.slot.subroutine),
 ];
 
-// Each instance as its position saves it, by its address text: its status, its reset value's
-// text, its memory by its fragment's fields, its schedules and a subroutine's state.
-const instancesText = (record: ActorRecord) =>
+/**
+ * One instance's part of its position's record: its status, its reset value's text, its memory by
+ * its fragment's fields, its schedules and a subroutine's state, written once as canonical text;
+ * or why its memory cannot encode. A part with another value that has no form stays unwritten,
+ * so the record's own write names the path that fails.
+ */
+export const instancePart = (instance: Instance, schedules: ScheduleMap) =>
+  Result.map(memoryText(instance.slot.fragment, instance.memory, false), (memory) => {
+    const fields = Object.fromEntries<Values[string]>(savedFields(instance, memory, schedules));
+
+    return Result.match(writeCanonical(fields), {
+      onFailure: () => fields,
+      onSuccess: (text) => new Canonical({ text }),
+    });
+  });
+
+/**
+ * How a record's encode reads one instance's part: from the record's saved schedules, or as a
+ * live Runtime keeps it.
+ */
+export type PartOf = (instance: Instance) => ReturnType<typeof instancePart>;
+
+/**
+ * Each instance's part as a record saves it: from the schedules the record holds for it.
+ */
+export const savedPartOf =
+  // RETURN_TYPE: a PartOf, so the record's and a live Runtime's readers are one contract.
+  (record: ActorRecord): PartOf =>
+    (instance) =>
+      instancePart(instance, record.instanceSchedules.get(instance.at) ?? {});
+
+// Each instance's part, by its address text.
+const instancesText = (record: ActorRecord, partOf: PartOf) =>
   Result.map(
     Result.all(
       [...record.instances.values()].map((instance) =>
-        Result.map(
-          memoryText(instance.slot.fragment, instance.memory, false),
-          (memory) =>
-            [
-              instance.at,
-              Object.fromEntries(
-                savedFields(instance, memory, record.instanceSchedules.get(instance.at) ?? {}),
-              ),
-            ] as const,
-        ),
+        Result.map(partOf(instance), (part) => [instance.at, part] as const),
       ),
     ),
     (entries) => Object.fromEntries(entries),
@@ -157,16 +178,17 @@ const instancesText = (record: ActorRecord) =>
  * A position as its record's canonical text: its state, its memory without the fields its name
  * holds, its schedules, one entry per slot, the wiring of providers that keep no record of their
  * own, and its fragment instances, stamped with its definition (or the given stamp, as the boot
- * compares a stored text); or why it cannot encode.
+ * compares a stored text); or why it cannot encode. Each instance's part is read by `partOf`.
  */
 export const encodePosition = (
   machines: ReadonlyMap<string, Compiled>,
   compiled: Compiled,
   record: ActorRecord,
   shape: Option.Option<string> = Option.some(stampOf(compiled)),
+  partOf: PartOf = savedPartOf(record),
 ) =>
   Result.flatMap(
-    Result.all([memoryText(compiled, record.memory), instancesText(record)]),
+    Result.all([memoryText(compiled, record.memory), instancesText(record, partOf)]),
     ([memory, instances]) =>
       textOf(
         {

@@ -12,6 +12,24 @@ const HOST = "src/host/restore.test.ts";
  */
 export const restoreFaults: ReadonlyArray<Fault> = [
   {
+    name: "instance-text-stale",
+    tests: ["tests/home/probes.test.ts"],
+    says: "an instance's record part is kept by its memory, so a freeze that keeps the memory saves the copy as live",
+    rule: "Records, actor record (instances)",
+    edits: [
+      {
+        file: "src/core/persist.ts",
+        find: "  const known = saved.get(instance);",
+        replace: "  const known = saved.get(instance.memory as never);",
+      },
+      {
+        file: "src/core/persist.ts",
+        find: "  saved.set(instance, made);",
+        replace: "  saved.set(instance.memory as never, made);",
+      },
+    ],
+  },
+  {
     name: "input-canonical-unchecked",
     tests: ["tests/restore/unencodable.test.ts"],
     says: "a commit's input is checked by its Schema alone, so one with no canonical form withholds its identity for good",

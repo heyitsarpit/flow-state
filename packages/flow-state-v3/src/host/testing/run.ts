@@ -19,6 +19,7 @@ import {
 import { scopeDrift } from "../../core/scope-drift.ts";
 import { Scopes } from "../../core/scopes.ts";
 import { placementDrift } from "../../core/placings.ts";
+import { partDrift } from "../../core/persist.ts";
 import { ROOT } from "../../core/instances.ts";
 import { indexDrift } from "../../core/world-indexes.ts";
 import { alarmDrift, touchedAlarmDrift } from "../../core/alarm-drift.ts";
@@ -602,6 +603,41 @@ export const startRun = <Names extends string>(
     });
   };
 
+  // Each actor's derivations that follow its scopes: the record parts of every instance at a cut,
+  // and the placements of every scope at a cut and of the scopes a step named after it.
+  const scopedDrifted = (world: World, touched: Touched) => {
+    const whole = Touched.$is("All")(touched);
+    const machines = tab.built.driver.machines;
+
+    // Each instance's kept record part at a cut, as one written fresh.
+    const parts = whole ? partDrift(world.incarnations.values()) : [];
+
+    if (parts.length > 0)
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a kept record part out of step with its instance is a defect in Flow, never the app's
+      throw new Error(`Defect: the record parts of ${parts.join(", ")} are out of step`);
+
+    // Each placement of every scope at a cut, and of the scopes a step named after it, as its
+    // scope's active states place it now.
+    const placed = Touched.$match(touched, {
+      All: () => [...world.incarnations.values()].map((i) => ({ i, scopes: Scopes.All() })),
+      Some: ({ scopes }) =>
+        [...scopes].flatMap(([key, named]) =>
+          Option.toArray(
+            Option.map(Option.fromUndefinedOr(world.incarnations.get(key)), (i) => ({
+              i,
+              scopes: named,
+            })),
+          ),
+        ),
+    }).flatMap(({ i, scopes }) => placementDrift(world, machines, i, scopes));
+
+    if (placed.length > 0)
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a placement out of step with its scope is a defect in Flow, never the app's
+      throw new Error(
+        `Defect: the placements ${placed.join(", ")} are out of step with their scopes`,
+      );
+  };
+
   // The world's derived state against a fresh derivation from its facts: every index, alarm, work
   // record and list index at a cut or after a step that touched every actor; after any other step
   // of a Story's own run, the alarms, list indexes and new work entries of the actors it touched.
@@ -666,26 +702,7 @@ export const startRun = <Names extends string>(
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an index out of step with its list is a defect in Flow, never the app's
       throw new Error(`Defect: the list index of copies ${copies.join(", ")} is out of step`);
 
-    // Each placement of every scope at a cut, and of the scopes a step named after it, as its
-    // scope's active states place it now.
-    const placed = Touched.$match(touched, {
-      All: () => [...world.incarnations.values()].map((i) => ({ i, scopes: Scopes.All() })),
-      Some: ({ scopes }) =>
-        [...scopes].flatMap(([key, named]) =>
-          Option.toArray(
-            Option.map(Option.fromUndefinedOr(world.incarnations.get(key)), (i) => ({
-              i,
-              scopes: named,
-            })),
-          ),
-        ),
-    }).flatMap(({ i, scopes }) => placementDrift(world, machines, i, scopes));
-
-    if (placed.length > 0)
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a placement out of step with its scope is a defect in Flow, never the app's
-      throw new Error(
-        `Defect: the placements ${placed.join(", ")} are out of step with their scopes`,
-      );
+    scopedDrifted(world, touched);
   };
 
   // RETURN_TYPE: the exported Cut contract with its overloaded read.

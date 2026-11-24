@@ -1,10 +1,14 @@
-import { savedInstancesOf, savedSchedulesOf } from "./schedule-restore.ts";
+import { savedSchedulesOf, savedScopeOf } from "./schedule-restore.ts";
 import { Fate, keepsBytes, notPersisted } from "./fate.ts";
 import { Duration, Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import { Act } from "./evidence-of.ts";
 import { IN_MAILBOX, type Owed, toIdentity } from "./ledger.ts";
-import { encodePosition } from "./record.ts";
+import { encodeCanonical } from "./codec.ts";
+import type { Instance } from "./instances.ts";
+import { encodePosition, instancePart, type PartOf, savedPartOf } from "./record.ts";
+import type { ScheduleMap } from "./record-shape.ts";
+import { stampOf } from "./stamp.ts";
 import { encodeWork } from "./record-work.ts";
 import { workPartsOf } from "./work-drift.ts";
 import { keyText, ownerText, parseKey, RecordKey } from "./record-key.ts";
@@ -80,6 +84,56 @@ const texts = new WeakMap<
   Incarnation,
   { readonly graph: Wiring; readonly text: Result.Result<string, string> }
 >();
+
+// Each live instance's saved schedules and record part, written once: an instance is immutable,
+// so the same one saves the same part.
+const saved = new WeakMap<
+  Instance,
+  { readonly schedules: ScheduleMap; readonly part: ReturnType<typeof instancePart> }
+>();
+
+// An instance's saved schedules and part, kept by the instance.
+const savedOf = (instance: Instance) => {
+  const known = saved.get(instance);
+
+  if (known !== undefined) return known;
+
+  const schedules = savedScopeOf(instance.slot.fragment, instance.state, instance.schedules);
+  const made = { schedules, part: instancePart(instance, schedules) };
+  saved.set(instance, made);
+
+  return made;
+};
+
+// A kept part and its schedules as one text, for comparison; a part that cannot encode as its
+// reason.
+const partText = (kept: { readonly schedules: ScheduleMap; readonly part: ReturnType<PartOf> }) =>
+  Result.merge(
+    Result.flatMap(kept.part, (part) =>
+      Result.mapError(encodeCanonical([kept.schedules, part]), (failure) => failure._tag),
+    ),
+  );
+
+const livePart: PartOf = (instance) => savedOf(instance).part;
+
+/**
+ * The instances of the given incarnations whose record part, as a capture reads it, differs from
+ * one written fresh, by address text; empty when every kept part matches its instance.
+ *
+ * **When to use**
+ *
+ * In test tooling at a cut, beside the work record check: a part kept by anything less than its
+ * whole instance would save an instance's old fields.
+ */
+export const partDrift = (incarnations: Iterable<Incarnation>) =>
+  [...incarnations].flatMap((incarnation) =>
+    [...incarnation.instances.values()].flatMap((instance) => {
+      const schedules = savedScopeOf(instance.slot.fragment, instance.state, instance.schedules);
+      const fresh = { schedules, part: instancePart(instance, schedules) };
+
+      return partText(savedOf(instance)) === partText(fresh) ? [] : [instance.at];
+    }),
+  );
 
 const sameGraph = (a: Wiring, b: Wiring) =>
   a.size === b.size && [...a].every(([key, bound]) => b.get(key) === bound);
@@ -163,7 +217,9 @@ export const makePersistence = (tx: Tx) => {
     state: incarnation.state,
     memory: incarnation.memory,
     instances: incarnation.instances,
-    instanceSchedules: savedInstancesOf(incarnation),
+    instanceSchedules: new Map(
+      [...incarnation.instances.values()].map((i) => [i.at, savedOf(i).schedules] as const),
+    ),
     schedules: savedSchedulesOf(tx.machines, incarnation),
     context: incarnation.bound,
     seen: new Map([...incarnation.context].filter(([slot]) => incarnation.bound.has(slot))),
@@ -179,12 +235,13 @@ export const makePersistence = (tx: Tx) => {
       onFailure: (reason) => ({ key, reason }),
     });
 
-  const textOf = (record: ActorRecord) => {
+  // A record's text, each instance's part read by `partOf`.
+  const textOf = (record: ActorRecord, partOf: PartOf) => {
     const compiled = tx.machines.get(record.actor.machine);
 
     return compiled === undefined
       ? Result.fail("machine")
-      : encodePosition(tx.machines, compiled, record);
+      : encodePosition(tx.machines, compiled, record, Option.some(stampOf(compiled)), partOf);
   };
 
   // A live incarnation's record text, kept by the incarnation and its graph's bindings, so a ticket's
@@ -195,7 +252,7 @@ export const makePersistence = (tx: Tx) => {
 
     if (known !== undefined && sameGraph(known.graph, graph)) return known.text;
 
-    const text = textOf(recordOf(incarnation, graph));
+    const text = textOf(recordOf(incarnation, graph), livePart);
     texts.set(incarnation, { graph, text });
 
     return text;
@@ -216,7 +273,7 @@ export const makePersistence = (tx: Tx) => {
 
     return kept === undefined
       ? Result.succeed<ReadonlyArray<Write>>([{ key, record: Option.none() }])
-      : encoded(key, textOf(kept));
+      : encoded(key, textOf(kept, savedPartOf(kept)));
   };
 
   // An identity's work record from the World: its lanes, the displaced Attempts it owes, its rows
