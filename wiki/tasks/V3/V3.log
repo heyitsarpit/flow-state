@@ -894,3 +894,7 @@ note 2026-11-24T14:16:04Z
 note 2026-11-24T14:17:28Z
     [decided: user 2026-11-24] T117 hill-climb redirected to algorithm design (change sets from each owner), sidecars
     only for isolated experiments.
+
+note 2026-11-24T14:39:38Z
+    [decided: user 2026-11-24] @proposal.core-incremental-algorithms accepted with all recommendations; designs A-F go
+    to the T117 hill-climb.

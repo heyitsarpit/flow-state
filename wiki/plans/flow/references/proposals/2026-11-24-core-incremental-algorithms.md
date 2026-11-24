@@ -1,6 +1,7 @@
 ---
 proposal core-incremental-algorithms
-status proposed 2026-11-24
+status accepted user 2026-11-24
+    proposed 2026-11-24
 description Proposes six designs that make the v3 core's per-turn work follow what a change touched, beyond T117's four.
 ---
 # Core incremental algorithms: per-turn work in proportion to what changed

@@ -6234,6 +6234,12 @@ tasks
             tests/restore/corrupt.test.ts by workDrift) and work-entry-text-stale caught. Check 0. LIMITS.durability
             from 3.3 s. Verdict: kept; 2.4 s target missed by 0.8 s: canonical text of the whole body (21%) and lane
             moves remain.
+        comment     2026-11-24T14:39:36Z
+            [decided: user 2026-11-24] "all recommend accepted, give all the ideas to the hillclimber":
+            @proposal.core-incremental-algorithms Q1-Q5 accepted: a changed value's identity is the change signal; drift
+            checks every step outside stress sweeps and at cuts inside them; reconcile becomes incremental (Changes Q8
+            reversed); a Turn is heard by the scopes it touched, root and instances alike (Schedules R13 revised);
+            persist marks carry the touched scopes. Designs A-F join the hill-climb's list.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
