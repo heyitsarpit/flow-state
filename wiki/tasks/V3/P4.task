@@ -6537,6 +6537,21 @@ tasks
             `scope-delta-skips-root` caught (kanban/board); `scope-delta-skips-touched` still caught. Neutral: 64 rooms
             917 to 930 ms both sides; the four tests at their limit under load equal alone to baseline (reloads 10.0 to
             10.4 s). Suite alone green 123 s.
+        comment     2026-11-24T19:16:13Z
+            Re-check of the A1+A2 fixes (independent reviewer, 2026-11-25, at d65b090c): PASS on all three points.
+
+            - One definition of touched: `instancesTurned` visits only the change's `Scopes`, `heardBy` keeps no touched
+              rule, and the root hears a turn only when it is in them.
+            - Schedules R13 is revised and logged in `specs.log`, matching Q4: a turn is heard by the scopes it touched,
+              root and instances alike.
+            - `scopeDrift` runs after every step and compares each actor's named `Scopes` with the root (state, memory,
+              schedules) and the instances whose objects changed. Faults `scope-delta-skips-root` (kanban/board) and
+              `scope-delta-skips-touched` (home/probes) are both caught: `nub run faults --only`, 2 of 2, on a tree that
+              also held the lead's uncommitted test-tooling edits.
+
+            Note, not blocking: `scopeDrift` catches a scope that was replaced and not named, but not a scope that
+            should have been visited and was not (an arm or a firing that changes no object). That case rests on its
+            Stories. Timings not re-run.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
