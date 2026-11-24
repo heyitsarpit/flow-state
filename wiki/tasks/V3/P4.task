@@ -6614,6 +6614,31 @@ tasks
 
             If a copy's view ever reads its item, the copy must join the scopes its host's list changes. Timings
             not re-run.
+        comment     2026-11-24T20:15:24Z
+            C1 kept (7e5afed63): each instance's record part (status, reset, memory, schedules, state) written once as
+            canonical text, kept by the immutable instance, spliced into the record; an ended life's kept record still
+            reads its saved schedules. [decided: agent lead 2026-11-25] Kept by the instance (Q1) rather than persist
+            marks carrying Scopes (Q5). Why: the key is the part's whole input, and splicing is O(parts) a capture
+            either way, so marks add state for no gain. Reverse: carry Scopes on Mark.Actor and re-encode those parts
+            only. Proof `partDrift` at cuts; fault instance-text-stale caught (home/probes). 64 rooms own run
+            interleaved n=2: 820 before, 740 ms after (-10%); thousand-line cart test 5.0, 6.2 s before; 4.4, 4.5 s
+            after. C2 kept (94955c69e): a plain list or string-keyed record of objects is written from its items' kept
+            texts (code:packages/flow-state-v3/src/core/boundary.ts#walkerOf); cart test 4.34, 4.35 s before, 4.03, 4.19
+            s after (memory text 10.9% to 4.2%); fault container-text-item-stale caught (kanban/board reload). Suite
+            alone 121 s green (player-room-edges and cart-lines' clear test each hit vitest's 5 s once under suite load;
+            2.1 s alone, equal to baseline).
+        comment     2026-11-24T20:15:33Z
+            Resume note (lead, at 94955c69e): kept A4 (84f5e81ac: placements for touched scopes, rooms -11%), C1
+            (7e5afed63: instance parts by instance, rooms -10%, cart -15%), C2 (94955c69e: containers spliced from item
+            texts, cart -5%). Gates alone now: land shard 0 125 s (73.9; 145 before); thousand-line cart 4.0 to 4.2 s
+            (2.4); 64-room test 3.6 s (1.25: three runs of the Story plus judging, own run 740 ms); owed rows 2.7 s
+            (2.4); cancels, rest shard 4, seeds met. Next, in order: (1) B, reconcile per dirty scope with
+            `reconcileDrift` (cart 30%, board 44%, rooms 11%); (2) schedule keys: rooms' `turned` 13% is `keysOf`
+            running `Schema.encodeUnknownResult` per key per turn: read keys through a compiled walker (`walkerOf`)
+            built once per declared key codec; (3) selections: `selectedOf` 17.7% of the cart (encode, write, parse,
+            decode of the whole selection each wave); (4) owed rows' remaining 0.3 s. Flaky under suite load, equal
+            alone to baseline: generated player-room-edges (2.1 s) and cart-lines' clear-many-lines test (2.1 s) under
+            vitest's 5 s default, design B's rows.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
