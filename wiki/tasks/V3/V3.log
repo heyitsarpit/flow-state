@@ -775,3 +775,6 @@ note 2026-11-24T03:43:31Z
 note 2026-11-24T03:58:04Z
     Channels requirements review ISSUES at b0e543fa (emit check untested, onEmit types, host report observable, T153
     edges); fix round to the requirements lead with the ending-turn retry ruling.
+
+note 2026-11-24T04:08:24Z
+    Channels requirements fix round in at 432bb684 (the close review checks it); building lead starting.

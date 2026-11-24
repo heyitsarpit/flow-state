@@ -7689,3 +7689,8 @@ tasks
             Faults: `ending-turn-command-cancelled` aims at D1, D3, D6, D7, D9; `retry-scoped-by-admission` (a retry's
             re-cued row counted as earlier work) at D6; `stale-kept-beside-new` (skip every listed cancel when the
             ending turn has a member on the lane) at D7.
+        comment     2026-11-24T04:08:23Z
+            [decided: agent orchestrator 2026-11-24] The refusal of a callback that moves its host out of the placement
+            node, and of a raise into a fragment the same turn leaves (Machines O1, O2), stays here: both shapes still
+            construct, and the build touching this lane code owns the red builder test. Why: no open Task owns fragment
+            construction checks since T109 closed. Reverse: route to a construction-checks Task.
