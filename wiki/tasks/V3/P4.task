@@ -6215,6 +6215,25 @@ tasks
             compares each work record from kept parts to one written fresh at every cut, beside
             `indexDrift`/`alarmDrift`; per step would cost the full encode this removes. Fault `work-entry-text-stale`
             (tests/record-faults.ts) is caught by the drift rule in tests/restore/restore.test.ts.
+        comment     2026-11-24T14:27:08Z
+            H1 kept: each displaced Attempt's work entry, lane-codec check and canonical part written once, kept by the
+            immutable Displaced and its operation; profile had encodeWork 83% (codec check 39%, canonical text 21%,
+            displacedEntry 16%). Baseline 8e466293, accepted 77e324e2. Metric: tests/restore/lane-bound.stress.test.ts
+            alone (FLOW_STRESS=1 vp test run), vitest Duration. Before 25.0 s (n=1; 24.7 s, 24.8 s in the requirements
+            rows). After 5.15 s median, 5.15 to 5.25 s, n=3 (drift rule included). Delta -19.8 s, -79%. Full default
+            suite alone 160 s (156 s at 264a183a: noise), all green but a fault's moved find text, fixed. Faults
+            work-entry-text-stale, displaced-evidence-unsaved, displaced-lost-with-its-lane caught. Check 0.
+            LIMITS.laneBound from 5.3 s. Verdict: kept; under the 7.9 s target.
+        comment     2026-11-24T14:35:47Z
+            H2 kept: each lane's work entry kept by the immutable Lane, its operation and its head's first unknown row
+            (the B1 key), rewritten when either changes; head unknowns from one index per write, not `rows.find` per
+            lane; each row's part written once. Baseline 77e324e2, accepted b117ff51. Metric:
+            tests/transfers/durability.stress.test.ts alone, vitest Duration. Before 6.87 s median, 6.85 to 6.90 s, n=3
+            (on 77e324e2). After 3.21 s median, 3.21 to 3.32 s, n=3. Delta -3.66 s, -53%. Cancels 5.0 s (n=2, no
+            regression). Full default suite alone 156.7 s, green. Faults lane-entry-unknown-stale (caught in
+            tests/restore/corrupt.test.ts by workDrift) and work-entry-text-stale caught. Check 0. LIMITS.durability
+            from 3.3 s. Verdict: kept; 2.4 s target missed by 0.8 s: canonical text of the whole body (21%) and lane
+            moves remain.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
@@ -9062,6 +9081,10 @@ tasks
         comment     2026-11-24T09:13:52Z
             Routed from loop finding 4 (the user, 2026-11-24): lane heads have several writers (ledger.ts, lanes.ts, the
             boot); give the lane head one owner when this Task reworks lanes and rows.
+        comment     2026-11-24T14:36:42Z
+            Suspected defect, to verify first as an inverted test titled by its rule (orchestrator, 2026-11-24, from
+            @proposal.core-incremental-algorithms Q6): code:packages/flow-state-v3/src/core/read-rows.ts#readRowsOf
+            keeps one key per operation, so a keyed read's other rows may be lost.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
         status      draft
@@ -9098,6 +9121,10 @@ tasks
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
               none", with why; each new runtime rule has a planted fault its own target tests catch. The last line names
               the Spec Requirements covered and the Invariants checked after every step.
+        comment     2026-11-24T14:36:41Z
+            Suspected defect, to verify first as an inverted test titled by its rule (orchestrator, 2026-11-24, from
+            @proposal.core-incremental-algorithms Q6): instance schedules never hear a lane move, because
+            code:packages/flow-state-v3/src/core/schedules.ts#rechecked passes only the root.
     T152
         title       Read placements typed and pinned, and the loose public types closed
         status      draft
