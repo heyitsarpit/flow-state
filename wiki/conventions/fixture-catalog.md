@@ -374,14 +374,17 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       the next boot neither reports nor keeps it (Actors R21). No source. built: `shop/forgotten-retired-authorization`.
     - [x] Finding: with a batch out, a disposed Pay whose record did not decode drops a send NoRecord, and an ensure
       starts it fresh unreported (Actors R20). No source. built: `shop/renewal-disposing-damaged-pay`.
-    - [ ] A Pay disposed while its intent-status read is out, whose cleanup throws: the ref is quarantined and the
-      next ensure reports CleanupFailed until a disposeActor lifts it (Actors R23). Built as host tests
-      (`src/host/close.test.ts`, a status read); left for the shop: a port fake whose status read's cleanup
-      throws, owner @task.V3.T100.
+    - [ ] A Pay disposed while its intent-status check is out, whose abort hook throws: a read is released when its
+      actor ends, so no ref is quarantined; the checkout opens again and the failure is reported once, naming the
+      checkout and its read (Actors R23; Operations R8, R9; corrected 2026-11-25: the row said quarantined, which
+      @task.V3.T123's release rule replaced). No source. red: `shop/status-check-cleanup-dies`
+      (`tests/shop/cleanups.test.ts`), owner @task.V3.T100.
     - [ ] `runPromise` from a host (Actors R27). Built as host tests (`src/host/runtime.test.ts`); left: a Story
       step that calls it, owner @task.V3.T97 (host tests on Story and Fake).
-    - [ ] CleanupFailed under load (L1 × many Pays with sessions), and step samples offering `disposeRuntime` over the
-      failing port fakes. left: owner @task.V3.T100 (whole Causes through cleanup).
+    - [ ] CleanupFailed under load: L1 × 16 unsure checkouts, each check's abort hook dying or failing, then the
+      session's close: one CleanupFailed per cleanup, the services' last. red: `shop/stress-many-checks-cleanups-fail`
+      (`tests/shop/cleanups.test.ts`). Step samples offering `disposeRuntime` over the failing port fakes, as a new
+      set beside shop's: left for the build, owner @task.V3.T100.
     - [x] HoldForgotten under L4 with retired holds: one per hold, three boots after. built:
       `transfers/forgotten-retired-holds` (in `tests/transfers/releases.test.ts`).
 
@@ -734,8 +737,9 @@ kamp.us for rows restored after a failure.
       disposed, the account forgotten with its holds and two boots. built: `transfers/forget-with-holds`
       (`tests/actors/runtime-life.test.ts`). Step samples offering hold, drop and release words for
       `unsettledWrites`: left: proposed for @task.V3.T146 (lifecycle sequences in the generated tests).
-    - [ ] CleanupFailed under load. left: owner @task.V3.T100. HoldForgotten under load: left: proposed for @task.V3.T146, the
-      generator's lifecycle sequences.
+    - [ ] CleanupFailed under load: the rule is shown on shop's L1 Story; transfers' own case waits on the deadline
+      race fix (`transfers/interrupt-cleanup-fails`), then joins at L1. left: owner @task.V3.T100. HoldForgotten
+      under load: left: proposed for @task.V3.T146, the generator's lifecycle sequences.
 
 ### sign-in
 

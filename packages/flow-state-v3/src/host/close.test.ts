@@ -402,3 +402,74 @@ describe("a ref whose ended actor's cleanup failed (Actors R23)", () => {
     );
   });
 });
+
+// Every diagnostic of the one FlowError a dispose rejected with, as [code, phase, summary], and
+// how many FlowErrors its Cause holds.
+const diagnosticsIn = (exit: Option.Option<Exit.Exit<void, FlowError>>) =>
+  Option.match(Option.filter(exit, Exit.isFailure), {
+    onNone: () => ({ errors: 0, diagnostics: [] }),
+    onSome: (ended) => {
+      const errors = ended.cause.reasons.flatMap((r) => (Cause.isFailReason(r) ? [r.error] : []));
+
+      return {
+        errors: errors.length,
+        diagnostics: errors.flatMap((e) =>
+          e.diagnostics.map((d) => ({ code: d.code, phase: d.path[1], summary: d.summary })),
+        ),
+      };
+    },
+  });
+
+const back = actorRef(DoorMachine, "back");
+
+describe("one failure for a crossing of cleanup (Operations R9, I17; Diagnostics O3)", () => {
+  it("Operations R9, I17: two cleanups that fail with equal errors are two CleanupFailed diagnostics in one FlowError, each at its own path, and no summary holds a count", () => {
+    const tab = platformOver(new Map(), 1);
+    const runtime = readyOver(tab.platform, ringingBell(Effect.die("the bell did not hang up")));
+    runtime.ensureActor(front).send({ _tag: "Ring", tone: "ding" });
+    runtime.ensureActor(back).send({ _tag: "Ring", tone: "dong" });
+    tab.settle();
+
+    const ended = disposedPastBounds(tab, runtime);
+    const { errors, diagnostics } = diagnosticsIn(ended);
+
+    assert.equal(errors, 1);
+    assert.deepStrictEqual(
+      diagnostics.map((d) => d.code),
+      ["CleanupFailed", "CleanupFailed"],
+    );
+    assert.ok(
+      diagnostics.every((d) => !/\d/u.test(d.summary)),
+      "no summary holds a number",
+    );
+    assert.equal(firstCauseIn(ended).split("the bell did not hang up").length, 2);
+  });
+
+  it("Operations R9, I17: a work cleanup, the forget and a services finalizer that all fail are one FlowError in phase order: work, forget, services", () => {
+    const tab = platformOver(new Map(), 1, true);
+
+    const services = Layer.merge(
+      ringingBell(Effect.die("the bell did not hang up")),
+      Layer.effectDiscard(Effect.addFinalizer(() => Effect.die("the bell's line did not close"))),
+    );
+
+    const runtime = readyOver(tab.platform, services);
+    runtime.ensureActor(front).send({ _tag: "Ring", tone: "ding" });
+    runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
+    tab.settle();
+
+    const { errors, diagnostics } = diagnosticsIn(
+      disposedPastBounds(tab, runtime, { forget: true }),
+    );
+
+    assert.equal(errors, 1);
+    assert.deepStrictEqual(
+      diagnostics.map((d) => [d.code, d.phase]),
+      [
+        ["CleanupFailed", "work"],
+        ["StorageFailure", "forget"],
+        ["CleanupFailed", "services"],
+      ],
+    );
+  });
+});

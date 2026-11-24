@@ -18,6 +18,7 @@ import {
   unsurePayRemoved,
 } from "./stories/usual.ts";
 import { busyEdges, busyKeptAnHour } from "./stories/edges.ts";
+import { manyChecksCleanupsFail, statusCheckCleanupDies } from "./stories/cleanups.ts";
 import {
   failingLineAlone,
   independentLines,
@@ -119,6 +120,8 @@ export const shop = manifest({
     sessionCloseFails,
     signOutMidCheckout,
     unsurePayRemoved,
+    statusCheckCleanupDies,
+    manyChecksCleanupsFail,
     renewalDisposingDamagedPay,
     forgottenRetiredAuthorization,
     pulseAdds,

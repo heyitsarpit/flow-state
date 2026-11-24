@@ -1,0 +1,166 @@
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vite-plus/test";
+import { manifests } from "../../fixtures/index.ts";
+import { switchedOn } from "../switches.ts";
+import { cli } from "./run.ts";
+
+// `flow check`, `flow explain` and `flow graph` (CommandLine O1, O3, O5, O6; Types R4, R5, R11, I6,
+// Q7) and the CLI's failures printed as Diagnostics (Diagnostics O3, O4). Expected results come from
+// the Plans; each output's exact layout is the user's to accept, so each test asserts the facts a
+// line must carry, never the layout. Each test is red until the Errors slice builds the command.
+
+const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
+const project = (name: string) => fileURLToPath(new URL(`./projects/${name}`, import.meta.url));
+
+const at = (root: string) => ["--project-root", root];
+
+// The stdout line that names every one of `facts`, or none.
+const lineWith = (stdout: string, facts: ReadonlyArray<string>) =>
+  stdout.split("\n").find((line) => facts.every((fact) => line.includes(fact)));
+
+// A stack frame, an Effect fiber id or a source location: what a Cause or a stack prints.
+const LEAKS = [/\n\s+at /u, /#\d+/u, /\.(?:ts|js|mjs):\d+:\d+/u];
+
+describe("flow check over every fixture app (CommandLine O5; the catalog's step 10)", () => {
+  it("CommandLine O5: every fixture app checks clean: exit 0, one document on stdout, nothing on stderr", async () => {
+    const checked = await cli(["check", ...at(projectRoot)]);
+
+    expect(checked.code).toBe(0);
+    expect(checked.stderr).toBe("");
+    expect(checked.stdout.endsWith("\n")).toBe(true);
+
+    for (const m of manifests) expect(checked.stdout).toContain(m.app.id);
+  });
+
+  // Routed from slice T21's close review: Operations Q15's construction finding is a warning.
+  it("Operations Q15: a saved read kept no time once unshown is a warning, not an error: draft's outline", async () => {
+    const checked = await cli(["check", ...at(projectRoot)]);
+
+    expect(checked.code).toBe(0);
+    expect(lineWith(checked.stdout, ["Draft/outline", "gcTime"])).toBeDefined();
+  });
+});
+
+describe("findings reported whole (Types R4, R11, I6; CommandLine O5)", () => {
+  it("Types R4, I6: every finding of every machine is listed once, none hidden by another machine's, and an error exits 1", async () => {
+    const checked = await cli(["check", ...at(project("errors"))]);
+
+    expect(checked.code).toBe(1);
+    expect(checked.stderr).toBe("");
+
+    const expected = [
+      ["Errors/Lamp", "UnknownField", "colour"],
+      ["Errors/Lamp", "UnknownState", "DIM"],
+      ["Errors/Fan", "PropWithoutDefault", "speed"],
+      ["Errors/Clock", "DelayOutOfRange", "TICKING"],
+    ];
+
+    expect(expected.filter((facts) => lineWith(checked.stdout, facts) === undefined)).toEqual([]);
+  });
+
+  it("Types R11: a module of machines with findings loads: no authoring constructor raises, so check names them rather than ConfigLoadFailed", async () => {
+    const checked = await cli(["check", ...at(project("errors"))]);
+
+    expect(checked.code).toBe(1);
+    expect(checked.stdout).toContain("Errors/Lamp");
+    expect(checked.stdout + checked.stderr).not.toContain("ConfigLoadFailed");
+  });
+});
+
+describe("a finding says where (Types R5, Q7; Diagnostics O4)", () => {
+  it("Types Q7: the source adapter names the file, the export and the line it reads along the definition path", async () => {
+    const checked = await cli(["check", ...at(project("located"))]);
+
+    expect(checked.code).toBe(1);
+    expect(lineWith(checked.stdout, ["lamp.ts:13", "LampMachine", "colour"])).toBeDefined();
+  });
+
+  it("Diagnostics O4: a key the path cannot be read to in the source gets its file and export and no invented line", async () => {
+    const checked = await cli(["check", ...at(project("located"))]);
+    const dim = lineWith(checked.stdout, ["DimMachine", "colour"]);
+
+    expect(dim ?? "").toContain("lamp.ts");
+    expect(/lamp\.ts:\d/u.test(dim ?? "")).toBe(false);
+  });
+});
+
+describe("warnings never fail the check (CommandLine O5)", () => {
+  const WARNINGS = {
+    FanOutNeverHandled: ["Warnings/Room", "FanOutNeverHandled", "Off"],
+    SharedTransaction: ["SharedTransaction", "Warnings/charge"],
+    "an unreachable subroutine exit": ["Warnings/Confirm", "Abandoned"],
+    "a listed cancel of a write whose lane the actor owns": ["Warnings/Saving", "whenAbandoned"],
+  } satisfies Record<string, ReadonlyArray<string>>;
+
+  for (const [warning, facts] of Object.entries(WARNINGS))
+    it(`CommandLine O5: ${warning} is a warning, named on its own line, and the check exits 0`, async () => {
+      const checked = await cli(["check", ...at(project("warnings"))]);
+
+      expect(checked.code).toBe(0);
+      expect(lineWith(checked.stdout, facts)).toBeDefined();
+    });
+});
+
+describe("flow graph and flow explain (CommandLine O1; Types R4)", () => {
+  it("CommandLine O1: every alternative a fixture's Story took is a graph edge under the same name, and every emit it made", async () => {
+    const graph = await cli(["graph", ...at(projectRoot)]);
+
+    const runs = await Promise.all(
+      manifests
+        .flatMap((m) => {
+          const stories = Object.values(m.stories);
+
+          return switchedOn("FLOW_EVERY_STORY_CLI") ? stories : stories.slice(0, 1);
+        })
+        .map((story) => story.run()),
+    );
+
+    const names = runs.flatMap((run) =>
+      run.evidence.flatMap((e) =>
+        e._tag === "Turn" ? e.parts.flatMap((part) => [part.at, ...part.emits]) : [],
+      ),
+    );
+
+    expect(graph.code).toBe(0);
+    expect(names.length).toBeGreaterThan(0);
+    expect([...new Set(names)].filter((name) => !graph.stdout.includes(name))).toEqual([]);
+  });
+
+  it("CommandLine O1: explain names a schedule's pause reasons and its armed and disarmed events", async () => {
+    const explained = await cli(["explain", "Home/Room", ...at(projectRoot)]);
+
+    expect(explained.code).toBe(0);
+    expect(lineWith(explained.stdout, ["poll", "Vacation"])).toBeDefined();
+    expect(lineWith(explained.stdout, ["poll", "Saving"])).toBeDefined();
+    expect(lineWith(explained.stdout, ["ping", "Away"])).toBeDefined();
+  });
+
+  it("CommandLine O1: an unknown machine fails InvalidUsage before loading, exit 2, naming the operand", async () => {
+    const explained = await cli(["explain", "Home/Nope", ...at(projectRoot)]);
+
+    expect(explained.code).toBe(2);
+    expect(explained.stdout).toBe("");
+    expect(explained.stderr).toContain("Home/Nope");
+  });
+});
+
+describe("the CLI prints Diagnostics, never a Cause (Diagnostics O3, O4; CommandLine O3)", () => {
+  it("Diagnostics O3: a defect while listing Stories prints a rendered Diagnostic with no stack, fiber id or thrown message, exit 2", async () => {
+    const listed = await cli(["story", "list", ...at(project("dies"))]);
+
+    expect(listed.code).toBe(2);
+    expect(listed.stdout).toBe("");
+    expect(listed.stderr).toContain("Defect");
+    expect(listed.stderr).not.toContain("SECRET-thrown-while-listing");
+
+    expect(LEAKS.filter((leak) => leak.test(listed.stderr))).toEqual([]);
+  });
+
+  it("CommandLine O6: a root with no flow.config.ts prints ConfigLoadFailed as a Diagnostic, exit 2", async () => {
+    const listed = await cli(["check", ...at(fileURLToPath(new URL(".", import.meta.url)))]);
+
+    expect(listed.code).toBe(2);
+    expect(listed.stdout).toBe("");
+    expect(listed.stderr).toContain("ConfigLoadFailed");
+  });
+});

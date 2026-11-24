@@ -1195,6 +1195,63 @@ tasks
         comment     2026-11-24T11:04:01Z
             Now built after @task.V3.T100 (orchestrator, 2026-11-24): the code catalog moved to T100 with its message
             table; this Task prints diagnostics through T100's formatters.
+        comment     2026-11-24T22:08:56Z
+            Requirements (requirements lead, 2026-11-25), one to one with the acceptance (B1 to B8). Red files:
+            `tests/cli/check.test.ts`, `tests/compile/construction-value.test.ts`, `tests/pending/cli/silenced.test.ts`;
+            CLI projects `tests/cli/projects/{errors,located,warnings,dies}`, `tests/pending/cli/projects/silenced`.
+            Every check asserts the facts a line carries, never its layout (the user's, at T31); golden files are
+            written by the build as change detectors only.
+
+            B1 (Types R4 to R6, Host R13): 1. R11, I6: a module of machines with findings loads; a Runtime start
+            raises one
+               FlowError with every finding (construction-value); `flow check` lists every finding of every machine once
+               and exits 1 (check.test "findings reported whole"). First row, the H8 walk: a table on this Task of every
+               definition reason (41 today) and whether it leaves every token in place; a finding that cannot keeps
+               raising at `definition()`. 2. R5, Q7 spike, its deciding tests: `lamp.ts:13`, `LampMachine` named for a
+               key written in the body; file and export with no line for a key a helper computes (check.test "a finding
+               says where"). 3. R6: guarded by the existing purity tests (`tests/compile/compiled.test.ts`). 4. Host
+               R13's story-run rows are T114's (moved 2026-11-20); check's exits 0, 1, 2 follow Types' Loading
+               table (check.test).
+            B2 (O1): 5. Every alternative and emit a fixture Story took names a graph edge (check.test, first Story
+            per fixture,
+               all under FLOW_EVERY_STORY_CLI).
+            B3 (O1, Types R4): 6. explain names `Home/Room`'s schedules with their pause reasons (`poll` Vacation
+            and Saving,
+               `ping` Away); an unknown machine fails InvalidUsage, exit 2. Emit, onProps, fan-out-per-copy and
+               copy-denial lines are written red at the build's first commit against `kanban` and `home`, once explain's
+               operand grammar exists.
+            B4 (Q19, O5): 7. UnknownField and the other construction reasons in check (errors project). T106's rows and
+               "explain lists a machine's rules" wait on `.rules()` (T106, P5): routed there.
+            B5: 8. SharedTransaction warns (warnings project) and is silent once silenced (pending silenced test; option
+            name is
+               the builder's).
+            B6 (step 10): 9. `flow check` over every fixture app exits 0 with nothing on stderr; draft's
+            `outline` (persist,
+               gcTime 0) is a warning (Operations Q15, routed from T21).
+            B7 (Types): 10. Public words this Task adds: the silencing option of `defineConfig` and the CLI's
+            result document
+               (version, command, status, data, diagnostics). Pinned two-sided at the build's first commit, once the
+               user names them (report Q6); `flow.ts#Outcome`'s collision is only a module-internal name.
+            B8 (Correctness): 11. Warnings each fire and never fail the check: FanOutNeverHandled (T110), an unreachable
+               subroutine exit (T109), a listed cancel of a persisted write whose lane the actor owns (the user's Q4,
+               2026-11-23), DelayOutOfRange (Turn R14). Faults: `check-first-finding-only`, `check-hides-machine`,
+               `location-invented`, `location-line-shifted`, `warning-fails-check`, `graph-edge-renamed`,
+               `explain-drops-pause-reason`, `silence-ignored`. Covers Types R4 to R6, I6, I8, I9, I14.
+
+            Routed, each mapped: O6 config checks (a brand-only config, symlinks, root package.json, a silent
+            catch-all): red at the build's first commit with `tests/cli/projects`, the catch-all closed by T100's
+            rendered Diagnostic (item 11 of T100); faults runner's tests/cli excuse: T97's tooling; list test trimming
+            and the routes test naming only `main`: the builder's, in `tests/cli/cli.test.ts`; StoryId rename: the
+            builder's; duplicate Story ids: held by `discover.ts`, a CLI test at the build; the parity test's oracle:
+            parity is the rule (O2), kept; construction as a value (item 1).
+        comment     2026-11-24T22:08:57Z
+            Fixtures proof (@convention.fixtures), step 10 of @convention.fixture-catalog: no new feature; every fixture
+            app runs `flow check` clean (check.test, red today: no command) and its first Story's alternatives are graph
+            edges. Refused shapes (S7) are CLI projects in `tests/cli/projects`, as refused shapes are builders a test
+            runs, not registered Stories: `errors` (UnknownField, UnknownState, PropWithoutDefault, DelayOutOfRange),
+            `located` (a written key and a computed one), `warnings` (FanOutNeverHandled, SharedTransaction, an
+            unreachable exit, an owned listed cancel), `dies` (a config read that throws). Real-app source for a
+            warning: draft's `outline` (persist, gcTime 0).
     T23
         title       `nub run verify` builds and checks v3
         status      open
@@ -1236,6 +1293,26 @@ tasks
             Routed (orchestrator) from T143's close review: src/host/inspect.ts re-exports rebuilt (reruns a body
             outside the machine door) beside InternalsId, compiledOf and dataView; before flow-state/inspect is
             published, move test and bench reach off that route.
+        comment     2026-11-24T22:08:58Z
+            Requirements (requirements lead, 2026-11-25), one to one with the acceptance (C1 to C4). Root files are
+            outside the package, so their checks are `rg` gates in the close gates, not package tests.
+
+            C1: 1. `nub run verify` exits 0 and runs `nub run build` of v3 and the docs build over v3. 2. Gate: `rg -n
+               "packages/flow-state(-rewrite)?/" package.json scripts apps/docs/scripts tsconfig.json knip.json` empty
+               (today: `tsconfig.json` references, five docs entries, `build:library`'s filter).
+            C2: 3. Gate: the same `rg` over `verify`'s steps. C3: 4. `tests/package/routes.test.ts`: the exports map has
+            the root, testing, inspect and persistence routes, each an
+               ESM import; the `flow` bin; the inspect route exports only its Plan names (routed from T143's close
+               review: `rebuilt`, `InternalsId`, `compiledOf`, `dataView` and `Evidence` move off it, and tests and the
+               bench reach them from internal modules). 5. A packed-consumer smoke script in `scripts/` packs v3,
+               installs the tarball in a temporary folder, imports each route and runs `flow --help`; verify runs it.
+            C4: 6. Step 10: the same `flow check` over every fixture as T22's item 9, run from the packed bin by the
+            smoke script.
+
+            [decided: agent requirements 2026-11-25] The map covers the four routes whose modules exist; react and
+            server join with @task.V3.T111 and @task.V3.T30. Why: a route to a missing module fails the smoke check.
+            Reverse: six routes now, with stubs. Routed: `verify` runs `test:stress` already (done). Faults: none (build
+            and script rules; the smoke check is its own red).
     T73
         title       UI primitives, third wave: combobox, tree and token input fixtures
         status      draft
@@ -3841,6 +3918,114 @@ tasks
             (code:packages/flow-state-v3/src/error.ts) moving here from T22: the Diagnostic's data, the message table
             and the formatters are what check, explain and graph print. Why: the user's point that diagnostics come
             first, and T100's message table owns the catalog. Reverse: T100 blocked by T22 again.
+        comment     2026-11-24T22:08:43Z
+            Requirements (requirements lead, 2026-11-25), one to one with the acceptance (A1 to A10), each with its
+            source and check. Red files: `tests/pending/diagnostics/{catalog,render}.test.ts` (outside the type check
+            until the words exist), `src/host/close.test.ts` and `src/host/runtime.test.ts` (last describe of each),
+            `tests/shop/cleanups.test.ts`, `tests/compile/codes.test.ts` (last test), `tests/cli/check.test.ts` (the
+            Diagnostics describe), type pins `tests/types/diagnostics.test-d.ts`.
+
+            A1 (O4, R10, I10): 1. Every control character planted in a path or detail leaf is escaped in text, terse
+            and JSON;
+               text keeps its own line count (render "Diagnostics I10"). 2. JSON reads back as the encoded data with C1
+               escaped as `\u` (JSON.stringify alone leaves C1, U+2028 and bidi raw). 3. Text shows code, path, details
+               and help. 4. No location unless the data holds one. 5. `renderAll(error)` shows every diagnostic in order
+               and nothing of its Cause, stack or fiber id. 6. A door's refused raw input is in neither data nor text.
+               Guard: data stays raw.
+            A2 (O3, Operations R9, I17): 7. Two cleanups failing with equal errors: one FlowError, two CleanupFailed, no
+            count in a
+               summary, one reason in the Cause (close.test). 8. Work, forget and services all failing: one FlowError in
+               phase order (close.test). 9. An aborted runPromise whose cleanup dies: `[Interruption primary,
+               CleanupFailed Defect]`, interrupt and die kept (runtime.test). 10. The commit deadline race loser (owed
+               from T99): the existing `it.fails` in `tests/actors/runtime-life.test.ts` flips.
+            A3 (O3, R9): 11. A defect while listing prints a rendered Defect with no stack, fiber id or thrown message,
+            exit 2;
+               a missing config prints ConfigLoadFailed (check.test, "the CLI prints Diagnostics").
+            A4 (O1): 12. A reason outside a code's closed set is refused on decode, for every code with reasons
+            (catalog) and for
+               StorageFailure (codes.test). 13. One store refusal name: `rg -n
+               "StorageRefused|StoreRefused|forgetFailed" src` empty, after the user's Q3. 14. One codec reason: `rg -c
+               "const reasonOf" src` is 1.
+            A5 (O1): 15. `FlowError.evidence` typed (pin); its producer waits on the user's Q5. A6: 16. `nub run check`
+            zero, the suite green, `nub run faults --only` on the faults below. A7 (fixtures): 17. shop
+            `status-check-cleanup-dies` and `stress-many-checks-cleanups-fail` (shop/cleanups.test): each
+               CleanupFailed names its checkout and operation, one per failed cleanup, the services' last.
+            A8 (data first, the user's 2026-11-24 decision): 18. The catalog's keys are `Code`; every code has a
+            message entry;
+               codes are the Plan's closed list (Q4). 19. Text is derived: a Diagnostic decoded without summary and help
+               reads the same text, and a JSON round trip renders the same in every format. 20. Two reasons of one code
+               read differently. 21. No throw site composes a sentence: `rg -n "(summary|help): \`" src` empty outside
+               the message table (27 today) and `invalid(` takes no sentence. 22. Only the renderer escapes: the
+               escaping function has one caller module.
+            A9 (Types): 23. Pins: details narrowed by code, a Diagnostic made from data alone, `evidence`,
+            `ReportCode` within
+               `Code` (I18), `render` and `renderAll` parameters and returns, the snippet; close gate `rg
+               "@ts-expect-error T100 builds"` empty.
+            A10 (Correctness): 24. Fixture shop (above); Story of the wrong ending:
+            `transfers/interrupt-cleanup-fails`. Faults
+               (each aimed at the named test): `render-skips-escape`, `json-leaves-c1`, `render-shows-cause`,
+               `message-reads-outside-data`, `reason-unchecked`, `cleanup-failures-squashed`, `cleanup-phase-reordered`,
+               `interrupt-not-primary`, `cleanup-unnamed`, `race-loser-dropped`, `cli-prints-cause`. Covers Operations
+               R9, R13; checks I17, I18 (Operations T3, T5, T6).
+
+            Routed, each mapped: P3 Diagnostics gaps I1, I2, R4, R7 to R10 (items 1 to 12, 18); InvariantViolation (item
+            18, a catalog row classed Defect; the core's raise is the builder's, at `core/defect.ts`); the deadline race
+            (10); a cut disposal write's help (the message table's StorageFailure entry at `["dispose","forget"]` says
+            to forget from a new Runtime once the store answers, not to retry on this one); the shop port fake (17, row
+            corrected: a released read quarantines no ref); CleanupFailed under load (17); creation issues never cleared
+            (left to the builder's first commit as an inverted test: no fixture reaches a non-schedule creation issue
+            yet; owner T100); close hardening (a failed close ignored, unguarded Owner callbacks) and dispose during
+            Booting (no rule states the expected ending: routed to the requirements review as an open question, owner
+            T100); no-id-text renames and the own-rule-name check's inconclusive half (lint rules, two-sided rule tests
+            at the build, no fault); CleanupOverdue is T123's (done). Resources: the store (fake hangs and refuses; it
+            does not close or refuse after close: checked for real by T58's browser run), Effect finalizers, the port
+            fakes' cleanup words (dies, fails).
+        comment     2026-11-24T22:08:51Z
+            [decided: agent requirements 2026-11-25] Summary and help are derived on read from the message table, not
+            encoded fields (blind sidecar and two traces: a v1 StorageFailure artifact decoded by v2 renders v2's
+            wording under B and v1's under A; under A two writers fill one fact and a throw site can still pass a
+            sentence; Effect drops excess keys on decode, `Schema.ts` 10497, `SchemaAST.ts` 1547). Why: store facts,
+            derive views; the user's 2026-11-24 decision. Reverse: stored fields filled once from the table. The public
+            constructor changes, so it is also the user's Q1.
+        comment     2026-11-24T22:08:52Z
+            [decided: agent requirements 2026-11-25] `CHECKS` is created by T100 with today's construction reasons; T22
+            owns every later row. Why: T100 builds first and the catalog derives from it. Reverse: T22 first.
+        comment     2026-11-24T22:08:53Z
+            [decided: agent requirements 2026-11-25] A refused turn's issue stays InvalidConfiguration with `{ refused,
+            slot }`; InvalidTurn stays a denial code, not a catalog key (Plan O1 over the Operations Spec's sketch row).
+            Why: Diagnostics R4. Reverse: InvalidTurn as a catalog row.
+        comment     2026-11-24T22:08:55Z
+            Fixtures proof (@convention.fixtures), requirements commit. CleanupFailed per cleanup (Operations R9, I17;
+            Diagnostics O2): fixture shop (changed, additive), machine Pay (`fixtures/services/shop/machines/pay.ts`),
+            journey an unsure payment's status check; usual `shop/status-check-cleanup-dies`; load L1 x 16
+            `shop/stress-many-checks-cleanups-fail` (S2 side by side; dies and fails alternate, the session's close
+            fails last); samples: a cleanup-words set for the generator is left for the build (a new set beside shop's,
+            so saved seeds stay); combos: persistence (Pay persists), the port fake's session close; variety:
+            CleanupFailed also in sync, transfers and sign-in (U), the slice's naming rule checked on shop only, the
+            other three apps' cleanup Stories gain the same check at the build; sources: no source (the payment SDK's
+            abort hook is a no-source scenario). Red today: each CleanupFailed names "services" for a work cleanup
+            (`ending` none). Rendering, the catalog and the CLI rules are not app features: their checks run over
+            Schema-derived samples (`Arbitrary.schema(Diagnostic)`) and the CLI projects. Sidecar review of the
+            fixtures: 25 findings, 9 accepted (the I10 line count compared another leaf; order check across equal codes;
+            terse check always true; reasons must read differently; projects need a Story; first Story only, now under
+            FLOW_EVERY_STORY_CLI; the fails edge; the shop citation; the warnings' sources), 16 rejected with evidence
+            (a released read quarantines no ref, T123's host test; equal reasons are one in a Cause, Operations T4.6;
+            SharedTransaction and the cancel warning are the user's decisions; reason names are details, not codes; the
+            forget setup does reach StorageFailure, run shows two FlowErrors).
+        comment     2026-11-24T22:09:05Z
+            [decided: agent requirements 2026-11-25] An interrupted body with failed cleanups gives `[primary classed
+            Interruption, cleanups...]`, its Cause keeping the interrupts, over the Operations Spec's row that listed
+            only the cleanups. Why: Plan O3 keeps the cancellation primary; two traces of an aborted runPromise whose
+            cleanup dies show the abort only inside a Cause, which no JSON reader sees, under the Spec's row. Reverse:
+            the Spec's row.
+        comment     2026-11-24T22:09:06Z
+            [decided: agent requirements 2026-11-25] A CleanupFailed path is `["dispose", phase, ...owner]`, phase work,
+            forget or services; a work cleanup's Issue evidence names its actor and operation in `ending`. Why: O2, each
+            diagnostic names the identity. Reverse: one path `["dispose"]`.
+        comment     2026-11-24T22:09:07Z
+            [decided: agent requirements 2026-11-25] Escaped: Unicode Cc (C0, DEL, C1), U+2028, U+2029 and the bidi
+            controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069). Why: O4 covers log-line forging and
+            display spoofing, not only terminal commands. Reverse: Cc only.
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
@@ -8697,6 +8882,42 @@ tasks
             build review.
         acceptance
             - Every child accepted, and the seams between the children checked by the slice review.
+        comment     2026-11-24T22:08:42Z
+            State inventory, whole slice (T100, T22, T23; requirements lead, 2026-11-25). One owner per state; every
+            state below is made once at module load or per command, none at run time except failureOf's result.
+
+            1. Code catalog `CATALOG` (`src/error.ts`): code to class, issue, report and closed reasons. Owner T100.
+               `Code`, `IssueCode` and `ReportCode` derive from it; today five hand lists (`error.ts#Code`,
+               `vocabulary.ts#IssueCode`, `evidence.ts#ReportCode`, `snapshot.ts#DIAGNOSTIC_OF`, `CLASS_OF`) and two
+               classifiers (`error.ts#classify`, `CLASS_OF`).
+            2. Reasons `CHECKS` (`src/core/checks.ts`, Types R12): reason to severity and stage. T100 creates it with
+               today's 41 construction reasons, since `CATALOG.InvalidConfiguration.reasons` derives from it; T22 owns
+               every later row (graph rows, warnings).
+            3. Message table (T100): code to `(path, details) => { summary, help }`. Today 41 sites write a summary (27
+               template strings) and four helper tables (`snapshot.ts` HELP_OF, SUMMARY; `made.ts`
+               HELP; `config.ts#helpOf`).
+            4. Diagnostic data (T100): classification, code, path, details typed per code; summary and help derived
+               from 3.
+            5. Formatters text, terse and JSON (T100): the only escaper. Readers: the CLI (T22), users.
+            6. `failureOf` (T100): one FlowError per crossing of cleanup, cleanups in phase order (work, forget,
+               services), one CleanupFailed per failed cleanup. Callers `close.ts`, `run-promise.ts`, an Owner's end.
+               Real resources: the store (fake: `seam.ts#platformOver`, hung and refusals), Effect finalizers, the port
+               fakes' cleanup words.
+            7. FlowError (T100): diagnostics, cause, evidence; `code` read from `diagnostics[0]`.
+            8. A machine's construction, `Built`, `Refused` or `Blocked` (T22, Types R11), with `findingsOf`
+               and `compiledOf`.
+            9. The CLI's edge graph `edgesOf` (T22): computed per command from `Compiled`, never stored.
+            10. Source locations (T22, Types Q7): the CLI adapter maps (file, export) by identity from discovery's
+                imports and reads the line along the definition path; the core holds none (Types I9).
+            11. The CLI result and exit (T22): check's rows by Types' Loading table; story run's rows are T114's.
+            12. Package routes, bin and build (T23): `packages/flow-state-v3/package.json`, the root scripts.
+
+            Seams: T100 gives T22 the formatters, `CATALOG` and `CHECKS`; T22 gives T23 the `flow` entry the bin packs.
+            States with more than one writer today: summary and help (41 sites), classification (2), code lists (5), the
+            store refusal (5 names), codec `reasonOf` (`record.ts`, `boundary.ts`). Size: 43 runtime reds and 9 type
+            pins; T22 is the larger half (construction as a value, check, explain, graph, the location spike); if one
+            builder window cannot hold it, the split is T22's graph and explain into a slice of their own (the
+            user's call).
 
     T135
         title       Slice: Host A

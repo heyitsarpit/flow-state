@@ -841,3 +841,29 @@ describe("runtime.runPromise (Actors R27, R22; Diagnostics R8)", () => {
     assert.deepStrictEqual(codeOf(interrupted), Option.some("RunFailed"));
   });
 });
+
+describe("runPromise across cleanup (Operations R9, I17; Diagnostics O3)", () => {
+  it("Diagnostics O3, Operations I17: an aborted Effect whose interrupt cleanup dies keeps the cancellation primary and the cleanup after it, each classed from its own Cause, the interrupt and the die both kept", async () => {
+    const runtime = ready();
+    const abort = new AbortController();
+
+    const running = rejection(
+      runtime.runPromise(
+        Effect.onInterrupt(Effect.never, () => Effect.die("the hang-up threw")),
+        { signal: abort.signal },
+      ),
+    );
+
+    abort.abort();
+    const failed = await running;
+
+    assert.ok(failed instanceof FlowError);
+    assert.deepStrictEqual(
+      failed.diagnostics.map((d) => d.classification),
+      ["Interruption", "Defect"],
+    );
+    assert.equal(failed.diagnostics[1]?.code, "CleanupFailed");
+    assert.ok(Cause.isCause(failed.cause) && Cause.hasInterrupts(failed.cause));
+    assert.ok(causeOf(failed).includes("the hang-up threw"));
+  });
+});

@@ -1,28 +1,13 @@
-// @effect-diagnostics unstableApiUsage:off -- main needs effect/cli's environment, whose services Effect marks unstable; these are its test layers.
 import { readFileSync } from "node:fs";
-import { glob } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import {
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  PlatformError,
-  Predicate,
-  Stdio,
-  Stream,
-  Terminal,
-} from "effect";
-import { ChildProcessSpawner } from "effect/process";
-import { TestConsole } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
-import { main } from "../../src/host/cli/main.ts";
 import * as testing from "../../src/host/testing/index.ts";
 import type { Step, StoryRun } from "../../src/host/testing/index.ts";
 import { render } from "../../src/host/trace.ts";
 import * as root from "../../src/index.ts";
 import { switchedOn } from "../switches.ts";
+import { cli } from "./run.ts";
 
 type Listed = {
   readonly id: string;
@@ -43,60 +28,6 @@ const fixtures = manifests.map((m) => ({
 const every = fixtures.flatMap(({ stories }) =>
   switchedOn("FLOW_EVERY_STORY_CLI") ? stories : stories.slice(0, 1),
 );
-
-const unused = Effect.die("unused");
-
-// FLOW_STATE_ALLOW_UNKNOWN: Console records whatever it was given; main gives it strings.
-const text = (lines: ReadonlyArray<unknown>) =>
-  lines.map((line) => `${Predicate.isString(line) ? line : "(not a string)"}\n`).join("");
-
-const cli = async (argv: ReadonlyArray<string>) => {
-  const environment = Layer.mergeAll(
-    FileSystem.layerNoop({
-      glob: (pattern, options) =>
-        Stream.runCollect(
-          Stream.fromAsyncIterable(glob(pattern, { cwd: options?.root ?? "." }), (cause) =>
-            PlatformError.systemError({
-              _tag: "Unknown",
-              module: "FileSystem",
-              method: "glob",
-              cause,
-            }),
-          ),
-        ),
-    }),
-    Path.layer,
-    Stdio.layerTest({}),
-    Layer.succeed(
-      Terminal.Terminal,
-      Terminal.make({
-        columns: Effect.succeed(80),
-        rows: Effect.succeed(24),
-        size: unused,
-        readInput: unused,
-        readLine: unused,
-        display: () => Effect.void,
-      }),
-    ),
-    Layer.succeed(
-      ChildProcessSpawner.ChildProcessSpawner,
-      ChildProcessSpawner.make(() => unused),
-    ),
-    TestConsole.layer,
-  );
-
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const code = yield* main(argv);
-
-      return {
-        code,
-        stdout: text(yield* TestConsole.logLines),
-        stderr: text(yield* TestConsole.errorLines),
-      };
-    }).pipe(Effect.provide(environment)),
-  );
-};
 
 const at = ["--project-root", projectRoot];
 
