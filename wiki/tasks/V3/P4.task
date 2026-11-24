@@ -6240,6 +6240,26 @@ tasks
             checks every step outside stress sweeps and at cuts inside them; reconcile becomes incremental (Changes Q8
             reversed); a Turn is heard by the scopes it touched, root and instances alike (Schedules R13 revised);
             persist marks carry the touched scopes. Designs A-F join the hill-climb's list.
+        comment     2026-11-24T14:40:57Z
+            H3 rejected (inconclusive): `syncAlarms` re-syncs only the scopes whose schedules or status object changed
+            while one incarnation stays awake (per-scope identity diff, union of instance keys). Baseline b117ff51.
+            Metric: `home/stress-many-rooms` own run (manyRooms.run() under node, 7 runs, last 4 warm). Before 903 to
+            913 ms; after 884 to 896 ms: about -2%, at noise. Guard failed: a planted `alarm-sync-skips-freeze` (status
+            ignored) passed tests/home, since `alarmDrift` runs only at cuts. Reverted; patch kept in the lead's
+            scratch. Folded into @proposal.core-incremental-algorithms A (scopes delta), with drift every step per
+            its Q2.
+        comment     2026-11-24T14:41:08Z
+            Design F3 (lead, per @proposal.core-incremental-algorithms B and Q1): a copy's item comes from an index of
+            its host list, built once per list object and `by` field (WeakMap by list, then by `by`; first item wins, as
+            `find`), not `list.find` per copy per `settle`. State: the index; owner: the first lookup of that immutable
+            list (Q1: admitted values are replaced, never mutated, so a new list is a new key). Proof: `copyIndexDrift`
+            compares every live copy's indexed item with `list.find` at each drift point; fault `copy-index-stale`
+            (index kept by host scope instead of the list) caught by it.
+        comment     2026-11-24T14:46:06Z
+            [decided: user 2026-11-24] The 90-minute box is removed; T117 is P4's performance task and runs until its
+            targets are met. The lead builds designs A, C, B, D, E, F one at a time with a short review of each; for 45
+            minutes (20:15 to 21:00) Haiku sidecars hill-climb separately in scratch copies for optimisations beyond
+            A-F, posted on T117 as candidates.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

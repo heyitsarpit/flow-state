@@ -898,3 +898,7 @@ note 2026-11-24T14:17:28Z
 note 2026-11-24T14:39:38Z
     [decided: user 2026-11-24] @proposal.core-incremental-algorithms accepted with all recommendations; designs A-F go
     to the T117 hill-climb.
+
+note 2026-11-24T14:46:07Z
+    [decided: user 2026-11-24] T117 timebox removed: designs A-F built one at a time with a review each; a 45-minute
+    sidecar hunt for more (to 21:00).
