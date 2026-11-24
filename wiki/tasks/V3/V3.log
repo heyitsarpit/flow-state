@@ -861,3 +861,6 @@ note 2026-11-24T11:30:44Z
 note 2026-11-24T12:05:55Z
     UI close review ISSUES at c45efee6 (close-all past 50, archive lost on Update, doubled Undo, shortcut archive
     refusal untold); fix round to the builder; order-many becomes a load Story.
+
+note 2026-11-24T12:23:02Z
+    UI fix round in at a251a24a; re-review sent.
