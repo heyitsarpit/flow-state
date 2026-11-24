@@ -3868,6 +3868,41 @@ tasks
             [decided: agent builder 2026-11-24] A fragment's guard reads its lanes under its scope's address as subject,
             a copy started this turn included (instance-steps.ts#operationAt). Why: Operations R15, and a reused address
             hears its predecessor's lane rows. Reverse: read only instances stored before the turn.
+        comment     2026-11-24T01:17:35Z
+            Re-review (independent, 2026-11-24): ISSUES at f3419911. My six blockers hold: scratch probes 1 to 3 (a copy
+            added on a state, a raise after a reorder, an `.each` over a list with no `by`, refused by the types and at
+            construction) and a trait on a subroutine's state reloaded now pass. Reload sweeps judge the same instance
+            rules (I1, I2, I3, I8, I10, I11); the oracles now read plainly, with equal results. `nub run faults --only`:
+            16 of 16 caught. Stress: 154 passed. The 8 changed test files: 61 passed. Two blocking findings, both proven
+            red by scratch Stories (kept in the scratchpad, not committed):
+              1. Changes I10 and R18 (X3): a reset in the turn an instance armed a schedule hands the arm to its
+                 successor. Probe: a trait's Tick arms `ring` (1 minute) and notifies a filling that changes its reset
+                 value, so it ends (Reset) and a fresh instance starts at the same address. Two minutes later the fresh
+                 instance's `rang` is 1, though it armed nothing. The builder's own candidate ("a restart at one address
+                 could hand the ended scope's arms to its successor") is this case. It also breaks the claim that X3 is
+                 held by `instancesTurned` walking only live instances: the successor at that address is live. Missed
+                 because no Story resets an instance in a turn where it armed.
+              2. Machines "One name namespace … a collision rejects": a definition with memory `note` and a trait slot
+                 `note` constructs and type-checks. The snapshot shows one value over the other, so the other is hidden.
+                 Missed because no compile test pairs a slot name with a field name; the builder found it and left it
+                 unfixed. Judged:
+              - A skipped copy named on `Turn.skipped` instead of `Unhandled` evidence: accepted as a detail call; it is
+                observable, tested (`tests/turn/fan-out-skip.test.ts`) and has a fault. T110's acceptance still says
+                `Unhandled` evidence; the wording needs the user's yes.
+              - The "two guards, no single fault" rules: the fault tool takes several `edits` (`tests/faults.ts#Fault`),
+                so plant both guards in one fault. Finding 1 shows X3's guards do not hold. Do the same for a Runtime
+                disposal's cancels.
+              - The boot and an actor's end run no walk: accepted. The rule holds by construction, and
+                `boot-reset-unreported`, `actor-end-keeps-cancels` and `actor-end-ignores-on-dispose` hold the rules
+                beside it.
+              - A move by an instance started in the same turn (`applySteps` skips moves for instances not yet stored):
+                unreachable today. A subroutine takes no `.resetOn` or `.each` (probe: construction refuses), and
+                instances started in the stable round have no parts. Routed as latent.
+              - The 201-line cart timing out once at 5 s under a full-suite load: goes with the user's time-limit
+                decision (same per-turn cost).
+              - Extra fixes: verified. A trait on a subroutine's state keeps its memory across a reload (probe), and
+                `guard-reads-other-subject` is caught. For the user, from the last review: the time limits, and the
+                thinner sweep for `load-` Stories.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      review
@@ -4013,6 +4048,11 @@ tasks
             list's order, not insertion order (fault each-out-of-order re-aimed, caught on wizard add-ons reversed); a
             copy with no handler is skipped and named on Turn.skipped (tests/turn/fan-out-skip.test.ts, fault
             skipped-copy-unnamed). Gates and open candidates: see @task.V3.T109's close comment.
+        comment     2026-11-24T01:17:36Z
+            Re-review: T110's two blockers are fixed (list order, proven by a reorder probe; skipped copies on
+            `Turn.skipped` with a Story and a fault). The slice stays ISSUES on T109's two findings; see @task.V3.T109's
+            re-review comment (2026-11-24). Acceptance wording (`Unhandled` evidence against `Turn.skipped`) waits on
+            the user.
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
