@@ -87,6 +87,21 @@ export const probeFailed = loungeProbed(probesStory("home/probe-failed"))
   .checkpoint("later");
 
 /**
+ * A sensor reported flaky is kept, and its probe rechecks it a minute later. The room going
+ * offline freezes the probe and takes the recheck's alarm with it; back online, the alarm is set
+ * again at the recheck's deadline.
+ */
+export const probeRecheckFrozen = loungeProbed(probesStory("home/probe-recheck-frozen"))
+  .send(lounge, Room.E.SensorFlaky({ id: "t1" }))
+  .checkpoint("rechecking")
+  .send(lounge, Room.E.Disconnected())
+  .checkpoint("offline")
+  .advance("2 minutes")
+  .checkpoint("still offline")
+  .send(lounge, Room.E.Connected())
+  .checkpoint("online again");
+
+/**
  * The hub reports two sensors failed at once: each one's probe hands its fault to the room, and
  * the room drops both from its list in the one turn.
  */
@@ -262,6 +277,7 @@ export const probesStories = {
   probesOffline,
   probeRemovedOffline,
   probeFailed,
+  probeRecheckFrozen,
   probesFailedTogether,
   probesReloaded,
   probesPastMax,

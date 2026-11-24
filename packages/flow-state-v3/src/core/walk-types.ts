@@ -79,6 +79,7 @@ export type Turn = {
   readonly repairs: ReadonlyArray<Repair>;
   readonly skipped: ReadonlyArray<AddressKey>;
   readonly work: ReadonlyArray<ScopeWork>;
+  readonly touched: ReadonlySet<AddressKey>;
 };
 
 /**

@@ -22,7 +22,7 @@ import {
   trackOf,
   type World,
 } from "./world.ts";
-import type { Instance } from "./instances.ts";
+import { type AddressKey, type Instance, ROOT } from "./instances.ts";
 import { type Scope, scopeOf } from "./reads.ts";
 import { Alarm } from "./alarms.ts";
 import { Arming, type Run, type Scheduled, timersIn, Timing, type Tracked } from "./timers.ts";
@@ -253,6 +253,20 @@ const dueIn = (
   [...schedules.values()].flatMap((scheduled) =>
     timersIn(scheduled).flatMap((tracked) => Option.toArray(dueRunOf(incarnation, scope, tracked))),
   );
+
+/**
+ * The due runs of one scope of an incarnation, by its address key: the root's, or a live
+ * instance's; none for a frozen or absent instance.
+ */
+export const dueRunsIn = (incarnation: Incarnation, key: AddressKey) => {
+  if (key === ROOT) return dueIn(incarnation, Option.none(), incarnation.schedules);
+
+  const instance = incarnation.instances.get(key);
+
+  return instance?.status === "Live"
+    ? dueIn(incarnation, Option.some(instance.id), instance.schedules)
+    : [];
+};
 
 /**
  * Every due run of an incarnation, its root's then each live instance's, in their schedules'

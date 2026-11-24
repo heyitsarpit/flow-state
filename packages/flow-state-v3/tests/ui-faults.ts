@@ -33,7 +33,7 @@ export const uiFaults: ReadonlyArray<Fault> = [
         replace: "      () => true,",
       },
       {
-        file: "src/core/schedules.ts",
+        file: "src/core/schedule-alarms.ts",
         find: "        if (!kept.has(alarmKey(alarm))) tx.clearAlarm(alarm);",
         replace: "        void alarm;",
       },

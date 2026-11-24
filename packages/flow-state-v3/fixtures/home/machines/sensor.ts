@@ -8,8 +8,8 @@ import { readings } from "../operations/reads.ts";
  * calibrated, how many reads came back with nothing, and its faults. A live sensor keeps its
  * room's reading shown while it is not paused. The house's mode reaches a probe only while its
  * room is online; a calibration asks for the reading again through its own lookup. A fault
- * reported for it is counted and handed to the room, which drops it, and a faulty sensor is
- * checked again a minute per fault later.
+ * reported for it is counted and handed to the room, which drops it; one reported flaky is counted
+ * and kept. A faulty sensor is checked again a minute per fault later.
  */
 export const Sensor = trait(
   {
@@ -19,6 +19,7 @@ export const Sensor = trait(
       Resume: {},
       Calibrate: {},
       Fault: { ids: Schema.Array(Schema.String) },
+      Flaky: { ids: Schema.Array(Schema.String) },
     },
     internalEvents: { Read: { celsius: Schema.Number }, Unread: {}, Recheck: {} },
     callbacks: { onFailed: Flow.callback({ id: Schema.String }) },
@@ -55,7 +56,7 @@ export const Sensor = trait(
       recheck: {
         schedule: ({ memory }) => Duration.minutes(memory.faults),
         send: E.Recheck,
-        armOn: [E.Fault],
+        armOn: [E.Fault, E.Flaky],
         paused: { Healthy: ({ memory }) => memory.faults === 0 },
       },
     },
@@ -75,6 +76,13 @@ export const Sensor = trait(
           guard: [({ event, memory }) => event.ids.includes(memory.id) || deny("OtherSensor")],
           updateMemory: ({ memory }) => ({ faults: memory.faults + 1 }),
           notify: [callbacks.onFailed.from(({ memory }) => ({ id: memory.id }))],
+        },
+        {},
+      ],
+      Flaky: [
+        {
+          guard: [({ event, memory }) => event.ids.includes(memory.id) || deny("OtherSensor")],
+          updateMemory: ({ memory }) => ({ faults: memory.faults + 1 }),
         },
         {},
       ],

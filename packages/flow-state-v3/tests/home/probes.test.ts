@@ -112,6 +112,19 @@ describe("a probe that drops its own sensor (Changes R12, I10, X3; the views and
   });
 });
 
+describe("a frozen copy's timer (Schedules I9; Changes Instances, Freeze)", () => {
+  it("Schedules I9: a flaky sensor's recheck has an alarm while its probe is live, none while the room is offline and the probe frozen, and one again once it is back (judged after every step by `played`)", async () => {
+    const run = await playedFragments((await stories()).probeRecheckFrozen);
+
+    expect(await field(run.checkpoints.rechecking, "faults")).toEqual([
+      ["t1", 1],
+      ["m1", 0],
+      ["t2", 0],
+    ]);
+    expect(await keysAt(run.checkpoints["online again"])).toEqual(["t1", "m1", "t2"]);
+  });
+});
+
 describe("two copies whose callbacks write one host field in one turn (Changes, the views and the fold; W5)", () => {
   it("Changes W5: the one filling reached by two copies folds its writes in walk order, so both sensors leave the list and the turn is not refused", async () => {
     const run = await playedFragments((await stories()).probesFailedTogether);

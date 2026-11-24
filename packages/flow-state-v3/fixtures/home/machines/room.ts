@@ -61,6 +61,7 @@ export const Room = definition({
     Unpaired: { id: Schema.String },
     Quiet: {},
     SensorFailed: { id: Schema.String },
+    SensorFlaky: { id: Schema.String },
     HubFailed: { ids: Schema.Array(Schema.String) },
     Calibrate: {},
   },
@@ -128,7 +129,8 @@ const byRoom = ({ memory }: { readonly memory: typeof Room.Memory.Type }) => ({
  * read, is that device's issue until the device reports again. Online, each listed sensor is a live
  * probe in list order; offline, the probes freeze and come back as they were. The house's vacation
  * pauses every probe and its end resumes them, as heard while online; a calibration asks every
- * probe to read; a sensor reported failed, alone or with others, is dropped by its own probe.
+ * probe to read; a sensor reported failed, alone or with others, is dropped by its own probe; one reported flaky is
+ * kept and rechecked.
  */
 export const RoomMachine = machine(Room, ({ S, E, O, C }) => ({
   default: S.OFFLINE,
@@ -224,6 +226,7 @@ export const RoomMachine = machine(Room, ({ S, E, O, C }) => ({
           { raise: [E.probes.Resume] },
         ],
         SensorFailed: { raise: [E.probes.Fault.from(({ event }) => ({ ids: [event.id] }))] },
+        SensorFlaky: { raise: [E.probes.Flaky.from(({ event }) => ({ ids: [event.id] }))] },
         HubFailed: { raise: [E.probes.Fault.from(({ event }) => ({ ids: event.ids }))] },
         Calibrate: { raise: [E.probes.Calibrate] },
         SetTarget: {

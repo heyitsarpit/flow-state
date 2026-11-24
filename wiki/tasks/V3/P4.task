@@ -6434,6 +6434,13 @@ tasks
             forks and O(1) fork saves; player/group-replays' own tier, the seeds test, the coverage factor, the
             hard-coded limits into LIMITS), then G1, A, C, B; D and E deferred to P9's budget work unless a gate misses
             without them; T117 ends when every gate runs under its original basis with about 30% headroom.
+        comment     2026-11-24T18:13:56Z
+            A1+A2 commit note: kept, not rejected: C's persist marks (Q5) and A3 to A5 read `Scopes`, and `syncAlarms`
+            now does per change only what the change touched (no worse in code: alarm sync moved to its own module).
+            Suite alone 166.0 s at load 7 to 13: green but three tests over their limits under load (`rules/reloads`,
+            `rules/seeds`, run rules), each equal alone to its time before A0 (4.4 to 4.8 s, 9.6 to 10.0 s); the runner
+            sidecar saw the unchanged tree fail the same way in 2 of 3 baseline runs. These are the F and seeds
+            rows' work.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

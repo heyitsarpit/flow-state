@@ -150,6 +150,19 @@ const memoriesOf = (walked: Walked) =>
     ),
   );
 
+// The scopes the turn touched: each a part ran in, that moved, whose memory it wrote or started, or
+// that a step started, ended, froze or thawed; the root among them when its memory was written.
+const touchedOf = (input: TurnInput, walked: Walked, moves: ReadonlyMap<AddressKey, Move>) =>
+  new Set([
+    ...walked.parts.map((p) => p.scope),
+    ...moves.keys(),
+    ...[...walked.after].flatMap(([key, memory]) =>
+      key === ROOT && memory === input.memory ? [] : [key],
+    ),
+    ...walked.firsts.keys(),
+    ...walked.steps.map((step) => step.at),
+  ]);
+
 // The repairs of the lists the turn changed: a list the turn left as it was repairs nothing new.
 const changedRepairs = (input: TurnInput, walked: Walked) =>
   walked.repairs.filter((repair) => {
@@ -215,6 +228,7 @@ export const accepted = (input: TurnInput, walked: Walked): TurnResult => {
       steps: walked.steps,
       repairs: changedRepairs(input, walked),
       skipped: walked.skipped,
+      touched: touchedOf(input, walked, moves),
       work: [
         {
           scope: ROOT,

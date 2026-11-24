@@ -372,9 +372,9 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     "Schedules I9",
     ["tests/kanban/toaster.test.ts"],
     "an alarm whose run left is cleared only when the incarnation after the change still has the run",
-    "src/core/schedules.ts",
-    "      for (const due of dueRunsOf(incarnation)) {",
-    "      for (const due of dueRunsOf(Option.getOrElse(after, () => incarnation))) {",
+    "src/core/schedule-alarms.ts",
+    "      for (const due of runsOf(incarnation)) {",
+    "      for (const due of runsOf(Option.getOrElse(after, () => incarnation))) {",
   ),
   fault(
     "touched-drops-actor",
@@ -384,5 +384,14 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     "src/core/tx.ts",
     "      for (const key of dirty) touched.add(key);",
     "      for (const key of new Set<string>()) touched.add(key);",
+  ),
+  fault(
+    "scope-delta-skips-touched",
+    "Schedules I9",
+    ["tests/home/probes.test.ts"],
+    "a turn's touched scopes leave out the copies its steps froze, so a frozen copy keeps its alarm",
+    "src/core/walk-record.ts",
+    "    ...walked.steps.map((step) => step.at),",
+    "    ...walked.steps.flatMap(() => []),",
   ),
 ];

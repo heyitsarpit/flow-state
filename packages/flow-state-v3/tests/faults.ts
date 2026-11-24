@@ -214,7 +214,7 @@ const planted: ReadonlyArray<Fault> = [
     rule: "Turn I23",
     edits: [
       {
-        file: "src/core/schedules.ts",
+        file: "src/core/schedule-alarms.ts",
         find: 'Life.$is("Open")(tx.world().life) && tx.used(actor);',
         replace: 'Life.$is("Open")(tx.world().life) && (tx.used(actor) || actor.name !== "");',
       },

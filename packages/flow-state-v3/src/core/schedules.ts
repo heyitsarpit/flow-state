@@ -1,3 +1,4 @@
+import { makeScheduleAlarms } from "./schedule-alarms.ts";
 import { Option, Predicate, Result, Schema } from "effect";
 import {
   callSlot,
@@ -17,16 +18,13 @@ import {
   Seen,
 } from "./schedule-decision.ts";
 import {
-  alarmOf,
   declaredIn,
-  dueRunsOf,
   instanceScoped,
   instanceWithId,
   rootScoped,
   type Scoped,
   firstStep,
   operationsOf,
-  overdueIn,
   seriesId,
 } from "./schedule-plan.ts";
 import { issueOf } from "./schedule-issues.ts";
@@ -34,12 +32,10 @@ import type { Arming as TurnArming } from "./turn.ts";
 import type { Tx } from "./tx.ts";
 import { readsOf } from "./reads.ts";
 import { armingsOf } from "./turn-arms.ts";
-import { Life } from "./life.ts";
 import { type ActorId, type Incarnation, trackOf } from "./world.ts";
 import type { AddressKey, Instance, InstanceStep } from "./instances.ts";
 import type { Move } from "./tree.ts";
 import type { ScopeWork } from "./walk-types.ts";
-import { alarmKey } from "./alarms.ts";
 import type { Failure, Scheduled, TimerKey } from "./timers.ts";
 
 // What a committed turn decided for the instances: its steps, each scope's work and each
@@ -93,8 +89,7 @@ type TurnWork = {
 };
 
 export const makeSchedules = (tx: Tx) => {
-  // Whether an actor's schedules are awake: it is used and the Runtime is open.
-  const awake = (actor: ActorId) => Life.$is("Open")(tx.world().life) && tx.used(actor);
+  const { syncAlarms, wake } = makeScheduleAlarms(tx);
 
   const stepper =
     (actor: ActorId, track: string, armedAt: number) => (series: Series, attempt: number) =>
@@ -245,30 +240,6 @@ export const makeSchedules = (tx: Tx) => {
   };
 
   /**
-   * Keeps an actor's schedule alarms in step with its due runs: one alarm per due run while the
-   * actor is awake (used, the Runtime open), none while it sleeps; an alarm whose run left, moved
-   * or stopped is cleared. `before` and `after` are the actor's incarnation around one change;
-   * none when it does not exist on that side.
-   */
-  const syncAlarms = (before: Option.Option<Incarnation>, after: Option.Option<Incarnation>) => {
-    const wanted = Option.match(after, {
-      onNone: () => [],
-      onSome: (incarnation) => (awake(incarnation.actor) ? dueRunsOf(incarnation) : []),
-    }).map((due) => ({ alarm: alarmOf(due), at: due.dueAt }));
-
-    const kept = new Set(wanted.map(({ alarm }) => alarmKey(alarm)));
-
-    for (const incarnation of Option.toArray(before))
-      for (const due of dueRunsOf(incarnation)) {
-        const alarm = alarmOf(due);
-
-        if (!kept.has(alarmKey(alarm))) tx.clearAlarm(alarm);
-      }
-
-    for (const { alarm, at } of wanted) tx.setAlarm(alarm, at);
-  };
-
-  /**
    * The schedules a fresh start arms on its first state, each with its first step read on the
    * start's memory.
    */
@@ -291,21 +262,6 @@ export const makeSchedules = (tx: Tx) => {
       (name, series, attempt) =>
         stepper(scoped.incarnation.actor, name, tx.env.now)(series, attempt),
     );
-
-  /**
-   * Wakes an actor's schedules at a first use: each later due run has its alarm, and the runs that
-   * came due while it slept are returned, in firing order, to fire once each.
-   */
-  const wake = (incarnation: Incarnation) => {
-    const overdue = overdueIn(tx.machines, incarnation, tx.env.now);
-    const late = new Set(overdue.map((d) => d.run.arming));
-
-    if (awake(incarnation.actor))
-      for (const due of dueRunsOf(incarnation))
-        if (!late.has(due.run.arming)) tx.setAlarm(alarmOf(due), due.dueAt);
-
-    return overdue;
-  };
 
   // Decides every schedule declared in one scope for one occasion, from `before`; a schedule in
   // `fresh` starts its scope again, with no state. A schedule no longer declared goes. The same

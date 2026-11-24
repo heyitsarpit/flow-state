@@ -24,6 +24,7 @@ import { endedReleases, portsOf, startsOf, stepsShown, turnedInstances } from ".
 import { InstanceStep, ROOT } from "./instances.ts";
 import { makeMail, sendsOf } from "./apply-mail.ts";
 import { shownIn } from "./shown.ts";
+import { type Scopes, scopesOf } from "./scopes.ts";
 import type { ActorId, ActorRecord, Incarnation } from "./world.ts";
 
 /**
@@ -311,6 +312,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     change: Change,
     before: Option.Option<Incarnation>,
     after: Option.Option<Incarnation>,
+    scopes: Scopes,
   ) => {
     const overdue: Array<Due> = [];
 
@@ -403,7 +405,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       for (const incarnation of Option.toArray(before))
         tx.clearAlarm(Alarm.Grace({ actor: incarnation.actor, incarnation: incarnation.id }));
 
-    if (!(Change.$is("Use")(change) && change.returned)) schedules.syncAlarms(before, next);
+    if (!(Change.$is("Use")(change) && change.returned)) schedules.syncAlarms(before, next, scopes);
 
     return { after: next, overdue };
   };
@@ -448,6 +450,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
     if (change !== given) return apply(before, change);
 
+    const scopes = scopesOf(change, before);
     const written = write(before, change);
 
     // The placements follow the written state and memory before the turn's members run.
@@ -461,7 +464,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
         () => Option.map(current, (c) => c.actor),
       ),
     );
-    const { after, overdue } = scheduled(change, before, current);
+    const { after, overdue } = scheduled(change, before, current, scopes);
     published(change, before, after);
     mailed(change, before, after, overdue);
 
