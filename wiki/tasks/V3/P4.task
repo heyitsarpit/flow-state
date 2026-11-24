@@ -1635,6 +1635,63 @@ tasks
               hand-typed `memory`, the duplicated grid props and `LINES`. Rejected: Blur in WHEELING keeping text
               (releases, as before), float edges past 1e12 (inherited), NUMBER Story ids (kept from T71), the order
               mix (left).
+        comment     2026-11-24T12:05:17Z
+            Close review, UI slice (T129, T130, T78; reviewer, 2026-11-24): ISSUES, four blockers, at bd61f778 (code as
+            0a3ac3d6). The requirements fix round (ba7a6e00) closes both earlier blockers: `Undoing` holds the toast,
+            `-boards-failed` asserts `OPEN.MOVE.LISTED`. Q1 judged as ruled, B. Probes ran in a scratch test file,
+            since deleted.
+
+            - Blocker 1, Close all past 50 (T129; origin: the fixture, `DismissAll` fans out only through the 50 placed
+              copies). A probe of 52 sticky toasts and Close all: 50 Dismissed, `s0` and `s1` still listed. This needs
+              no new public word: payload mappers read the before view (Changes.spec, views), so the root can clear the
+              list in its patch and emit one fixture emit naming every id (for example `DismissedAll { ids }`). Add a
+              Story past 50.
+            - Blocker 2, a card toast written outside its archive (T129; origin: the fixture, where `Update` and `Show`
+              write the kind and words that `archives` owns). A probe: Archive held, `Update` to kind default, 6 s: the
+              toast times out, its stand goes with it, and the answer is refused NotOut, so the card is archived with no
+              toast and no undo. `Show` over the id does the same. Fix with one owner: refuse both on a card toast while
+              its archive is out, or derive the words from the stand.
+            - Blocker 3, a second Undo while the restore is out (T129; origin: the fixture). `Undo` lacks the
+              `O.restoreCard.idle` guard that `Dismiss` and `Release` have. A probe sent two restores, both answered: a
+              doubled write, and a real refusal of the second would show a made-up failure on a restored toast.
+            - Blocker 4, a refused or lost shortcut archive is told to nobody (T130; origin: the fixture). SHORTCUT's
+              `Failed` exit emits nothing, and `kanban/menu-shortcut` asserts only `Chose` for the refused archive, so
+              the reason "locked" is lost. "No such emit declared" is the fixture's own choice: add a failure emit and
+              assert it.
+            - Stress, root cause: not the stress shards. Abort shard 0 alone takes 145 s at df6f2a85 and 144 s at HEAD,
+              over the same stress Story set. This slice's `number-input/order-many` (260 steps) sits in the default
+              reload sweep, since only `/load-` ids are left out (tests/rules/sweep.ts `sweepable`), and is swept at
+              every step: 29.4 s alone, 22% of the rest sweep's cost. Rest shards 0 to 3 went from 26 s to 94 s; under
+              the full run that load pushes the stress shards past 295 s, and in the coverage run shards 0 and 5 timed
+              out. Fix: name it `load-order-many`. That the stress shard alone runs at twice its recorded 73.9 s
+              predates this slice (@task.V3.T117).
+            - Runtime fixes hold. W0: a probe's raise reaches the subroutine its move enters, whose input reads the
+              source's patch. A raise into a slot the move leaves or re-enters is refused when the machine is built
+              (`compile-slots.ts`, existing), so no ending is lost at runtime. `refusedAlready`: covered,
+              `refused-start-reraised` caught. Both faults are caught by their targets.
+            - Faults: `ended-scope-ending-to-host` is not past a bound. The breach occurs as an Unhandled turn at
+              CardMenu, and the run rules accept Unhandled (`tests/rules/deliveries.ts`), so assert that the host hears
+              none of MenuAction's endings, then plant it. `local-lane-resumed` stays unplanted, but for a different
+              reason: CardMenu and the toaster are not persisted, so no lane is saved. It is not `local-actor-saved`
+              (another site and rule). `unknown-as-success` should also target `toaster.test.ts`, which catches it.
+            - Calls accepted: Undo only once archived; OtherButton; Quantity refused until stock is read (accepting it
+              would let a save exceed the stock).
+            - Routed: the coverage run failed 12 tests, all timeouts under instrumentation, and wrote no report. A
+              targeted run shows the changed `src` lines covered. Fixture sites with no Story: a plain toast swiped by
+              `Dismiss`, a swiped archived card with its undo idle, an answer after its toast closed (NotOut, Gone),
+              Shortcut on a read-only board, a named OtherButton step, the wheel off (idle and mid-wheel), a duplicate
+              Add, typed 2.5 then a step, typed text that is not a number. Dead: `lengthOf`'s none, the context `??`
+              fallbacks, `opener ?? ""`. The stepper's stress lost its bounds check: check each `Change` against that
+              step's props. No fault and no red-first record for `-archive-out`, `-undo-out` or `order-unstocked`.
+              Cohesion: `pressed` and `lines` written beside their owners, the `NEGATIVE_INFINITY` bound, `menu-toast`'s
+              real sleep. Records: T130's Types snippet names a `MenuItem` that does not exist; T78's first hand-over
+              ("19 green") is the wrong one.
+            - Checks: 55 reds re-run flipped at df6f2a85 each fail on a Story step or assertion, never on an import or a
+              type; the `rg` gates hold; no new `src` word, and T78's pins are exact and two-sided.
+            - Sidecars (five Haiku, high). Accepted: blockers 1 to 3 (blind 1, 3, 5; cohesion 9), blocker 4 (blind 8),
+              routed sites (coverage reader), the faults and red-first records (flip A), the cohesion and types items
+              above. Rejected: stepper overshoot with a lagging view (under B the view clamps), unannounced errors
+              (Shown is for a new id), fixture exports as public words, convention ids in tests (house practice).
 
     T76
         title        Declared props on local actors
@@ -2678,6 +2735,9 @@ tasks
               `number-input` and its saved stress `number-input/stress-36`; the stepper's machine Stories run in their
               tests. Left: the order form in the mix.
             - A64 and A65 landed in 7ee85293; @task.V3.T106's link to the deleted stress test re-pointed.
+        comment     2026-11-24T12:05:20Z
+            Close review (reviewer, 2026-11-24): no blocker; rename order-many as a load Story (the sweep cost) and
+            restore the stress bounds check. See @task.V3.T72.
     T89
         title       Slice: Foundations
         status      done
@@ -7423,6 +7483,9 @@ tasks
             - Test corrections: the edges issue path is `states.READY.schedules.expire.schedule` (a machine body places
               no root schedule); a swipe needs a press; `toaster-preferences` refuses none visible and a
               negative length.
+        comment     2026-11-24T12:05:18Z
+            Close review (reviewer, 2026-11-24): ISSUES; blockers 1 to 3 (close all past 50, a card toast written
+            outside its archive, a second undo) are this Task's. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
         status      review
@@ -7593,6 +7656,9 @@ tasks
             - Test corrections: Choose's denial reads `Archive,ReadOnly` (reasons gather over alternatives);
               `-read-only` refuses a pick on a board turned read-only; `-long-press` asserts the Mouse refusal and a
               disabled pen press.
+        comment     2026-11-24T12:05:19Z
+            Close review (reviewer, 2026-11-24): ISSUES; blocker 4 (a refused shortcut archive told to nobody) and the
+            ended-scope fault are this Task's. See @task.V3.T72.
     T131
         title       Construction trust: the doors
         status      done
