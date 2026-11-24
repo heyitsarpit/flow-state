@@ -151,7 +151,7 @@ export const liveTextOf = (
 
 /**
  * What a record drift check has seen, held by the run that checks: each field value, instance and
- * incarnation whose kept text it found equal to one written whole. Each is immutable, so it is
+ * incarnation whose kept text it compared with one written whole. Each is immutable, so it is
  * checked once.
  */
 export type Checked = WeakSet<WeakKey>;
@@ -172,16 +172,19 @@ const same = <A>(a: Result.Result<A, string>, b: Result.Result<A, string>) =>
 const partText = (schedules: ScheduleMap, part: ReturnType<PartOf>) =>
   Result.flatMap(part, (p) => Result.mapError(encodeCanonical([schedules, p]), (f) => f._tag));
 
-// The memory fields of a scope whose kept text drifted, each value checked once a run.
+// The memory fields of a scope whose kept text drifted, each value checked once a run once it has
+// a kept text to compare.
 const driftedFields = (compiled: Compiled, memory: Values, checked: Checked) =>
   compiled[InternalsId].fields.flatMap((f) => {
     const value = memory[f.name];
 
     if (!Predicate.isObjectOrArray(value) || checked.has(value)) return [];
 
-    checked.add(value);
+    const drifted = f.walk.drifted(value);
 
-    return f.walk.drifted(value) ? [f.name] : [];
+    if (Option.isSome(drifted)) checked.add(value);
+
+    return Option.getOrElse(drifted, () => false) ? [f.name] : [];
   });
 
 // An instance's kept part, once a run, against one written whole; when it keeps none, its fields'
@@ -189,14 +192,14 @@ const driftedFields = (compiled: Compiled, memory: Values, checked: Checked) =>
 const partDrift = (instance: Instance, checked: Checked) => {
   if (checked.has(instance)) return [];
 
-  checked.add(instance);
-
   const kept = saved.get(instance);
 
   if (kept === undefined)
     return driftedFields(instance.slot.fragment, instance.memory, checked).map(
       (f) => `${instance.at} memory.${f}`,
     );
+
+  checked.add(instance);
 
   const schedules = writtenSchedules(instance);
   const written = partText(schedules, instancePart(instance, schedules, writtenText));

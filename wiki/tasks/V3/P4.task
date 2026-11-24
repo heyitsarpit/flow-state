@@ -6673,6 +6673,18 @@ tasks
             [decided: user 2026-11-25] The optimisation write-up, the performance-patterns proposal and the quick bench
             tier are dropped from T117's close; the acceptance item for the write-up is withdrawn by the user's word.
             The ledger and the final gate table on this Task stand in for them, for the later performance work.
+        comment     2026-11-24T20:54:57Z
+            Record drift landed (4f001fcd0): every kept record text (field value, container, instance part, incarnation)
+            is checked once a run against one written whole, after every step for touched actors and at cuts;
+            container-text-item-stale and instance-text-stale are caught by it. Cost: profiles 68 to 89 s alone,
+            thousand-line cart 4.0-4.2 to 4.5-5.1 s (each changed container is written whole once per step); suite alone
+            145 s green.
+        comment     2026-11-24T20:54:58Z
+            Handed to @task.V3.T36 (P9 budgets), designs in @proposal.core-incremental-algorithms, not built: B,
+            reconcile over dirty scopes (cart 30%, board 44%, rooms 11% of own runs; reverses Changes Q8, proof
+            reconcileDrift); schedule keys read by a walker built once per key codec (rooms' turned 13%:
+            Schema.encodeUnknownResult per key per turn); context selections spliced, not re-encoded and decoded whole
+            each wave (selectedOf 17.7% of the cart); D (world indexes) and E (definition facts) as deferred there.
         comment     2026-11-24T20:56:03Z
             Re-check of the C1/C2 drift fix (independent reviewer, 2026-11-25, at 4f001fcd): PASS. C1 is judged on the
             instance key the user accepted for Q5.

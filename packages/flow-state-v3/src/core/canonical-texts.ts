@@ -11,14 +11,14 @@ type Text = Result.Result<Canonical, string>;
 /**
  * A walker's texts: kept by the value (`text`), as `text` would answer keeping nothing new
  * (`read`), and written whole by a walk that reads and keeps nothing (`written`); whether what
- * `text` would answer from its kept texts differs from `written` (`drifted`), false when it keeps
+ * `text` would answer from its kept texts differs from `written` (`drifted`), none when it keeps
  * nothing it would read.
  */
 export type Texts = {
   readonly text: (value: Value) => Text;
   readonly read: (value: Value) => Text;
   readonly written: (value: Value) => Text;
-  readonly drifted: (value: Value) => boolean;
+  readonly drifted: (value: Value) => Option.Option<boolean>;
   readonly memo: () => { readonly hits: number; readonly misses: number };
 };
 
@@ -145,7 +145,7 @@ export const textsOf = (textOf: (value: Value) => Text, items: Option.Option<Tex
   const read = (value: Value) => Option.getOrElse(held(value), () => textOf(value));
 
   const drifted = (value: Value) =>
-    Option.exists(held(value), (kept) => {
+    Option.map(held(value), (kept) => {
       const written = textOf(value);
 
       return Result.isSuccess(kept)
