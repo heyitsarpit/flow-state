@@ -757,3 +757,7 @@ note 2026-11-24T03:04:34Z
     Channels requirements in at fbd1933e (52 runtime reds, 7 type reds in tests/types); gaps round and rulings Q2, Q4,
     Q5 sent to the requirements lead. For the user: Q1 the Plan's onProps text (Pending), Q3 the new public names (P,
     emits, Props, Emits, Emitted, PropsChanged, InvalidProps, guards).
+
+note 2026-11-24T03:11:02Z
+    [decided: user 2026-11-24] Channels Q1 (@plan.Pending D44) and Q3 names accepted; Fragments' raised limits and
+    thinner load sweep accepted, @task.V3.T117 wins them back.

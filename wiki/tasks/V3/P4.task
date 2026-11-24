@@ -1673,6 +1673,12 @@ tasks
             [decided: agent requirements 2026-11-24] Before @task.V3.T111, the driver's slice end with no mail owed is
             the publication emits wait for. Why: Host R3 delivers after the publication that contains the turn, and no
             host publication exists yet. Reverse: T111's `publish` step 5.
+        comment      2026-11-24T03:10:59Z
+            [decided: user 2026-11-24] "recommendations to your questions are accepted": Q1 the Plan's onProps text is
+            fixed through @plan.Pending D44; Q3 the public names are accepted: Def.Props and Def.Emits Schemas, body
+            tokens P and emits, evidence Emitted and PropsChanged, error InvalidProps, the Story word guards(answers),
+            guard fillings guards: { allowed: ({ payload, memory }) => true | deny(..) } with guards.allowed.from(f) on
+            the fragment side.
 
     T78
         title       Number input on declared props and emits
@@ -4169,6 +4175,11 @@ tasks
                 not a Fake world step. For the user, still open: the raised time limits (`largeCart`, `manyRooms`,
                 `fragmentSweep`; measured cause: `reconcile` and record encoding grow with copies per turn), and the
                 thinner reload sweep for `load-` Stories.
+        comment     2026-11-24T03:11:00Z
+            [decided: user 2026-11-24] Raised time limits accepted as a recorded re-measurement (thousand-line cart 5.1
+            s, 64 rooms 4.0 s, fragment sweep 10.7 s), and the thinner reload sweep of the two load- Stories accepted;
+            @task.V3.T117 wins the time back (per-copy re-checks and whole-record re-encode each turn) and restores the
+            full sweep.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      done
@@ -4789,6 +4800,10 @@ tasks
             Limits re-measured (user decision 2026-11-23): `LIMITS.durability` from 7.4 s alone (11 to 13.6 s in the
             full stress run), `LIMITS.laneBound` from 25.8 s alone (39 to 51.5 s in it); both now pass the stress run.
             Measured at T122's fix round.
+        comment     2026-11-24T03:11:01Z
+            Owns from the Fragments slice (the user, 2026-11-24): win back the fragment copy cost (re-checking every
+            copy and re-encoding the whole saved record each turn) under the old limits, and restore the full reload
+            sweep of the two load- Stories.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

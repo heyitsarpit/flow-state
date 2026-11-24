@@ -328,3 +328,9 @@ decisions
         `keyed`, `state`, `optional`); `Flow.uncertain` already builds an event shape from a fields record in lowercase.
         **Why:** one naming rule for the namespace; the capitals came from one prose line, never a naming decision.
         **Proven by:** the fragment fixtures and type tests on the lowercase names. Owner: @task.V3.T109.
+    D44  @plan.Machines.O7: `onProps` is written `P.field.change({ when, event })` (accepted by the user 2026-11-24,
+         not merged)
+        **Before:** O7 says `onProps: [{ select, when?, event }]`. **After:** a props change is declared with the body
+        token `P`, `P.total.change({ when, event })`, as the user's PD1 answer and the Changes Spec write it, mirroring
+        context slots' `C.slot.change`. **Why:** one shape for every declared-input change; the fixtures use it.
+        **Proven by:** the Channels fixtures and their type tests. Owner: @task.V3.T76.
