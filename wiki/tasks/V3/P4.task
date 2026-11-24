@@ -1344,6 +1344,138 @@ tasks
             Split per @review.spec-cohesion-r2 question 15: @task.V3.T129 toaster (after root emits), @task.V3.T130 menu
             (after fragments). [proposed] This Task stays as their close-out; @task.V3.T78 joined the slice with the
             other consumer fixtures T129, T130, T73 (R48 fix 5).
+        comment     2026-11-24T09:25:06Z
+            State inventory, whole UI slice (T129, T130, T78; requirements lead, 2026-11-24). Fixture-only: every state
+            below is a fixture machine's memory or state; Flow owns timers, lanes, props and emits. One owner per state;
+            a table where two or more rules write it. The machine bodies are stubs until the build.
+
+              1. Toaster `toasts` (newest first). Owner: the Toaster's turn handlers, one list function. Table: Show new
+                 id: prepend, emit Shown {id, priority} (error assertive). Show known id: change in place, no Shown,
+                 `lasts` rewritten (only Show writes it). Update known id: title, description, kind; unknown: Denied
+                 Closed. Archive: as Show, kind loading, "Archiving T", card; commits archiveCard. Archived /
+                 ArchiveRefused / ArchiveUnsure for card c: the entry about c while loading becomes success "Archived T"
+                 / error "Couldn't archive T" (reason) / error "Not sure T was archived"; no entry: nothing. Restored c:
+                 the entry about c reads "Restored T". RestoreRefused c: raise UndoFailed into the copy of the entry
+                 about c, none if no entry is about c. Dismiss close: remove, emit Dismissed close and Focus (next in
+                 list, else previous, else "page"). Release swiped: remove, Dismissed swipe, no Focus. Expired: remove,
+                 Dismissed timeout. Release swiped or Expired while the entry's restore is out: Denied Busy. DismissAll:
+                 empty, Dismissed all for each in list order.
+              2. Toaster `pressed`. Writers: Press (add; Denied when unknown or already pressed), Release (remove), and
+                 every removal from (1) in the same turn.
+              3. Toaster `hovered`: Hover only. Preferences `toastMs`, `visibleToasts`: SetToasts only, read by the
+                 Toaster as context.
+              4. `expire` timers: Flow's schedule decision from keys (entries not loading and not sticky), restartOn
+                 {title, kind}, reasons Hovered, Hidden (index >= context visible), Pressing (id in pressed). Not
+                 written by the fixture.
+              5. Toast copy `failed`: UndoFailed sets, UndoDone clears; ends with its copy (KeyGone), so a reused id
+                 starts clean.
+              6. archiveCard and restoreCard lanes: the Toaster root (outlives toasts) and the menu's MenuAction
+                 instance. Flow-owned.
+              7. CardMenu state. Table: CLOSED.IDLE: Open t (Denied Disabled) to OPEN.MAIN, opener t; PressDown touch or
+                 pen to PRESSING (mouse: Denied); Shortcut archive (Denied ReadOnly) to SHORTCUT, emit Chose. PRESSING:
+                 LongPressed (500 ms) to OPEN.MAIN, opener from PressDown; PressMoved, PressUp to IDLE. SHORTCUT: exits
+                 Done, Failed to IDLE; Shortcut: nothing. OPEN: Open opener to CLOSED (no Focus); Close escape to CLOSED
+                 with Focus {opener}; Close outside, OpenerGone (opener absent from props 50 ms) to CLOSED. OPEN.MAIN:
+                 Choose rename or copy-link to CLOSED with Chose and Focus; Choose archive (Denied ReadOnly) to RUNNING
+                 with Chose; Move (Denied ReadOnly) to MOVE; Priority l emits Prioritized only when l differs from
+                 props. RUNNING: Done to CLOSED with Focus; Failed r to MAIN, nav.failed {archive, r}. MOVE: Picked b to
+                 CLOSED with Moving and Focus; Back to MAIN, highlight "move"; Pick of the card's own board
+                 Denied SameBoard.
+              8. CardMenu `opener`: written on each entry to OPEN (Open, LongPressed) and nowhere else; read by the
+                 `orphaned` keys and Focus.
+              9. MenuNav `highlighted`, `failed` (placed on OPEN, fresh each opening): Highlight, Back (highlight),
+                 Failed (failed). MoveTo `boards`: Loaded only.
+              10. Stepper `held`: Press only. Its value and settings are props (Flow), its changes emits.
+              11. OrderForm `lines`, `left`. lines: Add (append at 0), Quantity (clamp to 0..left), Stocked (clamp
+                  down); left: Stocked only.
+
+            Seams, one value each: Preferences to Toaster, context `showFor`, `visible`. Menu and stepper to their view,
+            props in and emits out. Stepper to OrderForm, only through the view (`Change {by}` relayed as `Quantity`),
+            since a machine hears no emit.
+
+            Real resources: the Runtime clock (every timer); the workspace and orders fakes (hold, release, drop at
+            response, refuse, restock; nothing they lack for these Stories); the store for Preferences and OrderForm
+            (persisted, IndexedDB layer). Gap: no release Story edits Preferences or OrderForm yet (the build's, R7 on
+            T129 and R8 on T78).
+        comment     2026-11-24T09:25:07Z
+            Routed comment of 2026-11-18 (A64, A65), mapped (requirements lead, 2026-11-24): both are this slice's
+            build, in the same files as the new fixtures. A64: the keys `flow-state-v3/fixtures/pay/CartApi`
+            (`fixtures/shop/services.ts`), `.../pay/ShopApi` (`fixtures/services/shop/services.ts`) and
+            `.../sync/GitApi` (`fixtures/services/git/services.ts`) take their folders' names. A65: `contracts.ts` no
+            longer exists and the cells machine already imports its Pay base from `fixtures/services/shop/`; left is
+            `fixtures/command-palette/machines/commands.ts`, Schemas and helpers in a folder for one definition and its
+            machine per file, which moves beside the app. Close gate: `rg '"flow-state-v3/fixtures/(pay|sync)/'`
+            returns nothing.
+        comment     2026-11-24T09:25:08Z
+            Fixtures proof (@convention.fixtures), UI slice, at the requirements commit. Shape: feature (rule): fixture;
+            usual; load; structure; samples; combos; sources; red today.
+
+              - Toaster on keyed, paused, restarted timers and root emits (Schedules R8, R11, R12; Changes R19), T129:
+                kanban (grown, app `kanbanUi`: new `Preferences`, `Toaster`, `Toast` ◂ `Toaster` via `.each`; new R
+                `boards`, T `archiveCard`, `restoreCard` on a new workspace service and fake). Usual
+                `kanban/toaster-usual`; load `kanban/load-toaster-burst` (L5, S8, 200 steps); structure
+                `kanban/toaster-full` (S2, E4 at 50 and 51); edges `kanban/toaster-edges` (E1, E5); wrong endings
+                `-reshown`, `-press-gone`, `-undo`; samples: the build's (R8); combos: context from Preferences,
+                root-owned writes with endings to a list, `.each` copies, emits; sources `toast.test.ts`,
+                `toast-swipe.test.ts` (mapping on T129). Red: the toaster's body is a stub, so no Story's emits step or
+                list holds.
+              - Card menu on props, emits, a trait on OPEN and two subroutines (Changes R12, R13, R16, R17, R19, R20),
+                T130: kanban `CardMenu` (local, `Story.machine`), `MenuNav`, `MenuAction`, `MoveTo`. Usual
+                `kanban/menu-usual`; load `kanban/load-menu-busy` (L5, 300 steps, 103 boards); structure: nested
+                subroutine under OPEN abandoned mid-load (`-move-abandoned`), S6 orders of the opener leaving
+                (`-trigger-gone`); edges: read-only and disabled props, a long press lifted early; wrong endings
+                `-archive-reopened`, `-move-abandoned`; sources `menu-*.test.ts` (mapping on T130). Red: the menu's body
+                is a stub.
+              - Stepper on props and `Change` (Changes R19, R20, I16), T78: number-input (changed: `Number/Stepper` in
+                `pending/`; new `Number/OrderForm`, R `stock`, T `saveOrder`, an orders service and fake). Usual
+                `number-input/usual`; load `number-input/stress` (150 gestures with reloads); structure
+                `number-input/order-many` (S2 × 64); edges `number-input/edges` (E6, step 0, min above max), NUMBER-1 to
+                NUMBER-11; combos: the view relays `Change` to the form's `Quantity`; sources `number-input.test.ts`
+                (T71's mapping). Red: the new face's body is a stub; E6 is red on today's step math too.
+              - Variety: keyed paused timers now in home, sign-in, transfers, command-palette and kanban; props in
+                command-palette, search, kanban and number-input; subroutines in shop, transfers, sign-in, wizard
+                and kanban.
+              - Registration: none yet, by design: the manifest test requires every exported Story registered and the
+                reload sweep runs each registered Story, so the toaster and order Stories sit in `pending/` and join
+                their manifests at the build (T129 R8, T78 R8). Menu Stories are machine Stories, which no
+                manifest lists.
+              - Gaps, each owned on its Task: persisted-shape restores (Preferences, OrderForm); lost answers for the
+                menu's archive and the boards load; the menu's archive shown as a toast (a host test); a step-level
+                `props` word for the generator (@task.V3.T97, routed by the Channels slice).
+        comment     2026-11-24T09:25:09Z
+            Sidecar review of the fixtures (five Haiku, effort high: toaster results, menu results, number input
+            results, the fixtures convention, one blind on toast ownership), each finding verified and logged
+            (requirements lead, 2026-11-24).
+
+              - Accepted and fixed: I15 read after close-all, not at the Story's end; the burst asserts at most three
+                count down and that toasts were shown (it passed on the stub: now red); a toast arriving out of view
+                (`-arrives-hidden`); E1 and E5 (`-edges`); E4 at exactly fifty; a lost archive answer (unknown carries
+                its card); a late undo refusal on a reused id (wrong ending, from the blind sidecar's scenario 2);
+                `Focus` names the opener (`{ trigger }`); the card's own board refused in Move to; a lifted long press;
+                the shortcut's refusal asserted by its `Failed` exit, not by the absence of `Unhandled`; menu busy tells
+                once per archive; NUMBER-4 down steps, NUMBER-6 open-field −1, NUMBER-10 at 399 ms; `max-lowered` stops
+                at its next step; E6, step 0 and min above max (`number-input/edges`, the step math's fault re-checked
+                by hand at 2^53 − 3, not the sidecar's 2^53 − 2, which steps right); the grown `kanbanUi` holds boards
+                and details too; the order form's `saved` counter dropped; upstream file names out of test titles;
+                stress codes in Story docs; event-name filters replaced by tokens.
+              - Changed: exact toast titles are the fixture's own product text, stated in the Story docs, not taken from
+                a rule.
+              - Rejected: the pending stepper's duplicate id and Story ids (the migration replaces the original in
+                place); `pending/` folders (the Channels slice's form for what cannot register yet); the focus test with
+                no assertion of its own (its `.emits` steps are the assertion, Testing O1); a hand-written `Entry` in
+                the type test (an exact pin is written out); `max: 50` (`.each` takes a bound, and a page shows fewer);
+                a menubar and the onOpenChange veto (dropped with reasons in the mappings); the variety gap (see the
+                proof's variety line).
+              - Blind sidecar on ownership: placement B (the toaster root owns archive and undo, outliving its toasts)
+                fits Changes R16, R17 and the house rule; under A a copy-owned undo is heard by a new copy of the same
+                id (subject-held). Decided below.
+        comment     2026-11-24T09:25:10Z
+            Flip lines (requirements lead, 2026-11-24): no red fails at load. A probe run of every `it.fails` as `it`
+            (46: toaster 19, menu 11, orders 4, stepper 12) failed each one on its Story's first `.emits` or held-call
+            step (StoryFailed: the stub tells nothing and calls nothing) or on its first assertion, never on an import
+            or a type. At the build, before each Task's code, switch its file's `it.fails` to `it`, run it, and confirm
+            each fails there; then build until each passes. The type limit pins are the two `@ts-expect-error T78
+            builds` lines in `tests/types/ui-primitives.test-d.ts`.
 
     T76
         title        Declared props on local actors
@@ -2264,6 +2396,79 @@ tasks
         comment     2026-11-21T18:39:42Z
             [proposed] Blocked by @task.V3.T127 (root emits) in place of @task.V3.T77, the close-out of both emit
             halves. Moved from slice @task.V3.T77 to @task.V3.T72: it owns no state, only reads props and emits.
+        comment     2026-11-24T09:25:15Z
+            Requirements, T78 number input on props and emits (requirements lead, 2026-11-24), one to one with the
+            acceptance. The new face is `fixtures/number-input/pending/stepper.ts` and its Stories `pending/stories.ts`,
+            red as `it.fails` in `tests/pending/number-input/stepper.test.ts` (12, loaded inside each test); the order
+            form is in the real tree, red in `tests/number-input/orders.test.ts` (4).
+
+              - R1 (acceptance 1): `Number/Stepper` becomes local with props `value`, `min`, `max`, `step`, `percent`,
+                `fractionDigits`, `wheel`, `disabled` (each with its default) and the emit `Change { by }`; no
+                `Configure`, `Set`, `StepBy`, `lastCommit`, `draft` or `started`; `held` written once on Press; `Blur`
+                carries the view's text. `by` is the change rounded to the field's grid places (9.3 − 9 is 0.3). Stories
+                use `.props(…)` and `.emits([...])`.
+              - R2 (acceptance 2, T71's mapping): NUMBER-1 to NUMBER-12 each kept as a pending test (mapping comment
+                below), the cases' Story ids kept.
+              - R3 (acceptance 3): `nub run check`, `nub run test`, and the faults `armon-keeps-deadline` and
+                `first-guard-only`, whose targets name `tests/number-input/number-input.test.ts`, re-aimed at the
+                migrated tests.
+              - R4 (acceptance 4, fixtures first): catalog step 6: the stepper's props and emit, the new shared
+                `Number/OrderForm` (R `stock` per line as its ceiling, T `saveOrder` with `latest`, the view relaying
+                `Change` as `Quantity`), Stories (in `fixtures/number-input/pending/order-stories.ts` until registered)
+                `number-input/order-usual`, `-order-restocked`, `-order-many` (S2 × 64), and `number-input/edges` (E6: +
+                from 2^53 − 3 asks for exactly 1; a step of 0 refused NoStep; min above max refused NoRange).
+                `stepping.ts#stepsBetween` rounds to 15 digits, so past 1e15 steps skip or stick (verified: + from 2^53
+                − 3 lands on 2^53 − 1, a change of 2; + from 1e15 + 1 changes nothing), so E6 is a real red today.
+              - R5 (acceptance 5, Types): limit pins in `tests/types/ui-primitives.test-d.ts`:
+                `Stepper.Emits.Change.Type` exactly `{ readonly by: number }` and `Stepper.Props.Type` exactly the eight
+                fields, each under `// @ts-expect-error T78 builds …`; the build deletes both directives and adds the
+                helper `(change: typeof Stepper.Emits.Change.Type) => change.by`. Close gate: `rg "@ts-expect-error T78
+                builds"` returns nothing.
+              - R6 (acceptance 6, Correctness): Changes R19 (every pending Story's `.emits` steps), R20
+                (`number-input/max-lowered`: a max lowered under a hold stops it at its next step; wrong ending: asking
+                past the new max), I16 (`.props` steps write no memory; NUMBER-12 asserts memory is only `held`), I5
+                (`played`'s emit rule), I14 (the reload sweep of the order Stories; the stepper's machine Stories are
+                remade from their props on reload).
+              - R7 (the routed comment, 2026-11-21, blocked by T127 not T77): mapped; T127 is done, so nothing blocks.
+              - R8 (persisted shape, registration): OrderForm is new and persisted: its restore after a release edit,
+                and the number-input manifest's stories, samples and `app` (`orderApp`), are the build's, when
+                `pending/` moves over the originals (`rg pending` is the close gate).
+        comment     2026-11-24T09:25:16Z
+            Mapping, T78 (T71's number cases kept; requirements lead, 2026-11-24). Each case's pending test asserts the
+            same behaviour on the new face, as an emit where it asserted `lastCommit`.
+
+              - NUMBER-1 at max AtBound, disabled Disabled, − still steps: `atBound`. NUMBER-2 End to the grid's top, +
+                AtBound, a small step moves: `endOfGrid`. NUMBER-3 typing follows within bounds, leaving clamps: `typed`
+                (`Blur` carries the view's text). NUMBER-4 percent 25%, ±1%, large +10%: `percent` (down steps kept).
+                NUMBER-5 3.75% at two digits, whole with none: `percentDigits`. NUMBER-6 from empty starts at 0 within
+                bounds (5 with min 5, −1 open): `fromEmpty`. NUMBER-7 a change back after a value set from outside is
+                told again: `backAgain`. NUMBER-8, changed: StepBy is gone, so "a value the view sets asks for nothing"
+                (`viewSet`). NUMBER-9 hold timing, 12 steps: `usual`. NUMBER-10 399 HOLD_DELAY, 460 HOLD_STOPPED,
+                nothing more: `holdToBound`. NUMBER-11 leaving mid-wheel ends it, its timer dies: `wheelLeft`. NUMBER-12
+                stress: `stress` (150 gestures with reloads; finite non-zero changes; memory only `held`; every
+                timer fires).
+              - Moved to view tests (@task.V3.T30): the shown text of NUMBER-3 to NUMBER-5; NUMBER-9 and NUMBER-12's
+                "one commit per interaction" and bounds check, since the view applies and clamps each
+                change (@convention.controlled-values).
+        comment     2026-11-24T09:25:17Z
+            [proposed] Question for the user, Q1 (requirements lead, 2026-11-24): where the stepper's value lives. W8b
+            ([decided: user 2026-11-16]) says the machine "updates `value` when it parses"; §9 R7 (same date) and this
+            Task's acceptance say a controlled value's emit carries the intent, `Change { by }`. The pending Stories
+            follow B.
+
+              A (W8b): `memory: { value: Flow.initial(Value, null) }` (existing), `props: { min, max, step, percent,
+              fractionDigits, wheel, disabled }` (NEW), `Change { by }` (NEW) emitted once per interaction on commit,
+              `by` = committed value − value at its start; a value set from outside stays the event `Set`. B
+              (recommended): `props: { value, min, max, step, percent, fractionDigits, wheel, disabled }` (NEW, value
+              too), `Change { by }` (NEW) emitted per step, wheel turn, key and parsed text; the view applies each
+              (`setQty((q) => clamp((q ?? 0) + by))`); no value in memory, so a value set from outside is a prop and
+              `Set` goes. Recommendation B: a hold outruns the parent's render (R7's reason), and A keeps two owners of
+              one value. Reverse: A's memory field and a commit-time emit; the pending Stories' emits steps change from
+              per step to per commit.
+        comment     2026-11-24T09:25:21Z
+            [decided: agent requirements 2026-11-24] A step of 0 is refused NoStep and a min above the max NoRange. Why:
+            the catalog asks for both edges and neither has a step to take; refusing keeps the field's value as the view
+            set it. Reverse: treat 0 as the format's own step, and clamp to max.
     T89
         title       Slice: Foundations
         status      done
@@ -3170,6 +3375,11 @@ tasks
               owner: `pay`'s port fake whose status read's cleanup throws, CleanupFailed under load (`pay` with
               sessions, `transfers`) and the `sync` interrupt-cleanup case; each scenario red before the build, and
               those cells marked used at the close.
+            - Diagnostics are data first: `summary` and `help` come from one message table keyed by code, as functions
+              of `(code, path, details)`; `details` is typed per code (a union keyed by code), and a test over every
+              code shows each fact a message prints is in `details`; renderers are pluggable formatters over the
+              structured Diagnostic (text by default, terse and JSON), and only the renderer escapes; no throw site
+              composes a sentence (the 27 template strings go).
             - Types: `Diagnostic` and `FlowError` keep their exported Schemas with exact `.Type`; `code` is the
               catalog's literal union; `details.reason` is each code's closed reason union, narrowed by `code`; the one
               store refusal is one literal; `FlowError.evidence` is typed, not `unknown`; `render` and `renderAll`
@@ -3224,6 +3434,13 @@ tasks
             [proposed] Owns CATALOG and Code; CATALOG.InvalidConfiguration.reasons derives from the keys of CHECKS,
             which @task.V3.T22 owns (@proposal.algo-resolutions C9), so T22 comes first. CleanupOverdue deletion is
             @task.V3.T123's (ReleaseOverdue), not this Task's.
+        comment     2026-11-24T09:28:03Z
+            [decided: user 2026-11-24] "okay accepted": diagnostics are data first: one message table keyed by code
+            derives summary and help from (code, path, details); details typed per code; renderers are pluggable
+            formatters (text, terse, JSON) and alone escape; no throw site composes a sentence. Why: one place for
+            wording, every printed fact also in data, escaping once (Diagnostics O4); prior art Effect's Schema issue
+            formatters and TypeScript and Rust message tables. Reverse: keep summary and help strings composed at the
+            throw site.
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
@@ -6852,6 +7069,87 @@ tasks
               @spec.Schedules.R8, @spec.Schedules.R11, @spec.Schedules.R12, @spec.Changes.R19; the Invariants its tests
               check after every step are @spec.Schedules.I5, @spec.Schedules.I7, @spec.Schedules.I15 (tests T1, T3–T6),
               @spec.Changes.I5 and @spec.Changes.I14.
+        comment     2026-11-24T09:25:11Z
+            Requirements, T129 toaster (requirements lead, 2026-11-24), one to one with the acceptance; red as
+            `it.fails` in `tests/kanban/toaster.test.ts` (19), its Stories in
+            `fixtures/kanban/pending/toaster-stories.ts` until registered (the manifest test requires every exported
+            Story registered, and a red Story in the reload sweep turns the suite red) and pinned in
+            `tests/types/ui-primitives.test-d.ts`. Slice inventory on @task.V3.T72.
+
+              - R1 (acceptance 1): `fixtures/kanban/machines/toaster.ts`, `toast.ts`, `preferences.ts` declare the
+                toaster with no hand-written type and no `Flow.keyed`: `expire` keyed by `{ id: Schema.String }`,
+                `pausedBy: ["Hovered", "Hidden", "Pressing"]`, `restartOn` {title, kind}; `Toast` copies via `.each({
+                of: "toasts", by: "id", max: 50 })`; `visible` and `showFor` are context from the new shared
+                `Preferences`; app `kanbanUi` (`ui-app.ts`). The build writes the two bodies (stubs today) to the slice
+                inventory's tables 1, 2 and 5.
+              - R2 (acceptance 2): usual `kanban/toaster-usual`; stress `kanban/load-toaster-burst` (L5, S8: 200 shows
+                over 40 ids, hovers, presses, swipes, closes, at most 4 ms apart) and `kanban/toaster-full` (E4, S2 at
+                50 and 51); each red.
+              - R3 (acceptance 3, Types): `Toaster.Emits.Shown.Type`, `Dismissed.Type`, the list entry, the copy entry
+                `{ key } & Toast.Memory.Type`, the expire key `{ readonly id: string }`, the reasons union, each exact
+                beside a refused misspelling; helper `(shown: typeof Toaster.Emits.Shown.Type) => shown.id`. Green from
+                this commit (the fixture adds no public word).
+              - R4 (acceptance 4, Correctness): Schedules R8 (`-paused`, `-hidden`, `-arrives-hidden`: one toast held
+                while another counts), R11 (`-updated`: title or kind restarts, an equal update does not, a sticky toast
+                given a length arms; `-arrives-hidden`: armed held with its full time), R12 (`-same-deadline`: by key
+                text, each its own turn; `-reshown`: a firing names its arming), Changes R19 (every Story's `.emits`
+                steps). Wrong endings: `-reshown`, `-press-gone`, `-undo` (a late refusal shows on a reused id).
+                Invariants after every step: Schedules I5 (`firedTwice`), I7 (`-hidden`, `-paused` pins of the other
+                timer), I15 (`-press-gone` "all closed"); Changes I5 (`played`'s emit rule), I14 (reload sweep of every
+                toaster Story but the burst).
+              - R5 (named faults, the build plants with edits in `tests/faults.ts`, targets
+                `tests/kanban/toaster.test.ts`): `firing-by-key` (Schedules R12, a firing matched by key, caught by
+                `-reshown`); `due-order-by-arming` (R12, equal deadlines in arming order, `-same-deadline`);
+                `one-reason-resumes` (R6/I3, clearing one reason resumes, `-paused`); `restart-on-any-change` (R7,
+                `-updated` "same title"); `held-time-counts` (I12, `-hidden`); `emit-dropped-on-removal` (Changes R19,
+                the root's emit of a turn that ends a copy dropped, `-queue`).
+              - R6 (edges): E1 and E5 in `kanban/toaster-edges` (0 and −1 ms run out at once, 2^31 − 1 armed, 2^31 shown
+                with its arming issue at `schedules.expire.schedule`); E7 is the event's decode at the door (no fixture
+                word); E8 does not apply (the toaster is not persisted: a reload empties it).
+              - R7 (persisted shape): `Preferences` is new and persisted; the build adds its restore after a release
+                edit (reorder, add, remove, rename) to `fixtures/kanban/stories/releases.ts`. Not red today: a gap,
+                owned here.
+              - R8 (registration): the build moves `pending/toaster-stories.ts` to `stories/toaster.ts` and adds its
+                Stories, a `toaster` samples set (E codes above) and the bench entry `turn.kanban.load-toaster-burst` to
+                `fixtures/kanban/index.ts`, and moves the manifest's `app` to `kanbanUi`. Not done now, since a red
+                Story in the reload sweep turns the suite red.
+        comment     2026-11-24T09:25:12Z
+            Upstream mapping, T129 toaster (ui-sdk 98ba9fd, `toast.test.ts` 31 and `toast-swipe.test.ts` 3; requirements
+            lead, 2026-11-24). Ported 21, dropped 13; each drop is for the user's read.
+
+              - toast.test.ts:30 newest first with an id: `kanban/toaster-queue` "three". :46 options merge: `-queue` "b
+                again" (title, description, kind, length in one Show). :63 kinds, errors assertive, loading stays:
+                `-usual` (error Shown assertive; loading never timed). :78 the toaster's default and Infinity:
+                `-preferences` (default from Preferences; sticky). :88 an id showing is changed, not added: `-queue` "b
+                again" (no second Shown; no `version`, W8d). :100 update never brings back: `-queue` (Update of a closed
+                toast Denied). :110 dismiss one or all with reasons: `-queue` (Dismissed close, all). :125 onDismiss can
+                keep a toast: `-undo` (a swipe refused while its undo is out; its close button closes). :135 promise
+                loads then fresh duration: `-archive`. :158 rejected promise to an error: `-archive` (refusal; a lost
+                answer too). :175 dismissed while loading stays closed: `-archive` "closed while out".
+              - Timers :214 expires after its duration: `-usual`. :224 Infinity never: `-preferences`. :232 pause keeps
+                the time left: `-paused`. :247 reasons hold separately: `-paused` (Hovered and Pressing at once). :261
+                pushed out of view waits, never shown never starts: `-hidden`, `-arrives-hidden`. :275 an update
+                restarts, a held toast waits: `-updated` (restart only on title or kind, W8d). :291 a canceled timeout
+                counts the full duration again: `-undo` (expiry refused while the undo is out; the undo's answer
+                restarts it). :313 Infinity to a number starts counting: `-updated` ("p counts").
+              - Focus :401 next, else before, else back: `-focus`. Buttons :449 a press that succeeds leaves no entry, a
+                failed one goes with its toast: `-undo` (failure on the copy; gone with it).
+              - toast-swipe.test.ts:50 a second finger can't start another swipe: `-press-gone` (a second Press
+                refused). :65 a swipe cut short by its region going away lets go: `-press-gone` (the press goes with the
+                toasts; wrong ending).
+              - Dropped: :56 framework elements are content (a view's rendering; titles are strings in Flow). :188 the
+                overlay host region (a view's DOM placement). :325, :332, :339, :346 swipe directions, axis, resistance,
+                outcome (frame-rate geometry stays in refs per @convention.interaction-state; the machine hears only
+                Press and Release { swiped }). :380 stack offsets (layout). :409, :428 confirm dialogs (the alert dialog
+                primitive, not the toaster; no Task owns it). :486 debug logging (Flow's trace and inspection cover it).
+                toast-swipe.test.ts:92 twice, mouse drag on selectable text (DOM text selection, a view test
+                for @task.V3.T30).
+        comment     2026-11-24T09:25:18Z
+            [decided: agent requirements 2026-11-24] The toaster root owns the archive and the undo; a `Toast` copy
+            holds only its undo's failure. Why: work outlives its toast but not its toaster, and a copy-owned write's
+            ending would reach a new toast of the same id (Changes R17, subject-held; two traces: undo then close then
+            reshow under A misdelivers, under B it shows on none). Reverse: `operations` on `Toast` with `whenAbandoned`
+            listing the undo's cancel.
     T130
         title       UI primitives wave 2: menu
         status      open
@@ -6889,6 +7187,81 @@ tasks
               tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Changes.R12, @spec.Changes.R13; the Invariants its tests check after every step are
               @spec.Changes.I1, @spec.Changes.I2 and @spec.Changes.I11 (tests T1, T6).
+        comment     2026-11-24T09:25:13Z
+            Requirements, T130 card menu (requirements lead, 2026-11-24), one to one with the acceptance; red as
+            `it.fails` in `tests/kanban/menu.test.ts` (11) and pinned in `tests/types/ui-primitives.test-d.ts`. Slice
+            inventory on @task.V3.T72.
+
+              - R1 (acceptance 1): `fixtures/kanban/machines/card-menu.ts` (local; props `triggers`, `readOnly`,
+                `disabled`, `priority`; emits `Chose`, `Moving`, `Prioritized`, `Focus { trigger }`; schedules
+                `longPress`, `orphaned` keyed by trigger), `menu-nav.ts` (trait on OPEN, the decided Q4a),
+                `menu-action.ts` (subroutine owning the archive), `move-to.ts` (subroutine loading R `boards`), no
+                hand-written type. The build writes the four bodies to the inventory's tables 7 to 9.
+              - R2 (acceptance 2): usual `kanban/menu-usual`; stress `kanban/load-menu-busy` (L5: 300 moves at most 2 ms
+                apart over 103 boards; every archive started is told once); each red.
+              - R3 (acceptance 3, Types), corrected from the Task's draft names: `CardMenu.Props.Type`,
+                `CardMenu.Emits.Chose.Type` (exact, beside a refused `move`), `MoveTo.Memory.Type["boards"]`,
+                `MoveTo.exits.Picked` in evidence (beside a refused `Cancelled`), the menu Story's `props` step (beside
+                a refused prop); helper `(memory: typeof MenuNav.Memory.Type) => memory.highlighted`. Green from
+                this commit.
+              - R4 (acceptance 4, Correctness): Changes R12 (`-archive`: the running archive settles inside its turn),
+                R13 (`-move-abandoned`, `-usual`: the submenu and the trait end with OPEN), R16 and R17
+                (`-archive-reopened`: work left by a closed menu still goes out and its ending reaches no later
+                opening), R19 (`.emits` steps), R20 (`.props` steps; `-trigger-gone`, `-read-only`, `-priority`). Wrong
+                endings: `-archive-reopened`, `-move-abandoned`. Invariants after every step: Changes I1, I2, I11 (the
+                `instances.ts` run rules every `played` run checks).
+              - R5 (named faults): `life-row-reaches-successor` gains this file as a target (caught by
+                `-archive-reopened`); new `abandoned-load-kept` (Changes R13 with Operations' release: a submenu's
+                subscription kept after its instance ends, caught by `-move-abandoned`'s "handled"); `orphan-key-kept`
+                (Schedules R11, a key that leaves keeps its timer, caught by `-trigger-gone`).
+              - R6 (registration): the menu Stories join `fixtures/kanban/index.ts` (stories, a `menu` samples set,
+                bench `turn.kanban.load-menu-busy`) at the build, as R8 on T129.
+              - R7 (gaps, each owned here): an archive answer lost (`MenuAction` Unsure), a boards load that fails or
+                returns only the card's board (E1), a reload mid-archive (E8), and the menu's archive shown as a toast
+                (the two meet only in the view; a host test, as `tests/command-palette/menu.test.ts` does).
+        comment     2026-11-24T09:25:14Z
+            Upstream mapping, T130 card menu (ui-sdk 98ba9fd, `menu-*.test.ts` 36; requirements lead, 2026-11-24).
+            Ported 23, dropped 13; each drop is for the user's read.
+
+              - menu-headless.test.ts:13 no document: holds by construction (the package has no DOM), no Story. :17
+                open, close, toggle, actions never touch the DOM: `kanban/menu-usual`. :51 pressing parts runs the same
+                paths: `-usual` (Choose closes, Open toggles). :80 onSelect gets a cancellable Event: dropped (a DOM
+                Event; a prevented select is the view's). :107 a disabled submenu trigger never opens: `-read-only`
+                (Move Denied ReadOnly). :125 choosing the selected radio still closes a closing menu: dropped (no radio
+                item of this menu closes on select). :140 choosing the selected radio keeps the menu open: `-priority`.
+                :149 a disabled root trigger never opens: `-read-only` (Open Denied Disabled).
+              - menu-pending.test.ts:17 pending and open until it resolves: `-archive`. :41 a rejection keeps it open
+                with the error: `-archive-refused`. :58 resolving after close and reopen leaves it open:
+                `-archive-reopened` (wrong ending). :73 a prevented onSelect keeps it open after resolving: dropped (DOM
+                preventDefault). :91 an item opening a popup closes at once: `-usual` (Rename tells the view and
+                closes). :108 onSelect and onAction both Promises: dropped (two hooks per item is a view API; one action
+                per item here).
+              - menu-lifecycle.test.ts:43 a shortcut waits for a pending action: `-shortcut`. :59 a rejected action is
+                never unhandled: `-shortcut` (the Failed exit). :68 no event when closed: dropped (a DOM Event). :97,
+                :105, :113, :128 a submenu refusing to close (sibling, highlight, resting pointer, parent): dropped (the
+                view's onOpenChange veto; a Flow menu refuses only in its own guards, and no item of this menu has a
+                product reason to refuse closing). :137 focus back when the submenu renders elsewhere: `-usual`,
+                `-move-abandoned` (Focus {trigger} from inside MOVE). :175, :204 a menubar menu that refuses to close:
+                dropped (no menubar in this app). :240 portalled submenu, focus to its trigger: `-move-abandoned`. :255
+                focus back after an item runs: `-usual` (Rename, Pick), `-archive`.
+              - menu-long-press.test.ts:33 a long press opens by touch: `-long-press`. :41 a finger that moves off
+                doesn't: `-long-press` (also lifted early). :50 a mouse press leaves it to right-click: `-long-press`.
+              - menu-trigger-unmount.test.ts:30, :42, :52, :62 the trigger leaving, binding again at once, a microtask
+                later, another leaving: `-trigger-gone`.
+              - menu-data.test.ts:79 item types known and :93 renderers pass every field: dropped (framework renderer
+                source checks).
+              - Catalog sources (trigger-menu.test.ts:183, a stale load never lands and aborts): `-move-abandoned`
+                ("handled" call status).
+        comment     2026-11-24T09:25:19Z
+            [decided: agent requirements 2026-11-24] The menu's running archive is a `MenuAction` subroutine at
+            OPEN.RUNNING (and CLOSED.SHORTCUT); `MenuNav` stays the trait on OPEN (Q4a). Why: closing the menu when the
+            archive answers moves the host out of OPEN, which a trait's callback may not do (LeavesPlacement); a
+            subroutine leaves by its exit, and its write waits for its own subject (Changes R17), so a stale answer
+            cannot close a menu reopened at MAIN. Reverse: root-owned archive with a guard reading the trait.
+        comment     2026-11-24T09:25:20Z
+            [decided: agent requirements 2026-11-24] The menu tells the view `Moving { board }` instead of sending
+            `CardArrived` to the other board. Why: every other choice of the menu goes to its view; a moved card is the
+            board's and the server's, and a machine Story has no board. Reverse: a `send(board(to), …)` action on Pick.
     T131
         title       Construction trust: the doors
         status      done
