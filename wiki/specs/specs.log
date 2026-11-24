@@ -796,6 +796,7 @@ note 2026-11-24T04:30:51Z
     Changes R16: the last will. A listed cancel releases only work commanded in earlier turns (taken before the
     turn's members run); the ending turn's commits and retries go out, and an earlier head left awaiting its
     interrupted call leaves the lane so they are not stuck behind it. Replaces the note above. Refs @task.V3.T153.
+
 note 2026-11-24T06:38:44Z
     Host Emits: until the host publication lands, the driver's slice end with no mail owed delivers; a listener's
     throw reaches `Host.report` as a FlowError coded Defect. A reload sweep drops a Story's `emits` steps after the

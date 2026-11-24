@@ -1347,7 +1347,7 @@ tasks
 
     T76
         title        Declared props on local actors
-        status       in_progress
+        status       review
         priority     high
         parent       [@T77]
 
@@ -1501,6 +1501,22 @@ tasks
         comment      2026-11-24T05:13:17Z
             [decided: user 2026-11-24] "for the channel work you can update now": a Types acceptance item added ahead of
             the public types convention proposal.
+        comment      2026-11-24T06:49:17Z
+            Build close (building lead, 2026-11-24): ready for review at c997bfaa. Props have Schema defaults
+            (collisions refused at `["props", name]`, PropWithoutDefault), are decoded at createActor and setProps
+            (InvalidProps), merged when served, published alone with `PropsChanged`, and their onProps reactions run in
+            declaration order before other mail; every reader gets `props`; refs on a props machine are refused in types
+            and at run time; `Story.machine` scripts one local actor, remade from its last props at each reload. Faults
+            caught: props-equal-publishes, props-undefined-kept, props-reactions-each-to-front, props-default-ignored,
+            invalid-props-enqueued, props-on-ref-admitted. Routed as before: runRules (T106), check(s, event) (T152),
+            props samples (T97). The menu's schedules moved onto READY: a machine body's root takes no `schedules` in
+            its types.
+        comment      2026-11-24T06:49:17Z
+            [decided: agent builder 2026-11-24] Local handles are `LocalActor<D>` with `setProps`, exported beside
+            `Actor` with `PropsPatchOf`. Why: a shared handle has no setProps. Reverse: one handle type.
+        comment      2026-11-24T06:49:18Z
+            [decided: agent builder 2026-11-24] Machine and fragment Stories stay out of app manifests and CLI discovery
+            (their subject has a focus). Why: they run their own stand-in app. Reverse: a manifest slot for them.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -6334,7 +6350,7 @@ tasks
             is superseded.
     T127
         title       Declared emits at the root
-        status      in_progress
+        status      review
         priority    high
         parent      [@T77]
 
@@ -6448,9 +6464,28 @@ tasks
         comment     2026-11-24T05:13:16Z
             [decided: user 2026-11-24] "for the channel work you can update now": a Types acceptance item added ahead of
             the public types convention proposal.
+        comment     2026-11-24T06:49:13Z
+            Build close (building lead, 2026-11-24): ready for review at c997bfaa. Root emits live in their Turn
+            (`Part.emits`), are checked by codec in the walk, recorded as `Emitted` after the turn's `Published`, judged
+            by the `emitBreaches` run rule on every run, and delivered by `host/emits.ts` at the driver's slice end with
+            no mail owed (T111's publication replaces it); `Story.emits` asserts exact ordered emits. Faults caught:
+            emit-per-step, deliver-owed-at-stop, emits-out-of-turn-order, report-dropped, emit-payload-unchecked,
+            emits-step-unordered. The listener-throw report test is `src/host/emit-report.test.ts`; the 128-device and
+            64-run Stories carry `/load-` ids. Not done: Haiku review sidecars.
+        comment     2026-11-24T06:49:14Z
+            [decided: agent builder 2026-11-24] A listener's throw reaches `Host.report` as a FlowError coded Defect;
+            the browser host reports a FlowError as itself. Why: it was told as a late CleanupFailed. Reverse: report
+            the raw Cause.
+        comment     2026-11-24T06:49:15Z
+            [decided: agent builder 2026-11-24] A reload sweep drops a Story's `emits` steps after the reload it
+            inserts. Why: they state the run without the reload; the run rule judges every variant. Reverse: skip
+            such variants.
+        comment     2026-11-24T06:49:16Z
+            [decided: agent builder 2026-11-24] An emit mapper's `event` is the payload, as every port mapper's; the
+            type pin was corrected. Why: the walk hands mappers the payload. Reverse: add `_tag` to every mapper.
     T128
         title       Fragment emits
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T77]
 
@@ -6533,6 +6568,16 @@ tasks
         comment     2026-11-24T05:13:18Z
             [decided: user 2026-11-24] "for the channel work you can update now": a Types acceptance item added ahead of
             the public types convention proposal.
+        comment     2026-11-24T06:48:55Z
+            Build close (building lead, 2026-11-24): ready for review. Fragments declare emits; an instance's emit
+            carries its address by value, also in the turn that ends it, and listeners hear `(payload, { key, keys })`
+            typed by placement. Guard ports: `Flow.guard` and `Flow.optional(Flow.guard(...))`, `guards.x` and
+            `guards.x.from(f)`; the host fills each, answered on its before view after the port's Schema checks the
+            payload; an unfilled optional port allows; `Story.fragment(...).guards(answers)` answers in a stand-in.
+            Faults caught: fragment-emit-at-root, keys-innermost-only, guard-fill-ignored, optional-guard-denies,
+            guard-reads-instance-view. New test `tests/turn/guard-ports.test.ts` covers an unfilled optional port.
+            Fragment Story checkpoints show the fragment's memory. The Shelf type pin renamed its memory field
+            (`lines`): a slot named like a field is refused.
     T129
         title       UI primitives wave 2: toaster
         status      draft
@@ -7750,7 +7795,7 @@ tasks
 
     T153
         title       Last will: listed cancels release only work from before the ending turn
-        status      in_progress
+        status      review
         priority    high
         parent      [@T77]
         description
@@ -7851,3 +7896,12 @@ tasks
             node, and of a raise into a fragment the same turn leaves (Machines O1, O2), stays here: both shapes still
             construct, and the build touching this lane code owns the red builder test. Why: no open Task owns fragment
             construction checks since T109 closed. Reverse: route to a construction-checks Task.
+        comment     2026-11-24T06:48:57Z
+            Build close (building lead, 2026-11-24): ready for review at 672e1c37 and later. A listed cancel releases
+            only work commanded before the ending turn (`lane-releases.ts`, one owner, the snapshot taken only when the
+            turn's ends release); a retry re-cueing a Held head is the ending turn's; an earlier head left Cancelling
+            steps aside so the new commit goes out. Construction refuses a raise into a slot the same alternative's
+            target leaves and a callback filling that leaves its placement (`LeavesPlacement`). Faults caught:
+            ending-turn-command-cancelled, retry-scoped-by-admission, stale-kept-beside-new, stale-blocks-new,
+            leaving-raise-builds, leaving-callback-builds. The wizard's SkipDriver now targets its own step, keeping the
+            two-moves refusal; Changes R16 text and specs.log updated.
