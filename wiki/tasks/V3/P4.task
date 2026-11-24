@@ -3952,6 +3952,20 @@ tasks
               Fault ending-turn-drops-commands caught.
             - Gates: nub run check zero; nub run test 25706 passed, 8 expected-fail; test:stress 154 passed;
               FLOW_SEEDS=20 generated 240 passed; nub run faults --only, all 21 faults of this slice caught.
+        comment     2026-11-24T02:11:07Z
+            Re-review 3 (independent, 2026-11-24): PASS at 988d4372, with two decisions left to the user (below). My
+            probe passes: a copy that commits an upload and whose own callback has the host remove it now sends the
+            upload. The three Stories in `tests/turn/ending-turn-commands.test.ts` are red at 1324c36b on their own
+            assertions (sent 0 not 1; endings [] not `notSent Cancelled`; sent 1 not 2) and green now. The listed cancel
+            withdraws the commit unsent, and the retry in the removing turn is sent. A read placed for the ended copy
+            (Lookup) ends with it and loses no ending owed elsewhere: only that copy would have heard it. `nub run
+            faults --only`: 21 of 21 caught. Targeted tests: 23,455 passed in 42 files. Stress: 154 passed.
+              Routed, not blocking:
+              - A dropped Refetch leaves no evidence, while Operations `refetch` with no slot gives "evidence only".
+              - `tests/turn/ending-turn-commands.test.ts` drives its fake with a mutable module flag (`server.lose`),
+                not a Fake world step. For the user, still open: the raised time limits (`largeCart`, `manyRooms`,
+                `fragmentSweep`; measured cause: `reconcile` and record encoding grow with copies per turn), and the
+                thinner reload sweep for `load-` Stories.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      review
@@ -4116,6 +4130,8 @@ tasks
             comment (2026-11-24).
         comment     2026-11-24T02:01:31Z
             Fix round 3 (builder, 2026-11-24), at 988d4372: no T110 change; ready for review with @task.V3.T109.
+        comment     2026-11-24T02:11:08Z
+            Re-review 3: PASS for the slice; see @task.V3.T109's re-review 3 comment (2026-11-24).
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
