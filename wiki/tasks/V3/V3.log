@@ -819,3 +819,8 @@ note 2026-11-24T08:24:37Z
 note 2026-11-24T08:34:49Z
     Channels T127, T76, T128, T153 done (close review PASS at e069de66). Page @page.T77-channels written; loop findings
     14-17 proposed. Next slice: UI (@task.V3.T72).
+
+note 2026-11-24T08:34:59Z
+    Regrouped (orchestrator, 2026-11-24): @task.V3.T73 (combobox, tree, token input) leaves the UI slice to run as its
+    own slice after it, so each builder run stays inside one context (loop finding 13). Reverse: set its parent back to
+    @task.V3.T72.

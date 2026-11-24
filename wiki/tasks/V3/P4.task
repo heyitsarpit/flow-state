@@ -1237,7 +1237,7 @@ tasks
         title       UI primitives, third wave: combobox, tree and token input fixtures
         status      draft
         priority    medium
-        parent      [@T72]
+
 
         blocked_by  [@T21, @T57, @T76, @T77]
         description
@@ -2201,7 +2201,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      draft
+        status      open
         priority    medium
         parent      [@T72]
 
@@ -6810,7 +6810,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
-        status      draft
+        status      in_progress
         priority    medium
         parent      [@T72]
 
@@ -6848,7 +6848,7 @@ tasks
               @spec.Changes.I5 and @spec.Changes.I14.
     T130
         title       UI primitives wave 2: menu
-        status      draft
+        status      open
         priority    medium
         parent      [@T72]
 
