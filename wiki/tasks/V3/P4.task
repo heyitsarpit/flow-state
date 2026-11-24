@@ -6441,6 +6441,31 @@ tasks
             `rules/seeds`, run rules), each equal alone to its time before A0 (4.4 to 4.8 s, 9.6 to 10.0 s); the runner
             sidecar saw the unchanged tree fail the same way in 2 of 3 baseline runs. These are the F and seeds
             rows' work.
+        comment     2026-11-24T18:14:11Z
+            Track R (runner), result: the runner is worth single-digit percent at most; 82 to 85% of a run is the tests
+            themselves (vitest "tests 83%"), so speed comes from F, the seeds test and the per-turn designs. Measured by
+            a Haiku sidecar on an APFS clone (scratchpad runner/vitest), checked by a second Haiku (effort high) against
+            Vitest 5.1.0's source; load 4 to 10 on 12 cores throughout, so differences under about 10% are noise. Full
+            default suite alone, wall time:
+
+            | Run | Default (s) | Stress (s) | Tests equal | Check |
+            | --- | --- | --- | --- | --- |
+            | Baseline, 3 runs | 163.8, 166.1, 167.4 | 429.5 | 1 of 3 (2, 3 timeouts) | n/a |
+            | `pool: "threads"` | 183.5 | - | no (6 timeouts) | unverified: no config saved |
+            | `isolate: false` | 158.3 (-4%) | 424.5 | no (seeds, reloads timeouts) | applied |
+            | rules isolated, rest `--no-isolate` | 197.4 | - | no | not comparable: ran 569 files, not 299 |
+            | `maxWorkers` 6, 10, 12, 16 | 190.7, 169.8, 183.0, 186.5 | - | 6: yes; others 2, 5, 10 timeouts | unverified: no config saved |
+            | sequencer longest first, alphabetical, shortest first | 171.5, 187.2, 201.9 | - | no | applied (drops BaseSequencer's own order) |
+            | `typecheck.enabled: false` (not comparable) | 168.0 | - | 202 type tests dropped | applied |
+            | `NODE_COMPILE_CACHE` | 168.1 | - | no (1) | misapplied: cold cache, no warm run |
+            | Bun runtime, config unchanged | 201.3 (+22%) | - | no (6 timeouts) | invocation plausible; Bun's doc covers `bun test` only |
+            | Vitest best + Bun | = Bun only: no Vitest option beat the baseline | - | - | - |
+
+            Each failure is a timeout of a test already at its limit under load (`rules/seeds`, `rules/reloads`,
+            `sweep-4`, sometimes generated, lanes, cart-lines), rising with worker count. `bun test` compatibility was
+            not tried. Untried and applicable per the reviewer: `vitest doctor`, `fileParallelism: false`. Not re-run:
+            the two unverified rows and a warm compile cache; none could reach the 10% the noise allows. Kept: no
+            runner change.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
