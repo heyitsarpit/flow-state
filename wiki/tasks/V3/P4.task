@@ -6150,6 +6150,14 @@ tasks
             `turn/schedule-sequences.test.ts` "bad appears" (20.9 s alone, 67.2 s full, a literal 120 s limit). A: T117
             also moves both limits into `LIMITS` from a measurement and reports whether F1 to F4 cut them; speed work on
             them only if they stay over. B: route them to a later Task.
+        comment     2026-11-24T14:14:47Z
+            [decided: user 2026-11-24] "all accepted, make this a hillclimbing task, find all possible optimisations
+            without losing code quality of course, set a 90 minute timer and a bunch of haikus sidecars, spend 90
+            minutes on this max": Q1 a 2.5 factor on time limits in the coverage run only; Q2
+            number-input/load-order-many, kanban/load-toaster-burst and kanban/load-menu-busy join the full-sweep
+            restore; Q3 the hard-coded limits of restore/corrupt.test.ts and turn/schedule-sequences.test.ts move into
+            LIMITS from a measurement. T117 runs as a hill-climb (skill:hillclimb), timeboxed to 90 minutes, with Haiku
+            sidecars; code quality may not drop.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

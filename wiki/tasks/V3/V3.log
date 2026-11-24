@@ -882,3 +882,7 @@ note 2026-11-24T13:14:26Z
 note 2026-11-24T14:04:19Z
     T117 requirements in at ee63c29e (runtime is about 85% of every slow row; four incremental-state changes proposed);
     requirements review started. Three questions for the user.
+
+note 2026-11-24T14:14:49Z
+    [decided: user 2026-11-24] T117's questions accepted; T117 runs as a 90-minute hill-climb with Haiku sidecars, code
+    quality kept.
