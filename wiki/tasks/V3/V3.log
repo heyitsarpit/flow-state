@@ -737,3 +737,6 @@ note 2026-11-24T01:36:35Z
 note 2026-11-24T01:47:07Z
     Fragments re-review 2 ISSUES at db7baeed: a commit issued in the turn that ends its copy is dropped (lost write);
     fix round 3 to the builder.
+
+note 2026-11-24T02:01:49Z
+    Fragments fix round 3 in at 988d4372 (ending-turn commands kept); re-review sent.
