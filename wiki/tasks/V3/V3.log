@@ -771,3 +771,7 @@ note 2026-11-24T03:29:54Z
 
 note 2026-11-24T03:43:31Z
     Channels requirements review started after the window reset (Opus lead, five Haiku sidecars).
+
+note 2026-11-24T03:58:04Z
+    Channels requirements review ISSUES at b0e543fa (emit check untested, onEmit types, host report observable, T153
+    edges); fix round to the requirements lead with the ending-turn retry ruling.
