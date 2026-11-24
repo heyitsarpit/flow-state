@@ -1474,6 +1474,9 @@ tasks
             Q5: `pager.test.ts` sweep, the palette sweep with the menu Stories); L5 `search/pager-burst` and "200
             patches in a row while the palette's run is held" (faults `props-coalesced` and `props-reaction-behind-mail`
             also aim there); props samples routed to @task.V3.T97; `check(s, event)` to @task.V3.T152.
+        comment      2026-11-24T03:57:26Z
+            Requirements review: ISSUES at 00ce35e1; blocking findings 5 in this Task's range, with routed items,
+            on @task.V3.T77.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -1794,6 +1797,91 @@ tasks
             Runtime disposed with mail owed records and never delivers); an exit filling cannot emit (a subroutine's
             exit filling is a host part, `PartCause.Exit`, and parts carry emits). Every `emits` list, both bursts and
             the express Story traced as expected.
+        comment      2026-11-24T03:57:25Z
+            Requirements review: ISSUES at 00ce35e1 (range 8eeb5c0c..7a47a5f5; independent lead, 2026-11-24). Six
+            blocking findings, all fixable in a requirements fix round with no new user ruling; the T153, emits, props
+            and guard reds I re-ran fail for their stated reason (`ending-turn-commands.test.ts:166` sent 0;
+            `kanban/comment.test.ts` first test faults "nothing held"; `comment-stale` passes; `nub run check:effect`
+            gives 70 errors, all in `tests/types/channels.test-d.ts`).
+
+              Blocking:
+
+                1. The emit oracle is unproven (T127, Testing O1, Changes I5). The new `.emits` step is the only content
+                   check for list order after a reverse, frozen copies, refused fan-outs and reload replays, but no test
+                   shows it fails on a missing, extra, reordered, wrong-payload or wrong-address emit, and no fault is
+                   planted in it. What an omitted `address` means (the root, or any address) and where its cursor stands
+                   in a reload variant are unstated. `emitBreaches` (`tests/pending/channels.ts:10`) passes when there
+                   are no `Emitted` records, and it credits an emit from a refused turn to an earlier published turn. I5
+                   is no run rule, although T127's acceptance says it is checked after every step. Evidence: a no-op
+                   step on a build that emits nothing passes `wizard/priced.test.ts:13-21`. Origin: new Story tooling
+                   was used as an oracle without its own wrong-ending checks. Missed because no test aims at the
+                   step itself.
+                2. The typed face is not pinned the way a user writes it (T127, T128, T76). Every `onEmit` positive
+                   passes a full handler record (`channels.test-d.ts:211-239`), and every fixture machine declares one
+                   root emit, so a build that requires every handler passes. Lines 218, 241 and 243 are then satisfied
+                   by a missing-key error, and user code such as `onEmit({ Change })` (@plan.Runtime.O3 example) is
+                   refused. Neither `.emits(ref, [{ name, payload, address? }])` nor `guards(answers)` has a type pin,
+                   so an erased `{ name: string; payload: unknown }` passes. Origin: the type tests pin the definition
+                   and the handle, not the Story words.
+                3. T127 A2 ("one host report") has no assertion. It was routed to @task.V3.T111 because no host report
+                   is observable outside a Story. That premise is wrong: `buildRuntime` with `Host.of({ report })`
+                   collects every report (`src/host/runtime.test.ts:310-330`). A build with zero reports, or two,
+                   passes `command-palette/told.test.ts:76`.
+                4. Host R3's user rule that an emit is delivered even when no snapshot changed (`Host.spec:43`, `:586`)
+                   has no check on the listener side. The one emit from a turn that changes nothing
+                   (`fixtures/sign-in/pending/reauth.ts:36`, `AskAgain` on Refused in RETRY) is checked only as
+                   evidence. A build that skips delivery on an unchanged publication loses the emit.
+                5. Props reactions (T76, Changes `Mail.Props` row, `Changes.spec:746-760`). No patch changes two
+                   reacting props (`menu.ts:84-87`: Listed, then Hidden), so "each reaction to the front, in declaration
+                   order" is unchecked; putting each reaction at the front in turn serves Hidden first. Inventory row 7
+                   (a `when` or mapper that throws becomes that reaction's outcome) has no check.
+                6. The edges of T153's last-will rule. (a) Inventory 10 scopes a listed cancel to "work admitted before
+                   the ending turn". `retry` re-cues a row admitted earlier (`src/core/lanes.ts:280-291`), so that scope
+                   cancels a retry issued in the ending turn, against the user's rule that commands issued in that turn
+                   go out. No check pairs a retry with a listed cancel (the retry test at
+                   `ending-turn-commands.test.ts:170` uses `kept`). Recommended row: work commanded in the ending turn
+                   (commit or retry) belongs to that turn. (b) No check mixes stale work on the wire with a new commit
+                   in the ending turn on the same lane. D1 has no earlier work and D2 has no ending-turn command, so
+                   "skip the listed cancels when the ending turn has a member on the lane, cancel everything otherwise"
+                   passes D1, D2 and D3. (c) The acceptance says the host leaves the state (Left), but D1 ends by Reset
+                   (`card-detail.ts:39`) and D3 by KeyGone. (d) The table has no HostEnded row (`Changes.spec:601`,
+                   `src/core/instances.ts:146`): a child's ending-turn commands when its host ends. Origin: the table
+                   was read from R16's causes, not from how `lanes.ts` holds a retried row.
+
+              Routed (non-blocking):
+                - T127: `Host.spec:469` (`final` is `publish` with `all`, whose step 5 delivers) contradicts `:605` and
+                  `:623` (owed turns at stop are never delivered). The tests pin the second reading, so fix the
+                  Spec's wording.
+                - T127: `sign-in/told.test.ts:141` awaits a promise that only a delivery resolves. A build that never
+                  delivers times out at 144, not at its flip line 149. Use `settled`.
+                - T127: `onEmit` after `Final`, and a Runtime disposed inside a delivery, are undecided (`Host.spec:476`
+                  covers `subscribe` only).
+                - T128: only Exit is checked for an instance that ends in its emitting turn; add a copy removed
+                  (KeyGone) in that turn.
+                - T128: a guard filling that throws (W7), or that reads memory written in the same turn (before view,
+                  `Changes.spec:384`), is unchecked. A `key` that is not a string is unpinned, since every fixture's
+                  `by` field is a string.
+                - T76 and @task.V3.T29: `Story.app`'s `create` step takes no props (`src/host/testing/steps.ts:64`),
+                  unlike `createActor`.
+                - The build: rename the slice name ("channels") in `tests/pending/channels.ts`, `channels.test-d.ts` and
+                  the app id `types-channels`. Inventory 9 is stale after Q2. Name one owner of `Mail.Props` (inventory
+                  6 names the tx mail functions; T76 names the mailbox). T76's Supersedes names
+                  `following.ts#following`, but the file exports `makeFollowing`.
+
+              Sidecars (five Haiku, effort high):
+                - Blind A: not blind. It read the Task comments, so I diffed its Spec-cited list myself. Accepted: 5 and
+                  6c. The others were covered or routed.
+                - Blind B: accepted 6a, 6b and 6d, the final/stop contradiction, the guard rows and the KeyGone emit.
+                  Rejected: listener feedback loops (user code, each a new slice). Changed: "Stop is untested" folded
+                  into the Spec fix.
+                - Flip A: accepted the timeout at 141. Rejected: re-entry inside the inspector (`driver.input` queues
+                  while it runs, `driver.ts:402`), "tsc unverified" (I ran it: 70 errors) and the hand-written
+                  `PagerProps` (it is an expected-type pin; the helper uses `typeof Pager.Props.Type`).
+                - Flip B: accepted 1, 2 (with Flip A's weak negatives), 3 and 4, and changed G6 into 6c. Noted: G7 (key
+                  type) and G8 (guard return type).
+                - Cohesion: accepted 6d, the Story create step and the stale pointers. Rejected: the type check being
+                  red (the stated staging), bare `guards.quiet` (bare like `callbacks.onSaved` in `comment-box.ts:33`)
+                  and missing error codes (the build adds them).
 
     T78
         title       Number input on declared props and emits
@@ -6204,6 +6292,9 @@ tasks
             `sign-in/told.test.ts` "a Runtime disposed while the sign-out's slice still owes mail never delivers its
             emit"; L5 is `palette/told-burst` (fault `emits-out-of-turn-order` also aims there); the listener-throw
             report is routed to @task.V3.T111.
+        comment     2026-11-24T03:57:26Z
+            Requirements review: ISSUES at 00ce35e1; blocking findings 1-4 in this Task's range, with routed items,
+            on @task.V3.T77.
     T128
         title       Fragment emits
         status      open
@@ -6274,6 +6365,9 @@ tasks
             characters once express is chosen (`shop/courier-express`); fault `guard-reads-instance-view` (the filling
             handed the form's memory) aims there. Fragment emits are asserted by `.emits(ref, [{ name, payload, address
             }])` steps.
+        comment     2026-11-24T03:57:27Z
+            Requirements review: ISSUES at 00ce35e1; blocking findings 1, 2 in this Task's range, with routed items,
+            on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
         status      draft
@@ -7478,3 +7572,6 @@ tasks
             in its own turn, and a discard), S9 at every step (sweep); load and samples: none (owed by this slice's
             build with the kanban samples); sources: none. Real resources: the boards fake server (held and released
             calls), the store (reloads).
+        comment     2026-11-24T03:57:28Z
+            Requirements review: ISSUES at 00ce35e1; blocking findings 6 in this Task's range, with routed items,
+            on @task.V3.T77.
