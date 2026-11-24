@@ -730,3 +730,6 @@ note 2026-11-24T01:18:15Z
     Fragments re-review ISSUES at 173eef6a (alarm handed to a reset trait's successor; memory field and slot name clash
     accepted; X3 and disposal faults plantable together); fix round 2 to the builder. T110 acceptance wording amended
     (Turn record skipped, list order).
+
+note 2026-11-24T01:36:35Z
+    Fragments fix round 2 in at 1324c36b; re-review sent.
