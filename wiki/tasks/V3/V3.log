@@ -853,3 +853,7 @@ note 2026-11-24T09:59:30Z
 note 2026-11-24T11:00:14Z
     [deferred: user 2026-11-24] @task.V3.T73 (combobox, tree, token input) deferred and out of P4's Order; the popup and
     listbox families are its reopen shape. Reopen if: a feature needs them or the user asks.
+
+note 2026-11-24T11:30:44Z
+    UI T129, T130, T78 at review (builder through 0a3ac3d6; two runtime fixes; stress sweep shards time out under the
+    full stress run); slice close review sent to the requirements reviewer.
