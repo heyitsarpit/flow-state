@@ -331,6 +331,7 @@ describe("when an undo is offered (Changes R17; Schedules R6)", () => {
     expect(memoryAt(run.checkpoints.archived).toasts).toEqual([
       expect.objectContaining({ id: "t1", title: "Archived Write the spec", kind: "success" }),
     ]);
+    expect(expireAt(run.checkpoints.archived)).toEqual([due("t1", 7000)]);
     expect(
       evidenceOf(run, Toaster.E.Undo).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
     ).toEqual(["NothingToUndo"]);

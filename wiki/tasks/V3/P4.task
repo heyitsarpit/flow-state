@@ -1777,6 +1777,15 @@ tasks
               words from its card's stand (each stand change moves every toast about the card, as `movedAfter` does), or
               keep at most one toast per card (a new id about a listed card is refused, or takes the existing toast's
               place). Give two traces of this probe, and a Story step in `-archive-out`.
+        comment     2026-11-24T13:11:19Z
+            Fix round 3, card toasts redesigned once (building lead, 2026-11-24): traces and inventory above; T129,
+            T130, T78 back to `review`. A card has one toast; its words are derived from its archive in `withToasts`;
+            Archive and Archived for a card with a toast move that card's archive whatever id they carry. Red first:
+            `-archive-out`'s Archived {t2, c1} (Shown t2 where none was owed); every earlier toaster Story green
+            unchanged. Faults `card-toast-doubled`, `card-words-written`, `archive-takes-other-toast` (re-planted), with
+            the other toaster faults: 8 of 8 caught. Evidence: check 0; suite alone 25880 passed, 8 old expected fail;
+            stress alone 151 passed, 3 timed out (two land shards at 295.6 s, bench proofs at 84.4 s; the previous run
+            passed all 154): @task.V3.T117's, nothing raised; `rg` gates empty.
 
     T76
         title        Declared props on local actors
@@ -2637,7 +2646,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -7404,7 +7413,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -7588,9 +7597,35 @@ tasks
         comment     2026-11-24T12:58:18Z
             Re-review 2 (reviewer, 2026-11-24): ISSUES; one blocker, a second toast about the same card leaves the first
             loading for good; the area is redesigned once. See @task.V3.T72.
+        comment     2026-11-24T12:59:03Z
+            Redesign before build, a card toast's words (building lead, 2026-11-24; the third finding in this area).
+            Probe: `archive.hold()`, Archive {t1, c1, "Spec"}, Archived {t2, c1, "Spec"}, `archive.release()`.
+
+            - Today: Archive lists t1 "Archiving Spec" (loading, untimed), archives {c1: Archiving}. Archived takes its
+              new-id alternative: prepends t2 "Archived Spec", Shown t2, archives {c1: Archived}. ArchiveDone c1 finds
+              c1 not Archiving and does nothing. t2 times out; t1 reads "Archiving Spec", loading, for good.
+              Wrong ending.
+            - After: Archived finds c1's toast t1 and moves c1 to Archived; no t2, no Shown. t1's words follow from c1's
+              state: "Archived Spec", success, so its timer starts; ArchiveDone c1 does nothing; t1 times out at 5 s.
+
+            State inventory, one owner each:
+            1. `toasts` (order, id, lasts, card; a card has at most one toast): owner `withToasts`, the only writer. A
+               card toast's title, description and kind are derived by it from `archives[card]` on every write; no event
+               writes them.
+            2. `archives` (one stand per card with a toast): written only by Archive, Archived, the archive's answers
+               and Restored, each by card; pruned by `withToasts` with the last toast about its card.
+            3. `pressed`: Press and Release; pruned by `withToasts`. 4. `hovered`: Hover. Rows: Archive or Archived for
+               a card with a toast: that toast, whatever id (Archive commits); for a card with none: a new id is listed
+               and Shown; a listed id about another card or none: refused `AboutACard`.
+        comment     2026-11-24T13:00:49Z
+            [decided: agent orchestrator 2026-11-24] A card has at most one toast, keyed by its card; its title,
+            description and kind are derived from the card's archive by the list's one writer (toaster.ts#withToasts),
+            and Archive or Archived for a card with a toast address that toast whatever id they carry. Why: store facts,
+            derive views (AGENTS.md); the third finding on who writes a card toast's words. Reverse: words written per
+            event with guards. Faults: card-toast-doubled, card-words-written, archive-takes-other-toast.
     T130
         title       UI primitives wave 2: menu
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 

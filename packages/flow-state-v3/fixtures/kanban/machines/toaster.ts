@@ -164,10 +164,18 @@ const wordsOf = (stand: Stand) => {
   return said[stand._tag];
 };
 
-// The one writer of the list: every change of the toasts goes through it, so a press and a card's
-// archive leave with the last toast about them, in the same turn.
+// The one writer of the list: every change of the toasts goes through it. A card toast's words are
+// derived here from its card's archive, never written by an event; a press and a card's archive
+// leave with the last toast about them, in the same turn.
 const withToasts = (memory: Memory, toasts: ReadonlyArray<Listed>, archives = memory.archives) => ({
-  toasts,
+  toasts: toasts.map((t) =>
+    t.card === null
+      ? t
+      : Option.match(Option.fromUndefinedOr(archives[t.card]), {
+          onNone: () => t,
+          onSome: (stand) => ({ ...t, ...wordsOf(stand) }),
+        }),
+  ),
   pressed: memory.pressed.filter((id) => toasts.some((t) => t.id === id)),
   archives: Object.fromEntries(
     Object.entries(archives).filter(([card]) => toasts.some((t) => t.card === card)),
@@ -184,7 +192,7 @@ const shownAfter = (memory: Memory, entry: Listed, archives = memory.archives) =
     archives,
   );
 
-// A card's archive shown on the toast `id`, standing as `stand`.
+// A card's first toast, listed under `id`, its archive standing as `stand`.
 const aboutAfter = (memory: Memory, id: string, card: string, stand: Stand) =>
   shownAfter(
     memory,
@@ -192,13 +200,12 @@ const aboutAfter = (memory: Memory, id: string, card: string, stand: Stand) =>
     { ...memory.archives, [card]: stand },
   );
 
-// A card's archive moves on: the toast about it says so, its length kept.
+// A card's archive moves on: its one toast says so, whatever id named it, its length kept.
 const movedAfter = (memory: Memory, card: string, stand: Stand) =>
-  withToasts(
-    memory,
-    memory.toasts.map((t) => (t.card === card ? { ...t, ...wordsOf(stand) } : t)),
-    { ...memory.archives, [card]: stand },
-  );
+  withToasts(memory, memory.toasts, { ...memory.archives, [card]: stand });
+
+// A card with a toast already: the event addresses that toast, whatever id it carries.
+const hasToast = (memory: Memory, card: string) => Option.isSome(aboutCard(memory, card));
 
 const titleOf = (memory: Memory, card: string) => Option.getOrThrow(standOf(memory, card)).title;
 
@@ -281,36 +288,36 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
     },
     Archive: [
       {
-        guard: [({ memory, event }) => !isListed(memory, event.id) || deny("Listed")],
+        guard: [
+          ({ memory, event }) => !isListed(memory, event.id) || deny("Listed"),
+          ({ memory, event }) => !hasToast(memory, event.card) || deny("CardShown"),
+        ],
         updateMemory: ({ memory, event }) =>
           aboutAfter(memory, event.id, event.card, { _tag: "Archiving", title: event.title }),
         emit: [emits.Shown.from(({ event }) => ({ id: event.id, priority: "polite" }))],
         actions: [O.archiveCard.commit(({ event }) => ({ card: event.card }))],
       },
       {
-        guard: [
-          ({ memory, event }) =>
-            Option.contains(cardOf(memory, event.id), event.card) || deny("AboutACard"),
-        ],
+        guard: [({ memory, event }) => hasToast(memory, event.card) || deny("AboutACard")],
         updateMemory: ({ memory, event }) =>
-          aboutAfter(memory, event.id, event.card, { _tag: "Archiving", title: event.title }),
+          movedAfter(memory, event.card, { _tag: "Archiving", title: event.title }),
         actions: [O.archiveCard.commit(({ event }) => ({ card: event.card }))],
       },
     ],
     Archived: [
       {
-        guard: [({ memory, event }) => !isListed(memory, event.id) || deny("Listed")],
+        guard: [
+          ({ memory, event }) => !isListed(memory, event.id) || deny("Listed"),
+          ({ memory, event }) => !hasToast(memory, event.card) || deny("CardShown"),
+        ],
         updateMemory: ({ memory, event }) =>
           aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),
         emit: [emits.Shown.from(({ event }) => ({ id: event.id, priority: "polite" }))],
       },
       {
-        guard: [
-          ({ memory, event }) =>
-            Option.contains(cardOf(memory, event.id), event.card) || deny("AboutACard"),
-        ],
+        guard: [({ memory, event }) => hasToast(memory, event.card) || deny("AboutACard")],
         updateMemory: ({ memory, event }) =>
-          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),
+          movedAfter(memory, event.card, { _tag: "Archived", title: event.title }),
       },
     ],
     ArchiveDone: [

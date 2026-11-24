@@ -198,6 +198,20 @@ export const uiFaults: ReadonlyArray<Fault> = [
     ],
   },
   {
+    name: "card-toast-doubled",
+    tests: [TOASTER],
+    says: "a card archived elsewhere under a new id gets a second toast, so the first stays loading for good",
+    rule: "the toaster's card toasts, one per card",
+    edits: [
+      {
+        file: TOASTER_MACHINE,
+        find: '          ({ memory, event }) => !hasToast(memory, event.card) || deny("CardShown"),\n        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+        replace:
+          '        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+      },
+    ],
+  },
+  {
     name: "archive-takes-other-toast",
     tests: [TOASTER],
     says: "an archive of one card under the id of a toast about another replaces it, so the first card's answer finds no toast",
@@ -205,9 +219,22 @@ export const uiFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: TOASTER_MACHINE,
-        find: '            Option.contains(cardOf(memory, event.id), event.card) || deny("AboutACard"),\n        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+        find: '        guard: [({ memory, event }) => hasToast(memory, event.card) || deny("AboutACard")],\n        updateMemory: ({ memory, event }) =>\n          movedAfter(memory, event.card, { _tag: "Archived", title: event.title }),',
         replace:
-          '            true,\n        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+          '        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+      },
+    ],
+  },
+  {
+    name: "card-words-written",
+    tests: [TOASTER],
+    says: "a card toast keeps the words it was listed with, so its archive's answer never shows",
+    rule: "the toaster's card toasts, words derived from the archive",
+    edits: [
+      {
+        file: TOASTER_MACHINE,
+        find: "          onSome: (stand) => ({ ...t, ...wordsOf(stand) }),",
+        replace: "          onSome: () => t,",
       },
     ],
   },
