@@ -3832,6 +3832,13 @@ tasks
               - Flip A: weakenings verified; the sweep and limit changes are for the user; the I3 scope routed.
               - Coverage: accepted into 3 and 4; the empty-array filling routed; dead and defect-only lines noted.
               - Cohesion: accepted into 1 (verified by probe); the boot-place candidate is unverified; the rest routed.
+        comment     2026-11-24T00:19:41Z
+            Resume note (builder, 2026-11-24): fix round not started; tree clean at 9167df86, builder stopped at its
+            fourth compaction. Next: the six blocking items in the close review comment (2026-11-24T00:17:59Z), each
+            Story red first plus a planted fault in tests/fragment-faults.ts. Origins named there: (1) walk-state.ts:303
+            vs instance-steps.ts:117, one Start owner; (2) walk.ts:309 iterates w.live, order by repaired rows; (3)
+            EachFault in fragment-types.ts and instances.ts:224-229; (5) Turn.skipped never emitted, evidence.ts lacks a
+            field; (6) sweep.ts:194 add instanceRules.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      in_progress

@@ -717,3 +717,7 @@ note 2026-11-24T00:18:39Z
     Fragments close review ISSUES at c07d0961 (copies restarted on add, raise order after reorder, .each without by
     drops entries, 10 faults missing, Unhandled evidence, sweeps without instance rules); fix round to the builder. For
     the user: raised limits and the thinner load sweep (copy checks and whole-record re-encode per turn).
+
+note 2026-11-24T00:19:53Z
+    Fragments builder rotated out at its fourth compaction before the fix round (resume note on @task.V3.T109); a fresh
+    building lead takes the fix round.
