@@ -761,3 +761,6 @@ note 2026-11-24T03:04:34Z
 note 2026-11-24T03:11:02Z
     [decided: user 2026-11-24] Channels Q1 (@plan.Pending D44) and Q3 names accepted; Fragments' raised limits and
     thinner load sweep accepted, @task.V3.T117 wins them back.
+
+note 2026-11-24T03:17:48Z
+    [decided: user 2026-11-24] Last-will rule for ending-turn commands: new @task.V3.T153 in the Channels slice.
