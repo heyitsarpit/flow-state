@@ -123,6 +123,23 @@ export const lostThenReload = bankStory("transfers/lost-then-reload")
   .checkpoint("reloaded");
 
 /**
+ * A transfer's answer is lost, so it ends unknown at its deadline; its one resend lands and answers
+ * the same Attempt; then the tab reloads: the record restores the answer, never the unknown.
+ */
+export const unknownAnsweredThenReload = bankStory("transfers/unknown-answered-then-reload")
+  .ensure(account)
+  .world(Bank.transfer.drop({ at: "response" }))
+  .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+  .advance("31 seconds")
+  .checkpoint("unknown")
+  .send(account, Transfers.E.Resend({ transferId: "t1" }))
+  .advance("1 second")
+  .checkpoint("answered")
+  .reload()
+  .ensure(account)
+  .checkpoint("reloaded");
+
+/**
  * A transfer that never answers: the nudge at 20 seconds, then the commit's own deadline at 30,
  * then a release that delivers nothing.
  */
@@ -611,6 +628,7 @@ export const stories = {
   usual,
   declined,
   lostThenReload,
+  unknownAnsweredThenReload,
   deadline,
   long,
   heldAtDisposal,

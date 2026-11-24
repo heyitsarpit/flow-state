@@ -46,6 +46,9 @@ export const workDrift = (world: World, machines: ReadonlyMap<string, Compiled>)
 
   for (const d of world.displaced.values()) actors.set(actorKey(d.actor), d.actor);
 
+  for (const rows of world.owed.values())
+    for (const row of rows) actors.set(actorKey(row.actor), row.actor);
+
   return [...actors.values()].flatMap((actor) => {
     const parts = workPartsOf(world, actor);
 

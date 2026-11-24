@@ -8,6 +8,7 @@ import {
   heldAtDisposal,
   long,
   lostThenReload,
+  unknownAnsweredThenReload,
 } from "../../fixtures/transfers/stories/usual.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { checked } from "../rules/rules.ts";
@@ -56,6 +57,17 @@ describe("transfers", () => {
       expect(reloaded.read(account)?.memory).toEqual({ notice: "check your statement" });
     },
   );
+
+  it("an unknown answered by its resend, then a reload, restores the answer and no unknown (Records Lanes and rows; Restore R3)", async () => {
+    const run = checked(await unknownAnsweredThenReload.run());
+    const work = (cut: Cut) => [...cut.records.stored.keys()].filter((k) => k.startsWith("work/"));
+
+    expect(work(run.checkpoints.unknown)).toEqual(["work/Bank/Transfers/acct-1"]);
+    expect(endings(run)).toEqual(["unknown NoResponse", "success success"]);
+    expect(work(run.checkpoints.answered)).toEqual([]);
+    expect(work(run.checkpoints.reloaded)).toEqual([]);
+    expect(row(run.checkpoints.reloaded, "t1")).toEqual(Option.none());
+  });
 
   it("runs the long Story, every send of one transfer carrying one idempotency key (WriteLanes R5, WriteLanes I6)", async () => {
     const run = checked(await long.run());

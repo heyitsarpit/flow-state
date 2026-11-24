@@ -684,8 +684,11 @@ const sameEntries = <V>(
     return held !== undefined && same(held, value);
   });
 
-const sameOrder = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
-  a.size === b.size && [...a].every((member, at) => [...b][at] === member);
+const sameOrder = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
+  const inB = [...b];
+
+  return a.size === b.size && [...a].every((member, at) => inB[at] === member);
+};
 
 const sameMembers = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
   a.size === b.size && [...a].every((member) => b.has(member));

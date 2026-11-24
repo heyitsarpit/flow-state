@@ -6289,6 +6289,50 @@ tasks
 
             `nub run faults --only` with the three: 3 of 3 caught; target files pass unchanged (44 tests). Timings not
             re-run (lead's numbers, unverified); `nub run check` not run.
+        comment     2026-11-24T14:55:04Z
+            Design candidates from the sidecars (lead-verified diffs, ranked after F; scratch only, not built):
+            - G1 Lane turn ends that stay (owed rows 2631 to 1877 ms, cancels 3819 to 3414 ms, interleaved n=3; evidence
+              JSON byte-equal on both Stories). `flushLanes` applies TurnEnded to every lane of the actor; most cells
+              are Stay, and Stay performs nothing (code:packages/flow-state-v3/src/core/lane-moves.ts#perform) and its
+              Lane act yields no evidence. Change: skip lanes whose cell on TurnEnded is Stay, read from the same table.
+              Better form with A: TurnEnded only to the lanes the turn touched.
+            - G2 Owed row replace by index, not `flatMap` over every row per write (owed rows about -19% alone).
+              Subsumed by D's rows-by-id index; take D's form.
+            - G3 Run rules: R24's JSON check by a plain walk before `Schema.is(Schema.Json)`, and `writtenByText` memo
+              nested by key then text (rooms `breachesOf` 41 to 32 ms, board 7.3 to 3.6 ms; about 1% of a run). Risk: a
+              second definition of JSON data.
+            - G4 `evidenceOf`'s match table hoisted to module level (receipts about -3%, evidence byte-equal). Small.
+            - G5 Canonical writer without Option per node and with string concat (-28% in isolation, below Story noise).
+              Small; recheck after C.
+            - Driver and Effect host loop: 2 to 4% of a Story; no candidate. Suite config (read-only): `isolate: false`
+              for fixture-heavy files and splitting the slowest sweep files, unmeasured; needs a timing run alone.
+        comment     2026-11-24T15:12:19Z
+            Drift cadence (lead, per the user's Q2 and the H1 to H4 review): every step of a Story's own run checks the
+            world's indexes, alarms, list indexes and each work entry the step made (`madeEntryDrift`: a lane, displaced
+            Attempt or row not seen at an earlier step, or a lane whose head's unknown is new, against its fresh form);
+            every cut also checks each whole work record (`workDrift`, now over owed-row holders too). Forked runs check
+            at cuts. Why: a whole fresh encode per step made the suite O(steps x record) again (two default tests over 5
+            s; the suite ran past 12 min and was stopped); the per-step check is in proportion to what the step made,
+            the whole check stays at cuts. Reverse: run `workDrift` per step where a record stays small. Design A, build
+            order (one commit and measurement each; @proposal.core-incremental-algorithms A): (1) `Turn.touched` from
+            the walk's memories, moves, steps and work, and `scopesOf(change)` once in `apply`; `scopeDrift` per step
+            compares each row's scoped result with its full form. (2) `syncAlarms` over `Scopes` (root when its
+            schedules moved, touched instances, every scope on All). (3) `instancesTurned` over touched instances. (4)
+            `placeScopes`. (5) `shownAfter` (the spine). (6) persist marks carrying scopes, for C. Faults:
+            `scope-delta-skips-touched`, `alarm-sync-skips-freeze`, `placement-kept-after-freeze`.
+        comment     2026-11-24T15:44:43Z
+            H5 rejected: drift checks after every Story step, built two ways. (a) every check whole per step: two
+            default tests over 5 s and `turn/schedule-sequences.test.ts` past 3 min alone (20.9 s before); stopped. (b)
+            change-sized per step (each work entry the step made; alarms and copies of actors whose incarnation, uses,
+            lanes, mail or alarms the step replaced, found by diffing copies of those maps; indexes at cuts): `bad
+            appears` still past 175 s, since a step's handed maps are written in place, so finding what it changed costs
+            a copy and a scan of each map per step, O(world) a step again. Without per-step index and alarm checks it
+            took 41 s. Verdict: per-step drift needs the step to report what it touched; that is design A's change set,
+            so per-step drift ships with A (`scopeDrift` over `Scopes`), and until then every check runs at cuts. Patch
+            in the lead's scratch. Kept from it: `workDrift` now covers identities holding only owed rows; `sameOrder`
+            no longer re-spreads its set per element; the Story `transfers/unknown-answered-then-reload` (an unknown
+            answered by its resend, then a reload, restores no unknown) with its test
+            in tests/transfers/transfers.test.ts.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
