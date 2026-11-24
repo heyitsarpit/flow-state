@@ -12,6 +12,7 @@ import { retain } from "../../core/tx.ts";
 import { type ActorId, actorKey, indexDrift, type Wiring } from "../../core/world.ts";
 import { alarmDrift } from "../../core/alarm-drift.ts";
 import { workDrift } from "../../core/work-drift.ts";
+import { copyIndexDrift } from "../../core/copy-drift.ts";
 import type { AnyDefinition } from "../../definition.ts";
 import { FlowError, foreignActorRef } from "../../error.ts";
 import { Host } from "../host.ts";
@@ -552,6 +553,11 @@ export const startRun = <Names extends string>(
       throw new Error(
         `Defect: the work records of ${works.join(", ")} are out of step with their parts`,
       );
+    const copies = copyIndexDrift(world);
+
+    if (copies.length > 0)
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an index out of step with its list is a defect in Flow, never the app's
+      throw new Error(`Defect: the list index of copies ${copies.join(", ")} is out of step`);
     const truths = fakes.truths();
     const log = fakes.log();
 

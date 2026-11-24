@@ -109,20 +109,65 @@ export const memoryOf = (w: Walking, key: AddressKey) =>
   w.ended.get(key)?.memory ??
   {};
 
-// A copy's entry of its host's list, read from the host's memory.
-const itemIn = (slot: FragmentSlot, memory: Values, key: string) =>
+// Each host list's items by the text of their `by` field, the first item of each text, kept by the
+// list and the field: an admitted list is replaced, never changed in place, so a list keeps its index.
+const listIndexes = new WeakMap<
+  ReadonlyArray<Values[string]>,
+  Map<string, ReadonlyMap<string, Values[string]>>
+>();
+
+// A list's items by the text of a field, the first item of each text, as `find` meets them.
+const indexBy = (list: ReadonlyArray<Values[string]>, by: string) => {
+  const byText = new Map<string, Values[string]>();
+
+  for (const item of list)
+    if (Predicate.hasProperty(item, by) && !byText.has(String(item[by])))
+      byText.set(String(item[by]), item);
+
+  return byText;
+};
+
+/**
+ * A list's item whose `by` field reads as `key`, the first such: the list's index, built once per
+ * list and field.
+ */
+export const listItem = (list: ReadonlyArray<Values[string]>, by: string, key: string) => {
+  const byField = listIndexes.get(list) ?? new Map<string, ReadonlyMap<string, Values[string]>>();
+  listIndexes.set(list, byField);
+  const index = byField.get(by) ?? indexBy(list, by);
+  byField.set(by, index);
+
+  return Option.fromUndefinedOr(index.get(key));
+};
+
+/**
+ * A copy's entry of its host's list found by scanning the list: the first item whose `by` field
+ * reads as the copy's key. The oracle {@link itemIn}'s index answers as.
+ */
+export const scannedItemIn = (slot: FragmentSlot, memory: Values, key: string) =>
   Option.flatMap(slot.each, (each) => {
     const list = memory[each.of];
 
-    if (Array.isArray(list))
-      return Option.fromUndefinedOr<Values[string]>(
-        list.find((item) =>
-          Option.exists(
-            each.by,
-            (by) => Predicate.hasProperty(item, by) && String(item[by]) === key,
+    return Array.isArray(list)
+      ? Option.fromUndefinedOr<Values[string]>(
+          list.find((item) =>
+            Option.exists(
+              each.by,
+              (by) => Predicate.hasProperty(item, by) && String(item[by]) === key,
+            ),
           ),
-        ),
-      );
+        )
+      : itemIn(slot, memory, key);
+  });
+
+/**
+ * A copy's entry of its host's list, read from the host's memory.
+ */
+export const itemIn = (slot: FragmentSlot, memory: Values, key: string) =>
+  Option.flatMap(slot.each, (each) => {
+    const list = memory[each.of];
+
+    if (Array.isArray(list)) return Option.flatMap(each.by, (by) => listItem(list, by, key));
 
     return Predicate.isObject(list) && Predicate.hasProperty(list, key)
       ? Option.some<Values[string]>(list[key])

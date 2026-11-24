@@ -9,6 +9,26 @@ const ADDONS = "tests/wizard/addons.test.ts";
  */
 export const fragmentFaults: ReadonlyArray<Fault> = [
   {
+    name: "copy-index-stale",
+    tests: ["tests/kanban/board.test.ts"],
+    says: "a copy's item is read from the index of the first list indexed, not of its host's list now",
+    rule: "Fragments copies (an item read from its host's list)",
+    edits: [
+      {
+        file: "src/core/walk-state.ts",
+        find: "  const byField = listIndexes.get(list) ?? new Map<string, ReadonlyMap<string, Values[string]>>();",
+        replace:
+          "  const byField = stale ?? new Map<string, ReadonlyMap<string, Values[string]>>();\n  stale = byField;",
+      },
+      {
+        file: "src/core/walk-state.ts",
+        find: "const listIndexes = new WeakMap<",
+        replace:
+          "let stale: Map<string, ReadonlyMap<string, Values[string]>> | undefined;\nconst listIndexes = new WeakMap<",
+      },
+    ],
+  },
+  {
     name: "displaced-subject-dropped",
     tests: [SECTIONS],
     says: "a copy's displaced Attempt is read back without its subject, so its identity is withheld",
