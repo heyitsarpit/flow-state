@@ -6402,6 +6402,22 @@ tasks
         comment     2026-11-24T16:42:32Z
             [decided: user 2026-11-24] "after T117 is done, i want a writeup for all optimisations we made and what we
             need to avoid in the future": added as an acceptance item; the avoid-list is proposed as a convention.
+        comment     2026-11-24T16:43:14Z
+            A1+A2 kept (neutral): a Turn returns the scopes it touched (`Turn.touched`: parts, moves, written or started
+            memory, steps), `scopesOf` derives one `Scopes` per change in `apply`
+            (code:packages/flow-state-v3/src/core/scopes.ts#scopesOf), and `syncAlarms` re-derives only those scopes'
+            due runs, plus the root's when its schedules were replaced
+            (code:packages/flow-state-v3/src/core/schedule-alarms.ts#makeScheduleAlarms). Baseline f2bd20366. Metric: 64
+            rooms own run (manyRooms.run(), node, 7 runs, last 4 warm), interleaved: before 936 to 939 and 912 to 921
+            ms; after 914 to 918 and 906 to 952 ms: about -1%, at noise (the rooms' alarms are mostly the root's). Kept
+            as the change set A3 to A5 read. Wrong-ending Story `home/probe-recheck-frozen` (a flaky sensor's recheck
+            alarm leaves when its probe freezes and returns online; the sensor gains `Flaky`); fault
+            `scope-delta-skips-touched` caught there by the per-step alarm check. Suite: see the commit's run.
+        comment     2026-11-24T16:51:23Z
+            [decided: user 2026-11-24] Track R added: faster test runners, explored by Haiku sidecars in temp copies
+            (Vitest's performance guide options, Vitest under Bun, and whether bun test runs the suite), timed one at a
+            time between the lead's own timings; a runner change is kept only on measurement with every test and check
+            equal. Sources: vitest.dev/guide/improving-performance, bun.com/docs/test.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
