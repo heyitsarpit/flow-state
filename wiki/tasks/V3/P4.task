@@ -6673,6 +6673,19 @@ tasks
             [decided: user 2026-11-25] The optimisation write-up, the performance-patterns proposal and the quick bench
             tier are dropped from T117's close; the acceptance item for the write-up is withdrawn by the user's word.
             The ledger and the final gate table on this Task stand in for them, for the later performance work.
+        comment     2026-11-24T20:56:03Z
+            Re-check of the C1/C2 drift fix (independent reviewer, 2026-11-25, at 4f001fcd): PASS. C1 is judged on the
+            instance key the user accepted for Q5.
+
+            - `positionDrift` runs after every step for the touched actors and at every cut. Its comparison side
+              bypasses every kept text: field values and instance parts are written by `written` (the Schema's whole
+              encode, then canonical text, sharing only per-walk parse results), and the record is re-assembled from
+              parts that are each checked.
+            - Both faults are now caught by this check, with no reload: `container-text-item-stale` in kanban/board's
+              copies-of-copies test, `instance-text-stale` in home/probes (`nub run faults --only`, 2 of 2).
+            - Routed fix: `driftedFields` and `partDrift` mark a value or instance checked even when it holds no kept
+              text yet. A text kept by a later capture is then never compared. Mark it checked only once a kept text was
+              compared. Timings not re-run.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
