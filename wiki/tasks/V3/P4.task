@@ -6260,6 +6260,13 @@ tasks
             targets are met. The lead builds designs A, C, B, D, E, F one at a time with a short review of each; for 45
             minutes (20:15 to 21:00) Haiku sidecars hill-climb separately in scratch copies for optimisations beyond
             A-F, posted on T117 as candidates.
+        comment     2026-11-24T14:46:25Z
+            H4 kept: a copy's item read from its host list's index, built once per list object and `by` field (Q1), not
+            `list.find` per copy per settle. Baseline b117ff51, accepted 339d646d. Metric:
+            `kanban/load-board-many-cards` own run (boardManyCards.run() under node, 8 runs, last 6 warm). Before 296 to
+            315 ms, median 299; after 222 to 240 ms, median 225. Delta -74 ms, -25%. Full default suite alone 161.6 s,
+            green. Fault copy-index-stale caught in tests/kanban/board.test.ts by `copyIndexDrift` (at every cut).
+            Check 0. Verdict: kept; the rest of `reconcile` is design B.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
