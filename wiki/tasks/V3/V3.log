@@ -808,3 +808,7 @@ note 2026-11-24T07:29:26Z
 note 2026-11-24T07:57:43Z
     Channels fix round in at 8d175cb5; re-review sent (5 faults unplanted as unreachable, full suite not yet green
     alone).
+
+note 2026-11-24T08:10:54Z
+    Channels re-review ISSUES at 2e094f1e: the five unplanted props faults are reachable past the 100-item mail drain;
+    fix round 2 to the builder. Full suite green alone.
