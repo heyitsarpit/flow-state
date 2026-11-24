@@ -6499,6 +6499,13 @@ tasks
             literal limits are now `LIMITS.corruptRecords` (27.8 s alone, session) and `LIMITS.scheduleSequences` (21.9
             s alone). Coverage run alone at 473881d00: 299.4 s, 95.7% lines, report written although one test failed:
             "bad appears" took 145 s under coverage against its old literal 120 s, now 219 s there.
+        comment     2026-11-24T18:31:12Z
+            Sequences kept: tests/turn/schedule-sequences.test.ts runs a pattern group of more than 1,000 sequences in
+            parts of 1,000, each its own Story, so no run grows with the ledger (one run's cost grew faster than its
+            actor count). The file alone: 63.7 s at A0 (the "turn,turn,turn" group 21.9 s of it); now 15.2 s, the
+            slowest part 1.2 s; `LIMITS.scheduleSequences` from 1.2 s. Full suite at 392dceb4f alone: 155.1 s green, its
+            longest files schedule-sequences (95 s under load) and restore/corrupt (89 s); a suite's wall is bounded by
+            its longest file, so these two set it. Faults on the file: two sampled, caught.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

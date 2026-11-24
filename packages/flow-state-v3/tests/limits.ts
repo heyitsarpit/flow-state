@@ -84,8 +84,8 @@ export const LIMITS = {
   deepCommit: limitFrom(543),
   /** Every one-field corruption of one fixture's saved records: slowest 27.8 s alone (session). */
   corruptRecords: limitFrom(27_800),
-  /** One group of three-step schedule sequences, run once for the group: slowest 21.9 s alone ("turn,turn,turn", with every step's drift check). */
-  scheduleSequences: limitFrom(21_900),
+  /** One part of three-step schedule sequences, at most 1,000, run once for the part: slowest 1.2 s alone. */
+  scheduleSequences: limitFrom(1200),
   /** 5,000 badges under one wall, renamed and pinged: 4.0 s. */
   stressWall: limitFrom(4000),
 } as const;

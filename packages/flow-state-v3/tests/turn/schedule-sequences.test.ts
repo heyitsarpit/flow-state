@@ -301,7 +301,22 @@ const splits = (move: Move) => move === "plain" || move === "renamed" || move ==
 // Sequences share a Story, one actor each, when their steps move the clock and the dial alike.
 const patternOf = (s: Sequence) => s.atoms.map(moveOf).join(",");
 
-const GROUPS = Map.groupBy(SEQUENCES, patternOf);
+// The most sequences one Story runs: a larger group is run in parts of this size, each a Story of
+// its own, so no run grows with the ledger.
+const PART = 1000;
+
+const GROUPS = [...Map.groupBy(SEQUENCES, patternOf)].flatMap(([pattern, group]) =>
+  group.length <= PART
+    ? [[pattern, group] as const]
+    : Array.from(
+        { length: Math.ceil(group.length / PART) },
+        (_, part) =>
+          [
+            `${pattern} part ${String(part + 1)}`,
+            group.slice(part * PART, (part + 1) * PART),
+          ] as const,
+      ),
+);
 
 const refOf = (build: Build, n: number) => actorRef(BUILDS[build], `s${String(n)}`);
 
