@@ -946,3 +946,7 @@ note 2026-11-24T21:44:49Z
 note 2026-11-24T21:54:54Z
     Orchestrator resume note (2026-11-25 03:25 IST): T117 done; slice @task.V3.T134 requirements lead running (T100,
     T22, T23). Reserve dropped: run to 100% weekly. Then T148, T135, T136 (T97, T146), P4 close; T73 deferred.
+
+note 2026-11-24T22:10:14Z
+    Errors and CLI requirements in at 467da6b10 (43 reds, 9 type pins); requirements review started. Six questions for
+    the user.
