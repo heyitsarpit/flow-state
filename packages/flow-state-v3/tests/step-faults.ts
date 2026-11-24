@@ -53,8 +53,8 @@ export const stepFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "    retain(world);\n",
-        replace: "",
+        find: "    retain(world);\n    took();\n",
+        replace: "    took();\n",
       },
     ],
   },

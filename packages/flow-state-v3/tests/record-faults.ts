@@ -264,7 +264,7 @@ export const recordFaults: ReadonlyArray<Fault> = [
     "Records I4, I16",
     [SAVED],
     "a carried contract's lanes are not written back",
-    WORK,
+    "src/core/record-work-body.ts",
     "        void at(contracts, subject, () => new Map<string, Json>()).set(contract, part.json),",
     "        undefined,",
   ),

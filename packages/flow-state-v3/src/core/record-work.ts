@@ -3,6 +3,7 @@ import { Canonical, toCanonicalJson, writeCanonical } from "./codec.ts";
 import type { Compiled, Operation, Values } from "./compiled.ts";
 import { Delivery, type Owed, toIdentity } from "./ledger.ts";
 import { keyTextOfLane } from "./record-key.ts";
+import { laneJson, lanesOf, rowsOf } from "./record-work-body.ts";
 import { textOf } from "./record.ts";
 import { stampOf } from "./stamp.ts";
 import { encodedBy, Lane as LaneCodec, Row } from "./record-shape.ts";
@@ -14,7 +15,7 @@ import {
   type LaneId,
   laneOperation,
   Phase,
-  Place,
+  type Queued,
   OwnedBy,
   subjectOf,
 } from "./world.ts";
@@ -23,7 +24,7 @@ type Json = Schema.Json;
 
 // A part of a work body as it is written: JSON, an input's encoded form, which is JSON, or a part's
 // canonical text written once.
-type Part = Json | Values | Canonical;
+export type Part = Json | Values | Canonical;
 
 // A part as its canonical text, copied by the writer; a part with no canonical form stays as it is,
 // so the record's own write reports it.
@@ -33,7 +34,7 @@ const written = (part: Part) =>
     onSuccess: (text) => new Canonical({ text }),
   });
 
-type LaneJson = {
+export type LaneJson = {
   readonly head: Option.Option<Part>;
   readonly queue: ReadonlyArray<Part>;
   readonly displaced: ReadonlyArray<Part>;
@@ -86,7 +87,7 @@ const endingJson = (row: Pick<Owed, "channel" | "reason" | "value">) =>
     },
   );
 
-type Entry = {
+export type Entry = {
   readonly subject: string;
   readonly contract: string;
   readonly keyText: string;
@@ -95,6 +96,40 @@ type Entry = {
 
 // The subject a lane's work is saved under: its owner instance's address, "" for the root's.
 const subjectOfOwner = (owner: OwnedBy) => (OwnedBy.$is("Scope")(owner) ? owner.at : "");
+
+// Each queued input's saved rest and its written form, by its operation. A Queued is immutable and
+// its rest reads only its input, so a lane that moves its queue encodes only the inputs queued
+// since its last write.
+const queuedSaved = new WeakMap<Operation, WeakMap<Queued, ReturnType<typeof restOf>>>();
+
+const restsWritten = new WeakMap<WeakKey, Part>();
+
+// A queued input's saved rest, kept by the Queued.
+const queuedRestOf = (operation: Operation, q: Queued) => {
+  const byQueued = byOperation(queuedSaved, operation);
+  const known = byQueued.get(q);
+
+  if (known !== undefined) return known;
+
+  const made = restOf(operation, q.input);
+  byQueued.set(q, made);
+
+  return made;
+};
+
+// A queued rest as it is written, kept by the rest.
+const writtenRest = (rest: Part) => {
+  if (!Predicate.isObject(rest) || rest instanceof Canonical) return written(rest);
+
+  const known = restsWritten.get(rest);
+
+  if (known !== undefined) return known;
+
+  const made = written(rest);
+  restsWritten.set(rest, made);
+
+  return made;
+};
 
 // A lane as its work record saves it, with its head's one unknown: the first unknown row owed for
 // its Attempt.
@@ -108,7 +143,7 @@ const laneEntry = (operation: Operation, lane: Lane, unknown: Option.Option<Owed
     const rest = yield* Result.mapError(restOf(operation, lane.head.input), () => "input");
 
     const queue = yield* Result.mapError(
-      Result.all(lane.queue.map((q) => restOf(operation, q.input))),
+      Result.all(lane.queue.map((q) => queuedRestOf(operation, q))),
       () => "input",
     );
 
@@ -263,125 +298,6 @@ const rowJson = (operation: Option.Option<Operation>, row: Owed): RowSaved => {
   });
 };
 
-export const laneJson = (lane: LaneJson) => ({
-  ...Option.match(lane.head, { onNone: () => ({}), onSome: (head) => ({ head }) }),
-  queue: lane.queue,
-  displaced: lane.displaced,
-});
-
-type ByKey = Map<string, Building | Part>;
-
-type Nested = Map<string, Map<string, ByKey>>;
-
-const at = <V>(map: Map<string, V>, key: string, empty: () => V) => {
-  const known = map.get(key);
-
-  if (known !== undefined) return known;
-
-  const made = empty();
-  map.set(key, made);
-
-  return made;
-};
-
-const laneAt = (lanes: Nested, subject: string, contract: string) =>
-  at(
-    at(lanes, subject, () => new Map<string, ByKey>()),
-    contract,
-    () => new Map<string, Building | Part>(),
-  );
-
-// A lane being written: its head, and the queue and displaced Attempts gathered for it.
-type Building = {
-  head: Option.Option<Part>;
-  readonly queue: Array<Part>;
-  readonly displaced: Array<Part>;
-};
-
-// RETURN_TYPE: a type guard tells a lane being written from a carried part's JSON.
-const isBuilding = (value: Building | Part): value is Building =>
-  Predicate.hasProperty(value, "head") && Option.isOption(value.head);
-
-// A lane's entries merged into the one being written: a head with its queue, and displaced
-// Attempts beside it, gathered in place.
-const merge = (byKey: Map<string, Building | Part>, keyText: string, entry: LaneJson) => {
-  const was = byKey.get(keyText);
-
-  const lane: Building =
-    was !== undefined && isBuilding(was) ? was : { head: Option.none(), queue: [], displaced: [] };
-
-  lane.head = Option.orElse(lane.head, () => entry.head);
-  lane.queue.push(...entry.queue);
-  lane.displaced.push(...entry.displaced);
-  byKey.set(keyText, lane);
-};
-
-// The body's lanes, with each carried part written back at its place, unchanged: a whole subject,
-// a whole contract's lanes, a lane, or a displaced Attempt beside a lane's own.
-const lanesOf = (entries: ReadonlyArray<Entry>, carried: Carried) => {
-  const lanes: Nested = new Map();
-  const subjects = new Map<string, Json>();
-  const contracts = new Map<string, Map<string, Json>>();
-
-  for (const e of entries) merge(laneAt(lanes, e.subject, e.contract), e.keyText, e.lane);
-
-  for (const part of carried)
-    Place.$match(part.place, {
-      Subject: ({ subject }) => void subjects.set(subject, part.json),
-      Contract: ({ subject, contract }) =>
-        void at(contracts, subject, () => new Map<string, Json>()).set(contract, part.json),
-      Lane: ({ subject, contract, keyText }) =>
-        void laneAt(lanes, subject, contract).set(keyText, part.json),
-      Displaced: ({ subject, contract, keyText }) =>
-        merge(laneAt(lanes, subject, contract), keyText, {
-          head: Option.none(),
-          queue: [],
-          displaced: [part.json],
-        }),
-      Row: () => undefined,
-    });
-
-  const keyed = (byKey: ReadonlyMap<string, Building | Part>) =>
-    Object.fromEntries(
-      [...byKey].map(([text, lane]) => [text, isBuilding(lane) ? laneJson(lane) : lane]),
-    );
-
-  const subjectOf = (subject: string) => {
-    const whole = contracts.get(subject) ?? new Map<string, Json>();
-    const byContract = lanes.get(subject) ?? new Map<string, ByKey>();
-    const names = new Set([...byContract.keys(), ...whole.keys()]);
-
-    return Object.fromEntries(
-      [...names].map((contract) => [
-        contract,
-        whole.get(contract) ??
-          keyed(byContract.get(contract) ?? new Map<string, Building | Part>()),
-      ]),
-    );
-  };
-
-  return Object.fromEntries(
-    [...new Set([...lanes.keys(), ...contracts.keys(), ...subjects.keys()])].map((subject) => [
-      subject,
-      subjects.get(subject) ?? subjectOf(subject),
-    ]),
-  );
-};
-
-// The rows, with each carried row written back after the count of rows read before it.
-const rowsOf = (rows: ReadonlyArray<Part>, carried: Carried) =>
-  carried.reduce<ReadonlyArray<Part>>(
-    (placed, part, n) =>
-      Place.$match(part.place, {
-        Row: ({ after }) => placed.toSpliced(Math.min(after + n, placed.length), 0, part.json),
-        Subject: () => placed,
-        Contract: () => placed,
-        Lane: () => placed,
-        Displaced: () => placed,
-      }),
-    rows,
-  );
-
 // An entry as a write joins it: its head, queue and displaced parts written once, and its lane
 // codec check.
 export type Saved = {
@@ -395,7 +311,7 @@ const savedOf = (entry: Result.Result<Entry, string>) =>
       ...e,
       lane: {
         head: Option.map(e.lane.head, written),
-        queue: e.lane.queue.map(written),
+        queue: e.lane.queue.map(writtenRest),
         displaced: e.lane.displaced.map(written),
       },
     })),
@@ -444,6 +360,23 @@ export const displacedOf = (operation: Operation, d: Displaced, kept: boolean) =
 
   return made;
 };
+
+/**
+ * A lane's kept saved entry, if a write made one: the head's unknown it was made with and the
+ * entry; none when no write has written this lane.
+ *
+ * **When to use**
+ *
+ * In test tooling, to compare each kept entry with {@link freshLaneOf} the same lane and unknown.
+ */
+export const keptLaneOf = (operation: Operation, lane: Lane) =>
+  Option.fromUndefinedOr(lanesSaved.get(operation)?.get(lane));
+
+/**
+ * A lane's saved entry made fresh from the lane and its head's unknown, keeping nothing.
+ */
+export const freshLaneOf = (operation: Operation, lane: Lane, unknown: Option.Option<Owed>) =>
+  savedOf(laneEntry(operation, lane, unknown));
 
 // A lane's saved entry with its head's unknown, kept unless `kept` is false.
 const laneOf = (operation: Operation, lane: Lane, unknown: Option.Option<Owed>, kept: boolean) => {

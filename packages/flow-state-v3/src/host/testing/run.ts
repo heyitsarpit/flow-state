@@ -12,7 +12,11 @@ import { retain, Touched } from "../../core/tx.ts";
 import { type ActorId, actorKey, type Wiring, type World } from "../../core/world.ts";
 import { indexDrift } from "../../core/world-indexes.ts";
 import { alarmDrift, touchedAlarmDrift } from "../../core/alarm-drift.ts";
+import { touchedDrift } from "../../core/touched-drift.ts";
+import type { Saved as SavedEntry } from "../../core/record-work.ts";
 import {
+  keptLaneDrift,
+  keptLanesOf,
   madeEntryDrift,
   type WorkEntry,
   workDrift,
@@ -529,8 +533,29 @@ export const startRun = <Names extends string>(
     return DISPOSED[life._tag];
   };
 
-  // Each work entry a drift check has seen: a kept entry is written once, by its object.
+  // Each work entry and kept lane entry a drift check has seen: each is written once, by its object.
   const seen = new WeakSet<WorkEntry>();
+  const seenLanes = new WeakSet<SavedEntry>();
+
+  // The world of the last cut, and the actors every step touched since it; none for every actor.
+  let lastCut = Option.none<World>();
+  let sinceCut = Option.none<Set<string>>();
+
+  // The actors the driver's steps touched since the last take, joined into those since the cut.
+  const took = () => {
+    const touched = tab.built.driver.takeTouched();
+
+    Touched.$match(touched, {
+      All: () => {
+        sinceCut = Option.none();
+      },
+      Some: ({ actors }) => {
+        for (const since of Option.toArray(sinceCut)) for (const key of actors) since.add(key);
+      },
+    });
+
+    return touched;
+  };
 
   // The world's derived state against a fresh derivation from its facts: every index, alarm, work
   // record and list index at a cut or after a step that touched every actor; after any other step
@@ -567,7 +592,10 @@ export const startRun = <Names extends string>(
 
     const works = whole
       ? workDrift(world, machines)
-      : madeEntryDrift(world, machines, actors, (entry) => !seen.has(entry));
+      : [
+          ...madeEntryDrift(world, machines, actors, (entry) => !seen.has(entry)),
+          ...keptLaneDrift(world, machines, actors, (saved) => !seenLanes.has(saved)),
+        ];
 
     if (works.length > 0)
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a kept record part out of step with its facts is a defect in Flow, never the app's
@@ -575,8 +603,11 @@ export const startRun = <Names extends string>(
         `Defect: the work records of ${works.join(", ")} are out of step with their parts`,
       );
 
-    for (const key of whole ? workHolders(world).keys() : actors)
+    for (const key of whole ? workHolders(world).keys() : actors) {
       for (const entry of workEntriesOf(world, key)) seen.add(entry);
+
+      for (const saved of keptLanesOf(world, machines, key)) seenLanes.add(saved);
+    }
 
     const copies = copyIndexDrift(
       [...actors].flatMap((key) =>
@@ -594,7 +625,21 @@ export const startRun = <Names extends string>(
     const world = tab.built.driver.world();
     // The cut reads this world after later steps run: they must not take its maps.
     retain(world);
-    tab.built.driver.takeTouched();
+    took();
+
+    // Every actor whose facts changed since the last cut was touched by a step, so the per-step
+    // checks looked at it.
+    const untouched = Option.match(Option.all({ before: lastCut, touched: sinceCut }), {
+      onNone: () => [],
+      onSome: ({ before, touched }) => touchedDrift(before, world, touched),
+    });
+
+    if (untouched.length > 0)
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a step that hides what it changed is a defect in Flow, never the app's
+      throw new Error(`Defect: steps changed ${untouched.join(", ")} and did not say so`);
+
+    lastCut = Option.some(world);
+    sinceCut = Option.some(new Set());
     drifted(world, Touched.All());
     const machines = tab.built.driver.machines;
     const truths = fakes.truths();
@@ -800,7 +845,17 @@ export const startRun = <Names extends string>(
 
     settled(tab, n);
 
-    if (Option.isNone(from)) drifted(tab.built.driver.world(), tab.built.driver.takeTouched());
+    const touched = took();
+    const world = tab.built.driver.world();
+
+    // After a step that touched every actor, the next cut compares with this world.
+    if (Touched.$is("All")(touched)) {
+      retain(world);
+      lastCut = Option.some(world);
+      sinceCut = Option.some(new Set());
+    }
+
+    drifted(world, touched);
   };
 
   // RETURN_TYPE: the exported Saved contract a fork starts from.

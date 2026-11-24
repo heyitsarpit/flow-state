@@ -376,4 +376,13 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     "      for (const due of dueRunsOf(incarnation)) {",
     "      for (const due of dueRunsOf(Option.getOrElse(after, () => incarnation))) {",
   ),
+  fault(
+    "touched-drops-actor",
+    "Host I18",
+    ["tests/kanban/board.test.ts"],
+    "a step's touched actors leave out those whose incarnation, lanes, uses or mail it wrote",
+    "src/core/tx.ts",
+    "      for (const key of dirty) touched.add(key);",
+    "      for (const key of new Set<string>()) touched.add(key);",
+  ),
 ];

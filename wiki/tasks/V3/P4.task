@@ -6384,6 +6384,18 @@ tasks
 
             `nub run faults --only alarm-kept-after-run-left`: 1 of 1 caught. Timings not re-run (lead's numbers,
             unverified). Minor: `takeTouched` serves only the test tooling, yet sits on the production driver.
+        comment     2026-11-24T16:31:35Z
+            A0 review fixes (19b487d32): (1) `touchedDrift` at every cut compares the actors whose facts changed since
+            the last cut, or since a step that touched every actor, with the union of the steps' touched sets; fault
+            `touched-drops-actor` caught in tests/kanban/board.test.ts. (2) Each lane entry a write kept is compared per
+            step with one made fresh from its lane and unknown (`keptLaneDrift`); whether that unknown is still the
+            head's is judged at cuts. To afford it, each queued input's rest and its text are kept by its Queued: the
+            1,000-commit deep queue 2.26 s before A0, 2.85 s with the per-step lane check, 1.71 s now (n=2). (3)
+            [decided: agent lead 2026-11-24] Drift checks every step in every run, forks and stress sweeps included.
+            Why: change-sized checks cost nothing measurable there: rest shard 4 alone 39.95, 39.45, 22.2 s (39.9, 39.4,
+            22.5 before), stress land-0 alone 144.7 s (147.2 before). Reverse: cuts only in the stress sweeps, as Q2
+            allowed. Suite alone 155.8 s, green. Faults: 5 of 5 caught (touched-drops-actor, alarm-kept-after-run-left,
+            lane-entry-unknown-stale, work-entry-text-stale, copy-index-stale), plus the two moved find texts.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

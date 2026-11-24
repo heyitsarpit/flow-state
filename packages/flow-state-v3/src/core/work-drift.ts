@@ -1,11 +1,13 @@
 import { Equivalence, Option, Result } from "effect";
 import { writeCanonical } from "./codec.ts";
+import { laneJson } from "./record-work-body.ts";
 import type { Compiled, Operation } from "./compiled.ts";
 import { type Owed, rowsOf } from "./ledger.ts";
 import {
   displacedOf,
   encodeWork,
-  laneJson,
+  freshLaneOf,
+  keptLaneOf,
   type RowSaved,
   type Saved,
   savedRow,
@@ -96,8 +98,7 @@ const rowText = (saved: Result.Result<RowSaved, string>) =>
   });
 
 // The entries of one identity's parts that `made` names whose kept saved form differs from one
-// made fresh: each displaced Attempt and row, by id. A lane is left to the whole check at cuts: it
-// is replaced at every move of its queue, so a fresh form per step would cost its queue per step.
+// made fresh: each displaced Attempt and row, by id.
 const entryDrift = (
   machines: ReadonlyMap<string, Compiled>,
   parts: WorkParts,
@@ -130,8 +131,57 @@ const entryDrift = (
 };
 
 /**
- * The entries one identity's work record is written from, by its key: its lanes, the rows owed to
- * it and its displaced Attempts.
+ * The kept saved entries of one identity's lanes, by its key: those a write made.
+ */
+export const keptLanesOf = (world: World, machines: ReadonlyMap<string, Compiled>, key: string) =>
+  [...(world.lanesOfActor.get(key) ?? [])].flatMap((id) =>
+    Option.toArray(Option.fromUndefinedOr(world.lanes.get(id))).flatMap((lane) =>
+      Option.toArray(
+        Option.flatMap(
+          Option.fromUndefinedOr(machines.get(lane.actor.machine)?.operations.get(lane.operation)),
+          (operation) => Option.map(keptLaneOf(operation, lane), (kept) => kept.saved),
+        ),
+      ),
+    ),
+  );
+
+/**
+ * The lanes of the given identities whose kept saved entry, among those `made` names, differs from
+ * one made fresh from the same lane and head's unknown, each named by its identity and head.
+ *
+ * **When to use**
+ *
+ * In test tooling after each step, over the actors the step touched: only an entry a write made is
+ * compared, so the check costs what the writes cost. Whether the unknown a kept entry was made with
+ * is still its head's is judged with the whole record at cuts ({@link workDrift}).
+ */
+export const keptLaneDrift = (
+  world: World,
+  machines: ReadonlyMap<string, Compiled>,
+  actors: Iterable<string>,
+  made: (saved: Saved) => boolean,
+) =>
+  [...actors].flatMap((key) =>
+    [...(world.lanesOfActor.get(key) ?? [])].flatMap((id) =>
+      Option.toArray(Option.fromUndefinedOr(world.lanes.get(id))).flatMap((lane) =>
+        Option.toArray(
+          Option.fromUndefinedOr(machines.get(lane.actor.machine)?.operations.get(lane.operation)),
+        ).flatMap((operation) =>
+          Option.toArray(
+            Option.filter(keptLaneOf(operation, lane), (kept) => made(kept.saved)),
+          ).flatMap((kept) =>
+            savedText(kept.saved) === savedText(freshLaneOf(operation, lane, kept.unknown))
+              ? []
+              : [`${key} ${lane.head.id}`],
+          ),
+        ),
+      ),
+    ),
+  );
+
+/**
+ * The entries of one identity's work record checked one by one, by its key: the rows owed to it
+ * and its displaced Attempts.
  */
 export const workEntriesOf = (world: World, key: string) =>
   [
