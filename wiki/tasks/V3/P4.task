@@ -1805,6 +1805,9 @@ tasks
             - Routed, not blocking: Stories for two cards at once and for archiving again after a close (green on probe,
               no Story); the coverage-reader sites and cohesion items from the close review; the stress timeouts
               are @task.V3.T117's.
+        comment     2026-11-24T13:14:25Z
+            Slice built (orchestrator, 2026-11-24): T129, T130, T78 done on re-review 3's PASS at 048eaf57; page
+            @page.T72-ui-primitives written; the slice closes when the user reads it.
 
     T76
         title        Declared props on local actors
@@ -2665,7 +2668,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      review
+        status      done
         priority    medium
         parent      [@T72]
 
@@ -7434,7 +7437,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
-        status      review
+        status      done
         priority    medium
         parent      [@T72]
 
@@ -7648,7 +7651,7 @@ tasks
             Re-review 3 (reviewer, 2026-11-24): PASS. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
-        status      review
+        status      done
         priority    medium
         parent      [@T72]
 
@@ -8733,6 +8736,10 @@ tasks
             Takes the unsettledWrites step samples (Runtime life L5, S6 orders) from @task.V3.T56 as verbs of the deeper
             sweep (orchestrator, 2026-11-23; acceptance amendment within authority). Reverse: route them back to a
             Runtime life Task.
+        comment     2026-11-24T13:14:06Z
+            Routed from the UI close review (orchestrator, 2026-11-24): two cards archived at once, and a card toast
+            archived again after it was closed, pass only in a probe; the deeper sweep over the kanban fixture should
+            reach both, or add a Story for each.
 
     T148
         title       Slice: Plan-to-types parity

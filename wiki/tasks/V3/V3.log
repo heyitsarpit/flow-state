@@ -874,3 +874,7 @@ note 2026-11-24T12:58:41Z
     UI re-review 2 ISSUES at f27d0b48: a third finding on card toast words (a new id for the same card leaves a toast
     that never closes); convergence rule applied, the builder redesigns the area once (one toast per card, words derived
     from its archive).
+
+note 2026-11-24T13:14:26Z
+    UI T129, T130, T78 done (PASS at 048eaf57 after a convergence redesign of card toasts). Page @page.T72-ui-primitives
+    written. Next slice: @task.V3.T117 (fast tests) alone.
