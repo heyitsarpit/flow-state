@@ -1347,7 +1347,7 @@ tasks
 
     T76
         title        Declared props on local actors
-        status       in_progress
+        status       review
         priority     high
         parent       [@T77]
 
@@ -2097,6 +2097,19 @@ tasks
             restores them; (3) machine and fragment Stories stay out of app manifests and CLI discovery (@task.V3.T29
             may add them to flow story later); (4) player/group-replays moves to its own stress sweep tier, owned by
             @task.V3.T117, instead of raising the shard limit.
+        comment      2026-11-24T07:57:09Z
+            Fix round (building lead, 2026-11-24) for the close review, at 8d175cb5. 1: ten faults planted
+            (emit-on-refused, emit-replayed-on-restore, emit-address-at-delivery, each-emits-insertion-order,
+            deliver-on-change-only, listener-detached-on-throw, report-per-slice, emits-step-contains,
+            props-reaction-throw-refuses-patch, props-patch-unadmitted); all 33 slice faults caught. Not planted, by
+            origin: every host input runs in its own step with a full drain, so a patch never waits in a mailbox and
+            emit-to-disposed-dropped, props-coalesced, props-merged-at-enqueue, props-reaction-behind-mail and
+            props-mail-survives-dispose cannot be told apart today (specs.log). 2: express test asserts the refused
+            turn; a FIFO props-dispose test restored, the other retitled. 3: exact pins for the props step and input,
+            negatives for the emits step address, a pin of the root handler's one parameter. 4: the sweep keeps emits
+            steps of persisted actors it attaches again. 5: setProps patch admitted (src/host/props.test.ts); step-aside
+            is the Yield row of the lane table. Full-suite and stress timeouts seen once under machine load (load
+            average 15) passed alone and on rerun.
 
     T78
         title       Number input on declared props and emits
@@ -6465,7 +6478,7 @@ tasks
             is superseded.
     T127
         title       Declared emits at the root
-        status      in_progress
+        status      review
         priority    high
         parent      [@T77]
 
@@ -6602,7 +6615,7 @@ tasks
             Close review: ISSUES at aa1c828c; blocking 1 (emit faults) and 2b, 2c (types); full verdict on @task.V3.T77.
     T128
         title       Fragment emits
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T77]
 
@@ -7915,7 +7928,7 @@ tasks
 
     T153
         title       Last will: listed cancels release only work from before the ending turn
-        status      in_progress
+        status      review
         priority    high
         parent      [@T77]
         description
