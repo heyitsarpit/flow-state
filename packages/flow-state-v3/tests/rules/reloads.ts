@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import { Effect, Option, Predicate } from "effect";
 import { expect, it } from "vite-plus/test";
 import { LIMITS } from "../limits.ts";
 import { manifests } from "../../fixtures/index.ts";
@@ -11,7 +11,8 @@ import { syncFirst } from "../../fixtures/sync/stories/structure.ts";
 import { customerFirst } from "../../fixtures/transfers/stories/structure.ts";
 import { InternalsId } from "../../src/host/inspect.ts";
 import {
-  type Reload,
+  forkReloads,
+  type RunFault,
   Step,
   type Scripted,
   StoryFailed,
@@ -82,15 +83,30 @@ export const contextStories: ReadonlyArray<{
   }),
 ];
 
-// The run's onContext turns, or why it could not run: a script fault a reload can cause skips it.
+// Why a run could not run: a script fault a reload can cause skips it; anything else faults it.
+// FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
+const whyNot = (fault: unknown) =>
+  fault instanceof StoryFailed && skippable(fault)
+    ? `skipped: ${fault.problem}`
+    : `faulted: ${String(fault)}`;
+
+// The run's onContext turns, or why it could not run.
 export const reactionTurnsOf = async (story: Scripted<string>, steps: ReadonlyArray<Step>) =>
-  story.run({ steps }).then(
-    (run) => reactionTurns(checked(run)),
-    // FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
-    (fault: unknown) =>
-      fault instanceof StoryFailed && skippable(fault)
-        ? `skipped: ${fault.problem}`
-        : `faulted: ${String(fault)}`,
+  story.run({ steps }).then((run) => reactionTurns(checked(run)), whyNot);
+
+// A forked run's onContext turns, or why it could not run.
+const forkTurnsOf = (run: Effect.Effect<StoryRun, RunFault>) =>
+  run.pipe(
+    Effect.flatMap((ran) =>
+      Effect.try({
+        try: () => reactionTurns(checked(ran)),
+        catch: (breach) => `faulted: ${String(breach)}`,
+      }),
+    ),
+    Effect.match({
+      onSuccess: (turns) => turns,
+      onFailure: (fault) => (Predicate.isString(fault) ? fault : whyNot(fault)),
+    }),
   );
 
 // Whether a run's skip is one the reload's hold windows allow: each word that found nothing held
@@ -122,17 +138,12 @@ const positionsOf = async (story: Scripted<string>, steps: number) => {
 // A double reload at one position: "skipped" when a reload inside a hold window aborted what a
 // later word needed, else why it failed: a run faulted, the second reload heard more, a run skipped
 // for a slot no window at that position holds, or the Story's end skipped. "" when it held.
-const doubledAt = async (
+const doubledAt = (
   story: Scripted<string>,
-  ran: ReadonlyArray<Step>,
-  {
-    at,
-    slots,
-    end,
-  }: { readonly at: number; readonly slots: ReadonlySet<string>; readonly end: boolean },
+  { at, slots, end }: Position,
+  once: number | string,
+  twice: number | string,
 ) => {
-  const once = await reactionTurnsOf(story, reloadedAt(ran, at, reload, 1));
-  const twice = await reactionTurnsOf(story, reloadedAt(ran, at, reload, 2));
   const both = [once, twice];
 
   if (both.some((v) => Predicate.isString(v) && v.startsWith("faulted")))
@@ -150,6 +161,49 @@ const doubledAt = async (
     : `${story.id} at ${at}: ${skips.join(", ")} outside its hold windows`;
 };
 
+type Position = {
+  readonly at: number;
+  readonly slots: ReadonlySet<string>;
+  readonly end: boolean;
+};
+
+// Each position's double-reload verdict, both reloads forked from the world the Story's own run
+// saved there. The own run stops being judged past `steps`: a refused-shape Story's last step is
+// the refusal its builder ends with, and its own run up to `steps` already ran clean.
+const doubledOver = async (
+  story: Scripted<string>,
+  steps: number,
+  positions: ReadonlyArray<Position>,
+) => {
+  const wanted = new Map(positions.map((p) => [p.at, p]));
+  const verdicts: Array<{ readonly position: Position; readonly verdict: string }> = [];
+
+  const rest = (at: number) =>
+    story.steps.slice(at, steps).filter((step) => !startsOver(step, reload));
+
+  // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- a sweep runs its forks at the test's edge, one Story at a time
+  await Effect.runPromise(
+    forkReloads(story, (at, fork) =>
+      Option.match(Option.fromUndefinedOr(wanted.get(at)), {
+        onNone: () => Effect.void,
+        onSome: (position) =>
+          Effect.all(
+            [forkTurnsOf(fork(reload, rest(at))), forkTurnsOf(fork(reload, [reload, ...rest(at)]))],
+            { concurrency: 1 },
+          ).pipe(
+            Effect.map(([once, twice]) => {
+              verdicts.push({ position, verdict: doubledAt(story, position, once, twice) });
+            }),
+          ),
+      }),
+    ).pipe(Effect.ignore),
+  );
+
+  expect(verdicts.map((v) => v.position.at)).toEqual(positions.map((p) => p.at));
+
+  return verdicts;
+};
+
 /**
  * One shard of the test that reloads twice: the context Stories `shardOf` gives shard `shard` of
  * `of`, each inside its hold windows and at its end (every position under FLOW_EVERY_RELOAD).
@@ -164,20 +218,25 @@ export const onceShard = (shard: number, of: number) => {
       const skipped: Array<string> = [];
       let windows = 0;
 
-      for (const { story, steps } of shardOf(contextStories, (c) => (c.steps + 1) ** 2, shard, of))
+      for (const { story, steps } of shardOf(
+        contextStories,
+        (c) => (c.steps + 1) ** 2,
+        shard,
+        of,
+      )) {
         // oxlint-disable-next-line no-await-in-loop -- one run at a time: the Story's own run, for its holds
-        for (const position of await positionsOf(story, steps)) {
-          windows += position.slots.size > 0 ? 1 : 0;
+        const positions = (await positionsOf(story, steps)).map((p) => ({
+          ...p,
+          end: p.at === steps,
+        }));
 
-          // oxlint-disable-next-line no-await-in-loop -- one run at a time: each variant is its own world
-          const verdict = await doubledAt(story, story.steps.slice(0, steps), {
-            ...position,
-            end: position.at === steps,
-          });
+        windows += positions.filter((p) => p.slots.size > 0).length;
 
+        // oxlint-disable-next-line no-await-in-loop -- one Story at a time: each sweep is its own world
+        for (const { position, verdict } of await doubledOver(story, steps, positions))
           if (verdict === "skipped") skipped.push(`${story.id} at ${String(position.at)}`);
           else if (verdict !== "") verdicts.push(verdict);
-        }
+      }
 
       expect(verdicts).toEqual([]);
       // Each skip is bounded by its position's own hold windows above, and at most one per
@@ -187,11 +246,3 @@ export const onceShard = (shard: number, of: number) => {
     LIMITS.reloadSweep,
   );
 };
-
-// Steps with reloads inserted at `at`, without the emits steps after them that the reloads may
-// change (`startsOver`).
-const reloadedAt = (steps: ReadonlyArray<Step>, at: number, reload: Reload, times: number) => [
-  ...steps.slice(0, at),
-  ...Array.from({ length: times }, () => reload),
-  ...steps.slice(at).filter((step) => !startsOver(step, reload)),
-];

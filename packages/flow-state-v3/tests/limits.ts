@@ -41,12 +41,10 @@ export const LIMITS = {
   fragmentSweep: limitFrom(10_700),
   /** A cart of a thousand lines read whole through its context slots, its first 200 placed as line copies: 5.1 s alone. */
   largeCart: limitFrom(5100),
-  /** Every Story's run rules in one test: stress Stories 1.2 s, the rest 2.3 s. */
-  runRules: limitFrom(2300),
+  /** Every stress Story's run rules in one test: 1.2 s (the rest run one test per Story). */
+  runRules: limitFrom(1200),
   /** Every Story under another seed or world: 3.8 s. */
   otherWorld: limitFrom(3800),
-  /** Every context Story reloaded at its end, once and three times: 4.8 s. */
-  reloadAtEnd: limitFrom(4800),
   /** One fixture's pair sweep: the usual tier 4.1 s, every drive seed (stress) 5.5 s (shop-store's and auth-session's 1,000). */
   pairSweep: limitFrom(5500),
   /** The pair sweep's own tool tests over a peeking or first-only shop: 2.2 s. */
