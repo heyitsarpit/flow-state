@@ -6657,6 +6657,12 @@ tasks
               `[decided: agent]` tag cannot reverse a user decision, so it goes to the user. Recommend accepting the
               instance key: it is the part's whole input, and marks would add a second record of the same change.
               Timings not re-run.
+        comment     2026-11-24T20:34:21Z
+            [decided: user 2026-11-25] "i will take what is correct and recommended to be better": Q5 is revised to the
+            instance key: each fragment instance keeps its own encoded part, replaced when a reset, freeze, edit or new
+            definition makes a new instance; no separate persist marks. Why: the instance is the part's whole input, so
+            it is correct by construction, and marks would be a second record of the same change. Reverse: persist marks
+            carrying the touched scopes.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
