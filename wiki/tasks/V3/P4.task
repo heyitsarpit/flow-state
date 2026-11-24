@@ -6599,6 +6599,21 @@ tasks
             Faults: placement-skips-touched-copy (new, caught at cuts in home/probes), abandoned-load-kept,
             placement-kept-after-exit, lookup-input-unchecked (moved finds) caught. Suite alone 120 s green; cart-lines'
             clear-many-lines test hit 5 s once under suite load (2.1 s alone, equal to baseline: design B's row).
+        comment     2026-11-24T19:55:42Z
+            Per-design review of A4 (independent reviewer, 2026-11-25, at 84f5e81a): PASS.
+
+            - An untouched copy cannot re-key: an instance's placing view holds only its own state and memory (context,
+              props and copy are empty, as in the full `activeOf` before it), so a change to the host's item reaches no
+              copy's placement. The root's view (context, props, activations) is re-placed on input changes, which name
+              the root.
+            - Per step, `placementDrift` over the named scopes, with `scopeDrift` (every scope whose state, activations,
+              memory, context, props or instance object changed must be named), equals a full comparison, since a
+              scope's placings read only those fields. Every scope is checked at cuts. Fault
+              `placement-skips-touched-copy` caught by home/probes (1 of 1).
+            - The proposal's `placeAll` link now points at `placements.ts` and notes `placeScopes`; `wk check` is clean.
+
+            If a copy's view ever reads its item, the copy must join the scopes its host's list changes. Timings
+            not re-run.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
