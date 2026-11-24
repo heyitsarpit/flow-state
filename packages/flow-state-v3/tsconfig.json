@@ -13,5 +13,5 @@
     "bench/**/*.ts",
     "flow.config.ts"
   ],
-  "exclude": ["tests/pending/**"]
+  "exclude": ["fixtures/*/pending/**", "tests/pending/**"]
 }

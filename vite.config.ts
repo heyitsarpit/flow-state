@@ -19,10 +19,16 @@ const frozen = [
   "tools/oxlint/**",
 ];
 
-// Requirements written ahead of the API they need: tests that use members the package does not have
-// yet (the fragments' `.rules(build)` pins, which the Rules build lifts). They are not
-// type-checked or linted until that build moves them out of `pending/`.
-const pending = [`${production}/tests/pending/**`];
+// Requirements written ahead of the API they need: fixtures and tests that use members the package
+// does not have yet (the fragments' `.rules(build)` pins, which the Rules build lifts; emits, props
+// and guard ports, which the channels build lifts). They run, each red, but are not type-checked or
+// linted until their build moves them out of `pending/` and deletes these patterns.
+const pending = [`${production}/fixtures/*/pending/**`, `${production}/tests/pending/**`];
+
+// Type requirements written ahead of the API they pin: in the type check and the test run, each
+// line red until the channels build lands; left out of lint only, whose rules read the types they
+// pin as unknown.
+const typesAhead = [`${production}/tests/types/channels.test-d.ts`];
 
 // The stress runs (stress Stories, their reload sweeps, generated stress seeds) live in
 // `*.stress.test.ts` files: left out by default, and the only files run under FLOW_STRESS=1
@@ -391,7 +397,7 @@ export default defineConfig({
         },
       },
     ],
-    ignorePatterns: [...frozen, ...pending],
+    ignorePatterns: [...frozen, ...pending, ...typesAhead],
   },
   fmt: {
     ignorePatterns: frozen,

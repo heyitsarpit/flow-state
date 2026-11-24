@@ -1429,6 +1429,45 @@ tasks
         comment      2026-11-22T19:15:14Z
             Routed from @task.V3.T119's build (orchestrator, 2026-11-23): T119 superseded this but could not delete it
             without props: the Props mail case in the mailbox. Land it on T119's mailbox owner when props arrive.
+        comment      2026-11-24T03:00:28Z
+            Requirements (requirements lead, 2026-11-24), one per acceptance item in order; staging, flip lines and
+            proofs as on @task.V3.T127 and @task.V3.T77. Each load is red today because `props` is not a
+            definition field.
+
+              B1 Defaults before any use; createActor and Story.machine take props; ensureActor and actorRef take none
+              (Machines O1, O8; Runtime O3): `menu.test.ts` "a menu made with no props", "createActor overlays";
+              `pager.test.ts` defaults (E1); types "a local actor takes props on create and setProps; a shared one has
+              neither". `useActorByRef` is React's (@task.V3.T111): left. B2 A props update writes only props, then its
+              reactions; an equal one is silent; it keeps its mailbox place (Changes R8, R20, R21, I16, C6): "a props
+              update is published alone" (PropsChanged, Published "Other" with memory unchanged, then the reaction's
+              turn; the same patch again: no evidence), "keeps its place in the mailbox" (Typed, Move, Listed, Enter),
+              `search/pager-shrunk`'s Published sequence. B3 The snapshot shows props, and every memory reader gets them
+              from one snapshot (Changes R22; Machines O3): guard and emit mapper `palette/menu-usual`; `updateMemory`
+              and `onProps` `palette/menu-shrunk`, `search/pager-shrunk`; delay, `restartOn` and `paused`
+              `palette/menu-waits`; `keys` `palette/menu-flash`. `check(s, event)`: no builder exists (`rg` finds none
+              in src or wiki/tasks): left, needs an owner. B4 A prop colliding with a memory field, state, trait,
+              operation or emit is InvalidConfiguration: the refused builders in `pager.test.ts`, each at `["props",
+              name]`, with an accepted twin. B5 Story.machine with its input and the `props(values)` step: the menu and
+              pager Stories; types "Story.machine takes props". B6 `setProps(partial)` merges, an explicit undefined
+              restores the default; a ref on a machine with props is a type error and refused at construction;
+              PropWithoutDefault: "setProps merges", the refused builders, the types. B7 Story.machine's required
+              `runRules` and its judging of `.rules` through @task.V3.T106: a question (Story.app and Story.fragment
+              take no `runRules` today); no check written. B8 Faults, each with its target: `props-coalesced` and
+              `props-merged-at-enqueue` (the mailbox test), `props-equal-publishes` ("published alone"),
+              `props-turn-writes-memory` (`search/pager-shrunk`), `props-reaction-behind-mail` (the mailbox test: Listed
+              before Enter), `props-missing-in:<reader>` once per reader (each B3 Story), `props-on-ref-admitted` (the
+              refused ref), `props-default-ignored` (the defaults tests), `props-undefined-kept` (the merge test),
+              `props-mail-survives-dispose` (the disposal test), `invalid-props-enqueued` (InvalidProps). B9 Fixtures
+              first: command-palette `Palette/Menu` (new, local), search `Pager` (new, local, in `searchPaged`). B10
+              Correctness: usual `palette/menu-usual`, `search/pager-usual`; wrong endings `search/pager-shrunk` (page
+              five of three) and `palette/menu-shrunk` (a dropped command chosen); types above. Range: Changes R8, R20
+              and I16 (the Published sequence after each props change), R21, R22.
+
+            Routed: fixtures first for createActor with props: Menu and Pager. Typed context-slot wiring has no type
+            test: `channels.test-d.ts` "context-slot wiring" (it passes today; a coverage pin). The transfers catalog
+            fix (TransferForm's step): untouched by this slice's fixtures, owed by the build. Blocked by T127 and taking
+            Story.machine from T29: kept. T119's `Mail.Props` case: inventory (6), on T119's mailbox functions. Real
+            resources: the clock (the menu's waits); no store (a local actor never persists); no network.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -1474,6 +1513,166 @@ tasks
             (@proposal.algo-resolutions C4; @spec.Host.R3, @spec.Host.I4). Blocked by T113 because its emit summary
             joins the one carried snapshot type. @task.V3.T78 moved to slice @task.V3.T72, so this slice holds the three
             state owners T127, T76, T128.
+        comment      2026-11-24T03:00:23Z
+            State inventory, whole slice (T127, T76, T128; requirements lead, 2026-11-24). One owner per state. Nothing
+            in src writes emits or props today (`rg -n "Emitted|props" packages/flow-state-v3/src` finds only a
+            comment), and no host publication exists yet (@task.V3.T111 is draft): until it lands, the driver's slice
+            end with no mail owed stands for the publication.
+
+              1. A turn's emits, `PartRun.emits`, root and instance parts. Owner: the walk's emit row (W8), one function
+                 for both halves; written only in an accepted turn; payload checked by its codec; never saved. T127
+                 writes root parts; T128 instance parts, the address held by value.
+              2. Emit evidence `Emitted { actor, address, name, payload }`: derived from (1) in `evidence-of.ts`, after
+                 the turn's `Published`, one record per emit in walk order. Not state.
+              3. Listener sets per actor identity. Owner: `src/host/emits.ts`. Writers: `onEmit` (add, last), its stop
+                 (remove), a local actor's disposal, Runtime disposal. Kept across incarnations (a handle follows the
+                 identity). Not saved.
+              4. Turns owed delivery since the last publication (Host S3). Owner: the driver's drain. Each accepted turn
+                 appends; the publishing slice end delivers in turn order, then empties; stop and Runtime disposal
+                 drop them.
+              5. An incarnation's props. Owner: `apply` row C2. Writers: `Begin` (defaults overlaid with the decoded
+                 given fields) and `Inputs` (a served `Mail.Props`, merged). Never a `Turn`, `Refused` or restore;
+                 never saved.
+              6. `Mail.Props` in a mailbox. Owner: the tx mail functions. `setProps` decodes at the host and enqueues at
+                 the back; serving takes it; an actor's end drops it.
+              7. A props reaction's outcome (a `P.x.change` `when` or mapper that throws). Owner: `apply` row C2
+                 on `Inputs`.
+              8. Guard ports: a compile-time table (the fragment's port, the host's filling). No runtime state; the walk
+                 calls the filling with the host's before view at the guard element.
+              9. A Story's emit cursor for the `emits([...])` step (Testing O1). Owner: the Story runner. Its item shape
+                 is a question for the user.
+
+            Transition tables (two or more inputs write one state; rows from the cited Spec rules):
+
+              (3) listener set: `onEmit(h)`: L + h, last. Stop of h: L - h; a stop or add inside a delivery takes effect
+              from the next publication. A throw in h: L unchanged, one host report, the next listener runs (Host R3,
+              `throw`). A local actor disposed: L kept through the publication that shows its last turns, then released
+              (decision below). Runtime disposal: cleared; owed turns never delivered (Host Emits). (4) owed turns: an
+              accepted turn: T + t. Slice end, no mail owed: publish, then deliver T in turn order after the screen
+              state, then []; delivered even when no snapshot changed (Host R3). Slice end, mail owed: T kept. Stop or
+              Runtime disposal: dropped, never delivered. (5) props: Create: defaults overlaid with the given fields;
+              silent. `setProps` with a field failing its Schema: refused `InvalidProps` at the host, no mail. A served
+              patch with some field different under `sameValue`: `Inputs`, merged, `PropsChanged`, one `Published`
+              "Other", then each reaction of a changed prop to the front, in declaration order (Changes R8, R20, R21,
+              C6). Every field equal: nothing at all. A key given as undefined: that prop returns to its default. Actor
+              ended before serving: dropped with the mailbox. Any other mail, turn or refusal: never changes
+              props (I16).
+
+            Seams, one value each: T127 to T128, `Emit { address, name, payload }` (T127 lands the root address; T128
+            instance addresses and the handler tree by slot). T127 to T76: emit mappers and reaction events read props
+            (T76 adds props to `readsOf` for every reader). T127 to T111: T127 owns (3) and `deliver`; T111 owns the
+            publication and keeps the single call.
+        comment      2026-11-24T03:00:25Z
+            Fixtures proof (@convention.fixtures), slice Channels, at the requirements commit. Shape: feature (rule):
+            fixtures; usual; load; structure; samples; combos; sources; red today.
+
+              - Root emits (Changes R19; Host R3, I4): sign-in (changed: `Auth/SignIn` `SignedIn`, `AuthSession`
+                `SignedOut`), command-palette (changed: `Palette/Palette` `CommandRan`), search (new `Pager`
+                `PageChanged`), command-palette (new `Palette/Menu` `Chose`); journeys sign in, sign out, run a command,
+                page results. Usual `sign-in/told-signed-in`, `palette/told-ran`. Load: none yet (gap: an L5 burst of
+                runs under held answers). Structure: S2 × 128 devices under one sign-out (`sign-in/told-many-devices`).
+                Samples: the apps' existing samples send every emitting event and will emit once built; no new E-code
+                sets. Combos: persistence and reloads, schedules (idle and sign-in-again timers), lanes (held runs, a
+                held verify), context (devices). Sources: ui-sdk `command.test.ts:242`. Red: `emits` is not a field.
+              - Props (Changes R8, R20, I16; Machines O7): command-palette `Palette/Menu` (new, local; Palette is
+                shared, decided on @task.V3.T77), search `Pager` (new, local, app `searchPaged`). Usual
+                `palette/menu-usual`, `search/pager-usual`; wrong endings `palette/menu-shrunk`, `search/pager-shrunk`.
+                Structure: S7 refused shapes (five collisions, no default, a ref). Edges in Stories: E1 defaults, E6
+                totals at 2^53, E7 refused patches. Combos: schedules (a delay, `restartOn`, `paused`, `keys` reading
+                props), emits (mappers reading props). Variety: two unrelated apps; the third is number-input
+                (@task.V3.T78) and kanban's picker (@task.V3.T73). Sources: ui-sdk `pagination.test.ts:328`,
+                `create-listbox.test.ts:249`. Red: `props` is not a field.
+              - Fragment emits (Changes Emits, R15, W10): sign-in `Reauth` (subroutine, ends in its emitting turn),
+                kanban `ChecklistItem` (S1: copies three deep, keys along the address), wizard `Addon` (S8: reverse and
+                removal); frozen copies (`kanban/told-frozen`), E1 no copies (`wizard/priced-none`), a refused fan-out
+                (`kanban/told-refused`). Sources: none (no upstream test has instances). Red: `emits` is not a
+                body token.
+              - Guard port (Machines O1, O4): shop `AddressForm` asks `allowed`, `CheckoutFlow` fills it; usual
+                `shop/courier-line`; the fragment alone `shop/address-form-alone`. Sources: none. Red: `Flow.guard` is
+                not a function.
+              - Registration: no runner can load a pending fixture, so each app's new Stories join its manifest
+                (stories, samples, pairs, bench) when the build moves `pending/` files over their originals; `rg
+                pending` is that build's close gate, as at slice T133. Counts are first guesses for the
+                bench (@task.V3.T83).
+              - Gaps, each owed: L5 bursts for emits and props; samples with E codes for props patches (no generator
+                word sends props: @task.V3.T97); `check(s, event)` (no builder); a third props app (T78, T73); a
+                host-memory read in a guard filling; the `deliver-owed-at-stop` target; the host report's observation
+                outside a Story.
+        comment      2026-11-24T03:00:26Z
+            Sidecar review of the fixtures (four Haiku: sign-in and palette expected results, pager, kanban, wizard and
+            shop expected results, fixture-code style, one blind on the disposal question), each finding verified
+            and logged.
+
+              - Accepted and fixed: the screen signs in the session's own email; the sign-in-again timer's sign-out says
+                idle (the exit filling emits), with a Story; a throttled screen sends a code; a code submitted twice
+                tells once; devices asserted signed in before the sign-out; `emitBreaches` also requires the turn's
+                Published; a failed, lost and retried run Story; a late listener hears the next emit; a same-slice
+                disposal test; silence asserted by one `PropsChanged`; `Go` to the shown page refused (an accepted
+                `Go(0)` would have emitted); the pager joins the search app, keeps its props after a refusal, publishes
+                in the stated sequence, refuses `Go(5)`, empties to page 0, asserts the far offset; the guard stand-in
+                answers `deny(...)`; a refused fan-out with a positive control and done flags; the next preview after a
+                reload; `Repriced` carries no level (data stays derivable); proposal labels and upstream test names
+                moved out of code to the catalog; `LINE_36` documented; a dead `FlowError` check removed.
+              - Changed: the courier refusal is asserted as a refused turn (no second typing turn, an Issue), not as
+                `Denied`, since a part's refusal refuses its whole turn (Machines O3); machine Stories left out of
+                reload sweeps (decision on @task.V3.T77).
+              - Rejected: `Turn.event` and `Published.memory` do not exist (they do: `evidence.ts` `Turn` and
+                `Published`); the props-only publication encodes a dropped decision (it is applier row C6); boundary
+                checks one millisecond before each timer (timer lengths are T118's, covered by `sign-in/idle-*`; the
+                menu's 5-second wait already tells a props-reading delay from a default one); Story-level checks of
+                delivery (Testing O1 records emits heard or not; delivery is checked by the host tests); `it.fails`
+                passing on any throw (handled by the flip lines and the build's un-pend); pending copies reusing ids
+                (they move over their originals at the build, as at slice T133); pre-existing patterns in copied
+                machines (`moving`, `held`, `errors`, `signedIn`): outside this slice; Story base functions as factories
+                (the convention's rule is about definitions; every app's Stories use them); the exact type `PagerProps`
+                in a type test (a pin states the expected type); UTF-16 line length (the fixture's lines are ASCII; not
+                the port's rule).
+        comment      2026-11-24T03:00:27Z
+            Flip lines (requirements lead, 2026-11-24): each `it.fails` in `tests/pending/`, as `test line>assertion
+            lines`, the lines that must fail for the test's rule once the API loads (one that fails earlier, or on an
+            import, fails for the wrong reason). `S` is a reload sweep, failing in `tests/fragments.ts#sweptClean`.
+            Before the rule's code, the build switches each to `it` and confirms it fails at its flip line.
+              - `command-palette/menu.test.ts` 33>36,37; 40>47; 55>67,68,69; 72>88,94; 97>107; 112>118,121; 124>137;
+                144>147,150; 157>160,161,162,163,164; 167>171,177; 180>183,184,185
+              - `command-palette/told.test.ts` 31>34,38; 41>44; 50>53; 56>S; 62>76; 79>96,97; 102>114; 117>132;
+                135>153,154; 157>175; 178>206,207,208
+              - `kanban/told.test.ts` 25>28; 36>41,42; 45>48; 55>S; 61>97
+              - `search/pager.test.ts` 19>22,23,24; 33>36,37,38,39,40,41,54; 63>66,67,68,69; 72>76,77,78,79;
+                87>99,102,105,108; 132>141,154; 161>162; 174>177
+              - `shop/courier.test.ts` 16>22,25,28,29; 32>36,39; 44>S
+              - `sign-in/told.test.ts` 23>26; 32>35; 38>43,44; 47>50; 53>56; 59>62; 65>S; 71>74,84; 91>94;
+                103>108,111,112; 116>140,147
+              - `wizard/priced.test.ts` 16>18; 30>33; 36>S
+        comment      2026-11-24T03:00:36Z
+            [decided: agent requirements 2026-11-24] Emit evidence is `Emitted { actor, address, name, payload }`, the
+            address the instance's address text (`""` at the root), the payload decoded. Why: past tense and PascalCase
+            as `Exited` and `Called`, and the address text `Part.address` already uses. Reverse: a tag `Emit`.
+        comment      2026-11-24T03:00:37Z
+            [decided: agent requirements 2026-11-24] A local actor's listeners are released after the publication that
+            shows its last turns, so a turn accepted before its disposal in the same slice is still heard. Why: Changes
+            R1 and R19 and Host R3 deliver at the publication that shows the turn; releasing at the `End` loses the
+            user's choice; a blind sidecar on the rules reached the same reading. Reverse: release at the `End`.
+            Host.spec's `publish` step "listeners told once, then cleared" should name S5.
+        comment      2026-11-24T03:00:38Z
+            [decided: agent requirements 2026-11-24] `Palette/Palette` takes no props; a new local `Palette/Menu`
+            carries them. Why: Runtime O3 gives a machine with props no shared actors, and the palette is shared and
+            persisted. Reverse: make the palette local, which breaks its persisted Stories.
+        comment      2026-11-24T03:00:39Z
+            [decided: agent requirements 2026-11-24] A prop colliding with another name is refused
+            `InvalidConfiguration` at the path `["props", name]`. Why: one path per declared part, as context's
+            `["context", slot, ...]`. Reverse: the colliding part's path.
+        comment      2026-11-24T03:00:40Z
+            [decided: agent requirements 2026-11-24] Until the `emits([...])` step's shape is answered, tests compare a
+            run's whole ordered `Emitted` list. Why: it keeps the exactness the user asked for. Reverse:
+            step-level assertions.
+        comment      2026-11-24T03:00:40Z
+            [decided: agent requirements 2026-11-24] Machine Stories of local actors (the menu, the pager) are not
+            reload-swept. Why: a local actor never persists, and what a reload does to a machine Story's local subject
+            is open (report). Reverse: sweep them once answered.
+        comment      2026-11-24T03:00:41Z
+            [decided: agent requirements 2026-11-24] Before @task.V3.T111, the driver's slice end with no mail owed is
+            the publication emits wait for. Why: Host R3 delivers after the publication that contains the turn, and no
+            host publication exists yet. Reverse: T111's `publish` step 5.
 
     T78
         title       Number input on declared props and emits
@@ -5820,6 +6019,42 @@ tasks
         comment     2026-11-22T03:54:13Z
             Fix 11: owns the emit listener set; @task.V3.T111 owns publication and keeps the single call (C4). Catalog
             step 3 rows added to acceptance. R48 breakdown review (2026-11-22, P4 comment).
+        comment     2026-11-24T03:00:27Z
+            Requirements (requirements lead, 2026-11-24), one per acceptance item in order. Runtime checks are
+            `it.fails` in `tests/pending/`, loading fixtures from `fixtures/<app>/pending/` inside each test (outside
+            type check and lint until the build moves them); each load is red today because `emits` is not a definition
+            field or body token. Type checks are red lines in `tests/types/channels.test-d.ts`, inside the type check.
+            Flip lines and the fixtures proof are in their own comments.
+
+              A1 getSnapshot at an emit sees its turn (Host R3, I4; Changes R6, R19): `command-palette/told.test.ts` "a
+              listener that reads getSnapshot"; the multi-step case `sign-in/told.test.ts` "a listener at the sign-out
+              reads every one of 128 devices signed out", whose wave takes more steps than one drain serves, so a
+              per-step delivery reads devices stale. A2 A throwing listener is one host report; the next still runs; the
+              thrower stays (Host R3 and its `throw` rule; Changes R7): `told.test.ts` "a listener that throws". The
+              report is asserted once the host report is observable outside a Story (today only a Story's run collects
+              `host.report`): the builder names it. A3 Planted fault `emit-per-step` (deliver per step, before the
+              publication), target the 128-device host test. Each other rule's fault, with its target:
+              `emit-before-publish` (`emitBreaches`), `emit-on-refused` (`sign-in/told-only-once`; the payload-codec
+              refusal test), `emit-replayed-on-restore` (`sign-in/told-idle`, `palette/told-reloaded`),
+              `listener-detached-on-throw` (the throw test), `late-listener-hears-current` (the mid-delivery test),
+              `emits-out-of-turn-order` (`palette/told-ran`), `emit-to-disposed-dropped` (the same-slice disposal test),
+              `deliver-owed-at-stop` (gap: needs a target that stops a Runtime with mail owed). A4 Fixtures first:
+              sign-in (`Auth/SignIn` `SignedIn`; `AuthSession` `SignedOut { why }`), command-palette (`Palette/Palette`
+              `CommandRan` when a run starts). Catalog items and the emits cells written back. A5 Correctness: usual
+              `sign-in/told-signed-in`, `palette/told-ran`; Stories of the wrong ending `sign-in/told-only-once`,
+              `sign-in/told-submit-twice` (emits on refused or doubled turns) and the 128-device test (a listener
+              reading the previous publication); tests run them through `played` and the reload sweep; types "declared
+              emits" (payload exact on tokens, mappers and `onEmit`; undeclared names refused; the stop returned), a
+              helper typed from `Screen.Emits.SignedIn.Type`. Range: Changes R19, I5 (`emitBreaches` on every Story that
+              tells), I14 and R5 (reloads and sweeps), R1 (refused, denied and throttled tell nothing), R6, R7; Host
+              R3, I4.
+
+            Routed: fix 11 (this Task owns the listener set; @task.V3.T111 the publication, one call): inventory (3) and
+            the seam. Supersedes: the `Act.Emitted` path, the emit records of `evidence.ts` and `evidence-of.ts` and the
+            consumer in `driver.ts#perform` are already gone (`rg -n Emitted src` finds none): nothing to delete. Real
+            resources: the clock (idle and sign-in-again timers), the fake auth and profile servers (Stories), the store
+            (reloads); the 128-device host test stands port test doubles in for the servers, named in the test, since no
+            host route reaches a fake server outside a Story.
     T128
         title       Fragment emits
         status      open
@@ -5859,6 +6094,32 @@ tasks
         comment     2026-11-23T21:27:26Z
             Routed in from @task.V3.T109 (builder, 2026-11-24): build Flow.guard here with one fixture scenario, a host
             filling a guard its fragment asks (Machines O1: an optional guard allows); reasons on T109.
+        comment     2026-11-24T03:00:29Z
+            Requirements (requirements lead, 2026-11-24), one per acceptance item in order; staging, flip lines and
+            proofs as on @task.V3.T127 and @task.V3.T77. Each load is red today because `emits` is not a body token, or
+            `Flow.guard` is not a function.
+
+              C1 An instance that ends in a turn still emits, holding its address by value (Changes Emits):
+              `sign-in/told-reauth` (`Passed` in the turn `REAUTH` ends by its exit; that turn's steps hold `End REAUTH
+              Exit`). C2 The listener's `key` and `keys` typed from the declaration (Host CallbackInputs; React O3):
+              types "a fragment's emits are heard under its slot path"; runtime `kanban/told.test.ts` "the item's
+              listener hears its own key and every key", two items of one id told apart. C3 Fixtures first: sign-in
+              `Reauth` (a subroutine), kanban `ChecklistItem` (copies three deep), wizard `Addon` (copies after a
+              reorder). command-palette places no fragment, so its row adds none here. C4 Correctness: usual
+              `kanban/told-checked`; wrong endings `wizard/priced-reordered` (emits in insertion order after a reverse)
+              and `kanban/told-refused` (ticks the board never shows); types C2. Range: Changes R19 for instance parts,
+              R15 and W10 (list order, never a frozen copy), I5 (`emitBreaches`), I14 (`kanban/told-frozen`,
+              `wizard/priced-none`, `sign-in/told-reauth-reloaded`).
+
+            Routed from @task.V3.T109: `Flow.guard`, with one scenario, a host filling a guard its fragment asks
+            (Machines O1; an optional guard allows): `shop/courier.test.ts` (the checkout refuses a line longer than its
+            courier prints, refusing the whole turn; the form alone takes every line; the `guards(answers)` stand-in
+            refuses); types "guard ports" (a required port left unfilled refused, the filling's payload exact). Faults,
+            each with its target: `emit-address-at-delivery` (C1), `fragment-emit-at-root` (`kanban/told-checked`),
+            `each-emits-insertion-order` (`wizard/priced-reordered`), `frozen-copy-emits` (`kanban/told-frozen`),
+            `keys-innermost-only` (the kanban host test), `optional-guard-denies` (`shop/address-form-alone`),
+            `guard-fill-ignored` (`shop/courier-line`). No fixture filling reads host memory yet (the type test's does):
+            owed by the build.
     T129
         title       UI primitives wave 2: toaster
         status      draft

@@ -748,3 +748,7 @@ note 2026-11-24T02:12:16Z
 
 note 2026-11-24T02:12:27Z
     Slice Channels (@task.V3.T77: T127, T76, T128) started; requirements lead at high effort.
+
+note 2026-11-24T03:00:52Z
+    Channels requirements written (@task.V3.T77): 52 runtime reds in tests/pending, the slice's type reds in
+    tests/types/channels.test-d.ts; five questions for the user in the lead's report. Next: the requirements review.

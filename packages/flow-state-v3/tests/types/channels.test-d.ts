@@ -1,0 +1,337 @@
+import { Effect, type Option, Schema } from "effect";
+import { describe, expectTypeOf, it } from "vite-plus/test";
+import {
+  actorRef,
+  app,
+  definition,
+  deny,
+  Flow,
+  machine,
+  runtimeSetup,
+  type Snapshot,
+  trait,
+} from "../../src/index.ts";
+import { Story } from "../../src/host/testing/index.ts";
+
+// Emits, props and guard ports (Machines O1, O2, O4, O7, O8; Runtime O3, O4; Testing O1; Host's
+// emit listener inputs), two-sided: each positive line compiles with no annotation and is pinned
+// exactly, each `@ts-expect-error` line names the rule that refuses it.
+
+const zero = Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0)));
+
+const Screen = definition({
+  id: "Types/Screen",
+  states: ["CODE", "DONE"],
+  events: { Code: { code: Schema.String } },
+  memory: { email: Flow.initial(Schema.String, "") },
+  emits: { SignedIn: { email: Schema.String }, Cleared: {} },
+});
+
+const ScreenMachine = machine(Screen, ({ S, emits }) => ({
+  default: S.CODE,
+  on: {
+    Code: {
+      target: S.DONE,
+      emit: [
+        emits.SignedIn.from(({ memory, event }) => {
+          expectTypeOf(memory).toEqualTypeOf<{ readonly email: string }>();
+          expectTypeOf(event).toEqualTypeOf<{ readonly _tag: "Code"; readonly code: string }>();
+
+          return { email: memory.email };
+        }),
+        emits.Cleared(),
+      ],
+    },
+  },
+}));
+
+const Pager = definition({
+  id: "Types/Pager",
+  states: ["READY"],
+  events: { Next: {} },
+  internalEvents: { Shrunk: {} },
+  memory: { page: Flow.initial(Schema.Number, 0) },
+  props: {
+    total: zero,
+    size: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(20))),
+  },
+  emits: { PageChanged: { page: Schema.Number } },
+});
+
+type PagerProps = { readonly total: number; readonly size: number };
+
+// A helper typed from the definition, as a fixture writes one: no hand-written shape.
+const pagesOf = (props: typeof Pager.Props.Type) => Math.ceil(props.total / props.size);
+
+const PagerMachine = machine(Pager, ({ S, E, P, emits }) => ({
+  default: S.READY,
+  onProps: [
+    P.total.change({
+      when: (now, before) => {
+        expectTypeOf(now).toEqualTypeOf<number>();
+        expectTypeOf(before).toEqualTypeOf<number>();
+
+        return now < before;
+      },
+      event: E.Shrunk,
+    }),
+  ],
+  on: {
+    Next: {
+      guard: [
+        ({ memory, props }) => {
+          expectTypeOf(props).toEqualTypeOf<PagerProps>();
+
+          return memory.page < pagesOf(props) - 1 || deny("LastPage");
+        },
+      ],
+      updateMemory: ({ memory, props }) => {
+        expectTypeOf(props).toEqualTypeOf<PagerProps>();
+
+        return { page: Math.min(memory.page + 1, pagesOf(props) - 1) };
+      },
+      emit: [
+        emits.PageChanged.from(({ memory, props }) => ({ page: (memory.page + 1) % props.total })),
+      ],
+    },
+    Shrunk: { updateMemory: ({ props }) => ({ page: pagesOf(props) - 1 }) },
+  },
+}));
+
+const Item = trait(
+  {
+    id: "Types/Item",
+    hostEvents: { Check: {} },
+    memory: { id: Flow.input(Schema.String), text: Flow.input(Schema.String) },
+    emits: { Checked: { text: Schema.String } },
+    guards: {
+      mayCheck: Flow.guard({ text: Schema.String }),
+      quiet: Flow.optional(Flow.guard({})),
+    },
+  },
+  ({ emits, guards }) => ({
+    on: {
+      Check: {
+        guard: [guards.mayCheck.from(({ memory }) => ({ text: memory.text })), guards.quiet],
+        emit: [emits.Checked.from(({ memory }) => ({ text: memory.text }))],
+      },
+    },
+  }),
+);
+
+const Card = trait(
+  {
+    id: "Types/Card",
+    hostEvents: { CheckAll: {} },
+    memory: {
+      id: Flow.input(Schema.String),
+      items: Flow.initial(
+        Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
+        [],
+      ),
+    },
+    traits: { checklist: Item.each({ of: "items", by: "id", max: 50 }) },
+  },
+  ({ E }) => ({
+    traits: {
+      checklist: {
+        input: ({ item }) => ({ id: item.id, text: item.text }),
+        guards: {
+          mayCheck: ({ payload, memory }) => {
+            expectTypeOf(payload).toEqualTypeOf<{ readonly text: string }>();
+
+            return memory.id !== "" || deny("NoCard");
+          },
+        },
+      },
+    },
+    on: { CheckAll: { raise: [E.checklist.Check] } },
+  }),
+);
+
+const Board = definition({
+  id: "Types/Board",
+  states: ["OPEN"],
+  events: { CheckAll: {} },
+  memory: {
+    cards: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []),
+  },
+  traits: { stack: Card.each({ of: "cards", by: "id", max: 10 }) },
+  emits: { Opened: {} },
+});
+
+const BoardMachine = machine(Board, ({ S, E }) => ({
+  default: S.OPEN,
+  traits: { stack: { input: ({ item }) => ({ id: item.id }) } },
+  on: { CheckAll: { raise: [E.stack.CheckAll] } },
+}));
+
+const channels = app({
+  id: "types-channels",
+  machines: { screen: ScreenMachine, pager: PagerMachine, board: BoardMachine },
+});
+
+const runtime = runtimeSetup({ app: channels }).construct();
+
+const screenRef = actorRef(ScreenMachine, "screen");
+
+const boardRef = actorRef(BoardMachine, "board");
+
+describe("declared emits (Machines O2; Changes R19)", () => {
+  it("an emit token takes its declared payload, bare or mapped, and nothing else", () => {
+    machine(Screen, ({ S, emits }) => ({
+      default: S.CODE,
+      on: {
+        Code: {
+          // @ts-expect-error Machines O2: SignedIn's payload is `{ email }`
+          emit: [emits.SignedIn({ mail: "a" })],
+        },
+      },
+    }));
+    machine(Screen, ({ S, emits }) => ({
+      default: S.CODE,
+      // @ts-expect-error Machines O2: an emit the definition does not declare
+      on: { Code: { emit: [emits.LoggedIn()] } },
+    }));
+    expectTypeOf(Screen.Emits.SignedIn.Type).toEqualTypeOf<{ readonly email: string }>();
+  });
+
+  it("onEmit takes a handler per root emit with its payload, and returns its stop", () => {
+    const screen = runtime.ensureActor(screenRef);
+    const stop = screen.onEmit({
+      SignedIn: (payload) => expectTypeOf(payload).toEqualTypeOf<{ readonly email: string }>(),
+      Cleared: (payload) => expectTypeOf(payload).toEqualTypeOf<{}>(),
+    });
+
+    expectTypeOf(stop).toEqualTypeOf<() => void>();
+    // @ts-expect-error Machines O2: no emit of that name
+    screen.onEmit({ LoggedIn: () => undefined });
+    // @ts-expect-error Host CallbackInputs: a root emit's listener hears its payload only
+    screen.onEmit({ SignedIn: (_, { key }) => key });
+  });
+
+  it("a fragment's emits are heard under its slot path, with its innermost key and every key along the address", () => {
+    const board = runtime.ensureActor(boardRef);
+
+    board.onEmit({
+      Opened: (payload) => expectTypeOf(payload).toEqualTypeOf<{}>(),
+      stack: {
+        checklist: {
+          Checked: (payload, { key, keys }) => {
+            expectTypeOf(payload).toEqualTypeOf<{ readonly text: string }>();
+            expectTypeOf(key).toEqualTypeOf<string>();
+            expectTypeOf(keys).toEqualTypeOf<readonly [string, string]>();
+          },
+        },
+      },
+    });
+    // @ts-expect-error React O3: a fragment's emits are heard only under its instance name
+    board.onEmit({ Checked: () => undefined });
+    // @ts-expect-error Machines O1: a misspelt slot
+    board.onEmit({ stak: { checklist: { Checked: () => undefined } } });
+  });
+});
+
+describe("declared props (Machines O1, O7, O8; Runtime O3)", () => {
+  it("a local actor takes props on create and setProps; a shared one has neither", () => {
+    const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95 } });
+
+    pager.setProps({ size: 10 });
+    pager.setProps({ total: undefined });
+    expectTypeOf(pager.setProps).parameter(0).toEqualTypeOf<{
+      readonly total?: number | undefined;
+      readonly size?: number | undefined;
+    }>();
+    // @ts-expect-error Machines O1: a prop is of its declared Schema
+    pager.setProps({ total: "95" });
+    // @ts-expect-error Machines O1: no prop of that name
+    runtime.createActor(PagerMachine, { input: {}, props: { count: 1 } });
+    // @ts-expect-error Runtime O3: a shared actor takes no props
+    runtime.ensureActor(screenRef).setProps({});
+    // @ts-expect-error Runtime O3: a machine that declares props has no shared actors
+    actorRef(PagerMachine, "shared");
+  });
+
+  it("the snapshot shows props beside memory, and P names each prop", () => {
+    const pager = runtime.createActor(PagerMachine, { input: {}, props: {} });
+
+    expectTypeOf(pager.getSnapshot()).toEqualTypeOf<
+      Option.Option<Snapshot<typeof Pager, "outside">>
+    >();
+    expectTypeOf<Snapshot<typeof Pager, "outside">["props"]>().toEqualTypeOf<PagerProps>();
+    machine(Pager, ({ S, E, P }) => ({
+      default: S.READY,
+      // @ts-expect-error Machines O7: no prop of that name
+      onProps: [P.count.change({ event: E.Shrunk })],
+    }));
+  });
+
+  it("Story.machine takes props and a props step typed by the declaration", () => {
+    const story = Story.machine(PagerMachine, { id: "types/pager", props: { total: 3 } })
+      .props({ size: 1 })
+      .checkpoint("one");
+
+    expectTypeOf(story.id).toEqualTypeOf<string>();
+    // @ts-expect-error Testing O1: no prop of that name
+    Story.machine(PagerMachine, { id: "types/pager-bad" }).props({ count: 1 });
+  });
+});
+
+describe("guard ports (Machines O1, O4)", () => {
+  it("a host fills a required guard with its declared payload; an optional one may be left unfilled", () => {
+    trait(
+      {
+        id: "Types/BadCard",
+        memory: {
+          id: Flow.input(Schema.String),
+          items: Flow.initial(
+            Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
+            [],
+          ),
+        },
+        traits: { checklist: Item.each({ of: "items", by: "id", max: 50 }) },
+      },
+      () => ({
+        traits: {
+          // @ts-expect-error Machines O1: a required guard port left unfilled
+          checklist: { input: ({ item }) => ({ id: item.id, text: item.text }) },
+        },
+      }),
+    );
+  });
+});
+
+describe("context-slot wiring (Actors R18; routed with props, both type a machine's inputs)", () => {
+  const Account = definition({
+    id: "Types/Account",
+    states: ["IN"],
+    events: {},
+    memory: { who: Flow.initial(Schema.String, "") },
+  });
+  const AccountMachine = machine(Account, ({ S }) => ({ default: S.IN }));
+  const Badge = definition({
+    id: "Types/Badge",
+    states: ["SHOWN"],
+    events: {},
+    context: { who: Flow.context(Account.M.who) },
+  });
+  const BadgeMachine = machine(Badge, ({ S }) => ({ default: S.SHOWN }));
+
+  it("a slot is wired to a ref of its provider's machine, and to no other", () => {
+    app({
+      id: "types-wired",
+      machines: {
+        account: AccountMachine,
+        badge: { machine: BadgeMachine, context: { who: actorRef(AccountMachine, "a") } },
+      },
+    });
+    app({
+      id: "types-miswired",
+      machines: {
+        account: AccountMachine,
+        // @ts-expect-error Actors R18: `who` is provided by Account, not Screen
+        badge: { machine: BadgeMachine, context: { who: screenRef } },
+      },
+    });
+  });
+});

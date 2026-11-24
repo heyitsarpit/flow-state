@@ -71,7 +71,7 @@ it. Steps 9 (browser), 10 (CLI) and 17 (Story words) add no feature, so no cell 
 | declared `key`, `pausedBy`, `restartOn`; placed `keys`, `paused`, `disarmOn` | .   | .   | .   | 2   | .   | .   | .   | .   | .   | .   | .   | .   | U   | 8   | 4   | 4   |
 | an Effect `Schedule` as `schedule`                                           | .   | .   | .   | 2   | .   | .   | .   | .   | .   | .   | .   | .   | U   | .   | 4   | .   |
 | `props`, `onProps`                                                           | .   | .   | .   | .   | .   | .   | .   | 5   | 6   | .   | .   | 5   | .   | 8   | .   | .   |
-| `emits`, `onEmit`                                                            | .   | .   | .   | .   | .   | 3   | .   | 3   | 6   | .   | .   | 5   | .   | 8   | .   | .   |
+| `emits`, `onEmit`                                                            | .   | .   | .   | .   | .   | 3   | .   | 3   | 6   | .   | 3   | 5   | .   | 3   | .   | .   |
 | `Flow.context`, `onContext`, `C.slot.change`                                 | 1   | .   | .   | .   | 1   | 1   | U   | 1   | .   | .   | .   | .   | 2   | 2   | 4   | 4   |
 | `ContextCycle`, `MissingContextProvider`                                     | .   | .   | .   | .   | .   | .   | 1   | .   | .   | .   | .   | .   | 2   | 15  | 4   | .   |
 | `ConflictingActorRef`, duplicate `.each` key, missing service                | 1   | .   | .   | .   | .   | .   | .   | .   | .   | .   | .   | 4   | .   | 2   | .   | .   |
@@ -216,6 +216,13 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
   - **step 18:** server rendering, hydration (`ProductPage`); `DehydrateCommitInFlight`, `DehydrateUnsettled`,
     `Hydration*` (a request rendered while `addLine` is in flight (`DehydrateCommitInFlight`)).
 - **Scenarios:**
+  - **Guard port (@task.V3.T128, routed from @task.V3.T109; red at requirements,
+    `tests/pending/shop/courier.test.ts`):** `AddressForm` asks `allowed` (`Flow.optional(Flow.guard({ text }))`)
+    before taking a typed line; `CheckoutFlow` fills it with its courier's 35-character limit. No source.
+    - [ ] The checkout refuses a 36-character line: the whole typing turn is refused and the form keeps its line.
+      red: `shop/courier-line`.
+    - [ ] Unfilled, the optional guard allows; the fragment Story's `guards(answers)` stand-in can refuse. red:
+      `shop/address-form-alone`.
   - [x] **Fragments (@task.V3.T109, built):** `AddressForm` on ADDRESS hands
     its line back when the step is left, `shop/address-draft`; `ThreeDSecure` is a state beside PAY (`CHALLENGE`, not
     inside PAY: PAY is a leaf older records name), `shop/challenge-passed`, `-declined`, `-timed-out`, `-back` (the
@@ -766,13 +773,30 @@ not checked here).
     token); `Flow.context`, `onContext`, `C.slot.change` (`ReturnTo` ⇠ `session`); `forget`, `unsettledWrites` (sign-out
     forgets `AuthSession`); `persist`, restore, reload (`AuthSession`, `ReturnTo`).
   - **step 2:** `subroutine` with exits (`Reauth` in `AuthSession`).
-  - **step 3:** `emits`, `onEmit` (`SignedIn`, heard by `AuthSession`).
+  - **step 3:** `emits`, `onEmit`: `Auth/SignIn`'s `SignedIn { email }`, heard by the page, which opens and tells
+    `AuthSession`; `AuthSession`'s `SignedOut { why }` (idle or the user's); `Reauth`'s `AskAgain` and `Passed`, a
+    subroutine's emits under its slot. Corrected from "heard by `AuthSession`": a machine hears no emit; the page
+    does (@plan.Machines.O2).
   - **step 7:** release versions, saved-shape reset, migration (release 2 adds `PasswordSignIn`).
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule and emit events).
   - **step 18:** `useActor` (React) (Strict Mode).
   - **@task.V3.T81:** an event field whose Schema transforms (`TrustedDevice`'s `DateFromString` dates);
     construction refusals (builders in `stories/structure.ts`).
 - **Scenarios:**
+  - **Emits (@task.V3.T127, @task.V3.T128; red at requirements, `tests/pending/sign-in/told.test.ts`):** no source
+    (no upstream auth test has a one-shot signal to its page).
+    - [ ] Usual: a verified code tells once; the session's sign-out tells why. red: `sign-in/told-signed-in`.
+    - [ ] Wrong ending: wrong codes, a refused resend, the lockout and a throttled request tell nothing; a code
+      submitted twice tells once. red: `sign-in/told-only-once`, `sign-in/told-throttled`,
+      `sign-in/told-submit-twice`.
+    - [ ] Idle sign-out says idle; reloads say nothing (I14). red: `sign-in/told-idle`.
+    - [ ] Fragment emits: `Reauth` asks again under `REAUTH` and says `Passed` in the turn it exits; its timer's
+      sign-out says idle; a reload at the retry screen says nothing. red: `sign-in/told-reauth`,
+      `sign-in/told-reauth-reloaded`.
+    - [ ] Structure: S2 × 128 devices under one sign-out, the wave spanning more steps than one drain serves; a
+      listener reads every device signed out (Host I4). red: `sign-in/told-many-devices` and its host test.
+    - [ ] Samples with E codes for the emitting events, and registration with every runner: left to the build, which
+      moves `fixtures/sign-in/pending/` over `machines/` (no runner loads a pending fixture).
   - [x] **Reauth (@task.V3.T109, built):** signing in again as a
     subroutine of `AuthSession`: `sign-in/reauth-confirmed`, `-signed-out` (S6: abandoned by signing out),
     `-reloaded` (S9 at its retry screen, then its own timer's exit). Samples `sign-in-reauth`.
@@ -998,8 +1022,12 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
 An editor's command palette, grown with a workbench around it. Source: ui-sdk's command tests.
 
 - **Machines:**
-  - `Palette/Palette` (have), shared. From step 3 it emits `CommandRan`; from step 5 it declares `props` with
-    defaults, so every existing Story runs unchanged and new Stories use it as a local actor.
+  - `Palette/Palette` (have), shared. From step 3 it emits `CommandRan` when a run starts. It takes no `props`: it
+    is shared and persisted, and a machine with props has no shared actors (@plan.Runtime.O3); corrected at
+    @task.V3.T76's requirements.
+  - `Palette/Menu` (step 5), local, made by a view beside its editor: commands, auto-highlight, the typed text's
+    wait and visibility are `props`; emits `Chose { command, label }`; `onProps` repairs the highlight and clears
+    on hide. Replaces the `Configure`-event mirror for a view-owned list.
   - `Workbench` (step 1), shared, holding the open documents, which the palette reads as context; from step 3 it
     hears `CommandRan` and opens that document. It does not send: it mirrors data, which context and `onContext`
     already do (the orchestrator, 2026-11-19).
@@ -1014,10 +1042,29 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
     (`Palette/Palette`).
   - **step 1:** `Flow.context`, `onContext`, `C.slot.change` (the palette reads the `Workbench`'s documents).
   - **step 3:** `emits`, `onEmit` (`CommandRan`, heard by `Workbench`).
-  - **step 5:** `props`, `onProps` (commands as `props`, with defaults); `createActor`, `disposeActor` (a local
-    palette).
+  - **step 5:** `props`, `onProps` (`Palette/Menu`'s commands and settings, with defaults); `createActor`,
+    `disposeActor` (a local menu per view).
   - **step 18:** `useActor` (React) (Strict Mode).
 - **Scenarios:**
+  - **Emits and props (@task.V3.T127, @task.V3.T76; red at requirements, `tests/pending/command-palette/`):**
+    - [ ] Usual: a run tells once at its start, in turn order; a page, a disabled run and a running one tell
+      nothing. Shaped on [command.test.ts:242][ui-command] "Enter runs the highlighted command, and a Promise marks
+      it pending". red: `palette/told-ran`.
+    - [ ] A failed run, a lost answer and a retry tell nothing more; a reload tells nothing. red:
+      `palette/told-failed`, `palette/told-reloaded`.
+    - [ ] Listeners (Host R3, I4): getSnapshot at the emit shows its turn; a throwing listener is reported and the
+      next runs; listener and turn order; a stopped one hears no more; one added mid-delivery waits for the next
+      publication; a menu disposed in its last turn's slice still tells; a payload failing its Schema refuses the
+      turn. red: the host tests in `told.test.ts`.
+    - [ ] Props: defaults before use, create overlays, `setProps` merges (undefined restores the default), an equal
+      patch is silent, a patch keeps its mailbox place, a bad patch is `InvalidProps`, a patch to a menu disposed in
+      the same slice is dropped. Shaped on [create-listbox.test.ts:249][ui-listbox] "typing filters the bound
+      options, and the highlight leaves with its option". red: `palette/menu-usual`, `palette/menu-shrunk`,
+      `palette/menu-defaults` and the host tests in `menu.test.ts`.
+    - [ ] Every reader of props: guard, `updateMemory`, an emit mapper, a delay, `restartOn`, `paused` and `keys`.
+      red: `palette/menu-waits`, `palette/menu-flash`. `check(s, event)`: left, no Task builds `check` yet.
+    - [ ] Samples with E codes for props patches, and S6 orders for a menu disposed under live work: left to the
+      build (no generator word sends props yet; @task.V3.T97 owns the generator).
   - [x] **Usual:** open, search, run (have). Pages are the items of their command. Copies
     [command.test.ts:193][ui-command] "pages are the items of the command with that value". built: `palette/usual`,
     `tests/command-palette/palette.test.ts` (PALETTE-PAGE-1).
@@ -1037,8 +1084,7 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
     `palette/large-list`.
   - [x] **Combinations:** the pair sweep (have). built: the `palette` pair sweep.
   - [ ] **Combinations:** Strict Mode (step 18). left: @task.V3.T30, needs React.
-  - [ ] **Variety:** a shared and a local palette. left: @task.V3.T76, needs `props` and a Story word for a local
-    actor.
+  - [ ] **Variety:** a shared palette and a local menu. red: the `palette/menu-*` Stories (@task.V3.T76).
 
 ### number-input
 
@@ -1141,6 +1187,12 @@ here) for the booking; no source for the quote.
   - **step 15:** lazy entries `{ id, load }`, adoption, dormant records (`Explainer`); `EntryMismatch`, a failed load, a
     send to an unadopted entry (`Explainer`'s failed load).
 - **Scenarios:**
+  - **Fragment emits after a reorder (@task.V3.T128; red at requirements, `tests/pending/wizard/priced.test.ts`):**
+    `Quote` gains `PreviewCover`, which reprices every `Addon` copy; each emits `Repriced`. One declaration each:
+    the product cannot flash the repriced rows without it. No source.
+    - [ ] Emits in the picked list's order, again after `ReverseAddons`, and after a removal. red:
+      `wizard/priced-reordered`.
+    - [ ] No copies: nothing; a reload: nothing; the next preview: once. red: `wizard/priced-none`.
   - [x] **Quote (@task.V3.T109, built):** `Driver` at two depths and
     `Vehicle`: `wizard/quote-usual`, `-back-mid-driver` (the wrong ending), `-second-skipped`, `-reloaded-deep` (S9),
     `wizard/quotes-many` (S3 × 16). Samples `wizard-quotes`.
@@ -1193,6 +1245,17 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a saved shape that doesn't match
     (`HydrationIncompatible`)).
 - **Scenarios:**
+  - **Pager (@task.V3.T76; red at requirements, `tests/pending/search/pager.test.ts`):** in the app `searchPaged`
+    beside the result lists.
+    - [ ] Usual: moves tell the page and offset; past the end, no such page and the same page are refused. red:
+      `search/pager-usual`.
+    - [ ] Wrong ending: results shrinking below the page move it by a reaction after a props-only publication; an
+      equal total is silent; growth moves nothing; emptying goes to the one page. Shaped on
+      [pagination.test.ts:328][ui-pagination] "a controlled page past a shrinking count shows the last page" (that
+      test clamps a controlled page; here the pager owns its page). red: `search/pager-shrunk`.
+    - [ ] E1 defaults and E6 totals at 2^53; E7 refused patches. red: `search/pager-defaults`, `search/pager-edges`.
+    - [ ] Refused shapes: a prop colliding with a memory field, state, trait, operation or emit; a prop with no
+      default; a ref on a machine with props. red: the builders in `pager.test.ts`.
   - [x] **Filters (@task.V3.T109, built):** a root trait on `SearchPage`
     reset by the query: `search/filters-usual`. Samples `search-filters`.
   - **Slice T21 (written red at requirements, checked at the build's close):** `Typeahead` (registered);
@@ -1396,6 +1459,14 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     `DehydrateCommitInFlight`, `DehydrateUnsettled`, `Hydration*` (a render with a move unsettled
     (`DehydrateUnsettled`)).
 - **Scenarios:**
+  - **Fragment emits (@task.V3.T128; red at requirements, `tests/pending/kanban/told.test.ts`):** `ChecklistItem`
+    emits `Checked { text }` on each check. No source.
+    - [ ] Check all tells once per item, in list order, under `lanes[c]/stack[k]/checklist[i]`; the listener hears
+      `key` and `keys`, outermost first, so two items of one id differ. red: `kanban/told-checked` and its host
+      test.
+    - [ ] A sign-off item refuses the whole check all: no emit and no item done; another card still tells. red:
+      `kanban/told-refused`.
+    - [ ] Frozen columns hear nothing and tell nothing; thaw and reload tell nothing. red: `kanban/told-frozen`.
   - [x] **Board (@task.V3.T109, @task.V3.T110, built):**
     `Column` copies `.resumable()` on the board view (the table view freezes them; a freeze is per placement node, so
     not per collapsed column), `Card` and `ChecklistItem` copies inside: `kanban/board-usual`, `-table`, `-check-sign-off`
@@ -1787,8 +1858,8 @@ Every existing machine, Story id and test stays. Each existing folder gains an `
   keep their behaviour. @task.V3.T107 converts its 30 context slot sites in place to `Flow.context` and its reactions
   to `C.slot.change`: `agenda.ts` 2, `avatar.ts` 1, `badge.ts` 1, `byline.ts` 2, `inbox.ts` 12, `nests.ts` 6,
   `outline.ts` 1, `presence.ts` 2, `session.ts` 1, `status.ts` 1, `team.ts` 1.
-- **command-palette:** new `Workbench`; `Palette/Palette` gains the `CommandRan` emit (@task.V3.T77) and `props`
-  with defaults (@task.V3.T76).
+- **command-palette:** new `Workbench`; `Palette/Palette` gains the `CommandRan` emit (@task.V3.T127); new
+  local `Palette/Menu` takes `props` (@task.V3.T76), since a shared palette cannot.
 - **number-input:** new `OrderForm`; `Number/Stepper` gains props and emits with defaults (@task.V3.T78).
 - **player:** new `Household` and `Speaker`; registered with the reload sweep and the bench's `long`.
 
@@ -1886,6 +1957,8 @@ in session, `dueAt` across sleep in sign-in and home, and the two wire cancels i
 [tl-room]: ../../codebases/tldraw/packages/sync-core/src/test/TLSyncRoom.test.ts
 [tl-mig]: ../../codebases/tldraw/packages/sync-core/src/test/upgradeDowngrade.test.ts
 [ui-command]: ../../codebases/ui-sdk/packages/core/test/command.test.ts
+[ui-listbox]: ../../codebases/ui-sdk/packages/core/test/create-listbox.test.ts
+[ui-pagination]: ../../codebases/ui-sdk/packages/core/test/pagination.test.ts
 [ui-number]: ../../codebases/ui-sdk/packages/core/test/number-input.test.ts
 [ui-trigger]: ../../codebases/ui-sdk/packages/core/test/trigger-menu.test.ts
 [ui-late]: ../../codebases/ui-sdk/packages/core/test/restore-late-items.test.ts

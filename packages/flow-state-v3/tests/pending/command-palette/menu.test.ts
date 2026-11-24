@@ -1,0 +1,187 @@
+import { Effect, Option } from "effect";
+import { describe, expect, it } from "vite-plus/test";
+import { attachInspector, type Evidence } from "../../../src/host/inspect.ts";
+import { runtimeSetup } from "../../../src/index.ts";
+import { AppCommands } from "../../../fixtures/command-palette/adapters/commands.ts";
+import { command } from "../../../fixtures/command-palette/machines/commands.ts";
+import { played } from "../../rules/played.ts";
+import { toldIn } from "../channels.ts";
+
+// The view's own command menu: its commands, auto-highlight, wait and visibility are props.
+// Expected results: Changes R6, R8, R20, R21, I16 and its Props paragraph (a props update writes
+// only props, at its place in the mailbox; an equal one is silent; its reactions are served first);
+// Machines O1, O7, O8; Runtime O3, O4 (createActor and setProps; an explicit undefined returns a
+// prop to its default, an absent one keeps its value).
+
+const stories = () => import("../../../fixtures/command-palette/pending/stories.ts");
+
+const DEFAULTS = { commands: [], autoHighlight: true, clearAfterMs: 1000, open: true };
+
+const local = async () => {
+  const { paletteTold } = await import("../../../fixtures/command-palette/pending/app.ts");
+  const { Menu, MenuMachine } = await import("../../../fixtures/command-palette/pending/menu.ts");
+  const { menuCommands } = await stories();
+  const runtime = runtimeSetup({ app: paletteTold, services: AppCommands }).construct();
+  Effect.runSync(runtime.ready());
+  const evidence: Array<Evidence> = [];
+  attachInspector(runtime, (e) => void evidence.push(e));
+
+  return { runtime, Menu, MenuMachine, menuCommands, evidence };
+};
+
+describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
+  it.fails("Machines O1, O8: a menu made with no props shows each prop's default before any use, and chooses nothing", async () => {
+    const run = await played((await stories()).menuStories.menuDefaults);
+
+    expect(run.checkpoints.made.props).toEqual(DEFAULTS);
+    expect(toldIn(run)).toEqual([]);
+  });
+
+  it.fails("Runtime O3: createActor overlays the given props on the defaults; the snapshot shows props beside memory", async () => {
+    const { runtime, MenuMachine, menuCommands } = await local();
+    const menu = runtime.createActor(MenuMachine, {
+      input: {},
+      props: { commands: menuCommands, open: false },
+    });
+
+    expect(Option.map(menu.getSnapshot(), (s) => [s.props, s.memory])).toEqual(
+      Option.some([
+        { ...DEFAULTS, commands: menuCommands, open: false },
+        { query: "", highlighted: null, recent: [] },
+      ]),
+    );
+  });
+
+  it.fails("Changes R8, I16: a props update is published alone, writing no memory, then its reaction is a turn of its own; the same list again is silent", async () => {
+    const { runtime, MenuMachine, menuCommands, evidence } = await local();
+    const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
+    const shorter = [command("cut", "Cut")];
+
+    evidence.length = 0;
+    menu.setProps({ commands: shorter });
+    const first = evidence.map((e) => (e._tag === "Published" ? `Published ${e.why}` : e._tag));
+    const memory = evidence.flatMap((e) => (e._tag === "Published" ? [e.memory] : []));
+    evidence.length = 0;
+    menu.setProps({ commands: [command("cut", "Cut")] });
+
+    expect(first).toEqual(["PropsChanged", "Published Other", "Turn", "Published Turn"]);
+    expect(memory[0]).toEqual({ query: "", highlighted: null, recent: [] });
+    expect(evidence).toEqual([]);
+  });
+
+  it.fails("Changes R6, R8, R21: a props update keeps its place in the mailbox, its reaction served before the next mail: queued behind a Move and ahead of an Enter, the Enter reads the new list", async () => {
+    const { runtime, Menu, MenuMachine, menuCommands, evidence } = await local();
+    const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
+    const chose: Array<string> = [];
+    let first = true;
+
+    menu.onEmit({ Chose: ({ command: c }) => void chose.push(c) });
+    attachInspector(runtime, (e) => {
+      if (!first || e._tag !== "Turn") return;
+      first = false;
+      menu.send(Menu.E.Move({ by: 1 }));
+      menu.setProps({ commands: [command("cut", "Cut"), command("paste", "Paste")] });
+      menu.send(Menu.E.Enter());
+    });
+    menu.send(Menu.E.Typed({ text: "" }));
+
+    expect(evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : []))).toEqual([
+      "Typed",
+      "Move",
+      "Listed",
+      "Enter",
+    ]);
+    expect(chose).toEqual(["cut"]);
+  });
+
+  it.fails("Runtime O3: setProps merges; an explicit undefined returns that prop to its default; an absent one keeps its value", async () => {
+    const { runtime, MenuMachine, menuCommands } = await local();
+    const menu = runtime.createActor(MenuMachine, {
+      input: {},
+      props: { commands: menuCommands, clearAfterMs: 50 },
+    });
+
+    menu.setProps({ open: false });
+    menu.setProps({ clearAfterMs: undefined });
+
+    expect(Option.map(menu.getSnapshot(), (s) => s.props)).toEqual(
+      Option.some({ ...DEFAULTS, commands: menuCommands, open: false }),
+    );
+  });
+
+  it.fails("Changes Props: a patch that fails a prop's Schema is refused InvalidProps at setProps: no mail, nothing published", async () => {
+    const { runtime, MenuMachine, menuCommands, evidence } = await local();
+    const { loose } = await import("../../../src/test/loose.ts");
+    const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
+
+    evidence.length = 0;
+    expect(() => menu.setProps(loose({ clearAfterMs: "soon" }))).toThrow(
+      expect.objectContaining({ code: "InvalidProps" }),
+    );
+    expect(evidence).toEqual([]);
+  });
+
+  it.fails("Changes Mail: a props update queued for a menu disposed in the same slice is dropped with its mailbox; the last snapshot keeps the old props", async () => {
+    const { runtime, Menu, MenuMachine, menuCommands } = await local();
+    const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
+    let first = true;
+
+    attachInspector(runtime, (e) => {
+      if (!first || e._tag !== "Turn") return;
+      first = false;
+      menu.setProps({ commands: [] });
+      runtime.disposeActor(menu);
+    });
+    menu.send(Menu.E.Typed({ text: "c" }));
+
+    expect(Option.map(menu.getSnapshot(), (s) => [s.lifecycle, s.props.commands])).toEqual(
+      Option.some(["disposed", menuCommands]),
+    );
+  });
+});
+
+describe("every reader of memory reads the props of the same snapshot (Changes R22; Machines O3)", () => {
+  it.fails("guard and emit mapper: typing then Enter chooses Copy and tells its label from the props", async () => {
+    const run = await played((await stories()).menuStories.menuUsual);
+
+    expect(toldIn(run)).toEqual([
+      ["Palette/Menu", "", "Chose", { command: "copy", label: "Copy" }],
+    ]);
+    expect(run.checkpoints.chosen.memory).toEqual({
+      query: "",
+      highlighted: null,
+      recent: ["copy"],
+    });
+  });
+
+  it.fails("onProps and updateMemory: a highlight the new list drops leaves with it; Enter then chooses from the new list. Wrong ending: Copy", async () => {
+    const run = await played((await stories()).menuStories.menuShrunk);
+
+    expect(run.checkpoints["on copy"].memory.highlighted).toBe("copy");
+    expect(run.checkpoints.shrunk.memory.highlighted).toBe(null);
+    expect(run.checkpoints.same.memory).toEqual(run.checkpoints.shrunk.memory);
+    expect(run.evidence.filter((e) => e._tag === "PropsChanged")).toHaveLength(1);
+    expect(toldIn(run)).toEqual([["Palette/Menu", "", "Chose", { command: "cut", label: "Cut" }]]);
+  });
+
+  it.fails("a schedule's delay, restartOn and paused read props: the view's wait, a new list starting it over, a hidden menu holding it", async () => {
+    const run = await played((await stories()).menuStories.menuWaits);
+    const query = (name: keyof typeof run.checkpoints) => run.checkpoints[name].memory.query;
+
+    expect([
+      query("cleared"),
+      query("still typed"),
+      query("started over"),
+      query("hidden"),
+    ]).toEqual(["", "c", "c", ""]);
+    expect([query("held"), query("shown")]).toEqual(["cu", ""]);
+  });
+
+  it.fails("a keyed schedule's keys read props: Cut, dropped by the view, stops flashing at once; Copy fades after its moment", async () => {
+    const run = await played((await stories()).menuStories.menuFlash);
+
+    expect(run.checkpoints.flashing.memory.recent).toEqual(["copy", "cut"]);
+    expect(run.checkpoints["cut dropped"].schedules.flash).toHaveLength(1);
+    expect(run.checkpoints.faded.memory.recent).toEqual(["cut"]);
+  });
+});
