@@ -3766,6 +3766,72 @@ tasks
             apps' sampled sweeps; app services include placed fragments'. Open: Flow.guard routed to @task.V3.T128;
             faults no fixture can show yet (listed above); copies cost (the thousand-line cart 2.4 s to 5.1 s, 64 rooms
             about 2x) for the bench (@task.V3.T83).
+        comment     2026-11-24T00:17:59Z
+            Close review (independent, 2026-11-24): ISSUES at 97f8d628. Fix round 698a07a3: items 2, 3 and 5 hold (their
+            faults are caught); item 4 mostly; item 1 is incomplete (see 6). Stress: 154 passed. `nub run faults --only`
+            caught 13 of 13. Six blocking findings; the first three were proven red on current code by a scratch Story
+            (kept in the scratchpad, not committed):
+              1. A copy added to a non-resumable `.each` placed on a state is restarted in the turn that adds it:
+                 `whenAbandoned` runs for every copy and their memory resets. Probe: a form's EDITING places `fields`;
+                 adding b records `Called onGone` for `fields[a]` and `fields[b]`. Origin: the walk's view of a Start
+                 has no place (`src/core/walk-state.ts:303`), while `apply` sets one (`src/core/instance-steps.ts:117`),
+                 so the round's `liveDecision` (`src/core/instances.ts:329-331`) sees a moved place and returns
+                 Restart(Left). One InstanceStep has two interpreters. Missed because every fixture `.each` sits at its
+                 host's root or is resumable (`instances.ts:331` is uncovered). A related candidate, unverified:
+                 `instance-steps.ts:160` gives no place at the boot to an instance deeper than one level.
+              2. T109 to T110 seam: a raise reaches copies in insertion order, not list order. Probe: the list is
+                 reversed to c, b, a; the snapshot shows c, b, a; the raise folds a, b, c. Origin:
+                 `src/core/walk.ts:309` iterates `w.live`, a Map in insertion order (`walk-state.ts:71`), not the
+                 repaired rows. Missed because every fixture list only appends, so `each-out-of-order`, which reverses
+                 the array, is caught only on appended lists.
+              3. An `.each` over a list with no `by` type-checks (`src/fragment-types.ts` `EachFault`: `[By] extends
+                 [never] ? never`; a probe's `@ts-expect-error` is unused), and at runtime every entry is keyed ""
+                 (`instances.ts:224-229`). Two rows give one copy with key ""; the rest are dropped as repeats. This
+                 breaks the decision that a list takes `by`.
+              4. Acceptance "each new runtime rule has a planted fault its own targets catch". No fault exists for:
+                 HostEnded runs no callback, KeyGone runs one, ActorEnded runs none, a started host starts its children,
+                 a reset mints a new id, the boot runs no callback (Q3), X3 (`ended-scope-arms`, routed here with its
+                 fault), repair-refuses, and `guard-reads-other-subject` (routed here from T121). W4
+                 (`second-site-overwrites`) is also missing, so the "removed and re-added in one turn is refused by W4"
+                 reading has no Story (`walk.ts:152-155` uncovered). "No fixture isolates them" is the gap itself: a
+                 copy with an `onGone` callback takes a few lines.
+              5. T110: a copy with no handler is skipped with no `Unhandled` evidence. `Turn.skipped` (`walk.ts:283`) is
+                 never emitted, and `src/core/evidence.ts` has no field for it. There is no Story and no fault.
+              6. Reload sweeps judge only run rules (`tests/rules/sweep.ts:194`); `instanceRules` runs only in
+                 `tests/fragments.ts:29`. So I1, I2, I8, I10 and I11 are not checked at reload positions, which leaves
+                 the "reload at every step" false pass open. For the user:
+              - Time limits: `largeCart` 2.4 to 5.1 s, `manyRooms` a new 4.0 s (about 2x), `fragmentSweep` 10.7 s.
+                Measured cause, from a CPU profile of the thousand-line cart (5.5 s): `reconcile` over every copy at
+                each settle (`rowsOf` over the whole list, at least two settles a turn) takes 1.2 s, and each capture
+                re-encodes the whole record (`encodePosition`, 1.3 s, of which `instancesText` is 0.37 s). Both grow
+                with copies per turn.
+              - Weaker sweeps: `load-` Stories leave the fixture-wide sweep (both variants) and are swept by
+                `sweptClean` at no more than 24 positions, reattach variant only. The cause is the same per-turn
+                cost. Routed:
+              - `nub run test:coverage` fails on 9 timeouts under instrumentation (`kanban/fan-out.test.ts:71`,
+                `shop/cart-lines.test.ts:32`, and the lanes, sweep and seed tests) and then writes no report. Re-run
+                with `reportOnFailure`: 94.76% statements.
+              - Uncovered fragment paths: W4, W8, W9, the W10 skip, W13, GuardDefect, the compile `Unfilled` refusals, a
+                Frozen copy's Reset, plain `.resumable()`, `.resumable().resetOn`, and `Story.fragment`'s trait arm and
+                `advance` (`src/host/testing/fragment-story.ts:65,75,114,172`).
+              - Candidate: an empty array filling a port passes compile and runs as unfilled
+                (`src/compile-slots.ts:33`, `walk.ts:254`).
+              - Typed face: holds on user code (tsc on a scratch file). Helpers typed by `typeof X.Memory.Type` and
+                `typeof X.E.Y.Type`, filling payloads, host `E.slot` raises, typed shown memory (an unknown field
+                refused) and `evidenceOf` by port all check. `Exited` and `Called` carry no payload, and `.resumable()`
+                has no type pin.
+              - Weak checks: `chat/composer.test.ts:184-185` (`[]` also passes on an absent lane; Retired unasserted);
+                `?? []` in `home/probes.test.ts:16`; the I3 rule scoped per incarnation, against Changes I3's "in a
+                world": align the Spec or the rule.
+              - Cohesion: InstanceStep interpreted twice (the root of 1); one scope's memory in four maps
+                (`walk-state.ts:32-40`); an unmeasured module cache in the core (`src/core/shown.ts:52`); the fragment
+                kind written four ways; `for … of Option.toArray` used as an `if` (46 lines); `handles.ts` telling `key`
+                from `{ onDispose: false }` at runtime; `Instance.at` stored though it can be derived; `Reach.resends`
+                set by hand per fixture. Sidecar log:
+              - Blind: accepted into 2, 4 and 5 (its insertion-order reading verified by the probe); the rest routed.
+              - Flip A: weakenings verified; the sweep and limit changes are for the user; the I3 scope routed.
+              - Coverage: accepted into 3 and 4; the empty-array filling routed; dead and defect-only lines noted.
+              - Cohesion: accepted into 1 (verified by probe); the boot-place candidate is unverified; the rest routed.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      review
@@ -3898,6 +3964,10 @@ tasks
             machine (code:packages/flow-state-v3/src/core/fan-out.ts), its surface left to @task.V3.T22's CHECKS. Faults
             each-reaches-frozen, each-out-of-order, each-none-refused and deny-copy-not-refused are caught; gates as
             on @task.V3.T109.
+        comment     2026-11-24T00:18:00Z
+            Close review: ISSUES; see @task.V3.T109's close review comment (2026-11-24). T110's blockers: 2 (a raise
+            reaches copies in insertion order, not list order, proven red after a reorder) and 5 (a skipped copy records
+            no `Unhandled` evidence, and has no Story or fault).
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
