@@ -886,3 +886,7 @@ note 2026-11-24T14:04:19Z
 note 2026-11-24T14:14:49Z
     [decided: user 2026-11-24] T117's questions accepted; T117 runs as a 90-minute hill-climb with Haiku sidecars, code
     quality kept.
+
+note 2026-11-24T14:16:04Z
+    T117 requirements review ISSUES at 8de72249 (four caches lack invalidation rules and per-step drift checks); its
+    blockers become the hill-climb's guard rails. Hill-climb lead started 19:45 IST, 90-minute box, stop at 21:15.
