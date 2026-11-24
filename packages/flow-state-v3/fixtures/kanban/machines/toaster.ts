@@ -235,16 +235,18 @@ const lengthOf = (memory: Memory, id: string, showFor: number) =>
 /**
  * The toaster: a toast shown under a new id is listed first and announced, an error at once; shown
  * again under its id it changes in place. A toast counts down its own length, else the member's,
- * from when it is shown or its title or kind last changed; a loading or sticky toast never does.
- * It waits while the pointer is over the toaster, while it is out of view (past the member's count
+ * from when it is shown or its title or kind last changed; a loading or sticky toast never does. It
+ * waits while the pointer is over the toaster, while it is out of view (past the member's count
  * from the newest), while it is pressed and while its card's undo is out, each reason on its own.
- * Closing one by its button moves focus to the toast after it, else the one before, else the
- * page; a swipe of a pressed toast, or one the view closes by a swipe, takes it without moving
- * focus, unless its card's undo is out; closing all empties the list and tells the view every id
- * it closed, newest first. A toast about a card says only what its archive says: an update or a
- * show under its id is refused. An archive shows its card's toast loading until the workspace answers, then its result;
- * an undo, offered once the card is archived and not while one is out, brings the card back and says so, and a refused or
- * lost undo shows on its toast. Each toast in the list is placed as a `Toast`.
+ * Closing one by its button moves focus to the toast after it, else the one before, else the page;
+ * a swipe of a pressed toast, or one the view closes by a swipe, takes it without moving focus,
+ * unless its card's undo is out; closing all empties the list and tells the view every id it
+ * closed, newest first. A toast about a card says only what its archive says: an update or a show
+ * under its id is refused, and so is an archive of another card, or of a card, under the id of a
+ * toast about none or another. An archive shows its card's toast loading until the workspace
+ * answers, then its result; an undo, offered once the card is archived and not while one is out,
+ * brings the card back and says so, and a refused or lost undo shows on its toast. Each toast in
+ * the list is placed as a `Toast`.
  */
 export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
   default: S.READY,
@@ -286,6 +288,10 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
         actions: [O.archiveCard.commit(({ event }) => ({ card: event.card }))],
       },
       {
+        guard: [
+          ({ memory, event }) =>
+            Option.contains(cardOf(memory, event.id), event.card) || deny("AboutACard"),
+        ],
         updateMemory: ({ memory, event }) =>
           aboutAfter(memory, event.id, event.card, { _tag: "Archiving", title: event.title }),
         actions: [O.archiveCard.commit(({ event }) => ({ card: event.card }))],
@@ -299,6 +305,10 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
         emit: [emits.Shown.from(({ event }) => ({ id: event.id, priority: "polite" }))],
       },
       {
+        guard: [
+          ({ memory, event }) =>
+            Option.contains(cardOf(memory, event.id), event.card) || deny("AboutACard"),
+        ],
         updateMemory: ({ memory, event }) =>
           aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),
       },

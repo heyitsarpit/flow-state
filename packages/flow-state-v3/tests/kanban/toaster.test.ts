@@ -325,7 +325,7 @@ describe("undo, kind, overlapping reasons and live preferences (Schedules R6, R7
 });
 
 describe("when an undo is offered (Changes R17; Schedules R6)", () => {
-  it("while the archive is out an undo is refused, and an update or a show under its id is refused, so the toast keeps the archive's answer", async () => {
+  it("while the archive is out an undo is refused, and an update, a show or an archive of another card under its id is refused, so the toast keeps the archive's answer", async () => {
     const run = await played(S.toasterArchiveOut);
 
     expect(memoryAt(run.checkpoints.archived).toasts).toEqual([
@@ -335,10 +335,15 @@ describe("when an undo is offered (Changes R17; Schedules R6)", () => {
       evidenceOf(run, Toaster.E.Undo).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
     ).toEqual(["NothingToUndo"]);
     expect(
-      [Toaster.E.Update, Toaster.E.Show].map((token) =>
+      [Toaster.E.Update, Toaster.E.Show, Toaster.E.Archived, Toaster.E.Archive].map((token) =>
         evidenceOf(run, token).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
       ),
-    ).toEqual([["AboutACard"], ["Listed", "AboutACard"]]);
+    ).toEqual([
+      ["AboutACard"],
+      ["Listed", "AboutACard"],
+      ["Listed", "AboutACard"],
+      ["Listed", "AboutACard"],
+    ]);
   });
 
   it("while the undo is out a second undo is refused, and a reported swipe and an unpressed release keep the toast; the card back, another undo is refused", async () => {

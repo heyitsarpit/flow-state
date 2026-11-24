@@ -71,7 +71,8 @@ export const toasterFarLength = toasterStory("kanban/toaster-far-length")
 
 /**
  * While a card's archive is out its toast offers no undo, and its words are the archive's alone: an
- * update or a show under its id is refused, so the toast neither times out nor loses the answer.
+ * update, a show, or an archive of another card under its id is refused, so the toast neither times
+ * out nor loses the answer.
  */
 export const toasterArchiveOut = toasterStory("kanban/toaster-archive-out")
   .world(Workspaces.archive.hold())
@@ -79,6 +80,8 @@ export const toasterArchiveOut = toasterStory("kanban/toaster-archive-out")
   .send(toaster, E.Undo({ id: "t1" }))
   .send(toaster, E.Update({ id: "t1", title: "Still going", description: "", kind: "default" }))
   .send(toaster, plain("t1", 1000))
+  .send(toaster, E.Archived({ id: "t1", card: "c9", title: "Another card" }))
+  .send(toaster, E.Archive({ id: "t1", card: "c9", title: "Another card" }))
   .advance("2 seconds")
   .world(Workspaces.archive.release())
   .checkpoint("archived")

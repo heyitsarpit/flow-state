@@ -1750,6 +1750,15 @@ tasks
               was wrong (that load explains the coverage run's sweep timeouts). Root cause: the shards cost 145 s alone
               against the 73.9 s their limit was set from, so under the stress run they sit at the limit and fail by
               run-to-run variance (the builder's run passed). Routed to @task.V3.T117; no limit raised.
+        comment     2026-11-24T12:55:49Z
+            Fix round 2 (building lead, 2026-11-24): T129, T130, T78 back to `review`. Archive and Archived under a
+            listed id now need the same card (`AboutACard`), red first in `-archive-out` (Archive and Archived of c9
+            under t1); fault `archive-takes-other-toast`. Writers of a card toast's fields, checked against the one
+            owner (its archive): Show and Update (refused on a card toast), Archive and Archived (now same card only),
+            the answers and Restored (by card, the owner's own), and removals; no other. Correction:
+            `local-lane-resumed` stays out because neither machine is persisted; its plant is not `local-actor-saved`.
+            Evidence: check 0; suite alone 25880 passed, 8 old expected fail; stress alone 154 passed; `faults --only` 5
+            of 5 (the new one and the toaster's); `rg` gates empty.
 
     T76
         title        Declared props on local actors
@@ -2610,7 +2619,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -7375,7 +7384,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 
@@ -7558,7 +7567,7 @@ tasks
             card's toast. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T72]
 

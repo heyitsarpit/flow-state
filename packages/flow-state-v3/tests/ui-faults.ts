@@ -198,6 +198,20 @@ export const uiFaults: ReadonlyArray<Fault> = [
     ],
   },
   {
+    name: "archive-takes-other-toast",
+    tests: [TOASTER],
+    says: "an archive of one card under the id of a toast about another replaces it, so the first card's answer finds no toast",
+    rule: "the toaster's card toasts, one owner of their words",
+    edits: [
+      {
+        file: TOASTER_MACHINE,
+        find: '            Option.contains(cardOf(memory, event.id), event.card) || deny("AboutACard"),\n        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+        replace:
+          '            true,\n        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+      },
+    ],
+  },
+  {
     name: "abandoned-load-kept",
     tests: [MENU],
     says: "an instance's read placement is kept after the instance ends, so its request is never let go",
