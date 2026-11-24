@@ -5719,6 +5719,10 @@ tasks
         comment     2026-11-24T07:29:25Z
             Owns from the Channels slice (the user, 2026-11-24): give player/group-replays (107 reload positions) its
             own stress sweep tier, and restore the full app-wide sweeps of the 128-device and 64-run load Stories.
+        comment     2026-11-24T09:59:29Z
+            Routed (orchestrator, 2026-11-24): tests/rules/seeds.test.ts and the sweep-4 shard time out in full-suite
+            runs (twice, at 4ac688b4 and ba7a6e00) and pass alone (111 s for their 6 tests); they sit at their limit
+            under full load.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

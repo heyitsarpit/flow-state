@@ -845,3 +845,7 @@ note 2026-11-24T09:46:57Z
 note 2026-11-24T09:51:12Z
     UI requirements review ISSUES at 0979b177 (toast undo can never close, failed boards load passes stuck loading); fix
     round to the requirements lead with a preferences-change ruling.
+
+note 2026-11-24T09:59:30Z
+    UI requirements fix round in at ba7a6e00 (Undoing pause reason, failed load asserts listed-empty, routed items as
+    Stories); the close review checks it; building lead starting.
