@@ -2552,7 +2552,7 @@ tasks
 
     T78
         title       Number input on declared props and emits
-        status      review
+        status      in_progress
         priority    medium
         parent      [@T72]
 
@@ -5878,6 +5878,9 @@ tasks
             Routed (orchestrator, 2026-11-24): tests/rules/seeds.test.ts and the sweep-4 shard time out in full-suite
             runs (twice, at 4ac688b4 and ba7a6e00) and pass alone (111 s for their 6 tests); they sit at their limit
             under full load.
+        comment     2026-11-24T12:05:54Z
+            Routed from the UI close review (2026-11-24): the stress sweep shards take about 145 s alone, twice the 73.9
+            s their limit was set from; this predates the UI slice.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
@@ -7310,7 +7313,7 @@ tasks
             Close re-review 2: PASS at 881c6ed8; nothing blocks in this Task's range; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
-        status      review
+        status      in_progress
         priority    medium
         parent      [@T72]
 
@@ -7488,7 +7491,7 @@ tasks
             outside its archive, a second undo) are this Task's. See @task.V3.T72.
     T130
         title       UI primitives wave 2: menu
-        status      review
+        status      in_progress
         priority    medium
         parent      [@T72]
 
