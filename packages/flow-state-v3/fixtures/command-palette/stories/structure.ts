@@ -1,5 +1,5 @@
 import { actorRef } from "../../../src/index.ts";
-import { type Command, command } from "../machines/commands.ts";
+import { type Command, command } from "../commands.ts";
 import { palette } from "../app.ts";
 import { Palette, PaletteMachine } from "../machines/palette.ts";
 import { commands, configure, paletteStory } from "./usual.ts";

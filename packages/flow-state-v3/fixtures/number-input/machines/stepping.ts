@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 /**
  * Which way a step goes: down or up.
@@ -11,32 +11,16 @@ export const Direction = Schema.Literals([-1, 1]);
 export const Size = Schema.Literals(["step", "large", "small"]);
 
 /**
- * The field's props, as its view passes them: bounds (null for none), a step (null for the
- * format's own), whether it is a percent and how many fraction digits it shows, and whether the
- * wheel steps it and whether it is disabled.
+ * What a step reads of the field's props: bounds (null for none), a step (null for the format's
+ * own), and whether it is a percent and how many fraction digits it shows.
  */
-export const Settings = Schema.Struct({
+export const Grid = Schema.Struct({
   min: Schema.NullOr(Schema.Number),
   max: Schema.NullOr(Schema.Number),
   step: Schema.NullOr(Schema.Number),
   percent: Schema.Boolean,
   fractionDigits: Schema.Number,
-  wheel: Schema.Boolean,
-  disabled: Schema.Boolean,
 });
-
-/**
- * The props a field has before its view sends any.
- */
-export const defaults: typeof Settings.Type = {
-  min: null,
-  max: null,
-  step: null,
-  percent: false,
-  fractionDigits: 0,
-  wheel: false,
-  disabled: false,
-};
 
 /**
  * A field's value: a number, or null while it is empty.
@@ -45,7 +29,7 @@ export const Value = Schema.NullOr(Schema.Number);
 
 type Amount = typeof Value.Type;
 
-type Props = typeof Settings.Type;
+type Props = typeof Grid.Type;
 
 type Way = typeof Direction.Type;
 
@@ -60,7 +44,14 @@ const placesOf = (n: number) => {
 
 const rounded = (n: number, places: number) => Number(n.toFixed(Math.min(places, 100)));
 
-const stepsBetween = (distance: number, size: number) => Number((distance / size).toPrecision(15));
+// How many steps of `size` fit in `distance`: a quotient within a few units in the last place of a
+// whole number is that number, so 0.3 / 0.1 is 3 and 2^53 − 3 stays itself.
+const stepsBetween = (distance: number, size: number) => {
+  const quotient = distance / size;
+  const whole = Math.round(quotient);
+
+  return Math.abs(quotient - whole) <= Math.abs(quotient) * 8 * Number.EPSILON ? whole : quotient;
+};
 
 /**
  * The step a field moves by: its own, or 1, or one percent at the digits a percent shows.
@@ -148,4 +139,25 @@ export const parsed = (props: Props, text: string) => {
   if (digits === "" || !Number.isFinite(n)) return null;
 
   return props.percent ? rounded(n / 100, placesOf(n) + 2) : n;
+};
+
+/**
+ * Whether the props leave a step to take: none when the step is 0 or the min is above the max.
+ */
+export const unusable = (props: Props) => {
+  if (props.step === 0) return Option.some("NoStep" as const);
+
+  return props.min !== null && props.max !== null && props.min > props.max
+    ? Option.some("NoRange" as const)
+    : Option.none();
+};
+
+/**
+ * The change that takes a value to `to`, from 0 when empty, at the places either shows, so
+ * 9.3 − 9 is 0.3.
+ */
+export const changeTo = (value: Amount, to: number) => {
+  const from = value ?? 0;
+
+  return rounded(to - from, Math.max(placesOf(to), placesOf(from)));
 };

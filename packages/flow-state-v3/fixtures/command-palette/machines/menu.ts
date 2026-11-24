@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
-import { Entries, findCommand, ranked, shownCommands } from "./commands.ts";
+import { Entries, findCommand, ranked, shownCommands } from "../commands.ts";
 
 /**
  * A command menu a view opens beside its editor: the commands, whether auto-highlight is on, how

@@ -1,6 +1,6 @@
 import { Duration } from "effect";
 import { Story } from "../../../src/host/testing/index.ts";
-import { Stepper, StepperMachine } from "./stepper.ts";
+import { Stepper, StepperMachine } from "../machines/stepper.ts";
 
 const E = Stepper.E;
 

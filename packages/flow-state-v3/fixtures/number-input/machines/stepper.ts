@@ -1,183 +1,188 @@
-import { Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { definition, deny, Flow, machine } from "../../../src/index.ts";
 import {
   atBound,
-  defaults,
+  changeTo,
   Direction,
   parsed,
-  Settings,
   Size,
   snapped,
   stepFrom,
+  unusable,
   Value,
 } from "./stepping.ts";
 
-const Started = Schema.NullOr(Schema.Struct({ from: Value }));
+const Bound = Schema.NullOr(Schema.Number).pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(null)),
+);
 
-const Commit = Schema.Struct({ seq: Schema.Number, value: Value });
+const Flag = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)));
 
+/**
+ * A number field with − and + buttons, a local actor its view makes. The value is the view's: it
+ * passes the value and the field's settings as props, and the field tells it each change it
+ * asks for, as the amount to add.
+ */
 export const Stepper = definition({
   id: "Number/Stepper",
   states: ["IDLE", "HOLD_DELAY", "HOLD_REPEAT", "HOLD_STOPPED", "WHEELING"],
   events: {
-    Configure: { settings: Settings },
-    Set: { value: Value },
-    StepBy: { direction: Direction, size: Size },
     Press: { direction: Direction, size: Size },
     Release: {},
     Cancel: {},
     Wheel: { direction: Direction },
     Typed: { text: Schema.String },
-    Blur: {},
+    Blur: { text: Schema.String },
     Key: { key: Schema.Literals(["Home", "End"]) },
   },
   internalEvents: { RepeatDue: {}, Tick: {}, WheelDue: {} },
   memory: {
-    settings: Flow.initial(Settings, defaults),
-    value: Flow.initial(Value, null),
-    draft: Flow.initial(Schema.NullOr(Schema.String), null),
-    started: Flow.initial(Started, null),
     held: Flow.initial(Schema.Struct({ direction: Direction, size: Size }), {
       direction: 1,
       size: "step",
     }),
-    lastCommit: Flow.initial(Commit, { seq: 0, value: null }),
   },
+  props: {
+    value: Value.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+    min: Bound,
+    max: Bound,
+    step: Bound,
+    percent: Flag,
+    fractionDigits: Schema.Number.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+    wheel: Flag,
+    disabled: Flag,
+  },
+  emits: { Change: { by: Schema.Number } },
   schedules: { delay: {}, repeat: {}, settle: {} },
 });
 
-/**
- * A field's memory, as its views read it.
- */
-export type StepperMemory = typeof Stepper.Memory.Type;
+type Props = typeof Stepper.Props.Type;
 
-type Memory = StepperMemory;
+type Move = (typeof Stepper.Memory.Type)["held"];
 
-type Move = StepperMemory["held"];
+// A field its view disabled refuses every change.
+const unlocked = ({ props }: { readonly props: Props }) => !props.disabled || deny("Disabled");
 
-const changed = (memory: Memory, value: Memory["value"]) => ({
-  value,
-  started: value === memory.value ? memory.started : (memory.started ?? { from: memory.value }),
-});
+// Props with no step to take (a step of 0, a min above the max) refuse every change.
+const usable = ({ props }: { readonly props: Props }) =>
+  Option.match(unusable(props), { onNone: () => true as const, onSome: (why) => deny(why) });
 
-const committed = (memory: Memory) => ({
-  started: null,
-  lastCommit:
-    memory.started !== null && memory.started.from !== memory.value
-      ? { seq: memory.lastCommit.seq + 1, value: memory.value }
-      : memory.lastCommit,
-});
+const free = (props: Props, move: Move) =>
+  !atBound(props, props.value, move.direction, move.size) || deny("AtBound");
 
-const unlocked = ({ memory }: { readonly memory: Memory }) =>
-  !memory.settings.disabled || deny("Disabled");
+const stepped = (props: Props, move: Move) =>
+  changeTo(props.value, stepFrom(props, props.value, move.direction, move.size));
 
-const free = (memory: Memory, move: Move) =>
-  !atBound(memory.settings, memory.value, move.direction, move.size) || deny("AtBound");
+// The value typed text asks for while it is a number within the bounds.
+const typedTo = (props: Props, text: string) =>
+  Option.filter(
+    Option.fromNullOr(parsed(props, text)),
+    (n) => n >= (props.min ?? n) && n <= (props.max ?? n),
+  );
 
-const stepped = (memory: Memory, move: Move) => ({
-  ...changed(memory, stepFrom(memory.settings, memory.value, move.direction, move.size)),
-  draft: null,
-  held: move,
-});
+// The value the field's text asks for when it is left: snapped to the grid, within the bounds.
+const leftTo = (props: Props, text: string) =>
+  Option.map(Option.fromNullOr(parsed(props, text)), (n) => snapped(props, n));
 
-const typed = (memory: Memory, text: string) => {
-  const n = parsed(memory.settings, text);
-  const { min, max } = memory.settings;
+// The bound Home or End asks for: the min, or the highest value on the grid within the max.
+const boundTo = (props: Props, key: "Home" | "End") =>
+  key === "Home"
+    ? Option.fromNullOr(props.min)
+    : Option.map(Option.fromNullOr(props.max), (max) => snapped(props, max));
 
-  if (text.trim() === "") return { draft: text, ...changed(memory, null) };
+// A change asked for that moves the value; none when it lands where the value is.
+const asks = (props: Props, to: Option.Option<number>, none: string) =>
+  Option.match(to, {
+    onNone: () => deny(none),
+    onSome: (n) => changeTo(props.value, n) !== 0 || deny("Unchanged"),
+  });
 
-  return n !== null && n >= (min ?? n) && n <= (max ?? n)
-    ? { draft: text, ...changed(memory, n) }
-    : { draft: text };
-};
-
-const typedValue = (memory: Memory, draft: string) => {
-  if (draft.trim() === "") return null;
-  const n = parsed(memory.settings, draft);
-
-  return n === null ? memory.value : snapped(memory.settings, n);
-};
-
-const left = (memory: Memory) => {
-  const value = memory.draft === null ? memory.value : typedValue(memory, memory.draft);
-  const after = { ...memory, ...changed(memory, value), draft: null };
-
-  return { ...after, ...committed(after) };
-};
-
-const boundOf = (memory: Memory, key: "Home" | "End") =>
-  key === "Home" ? memory.settings.min : memory.settings.max;
+const byOf = (props: Props, to: Option.Option<number>) =>
+  changeTo(props.value, Option.getOrThrow(to));
 
 /**
- * A number field with − and + buttons: a press steps once, a hold steps again at 400 ms and every
- * 60 ms after until a bound; the wheel steps when on and commits 300 ms after its last turn;
- * typing follows the value while it is a number within the bounds, and leaving the field clamps
- * and snaps it. A commit counts only when the value differs from where the interaction began.
+ * A number field with − and + buttons: a press asks for a step at once, a hold asks again at 400
+ * ms and every 60 ms after until a bound; the wheel, when on, asks for a step a turn and settles
+ * 300 ms after its last; typing asks for the typed value while it is a number within the bounds,
+ * and leaving the field asks for it clamped and snapped; Home and End ask for the bounds. Each
+ * change is told to the view as the amount to add, from the value the view passes, and never
+ * stored; a change that would land where the value is asks for nothing.
  */
-export const StepperMachine = machine(Stepper, ({ S, E }) => {
-  const release = {
-    target: S.IDLE,
-    updateMemory: ({ memory }: { readonly memory: Memory }) => committed(memory),
-  };
+export const StepperMachine = machine(Stepper, ({ S, E, emits }) => {
+  const release = { target: S.IDLE };
 
   const again = {
-    guard: [unlocked, ({ memory }: { readonly memory: Memory }) => free(memory, memory.held)],
-    updateMemory: ({ memory }: { readonly memory: Memory }) => stepped(memory, memory.held),
+    guard: [
+      unlocked,
+      usable,
+      ({ props, memory }: { readonly props: Props; readonly memory: { readonly held: Move } }) =>
+        free(props, memory.held),
+    ],
+    emit: [emits.Change.from(({ props, memory }) => ({ by: stepped(props, memory.held) }))],
   };
 
   return {
     default: S.IDLE,
-    on: {
-      Configure: { updateMemory: ({ event }) => ({ settings: event.settings }) },
-      Set: {
-        updateMemory: ({ memory, event }) => ({
-          value: event.value === null ? null : snapped(memory.settings, event.value),
-          draft: null,
-        }),
-      },
-      StepBy: {
-        guard: [unlocked, ({ memory, event }) => free(memory, event)],
-        updateMemory: ({ memory, event }) => ({
-          value: stepFrom(memory.settings, memory.value, event.direction, event.size),
-          draft: null,
-        }),
-      },
-    },
     states: {
       IDLE: {
         on: {
           Press: {
-            guard: [unlocked, ({ memory, event }) => free(memory, event)],
+            guard: [unlocked, usable, ({ props, event }) => free(props, event)],
             target: S.HOLD_DELAY,
-            updateMemory: ({ memory, event }) => stepped(memory, event),
+            updateMemory: ({ event }) => ({
+              held: { direction: event.direction, size: event.size },
+            }),
+            emit: [emits.Change.from(({ props, event }) => ({ by: stepped(props, event) }))],
           },
           Wheel: {
             guard: [
-              ({ memory }) => memory.settings.wheel || deny("WheelOff"),
+              ({ props }) => props.wheel || deny("WheelOff"),
               unlocked,
-              ({ memory, event }) => free(memory, { direction: event.direction, size: "step" }),
+              usable,
+              ({ props, event }) => free(props, { direction: event.direction, size: "step" }),
             ],
             target: S.WHEELING,
-            updateMemory: ({ memory, event }) =>
-              stepped(memory, { direction: event.direction, size: "step" }),
+            emit: [
+              emits.Change.from(({ props, event }) => ({
+                by: stepped(props, { direction: event.direction, size: "step" }),
+              })),
+            ],
           },
           Typed: {
-            guard: [unlocked],
-            updateMemory: ({ memory, event }) => typed(memory, event.text),
+            guard: [
+              unlocked,
+              usable,
+              ({ props, event }) => asks(props, typedTo(props, event.text), "NotInRange"),
+            ],
+            emit: [
+              emits.Change.from(({ props, event }) => ({
+                by: byOf(props, typedTo(props, event.text)),
+              })),
+            ],
           },
-          Blur: { guard: [unlocked], updateMemory: ({ memory }) => left(memory) },
+          Blur: {
+            guard: [
+              unlocked,
+              usable,
+              ({ props, event }) => asks(props, leftTo(props, event.text), "NotANumber"),
+            ],
+            emit: [
+              emits.Change.from(({ props, event }) => ({
+                by: byOf(props, leftTo(props, event.text)),
+              })),
+            ],
+          },
           Key: {
             guard: [
               unlocked,
-              ({ memory, event }) => boundOf(memory, event.key) !== null || deny("NoBound"),
+              usable,
+              ({ props, event }) => asks(props, boundTo(props, event.key), "NoBound"),
             ],
-            updateMemory: ({ memory, event }) => {
-              const bound = boundOf(memory, event.key) ?? 0;
-              const value = event.key === "Home" ? bound : snapped(memory.settings, bound);
-              const after = { ...memory, ...changed(memory, value), draft: null };
-
-              return { ...after, ...committed(after) };
-            },
+            emit: [
+              emits.Change.from(({ props, event }) => ({
+                by: byOf(props, boundTo(props, event.key)),
+              })),
+            ],
           },
         },
       },
@@ -198,20 +203,20 @@ export const StepperMachine = machine(Stepper, ({ S, E }) => {
       HOLD_STOPPED: { on: { Release: release, Cancel: release } },
       WHEELING: {
         schedules: {
-          settle: {
-            schedule: "300 millis",
-            send: E.WheelDue,
-            armOn: [Flow.entry, E.Wheel],
-          },
+          settle: { schedule: "300 millis", send: E.WheelDue, armOn: [Flow.entry, E.Wheel] },
         },
         on: {
           Wheel: {
             guard: [
               unlocked,
-              ({ memory, event }) => free(memory, { direction: event.direction, size: "step" }),
+              usable,
+              ({ props, event }) => free(props, { direction: event.direction, size: "step" }),
             ],
-            updateMemory: ({ memory, event }) =>
-              stepped(memory, { direction: event.direction, size: "step" }),
+            emit: [
+              emits.Change.from(({ props, event }) => ({
+                by: stepped(props, { direction: event.direction, size: "step" }),
+              })),
+            ],
           },
           WheelDue: release,
           Blur: release,

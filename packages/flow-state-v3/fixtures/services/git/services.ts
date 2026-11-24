@@ -27,4 +27,4 @@ export class GitApi extends Context.Service<
       readonly repo: string;
     }) => Effect.Effect<{ readonly head: string }, NoResponse>;
   }
->()("flow-state-v3/fixtures/sync/GitApi") {}
+>()("flow-state-v3/fixtures/services/git/GitApi") {}

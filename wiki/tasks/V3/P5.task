@@ -718,10 +718,10 @@ tasks
             **Read first:** @plan.Rules (every outcome; its goal lists what was not adopted and why), @plan.Testing
             (Stories, the generator, sweeps), @plan.Machines.O1 (fragments, tokens, `S.X.is`),
             code:packages/flow-state-v3/tests/rules/rules.ts (Flow's run rules; `checked` is deleted by @task.V3.T114),
-            code:packages/flow-state-v3/tests/number-input/number-input.stress.test.ts (NUMBER-12);
-            @proposal.external-rules (the design; its API, refusals and Story cases), @spec.Types.R9, @spec.Types.I12,
-            @spec.Types.I13, @spec.Types.Q19 (code:wiki/specs/v3/Types.md); @spec.Host.R8, @spec.Host.R11,
-            @spec.Host.R12, @spec.Host.I14, @spec.Host.I15, @spec.Host.I25 (code:wiki/specs/v3/Host.md).
+            code:packages/flow-state-v3/tests/number-input/stepper.test.ts (NUMBER-12); @proposal.external-rules (the
+            design; its API, refusals and Story cases), @spec.Types.R9, @spec.Types.I12, @spec.Types.I13,
+            @spec.Types.Q19 (code:wiki/specs/v3/Types.md); @spec.Host.R8, @spec.Host.R11, @spec.Host.R12,
+            @spec.Host.I14, @spec.Host.I15, @spec.Host.I25 (code:wiki/specs/v3/Host.md).
 
             The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change

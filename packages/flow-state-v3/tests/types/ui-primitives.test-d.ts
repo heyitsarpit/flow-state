@@ -11,8 +11,8 @@ import type { Snapshot } from "../../src/index.ts";
 
 // The UI primitives' fixtures read their declarations with no hand-written shape (public types
 // PT3, PT7): each exact pin beside its refused misspelling, and the helper a view writes from
-// `.Type`. The toaster, the card menu and its fragments add no public word; the number input's
-// props and `Change` emit are limit pins until the stepper declares them.
+// `.Type`. The toaster, the card menu and its fragments add no public word, nor does the number
+// input's stepper, whose props and `Change` emit are its own declaration.
 
 type Entry = {
   readonly id: string;
@@ -112,10 +112,10 @@ describe("the card menu's face (Changes R12, R13, R20)", () => {
 
 describe("the number input on props and emits (Changes R19, R20)", () => {
   it("the stepper's Change emit carries the amount, and its props are the field's settings and value", () => {
-    /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the stepper's build makes compile */
-    // @ts-expect-error T78 builds Change (Changes R19); delete this line when it types
+    const byOf = (change: typeof Stepper.Emits.Change.Type) => change.by;
+
+    expectTypeOf(byOf).returns.toEqualTypeOf<number>();
     expectTypeOf(Stepper.Emits.Change.Type).toEqualTypeOf<{ readonly by: number }>();
-    // @ts-expect-error T78 builds props (Changes R20); delete this line when it types
     expectTypeOf(Stepper.Props.Type).toEqualTypeOf<{
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an exact pin of a declared Schema, whose null is the declaration's own
       readonly value: number | null;
@@ -130,6 +130,9 @@ describe("the number input on props and emits (Changes R19, R20)", () => {
       readonly wheel: boolean;
       readonly disabled: boolean;
     }>();
-    /* oxlint-enable flow-state/paired-refusals */
+    // @ts-expect-error Changes R19: an emit the stepper does not declare
+    void Stepper.Emits.Set;
+    // @ts-expect-error Changes R20: a prop the stepper does not declare
+    expectTypeOf<(typeof Stepper.Props.Type)["settings"]>().toBeNever();
   });
 });

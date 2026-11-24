@@ -8,7 +8,7 @@ import {
   ranked,
   Scores,
   shownCommands,
-} from "./commands.ts";
+} from "../commands.ts";
 import { runCommand } from "../operations/writes.ts";
 
 // One open page and the text the field held when it opened, which Back gives back.

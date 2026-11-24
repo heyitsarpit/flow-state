@@ -1,5 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
-import { command, type Entries, group, separator } from "../machines/commands.ts";
+import { command, type Entries, group, separator } from "../commands.ts";
 import { palette, paletteSetup } from "../app.ts";
 import { Palette } from "../machines/palette.ts";
 import { Commands } from "../server/commands.ts";

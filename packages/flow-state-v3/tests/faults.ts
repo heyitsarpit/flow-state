@@ -360,7 +360,7 @@ const planted: ReadonlyArray<Fault> = [
   },
   {
     name: "armon-keeps-deadline",
-    tests: ["tests/number-input/number-input.test.ts"],
+    tests: ["tests/number-input/stepper.test.ts"],
     says: "an event a running schedule lists in armOn leaves its deadline as it was instead of restarting it",
     rule: "Turn R14",
     edits: [
@@ -392,7 +392,7 @@ const planted: ReadonlyArray<Fault> = [
   },
   {
     name: "first-guard-only",
-    tests: ["tests/number-input/number-input.test.ts"],
+    tests: ["tests/number-input/stepper.test.ts"],
     says: "an alternative passes when its first guard passes, whatever the rest of its guard array says",
     rule: "Turn R12",
     edits: [

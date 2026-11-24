@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
 import { runtimeSetup } from "../../src/index.ts";
 import { AppCommands } from "../../fixtures/command-palette/adapters/commands.ts";
-import { command } from "../../fixtures/command-palette/machines/commands.ts";
+import { command } from "../../fixtures/command-palette/commands.ts";
 import { played } from "../rules/played.ts";
 import { emitBreaches } from "../rules/emits.ts";
 

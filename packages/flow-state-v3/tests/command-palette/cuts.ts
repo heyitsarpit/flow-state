@@ -1,6 +1,6 @@
 import { Option } from "effect";
 import assert from "node:assert/strict";
-import { shownCommands } from "../../fixtures/command-palette/machines/commands.ts";
+import { shownCommands } from "../../fixtures/command-palette/commands.ts";
 import {
   highlightOf,
   PaletteMachine,

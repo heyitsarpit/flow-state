@@ -2,8 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   editedBasket,
   orderEditedOver,
-} from "../../fixtures/number-input/pending/order-release.ts";
-import { orderStories } from "../../fixtures/number-input/pending/order-stories.ts";
+} from "../../fixtures/number-input/stories/order-release.ts";
+import { orderStories } from "../../fixtures/number-input/stories/orders.ts";
 import { reportsWithReasons } from "../restore/opens.ts";
 import { played } from "../rules/played.ts";
 
@@ -15,7 +15,7 @@ import { played } from "../rules/played.ts";
 const ORDER = 'actor/Number/OrderForm/{"order":"o-1"}';
 
 describe("an order across a definition edit (Records R7)", () => {
-  it.fails("Records R7: the lines read as saved, the removed stock is dropped and reported, and the note starts empty", async () => {
+  it("Records R7: the lines read as saved, the removed stock is dropped and reported, and the note starts empty", async () => {
     const first = await played(orderStories.orderUsual);
     const run = await played(orderEditedOver(first.checkpoints.saved.records.stored));
 

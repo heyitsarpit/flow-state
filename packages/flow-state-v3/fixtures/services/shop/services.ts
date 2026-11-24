@@ -102,7 +102,7 @@ export class ShopApi extends Context.Service<
       readonly cartId: string;
     }) => Effect.Effect<typeof Order.Type | null, Lost>;
   }
->()("flow-state-v3/fixtures/pay/ShopApi") {}
+>()("flow-state-v3/fixtures/services/shop/ShopApi") {}
 
 /**
  * Whether an intent's status means the card is authorized.

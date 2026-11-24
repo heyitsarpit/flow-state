@@ -55,7 +55,7 @@ export class CartApi extends Context.Service<
       options: Idem,
     ) => Effect.Effect<typeof Line.Type, NotEnough | NoResponse>;
   }
->()("flow-state-v3/fixtures/pay/CartApi") {}
+>()("flow-state-v3/fixtures/shop/CartApi") {}
 
 /**
  * A cart's lines by line id, each with its variant and quantity, as the cart read reports them.

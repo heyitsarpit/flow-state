@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { command, shortcutsOf } from "../../fixtures/command-palette/machines/commands.ts";
+import { command, shortcutsOf } from "../../fixtures/command-palette/commands.ts";
 import { palette } from "../../fixtures/command-palette/app.ts";
 import { Palette } from "../../fixtures/command-palette/machines/palette.ts";
 import { Commands } from "../../fixtures/command-palette/server/commands.ts";

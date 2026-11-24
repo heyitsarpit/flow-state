@@ -1,5 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
-import { command, group } from "../machines/commands.ts";
+import { command, group } from "../commands.ts";
 import { Commands } from "../server/commands.ts";
 import { CommandsFake } from "../server/layer.ts";
 import { commands, configure } from "./usual.ts";
