@@ -778,3 +778,7 @@ note 2026-11-24T03:58:04Z
 
 note 2026-11-24T04:08:24Z
     Channels requirements fix round in at 432bb684 (the close review checks it); building lead starting.
+
+note 2026-11-24T06:15:47Z
+    [decided: user 2026-11-24] "i have read the fragments page": slice T133 closed; loop findings 10-13 stay proposed
+    until confirmed.
