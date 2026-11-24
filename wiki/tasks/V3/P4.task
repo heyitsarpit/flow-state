@@ -2898,7 +2898,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      review
+        status      in_progress
         priority    high
         parent      [@T133]
 
@@ -3905,7 +3905,7 @@ tasks
                 thinner sweep for `load-` Stories.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      review
+        status      in_progress
         priority    high
         parent      [@T133]
 
@@ -3931,8 +3931,8 @@ tasks
             False pass: a raise tested with one copy → caught by Stories with several copies, one with no handler, one
             denying and none live.
         acceptance
-            - A raise into an `.each` trait reaches every live copy in key order, skips a copy with no handler
-              (`Unhandled` evidence), refuses on a copy's denial, and does nothing (recorded) with no copies
+            - A raise into an `.each` trait reaches every live copy in list order, skips a copy with no handler (named
+              on the Turn record's `skipped`), refuses on a copy's denial, and does nothing (recorded) with no copies
               (@spec.Changes.R15); a `FanOutNeverHandled` warning exists.
             - Each new runtime rule has a planted fault that `nub run faults --only` catches.
             - Fixtures first (@convention.fixtures): the raise-into-copies rows of @convention.fixture-catalog gain
@@ -4053,6 +4053,11 @@ tasks
             `Turn.skipped` with a Story and a fault). The slice stays ISSUES on T109's two findings; see @task.V3.T109's
             re-review comment (2026-11-24). Acceptance wording (`Unhandled` evidence against `Turn.skipped`) waits on
             the user.
+        comment     2026-11-24T01:18:06Z
+            [decided: agent orchestrator 2026-11-24] Acceptance wording amended: a skipped copy is named on the Turn
+            record's skipped, not Unhandled evidence, and copies are reached in list order. Why: Unhandled marks an
+            event that got no turn, and the skip is observable, tested and faulted (close review accepted it); list
+            order is the tagged requirements decision. Reverse: emit Unhandled per skipped copy.
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari

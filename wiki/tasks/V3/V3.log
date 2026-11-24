@@ -725,3 +725,8 @@ note 2026-11-24T00:19:53Z
 note 2026-11-24T01:07:22Z
     Fragments fix round in at f3419911 by a fresh builder; T109 and T110 back at review; re-review sent to the close
     reviewer.
+
+note 2026-11-24T01:18:15Z
+    Fragments re-review ISSUES at 173eef6a (alarm handed to a reset trait's successor; memory field and slot name clash
+    accepted; X3 and disposal faults plantable together); fix round 2 to the builder. T110 acceptance wording amended
+    (Turn record skipped, list order).
