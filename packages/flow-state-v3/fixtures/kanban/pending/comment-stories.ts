@@ -46,6 +46,20 @@ export const commentStale = commenting("kanban/comment-stale")
   .checkpoint("released");
 
 /**
+ * One lane, two turns: a comment held on the wire from an earlier save, then a second comment
+ * saved and closed in one turn. The closed box releases the earlier one, and the one it posted in
+ * its last turn goes out. Wrong endings: both withdrawn, or both kept.
+ */
+export const commentStaleThenClose = commenting("kanban/comment-stale-then-close")
+  .world(Boards.comment.hold())
+  .send(firstCard, CardDetail.E.Save({ close: false }))
+  .send(firstCard, CardDetail.E.Type({ text: "Shipped" }))
+  .send(firstCard, CardDetail.E.Save({ close: true }))
+  .checkpoint("closed")
+  .world(Boards.comment.release())
+  .checkpoint("released");
+
+/**
  * Every Story of the comment box, by name.
  */
-export const commentStories = { commentSaveClose, commentStale };
+export const commentStories = { commentSaveClose, commentStale, commentStaleThenClose };

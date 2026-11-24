@@ -139,14 +139,29 @@ describe("a listener reads the screen state of its turn's publication (Host R3, 
   });
 
   it.fails("Host I4: a listener at the sign-out reads every one of 128 devices signed out, though their updates take more steps than one drain serves", async () => {
-    const { session, devices, signedIn, AuthSession } = await signedInMany();
+    const { runtime, session, devices, signedIn, AuthSession } = await signedInMany();
+    const heard: Array<ReadonlyArray<boolean>> = [];
 
-    const heard = await new Promise<ReadonlyArray<boolean>>((resolve) => {
-      session.onEmit({ SignedOut: () => resolve(devices.map((_, n) => signedIn(n))) });
-      session.send(AuthSession.E.SignOut());
-    });
+    session.onEmit({ SignedOut: () => void heard.push(devices.map((_, n) => signedIn(n))) });
+    session.send(AuthSession.E.SignOut());
+    await settled(runtime, () => heard.length > 0);
 
-    expect(heard.filter(Boolean)).toEqual([]);
+    expect(heard.map((seen) => seen.filter(Boolean))).toEqual([[]]);
+  });
+
+  it.fails("Host R3: an emit is delivered even when its turn changes no snapshot: a second refusal at the retry screen asks again", async () => {
+    const { runtime, session, AuthSession } = await signedInMany();
+    const asked: Array<string> = [];
+
+    session.onEmit({ REAUTH: { AskAgain: () => void asked.push("again") } });
+    session.send(AuthSession.E.Reauthenticate());
+    session.send(AuthSession.E.ReauthRefused());
+    const retry = session.getSnapshot();
+    session.send(AuthSession.E.ReauthRefused());
+    await settled(runtime, () => asked.length >= 2);
+
+    expect(session.getSnapshot()).toEqual(retry);
+    expect(asked).toEqual(["again", "again"]);
   });
 
   it.fails("Host Emits: a Runtime disposed while the sign-out's slice still owes mail never delivers its emit, though it is recorded", async () => {

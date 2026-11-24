@@ -21,8 +21,8 @@ import { played } from "../rules/played.ts";
 
 class Lost extends Data.TaggedError("Lost")<{ readonly slip: string }> {}
 
-// Whether the server loses its answers.
-const server = { lose: false };
+// Whether the server loses its answers, or holds them until the Runtime ends.
+const server = { lose: false, hang: false };
 
 const post = transaction({
   id: "Ending/post",
@@ -32,6 +32,8 @@ const post = transaction({
   services: [],
   commit: (input) =>
     Effect.gen(function* () {
+      if (server.hang) return yield* Effect.never;
+
       if (server.lose) return yield* Outcome.unknown(new Lost({ slip: input.slip }));
     }),
 });
@@ -180,5 +182,208 @@ describe("a write issued in the turn that ends its copy (Changes R16, R17)", () 
 
     expect(sent(run)).toBe(2);
     expect(run.checkpoints.lost.read(kept.ref)?.memory.slips).toHaveLength(1);
+  });
+});
+
+// A desk whose slips are placed on its OPEN state only, so closing the desk leaves them (Left).
+const stateDesk = (id: string) => {
+  const Desk = definition({
+    id,
+    states: [
+      {
+        OPEN: Flow.state(
+          {},
+          { traits: { slips: slip(`${id}/Slip`, true).each({ of: "pile", by: "id", max: 4 }) } },
+        ),
+      },
+      "SHUT",
+    ],
+    events: { Add: { id: Schema.String }, Post: { last: Schema.Boolean }, Close: {} },
+    memory: { pile: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []) },
+  });
+
+  const DeskMachine = machine(Desk, ({ S, E }) => ({
+    default: S.OPEN,
+    on: {
+      Add: { updateMemory: ({ event, memory }) => ({ pile: [...memory.pile, { id: event.id }] }) },
+    },
+    states: {
+      OPEN: {
+        traits: { slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: {} } } },
+        on: {
+          Post: { raise: [E.slips.Post.from(({ event }) => ({ last: event.last }))] },
+          Close: S.SHUT,
+        },
+      },
+    },
+  }));
+
+  const ref = actorRef(DeskMachine, "d");
+
+  return {
+    Desk,
+    ref,
+    setup: runtimeSetup({ app: app({ id: id.toLowerCase(), machines: { desk: DeskMachine } }) }),
+  };
+};
+
+// A tray of folders, each a pile of slips that list their cancel: a slip told it is the last asks
+// its folder to say it is empty, and the tray drops an empty folder, all in one turn, so the slip
+// ends because its host ended (HostEnded).
+const tray = (id: string) => {
+  const Folder = trait(
+    {
+      id: `${id}/Folder`,
+      hostEvents: { Post: { last: Schema.Boolean } },
+      callbacks: { onEmpty: Flow.callback({ id: Schema.String }) },
+      memory: {
+        id: Flow.input(Schema.String),
+        pile: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), [{ id: "s" }]),
+      },
+      traits: { slips: slip(`${id}/Slip`, true).each({ of: "pile", by: "id", max: 4 }) },
+    },
+    ({ E, callbacks }) => ({
+      traits: {
+        slips: {
+          input: ({ key }) => ({ id: key }),
+          callbacks: {
+            onDone: { notify: [callbacks.onEmpty.from(({ memory }) => ({ id: memory.id }))] },
+          },
+        },
+      },
+      on: { Post: { raise: [E.slips.Post.from(({ event }) => ({ last: event.last }))] } },
+    }),
+  );
+
+  const Tray = definition({
+    id,
+    states: ["OPEN"],
+    events: { Post: { last: Schema.Boolean } },
+    memory: {
+      shelf: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), [{ id: "f" }]),
+    },
+    traits: { folders: Folder.each({ of: "shelf", by: "id", max: 4 }) },
+  });
+
+  const TrayMachine = machine(Tray, ({ S, E }) => ({
+    default: S.OPEN,
+    traits: {
+      folders: {
+        input: ({ key }) => ({ id: key }),
+        callbacks: {
+          onEmpty: {
+            updateMemory: ({ memory, payload }) => ({
+              shelf: memory.shelf.filter((f) => f.id !== payload.id),
+            }),
+          },
+        },
+      },
+    },
+    on: { Post: { raise: [E.folders.Post.from(({ event }) => ({ last: event.last }))] } },
+  }));
+
+  const ref = actorRef(TrayMachine, "t");
+
+  return {
+    Tray,
+    ref,
+    setup: runtimeSetup({ app: app({ id: id.toLowerCase(), machines: { tray: TrayMachine } }) }),
+  };
+};
+
+const leaving = stateDesk("Ending/Leaving");
+const filed = tray("Ending/Filed");
+
+const ended = (run: Awaited<ReturnType<typeof played>>, operation: string) =>
+  run.evidence.flatMap((e) =>
+    e._tag === "Ended" && e.operation === operation ? [`${e.channel} ${e.reason}`] : [],
+  );
+
+describe("the last will: a listed cancel releases only work commanded in earlier turns (Changes R16, End table)", () => {
+  it.fails("Changes R16: a retry the copy issues in the turn that removes it, listing its cancel, goes to the server: work commanded in the ending turn is that turn's", async () => {
+    server.lose = true;
+    server.hang = false;
+
+    const story = Story.app(withdrawn.setup, { id: "ending/withdrawn-retry", fixtures: [] })
+      .ensure(withdrawn.ref)
+      .send(withdrawn.ref, withdrawn.Desk.E.Add({ id: "a" }))
+      .send(withdrawn.ref, withdrawn.Desk.E.Post({ last: false }))
+      .checkpoint("lost");
+
+    const run = await played(story.send(withdrawn.ref, withdrawn.Desk.E.Retry({ last: true })));
+
+    expect(sent(run)).toBe(2);
+  });
+
+  it.fails("Changes R16, HostEnded: a slip that posts in the turn its folder is dropped, listing its cancel, still posts", async () => {
+    server.lose = false;
+    server.hang = false;
+
+    const run = await played(
+      Story.app(filed.setup, { id: "ending/host-ended-commit", fixtures: [] })
+        .ensure(filed.ref)
+        .send(filed.ref, filed.Tray.E.Post({ last: true }))
+        .checkpoint("posted"),
+    );
+
+    expect(run.checkpoints.posted.read(filed.ref)?.memory.shelf).toEqual([]);
+    expect(ended(run, "folders.slips.post")).toEqual(["success success"]);
+  });
+
+  it("Changes R16, Left: a post still out from an earlier turn is released when the desk closes and leaves its slips", async () => {
+    server.lose = false;
+    server.hang = true;
+
+    const run = await played(
+      Story.app(leaving.setup, { id: "ending/left-stale", fixtures: [] })
+        .ensure(leaving.ref)
+        .send(leaving.ref, leaving.Desk.E.Add({ id: "a" }))
+        .send(leaving.ref, leaving.Desk.E.Post({ last: false }))
+        .checkpoint("out")
+        .send(leaving.ref, leaving.Desk.E.Close())
+        .checkpoint("closed"),
+    );
+
+    server.hang = false;
+
+    expect(run.checkpoints.closed.read(leaving.ref)?.state).toBe("SHUT");
+    expect(ended(run, "slips.post")).toEqual(["unknown Cancelled"]);
+  });
+
+  it.fails("Machines O1: a raise into a fragment the same turn's move leaves is refused at construction, so no command is issued in a Left turn", () => {
+    const Host = definition({
+      id: "Ending/RaiseAndLeave",
+      states: [
+        {
+          OPEN: Flow.state(
+            {},
+            {
+              traits: {
+                slips: slip("Ending/RaiseAndLeave/Slip", true).each({
+                  of: "pile",
+                  by: "id",
+                  max: 4,
+                }),
+              },
+            },
+          ),
+        },
+        "SHUT",
+      ],
+      events: { Close: {} },
+      memory: { pile: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []) },
+    });
+
+    expect(() =>
+      machine(Host, ({ S, E }) => ({
+        default: S.OPEN,
+        states: {
+          OPEN: {
+            traits: { slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: {} } } },
+            on: { Close: { target: S.SHUT, raise: [E.slips.Post.from(() => ({ last: true }))] } },
+          },
+        },
+      })),
+    ).toThrow(/InvalidConfiguration/u);
   });
 });

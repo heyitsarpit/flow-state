@@ -214,8 +214,10 @@ describe("declared emits (Machines O2; Changes R19)", () => {
         Cleared: (payload) => expectTypeOf(payload).toEqualTypeOf<Record<never, never>>(),
       }),
     ).toEqualTypeOf<() => void>();
+    expectTypeOf(screen.onEmit({ SignedIn: () => undefined })).toEqualTypeOf<() => void>();
+    expectTypeOf(screen.onEmit({})).toEqualTypeOf<() => void>();
     // @ts-expect-error Machines O2: no emit of that name
-    screen.onEmit({ LoggedIn: () => undefined });
+    screen.onEmit({ SignedIn: () => undefined, LoggedIn: () => undefined });
     // @ts-expect-error Host CallbackInputs: a root emit's listener hears its payload only
     screen.onEmit({ SignedIn: (_, { key }) => key });
   });
@@ -237,10 +239,14 @@ describe("declared emits (Machines O2; Changes R19)", () => {
         },
       }),
     ).toEqualTypeOf<() => void>();
+    expectTypeOf(board.onEmit({ Opened: () => undefined })).toEqualTypeOf<() => void>();
+    expectTypeOf(
+      board.onEmit({ stack: { checklist: { Checked: () => undefined } } }),
+    ).toEqualTypeOf<() => void>();
     // @ts-expect-error React O3: a fragment's emits are heard only under its instance name
-    board.onEmit({ Checked: () => undefined });
+    board.onEmit({ Opened: () => undefined, Checked: () => undefined });
     // @ts-expect-error Machines O1: a misspelt slot
-    board.onEmit({ stak: { checklist: { Checked: () => undefined } } });
+    board.onEmit({ Opened: () => undefined, stak: { checklist: { Checked: () => undefined } } });
   });
 });
 
@@ -373,5 +379,40 @@ describe("context-slot wiring (Actors R18; routed with props, both type a machin
         badge: { machine: BadgeMachine, context: { who: screenRef } },
       },
     });
+  });
+});
+
+describe("the Story's emits step and a fragment Story's guard answers (Testing O1)", () => {
+  const story = Story.app(runtimeSetup({ app: channels }), { id: "types/told", fixtures: [] });
+
+  it("an emits step names the actor's own emits with their payloads, and an address for a fragment's", () => {
+    expectTypeOf(
+      story.emits(screenRef, [
+        { name: "SignedIn", payload: { email: "a" } },
+        { name: "Cleared", payload: {} },
+      ]),
+    ).toEqualTypeOf<typeof story>();
+    expectTypeOf(
+      story.emits(boardRef, [
+        { name: "Checked", payload: { text: "a" }, address: "stack[c1]/checklist[i1]" },
+      ]),
+    ).toEqualTypeOf<typeof story>();
+    // @ts-expect-error Testing O1: no emit of that name
+    story.emits(screenRef, [{ name: "LoggedIn", payload: {} }]);
+    // @ts-expect-error Testing O1: SignedIn's payload is `{ email }`
+    story.emits(screenRef, [{ name: "SignedIn", payload: { mail: "a" } }]);
+  });
+
+  it("a fragment Story answers the guards its fragment asks, true or a denial, by name", () => {
+    const alone = Story.fragment(Item, { id: "types/item-alone" });
+
+    expectTypeOf(alone.guards({ mayCheck: true, quiet: deny("NotNow") })).toEqualTypeOf<
+      typeof alone
+    >();
+    expectTypeOf(alone.guards({ mayCheck: deny("NotYours") })).toEqualTypeOf<typeof alone>();
+    // @ts-expect-error Testing O1: no guard of that name
+    alone.guards({ mayChek: true });
+    // @ts-expect-error Machines O4: a guard answers true or a denial, never false
+    alone.guards({ mayCheck: false });
   });
 });

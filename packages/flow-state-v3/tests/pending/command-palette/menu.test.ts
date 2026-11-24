@@ -140,6 +140,78 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
   });
 });
 
+describe("props reactions (Changes Props: each reaction of a changed prop, in declaration order)", () => {
+  it.fails("Changes Props: one patch changing both reacting props serves their reactions in declaration order, Listed before Hidden, before any other mail", async () => {
+    const { runtime, Menu, MenuMachine, menuCommands, evidence } = await local();
+    const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
+    let first = true;
+
+    attachInspector(runtime, (e) => {
+      if (!first || e._tag !== "Turn") return;
+      first = false;
+      menu.setProps({ commands: [command("cut", "Cut")], open: false });
+      menu.send(Menu.E.Enter());
+    });
+    menu.send(Menu.E.Typed({ text: "c" }));
+
+    expect(evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : []))).toEqual([
+      "Typed",
+      "Listed",
+      "Hidden",
+      "Enter",
+    ]);
+  });
+
+  it.fails("Changes Props, R7: a reaction whose `when` throws sends no event and is that reaction's issue until it next runs clean; the props still change and the other reaction runs", async () => {
+    const { Effect: E, Schema } = await import("effect");
+    const { app, definition, machine } = await import("../../../src/index.ts");
+    const level = Schema.Number.pipe(Schema.withDecodingDefaultKey(E.succeed(0)));
+    // A gauge written in plain code whose reaction reads a level it cannot take below zero.
+    const Gauge = definition({
+      id: "Palette/Gauge",
+      states: ["SHOWN"],
+      events: {},
+      internalEvents: { Low: {}, Moved: {} },
+      memory: {},
+      props: { low: level, high: level },
+    });
+    const GaugeMachine = machine(Gauge, ({ S, E: Ev, P }) => ({
+      default: S.SHOWN,
+      onProps: [
+        P.low.change({
+          when: (now) => {
+            if (now < 0) throw new Error("a level below zero");
+
+            return true;
+          },
+          event: Ev.Low,
+        }),
+        P.high.change({ event: Ev.Moved }),
+      ],
+      on: { Low: {}, Moved: {} },
+    }));
+    const runtime = runtimeSetup({
+      app: app({ id: "gauges", machines: { gauge: GaugeMachine } }),
+    }).construct();
+    E.runSync(runtime.ready());
+    const gauge = runtime.createActor(GaugeMachine, { input: {} });
+    const turns: Array<string> = [];
+
+    attachInspector(runtime, (e) => void (e._tag === "Turn" ? turns.push(e.event) : undefined));
+    gauge.setProps({ low: -1, high: 1 });
+
+    expect(turns).toEqual(["Moved"]);
+    expect(Option.map(gauge.getSnapshot(), (s) => [s.props, s.issues.length])).toEqual(
+      Option.some([{ low: -1, high: 1 }, 1]),
+    );
+
+    gauge.setProps({ low: 2 });
+
+    expect(turns).toEqual(["Moved", "Low"]);
+    expect(Option.map(gauge.getSnapshot(), (s) => s.issues.length)).toEqual(Option.some(0));
+  });
+});
+
 describe("props under load (fixtures.md L5; Changes R8, R20, R21)", () => {
   it.fails("Changes R8, R21: 200 patches sent in a row while the palette's run is held are each served in order, the equal ones silent, and the menu ends on the last list", async () => {
     const { paletteTold, told } = await import("../../../fixtures/command-palette/pending/app.ts");

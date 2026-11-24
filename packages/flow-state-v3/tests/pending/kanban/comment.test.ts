@@ -40,6 +40,16 @@ describe("save and close (Changes R16, R17: the last will)", () => {
     ).toContain("unknown Cancelled");
   });
 
+  it.fails("Changes R16: on one lane, the comment from an earlier turn is released and the one posted in the closing turn goes out", async () => {
+    const run = await played((await stories()).commentStories.commentStaleThenClose);
+    const endings = run.evidence.flatMap((e) =>
+      e._tag === "Ended" && e.operation === "box.addComment" ? [`${e.channel} ${e.reason}`] : [],
+    );
+
+    expect(endings).toEqual(["unknown Cancelled", "success success"]);
+    expect(run.checkpoints.released.read(Boards).comments).toContain("Shipped");
+  });
+
   it.fails("Changes I14: a reload at every step of the comment Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).commentStories));
   });

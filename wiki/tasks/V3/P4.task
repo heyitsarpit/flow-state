@@ -1477,6 +1477,12 @@ tasks
         comment      2026-11-24T03:57:26Z
             Requirements review: ISSUES at 00ce35e1; blocking findings 5 in this Task's range, with routed items,
             on @task.V3.T77.
+        comment      2026-11-24T04:04:47Z
+            Requirements fix round (requirements lead, 2026-11-24): two reactions from one patch are served in
+            declaration order before other mail (`menu.test.ts` "Listed before Hidden"); a reaction whose `when` throws
+            sends no event, is its issue until it next runs clean, and leaves the patch merged and the other reaction
+            run (`menu.test.ts`, an inline gauge). Faults: `props-reactions-each-to-front` (each pushed to the front in
+            turn, so Hidden first) and `props-reaction-throw-refuses-patch`.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -1882,6 +1888,69 @@ tasks
                 - Cohesion: accepted 6d, the Story create step and the stale pointers. Rejected: the type check being
                   red (the stated staging), bare `guards.quiet` (bare like `callbacks.onSaved` in `comment-box.ts:33`)
                   and missing error codes (the build adds them).
+        comment      2026-11-24T04:04:44Z
+            State inventory 10, corrected (requirements lead, 2026-11-24; supersedes the earlier row 10 on this Task):
+            an instance's write work on its subject's lane, split by the turn that commanded it. Owner: the lanes table
+            (`lanes.ts`): `membersOf` hands the ending turn's commands (commit, retry, cancel) to the lane at C3, marked
+            as that turn's; the end's releases at C4 apply each listed cancel to the lane's work commanded in earlier
+            turns only. A retry re-cueing a row admitted earlier is the ending turn's work (`lanes.ts` retry re-cues the
+            row: the mark is by command, not by admission). One owner function decides the scope; no second
+            check elsewhere.
+
+            Transition table (rows from Changes R16's End table, read by the ruling on @task.V3.T153):
+              | cause | work commanded in earlier turns | work commanded in the ending turn |
+              | Left, KeyGone, Reset | released if its cancel is listed (queued: never sent; on the wire: ends unknown Cancelled) | sent, ending heard by the next instance of the subject or recorded |
+              | HostEnded | released if listed | sent |
+              | Exit, Dropped | kept | sent |
+              | ActorEnded | released if listed; kept with `onDispose: false` | none: a disposal is no turn |
+              | RuntimeDisposed | kept | none |
+            Left with a command of the same turn cannot be written: a callback never moves its host out of the placement
+            node (Machines O2) and a raise into a fragment the turn's move leaves is a construction error (Machines O1);
+            today both construct (red builder below), so the Left row is checked with earlier work only.
+        comment      2026-11-24T04:05:09Z
+            Requirements fix round (requirements lead, 2026-11-24) for the review above: all six blockers verified on
+            the code and accepted, each with its origin.
+              1. Accepted. Origin: the new `emits` step and `emitBreaches` were used as oracles with no wrong-ending
+                 checks of their own, and the rule matched an emit to the last Turn record. Fixed: the run rule reads
+                 each Turn's own emit names (the writer's record) and is checked on hand-written evidence; the step's
+                 wrong endings are tests; the rule's registration among the run rules is the build's (requirements
+                 on @task.V3.T127).
+              2. Accepted. Origin: the type tests pinned full handler records and no Story word. Fixed: partial handler
+                 sets, wrong names beside right ones, the `emits` step and `guards(answers)` pinned.
+              3. Accepted. Origin: the premise that no host report is observable outside a Story was wrong
+                 (`buildRuntime` with a hand-made `Host`). Fixed on @task.V3.T127; the T111 routing withdrawn.
+              4. Accepted. Origin: the one turn that emits and changes nothing was checked as evidence only. Fixed: a
+                 listener test.
+              5. Accepted. Origin: no patch changed two reacting props, and inventory 7 had no check. Fixed
+                 on @task.V3.T76.
+              6. Accepted with the orchestrator's ruling on @task.V3.T153. Origin: the table was read from R16's causes,
+                 not from how `lanes.ts` re-cues a retried row. Fixed: inventory 10 corrected; D6 to D9. Found: Left
+                 with a same-turn command does not construct by the Plans (Machines O1, O2) but builds today, so its
+                 refusal is a red builder there. Routed items taken: the 128-device listener now waits with `settled`.
+                 Left routed: the Spec wording on `final` versus owed turns, `onEmit` after `Final`, a KeyGone emit, a
+                 guard filling that throws or reads same-turn memory, a non-string key, the Story `create` step's props,
+                 the slice-name renames and the stale pointers (each for the build or its owner, as the review
+                 routes them).
+        comment      2026-11-24T04:05:09Z
+            Flip lines, round 4 (requirements lead, 2026-11-24); supersede rounds 1 to 3. Each `it.fails` as `test
+            line>assertion lines`; `S` a reload sweep; `R` the Story's own run (its `emits` steps fail inside `played`).
+            The build switches each to `it` before the rule's code and confirms it fails there.
+              - `command-palette/menu.test.ts` 33>R,36,37; 40>47; 55>67,68,69; 72>88,94; 97>107; 112>118,121; 124>137;
+                144>157; 165>203,204,210,211; 216>249,250,253; 258>R,261,262; 269>R,272,273,274,275,276;
+                279>R,283,289; 292>R,295,296,297
+              - `command-palette/told.test.ts` 32>33; 36>37; 40>41; 44>R,47,48; 51>S; 59>73; 76>93,94; 99>111; 114>129;
+                132>150,151; 154>172; 175>203,204,205
+              - `host/emit-report.test.ts` 25>48,49,54,55
+              - `kanban/comment.test.ts` 20>R,24,25,26,27; 43>R,49,50; 53>S
+              - `kanban/told.test.ts` 17>R,20; 23>R,28,29; 32>R,35; 38>S; 44>80
+              - `search/pager.test.ts` 17>R,20,21,22; 25>R,28,29,30,31,32,33,40; 49>R,52,53,54,55; 58>R,62,63,64,65;
+                68>R,71,72; 75>S; 79>91,94,97,100; 124>133,146; 153>154; 166>169
+              - `shop/courier.test.ts` 16>R,22,25,28,29; 32>R,37,40; 45>49,52; 57>S
+              - `sign-in/told.test.ts` 52>R,55; 60>R,64,65; 68>R,72; 75>R,79; 82>R,86; 89>R,96,100; 103>S; 109>R,114;
+                121>R,125; 130>R,136,137; 141>149; 152>163,164; 167>181,182
+              - `stories/emits-step.test.ts` 28>31; 36>46; 49>53,54; 57>64,67,70
+              - `wizard/priced.test.ts` 13>R,15; 18>R,21; 24>S
+              - `tests/turn/ending-turn-commands.test.ts` 157>R,168,169; 303>R,315; 318>R,329,330; 353>377
 
     T78
         title       Number input on declared props and emits
@@ -4640,6 +4709,10 @@ tasks
             platform's `host.report`, which a test cannot observe; `tests/pending/command-palette/told.test.ts` "a
             listener that throws" asserts the next listener and the thrower's survival only. Why here: this Task owns
             the publication and the binding's reporting. Owed: the report counted once per throw at that test.
+        comment     2026-11-24T04:04:45Z
+            Withdrawn (requirements lead, 2026-11-24): the listener-throw report is observable through `buildRuntime`
+            with a hand-made `Host.of({ report })`, as `src/host/runtime.test.ts` builds one, so @task.V3.T127 owns its
+            check (`tests/pending/host/emit-report.test.ts`); nothing of it is routed here.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      draft
@@ -6295,6 +6368,24 @@ tasks
         comment     2026-11-24T03:57:26Z
             Requirements review: ISSUES at 00ce35e1; blocking findings 1-4 in this Task's range, with routed items,
             on @task.V3.T77.
+        comment     2026-11-24T04:04:46Z
+            Requirements fix round (requirements lead, 2026-11-24), per the review on @task.V3.T77:
+              A2 One host report per throw: `tests/pending/host/emit-report.test.ts` (a Runtime on a hand-made `Host`
+              collecting `report`; one report per throw, the next listener runs, nothing else reported). Un-routed from
+              @task.V3.T111. The build moves the file beside `src/host/runtime.test.ts`, the one place a test builds a
+              Runtime on its own page. A6 Delivered when no snapshot changed (Host R3): `sign-in/told.test.ts` "a second
+              refusal at the retry screen asks again" (the snapshot equal before and after; two deliveries). A7 The emit
+              oracle checked: `tests/pending/rules/emits.test.ts` (the run rule on hand-written evidence: lost, made up,
+              before the publication, reordered, another address, credited across a later turn; green today) and
+              `tests/pending/stories/emits-step.test.ts` (the `emits` step fails on a missing, extra, reordered and
+              wrong-payload emit, on another address and on an omitted one, and a reload moves no step's starting
+              point). The build registers `emitBreaches` among the run rules (`tests/rules/rules.ts`), so `played` and
+              every sweep apply it to every run; the `Turn` record names each part's emits (`Part.emits`, in walk
+              order), the writer's record the rule reads. Types: `onEmit` takes any subset of its handlers (`onEmit({
+              SignedIn })`, `onEmit({})`); the wrong-name lines carry a right name beside, so they fail on the name; the
+              `emits` step's names, payloads and address are pinned. Faults: `emits-step-contains` (the step passes a
+              superset) and `emits-step-unordered` aim at A7; `deliver-on-change-only` at A6; `report-per-slice` (one
+              report for several throws) at A2.
     T128
         title       Fragment emits
         status      open
@@ -6368,6 +6459,9 @@ tasks
         comment     2026-11-24T03:57:27Z
             Requirements review: ISSUES at 00ce35e1; blocking findings 1, 2 in this Task's range, with routed items,
             on @task.V3.T77.
+        comment     2026-11-24T04:04:48Z
+            Requirements fix round (requirements lead, 2026-11-24): `guards(answers)` is pinned (names, `true` or a
+            denial, never `false`), and the emits step's `address` for fragment emits (`channels.test-d.ts`).
     T129
         title       UI primitives wave 2: toaster
         status      draft
@@ -7575,3 +7669,23 @@ tasks
         comment     2026-11-24T03:57:28Z
             Requirements review: ISSUES at 00ce35e1; blocking findings 6 in this Task's range, with routed items,
             on @task.V3.T77.
+        comment     2026-11-24T04:04:43Z
+            [decided: agent orchestrator 2026-11-24] Reading the user's last-will rule: work commanded in the ending
+            turn, a commit or a retry, belongs to that turn and goes out; a listed cancel releases only work commanded
+            in earlier turns. Why: what was handed off before the drop survives it, and a retry re-cueing an earlier row
+            is a command of the ending turn. Reverse: scope by the row's admission, which cancels such a retry.
+        comment     2026-11-24T04:04:44Z
+            Requirements fix round (requirements lead, 2026-11-24), per the review on @task.V3.T77 and the ruling above;
+            D1 to D5 stand, these join them:
+              D6 A retry commanded in the ending turn, with the cancel listed, goes out: `ending-turn-commands.test.ts`
+              "a retry the copy issues in the turn that removes it, listing its cancel" (red: sent 1, not 2). D7 Stale
+              work and a new commit on one lane: `kanban/comment-stale-then-close`
+              (`tests/pending/kanban/comment.test.ts`): the earlier comment ends unknown Cancelled and the closing
+              turn's comment goes out (red: the second is withdrawn). D8 Left: "a post still out from an earlier turn is
+              released when the desk closes" (a plain `it`, green, kept); the same-turn shape refused at construction,
+              "a raise into a fragment the same turn's move leaves is refused" (red: it builds today). D9 HostEnded: a
+              slip posting in the turn its folder is dropped, listing its cancel, still posts
+              (`ending-turn-commands.test.ts`, red: notSent Cancelled).
+            Faults: `ending-turn-command-cancelled` aims at D1, D3, D6, D7, D9; `retry-scoped-by-admission` (a retry's
+            re-cued row counted as earlier work) at D6; `stale-kept-beside-new` (skip every listed cancel when the
+            ending turn has a member on the lane) at D7.

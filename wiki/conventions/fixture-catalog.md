@@ -1476,6 +1476,8 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
       `kanban/comment-save-close`.
     - [ ] Discard with comments out: the one on the wire ends unknown, the one queued never lands. built (passes
       today, kept): `kanban/comment-stale`.
+    - [ ] One lane: an earlier comment on the wire and a new one saved and closed in one turn; the earlier one is
+      released, the new one goes out. red: `kanban/comment-stale-then-close`.
   - **Fragment emits (@task.V3.T128; red at requirements, `tests/pending/kanban/told.test.ts`):** `ChecklistItem`
     emits `Checked { text }` on each check. No source.
     - [ ] Check all tells once per item, in list order, under `lanes[c]/stack[k]/checklist[i]`; the listener hears
