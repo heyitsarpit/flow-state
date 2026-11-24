@@ -902,3 +902,11 @@ note 2026-11-24T14:39:38Z
 note 2026-11-24T14:46:07Z
     [decided: user 2026-11-24] T117 timebox removed: designs A-F built one at a time with a review each; a 45-minute
     sidecar hunt for more (to 21:00).
+
+note 2026-11-24T15:54:59Z
+    Orchestrator resume note (2026-11-24): slice @task.V3.T117 (no timebox); its second lead builds A0, A1-A6, G1, C, B,
+    D, E, F; each kept design gets a short review by message to the T117 reviewer.
+
+note 2026-11-24T15:55:00Z
+    Waiting on the user: @page.T72-ui-primitives unread (slice T72's close), the empty fixture-body marker question.
+    After T117: T134 (T100, T22, T23), T148, T135, T136 (T97, T146), then P4's close; T73 deferred.
