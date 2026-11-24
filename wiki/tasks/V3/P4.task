@@ -2898,7 +2898,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      review
+        status      in_progress
         priority    high
         parent      [@T133]
 
@@ -3834,7 +3834,7 @@ tasks
               - Cohesion: accepted into 1 (verified by probe); the boot-place candidate is unverified; the rest routed.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      review
+        status      in_progress
         priority    high
         parent      [@T133]
 

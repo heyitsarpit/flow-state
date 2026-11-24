@@ -712,3 +712,8 @@ note 2026-11-23T20:07:38Z
 note 2026-11-23T23:38:34Z
     Fragments T109 and T110 at review (builder through 97f8d628); slice close review sent to the requirements reviewer.
     For the user: two stress limits raised by the builder (fragment copy cost), held as a decision.
+
+note 2026-11-24T00:18:39Z
+    Fragments close review ISSUES at c07d0961 (copies restarted on add, raise order after reorder, .each without by
+    drops entries, 10 faults missing, Unhandled evidence, sweeps without instance rules); fix round to the builder. For
+    the user: raised limits and the thinner load sweep (copy checks and whole-record re-encode per turn).
