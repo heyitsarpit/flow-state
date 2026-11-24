@@ -801,7 +801,13 @@ note 2026-11-24T06:38:44Z
     Host Emits: until the host publication lands, the driver's slice end with no mail owed delivers; a listener's
     throw reaches `Host.report` as a FlowError coded Defect. A reload sweep drops a Story's `emits` steps after the
     reload it inserts; the emit run rule judges every variant. Refs @task.V3.T127, @task.V3.T76.
+
 note 2026-11-24T07:34:04Z
     Changes Props: every host input runs in a step of its own with a full drain, so a props patch never waits
     in a mailbox: coalescing, merging at enqueue, reactions behind mail and a patch outliving its actor's end are
     not observable today, and have no planted fault. Refs @task.V3.T76.
+
+note 2026-11-24T08:12:49Z
+    Correction: a step serves at most drainYield mail items and owes the rest, so a props patch can wait behind owed
+    mail; coalescing, merge at enqueue, reactions behind mail, a patch outliving its actor and an emit of a disposed
+    local actor are observable (src/host/backlog.test.ts) and planted. The earlier note was wrong. Refs @task.V3.T76.

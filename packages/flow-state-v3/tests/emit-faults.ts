@@ -11,6 +11,7 @@ const REPORT = "src/host/emit-report.test.ts";
 const PORTS = "tests/turn/guard-ports.test.ts";
 const WIZARD = "tests/wizard/priced.test.ts";
 const PROPS = "src/host/props.test.ts";
+const BACKLOG = "src/host/backlog.test.ts";
 
 const many = (
   name: string,
@@ -308,5 +309,60 @@ export const emitFaults: ReadonlyArray<Fault> = [
     "src/core/incarnations.ts",
     "      tx.enqueue(Mail.Props({ actor, patch: tx.env.admit(patch) }));",
     "      tx.enqueue(Mail.Props({ actor, patch }));",
+  ),
+  one(
+    "emit-to-disposed-dropped",
+    [BACKLOG],
+    "a local actor's listeners are released before the publication that shows its last turn",
+    "Changes R1, Host R3",
+    "src/host/emits.ts",
+    "    const now = new Map(sets);",
+    "    for (const actor of finished) sets.delete(actorKey(actor));\n    const now = new Map(sets);",
+  ),
+  one(
+    "props-coalesced",
+    [BACKLOG],
+    "a props patch is dropped while another of its actor's waits",
+    "Changes R20",
+    "src/core/incarnations.ts",
+    "    if (incarnationOf(actor) !== undefined)\n      tx.enqueue(Mail.Props(",
+    '    if (incarnationOf(actor) !== undefined && !(tx.world().mail.get(actorKey(actor)) ?? []).some(Mail.$is("Props")))\n      tx.enqueue(Mail.Props(',
+  ),
+  one(
+    "props-merged-at-enqueue",
+    [BACKLOG],
+    "a props patch is merged with the props when it is sent, not when it is served",
+    "Changes R20",
+    "src/core/incarnations.ts",
+    "      tx.enqueue(Mail.Props({ actor, patch: tx.env.admit(patch) }));",
+    "      tx.enqueue(Mail.Props({ actor, patch: tx.env.admit({ ...incarnationOf(actor)?.props, ...patch }) }));",
+  ),
+  one(
+    "props-reaction-behind-mail",
+    [BACKLOG],
+    "a props reaction waits behind the actor's other mail",
+    "Changes R20, R21",
+    "src/core/apply-mail.ts",
+    "          tx.front(",
+    "          ((mails: ReadonlyArray<Mail>) => { for (const m of mails) tx.enqueue(m); })(",
+  ),
+  many(
+    "props-mail-survives-dispose",
+    [BACKLOG],
+    "a patch waiting when its actor ends outlives the mailbox and changes the last snapshot",
+    "Changes Mail",
+    [
+      {
+        file: "src/core/apply-mail.ts",
+        find: "          if (ENDS[how._tag].dropsMail)",
+        replace: '          if (ENDS[how._tag].dropsMail && how._tag === "Forgotten")',
+      },
+      {
+        file: "src/core/serve.ts",
+        find: "        if (incarnation === undefined) return;",
+        replace:
+          '        if (incarnation === undefined) {\n          const gone = tx.world().ended.get(actorKey(actor));\n          if (gone !== undefined) tx.put("ended", actorKey(actor), { ...gone, props: { ...gone.props, ...patch } });\n          return;\n        }',
+      },
+    ],
   ),
 ];
