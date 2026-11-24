@@ -824,3 +824,7 @@ note 2026-11-24T08:34:59Z
     Regrouped (orchestrator, 2026-11-24): @task.V3.T73 (combobox, tree, token input) leaves the UI slice to run as its
     own slice after it, so each builder run stays inside one context (loop finding 13). Reverse: set its parent back to
     @task.V3.T72.
+
+note 2026-11-24T09:02:34Z
+    [decided: user 2026-11-24] "T77-channels.md has been read": slice T77 closed; loop findings 14-17 stay proposed
+    until confirmed.

@@ -1528,7 +1528,7 @@ tasks
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
-        status       draft
+        status       done
         priority     high
         blocked_by   [@T109, @T113]
         derives_from [@plan.Machines.O2]
@@ -2198,6 +2198,9 @@ tasks
         comment      2026-11-24T08:34:48Z
             Slice built (orchestrator, 2026-11-24): T127, T76, T128, T153 done on the close review's PASS at e069de66;
             page @page.T77-channels written; the slice closes when the user reads it.
+        comment      2026-11-24T09:02:33Z
+            Slice closed (orchestrator, 2026-11-24): T127, T76, T128 and T153 done, seams checked by the close review
+            (PASS at e069de66); the user read @page.T77-channels.
 
     T78
         title       Number input on declared props and emits
