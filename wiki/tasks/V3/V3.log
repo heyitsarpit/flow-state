@@ -804,3 +804,7 @@ note 2026-11-24T07:20:02Z
 note 2026-11-24T07:29:26Z
     [decided: user 2026-11-24] Channels decisions all as recommended (names, load Stories, discovery, group-replays tier
     with @task.V3.T117); on @task.V3.T77.
+
+note 2026-11-24T07:57:43Z
+    Channels fix round in at 8d175cb5; re-review sent (5 faults unplanted as unreachable, full suite not yet green
+    alone).
