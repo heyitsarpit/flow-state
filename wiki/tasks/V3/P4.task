@@ -61,13 +61,13 @@ description
     (@task.V3.T142: @task.V3.T113, @task.V3.T143, @task.V3.T144), @task.V3.T119, @task.V3.T92, @task.V3.T21's children
     @task.V3.T121 to @task.V3.T124, @task.V3.T56, the Fragments slice (@task.V3.T133: @task.V3.T109, @task.V3.T110), the
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128, @task.V3.T153), the UI slice
-    (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), @task.V3.T73 alone, the Errors and CLI slice
-    (@task.V3.T134: @task.V3.T22, @task.V3.T100, @task.V3.T23), the Plan-to-types parity slice (@task.V3.T148:
-    @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152); the host track after @task.V3.T119: Host A
-    (@task.V3.T135: @task.V3.T112, @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T117, @task.V3.T146).
-    [decided: user 2026-11-22] Why: the algorithm designs put the typed machine, the turn walk and the records first,
-    and every slice after them. Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A
-    `blocked_by` link is a real dependency only; where several Tasks are ready, take the earliest in this order.
+    (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), the Errors and CLI slice (@task.V3.T134: @task.V3.T22,
+    @task.V3.T100, @task.V3.T23), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150,
+    @task.V3.T151, @task.V3.T152); the host track after @task.V3.T119: Host A (@task.V3.T135: @task.V3.T112,
+    @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T117, @task.V3.T146). [decided: user 2026-11-22] Why:
+    the algorithm designs put the typed machine, the turn walk and the records first, and every slice after them.
+    Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency
+    only; where several Tasks are ready, take the earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
@@ -1298,6 +1298,17 @@ tasks
               @spec.Operations.R3 to @spec.Operations.R5, @spec.Schedules.R8 and @spec.Changes.R19; the Invariants its
               tests check after every step are @spec.Operations.I7, @spec.Operations.I9, @spec.Operations.I10 (tests T1,
               T2), @spec.Schedules.I7 (tests T1, T2) and @spec.Changes.I5.
+        comment     2026-11-24T11:00:11Z
+            [deferred: user 2026-11-24] "we'll do it later, we can also defer the remaining machine if it is not
+            directly used in a future feature": the combobox, tree and token input wave is deferred; no Task depends on
+            it. When reopened, the proposed shape is two slices of generic fragments ported from ui-sdk's shared
+            primitives: a Popup family (Popup trait with dismissal layering and hover-intent delays; dialog, popover,
+            tooltip; a Confirm subroutine; create-popup, popup*, dismissal, focus-trap, dialog tests, about 120) and a
+            Listbox family (Listbox trait typed by its item Schema, AsyncOptions, the combobox, the card menu moved onto
+            them; create-listbox, listbox*, combobox* tests, about 135); the tree and token input cut. First question
+            then: generic fragments typed by a Schema parameter. Reopen if: a future feature needs a popup, listbox or
+            combobox fixture, or the user asks for the UI kit. Routed items naming this Task (a third props app,
+            kanban's picker) wait with it.
     T72
         title       UI primitives, second wave: toaster and menu fixtures
         status      open
