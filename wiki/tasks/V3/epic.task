@@ -283,8 +283,8 @@ instructions
       the whole list. Plants go in a scratch copy, never the live tree. A rule goes without a fault only when it holds
       by construction: the builder names the bound the claim rests on (a drain limit, a step boundary) and shows a probe
       past that bound reaches no breach, and the reviewer re-runs the probe; "no single fault can show it" is never a
-      reason, since a fault may plant several edits. A plant that changes no line fails the faults runner (proposed:
-      loop findings 6, 11, 14; the runner change is @task.V3.T97's).
+      reason, since a fault may plant several edits. A plant that changes no line fails the faults runner (the user,
+      2026-11-24; the runner change is @task.V3.T97's).
     - The builder's hand-over comment lists each close step with its evidence: each new test with the commit that made
       it red first and its flip line, the sidecar review log, the stress and fresh-seed runs, the `faults --only` names,
       and each `rg` gate; a missing step returns the Task to the builder before review (the user, 2026-11-24).
