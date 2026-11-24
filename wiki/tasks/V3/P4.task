@@ -1314,7 +1314,7 @@ tasks
             kanban's picker) wait with it.
     T72
         title       UI primitives, second wave: toaster and menu fixtures
-        status      open
+        status      done
         priority    medium
         blocked_by  [@task.V3.T17, @T57, @T77]
         description
@@ -1808,6 +1808,9 @@ tasks
         comment     2026-11-24T13:14:25Z
             Slice built (orchestrator, 2026-11-24): T129, T130, T78 done on re-review 3's PASS at 048eaf57; page
             @page.T72-ui-primitives written; the slice closes when the user reads it.
+        comment     2026-11-24T17:35:32Z
+            Slice closed (orchestrator, 2026-11-24): T129, T130 and T78 done, seams checked by the close review (PASS at
+            048eaf57); the user read @page.T72-ui-primitives.
 
     T76
         title        Declared props on local actors
@@ -6426,6 +6429,11 @@ tasks
             [decided: user 2026-11-24] Track R: each Haiku experiment is reviewed by a separate Haiku that checks every
             prescription from the Vitest and Bun docs was applied, applied correctly for our versions, and in effect in
             the run; a misapplied one is re-run before its number counts.
+        comment     2026-11-24T17:35:34Z
+            [decided: user 2026-11-24] Reorder accepted: test speed first (track R the runner; F the sweep tooling with
+            forks and O(1) fork saves; player/group-replays' own tier, the seeds test, the coverage factor, the
+            hard-coded limits into LIMITS), then G1, A, C, B; D and E deferred to P9's budget work unless a gate misses
+            without them; T117 ends when every gate runs under its original basis with about 30% headroom.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

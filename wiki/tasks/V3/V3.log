@@ -910,3 +910,7 @@ note 2026-11-24T15:54:59Z
 note 2026-11-24T15:55:00Z
     Waiting on the user: @page.T72-ui-primitives unread (slice T72's close), the empty fixture-body marker question.
     After T117: T134 (T100, T22, T23), T148, T135, T136 (T97, T146), then P4's close; T73 deferred.
+
+note 2026-11-24T17:35:35Z
+    [decided: user 2026-11-24] Slice T72 closed (page read). T117 reordered: test speed first, then G1, A, C, B; D and E
+    to P9; done at the bases plus ~30% headroom.
