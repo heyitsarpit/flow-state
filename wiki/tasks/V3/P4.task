@@ -6200,6 +6200,12 @@ tasks
             (27%) reads high. Sidecars (Haiku, high): blind, flip A, flip B, cohesion, profile; B1 to B4 accepted after
             reading the code; flip A's "targets are not limits" changed to a wording note (the convention sets limits by
             `limitFrom`); F2 shape/stamp key rejected (constant per definition).
+        comment     2026-11-24T14:17:26Z
+            [decided: user 2026-11-24] "yes please target algorithm improvements so sidecars only run isolated
+            experiments after some algorithm improvements have been identified": the hill-climb targets per-turn cost
+            proportional to what changed, by change sets returned by each state's one owner in the same transition
+            (work-record and actor encode, timer sync, the copy index), not identity caches; sidecars run only isolated
+            experiments on an identified improvement; per-step drift checks stay as the proof.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
