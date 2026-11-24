@@ -917,3 +917,7 @@ note 2026-11-24T17:35:35Z
 
 note 2026-11-24T20:34:23Z
     [decided: user 2026-11-25] T117 Q5 revised: C1's kept record parts are keyed by fragment instance, no persist marks.
+
+note 2026-11-24T20:36:25Z
+    [decided: user 2026-11-25] T117 wraps up at its achieved numbers; remaining designs go to @task.V3.T36. Next slice
+    after its close review: Errors and the CLI (@task.V3.T134).

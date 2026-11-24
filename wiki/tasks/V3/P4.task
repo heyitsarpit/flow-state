@@ -6663,6 +6663,12 @@ tasks
             definition makes a new instance; no separate persist marks. Why: the instance is the part's whole input, so
             it is correct by construction, and marks would be a second record of the same change. Reverse: persist marks
             carrying the touched scopes.
+        comment     2026-11-24T20:36:24Z
+            [decided: user 2026-11-25] "let's wrap this up and move on to actual feature work": T117 closes at its
+            achieved numbers: no new designs after the C1/C2 drift check; gates still over target are recorded and
+            handed to P9's budget work (@task.V3.T36) with designs B, the schedule-key walker, selectedOf, D and E. The
+            acceptance's "every gate under its basis with 30% headroom" is amended to the achieved table by the
+            user's word.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
