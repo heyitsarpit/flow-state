@@ -117,6 +117,17 @@ describe("add-ons left and entered again (Changes End table, Left; the instances
   });
 });
 
+describe("a schedule armed in the turn its instance resets (Changes I10, R18)", () => {
+  it("Changes I10: the note that armed its save ends in that turn and its alarm goes with it; the fresh note armed nothing, so two minutes on nothing is saved", async () => {
+    const run = await playedFragments((await stories()).quoteAddonChosen);
+    const note = async (cut: Cut) => (await adaAt(cut))?.memory.addons[0]?.note;
+
+    expect((await adaAt(run.checkpoints.chosen))?.memory.addons[0]?.lastNote).toBe("keys");
+    expect(await note(run.checkpoints.chosen)).toMatchObject({ text: "", saves: 0 });
+    expect(await note(run.checkpoints.later)).toMatchObject({ text: "", saved: "", saves: 0 });
+  });
+});
+
 describe("the wrong endings of add-ons (Changes W4; R16)", () => {
   it("Changes W4: clearing the add-ons writes the levels while the removed add-on's callback writes them too: two sites, one key, so the clear is refused whole", async () => {
     const run = await playedFragments((await stories()).quoteAddonsCleared);

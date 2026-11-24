@@ -49,6 +49,7 @@ export const Quote = definition({
     RemoveAddon: { id: Schema.String },
     AddonLevel: { addon: Schema.String, level: Schema.String },
     AddonNote: { addon: Schema.String, text: Schema.String },
+    AddonChosen: { addon: Schema.String, level: Schema.String, text: Schema.String },
     ReverseAddons: {},
     ClearAddons: {},
   },
@@ -201,6 +202,15 @@ export const QuoteMachine = machine(Quote, ({ S, E }) => ({
                     E.addons.Level.from(({ event }) => ({
                       addon: event.addon,
                       level: event.level,
+                    })),
+                  ],
+                },
+                AddonChosen: {
+                  raise: [
+                    E.addons.Choose.from(({ event }) => ({
+                      addon: event.addon,
+                      level: event.level,
+                      text: event.text,
                     })),
                   ],
                 },

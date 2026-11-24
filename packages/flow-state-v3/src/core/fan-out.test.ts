@@ -20,8 +20,8 @@ const Room = definition({
   id: "FanOut/Room",
   states: ["OPEN"],
   events: { AllOn: {}, AllOff: {} },
-  memory: { lamps: Flow.initial(Schema.Array(Schema.Struct({ name: Schema.String })), []) },
-  traits: { lamps: Lamp.each({ of: "lamps", by: "name", max: 8 }) },
+  memory: { bulbs: Flow.initial(Schema.Array(Schema.Struct({ name: Schema.String })), []) },
+  traits: { lamps: Lamp.each({ of: "bulbs", by: "name", max: 8 }) },
 });
 
 describe("FanOutNeverHandled (Machines O3; Changes R15)", () => {

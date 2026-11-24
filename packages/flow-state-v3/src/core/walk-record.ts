@@ -10,7 +10,7 @@ import {
 import { readsOf } from "./reads.ts";
 import { sameValue } from "./same.ts";
 import { type Move, moveOf } from "./tree.ts";
-import { resolve } from "./turn.ts";
+import { Resolved, resolve } from "./turn.ts";
 import { armingsOf, disarmedBy } from "./turn-arms.ts";
 import { type PartRun, type ScopeWork, type TurnInput, TurnResult } from "./walk-types.ts";
 import type { ActivationId } from "./world.ts";
@@ -54,6 +54,7 @@ export type Walked = {
   readonly parts: ReadonlyArray<Visited>;
   readonly changers: ReadonlyMap<AddressKey, Visited>;
   readonly ended: ReadonlyMap<AddressKey, Instance>;
+  readonly endedAt: ReadonlyMap<AddressKey, number>;
   readonly live: ReadonlyMap<AddressKey, Instance>;
   readonly after: ReadonlyMap<AddressKey, Values>;
   readonly firsts: ReadonlyMap<AddressKey, Values>;
@@ -64,26 +65,41 @@ export type Walked = {
   readonly viewOf: (key: AddressKey) => Option.Option<View>;
 };
 
-// Each part's actions resolved on the after view of its scope; a select that fails refuses.
+// Whether the part at `index` ran in an instance the turn ended after it, though a new instance may
+// have started at its address.
+const ofEnded = (walked: Walked, index: number, scope: AddressKey) =>
+  index < (walked.endedAt.get(scope) ?? 0);
+
+// Each part's actions resolved on the after view of its scope, an ended instance's on its memory
+// as it ended; a select that fails refuses. An ended instance's part keeps only its sends: its
+// lane and read work ends with it.
 const resolvedParts = (walked: Walked) => {
   const resolved: Array<PartRun> = [];
 
-  for (const { run, alternative, scope } of walked.parts) {
+  for (const [index, { run, alternative, scope }] of walked.parts.entries()) {
     const copy = Option.match(walked.viewOf(scope), { onNone: () => ({}), onSome: (v) => v.copy });
+    const ended = ofEnded(walked, index, scope);
 
-    const select = readsOf(
-      { state: "", memory: walked.memoryOf(scope), context: {}, copy },
-      "Select",
-      {
-        event: run.event.payload,
-      },
+    const memory = Option.getOrElse(
+      Option.filter(
+        Option.map(Option.fromUndefinedOr(walked.ended.get(scope)), (i) => i.memory),
+        () => ended,
+      ),
+      () => walked.memoryOf(scope),
     );
+
+    const select = readsOf({ state: "", memory, context: {}, copy }, "Select", {
+      event: run.event.payload,
+    });
 
     const actions = Result.all(alternative.actions.map((action) => resolve(action, select)));
 
     if (Result.isFailure(actions)) return Result.fail(actions.failure.slot);
 
-    resolved.push({ ...run, actions: actions.success });
+    resolved.push({
+      ...run,
+      actions: ended ? actions.success.filter(Resolved.$is("Send")) : actions.success,
+    });
   }
 
   return Result.succeed(resolved);
@@ -189,9 +205,12 @@ export const accepted = (input: TurnInput, walked: Walked): TurnResult => {
 
 // Each live instance scope's schedule work: the schedules each of its parts' own events arms and
 // disarms there, on the leaf its own move reaches, read on its memory after the turn. An instance
-// the turn ended is not resolved: an ended scope hears nothing.
-const instanceWork = (input: TurnInput, walked: Walked, moves: ReadonlyMap<AddressKey, Move>) =>
-  [...new Set(walked.parts.map((p) => p.scope))]
+// the turn ended is not resolved: an ended scope hears nothing, and a new instance at its address
+// takes none of its parts.
+const instanceWork = (input: TurnInput, walked: Walked, moves: ReadonlyMap<AddressKey, Move>) => {
+  const own = walked.parts.filter((p, index) => !ofEnded(walked, index, p.scope));
+
+  return [...new Set(own.map((p) => p.scope))]
     .filter((scope) => scope !== ROOT && walked.live.has(scope))
     .flatMap((scope) =>
       Option.toArray(
@@ -204,7 +223,7 @@ const instanceWork = (input: TurnInput, walked: Walked, moves: ReadonlyMap<Addre
           );
 
           const tags = [
-            ...new Set(walked.parts.filter((p) => p.scope === scope).map((p) => p.run.event.tag)),
+            ...new Set(own.filter((p) => p.scope === scope).map((p) => p.run.event.tag)),
           ];
 
           const read = {
@@ -225,3 +244,4 @@ const instanceWork = (input: TurnInput, walked: Walked, moves: ReadonlyMap<Addre
         }),
       ),
     );
+};

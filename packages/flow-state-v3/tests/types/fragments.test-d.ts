@@ -91,6 +91,17 @@ describe("a placed fragment's tokens and fillings (Machines O1, O8)", () => {
     });
 
     void definition({
+      id: "Types/NoteClash",
+      states: ["OPEN"],
+      events: {},
+      memory: {
+        chips: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []),
+      },
+      // @ts-expect-error Machines O1: a trait slot and a memory field share one namespace
+      traits: { chips: Tag.each({ of: "chips", by: "id", max: 5 }) },
+    });
+
+    void definition({
       id: "Types/NoteNoKey",
       states: ["OPEN"],
       events: {},

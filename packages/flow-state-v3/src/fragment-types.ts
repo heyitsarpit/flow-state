@@ -413,11 +413,15 @@ type EachFault<Each, HM> =
       : "an .each `of` that names no list or record of the host's memory"
     : never;
 
+// A slot named like a memory field: one name for two values, so a snapshot would show one.
+type NameFault<S, HM> = S extends keyof HM ? "a trait slot named like a memory field" : never;
+
 type SlotFaults<Slots, HM> = {
-  readonly [S in keyof Slots]: EachFault<SlotOf<Slots[S]>["each"], HM>;
+  readonly [S in keyof Slots]: EachFault<SlotOf<Slots[S]>["each"], HM> | NameFault<S, HM>;
 }[keyof Slots];
 
-// A definition's slot checks: each `.each` placement's `of` and `by` read the host's memory.
+// A definition's slot checks: no slot is named like a memory field, and each `.each` placement's
+// `of` and `by` read the host's memory.
 export type SlotCheck<Slots, HM> = [SlotFaults<Slots, HM>] extends [never]
   ? Record<never, never>
   : { readonly traits: SlotFaults<Slots, HM> };

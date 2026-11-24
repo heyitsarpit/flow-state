@@ -382,4 +382,75 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "ended-scope-arms",
+    tests: [ADDONS, "tests/home/probes.test.ts"],
+    says: "an instance's parts arm schedules after it ended: for a scope no longer live, and for a new instance started at its address",
+    rule: "Changes I10, R18",
+    edits: [
+      {
+        file: "src/core/walk-record.ts",
+        find: "  const own = walked.parts.filter((p, index) => !ofEnded(walked, index, p.scope));",
+        replace:
+          "  const own = walked.parts.filter((p, index) => p === p || !ofEnded(walked, index, p.scope));",
+      },
+      {
+        file: "src/core/walk-record.ts",
+        find: "    .filter((scope) => scope !== ROOT && walked.live.has(scope))",
+        replace: "    .filter((scope) => scope !== ROOT)",
+      },
+    ],
+  },
+  {
+    name: "successor-takes-memory",
+    tests: [ADDONS],
+    says: "a new instance started at an ended one's address takes the memory the ended one wrote in that turn",
+    rule: "Changes I3, the instances table",
+    edits: [
+      {
+        file: "src/core/walk-state.ts",
+        find: "      w.after.delete(at);",
+        replace: "      void w.after;",
+      },
+    ],
+  },
+  {
+    name: "runtime-disposal-cancels",
+    tests: ["tests/shop/checkout-fragments.test.ts"],
+    says: "a Runtime's disposal applies the cancels its instances' whenAbandoned lists, at its start and at each actor's end",
+    rule: "Changes End table, Runtime disposal",
+    edits: [
+      {
+        file: "src/core/disposal.ts",
+        find: 'import { Cue } from "./cells.ts";',
+        replace:
+          'import { Cue } from "./cells.ts";\nimport { releasesOf } from "./instance-steps.ts";',
+      },
+      {
+        file: "src/core/disposal.ts",
+        find: "    lanes.everyLane(Cue.DisposalStarts());",
+        replace:
+          "    for (const incarnation of tx.world().incarnations.values())\n      for (const instance of incarnation.instances.values())\n        for (const operation of releasesOf(instance, true))\n          lanes.cancelOwned(incarnation, instance, operation);\n\n    lanes.everyLane(Cue.DisposalStarts());",
+      },
+      {
+        file: "src/core/apply.ts",
+        find: "          if (!ending.drops) continue;",
+        replace:
+          "          if (!ending.drops) {\n            for (const instance of incarnation.instances.values())\n              for (const operation of releasesOf(instance, true))\n                lanes.cancelOwned(incarnation, instance, operation);\n\n            continue;\n          }",
+      },
+    ],
+  },
+  {
+    name: "slot-name-clash-accepted",
+    tests: ["tests/compile/each.test.ts"],
+    says: "a trait slot named like a memory field is accepted, so a snapshot shows one value over the other",
+    rule: "Machines, one name namespace",
+    edits: [
+      {
+        file: "src/definition.ts",
+        find: "      ...slotNameFindings(slots, new Set(Object.keys(memory))),",
+        replace: "      ...slotNameFindings(slots, new Set<string>()),",
+      },
+    ],
+  },
 ];

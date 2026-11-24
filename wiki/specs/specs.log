@@ -781,3 +781,8 @@ note 2026-11-23T23:09:35Z
 note 2026-11-24T00:50:57Z
     Changes W10: a skipped copy is shown on the Turn record's skipped list, not as an Unhandled record, which run rules
     read as a mail's outcome. Refs @task.V3.T110.
+
+note 2026-11-24T01:29:08Z
+    Changes I10, R18: an address's walk state (memory written, writers, changer) clears at its End, and an ended
+    instance's parts arm nothing and keep only their sends, so a new instance at the address starts from none. Refs
+    @task.V3.T109.

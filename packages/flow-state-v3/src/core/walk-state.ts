@@ -25,8 +25,8 @@ export type Refusal = { readonly code: RefusedCode; readonly slot: string };
 
 /**
  * The walk's one accumulator, owned by `runTurn` for one call: the instances as the walk sees them
- * (live, ended, each started one's first memory), each scope's memory after its patches and the
- * site that wrote each key, each scope's changer, the parts in walk order, the instance steps, the
+ * (live, ended with the count of parts walked before its end, each started one's first memory),
+ * each scope's memory after its patches and the site that wrote each key, each scope's changer, the parts in walk order, the instance steps, the
  * instances owed their `whenAbandoned`, the copies a raise skipped, the lists repaired, the
  * subroutines whose own exit was taken, and the refusal (the first stands).
  */
@@ -35,6 +35,7 @@ export type Walking = {
   readonly root: View;
   readonly live: Map<AddressKey, Instance>;
   readonly ended: Map<AddressKey, Instance>;
+  readonly endedAt: Map<AddressKey, number>;
   readonly firsts: Map<AddressKey, Values>;
   readonly after: Map<AddressKey, Values>;
   readonly writers: Map<AddressKey, Map<string, string>>;
@@ -71,6 +72,7 @@ export const walking = (input: TurnInput) =>
     },
     live: new Map(input.instances),
     ended: new Map(),
+    endedAt: new Map(),
     firsts: new Map(),
     after: new Map([[ROOT, input.memory]]),
     writers: new Map(),
@@ -288,6 +290,10 @@ const applied = (w: Walking, step: InstanceStep, stable: boolean, starts: boolea
 
       w.live.delete(at);
       w.ended.set(at, { ...instance, memory });
+      w.endedAt.set(at, w.parts.length);
+      w.after.delete(at);
+      w.writers.delete(at);
+      w.changers.delete(at);
       w.steps.push(step);
 
       if (tells(cause)) w.owed.push(instance);

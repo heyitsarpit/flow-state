@@ -148,6 +148,18 @@ export const quoteAddons = atCover("wizard/quote-addons")
   .checkpoint("cover again");
 
 /**
+ * A level and a note chosen at once: the note goes to the note of the level before, which arms its
+ * save and then starts again for the new level, handing its text back. The fresh note armed
+ * nothing, so two minutes on nothing is saved.
+ */
+export const quoteAddonChosen = atCover("wizard/quote-addon-chosen")
+  .send(ada, Quote.E.AddAddon({ id: "breakdown" }))
+  .send(ada, Quote.E.AddonChosen({ addon: "breakdown", level: "roadside", text: "keys" }))
+  .checkpoint("chosen")
+  .advance("2 minutes")
+  .checkpoint("later");
+
+/**
  * Clearing the add-ons while one is chosen: the clear forgets every level while the removed add-on
  * hands its level back, two writes of the levels in one turn, so the clear is refused whole.
  */
@@ -194,6 +206,7 @@ export const quoteStories = {
   quoteUnreadableLicence,
   quoteAddons,
   quoteAddonsCleared,
+  quoteAddonChosen,
   quoteAddonsDisposed,
   quoteStepperReloaded,
 };

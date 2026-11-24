@@ -523,6 +523,7 @@ export const runTurn = (input: TurnInput): TurnResult => {
             parts: w.parts,
             changers: w.changers,
             ended: w.ended,
+            endedAt: w.endedAt,
             live: w.live,
             after: w.after,
             firsts: w.firsts,

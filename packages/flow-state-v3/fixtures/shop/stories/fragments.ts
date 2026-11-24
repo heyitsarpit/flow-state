@@ -164,6 +164,20 @@ export const paymentTabClosed = atAddress("shop/payment-tab-closed")
   .checkpoint("reopened");
 
 /**
+ * The Runtime is disposed while the card form's payment is on the wire: a disposal is the process
+ * ending, so the cancel the card form lists is not applied and the payment is left to land.
+ */
+export const paymentRuntimeDisposed = atAddress("shop/payment-runtime-disposed")
+  .send(flow, CheckoutFlow.E.AddressEntered({ line1: "12 Canal St" }))
+  .send(flow, CheckoutFlow.E.MethodChosen({ method: "express" }))
+  .send(flow, CheckoutFlow.E.SlotChosen({ slot: "9-12" }))
+  .world(Shop.confirm.hold())
+  .send(flow, CheckoutFlow.E.PayByCard({ intentId: "pi-main", paymentMethodId: "visa" }))
+  .checkpoint("paying")
+  .disposeRuntime()
+  .checkpoint("disposed");
+
+/**
  * Every checkout fragments Story, by name.
  */
 export const checkedStories = {
@@ -178,4 +192,5 @@ export const checkedStories = {
   clearManyLines,
   linesReloaded,
   paymentTabClosed,
+  paymentRuntimeDisposed,
 };

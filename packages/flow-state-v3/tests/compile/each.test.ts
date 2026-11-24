@@ -54,3 +54,50 @@ describe("an `.each` placement's list (Machines O1; Compile R4)", () => {
     expect(refusal(() => host(record, { of: "tags", max: 3 }))).toEqual([]);
   });
 });
+
+describe("slot names and memory keys (Machines: one namespace)", () => {
+  const Chip = trait({ id: "Compile/NamedChip", memory: {} }, () => ({}));
+
+  it("refuses a trait slot named like a memory field, at the root or on a state, DuplicateName", () => {
+    const tags = { tags: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []) };
+
+    expect(
+      refusal(() =>
+        definition(
+          loose({
+            id: "Compile/Clash",
+            states: ["OPEN"],
+            events: {},
+            memory: tags,
+            traits: { tags: Chip.each({ of: "tags", by: "id", max: 3 }) },
+          }),
+        ),
+      ),
+    ).toEqual([["InvalidConfiguration", "DuplicateName", "traits.tags"]]);
+    expect(
+      refusal(() =>
+        definition(
+          loose({
+            id: "Compile/ClashOnState",
+            states: ["CLOSED", { OPEN: Flow.state({}, { traits: { note: Chip } }) }],
+            events: {},
+            memory: { note: Flow.initial(Schema.String, "") },
+          }),
+        ),
+      ),
+    ).toEqual([["InvalidConfiguration", "DuplicateName", "states.OPEN.traits.note"]]);
+    expect(
+      refusal(() =>
+        definition(
+          loose({
+            id: "Compile/NoClash",
+            states: ["OPEN"],
+            events: {},
+            memory: tags,
+            traits: { chips: Chip.each({ of: "tags", by: "id", max: 3 }) },
+          }),
+        ),
+      ),
+    ).toEqual([]);
+  });
+});

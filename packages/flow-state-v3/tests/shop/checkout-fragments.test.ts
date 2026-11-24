@@ -143,3 +143,16 @@ describe("a payment on the wire when the tab closes (Changes R16; Restore R3)", 
     });
   });
 });
+
+describe("a payment on the wire when the Runtime is disposed (Changes R16, Runtime disposal)", () => {
+  it("Changes R16: a Runtime's disposal is the process ending: it applies no cancel the card form lists, so the payment is not cancelled", async () => {
+    const run = await playedFragments((await stories()).paymentRuntimeDisposed);
+
+    expect(
+      run.evidence.flatMap((e) =>
+        e._tag === "Ended" && e.operation === "card.pay" ? [`${e.channel} ${e.reason}`] : [],
+      ),
+    ).toEqual([]);
+    expect(run.checkpoints.paying.calls.map((c) => c.endpoint)).toContain("confirm");
+  });
+});

@@ -206,6 +206,10 @@ export const declaredSlotsOf = (
     }),
   );
 
+// A slot's place in its definition's config, as findings name it.
+const slotPath = (name: string, at: string) =>
+  at === "" ? ["traits", name] : ["states", ...at.split("."), "traits", name];
+
 // The type an `.each` field reads: its list's entries, a record's values, or neither.
 const entriesRead = (ast: SchemaAST.AST) => {
   const type = SchemaAST.toType(ast);
@@ -234,8 +238,7 @@ export const eachFindings = (
 ) =>
   slots.flatMap(({ name, at, placement }) =>
     Option.toArray(placement.each).flatMap((each) => {
-      const path =
-        at === "" ? ["traits", name, "each"] : ["states", ...at.split("."), "traits", name, "each"];
+      const path = [...slotPath(name, at), "each"];
 
       return Option.match(Option.flatMap(memory(each.of), entriesRead), {
         onNone: () => [
@@ -273,4 +276,23 @@ export const eachFindings = (
         },
       });
     }),
+  );
+
+/**
+ * The construction twin of the slot name type check: a trait slot or subroutine slice named like a
+ * memory field is refused, since memory keys and slot names share one namespace and a snapshot
+ * would show only one of the two.
+ */
+export const slotNameFindings = (slots: ReadonlyArray<DeclaredSlot>, memory: ReadonlySet<string>) =>
+  slots.flatMap(({ name, at }) =>
+    memory.has(name)
+      ? [
+          invalid(
+            slotPath(name, at),
+            "DuplicateName",
+            `the slot "${name}" is named like a memory field`,
+            "Rename the slot or the memory field: they share one namespace.",
+          ),
+        ]
+      : [],
   );

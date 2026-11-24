@@ -21,7 +21,7 @@ import {
 } from "./construction.ts";
 import { type Field, type Reader, slotReadsOf, type Uncertain } from "./flow.ts";
 import type { Placed, RaiseFamilies, SlotCheck, SlotsOf } from "./fragment-types.ts";
-import { declaredSlotsOf, eachFindings, raiseTokensOf } from "./placement.ts";
+import { declaredSlotsOf, eachFindings, raiseTokensOf, slotNameFindings } from "./placement.ts";
 
 export type EventFields = Fields | Uncertain;
 
@@ -448,6 +448,7 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
       ...Object.entries(context).flatMap(([name, slot]) =>
         Result.match(slotReadsOf(name, slot), { onFailure: (f) => f, onSuccess: () => [] }),
       ),
+      ...slotNameFindings(slots, new Set(Object.keys(memory))),
       ...eachFindings(slots, (field) =>
         Object.hasOwn(memory, field)
           ? Option.map(Option.fromUndefinedOr(memory[field]), (f) => schemaOfField(f).ast)
