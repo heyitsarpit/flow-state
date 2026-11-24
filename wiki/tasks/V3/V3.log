@@ -961,3 +961,11 @@ note 2026-11-24T22:19:40Z
 
 note 2026-11-24T22:28:12Z
     Errors and CLI requirements fix round in at 2839b08fc (the close review checks it); building lead started.
+
+note 2026-11-24T22:55:01Z
+    Orchestrator resume note (2026-11-25 04:25 IST): @task.V3.T134 building (T100, T22 check, T23); then @task.V3.T154,
+    T148, T135, T136.
+
+note 2026-11-24T22:55:01Z
+    Open for the user: whether RecordNotPersisted, ObligationCarried and InstanceReset join the Plan's code list
+    (recommended yes).
