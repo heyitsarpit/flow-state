@@ -156,6 +156,42 @@ describe("submenus (Changes R13, R17)", () => {
   });
 });
 
+describe("lost answers, failed loads and reloads (fixtures.md L3, E8)", () => {
+  it.fails("Changes R12: a lost archive answer leaves the menu open with the item unsure, and tells no archive", async () => {
+    const run = await played(S.menuArchiveLost);
+
+    expect(at(run, "unsure")).toBe("OPEN.MAIN");
+    expect(run.checkpoints.unsure.memory.nav).toEqual({
+      highlighted: null,
+      failed: { item: "archive", reason: "unsure" },
+    });
+    expect(evidenceOf(run, MenuAction.exits.Failed)).toHaveLength(1);
+  });
+
+  it.fails("Changes R13: a failed boards load leaves the submenu empty, not stuck; Move to again loads afresh", async () => {
+    const run = await played(S.menuBoardsFailed);
+
+    expect(inside(run, "failed", "OPEN.MOVE")).toBe(true);
+    expect(run.checkpoints.failed.memory.MOVE?.boards).toEqual([]);
+    expect(inside(run, "loaded", "OPEN.MOVE")).toBe(true);
+    expect(run.checkpoints.loaded.memory.MOVE?.boards).toHaveLength(3);
+    expect(run.checkpoints.loaded.read(Workspaces.boards).map((c) => c.status)).toEqual([
+      "dropped at request",
+      "answered",
+    ]);
+  });
+
+  it.fails("Changes R19, I14: a reload mid-archive remakes the menu closed from its props, resumes no archive and tells nothing; it archives again from scratch", async () => {
+    const run = await played(S.menuReloadMidArchive);
+
+    expect(at(run, "remade")).toBe("CLOSED.IDLE");
+    expect(run.checkpoints.remade.memory.opener).toBeNull();
+    expect(at(run, "archived again")).toBe("CLOSED.IDLE");
+    expect(run.checkpoints["archived again"].read(Workspaces).archived).toEqual(["c1"]);
+    expect(calls(run, "archive")).toHaveLength(2);
+  });
+});
+
 describe("the card menu under load (Changes I1, I2, I11)", () => {
   it.fails("three hundred moves up to two milliseconds apart: every archive started is answered, and the menu ends closed or open, never in a submenu it left", async () => {
     const run = await played(S.menuBusy);

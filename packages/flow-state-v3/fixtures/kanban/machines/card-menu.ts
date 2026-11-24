@@ -18,8 +18,9 @@ export const Level = Schema.Literals(["low", "medium", "high"]);
  * The menu a view opens for one card, by its "⋯" buttons or a long press on the card: rename,
  * archive, copy a link, move to another board through a submenu, and the card's priority. The
  * buttons mounted, whether the board is read-only or the menu disabled, and the card's priority
- * are the view's props; the menu tells the view what was chosen, where the card should move,
- * the priority asked for, and when focus goes back to the button that opened it.
+ * are the view's props; the menu tells the view what was chosen, that the card was archived,
+ * where the card should move, the priority asked for, and when focus goes back to the button that
+ * opened it.
  */
 export const CardMenu = definition({
   id: "Kanban/CardMenu",
@@ -60,6 +61,7 @@ export const CardMenu = definition({
   },
   emits: {
     Chose: { item: Item },
+    Archived: { card: Schema.String },
     Moving: { board: Schema.String },
     Prioritized: { level: Level },
     Focus: { trigger: Schema.String },

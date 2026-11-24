@@ -4,8 +4,9 @@ import { archiveCard } from "../operations/writes.ts";
 
 /**
  * A card menu's archive while it runs: the menu waits in it until the archive answers. It leaves
- * by `Done` once the card is archived and by `Failed` with the service's reason; left any other
- * way, the archive still goes out and its answer is nobody's.
+ * by `Done` once the card is archived, and by `Failed` with the service's reason, or "unsure" when
+ * the answer was lost; left any other way, the archive still goes out and its answer waits for
+ * this place in the menu.
  */
 export const MenuAction = subroutine(
   {

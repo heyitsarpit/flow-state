@@ -1476,6 +1476,34 @@ tasks
             or a type. At the build, before each Task's code, switch its file's `it.fails` to `it`, run it, and confirm
             each fails there; then build until each passes. The type limit pins are the two `@ts-expect-error T78
             builds` lines in `tests/types/ui-primitives.test-d.ts`.
+        comment     2026-11-24T09:34:14Z
+            Gaps round (requirements lead, 2026-11-24): the five gaps of the first proof are now Stories, each red but
+            one; supersedes the proof's gaps line and T129 R7, T130 R7, T78 R8's restore part.
+
+              1. Restore after a release edit: `Preferences` (reorder `visibleToasts`, rename `toastMs` to
+                 `toastSeconds`, add `reducedMotion`; `kanban/preferences-saved`, `-preferences-edited`,
+                 `tests/kanban/preferences-release.test.ts`) is green today: its body is written and Records R7's table
+                 is built, so it pins the shape. `OrderForm` (reorder `lines`, remove `left`, add `note`;
+                 `number-input/order-edited`, `tests/number-input/order-release.test.ts`) is red: the stub saves no
+                 lines. Record key and `FieldDropped "dropped memory.left"` checked on a probe run.
+              2. The menu's archive answer lost: `kanban/menu-archive-lost` (L3): open, item `failed: { archive,
+                 "unsure" }`, no `Archived` told; `MenuAction` leaves by `Failed`.
+              3. A boards load that fails: `kanban/menu-boards-failed` (L3): the submenu stays, empty, not stuck; Back
+                 and Move to again load afresh (`dropped at request`, then `answered`).
+              4. A reload mid-archive: `kanban/menu-reload-mid-archive` (E8): the menu remade closed from its props, no
+                 archive resumed (a local actor's lanes never persist), nothing told; it archives again from scratch.
+              5. The archive shown as a toast: a host test, `tests/kanban/menu-toast.test.ts` (runtime, createActor,
+                 onEmit): the menu's new emit `Archived { card }` (on `MenuAction`'s Done), relayed by the view to the
+                 toaster's new event `Archived { id, card, title }`, shows a success toast about the card; an archive
+                 left behind by a closed menu tells nothing, so no toast claims it (wrong ending). The toaster's own
+                 outcome event is renamed `ArchiveDone`.
+
+            Plant-ready faults, for the build (`tests/faults.ts`): `dropped-field-kept` and `added-field-unset` (Records
+            R7, memory row; targets both release tests); `unknown-as-success` (WriteLanes, an unknown ending on the
+            success channel; `menu.test.ts` lost answer); `read-failure-silent` (Operations, a lookup failure delivers
+            nothing; boards failed); `local-lane-resumed` (Persistence O2, a local actor's write resumed after a reload;
+            reload mid-archive) and `reload-emits` (Changes R19, I14; same Story); `ended-scope-ending-to-host` (Changes
+            R17, an ended subroutine's write ending delivered to its host; `menu-toast.test.ts` second case).
 
     T76
         title        Declared props on local actors

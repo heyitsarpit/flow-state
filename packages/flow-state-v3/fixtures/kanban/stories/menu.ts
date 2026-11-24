@@ -61,7 +61,7 @@ export const menuArchive = menuStory("kanban/menu-archive")
   .send(E.Choose({ item: "archive" }))
   .checkpoint("pressed again")
   .world(Workspaces.archive.release())
-  .emits([chose("archive"), focus("row-c1")])
+  .emits([chose("archive"), { name: "Archived", payload: { card: "c1" } }, focus("row-c1")])
   .checkpoint("archived");
 
 /**
@@ -185,7 +185,7 @@ export const menuShortcut = menuStory("kanban/menu-shortcut")
   .world(Workspaces.refuse({ card: "c1", reason: "locked" }))
   .send(E.Shortcut({ item: "archive" }))
   .checkpoint("refused")
-  .emits([chose("archive"), chose("archive")]);
+  .emits([chose("archive"), { name: "Archived", payload: { card: "c1" } }, chose("archive")]);
 
 /**
  * "Move to" opened while the boards are still loading, then the menu closed with Escape: the
@@ -210,6 +210,49 @@ export const menuMoveAbandoned = menuStory("kanban/menu-move-abandoned")
   .send(E.Close({ reason: "outside" }))
   .emits([])
   .checkpoint("closed");
+
+/**
+ * L3: the archive's answer lost: the menu stays open, the item reads "unsure", and nothing says the
+ * card was archived. Wrong ending: a lost answer told as an archive.
+ */
+export const menuArchiveLost = menuStory("kanban/menu-archive-lost")
+  .world(Workspaces.archive.drop({ at: "response" }))
+  .send(E.Open({ trigger: "row-c1" }))
+  .send(E.Choose({ item: "archive" }))
+  .emits([chose("archive")])
+  .checkpoint("unsure");
+
+/**
+ * L3: "Move to" whose boards load fails: the submenu stays, empty; Back and "Move to" again load
+ * afresh and list the boards. Wrong ending: a failed load leaves the submenu stuck loading.
+ */
+export const menuBoardsFailed = menuStory("kanban/menu-boards-failed")
+  .world(Workspaces.boards.drop())
+  .send(E.Open({ trigger: "row-c1" }))
+  .send(E.Move())
+  .checkpoint("failed")
+  .send(E.Back())
+  .send(E.Move())
+  .checkpoint("loaded");
+
+/**
+ * E8: the page reloads while the menu's archive is out: the view makes the menu again from its
+ * props, closed; the archive, a local actor's work, is not resumed and its answer is nobody's;
+ * the menu archives again from scratch. Wrong ending: the remade menu opens itself, or tells of
+ * an archive it did not start.
+ */
+export const menuReloadMidArchive = menuStory("kanban/menu-reload-mid-archive")
+  .world(Workspaces.archive.hold())
+  .send(E.Open({ trigger: "row-c1" }))
+  .send(E.Choose({ item: "archive" }))
+  .emits([chose("archive")])
+  .reload()
+  .checkpoint("remade")
+  .emits([])
+  .send(E.Open({ trigger: "row-c1" }))
+  .send(E.Choose({ item: "archive" }))
+  .emits([chose("archive"), { name: "Archived", payload: { card: "c1" } }, focus("row-c1")])
+  .checkpoint("archived again");
 
 /**
  * How many moves the busy menu makes.
@@ -259,5 +302,8 @@ export const menuStories = {
   menuTriggerGone,
   menuShortcut,
   menuMoveAbandoned,
+  menuArchiveLost,
+  menuBoardsFailed,
+  menuReloadMidArchive,
   menuBusy,
 };

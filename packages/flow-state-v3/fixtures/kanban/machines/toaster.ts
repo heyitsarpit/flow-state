@@ -47,6 +47,7 @@ export const Toaster = definition({
     },
     Update: { id: Schema.String, title: Schema.String, description: Schema.String, kind: Kind },
     Archive: { id: Schema.String, card: Schema.String, title: Schema.String },
+    Archived: { id: Schema.String, card: Schema.String, title: Schema.String },
     Undo: Id,
     Dismiss: { id: Schema.String, how: Schema.Literals(["close", "swipe"]) },
     DismissAll: {},
@@ -56,7 +57,7 @@ export const Toaster = definition({
   },
   internalEvents: {
     Expired: Id,
-    Archived: { card: Schema.String },
+    ArchiveDone: { card: Schema.String },
     ArchiveRefused: { card: Schema.String, reason: Schema.String },
     ArchiveUnsure: Flow.uncertain({ card: Schema.String }),
     Restored: { card: Schema.String },
@@ -82,7 +83,7 @@ export const Toaster = definition({
   },
   operations: ({ E }) => ({
     archiveCard: archiveCard.outcomes({
-      success: E.Archived.from((_, { input }) => ({ card: input.card })),
+      success: E.ArchiveDone.from((_, { input }) => ({ card: input.card })),
       failure: {
         Refused: E.ArchiveRefused.from((e, { input }) => ({ card: input.card, reason: e.reason })),
       },
