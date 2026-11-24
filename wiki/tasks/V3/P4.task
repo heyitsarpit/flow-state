@@ -6267,6 +6267,28 @@ tasks
             315 ms, median 299; after 222 to 240 ms, median 225. Delta -74 ms, -25%. Full default suite alone 161.6 s,
             green. Fault copy-index-stale caught in tests/kanban/board.test.ts by `copyIndexDrift` (at every cut).
             Check 0. Verdict: kept; the rest of `reconcile` is design B.
+        comment     2026-11-24T14:49:04Z
+            Per-design review (independent reviewer, 2026-11-24, at 1ad5cf99): H1 77e324e2 ISSUES, H2 b117ff51 ISSUES,
+            H4 339d646d ISSUES. Each cache's key is correct by construction and its fault is caught by its own target,
+            but the drift checks run at cuts only: `workDrift` and `copyIndexDrift` sit in
+            code:packages/flow-state-v3/src/host/testing/run.ts#cut, which runs at checkpoints and the run's end, not
+            every step as the user ruled (proposal Q2 A). One shared fix, owned by design A's cadence change; no cache
+            needs rework.
+
+            - H1: key is the Displaced and its operation, the entry's whole input. Fault `work-entry-text-stale` caught
+              (restore.test.ts, WriteAhead I17).
+            - H2: key is the Lane, its operation and its head's first unknown row by identity; row inclusion
+              (`savedRows`) and the `unsaved`/`lost` counts are re-derived on every write, so the report still fires
+              each write. Fault `lane-entry-unknown-stale` caught (corrupt.test.ts). Gaps: no Story yet for a head's
+              unknown answered later, then a reload restoring no unknown (review B1); `workDrift` lists identities only
+              from `world.lanes` and `world.displaced`, so an identity holding only owed rows or carried parts, whose
+              kept row parts H2 now writes, is never compared. Add `world.owed` and `world.carried` keys.
+            - H4: key is the list object and its `by` field; first item wins, as `find`. Unfrozen production values rest
+              on Q1 A (admitted values immutable by contract); dev and test freeze them, and the drift rule compares
+              with a scan. Fault `copy-index-stale` caught (kanban/board.test.ts).
+
+            `nub run faults --only` with the three: 3 of 3 caught; target files pass unchanged (44 tests). Timings not
+            re-run (lead's numbers, unverified); `nub run check` not run.
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
