@@ -3020,6 +3020,9 @@ tasks
             `Palette/Menu` and `Search/Pager` (`fixtures/command-palette/pending/menu.ts`,
             `fixtures/search/pending/pager.ts`). Why here: this Task owns the generator; until then those edges are
             Story steps.
+        comment     2026-11-24T09:13:51Z
+            Routed from loop finding 6 (the user, 2026-11-24): the faults runner fails a fault whose plant changes no
+            line, apart from one its targets miss (a stale plant once read as an ordinary miss for months).
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -7900,6 +7903,9 @@ tasks
             code:packages/flow-state-v3/src/core/rows.ts#Row and code:packages/flow-state-v3/src/core/rows.ts#Progress
             (progress unknown), and the write contract's progress never carried
             onto code:packages/flow-state-v3/src/contract.ts#Bound.
+        comment     2026-11-24T09:13:52Z
+            Routed from loop finding 4 (the user, 2026-11-24): lane heads have several writers (ledger.ts, lanes.ts, the
+            boot); give the lane head one owner when this Task reworks lanes and rows.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
         status      draft

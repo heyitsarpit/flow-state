@@ -206,7 +206,8 @@ instructions
     - Who runs each step of a slice (the user, 2026-11-23): the requirements lead, at high effort, writes the
       requirements and their fix round, then stops; a fresh building lead at medium effort takes the build and every
       later fix round. A fix round's review goes back by message to the lead that wrote the verdict, so it re-runs its
-      own probes; a fresh reviewer is started only when that lead is gone or past its compactions.
+      own probes; a fresh reviewer is started only when that lead is gone or past its compactions. The lead that reviews
+      a slice's requirements also runs its close review and every re-review, by message (the user, 2026-11-24).
     - Leads report once per batch or stop, in at most 10 lines: verdict, commits, test counts, and what needs a decision
       (the user, 2026-11-11).
     - Constraints: the Epic's Constraints section. Limits: its Limits section.
@@ -221,8 +222,10 @@ instructions
       whole-slice state inventory, one requirements review, one build and one build review. The parent closes when every
       child is accepted and the slice review has checked the seams between them. Tasks stay the unit of acceptance. A
       Task with no parent is its own slice. Slices run in the order of the phase's Task order. The orchestrator may
-      regroup by moving `parent`, with the reason in a V3 log note. A slice fits one builder run inside one 5-hour
-      usage window.
+      regroup by moving `parent`, with the reason in a V3 log note. A slice fits one builder run inside one 5-hour usage
+      window. Before its requirements round the orchestrator sizes it: a slice likely to exceed about 100 reds is split
+      along disjoint state into slices run in turn; a builder near its fourth compaction leaves a resume note and a
+      fresh builder continues the same build, with one build review (the user, 2026-11-24).
     - Slice commands (wk): `wk show @epic.V3 --tree` lists parents with their children (a child shows `Parent:`); `wk
       show @task.V3.Tn --tree` lists one parent's children. `wk next` offers leaf Tasks only, since a parent is never
       ready: when it offers a child, take that child's parent and all its open children. `wk brief` on a parent shows
@@ -277,7 +280,14 @@ instructions
       `tests/faults.ts`, and `nub run faults --only <names>` must catch it with its own target tests; a fault its
       targets miss is re-aimed, never judged by the whole suite. Type and lint rules get no planted fault: their tests
       are two-sided (`@ts-expect-error`, a rule's must-flag cases). A Task plants only its own faults, by name, never
-      the whole list. Plants go in a scratch copy, never the live tree.
+      the whole list. Plants go in a scratch copy, never the live tree. A rule goes without a fault only when it holds
+      by construction: the builder names the bound the claim rests on (a drain limit, a step boundary) and shows a probe
+      past that bound reaches no breach, and the reviewer re-runs the probe; "no single fault can show it" is never a
+      reason, since a fault may plant several edits. A plant that changes no line fails the faults runner (proposed:
+      loop findings 6, 11, 14; the runner change is @task.V3.T97's).
+    - The builder's hand-over comment lists each close step with its evidence: each new test with the commit that made
+      it red first and its flip line, the sidecar review log, the stress and fresh-seed runs, the `faults --only` names,
+      and each `rg` gate; a missing step returns the Task to the builder before review (the user, 2026-11-24).
     - Lint-driven refactors (the user, 2026-11-22): to find an old pattern to migrate or delete, plain search (`rg`) and
       search-and-replace are the first choice and suit most cases: names, imports, strings, small changes. A temporary
       lint rule is used only when the lead names why it is the right tool for this job: the pattern is structural (a
@@ -314,7 +324,9 @@ instructions
       needs and why each is used or skipped. Adapters use typed failures, defects apart.
     - Speed (the user, 2026-11-14): batch independent tool calls in one message; launch a round's sidecars in one
       message; the package's suite (without the stress runs) may run whenever useful, and `nub run check` and that suite
-      run before each checkpoint commit; a builder that needs a ruling states it and keeps doing independent work.
+      run before each checkpoint commit; a builder that needs a ruling states it and keeps doing independent work. Gates
+      run unpiped and count by their own exit code; the full suite and the stress run each run alone, with no other
+      suite, stress run or build in parallel (the user, 2026-11-24).
     - Big test commands run at the end of a Task (the user, 2026-11-16): the stress runs (stress Stories, their reload
       sweeps, generated stress seeds) sit behind a flag outside the default suite; they run once at a Task's close, in
       its review, and at a phase's close, never mid-Task. The whole `nub run faults` runs only on the user's demand (the
@@ -370,13 +382,18 @@ instructions
       current code, and is a lost, doubled, made-up or wrong ending, a hang, or a broken acceptance item; others are
       routed or noted. A fix round is checked by the next review, with no separate re-check. A fix round carries the
       blockers and the user's decisions; other routed items go to their owner Tasks, unless they change the same state
-      as a blocker (the user, 2026-11-23).
+      as a blocker (the user, 2026-11-23). A lost, doubled or made-up ending in the Task's range that the builder itself
+      finds goes into its fix round by default; only a user-level call (a guarantee, a public name, a Plan) waits (the
+      user, 2026-11-24).
     - Every accepted finding names why the tests missed it, by R17; its class is covered per @convention.fixtures, and a
       class that recurs across Tasks becomes a run rule or a fixture every later Task inherits (the user, 2026-11-16).
     - Convergence follows skill:policy-convergence (the user, 2026-11-20, after T57; the threshold for a local cause is
       2, the user, 2026-11-12; R35). Tests before convergence (the user, 2026-11-16): first every known behaviour of the
       part gets its fixtures, Stories and tests, the class shown red; only then redesign. On running code the freedom is
-      taken away by structure (skill:policy-convergence#converging-live-code, the user, 2026-11-19, after T99).
+      taken away by structure (skill:policy-convergence#converging-live-code, the user, 2026-11-19, after T99). A third
+      blocking finding in one code area across a slice's review rounds stops the patching: the builder redesigns that
+      area once (its state inventory, one owner per state, two traces), and the next review checks the redesign (the
+      user, 2026-11-24).
     - When a whole `nub run faults` misses a fault, it lands as a run rule or a Story test, owned by the Task in range.
     - Every review checks the code it reads for outside imports, temporary names and what it re-creates of Effect; code
       quality is otherwise left to lint (the user, 2026-11-14).
@@ -407,7 +424,8 @@ instructions
     - An Epic note is 1 to 3 lines; a Task comment is a verdict, the decisions that still matter and their reason (the
       user, 2026-11-11). No progress comments, commit lists or test counts beyond the one revision verified.
     - Command time limit: 5 minutes each (memory, 2026-11-04).
-    - No worktrees (the user, 2026-11-08): the builder works in the main checkout on `flow-rewrite`.
+    - No worktrees (the user, 2026-11-08): the builder works in the main checkout on `flow-rewrite`. Every agent commits
+      with `git commit -- <paths>`, never a plain `git commit`, since agents share the index (the user, 2026-11-24).
     - No agent reads agent transcripts (the user, 2026-11-15).
 cadence
     A wake every 60 minutes (the user, 2026-11-17; was 30) checks for a Task in review, a stalled lead, the usage
