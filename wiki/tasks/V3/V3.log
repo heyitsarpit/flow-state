@@ -782,3 +782,7 @@ note 2026-11-24T04:08:24Z
 note 2026-11-24T06:15:47Z
     [decided: user 2026-11-24] "i have read the fragments page": slice T133 closed; loop findings 10-13 stay proposed
     until confirmed.
+
+note 2026-11-24T06:19:11Z
+    Amendment (2026-11-24, user): the Correctness item's type clause points to @convention.public-types and each Task
+    states a "Types:" item. Commit: this commit (full text of the merged proposal at d4cd8170).

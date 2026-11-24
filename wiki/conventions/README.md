@@ -17,6 +17,7 @@ once that API is built.
 | [Fixtures](fixtures.md)                         | every feature proven by a fixture app before it is built       |
 | [Fixture catalog](fixture-catalog.md)           | each fixture's scenarios: load and structural stress, owners   |
 | [Boundaries](boundaries.md)                     | each source of untrusted input, where it is checked, its owner |
+| [Public types](public-types.md)                 | one generic face, derived tokens, two-sided type tests         |
 
 Upkeep:
 

@@ -168,9 +168,11 @@ tasks
             - `nub run check`, the suite and stress pass; `nub run faults --only` catches this Task's planted faults.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R10, @spec.Operations.I19, @spec.Types.R13, @spec.Types.I4; the Invariants its tests
               check after every step are @spec.Operations.I19 (tests T5, T6), @spec.Types.I4 (tests T7, T9).

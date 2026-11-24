@@ -84,6 +84,12 @@ tasks
             - Fixtures first (@convention.fixtures): step 11 of @convention.fixture-catalog: `sync`, `transfers`,
               `player`, `home`, `kanban`, `chat`, `draft` gain the features, scenarios and sources of their rows; each
               scenario red before the build, and the step's cells marked used at the close.
+            - Types: `stream({ … })` is generic over its input, output and key like `resource` and `transaction` (PT5);
+              `delivers` and `position` are literals (`position` a key of `output`); `O.x.subscribe.each(select)` types
+              `select` from memory and the session's items from `output`; `Fake.stream` is typed by the stream's output
+              (@plan.Operations.O4). Snippet: a `stream` with `output: { seq: Schema.Number, body: Schema.String }` and
+              `position: "seq"` types with no annotation, and `position: "sequence"` is a type error (Operations O4).
+              Pinned two-sided under @convention.public-types (PT7).
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a planted fault per
               new rule).
@@ -133,6 +139,11 @@ tasks
             - Fixtures first (@convention.fixtures): step 12of @convention.fixture-catalog: `transfers`, `kanban`,
               `chat` gain the features, scenarios and sources of their rows; each scenario red before the build, and the
               step's cells marked used at the close.
+            - Types: `entity({ id, fields, primaryKey, version? })` takes `primaryKey` and `version` as keys of
+              `fields`; its face has a record Schema with `.Type`; `domain(id, entries)` types `O.Domain.entry` handles
+              like operation handles (@plan.EntityDomains.O1). Snippet: `(card: typeof Card.Record.Type) => card.title`
+              for `entity({ id: "Kanban/Card", fields: { id: Schema.String, title: Schema.String }, primaryKey: "id" })`
+              (`Record` name open). Pinned two-sided under @convention.public-types (PT7).
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a planted fault per
               new rule).
@@ -178,11 +189,14 @@ tasks
             - Fixtures first (@convention.fixtures): step 14 of @convention.fixture-catalog: `pay`, `session`, `draft`
               gain the features, scenarios and sources of their rows; each scenario red before the build, and the step's
               cells marked used at the close.
+            - Types: none. It builds the Web Lock, `pageshow` and two-tab Stories on existing words.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R7,
               @spec.Host.I11, @spec.Host.I12; the Invariants its tests check after every step are @spec.Host.I11 and
               @spec.Host.I12 (tests T1, T2, T7–T9).
@@ -244,11 +258,19 @@ tasks
             - Fixtures first (@convention.fixtures): step 15 of @convention.fixture-catalog: `session`, `wizard`,
               `kanban` gain the features, scenarios and sources of their rows; each scenario red before the build, and
               the step's cells marked used at the close.
+            - Types: a lazy entry `{ id, load, context? }` in `app({ machines })` checks that `load` resolves to a
+              `Machine` whose definition id is the entry's literal `id`; a wrong id, a non-machine, a wrong context
+              provider or a missing `runtimeSetup` service is a type error (@plan.LazyFeatures.O1). Snippet: `{ id:
+              "Shop/Pay", load: () => import("./pay.ts").then((m) => m.PayMachine) }` types, and the same `load` under
+              `id: "Shop/Cart"` is a type error (LazyFeatures O1). Pinned two-sided under
+              @convention.public-types (PT7).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
               @spec.Records.R13, @spec.Records.R17, @spec.Records.I14, @spec.Records.I16, @spec.Changes.R26,
               @spec.Changes.I14; the Invariants its tests check after every step are @spec.Records.I3,
@@ -308,11 +330,17 @@ tasks
             - Fixtures first (@convention.fixtures): step 13 of @convention.fixture-catalog: `pay`, `draft` gain the
               features, scenarios and sources of their rows; each scenario red before the build, and the step's cells
               marked used at the close.
+            - Types: `layerIndexedDb({ database? })` and `layerMemory` are `Store` Layers with an exact pinned type (no
+              `unknown` error channel), accepted by `runtimeSetup` with no cast (@plan.Persistence.O1). Snippet:
+              `layerIndexedDb({ database: "shop" })` is `Layer.Layer<Store>` (exact form set by the build). Pinned
+              two-sided under @convention.public-types (PT7).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R20,
               @spec.Records.I3, @spec.Records.I5, @spec.Operations.R1, @spec.Operations.I16, @spec.Host.R5,
               @spec.Host.R6, @spec.Host.I8, @spec.Host.I9; the Invariants its tests check after every step are
@@ -372,11 +400,18 @@ tasks
             - Fixtures first (@convention.fixtures): step 16 of @convention.fixture-catalog: `pay`, `transfers`,
               `sign-in`, `home`, `chat` gain the features, scenarios and sources of their rows; each scenario red before
               the build, and the step's cells marked used at the close.
+            - Types: `inspect(app)` returns `Promise<Model>`, `Model` an exported Schema with exact `.Type`;
+              `trace.import` fails with `CodecMalformed` or `CodecSchemaMismatch`, typed, not `unknown`. The Model is a
+              tool's view across apps, so its ids are `string`: a stated widening under PT4 (@plan.Inspection.O1).
+              Snippet: `(await inspect(shop)).machines.map((machine) => machine.id)` is `ReadonlyArray<string>`, exact
+              from `Model.Type`. Pinned two-sided under @convention.public-types (PT7).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R2,
               @spec.Host.I6, @spec.Operations.R8, @spec.Operations.I11; the Invariants its tests check after every step
               are @spec.Host.I2, @spec.Host.I3, @spec.Host.I6 (tests T1, T6, T8), @spec.Operations.I4,
@@ -442,11 +477,19 @@ tasks
             - Fixtures first (@convention.fixtures): step 17 of @convention.fixture-catalog: every fixture run with no
               new feature, as the step says; each scenario red before the build, and the step's cells marked used at
               the close.
+            - Types: `Story.app(setup, { id, runRules })` infers its definitions from the setup, so `read`, `send`,
+              checkpoints and evidence are typed as under `Story.machine` (PT5); the exported `flow-state/testing` route
+              carries the same types (@plan.Testing.O1). Snippet: `Story.app(setup, { id: "shop/usual", runRules: []
+              }).send(pay, Pay.E.PayRequested({ paymentMethodId: "pm_1" })).checkpoint("paid")` types, and `send(pay,
+              Ledger.E.Posted({}))` for a definition the setup does not hold is a type error (Testing O1). Pinned
+              two-sided under @convention.public-types (PT7).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R9,
               @spec.Host.R13, @spec.Host.I22, @spec.Host.I23; the Invariants its tests check after every step are
               @spec.Host.I17, @spec.Host.I22, @spec.Host.I23.
@@ -504,6 +547,10 @@ tasks
             [decided: agent requirements lead 2026-11-22] No outcome change. The "wrong subject kind for a Story
             constructor" test covers `runRules` being required on all three constructors; `tests/rules/sweep.ts` run
             rules are unaffected (@proposal.external-rules). Why: the rename touches no outcome. Reverse: none.
+        comment     2026-11-24T06:18:54Z
+            Routed from @convention.public-types: `ActorRef.value: unknown`
+            (code:packages/flow-state-v3/src/definition.ts#ActorRef) holds a value the definition's `Input` types;
+            classify it as a boundary (PT4) or type it.
 
     T31
         title       CLI outputs designed for people
@@ -530,9 +577,11 @@ tasks
             The user has accepted each output, and each has a test that states it by hand.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R4,
               @spec.Types.R5, @spec.Host.R13; the Invariants its tests check after every step are @spec.Types.I6,
               @spec.Types.I9 (tests T4, T6, T8, T9) and @spec.Host.I22.
@@ -588,9 +637,11 @@ tasks
               sources of their rows; each scenario red before the build, and the step's cells marked used at the close.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R2,
               @spec.Host.R3, @spec.Host.R15, @spec.Host.I3, @spec.Host.I4, @spec.Host.I24, @spec.Changes.R19,
               @spec.Changes.R20; the Invariants its tests check after every step are @spec.Host.I2 to @spec.Host.I4,
@@ -726,9 +777,11 @@ tasks
             - `nub run check`, the suite and stress pass.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R9,
               @spec.Types.I12, @spec.Types.I13, @spec.Types.Q19, @spec.Host.R8, @spec.Host.R11, @spec.Host.R12,
               @spec.Host.I14, @spec.Host.I15, @spec.Host.I25; the Invariants its tests check after every step are
@@ -790,6 +843,11 @@ tasks
             - `StoryPlayer` plays, steps and scrubs a recorded run without executing again; playback starts no Flow
               work; scenes reject unknown checkpoints (@plan.Testing.O9, @plan.Testing.V9), shown in real Chrome
               and Safari.
+            - Types: `definePresentation(story, { scenes })` takes scene checkpoints from the Story's literal checkpoint
+              names; a fragment-alone Story is a type error; `<StoryPlayer>` takes a run or a presentation
+              (@plan.Testing.O9). Snippet: `definePresentation(story, { scenes: [{ at: "paid", caption: "Paid" }] })`
+              types, and `{ at: "payed" }` is a type error (Testing O9). Pinned two-sided under
+              @convention.public-types (PT7).
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a planted fault per
               new rule).
@@ -856,11 +914,17 @@ tasks
               `RuleThrew` (@spec.Host.I25, @spec.Host.I21), each shown by a Story test.
             - Each new rule has a planted fault that `nub run faults --only` catches.
             - `nub run check` and the suite pass.
+            - Types: `propertyTest` rejects with `PropertyTestFailed`, whose `result` carries the Story's definitions
+              (not `AnyDefinition`); if `verdictOf` is exported it returns the closed verdict union (@plan.Testing.O6).
+              Snippet: `(error: PropertyTestFailed<typeof story>) => error.result.evidence`. Pinned two-sided under
+              @convention.public-types (PT7).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R8 to
               @spec.Host.R14, @spec.Host.I13 to @spec.Host.I17, @spec.Host.I21 to @spec.Host.I23; the Invariants its
               tests check after every step are @spec.Host.I13 to @spec.Host.I18, @spec.Host.I21 to @spec.Host.I23 (tests
@@ -945,11 +1009,19 @@ tasks
               baselines (@plan.Runtime.O5).
             - Fixtures first (@convention.fixtures): the hydrate rows of @convention.fixture-catalog gain their
               scenarios; each red before the build, and those cells marked used at the close.
+            - Types: `dehydrate(setup, prepare, { within })` infers `A` from the setup and returns
+              `Promise<Hydration<A>>`; a setup with persistence is a type error; the Story `hydrate` step takes a
+              `Hydration` of the Story's app (@plan.ServerRendering.O1, @plan.ServerRendering.O4). Snippet: `await
+              dehydrate(setup, (runtime) => runtime.ready, { within: "2 seconds" })` is `Hydration<typeof shop>`, and
+              `<Hydrate payload={payload}>` takes it with no cast. Pinned two-sided under
+              @convention.public-types (PT7).
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
               @spec.Records.R17, @spec.Records.R18, @spec.Records.I19, @spec.Operations.R12, @spec.Operations.I24; the
               Invariants its tests check after every step are @spec.Records.I14, @spec.Records.I19 (tests T10),
@@ -1021,11 +1093,15 @@ tasks
         acceptance
             - The entity record's reference table is total, shown by the type and by a mutation test over its alphabet.
             - Each new rule has a planted fault that `nub run faults` catches.
+            - Types: none. Both this Task and @task.V3.T126 build internal entity records; "shown by the type" here is
+              an internal exhaustiveness pin, not a public word.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
               @spec.Records.R15, @spec.Records.R18, @spec.Records.I8, @spec.Records.I10; the Invariants its tests check
               after every step are @spec.Records.I8, @spec.Records.I10, @spec.Records.I16, @spec.Records.I18,
@@ -1056,11 +1132,14 @@ tasks
         acceptance
             - A claim whose head is gone never leaves a field unconfirmed, shown by a reload sequence test.
             - Each new rule has a planted fault that `nub run faults` catches.
+            - Types: none. It builds internal entity records, as @task.V3.T125 does; no public word is added.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R16,
               @spec.Records.R18, @spec.Records.I6, @spec.Records.I7, @spec.Records.I11; the Invariants its tests check
               after every step are @spec.Records.I5 to @spec.Records.I7, @spec.Records.I11, @spec.Records.I19 (tests
@@ -1091,11 +1170,15 @@ tasks
         acceptance
             - `intake` returns `Result<..., NonEmptyReadonlyArray<Finding>>` and never throws for a user value.
             - A read of a user object's property that throws is one `Defect` finding at its path.
+            - Types: none. `intake` is internal (@spec.Operations, "Construction trust"); its `Result<…,
+              NonEmptyReadonlyArray<Finding>>` is pinned by its own tests.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
-              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
-              feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R10, @spec.Operations.R11, @spec.Operations.I19, @spec.Operations.I23, @spec.Types.R11,
               @spec.Types.R13, @spec.Types.I4, @spec.Types.I5; the Invariants its tests check after every step are
