@@ -2898,7 +2898,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      in_progress
+        status      review
         priority    high
         parent      [@T133]
 
@@ -3903,9 +3903,27 @@ tasks
               - Extra fixes: verified. A trait on a subroutine's state keeps its memory across a reload (probe), and
                 `guard-reads-other-subject` is caught. For the user, from the last review: the time limits, and the
                 thinner sweep for `load-` Stories.
+        comment     2026-11-24T01:36:09Z
+            Re-review fix round close (builder, 2026-11-24), at 1324c36b: both findings fixed; ready for review.
+            - (1) Origin: the walk keyed an instance's state by address, so a Reset in the turn its instance armed a
+              schedule and wrote memory handed both to the fresh instance there (red: wizard/quote-addon-chosen, the
+              fresh note showed the old text and fired the old save). Now an End clears its address's written memory,
+              writers and changer (walk-state.ts), and parts walked before an End arm nothing and keep only their sends
+              (walk-record.ts#ofEnded). Faults ended-scope-arms (both instance-work guards in one plant)
+              and successor-takes-memory.
+            - (2) A trait slot or subroutine slice named like a memory field is a type error (fragment-types.ts
+              NameFault) and a construction refusal (DuplicateName; placement.ts#slotNameFindings), two-sided in
+              tests/types/fragments.test-d.ts and tests/compile/each.test.ts; fault slot-name-clash-accepted. The check
+              found one clash in src/core/fan-out.test.ts, renamed.
+            - (3) Runtime disposal: the reload Story never ran a disposal, so its target could not catch the rule; new
+              Story shop/payment-runtime-disposed, fault runtime-disposal-cancels plants cancels at disposal start and
+              at each actor's end together.
+            - Gates: nub run check zero; nub run test 25703 passed, 8 expected-fail; test:stress 154 passed;
+              FLOW_SEEDS=20 generated 240 passed; nub run faults --only, all 20 faults of this slice caught;
+              docs:build passes.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      in_progress
+        status      review
         priority    high
         parent      [@T133]
 
@@ -4058,6 +4076,9 @@ tasks
             record's skipped, not Unhandled evidence, and copies are reached in list order. Why: Unhandled marks an
             event that got no turn, and the skip is observable, tested and faulted (close review accepted it); list
             order is the tagged requirements decision. Reverse: emit Unhandled per skipped copy.
+        comment     2026-11-24T01:36:10Z
+            Re-review fix round (builder, 2026-11-24), at 1324c36b: no T110 change; the skipped-copy call stands as
+            accepted. Ready for review with @task.V3.T109.
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
