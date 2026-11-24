@@ -6590,6 +6590,15 @@ tasks
               `apply` would; `Stay` performs nothing, and a Stay TurnEnded's `Act.Lane` maps to no evidence. Displaced
               and released lanes never heard TurnEnded, before or after. No cache, so no drift check is needed.
               `turn-end-skips-lone-head` caught by write-lanes/payment-endings (1 of 1). Timings not re-run.
+        comment     2026-11-24T19:49:30Z
+            A4 kept (84f5e81ac): a change places only the scopes it touched
+            (code:packages/flow-state-v3/src/core/placings.ts#activeIn), an unchanged placement is not rewritten; proof
+            `placementDrift` per step over named scopes and every scope at cuts, `scopeDrift` now covers root
+            activations, context and props. 64 rooms own run, interleaved n=2 (7 runs, last 4): 990, 995 ms before; 867,
+            887 ms after (-11%). The 64-room test alone 3.6 s (target 1.25 s): its time is mostly outside the own run.
+            Faults: placement-skips-touched-copy (new, caught at cuts in home/probes), abandoned-load-kept,
+            placement-kept-after-exit, lookup-input-unchecked (moved finds) caught. Suite alone 120 s green; cart-lines'
+            clear-many-lines test hit 5 s once under suite load (2.1 s alone, equal to baseline: design B's row).
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done

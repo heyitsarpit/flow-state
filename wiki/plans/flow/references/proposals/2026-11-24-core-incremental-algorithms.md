@@ -66,7 +66,7 @@ Each design adds state; this is all of it, with its one owner and the transition
 **The duplicated work.** One turn of one copy, or one timer firing in one room, re-derives every scope of the actor in
 five places, each O(instances) or worse:
 
-- code:packages/flow-state-v3/src/core/placements.ts#placeAll (from `decide`, line 148): every root and live-instance
+- `placeAll` (code:packages/flow-state-v3/src/core/placements.ts, from `decide`; now `placeScopes`): every root and live-instance
   placing runs `when`, `select`, admit and key text; `setPlacement` copies the life's placement map per placing, even
   for an unchanged key (`entry-placements.ts:74`, `165-187`, `withOne`). O(P²) a turn in placings.
 - code:packages/flow-state-v3/src/core/schedules.ts#instancesTurned (line 497): a `new Map` of all instances; `heardBy`
