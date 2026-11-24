@@ -796,3 +796,7 @@ note 2026-11-24T06:50:05Z
     Channels T127, T76, T128 and T153 at review (builder through 27b495db); slice close review sent to the requirements
     reviewer. For the user, pending its verdict: new public names LocalActor and PropsPatchOf; two more load Stories
     skipping app-wide sweeps.
+
+note 2026-11-24T07:20:02Z
+    Channels close review ISSUES at 2624cb9e (14 rules without faults, two tests miss their rule, types not two-sided,
+    emits dropped after reloads); fix round to the builder. Four user decisions held.
