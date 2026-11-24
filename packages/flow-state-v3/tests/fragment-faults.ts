@@ -453,4 +453,18 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "ending-turn-drops-commands",
+    tests: ["tests/turn/ending-turn-commands.test.ts"],
+    says: "a commit or retry a copy issues in the turn that ends it is dropped instead of going to its lane",
+    rule: "Changes R16, R17",
+    edits: [
+      {
+        file: "src/core/walk-record.ts",
+        find: "      actions: ended ? actions.success.filter(outlivesItsScope) : actions.success,",
+        replace:
+          '      actions: ended ? actions.success.filter(Resolved.$is("Send")) : actions.success,',
+      },
+    ],
+  },
 ];

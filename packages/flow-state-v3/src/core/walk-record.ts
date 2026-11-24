@@ -70,9 +70,25 @@ export type Walked = {
 const ofEnded = (walked: Walked, index: number, scope: AddressKey) =>
   index < (walked.endedAt.get(scope) ?? 0);
 
+// Whether an action outlives the instance that issued it in the turn it ended: a write's command
+// (commit, retry, cancel) is its lane's, a send its target's, a cache command the entry's; a read
+// placed for the ended instance ends with it.
+const OUTLIVES = {
+  Commit: true,
+  Retry: true,
+  Cancel: true,
+  Lookup: false,
+  Refetch: false,
+  Invalidate: true,
+  Clear: true,
+  Send: true,
+} satisfies Record<Resolved["_tag"], boolean>;
+
+const outlivesItsScope = (action: Resolved) => OUTLIVES[action._tag];
+
 // Each part's actions resolved on the after view of its scope, an ended instance's on its memory
-// as it ended; a select that fails refuses. An ended instance's part keeps only its sends: its
-// lane and read work ends with it.
+// as it ended; a select that fails refuses. An ended instance's part keeps the actions that
+// outlive it; the end's listed cancels apply after them.
 const resolvedParts = (walked: Walked) => {
   const resolved: Array<PartRun> = [];
 
@@ -98,7 +114,7 @@ const resolvedParts = (walked: Walked) => {
 
     resolved.push({
       ...run,
-      actions: ended ? actions.success.filter(Resolved.$is("Send")) : actions.success,
+      actions: ended ? actions.success.filter(outlivesItsScope) : actions.success,
     });
   }
 

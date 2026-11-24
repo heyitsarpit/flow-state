@@ -7,7 +7,7 @@ import { type At, keyTextOf, makeMoves, onWireAs, awaits } from "./lane-moves.ts
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
-import { type AddressKey, type Instance, ROOT, slotPathOf } from "./instances.ts";
+import { type AddressKey, addressOf, type Instance, slotPathOf } from "./instances.ts";
 import { operationAt } from "./instance-steps.ts";
 
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
@@ -445,16 +445,14 @@ export const makeLanes = (
 
     for (const part of turn.parts) {
       // An instance's part names its fragment's operations, which its host holds under the slot's
-      // path; its work is the instance's. A part of an instance the turn ended runs nothing.
+      // path; its work is owned at its address, by its lane, though the turn ended the instance.
       const scoped = Option.map(
-        Option.fromUndefinedOr(incarnation.instances.get(part.address)),
-        (i) => ({
-          prefix: `${slotPathOf(i)}.`,
-          owner: OwnedBy.Scope({ at: i.at }),
+        Option.filter(addressOf(part.address), (address) => address.length > 0),
+        (address) => ({
+          prefix: `${slotPathOf({ address })}.`,
+          owner: OwnedBy.Scope({ at: part.address }),
         }),
       );
-
-      if (part.address !== ROOT && Option.isNone(scoped)) continue;
 
       const owner = Option.getOrElse(
         Option.map(scoped, (s) => s.owner),
