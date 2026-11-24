@@ -1520,6 +1520,9 @@ tasks
         comment      2026-11-24T07:19:18Z
             Close review: ISSUES at aa1c828c; blocking 1 (props faults, the dispose test) and 2a; the unadmitted
             setProps patch routed; full verdict on @task.V3.T77.
+        comment      2026-11-24T08:10:28Z
+            Close re-review: ISSUES at 35de1cc0; blocking: four props faults are reachable (a patch waits behind owed
+            mail past drainYield); verdict on @task.V3.T77.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -2110,6 +2113,58 @@ tasks
             steps of persisted actors it attaches again. 5: setProps patch admitted (src/host/props.test.ts); step-aside
             is the Yield row of the lane table. Full-suite and stress timeouts seen once under machine load (load
             average 15) passed alone and on rerun.
+        comment      2026-11-24T08:10:26Z
+            Close re-review: ISSUES at 35de1cc0 (fix round 8d175cb5; close lead, 2026-11-24). Every fix from the last
+            review holds, and the runs are green. One finding blocks: the five faults left unplanted are not ruled out
+            by construction.
+
+              Runs, each alone: the full suite is green in 151 s at load 2.9 to 7.7 (287 files, 25,814 tests, no type
+              errors); no limit was raised. Stress is green (154 tests, 382 s). `faults --only` with the slice's 33: 33
+              of 33 caught by their targets. The targeted tests pass (menu, courier, props, ending-turn, comment, cells,
+              the type tests, 192 tests). The limit-pin gate is clean (no `T<n> builds` pin).
+
+              Fixes, judged:
+                - The express test now asserts the refused turn, and `guard-reads-instance-view` is caught there.
+                - The props-dispose pair checks first-in-first-served and a setProps after disposal; both titles say
+                  what they check.
+                - The exact pins (`MachineStory["props"]`, `input`, the root handler's one parameter) and the address
+                  negatives hold.
+                - The sweep drop is narrowed to local actors, unpersisted machines and a reload that attaches nothing
+                  (`tests/rules/sweep.ts#startsOver`), so a persisted actor keeps its emits steps (I14).
+                - `setProps` is admitted (`incarnations.ts:371`, `src/host/props.test.ts`).
+                - Stepping aside is the lane table's `Yield` row. Note: its "something queued behind" precondition sits
+                  at its one caller (`lane-releases.ts:90`), not in the row.
+                - `startsOver` spells the local prefix `"~"` rather than naming the constant.
+
+              Blocking:
+                1. "Every host input runs in its own step with a full drain" (specs.log 07:34:04) is false. A step
+                   serves at most `RuntimeDefaults.drainYield` (100) items (`src/core/serve.ts:321`, `defaults.ts:39`).
+                   A step that leaves mail owed forks the next Serve after a yield (`driver.ts#sliceEnd`). Inputs
+                   arriving meanwhile, even the very next line of the same handler, run first and enqueue behind the
+                   owed mail. Probe (`props-wait.ts` in the review scratchpad): the sign-in session, 300 trusted
+                   devices, and a local props badge with a context slot on the session. The handler calls
+                   `session.send(SignOut)`, then `badge.setProps({ label: "a" })` and `badge.setProps({ label: "b" })`
+                   (or `disposeActor`).
+                   - After the first setProps step the badge has had nothing served, so the patch waits in its mailbox
+                     behind the wave's Context mail.
+                   - The second patch then queues beside it; they publish as two PropsChanged (correct today).
+                   - A disposal drops the waiting patch (props stay `""`, correct today). With 10 devices each patch is
+                     served in its own step, which is the only shape the builder checked. So each of the five
+                     is reachable:
+                   - `props-coalesced` and `props-merged-at-enqueue`: two patches queued together.
+                   - `props-reaction-behind-mail`: a reaction's event behind queued Context mail.
+                   - `props-mail-survives-dispose`: shown above.
+                   - `emit-to-disposed-dropped`: a local actor's emitting turn served in a step that leaves mail owed,
+                     then `disposeActor` before the slice publishes. Its emit and its Finished are delivered at the same
+                     publication, so releasing at the End would lose the emit. This one is inferred from
+                     `driver.ts#publish` and `emits.ts#deliver`, not probed. Owed: a Story whose app has a provider
+                     waking more than `drainYield` consumers plus a local props actor (the sign-in app's 128 devices
+                     suffice, at 128 > 100), the five faults aimed at it, and the specs.log note corrected. Origin: the
+                     claim was checked on a wave smaller than one drain. Missed because no fixture places a local props
+                     actor where mail is owed. It is the same class as the 128-device emit test, which already
+                     spans steps.
+
+              User decisions: the four recorded on T77 (2026-11-24) stand. Nothing new needs the user.
 
     T78
         title       Number input on declared props and emits
@@ -6613,6 +6668,9 @@ tasks
             type pin was corrected. Why: the walk hands mappers the payload. Reverse: add `_tag` to every mapper.
         comment     2026-11-24T07:19:17Z
             Close review: ISSUES at aa1c828c; blocking 1 (emit faults) and 2b, 2c (types); full verdict on @task.V3.T77.
+        comment     2026-11-24T08:10:27Z
+            Close re-review: ISSUES at 35de1cc0; blocking: emit-to-disposed-dropped is reachable by the same owed-mail
+            gap; verdict on @task.V3.T77.
     T128
         title       Fragment emits
         status      review
@@ -6711,6 +6769,8 @@ tasks
         comment     2026-11-24T07:19:19Z
             Close review: ISSUES at aa1c828c; blocking 1a (the express guard test is blind); fragment Story emits step
             routed; full verdict on @task.V3.T77.
+        comment     2026-11-24T08:10:29Z
+            Close re-review: ISSUES at 35de1cc0; its fixes hold; no blocker of its own; verdict on @task.V3.T77.
     T129
         title       UI primitives wave 2: toaster
         status      draft
@@ -8041,3 +8101,5 @@ tasks
         comment     2026-11-24T07:19:19Z
             Close review: ISSUES at aa1c828c; no blocker of its own: reds checked at 432bb684, faults caught; stepAside
             routed; full verdict on @task.V3.T77.
+        comment     2026-11-24T08:10:30Z
+            Close re-review: ISSUES at 35de1cc0; its fixes hold; no blocker of its own; verdict on @task.V3.T77.
