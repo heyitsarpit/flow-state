@@ -25,6 +25,14 @@ type Json = Schema.Json;
 // canonical text written once.
 type Part = Json | Values | Canonical;
 
+// A part as its canonical text, copied by the writer; a part with no canonical form stays as it is,
+// so the record's own write reports it.
+const written = (part: Part) =>
+  Result.match(writeCanonical(part), {
+    onFailure: () => part,
+    onSuccess: (text) => new Canonical({ text }),
+  });
+
 type LaneJson = {
   readonly head: Option.Option<Part>;
   readonly queue: ReadonlyArray<Part>;
@@ -88,9 +96,9 @@ type Entry = {
 // The subject a lane's work is saved under: its owner instance's address, "" for the root's.
 const subjectOfOwner = (owner: OwnedBy) => (OwnedBy.$is("Scope")(owner) ? owner.at : "");
 
-// A lane as its work record saves it, with its head's one unknown from the rows owed for its
-// Attempt.
-const laneEntry = (operation: Operation, lane: Lane, rows: ReadonlyArray<Owed>) =>
+// A lane as its work record saves it, with its head's one unknown: the first unknown row owed for
+// its Attempt.
+const laneEntry = (operation: Operation, lane: Lane, unknown: Option.Option<Owed>) =>
   Result.gen(function* () {
     const text = yield* Result.fromNullishOr(
       Option.getOrUndefined(operation.walk.keyText(lane.head.input)),
@@ -102,10 +110,6 @@ const laneEntry = (operation: Operation, lane: Lane, rows: ReadonlyArray<Owed>) 
     const queue = yield* Result.mapError(
       Result.all(lane.queue.map((q) => restOf(operation, q.input))),
       () => "input",
-    );
-
-    const unknown = Option.fromUndefinedOr(
-      rows.find((r) => Option.contains(r.attempt, lane.head.id) && r.channel === "unknown"),
     );
 
     const head = {
@@ -129,6 +133,17 @@ const laneEntry = (operation: Operation, lane: Lane, rows: ReadonlyArray<Owed>) 
       lane: { head: Option.some(head), queue, displaced: [] },
     } satisfies Entry;
   });
+
+// Each Attempt's first unknown row, in the rows' order.
+const firstUnknowns = (rows: ReadonlyArray<Owed>) => {
+  const first = new Map<string, Owed>();
+
+  for (const row of rows)
+    for (const attempt of Option.toArray(row.attempt))
+      if (row.channel === "unknown" && !first.has(attempt)) first.set(attempt, row);
+
+  return first;
+};
 
 // A displaced Attempt as its lane's work entry saves it, with its rest.
 const displacedEntry = (operation: Operation, d: Displaced) =>
@@ -192,7 +207,10 @@ const savedRow = (operation: Option.Option<Operation>, row: Owed, kept: boolean)
   const saved = Option.match(made.json, {
     onNone: () => Result.succeed(made),
     onSome: (json) =>
-      Result.map(encodedBy(Row)(json), (encoded) => ({ ...made, json: Option.some(encoded) })),
+      Result.map(encodedBy(Row)(json), (encoded) => ({
+        ...made,
+        json: Option.some(written(encoded)),
+      })),
   });
 
   if (kept) rowsSaved.set(row, saved);
@@ -364,52 +382,86 @@ const rowsOf = (rows: ReadonlyArray<Part>, carried: Carried) =>
     rows,
   );
 
-// A displaced Attempt's saved entry and its lane codec check, with its part written once. A
-// Displaced is immutable and its entry reads nothing else, so it is kept by the Displaced and its
-// operation, and a capture encodes only the Attempts displaced since the last one.
-type DisplacedSaved = {
+// An entry as a write joins it: its head, queue and displaced parts written once, and its lane
+// codec check.
+type Saved = {
   readonly entry: Result.Result<Entry, string>;
   readonly checked: Result.Result<true, string>;
 };
 
-const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, DisplacedSaved>>();
-
-// A part as its canonical text, copied by the writer; a part with no canonical form stays as it is,
-// so the record's own write reports it.
-const written = (part: Part) =>
-  Result.match(writeCanonical(part), {
-    onFailure: () => part,
-    onSuccess: (text) => new Canonical({ text }),
-  });
-
-const savedDisplaced = (operation: Operation, d: Displaced) => {
-  const entry = displacedEntry(operation, d);
-
-  return {
+const savedOf = (entry: Result.Result<Entry, string>) =>
+  ({
     entry: Result.map(entry, (e) => ({
       ...e,
-      lane: { ...e.lane, displaced: e.lane.displaced.map(written) },
+      lane: {
+        head: Option.map(e.lane.head, written),
+        queue: e.lane.queue.map(written),
+        displaced: e.lane.displaced.map(written),
+      },
     })),
     checked: Result.isSuccess(entry)
       ? Result.map(encodedBy(LaneCodec)(laneJson(entry.success.lane)), () => true as const)
       : Result.succeed(true as const),
-  } satisfies DisplacedSaved;
+  }) satisfies Saved;
+
+// Each displaced Attempt's saved entry, by its operation. A Displaced is immutable and its entry
+// reads nothing else, so a write encodes only the Attempts displaced since the last one.
+const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, Saved>>();
+
+// Each lane's saved entry, by its operation, with the unknown row it was saved with. A Lane is
+// immutable and its entry reads only it and its head's unknown, so a write encodes only the lanes
+// that moved or whose head's unknown changed since the last one.
+const lanesSaved = new WeakMap<
+  Operation,
+  WeakMap<Lane, { readonly unknown: Option.Option<Owed>; readonly saved: Saved }>
+>();
+
+const byOperation = <K extends WeakKey, V>(
+  kept: WeakMap<Operation, WeakMap<K, V>>,
+  operation: Operation,
+) => {
+  const known = kept.get(operation);
+
+  if (known !== undefined) return known;
+
+  const made = new WeakMap<K, V>();
+  kept.set(operation, made);
+
+  return made;
 };
 
 // A displaced Attempt's saved entry, kept unless `kept` is false.
 const displacedOf = (operation: Operation, d: Displaced, kept: boolean) => {
-  if (!kept) return savedDisplaced(operation, d);
+  if (!kept) return savedOf(displacedEntry(operation, d));
 
-  const byDisplaced = displacedSaved.get(operation) ?? new WeakMap<Displaced, DisplacedSaved>();
-  displacedSaved.set(operation, byDisplaced);
+  const byDisplaced = byOperation(displacedSaved, operation);
   const known = byDisplaced.get(d);
 
   if (known !== undefined) return known;
 
-  const made = savedDisplaced(operation, d);
+  const made = savedOf(displacedEntry(operation, d));
   byDisplaced.set(d, made);
 
   return made;
+};
+
+// A lane's saved entry with its head's unknown, kept unless `kept` is false.
+const laneOf = (operation: Operation, lane: Lane, unknown: Option.Option<Owed>, kept: boolean) => {
+  if (!kept) return savedOf(laneEntry(operation, lane, unknown));
+
+  const byLane = byOperation(lanesSaved, operation);
+  const known = byLane.get(lane);
+
+  if (
+    known !== undefined &&
+    Option.getOrUndefined(known.unknown) === Option.getOrUndefined(unknown)
+  )
+    return known.saved;
+
+  const saved = savedOf(laneEntry(operation, lane, unknown));
+  byLane.set(lane, { unknown, saved });
+
+  return saved;
 };
 
 /**
@@ -434,14 +486,21 @@ export const encodeWork = (
     // An identity's work record holds every row owed to the identity, whatever its delivery.
     const owed = parts.rows.filter(toIdentity);
 
-    const lanes = yield* Result.all(
+    const unknowns = firstUnknowns(owed);
+
+    const lanesKept = yield* Result.all(
       parts.lanes.map(([, lane]) =>
         Option.match(operationOf(lane.operation), {
           onNone: () => Result.fail("operation"),
-          onSome: (operation) => laneEntry(operation, lane, owed),
+          onSome: (operation) =>
+            Result.succeed(
+              laneOf(operation, lane, Option.fromUndefinedOr(unknowns.get(lane.head.id)), kept),
+            ),
         }),
       ),
     );
+
+    const lanes = yield* Result.all(lanesKept.map((l) => l.entry));
 
     const saved = yield* Result.all(
       parts.displaced.map((d) =>
@@ -454,7 +513,7 @@ export const encodeWork = (
 
     const displaced = yield* Result.all(saved.map((s) => s.entry));
 
-    yield* Result.all(lanes.map((e) => encodedBy(LaneCodec)(laneJson(e.lane))));
+    yield* Result.all(lanesKept.map((l) => l.checked));
     yield* Result.all(saved.map((s) => s.checked));
 
     const heads = new Set<string>(parts.lanes.map(([, lane]) => lane.head.id));

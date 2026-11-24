@@ -62,8 +62,8 @@ export const LIMITS = {
   largeList: limitFrom(10_600),
   /** 4,200 cancels on a lane whose calls never answer: 5.3 s alone (each displaced Attempt's entry written once). */
   laneBound: limitFrom(5300),
-  /** 1,300 owed rows saved and heard after a reload: 7.4 s alone; 11 to 13.6 s inside the full stress run. */
-  durability: limitFrom(7400),
+  /** 1,300 owed rows saved and heard after a reload: 3.3 s alone (each lane's entry written once per move). */
+  durability: limitFrom(3300),
   /** Every bench's proof: 21.1 s. */
   benchProofs: limitFrom(21_100),
   /** A bench run a bench-limit test starts: slowest 7.0 s (a hang and a spinner to their deadlines). */

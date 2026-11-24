@@ -170,9 +170,9 @@ export const recordFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: WORK,
-        find: "const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, DisplacedSaved>>();",
+        find: "const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, Saved>>();",
         replace:
-          "const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, DisplacedSaved>>();\nlet last: DisplacedSaved | undefined;",
+          "const displacedSaved = new WeakMap<Operation, WeakMap<Displaced, Saved>>();\nlet last: Saved | undefined;",
       },
       {
         file: WORK,
@@ -186,6 +186,15 @@ export const recordFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  fault(
+    "lane-entry-unknown-stale",
+    "Records Lanes and rows (a head's one unknown)",
+    ["tests/restore/corrupt.test.ts"],
+    "a lane's kept saved entry is reused after its head's unknown row changed",
+    WORK,
+    "    Option.getOrUndefined(known.unknown) === Option.getOrUndefined(unknown)\n",
+    "    Option.getOrUndefined(known.unknown) === Option.getOrUndefined(known.unknown)\n",
+  ),
   fault(
     "unsaved-value-saved-null",
     "Codec R4",
