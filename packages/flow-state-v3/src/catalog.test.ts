@@ -1,13 +1,13 @@
-import { Arbitrary, Effect, Schema } from "effect";
+// @effect-diagnostics unstableApiUsage:off -- samples are drawn with Effect's Arbitrary, which Effect marks unstable.
+import { Arbitrary, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import * as Errors from "../../../src/error.ts";
-import { Diagnostic } from "../../../src/index.ts";
+import * as Errors from "./error.ts";
+import { Diagnostic } from "./error.ts";
+import { render } from "./render.ts";
 
 // The one catalog and the one message table (Operations R13, I18; Diagnostics O1, O2): every code
 // has one row that gives its class, its surfaces and its closed reasons, and one message entry
-// that derives `summary` and `help` from `(code, path, details)` alone. The catalog, the message
-// table and the per-code details are built by the Errors slice; until then this file is outside
-// the type check and every test here is red.
+// that derives `summary` and `help` from `(code, path, details)` alone.
 
 const SAMPLES = 200;
 
@@ -56,15 +56,44 @@ const PLAN_CODES = [
 // either joined to PLAN_CODES or removed from the runtime.
 const AWAITING = ["RecordNotPersisted", "ObligationCarried", "InstanceReset"] as const;
 
-// Each sample's encoded form, as JSON carries it.
-const encoded = (d: Diagnostic) => JSON.parse(JSON.stringify(Schema.encodeSync(Diagnostic)(d)));
+// A Diagnostic through JSON and back, as another process reads it.
+const json = Schema.fromJsonString(Diagnostic);
+
+const viaJson = (d: Diagnostic) => Schema.decodeSync(json)(Schema.encodeSync(json)(d));
 
 const samples = () =>
   Effect.runSync(Arbitrary.sampleEffect(Arbitrary.schema(Diagnostic), { count: SAMPLES, seed: 7 }));
 
+const FORMATS = ["text", "terse", "json"] as const;
+
+// A Diagnostic of one code and details from its data alone, or none when its Schema refuses it.
+const madeOf = (
+  code: string,
+  details: Readonly<Record<string, string>>,
+  path: ReadonlyArray<string>,
+) =>
+  Schema.decodeUnknownOption(Diagnostic)({
+    _tag: "Diagnostic",
+    classification: "Failure",
+    code,
+    path,
+    details,
+  });
+
+const made = (code: string, reason: string, path: ReadonlyArray<string>) =>
+  madeOf(code, { reason }, path);
+
+// Every (code, reason) pair the catalog names: each reason once, or a code with none alone.
+const pairs = Errors.Code.literals.flatMap((code) => {
+  const reasons: ReadonlyArray<string> = Errors.CATALOG[code].reasons;
+
+  return reasons.length === 0
+    ? [{ code, diagnostic: madeOf(code, {}, ["at"]) }]
+    : reasons.map((reason) => ({ code, diagnostic: made(code, reason, ["at"]) }));
+});
+
 describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
   it("Operations R13: the catalog exists and its keys are exactly the Code union", () => {
-    expect(Errors.CATALOG).toBeDefined();
     expect(Object.keys(Errors.CATALOG).toSorted()).toEqual([...Errors.Code.literals].toSorted());
   });
 
@@ -77,7 +106,11 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
     expect(codes.filter((c) => !known.includes(c))).toEqual([]);
   });
 
-  it("Diagnostics O2: InvariantViolation is a code, classed Defect, and a core invariant failure raises it", () => {
+  it("Diagnostics O1: a code outside the catalog is refused on decode", () => {
+    expect(Option.isNone(made("NotACode", "WrongKind", []))).toBe(true);
+  });
+
+  it("Diagnostics O2: InvariantViolation is a code, classed Defect", () => {
     expect(Errors.Code.literals).toContain("InvariantViolation");
     expect(Errors.CATALOG.InvariantViolation.class).toBe("Defect");
   });
@@ -100,19 +133,11 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
     expect(closed).toContain("InvalidConfiguration");
 
     for (const code of closed)
-      expect(
-        Schema.decodeUnknownOption(Diagnostic)({
-          _tag: "Diagnostic",
-          classification: "Failure",
-          code,
-          path: [],
-          details: { reason: "NotAReasonOfAnyCode" },
-        })._tag,
-      ).toBe("None");
+      expect([code, Option.isNone(made(code, "NotAReasonOfAnyCode", []))]).toEqual([code, true]);
   });
 
   it("Types R12: InvalidConfiguration's reasons are the keys of CHECKS, derived, never copied", async () => {
-    const { CHECKS } = await import("../../../src/core/checks.ts");
+    const { CHECKS } = await import("./core/checks.ts");
 
     expect([...Errors.CATALOG.InvalidConfiguration.reasons].toSorted()).toEqual(
       Object.keys(CHECKS).toSorted(),
@@ -122,14 +147,12 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
 
 describe("one message table (Diagnostics O1, O2)", () => {
   it("Diagnostics O2: every code has a message entry, and no entry names a code outside the catalog", () => {
-    expect(Errors.MESSAGES).toBeDefined();
     expect(Object.keys(Errors.MESSAGES).toSorted()).toEqual([...Errors.Code.literals].toSorted());
   });
 
   it("Diagnostics O1: summary and help derive from (code, path, details): a Diagnostic decoded from its data alone reads the same text", () => {
     for (const d of samples()) {
-      const { summary: _summary, help: _help, ...data } = encoded(d);
-      const again = Schema.decodeUnknownSync(Diagnostic)(data);
+      const again = viaJson(d);
 
       expect([again.summary, again.help]).toEqual([d.summary, d.help]);
       expect(again.help.length).toBeGreaterThan(0);
@@ -138,18 +161,21 @@ describe("one message table (Diagnostics O1, O2)", () => {
 
   it("Diagnostics O1: every fact a message prints is in details or path: a JSON round trip renders the same text in every format", () => {
     for (const d of samples()) {
-      const again = Schema.decodeUnknownSync(Diagnostic)(encoded(d));
+      const again = viaJson(d);
 
-      for (const format of ["text", "terse", "json"] as const)
-        expect(Errors.render(again, format)).toBe(Errors.render(d, format));
+      for (const format of FORMATS) expect(render(again, format)).toBe(render(d, format));
     }
   });
 
-  it("Diagnostics I5: every message entry gives a nonempty summary and help for each of its code's reasons", () => {
-    for (const d of samples()) {
-      expect(d.summary.length).toBeGreaterThan(0);
-      expect(d.help.length).toBeGreaterThan(0);
-    }
+  it("Diagnostics I5: every code and every one of its reasons reads a nonempty summary and help, rendered in every format", () => {
+    expect(pairs.filter(({ diagnostic }) => Option.isNone(diagnostic))).toEqual([]);
+
+    for (const { code, diagnostic } of pairs)
+      for (const d of Option.toArray(diagnostic)) {
+        expect([code, d.summary.length > 0, d.help.length > 0]).toEqual([code, true, true]);
+
+        for (const format of FORMATS) expect(render(d, format)).toContain(code);
+      }
   });
 
   it("Diagnostics O2: a code's message tells its reasons apart: two reasons of one code read differently", () => {
@@ -158,20 +184,12 @@ describe("one message table (Diagnostics O1, O2)", () => {
 
       if (reasons.length < 2) continue;
 
-      const read = reasons.map((reason) =>
-        Schema.decodeUnknownOption(Diagnostic)({
-          _tag: "Diagnostic",
-          classification: "Failure",
-          code,
-          path: ["at"],
-          details: { reason },
-        }),
+      const summaries = reasons.flatMap((reason) =>
+        Option.toArray(Option.map(made(code, reason, ["at"]), (d) => d.summary)),
       );
 
-      const summaries = read.flatMap((d) => (d._tag === "Some" ? [d.value.summary] : []));
-
-      expect(summaries.length, code).toBe(reasons.length);
-      expect(new Set(summaries).size, code).toBe(reasons.length);
+      expect([code, summaries.length]).toEqual([code, reasons.length]);
+      expect([code, new Set(summaries).size]).toEqual([code, reasons.length]);
     }
   });
 });

@@ -14,24 +14,15 @@ const endingFindings = (
 ) =>
   endingsOf(bound).flatMap(([place, e]) =>
     Option.match(endingOf(e), {
-      onNone: () => [
-        invalid(
-          ["operations", name, ...place],
-          "WrongKind",
-          `${name}'s ${place.join(" ")} ending is not an event token`,
-          "Map to this definition's event: E.X, or E.X.from(f).",
-        ),
-      ],
+      onNone: () => [invalid(["operations", name, ...place], "WrongKind", { about: "ending" })],
       onSome: ({ event }) =>
         Object.hasOwn(internal, event)
           ? []
           : [
-              invalid(
-                ["operations", name, ...place],
-                "UnknownEvent",
-                `${name}'s ${place.join(" ")} ending maps to ${event}, which this definition does not declare as an internal event`,
-                "Map every ending to one of the definition's internalEvents.",
-              ),
+              invalid(["operations", name, ...place], "UnknownEvent", {
+                about: "internalEvent",
+                name: event,
+              }),
             ],
     }),
   );
@@ -45,12 +36,7 @@ const keyFieldFindings = (name: string, bound: Bound): Array<Finding> => {
   const outside = bound.key
     .filter((key) => !names.includes(key))
     .map((key) =>
-      invalid(
-        ["operations", name, "key", key],
-        "KeyOutsideInput",
-        `${name}'s key field ${key} is not an input field`,
-        "Key an operation only by fields of its input.",
-      ),
+      invalid(["operations", name, "key", key], "KeyOutsideInput", { name, other: key }),
     );
 
   return [
@@ -65,8 +51,7 @@ const keyFieldFindings = (name: string, bound: Bound): Array<Finding> => {
 const keyOptional = (name: string, field: string): Finding => ({
   code: "KeyFieldOptional",
   path: ["operations", name, "key", field],
-  summary: `${name}'s key field ${field} is optional`,
-  help: "Make every key field of the contract's input required.",
+  details: { name, other: field },
 });
 
 // RETURN_TYPE: the findings this construction reports, in walk order.
@@ -94,8 +79,7 @@ export const operationFindings = (
         found.push({
           code: "UnknownNotUncertain",
           path: [...at, "unknown"],
-          summary: `${name}'s unknown ending maps to ${event}, not a Flow.uncertain event`,
-          help: "Map unknown: to an internal event declared with Flow.uncertain.",
+          details: { name, other: event },
         });
 
       const first = writes.get(bound.contract);
@@ -104,9 +88,7 @@ export const operationFindings = (
         found.push({
           code: "SharedContract",
           path: at,
-          details: { contract: bound.contract, first },
-          summary: `${name} and ${first} both write ${bound.contract}`,
-          help: "Declare one write operation per write contract.",
+          details: { contract: bound.contract, first, name },
         });
       else writes.set(bound.contract, name);
     }

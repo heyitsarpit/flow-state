@@ -48,14 +48,7 @@ const nameProblem = (name: string): Option.Option<string> => {
 export const checkName = (name: string, path: ReadonlyArray<string | number>): Array<Finding> =>
   Option.match(nameProblem(name), {
     onNone: () => [],
-    onSome: (why) => [
-      invalid(
-        path,
-        "InvalidName",
-        `the name ${name} is ${why}`,
-        "Use a nonempty name with no control characters or lone surrogates.",
-      ),
-    ],
+    onSome: (why) => [invalid(path, "InvalidName", { name, other: why })],
   });
 
 // The findings of one state's name at its place in the tree.
@@ -63,32 +56,14 @@ const nameFindings = (name: string, top: boolean, here: ReadonlyArray<string | n
   const found = [...checkName(name, here)];
 
   if (RESERVED.has(name) || (top && name === "root"))
-    found.push({
-      code: "ReservedStateName",
-      path: here,
-      summary: `the state name ${name} is reserved`,
-      help: "Rename the state: is, child, history, self, __proto__ and a top-level root are Flow's.",
-    });
+    found.push({ code: "ReservedStateName", path: here, details: { name } });
   else if (name.includes("."))
-    found.push(
-      invalid(
-        here,
-        "InvalidName",
-        `the state name ${name} holds a dot`,
-        "Rename the state without a dot: dots join state paths.",
-      ),
-    );
+    found.push(invalid(here, "InvalidName", { about: "stateName", name }));
 
   return found;
 };
 
-const emptyCompound = (at: ReadonlyArray<string | number>) =>
-  invalid(
-    at,
-    "EmptyCompound",
-    "a state list is empty",
-    "Give every compound at least one child state.",
-  );
+const emptyCompound = (at: ReadonlyArray<string | number>) => invalid(at, "EmptyCompound");
 
 const NOTHING_PLACED: ReadonlyArray<readonly [string, Container]> = [];
 
@@ -159,14 +134,7 @@ export const treeOf = (states: StateTree, fragment = false) => {
       findings.push(...nameFindings(name, Option.isNone(parent), here));
 
       if (names.has(name))
-        findings.push(
-          invalid(
-            here,
-            "DuplicateName",
-            `two sibling states are named ${name}`,
-            "Give sibling states different names.",
-          ),
-        );
+        findings.push(invalid(here, "DuplicateName", { about: "stateName", name }));
       names.add(name);
 
       const slot = nodes.length;
@@ -269,51 +237,29 @@ const sourceFinding = (name: string, raw: Field): Option.Option<Finding> => {
 
   if (isInitial(field))
     return Option.liftPredicate(
-      {
-        code: "TwoDefaults",
-        path: at,
-        summary: `${name} has a Schema default beside Flow.initial`,
-        help: "Keep one default: drop the Schema's default or Flow.initial.",
-      } satisfies Finding,
+      { code: "TwoDefaults", path: at, details: { name } } satisfies Finding,
       () => hasConstructorDefault(field.schema.ast) || hasDecodingDefault(field.schema.ast),
     );
 
   if (isMarker(field))
     return Option.liftPredicate(
-      {
-        code: "IdentityFieldOptional",
-        path: at,
-        summary: `the input field ${name} is optional, defaulted or not string-encoded`,
-        help: "Make every input field required, default-free and string-encoded: input names the actor.",
-      } satisfies Finding,
+      { code: "IdentityFieldOptional", path: at, details: { name } } satisfies Finding,
       () => !isIdentity(field.schema.ast),
     );
 
   if (!isMarker(field) && SchemaAST.isOptional(field.ast))
     return Option.liftPredicate(
-      {
-        code: "ImpureDefault",
-        path: at,
-        summary: `${name}'s default is not a succeeded value`,
-        help: "Give the field a constant default; a time or an id comes from an event or the Runtime.",
-      } satisfies Finding,
+      { code: "ImpureDefault", path: at, details: { name } } satisfies Finding,
       () => Option.isNone(pureDefault(field.ast)),
     );
 
-  return Option.some(
-    invalid(
-      at,
-      "NoSource",
-      `${name} has no source`,
-      "Start the field with Flow.input, Flow.initial, or make it an optional key.",
-    ),
-  );
+  return Option.some(invalid(at, "NoSource", { name }));
 };
 
 const RESERVED_FIELD = "_tag";
 
 const reservedField = (at: ReadonlyArray<string | number>, owner: string) =>
-  invalid(at, "ReservedField", `${owner} declares _tag`, "Rename the field: _tag is Flow's.");
+  invalid(at, "ReservedField", { name: owner });
 
 // A start given as a function, never run, or a constant its field's Schema refuses, checked by
 // the Schema's type side.
@@ -326,22 +272,10 @@ const constantFinding = (name: string, raw: Field): Option.Option<Finding> => {
   const { schema, value } = field;
 
   if (Predicate.isFunction(value))
-    return Option.some(
-      invalid(
-        ["memory", name],
-        "ComputedStart",
-        `${name} starts from a function`,
-        "Start the field at a constant; derive a value other fields determine where it is read, or take it as an input.",
-      ),
-    );
+    return Option.some(invalid(["memory", name], "ComputedStart", { name }));
 
   return Option.liftPredicate(
-    invalid(
-      ["memory", name],
-      "WrongKind",
-      `${name}'s constant start is not a value of its Schema`,
-      "Start the field at a value of its Schema's type, such as a Date for DateFromString.",
-    ),
+    invalid(["memory", name], "WrongKind", { about: "initial", name }),
     () => !Schema.is(schema)(value),
   );
 };
@@ -374,12 +308,7 @@ const publicAndInternal = (
   Object.keys(internal)
     .filter((name) => Object.hasOwn(events, name))
     .map((name) =>
-      invalid(
-        ["internalEvents", name],
-        "DuplicateName",
-        `${name} is both a public and an internal event`,
-        "Give public and internal events different names.",
-      ),
+      invalid(["internalEvents", name], "DuplicateName", { about: "publicEvent", name }),
     );
 
 // The findings of the declared schedules' names: each schedule's and each pause reason's name, and
@@ -397,14 +326,7 @@ const scheduleDeclFindings = (schedules: ScheduleDecls) =>
         seen.add(reason);
 
         return twice
-          ? [
-              invalid(
-                at,
-                "DuplicateName",
-                `the schedule ${name} names the reason ${reason} twice`,
-                "Name each pause reason of a schedule once.",
-              ),
-            ]
+          ? [invalid(at, "DuplicateName", { about: "pauseReason", name, other: reason })]
           : checkName(reason, at);
       }),
     ];
@@ -446,24 +368,9 @@ export const definitionFindings = (
  */
 export const propsFindings = (props: Fields, taken: ReadonlySet<string>) =>
   Object.entries(props).flatMap(([name, schema]) => {
-    if (taken.has(name))
-      return [
-        invalid(
-          ["props", name],
-          "NameCollision",
-          `the prop ${name} is named like another part of the definition`,
-          "Give the prop a name no memory field, state, slot, operation or emit has.",
-        ),
-      ];
+    if (taken.has(name)) return [invalid(["props", name], "NameCollision", { name })];
 
     return Result.isSuccess(Schema.decodeUnknownResult(Schema.Struct({ [name]: schema }))({}))
       ? []
-      : [
-          {
-            code: "PropWithoutDefault" as const,
-            path: ["props", name],
-            summary: `the prop ${name} has no default`,
-            help: "Give the prop's Schema a decoding default, with Schema.withDecodingDefaultKey.",
-          },
-        ];
+      : [invalid(["props", name], "PropWithoutDefault", { name })];
   });

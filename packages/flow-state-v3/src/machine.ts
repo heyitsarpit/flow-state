@@ -142,24 +142,10 @@ const reactionKinds = (reactions: ReadonlyArray<Change>, owner: symbol) =>
         const found: Array<Finding> = [];
 
         if (Option.exists(when, (w) => !Predicate.isFunction(w)))
-          found.push(
-            invalid(
-              ["onContext", i, "when"],
-              "WrongKind",
-              "the reaction's when is not a function",
-              "Write a reaction as C.slot.change({ when, event }).",
-            ),
-          );
+          found.push(invalid(["onContext", i, "when"], "WrongKind", { about: "reactionWhen" }));
 
         if (Option.isNone(endingOf(event)))
-          found.push(
-            invalid(
-              ["onContext", i, "event"],
-              "WrongKind",
-              "the reaction's event is not an event token",
-              "Map to this definition's event: E.X, or E.X.from(f).",
-            ),
-          );
+          found.push(invalid(["onContext", i, "event"], "WrongKind", { about: "reactionEvent" }));
 
         return found;
       },
@@ -183,15 +169,7 @@ const reactionFindings = (
   return reactions.flatMap(({ change, at }) => {
     const card = madeOf<ChangeInternals>("change", Option.some(owner))(change, at);
 
-    if (Result.isFailure(card))
-      return [
-        invalid(
-          at,
-          "ForeignToken",
-          "the reaction was not made by this machine's C tokens",
-          "Write reactions with the C the machine body receives: C.slot.change({ when, event }).",
-        ),
-      ];
+    if (Result.isFailure(card)) return [invalid(at, "ForeignToken", { about: "change" })];
 
     const ending = endingOf(card.success.internals.event);
 
@@ -203,35 +181,11 @@ const reactionFindings = (
 
     named.add(name);
 
-    if (!compile.sends.has(ending.value.token))
-      return [
-        invalid(
-          [...at, "event"],
-          "ForeignToken",
-          "the reaction's event is not this definition's",
-          "Use the tokens the machine body receives: S, E and O of this definition.",
-        ),
-      ];
+    if (!compile.sends.has(ending.value.token)) return [invalid([...at, "event"], "ForeignToken")];
 
-    if (!handles(tag))
-      return [
-        invalid(
-          [...at, "event"],
-          "UnhandledEvent",
-          `no state handles ${tag}, the reaction's event`,
-          "Handle the event in an on block of the root or of a state.",
-        ),
-      ];
+    if (!handles(tag)) return [invalid([...at, "event"], "UnhandledEvent", { name: tag })];
 
-    if (twice)
-      return [
-        invalid(
-          at,
-          "DuplicateReaction",
-          `two reactions of slot ${change.slot} send ${tag}`,
-          "Write one reaction per slot and event: join their whens into one.",
-        ),
-      ];
+    if (twice) return [invalid(at, "DuplicateReaction", { name: change.slot, other: tag })];
 
     return [];
   });
@@ -269,15 +223,7 @@ export const compiledFrom = (
     onSuccess: () => [],
   });
 
-  if (!Predicate.isFunction(body))
-    wrong.push(
-      invalid(
-        ["body"],
-        "WrongKind",
-        "machine was given no body function",
-        "Pass machine a body: ({ S, E, O }) => ({ default, on, states }).",
-      ),
-    );
+  if (!Predicate.isFunction(body)) wrong.push(invalid(["body"], "WrongKind", { about: "body" }));
 
   refuse(wrong);
 
@@ -316,8 +262,7 @@ export const compiledFrom = (
           {
             code: "Defect",
             path: ["body"],
-            summary: "the machine body threw",
-            help: "Fix the machine body; what it threw is this error's cause.",
+            details: { reason: "BodyThrew" },
           },
         ],
         written.failure,

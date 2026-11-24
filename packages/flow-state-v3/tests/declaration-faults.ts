@@ -17,8 +17,8 @@ export const declarationFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/compile-schedules.ts",
-        find: "  if (Option.isNone(declared))\n    return [",
-        replace: "  if (Option.isNone(declared) && Option.isSome(declared))\n    return [",
+        find: "  if (Option.isNone(declared)) return [",
+        replace: "  if (Option.isNone(declared) && Option.isSome(declared)) return [",
       },
       {
         file: "src/compile-schedules.ts",
@@ -61,8 +61,8 @@ export const declarationFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/compile-schedules.ts",
-        find: '      decl.key !== undefined && !has("keys"),',
-        replace: '      decl.key !== undefined && has("keys") && !has("keys"),',
+        find: '    [decl.key !== undefined && !has("keys"),',
+        replace: '    [decl.key !== undefined && has("keys") && !has("keys"),',
       },
     ],
   },
@@ -74,8 +74,8 @@ export const declarationFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/compile-schedules.ts",
-        find: '      decl.key === undefined && has("keys"),',
-        replace: '      decl.key === undefined && has("keys") && !has("keys"),',
+        find: '    [decl.key === undefined && has("keys"),',
+        replace: '    [decl.key === undefined && has("keys") && !has("keys"),',
       },
     ],
   },
@@ -100,8 +100,8 @@ export const declarationFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/compile-schedules.ts",
-        find: '      decl.restartOn !== undefined && !has("restartOn"),',
-        replace: '      decl.restartOn !== undefined && has("restartOn") && !has("restartOn"),',
+        find: '    [decl.restartOn !== undefined && !has("restartOn"),',
+        replace: '    [decl.restartOn !== undefined && has("restartOn") && !has("restartOn"),',
       },
     ],
   },

@@ -260,8 +260,7 @@ const defectAt = (path: ReadonlyArray<string | number>) =>
   ({
     code: "Defect",
     path,
-    summary: `${path.join(".")} failed when it was read`,
-    help: "Pass the value Flow made; this one throws when it is read.",
+    details: { reason: "ReadThrew" },
   }) satisfies Finding;
 
 /**
@@ -286,19 +285,10 @@ export const madeOf =
     const card = read.success;
 
     if (!isCard(card) || card.kind !== kind)
-      return Result.fail(
-        invalid(path, "WrongKind", `${path.join(".")} is not a ${kind}`, helpOf(kind)),
-      );
+      return Result.fail(invalid(path, "WrongKind", { about: kind }));
 
     if (Option.exists(owner, (own) => card.owner !== own))
-      return Result.fail(
-        invalid(
-          path,
-          "ForeignToken",
-          `${path.join(".")} is not this definition's`,
-          "Use the tokens the machine body receives: S, E and O of this definition.",
-        ),
-      );
+      return Result.fail(invalid(path, "ForeignToken"));
 
     // SAFETY: a card of this kind was made with this kind's internals.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a card's internals type is fixed by its kind, which was checked
@@ -315,21 +305,14 @@ export const isMade = (kind: Kind) => (value: Held) => Result.isSuccess(madeOf(k
  * The internals of a value a door already read as made: for code past the door.
  */
 export const internalsOf = <I>(kind: Kind, value: Container) =>
-  Result.getOrElse(madeOf<I>(kind)(value, []), (finding) => defect(finding.summary)).internals;
+  Result.getOrElse(madeOf<I>(kind)(value, []), (finding) =>
+    defect(`${kind} internals refused: ${finding.code}`),
+  ).internals;
 
 /**
  * The owner of a value a door already read as made.
  */
 export const ownerOf = (kind: Kind, value: Container) =>
-  Result.getOrElse(madeOf(kind)(value, []), (finding) => defect(finding.summary)).owner;
-
-const HELP: Partial<Record<Kind, string>> = {
-  definition: "Pass the value definition({ ... }) returned.",
-  machine: "Pass the value machine(definition, body) returned.",
-  app: "Pass the value app({ id, machines }) returned.",
-  ref: "Pass the value actorRef(machine, value) returned.",
-  state: "Use the S tokens the machine body receives.",
-  event: "Use the E tokens the machine body receives.",
-};
-
-const helpOf = (kind: Kind) => HELP[kind] ?? "Pass the value Flow made, not a copy of it.";
+  Result.getOrElse(madeOf(kind)(value, []), (finding) =>
+    defect(`${kind} owner refused: ${finding.code}`),
+  ).owner;

@@ -242,36 +242,19 @@ export const eachFindings = (
 
       return Option.match(Option.flatMap(memory(each.of), entriesRead), {
         onNone: () => [
-          invalid(
-            [...path, "of"],
-            "UnknownField",
-            `.each of "${each.of}" names no list or record of the host's memory`,
-            "Name a memory field that holds a list or a record.",
-          ),
+          invalid([...path, "of"], "UnknownField", { about: "memoryField", name: each.of }),
         ],
         onSome: (read) => {
           if (!read.list) return [];
 
           return Option.match(each.by, {
             onNone: () => [
-              invalid(
-                [...path, "by"],
-                "MissingField",
-                `.each over the list "${each.of}" names no key field`,
-                "Name the entries' key field with by, so each entry is its own copy.",
-              ),
+              invalid([...path, "by"], "MissingField", { about: "placement", name: each.of }),
             ],
             onSome: (by) =>
               read.fields.length === 0 || read.fields.includes(by)
                 ? []
-                : [
-                    invalid(
-                      [...path, "by"],
-                      "UnknownField",
-                      `.each by "${by}" names no field of the entries of "${each.of}"`,
-                      "Name a field of the list's entries.",
-                    ),
-                  ],
+                : [invalid([...path, "by"], "UnknownField", { about: "placement", name: by })],
           });
         },
       });
@@ -285,14 +268,5 @@ export const eachFindings = (
  */
 export const slotNameFindings = (slots: ReadonlyArray<DeclaredSlot>, memory: ReadonlySet<string>) =>
   slots.flatMap(({ name, at }) =>
-    memory.has(name)
-      ? [
-          invalid(
-            slotPath(name, at),
-            "DuplicateName",
-            `the slot "${name}" is named like a memory field`,
-            "Rename the slot or the memory field: they share one namespace.",
-          ),
-        ]
-      : [],
+    memory.has(name) ? [invalid(slotPath(name, at), "DuplicateName", { about: "slot", name })] : [],
   );

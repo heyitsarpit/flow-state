@@ -22,6 +22,7 @@ import {
 import type { Compile, Path } from "./compile-names.ts";
 import { slotOf } from "./compile-names.ts";
 import type { DeclaredSlot } from "./declaration-of.ts";
+import type { Subject } from "./core/checks.ts";
 import { invalid } from "./error.ts";
 import { slot } from "./handles.ts";
 
@@ -48,13 +49,8 @@ const handlersOf = (compile: Compile, given: AnyHandlers, at: Path) =>
     }),
   );
 
-const unfilled = (at: Path, what: string, name: string) =>
-  invalid(
-    at,
-    "Unfilled",
-    `the ${what} ${name} has no filling`,
-    `Fill the ${what} ${name} where the fragment is placed.`,
-  );
+const unfilled = (at: Path, what: Subject, name: string) =>
+  invalid(at, "Unfilled", { about: what, name });
 
 // Each port the fragment declares that the host must fill and did not.
 const unfilledPorts = (
@@ -89,21 +85,14 @@ const guardFillingsOf = (
 
   for (const [name, port] of ports)
     if (!port.optional && given[name] === undefined)
-      compile.findings.push(unfilled(at, "guard", name));
+      compile.findings.push(unfilled(at, "guardPort", name));
 
   return new Map(
     Object.entries(given).flatMap(([name, run]) => {
       if (run === undefined) return [];
 
       if (!ports.has(name)) {
-        compile.findings.push(
-          invalid(
-            [...at, name],
-            "UnknownField",
-            `the slot's fragment asks no guard ${name}`,
-            "Fill only the guards the fragment declares.",
-          ),
-        );
+        compile.findings.push(invalid([...at, name], "UnknownField", { about: "guardPort", name }));
 
         return [];
       }
@@ -139,17 +128,10 @@ export const slotsOf = (
     unfilledPorts(compile, fragment, callbacks, exits, place);
 
     if (Option.isSome(placement.reset) && resetOn === undefined)
-      compile.findings.push(unfilled(place, "reset selector", "resetOn"));
+      compile.findings.push(unfilled(place, "placement", "resetOn"));
 
     if (Option.isNone(placement.reset) && resetOn !== undefined)
-      compile.findings.push(
-        invalid(
-          [...place, "resetOn"],
-          "UnknownField",
-          "resetOn reads a reset value the placement declares no Schema for",
-          "Place the fragment with .resetOn(Schema) to name the reset value's Schema.",
-        ),
-      );
+      compile.findings.push(invalid([...place, "resetOn"], "UnknownField", { about: "placement" }));
 
     return {
       name,
@@ -182,13 +164,8 @@ const pathOfSlot = (name: string) =>
 const leaves = (target: Option.Option<Target>, placed: string) =>
   placed !== "" && Option.exists(target, (t) => !atOrBelow(t.path, placed));
 
-const leavingPlacement = (at: Path, what: string, slot: string, placed: string) =>
-  invalid(
-    at,
-    "LeavesPlacement",
-    `${what} moves out of ${placed}, where ${slot} is placed, in the turn it reaches ${slot}`,
-    `Move in a later turn, or place ${slot} where the move does not leave it, so the work it issues is not ended in the turn that issues it.`,
-  );
+const leavingPlacement = (at: Path, slot: string, placed: string) =>
+  invalid(at, "LeavesPlacement", { name: slot, other: placed });
 
 /**
  * The turns that would issue work into an instance they end: a raise into a slot from an
@@ -207,7 +184,7 @@ export const leavingFindings = (
         const at = placed.get(r.slot) ?? "";
 
         return leaves(alternative.target, at)
-          ? [leavingPlacement([...pathOfSlot(alternative.at), "raise", i], "a raise", r.slot, at)]
+          ? [leavingPlacement([...pathOfSlot(alternative.at), "raise", i], r.slot, at)]
           : [];
       }),
     ),
@@ -218,7 +195,7 @@ export const leavingFindings = (
       .flat()
       .flatMap((alternative) =>
         leaves(alternative.target, s.at)
-          ? [leavingPlacement(pathOfSlot(alternative.at), "a callback filling", s.name, s.at)]
+          ? [leavingPlacement(pathOfSlot(alternative.at), s.name, s.at)]
           : [],
       ),
   );

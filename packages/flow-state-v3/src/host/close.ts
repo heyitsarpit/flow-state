@@ -98,8 +98,7 @@ const cleanupsFailed = (failures: ReadonlyArray<Cause.Cause<unknown>>) =>
         {
           code: "CleanupFailed",
           path: ["dispose"],
-          summary: `${failures.length} cleanups failed as the Runtime closed`,
-          help: "Fix the failing cleanup; every failure's cause is on this error.",
+          details: { reason: "Closing" },
         } satisfies Finding,
       ];
 
@@ -107,16 +106,14 @@ const cleanupsFailed = (failures: ReadonlyArray<Cause.Cause<unknown>>) =>
 const releaseOverdue: Finding = {
   code: "ReleaseOverdue",
   path: ["dispose", "runtime"],
-  summary: "the Runtime's work was still closing one disposal bound after its core ended",
-  help: "Make each cleanup and call stop when interrupted; a later failure goes to the host's report.",
+  details: {},
 };
 
 const forgetFailed = flowError([
   {
     code: "StorageFailure",
     path: ["dispose", "forget"],
-    summary: "the store did not delete the scope's records",
-    help: "The saved data may still be there; dispose with forget again once the store answers.",
+    details: { reason: "failed" },
   },
 ]);
 

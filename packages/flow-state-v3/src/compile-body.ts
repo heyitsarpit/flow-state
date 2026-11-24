@@ -119,15 +119,14 @@ export type BodyFunction = (tokens: {
   readonly guards?: Values;
 }) => AnyBody;
 
-const unknownEvent = (at: Path, event: string, help: string) =>
-  invalid(at, "UnknownEvent", `no event ${event}`, help);
+const unknownEvent = (at: Path, event: string) => invalid(at, "UnknownEvent", { name: event });
 
 // RETURN_TYPE: the Compiled shape this part builds.
 const guardOf = (compile: Compile, element: AnyGuard, at: Path): Guard => {
   if (is.state(element)) {
     const path = compile.tokens.get(element);
 
-    if (path === undefined) compile.findings.push(foreign(at, "a guard's state token"));
+    if (path === undefined) compile.findings.push(foreign(at));
 
     return Guard.InState({
       state: path ?? internalsOf<TokenInternals>("state", element).path,
@@ -135,8 +134,7 @@ const guardOf = (compile: Compile, element: AnyGuard, at: Path): Guard => {
   }
 
   if (is.guard(element)) {
-    if (ownerOf("guard", element) !== compile.owner)
-      compile.findings.push(foreign(at, `the operation ${element.operation}`));
+    if (ownerOf("guard", element) !== compile.owner) compile.findings.push(foreign(at));
 
     return internalsOf<GuardInternals>("guard", element).make(slotOf(at));
   }
@@ -162,7 +160,7 @@ const targetOf = (
 
   if (history !== undefined) return Option.some(Target.History({ path: history }));
 
-  compile.findings.push(foreign([...at, "target"], "the target"));
+  compile.findings.push(foreign([...at, "target"]));
 
   return Option.none();
 };
@@ -210,14 +208,7 @@ const sendOf = (compile: Compile, token: SendToken, at: Path) => {
 
   return Option.match(sendEventOf(send.event), {
     onNone: () => {
-      compile.findings.push(
-        invalid(
-          [...at, "event"],
-          "WrongKind",
-          "a send's event is not an event of its target",
-          "Send the target's token, Target.E.X.from(f) or Target.E.X(payload), or a callback returning the event.",
-        ),
-      );
+      compile.findings.push(invalid([...at, "event"], "WrongKind", { about: "sendEvent" }));
 
       return Option.none<Action>();
     },
@@ -263,7 +254,7 @@ export const alternativeOf = (compile: Compile, raw: AnyAlternative, at: Path): 
     if (is.send(a)) return Option.toArray(sendOf(compile, a, place));
 
     if (ownerOf("action", a) !== compile.owner) {
-      compile.findings.push(foreign(place, "an action"));
+      compile.findings.push(foreign(place));
 
       return [];
     }
@@ -293,9 +284,7 @@ const levelOf = (compile: Compile, on: NonNullable<AnyState["on"]>, at: Path): L
       if (handler === undefined) return [];
 
       if (!compile.events.has(event)) {
-        compile.findings.push(
-          unknownEvent([...at, "on", event], event, "Handle only events the definition declares."),
-        );
+        compile.findings.push(unknownEvent([...at, "on", event], event));
 
         return [];
       }
@@ -308,13 +297,7 @@ const levelOf = (compile: Compile, on: NonNullable<AnyState["on"]>, at: Path): L
 
 const nameOf = (here: string) => (here === "" ? "the root" : here);
 
-const leafHasChildren = (here: string, at: Path) =>
-  invalid(
-    at,
-    "LeafHasChildren",
-    `the leaf ${here} declares a default or states`,
-    "Give a leaf only on and schedules.",
-  );
+const leafHasChildren = (here: string, at: Path) => invalid(at, "LeafHasChildren", { name: here });
 
 // A compound's default child, checked to be a direct child token of this definition.
 const defaultOf = (
@@ -327,19 +310,14 @@ const defaultOf = (
   const token = compile.tokens.get(given);
 
   if (token === undefined) {
-    compile.findings.push(foreign(at, "the default"));
+    compile.findings.push(foreign(at));
 
     return Option.none<string>();
   }
 
   if (!children.has(token)) {
     compile.findings.push(
-      invalid(
-        at,
-        "DefaultNotChild",
-        `${token} is not a direct child of ${nameOf(here)}`,
-        "Name a direct child as default.",
-      ),
+      invalid(at, "DefaultNotChild", { name: String(token), other: nameOf(here) }),
     );
 
     return Option.none<string>();
@@ -358,14 +336,7 @@ const chosenOf = (
 ) => {
   if (body.default !== undefined) return defaultOf(compile, body.default, children, here, at);
 
-  compile.findings.push(
-    invalid(
-      at,
-      "MissingDefault",
-      `${nameOf(here)} has no default`,
-      "Name a direct child as default.",
-    ),
-  );
+  compile.findings.push(invalid(at, "MissingDefault", { name: nameOf(here) }));
 
   return Option.none<string>();
 };
@@ -415,7 +386,7 @@ export const walkOf = (compile: Compile, body: AnyBody) => {
       Option.toArray(Option.fromUndefinedOr(compile.nodes.get(c))),
     );
 
-    unknownStates(compile, written, children, here, at);
+    unknownStates(compile, written, children, at);
 
     if (Option.isSome(node))
       nodes.push({
@@ -486,8 +457,7 @@ const levelFacts = (
 
 // One placed read, checked to be this definition's own operation's.
 const placementOf = (compile: Compile, activity: ActivityToken, at: Path) => {
-  if (ownerOf("activity", activity) !== compile.owner)
-    compile.findings.push(foreign(at, `the operation ${activity.operation}`));
+  if (ownerOf("activity", activity) !== compile.owner) compile.findings.push(foreign(at));
 
   return internalsOf<ActivityInternals>("activity", activity).make(slotOf(at));
 };
@@ -497,18 +467,10 @@ const unknownStates = (
   compile: Compile,
   written: Readonly<Partial<Record<string, AnyState>>>,
   children: ReadonlyArray<TreeNode>,
-  here: string,
   at: Path,
 ) => {
   const names = new Set(children.map((c) => c.name));
 
   for (const key of Object.keys(written).filter((k) => !names.has(k)))
-    compile.findings.push(
-      invalid(
-        [...at, "states", key],
-        "UnknownState",
-        `${nameOf(here)} has no child ${key}`,
-        "Write bodies only for the definition's states.",
-      ),
-    );
+    compile.findings.push(invalid([...at, "states", key], "UnknownState", { name: key }));
 };

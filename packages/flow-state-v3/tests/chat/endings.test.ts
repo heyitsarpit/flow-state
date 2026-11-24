@@ -118,7 +118,7 @@ describe("resends and keys (Operations R1, R15, I16; Records R3)", () => {
 describe("services at boot (Operations, Rows: MissingService)", () => {
   it("Operations Rows, S7: a setup that lacks the history service is refused at boot, naming the read and the service", async () => {
     await expect(missingHistory().run()).rejects.toThrow(
-      /MissingService.*Chat\/history.*HistoryApi/su,
+      /InvalidConfiguration.*Chat\/history needs the service .*HistoryApi/su,
     );
   });
 });

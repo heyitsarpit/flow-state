@@ -165,9 +165,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/operation-checks.ts",
-        find: '        invalid(\n          ["operations", name, ...place],\n          "WrongKind",',
+        find: 'invalid(["operations", name, ...place], "WrongKind", { about: "ending" })',
         replace:
-          '        invalid(\n          ["operations", name, ...place.join(".").split(".")],\n          "WrongKind",',
+          'invalid(["operations", name, ...place.join(".").split(".")], "WrongKind", { about: "ending" })',
       },
     ],
   },
@@ -205,8 +205,8 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/config.ts",
-        find: '  madeKind("mapping", "Map with E.X.from(f) of the machine body\'s tokens."),',
-        replace: "  Schema.Unknown,",
+        find: 'const Ending = Schema.Union([EventToken, madeKind("mapping")]).annotate({',
+        replace: "const Ending = Schema.Union([EventToken, Schema.Unknown]).annotate({",
       },
     ],
   },

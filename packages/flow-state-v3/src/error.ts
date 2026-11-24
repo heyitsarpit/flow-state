@@ -1,46 +1,11 @@
-import { Cause, Data, Option, Schema } from "effect";
-import { IssueCode } from "./core/vocabulary.ts";
+import { Cause, Data, Option, Schema, type SchemaAST, SchemaGetter } from "effect";
+import { CATALOG, Code, type DetailsOf } from "./core/catalog.ts";
+import type { CheckReason, Subject } from "./core/checks.ts";
+import { MESSAGES, type Message } from "./messages.ts";
 
-/**
- * Flow's closed list of diagnostic codes: the ones Flow produces. A code outside it is a defect in
- * Flow; a feature that produces a new code adds it here.
- */
-export const Code = Schema.Literals([
-  "SchemaValidation",
-  "InvalidConfiguration",
-  "Defect",
-  "GuardDefect",
-  "TwoDefaults",
-  "ImpureDefault",
-  "IdentityFieldOptional",
-  "ReservedStateName",
-  "UnknownNotUncertain",
-  "RuntimeNotReady",
-  "RuntimeDisposed",
-  "ConflictingActorRef",
-  "ForeignActorRef",
-  "MissingContextProvider",
-  "ContextCycle",
-  "BlockedByDependents",
-  "InvalidEvent",
-  "RecordUndecodable",
-  "RecordShapeChanged",
-  "RecordKept",
-  "SharedContract",
-  "KeyFieldOptional",
-  "StorageFailure",
-  "RunFailed",
-  "CleanupFailed",
-  "ReleaseOverdue",
-  "MissingService",
-  "InvalidProps",
-  "PropWithoutDefault",
-]);
+export { CATALOG, Code } from "./core/catalog.ts";
 
-/**
- * One of Flow's diagnostic codes.
- */
-export type Code = typeof Code.Type;
+export { MESSAGES } from "./messages.ts";
 
 /**
  * What kind of failure a diagnostic reports.
@@ -52,41 +17,133 @@ export const Classification = Schema.Literals(["Failure", "Defect", "Interruptio
  */
 export type Classification = typeof Classification.Type;
 
-// The detail keys Flow writes: a refusal's reason, a shared contract and its first operation, and
-// an issue's refusal and the callback slot that raised it.
-const Details = Schema.Struct({
-  reason: Schema.optionalKey(Schema.String),
-  contract: Schema.optionalKey(Schema.String),
-  first: Schema.optionalKey(Schema.String),
-  refused: Schema.optionalKey(IssueCode),
-  slot: Schema.optionalKey(Schema.NullOr(Schema.String)),
-});
+const Path = Schema.Array(Schema.Union([Schema.String, Schema.Finite]));
+
+// FLOW_STATE_ALLOW_UNKNOWN: details are checked against their code's own Schema, next.
+const AnyDetails = Schema.Record(Schema.String, Schema.Unknown);
+
+// Each code's details Schema, refusing a key the code does not name.
+const fits = (code: Code, details: Readonly<Record<string, unknown>>) =>
+  Option.isSome(
+    Schema.decodeUnknownOption(Schema.Struct(CATALOG[code].details))(details, {
+      onExcessProperty: "error",
+    }),
+  );
+
+// One code's diagnostic as data: what the arbitrary of a Diagnostic draws from, so every sample's
+// details are its code's.
+const variantOf = (code: Code) =>
+  Schema.Struct({
+    classification: Classification,
+    code: Schema.Literal(code),
+    path: Path,
+    details: Schema.Struct(CATALOG[code].details),
+  });
+
+class DiagnosticData extends Schema.TaggedError<DiagnosticData>()(
+  "Diagnostic",
+  Schema.Struct({
+    classification: Classification,
+    code: Code,
+    path: Path,
+    details: AnyDetails,
+  }).check(
+    Schema.makeFilter(({ code, details }) =>
+      fits(code, details) ? undefined : { path: ["details"], issue: "not this code's details" },
+    ),
+  ),
+  {
+    // RETURN_TYPE: named, since the link it draws makes this class.
+    toCodecArbitrary: (): SchemaAST.Link => drawn(),
+  },
+) {
+  get summary() {
+    return messageOf(this).summary;
+  }
+
+  get help() {
+    return messageOf(this).help;
+  }
+}
+
+// A Diagnostic drawn as one code's data: so every sample's details are its code's.
+// RETURN_TYPE: named, since it makes the class whose arbitrary it is.
+function drawn(): SchemaAST.Link {
+  return Schema.link<DiagnosticData>()(Schema.Union(Code.literals.map(variantOf)), {
+    decode: SchemaGetter.transform((data) => new DiagnosticData(data)),
+    encode: SchemaGetter.passthroughSupertype(),
+  });
+}
+
+// What a diagnostic says, read from the message table by its code.
+// RETURN_TYPE: the Message every table entry returns.
+const messageOf = (d: DiagnosticData): Message =>
+  // SAFETY: the class's check decoded `details` with its code's own Schema, so they are that code's.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one table entry per code, called with that code's details
+  (MESSAGES[d.code] as (path: typeof d.path, details: typeof d.details) => Message)(
+    d.path,
+    d.details,
+  );
+
+type DiagnosticOf<C extends Code> = Omit<DiagnosticData, "code" | "details"> & {
+  readonly code: C;
+  readonly details: DetailsOf<C>;
+};
 
 /**
- * One finding Flow reports: its code, where it is, what was found and what to do about it.
+ * One finding Flow reports: its class, its code, where it is and what was found, with what it says
+ * read from Flow's message table.
  *
  * **Details**
  *
- * `path` names the field, identity or bound (strings or finite numbers); `details` holds safe
- * values only; `help` is the corrective action. The class is its own Schema: it encodes and decodes
- * as data, and decoding refuses an unknown code or a non-finite number.
+ * `path` names the field, identity or bound (strings or finite numbers); `details` holds the safe
+ * values its code names, narrowed by `code`. `summary` and `help` are not stored: they are read
+ * from the code's message entry, so a Diagnostic made from its data alone reads the same. The
+ * value is its own Schema: it encodes and decodes as data, and decoding refuses an unknown code, a
+ * reason outside its code's closed set or a non-finite number.
  */
-export class Diagnostic extends Schema.TaggedError<Diagnostic>()("Diagnostic", {
-  classification: Classification,
-  code: Code,
-  path: Schema.Array(Schema.Union([Schema.String, Schema.Finite])),
-  details: Details,
-  summary: Schema.String,
-  help: Schema.String,
-}) {}
+export type Diagnostic = { readonly [C in Code]: DiagnosticOf<C> }[Code];
 
-const DEFECTS: ReadonlySet<Code> = new Set<Code>(["Defect", "GuardDefect"]);
+/**
+ * A Diagnostic's data: its class, code, path and details.
+ */
+export type DiagnosticInput = {
+  readonly [C in Code]: {
+    readonly classification: Classification;
+    readonly code: C;
+    readonly path: ReadonlyArray<string | number>;
+    readonly details: DetailsOf<C>;
+  };
+}[Code];
 
-// FLOW_STATE_ALLOW_UNKNOWN: a failure Flow wraps is whatever its source raised.
-const classify = (code: Code, cause: Option.Option<unknown>) => {
-  if (DEFECTS.has(code)) return "Defect" as const;
+type DiagnosticSchema = Schema.Codec<Diagnostic, Schema.Codec.Encoded<typeof DiagnosticData>> & {
+  new (input: DiagnosticInput): Diagnostic;
+};
 
-  if (Option.isNone(cause) || !Cause.isCause(cause.value)) return "Failure" as const;
+/**
+ * {@link Diagnostic}'s Schema and constructor.
+ */
+// SAFETY: one class makes every code's Diagnostic; its check decodes the details with the code's Schema, so each value is the member of the union its code names.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the class is one runtime shape whose type is the union narrowed by code
+export const Diagnostic = DiagnosticData as DiagnosticSchema;
+
+/**
+ * What a diagnostic finds, before Flow classes it: its code, where, and its details.
+ */
+export type Finding = {
+  readonly [C in Code]: {
+    readonly code: C;
+    readonly path: ReadonlyArray<string | number>;
+    readonly details: DetailsOf<C>;
+  };
+}[Code];
+
+// A Cause's class: a die is a Defect, a typed failure a Failure, else an interruption.
+const byCause = (
+  // FLOW_STATE_ALLOW_UNKNOWN: a failure Flow wraps is whatever its source raised.
+  cause: Option.Option<Cause.Cause<unknown>>,
+) => {
+  if (Option.isNone(cause)) return "Failure" as const;
 
   if (Cause.hasDies(cause.value)) return "Defect" as const;
 
@@ -94,23 +151,22 @@ const classify = (code: Code, cause: Option.Option<unknown>) => {
 };
 
 /**
- * What a diagnostic says, before Flow classifies it.
+ * The one rule that classes a diagnostic: its code's catalog row, or for a code classed by its
+ * Cause, the Cause its own failure carries.
  */
-export type Finding = Pick<Diagnostic, "code" | "path" | "summary" | "help"> & {
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a finding with no details is classified with none
-  readonly details?: Diagnostic["details"];
+// FLOW_STATE_ALLOW_UNKNOWN: a failure Flow wraps is whatever its source raised.
+export const classOf = (code: Code, cause: Option.Option<Cause.Cause<unknown>>) => {
+  const rule = CATALOG[code].class;
+
+  return rule === "ByCause" ? byCause(cause) : rule;
 };
 
+/**
+ * A finding as the Diagnostic it reports, classed by its code and its own Cause.
+ */
 // FLOW_STATE_ALLOW_UNKNOWN: a failure Flow wraps is whatever its source raised.
-const diagnosticOf = (finding: Finding, cause: Option.Option<unknown>) =>
-  new Diagnostic({
-    classification: classify(finding.code, cause),
-    code: finding.code,
-    path: finding.path,
-    details: finding.details ?? {},
-    summary: finding.summary,
-    help: finding.help,
-  });
+export const diagnosticOf = (finding: Finding, cause: Option.Option<Cause.Cause<unknown>>) =>
+  new Diagnostic({ ...finding, classification: classOf(finding.code, cause) });
 
 /**
  * Every Flow failure at a host boundary: one error with a closed code and every finding.
@@ -119,7 +175,8 @@ const diagnosticOf = (finding: Finding, cause: Option.Option<unknown>) =>
  *
  * `diagnostics` is never empty and `code` is its first entry's code: the failure that names the
  * boundary. A construction lists every violation it found, in declaration order, each with its
- * field path.
+ * field path. `cause` keeps the failure Flow wraps whole, in the process only: no renderer prints
+ * it.
  */
 export class FlowError extends Data.TaggedError("FlowError")<{
   readonly code: Code;
@@ -132,43 +189,59 @@ export class FlowError extends Data.TaggedError("FlowError")<{
   }
 }
 
-// FLOW_STATE_ALLOW_UNKNOWN: the failure Flow wraps, kept whole.
-const diagnosticsOf = (
-  findings: readonly [Finding, ...Array<Finding>],
-  cause: Option.Option<unknown>,
-) => {
-  const [first, ...rest] = findings;
-
-  return [diagnosticOf(first, cause), ...rest.map((f) => diagnosticOf(f, cause))] as const;
-};
-
 /**
  * One FlowError over its findings; its code is the first finding's.
  */
-export const flowError = (findings: readonly [Finding, ...Array<Finding>]) =>
-  new FlowError({ code: findings[0].code, diagnostics: diagnosticsOf(findings, Option.none()) });
+export const flowError = (findings: readonly [Finding, ...Array<Finding>]) => {
+  const [first, ...rest] = findings;
+
+  return new FlowError({
+    code: first.code,
+    diagnostics: [
+      diagnosticOf(first, Option.none()),
+      ...rest.map((f) => diagnosticOf(f, Option.none())),
+    ],
+  });
+};
 
 /**
- * One FlowError over its findings and the failure it wraps, which classifies them.
+ * One FlowError over its findings and the failure it wraps, which classes them.
  */
 // FLOW_STATE_ALLOW_UNKNOWN: the failure Flow wraps, kept whole.
-export const flowErrorOf = (findings: readonly [Finding, ...Array<Finding>], cause: unknown) =>
-  new FlowError({
-    code: findings[0].code,
-    diagnostics: diagnosticsOf(findings, Option.some(cause)),
+export const flowErrorOf = (findings: readonly [Finding, ...Array<Finding>], cause: unknown) => {
+  const [first, ...rest] = findings;
+  const own = Cause.isCause(cause) ? Option.some(cause) : Option.none();
+
+  return new FlowError({
+    code: first.code,
+    diagnostics: [diagnosticOf(first, own), ...rest.map((f) => diagnosticOf(f, own))],
     cause,
   });
+};
 
 /**
- * An InvalidConfiguration finding with the reason it was refused.
+ * One FlowError over diagnostics already classed, each by its own Cause, and the whole Cause.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: the failure Flow wraps, kept whole.
+export const flowErrorOver = (
+  diagnostics: readonly [Diagnostic, ...Array<Diagnostic>],
+  cause: Cause.Cause<unknown>,
+) => new FlowError({ code: diagnostics[0].code, diagnostics, cause });
+
+/**
+ * An InvalidConfiguration finding: the check that refused it, what it is about and the names it
+ * compares.
  */
 // RETURN_TYPE: the Finding protocol its callers collect.
 export const invalid = (
   path: ReadonlyArray<string | number>,
-  reason: string,
-  summary: string,
-  help: string,
-): Finding => ({ code: "InvalidConfiguration", path, details: { reason }, summary, help });
+  reason: CheckReason,
+  facts: {
+    readonly about?: Subject;
+    readonly name?: string;
+    readonly other?: string;
+  } = {},
+): Finding => ({ code: "InvalidConfiguration", path, details: { reason, ...facts } });
 
 /**
  * Throws a FlowError: the one way a public call refuses. Every other throw in Flow is a defect.
@@ -188,12 +261,7 @@ export const foreignActorRef = (
 ) =>
   raise(
     flowError([
-      {
-        code: "ForeignActorRef",
-        path,
-        summary: `${machine} is not a machine of this ${owner}'s app`,
-        help: `Use refs of the machines this ${owner}'s app lists.`,
-      },
+      { code: "ForeignActorRef", path, details: { reason: "NotInApp", name: machine, owner } },
     ]),
   );
 
@@ -216,28 +284,9 @@ export const lifeRejection = (
   code: "RuntimeNotReady" | "RuntimeDisposed",
   at: string,
   call: string,
-  ready: string,
   ended: "dispose" | "stop",
 ): Finding => {
-  if (code === "RuntimeNotReady")
-    return {
-      code,
-      path: [at],
-      summary: `${call} before ${ready}`,
-      help: "Await runtime.ready() before using the Runtime.",
-    };
+  if (code === "RuntimeNotReady") return { code, path: [at], details: { call } };
 
-  return ended === "stop"
-    ? {
-        code,
-        path: [at],
-        summary: `${call} after the Runtime stopped on a defect`,
-        help: "Create a new Runtime; dispose() returns the defect that stopped this one.",
-      }
-    : {
-        code,
-        path: [at],
-        summary: `${call} after dispose()`,
-        help: "Create a new Runtime after disposal.",
-      };
+  return { code, path: [at], details: { reason: ended === "stop" ? "Stopped" : "Disposed", call } };
 };

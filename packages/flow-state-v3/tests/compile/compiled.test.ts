@@ -146,8 +146,6 @@ describe("Diagnostic (Diagnostics R2, I2, T1)", () => {
     code: "InvalidConfiguration",
     path: ["states", 0],
     details: { reason: "WrongKind", refused: "InvalidTurn", slot: null },
-    summary: "a state is not a name",
-    help: "Write a name.",
   };
 
   const decode = Schema.decodeUnknownOption(Diagnostic);
@@ -166,6 +164,6 @@ describe("Diagnostic (Diagnostics R2, I2, T1)", () => {
     expect(Option.isNone(decode({ ...valid, details: { reason: Number.NaN } }))).toBe(true);
     expect(Option.isNone(decode({ ...valid, details: { refused: "Nope" } }))).toBe(true);
     expect(Option.isNone(decode({ ...valid, _tag: "Other" }))).toBe(true);
-    expect(Option.isNone(decode({ ...valid, help: undefined }))).toBe(true);
+    expect(Option.isNone(decode({ ...valid, path: undefined }))).toBe(true);
   });
 });

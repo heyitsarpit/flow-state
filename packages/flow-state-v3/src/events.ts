@@ -33,8 +33,7 @@ const invalidEvent = (tag: string, field: ReadonlyArray<string>) =>
     {
       code: "InvalidEvent",
       path: ["E", tag, ...field],
-      summary: `E.${tag} was given a payload its Schema refuses`,
-      help: "Give the event a payload of its declared fields.",
+      details: { reason: "PayloadRefused", name: tag },
     },
   ]);
 

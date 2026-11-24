@@ -42,10 +42,4 @@ export type Compile = {
 /**
  * A finding for a token of another definition.
  */
-export const foreign = (at: Path, what: string) =>
-  invalid(
-    at,
-    "ForeignToken",
-    `${what} is not this definition's`,
-    "Use the tokens the machine body receives: S, E and O of this definition.",
-  );
+export const foreign = (at: Path) => invalid(at, "ForeignToken");

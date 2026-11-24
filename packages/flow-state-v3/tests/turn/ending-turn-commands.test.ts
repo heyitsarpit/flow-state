@@ -397,7 +397,7 @@ describe("the last will: a listed cancel releases only work commanded in earlier
           },
         },
       })),
-    ).toThrow(/a callback filling moves out of OPEN/u);
+    ).toThrow(/moves out of OPEN/u);
     expect(() =>
       machine(leaving.Desk, ({ S }) => ({
         default: S.OPEN,

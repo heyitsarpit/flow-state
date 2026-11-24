@@ -77,7 +77,7 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     await sweptClean(Object.values((await stories()).pagerStories));
   });
 
-  it("Changes Props (E7): a total below zero or a page size of zero is refused InvalidProps at setProps and at create, and the pager keeps its props", async () => {
+  it("Changes Props (E7): a total below zero or a page size of zero is refused SchemaValidation (PropsRefused) at setProps and at create, and the pager keeps its props", async () => {
     const { PagerMachine } = await import("../../fixtures/search/machines/pager.ts");
     const { searchPaged } = await import("../../fixtures/search/paged-app.ts");
     const { SearchLive } = await import("../../fixtures/search/adapters/search.ts");
@@ -92,16 +92,16 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95 } });
 
     expect(() => pager.setProps({ size: 0 })).toThrow(
-      expect.objectContaining({ code: "InvalidProps" }),
+      expect.objectContaining({ code: "SchemaValidation" }),
     );
     expect(() => pager.setProps({ total: -1 })).toThrow(
-      expect.objectContaining({ code: "InvalidProps" }),
+      expect.objectContaining({ code: "SchemaValidation" }),
     );
     expect(Option.map(pager.getSnapshot(), (s) => s.props)).toEqual(
       Option.some({ total: 95, size: 20 }),
     );
     expect(() => runtime.createActor(PagerMachine, { input: {}, props: { size: 0 } })).toThrow(
-      expect.objectContaining({ code: "InvalidProps" }),
+      expect.objectContaining({ code: "SchemaValidation" }),
     );
   });
 });
@@ -175,7 +175,7 @@ describe("refused props shapes (Machines O1; Runtime O3)", () => {
           props: { total: Schema.Number },
         }),
       ),
-    ).toBe("PropWithoutDefault props.total");
+    ).toBe("InvalidConfiguration props.total");
   });
 
   it("Runtime O3: a ref on a machine that declares props is refused InvalidConfiguration at construction", async () => {

@@ -196,15 +196,15 @@ const runtimeOver = (app: Flow.App, services: Layer.Layer<never>) =>
   Flow.runtimeSetup<Flow.App<Record<never, never>>>({ app, services }).construct();
 
 // Every service the boot names missing, each a dead one: a call that needs one dies, an ending the
-// machine maps. Each MissingService diagnostic names its service's key in `details.reason`.
+// machine maps. Each MissingService finding names its service's key in `details.name`.
 // FLOW_STATE_ALLOW_UNKNOWN: a boot's failure, read only when it is a FlowError.
 const deadServices = (error: unknown) =>
   Layer.succeedContext(
     Context.makeUnsafe(
       new Map(
         (error instanceof Flow.FlowError ? error.diagnostics : [])
-          .filter((d) => d.code === "MissingService")
-          .flatMap((d) => Option.toArray(Option.fromUndefinedOr(d.details.reason)))
+          .filter((d) => d.code === "InvalidConfiguration" && d.details.reason === "MissingService")
+          .flatMap((d) => Option.toArray(Option.fromUndefinedOr(d.details.name)))
           .map((key) => [key, dead]),
       ),
     ),

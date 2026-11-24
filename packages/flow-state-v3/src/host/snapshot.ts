@@ -13,6 +13,7 @@ import { actorLifecycleOf, type Lifecycle, restingLifecycleOf } from "../core/li
 import type { AnyRow } from "../core/rows.ts";
 import { readRowsOf } from "../core/read-rows.ts";
 import type { Machines } from "../core/tx.ts";
+import type { DetailsOf } from "../core/catalog.ts";
 import type { IssueCode } from "../core/vocabulary.ts";
 import type { SavedSchedules, SavedTimer } from "../core/record-shape.ts";
 import {
@@ -24,11 +25,11 @@ import {
   sourceText,
   type World,
 } from "../core/world.ts";
-import { fateText, keepsBytes, notPersisted, type Unread, unreadCode } from "../core/fate.ts";
+import { fateText, notPersisted, type Unread, unreadCode } from "../core/fate.ts";
 import { Arming, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
 import type { AnyDefinition, KeyOfDecl, ReasonOfDecl, Machine, Operations } from "../definition.ts";
 import type { Parts } from "../derive.ts";
-import { type Classification, type Code, Diagnostic } from "../error.ts";
+import { type Diagnostic, diagnosticOf, type Finding } from "../error.ts";
 import type { Driver } from "./driver.ts";
 import { compiledOf } from "../compiled-of.ts";
 
@@ -193,69 +194,86 @@ const savedTimersOf = (saved: SavedSchedules) =>
 
 const NO_TIMERS: Timers = {};
 
-// The diagnostic code of an issue: a refused turn (a denial code, not a diagnostic) is the
-// configuration it was given, a callback that threw is a Defect.
-const DIAGNOSTIC_OF = {
-  InvalidTurn: "InvalidConfiguration",
-  GuardDefect: "GuardDefect",
-  Defect: "Defect",
-  StorageFailure: "StorageFailure",
-  CleanupFailed: "CleanupFailed",
-  ReleaseOverdue: "ReleaseOverdue",
-} as const satisfies Record<IssueCode, Code>;
+type IssueDetails = Pick<DetailsOf<"GuardDefect">, "refused" | "slot">;
 
-// What kind of failure each issue reports.
-const CLASS_OF = {
-  InvalidTurn: "Failure",
-  GuardDefect: "Defect",
-  Defect: "Defect",
-  StorageFailure: "Failure",
-  CleanupFailed: "Defect",
-  ReleaseOverdue: "Failure",
-} as const satisfies Record<IssueCode, Classification>;
+type Place = ReadonlyArray<string | number>;
+
+// The code each recorded issue is shown under: a refused turn (a denial code, not a diagnostic)
+// is the configuration it was given; a store's refusal names no reason of its own.
+const ISSUE_FINDING = {
+  InvalidTurn: (path: Place, details: IssueDetails) => ({
+    code: "InvalidConfiguration",
+    path,
+    details,
+  }),
+  GuardDefect: (path: Place, details: IssueDetails) => ({
+    code: "GuardDefect",
+    path,
+    details,
+  }),
+  Defect: (path: Place, details: IssueDetails) => ({ code: "Defect", path, details }),
+  StorageFailure: (path: Place, details: IssueDetails) => ({
+    code: "StorageFailure",
+    path,
+    details: { ...details, reason: "failed" },
+  }),
+  CleanupFailed: (path: Place, details: IssueDetails) => ({
+    code: "CleanupFailed",
+    path,
+    details,
+  }),
+  ReleaseOverdue: (path: Place, details: IssueDetails) => ({
+    code: "ReleaseOverdue",
+    path,
+    details,
+  }),
+} as const satisfies Record<IssueCode, (path: Place, details: IssueDetails) => Finding>;
 
 // An open issue as the Diagnostic a snapshot shows: its identity and source in the path, the
 // refusal and the callback slot that failed in details.
 const issueOf = (actor: ActorId, issue: Issue) =>
-  new Diagnostic({
-    classification: CLASS_OF[issue.code],
-    code: DIAGNOSTIC_OF[issue.code],
-    path: [actor.machine, actor.name, sourceText(issue.source)],
-    details: { refused: issue.code, slot: Option.getOrNull(issue.slot) },
-    summary: `${sourceText(issue.source)} raised ${issue.code}${Option.match(issue.slot, { onNone: () => "", onSome: (slot) => ` at ${slot}` })}`,
-    help: HELP_OF[issue.code],
-  });
+  diagnosticOf(
+    ISSUE_FINDING[issue.code]([actor.machine, actor.name, sourceText(issue.source)], {
+      refused: issue.code,
+      slot: Option.getOrNull(issue.slot),
+    }),
+    Option.none(),
+  );
 
-const FIX_CALLBACK =
-  "Fix the callback the slot names; the issue clears when this source next succeeds.";
+type UnreadDetails = DetailsOf<"RecordKept">;
 
-// What to do about each issue.
-const HELP_OF = {
-  InvalidTurn: FIX_CALLBACK,
-  GuardDefect: FIX_CALLBACK,
-  Defect: FIX_CALLBACK,
-  StorageFailure: FIX_CALLBACK,
-  CleanupFailed: FIX_CALLBACK,
-  ReleaseOverdue:
-    "Make the read's lookup stop when interrupted; the issue clears when the call ends.",
-} as const satisfies Record<IssueCode, string>;
+// The code a record the boot did not read is shown under.
+const UNREAD_FINDING = {
+  RecordKept: (path: Place, details: UnreadDetails) => ({
+    code: "RecordKept",
+    path,
+    details,
+  }),
+  RecordShapeChanged: (path: Place, details: UnreadDetails) => ({
+    code: "RecordShapeChanged",
+    path,
+    details,
+  }),
+  RecordUndecodable: (path: Place, details: UnreadDetails) => ({
+    code: "RecordUndecodable",
+    path,
+    details,
+  }),
+} as const satisfies Record<
+  ReturnType<typeof unreadCode>,
+  (path: Place, details: UnreadDetails) => Finding
+>;
 
-// How a record the boot did not read is shown: its boot report's code, and what happens to its
-// bytes by its fate (Records Fates): a reset one is replaced by the first save, any other is kept
-// until a build reads it or forget removes it.
-const SUMMARY = {
-  RecordKept: "is kept unread: a newer build or a machine this app does not declare wrote it",
-  RecordShapeChanged: "was written by another definition and could not be read",
-  RecordUndecodable: "could not be read",
-} as const;
-
-const unreadShown = (unread: Unread) => ({
-  code: unreadCode(unread),
-  summary: SUMMARY[unreadCode(unread)],
-  help: keepsBytes(unread.fate)
-    ? "The record is kept byte for byte: a build that reads it reads it again, and forget removes it."
-    : "Ensure the actor to start it fresh; its first save replaces the record.",
-});
+// A record the boot did not read, as the Diagnostic its snapshot shows: its code, and what
+// happens to its bytes by its fate (Records Fates).
+const unreadOf = (actor: ActorId, unread: Unread) =>
+  diagnosticOf(
+    UNREAD_FINDING[unreadCode(unread)]([actor.machine, actor.name], {
+      fate: unread.fate._tag,
+      detail: fateText(unread.fate),
+    }),
+    Option.none(),
+  );
 
 // The memory an ensure would start an identity with: what a kept record's snapshot shows.
 const freshStart = (compiled: Compiled, actor: ActorId) =>
@@ -339,15 +357,7 @@ export const snapshotIn = (
         state: compiled.initial,
         memory: freshStart(compiled, actor),
         lifecycle: restingLifecycleOf(world.life, "quarantined"),
-        issues: [
-          new Diagnostic({
-            classification: "Failure",
-            ...unreadShown(kept.value),
-            path: [actor.machine, actor.name],
-            details: { reason: fateText(kept.value.fate) },
-            summary: `the saved record of ${actor.name} ${unreadShown(kept.value).summary}`,
-          }),
-        ],
+        issues: [unreadOf(actor, kept.value)],
       }),
     );
 

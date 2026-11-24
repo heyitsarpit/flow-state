@@ -64,8 +64,7 @@ export const browserPlatform = () =>
                   {
                     code: "CleanupFailed",
                     path: ["dispose"],
-                    summary: "a cleanup failed after dispose stopped waiting for it",
-                    help: "Fix the failing cleanup; its cause is on this error.",
+                    details: { reason: "AfterDispose" },
                   },
                 ],
                 cause,

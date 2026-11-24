@@ -32,19 +32,12 @@ export const raisesOf = (compile: Compile, given: ReadonlyArray<Container>, at: 
   given.flatMap((element, i) =>
     Option.match(raiseOf(element), {
       onNone: () => {
-        compile.findings.push(
-          invalid(
-            [...at, i],
-            "WrongKind",
-            "a raise is not a slot's event token",
-            "Raise into a slot with E.slot.X or E.slot.X.from(f).",
-          ),
-        );
+        compile.findings.push(invalid([...at, i], "WrongKind", { about: "raise" }));
 
         return [];
       },
       onSome: (raise) => {
-        if (raise.owner !== compile.owner) compile.findings.push(foreign([...at, i], "a raise"));
+        if (raise.owner !== compile.owner) compile.findings.push(foreign([...at, i]));
 
         return [
           {

@@ -1,13 +1,12 @@
 import type { Compiled } from "../core/compiled.ts";
 import { type ActorId, actorKey, type Wiring } from "../core/world.ts";
 import type { Machine } from "../definition.ts";
-import { type Code, flowError, raise } from "../error.ts";
+import { type Finding, flowError, raise } from "../error.ts";
 import { actorIdOf, type ActorRef } from "./runtime.ts";
 import { compiledOf } from "../compiled-of.ts";
 
 // A context graph admission refuses: thrown before any work.
-const refused = (code: Code, path: ReadonlyArray<string>, summary: string, help: string) =>
-  flowError([{ code, path, summary, help }]);
+const refused = (finding: Finding) => flowError([finding]);
 
 /**
  * The context overrides a ref gives, its providers' refs' own included, by identity key, each
@@ -47,12 +46,11 @@ export const makeWiring = (
   defaults: ReadonlyMap<string, Readonly<Record<string, ActorRef>>>,
 ) => {
   const missing = (consumer: string, slot: string) =>
-    refused(
-      "MissingContextProvider",
-      [consumer, "context", slot],
-      `no provider is wired for the context slot ${slot} of ${consumer}`,
-      "Wire the slot in the machine's app entry, or in the ref's context.",
-    );
+    refused({
+      code: "MissingContextProvider",
+      path: [consumer, "context", slot],
+      details: { name: slot, other: consumer },
+    });
 
   // The identity a provider ref names, once its machine is one this app runs.
   const providerOf = (consumer: string, slot: string, ref: ActorRef) => {
@@ -60,12 +58,11 @@ export const makeWiring = (
 
     if (machines.get(compiledOf(ref.machine).id) !== ref.machine)
       return raise(
-        refused(
-          "ForeignActorRef",
-          [consumer, "context", slot],
-          `${slot} is wired to a ${compiledOf(ref.machine).id} that is not this Runtime's app's`,
-          "Wire context to refs of the machines this Runtime's app lists.",
-        ),
+        refused({
+          code: "ForeignActorRef",
+          path: [consumer, "context", slot],
+          details: { reason: "ProviderNotInApp", name: compiledOf(ref.machine).id },
+        }),
       );
 
     return actorIdOf(ref);
@@ -89,12 +86,11 @@ export const makeWiring = (
 
     if (provider.machine !== declared)
       return raise(
-        refused(
-          "InvalidConfiguration",
-          [compiled.id, "context", slot],
-          `${slot} is provided by ${declared}, not ${provider.machine}`,
-          `Wire ${slot} to an actor of ${declared}.`,
-        ),
+        refused({
+          code: "InvalidConfiguration",
+          path: [compiled.id, "context", slot],
+          details: { reason: "WrongProvider", name: declared ?? "", other: provider.machine },
+        }),
       );
 
     const inherited = given === undefined && ref !== undefined ? overridesOf(ref) : new Map();
@@ -119,12 +115,11 @@ export const makeWiring = (
 
       if (path.includes(key))
         return raise(
-          refused(
-            "ContextCycle",
-            [...path, key],
-            `the context of ${compiled.id} reaches ${key} again`,
-            "Make context flow one way: no actor may provide, directly or not, to its own provider.",
-          ),
+          refused({
+            code: "ContextCycle",
+            path: [...path, key],
+            details: { name: compiled.id, other: key },
+          }),
         );
 
       for (const [k, w] of wiringOf(provider, new Map([...inherited, ...overrides]), [

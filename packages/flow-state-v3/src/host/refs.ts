@@ -57,8 +57,6 @@ export const actorRef = entry(
             code: "InvalidConfiguration",
             path: [compiledOf(machine).id],
             details: { reason: "PropsOnSharedActor" },
-            summary: `${compiledOf(machine).id} declares props, so it has no shared actors`,
-            help: "Create its actors with createActor, which takes their props.",
           },
         ]),
       );
@@ -121,21 +119,18 @@ export const actorIdOf = (ref: ActorRef): ActorId => {
             ? {
                 code: "InvalidConfiguration" as const,
                 path: [compiled.id, "name"],
-                summary: `${compiled.id} has no input, so it is named by a literal string not starting with ${LOCAL_PREFIX}`,
-                help: "Name the actor with a literal string, or give the machine Flow.input fields.",
+                details: { reason: "NameNeedsInput", name: compiled.id },
               }
             : Option.match(field, {
                 onSome: (name) => ({
                   code: "SchemaValidation" as const,
                   path: [compiled.id, name],
-                  summary: `the input field ${name} of ${compiled.id} is missing or refused by its Schema`,
-                  help: `Give ${name} a value its Schema accepts.`,
+                  details: { reason: "InputRefused", name, other: compiled.id },
                 }),
                 onNone: () => ({
                   code: "SchemaValidation" as const,
                   path: [compiled.id],
-                  summary: `the input of ${compiled.id} has no encoded form, so it cannot name an actor`,
-                  help: "Name the actor by values JSON can hold: no non-finite number, lone surrogate or cycle.",
+                  details: { reason: "InputUnencodable", name: compiled.id },
                 }),
               }),
         ]),

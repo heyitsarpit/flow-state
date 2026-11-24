@@ -101,8 +101,7 @@ export const servicesFailed = (cause: unknown) =>
       {
         code: "Defect",
         path: ["services"],
-        summary: "the services Layer failed to build",
-        help: "Fix the failing service; its cause is on this error.",
+        details: { reason: "ServicesFailed" },
       },
     ],
     cause,
@@ -133,11 +132,9 @@ const findingsOf = (machines: ReadonlyArray<Compiled>, services: Context.Context
         .map(
           (key) =>
             ({
-              code: "MissingService",
+              code: "InvalidConfiguration",
               path: [compiled.id, "operations", operation.name],
-              details: { contract: operation.contract, reason: key.key },
-              summary: `${operation.contract} needs the service ${key.key}, which the Runtime's services lack`,
-              help: "Provide the service in the setup's services Layer, or in the Story's fixtures.",
+              details: { reason: "MissingService", name: key.key, other: operation.contract },
             }) satisfies Finding,
         ),
     ),
@@ -150,7 +147,6 @@ export const noStore = flowError([
   {
     code: "StorageFailure",
     path: ["services"],
-    summary: "persistence is on, but the services provide no Store",
-    help: "Provide a Store Layer in the setup's services, such as layerIndexedDb() from flow-state/persistence.",
+    details: { reason: "failed" },
   },
 ]);

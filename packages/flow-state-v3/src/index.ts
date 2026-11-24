@@ -44,6 +44,10 @@ export { Diagnostic, FlowError } from "./error.ts";
 
 export type { Classification, Code } from "./error.ts";
 
+export { render, renderAll } from "./render.ts";
+
+export type { Format } from "./render.ts";
+
 export type { Denial } from "./core/compiled.ts";
 
 export type { OutcomeFailure, OutcomeUnknown } from "./flow.ts";

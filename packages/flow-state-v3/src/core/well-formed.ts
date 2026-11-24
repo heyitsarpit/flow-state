@@ -20,30 +20,14 @@ const entryFindings = (seen: Seen, key: string, entry: Machine) => {
   const at = ["machines", key];
   const twice = seen.byMachine.get(entry);
 
-  if (twice !== undefined)
-    return [
-      invalid(
-        at,
-        "MachineTwice",
-        `the machine under ${key} is also under ${twice}`,
-        "List each machine once.",
-      ),
-    ];
+  if (twice !== undefined) return [invalid(at, "MachineTwice", { name: key, other: twice })];
 
   seen.byMachine.set(entry, key);
   const found: Array<Finding> = [];
   const sameId = seen.byId.get(compiledOf(entry).id);
 
   if (sameId === undefined) seen.byId.set(compiledOf(entry).id, key);
-  else
-    found.push(
-      invalid(
-        at,
-        "DuplicateMachineId",
-        `${key} and ${sameId} are both ${compiledOf(entry).id}`,
-        "Give every machine its own id.",
-      ),
-    );
+  else found.push(invalid(at, "DuplicateMachineId", { name: key, other: sameId }));
 
   for (const [name, bound] of Object.entries(declarationOf(entry.definition).operations)) {
     const first = seen.contracts.get(bound.contract);
@@ -52,12 +36,10 @@ const entryFindings = (seen: Seen, key: string, entry: Machine) => {
       seen.contracts.set(bound.contract, { identity: bound.identity, at: `${key}.${name}` });
     else if (first.identity !== bound.identity)
       found.push(
-        invalid(
-          [...at, "operations", name],
-          "DuplicateContractId",
-          `${key}.${name} and ${first.at} are two contracts with the id ${bound.contract}`,
-          "Give every contract its own id.",
-        ),
+        invalid([...at, "operations", name], "DuplicateContractId", {
+          name: `${key}.${name}`,
+          other: first.at,
+        }),
       );
   }
 
@@ -74,14 +56,7 @@ export const appFindings = (config: {
 }) => {
   const unknown = Object.keys(config)
     .filter((key) => !APP_FIELDS.has(key))
-    .map((key) =>
-      invalid(
-        [key],
-        "UnknownField",
-        `an app has no field ${key}`,
-        "Write an app as { id, machines }.",
-      ),
-    );
+    .map((key) => invalid([key], "UnknownField", { about: "appFields" }));
 
   const seen: Seen = { byMachine: new Map(), byId: new Map(), contracts: new Map() };
 
@@ -160,35 +135,21 @@ export const malformedOf = (compiled: Compiled) => {
   const at = ["machines", compiled.id];
 
   if (!Predicate.hasProperty(compiled, "events") || !(compiled.events instanceof Map))
-    return Option.some(
-      invalid(
-        at,
-        "MissingEvents",
-        `${compiled.id} has no events table`,
-        "Build the machine with machine(); a Runtime runs only what it compiled.",
-      ),
-    );
+    return Option.some(invalid(at, "MissingEvents", { name: compiled.id }));
 
   for (const operation of compiled.operations.values()) {
     const outside = operation.keyFields.filter((f) => !operation.inputFields.includes(f));
 
     if (outside.length > 0)
       return Option.some(
-        invalid(
-          [...at, "operations", operation.name],
-          "KeyOutsideInput",
-          `${operation.name}'s key fields ${outside.join(", ")} are not input fields`,
-          "Key an operation only by fields of its input.",
-        ),
+        invalid([...at, "operations", operation.name], "KeyOutsideInput", {
+          name: operation.name,
+          other: outside.join(", "),
+        }),
       );
   }
 
   return Option.map(bareFunction(compiled), (path) =>
-    invalid(
-      [...at, path],
-      "BareFunction",
-      `${compiled.id} holds a function at ${path} that is not a Slot`,
-      "Build the machine with machine(); every closure is a named Slot.",
-    ),
+    invalid([...at, path], "BareFunction", { name: compiled.id }),
   );
 };

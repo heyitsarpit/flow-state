@@ -116,7 +116,7 @@ describe("the hostile table: a copy is never taken for a made value (Operations 
 
   it("Operations R10: a definition argument whose every read throws is one Defect finding at the definition's path, not at the call's name", () => {
     expect(reasons(() => Flow.machine(loose(trapped()), () => loose({})))).toEqual([
-      ["Defect", "definition"],
+      ["ReadThrew", "definition"],
     ]);
   });
 

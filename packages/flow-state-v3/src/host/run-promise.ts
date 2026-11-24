@@ -12,8 +12,7 @@ const runFailed = (cause: Cause.Cause<unknown>) =>
       {
         code: "RunFailed",
         path: ["runPromise"],
-        summary: "the Effect runPromise ran did not succeed",
-        help: "Read the cause on this error: the Effect failed, died or was interrupted.",
+        details: {},
       },
     ],
     cause,
@@ -36,13 +35,7 @@ export const makeRunPromise = <R>(driver: Driver) => {
       if (Verdict.$is("Reject")(verdict))
         return yield* Effect.fail(
           flowError([
-            lifeRejection(
-              verdict.code,
-              "runPromise",
-              "runPromise",
-              "ready()",
-              endedBy(driver.world().life),
-            ),
+            lifeRejection(verdict.code, "runPromise", "runPromise", endedBy(driver.world().life)),
           ]),
         );
 

@@ -28,8 +28,7 @@ const refusalOf = (name: string, cause: unknown) =>
           {
             code: "Defect",
             path: [name],
-            summary: `${name} failed on a value no check refused`,
-            help: "Pass the values this call's type names; the cause on this error is what failed.",
+            details: { reason: "CallFailed", name },
           },
         ],
         cause,

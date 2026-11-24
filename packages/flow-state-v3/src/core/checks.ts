@@ -1,0 +1,165 @@
+import { Schema, Struct } from "effect";
+
+/**
+ * When a check finds its fault: in a definition, a machine body, an app, a Runtime setup or a
+ * running Runtime's call.
+ */
+export type Stage = "definition" | "machine" | "app" | "setup" | "runtime";
+
+/**
+ * What a check's finding does: an error refuses the construction, a warning only reports.
+ */
+export type Severity = "error" | "warning";
+
+type Check = { readonly severity: Severity; readonly stage: Stage };
+
+const error = (stage: Stage) => ({ severity: "error", stage }) satisfies Check;
+
+/**
+ * Every configuration check Flow runs, by the reason its finding names: how severe it is and when
+ * it runs. `InvalidConfiguration`'s closed reasons are its keys.
+ */
+export const CHECKS = {
+  WrongKind: error("definition"),
+  MissingField: error("definition"),
+  UnknownField: error("definition"),
+  ForeignToken: error("machine"),
+  UnknownEvent: error("definition"),
+  UnknownState: error("machine"),
+  DuplicateName: error("definition"),
+  InvalidName: error("definition"),
+  EmptyCompound: error("definition"),
+  NoSource: error("definition"),
+  ReservedField: error("definition"),
+  ComputedStart: error("definition"),
+  NameCollision: error("definition"),
+  PropWithoutDefault: error("definition"),
+  PersistWithoutOutput: error("definition"),
+  KeyOutsideInput: error("definition"),
+  TwoProviders: error("definition"),
+  DelayOutOfRange: error("machine"),
+  ArmedAndDisarmed: error("machine"),
+  ArmOnKeyed: error("machine"),
+  ArmOnBesideRestart: error("machine"),
+  ScheduleUndeclared: error("machine"),
+  KeysMissing: error("machine"),
+  KeysUnexpected: error("machine"),
+  RestartOnUndeclared: error("machine"),
+  RestartOnMissing: error("machine"),
+  ReasonUndeclared: error("machine"),
+  ReasonMissing: error("machine"),
+  Unfilled: error("machine"),
+  LeavesPlacement: error("machine"),
+  UnhandledEvent: error("machine"),
+  DuplicateReaction: error("machine"),
+  LeafHasChildren: error("machine"),
+  DefaultNotChild: error("machine"),
+  MissingDefault: error("machine"),
+  MachineTwice: error("app"),
+  DuplicateMachineId: error("app"),
+  DuplicateContractId: error("app"),
+  MissingEvents: error("app"),
+  BareFunction: error("app"),
+  MissingService: error("setup"),
+  PropsOnSharedActor: error("runtime"),
+  NameNeedsInput: error("runtime"),
+  WrongProvider: error("runtime"),
+} as const satisfies Record<string, Check>;
+
+/**
+ * A check's reason: one key of {@link CHECKS}.
+ */
+export const CheckReason = Schema.Literals(Struct.keys(CHECKS));
+
+/**
+ * The decoded {@link CheckReason}.
+ */
+export type CheckReason = typeof CheckReason.Type;
+
+/**
+ * What a finding is about: a value Flow makes, a part of a configuration or a declared name. The
+ * message table words each one.
+ */
+export const Subject = Schema.Literals([
+  "definition",
+  "machine",
+  "app",
+  "ref",
+  "contract",
+  "bound",
+  "state",
+  "history",
+  "event",
+  "mapping",
+  "action",
+  "activity",
+  "guard",
+  "send",
+  "change",
+  "propChange",
+  "initial",
+  "input",
+  "private",
+  "uncertain",
+  "entry",
+  "context",
+  "memory",
+  "stateName",
+  "fragment",
+  "placement",
+  "placed",
+  "subroutineState",
+  "exit",
+  "exitTo",
+  "callback",
+  "raise",
+  "notify",
+  "emit",
+  "guardPort",
+  "optional",
+  "ending",
+  "events",
+  "states",
+  "memoryField",
+  "scheduleDecl",
+  "definitionId",
+  "persist",
+  "operationsCallback",
+  "operations",
+  "emits",
+  "props",
+  "definitionFields",
+  "handlers",
+  "delay",
+  "schedulePlacement",
+  "filling",
+  "stateBody",
+  "machineBody",
+  "body",
+  "setupApp",
+  "servicesLayer",
+  "scope",
+  "captureMs",
+  "scopeWithPersistence",
+  "appFields",
+  "contextSchema",
+  "contextReads",
+  "contextSelect",
+  "contextToken",
+  "sendEvent",
+  "reactionWhen",
+  "reactionEvent",
+  "abandoned",
+  "pauseReason",
+  "slot",
+  "schedule",
+  "prop",
+  "publicEvent",
+  "internalEvent",
+  "configuration",
+]);
+
+/**
+ * The decoded {@link Subject}.
+ */
+export type Subject = typeof Subject.Type;

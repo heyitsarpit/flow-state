@@ -95,7 +95,7 @@ describe("the search box (Operations R3, R4, R5)", () => {
 
   it("Operations Rows, S7: a setup that lacks the search service is refused at boot, by name", async () => {
     await expect(missingSearch().run()).rejects.toThrow(
-      /MissingService.*Search\/suggestions.*SearchApi/su,
+      /InvalidConfiguration.*Search\/suggestions needs the service .*SearchApi/su,
     );
   });
 });

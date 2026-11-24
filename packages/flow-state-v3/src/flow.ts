@@ -213,14 +213,7 @@ export const slotReadsOf = (
   const spec = Result.getOrUndefined(specOf(slot));
 
   if (!Schema.isSchema(slot.schema))
-    return Result.fail([
-      invalid(
-        [...at, "schema"],
-        "WrongKind",
-        `context slot ${name} has no Schema`,
-        "Read a token, Flow.context(X.M.field), or derive: Flow.context(Schema, { reads, select }).",
-      ),
-    ]);
+    return Result.fail([invalid([...at, "schema"], "WrongKind", { about: "contextSchema", name })]);
 
   return slot.form === "pass" ? passOf(name, spec) : derivedOf(name, spec);
 };
@@ -231,15 +224,7 @@ const passOf = (name: string, token: unknown) => {
   const at = ["context", name];
 
   return Option.match(readerOf(token), {
-    onNone: () =>
-      Result.fail([
-        invalid(
-          at,
-          "WrongKind",
-          `context slot ${name} has no token to read and no reads`,
-          "Read a token, Flow.context(X.M.field), or derive: Flow.context(Schema, { reads, select }).",
-        ),
-      ]),
+    onNone: () => Result.fail([invalid(at, "WrongKind", { about: "contextSchema", name })]),
     onSome: (reader) =>
       Result.succeed({
         provider: reader,
@@ -260,24 +245,10 @@ const derivedOf = (name: string, spec: unknown) => {
   const findings: Array<Finding> = [];
 
   if (!Predicate.isFunction(select))
-    findings.push(
-      invalid(
-        [...at, "select"],
-        "WrongKind",
-        `context slot ${name} has no select function`,
-        "Give a derived slot select: (reads) => value.",
-      ),
-    );
+    findings.push(invalid([...at, "select"], "WrongKind", { about: "contextSelect", name }));
 
   if (reads.length === 0)
-    findings.push(
-      invalid(
-        [...at, "reads"],
-        "WrongKind",
-        `context slot ${name} reads nothing`,
-        "Name the slot's reads: { reads: { lines: Cart.M.lines } }.",
-      ),
-    );
+    findings.push(invalid([...at, "reads"], "WrongKind", { about: "contextReads", name }));
 
   const known = readsOf(at, reads, findings);
   const first = known[0];
@@ -311,20 +282,10 @@ const readsOf = (
 };
 
 const notAToken = (at: ReadonlyArray<string>) =>
-  invalid(
-    at,
-    "WrongKind",
-    `${at.join(".")} is not a Flow token`,
-    "Read a provider's X.M.field, X.S.STATE or X.state.",
-  );
+  invalid(at, "WrongKind", { about: "contextToken" });
 
 const secondProvider = (at: ReadonlyArray<string>, read: Reader, first: Reader) =>
-  invalid(
-    at,
-    "TwoProviders",
-    `${at.join(".")} comes from ${read.provider}, not ${first.provider}`,
-    "A slot binds one provider: give the other provider's values a slot of their own.",
-  );
+  invalid(at, "TwoProviders", { name: read.provider, other: first.provider });
 
 // FLOW_STATE_ALLOW_UNKNOWN: an authored select, of the signature its slot's declaration types.
 type Select = (...args: ReadonlyArray<never>) => unknown;

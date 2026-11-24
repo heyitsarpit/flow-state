@@ -45,7 +45,7 @@ export type PropsPatchOf<D extends AnyDefinition> = {
  *
  * **Gotchas**
  *
- * - A patch with a prop its Schema refuses throws `InvalidProps` and sends nothing.
+ * - A patch with a prop its Schema refuses throws `SchemaValidation` and sends nothing.
  */
 export type LocalActor<D extends AnyDefinition = AnyDefinition> = Actor<D> & {
   readonly setProps: (patch: PropsPatchOf<D>) => void;
@@ -53,7 +53,7 @@ export type LocalActor<D extends AnyDefinition = AnyDefinition> = Actor<D> & {
 
 /**
  * A local machine's props as given, each checked by its Schema: an unknown or refused prop throws
- * `InvalidProps`. A prop given as `undefined` is kept, for its default.
+ * `SchemaValidation`. A prop given as `undefined` is kept, for its default.
  */
 export const checkedProps = (compiled: Compiled, given: Values, what: string) => {
   const refused = Object.entries(given).filter(
@@ -67,10 +67,9 @@ export const checkedProps = (compiled: Compiled, given: Values, what: string) =>
   const [first, ...rest] = refused.map(
     ([name]) =>
       ({
-        code: "InvalidProps",
+        code: "SchemaValidation",
         path: [compiled.id, "props", name],
-        summary: `${what} gives ${name} a value its Schema refuses, or no such prop`,
-        help: "Give each prop a value of its declared Schema.",
+        details: { reason: "PropsRefused", name, other: what },
       }) satisfies Finding,
   );
 

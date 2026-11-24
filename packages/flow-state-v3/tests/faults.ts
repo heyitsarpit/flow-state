@@ -30,6 +30,7 @@ import { placementFaults } from "./placement-faults.ts";
 import { endingFaults } from "./ending-faults.ts";
 import { emitFaults } from "./emit-faults.ts";
 import { uiFaults } from "./ui-faults.ts";
+import { diagnosticsFaults } from "./diagnostics-faults.ts";
 
 /**
  * A planted fault: a named wrong behaviour of the runtime, the test files that catch it, the Spec
@@ -265,6 +266,7 @@ const planted: ReadonlyArray<Fault> = [
   ...endingFaults,
   ...emitFaults,
   ...uiFaults,
+  ...diagnosticsFaults,
   ...restoreFaults,
   ...recordFaults,
   ...releaseFaults,

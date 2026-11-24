@@ -11,7 +11,7 @@ import { Diagnostic, type Code, type FlowError } from "../../src/index.ts";
 declare const error: FlowError;
 
 // StorageFailure's closed reasons (Operations, Catalog).
-type StorageReason = "quota" | "closed" | "aborted" | "failed" | "silent";
+type StorageReason = "quota" | "closed" | "aborted" | "failed";
 
 describe("Diagnostic and FlowError (Diagnostics O1)", () => {
   it("code is the catalog's literal union, and a misspelt code is a type error", () => {
@@ -28,20 +28,28 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
 
     /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the build makes compile */
     if (first.code === "StorageFailure")
-      // @ts-expect-error T100 builds details per code (Diagnostics O1); delete this line when it types
       expectTypeOf(first.details.reason).toEqualTypeOf<StorageReason>();
   });
 
   it("a Diagnostic is made from its data alone: summary and help come from the message table", () => {
     expectTypeOf<Diagnostic["summary"]>().toEqualTypeOf<string>();
     expectTypeOf<Diagnostic["help"]>().toEqualTypeOf<string>();
+    expectTypeOf(
+      new Diagnostic({
+        classification: "Failure",
+        code: "StorageFailure",
+        path: ["dispose", "forget"],
+        details: { reason: "closed" },
+      }),
+    ).toEqualTypeOf<Diagnostic>();
 
-    // @ts-expect-error T100 builds the message table (Diagnostics O1); delete this line when it types
     void new Diagnostic({
       classification: "Failure",
       code: "StorageFailure",
       path: ["dispose", "forget"],
       details: { reason: "closed" },
+      // @ts-expect-error Diagnostics O1: a Diagnostic stores no sentence; its summary is the message table's
+      summary: "the store did not answer",
     });
   });
 
@@ -53,7 +61,6 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
 
   it("every code union is a subset of Code (Operations I18)", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the build makes compile */
-    // @ts-expect-error T100 builds the catalog (Operations R13, I18); delete this line when it types
     expectTypeOf<ReportCode>().toExtend<Code>();
   });
 });
@@ -63,19 +70,14 @@ type Format = "text" | "terse" | "json";
 describe("render and renderAll (Diagnostics O4)", () => {
   it("render takes a Diagnostic and renderAll a FlowError, each with an optional format, and both return text", () => {
     /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: each exact positive is its own line, which the build makes compile */
-    // @ts-expect-error T100 builds render (Diagnostics O4); delete this line when it types
     expectTypeOf(Root.render).parameters.toEqualTypeOf<[Diagnostic, (Format | undefined)?]>();
-    // @ts-expect-error T100 builds render (Diagnostics O4); delete this line when it types
     expectTypeOf(Root.render).returns.toEqualTypeOf<string>();
-    // @ts-expect-error T100 builds renderAll (Diagnostics O4); delete this line when it types
     expectTypeOf(Root.renderAll).parameters.toEqualTypeOf<[FlowError, (Format | undefined)?]>();
-    // @ts-expect-error T100 builds renderAll (Diagnostics O4); delete this line when it types
     expectTypeOf(Root.renderAll).returns.toEqualTypeOf<string>();
   });
 
   it("a user's report line types with no annotation", () => {
     /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: each exact positive is its own line, which the build makes compile */
-    // @ts-expect-error T100 builds render (Diagnostics O4); delete this line when it types
     const lines = (e: FlowError) => e.diagnostics.map((d) => `${d.code}: ${Root.render(d)}`);
 
     expectTypeOf(lines).returns.toEqualTypeOf<Array<string>>();

@@ -41,14 +41,7 @@ const fixedDelay = (compile: Compile, delay: Duration.Input, at: Path) => {
   const ms = msOf(delay);
 
   if (!Number.isFinite(ms) || ms < 0 || ms > TIMER_LIMIT_MS)
-    compile.findings.push(
-      invalid(
-        [...at, "schedule"],
-        "DelayOutOfRange",
-        "a schedule's delay is not between 0 and 2^31 - 1 ms",
-        "Give the schedule a finite delay of at most 2^31 - 1 ms (about 24.8 days).",
-      ),
-    );
+    compile.findings.push(invalid([...at, "schedule"], "DelayOutOfRange"));
 
   return ms;
 };
@@ -69,33 +62,14 @@ const armingOf = (
   for (const [n, event] of disarming.entries())
     if (arming.includes(event))
       compile.findings.push(
-        invalid(
-          [...at, "disarmOn", n],
-          "ArmedAndDisarmed",
-          `${event} both arms and disarms the schedule ${name}`,
-          "List an event in armOn or in disarmOn, not both.",
-        ),
+        invalid([...at, "disarmOn", n], "ArmedAndDisarmed", { name, other: event }),
       );
 
   if (keyed && armOn.length > 0)
-    compile.findings.push(
-      invalid(
-        [...at, "armOn"],
-        "ArmOnKeyed",
-        `the keyed schedule ${name} lists armOn`,
-        "A keyed schedule arms each key as it appears: drop armOn.",
-      ),
-    );
+    compile.findings.push(invalid([...at, "armOn"], "ArmOnKeyed", { name }));
   else if (config.restartOn !== undefined)
     for (const n of armOn.flatMap((element, i) => (is.entry(element) ? [] : [i])))
-      compile.findings.push(
-        invalid(
-          [...at, "armOn", n],
-          "ArmOnBesideRestart",
-          `the schedule ${name} lists an event in armOn beside restartOn`,
-          "Beside restartOn, armOn may hold only Flow.entry.",
-        ),
-      );
+      compile.findings.push(invalid([...at, "armOn", n], "ArmOnBesideRestart", { name }));
 
   return { arming, disarming };
 };
@@ -136,7 +110,7 @@ export const scheduleOf = (
   const send = endingOf(config.send);
 
   if (!Option.exists(send, (ending) => compile.sends.has(ending.token)))
-    compile.findings.push(foreign([...at, "send"], "the send event"));
+    compile.findings.push(foreign([...at, "send"]));
 
   const armOn = config.armOn ?? [];
   const { arming, disarming } = armingOf(compile, name, config, keyed, at);
@@ -195,15 +169,7 @@ const placementRows = (
   name: string,
   at: Path,
 ) => {
-  if (Option.isNone(declared))
-    return [
-      invalid(
-        at,
-        "ScheduleUndeclared",
-        `the schedule ${name} is not declared on the definition`,
-        `Declare it on the definition: schedules: { ${name}: {} }.`,
-      ),
-    ];
+  if (Option.isNone(declared)) return [invalid(at, "ScheduleUndeclared", { name })];
 
   if (!Predicate.isObject(entry)) return [];
 
@@ -216,70 +182,25 @@ const placementRows = (
   const written = Predicate.isObject(paused) ? Object.keys(paused) : [];
 
   const checks: ReadonlyArray<readonly [boolean, Finding]> = [
-    [
-      decl.key !== undefined && !has("keys"),
-      invalid(
-        at,
-        "KeysMissing",
-        `the keyed schedule ${name} is placed without keys`,
-        "Give a keyed schedule keys: ({ memory }) => [key records].",
-      ),
-    ],
-    [
-      decl.key === undefined && has("keys"),
-      invalid(
-        [...at, "keys"],
-        "KeysUnexpected",
-        `the schedule ${name} is declared without a key`,
-        `Declare its key on the definition: schedules: { ${name}: { key: { ... } } }, or drop keys.`,
-      ),
-    ],
+    [decl.key !== undefined && !has("keys"), invalid(at, "KeysMissing", { name })],
+    [decl.key === undefined && has("keys"), invalid([...at, "keys"], "KeysUnexpected", { name })],
     [
       decl.restartOn === undefined && has("restartOn"),
-      invalid(
-        [...at, "restartOn"],
-        "RestartOnUndeclared",
-        `the schedule ${name} declares no restartOn`,
-        `Declare its selection's Schema on the definition: schedules: { ${name}: { restartOn: Schema } }, or drop restartOn.`,
-      ),
+      invalid([...at, "restartOn"], "RestartOnUndeclared", { name }),
     ],
-    [
-      decl.restartOn !== undefined && !has("restartOn"),
-      invalid(
-        at,
-        "RestartOnMissing",
-        `the schedule ${name} declares restartOn and is placed without one`,
-        "Give the placement its restartOn: (input) => selection.",
-      ),
-    ],
+    [decl.restartOn !== undefined && !has("restartOn"), invalid(at, "RestartOnMissing", { name })],
     ...written
       .filter((r) => !reasons.includes(r))
       .map(
         (reason) =>
           [
             true,
-            invalid(
-              [...at, "paused", reason],
-              "ReasonUndeclared",
-              `the schedule ${name} declares no pause reason ${reason}`,
-              "Name the reason in its declaration's pausedBy, or drop it.",
-            ),
+            invalid([...at, "paused", reason], "ReasonUndeclared", { name, other: reason }),
           ] as const,
       ),
     ...reasons
       .filter((r) => Predicate.isObject(paused) && !Object.hasOwn(paused, r))
-      .map(
-        (reason) =>
-          [
-            true,
-            invalid(
-              at,
-              "ReasonMissing",
-              `the schedule ${name} has no callback for its reason ${reason}`,
-              "Give every declared reason its callback in paused.",
-            ),
-          ] as const,
-      ),
+      .map((reason) => [true, invalid(at, "ReasonMissing", { name, other: reason })] as const),
   ];
 
   return checks.flatMap(([refused, finding]) => (refused ? [finding] : []));
@@ -288,16 +209,7 @@ const placementRows = (
 // A schedule placed again below a state that places it: both are active at once, and an unkeyed
 // schedule shows one timer.
 const nestedPlacement = (above: ReadonlySet<string>, name: string, at: Path) =>
-  above.has(name)
-    ? [
-        invalid(
-          at,
-          "DuplicateName",
-          `the schedule ${name} is placed here and in a state above`,
-          "Place a schedule in states that are never active together, or declare a second name.",
-        ),
-      ]
-    : [];
+  above.has(name) ? [invalid(at, "DuplicateName", { about: "schedulePlacement", name })] : [];
 
 /**
  * Every placement of a machine body checked against its definition's declaration, state by state:
@@ -357,7 +269,7 @@ const eventsOf = (
       !Predicate.hasProperty(element, "tag") ||
       !Predicate.isString(element.tag)
     ) {
-      compile.findings.push(foreign([...at, n], "an armOn or disarmOn event"));
+      compile.findings.push(foreign([...at, n]));
 
       return [];
     }

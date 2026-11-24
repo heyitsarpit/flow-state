@@ -471,9 +471,7 @@ export const makeDriver = (options: {
     const verdict = admit(world.life, next);
 
     if (Verdict.$is("Reject")(verdict))
-      return raise(
-        flowError([lifeRejection(verdict.code, what, what, "ready()", endedBy(world.life))]),
-      );
+      return raise(flowError([lifeRejection(verdict.code, what, what, endedBy(world.life))]));
   };
 
   const offer = (next: Input, what: string) => {
@@ -525,8 +523,7 @@ export const makeDriver = (options: {
             {
               code: "InvalidEvent",
               path: [actor.machine, tag],
-              summary: `${tag} is not a public event of ${actor.machine} with a valid payload`,
-              help: "Send a public event of this machine with a payload its Schema accepts.",
+              details: { reason: "NotPublic", name: tag, other: actor.machine },
             },
           ]),
         );
@@ -547,8 +544,7 @@ export const makeDriver = (options: {
             {
               code: "CleanupFailed",
               path: [actor.machine, actor.name],
-              summary: `${actor.name}'s cleanup failed when its actor ended`,
-              help: "Fix the failing cleanup; disposeActor on this ref lifts the quarantine.",
+              details: { reason: "Quarantined" },
             },
           ],
           cause,

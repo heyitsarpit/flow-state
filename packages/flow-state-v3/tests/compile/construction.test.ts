@@ -418,7 +418,7 @@ describe("Schemas and event constructors (Compile R14)", () => {
     expect(Lamp.E.Flip()).toEqual({ _tag: "Flip" });
     expect(Lamp.E.Dim({ level: 2 })).toEqual({ _tag: "Dim", level: 2 });
     expect(refusal(() => Lamp.E.Dim(loose({ level: "high" })))).toEqual([
-      ["InvalidEvent", null, "E.Dim.level"],
+      ["InvalidEvent", "PayloadRefused", "E.Dim.level"],
     ]);
   });
 
@@ -849,7 +849,7 @@ describe("a construction callback that throws, or no definition (Compile R2; Dia
         }),
       );
 
-    expect(refusal(construct)).toEqual([["Defect", null, "operations"]]);
+    expect(refusal(construct)).toEqual([["Defect", "OperationsThrew", "operations"]]);
     assert.throws(construct, (error) => error instanceof FlowError && error.cause === thrown);
   });
 
@@ -860,7 +860,7 @@ describe("a construction callback that throws, or no definition (Compile R2; Dia
           throw new Error("boom");
         }),
       ),
-    ).toEqual([["Defect", null, "body"]]);
+    ).toEqual([["Defect", "BodyThrew", "body"]]);
   });
 
   it("Compile R2, R4: machine(null) is refused WrongKind at its definition, never a raw TypeError", () => {

@@ -103,8 +103,7 @@ export const makeEmits = (report: (cause: Cause.Cause<unknown>) => void) => {
                 {
                   code: "Defect",
                   path: [e.actor.machine, e.actor.name, "onEmit", e.name],
-                  summary: `a listener of ${e.name} threw`,
-                  help: "Fix the listener; what it threw is this error's cause.",
+                  details: { reason: "ListenerThrew", name: e.name },
                 },
               ],
               ran.failure,

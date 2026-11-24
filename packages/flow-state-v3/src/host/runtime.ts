@@ -263,7 +263,7 @@ export const buildRuntime = <R = never, A extends App = App>(
   });
 
   const rejected = (code: "RuntimeNotReady" | "RuntimeDisposed") =>
-    flowError([lifeRejection(code, "ready", "ready()", "boot", endedBy(driver.world().life))]);
+    flowError([lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))]);
 
   // The services, the Store among them, are acquired whole, since one Layer cannot be split; then
   // storage is read and validated before any actor starts. The core's life decides whether the boot
@@ -384,8 +384,7 @@ export const buildRuntime = <R = never, A extends App = App>(
         {
           code: "ForeignActorRef",
           path: [link.actor.machine, link.actor.name],
-          summary: "the handle belongs to another Runtime",
-          help: "Use a handle from this Runtime, or name the actor with its ref.",
+          details: { reason: "OtherRuntime" },
         },
       ]),
     );
@@ -411,12 +410,11 @@ export const buildRuntime = <R = never, A extends App = App>(
         const live = driver.world().incarnations.get(conflicting[0])?.actor ?? actor;
 
         return raise(
-          contextRefused(
-            "ConflictingActorRef",
-            [live.machine, live.name],
-            `${live.name} is live with other context`,
-            "Name one identity with one context: drop the ref's override or use another identity.",
-          ),
+          contextRefused({
+            code: "ConflictingActorRef",
+            path: [live.machine, live.name],
+            details: { name: live.name },
+          }),
         );
       }
 
@@ -431,12 +429,11 @@ export const buildRuntime = <R = never, A extends App = App>(
         Verdict.$is("Run")(driver.verdict(Input.DisposeActor({ actor })))
       )
         return raise(
-          contextRefused(
-            "BlockedByDependents",
-            [actor.machine, actor.name, ...dependents.map(actorKey)],
-            `${actor.name} provides context to ${dependents.map(actorKey).join(", ")}`,
-            "Dispose its consumers first.",
-          ),
+          contextRefused({
+            code: "BlockedByDependents",
+            path: [actor.machine, actor.name, ...dependents.map(actorKey)],
+            details: { name: actor.name, other: dependents.map(actorKey).join(", ") },
+          }),
         );
     },
   };

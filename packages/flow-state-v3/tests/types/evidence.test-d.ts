@@ -202,7 +202,18 @@ describe("Diagnostics R7, WriteLanes R10: the runtime cut's rows use Flow's clos
 describe("Diagnostics R2, R7: a diagnostic's details are the keys its code writes", () => {
   it("a misspelt detail key is refused", () => {
     expectTypeOf<keyof typeof diagnostic.details>().toEqualTypeOf<
-      "reason" | "contract" | "first" | "refused" | "slot"
+      | "reason"
+      | "about"
+      | "name"
+      | "other"
+      | "refused"
+      | "slot"
+      | "call"
+      | "owner"
+      | "fate"
+      | "detail"
+      | "contract"
+      | "first"
     >();
     expectTypeOf(diagnostic.details.refused).toEqualTypeOf<
       | "Defect"
@@ -214,10 +225,11 @@ describe("Diagnostics R2, R7: a diagnostic's details are the keys its code write
       | undefined
     >();
     expectTypeOf(diagnostic.details.slot).toEqualTypeOf<string | null | undefined>();
-    expectTypeOf(error.diagnostics[0].details.reason).toEqualTypeOf<string | undefined>();
+    expectTypeOf(error.diagnostics[0].details.reason).toExtend<string | undefined>();
 
     // @ts-expect-error Diagnostics R2: no code writes `reson`
     void (diagnostic.details["reson"] ?? null);
+    expectTypeOf(error.diagnostics[0].details).toEqualTypeOf<typeof diagnostic.details>();
     // @ts-expect-error Diagnostics R2: no code writes `reson`
     void error.diagnostics[0].details["reson"];
   });

@@ -111,14 +111,14 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     );
   });
 
-  it("Changes Props: a patch that fails a prop's Schema is refused InvalidProps at setProps: no mail, nothing published", async () => {
+  it("Changes Props: a patch that fails a prop's Schema is refused SchemaValidation (PropsRefused) at setProps: no mail, nothing published", async () => {
     const { runtime, MenuMachine, menuCommands, evidence } = await local();
     const { loose } = await import("../../src/test/loose.ts");
     const menu = runtime.createActor(MenuMachine, { input: {}, props: { commands: menuCommands } });
 
     evidence.length = 0;
     expect(() => menu.setProps(loose({ clearAfterMs: "soon" }))).toThrow(
-      expect.objectContaining({ code: "InvalidProps" }),
+      expect.objectContaining({ code: "SchemaValidation" }),
     );
     expect(evidence).toEqual([]);
   });

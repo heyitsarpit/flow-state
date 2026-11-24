@@ -17,6 +17,7 @@ import type {
   StateToken as StateTokenOf,
   StateTree,
 } from "./definition.ts";
+import { Subject } from "./core/checks.ts";
 import { type Finding, invalid } from "./error.ts";
 import type { Entry, Uncertain } from "./flow.ts";
 import { type Branded, type Container, isMade, type Kind } from "./made.ts";
@@ -27,60 +28,54 @@ const Fn = Schema.declare(Predicate.isFunction);
 const FieldSchema = Schema.declare(Schema.isSchema);
 
 // A value Flow made, of one kind: a copy, another kind or a forged value is a wrong kind as a whole.
-const madeKind = (kind: Kind, help: string) =>
+const madeKind = (kind: Kind, about: Subject = kind) =>
   Schema.declare(
     // FLOW_STATE_ALLOW_UNKNOWN: an authored value, recognised as made before it is trusted.
     // RETURN_TYPE: a type guard states the made value it narrows to.
     (x: unknown): x is Container => isMade(kind)(x),
-  ).annotate({ ...WHOLE, help });
+  ).annotate({ ...WHOLE, about });
 
 // A made value of one kind, typed by its kind's brand.
-const madeBrand = <K extends Kind>(kind: K, help: string) =>
+const madeBrand = <K extends Kind>(kind: K, about: Subject = kind) =>
   Schema.declare(
     // FLOW_STATE_ALLOW_UNKNOWN: an authored value, recognised as made before it is trusted.
     // RETURN_TYPE: a type guard states the made value it narrows to.
     (x: unknown): x is Branded<K> => isMade(kind)(x),
-  ).annotate({ ...WHOLE, help });
+  ).annotate({ ...WHOLE, about });
 
 // A value whose parts are judged as one: when it fails, it is one wrong kind at its own path.
 const WHOLE = { whole: true };
 
-const StateToken = madeKind("state", "Use the S tokens the machine body receives.");
+const StateToken = madeKind("state");
 
-const HistoryToken = madeKind("history", "Use S.X.history of the machine body's tokens.");
+const HistoryToken = madeKind("history");
 
-const GuardToken = madeKind("guard", "Use the O tokens the machine body receives.");
+const GuardToken = madeKind("guard");
 
-const ActionToken = madeKind("action", "Use the O tokens the machine body receives.");
+const ActionToken = madeKind("action");
 
-const SendToken = madeKind("send", "Write a send with send(to, event).");
+const SendToken = madeKind("send");
 
-const EntryToken = madeKind("entry", "Arm on the state's entry with Flow.entry.");
+const EntryToken = madeKind("entry");
 
-const EventToken = madeKind("event", "Use the E tokens the machine body receives.");
+const EventToken = madeKind("event");
 
 // An event token or a mapping of one: E.X or E.X.from(f).
-const Ending = Schema.Union([
-  EventToken,
-  madeKind("mapping", "Map with E.X.from(f) of the machine body's tokens."),
-]).annotate({ ...WHOLE, help: "Map to this definition's event: E.X, or E.X.from(f)." });
+const Ending = Schema.Union([EventToken, madeKind("mapping")]).annotate({
+  ...WHOLE,
+  about: "ending",
+});
 
 const Payload = Schema.Record(Schema.String, FieldSchema);
 
-const UncertainEvent = madeKind(
-  "uncertain",
-  "Mark an internal event an unknown ending maps to with Flow.uncertain(fields).",
-);
+const UncertainEvent = madeKind("uncertain");
 
 const Events = Schema.Record(Schema.String, Schema.Union([UncertainEvent, Payload])).annotate({
-  help: "Write events as a record of payloads: field Schemas, or Flow.uncertain(fields); {} means none.",
+  about: "events",
 });
 
 // A placement a slot names: a fragment, or its `.each`, `.resumable()` or `.resetOn` placement.
-const Placement = Schema.Union([
-  madeKind("fragment", "Place a trait or a subroutine Flow made."),
-  madeKind("placement", "Place a trait with .each, .resumable() or .resetOn."),
-]);
+const Placement = Schema.Union([madeKind("fragment"), madeKind("placement")]);
 
 const States: Schema.Codec<StateTree> = Schema.Array(
   Schema.Union([
@@ -89,16 +84,16 @@ const States: Schema.Codec<StateTree> = Schema.Array(
       Schema.String,
       Schema.Union([
         Schema.suspend(() => States),
-        madeBrand("placed", "Place traits on a state with Flow.state(children, { traits })."),
-        madeBrand("fragment", "A subroutine state names the subroutine."),
+        madeBrand("placed"),
+        madeBrand("fragment", "subroutineState"),
       ]),
     ).check(Schema.makeFilter((compound) => Object.keys(compound).length === 1)),
   ]),
 ).annotate({
-  help: "Write states as a list of leaf names and single-key compounds { NAME: [children] }.",
+  about: "states",
 });
 
-const InitialField = madeKind("initial", "Start the field at a constant with Flow.initial.");
+const InitialField = madeKind("initial");
 
 // FLOW_STATE_ALLOW_UNKNOWN: a private marker's field, judged with it.
 // RETURN_TYPE: a type guard states the marker it narrows to.
@@ -109,18 +104,15 @@ const isPrivateOf = (x: unknown): x is Container =>
 
 const MemoryField = Schema.Union([
   InitialField,
-  madeKind("input", "Take the field from the creator with Flow.input."),
+  madeKind("input"),
   Schema.declare(isPrivateOf),
   FieldSchema,
 ]).annotate({
-  help: "Start the field with Flow.input, Flow.initial, or an optional field Schema.",
+  about: "memoryField",
 });
 
 // A slot's reads and select are judged by their tokens when the definition reads them.
-const ContextSlot = madeKind(
-  "context",
-  "Declare a context slot with Flow.context(X.M.field) or Flow.context(Schema, { reads, select }).",
-);
+const ContextSlot = madeKind("context");
 
 // One declared schedule: its key's fields, its pause reasons and its restartOn selection's Schema.
 const ScheduleDecl = Schema.Struct({
@@ -128,37 +120,37 @@ const ScheduleDecl = Schema.Struct({
   pausedBy: Schema.optionalKey(Schema.Array(Schema.String)),
   restartOn: Schema.optionalKey(FieldSchema),
 }).annotate({
-  help: "Declare a schedule as { key?: { field: Schema }, pausedBy?: [reasons], restartOn?: Schema }.",
+  about: "scheduleDecl",
 });
 
 const DefinitionConfig = Schema.Struct({
-  id: Schema.String.annotate({ help: "Give the definition a string id." }),
-  persist: Schema.optionalKey(Schema.Boolean.annotate({ help: "Set persist to true or false." })),
+  id: Schema.String.annotate({ about: "definitionId" }),
+  persist: Schema.optionalKey(Schema.Boolean.annotate({ about: "persist" })),
   states: States,
   events: Events,
   internalEvents: Schema.optionalKey(Events),
   memory: Schema.optionalKey(Schema.Record(Schema.String, MemoryField)),
   context: Schema.optionalKey(Schema.Record(Schema.String, ContextSlot)),
-  operations: Schema.optionalKey(Fn.annotate({ help: "Declare operations as ({ E }) => record." })),
+  operations: Schema.optionalKey(Fn.annotate({ about: "operationsCallback" })),
   schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleDecl)),
   traits: Schema.optionalKey(Schema.Record(Schema.String, Placement)),
   emits: Schema.optionalKey(
     Schema.Record(Schema.String, Payload).annotate({
-      help: "Declare emits as a record of payloads: field Schemas; {} means none.",
+      about: "emits",
     }),
   ),
   props: Schema.optionalKey(
     Schema.Record(Schema.String, FieldSchema).annotate({
-      help: "Declare props as a record of Schemas, each with its decoding default.",
+      about: "props",
     }),
   ),
 }).annotate({
-  help: "Declare id, states and events; a definition may also declare persist, internalEvents, memory, context, operations, schedules, traits, emits and props.",
+  about: "definitionFields",
 });
 
 const GuardElement = Schema.Union([StateToken, GuardToken, Fn]);
 
-const ExitToken = madeKind("exitTo", "Take an exit with the exits tokens the body receives.");
+const ExitToken = madeKind("exitTo");
 
 const Alternative = Schema.Struct({
   target: Schema.optionalKey(
@@ -167,15 +159,9 @@ const Alternative = Schema.Struct({
   guard: Schema.optionalKey(Schema.Union([GuardElement, Schema.Array(GuardElement)])),
   updateMemory: Schema.optionalKey(Fn),
   actions: Schema.optionalKey(Schema.Array(Schema.Union([ActionToken, SendToken]))),
-  raise: Schema.optionalKey(
-    Schema.Array(madeKind("raise", "Raise into a slot with E.slot.X or E.slot.X.from(f).")),
-  ),
-  notify: Schema.optionalKey(
-    Schema.Array(madeKind("notify", "Notify the host with callbacks.x or callbacks.x.from(f).")),
-  ),
-  emit: Schema.optionalKey(
-    Schema.Array(madeKind("emit", "Emit with emits.X(payload) or emits.X.from(f).")),
-  ),
+  raise: Schema.optionalKey(Schema.Array(madeKind("raise"))),
+  notify: Schema.optionalKey(Schema.Array(madeKind("notify"))),
+  emit: Schema.optionalKey(Schema.Array(madeKind("emit"))),
 });
 
 const Handler = Schema.Union([StateToken, HistoryToken, ExitToken, Alternative]);
@@ -184,7 +170,7 @@ const On = Schema.Record(
   Schema.String,
   Schema.UndefinedOr(Schema.Union([Handler, Schema.Array(Handler)])),
 ).annotate({
-  help: "Write a handler as a state token, an alternative { target, guard, updateMemory, actions }, or a list of them.",
+  about: "handlers",
 });
 
 const DurationObject = Schema.Struct(
@@ -213,7 +199,7 @@ const Delay = Schema.Union([
   Schema.declare(Duration.isDuration),
   Schema.declare(Schedule.isSchedule),
   DurationObject,
-]).annotate({ help: 'Give a schedule a Duration input, such as "5 seconds" or { seconds: 5 }.' });
+]).annotate({ about: "delay" });
 
 // A schedule placed in a state: what its declaration names it with is checked against the
 // declaration when the machine is built.
@@ -226,14 +212,14 @@ const ScheduleEntry = Schema.Struct({
   restartOn: Schema.optionalKey(Fn),
   paused: Schema.optionalKey(Schema.Record(Schema.String, Fn)),
 }).annotate({
-  help: "Place a schedule declared on the definition as { schedule, send: E.X }, with its keys, restartOn and paused as its declaration names them.",
+  about: "schedulePlacement",
 });
 
 // A read a state places, as `O.x.subscribe` makes it.
-const Activity = madeKind("activity", "Place a read with O.x.subscribe(select).");
+const Activity = madeKind("activity");
 
 // A slot's change reaction, as `C.slot.change` makes it: when a change counts, and its event.
-const Change = madeKind("change", "Write a reaction as C.slot.change({ when, event }).");
+const Change = madeKind("change");
 
 // A slot's filling: its input filler, its reset value and its callbacks' handlers.
 const Filling = Schema.Struct({
@@ -241,7 +227,7 @@ const Filling = Schema.Struct({
   resetOn: Schema.optionalKey(Fn),
   callbacks: Schema.optionalKey(On),
   guards: Schema.optionalKey(Schema.Record(Schema.String, Fn)),
-}).annotate({ help: "Fill a slot with { input, resetOn, callbacks, guards }." });
+}).annotate({ about: "filling" });
 
 const Fillings = Schema.Record(Schema.String, Schema.UndefinedOr(Filling));
 
@@ -261,49 +247,45 @@ const StateBody: Schema.Decoder<unknown> = Schema.Struct({
     Schema.Record(Schema.String, Schema.UndefinedOr(Schema.suspend(() => StateBody))),
   ),
 }).annotate({
-  help: "A state body declares on, schedules, activities and traits, a compound default and states, and a subroutine state its input, callbacks and exits.",
+  about: "stateBody",
 });
 
 // What an abandoned fragment instance does: a callback, or an operation's cancel.
-const Abandoned = Schema.Union([
-  madeKind("notify", "Notify the host with callbacks.x.from(f)."),
-  ActionToken,
-]);
+const Abandoned = Schema.Union([madeKind("notify"), ActionToken]);
 
 const MachineBody = Schema.Struct({
   default: Schema.optionalKey(StateToken),
   on: Schema.optionalKey(On),
   onContext: Schema.optionalKey(Schema.Array(Change)),
-  onProps: Schema.optionalKey(
-    Schema.Array(madeKind("change", "Write a reaction as P.prop.change({ when, event }).")),
-  ),
+  onProps: Schema.optionalKey(Schema.Array(madeKind("change", "propChange"))),
   schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleEntry)),
   activities: Schema.optionalKey(Schema.Array(Activity)),
   traits: Schema.optionalKey(Fillings),
   whenAbandoned: Schema.optionalKey(Schema.Array(Abandoned)),
   states: Schema.optionalKey(Schema.Record(Schema.String, Schema.UndefinedOr(StateBody))),
 }).annotate({
-  help: "A machine body declares default, on, onContext, onProps, traits and states; a fragment's body adds schedules, activities and whenAbandoned.",
+  about: "machineBody",
 });
 
+// What an annotation says its value is about, or what the value it sits in is about.
 // FLOW_STATE_ALLOW_UNKNOWN: an annotation's value is whatever its Schema was annotated with.
-const helpIn = (
+const aboutIn = (
   annotations: Option.Option<{ readonly [key: string]: unknown }>,
-  inherited: string,
-) => {
-  const help = Option.getOrUndefined(Option.map(annotations, (a) => a["help"]));
+  inherited: Subject,
+) =>
+  Option.getOrElse(
+    Option.filter(
+      Option.map(annotations, (a) => a["about"]),
+      Schema.is(Subject),
+    ),
+    () => inherited,
+  );
 
-  return Predicate.isString(help) ? help : inherited;
-};
+const aboutOf = (ast: SchemaAST.AST, inherited: Subject) =>
+  aboutIn(Option.fromUndefinedOr(SchemaAST.resolve(ast)), inherited);
 
-const helpOf = (ast: SchemaAST.AST, inherited: string) =>
-  helpIn(Option.fromUndefinedOr(SchemaAST.resolve(ast)), inherited);
-
-const where = (path: ReadonlyArray<string | number>) =>
-  path.length === 0 ? "the configuration" : path.join(".");
-
-const wrongKind = (path: ReadonlyArray<string | number>, help: string) => [
-  invalid(path, "WrongKind", `${where(path)} is not of the kind it must be`, help),
+const wrongKind = (path: ReadonlyArray<string | number>, about: Subject) => [
+  invalid(path, "WrongKind", { about }),
 ];
 
 const segment = (key: PropertyKey) => (Predicate.isNumber(key) ? key : String(key));
@@ -312,33 +294,31 @@ const segment = (key: PropertyKey) => (Predicate.isNumber(key) ? key : String(ke
 const findingsOf = (
   issue: SchemaIssue.Issue,
   path: ReadonlyArray<string | number>,
-  help: string,
+  about: Subject,
 ): ReadonlyArray<Finding> =>
   Match.valueTags(issue, {
-    Pointer: (pointer) => findingsOf(pointer.issue, [...path, ...pointer.path.map(segment)], help),
+    Pointer: (pointer) => findingsOf(pointer.issue, [...path, ...pointer.path.map(segment)], about),
     Composite: (all) =>
       isWhole(all.ast)
-        ? wrongKind(path, helpOf(all.ast, help))
-        : all.issues.flatMap((inner) => findingsOf(inner, path, helpOf(all.ast, help))),
+        ? wrongKind(path, aboutOf(all.ast, about))
+        : all.issues.flatMap((inner) => findingsOf(inner, path, aboutOf(all.ast, about))),
     AnyOf: (any) =>
       isWhole(any.ast)
-        ? wrongKind(path, helpOf(any.ast, help))
-        : oneOf(any, path, helpOf(any.ast, help)),
-    Encoding: (encoding) => findingsOf(encoding.issue, path, helpOf(encoding.ast, help)),
-    MissingKey: () => [invalid(path, "MissingField", `${where(path)} is missing`, help)],
-    UnexpectedKey: () => [
-      invalid(path, "UnknownField", `${where(path)} is not a field here`, help),
-    ],
-    InvalidType: (wrong) => wrongKind(path, helpOf(wrong.ast, help)),
+        ? wrongKind(path, aboutOf(any.ast, about))
+        : oneOf(any, path, aboutOf(any.ast, about)),
+    Encoding: (encoding) => findingsOf(encoding.issue, path, aboutOf(encoding.ast, about)),
+    MissingKey: () => [invalid(path, "MissingField", { about })],
+    UnexpectedKey: () => [invalid(path, "UnknownField", { about })],
+    InvalidType: (wrong) => wrongKind(path, aboutOf(wrong.ast, about)),
     Filter: (filter) =>
       findingsOf(
         filter.issue,
         path,
-        helpIn(Option.fromUndefinedOr(filter.filter.annotations), help),
+        aboutIn(Option.fromUndefinedOr(filter.filter.annotations), about),
       ),
-    InvalidValue: () => wrongKind(path, help),
-    Forbidden: () => wrongKind(path, help),
-    OneOf: () => wrongKind(path, help),
+    InvalidValue: () => wrongKind(path, about),
+    Forbidden: () => wrongKind(path, about),
+    OneOf: () => wrongKind(path, about),
   });
 
 // A value whose Schema is judged whole is a wrong kind as a whole, never a finding per key.
@@ -350,13 +330,13 @@ const isWhole = (ast: SchemaAST.AST) => SchemaAST.resolve(ast)?.["whole"] === tr
 const oneOf = (
   issue: SchemaIssue.AnyOf,
   path: ReadonlyArray<string | number>,
-  help: string,
+  about: Subject,
 ): ReadonlyArray<Finding> => {
   const [only, ...more] = issue.issues.filter((inner) => inner._tag !== "InvalidType");
 
   return only === undefined || more.length > 0
-    ? wrongKind(path, help)
-    : findingsOf(only, path, help);
+    ? wrongKind(path, about)
+    : findingsOf(only, path, about);
 };
 
 const findingsAgainst =
@@ -367,14 +347,14 @@ const findingsAgainst =
       Schema.decodeUnknownResult(schema)(input, { onExcessProperty: "error", errors: "all" }),
       {
         onSuccess: () => [],
-        onFailure: (error) => findingsOf(error.issue, at, "Fix the configuration."),
+        onFailure: (error) => findingsOf(error.issue, at, "configuration"),
       },
     );
 
-const Bound = madeKind("bound", "Bind a contract with contract.outcomes({ ... }).");
+const Bound = madeKind("bound");
 
 const Operations = Schema.Record(Schema.String, Bound).annotate({
-  help: "Return a record of contract.outcomes({ ... }) from operations.",
+  about: "operations",
 });
 
 /**
@@ -397,18 +377,18 @@ const SetupConfig = Schema.Struct({
     id: Schema.String,
     // FLOW_STATE_ALLOW_UNKNOWN: each machine entry is checked by app's own findings, next.
     machines: Schema.Record(Schema.String, Schema.Unknown),
-  }).annotate({ help: "Pass the app app({ id, machines }) returned." }),
+  }).annotate({ about: "setupApp" }),
   services: Schema.optionalKey(
     Schema.declare(Layer.isLayer).annotate({
-      help: "Give services a Layer of the app's services.",
+      about: "servicesLayer",
     }),
   ),
-  scope: Schema.optionalKey(Schema.String.annotate({ help: "Give the scope a string." })),
+  scope: Schema.optionalKey(Schema.String.annotate({ about: "scope" })),
   persistence: Schema.optionalKey(
     Schema.Struct({
       captureMs: Schema.optionalKey(
         Schema.Number.check(Schema.isFinite().abort(), Schema.isGreaterThanOrEqualTo(0)).annotate({
-          help: "Give captureMs a finite number of milliseconds, 0 or more.",
+          about: "captureMs",
         }),
       ),
     }),
@@ -422,7 +402,7 @@ const SetupConfig = Schema.Struct({
 
       return { path: [missing], issue: new SchemaIssue.MissingKey(undefined) };
     },
-    { help: "Give scope and persistence together, or neither." },
+    { about: "scopeWithPersistence" },
   ),
 );
 

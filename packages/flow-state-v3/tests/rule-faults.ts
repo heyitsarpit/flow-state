@@ -120,8 +120,8 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     ["tests/compile/construction.test.ts"],
     "a FlowError's code is its last diagnostic's, not its first's",
     "src/error.ts",
-    "new FlowError({ code: findings[0].code, diagnostics: diagnosticsOf(findings, Option.none()) });",
-    "new FlowError({ code: findings[findings.length - 1]!.code, diagnostics: diagnosticsOf(findings, Option.none()) });",
+    "  return new FlowError({\n    code: first.code,\n    diagnostics: [\n      diagnosticOf(first, Option.none()),",
+    "  return new FlowError({\n    code: findings[findings.length - 1]!.code,\n    diagnostics: [\n      diagnosticOf(first, Option.none()),",
   ),
   fault(
     "detail-accepts-nan",
@@ -129,27 +129,47 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     ["tests/compile/compiled.test.ts"],
     "a non-finite number in a path decodes, so a Diagnostic stops round-tripping",
     "src/error.ts",
-    "  path: Schema.Array(Schema.Union([Schema.String, Schema.Finite])),",
-    "  path: Schema.Array(Schema.Union([Schema.String, Schema.Number])),",
+    "const Path = Schema.Array(Schema.Union([Schema.String, Schema.Finite]));",
+    "const Path = Schema.Array(Schema.Union([Schema.String, Schema.Number]));",
   ),
-  fault(
-    "denial-is-a-code",
-    "Diagnostics R7",
-    ["tests/compile/codes.test.ts"],
-    "a denial reason Flow never raises as a diagnostic joins the closed code list",
-    "src/error.ts",
-    '  "PropWithoutDefault",\n]);',
-    '  "PropWithoutDefault",\n  "InFlight",\n]);',
-  ),
-  fault(
-    "denial-is-a-diagnostic",
-    "Diagnostics R4",
-    ["tests/compile/codes.test.ts"],
-    "the denial NotInState is a diagnostic code",
-    "src/error.ts",
-    '  "InvalidConfiguration",\n',
-    '  "InvalidConfiguration",\n  "NotInState",\n',
-  ),
+  {
+    name: "denial-is-a-code",
+    rule: "Diagnostics R7",
+    tests: ["src/catalog.test.ts"],
+    says: "a denial reason Flow never raises as a diagnostic joins the closed code list",
+    edits: [
+      {
+        file: "src/core/catalog.ts",
+        find: '  OutputFailed: row("Failure", {}),\n',
+        replace: '  OutputFailed: row("Failure", {}),\n  InFlight: row("Failure", {}),\n',
+      },
+      {
+        file: "src/messages.ts",
+        find: '  OutputFailed: () => said("the CLI could not write its output", "Check that stdout is open."),\n',
+        replace:
+          '  OutputFailed: () => said("the CLI could not write its output", "Check that stdout is open."),\n  InFlight: () => said("InFlight", "InFlight"),\n',
+      },
+    ],
+  },
+  {
+    name: "denial-is-a-diagnostic",
+    rule: "Diagnostics R4",
+    tests: ["src/catalog.test.ts"],
+    says: "the denial NotInState is a diagnostic code",
+    edits: [
+      {
+        file: "src/core/catalog.ts",
+        find: '  RunFailed: row("ByCause", {}),\n',
+        replace: '  RunFailed: row("ByCause", {}),\n  NotInState: row("Failure", {}),\n',
+      },
+      {
+        file: "src/messages.ts",
+        find: '  OutputFailed: () => said("the CLI could not write its output", "Check that stdout is open."),\n',
+        replace:
+          '  OutputFailed: () => said("the CLI could not write its output", "Check that stdout is open."),\n  NotInState: () => said("NotInState", "NotInState"),\n',
+      },
+    ],
+  },
   fault(
     "refused-write-landed",
     "Restore I17",

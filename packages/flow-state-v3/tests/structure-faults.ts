@@ -245,8 +245,9 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/error.ts",
-        find: "  code: Code,",
-        replace: "  code: Schema.String as unknown as typeof Code,",
+        find: "    classification: Classification,\n    code: Code,\n    path: Path,\n    details: AnyDetails,",
+        replace:
+          "    classification: Classification,\n    code: Schema.String as unknown as typeof Code,\n    path: Path,\n    details: AnyDetails,",
       },
     ],
   },

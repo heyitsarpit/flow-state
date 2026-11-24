@@ -3837,9 +3837,8 @@ tasks
             code:packages/flow-state-v3/src/host/run-promise.ts#runFailed; the exit mapping and `Cause.pretty` in
             code:packages/flow-state-v3/src/host/cli/main.ts (lines 128-136);
             code:packages/flow-state-v3/src/host/print.ts#shown;
-            code:packages/flow-state-v3/src/host/snapshot.ts#issueOf,
-            code:packages/flow-state-v3/src/host/snapshot.ts#DIAGNOSTIC_OF. Do not delete it before its replacement
-            lands and the suite passes.
+            code:packages/flow-state-v3/src/host/snapshot.ts#issueOf and its issue-code table. Do not delete it before
+            its replacement lands and the suite passes.
 
             **Approach:** red first: a render test over control characters in path, details, summary and help, raw input
             and a Cause on the error (I10); a cleanup failure beside an execution failure keeps both, the execution

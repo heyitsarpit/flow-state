@@ -351,8 +351,8 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     ["tests/turn/nested-placement.test.ts"],
     "a schedule placed in a state and again in a state below it constructs, so two timers of one name are active at once",
     "src/compile-schedules.ts",
-    "  above.has(name)\n",
-    "  above.has(`${name} below`)\n",
+    "  above.has(name) ? [",
+    "  above.has(`${name} below`) ? [",
   ),
   {
     name: "unkeyed-key-empty-record",

@@ -158,14 +158,7 @@ const abandonOf = (compile: Compile, element: Container, at: Path) => {
         Abandon.Cancel({ operation: cancel.operation, onDispose: cancel.onDispose }),
       );
 
-  compile.findings.push(
-    invalid(
-      at,
-      "WrongKind",
-      "whenAbandoned lists neither a callback nor a cancel",
-      "List callbacks.x.from(f) or O.x.cancel.",
-    ),
-  );
+  compile.findings.push(invalid(at, "WrongKind", { about: "abandoned" }));
 
   return Option.none<Abandon>();
 };

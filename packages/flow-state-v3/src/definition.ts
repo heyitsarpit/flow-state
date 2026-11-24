@@ -345,8 +345,7 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
           {
             code: "Defect",
             path: ["operations"],
-            summary: "the operations callback threw",
-            help: "Fix the operations callback; what it threw is this error's cause.",
+            details: { reason: "OperationsThrew" },
           },
         ],
         called.failure,

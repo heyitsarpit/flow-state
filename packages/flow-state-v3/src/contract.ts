@@ -548,14 +548,7 @@ export const resource = entry(
     // The types refuse it; an untyped caller is refused here, at construction.
     if (config.persist === true && !Predicate.isNotUndefined(config.output))
       raise(
-        flowError([
-          invalid(
-            [config.id, "output"],
-            "PersistWithoutOutput",
-            `the persisted resource ${config.id} declares no output`,
-            "Give a resource saved on the device its output Schema, which reads its saved data back.",
-          ),
-        ]),
+        flowError([invalid([config.id, "output"], "PersistWithoutOutput", { name: config.id })]),
       );
 
     const saved = Option.map(
