@@ -1347,7 +1347,7 @@ tasks
 
     T76
         title        Declared props on local actors
-        status       review
+        status       in_progress
         priority     high
         parent       [@T77]
 
@@ -6455,7 +6455,7 @@ tasks
             is superseded.
     T127
         title       Declared emits at the root
-        status      review
+        status      in_progress
         priority    high
         parent      [@T77]
 
@@ -6592,7 +6592,7 @@ tasks
             Close review: ISSUES at aa1c828c; blocking 1 (emit faults) and 2b, 2c (types); full verdict on @task.V3.T77.
     T128
         title       Fragment emits
-        status      review
+        status      in_progress
         priority    medium
         parent      [@T77]
 
@@ -7905,7 +7905,7 @@ tasks
 
     T153
         title       Last will: listed cancels release only work from before the ending turn
-        status      review
+        status      in_progress
         priority    high
         parent      [@T77]
         description

@@ -166,7 +166,8 @@ tasks
               `flow-state/Made` mark and the owner compare (@spec.Operations.R10).
             - No builder reads its arguments: each called with an all-traps-throw Proxy returns a value.
             - `nub run check`, the suite and stress pass; `nub run faults --only` catches this Task's planted faults.
-            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
