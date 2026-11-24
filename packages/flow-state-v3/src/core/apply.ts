@@ -454,7 +454,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     const written = write(before, change);
 
     // The placements follow the written state and memory before the turn's members run.
-    decide(change, written);
+    decide(change, written, scopes);
 
     const current = members(change, written, before);
 

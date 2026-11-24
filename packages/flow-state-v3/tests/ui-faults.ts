@@ -246,9 +246,9 @@ export const uiFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/placements.ts",
-        find: "      if (!active.has(holderName(holder))) entries.unplace(holder);",
+        find: "      if (heldIn(holder, scopes) && !active.has(holderName(holder))) entries.unplace(holder);",
         replace:
-          "      if (!active.has(holderName(holder)) && Option.isNone(holder.subject)) entries.unplace(holder);",
+          "      if (Option.isNone(holder.subject) && !active.has(holderName(holder))) entries.unplace(holder);",
       },
     ],
   },

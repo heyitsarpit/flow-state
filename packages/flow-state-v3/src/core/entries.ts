@@ -1,4 +1,4 @@
-import { Option, Result } from "effect";
+import { Option } from "effect";
 import { Alarm } from "./alarms.ts";
 import type { Operation, Values } from "./compiled.ts";
 import { makeEntryPlacements } from "./entry-placements.ts";
@@ -31,7 +31,8 @@ import { makeEntryWrites } from "./entry-writes.ts";
 import { Act } from "./evidence-of.ts";
 import { CallResult } from "./input.ts";
 import { type LedgerSteps, Origin, Route } from "./ledger.ts";
-import { pick, type Tx } from "./tx.ts";
+import { readKeyOf } from "./placings.ts";
+import type { Tx } from "./tx.ts";
 import {
   type ActorId,
   type CallId,
@@ -128,7 +129,7 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
     apply: (key, cue) => apply(key, cue),
     owe,
     holdersOf,
-    keyOf: (operation, input) => keyOf(operation, input),
+    keyOf: readKeyOf,
   });
 
   // The slots, likewise.
@@ -138,7 +139,7 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
     held: (key, incarnation, operation, input) => held(key, incarnation, operation, input),
     apply: (key, cue) => apply(key, cue),
     owe,
-    keyOf: (operation, input) => keyOf(operation, input),
+    keyOf: readKeyOf,
   });
 
   const { slotOf, serve, wait, oweWaiters } = slots;
@@ -369,13 +370,6 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
 
     put(key, { ...entry, unheldSince: Option.none() });
   };
-
-  // The key text a read's input names, none when its Schema refuses it.
-  const keyOf = (operation: Operation, input: Values) =>
-    Option.flatMap(
-      Option.liftPredicate(input, (i) => Result.isSuccess(operation.walk.input.text(i))),
-      (i) => operation.walk.keyText(pick(i, operation.keyFields)),
-    );
 
   /**
    * A read's refetch through its slot or its placement: its entry is asked again; with neither,

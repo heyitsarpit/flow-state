@@ -271,10 +271,10 @@ export const readsFaults: ReadonlyArray<Fault> = [
     rule: "Operations, Slot cells (intake)",
     edits: [
       {
-        file: "src/core/entries.ts",
-        find: "      Option.liftPredicate(input, (i) => Result.isSuccess(operation.walk.input.text(i))),\n      (i) => operation.walk.keyText(pick(i, operation.keyFields)),",
+        file: "src/core/placings.ts",
+        find: "    Option.liftPredicate(input, (i) => Result.isSuccess(operation.walk.input.text(i))),\n    (i) => operation.walk.keyText(pick(i, operation.keyFields)),",
         replace:
-          "      Option.liftPredicate(input, (i) => i === input),\n      (i) => Option.some(JSON.stringify(pick(i, operation.keyFields))),",
+          "    Option.liftPredicate(input, (i) => i === input),\n    (i) => Option.some(JSON.stringify(pick(i, operation.keyFields))),",
       },
     ],
   },

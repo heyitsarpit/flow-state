@@ -184,7 +184,9 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
     const at = Option.filter(current, Placement.$is("Placed"));
 
     if (Option.isSome(at) && at.value.entry === key)
-      return setPlacement(h, Option.some({ ...at.value, owner, failed: Option.none() }));
+      return Equal.equals(at.value.owner, owner) && Option.isNone(at.value.failed)
+        ? undefined
+        : setPlacement(h, Option.some({ ...at.value, owner, failed: Option.none() }));
 
     const previous = previousOf(current);
 

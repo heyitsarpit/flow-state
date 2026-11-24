@@ -4,12 +4,15 @@ import { Scopes } from "./scopes.ts";
 import type { Incarnation } from "./world.ts";
 
 // The scopes whose objects differ between an actor's incarnation on two sides of its changes: the
-// root when its state, memory or schedules were replaced, and each instance replaced, added or
-// removed.
+// root when its state, activations, memory, context, props or schedules were replaced, and each
+// instance replaced, added or removed.
 const changedScopes = (before: Incarnation, after: Incarnation) => {
   const root =
     before.state !== after.state ||
+    before.activations !== after.activations ||
     before.memory !== after.memory ||
+    before.context !== after.context ||
+    before.props !== after.props ||
     before.schedules !== after.schedules
       ? [ROOT]
       : [];

@@ -7,6 +7,19 @@ import type { Fault } from "./faults.ts";
  */
 export const placementFaults: ReadonlyArray<Fault> = [
   {
+    name: "placement-skips-touched-copy",
+    tests: ["tests/home/probes.test.ts"],
+    says: "a change that touched a copy leaves its placements as they were, so a new or re-keyed copy reads nothing",
+    rule: "Changes R13",
+    edits: [
+      {
+        file: "src/core/placings.ts",
+        find: "          else instanceActive(incarnation, key, active);",
+        replace: "          else void key;",
+      },
+    ],
+  },
+  {
     name: "overdue-early",
     tests: ["tests/chat/reads.test.ts"],
     says: "a released call shows ReleaseOverdue from its release, before the disposal bound passes",
@@ -92,9 +105,9 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/placements.ts",
-        find: "      if (!active.has(holderName(holder))) entries.unplace(holder);",
+        find: "      if (heldIn(holder, scopes) && !active.has(holderName(holder))) entries.unplace(holder);",
         replace:
-          "      if (active.has(holderName(holder)) && !active.size) entries.unplace(holder);",
+          "      if (heldIn(holder, scopes) && active.has(holderName(holder)) && !active.size) entries.unplace(holder);",
       },
     ],
   },

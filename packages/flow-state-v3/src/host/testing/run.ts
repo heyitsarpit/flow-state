@@ -17,6 +17,8 @@ import {
   type World,
 } from "../../core/world.ts";
 import { scopeDrift } from "../../core/scope-drift.ts";
+import { Scopes } from "../../core/scopes.ts";
+import { placementDrift } from "../../core/placings.ts";
 import { ROOT } from "../../core/instances.ts";
 import { indexDrift } from "../../core/world-indexes.ts";
 import { alarmDrift, touchedAlarmDrift } from "../../core/alarm-drift.ts";
@@ -663,6 +665,27 @@ export const startRun = <Names extends string>(
     if (copies.length > 0)
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an index out of step with its list is a defect in Flow, never the app's
       throw new Error(`Defect: the list index of copies ${copies.join(", ")} is out of step`);
+
+    // Each placement of every scope at a cut, and of the scopes a step named after it, as its
+    // scope's active states place it now.
+    const placed = Touched.$match(touched, {
+      All: () => [...world.incarnations.values()].map((i) => ({ i, scopes: Scopes.All() })),
+      Some: ({ scopes }) =>
+        [...scopes].flatMap(([key, named]) =>
+          Option.toArray(
+            Option.map(Option.fromUndefinedOr(world.incarnations.get(key)), (i) => ({
+              i,
+              scopes: named,
+            })),
+          ),
+        ),
+    }).flatMap(({ i, scopes }) => placementDrift(world, machines, i, scopes));
+
+    if (placed.length > 0)
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a placement out of step with its scope is a defect in Flow, never the app's
+      throw new Error(
+        `Defect: the placements ${placed.join(", ")} are out of step with their scopes`,
+      );
   };
 
   // RETURN_TYPE: the exported Cut contract with its overloaded read.
