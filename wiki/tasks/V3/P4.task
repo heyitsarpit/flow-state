@@ -1085,7 +1085,7 @@ tasks
             `it.fails` are none of T56's.
     T22
         title       CLI check, explain and graph
-        status      open
+        status      in_progress
         priority    medium
         parent      [@T134]
         blocked_by  [@task.V3.T17, @T77, @T109, @T110, @T57, @T76, @T100]
@@ -1267,7 +1267,7 @@ tasks
             (7, 9) and there (8).
     T23
         title       `nub run verify` builds and checks v3
-        status      open
+        status      in_progress
         priority    medium
         parent      [@T134]
 

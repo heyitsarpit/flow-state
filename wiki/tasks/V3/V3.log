@@ -958,3 +958,6 @@ note 2026-11-24T22:15:37Z
 note 2026-11-24T22:19:40Z
     T22 split: graph and explain to @task.V3.T154 (own slice after T134); Errors and CLI requirements fix round to the
     lead. One code question for the user.
+
+note 2026-11-24T22:28:12Z
+    Errors and CLI requirements fix round in at 2839b08fc (the close review checks it); building lead started.
