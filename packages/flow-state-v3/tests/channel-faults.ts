@@ -1,0 +1,181 @@
+import type { Fault } from "./faults.ts";
+
+const PALETTE = "tests/command-palette/told.test.ts";
+const MENU = "tests/command-palette/menu.test.ts";
+const PAGER = "tests/search/pager.test.ts";
+const SIGN_IN = "tests/sign-in/told.test.ts";
+const KANBAN = "tests/kanban/told.test.ts";
+const COURIER = "tests/shop/courier.test.ts";
+const STEP = "tests/stories/emits-step.test.ts";
+const REPORT = "src/host/emit-report.test.ts";
+const PORTS = "tests/turn/guard-ports.test.ts";
+
+const one = (
+  name: string,
+  tests: ReadonlyArray<string>,
+  says: string,
+  rule: string,
+  file: string,
+  find: string,
+  replace: string,
+) => ({ name, tests, says, rule, edits: [{ file, find, replace }] }) satisfies Fault;
+
+/**
+ * The planted faults of emits, props and guard ports: when emits are told and delivered, how a
+ * props patch is merged and reacted to, and how a host answers its fragment's guards.
+ */
+export const channelFaults: ReadonlyArray<Fault> = [
+  one(
+    "emit-per-step",
+    [SIGN_IN],
+    "emits are delivered at every step's end, before the slice that owes mail publishes",
+    "Host R3, I4",
+    "src/host/driver.ts",
+    "    else publish();",
+    "    publish();",
+  ),
+  one(
+    "deliver-owed-at-stop",
+    [SIGN_IN],
+    "emits owed when the Runtime leaves Open are still delivered",
+    "Host Emits",
+    "src/host/driver.ts",
+    '      Verdict.$is("Run")(admit(world.life, Input.Run())) &&',
+    "      world.life === world.life &&",
+  ),
+  one(
+    "emits-out-of-turn-order",
+    [REPORT],
+    "a publication's emits are delivered last turn first",
+    "Host R3",
+    "src/host/emits.ts",
+    "    for (const e of emitted)",
+    "    for (const e of emitted.toReversed())",
+  ),
+  one(
+    "report-dropped",
+    [REPORT],
+    "a listener's throw is swallowed with no report",
+    "Host R3, throw",
+    "src/host/emits.ts",
+    "      if (Result.isFailure(ran))",
+    "      if (Result.isFailure(ran) && ran !== ran)",
+  ),
+  one(
+    "emit-payload-unchecked",
+    [PALETTE],
+    "an emit's payload is told without its codec's check",
+    "Changes R19, W8",
+    "src/core/walk-payload.ts",
+    "              Option.fromUndefinedOr(from.view.compiled.emits.get(emit.name)),",
+    "              Option.none(),",
+  ),
+  one(
+    "fragment-emit-at-root",
+    [KANBAN],
+    "an instance's emit is told under its host's address",
+    "Changes Emits",
+    "src/core/walk-payload.ts",
+    "            (payload) => ({ address: from.view.key, name: emit.name, payload }) satisfies Emit,",
+    "            (payload) => ({ address: from.view.host, name: emit.name, payload }) satisfies Emit,",
+  ),
+  one(
+    "keys-innermost-only",
+    [KANBAN],
+    "a fragment emit's listener hears only the innermost key in `keys`",
+    "Host CallbackInputs",
+    "src/host/emits.ts",
+    "        heard: { key: keys.at(-1), keys },",
+    "        heard: { key: keys.at(-1), keys: keys.slice(-1) },",
+  ),
+  one(
+    "emits-step-unordered",
+    [STEP],
+    "the Story's emits step passes the right emits in any order",
+    "Testing O1",
+    "src/host/testing/run.ts",
+    "          heard.some((h, i) => !same(h, Option.fromUndefinedOr(emits.at(i))))",
+    "          heard.some((h) => !emits.some((w) => same(h, Option.some(w))))",
+  ),
+  one(
+    "props-equal-publishes",
+    [MENU],
+    "a props patch that changes no prop publishes anyway",
+    "Changes R20, C6",
+    "src/core/context.ts",
+    "    if (Object.keys(next).every((name) => sameValue(next[name], incarnation.props[name])))",
+    "    if (Object.keys(next).length < 0)",
+  ),
+  one(
+    "props-undefined-kept",
+    [MENU],
+    "a prop given as undefined stays undefined instead of returning to its default",
+    "Changes Props",
+    "src/core/context.ts",
+    "          value === undefined ? compiled.props.defaults[name] : value,",
+    "          value,",
+  ),
+  one(
+    "props-reactions-each-to-front",
+    [MENU],
+    "one patch's reactions are served last declared first",
+    "Changes Props",
+    "src/core/context.ts",
+    "      events: reacted.flatMap((r) => Option.toArray(r.event)),",
+    "      events: reacted.flatMap((r) => Option.toArray(r.event)).toReversed(),",
+  ),
+  one(
+    "props-default-ignored",
+    [PAGER],
+    "a local actor starts without its props' defaults",
+    "Machines O1, O8",
+    "src/core/actor-writes.ts",
+    "        ...compiled.props.defaults,",
+    "",
+  ),
+  one(
+    "invalid-props-enqueued",
+    [PAGER],
+    "a prop its Schema refuses is accepted at setProps and at create",
+    "Changes Props, E7",
+    "src/host/actor-handle.ts",
+    "  if (first !== undefined) raise(flowError([first, ...rest]));",
+    "  if (first !== undefined && rest.length < 0) raise(flowError([first, ...rest]));",
+  ),
+  one(
+    "props-on-ref-admitted",
+    [PAGER],
+    "a ref on a machine that declares props is admitted",
+    "Runtime O3",
+    "src/host/refs.ts",
+    "    if (compiledOf(machine).props.checks.size > 0)",
+    "    if (compiledOf(machine).props.checks.size < 0)",
+  ),
+  one(
+    "guard-fill-ignored",
+    [COURIER, PORTS],
+    "a guard port passes whatever its host's filling answers",
+    "Machines O1, O4",
+    "src/core/turn.ts",
+    "          answered,",
+    "          () => PASSED,",
+  ),
+  one(
+    "optional-guard-denies",
+    [PORTS],
+    "a guard port its host left unfilled denies",
+    "Machines O1",
+    "src/core/walk-payload.ts",
+    "          if (filling === undefined || entry === undefined) return Result.succeed(true);",
+    '          if (filling === undefined || entry === undefined) return Result.succeed({ _tag: "Flow/Denial", code: "Unfilled" } as const);',
+  ),
+  one(
+    "guard-reads-instance-view",
+    [COURIER],
+    "a host's guard filling reads its fragment's memory instead of its own",
+    "Machines O4",
+    "src/core/walk-payload.ts",
+    "                memory: host.before,",
+    "                memory: view.before,",
+  ),
+];

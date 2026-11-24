@@ -169,12 +169,12 @@ const BoardMachine = machine(Board, ({ S, E }) => ({
   on: { CheckAll: { raise: [E.stack.CheckAll] } },
 }));
 
-const channels = app({
-  id: "types-channels",
+const emitting = app({
+  id: "types-emits-props",
   machines: { screen: ScreenMachine, pager: PagerMachine, board: BoardMachine },
 });
 
-const runtime = runtimeSetup({ app: channels }).construct();
+const runtime = runtimeSetup({ app: emitting }).construct();
 
 const screenRef = actorRef(ScreenMachine, "screen");
 
@@ -383,7 +383,7 @@ describe("context-slot wiring (Actors R18; routed with props, both type a machin
 });
 
 describe("the Story's emits step and a fragment Story's guard answers (Testing O1)", () => {
-  const story = Story.app(runtimeSetup({ app: channels }), { id: "types/told", fixtures: [] });
+  const story = Story.app(runtimeSetup({ app: emitting }), { id: "types/told", fixtures: [] });
 
   it("an emits step names the actor's own emits with their payloads, and an address for a fragment's", () => {
     expectTypeOf(
@@ -414,5 +414,42 @@ describe("the Story's emits step and a fragment Story's guard answers (Testing O
     alone.guards({ mayChek: true });
     // @ts-expect-error Machines O4: a guard answers true or a denial, never false
     alone.guards({ mayCheck: false });
+  });
+});
+
+describe("helpers typed from the declaration's Schemas (Types: no hand-written shape)", () => {
+  it("a helper typed from a definition's or a fragment's emit Schema takes the payload exactly", () => {
+    const signedInText = (payload: typeof Screen.Emits.SignedIn.Type) => payload.email;
+    const checkedText = (payload: typeof Item.Emits.Checked.Type) => payload.text;
+
+    expectTypeOf(signedInText).parameter(0).toEqualTypeOf<{ readonly email: string }>();
+    expectTypeOf(checkedText).parameter(0).toEqualTypeOf<{ readonly text: string }>();
+    // @ts-expect-error Machines O2: SignedIn's payload has no `text`
+    signedInText({ text: "a" });
+  });
+
+  it("a guard port's mapper reads the part's memory and event", () => {
+    trait(
+      {
+        id: "Types/Asker",
+        hostEvents: { Ask: { n: Schema.Number } },
+        memory: { label: Flow.initial(Schema.String, "") },
+        guards: { fits: Flow.guard({ length: Schema.Number }) },
+      },
+      ({ guards }) => ({
+        on: {
+          Ask: {
+            guard: [
+              guards.fits.from(({ memory, event }) => {
+                expectTypeOf(memory).toEqualTypeOf<{ readonly label: string }>();
+                expectTypeOf(event).toEqualTypeOf<{ readonly n: number }>();
+
+                return { length: event.n };
+              }),
+            ],
+          },
+        },
+      }),
+    );
   });
 });

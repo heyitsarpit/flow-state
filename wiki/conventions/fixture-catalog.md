@@ -219,8 +219,8 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
   - **Guard port (@task.V3.T128, routed from @task.V3.T109; red at requirements,
     `tests/pending/shop/courier.test.ts`):** `AddressForm` asks `allowed` (`Flow.optional(Flow.guard({ text }))`)
     before taking a typed line; `CheckoutFlow` fills it with its courier's 35-character limit. No source.
-    - [ ] The checkout refuses a 36-character line: the whole typing turn is refused and the form keeps its line.
-      red: `shop/courier-line`.
+    - [x] The checkout refuses a 36-character line: the whole typing turn is refused and the form keeps its line.
+      built: `shop/courier-line`.
     - [ ] The filling reads the checkout's own memory: with express chosen, its courier takes 30 characters. red:
       `shop/courier-express`.
     - [ ] Unfilled, the optional guard allows; the fragment Story's `guards(answers)` stand-in can refuse. red:
@@ -787,17 +787,17 @@ not checked here).
 - **Scenarios:**
   - **Emits (@task.V3.T127, @task.V3.T128; red at requirements, `tests/pending/sign-in/told.test.ts`):** no source
     (no upstream auth test has a one-shot signal to its page).
-    - [ ] Usual: a verified code tells once; the session's sign-out tells why. red: `sign-in/told-signed-in`.
-    - [ ] Wrong ending: wrong codes, a refused resend, the lockout and a throttled request tell nothing; a code
-      submitted twice tells once. red: `sign-in/told-only-once`, `sign-in/told-throttled`,
+    - [x] Usual: a verified code tells once; the session's sign-out tells why. built: `sign-in/told-signed-in`.
+    - [x] Wrong ending: wrong codes, a refused resend, the lockout and a throttled request tell nothing; a code
+      submitted twice tells once. built: `sign-in/told-only-once`, `sign-in/told-throttled`,
       `sign-in/told-submit-twice`.
-    - [ ] Idle sign-out says idle; reloads say nothing (I14). red: `sign-in/told-idle`.
-    - [ ] Fragment emits: `Reauth` asks again under `REAUTH` and says `Passed` in the turn it exits; its timer's
-      sign-out says idle; a reload at the retry screen says nothing. red: `sign-in/told-reauth`,
+    - [x] Idle sign-out says idle; reloads say nothing (I14). built: `sign-in/told-idle`.
+    - [x] Fragment emits: `Reauth` asks again under `REAUTH` and says `Passed` in the turn it exits; its timer's
+      sign-out says idle; a reload at the retry screen says nothing. built: `sign-in/told-reauth`,
       `sign-in/told-reauth-reloaded`.
-    - [ ] Structure: S2 × 128 devices under one sign-out, the wave spanning more steps than one drain serves; a
-      listener reads every device signed out (Host I4). red: `sign-in/told-many-devices` and its host test.
-    - [ ] A Runtime disposed while the sign-out's slice owes mail never delivers its emit (Host Emits). red: the host
+    - [x] Structure: S2 × 128 devices under one sign-out, the wave spanning more steps than one drain serves; a
+      listener reads every device signed out (Host I4). built: `sign-in/load-told-many-devices` and its host test.
+    - [x] A Runtime disposed while the sign-out's slice owes mail never delivers its emit (Host Emits). built: the host
       test in `told.test.ts`.
     - [ ] Registration with every runner: owed by this slice's build, which moves `fixtures/sign-in/pending/` over
       `machines/` (no runner loads a pending fixture).
@@ -1051,24 +1051,24 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
   - **step 18:** `useActor` (React) (Strict Mode).
 - **Scenarios:**
   - **Emits and props (@task.V3.T127, @task.V3.T76; red at requirements, `tests/pending/command-palette/`):**
-    - [ ] Usual: a run tells once at its start, in turn order; a page, a disabled run and a running one tell
+    - [x] Usual: a run tells once at its start, in turn order; a page, a disabled run and a running one tell
       nothing. Shaped on [command.test.ts:242][ui-command] "Enter runs the highlighted command, and a Promise marks
-      it pending". red: `palette/told-ran`.
+      it pending". built: `palette/told-ran`.
     - [ ] A failed run, a lost answer and a retry tell nothing more; a reload tells nothing. red:
       `palette/told-failed`, `palette/told-reloaded`.
-    - [ ] Listeners (Host R3, I4): getSnapshot at the emit shows its turn; a throwing listener is reported and the
+    - [x] Listeners (Host R3, I4): getSnapshot at the emit shows its turn; a throwing listener is reported and the
       next runs; listener and turn order; a stopped one hears no more; one added mid-delivery waits for the next
       publication; a menu disposed in its last turn's slice still tells; a payload failing its Schema refuses the
-      turn. red: the host tests in `told.test.ts`.
-    - [ ] Props: defaults before use, create overlays, `setProps` merges (undefined restores the default), an equal
+      turn. built: the host tests in `told.test.ts`.
+    - [x] Props: defaults before use, create overlays, `setProps` merges (undefined restores the default), an equal
       patch is silent, a patch keeps its mailbox place, a bad patch is `InvalidProps`, a patch to a menu disposed in
       the same slice is dropped. Shaped on [create-listbox.test.ts:249][ui-listbox] "typing filters the bound
-      options, and the highlight leaves with its option". red: `palette/menu-usual`, `palette/menu-shrunk`,
+      options, and the highlight leaves with its option". built: `palette/menu-usual`, `palette/menu-shrunk`,
       `palette/menu-defaults` and the host tests in `menu.test.ts`.
-    - [ ] Every reader of props: guard, `updateMemory`, an emit mapper, a delay, `restartOn`, `paused` and `keys`.
-      red: `palette/menu-waits`, `palette/menu-flash`. `check(s, event)`: left: @task.V3.T152, needs `check`.
-    - [ ] Load: L5, 64 runs in a row under held answers, each told once in order. red: `palette/told-burst`. L5,
-      200 props patches in a row while the palette's run is held, served in order. red: the host test in
+    - [x] Every reader of props: guard, `updateMemory`, an emit mapper, a delay, `restartOn`, `paused` and `keys`.
+      built: `palette/menu-waits`, `palette/menu-flash`. `check(s, event)`: left: @task.V3.T152, needs `check`.
+    - [x] Load: L5, 64 runs in a row under held answers, each told once in order. built: `palette/load-told-burst`. L5,
+      200 props patches in a row while the palette's run is held, served in order. built: the host test in
       `menu.test.ts`.
     - [ ] Samples with E codes for props patches: left: @task.V3.T97, needs a generator word that sends props.
   - [x] **Usual:** open, search, run (have). Pages are the items of their command. Copies
@@ -1090,7 +1090,7 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
     `palette/large-list`.
   - [x] **Combinations:** the pair sweep (have). built: the `palette` pair sweep.
   - [ ] **Combinations:** Strict Mode (step 18). left: @task.V3.T30, needs React.
-  - [ ] **Variety:** a shared palette and a local menu. red: the `palette/menu-*` Stories (@task.V3.T76).
+  - [x] **Variety:** a shared palette and a local menu. built: the `palette/menu-*` Stories (@task.V3.T76).
 
 ### number-input
 
@@ -1198,7 +1198,7 @@ here) for the booking; no source for the quote.
     the product cannot flash the repriced rows without it. No source.
     - [ ] Emits in the picked list's order, again after `ReverseAddons`, and after a removal. red:
       `wizard/priced-reordered`.
-    - [ ] No copies: nothing; a reload: nothing; the next preview: once. red: `wizard/priced-none`.
+    - [x] No copies: nothing; a reload: nothing; the next preview: once. built: `wizard/priced-none`.
   - [x] **Quote (@task.V3.T109, built):** `Driver` at two depths and
     `Vehicle`: `wizard/quote-usual`, `-back-mid-driver` (the wrong ending), `-second-skipped`, `-reloaded-deep` (S9),
     `wizard/quotes-many` (S3 × 16). Samples `wizard-quotes`.
@@ -1255,17 +1255,17 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
     beside the result lists.
     - [ ] Usual: moves tell the page and offset; past the end, no such page and the same page are refused. red:
       `search/pager-usual`.
-    - [ ] Wrong ending: results shrinking below the page move it by a reaction after a props-only publication; an
+    - [x] Wrong ending: results shrinking below the page move it by a reaction after a props-only publication; an
       equal total is silent; growth moves nothing; emptying goes to the one page. Shaped on
       [pagination.test.ts:328][ui-pagination] "a controlled page past a shrinking count shows the last page" (that
-      test clamps a controlled page; here the pager owns its page). red: `search/pager-shrunk`.
-    - [ ] E1 defaults and E6 totals at 2^53; E7 refused patches. red: `search/pager-defaults`, `search/pager-edges`.
-    - [ ] Load: L5, 96 totals in a row, the page moving only when one drops it. red: `search/pager-burst`. Reload at
+      test clamps a controlled page; here the pager owns its page). built: `search/pager-shrunk`.
+    - [x] E1 defaults and E6 totals at 2^53; E7 refused patches. built: `search/pager-defaults`, `search/pager-edges`.
+    - [x] Load: L5, 96 totals in a row, the page moving only when one drops it. built: `search/pager-burst`. Reload at
       every step: the pager comes back from the Story's props as last set.
     - [ ] Variety: props in a third unrelated app. left: @task.V3.T78 (number-input's `Stepper`) and @task.V3.T73
       (kanban's `AssigneePicker`), each needs its own step.
-    - [ ] Refused shapes: a prop colliding with a memory field, state, trait, operation or emit; a prop with no
-      default; a ref on a machine with props. red: the builders in `pager.test.ts`.
+    - [x] Refused shapes: a prop colliding with a memory field, state, trait, operation or emit; a prop with no
+      default; a ref on a machine with props. built: the builders in `pager.test.ts`.
   - [x] **Filters (@task.V3.T109, built):** a root trait on `SearchPage`
     reset by the query: `search/filters-usual`. Samples `search-filters`.
   - **Slice T21 (written red at requirements, checked at the build's close):** `Typeahead` (registered);
@@ -1476,16 +1476,16 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
       `kanban/comment-save-close`.
     - [ ] Discard with comments out: the one on the wire ends unknown, the one queued never lands. built (passes
       today, kept): `kanban/comment-stale`.
-    - [ ] One lane: an earlier comment on the wire and a new one saved and closed in one turn; the earlier one is
-      released, the new one goes out. red: `kanban/comment-stale-then-close`.
+    - [x] One lane: an earlier comment on the wire and a new one saved and closed in one turn; the earlier one is
+      released, the new one goes out. built: `kanban/comment-stale-then-close`.
   - **Fragment emits (@task.V3.T128; red at requirements, `tests/pending/kanban/told.test.ts`):** `ChecklistItem`
     emits `Checked { text }` on each check. No source.
-    - [ ] Check all tells once per item, in list order, under `lanes[c]/stack[k]/checklist[i]`; the listener hears
-      `key` and `keys`, outermost first, so two items of one id differ. red: `kanban/told-checked` and its host
+    - [x] Check all tells once per item, in list order, under `lanes[c]/stack[k]/checklist[i]`; the listener hears
+      `key` and `keys`, outermost first, so two items of one id differ. built: `kanban/told-checked` and its host
       test.
     - [ ] A sign-off item refuses the whole check all: no emit and no item done; another card still tells. red:
       `kanban/told-refused`.
-    - [ ] Frozen columns hear nothing and tell nothing; thaw and reload tell nothing. red: `kanban/told-frozen`.
+    - [x] Frozen columns hear nothing and tell nothing; thaw and reload tell nothing. built: `kanban/told-frozen`.
   - [x] **Board (@task.V3.T109, @task.V3.T110, built):**
     `Column` copies `.resumable()` on the board view (the table view freezes them; a freeze is per placement node, so
     not per collapsed column), `Card` and `ChecklistItem` copies inside: `kanban/board-usual`, `-table`, `-check-sign-off`

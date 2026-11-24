@@ -1,6 +1,6 @@
 import { type Cause, Context, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { definition, machine } from "../index.ts";
+import { actorRef, definition, machine, send } from "../index.ts";
 import { Host } from "./host.ts";
 import { app, buildRuntime } from "./runtime.ts";
 
@@ -69,5 +69,54 @@ describe("a throwing emit listener (Host R3)", () => {
     expect(reports).toHaveLength(2);
     expect(thrown).toEqual(["cut", "copy"]);
     expect(next).toEqual(["cut", "copy"]);
+  });
+});
+
+// Two actors whose turns share one publication: Go tells First and sends Echo its Again, which
+// tells Second in the same slice.
+const Echo = definition({
+  id: "Host/Echo",
+  states: ["ON"],
+  events: { Again: {} },
+  emits: { Second: {} },
+});
+
+const EchoMachine = machine(Echo, ({ S, emits }) => ({
+  default: S.ON,
+  on: { Again: { emit: [emits.Second()] } },
+}));
+
+const echo = actorRef(EchoMachine, "echo");
+
+const Duo = definition({
+  id: "Host/Duo",
+  states: ["ON"],
+  events: { Go: {} },
+  emits: { First: {} },
+});
+
+const DuoMachine = machine(Duo, ({ S, emits }) => ({
+  default: S.ON,
+  on: { Go: { emit: [emits.First()], actions: [send(() => echo, Echo.E.Again())] } },
+}));
+
+describe("one publication's emits (Host R3)", () => {
+  it("Host R3: the emits of two turns in one publication are delivered in turn order", () => {
+    const { runtime } = buildRuntime(
+      { app: app({ id: "duos", machines: { duo: DuoMachine, echo: EchoMachine } }) },
+      page([]),
+      () => undefined,
+      Option.none(),
+    );
+
+    Effect.runSync(runtime.ready());
+    const heard: Array<string> = [];
+    const duo = runtime.ensureActor(actorRef(DuoMachine, "duo"));
+
+    duo.onEmit({ First: () => void heard.push("First") });
+    runtime.ensureActor(echo).onEmit({ Second: () => void heard.push("Second") });
+    duo.send(Duo.E.Go());
+
+    expect(heard).toEqual(["First", "Second"]);
   });
 });
