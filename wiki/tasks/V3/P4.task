@@ -2898,7 +2898,7 @@ tasks
     T109
         title       Fragments: placement, copies, nesting, resumable, subject paths, subroutines and whenAbandoned 
                     (slice 3c)
-        status      review
+        status      in_progress
         priority    high
         parent      [@T133]
 
@@ -3943,7 +3943,7 @@ tasks
                  and tests. The other fixes of this round hold.
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
-        status      review
+        status      in_progress
         priority    high
         parent      [@T133]
 
