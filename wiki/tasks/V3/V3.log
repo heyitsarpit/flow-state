@@ -930,3 +930,7 @@ note 2026-11-24T20:39:13Z
 note 2026-11-24T21:15:46Z
     T117 at review (through 97a091d16); close review sent. Suite alone 148 s after the per-step record-text check (121 s
     before it); the review judges that cost.
+
+note 2026-11-24T21:24:16Z
+    [decided: user 2026-11-25] Revert T117's C1, C2 and their record-text drift check (suite 121 to 148 s for small
+    gains); kept on local branch t117-record-text-caches; a revert run is under way, then a fresh close review.
