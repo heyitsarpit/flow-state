@@ -125,9 +125,10 @@ description
     root cause after convergence does not stop the run or hold the phase. The orchestrator records the root cause and
     what is left as a comment on the slice's Tasks, leaves those Tasks open, and goes on to the next slice. Usage
     reserve: the run stops at 100 percent weekly usage, all models (the user, 2026-11-15); at the reserve the lead
-    finishes its step, commits and leaves a resume note. No new slice starts with less than 5% of the weekly limit left;
-    a running lead finishes (the user, 2026-11-23). Usage always means the weekly window, never the 5-hour one, read
-    from the harness's usage view. The user changes the reserve at any time: a new value is an edit here and a note.
+    finishes its step, commits and leaves a resume note. New slices start until the weekly limit is used up; the 5%
+    start reserve is dropped (the user, 2026-11-25, was 2026-11-23). Usage always means the weekly window, never the
+    5-hour one, read from the harness's usage view. The user changes the reserve at any time: a new value is an edit
+    here and a note.
 
     ## Glossary
 

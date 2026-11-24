@@ -921,3 +921,8 @@ note 2026-11-24T20:34:23Z
 note 2026-11-24T20:36:25Z
     [decided: user 2026-11-25] T117 wraps up at its achieved numbers; remaining designs go to @task.V3.T36. Next slice
     after its close review: Errors and the CLI (@task.V3.T134).
+
+note 2026-11-24T20:39:13Z
+    [decided: user 2026-11-25] "keep pushing until we go to 100%": the 5% start reserve is dropped; new slices start
+    until the weekly limit is used up; at 100% the lead finishes its step, commits and leaves a resume note (Limits
+    edited).
