@@ -427,7 +427,7 @@ const ensureThrown = (ensure: () => unknown) =>
 
 describe("a ref whose ended actor's cleanup failed (Actors R23)", () => {
   // Operations, Releases: a read's request is its entry's, in the Runtime's work, so its released
-  // call's failed cleanup is the Runtime's to report; no ref is quarantined for it.
+  // call's failed cleanup is the Runtime's to report; the ref stays free.
   it("Operations, Releases: an actor disposed while its read is out, whose cleanup dies, leaves its ref free: later ensures run", async () => {
     const { runtime, watch } = watchingOver(Effect.die("the status stream did not close"));
     runtime.ensureActor(watch).send({ _tag: "Look" });
@@ -460,7 +460,7 @@ describe("a ref whose ended actor's cleanup failed (Actors R23)", () => {
     );
   });
 
-  it("Actors R23: a disposeActor of the quarantined ref lifts the quarantine, so the next ensure starts it", async () => {
+  it("Actors R23: after a failed cleanup, a second disposeActor leaves the next ensure to start the actor", async () => {
     const { runtime, watch } = watchingOver(Effect.die("the status stream did not close"));
     runtime.ensureActor(watch).send({ _tag: "Look" });
     await tick();

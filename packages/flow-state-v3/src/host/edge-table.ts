@@ -186,9 +186,19 @@ const headLanded = (out: Out, page: Page): Stepped => {
   const [head, ...rest] = out.flying;
   const answered = (head?.tickets ?? []).map((t) => [t, true] as const);
 
+  const left = EdgePhase.Out({ ...out, flying: rest, hiddenRetried: false });
+
+  const due = Option.filter(
+    out.waiting,
+    () => page.hidden || Option.exists(out.at, (a) => a <= page.now),
+  );
+
   const next =
     rest.length > 0
-      ? stay(EdgePhase.Out({ ...out, flying: rest, hiddenRetried: false }))
+      ? Option.match(due, {
+          onNone: () => stay(left),
+          onSome: (waiting) => issueBehind(left, waiting),
+        })
       : drained(out, page, false);
 
   return { ...next, answered: [...answered, ...next.answered] };
@@ -236,6 +246,26 @@ const headRefused = (out: Out, reason: StorageReason, page: Page): Stepped => {
   return { ...afterRefusal(out, waiting, page), answered };
 };
 
+/**
+ * Whether an Out phase has room for a batch behind its head: while the head is out, at most one
+ * batch is out behind it.
+ *
+ * **Details**
+ *
+ * A later issue waits, its marks joined to what waits, so the one capture that issues next carries
+ * every earlier mark; memory is bounded by the state, not by how long a batch hangs. With no room,
+ * nothing is due until the head lands.
+ */
+export const roomBehind = (out: Pick<Out, "flying">) => out.flying.length < 2;
+
+// An issue behind the flying batches when there is room; else what waits stays, to go when the
+// flying batches land.
+// RETURN_TYPE: the Stepped contract every row of the table gives.
+const issueBehind = (out: Out, waiting: Waiting): Stepped =>
+  roomBehind(out)
+    ? issue(waiting, out.flying, out.hiddenRetried)
+    : stay(EdgePhase.Out({ ...out, waiting: Option.some(waiting) }));
+
 // A due time in Out, the earlier of the one it has and `at`.
 const earlier = (out: Out, at: number) =>
   Option.some(Option.match(out.at, { onNone: () => at, onSome: (a) => Math.min(a, at) }));
@@ -269,7 +299,7 @@ export const transition = (phase: EdgePhase, occasion: Occasion, page: Page): St
               ),
         Out: (out) =>
           page.hidden
-            ? issue(waitingIn(out, { marked: true }), out.flying, out.hiddenRetried)
+            ? issueBehind(out, waitingIn(out, { marked: true }))
             : stay(
                 EdgePhase.Out({
                   ...out,
@@ -303,9 +333,7 @@ export const transition = (phase: EdgePhase, occasion: Occasion, page: Page): St
           Option.match(out.waiting, {
             onNone: () => stay(phase),
             onSome: (waiting) =>
-              Option.exists(out.at, (a) => a <= page.now)
-                ? issue(waiting, out.flying, out.hiddenRetried)
-                : stay(phase),
+              Option.exists(out.at, (a) => a <= page.now) ? issueBehind(out, waiting) : stay(phase),
           }),
         Backoff: (b) => issue(b.waiting, [], b.hiddenRetried),
         Closed: () => stay(phase),
@@ -317,7 +345,7 @@ export const transition = (phase: EdgePhase, occasion: Occasion, page: Page): St
         Out: (out) =>
           Option.match(out.waiting, {
             onNone: () => stay(phase),
-            onSome: (waiting) => issue(waiting, out.flying, out.hiddenRetried),
+            onSome: (waiting) => issueBehind(out, waiting),
           }),
         Backoff: (b) => (b.hiddenRetried ? stay(phase) : issue(b.waiting, [], true)),
         Closed: () => stay(phase),

@@ -62,18 +62,18 @@ export const tabChurn = Array.from({ length: 8 }, (_, n) => n).reduce(
 );
 
 /**
- * Fifty transfers whose batches the store holds, issued behind one another by a hide, then the
- * tab dies under `land` (L2): every batch lands, in issue order.
+ * Fifty transfers sent while the store holds one batch, each followed by a hide: one batch waits
+ * behind the held one and the rest wait unissued, so the page's death issues one batch carrying
+ * every acknowledgement; the tab dies under `land` (L2) and every batch lands, in issue order.
  */
 export const deepHeldQueue = Array.from({ length: 50 }, (_, n) => n)
   .reduce(
     (story, n) =>
       story
-        .world(Fake.storage.hold())
         .send(account, Transfers.E.Send({ transferId: `q${String(n)}`, cents: n + 1 }))
         .hide()
         .show(),
-    tabbedBank("transfers/deep-held-queue").ensure(account),
+    tabbedBank("transfers/deep-held-queue").ensure(account).world(Fake.storage.hold()),
   )
   .closeTab({ inflight: "land" });
 

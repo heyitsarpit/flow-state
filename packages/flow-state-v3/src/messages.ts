@@ -152,11 +152,6 @@ const CLEANUP = {
       "a cleanup failed as the Effect runPromise ran ended",
       "Fix the failing cleanup; its cause is on this error.",
     ),
-  Quarantined: (path) =>
-    said(
-      `${String(path.at(-1) ?? "an actor")}'s cleanup failed when its actor ended`,
-      "Fix the failing cleanup; disposeActor on this ref lifts the quarantine.",
-    ),
   AfterDispose: () =>
     said(
       "a cleanup failed after dispose stopped waiting for it",

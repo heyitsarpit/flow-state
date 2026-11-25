@@ -428,4 +428,17 @@ export const toolingFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "stress-draws-no-refusal",
+    tests: ["tests/generated/profiles.test.ts"],
+    says: "the stress generator draws refusals but never arms them, so the store refuses no batch",
+    rule: "Testing O6",
+    edits: [
+      {
+        file: "src/host/testing/generate.ts",
+        find: '    if (write === "refuse") front.push(storage("refuse"));',
+        replace: '    if (write === "refuse" && false) front.push(storage("refuse"));',
+      },
+    ],
+  },
 ];

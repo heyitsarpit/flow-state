@@ -1,6 +1,7 @@
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import { Effect, Schema } from "effect";
 import { definition, Flow, transaction } from "../../src/index.ts";
+import type { NotSentWhy } from "../../src/host/internals.ts";
 
 class Declined extends Schema.TaggedError<Declined>()("Declined", {}) {}
 
@@ -161,5 +162,13 @@ describe("Operations O1, V1, WriteLanes R4: a contract and its endings", () => {
       concurrency: order.concurrency,
       commit: order.commit,
     });
+  });
+});
+
+describe("the reasons a commit's notSent mapper is told (WriteLanes R12, WriteAhead R16)", () => {
+  it("NotSent's why is each reason a never-sent commit ends with, NoPersistence and Unencodable among them, and no other", () => {
+    expectTypeOf<NotSentWhy>().toEqualTypeOf<
+      "Rejected" | "Cancelled" | "StorageFailure" | "Disposed" | "NoPersistence" | "Unencodable"
+    >();
   });
 });

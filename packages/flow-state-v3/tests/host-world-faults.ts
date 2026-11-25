@@ -520,4 +520,17 @@ export const hostWorldFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+  {
+    name: "locks-rejection-hangs",
+    rule: "Persistence O7",
+    tests: ["src/host/platform/browser.test.ts"],
+    says: "a rejected navigator.locks.request answers nothing, so the claim and the boot never end",
+    edits: [
+      {
+        file: "src/host/platform/browser.ts",
+        find: "              .catch(() => resume(Effect.succeed({ owned: true, release: () => undefined })));",
+        replace: "              .catch(() => undefined);",
+      },
+    ],
+  },
 ];

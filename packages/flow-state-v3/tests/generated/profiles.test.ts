@@ -255,9 +255,13 @@ describe("generated runs: the stress profile", () => {
     () => {
       const { calls, batches } = stress();
       expect(offMix(WRITE_MIX)).toEqual([]);
-      expect(
-        share(batches.filter((b) => b.status === "refused").length, batches.length),
-      ).toBeGreaterThan(0.05);
+      // The floor reads the batches the store answered (one landed or aborted by its tab's death
+      // never met its drawn answer), refused as a drawn refusal says: `failed`, not a closed
+      // connection's refusal of every later batch.
+      const answered = batches.filter((b) => Option.isSome(b.answered));
+      const drawnRefusals = answered.filter((b) => b.status === "refused" && b.reason === "failed");
+
+      expect(share(drawnRefusals.length, answered.length)).toBeGreaterThan(0.05);
       expect(calls.filter((c) => c.status === "dropped at request").length).toBeGreaterThan(0);
     },
     LIMITS.stressProfile,

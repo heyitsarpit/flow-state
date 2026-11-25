@@ -81,9 +81,9 @@ export const consolidationFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge-table.ts",
-        find: "        Out: (out) =>\n          page.hidden\n            ? issue(waitingIn(out, { marked: true }), out.flying, out.hiddenRetried)",
+        find: "        Out: (out) =>\n          page.hidden\n            ? issueBehind(out, waitingIn(out, { marked: true }))",
         replace:
-          "        Out: (out) =>\n          page.hidden || true\n            ? issue(waitingIn(out, { marked: true }), out.flying, out.hiddenRetried)",
+          "        Out: (out) =>\n          page.hidden || true\n            ? issueBehind(out, waitingIn(out, { marked: true }))",
       },
     ],
   },

@@ -44,8 +44,9 @@ const unhandled = (error: unknown) =>
     : console.error(error);
 
 // The page's lock on a scope: `navigator.locks` with ifAvailable, held until the claim's Scope
-// closes; with no `navigator.locks`, or on a server where no page has tabs, every open owns, and
-// the store's fence decides.
+// closes; with no `navigator.locks`, on a server where no page has tabs, or where the browser
+// rejects the request (an opaque origin, a document not fully active), every open owns, and the
+// store's fence decides.
 const scopeLock: ScopeClaims = {
   claim: (name) =>
     Option.isSome(page()) &&
@@ -53,14 +54,16 @@ const scopeLock: ScopeClaims = {
     Predicate.hasProperty(globalThis.navigator, "locks")
       ? Effect.acquireRelease(
           Effect.callback<{ readonly owned: boolean; readonly release: () => void }>((resume) => {
-            void globalThis.navigator.locks.request(
-              `flow-state/${name}`,
-              { ifAvailable: true },
-              (lock) =>
-                new Promise<void>((release) =>
-                  resume(Effect.succeed({ owned: lock !== null, release: () => release() })),
-                ),
-            );
+            globalThis.navigator.locks
+              .request(
+                `flow-state/${name}`,
+                { ifAvailable: true },
+                (lock) =>
+                  new Promise<void>((release) =>
+                    resume(Effect.succeed({ owned: lock !== null, release: () => release() })),
+                  ),
+              )
+              .catch(() => resume(Effect.succeed({ owned: true, release: () => undefined })));
           }),
           (held) => Effect.sync(() => held.release()),
         ).pipe(Effect.map((held) => (held.owned ? "Owner" : "Second")))

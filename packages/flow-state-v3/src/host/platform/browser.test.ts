@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { Context, Predicate } from "effect";
+import { Cause, Context, Effect, Option, Predicate } from "effect";
 import { describe, it } from "vite-plus/test";
-import { Host } from "../host.ts";
+import { Host, ScopeLock } from "../host.ts";
 import { browserPlatform } from "./browser.ts";
 
 // The random bits a seed can carry: a number holds at most 32 here (a Uint32), a hex text four
@@ -19,5 +19,63 @@ describe("the boot seed (WriteLanes I28, R5; WriteLanes T22)", () => {
     const [one, two] = [seedOf(), seedOf()];
     assert.ok(bitsOf(one) >= 128, `a seed of ${bitsOf(one)} bits`);
     assert.notStrictEqual(one, two);
+  });
+});
+
+// A page whose `navigator.locks.request` rejects at once, as the Web Locks API does in an opaque
+// origin (SecurityError) or a document that is not fully active (InvalidStateError).
+const withRejectingLocks = async <A>(run: () => Promise<A>) => {
+  const had = ["document", "navigator"].map(
+    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+  );
+
+  Object.defineProperty(globalThis, "document", {
+    value: { visibilityState: "visible" },
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "navigator", {
+    value: {
+      locks: { request: () => Promise.reject(new DOMException("opaque origin", "SecurityError")) },
+    },
+    configurable: true,
+  });
+
+  try {
+    return await run();
+  } finally {
+    for (const [key, descriptor] of had)
+      if (descriptor === undefined) Reflect.deleteProperty(globalThis, key);
+      else Object.defineProperty(globalThis, key, descriptor);
+  }
+};
+
+describe("a browser that refuses the scope's lock (Persistence O7)", () => {
+  it("Persistence O7: a rejected navigator.locks.request claims as with no locks: the open owns and the store's fence decides", async () => {
+    const claimed = await withRejectingLocks(() =>
+      Effect.runPromise(
+        Effect.scoped(Context.get(browserPlatform(), ScopeLock).claim("test")).pipe(
+          Effect.timeoutOption("1 second"),
+        ),
+      ),
+    );
+
+    assert.deepStrictEqual(claimed, Option.some("Owner"));
+  });
+});
+
+describe("a report on a host with no reportError (Host I5)", () => {
+  it("Host I5: with no reportError, a report goes to the console's error stream and never throws", () => {
+    const logged: Array<unknown> = [];
+    const had = console.error;
+    console.error = (error: unknown) => void logged.push(error);
+
+    try {
+      assert.equal(Reflect.has(globalThis, "reportError"), false);
+      Context.get(browserPlatform(), Host).report(Cause.die(new Error("a listener's own bug")));
+    } finally {
+      console.error = had;
+    }
+
+    assert.equal(logged.length, 1);
   });
 });

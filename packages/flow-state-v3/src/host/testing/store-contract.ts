@@ -267,6 +267,25 @@ export const storeContract = entry(
       );
 
       check(
+        "a batch the earlier build issued, still out when the later build's load starts, lands first, and that load reads it",
+        Effect.gen(function* () {
+          const first = yield* storeIn("overlap");
+          yield* first.load;
+
+          // The write starts at once, so it is issued before the later build's load begins.
+          const out = yield* Effect.forkChild(first.write([set("k", "out")]), {
+            startImmediately: true,
+          });
+
+          const second = yield* storeIn("overlap");
+          const loaded = yield* second.load;
+          yield* Fiber.join(out);
+
+          yield* loadsExactly(new Map([["k", "out"]]))(loaded);
+        }),
+      );
+
+      check(
         "a batch the earlier build issued before the later build's load lands, and that load reads it",
         Effect.gen(function* () {
           const first = yield* storeIn("before");

@@ -207,9 +207,9 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge-table.ts",
-        find: "        Marked: ({ waiting }) => issue(waiting, [], false),\n        Out: (out) =>\n          Option.match(out.waiting, {\n            onNone: () => stay(phase),\n            onSome: (waiting) => issue(waiting, out.flying, out.hiddenRetried),\n          }),\n        Backoff: (b) => (b.hiddenRetried",
+        find: "        Marked: ({ waiting }) => issue(waiting, [], false),\n        Out: (out) =>\n          Option.match(out.waiting, {\n            onNone: () => stay(phase),\n            onSome: (waiting) => issueBehind(out, waiting),\n          }),\n        Backoff: (b) => (b.hiddenRetried",
         replace:
-          "        Marked: () => stay(phase),\n        Out: (out) =>\n          Option.match(out.waiting, {\n            onNone: () => stay(phase),\n            onSome: (waiting) => issue(waiting, out.flying, out.hiddenRetried),\n          }),\n        Backoff: (b) => (b.hiddenRetried",
+          "        Marked: () => stay(phase),\n        Out: (out) =>\n          Option.match(out.waiting, {\n            onNone: () => stay(phase),\n            onSome: (waiting) => issueBehind(out, waiting),\n          }),\n        Backoff: (b) => (b.hiddenRetried",
       },
     ],
   },
@@ -355,6 +355,32 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
         file: "src/core/ledger.ts",
         find: '          owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),',
         replace: "          owner: OwnedBy.Root(),",
+      },
+    ],
+  },
+  {
+    name: "behind-unbounded",
+    tests: ["tests/host/edge-table.test.ts", "tests/host/tab-stories.test.ts"],
+    says: "every due issue goes behind the flying batches, however many are out, so a hung head grows memory without bound",
+    rule: "Host R16",
+    edits: [
+      {
+        file: "src/host/edge-table.ts",
+        find: "out.flying.length < 2;",
+        replace: "out.flying.length >= 0;",
+      },
+    ],
+  },
+  {
+    name: "replacement-drops-marks",
+    tests: ["tests/host/edge-table.test.ts"],
+    says: "when the head lands, what waits issues alone, without the marks of the batch still out ahead of it",
+    rule: "Host I28",
+    edits: [
+      {
+        file: "src/host/edge-table.ts",
+        find: "          onSome: (waiting) => issueBehind(left, waiting),",
+        replace: "          onSome: (waiting) => issue(waiting, [], false),",
       },
     ],
   },

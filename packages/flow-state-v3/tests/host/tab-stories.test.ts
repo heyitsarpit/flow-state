@@ -81,12 +81,14 @@ describe("tab load and structure (fixtures: S8 churn under L4, L2)", () => {
     ).toHaveLength(8);
   });
 
-  it('Host I11: fifty held batches all land in issue order at a death under inflight "land"', async () => {
+  it('Host R16, I11: fifty transfers behind a held batch issue at most one batch behind it before the death, whose batch acknowledges every transfer; all land in issue order under inflight "land"', async () => {
     const run = await (await transfers()).deepHeldQueue.run();
     const held = run.end.records.batches.filter((b) => b.acknowledges.length > 0);
+    const beforeDeath = held.filter((b) => b.step < (held.at(-1)?.step ?? 0));
 
-    expect(held).toHaveLength(50);
-
+    expect(beforeDeath.length <= 2).toBe(true);
+    expect(held.length <= 3).toBe(true);
+    expect(new Set(held.flatMap((b) => b.acknowledges)).size).toBe(50);
     expect(held.map((b) => b.status)).toEqual(held.map(() => "landed"));
     expect(held.map((b) => b.step)).toEqual(held.map((b) => b.step).toSorted((x, y) => x - y));
   });

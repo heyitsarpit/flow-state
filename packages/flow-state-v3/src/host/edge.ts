@@ -9,7 +9,7 @@ import {
   type TicketId,
   type Write,
 } from "../core/world.ts";
-import { EdgePhase, Occasion, transition, union, type Waiting } from "./edge-table.ts";
+import { EdgePhase, Occasion, roomBehind, transition, union, type Waiting } from "./edge-table.ts";
 import { Ending, type Owner, sleepUntil } from "./owners/owners.ts";
 import { BatchFacts, Host, type Platform, type Purpose } from "./host.ts";
 import { StorageFailure, type Store } from "./store.ts";
@@ -144,7 +144,8 @@ export const makeEdge = (
     const at = EdgePhase.$match(phase, {
       Quiet: () => Option.none<number>(),
       Marked: ({ at: due }) => Option.some(due),
-      Out: ({ at: due }) => due,
+      // With no room behind the head, the head's answer is the next due time.
+      Out: (out) => (roomBehind(out) ? out.at : Option.none<number>()),
       Backoff: ({ until }) => Option.some(until),
       Closed: () => Option.none<number>(),
     });

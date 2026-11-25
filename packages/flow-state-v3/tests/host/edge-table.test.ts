@@ -549,3 +549,49 @@ describe("the edge's table (Host R6; the edge algorithm)", () => {
     expect(broken).toEqual([]);
   });
 });
+
+describe("at most one batch behind a held head (Host R16, I28)", () => {
+  const page = (hidden: boolean) => ({ hidden, now: NOW, interval: C });
+
+  // The head and one batch behind it are out; marks wait, their due time passed.
+  const full = EdgePhase.Out({
+    flying: [head, second],
+    waiting: Option.some(marked),
+    at: Option.some(NOW - 1),
+    hiddenRetried: false,
+  });
+
+  it("Host R16: a passed due time with a batch already behind the head issues nothing: the marks keep waiting", () => {
+    const result = transition(full, Occasion.Wake(), page(false));
+
+    expect(Option.isNone(result.issue)).toBe(true);
+    expect(
+      result.phase._tag === "Out"
+        ? [result.phase.flying.length, Option.isSome(result.phase.waiting)]
+        : [],
+    ).toEqual([2, true]);
+  });
+
+  it("Host R16: a hidden accept and a hide with a batch already behind the head issue nothing", () => {
+    expect(Option.isNone(transition(full, Occasion.AcceptLater(), page(true)).issue)).toBe(true);
+    expect(Option.isNone(transition(full, Occasion.Hidden(), page(true)).issue)).toBe(true);
+  });
+
+  it("Host R16, I28: when the head lands, what waits goes behind the one left, carrying its marks", () => {
+    const result = transition(full, Occasion.HeadLanded(), page(false));
+
+    expect(Option.map(result.issue, (w) => [...w.again])).toEqual(Option.some(["k2"]));
+    expect(result.phase._tag === "Out" ? result.phase.flying.length : 0).toBe(2);
+  });
+
+  it("Host R16: at a pagehide the one waiting batch issues behind the head and takes the death's fate", () => {
+    const one = EdgePhase.Out({
+      flying: [head],
+      waiting: Option.some(marked),
+      at: Option.some(NOW + C),
+      hiddenRetried: false,
+    });
+
+    expect(Option.isSome(transition(one, Occasion.Pagehide(), page(true)).issue)).toBe(true);
+  });
+});

@@ -139,11 +139,7 @@ export const CATALOG = {
     { ...named, ...issue },
   ),
   GuardDefect: row("Defect", issue),
-  CleanupFailed: optionalReasons(
-    "ByCause",
-    ["Closing", "RunEnded", "Quarantined", "AfterDispose"],
-    issue,
-  ),
+  CleanupFailed: optionalReasons("ByCause", ["Closing", "RunEnded", "AfterDispose"], issue),
   TwoDefaults: row("Failure", named),
   ImpureDefault: row("Failure", named),
   IdentityFieldOptional: row("Failure", named),

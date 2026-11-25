@@ -488,6 +488,20 @@ const TABS: Record<PageWord, Record<TabLife | "Unopened", Row>> = {
   },
 };
 
+/**
+ * Where a hide, show, freeze or resume moves a tab in the given life, read from the tab table; none
+ * where the word is a script fault there.
+ *
+ * **When to use**
+ *
+ * Read it to follow a tab's life over a Story's page words without restating the table.
+ */
+export const pageMove = (word: "hide" | "show" | "freeze" | "resume", life: TabLife) => {
+  const row = TABS[word][life];
+
+  return "to" in row ? Option.some(row.to) : Option.none<TabLife>();
+};
+
 // The checks a run makes of one open's world after its steps and at its cuts: each derived
 // state against a fresh derivation from its facts.
 const makeChecks = (opened: Opened) => {

@@ -92,8 +92,21 @@ describe("snapshot listeners (Host R2, I3)", () => {
     const avatars = Array.from({ length: 150 }, (_, n) => runtime.ensureActor(wallAvatar(n)));
     const session = runtime.ensureActor(mainSession);
 
-    for (let n = 0; n < 5; n += 1) await settle();
-    const before = avatars.map((a) => a.getSnapshot());
+    // Every avatar started and its restore published before the listeners are added: the wait
+    // ends when a host task publishes nothing new (getSnapshot keeps its object, Host I2).
+    const read = () => avatars.map((a) => a.getSnapshot());
+    let before = read();
+
+    for (let n = 0; n < 1000; n += 1) {
+      await settle();
+      const now = read();
+      const still = now.every((s, i) => s === before[i]) && now.every(Option.isSome);
+      before = now;
+
+      if (still) break;
+    }
+
+    expect(before.every(Option.isSome)).toBe(true);
     const seen: Array<number> = [];
 
     // The first avatar and the last: a publication with mail owed would tell the first early.
@@ -110,6 +123,21 @@ describe("snapshot listeners (Host R2, I3)", () => {
 });
 
 describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
+  it("Host R4: a stopped listener is not told again; the other listener of the actor still is", async () => {
+    const runtime = await ready();
+    const badge = runtime.ensureActor(wallBadge(0));
+    await settle();
+    const told = { stopped: 0, kept: 0 };
+    const stop = badge.subscribe(() => void (told.stopped += 1));
+    badge.subscribe(() => void (told.kept += 1));
+    stop();
+    stop();
+    runtime.disposeActor(wallBadge(0));
+    await settle();
+
+    expect(told).toEqual({ stopped: 0, kept: 1 });
+  });
+
   it("Host I5: dispose tells every listener exactly once, and none again", async () => {
     const runtime = await ready();
     const badges = [runtime.ensureActor(wallBadge(0)), runtime.ensureActor(wallBadge(1))];
@@ -126,7 +154,15 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
     );
   });
 
-  it("Host I5: on a page with no reportError (a server), a listener that throws at dispose is reported, and dispose ends, once and again", async () => {
+  it("Host I5: a listener that throws at dispose is reported once, as the page reports an error, and dispose ends, once and again", async () => {
+    // The page's own reportError, recorded: the report never reaches the test runner as uncaught.
+    const reported: Array<string> = [];
+
+    Object.defineProperty(globalThis, "reportError", {
+      value: (error: Error) => void reported.push(error.message),
+      configurable: true,
+    });
+
     const runtime = await ready();
     const badges = [runtime.ensureActor(wallBadge(0)), runtime.ensureActor(wallBadge(1))];
     await settle();
@@ -144,6 +180,10 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
 
     expect(Option.map(ended, (exit) => exit._tag)).toEqual(Option.some("Success"));
     expect(told).toBe(1);
+    Reflect.deleteProperty(globalThis, "reportError");
+
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain("subscribe");
   });
 
   it("Host R4: subscribe after the final publication never calls its listener", async () => {

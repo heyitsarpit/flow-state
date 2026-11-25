@@ -10,8 +10,8 @@ export const hostFaults: ReadonlyArray<Fault> = [
   {
     name: "report-assumes-reportError",
     rule: "Host I5",
-    tests: ["tests/host/publication.test.ts"],
-    says: "the page's report calls reportError wherever it runs, so on a server a throwing listener's report throws into the final publication and dispose never ends",
+    tests: ["src/host/platform/browser.test.ts"],
+    says: "the page's report calls reportError wherever it runs, so on a server a report throws instead of reaching the console",
     edits: [
       {
         file: "src/host/platform/browser.ts",
@@ -146,8 +146,8 @@ export const hostFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge-table.ts",
-        find: "? issue(waitingIn(out, { marked: true }), out.flying, out.hiddenRetried)",
-        replace: "? issue(waitingIn(out, { marked: true }), [], out.hiddenRetried)",
+        find: "    ? issue(waiting, out.flying, out.hiddenRetried)\n",
+        replace: "    ? issue(waiting, [], out.hiddenRetried)\n",
       },
     ],
   },
@@ -227,6 +227,32 @@ export const hostFaults: ReadonlyArray<Fault> = [
         file: "src/host/edge-table.ts",
         find: "const waiting = waitingIn(out, { again: head?.marks ?? [] });",
         replace: "const waiting = waitingIn(out, { again: [] });",
+      },
+    ],
+  },
+  {
+    name: "hide-skips-owed-mail",
+    rule: "Host R1",
+    tests: ["tests/host/hide-drain.test.ts"],
+    says: "a hide captures without serving the owed mail first, so its batch misses what that mail changed",
+    edits: [
+      {
+        file: "src/host/driver.ts",
+        find: "      if (now && !running)\n",
+        replace: "      if (now && !running && false)\n",
+      },
+    ],
+  },
+  {
+    name: "stopped-listener-told",
+    rule: "Host R4",
+    tests: ["tests/host/publication.test.ts"],
+    says: "subscribe's stop removes nothing, so a stopped listener is still told",
+    edits: [
+      {
+        file: "src/host/publication.ts",
+        find: "        held.told.delete(own);\n",
+        replace: "",
       },
     ],
   },

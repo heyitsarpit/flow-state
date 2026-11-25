@@ -16,3 +16,13 @@ export { CATALOG } from "../core/catalog.ts";
 export { heldUntilReleased } from "./close.ts";
 
 export { EdgePhase, Occasion, transition } from "./edge.ts";
+
+export type { NotSentWhy } from "../core/cells.ts";
+
+export { Host, type Hiding } from "./host.ts";
+
+export { Store } from "./store.ts";
+
+export { platformOver, testing } from "./testing/seam.ts";
+
+export { pageMove } from "./testing/run.ts";

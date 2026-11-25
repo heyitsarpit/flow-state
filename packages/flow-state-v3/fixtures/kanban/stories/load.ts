@@ -26,7 +26,6 @@ export const seededStress = Story.app(kanbanSetup, {
   .show()
   .send(roadmap, Board.E.MoveCard({ card: "c1", from: "todo", to: "done", title: "Spec" }))
   .reload({ reattach: false })
-  .world(Fake.storage.refuse())
   .hide()
   .send(roadmap, Board.E.AddColumn({ id: "", title: "" }))
   .send(roadmap, Board.E.AddItem({ card: "c1", id: "i2", text: "Sign", signOff: true }))

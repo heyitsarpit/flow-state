@@ -52,6 +52,9 @@ type Opened = {
 const makeIndexedDb = () => {
   const records = new Map<string, { readonly key: Key; readonly value: unknown }>();
   const opened: Array<Opened> = [];
+  // Transactions on the one store run one after another, in creation order: each starts once the
+  // one created before it has finished, and reads the records as that one left them.
+  let turn: Promise<void> = Promise.resolve();
 
   const database = () => {
     let closed = false;
@@ -68,7 +71,11 @@ const makeIndexedDb = () => {
         if (closed) throw new DOMException("closed", "InvalidStateError");
         const seen: Opened = { mode, durability: options?.durability, ops: [], outcome: "open" };
         opened.push(seen);
-        const staged = new Map(records);
+        const before = turn;
+        const finished = Promise.withResolvers<void>();
+        turn = finished.promise;
+        let staged = new Map(records);
+        let started = false;
         const queue: Array<() => void> = [];
         const heard = new Map<string, Array<() => void>>();
         let committing = false;
@@ -84,11 +91,18 @@ const makeIndexedDb = () => {
             for (const [k, v] of staged) records.set(k, v);
           }
 
+          finished.resolve();
+
           for (const l of heard.get(outcome) ?? []) l();
         };
 
         const drain = () => {
           scheduled = false;
+
+          if (!started) {
+            started = true;
+            staged = new Map(records);
+          }
 
           while (queue.length > 0 && seen.outcome === "open") queue.shift()?.();
 
@@ -98,7 +112,7 @@ const makeIndexedDb = () => {
         const schedule = () => {
           if (scheduled) return;
           scheduled = true;
-          queueMicrotask(drain);
+          void before.then(() => queueMicrotask(drain));
         };
 
         const tx = {

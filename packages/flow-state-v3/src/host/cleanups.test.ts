@@ -227,8 +227,7 @@ describe("every forked fiber's interrupt cleanup at Runtime disposal (Actors R23
 
 // Operations, Dispatch and Releases: a read's request belongs to its entry and runs in the Runtime's
 // work, so the actor's end releases it; a Fail or Die its cleanup leaves is heard by the call's
-// Owner, the Runtime's, which reports it, and reaches dispose's failure. The ref is never
-// quarantined for it.
+// Owner, the Runtime's, which reports it, and reaches dispose's failure. The ref stays free.
 describe("a read's interrupt cleanup at actor disposal (Actors R23; Operations, Releases)", () => {
   for (const outcome of outcomes)
     it(`Operations, Releases: a read whose cleanup ${outcome.name} when its actor is disposed leaves the ref free, and ${Option.isSome(outcome.failure(lineDropped)) ? "rejects dispose with CleanupFailed keeping its failure" : "leaves dispose a success"}`, () => {
@@ -395,7 +394,7 @@ const handlers: ReadonlyArray<{
 
 // The CleanupFailed dispose rejects with once a read's actor was disposed, if it rejects with one:
 // the released read's cleanup failure is the Runtime's (Operations, Releases).
-const quarantinedAfter = (read: Effect.Effect<string, LineDropped>) => {
+const rejectedAfter = (read: Effect.Effect<string, LineDropped>) => {
   const tab = platformOver(new Map(), 1);
   const runtime = readyOver(tab, Layer.succeed(Line, Line.of({ hold: Effect.never, watch: read })));
   runtime.ensureActor(phone).send({ _tag: "Look" });
@@ -409,7 +408,7 @@ const quarantinedAfter = (read: Effect.Effect<string, LineDropped>) => {
 describe("a cleanup failure inside the app's own error handling (Actors R23, I48; Diagnostics R8)", () => {
   it("Actors R23, I48; Operations, Releases: with no handler around the read, a cleanup's typed failure reaches the effect Flow runs and rejects dispose", () => {
     assert.ok(
-      Option.exists(quarantinedAfter(hung(Effect.fail(lineDropped))), (r) =>
+      Option.exists(rejectedAfter(hung(Effect.fail(lineDropped))), (r) =>
         keeps(r.cause, lineDropped),
       ),
     );
@@ -418,14 +417,14 @@ describe("a cleanup failure inside the app's own error handling (Actors R23, I48
   for (const handler of handlers) {
     it(`Gotcha (Actors R23, I48; Diagnostics R8): under ${handler.name}, a cleanup's typed failure follows Effect's rules and never reaches the effect Flow runs`, () => {
       assert.deepStrictEqual(
-        quarantinedAfter(handler.wrap(hung(Effect.fail(lineDropped)))),
+        rejectedAfter(handler.wrap(hung(Effect.fail(lineDropped)))),
         Option.none(),
       );
     });
 
     it(`Actors R23, I48: under ${handler.name}, a cleanup that dies is always reported`, () => {
       assert.ok(
-        Option.exists(quarantinedAfter(handler.wrap(hung(Effect.die(died)))), (r) =>
+        Option.exists(rejectedAfter(handler.wrap(hung(Effect.die(died)))), (r) =>
           keeps(r.cause, died),
         ),
       );
@@ -545,7 +544,7 @@ const disposeHeard = (runtime: Runtime, tab: Tab) => {
   );
 };
 
-describe("a quarantine no ensure reported (Actors R23)", () => {
+describe("a failed cleanup no ensure reports (Actors R23)", () => {
   it("Actors R23: an actor disposed while its read is out, whose cleanup dies, and never ensured again: dispose rejects CleanupFailed keeping its failure", () => {
     const tab = platformOver(new Map(), 1);
     const runtime = readyOver(tab, lineWith(Effect.die(died)));
@@ -566,7 +565,7 @@ describe("a quarantine no ensure reported (Actors R23)", () => {
     );
   });
 
-  it("Actors R23: a quarantine lifted by disposeActor before any ensure reported it goes to dispose's CleanupFailed", () => {
+  it("Actors R23: after a failed cleanup, a second disposeActor and an ensure start the actor, and dispose's CleanupFailed keeps the failure", () => {
     const tab = platformOver(new Map(), 1);
     const runtime = readyOver(tab, lineWith(Effect.die(died)));
     runtime.ensureActor(phone).send({ _tag: "Look" });
@@ -578,11 +577,11 @@ describe("a quarantine no ensure reported (Actors R23)", () => {
     assert.equal(
       thrownBy(() => runtime.ensureActor(phone)),
       undefined,
-      "the lift frees the ref",
+      "the ensure starts the actor",
     );
     assert.ok(
       Option.exists(disposeHeard(runtime, tab), (r) => keeps(r.cause, died)),
-      "dispose heard the lifted failure",
+      "dispose heard the failure",
     );
   });
 
@@ -711,7 +710,7 @@ describe("two incarnations of one ref whose cleanups fail around an ensure (Acto
     "disposeActor",
     "dispose",
   ]))
-    it(`Actors R23, I48: the first cleanup dies, then ${order.join(", ")}: each failure is reported by every ensure that runs while it is held, and else by dispose, exactly once`, () => {
+    it(`Actors R23, I48: the first cleanup dies, then ${order.join(", ")}: no ensure reports a failure, and dispose reports each exactly once`, () => {
       const { ensured, rejected, reports } = played(order);
       const expected = ensureReports(order);
 

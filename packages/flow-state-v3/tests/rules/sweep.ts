@@ -1,4 +1,4 @@
-import { Effect, Formatter } from "effect";
+import { Effect, Formatter, Option } from "effect";
 import { expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
 import {
@@ -12,6 +12,7 @@ import {
   type TabLife,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
+import { pageMove } from "../../src/host/internals.ts";
 import { switchedOn } from "../switches.ts";
 import { breachesOf } from "./rules.ts";
 import { instanceRules } from "./instances.ts";
@@ -279,14 +280,12 @@ export const startsOver = (step: Step, reload: Reload) =>
   step._tag === "emits" &&
   (!reload.reattach || step.actor.name.startsWith("~") || !persisted.has(step.actor.machine));
 
-// A page word's move of its tab's life, as the Story checks it: from the life it needs to the one
-// it leaves.
-const PAGE_MOVES: Partial<Record<Step["_tag"], readonly [TabLife, TabLife]>> = {
-  hide: ["Shown", "Hidden"],
-  show: ["Hidden", "Shown"],
-  freeze: ["Hidden", "Frozen"],
-  resume: ["Frozen", "Hidden"],
-};
+// The page words that move a tab's life and leave it open; the tab table says where each goes.
+const MOVES = ["hide", "show", "freeze", "resume"] as const;
+
+// RETURN_TYPE: a type guard, which inference does not give.
+const isMove = (tag: Step["_tag"]): tag is (typeof MOVES)[number] =>
+  MOVES.some((move) => move === tag);
 
 /**
  * A reload opens its page shown (Host R17): the Story's later page words for that tab were written
@@ -305,12 +304,12 @@ export const shownAfterReload = (steps: ReadonlyArray<Step>, reload: Reload) => 
 
     if (step._tag === "closeTab") own = false;
 
-    const move = PAGE_MOVES[step._tag];
+    if (!isMove(step._tag)) return true;
 
-    if (move === undefined) return true;
+    const to = pageMove(step._tag, life);
 
-    if (life !== move[0]) return false;
-    life = move[1];
+    if (Option.isNone(to)) return false;
+    life = to.value;
 
     return true;
   });

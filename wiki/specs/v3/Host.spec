@@ -135,7 +135,12 @@ requirements
                 in one atomic batch, with no load first, after which the clearing build's own writes are `fenced`.
                 Every readwrite batch asks strict durability. Where the platform has no lock, every open owns and
                 the last opener's load fences the others. A batch issued behind flying ones carries their marks too,
-                so a refused head never leaves the store holding a later cut's keys without its own.
+                so a refused head never leaves the store holding a later cut's keys without its own. While the
+                head is out, at most one batch is out behind it: a later issue waits, its marks joined to what
+                waits, and goes behind the batch left when the head lands, carrying every earlier mark; only a
+                pagehide issues past it, once. [decided: user 2026-11-25] Why: a transaction that never completes
+                must not grow memory until the tab crashes (3,029 batches, about 8.7 GB). Reverse: issue every
+                batch, unbounded.
                 [decided: agent requirements 2026-11-25] Why: the accepted store fence, atomic clear and durability
                 of the host foundations consult (Q2, Q6, Q7, Q10) had no Spec home. Reverse: the per-route rules.
 
@@ -684,7 +689,7 @@ algorithm
         accept Later
             Quiet: Marked{now+C}; hidden: issue
             Marked: Marked{min(at, now+C)}; hidden: issue
-            Out: waits; `at = min(at, now+C)`; hidden: issue behind `flying`
+            Out: waits; `at = min(at, now+C)`; hidden: issue behind `flying` when one is out, else waits
             Backoff: waits; hidden and not `hiddenRetried`: issue
             Closed: ignored
         accept Now (a ticket)
@@ -696,18 +701,19 @@ algorithm
         `wake` fires
             Quiet: unreachable
             Marked: issue
-            Out: issue behind `flying` (its `at` passed)
+            Out: issue behind `flying` (its `at` passed) when one is out; two out: waits, no wake until the head lands
             Backoff: issue
             Closed: unreachable
         hidden
             Quiet: Quiet
             Marked: issue
-            Out: `waiting` some: issue behind `flying` at once; none: no change
+            Out: `waiting` some: issue behind `flying` at once when one is out, else waits; none: no change
             Backoff: not `hiddenRetried`: issue, `hiddenRetried`
             Closed: unreachable
         shown: no change in any phase
         head landed
-            Out: head's tickets true; `hiddenRetried` false; others flying: Out with the rest; none flying: `waiting`
+            Out: head's tickets true; `hiddenRetried` false; others flying: Out with the rest, and a `waiting` due
+                (`at` passed or hidden) issues behind them; none flying: `waiting`
                 none: Quiet; a ticket waits, or `at` passed, or hidden: issue; else Marked{at, waiting}
             Closed: ignored
             other phases: unreachable (answers come only from flying batches)

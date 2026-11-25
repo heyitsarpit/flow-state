@@ -211,7 +211,8 @@ describe("when records are written (WriteAhead R10, R12, I12)", () => {
 
     expect(ended.inspection.actors).toEqual([]);
     expect(ended.records.batches.length).toBeGreaterThan(0);
-    expect(ended.records.batches.map((b) => b.status)).toEqual(["held", "held", "held"]);
+    // At most one batch waits behind the held head (Host R16); the rest waits unissued.
+    expect(ended.records.batches.map((b) => b.status)).toEqual(["held", "held"]);
     expect(Option.isSome(actorRecord(landed, "actor/Bank/Transfers/acct-1"))).toBe(true);
     expect(Option.isSome(actorRecord(landed, "actor/Bank/Transfers/acct-2"))).toBe(true);
     expect(landed.records.batches.map((b) => b.status)).toEqual(["landed", "landed", "landed"]);
@@ -361,7 +362,8 @@ describe("a batch the store holds and then refuses (WriteAhead R10, R12)", () =>
 
     const { held, refused } = run.checkpoints;
 
-    expect(held.records.batches.map((b) => b.status)).toEqual(["held", "held", "held"]);
+    // At most one batch waits behind the held head (Host R16).
+    expect(held.records.batches.map((b) => b.status)).toEqual(["held", "held"]);
     expect(refused.records.batches.map((b) => b.status)).toEqual(["refused", "landed", "landed"]);
     expect(refused.records.stored.has("actor/WriteAhead/Lamp/hall")).toBe(false);
   });
