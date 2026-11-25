@@ -454,5 +454,10 @@ Nuances to weigh at the decision:
   persisted actor from a follower tab, which matters for typing-heavy machines; failover loads the store and ends the
   dead owner's in-flight Attempts `Unknown`; SharedWorker needs Safari 16 or later, a leader tab otherwise; React
   binding, SSR hydration and Stories with several tabs change with it.
+- Per-machine opt-out (the user's idea, 2026-11-25, not decided): some machines stay per tab and never sync or get
+  replaced, such as a text editor's draft, while the rest of the app shares one owner. Today's nearest form is a
+  local actor (never persisted, untouched by a takeover); open: whether opt-out is a word on the machine's definition
+  (a property beside its persistence), how its state survives a reload in that tab only, and how an opted-out machine
+  reads shared state it depends on.
 - Records it would change: @plan.FlowState C2, @plan.Persistence O7, @plan.Inspection ("no multi-tab coordination
   events exist in v1"), @spec.Host R16 and R17 and its tab table.

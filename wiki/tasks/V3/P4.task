@@ -6268,6 +6268,11 @@ tasks
             start routes as a boot restores it. Haiku sweep: no outside reads or temporary names in the slice (its
             doc-comment hits predate the slice). Allowances builder 3 named for the reviewer: page words dropped after a
             reload that no longer fit, and NotHolder after a lost lock as a bounded skip (run.ts).
+        comment     2026-11-25T15:10:51Z
+            [decided: user 2026-11-25] "pick whatever is a better experience for end user" (delegated): profiles.test.ts
+            counts its 5% refusal floor over batches the store answered; a batch settled by its tab's death unanswered
+            could not be refused. Why: the floor measures that refusals are exercised; the denominator was wrong, not
+            the generator. Reverse: the floor over all batches, with fewer hangs drawn.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -11143,6 +11148,12 @@ tasks
             (report-assumes-reportError, project-second-cast, write-under-actor-owner and the rest of its rows) caught
             by faults --only; rg asOutside and 'const incarnations = new Map' empty; no stress or fresh-seed red names a
             T156 rule.
+        comment     2026-11-25T15:10:50Z
+            [decided: user 2026-11-25] "pick whatever is a better experience for end user": while a batch hangs, at most
+            one batch waits behind it, and each later capture replaces the waiting one (it carries the earlier marks,
+            Host R16), so memory is bounded by state, not time; the edge table and Host R16 change in Host A's fix
+            round. Why: an IndexedDB transaction that never completes must not grow memory until the tab crashes (lanes
+            seed 29: 3,029 batches, about 8.7 GB). Reverse: issue every batch, unbounded.
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation
