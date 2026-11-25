@@ -15,6 +15,7 @@ import {
 } from "./stories/edges.ts";
 import { manyRooms, seededStress } from "./stories/load.ts";
 import {
+  cardOffline,
   cardUsual,
   disposedMidRead,
   readingsSamples,
@@ -42,6 +43,7 @@ export const home = manifest({
   stories: {
     ...stories,
     cardUsual,
+    cardOffline,
     disposedMidRead,
     releaseMeetsSchedule,
     chimeRingsThrice,

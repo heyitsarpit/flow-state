@@ -10597,6 +10597,29 @@ tasks
             Carried from the Errors and CLI close (@task.V3.T134): setup.ts#noStore says failed with no store call; the
             stopped doc names the fact's timing loosely; the late forget's unreachable Delete arm; two non-doc comments
             and the dropped Runtime.forget span in close.ts.
+        comment     2026-11-25T04:27:15Z
+            State inventory (requirements lead): eleven states, one owner each, in @proposal.graph-explain-requirements
+            section 1. The one writer composes data, redaction, renderer and escaping onto one stream; the one walk in
+            src/core feeds check, graph and explain.
+        comment     2026-11-25T04:27:17Z
+            Requirements (requirements lead): 54 reds and two type limit pins, mapped to the acceptance in
+            @proposal.graph-explain-requirements section 2, faults planned in section 3. Files:
+            code:packages/flow-state-v3/tests/cli/graph.test.ts, explain.test.ts, outputs.test.ts, walk.test.ts,
+            tests/stories/silent-drops.test.ts, src/catalog.test.ts; projects walk, twice, forged. Q1 to Q9 wait for
+            the user.
+        comment     2026-11-25T04:27:25Z
+            [decided: agent requirements lead 2026-11-25] Types is not none: silence gains UnhandledEvent,
+            StateUnreachable and EventNeverProduced; ReactionUnhandled is refused (limit pins in
+            code:packages/flow-state-v3/tests/types/testing.test-d.ts). Why: WarningReason types defineConfig's silence.
+            Reverse: the walk's warnings cannot be silenced.
+        comment     2026-11-25T04:27:27Z
+            [decided: agent requirements lead 2026-11-25] Dropping the six check rows means check never runs or reports
+            them, as @proposal.check-rules-audit section 2 says; the four the Runtime raises stay InvalidConfiguration
+            reasons. Why: Types R12 derives the reasons from CHECKS. Reverse: a separate table of runtime reasons.
+        comment     2026-11-25T04:27:29Z
+            Found while writing the reds: trace prints U+202E, U+2028, U+2029 and U+0085 raw (project forged) and
+            sign-in's refresh token in clear; Checkout/Pay is one id in two apps (cells, shop), so a bare operand is
+            ambiguous; both CartLoaded handlers have no producer.
 
     T155
         title       Test reporter: what matters first

@@ -63,6 +63,9 @@ type Warned =
   | "SavedNeverKept"
   | "SharedTransaction";
 
+// The warnings once the reachability and producer walk reports its three (CommandLine O5).
+type Walked = Warned | "UnhandledEvent" | "StateUnreachable" | "EventNeverProduced";
+
 describe("defineConfig's silence (CommandLine O5)", () => {
   it("silence names warning reasons only, each with its ids; an error reason or a typo is refused", () => {
     expectTypeOf<Silence>().toEqualTypeOf<{ readonly [R in Warned]?: ReadonlyArray<string> }>();
@@ -80,5 +83,18 @@ describe("defineConfig's silence (CommandLine O5)", () => {
 
     // @ts-expect-error ids are names, not one name
     void defineConfig({ apps: [], silence: { SharedTransaction: "Shop/charge" } });
+  });
+
+  it("silence takes the walk's three warnings, each by machine id; the reaction row, an error, is refused", () => {
+    // @ts-expect-error T154 builds the walk's warnings (CommandLine O5); delete this line when it types
+    expectTypeOf<Silence>().toEqualTypeOf<{ readonly [R in Walked]?: ReadonlyArray<string> }>();
+
+    expectTypeOf(
+      // @ts-expect-error T154 builds UnhandledEvent (CommandLine O5); delete this line when it types
+      defineConfig({ apps: [], silence: { UnhandledEvent: ["Search/ResultList"] } }),
+    ).toEqualTypeOf<Config>();
+
+    // @ts-expect-error an error's reason is never silenced: a reaction no state handles refuses its machine
+    void defineConfig({ apps: [], silence: { ReactionUnhandled: ["Workspace/Dot"] } });
   });
 });

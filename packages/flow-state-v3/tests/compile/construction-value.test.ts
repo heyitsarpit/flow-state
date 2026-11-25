@@ -41,4 +41,21 @@ describe("construction is a value (Types R11, I6)", () => {
       ]),
     );
   });
+
+  it("Types R11: app() raises nothing for its own findings; a Runtime start raises one FlowError with the app's findings and its machines' together", async () => {
+    const { twice } = await import("../cli/projects/twice/app.ts");
+    const runtime = runtimeSetup({ app: twice, services: Layer.empty }).construct();
+
+    // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- a test boots its Runtime once, at its edge
+    const raised = startRaised(() => Effect.runSync(runtime.ready()));
+
+    const found =
+      raised instanceof FlowError
+        ? raised.diagnostics.map((d) => d.details["reason"] ?? d.code)
+        : [];
+
+    expect(found).toEqual(
+      expect.arrayContaining(["MachineTwice", "DuplicateMachineId", "UnknownState"]),
+    );
+  });
 });

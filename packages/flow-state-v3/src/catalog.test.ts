@@ -283,3 +283,70 @@ describe("a message states only what its data proves (Diagnostics O2)", () => {
     expect(Option.map(run, (d) => /\bcause\b/u.test(d.help))).toEqual(Option.some(true));
   });
 });
+
+// The check table (Types R12; CommandLine O5): one row per reason
+// `flow check` reports, the walk's three warnings among them, the reaction row renamed so the
+// graph warning can take its name, the stand-alone codes classed by a row of their own, and no
+// column nothing reads.
+describe("the check table (Types R12; CommandLine O5)", () => {
+  const table = async () => {
+    const { CHECKS } = await import("./core/checks.ts");
+    const rows: Readonly<Record<string, { readonly severity: string }>> = CHECKS;
+
+    return rows;
+  };
+
+  it("CommandLine O5: UnhandledEvent, StateUnreachable and EventNeverProduced are warnings; a reaction sending an event no state handles is ReactionUnhandled, an error", async () => {
+    const rows = await table();
+
+    expect(
+      ["UnhandledEvent", "StateUnreachable", "EventNeverProduced", "ReactionUnhandled"].map(
+        (reason) => [reason, rows[reason]?.severity],
+      ),
+    ).toEqual([
+      ["UnhandledEvent", "warning"],
+      ["StateUnreachable", "warning"],
+      ["EventNeverProduced", "warning"],
+      ["ReactionUnhandled", "error"],
+    ]);
+  });
+
+  it("Types R12: each of the seven codes a definition raises outside InvalidConfiguration has a row, so its severity is read, never assumed", async () => {
+    const rows = await table();
+
+    expect(
+      [
+        "TwoDefaults",
+        "ImpureDefault",
+        "IdentityFieldOptional",
+        "ReservedStateName",
+        "UnknownNotUncertain",
+        "SharedContract",
+        "KeyFieldOptional",
+      ].filter((code) => rows[code] === undefined),
+    ).toEqual([]);
+  });
+
+  it("Types R12: a row holds what something reads: no row carries a stage", async () => {
+    const rows = await table();
+
+    expect(
+      Object.entries(rows)
+        .filter(([, row]) => "stage" in row)
+        .map(([reason]) => reason),
+    ).toEqual([]);
+  });
+
+  it("CommandLine O5: a raise no state of the slot's fragment handles is worded for one instance and for copies alike, never as every copy", () => {
+    const { help, summary } = Errors.MESSAGES.InvalidConfiguration(
+      ["Warnings/Room", "on", "AllOff"],
+      {
+        reason: "FanOutNeverHandled",
+        name: "Off",
+        other: "lamps",
+      },
+    );
+
+    expect(/every copy|fan-out/iu.test(`${summary} ${help}`)).toBe(false);
+  });
+});

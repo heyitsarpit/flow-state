@@ -80,6 +80,15 @@ export const typingBurst = Array.from("shoes, running")
   .checkpoint("settled");
 
 /**
+ * A view makes its results list while the shopper is offline: the first page cannot be read, and
+ * the list must say so rather than show its loading state forever.
+ */
+export const listOffline = searchStory("search/list-offline")
+  .world(Fake.network.offline())
+  .create(ResultListMachine, { input: { list: "view-0" } })
+  .checkpoint("failed");
+
+/**
  * Result lists a view makes for itself, a first guess the bench re-measures.
  */
 export const LISTS = 64;
@@ -228,6 +237,7 @@ export const typeaheadStories = {
   twoBoxes,
   blankQuery,
   typingBurst,
+  listOffline,
   manyLists,
   seededStress,
 };

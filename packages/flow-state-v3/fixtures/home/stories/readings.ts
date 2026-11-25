@@ -1,4 +1,4 @@
-import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { homeReadingsSetup, loungeCard } from "../app.ts";
 import { Thermometer } from "../machines/thermometer.ts";
@@ -18,6 +18,18 @@ export const cardUsual = Story.app(homeReadingsSetup, {
   .world(Sensors.warm({ room: "lounge", celsius: 22 }))
   .advance("1 minute")
   .checkpoint("refreshed");
+
+/**
+ * The hub is offline when the lounge's card is shown: its reading fails, and the card must show
+ * that it could not read the room rather than keep its last temperature as if it were current.
+ */
+export const cardOffline = Story.app(homeReadingsSetup, {
+  id: "home/card-offline",
+  fixtures: [SensorsFake],
+})
+  .world(Fake.network.offline())
+  .ensure(loungeCard)
+  .checkpoint("unread");
 
 /**
  * The Runtime is disposed while the card's reading is on the wire: the reading is told to stop and
