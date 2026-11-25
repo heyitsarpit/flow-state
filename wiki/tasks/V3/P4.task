@@ -10617,3 +10617,6 @@ tasks
             Compact reporter in tools/reporter (default for nub run test; --reporter=verbose still works; faults
             unchanged). Slow = >10 s or >3x file median (>=2 s, 5+ tests): 48 flagged in a full run, top 5 listed.
             Reporter tests run first in nub run test.
+        comment     2026-11-25T03:44:15Z
+            Slow rule is relative only (>3x file median, >=2 s, 5+ tests); slow=N printed only when above 0. Passing
+            tests print nothing, logs included (synthetic case).

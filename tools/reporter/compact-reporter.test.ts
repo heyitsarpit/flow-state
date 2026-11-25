@@ -66,7 +66,7 @@ const problems = (Reporter: Make): Array<string> => {
   if (!text.includes("expected: 2") || !text.includes("actual:   1")) wrong.push("no expected and actual");
   if (out.filter((line) => line.includes("- line")).length !== DIFF_LINES) wrong.push("diff not capped");
   if (out.filter((line) => line.includes("log: log")).length !== LOG_LINES) wrong.push("logs not capped");
-  if (out.at(-1) !== "tests passed=1 failed=1 skipped=1 slow=0 time=2.5s") wrong.push(`summary was ${out.at(-1)}`);
+  if (out.at(-1) !== "tests passed=1 failed=1 skipped=1 time=2.5s") wrong.push(`summary was ${out.at(-1)}`);
 
   return wrong;
 };
@@ -75,21 +75,26 @@ assert.deepEqual(problems(CompactReporter), []);
 
 // An all-green run is one line.
 assert.deepEqual(run(CompactReporter, [test("a", "passed"), test("b", "passed")]), [
-  "tests passed=2 failed=0 skipped=0 slow=0 time=2.5s",
+  "tests passed=2 failed=0 skipped=0 time=2.5s",
 ]);
 
 // Colour only when asked.
 assert.ok(!run(CompactReporter, [test("a", "failed", { errors: [failure] })]).join("").includes("\u001b"));
 assert.ok(run(CompactReporter, [test("a", "failed", { errors: [failure] })], true).join("").includes("\u001b"));
 
-// Slow: over 10 s alone, or over 3x the file median with enough tests; a quick file flags nothing.
+// Slow: over 3x the file median with enough tests; a quick file flags nothing.
 const quick = Array.from({ length: 6 }, (_, i) => test(`q${i}`, "passed", { ms: 10 }));
 const summary = (tests: ReadonlyArray<ReportedTest>) => run(CompactReporter, tests).at(-1) ?? "";
 
 assert.ok(summary([...quick, test("lag", "passed", { ms: 2400 })]).includes("slow=1"));
-assert.ok(summary([test("big", "passed", { ms: 10_001 })]).includes("slow=1"));
-assert.ok(summary([...quick, test("ok", "passed", { ms: 30 })]).includes("slow=0"));
-assert.ok(summary([test("alone", "passed", { ms: 900 })]).includes("slow=0"));
+assert.ok(!summary([test("big", "passed", { ms: 60_000 })]).includes("slow"));
+assert.ok(!summary([...quick, test("ok", "passed", { ms: 30 })]).includes("slow"));
+assert.ok(!summary([test("alone", "passed", { ms: 900 })]).includes("slow"));
+
+// A passing test's own console output is never printed.
+assert.deepEqual(run(CompactReporter, [test("noisy", "passed", { logs: ["USAGE flow <subcommand>", "trace"] })]), [
+  "tests passed=1 failed=0 skipped=0 time=2.5s",
+]);
 
 // Planted wrong reporters, each caught by the same check.
 class DropsAFailure extends CompactReporter {

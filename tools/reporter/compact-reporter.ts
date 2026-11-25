@@ -1,16 +1,15 @@
 // The repo's vitest reporter: what matters first, in as few lines as possible. A passing test prints
 // nothing. Each failure prints its file and full name, the first stack frame inside
 // packages/flow-state-v3, the message, expected and actual with a diff capped at DIFF_LINES, and that
-// test's own console logs capped at LOG_LINES. A test is flagged slow when it runs over SLOW_MS (10 s), or over
+// test's own console logs capped at LOG_LINES. A test is flagged slow when it runs more than
 // SLOW_FACTOR times the median of its file (once the file has MEDIAN_MIN tests and the test took at
 // least SLOW_FLOOR_MS, so a file of microsecond tests does not flag noise). The last line is one
-// parseable summary: `tests passed=N failed=N skipped=N slow=N time=Ns`, plus `errors=N` when a module
-// or the run itself failed outside any test. Colour only on a TTY. Exit codes are vitest's own.
+// parseable summary: `tests passed=N failed=N skipped=N time=Ns`, with `slow=N` and `errors=N` before
+// time only when above 0 (errors: a module or the run failed outside any test). Colour only on a TTY. Exit codes are vitest's own.
 import { relative } from "node:path";
 
 export const DIFF_LINES = 20;
 export const LOG_LINES = 10;
-export const SLOW_MS = 10_000;
 export const SLOW_FACTOR = 3;
 export const SLOW_FLOOR_MS = 2000;
 export const MEDIAN_MIN = 5;
@@ -131,12 +130,12 @@ export default class CompactReporter {
     if (slow.length > SLOW_LISTED) this.#out(this.#paint("33", `slow: ${slow.length - SLOW_LISTED} more`));
 
     const seconds = ((this.#now() - this.#start) / 1000).toFixed(1);
-    const errors = broken.length > 0 ? ` errors=${broken.length}` : "";
+    const flags = [slow.length > 0 ? `slow=${slow.length}` : "", broken.length > 0 ? `errors=${broken.length}` : ""];
 
     this.#out(
       this.#paint(
         counts.failed + broken.length > 0 ? "31" : "2",
-        `tests passed=${counts.passed} failed=${counts.failed} skipped=${counts.skipped} slow=${slow.length}${errors} time=${seconds}s`,
+        [`tests passed=${counts.passed} failed=${counts.failed} skipped=${counts.skipped}`, ...flags.filter(Boolean), `time=${seconds}s`].join(" "),
       ),
     );
   }
@@ -156,7 +155,7 @@ export default class CompactReporter {
       for (const { test, ms } of entries) {
         const overFile = entries.length >= MEDIAN_MIN && ms >= SLOW_FLOOR_MS && ms > SLOW_FACTOR * mid;
 
-        if (ms > SLOW_MS || overFile) {
+        if (overFile) {
           const root = test.module.project.config.root;
 
           found.push({
