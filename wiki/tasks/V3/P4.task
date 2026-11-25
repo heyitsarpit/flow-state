@@ -10632,6 +10632,16 @@ tasks
             them in every run took the default suite from 210 s to 755 s and ran a worker out of heap; the sequence
             sweep asks, so I20 image and progress judge every sweep run, not every Story. Reverse: a cheaper image (per
             changed key) and images on.
+        comment     2026-11-25T19:49:54Z
+            [decided: agent orchestrator 2026-11-26] On builder 1's points: (1) images: keep Records I20 judged on every
+            run, but record a canonical digest of the encoded store per capture instead of the whole image, and full
+            images only where the sweep needs them; if the digest cannot carry I20's image and progress clauses, judging
+            only sweep runs goes to the user (it narrows "every run"). (2) depth: the default tier stays at the depth
+            the fast-test bound allows (measured), the full depth to at least 5 runs under FLOW_STRESS in capped shards,
+            each tier's depth recorded from a narrow bench run; a coarser summary only with two-witness evidence that it
+            loses no distinct state. (3) the two I4 readings (an actor's own forget removes its kept keys; a legacy key
+            removed by its work write) are accepted as non-breaches, for the close review to check. Why: keep the rule's
+            reach and pay for it with a cheaper record. Reverse: images only in sweep runs.
 
     T148
         title       Slice: Plan-to-types parity
