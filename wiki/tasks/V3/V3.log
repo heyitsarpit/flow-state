@@ -1187,3 +1187,6 @@ note 2026-11-25T23:06:04Z
     Host B builder 3 stopped at 2d6ae4973: lost ending fixed; 15 of 32 stress shards pass; the deep sweep found I20
     progress breaches (store back to an earlier cut) in 3 fixtures, Actors I30 in chat, summary merges in 3; builder 4
     triages them first.
+
+note 2026-11-25T23:27:06Z
+    [decided: user 2026-11-26] Records I20 judged in sweep runs only (on @task.V3.T146).

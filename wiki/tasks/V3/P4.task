@@ -10766,6 +10766,11 @@ tasks
             restore/lane-bound timed out under load. Twins: fate-out-of-order-swept caught alone (pairs-0, pairs-3, Host
             I8 landing order); marks-not-recarried-swept not yet caught (needs a refused head with a second batch
             flying; Host I9 rule built in batches.ts).
+        comment     2026-11-25T23:27:04Z
+            [decided: user 2026-11-26] "will take your recommendation on I20": Records I20 is judged in sequence-sweep
+            runs, not every Story run; the acceptance's "every run" reads as every sweep run over every fixture with
+            persisted records. Why: the sweep crosses every lifecycle step where I20 can break, at about half the suite
+            time of judging every Story (210 s against 451 s, 25 timeouts). Reverse: judge it on every run.
 
     T148
         title       Slice: Plan-to-types parity
