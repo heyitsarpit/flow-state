@@ -494,4 +494,13 @@ export const recordFaults: ReadonlyArray<Fault> = [
     "  world.kept.size === 0\n    ? []",
     "  world.kept.size >= 0\n    ? []",
   ),
+  fault(
+    "forgotten-kept-mark-wins",
+    "Records I20 (image), I4",
+    ["tests/sign-in/releases.test.ts"],
+    "a key a forget let go of stays marked removed when its identity starts again before the removal is captured, so the new identity's saves are lost",
+    "src/core/persist.ts",
+    '(known === undefined || (Mark.$is("Gone")(known) && !Mark.$is("Gone")(made)))',
+    "(known === undefined)",
+  ),
 ];

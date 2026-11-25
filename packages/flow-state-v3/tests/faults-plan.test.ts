@@ -23,6 +23,8 @@ const TWINS = [
     "acknowledged-before-landing",
     "WriteAhead I15 (regression guard)",
   ],
+  ["fate-out-of-order-swept", "fate-out-of-order", "Host I8"],
+  ["forgotten-kept-mark-wins-swept", "forgotten-kept-mark-wins", "Records I20 (progress)"],
 ] as const;
 
 describe("the sequence sweep catches the committed prefix's faults alone (Records I4, I20)", () => {

@@ -401,10 +401,11 @@ export const publishedOnce: Rule = {
 };
 
 // One record of a disposing open, judged by what that open has recorded: RuntimeDisposed at any
-// time, a Turn since its disposal began.
+// time, a Turn since its disposal began, and whether a commit sent before it is still out.
 const invokedWhileDisposing = (
   record: TraceRecord,
   recorded: ReadonlySet<string>,
+  out: boolean,
   where: string,
 ) => {
   if (TraceRecord.$is("Runtime")(record) && record.evidence._tag === "Sent")
@@ -412,11 +413,27 @@ const invokedWhileDisposing = (
       `Actors I30: ${record.evidence.operation} ${record.evidence.attempt} was sent from ${where}`,
     ];
 
-  const exempt = recorded.has("RuntimeDisposed") && !recorded.has("Turn");
+  const exempt = (recorded.has("RuntimeDisposed") || out) && !recorded.has("Turn");
 
   return TraceRecord.$is("Request")(record) && !exempt
     ? [`Actors I30: ${record.server}.${record.endpoint} received a call from ${where}`]
     : [];
+};
+
+// What an open's evidence record adds to what it has recorded: its tag, once the disposal began
+// or as RuntimeDisposed; and the commits sent before the disposal began and not yet ended.
+const noteRecorded = (
+  evidence: Evidence,
+  disposing: boolean,
+  tags: Set<string>,
+  out: Set<string>,
+) => {
+  if (evidence._tag === "RuntimeDisposed" || disposing) tags.add(evidence._tag);
+
+  if (evidence._tag === "Sent" && !disposing) out.add(evidence.attempt);
+
+  if (evidence._tag === "Ended")
+    for (const attempt of Option.toArray(evidence.attempt)) out.delete(attempt);
 };
 
 /**
@@ -424,8 +441,10 @@ const invokedWhileDisposing = (
  * invoked, so no commit is Sent from its `disposeRuntime` step on, and no call of a tab's open
  * arrives from that step on unless no turn could have invoked it. Only a turn invokes a read, and
  * a step's records come before the calls its work makes, so a call after a Turn of the disposing
- * open, or before its RuntimeDisposed record, is a breach. A call after RuntimeDisposed with no
- * such Turn is an app's cleanup of an interrupted call (Actors R23), not an invocation.
+ * open, or before its RuntimeDisposed record, is a breach. A call with no such Turn is not an
+ * invocation when it comes after RuntimeDisposed (an app's cleanup of an interrupted call, Actors
+ * R23) or while a commit sent before the disposal began is still out (that commit's own calls, as
+ * an upload sends its chunks).
  */
 export const nothingInvokedDisposing: Rule = {
   rule: "Actors I30",
@@ -433,6 +452,7 @@ export const nothingInvokedDisposing: Rule = {
     // Keyed by tab and open: each tab numbers its own opens.
     const disposingFrom = new Map<string, number>();
     const recorded = new Map<string, Set<string>>();
+    const sentBefore = new Map<string, Set<string>>();
 
     return run.trace.events.flatMap(({ tab, record }) => {
       const open = `${tab.name}:${String(tab.open)}`;
@@ -442,16 +462,18 @@ export const nothingInvokedDisposing: Rule = {
       const from = disposingFrom.get(open);
       const tags = recorded.get(open) ?? new Set<string>();
       recorded.set(open, tags);
+      const out = sentBefore.get(open) ?? new Set<string>();
+      sentBefore.set(open, out);
 
       if (TraceRecord.$is("Runtime")(record))
-        if (record.evidence._tag === "RuntimeDisposed" || from !== undefined)
-          tags.add(record.evidence._tag);
+        noteRecorded(record.evidence, from !== undefined, tags, out);
 
       if (from === undefined) return [];
 
       return invokedWhileDisposing(
         record,
         tags,
+        out.size > 0,
         `tab ${tab.name}:${tab.open}, after that open's disposal began at step ${from}`,
       );
     });

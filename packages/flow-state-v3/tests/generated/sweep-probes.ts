@@ -101,35 +101,6 @@ export const disposedInOrder =
     );
   };
 
-// A send's event fields, as the toaster's events carry them.
-const fieldsOf = (step: Step) => new Map(step._tag === "send" ? Object.entries(step.event) : []);
-
-/**
- * Two cards archived while the first archive's call is held.
- */
-export const twoArchivesOut = (run: StoryRun) => {
-  const cards = whileHeld(run.steps)
-    .map(fieldsOf)
-    .filter((e) => e.get("_tag") === "Archive")
-    .map((e) => e.get("card"));
-
-  return new Set(cards).size >= 2;
-};
-
-/**
- * A toast archived again after it was closed.
- */
-export const archiveAfterClose = (run: StoryRun) =>
-  run.steps.map(fieldsOf).some((e, n, all) => {
-    if (e.get("_tag") !== "Dismiss" || e.get("how") !== "close") return false;
-    const id = e.get("id");
-
-    return (
-      all.slice(0, n).some((b) => b.get("_tag") === "Archive" && b.get("id") === id) &&
-      all.slice(n + 1).some((a) => a.get("_tag") === "Archive" && a.get("id") === id)
-    );
-  });
-
 /**
  * Changes I1: a host's first publication already shows its instances, so it started with its
  * children in one step.

@@ -127,8 +127,11 @@ export const makePersistence = (tx: Tx) => {
 
   const mark = (key: string, made: Mark) => {
     marked = true;
+    const known = tx.world().marked.get(key);
 
-    if (!tx.world().marked.has(key)) tx.put("marked", key, made);
+    // A key a forget let go of is written as its identity now stands once it starts again.
+    if (known === undefined || (Mark.$is("Gone")(known) && !Mark.$is("Gone")(made)))
+      tx.put("marked", key, made);
   };
 
   // The bindings of every provider up a consumer's graph: a provider started for it again, saved or

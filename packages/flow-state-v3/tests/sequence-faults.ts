@@ -1,5 +1,4 @@
 import type { Fault } from "./faults.ts";
-import { hostFaults } from "./host-faults.ts";
 import { hostWorldFaults } from "./host-world-faults.ts";
 import { recordFaults } from "./record-faults.ts";
 import { releaseFaults } from "./release-faults.ts";
@@ -33,9 +32,8 @@ export const sequenceFaults: ReadonlyArray<Fault> = [
   twin(original(restoreFaults, "forget-over-pending-write"), "Records I20 (forget)"),
   twin(original(recordFaults, "crash-heard-not-sent"), "WriteAhead I17"),
   twin(original(writeAheadFaults, "acknowledged-before-landing"), "WriteAhead I15"),
-  twin(original(hostFaults, "marks-not-recarried"), "Host I9", [
-    "tests/generated/sequences.transfers.stress.test.ts",
-    "tests/generated/sequences.number-input.stress.test.ts",
+  twin(original(recordFaults, "forgotten-kept-mark-wins"), "Records I20 (progress)", [
+    "tests/generated/sequences.auth-session.stress.test.ts",
   ]),
   twin(original(hostWorldFaults, "fate-out-of-order"), "Host I8", [
     "tests/generated/pairs-0.test.ts",

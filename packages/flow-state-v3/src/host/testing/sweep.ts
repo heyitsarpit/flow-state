@@ -670,6 +670,10 @@ const keysOf = (minted: Map<string, Set<string>>, run: StoryRun) => {
       );
 };
 
+// The rules a run broke, each named once, in order.
+const rulesOf = (ran: Sequenced) =>
+  [...new Set(ran.breaches.map((b) => b.split(": ")[0] ?? b))].toSorted().join("\n");
+
 // What a sequence sweep gathers as it goes: the summaries met and each one's first path, the
 // summaries already witnessed twice, the keys minted per operation, and its findings.
 const gathered = () => ({
@@ -695,7 +699,18 @@ const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, dept
 
   const sequence = (seq: ReadonlyArray<Word>) => runSequence(samples, idOf(seq), seq, properties);
 
-  // Two paths to one summary: each is extended by one more word, a reload, and both must agree.
+  // A run that broke a rule, printed as a Story.
+  const noteFailure = (seq: ReadonlyArray<Word>, ran: Sequenced) => {
+    if (ran.breaches.length > 0)
+      seen.failures.push({
+        verbs: seq.map((w) => w.verb),
+        story: ran.story,
+        breaches: ran.breaches,
+      });
+  };
+
+  // Two paths to one summary: each is extended by one more word, a reload, and both must agree on
+  // the summary and on the rules broken (a breach's text names steps, which two paths number apart).
   const witness = (summary: string, first: ReadonlyArray<Word>, seq: ReadonlyArray<Word>) => {
     seen.witnessedAt.add(summary);
 
@@ -705,9 +720,21 @@ const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, dept
       for (const [x, y] of Option.toArray(Option.all([a, b]))) {
         seen.witnessed.count += 1;
 
-        if (x.summary !== y.summary || x.breaches.join("\n") !== y.breaches.join("\n"))
+        for (const [path, ran] of [
+          [first, x],
+          [seq, y],
+        ] as const)
+          noteFailure([...path, reload], ran);
+
+        const apart: Array<string> = [];
+
+        if (x.summary !== y.summary) apart.push("summaries");
+
+        if (rulesOf(x) !== rulesOf(y)) apart.push("the rules broken");
+
+        if (apart.length > 0)
           seen.mismatches.push(
-            `${idOf(first)} and ${idOf(seq)} share a summary a reload tells apart`,
+            `${idOf(first)} and ${idOf(seq)} share a summary a reload tells apart: ${apart.join(" and ")}`,
           );
       }
     }
@@ -719,12 +746,7 @@ const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, dept
     seen.verbs.add(last?.verb ?? VERB.host);
     keysOf(seen.minted, ran.run);
 
-    if (ran.breaches.length > 0)
-      seen.failures.push({
-        verbs: seq.map((w) => w.verb),
-        story: ran.story,
-        breaches: ran.breaches,
-      });
+    noteFailure(seq, ran);
 
     if (last?.verb === VERB.reload) seen.restores.push(...restoredWrong(ran, idOf(seq)));
     const first = seen.visited.get(ran.summary);

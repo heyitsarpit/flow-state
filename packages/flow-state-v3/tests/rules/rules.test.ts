@@ -2,11 +2,20 @@ import { Brand, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { checkout } from "../../fixtures/shop/app.ts";
 import { shopStory } from "../../fixtures/shop/stories/usual.ts";
+import { general, me } from "../../fixtures/chat/grown-app.ts";
+import { Thread } from "../../fixtures/chat/machines/thread.ts";
+import { Uploads } from "../../fixtures/chat/server/uploads.ts";
+import { composerStory } from "../../fixtures/chat/stories/fragments.ts";
+import { cancelClient, latestClient, serializeClient } from "../../fixtures/lanes/app.ts";
+import { Cancel, Latest, Serialize } from "../../fixtures/lanes/machines/clients.ts";
+import { lanesStory } from "../../fixtures/lanes/stories/usual.ts";
+import { Git } from "../../fixtures/services/git/server/git.ts";
 import { lostThenReload } from "../../fixtures/transfers/stories/usual.ts";
 import type { ActorKey, AttemptId, RuntimeCut } from "../../src/host/inspect.ts";
 import { Evidence } from "../../src/host/internals.ts";
 import {
   type Cut,
+  Fake,
   Step,
   type StoryRun,
   type TabOpen as Tab,
@@ -366,6 +375,57 @@ describe("run rules over the fake store's batches", () => {
     expect(acknowledgedBeforeSent.breaches(early)).toHaveLength(1);
     expect(acknowledgedBeforeSent.breaches(late)).toEqual([]);
   });
+
+  it("WriteAhead I15: a request whose Attempt rode a batch captured after its mint, which wrote its identity's work record and landed, is no breach though the acknowledgement's own batch had nothing left to write; without that work write it is", async () => {
+    const run = await lanesStory("rules/carried-attempt")
+      .world(Git.sync.hold())
+      .ensure(latestClient)
+      .ensure(serializeClient)
+      .ensure(cancelClient)
+      .send(serializeClient, Serialize.E.RetryCommit({ repo: "flow" }))
+      .world(Fake.storage.hold())
+      .send(latestClient, Latest.E.CancelCommit({ repo: "" }))
+      .world(Fake.storage.hold())
+      .send(serializeClient, Serialize.E.Retry({ repo: "flow" }))
+      .hide()
+      .send(latestClient, Latest.E.Commit({ repo: "flow" }))
+      .show()
+      .send(cancelClient, Cancel.E.Twice({ repo: "flow" }))
+      .send(serializeClient, Serialize.E.Twice({ repo: "flow" }))
+      .hide()
+      .world(Git.sync.release())
+      .world(Fake.storage.release())
+      .world(Fake.storage.release())
+      .run();
+
+    const batches = run.end.records.batches;
+    const minted = run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+
+    const unacknowledged = run.end.calls.flatMap((c) =>
+      Object.values(c.input).filter(
+        (v) =>
+          minted.some((a) => a === v) && !batches.some((b) => b.acknowledges.includes(String(v))),
+      ),
+    );
+
+    const withoutWork = {
+      ...run,
+      end: {
+        ...run.end,
+        records: {
+          ...run.end.records,
+          batches: batches.map((b) => ({
+            ...b,
+            keys: b.keys.filter((k) => !k.startsWith("work/Lanes/serialize/")),
+          })),
+        },
+      },
+    };
+
+    expect(unacknowledged.length > 0).toBe(true);
+    expect(acknowledgedBeforeSent.breaches(run)).toEqual([]);
+    expect(acknowledgedBeforeSent.breaches(withoutWork).length > 0).toBe(true);
+  });
 });
 
 // A real run with its evidence record `at` repeated `times` times (0 removes it), in its evidence
@@ -529,6 +589,43 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       nothingInvokedDisposing.breaches(traced([disposing, ...turn, disposed, ...call])),
     ).toHaveLength(1);
     expect(nothingInvokedDisposing.breaches(traced([disposing, disposed, ...call]))).toEqual([]);
+  });
+
+  it("Actors I30: the calls an upload sent before the disposal began makes once its held chunk is released are its own, no breach; a turn since the disposal began still makes such a call one", async () => {
+    const run = await composerStory("rules/upload-out-at-disposal")
+      .ensure(me)
+      .ensure(general)
+      .world(Uploads.chunk.hold())
+      .send(general, Thread.E.Attach({ ref: "b", chunks: 3 }))
+      .disposeRuntime({ forget: true })
+      .world(Uploads.chunk.release())
+      .run();
+
+    const begun = run.trace.events.findIndex(
+      (e) => TraceRecord.$is("Step")(e.record) && e.record.step._tag === "disposeRuntime",
+    );
+
+    const chunks = run.trace.events.filter(
+      (e, n) => n > begun && TraceRecord.$is("Request")(e.record),
+    );
+
+    const turn = run.trace.events.filter(
+      (e) => TraceRecord.$is("Runtime")(e.record) && e.record.evidence._tag === "Turn",
+    );
+
+    const events = run.trace.events;
+
+    const turned = {
+      ...run,
+      trace: {
+        ...run.trace,
+        events: [...events.slice(0, begun + 1), ...turn.slice(0, 1), ...events.slice(begun + 1)],
+      },
+    };
+
+    expect(chunks.length > 0 && turn.length > 0).toBe(true);
+    expect(nothingInvokedDisposing.breaches(run)).toEqual([]);
+    expect(nothingInvokedDisposing.breaches(turned)).toHaveLength(chunks.length);
   });
 
   it("Restore I1: after a reload, an owed row of an identity with an actor record and no incarnation is a breach; with no row, or after a load the store refused, it is not", async () => {

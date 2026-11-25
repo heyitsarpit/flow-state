@@ -6,13 +6,11 @@ import { LIMITS } from "../limits.ts";
 import { rules } from "../rules/rules.ts";
 import { sequenceFindings } from "./pairs.ts";
 import {
-  archiveAfterClose,
   disposedInOrder,
   forgetWithHoldOut,
   hostStartsWithChildren,
   seeds,
   sendsWhileHeld,
-  twoArchivesOut,
 } from "./sweep-probes.ts";
 
 // The stress tier's depth per fixture, each fixture its own shard under the 10-minute proof cap:
@@ -63,8 +61,6 @@ const PROBES: ReadonlyArray<
   ["sends while held", () => sendsWhileHeld],
   ["child first", (samples) => disposedInOrder(samples, "child first")],
   ["parent first", (samples) => disposedInOrder(samples, "parent first")],
-  ["two archives out", () => twoArchivesOut],
-  ["archive after close", () => archiveAfterClose],
   ["host starts with children", () => hostStartsWithChildren],
 ];
 
@@ -125,34 +121,26 @@ const PROBE_ROWS: ReadonlyMap<
         "Runtime life L5: transfers' sweep reaches two sends to one actor while the first's answer is held",
         "sends while held",
       ],
+    ],
+  ],
+  [
+    "session",
+    [
       [
-        "Runtime life S6: transfers' sweep reaches a consumer and its provider disposed child first",
+        "Runtime life S6: session's sweep reaches a consumer and its provider disposed child first, from its samples' wiring",
         "child first",
       ],
       [
-        "Runtime life S6: transfers' sweep reaches a consumer and its provider disposed parent first",
+        "Runtime life S6: session's sweep reaches a consumer and its provider disposed parent first, from its samples' wiring",
         "parent first",
       ],
     ],
   ],
   [
-    "kanban-toaster",
+    "wizard-quotes",
     [
       [
-        "UI rules over kanban: the toaster joins kanban's pairs, and the sweep reaches two cards archived while the first archive is held",
-        "two archives out",
-      ],
-      [
-        "UI rules over kanban: the sweep reaches a toast archived again after it was closed",
-        "archive after close",
-      ],
-    ],
-  ],
-  [
-    "wizard-booking",
-    [
-      [
-        "Changes I1 (the instances table): wizard's sweep reaches a host whose first publication already shows its children",
+        "Changes I1 (the instances table): the wizard's quote sweep reaches a host whose first publication already shows its children",
         "host starts with children",
       ],
     ],

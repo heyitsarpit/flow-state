@@ -89,6 +89,36 @@ export const toasterArchiveOut = toasterStory("kanban/toaster-archive-out")
   .emits(toaster, [shown("t1")]);
 
 /**
+ * Two cards archived while the first's archive is out: each has its own loading toast, and each
+ * reads "Archived <title>" once its own archive is done. Wrong ending: the second archive takes
+ * the first's toast, or one toast is never told.
+ */
+export const toasterTwoArchivesOut = toasterStory("kanban/toaster-two-archives-out")
+  .world(Workspaces.archive.hold())
+  .send(toaster, E.Archive({ id: "t1", card: "c1", title: "Write the spec" }))
+  .world(Workspaces.archive.hold())
+  .send(toaster, E.Archive({ id: "t2", card: "c2", title: "Pick a name" }))
+  .checkpoint("both out")
+  .world(Workspaces.archive.release())
+  .world(Workspaces.archive.release())
+  .checkpoint("both archived");
+
+/**
+ * A card's toast closed by its button, and its id archived again for another card: the id is free,
+ * so a new toast loads and is told its own archive. Wrong ending: the closed toast's archive
+ * answers the new one, or the new archive is refused as if the id were taken.
+ */
+export const toasterArchiveAfterClose = toasterStory("kanban/toaster-archive-after-close")
+  .send(toaster, E.Archive({ id: "t1", card: "c1", title: "Write the spec" }))
+  .send(toaster, E.Dismiss({ id: "t1", how: "close" }))
+  .checkpoint("closed")
+  .world(Workspaces.archive.hold())
+  .send(toaster, E.Archive({ id: "t1", card: "c3", title: "Fix the build" }))
+  .checkpoint("archiving again")
+  .world(Workspaces.archive.release())
+  .checkpoint("archived again");
+
+/**
  * While a card's undo is out, a second undo is refused, a swipe the view reports keeps its toast,
  * and a release that was never pressed takes nothing; the card back, its toast offers no second undo.
  */
@@ -186,6 +216,8 @@ export const toasterStories = {
   toasterHiddenHovered: usual.toasterHiddenHovered,
   toasterPreferencesLive: usual.toasterPreferencesLive,
   toasterArchiveOut,
+  toasterTwoArchivesOut,
+  toasterArchiveAfterClose,
   toasterUndoOut,
   toasterFarLength,
   toasterBurst,

@@ -347,6 +347,46 @@ describe("when an undo is offered (Changes R17; Schedules R6)", () => {
     ]);
   });
 
+  it("two cards archived while the first's archive is out each load their own toast, newest first, and each is told its own archive", async () => {
+    const run = await played(S.toasterTwoArchivesOut);
+
+    expect(memoryAt(run.checkpoints["both out"]).toasts).toEqual([
+      expect.objectContaining({ id: "t2", title: "Archiving Pick a name", kind: "loading" }),
+      expect.objectContaining({ id: "t1", title: "Archiving Write the spec", kind: "loading" }),
+    ]);
+    expect(memoryAt(run.checkpoints["both archived"]).toasts).toEqual([
+      expect.objectContaining({ id: "t2", title: "Archived Pick a name", kind: "success" }),
+      expect.objectContaining({ id: "t1", title: "Archived Write the spec", kind: "success" }),
+    ]);
+    expect(run.checkpoints["both archived"].read(Workspaces).archived.toSorted()).toEqual([
+      "c1",
+      "c2",
+    ]);
+  });
+
+  it("a toast closed by its button frees its id: an archive under it again loads a new toast, told its own archive", async () => {
+    const run = await played(S.toasterArchiveAfterClose);
+
+    expect(ids(run.checkpoints.closed)).toEqual([]);
+    expect(memoryAt(run.checkpoints["archiving again"]).toasts).toEqual([
+      expect.objectContaining({
+        id: "t1",
+        title: "Archiving Fix the build",
+        kind: "loading",
+        card: "c3",
+      }),
+    ]);
+    expect(memoryAt(run.checkpoints["archived again"]).toasts).toEqual([
+      expect.objectContaining({
+        id: "t1",
+        title: "Archived Fix the build",
+        kind: "success",
+        card: "c3",
+      }),
+    ]);
+    expect(run.checkpoints["archived again"].read(Workspaces).archived).toEqual(["c1", "c3"]);
+  });
+
   it("while the undo is out a second undo is refused, and a reported swipe and an unpressed release keep the toast; the card back, another undo is refused", async () => {
     const run = await played(S.toasterUndoOut);
 

@@ -16,8 +16,10 @@ const openOf = (tab: TabOpen) => `${tab.name} open ${tab.open}`;
 // and Kept(Name) report other codes than RecordKept, and every kept fate withholds the key.
 const keeps = (reason: string) => reason.startsWith("kept") || reason.startsWith("dormant");
 
-// A key's owner text, as the record keys name it.
-const ownerText = (actor: { readonly machine: string; readonly name: string }) =>
+/**
+ * An identity's owner text, as its record keys name it.
+ */
+export const ownerText = (actor: { readonly machine: string; readonly name: string }) =>
   `${actor.machine}/${actor.name.replaceAll("%", "%25").replaceAll("/", "%2F").replaceAll("|", "%7C")}`;
 
 // The record keys of each identity a step forgot, with the step: its forget removes them in a

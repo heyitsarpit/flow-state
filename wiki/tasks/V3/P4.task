@@ -10771,6 +10771,46 @@ tasks
             runs, not every Story run; the acceptance's "every run" reads as every sweep run over every fixture with
             persisted records. Why: the sweep crosses every lifecycle step where I20 can break, at about half the suite
             time of judging every Story (210 s against 451 s, 25 timeouts). Reverse: judge it on every run.
+        comment     2026-11-25T23:42:36Z
+            Stress triage (lead 4) at 3ef5c6d2d, each finding replayed alone, wrong side named. (1) Records I20
+            (progress) in auth-session and kanban-board is the runtime: after a newer release's write, a refusal, a
+            reload and a forget, the forget's Gone mark beat the re-ensured identity's own
+            (code:packages/flow-state-v3/src/core/persist.ts#makePersistence kept the first mark), so the new identity's
+            saves were lost at the next open; red at 269c450b9 (sign-in/forget-kept-ensure), fixed: a live mark replaces
+            Gone; fault forgotten-kept-mark-wins caught alone by tests/sign-in/releases.test.ts, its twin targets the
+            auth-session shard. lanes' breach does not replay at 3ef5c6d2d (its shard green at depth 4, 73 s). (2)
+            WriteAhead I15 in lanes-records seed 11 is the rule: a flush batch captured after the Attempt's mint carried
+            its work record and landed, so its acknowledgement's own batch had nothing to write; the rule now also
+            accepts that batch (row red first). The two-witness mismatches in cells, shop-store and shop-checkout-sends
+            were this false breach on one witness only: the summaries were equal. (3) Actors I30 in chat-composer is the
+            rule: an upload sent before disposeRuntime sends its later chunks once its held chunk is released; nothing
+            new is invoked (row red first). (4) lane-bound's time-out is the rule's cost: WriteAhead I17's notSent
+            clause rescanned every record per Attempt (15.9 of 21 s); one pass now, 6.6 s alone.
+        comment     2026-11-25T23:42:37Z
+            Sweep and probes (lead 4): the witness check compares the rules broken (a breach's text numbers steps, which
+            two paths number apart), names which side differs, and keeps the witness runs' breaches as failures.
+            Transfers' S6 probe rows read wiring its samples lack (only session's samples wire a consumer): moved to
+            session, both orders reached at depth 2. The host-with-children row moved from wizard-booking (no fragments)
+            to wizard-quotes, reached at depth 2.
+        comment     2026-11-25T23:42:38Z
+            [decided: agent lead 2026-11-26] The toaster's two probe rows become Stories,
+            kanban/toaster-two-archives-out and kanban/toaster-archive-after-close (tests/kanban/toaster.test.ts): the
+            alphabet keeps one send word per event tag, so kanban-toaster's sweep holds one Archive payload and can
+            reach neither. Why: the routing allowed a Story for each, and a word per payload widens every fixture's
+            alphabet. Reverse: send words per distinct payload.
+        comment     2026-11-25T23:42:39Z
+            [decided: agent lead 2026-11-26] Twin marks-not-recarried-swept is deleted: the edge's capture carries the
+            flying batches' keys itself (code:packages/flow-state-v3/src/host/edge.ts#makeEdge), so the planted table
+            edit lands the same batches (replayed: hold, two sends, a capture, refuseHeld) and no sweep can see it; the
+            original stays caught by tests/host/edge-table.test.ts. Why: a twin no runtime can show is a permanent miss,
+            not a check. Reverse: one owner of the carry (the table), the capture's union dropped.
+        comment     2026-11-25T23:42:40Z
+            [decided: agent lead 2026-11-26] started-host-starts-no-child's bound, named: the sweep reaches a host
+            started with its children (wizard-quotes, chat-composer) but not an instance started in a reconcile with
+            children of its own, which in wizard-quotes is an add-on's note on re-entering the cover, past depth 5 from
+            the start; instance rules are not among the sweep's properties either. The fault stays caught by
+            tests/wizard/addons.test.ts. Why: the routing allowed naming the bound. Reverse: a samples set that starts
+            at the cover from saved records, with the instance rules in the sweep.
 
     T148
         title       Slice: Plan-to-types parity

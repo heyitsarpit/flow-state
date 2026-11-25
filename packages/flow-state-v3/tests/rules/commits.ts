@@ -36,6 +36,7 @@ export const acknowledgedHeardAgain: Rule = {
   breaches: (run: StoryRun) => {
     const { owner, ended, started, unread } = opensOf(run);
     const puts = putsOf(run);
+    const restoredNotSent = restoredNotSentOf(run);
 
     return run.end.records.batches.flatMap((b) =>
       b.status !== "landed"
@@ -65,27 +66,38 @@ export const acknowledgedHeardAgain: Rule = {
                     `WriteAhead I17: ${attempt} of ${actor} was acknowledged in open ${open} with no ending there, and no later open of ${actor} heard it`,
                   ];
 
-            return [...unheard, ...restoredNotSent(run, attempt, open)];
+            return [...unheard, ...restoredNotSent(attempt, open)];
           }),
     );
   },
 };
 
-// An acknowledged Attempt may have applied, so a later open restores it unknown, never notSent.
-const restoredNotSent = (run: StoryRun, attempt: string, open: number) => {
+// Each Attempt restored notSent, with the evidence index and open of each such ending.
+const restoredNotSentOf = (run: StoryRun) => {
   const places = placesOf(run);
 
-  return [...run.evidence.entries()].flatMap(([at, e]) =>
-    e._tag === "Ended" &&
-    e.channel === "notSent" &&
-    e.reason === "Restored" &&
-    Option.contains(e.attempt, attempt) &&
-    (places[at]?.open ?? 0) > open
-      ? [
-          `WriteAhead I17: ${attempt} was acknowledged in open ${open} and restored notSent (evidence ${at}), though it may have applied`,
-        ]
-      : [],
+  const restored = Map.groupBy(
+    [...run.evidence.entries()].flatMap(([at, e]) =>
+      e._tag === "Ended" && e.channel === "notSent" && e.reason === "Restored"
+        ? Option.toArray(e.attempt).map((attempt) => ({
+            attempt,
+            at,
+            open: places[at]?.open ?? 0,
+          }))
+        : [],
+    ),
+    (r) => r.attempt,
   );
+
+  // An acknowledged Attempt may have applied, so a later open restores it unknown, never notSent.
+  return (attempt: string, open: number) =>
+    (restored.get(attempt) ?? []).flatMap((r) =>
+      r.open > open
+        ? [
+            `WriteAhead I17: ${attempt} was acknowledged in open ${open} and restored notSent (evidence ${r.at}), though it may have applied`,
+          ]
+        : [],
+    );
 };
 
 // Every text a world step put in the store, with the open and step that put it.
