@@ -6273,6 +6273,12 @@ tasks
             counts its 5% refusal floor over batches the store answered; a batch settled by its tab's death unanswered
             could not be refused. Why: the floor measures that refusals are exercised; the denominator was wrong, not
             the generator. Reverse: the floor over all batches, with fewer hangs drawn.
+        comment     2026-11-25T15:29:24Z
+            Close review (reviewer, d5c6c7761): ISSUES. Blocking: browser.ts:56 drops a rejected
+            navigator.locks.request, so boot hangs in an opaque origin or a document not fully active. Stress 264 green,
+            faults 7 of 7. Fix round: the fence's concurrent case untested and the IDB stand-in not serial, PAGE_MOVES
+            restates TABS, NotSentWhy widened unpinned, rows for the user's one-waiting-batch
+            rule: @review.host-a-close-review.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -11154,6 +11160,12 @@ tasks
             Host R16), so memory is bounded by state, not time; the edge table and Host R16 change in Host A's fix
             round. Why: an IndexedDB transaction that never completes must not grow memory until the tab crashes (lanes
             seed 29: 3,029 batches, about 8.7 GB). Reverse: issue every batch, unbounded.
+        comment     2026-11-25T15:29:25Z
+            Close review (reviewer, d5c6c7761): ISSUES. Blocking: publication.test.ts:129 leaks an uncaught 'a listener
+            of subscribe threw', so the suite exits 1 even with every row green. Fix round: the fan-out row flakes under
+            load (fixed 1 ms ticks), subscribe's stop and the hide-drains-owed-mail path never run, quarantine
+            leftovers. No Cause lost or doubled while disposed; a tab that closes without dispose never reports one
+            (user's R23 call): @review.host-a-close-review.
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation
