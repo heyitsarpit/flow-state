@@ -3844,6 +3844,11 @@ tasks
             verdicts before it passes may hold made-up catches: this Task's close re-runs the slice's faults one at a
             time. The disposal's Exit moves to run.disposals (review 16; deviates from the Q1 ruling's run.end.disposal,
             Reverse in @proposal.host-b-requirements section 2).
+        comment     2026-11-25T18:25:35Z
+            Requirements re-review (independent reviewer, 2026-11-25): PASS at a3e0aa200. The timeout-as-catch red
+            (tools/faults/timeout.test.ts) fails for its stated reason; items 5 to 16 are resolved (moved faults named
+            and kept planted, whole rule ids, stub-proof tooling rows, run.disposals, Images by business key). Build
+            note: wire timeout.test.ts and plant.test.ts into nub run faults first. @review.host-b-requirements-review.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -10595,6 +10600,12 @@ tasks
             the checkpoint's type); the Cut gains end.records.images and end.records.clears for the I20 rows. Why: each
             fact sits where its type already lives; fields, not new concepts. Reverse: run.end.disposal; I20 judged from
             evidence alone.
+        comment     2026-11-25T18:25:34Z
+            Requirements re-review (independent reviewer, 2026-11-25): PASS at a3e0aa200 (shape calls fb010dee4). The
+            four blockers are closed; 162 default and 43 stress reds fail on their missing parts; each twin planted
+            alone is MISSED by today's sweep except the labelled guard acknowledged-before-landing. Build notes: breach
+            rows read ?? [] (use not built); wire timeout.test.ts and plant.test.ts into nub run faults; run
+            summary-drops-store alone at the close. @review.host-b-requirements-review.
 
     T148
         title       Slice: Plan-to-types parity

@@ -1,7 +1,8 @@
 ---
 review host-b-requirements-review
-status open 2026-11-25
-description Requirements review of Host B (T97, T146): ISSUES at a7b3e9823 and 0bf66a4a2; four findings block the build.
+status resolved 2026-11-25
+    open 2026-11-25
+description Requirements review of Host B (T97, T146): ISSUES at a7b3e9823; PASS at a3e0aa200 with three build notes.
 ---
 # Requirements review of Host B (@task.V3.T136)
 
@@ -119,3 +120,32 @@ for their stated reason (the twin is not listed), and "today's sweep misses them
   sweep is extended in place); a directory target for `dispose-exit-dropped` (a prefix, not a target).
 - Cohesion: accepted 10, 12, 15, 16 and the `noteSteps` note. Rejected: pin count drift (two per Task, four in
   all); no Fake word for `hung` or refusals (`Fake.storage` holds and refuses, `fake-store.ts:15`, `:66`).
+
+## 6. Re-review of the fix round (`a3e0aa200`, shape calls `fb010dee4`)
+
+**Verdict: PASS.** The four blockers are closed and items 5 to 16 are resolved; three notes go to the build.
+
+- Blocker 1: `tools/faults/timeout.test.ts` fails today for its stated reason (a run whose only failure is
+  "Test timed out" is judged `caught`); the mixed case keeps the assertion's catch.
+- Blocker 2: the dormant row (reason `dormant: …`, code `RecordKept`) is red on the missing rule.
+- Blocker 3: I20 image, forget and progress each have a breach and a pass over a made-up run; the progress pass
+  excuses only a death that lost acknowledged batches (`Step.reload({ inflight: "land", lostAcked: 1 })`).
+- Blocker 4: the every-step row needs a one-step dispose failure, which a sweep judging only finished pairs never
+  reports.
+- The reds re-ran: 162 of 178 default rows red and 43 of 43 stress rows red, each on its missing word, rule, fault or
+  field; the 16 green are the disabled-faults guard and the earlier honest greens. The type pins compile clean
+  (`tsc -p packages/flow-state-v3` has no error) and take the convention's form.
+- Twins, one at a time against today's sweep: `fate-out-of-order`, `dispose-clears-kept`, `capture-ignores-fate`,
+  `marks-not-recarried`, `forget-over-pending-write`, `crash-heard-not-sent` and `started-host-starts-no-child` are
+  each MISSED; `acknowledged-before-landing` is caught, as its regression-guard label says.
+- Shape calls: `run.disposals` (one Exit per `disposeRuntime`, the row checks `CleanupFailed`) and
+  `end.records.images` and `clears` fit: a checkpoint's records carry the prefix up to it.
+
+Notes for the build:
+
+1. The breach rows read `?? []`, so a missing rule shows "expected [] to have a length of 1"; read `?? ["not built"]`
+   as the pass rows do, or the build's first failure misleads.
+2. `timeout.test.ts` and `plant.test.ts` run only once wired into `nub run faults` (`package.json:22`); wire both in
+   the build's first commit.
+3. The two-witness row still passes on `witnessed: 1, mismatches: []`; its wrong ending is `summary-drops-store`
+   through the runner, which blocker 1's fix now makes trustworthy. Run it alone at the close.
