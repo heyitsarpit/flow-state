@@ -563,6 +563,10 @@ tasks
             [decided: agent orchestrator 2026-11-25] From @proposal.cli-commands-audit Q1: trace prints the evidence
             Turn already holds (cause, instance address, emits, steps, skipped), grouped by Step. Why: no new data or
             name. Reverse: keep the flat event list.
+        comment     2026-11-25T02:01:02Z
+            [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q4, Q5 A and Q8: trace --view refusals;
+            Evidence Denied.at and guard and a schedule Turn.cause now, Emitted.listeners later with the Host; machine
+            and fragment Stories listed by story list and run with kind machine.
 
     T31
         title       CLI outputs designed for people

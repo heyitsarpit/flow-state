@@ -344,3 +344,17 @@ decisions
         `StorageFailure`, the one store refusal name of @plan.Diagnostics.O2; a saved record holding the old name is
         renamed by the format step that reads it. **Why:** one name for one fact. **Proven by:** the restore red for an
         older record with the old name. Owner: @task.V3.T100.
+    D47  @plan.CommandLine.O1: `explain --trace` folds into `trace` (accepted by the user 2026-11-25, not merged)
+        **Before:** O1 has `explain --trace <artifact|-> --at <checkpoint>` beside `trace`. **After:** recorded evidence
+        is read only through `trace` and its queries (`--at`, `--actor`, `--attempt`, `--view`); `explain` is static.
+        **Why:** two commands answered "what happened in this run". **Proven by:** a CLI test that `trace --at` prints
+        what the old query printed. Owner: @task.V3.T154.
+    D48  @plan.CommandLine.O1: `explain <release> --since <release>` is dropped (accepted by the user 2026-11-25, not
+        merged) **Before:** O1 keeps a proposed spelling for comparing two releases. **After:** the paragraph is deleted
+        until a use shows up. **Why:** no diff command and no Task owns it. **Proven by:** nothing to test.
+        Owner: @task.V3.T154.
+    D49  @plan.Inspection: `Compiled` is the Model; one `--format` flag (accepted by the user 2026-11-25, not merged)
+        **Before:** Inspection describes the Model as its own value, and commands take separate format words. **After:**
+        the compiled definition is the Model and `--format json` prints its data view; every command takes `--format
+        text|json|mermaid` and prints one JSON envelope. **Why:** one structural representation (Inspection D1) and one
+        flag. **Proven by:** `graph --format json` round-trips the data view. Owner: @task.V3.T154.

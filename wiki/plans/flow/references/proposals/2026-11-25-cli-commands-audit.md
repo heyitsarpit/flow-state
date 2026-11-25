@@ -1,6 +1,7 @@
 ---
 proposal cli-commands-audit
-status proposed 2026-11-25
+status accepted user 2026-11-25
+    proposed 2026-11-25
 description Audits what story, trace, graph and explain print and ranks 26 missing facts; nothing decided.
 ---
 # Audit of `flow explain`, `graph`, `story` and `trace` (proposed)
