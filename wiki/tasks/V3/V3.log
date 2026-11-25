@@ -998,3 +998,7 @@ note 2026-11-25T01:27:06Z
 
 note 2026-11-25T01:29:21Z
     Errors and CLI T100, T22, T23 at review (through ec9306b3a); slice close review sent to its requirements reviewer.
+
+note 2026-11-25T01:33:40Z
+    Check-rules audit in (847ea76a): dead rows and data dropped and CHECKS rows added via @task.V3.T154; new codes
+    (UnhandledEvent, StateUnreachable, EventNeverProduced), app() as a value, D19 withdrawal wait for the user.
