@@ -1027,3 +1027,11 @@ note 2026-11-25T06:21:57Z
 note 2026-11-25T06:41:07Z
     Host foundations consult (Fable) accepted by the user, Q1-Q10 as recommended; recorded on @task.V3.T135 and
     @task.V3.T136, Plan change queued as @plan.Pending D50. Read the consult before Host A.
+
+note 2026-11-25T06:43:45Z
+    Run resumed at c48255061, weekly 0%: Host A (@task.V3.T135: T112, T111) next by the P4 Order; no live agents. First
+    action: requirements lead (Opus, high) sizes the slice, then writes requirements.
+
+note 2026-11-25T06:48:46Z
+    [decided: user 2026-11-25] Host A split in three slices (on @task.V3.T135): A1 T135/T112, A2 @task.V3.T156, A3 T111;
+    driver ownership to T156. P4 Order updated.

@@ -62,13 +62,13 @@ description
     @task.V3.T121 to @task.V3.T124, @task.V3.T56, the Fragments slice (@task.V3.T133: @task.V3.T109, @task.V3.T110), the
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128, @task.V3.T153), the UI slice
     (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), @task.V3.T117 alone, the Errors and CLI slice
-    (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A (@task.V3.T135:
-    @task.V3.T112, @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T146), @task.V3.T154 alone after the
-    host work (the user, 2026-11-25, on @task.V3.T154), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149,
-    @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22] Why: the algorithm designs put the typed
-    machine, the turn walk and the records first, and every slice after them. Reverse: the order of the breakdown review
-    (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only; where several Tasks are ready, take
-    the earliest in this order.
+    (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A1 (@task.V3.T135:
+    @task.V3.T112), Host A2 (@task.V3.T156 alone), Host A3 (@task.V3.T111 alone), Host B (@task.V3.T136: @task.V3.T97,
+    @task.V3.T146), @task.V3.T154 alone after the host work (the user, 2026-11-25, on @task.V3.T154), the Plan-to-types
+    parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22]
+    Why: the algorithm designs put the typed machine, the turn walk and the records first, and every slice after them.
+    Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency
+    only; where several Tasks are ready, take the earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
@@ -5876,9 +5876,7 @@ tasks
         title       Fixtures in real browsers: minimal React, Chrome and Safari
         status      draft
         priority    high
-        parent      [@T135]
-
-        blocked_by  [@T58, @T112]
+        blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
         description
             Every fixture, including Pay and checkout, runs in real Chrome and Safari on production through a minimal
@@ -5890,25 +5888,14 @@ tasks
 
             **Read first:** @plan.React.O1, @plan.Inspection.O2, @task.V3.T58, @convention.fixture-catalog (step 9).
             This Task builds the whole React binding; @task.V3.T30 adds channels and the overlay (the user, 2026-11-22).
-            Spec: @spec.Host.R1 with R2–R4, R6, I1–I10, I19, I20, I24 of the same Spec,
-            companion `wiki/specs/v3/Host.md`.
+            @proposal.host-foundations-consult (Q2, Q5). Spec: the binding's and the browser runs' rows of @spec.Host,
+            companion `wiki/specs/v3/Host.md`; the publication and edge rules are @task.V3.T156's, split from this Task
+            by the user (2026-11-25, Q1 yes). The binding reads only `getSnapshot`, `subscribe` and the delivered emits
+            that @task.V3.T156 builds.
 
             The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
             in `wiki/specs/specs.log`.
-
-            **Also owns** (the orchestrator's ruling on @task.V3.T142's re-review, 2026-11-22):
-            `host/snapshot.ts#project`, which the publication's memo entry calls (@spec.Host, the publication algorithm)
-            and which absorbs `snapshot.ts#asOutside`; the exact list of crossings in `src/` (@spec.Types.I4,
-            @spec.Types.T7), which replaces the ratchet `MOST` in `tests/surface/derivation.test.ts`; and the planted
-            fault `project-second-cast` (@spec.Types.R13).
-
-            **Supersedes:** code:packages/flow-state-v3/src/host/driver.ts#drainInbox,
-            code:packages/flow-state-v3/src/host/driver.ts#run, code:packages/flow-state-v3/src/host/driver.ts#stop;
-            code:packages/flow-state-v3/src/host/actor-handle.ts#getSnapshot;
-            code:packages/flow-state-v3/src/host/edge.ts#pump, code:packages/flow-state-v3/src/host/edge.ts#settle;
-            code:packages/flow-state-v3/src/core/tx.ts#Out; code:packages/flow-state-v3/src/core/step.ts#Capture. Do not
-            delete it before its replacement lands and the suite passes.
 
             May change: `src/host/`, `src/react/` or the binding's folder, `fixtures/`, `tests/`, the browser-run
             folder. Evidence: this Task's comments.
@@ -5926,9 +5913,6 @@ tasks
               (@plan.Persistence.O4), each shown in both browsers.
             - The hide handler is timed in real Chromium and Safari against Node's figure (about 6 us per changed actor)
               before any idle pre-encoding; a dev host work clock makes SlowWork fire outside tests.
-            - `host/snapshot.ts#project` holds the snapshot's one cast and `asOutside` is gone; the cast check in
-              `tests/surface/derivation.test.ts` is the exact list of crossings (@spec.Types.I4, @spec.Types.T7); the
-              planted fault `project-second-cast` is caught by `nub run faults --only` with its name (@spec.Types.R13).
             - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
               two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
@@ -5938,10 +5922,10 @@ tasks
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
               none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Host.R1 with R2–R4, R6, I1–I10, I19, I20, I24 of the same Spec, and @spec.Types.R13 with I4; the
-              Invariants its tests check after every step are @spec.Host.I1 with I2–I10, I19, I20, I24 (tests T1,
-              T2, T4–T9).
+              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover the four
+              React conditions with the Provider grace as a core alarm (@proposal.host-foundations-consult Q5) and
+              @spec.Host's rules the binding and the browser runs rely on, named by this Task's requirements lead;
+              @task.V3.T156 owns the publication and edge rules.
         comment     2026-11-21T18:31:21Z
             [proposed] Builds @proposal.algo-host 6.1 to 6.4 with the edge cells and the Out.hiddenRetried field of
             @proposal.algo-resolutions 1.6 (re-run in the model: no stuck ticket, stranded mark or hidden livelock).
@@ -5963,9 +5947,14 @@ tasks
             Withdrawn (requirements lead, 2026-11-24): the listener-throw report is observable through `buildRuntime`
             with a hand-made `Host.of({ report })`, as `src/host/runtime.test.ts` builds one, so @task.V3.T127 owns its
             check (`tests/pending/host/emit-report.test.ts`); nothing of it is routed here.
+        comment     2026-11-25T06:48:45Z
+            Host A3 (the user, 2026-11-25, Q1 yes): narrowed to the React binding and the browser runs; publication,
+            edge, project, the crossings list and project-second-cast moved to @task.V3.T156, the store fence, last
+            opener, atomic clear and durability flag to @task.V3.T112. Durability numbers in real browsers (Q2) and the
+            four React conditions (Q5) stay here.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T135]
 
@@ -6063,6 +6052,12 @@ tasks
             Routed from the Errors and CLI slice (lead, 2026-11-25): faults lift-drops-unheard,
             unheard-quarantine-dropped, heard-quarantine-repeated and ensure-forgets-unheard are MISSED since 55c51bc49,
             before that slice: no incarnation Owner is made, so the quarantine path is dead. Not fixed there.
+        comment     2026-11-25T06:48:44Z
+            Host A1 (the user, 2026-11-25, Q1 yes): also takes @task.V3.T111's store work: the Store port's epoch with
+            the IndexedDB fence (consult Q6), last opener owns where navigator.locks is absent (Q7), the atomic Store
+            clear for forget (Q10), and Q2's durability flag; and owns the one host-event alphabet module. Q2 yes: the
+            driver's Owner per scope, owners.ts's fork-key map and the four MISSED quarantine faults move
+            to @task.V3.T156.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -9369,7 +9364,7 @@ tasks
             the work wait; the unasked Delete arm is unreachable.
 
     T135
-        title       Slice: Host A
+        title       Slice: Host A1, the fakes and the Store port
         status      draft
         priority    high
         description
@@ -9384,6 +9379,11 @@ tasks
             React conditions with the Provider grace as a core alarm (Q5), strict durability for all batches unless
             T111's numbers say otherwise (Q2), the IndexedDB store fence (Q6), last opener owns where navigator.locks is
             absent (Q7), and an atomic Store clear for forget (Q10).
+        comment     2026-11-25T06:48:43Z
+            [decided: user 2026-11-25] "Q1 yes, Q2 yes": Host A (about 170 reds) splits along disjoint state into three
+            slices run in turn: A1 this slice (@task.V3.T112 with T111's store work), A2 @task.V3.T156 (publication and
+            edge in Node, the driver's one owner), A3 @task.V3.T111 (React binding and browsers). Why: one slice fits
+            about 100 reds. Reverse: re-parent T111 here and fold T156 back into it.
 
     T136
         title       Slice: Host B
@@ -10718,3 +10718,72 @@ tasks
         comment     2026-11-25T03:44:15Z
             Slow rule is relative only (>3x file median, >=2 s, 5+ tests); slow=N printed only when above 0. Passing
             tests print nothing, logs included (synthetic case).
+
+    T156
+        title       Publication and the edge in Node, one owner of the driver
+        status      draft
+        priority    high
+        blocked_by  [@T112]
+        description
+            The host publishes each turn and runs the edge's phase table in Node, with one owner of the driver, so the
+            React binding (@task.V3.T111) reads only `getSnapshot`, `subscribe` and the delivered emits.
+
+            **Why now:** split from @task.V3.T111 by the user (2026-11-25, Q1 yes), because Host A was about 170 reds;
+            `publication.ts` and the edge's phase table don't exist yet, and the binding and the browser runs need
+            them first.
+
+            **Read first:** @spec.Host.R1 with R2–R4, R6, I1–I10, I19, I20, I24 of the same Spec, companion
+            `wiki/specs/v3/Host.md`; @proposal.host-foundations-consult; @task.V3.T112 (the host-event alphabet and the
+            store's answers this reads); @proposal.algo-host 6.1 to 6.4 with the Out.hiddenRetried field of
+            @proposal.algo-resolutions 1.6.
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Also owns:** `host/snapshot.ts#project`, which the publication's memo entry calls and which absorbs
+            `snapshot.ts#asOutside`; the exact list of crossings in `src/` (@spec.Types.I4, @spec.Types.T7), which
+            replaces the ratchet `MOST` in `tests/surface/derivation.test.ts`; the planted fault `project-second-cast`
+            (@spec.Types.R13); emits published with the single call (@task.V3.T127 owns the listener set; the delivered
+            emit crosses). From @task.V3.T112 (the user, 2026-11-25, Q2 yes): the driver's Owner per scope and
+            `owners.ts`'s fork-key map, replaced against the one host wake; and the faults `lift-drops-unheard`,
+            `unheard-quarantine-dropped`, `heard-quarantine-repeated` and `ensure-forgets-unheard`, MISSED since
+            55c51bc49 because no incarnation Owner is made.
+
+            **Supersedes:** code:packages/flow-state-v3/src/host/driver.ts#drainInbox,
+            code:packages/flow-state-v3/src/host/driver.ts#run, code:packages/flow-state-v3/src/host/driver.ts#stop;
+            code:packages/flow-state-v3/src/host/actor-handle.ts#getSnapshot;
+            code:packages/flow-state-v3/src/host/edge.ts#pump, code:packages/flow-state-v3/src/host/edge.ts#settle;
+            code:packages/flow-state-v3/src/core/tx.ts#Out; code:packages/flow-state-v3/src/core/step.ts#Capture. Do not
+            delete it before its replacement lands and the suite passes.
+
+            Blocked by @task.V3.T112: the store's `Refused { reason }` answers (fenced and closed included) and the page
+            words (`freeze`, `resume`, lost lock) feed the edge's refused, hidden and close rows.
+
+            May change: `src/host/`, `src/core/tx.ts`, `src/core/step.ts`, `fixtures/`, `tests/`. Evidence: this
+            Task's comments.
+
+            False pass: a publication checked only through the core's cut while the host's mirror drifts → caught by run
+            rules that check both sides at every cut and a planted fault per edge row. User's read: any Spec change to
+            the edge's phase table.
+        acceptance
+            - Every turn publishes once: `getSnapshot` returns the same object until a turn publishes, and emits are
+              delivered with the single call, each shown by a Story in Node (red first).
+            - The edge's phase table is one owner function with its transition table; each cell, including the refused,
+              hidden and close rows fed by @task.V3.T112's answers and page words, is shown by a Story and a planted
+              fault caught by `nub run faults --only`.
+            - The driver has one Owner per scope and the fork-key map is gone; the four quarantine faults named above
+              are caught by `nub run faults --only` with their names.
+            - `host/snapshot.ts#project` holds the snapshot's one cast and `asOutside` is gone; the cast check in
+              `tests/surface/derivation.test.ts` is the exact list of crossings; the planted fault `project-second-cast`
+              is caught by `nub run faults --only` with its name.
+            - `nub run check`, the suite, stress and the generated Stories pass.
+            - Types: each public word this Task adds or changes (the snapshot and subscription surface the binding
+              reads), its expected type and a user snippet with no annotation, pinned two-sided in `tests/types/` from
+              the requirements commit; or "Types: none", with why.
+            - Correctness: a corresponding fixture app exists that uses the feature (see @convention.fixture-catalog); a
+              Story tests that fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its
+              public types follow @convention.public-types (PT1 to PT8); each new runtime rule has a planted fault its
+              own target tests catch. Tests cover @spec.Host.R1 with R2–R4, R6, I1–I10, I19, I20, I24 of the same Spec,
+              and @spec.Types.R13 with I4; the Invariants its tests check after every step are @spec.Host.I1 with
+              I2–I10, I19, I20, I24 (tests T1, T2, T4–T9).
