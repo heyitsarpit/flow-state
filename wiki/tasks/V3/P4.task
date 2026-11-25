@@ -63,12 +63,14 @@ description
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128, @task.V3.T153), the UI slice
     (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), @task.V3.T117 alone, the Errors and CLI slice
     (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A (@task.V3.T135:
-    @task.V3.T112, @task.V3.T156), the browser slice (@task.V3.T111 alone), Host B (@task.V3.T136: @task.V3.T97,
-    @task.V3.T146), @task.V3.T154 alone after the host work (the user, 2026-11-25, on @task.V3.T154), the Plan-to-types
-    parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22]
-    Why: the algorithm designs put the typed machine, the turn walk and the records first, and every slice after them.
-    Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency
-    only; where several Tasks are ready, take the earliest in this order.
+    @task.V3.T112, @task.V3.T156), the debugger ladder in proving order, each rung its own slice after the one before
+    passes (@task.V3.T157, @task.V3.T158, @task.V3.T159, @task.V3.T160, @task.V3.T161, @task.V3.T162, @task.V3.T163; the
+    user, 2026-11-25), the browser slice (@task.V3.T111 alone), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T146),
+    @task.V3.T154 alone after the host work (the user, 2026-11-25, on @task.V3.T154), the Plan-to-types parity slice
+    (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22] Why: the
+    algorithm designs put the typed machine, the turn walk and the records first, and every slice after them. Reverse:
+    the order of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only;
+    where several Tasks are ready, take the earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
