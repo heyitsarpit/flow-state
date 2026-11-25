@@ -50,17 +50,13 @@ const FORBIDDEN: ReadonlyArray<readonly [(c: Cell) => boolean, string]> = [
     ({ phase, fault }) => fault === "lost answer" && !ON_WIRE.has(phase),
     "no call is on the wire in this phase",
   ],
-  [
-    ({ r, fault }) => fault === "storage refusal" && !r.persisted && !r.storesBeside,
-    "a local identity writes nothing (WriteAhead R15)",
-  ],
 ];
 
-// Whether only the drive's seed decides if a cell's fault fires: a storage refusal meets a local
-// write only when another identity happens to save while it is out. Such a cell may stay unreached;
-// reached, the rules judge it like any other.
-const seedDecides = (r: Reach, fault: string) =>
-  fault === "storage refusal" && !r.persisted && r.storesBeside;
+// Whether only the drive's seed decides if a cell's fault fires: a local identity writes nothing
+// (WriteAhead R15), so a storage refusal meets its lane only when another identity happens to save
+// while it is out, or when it refuses the Runtime disposal's own write, which ends the disposal and
+// every lane with it (Actors I43). Such a cell may stay unreached; reached, the rules judge it.
+const seedDecides = (r: Reach, fault: string) => fault === "storage refusal" && !r.persisted;
 
 // Why a cell cannot be reached, from the lifecycle rules, or none when it can.
 const whyUnreachable = (r: Reach, phase: PhaseTag, fault: string) =>

@@ -95,8 +95,8 @@ export const lifeFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/disposal.ts",
-        find: "    else {\n      tx.act(Act.WriteFailed());\n      end();",
-        replace: "    else {\n      end();",
+        find: "    else {\n      tx.act(Act.WriteFailed());\n      lanes.everyLane",
+        replace: "    else {\n      lanes.everyLane",
       },
     ],
   },

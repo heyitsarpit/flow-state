@@ -103,7 +103,8 @@ export const makeDisposal = (
 
   /**
    * The store answered a batch: the disposal stops waiting for its write when that batch was its
-   * last, and a refused one reports StorageFailure and ends the disposal.
+   * last, and a refused one reports StorageFailure and ends the disposal as the bound does, each
+   * Attempt still on the wire ending unknown Disposed.
    */
   const answered = (ticket: TicketId, landed: boolean) => {
     if (!Option.contains(awaiting(), ticket)) return;
@@ -111,6 +112,7 @@ export const makeDisposal = (
     if (landed) tx.setLife(Life.Disposing({ awaiting: Option.none() }));
     else {
       tx.act(Act.WriteFailed());
+      lanes.everyLane(Cue.BoundPassed());
       end();
     }
   };

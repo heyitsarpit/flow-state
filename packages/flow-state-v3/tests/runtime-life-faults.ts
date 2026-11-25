@@ -192,6 +192,15 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     "  return order.toReversed();",
   ),
   fault(
+    "refused-disposal-leaves-call",
+    "Actors I41",
+    ["tests/number-input/orders.test.ts"],
+    "a refused disposal write ends the disposal with a call still on the wire, so the call never ends",
+    "src/core/disposal.ts",
+    "      tx.act(Act.WriteFailed());\n      lanes.everyLane(Cue.BoundPassed());\n      end();",
+    "      tx.act(Act.WriteFailed());\n      end();",
+  ),
+  fault(
     "dispose-keeps-mail",
     "Actors R10",
     ["src/host/runtime.test.ts"],
