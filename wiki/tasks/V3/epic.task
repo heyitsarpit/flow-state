@@ -425,6 +425,9 @@ instructions
     - An Epic note is 1 to 3 lines; a Task comment is a verdict, the decisions that still matter and their reason (the
       user, 2026-11-11). No progress comments, commit lists or test counts beyond the one revision verified.
     - Command time limit: 5 minutes each (memory, 2026-11-04).
+    - Compressed outputs are a goal (the user, 2026-11-25): every agent reads command output compressed, a test run with
+      a minimal reporter and only its failures and summary, never full listings or passing names; sidecars report
+      findings only, in at most 20 lines; long Task records are read through `wk brief` and recent comments.
     - No worktrees (the user, 2026-11-08): the builder works in the main checkout on `flow-rewrite`. Every agent commits
       with `git commit -- <paths>`, never a plain `git commit`, since agents share the index (the user, 2026-11-24).
     - No agent reads agent transcripts (the user, 2026-11-15).

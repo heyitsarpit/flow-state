@@ -977,3 +977,7 @@ note 2026-11-24T23:42:48Z
 note 2026-11-25T00:30:18Z
     Errors and CLI second builder stopped for context after T100's rulings and T22 step 1 (construction as a value);
     third builder runs from the T134 resume note.
+
+note 2026-11-25T01:08:40Z
+    [decided: user 2026-11-25] "compressed outputs is a goal": agents read command output compressed (minimal reporter,
+    failures and summary only), sidecars report in 20 lines at most; instructions edited.
