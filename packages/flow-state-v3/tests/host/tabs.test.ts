@@ -1,11 +1,11 @@
+import { Record } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
-import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
-import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
-import { Story, Tab } from "../../../src/host/testing/index.ts";
+import { account, bankSetup } from "../../fixtures/transfers/app.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import { BankFake } from "../../fixtures/transfers/server/layer.ts";
+import { Story, type StoryRun, Tab, turnsOf } from "../../src/host/testing/index.ts";
 
-// Called optionally until `Tab` is built, so each row that uses it fails on its own.
-const second = Tab?.("second");
+const second = Tab("second");
 
 // The tab table (Host R7, R17; the Tabs algorithm): one row per page word and life of the declared
 // tab `second`, its expected end read from the run's tab lives (`run.tabs`) or its script fault.
@@ -108,12 +108,10 @@ const TABLE: Record<keyof typeof words, Record<Life, Expected>> = {
 };
 
 describe("the tab table (Host R7, R17; the Tabs algorithm)", () => {
-  for (const [word, row] of Object.entries(TABLE))
-    for (const [life, expected] of Object.entries(row))
+  for (const [word, row] of Record.toEntries(TABLE))
+    for (const [life, expected] of Record.toEntries(row))
       it(`Host R17: ${word} on a ${life} tab ${"fault" in expected ? `is the script fault ${expected.fault}` : `leaves it ${expected.life}, open ${String(expected.open)}`}`, async () => {
-        const story = words[word as keyof typeof words](
-          reach[life as Life](bank(`tabs/${word}-${life}`)),
-        );
+        const story = words[word](reach[life](bank(`tabs/${word}-${life}`)));
 
         if ("fault" in expected) {
           await expect(story.run()).rejects.toThrow(expected.fault);
@@ -143,7 +141,7 @@ describe("the default tab and tab values (Host R17)", () => {
   });
 
   it("Host R17: two Tab values with one name used in one Story are the script fault DuplicateTab", async () => {
-    const twin = Tab?.("second");
+    const twin = Tab("second");
 
     await expect(
       bank("tabs/duplicate")
@@ -154,7 +152,7 @@ describe("the default tab and tab values (Host R17)", () => {
   });
 
   it('Host R17: a declared Tab("main") names the default tab again: the script fault DuplicateTab', async () => {
-    const main = Tab?.("main");
+    const main = Tab("main");
 
     await expect(
       bank("tabs/declared-main")
@@ -178,8 +176,7 @@ describe("the default tab and tab values (Host R17)", () => {
 
 describe("time on each tab life (the Tabs algorithm: advance)", () => {
   // A transfer's nudge fires 20 seconds after its send.
-  const nudged = (run: { readonly evidence: ReadonlyArray<{ readonly _tag: string }> }) =>
-    run.evidence.filter((e) => e._tag === "Turn" && JSON.stringify(e).includes("Nudge")).length;
+  const nudged = (run: StoryRun<string>) => turnsOf(run, Transfers.E.Nudge).length;
 
   const sent = (life: Exclude<Life, "Unopened" | "Gone">) =>
     reach[life](

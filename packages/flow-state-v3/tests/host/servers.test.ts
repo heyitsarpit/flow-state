@@ -1,11 +1,11 @@
 import { Effect, Exit, Layer, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
-import { BankHttp } from "../../../fixtures/transfers/adapters/bank.ts";
-import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
-import { Bank } from "../../../fixtures/transfers/server/bank.ts";
-import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
-import { Fake, Story, type StoryRun } from "../../../src/host/testing/index.ts";
+import { account, bankSetup } from "../../fixtures/transfers/app.ts";
+import { BankHttp } from "../../fixtures/transfers/adapters/bank.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import { Bank } from "../../fixtures/transfers/server/bank.ts";
+import { BankFake } from "../../fixtures/transfers/server/layer.ts";
+import { Fake, Story, type StoryRun } from "../../src/host/testing/index.ts";
 
 // The fake servers as hostile as a real network (Testing O3): answers late, never, twice,
 // refused before the handler or cut after it,
@@ -237,7 +237,11 @@ describe("a control named like an endpoint (Stories R8, at run time)", () => {
       Fake.server("pending/Clash", {
         truth: Schema.Struct({ n: Schema.Number }),
         initial: { n: 0 },
-        endpoints: Bank["~server"].endpoints,
+        // SAFETY: the point of the row: a declaration past the type check reaches the run-time refusal.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a declaration the types refuse, passed on purpose
+        endpoints: Bank["~server"].endpoints as never,
+        // SAFETY: the point of the row: a declaration past the type check reaches the run-time refusal.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a declaration the types refuse, passed on purpose
         controls: { transfer: Fake.control({}, (truth: { readonly n: number }) => truth) } as never,
         lost: () => new Fake.Lost(),
       });

@@ -1,0 +1,380 @@
+import { Deferred, Effect, Exit, Option, Random, Result } from "effect";
+import type { StorageReason } from "../../core/catalog.ts";
+import { BatchFacts, type Purpose } from "../host.ts";
+import { emptyScope, makeScope, type ScopeSaved } from "../platform/memory.ts";
+import { type Store, StorageFailure, type StoreWrite } from "../store.ts";
+import { mutated, type MutationKind } from "./mutations.ts";
+import { scriptFault, type StorageWord, type TabOpen } from "./steps.ts";
+
+/**
+ * One write batch the run's store received.
+ *
+ * **Details**
+ *
+ * `keys` names every key the batch writes, `removes` those among them it deletes. `status`: `held`
+ * waits for `Fake.storage.release()` or its open's death; `landed` is in the store; `refused`
+ * failed `StorageFailure` with its `reason`; `aborted` ended with its open's death under the fate
+ * `abort`, so it never landed. `step` is the index of the step that issued it; `answered` is the
+ * index of the step whose end first saw it landed, refused or aborted, and `None` while it is held
+ * or when its open died first, so its page never heard it.
+ */
+export type Batch = {
+  readonly tab: TabOpen;
+  readonly purpose: Purpose;
+  readonly keys: ReadonlyArray<string>;
+  readonly removes: ReadonlyArray<string>;
+  readonly acknowledges: ReadonlyArray<string>;
+  readonly step: number;
+  readonly answered: Option.Option<number>;
+} & (
+  | { readonly status: "held" | "landed" | "aborted" }
+  | { readonly status: "refused"; readonly reason: StorageReason }
+);
+
+/**
+ * One load an open asked of the run's store: its tab, the step it was asked in, and whether it
+ * still waits behind a held batch, loaded, or was refused.
+ */
+export type Load = {
+  readonly tab: TabOpen;
+  readonly step: number;
+  readonly status: "waiting" | "loaded" | "refused";
+};
+
+// A landed batch's undo: each key it wrote with the text it replaced, none where it added one.
+type Undo = ReadonlyArray<readonly [string, Option.Option<string>]>;
+
+// Why a held batch waits: a hold word, an earlier held batch, or its open's death.
+type HeldBy = "word" | "order" | "death";
+
+type Out = {
+  readonly batch: Batch;
+  readonly writes: ReadonlyArray<StoreWrite>;
+  readonly answer: Deferred.Deferred<void, StorageFailure>;
+  readonly undo: Undo;
+  readonly by: HeldBy;
+};
+
+type Waiting = {
+  readonly index: number;
+  readonly go: Deferred.Deferred<void>;
+};
+
+type Armed =
+  | { readonly word: "hold"; readonly step: number }
+  | { readonly word: "refuse"; readonly reason: StorageReason; readonly step: number };
+
+/**
+ * The store between two steps, as `save` copies it: its records with their claim, each open's
+ * connection, the storage words still armed, the refused loads still waiting, every load and every
+ * batch it received with its writes.
+ */
+export type StoreSaved = {
+  readonly scope: ScopeSaved;
+  readonly next: ReadonlyArray<Armed>;
+  readonly refusing: ReadonlyArray<{ readonly step: number }>;
+  readonly loads: ReadonlyArray<Load>;
+  readonly batches: ReadonlyArray<Out>;
+};
+
+/**
+ * The store before anything is written: no records, connections, words, loads or batches.
+ */
+export const noStore: StoreSaved = {
+  scope: emptyScope,
+  next: [],
+  refusing: [],
+  loads: [],
+  batches: [],
+};
+
+const keyOf = (tab: TabOpen) => `${tab.name}:${String(tab.open)}`;
+
+// Batches and loads are replaced, never changed, and a fork's reload ends every held batch of the
+// saved open before its waiter could be completed; so only the collections and each connection
+// are copied.
+const storeOf = (saved: StoreSaved) => ({
+  scope: makeScope(saved.scope),
+  next: [...saved.next],
+  refusing: [...saved.refusing],
+  loads: [...saved.loads],
+  batches: [...saved.batches],
+});
+
+/**
+ * The run's durable store of the app's one scope: its records and claim, each open's connection,
+ * the batches and loads it received, and the storage words. `issued` hears each batch's index as
+ * it is issued; `step` is the index of the step running; a `seed` shuffles the order each open loads
+ * the records in; `from` is where it starts.
+ *
+ * **Details**
+ *
+ * A held batch holds the store: a load asked while any batch is held waits until none is. A batch
+ * issued by a dying open is held for its death, whose fate lands or aborts it, unanswered. A
+ * connection's write and clear are refused `fenced` once a later open loaded, and `closed` once a
+ * close or wipe closed it; a batch already held still takes its own answer.
+ */
+export const makeStore = (
+  issued: (index: number) => void,
+  step: () => number,
+  seed: Option.Option<number>,
+  from: StoreSaved = noStore,
+) => {
+  const { scope: records, next, refusing, loads, batches } = storeOf(from);
+  const waiting: Array<Waiting> = [];
+  const dying = new Set<string>();
+
+  const held = () => batches.some((b) => b.batch.status === "held");
+
+  // A load waits while any batch is held, and goes once none is.
+  const wake = () => {
+    if (held()) return;
+
+    for (const w of waiting.splice(0)) Deferred.doneUnsafe(w.go, Exit.void);
+  };
+
+  const answeredAs = (out: Out, batch: Batch, undo: Undo = out.undo) => {
+    batches[batches.indexOf(out)] = { ...out, batch, undo };
+    wake();
+  };
+
+  const land = (out: Out, answered: Option.Option<number>) => {
+    const undo = out.writes.map((w) => [w.key, records.get(w.key)] as const);
+
+    records.apply(out.writes);
+    answeredAs(out, { ...out.batch, status: "landed", answered }, undo);
+  };
+
+  // Why a batch issued now is held, if it is: a hold word, its open's death, or a held batch
+  // before it, since batches land in issue order.
+  const heldBy = (worded: boolean, tab: TabOpen) => {
+    if (worded) return Option.some<HeldBy>("word");
+
+    if (dying.has(keyOf(tab))) return Option.some<HeldBy>("death");
+
+    return held() ? Option.some<HeldBy>("order") : Option.none<HeldBy>();
+  };
+
+  const oldestHeld = () =>
+    batches.find((b) => b.batch.status === "held") ?? scriptFault("nothing held at the store");
+
+  const setLoad = (index: number, status: Load["status"]) => {
+    const at = loads[index];
+
+    if (at !== undefined) loads[index] = { ...at, status };
+  };
+
+  const read = (tab: TabOpen, index: number) =>
+    Effect.suspend(() =>
+      Result.match(records.claim(keyOf(tab)), {
+        onFailure: (reason) => {
+          setLoad(index, "refused");
+
+          return Effect.fail(new StorageFailure({ reason }));
+        },
+        onSuccess: (loaded) => {
+          setLoad(index, "loaded");
+
+          return Option.match(seed, {
+            onNone: () => Effect.succeed(loaded),
+            onSome: (given) =>
+              Effect.suspend(() => Random.shuffle([...loaded])).pipe(
+                Effect.map((entries) => new Map(entries)),
+                Random.withSeed(`${given}:${keyOf(tab)}`),
+              ),
+          });
+        },
+      }),
+    );
+
+  // RETURN_TYPE: the Store a tab's open writes to.
+  const at = (tab: TabOpen, alive: () => boolean): Store["Service"] => {
+    const refused = (
+      reason: StorageReason,
+      writes: ReadonlyArray<StoreWrite>,
+      base: Omit<Batch, "status" | "reason" | "answered">,
+    ) => {
+      issued(
+        batches.push({
+          batch: { ...base, status: "refused", reason, answered: Option.some(base.step) },
+          writes,
+          answer: Deferred.makeUnsafe(),
+          undo: [],
+          by: "word",
+        }) - 1,
+      );
+
+      return Effect.fail(new StorageFailure({ reason }));
+    };
+
+    return {
+      load: Effect.suspend(() => {
+        const index = loads.push({ tab, step: step(), status: "waiting" }) - 1;
+
+        if (refusing.shift() !== undefined) {
+          setLoad(index, "refused");
+
+          return Effect.fail(new StorageFailure({ reason: "failed" }));
+        }
+
+        if (!held()) return read(tab, index);
+        const go = Deferred.makeUnsafe<void>();
+        waiting.push({ index, go });
+
+        return Deferred.await(go).pipe(Effect.andThen(read(tab, index)));
+      }),
+      write: (writes) =>
+        Effect.flatMap(Effect.service(BatchFacts), ({ purpose, acknowledges }) => {
+          // A dead open's fibers never run again, so this is unreachable; it writes nothing.
+          if (!alive()) return Effect.never;
+
+          const base = {
+            tab,
+            purpose,
+            keys: writes.map((w) => w.key),
+            removes: writes.flatMap((w) => (Option.isNone(w.value) ? [w.key] : [])),
+            acknowledges,
+            step: step(),
+          };
+
+          const refusal = records.refusal(keyOf(tab));
+
+          if (Option.isSome(refusal)) return refused(refusal.value, writes, base);
+          const armed = next.shift();
+
+          if (armed?.word === "refuse") return refused(armed.reason, writes, base);
+
+          const answer = Deferred.makeUnsafe<void, StorageFailure>();
+          const by = heldBy(armed !== undefined, tab);
+
+          const out: Out = {
+            batch: { ...base, status: "held", answered: Option.none() },
+            writes,
+            answer,
+            undo: [],
+            by: Option.getOrElse(by, () => "order" as const),
+          };
+
+          if (Option.isSome(by)) {
+            issued(batches.push(out) - 1);
+
+            return Deferred.await(answer);
+          }
+
+          issued(batches.push(out) - 1);
+          land(out, Option.some(base.step));
+
+          return Effect.void;
+        }),
+      clear: Effect.suspend(() =>
+        Option.match(records.refusal(keyOf(tab)), {
+          onSome: (reason) => Effect.fail(new StorageFailure({ reason })),
+          onNone: () => Effect.sync(records.clear),
+        }),
+      ),
+    };
+  };
+
+  return {
+    // RETURN_TYPE: the exported StoreSaved contract a fork starts from.
+    save: (): StoreSaved => ({
+      scope: records.save(),
+      next: [...next],
+      refusing: [...refusing],
+      loads: [...loads],
+      batches: [...batches],
+    }),
+    data: records.records,
+    batches: () => batches.map((b) => b.batch),
+    loads: () => [...loads],
+    at,
+    put: records.put,
+    mutate: (kind: MutationKind) => {
+      const changed = mutated(kind, records.records());
+
+      if (Option.isNone(changed)) scriptFault(`mutate ${kind} found no record to change`);
+
+      for (const [key, text] of Option.getOrElse(
+        changed,
+        () => new Map<string, Option.Option<string>>(),
+      ))
+        Option.match(text, {
+          onNone: () => records.remove(key),
+          onSome: (t) => records.put(key, t),
+        });
+    },
+    word: (word: StorageWord, reason: StorageReason) => {
+      if (word === "refuseLoad") return void refusing.push({ step: step() });
+
+      if (word === "hold") return void next.push({ word, step: step() });
+
+      if (word === "refuse") return void next.push({ word, reason, step: step() });
+
+      if (word === "close") return records.closeAll();
+
+      if (word === "wipe") {
+        records.clear();
+
+        return records.closeAll();
+      }
+
+      const out = oldestHeld();
+
+      if (word === "refuseHeld") {
+        answeredAs(out, {
+          ...out.batch,
+          status: "refused",
+          reason: "aborted",
+          answered: Option.some(step()),
+        });
+        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));
+      } else {
+        land(out, Option.some(step()));
+        Deferred.doneUnsafe(out.answer, Exit.void);
+      }
+
+      // The batches held only behind it land in turn, up to the next one a word or a death holds.
+      for (const behind of batches.filter((b) => b.batch.status === "held")) {
+        if (behind.by !== "order") break;
+        land(behind, Option.some(step()));
+        Deferred.doneUnsafe(behind.answer, Exit.void);
+      }
+    },
+    // An open begins to die: every batch it issues from now is held for its fate.
+    dying: (tab: TabOpen) => void dying.add(keyOf(tab)),
+    // The fate word of a dead open: every batch of it still held, in issue order, lands or aborts,
+    // unanswered; its connection closes.
+    fate: (tab: TabOpen, inflight: "abort" | "land") => {
+      dying.delete(keyOf(tab));
+
+      for (const out of batches.filter(
+        (b) => b.batch.status === "held" && keyOf(b.batch.tab) === keyOf(tab),
+      ))
+        if (inflight === "land") land(out, Option.none());
+        else answeredAs(out, { ...out.batch, status: "aborted", answered: Option.none() });
+      records.close(keyOf(tab));
+      wake();
+    },
+    // The open's last `count` landed batches are lost after their acknowledgement: each is undone,
+    // newest first, so the store holds what it held before them.
+    lostAcked: (tab: TabOpen, count: number) => {
+      const landed = batches.filter(
+        (b) => b.batch.status === "landed" && keyOf(b.batch.tab) === keyOf(tab),
+      );
+
+      for (const out of landed.slice(Math.max(0, landed.length - count)).toReversed())
+        for (const [key, text] of out.undo)
+          Option.match(text, {
+            onNone: () => records.remove(key),
+            onSome: (t) => records.put(key, t),
+          });
+    },
+    unused: () => [
+      ...next.map(({ word }) => `storage ${word} never used`),
+      ...refusing.map(() => "storage refuseLoad never used"),
+    ],
+    unusedAt: () => [...next.map((p) => p.step), ...refusing.map((p) => p.step)],
+    inflight: () =>
+      batches.flatMap((b) => (b.batch.status === "held" ? [b.batch.acknowledges] : [])),
+  };
+};

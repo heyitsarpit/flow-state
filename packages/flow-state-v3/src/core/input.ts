@@ -29,12 +29,27 @@ export const CallResult = Data.taggedEnum<CallResult>();
 export type Start = "create" | "wake";
 
 /**
+ * What a boot found in its store: every record text of the scope, a load the store refused, or
+ * nothing at all, since another open of the app holds the scope's lock and this one is `Second`.
+ */
+export type Stored = Data.TaggedEnum<{
+  Loaded: { records: ReadonlyMap<string, string> };
+  Refused: {};
+  Second: {};
+}>;
+
+/**
+ * Constructors and matchers for {@link Stored}.
+ */
+export const Stored = Data.taggedEnum<Stored>();
+
+/**
  * One input to the core: a public call, a step of the bootstrap, a host answer or a timer.
  */
 export type Input = Data.TaggedEnum<{
   Start: {};
-  // The store's record texts, decoded by the core once; `None` when the store failed to load.
-  Boot: { stored: Option.Option<ReadonlyMap<string, string>> };
+  // The store's record texts, decoded by the core once, or why the boot has none.
+  Boot: { stored: Stored };
   BootFailed: {};
   // The boot's load is still unanswered at the storage silence default.
   LoadSilent: {};

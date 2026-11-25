@@ -23,6 +23,7 @@ const STORE = {
   closed: "the store was closed under the Runtime",
   aborted: "the store gave up the batch",
   failed: "the store failed",
+  fenced: "another tab of the app owns its saved data now",
 } as const satisfies Record<StorageReason, string>;
 
 // A reason the store gave, so the store was called.
@@ -406,6 +407,11 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
     said(
       "the store has not answered the boot's load yet",
       "Check the store; the boot goes on once it answers.",
+    ),
+  SecondTabNoPersistence: () =>
+    said(
+      "another tab of the app holds its saved data, so this tab saves nothing",
+      "Show the user a hint; reload this tab once the other one closes to save again.",
     ),
   UnboundLane: (path) =>
     said(

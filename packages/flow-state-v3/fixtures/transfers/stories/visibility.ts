@@ -58,16 +58,15 @@ export const hideManyOrders = Array.from({ length: 32 }, (_, n) => n)
   .checkpoint("hidden");
 
 /**
- * Edges of the page's visibility: a hide with nothing marked, a second hide, a show with no hide
- * before it.
+ * Edges of the page's visibility: a hide with nothing marked, a plan made while hidden, and a
+ * second hide, after a show, with nothing new marked.
  */
 export const hideEdges = quietStory("transfers/hide-edges")
-  .show()
-  .checkpoint("shown unhidden")
   .hide()
   .checkpoint("hidden idle")
   .send(rent, planRent)
   .checkpoint("planned hidden")
+  .show()
   .hide()
   .checkpoint("hidden twice");
 

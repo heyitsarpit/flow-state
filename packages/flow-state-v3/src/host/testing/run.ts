@@ -1,4 +1,14 @@
-import { type Cause, Context, Effect, Exit, Formatter, Layer, Option, Predicate } from "effect";
+import {
+  type Cause,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  Formatter,
+  Layer,
+  Option,
+  Predicate,
+} from "effect";
 import { TestClock } from "effect/testing";
 import type { Evidence } from "../../core/evidence.ts";
 import { sameValue } from "../../core/same.ts";
@@ -36,7 +46,7 @@ import {
 import { copyIndexDrift } from "../../core/copy-drift.ts";
 import type { AnyDefinition } from "../../definition.ts";
 import { FlowError, foreignActorRef } from "../../error.ts";
-import { Host } from "../host.ts";
+import { type Hiding, Host, type Ownership, ScopeLock, type ScopeClaims } from "../host.ts";
 import { Store } from "../store.ts";
 import { attachInspector, inspect, type RuntimeCut } from "../inspect.ts";
 import {
@@ -54,28 +64,26 @@ import { type Trace, TraceRecord, traceOfOwner } from "../trace.ts";
 import { tabClock } from "./clock.ts";
 import {
   type AnyServer,
-  type Batch,
   type CallEntry,
   type CallName,
   type EndpointHandle,
   FakeWorld,
-  makeStore,
   makeWorld,
   noServers,
-  noStore,
   type ServersSaved,
-  type StoreSaved,
 } from "./fake.ts";
+import { type Batch, type Load, makeStore, noStore, type StoreSaved } from "./fake-store.ts";
 import { testing } from "./seam.ts";
 import {
-  mainTab,
+  DEFAULT_TAB,
   scriptFault,
-  Step,
+  type Step,
   StepData,
   type StepOf,
   StoryFailed,
   StoryTurnLimit,
   type Tab,
+  type TabOpen,
   WorldWord,
 } from "./steps.ts";
 import { compiledOf } from "../../compiled-of.ts";
@@ -103,8 +111,10 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
   readonly records: {
     readonly stored: ReadonlyMap<string, string>;
     readonly batches: ReadonlyArray<Batch>;
+    readonly loads: ReadonlyArray<Load>;
   };
   readonly calls: ReadonlyArray<CallEntry & CallName>;
+  readonly tabs: TabLives;
   readonly read: {
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's read: undefined for an absent actor
     <R extends ActorRef<Ds>>(ref: R): SnapshotOf<R> | undefined;
@@ -115,8 +125,21 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
 };
 
 /**
+ * A tab's life in a run: shown, hidden, frozen while hidden, or gone, with its open count.
+ */
+export type TabLife = "Shown" | "Hidden" | "Frozen" | "Gone";
+
+/**
+ * Every tab a run opened, by name, with its life and its open count at that point.
+ */
+export type TabLives = {
+  readonly [name: string]: { readonly life: TabLife; readonly open: number };
+};
+
+/**
  * A finished run: its steps, every evidence record in order, each checkpoint by name, `end`, a cut
- * after the last step, and `trace`, every step, evidence record, call and write in order.
+ * after the last step, `tabs`, each tab's life at the end, and `trace`, every step, evidence
+ * record, call and write in order.
  */
 export type StoryRun<
   Names extends string = never,
@@ -129,16 +152,17 @@ export type StoryRun<
   readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
   readonly checkpoints: { readonly [K in Names]: C };
   readonly end: Cut<Ds>;
+  readonly tabs: TabLives;
   readonly trace: Trace;
 };
 
 type Noted =
-  | { readonly kind: "record"; readonly open: number; readonly record: TraceRecord }
+  | { readonly kind: "record"; readonly tab: TabOpen; readonly record: TraceRecord }
   | { readonly kind: "call" | "batch"; readonly index: number };
 
 /**
- * What a run boots each open of its tab from: the setup's configuration with its services replaced by the
- * fixtures, which may require only the run's fake servers.
+ * What a run boots each open of its tabs from: the setup's configuration with its services
+ * replaced by the fixtures, which may require only the run's fake servers.
  */
 export type Subject = {
   readonly config: RuntimeConfig;
@@ -166,9 +190,9 @@ const DISPOSED = {
   Stopped: false,
 } as const satisfies Record<Life["_tag"], boolean>;
 
-// The tab's session seed: its name, open count and the run's seed as hex, so ids never repeat
-// across reloads and differ between seeds.
-const seedOf = (tab: Tab, seed: Option.Option<number>) => {
+// An open's session seed: its tab's name, open count and the run's seed as hex, so ids never
+// repeat across tabs and reloads and differ between seeds.
+const seedOf = (tab: TabOpen, seed: Option.Option<number>) => {
   const text = `${tab.name}:${tab.open}${Option.match(seed, { onNone: () => "", onSome: (s) => `#${s}` })}`;
 
   return Array.from({ length: text.length }, (_, n) => text.charCodeAt(n).toString(16))
@@ -184,47 +208,48 @@ type Limits = {
   readonly admit: (evidence: ReadonlyArray<Evidence>, at: number) => void;
 };
 
-// One open of the tab: its clock and event loop, and one Runtime whose every step is admitted by
+// One open of a tab: its clock and event loop, and one Runtime whose every step is admitted by
 // the turn limit before it applies.
-const openTab = (
+const openPage = (
   config: RuntimeConfig,
   host: Host["Service"],
   store: Store["Service"],
+  lock: ScopeClaims,
   now: number,
   limits: Limits,
   traced: (record: OwnerRecord) => void,
 ) => {
-  const tab = tabClock(host, now, () => limits.fail("Settle"));
+  const clock = tabClock(host, now, () => limits.fail("Settle"));
 
-  // The open's store is the run's, given in the platform: a Story never builds its setup's services.
+  // The open's store and lock are the run's, given in the platform: a Story never builds its
+  // setup's services.
   const built = buildRuntime(
     config,
-    Context.add(tab.platform, Store, store),
-    (evidence) => limits.admit(evidence, tab.now()),
+    Context.add(Context.add(clock.platform, Store, store), ScopeLock, lock),
+    (evidence) => limits.admit(evidence, clock.now()),
     Option.some(traced),
   );
 
   return {
     built,
-    perform: tab.perform,
+    perform: clock.perform,
     idle: () => {
-      tab.settle();
+      clock.settle();
 
-      return !tab.queued() && !built.driver.pending();
+      return !clock.queued() && !built.driver.pending();
     },
-    now: tab.now,
+    now: clock.now,
   };
 };
 
-// One open of the tab, live until a reload abandons it.
-type Opened = ReturnType<typeof openTab>;
+// One open of a tab, live until its death.
+type Opened = ReturnType<typeof openPage>;
 
 /**
  * What a step source reads before it gives the next step: the calls held at the fake servers, each
  * endpoint's call count, every write batch's status, the held store writes (oldest first, each as
- * the Attempts it acknowledges), whether the tab's
- * Runtime is disposed, an actor's uses, the live consumers that read it as context, and the write
- * lanes.
+ * the Attempts it acknowledges), whether the default tab's Runtime is disposed, an actor's uses,
+ * the live consumers that read it as context, and the write lanes.
  */
 export type View = {
   readonly held: ReadonlyArray<{
@@ -234,7 +259,7 @@ export type View = {
   }>;
   readonly calls: (server: AnyServer, endpoint: string) => number;
   readonly writes: ReadonlyArray<Batch["status"]>;
-  readonly heldWrites: ReadonlyArray<ReadonlyArray<string>>;
+  readonly inflight: ReadonlyArray<ReadonlyArray<string>>;
   readonly disposed: boolean;
   readonly uses: (actor: ActorId) => number;
   readonly dependents: (actor: ActorId) => ReadonlyArray<ActorId>;
@@ -264,11 +289,19 @@ export type Drawn<Names extends string = string> = {
 
 type Use = { readonly actor: ActorId; readonly context: Wiring; readonly count: number };
 
+// A local actor a reload makes again: its machine, its input and its props as last set.
+type Remade = {
+  readonly actor: ActorId;
+  readonly machine: string;
+  readonly input: Values;
+  props: Values;
+};
+
 /**
  * A run's world between two steps, kept so a reload there can be forked from it: the fake servers,
  * the store, the actors the Story holds with their context and counts, what the run recorded so
- * far, the tab's open count and the time. The tab itself is not kept: a reload abandons it, and a
- * dead tab is never drained or adjusted again.
+ * far, the default tab's open count and the time. The tab itself is not kept: a reload abandons
+ * it, and a dead tab is never drained or adjusted again. Only a run with one tab is kept.
  */
 export type Saved = {
   readonly servers: ServersSaved;
@@ -284,20 +317,16 @@ export type Saved = {
   readonly told: ReadonlyMap<string, number>;
   // The local actors a reload makes again, in the order made: each machine, input and last props.
   readonly remade: ReadonlyArray<Remade>;
-};
-
-// A local actor a reload makes again: its machine, its input and its props as last set.
-type Remade = {
-  readonly actor: ActorId;
-  readonly machine: string;
-  readonly input: Values;
-  props: Values;
+  readonly locks: Locks;
 };
 
 /**
  * A reload step, the step a fork starts with.
  */
 export type Reload = Extract<Step, { readonly _tag: "reload" }>;
+
+// The platform's lock on the app's scope: absent, or held by one open.
+type Locks = { readonly absent: boolean; readonly holder: Option.Option<TabOpen> };
 
 // The world before a run's first open: nothing stored, called or recorded.
 const before: Saved = {
@@ -312,237 +341,99 @@ const before: Saved = {
   now: 0,
   told: new Map(),
   remade: [],
+  locks: { absent: false, holder: Option.none() },
 };
 
-/**
- * Starts a run of a subject, booted from its world words or forked by a reload from a saved world,
- * and returns its steps: `step` runs one, `view` is what a source reads before it, `save` keeps
- * the world between two steps, and `finish` ends the run.
- */
-// RETURN_TYPE: the run's step functions, whose finish keeps the checkpoints' names.
-export const startRun = <Names extends string>(
-  subject: Subject,
-  id: string,
-  options: Options,
-  from: Option.Option<{ readonly saved: Saved; readonly reload: Reload }>,
-) => {
-  if (id === "") scriptFault("a Story's id is empty");
-  const saved = Option.match(from, { onNone: () => before, onSome: (fork) => fork.saved });
+const sameOpen = (a: TabOpen, b: TabOpen) => a.name === b.name && a.open === b.open;
 
-  const evidence = [...saved.evidence];
-  // Each cleanup that failed after a dispose stopped waiting for it, which breaks the run.
-  // FLOW_STATE_ALLOW_UNKNOWN: a late cleanup fails with whatever it threw.
-  const late: Array<Cause.Cause<unknown>> = [];
-  const checkpoints = new Map(saved.checkpoints);
-  const uses = new Map(saved.uses);
-  const told = new Map(saved.told);
-  const remade = saved.remade.map((r) => ({ ...r }));
+// A page word, an actor step or a scope, as the tab table names it.
+type PageWord =
+  | "hide"
+  | "show"
+  | "freeze"
+  | "resume"
+  | "closeTab"
+  | "reload"
+  | "openTab"
+  | "inTab"
+  | "lose";
 
-  let current = saved.open;
-  let stepAt = saved.steps.length - 1;
-  const turns = { instant: -1, count: 0 };
-  const alive = (open: number) => open === current;
-  const noted = [...saved.noted];
-  const note = (event: Noted) => void noted.push(event);
+type Row = { readonly to: TabLife } | { readonly fault: string };
 
-  const fakes = makeWorld(
-    alive,
-    () => stepAt,
-    (index) => note({ kind: "call", index }),
-    saved.servers,
-  );
+// The tab table: what each page word does to a tab in each life, or the script fault it is. The
+// one statement of a tab's life; every step reads it before it acts.
+const TABS: Record<PageWord, Record<TabLife | "Unopened", Row>> = {
+  hide: {
+    Shown: { to: "Hidden" },
+    Hidden: { fault: "AlreadyHidden" },
+    Frozen: { fault: "TabFrozen" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
+  },
+  show: {
+    Shown: { fault: "AlreadyShown" },
+    Hidden: { to: "Shown" },
+    Frozen: { fault: "TabFrozen" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
+  },
+  freeze: {
+    Shown: { fault: "NotHidden" },
+    Hidden: { to: "Frozen" },
+    Frozen: { fault: "AlreadyFrozen" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
+  },
+  resume: {
+    Shown: { fault: "NotFrozen" },
+    Hidden: { fault: "NotFrozen" },
+    Frozen: { to: "Hidden" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
+  },
+  closeTab: {
+    Shown: { to: "Gone" },
+    Hidden: { to: "Gone" },
+    Frozen: { to: "Gone" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
+  },
+  // A frozen page brought back is reloaded: a death that hears no pagehide, then a boot.
+  reload: {
+    Shown: { to: "Shown" },
+    Hidden: { to: "Shown" },
+    Frozen: { to: "Shown" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
+  },
+  openTab: {
+    Shown: { fault: "TabOpen" },
+    Hidden: { fault: "TabOpen" },
+    Frozen: { fault: "TabOpen" },
+    Gone: { to: "Shown" },
+    Unopened: { to: "Shown" },
+  },
+  // A scope's steps, and every actor step, run on a live page that is not frozen.
+  inTab: {
+    Shown: { to: "Shown" },
+    Hidden: { to: "Hidden" },
+    Frozen: { fault: "TabFrozen" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
+  },
+  // A lost lock is taken from a live open, frozen or not.
+  lose: {
+    Shown: { to: "Shown" },
+    Hidden: { to: "Hidden" },
+    Frozen: { to: "Frozen" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
+  },
+};
 
-  // The open page's visibility and the hidden listeners its Runtime registered; each open starts
-  // shown with none. The run's own state, written in place.
-  const page = { hidden: false, listeners: new Set<() => void>(), locals: 0 };
-
-  const store = makeStore(
-    alive,
-    (index) => note({ kind: "batch", index }),
-    () => stepAt,
-    options.seed,
-    saved.store,
-  );
-
-  const limits: Limits = {
-    fail: (reason) => {
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a limit ends the run at once and rejects run(); it is never an app outcome
-      throw new StoryTurnLimit({
-        reason,
-        step: stepAt,
-        instant: turns.instant,
-        evidence: [...evidence],
-      });
-    },
-    admit: (given, at) => {
-      if (at !== turns.instant) Object.assign(turns, { instant: at, count: 0 });
-
-      if (turns.count + given.filter((e) => e._tag === "Turn").length > TURN_LIMIT)
-        limits.fail("Turns");
-    },
-  };
-
-  const boot = (open: number, now: number) => {
-    const world = Layer.succeed(FakeWorld, fakes.service(open));
-    page.hidden = false;
-    page.locals = 0;
-    page.listeners.clear();
-
-    const services = Layer.provide(Layer.mergeAll(Layer.empty, ...subject.fixtures), world);
-
-    const host = Host.of({
-      hidden: () => page.hidden,
-      onHidden: (listener) => {
-        page.listeners.add(listener);
-
-        return () => void page.listeners.delete(listener);
-      },
-      sessionSeed: seedOf(mainTab(open), options.seed),
-      freezeValues: true,
-      workClock: Option.none(),
-      report: (cause) => void late.push(cause),
-    });
-
-    // Each Owner's tasks and reports go into the trace, as this open's records.
-    const opened = openTab(
-      { ...subject.config, services },
-      host,
-      store.at(open),
-      now,
-      limits,
-      (record) => note({ kind: "record", open, record: traceOfOwner(record) }),
-    );
-
-    attachInspector(opened.built.runtime, (e) => {
-      evidence.push(e);
-      note({ kind: "record", open, record: TraceRecord.Runtime({ evidence: e }) });
-
-      if (e._tag !== "Turn") return;
-      const at = opened.now();
-
-      if (at !== turns.instant) Object.assign(turns, { instant: at, count: 0 });
-      turns.count += 1;
-    });
-
-    const ready = opened.perform(opened.built.runtime.ready());
-
-    // A boot that failed names its failure, so a Story of a refused setup reads why.
-    if (!Option.exists(ready, Exit.isSuccess))
-      scriptFault(
-        `open ${open} of the tab did not boot${Option.match(
-          Option.flatMap(ready, (exit) => Exit.findErrorOption(exit)),
-          { onNone: () => "", onSome: (error) => `: ${String(error)}` },
-        )}`,
-      );
-
-    return opened;
-  };
-
-  const apply = (word: WorldWord) =>
-    WorldWord.$match(word, {
-      storage: (w) => store.word(w.word),
-      stored: (w) => store.put(w.key, w.text),
-      control: (w) => fakes.word(w),
-      wire: (w) => fakes.word(w),
-      cleanup: (w) => fakes.word(w),
-      network: (w) => fakes.word(w),
-    });
-
-  // An ensure passes the Runtime's admission, as the public ensureActor does, with the ref's
-  // context overrides; an ensure again after a reload passes it with the ones it was first given.
-  const attach = (on: Opened, actor: ActorId, context: Wiring) =>
-    testing.attach(
-      on.built,
-      actor,
-      "story",
-      false,
-      Option.some(on.built.admission.ensure(actor, context)),
-    );
-
-  const machineNamed = (machine: string) =>
-    Option.getOrElse(
-      Option.fromUndefinedOr(
-        Object.values(subject.config.app.machines)
-          .map(machineOf)
-          .find((m) => compiledOf(m).id === machine),
-      ),
-      () => scriptFault(`create of ${machine}, which the app does not run`),
-    );
-
-  // A local actor made in an open, from its input and props: the open's first is `~1`, its next
-  // `~2`, as its Runtime numbers them.
-  const createIn = (on: Opened, machine: string, input: Values, props: Values) => {
-    const made = machineNamed(machine);
-    on.built.runtime.createActor(made, { input, props });
-    page.locals += 1;
-
-    return { machine, name: `${LOCAL_PREFIX}${String(page.locals)}` };
-  };
-
-  // A reload at `now`: the store ends the old open's held writes, the tab's next open boots over
-  // the same store and fake servers, and every actor the Story still uses is ensured again.
-  const reopen = (now: number, { reattach, heldWrites }: Reload) => {
-    if (heldWrites === "land") store.landHeld(current);
-    else store.abortHeld(current);
-    current += 1;
-    const opened = boot(current, now);
-
-    if (!reattach) uses.clear();
-
-    for (const { actor, context, count } of uses.values())
-      for (let k = 0; k < count; k++) attach(opened, actor, context);
-
-    for (const made of remade) createIn(opened, made.machine, made.input, made.props);
-
-    return opened;
-  };
-
-  const steps = [...saved.steps];
-
-  // Records a step before it runs: its index, its trace record, and a fresh count of the turns of
-  // its instant.
-  const begin = (step: Step, now: number) => {
-    const n = steps.push(step) - 1;
-    stepAt = n;
-    note({ kind: "record", open: current, record: TraceRecord.Step({ index: n, step }) });
-    Object.assign(turns, { instant: now, count: 0 });
-
-    return n;
-  };
-
-  // A step ends with its tab idle and no handler fault.
-  const settled = (on: Opened, n: number) => {
-    if (!on.idle()) scriptFault(`step ${n} left open ${current} of the tab busy`);
-    const faults = fakes.faults();
-
-    if (faults.length > 0) scriptFault(faults.join("; "));
-  };
-
-  const opening = () =>
-    Option.match(from, {
-      onNone: () => {
-        for (const word of subject.world) apply(word);
-
-        return boot(current, 0);
-      },
-      onSome: ({ reload }) => {
-        const n = begin(reload, saved.now);
-        const opened = reopen(saved.now, reload);
-        settled(opened, n);
-
-        return opened;
-      },
-    });
-
-  let tab = opening();
-
-  // The tab's Runtime is disposed once its life has left Open for good: disposing or disposed.
-  const disposed = () => {
-    const { life } = tab.built.driver.world();
-
-    return DISPOSED[life._tag];
-  };
-
+// The checks a run makes of one open's world after its steps and at its cuts: each derived
+// state against a fresh derivation from its facts.
+const makeChecks = (opened: Opened) => {
   // Each work entry and kept lane entry a drift check has seen: each is written once, by its object.
   const seen = new WeakSet<WorkEntry>();
   const seenLanes = new WeakSet<SavedEntry>();
@@ -553,7 +444,7 @@ export const startRun = <Names extends string>(
 
   // The actors the driver's steps touched since the last take, joined into those since the cut.
   const took = () => {
-    const touched = tab.built.driver.takeTouched();
+    const touched = opened.built.driver.takeTouched();
 
     Touched.$match(touched, {
       All: () => {
@@ -635,7 +526,7 @@ export const startRun = <Names extends string>(
 
     // Each work record written from its kept parts, as one written fresh from every part; after
     // a step, each entry no check saw before, as its fresh form.
-    const machines = tab.built.driver.machines;
+    const machines = opened.built.driver.machines;
 
     const works = whole
       ? workDrift(world, machines)
@@ -688,28 +579,461 @@ export const startRun = <Names extends string>(
       );
   };
 
-  // RETURN_TYPE: the exported Cut contract with its overloaded read.
-  const cut = (): Cut => {
-    const world = tab.built.driver.world();
-    // The cut reads this world after later steps run: they must not take its maps.
-    retain(world);
-    scopesDrifted(world, took());
+  return {
+    // After a step: the actors it touched, checked; after one that touched every actor, the next
+    // cut compares with this world.
+    afterStep: () => {
+      const touched = took();
+      const world = opened.built.driver.world();
 
-    // Every actor whose facts changed since the last cut was touched by a step, so the per-step
-    // checks looked at it.
-    const untouched = Option.match(Option.all({ before: lastCut, touched: sinceCut }), {
-      onNone: () => [],
-      onSome: ({ before, touched }) => touchedDrift(before, world, touched),
+      if (Touched.$is("All")(touched)) {
+        retain(world);
+        lastCut = Option.some(world);
+        sinceCut = Option.some(new Set());
+      }
+
+      drifted(world, touched);
+    },
+    // At a cut: every actor whose facts changed since the last cut was touched by a step, and
+    // every derived state is checked.
+    atCut: () => {
+      const world = opened.built.driver.world();
+      // The cut reads this world after later steps run: they must not take its maps.
+      retain(world);
+      scopesDrifted(world, took());
+
+      const untouched = Option.match(Option.all({ before: lastCut, touched: sinceCut }), {
+        onNone: () => [],
+        onSome: ({ before: last, touched }) => touchedDrift(last, world, touched),
+      });
+
+      if (untouched.length > 0)
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a step that hides what it changed is a defect in Flow, never the app's
+        throw new Error(`Defect: steps changed ${untouched.join(", ")} and did not say so`);
+
+      lastCut = Option.some(world);
+      sinceCut = Option.some(new Set());
+      drifted(world, Touched.All());
+
+      return world;
+    },
+  };
+};
+
+// One tab of a run: its value, its life and open count, and, while it lives, its open with the
+// page's hidden listeners, its checks, the actors the Story holds there and its local actors.
+type Page = {
+  readonly tab: Tab;
+  life: TabLife;
+  open: number;
+  opened: Opened;
+  checks: ReturnType<typeof makeChecks>;
+  readonly listeners: Set<(why: Hiding) => void>;
+  locals: number;
+  readonly uses: Map<string, Use>;
+  readonly remade: Array<Remade>;
+};
+
+/**
+ * Starts a run of a subject, booted from its world words or forked by a reload from a saved world,
+ * and returns its steps: `step` runs one, `view` is what a source reads before it, `save` keeps
+ * the world between two steps, and `finish` ends the run.
+ */
+// RETURN_TYPE: the run's step functions, whose finish keeps the checkpoints' names.
+export const startRun = <Names extends string>(
+  subject: Subject,
+  id: string,
+  options: Options,
+  from: Option.Option<{ readonly saved: Saved; readonly reload: Reload }>,
+) => {
+  if (id === "") scriptFault("a Story's id is empty");
+  const saved = Option.match(from, { onNone: () => before, onSome: (fork) => fork.saved });
+
+  const evidence = [...saved.evidence];
+  // Each cleanup that failed after a dispose stopped waiting for it, which breaks the run.
+  // FLOW_STATE_ALLOW_UNKNOWN: a late cleanup fails with whatever it threw.
+  const late: Array<Cause.Cause<unknown>> = [];
+  const checkpoints = new Map(saved.checkpoints);
+  const told = new Map(saved.told);
+
+  let stepAt = saved.steps.length - 1;
+  const turns = { instant: -1, count: 0 };
+  // The world's one instant: every live open's clock is moved to it, a frozen one at its resume.
+  let now = saved.now;
+  const noted = [...saved.noted];
+  const note = (event: Noted) => void noted.push(event);
+
+  // Every tab of the run by name, in opening order; the tab value each name is bound to.
+  const pages = new Map<string, Page>();
+  const named = new Map<string, Tab>([[DEFAULT_TAB.name, DEFAULT_TAB]]);
+  const locks = { absent: saved.locks.absent, holder: saved.locks.holder, booted: false };
+
+  // The open booting now, before its page is the tab's: its boot's calls and writes are live.
+  let booting = Option.none<TabOpen>();
+
+  const alive = (tab: TabOpen) =>
+    Option.exists(booting, (b) => sameOpen(b, tab)) ||
+    Option.exists(
+      Option.fromUndefinedOr(pages.get(tab.name)),
+      (p) => p.open === tab.open && p.life !== "Gone",
+    );
+
+  const fakes = makeWorld(
+    alive,
+    () => stepAt,
+    (index) => note({ kind: "call", index }),
+    saved.servers,
+  );
+
+  const store = makeStore(
+    (index) => note({ kind: "batch", index }),
+    () => stepAt,
+    options.seed,
+    saved.store,
+  );
+
+  const limits: Limits = {
+    fail: (reason) => {
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a limit ends the run at once and rejects run(); it is never an app outcome
+      throw new StoryTurnLimit({
+        reason,
+        step: stepAt,
+        instant: turns.instant,
+        evidence: [...evidence],
+      });
+    },
+    admit: (given, at) => {
+      if (at !== turns.instant) Object.assign(turns, { instant: at, count: 0 });
+
+      if (turns.count + given.filter((e) => e._tag === "Turn").length > TURN_LIMIT)
+        limits.fail("Turns");
+    },
+  };
+
+  // The fake lock an open claims at boot: absent, every open owns; free, the open takes it; held
+  // by another live open, it boots Second. The claim's Scope, the open's services, releases it.
+  // RETURN_TYPE: the platform's ScopeClaims contract the Runtime reads.
+  const lockOf = (open: TabOpen): ScopeClaims => ({
+    claim: () =>
+      Effect.acquireRelease(
+        Effect.sync<Ownership>(() => {
+          if (locks.absent) return "Owner";
+
+          if (Option.exists(locks.holder, alive)) return "Second";
+          locks.holder = Option.some(open);
+
+          return "Owner";
+        }),
+        () => Effect.sync(() => release(open)),
+      ),
+  });
+
+  const release = (open: TabOpen) => {
+    if (Option.exists(locks.holder, (h) => sameOpen(h, open))) locks.holder = Option.none();
+  };
+
+  const tabOf = (page: Page) => ({ name: page.tab.name, open: page.open });
+
+  const boot = (tab: Tab, open: number, at: number, hiding: Set<(why: Hiding) => void>) => {
+    const opening = { name: tab.name, open };
+    const world = Layer.succeed(FakeWorld, fakes.service(opening));
+    const services = Layer.provide(Layer.mergeAll(Layer.empty, ...subject.fixtures), world);
+    locks.booted = true;
+
+    const host = Host.of({
+      // A booting open is shown; once it is its tab's open, its page's life says.
+      hidden: () =>
+        Option.exists(
+          Option.fromUndefinedOr(pages.get(tab.name)),
+          (p) => p.open === open && p.life !== "Shown",
+        ),
+      onHidden: (listener) => {
+        hiding.add(listener);
+
+        return () => void hiding.delete(listener);
+      },
+      sessionSeed: seedOf(opening, options.seed),
+      freezeValues: true,
+      workClock: Option.none(),
+      report: (cause) => void late.push(cause),
     });
 
-    if (untouched.length > 0)
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a step that hides what it changed is a defect in Flow, never the app's
-      throw new Error(`Defect: steps changed ${untouched.join(", ")} and did not say so`);
+    // Each Owner's tasks and reports go into the trace, as this open's records.
+    const opened = openPage(
+      { ...subject.config, services },
+      host,
+      store.at(opening, () => alive(opening)),
+      lockOf(opening),
+      at,
+      limits,
+      (record) => note({ kind: "record", tab: opening, record: traceOfOwner(record) }),
+    );
 
-    lastCut = Option.some(world);
-    sinceCut = Option.some(new Set());
-    drifted(world, Touched.All());
-    const machines = tab.built.driver.machines;
+    attachInspector(opened.built.runtime, (e) => {
+      evidence.push(e);
+      note({ kind: "record", tab: opening, record: TraceRecord.Runtime({ evidence: e }) });
+
+      if (e._tag !== "Turn") return;
+      const instant = opened.now();
+
+      if (instant !== turns.instant) Object.assign(turns, { instant, count: 0 });
+      turns.count += 1;
+    });
+
+    const ready = opened.perform(opened.built.runtime.ready());
+
+    // A boot that failed names its failure, so a Story of a refused setup reads why; a boot still
+    // waiting, on a load behind a held batch, goes on once the store answers.
+    if (Option.exists(ready, Exit.isFailure))
+      scriptFault(
+        `open ${open} of tab ${tab.name} did not boot${Option.match(
+          Option.flatMap(ready, (exit) => Exit.findErrorOption(exit)),
+          { onNone: () => "", onSome: (error) => `: ${String(error)}` },
+        )}`,
+      );
+
+    return opened;
+  };
+
+  // A tab's next open, shown, at the world's instant: the page's listeners are its own, and it
+  // keeps the actors the Story uses there and the local actors it makes again.
+  const openOf = (
+    tab: Tab,
+    open: number,
+    kept: { readonly uses: Map<string, Use>; readonly remade: Array<Remade> },
+  ) => {
+    const listeners = new Set<(why: Hiding) => void>();
+    booting = Option.some({ name: tab.name, open });
+    const opened = boot(tab, open, now, listeners);
+    booting = Option.none();
+
+    const page: Page = {
+      tab,
+      life: "Shown",
+      open,
+      opened,
+      checks: makeChecks(opened),
+      listeners,
+      locals: 0,
+      uses: kept.uses,
+      remade: kept.remade,
+    };
+
+    pages.set(tab.name, page);
+
+    return page;
+  };
+
+  // A page's life and local count change only through its tab's entry, the run's own state.
+  const setLife = (name: string, life: TabLife) => {
+    const page = pages.get(name);
+
+    if (page !== undefined) page.life = life;
+  };
+
+  const counted = (name: string) => {
+    const page = pages.get(name);
+
+    if (page !== undefined) page.locals += 1;
+
+    return page?.locals ?? 0;
+  };
+
+  const apply = (word: WorldWord) =>
+    WorldWord.$match(word, {
+      storage: (w) => store.word(w.word, w.reason),
+      stored: (w) => store.put(w.key, w.text),
+      mutated: (w) => store.mutate(w.kind),
+      control: (w) => fakes.word(w),
+      wire: (w) => fakes.word(w),
+      late: (w) => fakes.word(w),
+      cleanup: (w) => fakes.word(w),
+      network: (w) => fakes.word(w),
+      lockLost: ({ tab }) => {
+        const page = pageAt("lose", tab);
+
+        if (!Option.exists(locks.holder, (h) => sameOpen(h, tabOf(page))))
+          scriptFault(`NotHolder: tab ${tab.name} holds no lock to lose`);
+        locks.holder = Option.none();
+      },
+      locksAbsent: () => {
+        if (locks.booted)
+          scriptFault("LocksKnownAtBoot: Fake.locks.absent() comes before the first open");
+        locks.absent = true;
+      },
+    });
+
+  // An ensure passes the Runtime's admission, as the public ensureActor does, with the ref's
+  // context overrides; an ensure again after a reload passes it with the ones it was first given.
+  const attach = (on: Opened, actor: ActorId, context: Wiring) =>
+    testing.attach(
+      on.built,
+      actor,
+      "story",
+      false,
+      Option.some(on.built.admission.ensure(actor, context)),
+    );
+
+  const machineNamed = (machine: string) =>
+    Option.getOrElse(
+      Option.fromUndefinedOr(
+        Object.values(subject.config.app.machines)
+          .map(machineOf)
+          .find((m) => compiledOf(m).id === machine),
+      ),
+      () => scriptFault(`create of ${machine}, which the app does not run`),
+    );
+
+  // A local actor made in an open, from its input and props: the open's first is `~1`, its next
+  // `~2`, as its Runtime numbers them.
+  const createIn = (page: Page, machine: string, input: Values, props: Values) => {
+    const made = machineNamed(machine);
+    page.opened.built.runtime.createActor(made, { input, props });
+
+    return { machine, name: `${LOCAL_PREFIX}${String(counted(page.tab.name))}` };
+  };
+
+  // The tab a word names, bound to its value: a second value of a bound name is a script fault.
+  const bound = (tab: Tab) => {
+    const known = named.get(tab.name);
+
+    if (known !== undefined && known !== tab)
+      scriptFault(`DuplicateTab: two tabs are named ${tab.name}`);
+    named.set(tab.name, tab);
+
+    return Option.fromUndefinedOr(pages.get(tab.name));
+  };
+
+  // The tab a page word names, checked against the tab table: its row's fault, or the tab when
+  // it was ever opened.
+  const rowAt = (word: PageWord, tab: Tab) => {
+    const page = bound(tab);
+
+    const row =
+      TABS[word][Option.match(page, { onNone: () => "Unopened" as const, onSome: (p) => p.life })];
+
+    if ("fault" in row) scriptFault(`${row.fault}: ${word} on tab ${tab.name}`);
+
+    return page;
+  };
+
+  // The open tab a page word acts on.
+  const pageAt = (word: PageWord, tab: Tab) =>
+    Option.getOrElse(rowAt(word, tab), () => scriptFault(`TabNotOpen: ${word} on tab ${tab.name}`));
+
+  // The life the tab table gives a word on a tab.
+  const lifeAfter = (word: PageWord, page: Page) => {
+    const row = TABS[word][page.life];
+
+    return "to" in row ? row.to : page.life;
+  };
+
+  // A tab's death: inside its Dying window the page's hidden listeners hear a pagehide (none for a
+  // frozen page or a crash), and every batch the open issues meanwhile is held; no task of the
+  // open runs after them. Then each held batch takes the fate word in issue order, the lost
+  // acknowledgements are undone, the lock is released, and the open is gone.
+  const die = (page: Page, death: Pick<Reload, "inflight" | "hide" | "lostAcked">) => {
+    const open = tabOf(page);
+    store.dying(open);
+
+    if (page.life !== "Frozen" && death.hide)
+      for (const listener of Array.from(page.listeners)) listener("pagehide");
+    store.fate(open, death.inflight);
+
+    if (death.lostAcked !== undefined) store.lostAcked(open, death.lostAcked);
+    page.listeners.clear();
+    release(open);
+    setLife(page.tab.name, "Gone");
+  };
+
+  // The next open of a tab: every actor the Story still uses there is ensured again, and every
+  // local actor made again.
+  const reopen = (page: Pick<Page, "tab" | "open" | "uses" | "remade">, reattach: boolean) => {
+    const next = openOf(page.tab, page.open + 1, page);
+
+    if (!reattach) next.uses.clear();
+
+    for (const { actor, context, count } of next.uses.values())
+      for (let k = 0; k < count; k++) attach(next.opened, actor, context);
+
+    for (const made of next.remade) createIn(next, made.machine, made.input, made.props);
+
+    return next;
+  };
+
+  const steps = [...saved.steps];
+
+  // Records a step before it runs: its index, its trace record, and a fresh count of the turns of
+  // its instant.
+  const begin = (step: Step, tab: TabOpen) => {
+    const n = steps.push(step) - 1;
+    stepAt = n;
+    note({ kind: "record", tab, record: TraceRecord.Step({ index: n, step }) });
+    Object.assign(turns, { instant: now, count: 0 });
+
+    return n;
+  };
+
+  const livePages = () => [...pages.values()].filter((p) => p.life !== "Gone");
+
+  // A step ends with every live open idle and no handler fault.
+  const settled = (n: number) => {
+    for (const page of livePages())
+      if (page.life !== "Frozen" && !page.opened.idle())
+        scriptFault(`step ${n} left open ${page.open} of tab ${page.tab.name} busy`);
+    const faults = fakes.faults();
+
+    if (faults.length > 0) scriptFault(faults.join("; "));
+  };
+
+  const main = () => pages.get(DEFAULT_TAB.name) ?? scriptFault("the default tab never opened");
+
+  const opening = () =>
+    Option.match(from, {
+      onNone: () => {
+        for (const word of subject.world) apply(word);
+        openOf(DEFAULT_TAB, 1, { uses: new Map(), remade: [] });
+      },
+      onSome: ({ reload }) => {
+        const n = begin(reload, { name: DEFAULT_TAB.name, open: saved.open });
+
+        // The saved open is not kept: the fork's reload boots the next open over the saved world,
+        // with the uses and local actors the run held there.
+        store.fate({ name: DEFAULT_TAB.name, open: saved.open }, reload.inflight);
+        release({ name: DEFAULT_TAB.name, open: saved.open });
+        reopen(
+          {
+            tab: DEFAULT_TAB,
+            open: saved.open,
+            uses: new Map(saved.uses),
+            remade: saved.remade.map((r) => ({ ...r })),
+          },
+          reload.reattach,
+        );
+        settled(n);
+      },
+    });
+
+  opening();
+
+  // The default tab's Runtime is disposed once its life has left Open for good.
+  const disposed = () =>
+    Option.exists(Option.fromUndefinedOr(pages.get(DEFAULT_TAB.name)), (p) => {
+      const { life } = p.opened.built.driver.world();
+
+      return DISPOSED[life._tag];
+    });
+
+  // RETURN_TYPE: the exported TabLives contract, keyed by each tab's name.
+  const lives = (): TabLives =>
+    Object.fromEntries(
+      [...pages.values()].map((p) => [p.tab.name, { life: p.life, open: p.open }]),
+    );
+
+  // RETURN_TYPE: the exported Cut contract with its overloaded read.
+  const cut = (page: Page): Cut => {
+    const world = page.checks.atCut();
+    const machines = page.opened.built.driver.machines;
     const truths = fakes.truths();
     const log = fakes.log();
 
@@ -740,44 +1064,49 @@ export const startRun = <Names extends string>(
     }
 
     return {
-      now: tab.now(),
-      inspection: inspect(tab.built.runtime),
-      unsettled: tab.built.runtime.unsettledWrites(),
-      records: { stored: store.data(), batches: store.batches() },
+      now: page.opened.now(),
+      inspection: inspect(page.opened.built.runtime),
+      unsettled: page.opened.built.runtime.unsettledWrites(),
+      records: { stored: store.data(), batches: store.batches(), loads: store.loads() },
       calls: log.map((l) => ({ ...l.entry, server: l.server.name, endpoint: l.endpoint })),
+      tabs: lives(),
       read,
     };
   };
 
   // A machine Story's checkpoint also shows its subject's snapshot.
-  const focused = (at: Cut) =>
+  const focused = (page: Page, at: Cut) =>
     Option.match(subject.focus, {
       onNone: () => at,
       onSome: ({ actor, slot }) =>
-        Option.match(snapshotIn(tab.built.driver.world(), tab.built.driver.machines, actor), {
-          onNone: () => at,
-          onSome: (shown) =>
-            Option.match(slot, {
-              onNone: () => ({ ...at, ...shown }),
-              onSome: (name) => ({ ...at, memory: shown.memory[name] }),
-            }),
-        }),
+        Option.match(
+          snapshotIn(page.opened.built.driver.world(), page.opened.built.driver.machines, actor),
+          {
+            onNone: () => at,
+            onSome: (shown) =>
+              Option.match(slot, {
+                onNone: () => ({ ...at, ...shown }),
+                onSome: (name) => ({ ...at, memory: shown.memory[name] }),
+              }),
+          },
+        ),
     });
 
-  const live = (what: string) => {
-    if (disposed()) scriptFault(`${what} after disposeRuntime`);
+  const live = (page: Page, what: string) => {
+    if (DISPOSED[page.opened.built.driver.world().life._tag])
+      scriptFault(`${what} after disposeRuntime`);
   };
 
   // RETURN_TYPE: the exported View contract a source reads.
   const view = (): View => ({
     held: fakes.held(),
-    calls: (server, endpoint) => fakes.calls(server, endpoint).length,
+    calls: fakes.calls,
     writes: store.batches().map((b) => b.status),
-    heldWrites: store.heldWrites(),
+    inflight: store.inflight(),
     disposed: disposed(),
-    uses: (actor) => uses.get(actorKey(actor))?.count ?? 0,
-    dependents: (actor) => dependentsOf(tab.built.driver.world(), actor),
-    lanes: () => inspect(tab.built.runtime).lanes,
+    uses: (actor) => main().uses.get(actorKey(actor))?.count ?? 0,
+    dependents: (actor) => dependentsOf(main().opened.built.driver.world(), actor),
+    lanes: () => inspect(main().opened.built.runtime).lanes,
   });
 
   // A step names an identity only of a machine the app runs, as the Story's own words check: a
@@ -789,25 +1118,40 @@ export const startRun = <Names extends string>(
       ? actor
       : foreignActorRef([id, actor.machine], actor.machine, "Story");
 
-  const step = (next: Step) => {
-    const n = begin(next, tab.now());
+  // Moves every live, unfrozen open's clock to the world's instant, in tab-opening order.
+  const moveClocks = () => {
+    for (const page of livePages())
+      if (page.life !== "Frozen") {
+        const behind = now - page.opened.now();
+
+        if (
+          behind > 0 &&
+          !Option.exists(page.opened.perform(TestClock.adjust(behind)), Exit.isSuccess)
+        )
+          scriptFault("advance did not end");
+      }
+  };
+
+  // One actor word or read on a page: the words a scope may hold.
+  const act = (page: Page, n: number, next: Step) => {
+    const tab = page.opened;
 
     StepData.$match(next, {
       ensure: ({ actor, context }) => {
-        live("ensure");
+        live(page, "ensure");
         own(actor);
         attach(tab, actor, context);
-        const count = uses.get(actorKey(actor))?.count ?? 0;
-        uses.set(actorKey(actor), { actor, context, count: count + 1 });
+        const count = page.uses.get(actorKey(actor))?.count ?? 0;
+        page.uses.set(actorKey(actor), { actor, context, count: count + 1 });
       },
       create: ({ machine, input, props, remade: again }) => {
-        live("create");
-        const actor = createIn(tab, machine, input, props);
+        live(page, "create");
+        const actor = createIn(page, machine, input, props);
 
-        if (again) remade.push({ actor, machine, input, props });
+        if (again) page.remade.push({ actor, machine, input, props });
       },
       props: ({ actor, patch }) => {
-        live("props");
+        live(page, "props");
         own(actor);
         const made = machineNamed(actor.machine);
         tab.built.driver.offer(
@@ -815,23 +1159,23 @@ export const startRun = <Names extends string>(
           "props",
         );
 
-        for (const r of remade)
+        for (const r of page.remade)
           if (actorKey(r.actor) === actorKey(actor))
             r.props = Object.fromEntries(
               Object.entries({ ...r.props, ...patch }).filter(([, v]) => v !== undefined),
             );
       },
       detach: ({ actor }) => {
-        live("detach");
+        live(page, "detach");
         own(actor);
-        const used = uses.get(actorKey(actor));
+        const used = page.uses.get(actorKey(actor));
 
-        if (used === undefined || used.count <= 1) uses.delete(actorKey(actor));
-        else uses.set(actorKey(actor), { ...used, count: used.count - 1 });
+        if (used === undefined || used.count <= 1) page.uses.delete(actorKey(actor));
+        else page.uses.set(actorKey(actor), { ...used, count: used.count - 1 });
         testing.detach(tab.built, actor, "story");
       },
       send: ({ actor, event }) => {
-        live("send");
+        live(page, "send");
         own(actor);
 
         if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
@@ -841,7 +1185,7 @@ export const startRun = <Names extends string>(
         testing.send(tab.built, actor, _tag, payload);
       },
       dispose: ({ actor, how }) => {
-        live("dispose");
+        live(page, "dispose");
         own(actor);
 
         if (how === "forget") testing.forget(tab.built, actor);
@@ -850,36 +1194,11 @@ export const startRun = <Names extends string>(
           tab.built.driver.input(Input.DisposeActor({ actor }));
         }
 
-        uses.delete(actorKey(actor));
-      },
-      disposeRuntime: ({ forget }) => {
-        tab.perform(tab.built.runtime.dispose({ forget }));
-      },
-      world: ({ words }) => {
-        for (const word of words) apply(word);
-      },
-      advance: ({ duration }) => {
-        // adjust ends once every woken fiber has suspended, so on an idle tab it always ends.
-        if (!Option.exists(tab.perform(TestClock.adjust(duration)), Exit.isSuccess))
-          scriptFault("advance did not end");
-      },
-      reload: (reload) => {
-        tab = reopen(tab.now(), reload);
-      },
-      // A hide calls every hidden listener of the open at once, as the page's events do; a page
-      // already hidden fires no second event.
-      hide: () => {
-        if (page.hidden) return;
-        page.hidden = true;
-
-        for (const listener of page.listeners) listener();
-      },
-      show: () => {
-        page.hidden = false;
+        page.uses.delete(actorKey(actor));
       },
       checkpoint: ({ name }) => {
         if (checkpoints.has(name)) scriptFault(`checkpoint ${name} twice`);
-        checkpoints.set(name, focused(cut()));
+        checkpoints.set(name, focused(page, cut(page)));
       },
       emits: ({ actor, emits }) => {
         own(actor);
@@ -909,37 +1228,122 @@ export const startRun = <Names extends string>(
             `step ${n}: the emits of ${actor.name} were ${Formatter.formatJson(heard)}, not ${Formatter.formatJson(emits)}`,
           );
       },
+      disposeRuntime: () => scriptFault("a scope holds no disposeRuntime"),
+      world: () => scriptFault("a scope holds no world word"),
+      advance: () => scriptFault("a scope moves no clock"),
+      reload: () => scriptFault("a scope holds no page word"),
+      closeTab: () => scriptFault("a scope holds no page word"),
+      openTab: () => scriptFault("a scope opens no other tab"),
+      inTab: () => scriptFault("a scope enters no other tab"),
+      hide: () => scriptFault("a scope holds no page word"),
+      show: () => scriptFault("a scope holds no page word"),
+      freeze: () => scriptFault("a scope holds no page word"),
+      resume: () => scriptFault("a scope holds no page word"),
     });
 
-    settled(tab, n);
+    page.checks.afterStep();
+  };
 
-    const touched = took();
-    const world = tab.built.driver.world();
+  const step = (next: Step) => {
+    const n = begin(next, { name: DEFAULT_TAB.name, open: pages.get(DEFAULT_TAB.name)?.open ?? 1 });
 
-    // After a step that touched every actor, the next cut compares with this world.
-    if (Touched.$is("All")(touched)) {
-      retain(world);
-      lastCut = Option.some(world);
-      sinceCut = Option.some(new Set());
-    }
+    const onDefault = () => act(pageAt("inTab", DEFAULT_TAB), n, next);
 
-    drifted(world, touched);
+    StepData.$match(next, {
+      ensure: onDefault,
+      create: onDefault,
+      props: onDefault,
+      detach: onDefault,
+      send: onDefault,
+      dispose: onDefault,
+      emits: onDefault,
+      checkpoint: onDefault,
+      disposeRuntime: ({ forget }) => {
+        const page = pageAt("inTab", DEFAULT_TAB);
+        page.opened.perform(page.opened.built.runtime.dispose({ forget }));
+      },
+      world: ({ words }) => {
+        for (const word of words) apply(word);
+      },
+      advance: ({ duration }) => {
+        now += Duration.toMillis(Duration.fromInputUnsafe(duration));
+        moveClocks();
+      },
+      reload: (reload) => {
+        const page = pageAt("reload", reload.tab);
+        die(page, reload);
+        reopen(page, reload.reattach);
+      },
+      closeTab: (death) => {
+        die(pageAt("closeTab", death.tab), death);
+      },
+      // A tab's first open, or its next once it closed: shown, holding only what its steps ensure.
+      openTab: ({ tab, steps: inner }) => {
+        const old = rowAt("openTab", tab);
+
+        const page = openOf(
+          tab,
+          Option.match(old, { onNone: () => 1, onSome: (p) => p.open + 1 }),
+          { uses: new Map(), remade: [] },
+        );
+
+        for (const s of inner) act(page, n, s);
+      },
+      inTab: ({ tab, steps: inner }) => {
+        const page = pageAt("inTab", tab);
+
+        for (const s of inner) act(page, n, s);
+      },
+      // A hide calls every hidden listener of the open at once, as the page's events do.
+      hide: ({ tab }) => {
+        const page = pageAt("hide", tab);
+        setLife(page.tab.name, lifeAfter("hide", page));
+
+        for (const listener of Array.from(page.listeners)) listener("hidden");
+      },
+      show: ({ tab }) => {
+        const page = pageAt("show", tab);
+        setLife(page.tab.name, lifeAfter("show", page));
+      },
+      // A frozen page runs no task and its clock stands still; it hears neither word.
+      freeze: ({ tab }) => {
+        const page = pageAt("freeze", tab);
+        setLife(page.tab.name, lifeAfter("freeze", page));
+      },
+      resume: ({ tab }) => {
+        const page = pageAt("resume", tab);
+        setLife(page.tab.name, lifeAfter("resume", page));
+        moveClocks();
+      },
+    });
+
+    settled(n);
+
+    for (const page of livePages()) if (page.life !== "Frozen") page.checks.afterStep();
   };
 
   // RETURN_TYPE: the exported Saved contract a fork starts from.
-  const save = (): Saved => ({
-    servers: fakes.save(),
-    store: store.save(),
-    uses: new Map(uses),
-    evidence: [...evidence],
-    noted: [...noted],
-    checkpoints: new Map(checkpoints),
-    steps: [...steps],
-    open: current,
-    now: tab.now(),
-    told: new Map(told),
-    remade: remade.map((r) => ({ ...r })),
-  });
+  const save = (): Saved => {
+    const page = main();
+
+    if (pages.size > 1 || page.life === "Gone")
+      scriptFault("a fork keeps one live tab: this run opened another or closed its own");
+
+    return {
+      servers: fakes.save(),
+      store: store.save(),
+      uses: new Map(page.uses),
+      evidence: [...evidence],
+      noted: [...noted],
+      checkpoints: new Map(checkpoints),
+      steps: [...steps],
+      open: page.open,
+      now,
+      told: new Map(told),
+      remade: page.remade.map((r) => ({ ...r })),
+      locks: { absent: locks.absent, holder: locks.holder },
+    };
+  };
 
   // RETURN_TYPE: the Drawn contract keeps the checkpoints' names.
   const finish = (): Drawn<Names> => {
@@ -952,15 +1356,15 @@ export const startRun = <Names extends string>(
 
     // SAFETY: a Story's own steps hold one checkpoint word per name its type collected as Names, each taken once (checked above); a run of other steps is typed with string Names.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, lint-bomb/no-object-iteration-result-cast -- the checkpoints the steps named, keyed by name
-    const named = Object.fromEntries(checkpoints) as StoryRun<Names>["checkpoints"];
+    const checked = Object.fromEntries(checkpoints) as StoryRun<Names>["checkpoints"];
 
     const log = fakes.log();
     const batches = store.batches();
 
     const resolve = (event: Noted, sequence: number) => {
-      const at = (tab: Tab, record: TraceRecord) => ({ sequence, tab, record });
+      const at = (tab: TabOpen, record: TraceRecord) => ({ sequence, tab, record });
 
-      if (event.kind === "record") return Option.some(at(mainTab(event.open), event.record));
+      if (event.kind === "record") return Option.some(at(event.tab, event.record));
 
       if (event.kind === "call")
         return Option.map(Option.fromUndefinedOr(log[event.index]), ({ server, endpoint, entry }) =>
@@ -990,8 +1394,21 @@ export const startRun = <Names extends string>(
 
     const events = noted.flatMap((event, n) => Option.toArray(resolve(event, n + 1)));
 
+    // The end's cut reads the default tab, or the last tab opened once it is gone.
+    const last = Option.getOrElse(
+      Option.fromUndefinedOr(livePages().at(0)),
+      () => [...pages.values()].at(-1) ?? main(),
+    );
+
     return {
-      run: { steps, evidence, checkpoints: named, end: cut(), trace: { storyId: id, events } },
+      run: {
+        steps,
+        evidence,
+        checkpoints: checked,
+        end: cut(last),
+        tabs: lives(),
+        trace: { storyId: id, events },
+      },
       unused: [...fakes.unusedAt(), ...store.unusedAt()],
     };
   };
@@ -1022,7 +1439,7 @@ export const runFrom = <Names extends string>(
  * Runs a subject over a step array and returns what it recorded; a Story's `run()` calls it.
  */
 // RETURN_TYPE: the exported StoryRun contract keeps the checkpoints' names.
-const runSteps = <Names extends string>(
+export const runOver = <Names extends string>(
   subject: Subject,
   id: string,
   steps: ReadonlyArray<Step>,
@@ -1087,7 +1504,7 @@ export const runEffect = Effect.fn("runEffect")(function* <Names extends string>
   steps: ReadonlyArray<Step>,
   seed: Option.Option<number> = Option.none(),
 ) {
-  return yield* attempt(() => runSteps<Names>(subject, id, steps, seed));
+  return yield* attempt(() => runOver<Names>(subject, id, steps, seed));
 });
 
 /**

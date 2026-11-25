@@ -76,9 +76,10 @@ const reported = <const C extends ClassRule, const F extends Schema.Struct.Field
 ) => ({ ...row(rule, details), report: true as const });
 
 /**
- * A store's refusal: full, closed under the Runtime, given up by the store, or anything else.
+ * A store's refusal: full, closed under the Runtime, given up by the store, fenced by a later
+ * build's claim on the scope, or anything else.
  */
-export const StorageReason = Schema.Literals(["quota", "closed", "aborted", "failed"]);
+export const StorageReason = Schema.Literals(["quota", "closed", "aborted", "failed", "fenced"]);
 
 /**
  * The decoded {@link StorageReason}.
@@ -197,6 +198,7 @@ export const CATALOG = {
   UnencodableValue: reported("Failure", named),
   FieldDropped: reported("Failure", named),
   StorageSilent: reported("Failure", named),
+  SecondTabNoPersistence: reported("Failure", named),
   UnboundLane: reported("Failure", named),
   RecordNotPersisted: reported("Failure", unread),
   ObligationCarried: reported("Failure", named),

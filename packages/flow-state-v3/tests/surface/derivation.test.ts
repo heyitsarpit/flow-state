@@ -70,7 +70,8 @@ const castsOf = (file: string) => {
 // code (error.ts#Diagnostic), since a constructor returns one object type.
 const MOST = 20;
 
-const MOST_IN_TESTING = 8;
+// Two are Fake.http's: an endpoint's erased Schemas, and its routes' erased requests.
+const MOST_IN_TESTING = 10;
 
 // The casts the crossings door and slot absorb, and the kind-brand casts the made-value doors
 // absorb (Types R13, one point per class of cast).

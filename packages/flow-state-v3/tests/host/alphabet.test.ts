@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { manifests } from "../../../fixtures/index.ts";
-import { generate } from "../../../src/host/testing/index.ts";
+import { manifests } from "../../fixtures/index.ts";
+import { generate, type Step } from "../../src/host/testing/index.ts";
 
 // The one host-event alphabet (Testing O6): every environmental event is a word of
 // the Story, as data, with the resource it acts on, whether the page hears it, and whether the
@@ -10,7 +10,7 @@ import { generate } from "../../../src/host/testing/index.ts";
 // already run on the way to a freeze and a frozen page runs no task.
 
 // Imported inside each row, so the module's absence fails each row on its own.
-const alphabet = () => import("../../../src/host/testing/alphabet.ts");
+const alphabet = () => import("../../src/host/testing/index.ts");
 
 type Entry = {
   readonly resource: "store" | "page" | "lock" | "server" | "clock";
@@ -18,7 +18,7 @@ type Entry = {
   readonly honest: boolean;
 };
 
-const EXPECTED: Record<string, Entry> = {
+const EXPECTED = {
   land: { resource: "store", heard: true, honest: true },
   refuse: { resource: "store", heard: true, honest: true },
   hold: { resource: "store", heard: false, honest: true },
@@ -50,7 +50,7 @@ const EXPECTED: Record<string, Entry> = {
   serverClose: { resource: "server", heard: true, honest: true },
   offline: { resource: "server", heard: true, honest: true },
   online: { resource: "server", heard: true, honest: true },
-};
+} satisfies { readonly [word: string]: Entry };
 
 describe("the host-event alphabet (Testing O6)", () => {
   it("Testing O6: the alphabet holds exactly these words, each with its resource, whether the Runtime hears it, and whether the store stays honest", async () => {
@@ -85,39 +85,28 @@ const DRAWN = [
   "advance",
 ] as const;
 
+// The page and clock steps that are host words of their own name.
+const PAGE = new Set(["hide", "show", "freeze", "resume", "advance"]);
+
 describe("generated runs draw the honest alphabet by default (Testing O6)", () => {
   const sampled = manifests.find((m) => m.name === "transfers")?.samples[0];
 
-  let cached: Promise<ReadonlySet<string>> | undefined;
+  // A death's words: its pagehide or crash, its fate, and lost acknowledgements when it names any.
+  const deathWords = (death: Extract<Step, { readonly _tag: "closeTab" | "reload" }>) =>
+    [
+      death.hide ? "pagehide" : "crash",
+      death.inflight === "land" ? "fateLand" : "fateAbort",
+      death.lostAcked === undefined ? "" : "lostAcked",
+    ].filter((w) => w !== "");
 
   // Every host word the stress runs drew, read from the generated Story's own steps.
-  const wordsIn = (
-    step: { readonly _tag: string } & Record<string, unknown>,
-  ): ReadonlyArray<string> => {
-    // A death names its fate with `inflight`; a step of the old reload shape names none.
-    const death = () =>
-      "inflight" in step
-        ? [
-            step["hide"] === false ? "crash" : "pagehide",
-            step["inflight"] === "land" ? "fateLand" : "fateAbort",
-            ...(typeof step["lostAcked"] === "number" ? ["lostAcked"] : []),
-          ]
-        : [];
-    const tags: Record<string, () => ReadonlyArray<string>> = {
-      hide: () => ["hide"],
-      show: () => ["show"],
-      freeze: () => ["freeze"],
-      resume: () => ["resume"],
-      advance: () => ["advance"],
-      closeTab: death,
-      reload: death,
-      world: () =>
-        (step["words"] as ReadonlyArray<{ readonly _tag: string; readonly word?: string }>).flatMap(
-          (w) => (w._tag === "storage" && w.word !== undefined ? [w.word] : []),
-        ),
-    };
+  const wordsIn = (step: Step) => {
+    if (step._tag === "closeTab" || step._tag === "reload") return deathWords(step);
 
-    return tags[step._tag]?.() ?? [];
+    if (step._tag === "world")
+      return step.words.flatMap((w) => (w._tag === "storage" ? [w.word] : []));
+
+    return PAGE.has(step._tag) ? [step._tag] : [];
   };
 
   const drawn = new Set(
@@ -125,7 +114,7 @@ describe("generated runs draw the honest alphabet by default (Testing O6)", () =
       ? []
       : Array.from({ length: 20 }, (_, n) =>
           generate(sampled, { drawing: "stress", seed: n + 1 }),
-        ).flatMap((g) => g.steps.flatMap((step) => wordsIn(step as never))),
+        ).flatMap((g) => g.steps.flatMap(wordsIn)),
   );
 
   it("Testing O6: the transfers fixture has samples to draw from", () => {

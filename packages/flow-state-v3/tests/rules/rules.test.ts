@@ -5,7 +5,12 @@ import { shopStory } from "../../fixtures/shop/stories/usual.ts";
 import { lostThenReload } from "../../fixtures/transfers/stories/usual.ts";
 import type { ActorKey, AttemptId, RuntimeCut } from "../../src/host/inspect.ts";
 import { Evidence } from "../../src/host/internals.ts";
-import { type Cut, Step, type StoryRun, type Tab } from "../../src/host/testing/index.ts";
+import {
+  type Cut,
+  Step,
+  type StoryRun,
+  type TabOpen as Tab,
+} from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { acknowledgedBeforeSent, oneBatchOut } from "./batches.ts";
 import { acknowledgedHeardAgain, everyCommitEndsOnce } from "./commits.ts";
@@ -507,7 +512,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
 
   it("Restore I1: after a reload, an owed row of an identity with an actor record and no incarnation is a breach; with no row, or after a load the store refused, it is not", async () => {
     const real = await crafted([]);
-    const reloaded = { ...real, steps: [Step.reload({ reattach: true, heldWrites: "abort" })] };
+    const reloaded = { ...real, steps: [Step.reload({ reattach: true, inflight: "abort" })] };
 
     const asleep = endedWith(reloaded, (end) => ({
       ...end,

@@ -117,6 +117,7 @@ const brokenStoreTab = (cleanup: string) => {
   const store: Store["Service"] = {
     load: Effect.succeed(new Map<string, string>()),
     write: () => Effect.onInterrupt(Effect.never, () => Effect.die(cleanup)),
+    clear: Effect.onInterrupt(Effect.never, () => Effect.die(cleanup)),
   };
 
   return {
@@ -260,6 +261,7 @@ describe("a forget the store refuses (Restore R10; Diagnostics O2)", () => {
                   onSome: (text) => saved.set(w.key, text),
                 });
             }),
+      clear: Effect.fail(new StorageFailure({ reason: "quota" })),
     };
 
     const runtime = readyOver(Context.add(tab.platform, Store, store), bell);
@@ -575,6 +577,7 @@ const bootHangsTab = (cleanup: string) => {
   const store: Store["Service"] = {
     load: Effect.onInterrupt(Effect.never, () => Effect.die(cleanup)),
     write: () => Effect.void,
+    clear: Effect.void,
   };
 
   return { ...tab, platform: Context.add(tab.platform, Store, store) };
@@ -589,6 +592,7 @@ const forgetDiesTab = (crash: string) => {
     load: own.load,
     write: (writes) =>
       writes.every((w) => Option.isNone(w.value)) ? Effect.die(crash) : own.write(writes),
+    clear: Effect.die(crash),
   };
 
   return { ...tab, platform: Context.add(tab.platform, Store, store) };

@@ -7,7 +7,7 @@ import { IdentityFake } from "../server/layer.ts";
 /**
  * The organisation, a singleton every session reads, is renamed at the default capture interval;
  * the page hides before the interval and the name is written at once; shown, a second rename waits
- * for the interval; the page hides twice in a row and the second hide writes nothing.
+ * for the interval; the page hides, shows and hides again, and the second hide writes nothing.
  */
 export const workspaceHide = Story.app(workspaceQuietSetup, {
   id: "session/hide",
@@ -27,5 +27,6 @@ export const workspaceHide = Story.app(workspaceQuietSetup, {
   .advance(RuntimeDefaults.captureInterval)
   .checkpoint("interval")
   .hide()
+  .show()
   .hide()
   .checkpoint("hidden twice");

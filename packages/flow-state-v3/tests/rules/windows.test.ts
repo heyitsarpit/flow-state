@@ -34,7 +34,7 @@ describe("a storage hold's window across a reload", () => {
       .ensure(account)
       .world(Fake.storage.hold())
       .send(account, send)
-      .reload({ heldWrites: "land" })
+      .reload({ inflight: "land" })
       .checkpoint("end");
 
     expect(await heldAt(story)).toEqual([2, 3]);

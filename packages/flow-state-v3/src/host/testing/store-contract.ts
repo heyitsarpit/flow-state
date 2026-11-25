@@ -1,4 +1,5 @@
 import {
+  Cause,
   Context,
   Data,
   Effect,
@@ -10,7 +11,8 @@ import {
   Schema,
   Scope,
 } from "effect";
-import { Store, StoreScope, type StoreWrite } from "../store.ts";
+import type { StorageReason } from "../../core/catalog.ts";
+import { Store, type StorageFailure, StoreScope, type StoreWrite } from "../store.ts";
 import { entry } from "../../entry.ts";
 
 // RETURN_TYPE: a StoreWrite, whose value the literal alone would narrow to Some.
@@ -31,6 +33,18 @@ class StoreContractBroken extends Data.TaggedError("StoreContractBroken")<{
 }> {}
 
 const sameRecords = Schema.toEquivalence(Schema.ReadonlyMap(Schema.String, Schema.String));
+
+// The case passes when the call was refused with this reason.
+// FLOW_STATE_ALLOW_UNKNOWN: a call's success value is not read.
+const refusedWith = (reason: StorageReason) => (exit: Exit.Exit<unknown, StorageFailure>) =>
+  Exit.isFailure(exit) &&
+  Option.exists(Cause.findErrorOption(exit.cause), (e) => e.reason === reason)
+    ? Effect.void
+    : Effect.fail(
+        new StoreContractBroken({
+          message: `answered ${Formatter.format(exit)}, expected refused ${reason}`,
+        }),
+      );
 
 // A record's text as a failure shows it: a long text by its start and length.
 const shownText = (text: string) =>
@@ -89,8 +103,10 @@ export type ContractRunner = {
  * run the contract on a store that starts empty, such as a fresh browser profile. The cases: an
  * empty scope loads empty; a load gives exactly what landed, writes and removals; two batches
  * issued back to back commit in issue order; text is kept exactly; 5,000 records land in one
- * batch; an interrupted write does not block the next; and a fresh build after the first one's
- * scope closed loads what landed.
+ * batch; an interrupted write does not block the next; a fresh build after the first one's scope
+ * closed loads what landed; a later build's load fences the earlier build's write and clear, but
+ * reads what it wrote before; clear empties its scope alone and fences its own later writes; and a
+ * build whose scope closed refuses load, write and clear `closed`.
  *
  * **Gotchas**
  *
@@ -131,6 +147,7 @@ export const storeContract = entry(
         "a load gives exactly what landed, removals included",
         Effect.gen(function* () {
           const store = yield* storeIn("landed");
+          yield* store.load;
           yield* store.write([set("a", "1"), set("b", "2")]);
           yield* store.write([removal("a"), set("c", "3"), removal("never")]);
 
@@ -147,6 +164,7 @@ export const storeContract = entry(
         "two batches issued back to back on one key commit in issue order",
         Effect.gen(function* () {
           const store = yield* storeIn("order");
+          yield* store.load;
 
           // Each write starts at once, so the first is issued before the second.
           const first = yield* Effect.forkChild(store.write([set("k", "first")]), {
@@ -168,6 +186,7 @@ export const storeContract = entry(
         "text and keys are kept exactly",
         Effect.gen(function* () {
           const store = yield* storeIn("text");
+          yield* store.load;
 
           const written = new Map([
             ...texts.map((text, n) => [`text-${String(n)}`, text] as const),
@@ -184,6 +203,7 @@ export const storeContract = entry(
         "5,000 records land in one batch",
         Effect.gen(function* () {
           const store = yield* storeIn("many");
+          yield* store.load;
 
           const many = Array.from(
             { length: 5000 },
@@ -200,6 +220,7 @@ export const storeContract = entry(
         "an interrupted write does not block the next",
         Effect.gen(function* () {
           const store = yield* storeIn("interrupted");
+          yield* store.load;
 
           // The write starts at once and is interrupted while the store has it.
           const cut = yield* Effect.forkChild(store.write([set("a", "cut")]), {
@@ -219,7 +240,9 @@ export const storeContract = entry(
         Effect.gen(function* () {
           const first = yield* Scope.make();
           yield* storeIn("reopened").pipe(
-            Effect.flatMap((store) => store.write([set("kept", "yes")])),
+            Effect.flatMap((store) =>
+              Effect.andThen(store.load, store.write([set("kept", "yes")])),
+            ),
             Scope.provide(first),
             Effect.ensuring(Scope.close(first, Exit.void)),
           );
@@ -228,6 +251,104 @@ export const storeContract = entry(
           yield* loadsKey("kept", "yes")(yield* again.load);
         }),
       );
+
+      check(
+        "a later build's load fences the earlier build: its write is refused fenced and lands nothing",
+        Effect.gen(function* () {
+          const first = yield* storeIn("fence");
+          yield* first.load;
+          yield* first.write([set("k", "first")]);
+          const second = yield* storeIn("fence");
+          yield* second.load;
+
+          yield* refusedWith("fenced")(yield* Effect.exit(first.write([set("k", "stale")])));
+          yield* loadsExactly(new Map([["k", "first"]]))(yield* second.load);
+        }),
+      );
+
+      check(
+        "a batch the earlier build issued before the later build's load lands, and that load reads it",
+        Effect.gen(function* () {
+          const first = yield* storeIn("before");
+          yield* first.load;
+          yield* first.write([set("k", "before")]);
+          const second = yield* storeIn("before");
+
+          yield* loadsExactly(new Map([["k", "before"]]))(yield* second.load);
+        }),
+      );
+
+      check(
+        "clear removes every record of its scope and no other scope's",
+        Effect.gen(function* () {
+          const mine = yield* storeIn("cleared-mine");
+          const other = yield* storeIn("cleared-other");
+          yield* mine.load;
+          yield* other.load;
+          yield* mine.write([set("a", "1"), set("b", "2")]);
+          yield* other.write([set("a", "kept")]);
+          yield* mine.clear;
+          const fresh = yield* storeIn("cleared-mine");
+
+          yield* loadsExactly(new Map())(yield* fresh.load);
+          yield* loadsExactly(new Map([["a", "kept"]]))(yield* other.load);
+        }),
+      );
+
+      check(
+        "once a build cleared, its own later write is refused fenced, so the forget stays empty",
+        Effect.gen(function* () {
+          const store = yield* storeIn("cleared-own");
+          yield* store.load;
+          yield* store.write([set("a", "1")]);
+          yield* store.clear;
+
+          yield* refusedWith("fenced")(yield* Effect.exit(store.write([set("a", "late")])));
+          yield* loadsExactly(new Map())(yield* (yield* storeIn("cleared-own")).load);
+        }),
+      );
+
+      check(
+        "a fenced build's clear is refused fenced and deletes nothing of the owner's records",
+        Effect.gen(function* () {
+          const first = yield* storeIn("fenced-clear");
+          yield* first.load;
+          const second = yield* storeIn("fenced-clear");
+          yield* second.load;
+          yield* second.write([set("k", "owner")]);
+
+          yield* refusedWith("fenced")(yield* Effect.exit(first.clear));
+          yield* loadsExactly(new Map([["k", "owner"]]))(yield* second.load);
+        }),
+      );
+
+      check(
+        "clear on an empty scope succeeds",
+        Effect.gen(function* () {
+          const store = yield* storeIn("empty-clear");
+          yield* store.load;
+          yield* store.clear;
+        }),
+      );
+
+      for (const call of ["load", "write", "clear"] as const)
+        check(
+          `a build whose scope closed refuses ${call} with closed, as a closed connection does`,
+          Effect.gen(function* () {
+            const scope = yield* Scope.make();
+            const store = yield* storeIn(`closed-${call}`).pipe(Scope.provide(scope));
+            yield* store.load;
+            yield* Scope.close(scope, Exit.void);
+
+            const used = {
+              load: store.load,
+              write: store.write([set("a", "1")]),
+              clear: store.clear,
+            }[call];
+
+            yield* refusedWith("closed")(yield* Effect.exit(used));
+          }),
+        );
     });
   },
 );

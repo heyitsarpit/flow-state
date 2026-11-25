@@ -1,41 +1,30 @@
 import { describe, expect, it } from "vite-plus/test";
-import { generate, type StoryRun } from "../../../src/host/testing/index.ts";
-import { CATALOG } from "../../../src/core/catalog.ts";
-import { manifests } from "../../../fixtures/index.ts";
-import { checked } from "../../rules/rules.ts";
+import { type Batch, generate, type Step, type StoryRun } from "../../src/host/testing/index.ts";
+import { CATALOG } from "../../src/host/internals.ts";
+import { manifests } from "../../fixtures/index.ts";
+import { checked } from "../rules/rules.ts";
 
 // Three and four tabs under Persistence O7 as written (Host R7, R16, R17, I11, I27): a Second
 // stays Second after the owner closes and only its own reload or a new open owns; a chain of lost
 // locks is refused by the fence at each step; with no locks the last opener owns; four tabs in
 // mixed lives lose and double nothing; a dead tab is never answered among live ones.
 
-const transfers = () => import("../../../fixtures/transfers/pending/tabs.ts");
-const session = () => import("../../../fixtures/session/pending/tabs.ts");
-const shop = () => import("../../../fixtures/shop/pending/tabs.ts");
+const transfers = () => import("../../fixtures/transfers/pending/tabs.ts");
+const session = () => import("../../fixtures/session/pending/tabs.ts");
+const shop = () => import("../../fixtures/shop/pending/tabs.ts");
 
 const batchesOf = (run: StoryRun<string>, name: string) =>
   run.end.records.batches.filter((b) => b.tab.name === name);
 
-const statusOf = (b: { readonly status: string; readonly reason?: string }) =>
-  b.status === "refused" ? (b.reason ?? "refused") : b.status;
+const statusOf = (b: Batch) => (b.status === "refused" ? b.reason : b.status);
 
 // The endings one tab's Runtimes heard, from that tab's records in the trace.
 const endingsOf = (run: StoryRun<string>, name: string) =>
-  run.trace.events.flatMap((e) => {
-    const evidence = (
-      e.record as {
-        readonly evidence?: {
-          readonly _tag: string;
-          readonly channel?: string;
-          readonly reason?: string;
-        };
-      }
-    ).evidence;
-
-    return e.tab.name === name && evidence?._tag === "Ended"
-      ? [`${evidence.channel} ${evidence.reason}`]
-      : [];
-  });
+  run.trace.events.flatMap((e) =>
+    e.tab.name === name && e.record._tag === "Runtime" && e.record.evidence._tag === "Ended"
+      ? [`${e.record.evidence.channel} ${e.record.evidence.reason}`]
+      : [],
+  );
 
 describe("three tabs, the owner closes (Persistence O7; Host R7)", () => {
   it("Persistence O7: after the owner closes, both other tabs stay Second: they write nothing and their transfers end NotSent NoPersistence", async () => {
@@ -56,7 +45,7 @@ describe("three tabs, the owner closes (Persistence O7; Host R7)", () => {
 
   it("Persistence O7: the shop's checkout, reopened by the second tab's reload, is where the first tab left it; the third still saves nothing", async () => {
     const run = checked(await (await shop()).threeTabsCheckout.run());
-    const { mainFlow } = await import("../../../fixtures/shop/app.ts");
+    const { mainFlow } = await import("../../fixtures/shop/app.ts");
 
     expect(run.checkpoints["second owns"].read(mainFlow)?.state).toBe("SHIPPING.METHOD");
     expect(batchesOf(run, "third")).toEqual([]);
@@ -96,6 +85,7 @@ describe("no locks, three openers (Host R16)", () => {
 
   it("Host R16: once the owner closes nobody owns: the first tab, fenced, writes nothing more", async () => {
     const run = checked(await (await session()).threeOpenersNoLocks.run());
+
     const before = run.checkpoints["third owns"].records.batches.filter(
       (b) => b.tab.name === "main",
     ).length;
@@ -129,6 +119,7 @@ describe("four tabs in mixed lives (Host R5, R7, I11)", () => {
 
   it("Host R5: the owner's batch in flight at its reload lands once, unanswered, and its reopen loads it", async () => {
     const run = await (await transfers()).fourTabsMixed.run();
+
     const first = batchesOf(run, "main").filter(
       (b) => b.tab.open === 1 && b.acknowledges.length > 0,
     );
@@ -157,7 +148,7 @@ describe("a tab dies among three live ones (Host I11)", () => {
 
   it("Host I11: the dead tab's held call, released after the death, is handled and answered to no one", async () => {
     const run = await (await transfers()).deathAmongThree.run();
-    const { Bank } = await import("../../../fixtures/transfers/server/bank.ts");
+    const { Bank } = await import("../../fixtures/transfers/server/bank.ts");
 
     expect(run.end.read(Bank.transfer).map((c) => c.status)).toEqual(["handled"]);
     expect(endingsOf(run, "main").filter((e) => e.startsWith("success"))).toEqual([]);
@@ -181,11 +172,14 @@ describe("a Second tab tells the app (Persistence O7; Diagnostics)", () => {
 
   it("Persistence O7: a Second tab's ready reports SecondTabNoPersistence once, so the app can show a hint", async () => {
     const run = await (await transfers()).threeTabsOwnerCloses.run();
+
     const reported = run.trace.events.filter(
       (e) =>
         e.tab.name === "second" &&
         e.tab.open === 1 &&
-        JSON.stringify(e.record).includes("SecondTabNoPersistence"),
+        e.record._tag === "Runtime" &&
+        e.record.evidence._tag === "Reported" &&
+        e.record.evidence.code === "SecondTabNoPersistence",
     );
 
     expect(reported).toHaveLength(1);
@@ -196,10 +190,8 @@ describe("generated runs draw up to four tabs (the user, Host R17)", () => {
   const sampled = manifests.find((m) => m.name === "transfers")?.samples[0];
 
   // The tabs a generated run's steps name.
-  const tabsIn = (steps: ReadonlyArray<{ readonly _tag: string } & Record<string, unknown>>) =>
-    new Set(
-      steps.flatMap((s) => (s._tag === "openTab" || s._tag === "inTab" ? [String(s["tab"])] : [])),
-    );
+  const tabsIn = (steps: ReadonlyArray<Step>) =>
+    new Set(steps.flatMap((s) => (s._tag === "openTab" || s._tag === "inTab" ? [s.tab.name] : [])));
 
   it("Host R17: stress runs over seeds 1 to 20 open a second tab in some run and never more than three besides the default", () => {
     const counts =
@@ -207,11 +199,10 @@ describe("generated runs draw up to four tabs (the user, Host R17)", () => {
         ? []
         : Array.from(
             { length: 20 },
-            (_, n) =>
-              tabsIn(generate(sampled, { drawing: "stress", seed: n + 1 }).steps as never).size,
+            (_, n) => tabsIn(generate(sampled, { drawing: "stress", seed: n + 1 }).steps).size,
           );
 
     expect(Math.max(0, ...counts)).toBeGreaterThan(0);
-    expect(Math.max(0, ...counts)).toBeLessThanOrEqual(3);
+    expect(Math.max(0, ...counts) <= 3).toBe(true);
   });
 });

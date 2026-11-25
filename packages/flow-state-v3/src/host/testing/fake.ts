@@ -1,27 +1,39 @@
+// @effect-diagnostics unstableApiUsage:off -- Fake.http gives the HttpClient a real adapter takes
 import {
   Context,
   Deferred,
+  Duration,
   Effect,
   Effectable,
   Exit,
+  Formatter,
   Layer,
   Option,
-  Random,
+  Predicate,
   Record,
   Result,
   Schema,
 } from "effect";
+import {
+  HttpClient,
+  HttpClientError,
+  type HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
 import type { Fields, StructType } from "../../contract.ts";
 import type { Values } from "../../core/compiled.ts";
-import { BatchFacts, type Purpose } from "../host.ts";
-import { Store, StorageFailure, StoreScope, type StoreWrite } from "../store.ts";
+import { sameValue } from "../../core/same.ts";
+import type { StorageReason } from "../../core/catalog.ts";
+import { layerMemory } from "../platform/memory.ts";
+import type { MutationKind } from "./mutations.ts";
 import {
   type At,
   type Cleanup,
   type ControlWord,
-  mainTab,
+  DEFAULT_TAB,
   scriptFault,
   type Tab,
+  type TabOpen,
   WorldWord,
 } from "./steps.ts";
 import { builder, entry } from "../../entry.ts";
@@ -55,9 +67,11 @@ export class FakeCleanupDied extends Schema.TaggedError<FakeCleanupDied>()("Fake
  * `answered`: the handler ran and its Exit was delivered. `held at request`: waiting for
  * `release`, the handler not run. `held at response`: the handler ran, its answer waits for
  * `release`. `dropped at request`: failed `Fake.Lost`, the handler never ran. `dropped at
- * response`: the handler ran and its answer was lost. `handled`: released after its waiter was
- * gone (its tab dead, or its commit's deadline passed), so the handler ran and nothing was
- * delivered.
+ * response`: the handler ran and its answer was lost. `refused at request`: the connection was
+ * refused before the server, the handler never ran. `closed at response`: the handler ran and the
+ * connection closed before its answer. `late`: waiting out its delay on the caller's clock, its
+ * handler not run yet. `never`: never answered. `handled`: released after its waiter was gone (its
+ * tab dead, or its commit's deadline passed), so the handler ran and nothing was delivered.
  */
 export type CallStatus =
   | "answered"
@@ -65,6 +79,10 @@ export type CallStatus =
   | "held at response"
   | "dropped at request"
   | "dropped at response"
+  | "refused at request"
+  | "closed at response"
+  | "late"
+  | "never"
   | "handled";
 
 /**
@@ -73,7 +91,7 @@ export type CallStatus =
  */
 export type CallEntry<I = Values> = {
   readonly input: I;
-  readonly tab: Tab;
+  readonly tab: TabOpen;
   readonly step: number;
   readonly status: CallStatus;
 };
@@ -91,6 +109,9 @@ export type Endpoint<T, F extends Fields, S extends Schema.Top, X extends Schema
   readonly request: F;
   readonly success: S;
   readonly failure: X;
+  // The request field whose value the server answers once: a repeated value hears the first answer.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an endpoint names its idempotency key only when it has one
+  readonly idempotencyKey?: keyof F & string;
   // A property, not a method: a handler reading a truth the server lacks fails to compile.
   readonly handle: (
     truth: T,
@@ -170,11 +191,21 @@ export type EndpointHandle<I = Values> = {
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type: it carries the type for reads and holds no value
   readonly "~input"?: I;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: an omitted option takes its default
-  readonly hold: (options?: { readonly at?: At }) => WorldWord;
+  readonly hold: (options?: { readonly at?: At; readonly times?: number }) => WorldWord;
   readonly release: () => WorldWord;
   readonly lose: () => WorldWord;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: an omitted option takes its default
-  readonly drop: (options?: { readonly at?: At }) => WorldWord;
+  readonly drop: (options?: { readonly at?: At; readonly times?: number }) => WorldWord;
+  // The next call's answer comes `after` later, on its caller's clock.
+  readonly late: (after: Duration.Input) => WorldWord;
+  // The next call is never answered.
+  readonly never: () => WorldWord;
+  // The next request reaches the server twice; its caller hears the first answer.
+  readonly duplicate: () => WorldWord;
+  // The next call's connection is refused before the server: its handler never runs.
+  readonly refuse: () => WorldWord;
+  // The next call's connection closes after its handler ran: its answer is lost.
+  readonly close: () => WorldWord;
   // How the endpoint's next held call cleans up once interrupted.
   readonly cleanup: (outcome: Cleanup) => WorldWord;
 };
@@ -204,26 +235,38 @@ type Erased = (request: Values) => Effect.Effect<unknown, unknown>;
  */
 export class FakeWorld extends Context.Service<
   FakeWorld,
-  { readonly serve: (server: AnyServer) => Readonly<Record<string, Erased>> }
+  {
+    readonly serve: (server: AnyServer) => Readonly<Record<string, Erased>>;
+    // A fault of the Story's world, such as a request no route serves: it ends the step.
+    readonly fault: (problem: string) => void;
+  }
 >()("flow-state/testing/FakeWorld") {}
 
 // RETURN_TYPE: the EndpointHandle contract the Server type names for each endpoint.
-const endpointOf = (server: AnyServer, name: string): EndpointHandle => ({
-  "~endpoint": { server, name },
-  hold: (options) =>
-    WorldWord.wire({ server, endpoint: name, word: "hold", at: options?.at ?? "request" }),
-  release: () => WorldWord.wire({ server, endpoint: name, word: "release", at: "request" }),
-  lose: () => WorldWord.wire({ server, endpoint: name, word: "lose", at: "response" }),
-  drop: (options) =>
-    WorldWord.wire({ server, endpoint: name, word: "drop", at: options?.at ?? "request" }),
-  cleanup: (outcome) => WorldWord.cleanup({ server, endpoint: name, outcome }),
-});
+const endpointOf = (server: AnyServer, name: string): EndpointHandle => {
+  const wire = (word: Extract<WorldWord, { readonly _tag: "wire" }>["word"], at: At, times = 1) =>
+    WorldWord.wire({ server, endpoint: name, word, at, times });
+
+  return {
+    "~endpoint": { server, name },
+    hold: (options) => wire("hold", options?.at ?? "request", options?.times),
+    release: () => wire("release", "request"),
+    lose: () => wire("lose", "response"),
+    drop: (options) => wire("drop", options?.at ?? "request", options?.times),
+    late: (after) => WorldWord.late({ server, endpoint: name, after }),
+    never: () => wire("never", "request"),
+    duplicate: () => wire("duplicate", "request"),
+    refuse: () => wire("refuse", "request"),
+    close: () => wire("close", "response"),
+    cleanup: (outcome) => WorldWord.cleanup({ server, endpoint: name, outcome }),
+  };
+};
 
 type Held = {
   readonly server: AnyServer;
   readonly endpoint: string;
   readonly index: number;
-  readonly open: number;
+  readonly tab: TabOpen;
   // FLOW_STATE_ALLOW_UNKNOWN: a handler's Exit, of its endpoint's own types.
   readonly exit: Option.Option<Exit.Exit<unknown, unknown>>;
   // FLOW_STATE_ALLOW_UNKNOWN: the held call's answer, of its endpoint's own types.
@@ -232,25 +275,44 @@ type Held = {
 
 type Logged = { readonly server: AnyServer; readonly endpoint: string; readonly entry: CallEntry };
 
-type Pending = { readonly word: "hold" | "drop"; readonly at: At; readonly step: number };
+// A wire word waiting for the endpoint's next call.
+type Pending =
+  | {
+      readonly word: "hold" | "drop" | "never" | "duplicate" | "refuse" | "close";
+      readonly at: At;
+      readonly step: number;
+    }
+  | { readonly word: "late"; readonly after: Duration.Duration; readonly step: number };
 
 type Armed = { readonly outcome: Cleanup; readonly step: number };
 
+// The first answer an endpoint gave one value of its idempotency key.
+type Answered = {
+  readonly slot: string;
+  // FLOW_STATE_ALLOW_UNKNOWN: a request field's value, of its endpoint's own Schema.
+  readonly value: unknown;
+  // FLOW_STATE_ALLOW_UNKNOWN: an answer of its endpoint's own types.
+  readonly exit: Exit.Exit<unknown, unknown>;
+};
+
 /**
- * The fake servers between two steps, as `save` copies them: each server's truth, every call, the
- * wire words still waiting, the cleanups armed for the next held calls, the held calls, the
- * handler faults, the answers whose waiter is gone, each server's slot number and the network.
+ * The fake servers between two steps, as `save` copies them: each server's truth, every call, each
+ * endpoint's call count, the wire words still waiting, the cleanups armed for the next held calls,
+ * the held calls, the handler faults, the answers whose waiter is gone, each idempotency key's
+ * answer, each server's slot number and the network.
  */
 export type ServersSaved = {
   // FLOW_STATE_ALLOW_UNKNOWN: each server's truth, of its own Schema.
   readonly truths: ReadonlyMap<AnyServer, unknown>;
   readonly log: ReadonlyArray<Logged>;
+  readonly counts: ReadonlyMap<string, number>;
   readonly pending: ReadonlyMap<string, ReadonlyArray<Pending>>;
   readonly cleanups: ReadonlyMap<string, ReadonlyArray<Armed>>;
   readonly held: ReadonlyArray<Held>;
   readonly faults: ReadonlyArray<string>;
   // FLOW_STATE_ALLOW_UNKNOWN: held answers whose waiter was interrupted, of their endpoints' own types.
   readonly gone: ReadonlySet<Deferred.Deferred<unknown, unknown>>;
+  readonly answers: ReadonlyArray<Answered>;
   readonly ids: ReadonlyMap<AnyServer, number>;
   readonly offline: boolean;
 };
@@ -261,11 +323,13 @@ export type ServersSaved = {
 export const noServers: ServersSaved = {
   truths: new Map(),
   log: [],
+  counts: new Map(),
   pending: new Map(),
   cleanups: new Map(),
   held: [],
   faults: [],
   gone: new Set(),
+  answers: [],
   ids: new Map(),
   offline: false,
 };
@@ -276,11 +340,13 @@ export const noServers: ServersSaved = {
 const serversOf = (saved: ServersSaved) => ({
   truths: new Map(saved.truths),
   log: [...saved.log],
+  counts: new Map(saved.counts),
   pending: new Map(Array.from(saved.pending, ([slot, left]) => [slot, Array.from(left)])),
   cleanups: new Map(Array.from(saved.cleanups, ([slot, left]) => [slot, Array.from(left)])),
   held: [...saved.held],
   faults: [...saved.faults],
   gone: new Set(saved.gone),
+  answers: [...saved.answers],
   ids: new Map(saved.ids),
   offline: saved.offline,
 });
@@ -291,12 +357,14 @@ const serversOf = (saved: ServersSaved) => ({
  * running; `arrived` hears each call's log index as it arrives; `from` is where they start.
  */
 export const makeWorld = (
-  alive: (open: number) => boolean,
+  alive: (tab: TabOpen) => boolean,
   step: () => number,
   arrived: (index: number) => void,
   from: ServersSaved = noServers,
 ) => {
-  const { truths, log, pending, cleanups, held, faults, gone, ids } = serversOf(from);
+  const { truths, log, counts, pending, cleanups, held, faults, gone, answers, ids } =
+    serversOf(from);
+
   let { offline } = from;
 
   const slot = (server: AnyServer, endpoint: string) => {
@@ -313,9 +381,24 @@ export const makeWorld = (
     if (at !== undefined) log[index] = { ...at, entry: { ...at.entry, status } };
   };
 
+  // The handler's answer to a request, or the first answer of its idempotency key, which runs the
+  // handler once per key.
   const handled = (server: AnyServer, endpoint: string, input: Values) =>
-    Option.flatMap(Option.fromUndefinedOr(server.endpoints[endpoint]), (it) =>
-      Result.match(
+    Option.flatMap(Option.fromUndefinedOr(server.endpoints[endpoint]), (it) => {
+      const key = Option.map(Option.fromUndefinedOr(it.idempotencyKey), (field) => ({
+        slot: slot(server, endpoint),
+        value: input[field],
+      }));
+
+      const known = Option.flatMap(key, (k) =>
+        Option.fromUndefinedOr(
+          answers.find((a) => a.slot === k.slot && sameValue(a.value, k.value))?.exit,
+        ),
+      );
+
+      if (Option.isSome(known)) return known;
+
+      return Result.match(
         Result.try(() => it.handle(truthOf(server), input)),
         {
           onFailure: () => {
@@ -326,11 +409,13 @@ export const makeWorld = (
           onSuccess: (out) => {
             truths.set(server, out.truth);
 
+            for (const k of Option.toArray(key)) answers.push({ ...k, exit: out.exit });
+
             return Option.some(out.exit);
           },
         },
-      ),
-    );
+      );
+    });
 
   // A held call waits for its answer; interrupted, its waiter is gone, and the cleanup armed for it
   // dies or fails.
@@ -355,23 +440,109 @@ export const makeWorld = (
     );
   };
 
+  const logged = (tab: TabOpen, server: AnyServer, endpoint: string, input: Values) => {
+    const index =
+      log.push({
+        server,
+        endpoint,
+        entry: { input, tab, step: step(), status: "answered" },
+      }) - 1;
+
+    const key = slot(server, endpoint);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    arrived(index);
+
+    return index;
+  };
+
+  const answered = (server: AnyServer, endpoint: string, input: Values) =>
+    Option.getOrElse(handled(server, endpoint, input), () => Effect.never);
+
+  // A call as it arrived: its tab, endpoint, request and log index.
+  type Arrived = {
+    readonly tab: TabOpen;
+    readonly server: AnyServer;
+    readonly endpoint: string;
+    readonly input: Values;
+    readonly index: number;
+  };
+
+  const hold = (call: Arrived, exit: Held["exit"]) =>
+    wait({ ...call, exit, answer: Deferred.makeUnsafe() });
+
+  // The answer comes `after` later, on the caller's clock; a dead open's clock never moves.
+  const late = (call: Arrived, after: Duration.Duration) => {
+    if (Duration.isZero(after)) return answered(call.server, call.endpoint, call.input);
+    mark(call.index, "late");
+
+    // oxlint-disable-next-line no-restricted-properties -- a late answer waits on the calling open's TestClock, which only the Story's advance moves
+    return Effect.sleep(after).pipe(
+      Effect.andThen(
+        Effect.suspend(() => {
+          if (!alive(call.tab)) return Effect.never;
+          mark(call.index, "answered");
+
+          return answered(call.server, call.endpoint, call.input);
+        }),
+      ),
+    );
+  };
+
+  // What each wire word does to the call it waits for.
+  const WORDS: Record<
+    Exclude<Pending["word"], "late">,
+    (call: Arrived, at: At) => Effect.Effect<unknown, unknown>
+  > = {
+    never: (call) => {
+      mark(call.index, "never");
+
+      return Effect.never;
+    },
+    // The request reaches the server twice; its caller hears the first answer.
+    duplicate: (call) => {
+      const twice = logged(call.tab, call.server, call.endpoint, call.input);
+      const first = handled(call.server, call.endpoint, call.input);
+      handled(call.server, call.endpoint, call.input);
+      mark(twice, "answered");
+
+      return Option.getOrElse(first, () => Effect.never);
+    },
+    refuse: (call) => {
+      mark(call.index, "refused at request");
+
+      return Effect.fail(call.server.lost());
+    },
+    close: (call) => {
+      handled(call.server, call.endpoint, call.input);
+      mark(call.index, "closed at response");
+
+      return Effect.fail(call.server.lost());
+    },
+    hold: (call, at) => {
+      mark(call.index, at === "request" ? "held at request" : "held at response");
+
+      return hold(
+        call,
+        at === "request" ? Option.none() : handled(call.server, call.endpoint, call.input),
+      );
+    },
+    drop: (call, at) => {
+      if (at === "response") handled(call.server, call.endpoint, call.input);
+      mark(call.index, at === "response" ? "dropped at response" : "dropped at request");
+
+      return Effect.fail(call.server.lost());
+    },
+  };
+
   const call =
     // RETURN_TYPE: the erased endpoint the world serves; the Server type restores its own types.
-    (open: number, server: AnyServer, endpoint: string): Erased =>
+    (tab: TabOpen, server: AnyServer, endpoint: string): Erased =>
       (input) =>
         Effect.suspend(() => {
           // A dead tab's fibers never run again, so this is unreachable; it reaches no server.
-          if (!alive(open)) return Effect.never;
+          if (!alive(tab)) return Effect.never;
           const next = offline ? undefined : pending.get(slot(server, endpoint))?.shift();
-
-          const index =
-            log.push({
-              server,
-              endpoint,
-              entry: { input, tab: mainTab(open), step: step(), status: "answered" },
-            }) - 1;
-
-          arrived(index);
+          const index = logged(tab, server, endpoint, input);
 
           // Offline, a call never reaches its server: it is lost at request, words untouched.
           if (offline) {
@@ -380,37 +551,11 @@ export const makeWorld = (
             return Effect.fail(server.lost());
           }
 
-          const hold = (exit: Held["exit"]) =>
-            wait({
-              server,
-              endpoint,
-              index,
-              open,
-              exit,
-              answer: Deferred.makeUnsafe(),
-            });
+          if (next === undefined) return answered(server, endpoint, input);
 
-          if (next === undefined)
-            return Option.getOrElse(handled(server, endpoint, input), () => Effect.never);
-
-          if (next.word === "hold" && next.at === "request") {
-            mark(index, "held at request");
-
-            return hold(Option.none());
-          }
-
-          if (next.word === "hold") {
-            mark(index, "held at response");
-
-            return hold(handled(server, endpoint, input));
-          }
-
-          if (next.at === "response") {
-            handled(server, endpoint, input);
-            mark(index, "dropped at response");
-          } else mark(index, "dropped at request");
-
-          return Effect.fail(server.lost());
+          return next.word === "late"
+            ? late({ tab, server, endpoint, input, index }, next.after)
+            : WORDS[next.word]({ tab, server, endpoint, input, index }, next.at);
         });
 
   const release = (server: AnyServer, endpoint: string, lost: boolean) => {
@@ -419,7 +564,7 @@ export const makeWorld = (
     held.splice(at, 1);
     const exit = Option.isSome(entry.exit) ? entry.exit : handled(server, endpoint, input(entry));
 
-    if (Option.isSome(exit) && alive(entry.open) && !gone.has(entry.answer)) {
+    if (Option.isSome(exit) && alive(entry.tab) && !gone.has(entry.answer)) {
       mark(entry.index, lost ? "dropped at response" : "answered");
       Deferred.doneUnsafe(entry.answer, lost ? Exit.fail(server.lost()) : exit.value);
     } else mark(entry.index, "handled");
@@ -440,46 +585,85 @@ export const makeWorld = (
         ),
     });
 
+  const waits = (server: AnyServer, endpoint: string, word: Pending, times: number) => {
+    const key = slot(server, endpoint);
+    pending.set(key, [...(pending.get(key) ?? []), ...Array.from({ length: times }, () => word)]);
+  };
+
   return {
-    save: () => serversOf({ truths, log, pending, cleanups, held, faults, gone, ids, offline }),
-    service: (open: number) =>
+    save: () =>
+      serversOf({
+        truths,
+        log,
+        counts,
+        pending,
+        cleanups,
+        held,
+        faults,
+        gone,
+        answers,
+        ids,
+        offline,
+      }),
+    service: (tab: TabOpen) =>
       FakeWorld.of({
         serve: (server) =>
           Object.fromEntries(
             Object.keys(server.endpoints).map((endpoint) => [
               endpoint,
-              call(open, server, endpoint),
+              call(tab, server, endpoint),
             ]),
           ),
+        fault: (problem) => void faults.push(problem),
       }),
     word: (word: WorldWord) =>
       WorldWord.$match(word, {
         control: ({ server, control: name, input: value }) => control(server, name, value),
-        wire: ({ server, endpoint, word: kind, at }) => {
+        wire: ({ server, endpoint, word: kind, at, times }) => {
           if (kind === "release" || kind === "lose")
             return release(server, endpoint, kind === "lose");
-          const key = slot(server, endpoint);
-          pending.set(key, [...(pending.get(key) ?? []), { word: kind, at, step: step() }]);
+
+          if (!Number.isInteger(times) || times < 1)
+            scriptFault(
+              `InvalidCount: ${kind} on ${server.name}.${endpoint} takes times of 1 or more`,
+            );
+          waits(server, endpoint, { word: kind, at, step: step() }, times);
         },
+        late: ({ server, endpoint, after }) =>
+          Option.match(
+            Option.filter(
+              Duration.fromInput(after),
+              (d) => Duration.isFinite(d) && Duration.toMillis(d) >= 0,
+            ),
+            {
+              onNone: () =>
+                scriptFault(
+                  `InvalidDuration: late on ${server.name}.${endpoint} takes a duration of 0 or more`,
+                ),
+              onSome: (d) => waits(server, endpoint, { word: "late", after: d, step: step() }, 1),
+            },
+          ),
         cleanup: ({ server, endpoint, outcome }) => {
           const key = slot(server, endpoint);
           cleanups.set(key, [...(cleanups.get(key) ?? []), { outcome, step: step() }]);
         },
         storage: () => scriptFault("a storage word reached the fake servers"),
         stored: () => scriptFault("a storage word reached the fake servers"),
+        mutated: () => scriptFault("a storage word reached the fake servers"),
+        lockLost: () => scriptFault("a lock word reached the fake servers"),
+        locksAbsent: () => scriptFault("a lock word reached the fake servers"),
         network: ({ word: kind }) => {
           offline = kind === "offline";
         },
       }),
     truthOf,
-    calls: (server: AnyServer, endpoint: string) =>
-      log.filter((l) => l.server === server && l.endpoint === endpoint).map((l) => l.entry),
+    calls: (server: AnyServer, endpoint: string) => counts.get(slot(server, endpoint)) ?? 0,
     log: () => [...log],
     truths: () => new Map(truths),
     faults: () => [...faults],
     unused: () => [
       ...[...pending].flatMap(([key, left]) =>
-        left.map((p) => `${p.word} at ${p.at} on ${key} never used`),
+        left.map((p) => `${p.word}${"at" in p ? ` at ${p.at}` : ""} on ${key} never used`),
       ),
       ...[...cleanups].flatMap(([key, left]) =>
         left.map((c) => `cleanup ${c.outcome} on ${key} never used`),
@@ -499,181 +683,143 @@ export const makeWorld = (
 };
 
 /**
- * One write batch the run's store received.
+ * One endpoint's route over HTTP: the method and path a request comes on, how its request is read
+ * from the request's JSON body and its headers (lower-cased), and the status a failure answers
+ * with.
  *
  * **Details**
  *
- * `keys` names every key the batch writes, `removes` those among them it deletes. `status`: `held`
- * waits for `Fake.storage.release()`; `landed` is in the store; `refused` failed
- * `StorageFailure`; `aborted` was released after its tab died, so it never landed. `step` is the
- * index of the step that issued it; `answered` is the index of the step whose end first saw it
- * landed, refused or aborted, and `None` while it is held.
+ * `body` is the request's JSON body as the endpoint's request reads it; what `request` returns is
+ * decoded by the endpoint's request fields before the server sees it, and a request they refuse is
+ * the script fault `BadRequest`.
  */
-export type Batch = {
-  readonly tab: Tab;
-  readonly purpose: Purpose;
-  readonly keys: ReadonlyArray<string>;
-  readonly removes: ReadonlyArray<string>;
-  readonly acknowledges: ReadonlyArray<string>;
-  readonly status: "held" | "landed" | "refused" | "aborted";
-  readonly step: number;
-  readonly answered: Option.Option<number>;
+export type Route<I> = {
+  readonly method: string;
+  readonly path: string;
+  readonly request: (http: {
+    readonly body: I;
+    readonly headers: Readonly<Record<string, string>>;
+  }) => I;
+  readonly failure: number;
 };
 
-const issuedAs = { hold: "held", refuse: "refused" } as const;
+// A request's JSON body as the route reads it: an object, or no fields.
+// RETURN_TYPE: the route's body, which the decoder alone would type as a record of unknowns.
+const bodyOf = (request: HttpClientRequest.HttpClientRequest): Values =>
+  request.body._tag === "Uint8Array"
+    ? Option.getOrElse(
+        Option.filter(
+          Schema.decodeUnknownOption(
+            Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+          )(new TextDecoder().decode(request.body.body)),
+          Predicate.isObject,
+        ),
+        () => ({}),
+      )
+    : {};
 
-type Out = {
-  readonly batch: Batch;
-  readonly writes: ReadonlyArray<StoreWrite>;
-  readonly answer: Deferred.Deferred<void, StorageFailure>;
-};
+// An endpoint's Schema as the run reads it: a fake server's Schemas are plain data, which need no
+// service to encode or decode.
+// SAFETY: a fake server's request, success and failure Schemas need no service.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an endpoint's Schemas are erased in the run
+const plain = (schema: Schema.Top) => schema as Schema.Codec<unknown, unknown>;
 
-/**
- * The store between two steps, as `save` copies it: its records, the storage words still armed,
- * the refused loads still waiting, and every batch it received with its writes.
- */
-export type StoreSaved = {
-  readonly data: ReadonlyMap<string, string>;
-  readonly next: ReadonlyArray<{ readonly word: "hold" | "refuse"; readonly step: number }>;
-  readonly loads: ReadonlyArray<{ readonly step: number }>;
-  readonly batches: ReadonlyArray<Out>;
-};
-
-/**
- * The store before anything is written: no records, words or batches.
- */
-export const noStore: StoreSaved = { data: new Map(), next: [], loads: [], batches: [] };
-
-// Batches are replaced, never changed, and a fork's reload ends every held one of the saved open
-// before its waiter could be completed; so only the collections are copied.
-const storeOf = (saved: StoreSaved) => ({
-  data: new Map(saved.data),
-  next: [...saved.next],
-  loads: [...saved.loads],
-  batches: [...saved.batches],
-});
-
-/**
- * The run's durable store: its records, the batches it received, and the storage words. `issued`
- * hears each batch's index as it is issued; `step` is the index of the step running; a `seed`
- * shuffles the order each open loads the records in; `from` is where it starts.
- */
-export const makeStore = (
-  alive: (open: number) => boolean,
-  issued: (index: number) => void,
-  step: () => number,
-  seed: Option.Option<number>,
-  from: StoreSaved = noStore,
-) => {
-  const { data, next, loads, batches } = storeOf(from);
-
-  const apply = (writes: ReadonlyArray<StoreWrite>) => {
-    for (const w of writes)
-      Option.match(w.value, {
-        onNone: () => data.delete(w.key),
-        onSome: (value) => data.set(w.key, value),
-      });
-  };
-
-  const mark = (out: Out, status: Batch["status"]) => {
-    batches[batches.indexOf(out)] = {
-      ...out,
-      batch: { ...out.batch, status, answered: Option.some(step()) },
-    };
-  };
-
-  return {
-    save: () => storeOf({ data, next, loads, batches }),
-    data: () => new Map(data),
-    batches: () => batches.map((b) => b.batch),
-    // RETURN_TYPE: the Store a tab's open writes to.
-    at: (open: number): Store["Service"] => ({
-      load: Effect.suspend(() =>
-        loads.shift() === undefined
-          ? Option.match(seed, {
-              onNone: () => Effect.sync(() => new Map(data)),
-              onSome: (given) =>
-                Effect.suspend(() => Random.shuffle([...data])).pipe(
-                  Effect.map((entries) => new Map(entries)),
-                  Random.withSeed(`${given}:${open}`),
-                ),
-            })
-          : Effect.fail(new StorageFailure({ reason: "failed" })),
+// An answer's JSON response, by its endpoint's own Schema.
+// FLOW_STATE_ALLOW_UNKNOWN: a value of the endpoint's own success or failure Schema.
+const answerOf = (
+  request: HttpClientRequest.HttpClientRequest,
+  schema: Schema.Top,
+  value: unknown,
+  status: number,
+) =>
+  Effect.map(
+    Effect.orDie(
+      Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.toCodecJson(plain(schema))))(value),
+    ),
+    (text) =>
+      HttpClientResponse.fromWeb(
+        request,
+        new Response(text, { status, headers: { "content-type": "application/json" } }),
       ),
-      write: (writes) =>
-        Effect.flatMap(Effect.service(BatchFacts), ({ purpose, acknowledges }) => {
-          // A dead tab's fibers never run again, so this is unreachable; it writes nothing.
-          if (!alive(open)) return Effect.never;
-          const word = next.shift()?.word;
-          const answer = Deferred.makeUnsafe<void, StorageFailure>();
+  );
 
-          const status = word === undefined ? "landed" : issuedAs[word];
-          const at = step();
+// The app's own HTTP adapter over one fake server: each route's request reaches its endpoint
+// through the run's world, so every wire word acts on it as on a port fake's call.
+const fakeHttp = <
+  T,
+  E extends Readonly<Record<string, Described>>,
+  C extends Readonly<Record<string, { readonly fields: Fields }>>,
+  L,
+>(
+  server: Server<T, E, C, L>,
+  routes: { readonly [K in keyof E]?: Route<StructType<E[K]["request"]>> },
+) =>
+  Layer.effect(
+    HttpClient.HttpClient,
+    Effect.map(FakeWorld, (world) => {
+      const any = server["~server"];
+      const served = world.serve(any);
 
-          const batch: Batch = {
-            tab: mainTab(open),
-            purpose,
-            keys: writes.map((w) => w.key),
-            removes: writes.flatMap((w) => (Option.isNone(w.value) ? [w.key] : [])),
-            acknowledges,
-            status,
-            step: at,
-            answered: status === "held" ? Option.none() : Option.some(at),
-          };
+      const routed: ReadonlyArray<readonly [string, Route<Values>]> = Object.entries(
+        routes,
+      ).flatMap(([name, route]) =>
+        route === undefined
+          ? []
+          : // SAFETY: each route reads its own endpoint's request, which the run serves erased.
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the routes' request types are erased in the run
+            [[name, route as Route<Values>] as const],
+      );
 
-          if (status === "landed") apply(writes);
-          issued(batches.push({ batch, writes, answer }) - 1);
+      return HttpClient.make((request, url) =>
+        Option.match(
+          Option.fromUndefinedOr(
+            routed.find(([, r]) => r.method === request.method && r.path === url.pathname),
+          ),
+          {
+            onNone: () => {
+              world.fault(
+                `NoRoute: ${server["~server"].name} has no route for ${request.method} ${url.pathname}`,
+              );
 
-          if (status === "held") return Deferred.await(answer);
+              return Effect.never;
+            },
+            onSome: ([name, route]) => {
+              const endpoint = any.endpoints[name];
+              const call = served[name];
 
-          return status === "refused"
-            ? Effect.fail(new StorageFailure({ reason: "failed" }))
-            : Effect.void;
-        }),
+              if (endpoint === undefined || call === undefined) return Effect.never;
+
+              const given = route.request({
+                body: bodyOf(request),
+                headers: { ...request.headers },
+              });
+
+              // The server reads only a request its endpoint's fields accept, as its handler would.
+              if (!Schema.is(plain(Schema.Struct(endpoint.request)))(given)) {
+                world.fault(
+                  `BadRequest: ${any.name}.${name} cannot read ${Formatter.formatJson(given)}`,
+                );
+
+                return Effect.never;
+              }
+
+              return Effect.matchEffect(call(given), {
+                onSuccess: (value) => answerOf(request, endpoint.success, value, 200),
+                onFailure: (error) =>
+                  Schema.is(endpoint.failure)(error)
+                    ? answerOf(request, endpoint.failure, error, route.failure)
+                    : Effect.fail(
+                        new HttpClientError.HttpClientError({
+                          reason: new HttpClientError.TransportError({ request, cause: error }),
+                        }),
+                      ),
+              });
+            },
+          },
+        ),
+      );
     }),
-    put: (key: string, text: string) => void data.set(key, text),
-    word: (word: "hold" | "refuse" | "release" | "refuseHeld" | "refuseLoad") => {
-      if (word === "refuseLoad") return void loads.push({ step: step() });
-
-      if (word === "hold" || word === "refuse") return void next.push({ word, step: step() });
-
-      const out =
-        batches.find((b) => b.batch.status === "held") ?? scriptFault("nothing held at the store");
-
-      if (word === "refuseHeld") {
-        mark(out, "refused");
-        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));
-
-        return;
-      }
-
-      apply(out.writes);
-      mark(out, "landed");
-      Deferred.doneUnsafe(out.answer, Exit.void);
-    },
-    abortHeld: (open: number) => {
-      for (const out of batches.filter(
-        (b) => b.batch.status === "held" && b.batch.tab.open === open,
-      ))
-        mark(out, "aborted");
-    },
-    landHeld: (open: number) => {
-      for (const out of batches.filter(
-        (b) => b.batch.status === "held" && b.batch.tab.open === open,
-      )) {
-        apply(out.writes);
-        mark(out, "landed");
-      }
-    },
-    unused: () => [
-      ...next.map(({ word }) => `storage ${word} never used`),
-      ...loads.map(() => "storage refuseLoad never used"),
-    ],
-    unusedAt: () => [...next.map((p) => p.step), ...loads.map((p) => p.step)],
-    heldWrites: () =>
-      batches.flatMap((b) => (b.batch.status === "held" ? [b.batch.acknowledges] : [])),
-  };
-};
+  );
 
 /**
  * A declared fake server as a value: an Effectable of its served endpoints, carrying its
@@ -751,6 +897,10 @@ export const Fake = {
         readonly lost: () => L;
       },
     ): Server<T, E, C, L> => {
+      // A control named like an endpoint would shadow its handle, even where a cast passed it.
+      for (const clash of Object.keys(config.controls ?? {}).filter((c) => c in config.endpoints))
+        scriptFault(`${name}'s control ${clash} is named like one of its endpoints`);
+
       const server: AnyServer = {
         name,
         truth: config.truth,
@@ -787,6 +937,8 @@ export const Fake = {
       readonly request: F;
       readonly success: S;
       readonly failure: X;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an endpoint names its idempotency key only when it has one
+      readonly idempotencyKey?: keyof F & string;
       readonly handle: (
         truth: T,
         request: StructType<F>,
@@ -810,58 +962,93 @@ export const Fake = {
       () => true,
       () => 0,
       () => undefined,
-    ).service(0),
+    ).service({ name: "main", open: 1 }),
   ),
   Lost: FakeLost,
+  http: entry("Fake.http", fakeHttp),
   storage: {
     /**
      * A fresh fake store as a `Store` Layer, outside a Story: each app and scope keeps its own
-     * records, which every later build of the same Layer loads, as a durable store's would. For
-     * `storeContract`, and for a setup's services in a test that builds the setup itself.
+     * records, which every later build of the same Layer loads, as a durable store's would. A
+     * build's load claims its scope and fences every earlier build; its connection closes with its
+     * scope. For `storeContract`, and for a setup's services in a test that builds the setup itself.
      */
-    layer: entry("Fake.storage.layer", () => {
-      const scopes = new Map<string, Map<string, Map<string, string>>>();
-
-      return Layer.effect(
-        Store,
-        Effect.map(Effect.service(StoreScope), ({ app, scope }) => {
-          const byScope = scopes.get(app) ?? new Map<string, Map<string, string>>();
-          const records = byScope.get(scope) ?? new Map<string, string>();
-          byScope.set(scope, records);
-          scopes.set(app, byScope);
-
-          return Store.of({
-            load: Effect.sync(() => new Map(records)),
-            write: (batch) =>
-              Effect.sync(() => {
-                for (const w of batch)
-                  Option.match(w.value, {
-                    onNone: () => records.delete(w.key),
-                    onSome: (value) => records.set(w.key, value),
-                  });
-              }),
-          });
-        }),
-      );
-    }),
-    hold: builder("Fake.storage.hold", () => WorldWord.storage({ word: "hold" })),
-    refuse: builder("Fake.storage.refuse", () => WorldWord.storage({ word: "refuse" })),
-    release: builder("Fake.storage.release", () => WorldWord.storage({ word: "release" })),
+    layer: entry("Fake.storage.layer", layerMemory),
+    hold: builder("Fake.storage.hold", () => WorldWord.storage({ word: "hold", reason: "failed" })),
+    /**
+     * The next batch is refused with the store's own reason, `failed` when none is given, and
+     * lands nothing.
+     */
+    refuse: builder(
+      "Fake.storage.refuse",
+      // RETURN_TYPE: a world word, as every storage word is.
+      (options: { reason: StorageReason } = { reason: "failed" }): WorldWord =>
+        WorldWord.storage({ word: "refuse", reason: options.reason }),
+    ),
+    release: builder("Fake.storage.release", () =>
+      WorldWord.storage({ word: "release", reason: "failed" }),
+    ),
     /**
      * The oldest held write fails StorageFailure and lands nothing, as a store that took a write
      * and then refused it does (a transaction aborted on quota).
      */
-    refuseHeld: builder("Fake.storage.refuseHeld", () => WorldWord.storage({ word: "refuseHeld" })),
+    refuseHeld: builder("Fake.storage.refuseHeld", () =>
+      WorldWord.storage({ word: "refuseHeld", reason: "aborted" }),
+    ),
     /**
      * The next open's load fails, as a store that cannot be read does.
      */
-    refuseLoad: builder("Fake.storage.refuseLoad", () => WorldWord.storage({ word: "refuseLoad" })),
+    refuseLoad: builder("Fake.storage.refuseLoad", () =>
+      WorldWord.storage({ word: "refuseLoad", reason: "failed" }),
+    ),
+    /**
+     * Closes every live connection, as a version change does: each open's next call is refused
+     * `closed`, for good; a batch already held still takes its own answer. The next open has its
+     * own connection.
+     */
+    close: builder(
+      "Fake.storage.close",
+      // RETURN_TYPE: a world word, as every storage word is.
+      (): WorldWord => WorldWord.storage({ word: "close", reason: "closed" }),
+    ),
+    /**
+     * Evicts the scope: every record is removed and every live connection closed, as a browser
+     * that clears an origin's storage does. A dishonest word: what the app saved is gone.
+     */
+    wipe: builder(
+      "Fake.storage.wipe",
+      // RETURN_TYPE: a world word, as every storage word is.
+      (): WorldWord => WorldWord.storage({ word: "wipe", reason: "closed" }),
+    ),
+    /**
+     * Applies one mutation of the records' alphabet to the stored records at once, as another
+     * release or a damaged disk would leave them; the next open loads them. A kind that finds no
+     * record to change is a script fault.
+     */
+    mutate: builder("Fake.storage.mutate", (kind: MutationKind) => WorldWord.mutated({ kind })),
     /**
      * Writes text under a key of the store at once, as another release or a damaged disk would
      * leave it; the next open loads it.
      */
     put: builder("Fake.storage.put", (key: string, text: string) =>
       WorldWord.stored({ key, text }),
+    ),
+  },
+  /**
+   * The platform's lock on the app's scope. `lose(tab)` takes the lock from the tab's live open
+   * without telling it, as Safari does to a frozen page; `absent()`, before the first open, is a
+   * platform with no lock, where every open owns and the last opener's load fences the others.
+   */
+  locks: {
+    lose: builder(
+      "Fake.locks.lose",
+      // RETURN_TYPE: a world word, as every lock word is.
+      (tab: Tab = DEFAULT_TAB): WorldWord => WorldWord.lockLost({ tab }),
+    ),
+    absent: builder(
+      "Fake.locks.absent",
+      // RETURN_TYPE: a world word, as every lock word is.
+      (): WorldWord => WorldWord.locksAbsent(),
     ),
   },
   /**

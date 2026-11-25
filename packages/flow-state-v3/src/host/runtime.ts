@@ -1,7 +1,7 @@
 import { Cause, Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import type { Evidence } from "../core/evidence.ts";
-import { dependentsOf, Input } from "../core/step.ts";
+import { dependentsOf, Input, Stored } from "../core/step.ts";
 import { endedBy, isStopped, Verdict } from "../core/life.ts";
 import { type ActorId, actorKey, sameActor, type Wiring } from "../core/world.ts";
 import { forgetFacts, heldUntilReleased, makeClose, type Unsettled, unsettledOf } from "./close.ts";
@@ -26,7 +26,7 @@ import { browserPlatform } from "./platform/browser.ts";
 import { Ending, makeOwner, makeRuntimeReport, type Traced, awaitTask } from "./owners/owners.ts";
 import { makeRunPromise } from "./run-promise.ts";
 import { makeWiring } from "./wiring.ts";
-import { Host, type Platform } from "./host.ts";
+import { Host, type Platform, storedAtBoot } from "./host.ts";
 import { makeEmits } from "./emits.ts";
 import {
   type Actor,
@@ -264,11 +264,14 @@ export const buildRuntime = <R = never, A extends App = App>(
   const rejected = (code: "RuntimeNotReady" | "RuntimeDisposed") =>
     flowError([lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))]);
 
+  // What the core's life says of a boot that read nothing: the verdict a failed boot reports.
+  const unreadBoot = () => driver.verdict(Input.Boot({ stored: Stored.Refused() }));
+
   // A boot a disposal cut short: ready fails as the life says, with the cut task's whole Cause.
   const cutShort = (cause: Cause.Cause<never>) =>
     Effect.suspend(() => {
       driver.input(Input.BootFailed());
-      const verdict = driver.verdict(Input.Boot({ stored: Option.none() }));
+      const verdict = unreadBoot();
       const code = Verdict.$is("Reject")(verdict) ? verdict.code : "RuntimeDisposed";
 
       const error = flowErrorOf(
@@ -287,22 +290,16 @@ export const buildRuntime = <R = never, A extends App = App>(
       Effect.sync(() => driver.input(Input.BootFailed())).pipe(
         // A bootstrap the disposal cancelled fails as the life says, keeping what failed it.
         Effect.andThen(
-          Option.match(
-            Option.liftPredicate(
-              driver.verdict(Input.Boot({ stored: Option.none() })),
-              Verdict.$is("Reject"),
-            ),
-            {
-              onSome: ({ code }) =>
-                Effect.fail(
-                  flowErrorOf(
-                    [lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],
-                    Cause.fail(error),
-                  ),
+          Option.match(Option.liftPredicate(unreadBoot(), Verdict.$is("Reject")), {
+            onSome: ({ code }) =>
+              Effect.fail(
+                flowErrorOf(
+                  [lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],
+                  Cause.fail(error),
                 ),
-              onNone: () => Effect.fail(error),
-            },
-          ),
+              ),
+            onNone: () => Effect.fail(error),
+          }),
         ),
       );
 
@@ -336,9 +333,12 @@ export const buildRuntime = <R = never, A extends App = App>(
     // still unanswered at the storage silence default is reported, and waited for. A disposal
     // during the boot interrupts the load: ready fails as the life says, keeping the load's whole
     // Cause, its cleanup's failure included.
-    const stored = yield* Option.match(store, {
-      onNone: () => Effect.succeed(Option.some<ReadonlyMap<string, string>>(new Map())),
-      onSome: (given) => {
+    const stored = yield* storedAtBoot(
+      platform,
+      `${config.app.id}/${config.scope ?? ""}`,
+      store,
+      servicesScope,
+      (given) => {
         work.fork(LOAD_SILENT, Effect.sleep(RuntimeDefaults.storageSilent), (ending) => {
           if (Ending.$is("Done")(ending)) driver.input(Input.LoadSilent());
         });
@@ -347,7 +347,7 @@ export const buildRuntime = <R = never, A extends App = App>(
           Effect.ensuring(Effect.sync(() => work.cancel(LOAD_SILENT))),
         );
       },
-    });
+    );
 
     const opened = Input.Boot({ stored });
     const verdict = driver.verdict(opened);

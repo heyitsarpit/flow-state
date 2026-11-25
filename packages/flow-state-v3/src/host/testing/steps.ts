@@ -1,4 +1,6 @@
 import { Data, type Duration } from "effect";
+import type { StorageReason } from "../../core/catalog.ts";
+import type { MutationKind } from "./mutations.ts";
 import type { Values } from "../../core/compiled.ts";
 import type { Evidence } from "../../core/evidence.ts";
 import type { ActorId, Wiring } from "../../core/world.ts";
@@ -12,16 +14,76 @@ import { builder, entry } from "../../entry.ts";
 export type At = "request" | "response";
 
 /**
- * Where a call, write or trace event came from: its tab's name and which open of that tab it is,
- * counted from 1. A reload is the same tab's next open.
+ * Where a call, write, load or trace event came from: its tab's name and which open of that tab it
+ * is, counted from 1. A reload is the same tab's next open.
  */
-export type Tab = { readonly name: "main"; readonly open: number };
+export type TabOpen = { readonly name: string; readonly open: number };
+
+// A tab's identity: two values of one name are two tabs, which a run refuses.
+class TabValue {
+  readonly name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+
+  toString() {
+    return this.name;
+  }
+}
 
 /**
- * The tab a Story runs in at a given open.
+ * A page of a Story, declared by its name: `const second = Tab("second")`. The root chain runs in
+ * the default tab, `main`, which no declaration names.
  */
-// RETURN_TYPE: the Tab contract, whose name is the literal "main", not text.
-export const mainTab = (open: number): Tab => ({ name: "main", open });
+export type Tab = TabValue;
+
+/**
+ * Declares a tab of a Story by its name.
+ *
+ * **When to use**
+ *
+ * Once per extra page a Story opens, as a constant beside the Story: `openTab(second, build)`
+ * opens it, `inTab(second, build)` acts on it again, and the page words take it.
+ *
+ * **Gotchas**
+ *
+ * - Two Tab values of one name in one Story, or a declared `Tab("main")`, are the script fault
+ *   `DuplicateTab`: a tab is its value, and the root chain already is `main`.
+ */
+export const Tab = builder("Tab", (name: string) => new TabValue(name));
+
+/**
+ * Whether a value is a tab, made by `Tab(name)`.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a page word's first argument is a tab or its options.
+// RETURN_TYPE: a type guard narrows the argument to a tab.
+export const isTab = (value: unknown): value is Tab => value instanceof TabValue;
+
+/**
+ * The default tab every Story's root chain runs in.
+ */
+export const DEFAULT_TAB: Tab = new TabValue("main");
+
+/**
+ * What a dying open's held store batches become: `abort` leaves the records as before them, as
+ * Safari does; `land` applies them in issue order, as Chrome does. The dead page hears neither.
+ */
+export type Inflight = "abort" | "land";
+
+/**
+ * A storage word: what the run's store does to its next batch (`hold`, `refuse`), to its oldest
+ * held batch (`release`, `refuseHeld`), to the next load (`refuseLoad`), or to every live
+ * connection (`close`, and `wipe`, which also removes every record).
+ */
+export type StorageWord =
+  | "hold"
+  | "refuse"
+  | "release"
+  | "refuseHeld"
+  | "refuseLoad"
+  | "close"
+  | "wipe";
 
 /**
  * How a fake call's cleanup ends when the call is interrupted: it dies with a defect, or fails
@@ -36,11 +98,23 @@ export type Cleanup = "dies" | "fails";
  */
 export type WorldWord = Data.TaggedEnum<{
   control: { server: AnyServer; control: string; input: Values };
-  wire: { server: AnyServer; endpoint: string; word: "hold" | "release" | "lose" | "drop"; at: At };
+  wire: {
+    server: AnyServer;
+    endpoint: string;
+    word: "hold" | "release" | "lose" | "drop" | "never" | "duplicate" | "refuse" | "close";
+    at: At;
+    times: number;
+  };
+  late: { server: AnyServer; endpoint: string; after: Duration.Input };
   cleanup: { server: AnyServer; endpoint: string; outcome: Cleanup };
-  storage: { word: "hold" | "refuse" | "release" | "refuseHeld" | "refuseLoad" };
+  // `reason` is what a refusal answers with: `refuse`'s own, or the store's for refuseHeld and
+  // refuseLoad; the other words read none.
+  storage: { word: StorageWord; reason: StorageReason };
   stored: { key: string; text: string };
+  mutated: { kind: MutationKind };
   network: { word: "offline" | "online" };
+  lockLost: { tab: Tab };
+  locksAbsent: {};
 }>;
 
 /**
@@ -71,9 +145,17 @@ export type Step = Data.TaggedEnum<{
   disposeRuntime: { forget: boolean };
   world: { words: ReadonlyArray<WorldWord> };
   advance: { duration: Duration.Input };
-  reload: { reattach: boolean; heldWrites: "abort" | "land" };
-  hide: {};
-  show: {};
+  // A tab's death, then its next open; `lostAcked` is written only when the Story names it.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a dishonest death word: absent unless the Story writes it
+  reload: { tab: Tab; reattach: boolean; inflight: Inflight; hide: boolean; lostAcked?: number };
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a dishonest death word: absent unless the Story writes it
+  closeTab: { tab: Tab; inflight: Inflight; hide: boolean; lostAcked?: number };
+  openTab: { tab: Tab; steps: ReadonlyArray<Step> };
+  inTab: { tab: Tab; steps: ReadonlyArray<Step> };
+  hide: { tab: Tab };
+  show: { tab: Tab };
+  freeze: { tab: Tab };
+  resume: { tab: Tab };
   checkpoint: { name: string };
   // The exact emits of an actor since its previous emits step, in order; `""` the root's address.
   emits: {
@@ -114,9 +196,24 @@ export const Step = {
   disposeRuntime: builder("Step.disposeRuntime", StepData.disposeRuntime),
   world: builder("Step.world", StepData.world),
   advance: builder("Step.advance", StepData.advance),
-  reload: builder("Step.reload", StepData.reload),
-  hide: builder("Step.hide", StepData.hide),
-  show: builder("Step.show", StepData.show),
+  reload: builder(
+    "Step.reload",
+    (
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Story's reload word: an omitted option takes its default
+      options: Partial<Omit<Extract<Step, { readonly _tag: "reload" }>, "_tag">> = {},
+    ) =>
+      StepData.reload({
+        tab: DEFAULT_TAB,
+        reattach: true,
+        inflight: "abort",
+        hide: true,
+        ...options,
+      }),
+  ),
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
+  hide: builder("Step.hide", (tab: Tab = DEFAULT_TAB) => StepData.hide({ tab })),
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
+  show: builder("Step.show", (tab: Tab = DEFAULT_TAB) => StepData.show({ tab })),
   checkpoint: builder("Step.checkpoint", StepData.checkpoint),
   $is: entry("Step.$is", StepData.$is),
   $match: entry("Step.$match", StepData.$match),

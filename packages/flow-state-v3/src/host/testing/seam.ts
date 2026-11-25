@@ -114,6 +114,7 @@ export const platformOver = (
             });
         });
       },
+      clear: Effect.sync(() => store.clear()),
     }),
   );
 

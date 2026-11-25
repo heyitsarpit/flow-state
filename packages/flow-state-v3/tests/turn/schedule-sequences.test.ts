@@ -372,7 +372,7 @@ const stepsOf = (
 
     const acted = actedOf(base, build, group, move, at);
 
-    const moved = move === "reload" ? [Step.reload({ reattach: true, heldWrites: "abort" })] : [];
+    const moved = move === "reload" ? [Step.reload({ reattach: true, inflight: "abort" })] : [];
 
     const waited = MS[move] === 0 ? [] : [Step.advance({ duration: MS[move] })];
 
@@ -412,7 +412,7 @@ const reopened = (
 ) => [
   Step.world({ words: carried(stored, moves[from] === "away") }),
   Step.advance({ duration: moves.slice(0, from).reduce((sum, m) => sum + MS[m], 0) }),
-  Step.reload({ reattach: true, heldWrites: "abort" }),
+  Step.reload({ reattach: true, inflight: "abort" }),
   ...ensured(build, size),
   Step.checkpoint({ name: `s${String(from)}` }),
 ];

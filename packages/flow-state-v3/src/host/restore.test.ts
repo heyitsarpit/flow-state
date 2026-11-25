@@ -202,6 +202,7 @@ describe("forgetting a scope (Restore R10, I18)", () => {
     const refusing: Store["Service"] = {
       load: Effect.fail(new StorageFailure({ reason: "closed" })),
       write: () => Effect.sync(() => void (writes += 1)),
+      clear: Effect.sync(() => void (writes += 1)),
     };
 
     const built = testing.build(

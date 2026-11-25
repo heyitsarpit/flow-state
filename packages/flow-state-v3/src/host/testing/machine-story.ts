@@ -10,7 +10,7 @@ import type { PropsPatchOf } from "../actor-handle.ts";
 import { app, configOf, runtimeSetup } from "../runtime.ts";
 import type { Snapshot } from "../snapshot.ts";
 import { type Cut, run, type StoryRun } from "./run.ts";
-import { StepData, type Step, type WorldWord } from "./steps.ts";
+import { Step, StepData, type WorldWord } from "./steps.ts";
 import {
   type Fixture,
   type ListedEmit,
@@ -134,7 +134,7 @@ export const machineStory = entry(
           ),
         world: (...words) => next(StepData.world({ words })),
         advance: (duration) => next(StepData.advance({ duration })),
-        reload: () => next(StepData.reload({ reattach: true, heldWrites: "abort" })),
+        reload: () => next(Step.reload({ reattach: true, inflight: "abort" })),
         checkpoint: (name) => chain([...steps, StepData.checkpoint({ name })]),
         // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- run() runs the Story's own steps; an omitted seed keeps the Story's own world
         run: (given?: { readonly steps: ReadonlyArray<Step>; readonly seed?: number }) =>

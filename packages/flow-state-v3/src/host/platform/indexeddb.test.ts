@@ -1,6 +1,6 @@
 import { Effect, Exit, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { type Connection, loadAll, writeBatch } from "./indexeddb.ts";
+import { clearAll, type Connection, writeBatch } from "./indexeddb.ts";
 
 // A connection whose every transaction answers when committed: each request in turn by `outcomes`
 // (success when unnamed), then the transaction completes, as Safari completes a transaction whose
@@ -31,6 +31,8 @@ const stubConnection = (outcomes: ReadonlyArray<"success" | "error">) => {
         error: null,
         objectStore: () => ({
           put: () => request<IDBValidKey>("k"),
+          add: () => request<IDBValidKey>("k"),
+          get: () => request<unknown>(undefined),
           delete: () => request(undefined),
           getAll: () => request<ReadonlyArray<string>>(["text"]),
           getAllKeys: () => request<ReadonlyArray<IDBValidKey>>([["app", "scope", "k"]]),
@@ -59,21 +61,21 @@ describe("the IndexedDB adapter's answers (WriteAhead R12; Safari D1)", () => {
   it("WriteAhead R12: a batch whose every request succeeded and whose transaction completed lands", async () => {
     const { connection } = stubConnection([]);
 
-    expect(Exit.isSuccess(await Effect.runPromiseExit(writeBatch(connection, place, writes)))).toBe(
-      true,
-    );
+    expect(
+      Exit.isSuccess(await Effect.runPromiseExit(writeBatch(connection, place, 1, writes))),
+    ).toBe(true);
   });
 
   it("WriteAhead R12: a batch with a failed request is refused even when its transaction completes", async () => {
     const { connection } = stubConnection(["success", "error"]);
-    const exit = await Effect.runPromiseExit(writeBatch(connection, place, writes));
+    const exit = await Effect.runPromiseExit(writeBatch(connection, place, 1, writes));
 
     expect(Exit.isFailure(exit)).toBe(true);
   });
 });
 
-describe("every transaction commits at once (Safari D3)", () => {
-  it("Safari D3: a write and a load each call commit(), one per transaction", () => {
+describe("a batch and a clear commit at once (Safari D3)", () => {
+  it("Safari D3: a write and a clear each call commit() as they are made, one per transaction", () => {
     Object.defineProperty(globalThis, "IDBKeyRange", {
       configurable: true,
       value: { bound: () => ({}) },
@@ -81,17 +83,16 @@ describe("every transaction commits at once (Safari D3)", () => {
     const { connection, counts } = stubConnection([]);
 
     // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the stub answers inside commit(), so an uncommitted transaction fails at once
-    Effect.runSync(writeBatch(connection, place, writes));
+    Effect.runSync(writeBatch(connection, place, 1, writes));
 
-    // Node has no IDBKeyRange: the load's range is a stand-in there, removed once it ran.
+    // Node has no IDBKeyRange: the clear's range is a stand-in there, removed once it ran.
     // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- the stub answers inside commit(), so an uncommitted transaction fails at once
-    const loaded = Effect.runSync(
-      loadAll(connection, place).pipe(
+    Effect.runSync(
+      clearAll(connection, place, 1).pipe(
         Effect.ensuring(Effect.sync(() => Reflect.deleteProperty(globalThis, "IDBKeyRange"))),
       ),
     );
 
     expect(counts).toEqual({ begun: 2, commits: 2 });
-    expect([...loaded]).toEqual([["k", "text"]]);
   });
 });

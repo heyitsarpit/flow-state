@@ -86,7 +86,7 @@ export const seededStress = Story.app(chatSetup, {
   .send(me, Account.E.SignOut())
   .send(general, Thread.E.Unsend())
   .world(Fake.storage.refuseLoad())
-  .reload({ reattach: false, heldWrites: "land" })
+  .reload({ reattach: false, inflight: "land" })
   .advance("4 millis")
   .send(me, Account.E.SignIn({ who: "ada" }))
   .advance("10 millis")

@@ -62,6 +62,7 @@ describe("the boot's order with the Store among the services (Actors R3, Q3)", (
               return new Map<string, string>();
             }),
             write: () => Effect.void,
+            clear: Effect.void,
           });
         }),
       ),
@@ -119,6 +120,7 @@ const closingStore = (records: Map<string, string>, log: Array<string>) =>
                   onSome: (text) => records.set(w.key, text),
                 });
             }),
+          clear: used("clear", () => records.clear()),
         });
       }),
     ),
@@ -165,7 +167,7 @@ describe("every store use of a disposal runs while the Store is open (Restore R1
 
     expect(outcomeOf(exit)).toBe("ran");
     expect([...records.keys()]).toEqual([]);
-    expect(log.slice(-3)).toEqual(["load", "delete", "store closed"]);
+    expect(log.slice(-2)).toEqual(["clear", "store closed"]);
   });
 
   it("Actors R23: the disposal's last write lands on a Store that closes with the services, before it closes", async () => {

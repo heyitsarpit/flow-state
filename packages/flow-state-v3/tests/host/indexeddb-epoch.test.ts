@@ -1,7 +1,7 @@
+/* oxlint-disable lint-bomb/no-runtime-typeof, lint-bomb/no-nested-conditional-expression, lint-bomb/prefer-inferred-return-types, lint-bomb/require-safety-comment-for-type-assertion, typescript/no-unsafe-type-assertion, flow-state/no-json-stringify, lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts, flow-state/no-timers, lint-bomb/no-module-level-mutable-state -- a stand-in for the page's IndexedDB in the DOM's own shapes: its keys compare by type, its fields are null until set, its answers come in microtasks, and the page has one global factory */
 import { Context, Effect, Layer, Option } from "effect";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { layerIndexedDb } from "../../../src/host/platform/indexeddb.ts";
-import { Store, StoreScope } from "../../../src/host/persistence.ts";
+import { describe, expect, it } from "vite-plus/test";
+import { layerIndexedDb, Store, StoreScope } from "../../src/host/persistence.ts";
 import { epochCases } from "./epoch-cases.ts";
 
 // The IndexedDB adapter's epoch in Node, over a stand-in for the page's IndexedDB that keeps
@@ -60,6 +60,10 @@ const makeIndexedDb = () => {
       close: () => void (closed = true),
       onversionchange: null,
       createObjectStore: () => ({}),
+      // IndexedDB's own rules: each request runs in order in a later task whether or not the
+      // transaction was committed; a request's error aborts the transaction (no listener here
+      // prevents it); after commit() no request may be made; once no request is left and the
+      // last success has been heard, the transaction completes.
       transaction: (_name: string, mode: string, options?: { readonly durability?: string }) => {
         if (closed) throw new DOMException("closed", "InvalidStateError");
         const seen: Opened = { mode, durability: options?.durability, ops: [], outcome: "open" };
@@ -67,35 +71,56 @@ const makeIndexedDb = () => {
         const staged = new Map(records);
         const queue: Array<() => void> = [];
         const heard = new Map<string, Array<() => void>>();
-        let aborted = false;
+        let committing = false;
+        let scheduled = false;
+
+        const finish = (outcome: "complete" | "abort") => {
+          if (seen.outcome !== "open") return;
+          seen.outcome = outcome;
+
+          if (outcome === "complete") {
+            records.clear();
+
+            for (const [k, v] of staged) records.set(k, v);
+          }
+
+          for (const l of heard.get(outcome) ?? []) l();
+        };
+
+        const drain = () => {
+          scheduled = false;
+
+          while (queue.length > 0 && seen.outcome === "open") queue.shift()?.();
+
+          if (seen.outcome === "open" && queue.length === 0) finish("complete");
+        };
+
+        const schedule = () => {
+          if (scheduled) return;
+          scheduled = true;
+          queueMicrotask(drain);
+        };
 
         const tx = {
           error: null as DOMException | null,
           addEventListener: (type: string, l: () => void) =>
             void heard.set(type, [...(heard.get(type) ?? []), l]),
           abort: () => {
-            aborted = true;
+            if (committing || seen.outcome !== "open")
+              throw new DOMException("finishing", "InvalidStateError");
             tx.error = new DOMException("aborted", "AbortError");
+            finish("abort");
           },
           commit: () => {
-            queueMicrotask(() => {
-              for (const run of queue) {
-                if (aborted) break;
-                run();
-              }
-
-              seen.outcome = aborted ? "abort" : "complete";
-
-              if (!aborted) {
-                records.clear();
-                for (const [k, v] of staged) records.set(k, v);
-              }
-
-              for (const l of heard.get(aborted ? "abort" : "complete") ?? []) l();
-            });
+            if (committing) throw new DOMException("committing", "InvalidStateError");
+            committing = true;
+            schedule();
           },
           objectStore: () => {
             const request = <A>(op: string, act: () => A) => {
+              if (committing || seen.outcome !== "open")
+                throw new DOMException("inactive", "TransactionInactiveError");
+
               const r = {
                 result: undefined as A | undefined,
                 error: null as DOMException | null,
@@ -106,9 +131,22 @@ const makeIndexedDb = () => {
 
               queue.push(() => {
                 seen.ops.push(op);
-                r.result = act();
+
+                try {
+                  r.result = act();
+                } catch (e) {
+                  r.error = e as DOMException;
+
+                  for (const l of r.listeners.get("error") ?? []) l();
+                  tx.error = r.error;
+                  finish("abort");
+
+                  return;
+                }
+
                 for (const l of r.listeners.get("success") ?? []) l();
               });
+              schedule();
 
               return r;
             };
@@ -121,6 +159,13 @@ const makeIndexedDb = () => {
             return {
               put: (value: unknown, key: Key) =>
                 request("put", () => {
+                  staged.set(textOf(key), { key, value });
+
+                  return key;
+                }),
+              add: (value: unknown, key: Key) =>
+                request("add", () => {
+                  if (staged.has(textOf(key))) throw new DOMException("exists", "ConstraintError");
                   staged.set(textOf(key), { key, value });
 
                   return key;
@@ -169,21 +214,22 @@ const makeIndexedDb = () => {
 
 let world = makeIndexedDb();
 
-beforeEach(() => {
+// A fresh stand-in as the page's IndexedDB: the contract's cases share one, each in its own scope;
+// each adapter row below starts its own.
+const install = () => {
   world = makeIndexedDb();
   Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: world.factory });
   Object.defineProperty(globalThis, "IDBKeyRange", { configurable: true, value: { bound } });
-});
+};
 
-afterEach(() => {
-  Reflect.deleteProperty(globalThis, "indexedDB");
-  Reflect.deleteProperty(globalThis, "IDBKeyRange");
-});
+install();
 
 epochCases("layerIndexedDb over IndexedDB's rules", () => layerIndexedDb({ database: "epoch" }));
 
-const used = (body: (store: Store["Service"]) => Effect.Effect<unknown, unknown>) =>
-  Effect.runPromise(
+const used = (body: (store: Store["Service"]) => Effect.Effect<unknown, unknown>) => {
+  install();
+
+  return Effect.runPromise(
     Effect.scoped(
       Layer.build(
         Layer.provide(
@@ -193,6 +239,7 @@ const used = (body: (store: Store["Service"]) => Effect.Effect<unknown, unknown>
       ).pipe(Effect.flatMap((built) => body(Context.get(built, Store)))),
     ),
   );
+};
 
 describe("the IndexedDB adapter asks strict durability and claims in one transaction (Persistence O1, O7)", () => {
   it("Persistence O1: the load's transaction is readwrite with durability strict", async () => {
@@ -238,11 +285,12 @@ describe("the IndexedDB adapter asks strict durability and claims in one transac
     expect(cleared[0]?.outcome).toBe("complete");
   });
 
-  it("Host R16: a write checks the epoch first, inside its own transaction", async () => {
+  it("Host R16: a write checks the fence first, inside its own transaction, reading nothing", async () => {
     await used((store) =>
       Effect.andThen(store.load, store.write([{ key: "k", value: Option.some("v") }])),
     );
 
-    expect(world.opened[1]?.ops[0]).toBe("get");
+    expect(world.opened[1]?.ops[0]).toBe("add");
+    expect(world.opened[1]?.ops).not.toContain("get");
   });
 });

@@ -34,7 +34,7 @@ export const neverSentDisposed = cellsStory("cells/never-sent-disposed")
   .send(cellsCheckout, visa)
   .disposeRuntime()
   .advance("6 seconds")
-  .reload({ heldWrites: "land" })
+  .reload({ inflight: "land" })
   .checkpoint("reloaded");
 
 /**

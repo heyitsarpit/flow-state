@@ -6,18 +6,17 @@ import {
   bankSetup,
   mainCustomer,
   rent,
-} from "../../../fixtures/transfers/app.ts";
-import { Customer } from "../../../fixtures/transfers/machines/customer.ts";
-import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
-import { Bank } from "../../../fixtures/transfers/server/bank.ts";
-import { AccountsFake, BankFake } from "../../../fixtures/transfers/server/layer.ts";
-import { planRent } from "../../../fixtures/transfers/stories/usual.ts";
-import { Fake, Story, type Cut, type StoryRun, Tab } from "../../../src/host/testing/index.ts";
-import { RuntimeDefaults } from "../../../src/index.ts";
-import { checked } from "../../rules/rules.ts";
+} from "../../fixtures/transfers/app.ts";
+import { Customer } from "../../fixtures/transfers/machines/customer.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import { Bank } from "../../fixtures/transfers/server/bank.ts";
+import { AccountsFake, BankFake } from "../../fixtures/transfers/server/layer.ts";
+import { planRent } from "../../fixtures/transfers/stories/usual.ts";
+import { Fake, Story, type Cut, type StoryRun, Tab } from "../../src/host/testing/index.ts";
+import { RuntimeDefaults } from "../../src/index.ts";
+import { checked } from "../rules/rules.ts";
 
-// Called optionally until `Tab` is built, so each row that uses it fails on its own.
-const second = Tab?.("second");
+const second = Tab("second");
 
 // A tab's death (Host R5, I11; the Tabs algorithm's Death): inside the Dying window the hide
 // listeners drain and issue (`pagehide`), unless the death is a crash (`hide: false`) or the page
@@ -72,6 +71,7 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
     const run = checked(
       await reopened(planned("death/pagehide-abort").closeTab({ inflight: "abort" })).run(),
     );
+
     const last = batchesOf(run, 1).at(-1);
 
     expect(last?.status).toBe("aborted");
@@ -100,6 +100,7 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
     const flushed = checked(
       await planned("death/reload-flush").reload({ inflight: "land" }).checkpoint("back").run(),
     );
+
     const crashed = checked(
       await planned("death/reload-crash")
         .reload({ inflight: "land", hide: false })
@@ -186,6 +187,7 @@ describe("the fate of held batches (Host R5, I11)", () => {
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
       .checkpoint("first");
+
     const first = (await story.run()).checkpoints.first.records.stored;
 
     const run = await story
@@ -204,6 +206,7 @@ describe("the fate of held batches (Host R5, I11)", () => {
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
       .checkpoint("sent");
+
     const sent = (await story.run()).checkpoints.sent.records.stored;
     const run = await story.closeTab({ inflight: "land", lostAcked: 0 }).run();
 
@@ -218,6 +221,7 @@ describe("the fate of held batches (Host R5, I11)", () => {
       .ensure(account)
       .checkpoint("loaded")
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }));
+
     const loaded = (await story.run()).checkpoints.loaded.records.stored;
     const run = await story.closeTab({ inflight: "land", lostAcked: 99 }).run();
 
@@ -235,6 +239,7 @@ describe("a dead open is never answered (Host I11)", () => {
       .world(Bank.transfer.hold())
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
       .checkpoint("sent");
+
     const heard = (await story.run()).evidence.length;
     const run = await story.closeTab().world(Bank.transfer.release()).run();
 

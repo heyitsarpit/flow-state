@@ -48,6 +48,7 @@ const hungStoreTab = (cleanup: Effect.Effect<void, StorageFailure>) => {
   const store: Store["Service"] = {
     load: Effect.succeed(new Map<string, string>()),
     write: () => hung(cleanup),
+    clear: hung(cleanup),
   };
 
   return reporting({
@@ -748,7 +749,11 @@ describe("a store write interrupted at the close (Restore R10, Actors R23)", () 
     const edge = makeEdge(tab.platform, work, {
       captureMs: 0,
       store: () =>
-        Store.of({ load: Effect.succeed(new Map()), write: () => hung(Effect.die(died)) }),
+        Store.of({
+          load: Effect.succeed(new Map()),
+          write: () => hung(Effect.die(died)),
+          clear: Effect.void,
+        }),
       capture: () => undefined,
       answered: (_, landed) => void answers.push(landed),
     });

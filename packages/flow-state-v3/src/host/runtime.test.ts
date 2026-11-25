@@ -304,7 +304,7 @@ describe("Runtime", () => {
 
 describe("the Runtime's host listeners (Actors R22)", () => {
   it("Actors R22: a disposed Runtime leaves no listener on its host's page", () => {
-    const listeners = new Set<() => void>();
+    const listeners = new Set<(why: "hidden" | "pagehide") => void>();
 
     const platform = Context.make(
       Host,
@@ -359,7 +359,7 @@ describe("a defect inside a step (Actors R25)", () => {
         }),
       ),
       Store,
-      Store.of({ load: Effect.succeed(broken), write: () => Effect.void }),
+      Store.of({ load: Effect.succeed(broken), write: () => Effect.void, clear: Effect.void }),
     );
 
     const { runtime } = buildRuntime(
@@ -403,7 +403,7 @@ describe("a defect inside a step (Actors R25)", () => {
         }),
       ),
       Store,
-      Store.of({ load: Effect.succeed(broken), write: () => Effect.void }),
+      Store.of({ load: Effect.succeed(broken), write: () => Effect.void, clear: Effect.void }),
     );
 
     const { runtime } = buildRuntime(
@@ -515,6 +515,7 @@ const tallyOver = (store: Map<string, string>, sessionSeed: string) =>
                 onSome: (text) => store.set(w.key, text),
               });
           }),
+        clear: Effect.sync(() => store.clear()),
       }),
     ),
     () => undefined,
@@ -680,7 +681,7 @@ const trappedHost = () => {
         }),
       ),
       Store,
-      Store.of({ load: Effect.succeed(new Map()), write: () => Effect.void }),
+      Store.of({ load: Effect.succeed(new Map()), write: () => Effect.void, clear: Effect.void }),
     ),
     () => {
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the planted throw these tests are about

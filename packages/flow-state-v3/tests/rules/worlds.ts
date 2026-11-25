@@ -49,7 +49,7 @@ export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted
 
           const steps = [
             ...story.steps,
-            Step.reload({ reattach: true, heldWrites: "abort" }),
+            Step.reload({ reattach: true, inflight: "abort" }),
             // The cut right after the reload lets Restore I1 judge it.
             Step.checkpoint({ name: "~reloaded" }),
             // Each writer is ensured with the context its Story's ref gave it, as an app does.

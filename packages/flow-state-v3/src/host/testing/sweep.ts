@@ -133,7 +133,7 @@ const waitsOnHeld = (view: View, phase: Phase["_tag"], actor: ActorId) =>
       (lane) =>
         lane.phase === phase &&
         lane.actor === actorKey(actor) &&
-        (view.heldWrites[0] ?? []).includes(lane.attempt),
+        (view.inflight[0] ?? []).includes(lane.attempt),
     );
 
 // The steps of a fault given while a write stands in its phase, or none when it cannot fire there.
@@ -141,13 +141,13 @@ const waitsOnHeld = (view: View, phase: Phase["_tag"], actor: ActorId) =>
 // write, which fires later, when that write is issued, and is judged then.
 const faultOf = (fault: Fault, phase: Phase["_tag"], actor: ActorId, view: View) => {
   const steps: Record<Fault, () => ReadonlyArray<Step>> = {
-    reload: () => [StepData.reload({ reattach: true, heldWrites: "abort" })],
+    reload: () => [Step.reload({ reattach: true, inflight: "abort" })],
     "lost answer": () =>
       Option.match(ON_WIRE.has(phase) ? callOf(view, phase, actor) : Option.none(), {
         onNone: () => [],
         onSome: ({ server, endpoint }) => [
           StepData.world({
-            words: [WorldWord.wire({ server, endpoint, word: "lose", at: "response" })],
+            words: [WorldWord.wire({ server, endpoint, word: "lose", at: "response", times: 1 })],
           }),
         ],
       }),
@@ -156,6 +156,7 @@ const faultOf = (fault: Fault, phase: Phase["_tag"], actor: ActorId, view: View)
         words: [
           WorldWord.storage({
             word: waitsOnHeld(view, phase, actor) ? "refuseHeld" : "refuse",
+            reason: waitsOnHeld(view, phase, actor) ? "aborted" : "failed",
           }),
         ],
       }),
@@ -197,7 +198,7 @@ const tryCell = (
 
   const waits = [
     ...Option.toArray(nudge),
-    StepData.world({ words: [WorldWord.storage({ word: "release" })] }),
+    StepData.world({ words: [WorldWord.storage({ word: "release", reason: "failed" })] }),
   ];
 
   const quietly: Source = (view) => {
@@ -232,11 +233,13 @@ const tryCell = (
     if (!fired && stood && waitsOnHeld(view, phase, reach.actor)) {
       fired = true;
 
-      return StepData.world({ words: [WorldWord.storage({ word: "refuseHeld" })] });
+      return StepData.world({
+        words: [WorldWord.storage({ word: "refuseHeld", reason: "aborted" })],
+      });
     }
 
     const step = !fired && stood ? waits.shift() : undefined;
-    const pointless = step?._tag === "world" && view.heldWrites.length === 0;
+    const pointless = step?._tag === "world" && view.inflight.length === 0;
 
     return step === undefined || pointless ? quietly(view) : step;
   };

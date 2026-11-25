@@ -51,7 +51,7 @@ export const positionsOf = (length: number, every = false) => {
  * variant breaks a run rule.
  */
 export const sweptClean = async (stories: ReadonlyArray<Scripted<string>>, every = false) => {
-  const reload = Step.reload({ reattach: true, heldWrites: "abort" });
+  const reload = Step.reload({ reattach: true, inflight: "abort" });
 
   for (const story of stories) {
     // oxlint-disable-next-line no-await-in-loop -- one sweep at a time: each is its own world

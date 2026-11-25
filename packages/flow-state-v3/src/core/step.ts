@@ -1,6 +1,6 @@
 import { Option } from "effect";
 import { Act } from "./evidence-of.ts";
-import { Input } from "./input.ts";
+import { Input, Stored } from "./input.ts";
 import { makeAnswers } from "./answers.ts";
 import { makeDisposal } from "./disposal.ts";
 import { makeIncarnations } from "./incarnations.ts";
@@ -17,7 +17,7 @@ import { Alarm, byDeadline } from "./alarms.ts";
 import { Change } from "./change.ts";
 import { scheduleOrder } from "./schedule-plan.ts";
 
-export { CallResult, Input } from "./input.ts";
+export { CallResult, Input, Stored } from "./input.ts";
 
 export type { Env, Machines } from "./tx.ts";
 
@@ -120,13 +120,20 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     Start: () => setLife(Life.Booting()),
     Boot: ({ stored }) => {
       setLife(Life.Open());
-      // A store that failed to load is never written: the Runtime runs without persistence.
-      Option.match(stored, {
-        onNone: () => {
+      // A store that failed to load is never written, nor is one another open holds: the Runtime
+      // runs without persistence and says why once.
+      Stored.$match(stored, {
+        Loaded: ({ records }) => incarnations.boot(records),
+        Refused: () => {
           tx.noPersistence();
           tx.act(Act.Reported({ code: "StorageFailure", record: Option.none(), reason: "load" }));
         },
-        onSome: incarnations.boot,
+        Second: () => {
+          tx.noPersistence();
+          tx.act(
+            Act.Reported({ code: "SecondTabNoPersistence", record: Option.none(), reason: "load" }),
+          );
+        },
       });
     },
     BootFailed: () => setLife(Life.Failed()),

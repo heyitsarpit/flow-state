@@ -194,18 +194,13 @@ const forgetRun = (outcome: ForgetOutcome) =>
   ForgetOutcome.$match(outcome, {
     Nothing: () => Effect.void,
     Delete: ({ store }) =>
-      store.load.pipe(
-        Effect.flatMap((saved) =>
-          store.write([...saved.keys()].map((key) => ({ key, value: Option.none() }))),
-        ),
-        Effect.mapError((refused) => unforgotten(refused.reason)),
-      ),
+      store.clear.pipe(Effect.mapError((refused) => unforgotten(refused.reason))),
     Refuse: ({ reason }) => Effect.fail(unforgotten(reason)),
   });
 
 /**
  * The scope's Store as the Runtime holds it, whichever host gave it: once the services' Scope
- * starts its release every load and write refuses `closed` without reaching the store, as a closed
+ * starts its release every load, write and clear refuses `closed` without reaching the store, as a closed
  * connection's would, so no stage of a close uses it late.
  */
 export const heldUntilReleased = (given: Store["Service"], services: Scope.Scope) =>
@@ -225,7 +220,11 @@ export const heldUntilReleased = (given: Store["Service"], services: Scope.Scope
         open.services ? use : Effect.fail(new StorageFailure({ reason: "closed" })),
       );
 
-    return Store.of({ load: guarded(given.load), write: (batch) => guarded(given.write(batch)) });
+    return Store.of({
+      load: guarded(given.load),
+      write: (batch) => guarded(given.write(batch)),
+      clear: guarded(given.clear),
+    });
   });
 
 /**

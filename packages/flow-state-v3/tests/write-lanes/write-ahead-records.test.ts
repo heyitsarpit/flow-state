@@ -164,7 +164,7 @@ describe("a re-send's capture (WriteAhead R13)", () => {
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
       .world(Fake.storage.hold())
       .send(account, Transfers.E.Resend({ transferId: "t1" }))
-      .reload({ heldWrites: "land" })
+      .reload({ inflight: "land" })
       .checkpoint("booted")
       .run();
 
@@ -337,7 +337,7 @@ describe("a batch the store holds and then refuses (WriteAhead R10, R12)", () =>
         .world(Fake.storage.hold())
         .ensure(lamp)
         .send(lamp, Lamp.E.Press())
-        .reload({ reattach: false, heldWrites: "land" })
+        .reload({ reattach: false, inflight: "land" })
         .checkpoint("held landed")
         .run(),
     );

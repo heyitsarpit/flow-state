@@ -1,6 +1,6 @@
 import { Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Store, StoreScope, type StoreWrite } from "../../src/host/persistence.ts";
+import { Store, StorageFailure, StoreScope, type StoreWrite } from "../../src/host/persistence.ts";
 import { Fake, storeContract } from "../../src/host/testing/index.ts";
 
 storeContract("Fake.storage", Fake.storage.layer(), { describe, it });
@@ -9,26 +9,58 @@ storeContract("Fake.storage", Fake.storage.layer(), { describe, it });
 type Flaw = (batch: ReadonlyArray<StoreWrite>) => ReadonlyArray<StoreWrite>;
 
 // A store a user writes over plain Maps, as a custom adapter would be: one Map per app and scope,
-// kept outside the Layer so a later build loads what an earlier one wrote.
+// kept outside the Layer so a later build loads what an earlier one wrote, with the number of the
+// last claim; each build remembers its own claim and closes with its Scope.
 const mapStore = (flaw: Flaw = (batch) => batch) => {
-  const scopes = new Map<string, Map<string, string>>();
+  const scopes = new Map<string, { readonly records: Map<string, string>; claim: number }>();
 
   return Layer.effect(
     Store,
-    Effect.map(Effect.service(StoreScope), ({ app, scope }) => {
-      const records = scopes.get(`${app} ${scope}`) ?? new Map<string, string>();
-      scopes.set(`${app} ${scope}`, records);
+    Effect.gen(function* () {
+      const { app, scope } = yield* StoreScope;
+
+      const kept = scopes.get(`${app} ${scope}`) ?? {
+        records: new Map<string, string>(),
+        claim: 0,
+      };
+
+      scopes.set(`${app} ${scope}`, kept);
+      const own = { claim: 0, open: true };
+      yield* Effect.addFinalizer(() => Effect.sync(() => void (own.open = false)));
+
+      const refused = () => {
+        if (!own.open) return Option.some(new StorageFailure({ reason: "closed" }));
+
+        return own.claim === 0 || own.claim !== kept.claim
+          ? Option.some(new StorageFailure({ reason: "fenced" }))
+          : Option.none();
+      };
+
+      const guarded = (act: () => void) =>
+        Effect.suspend(() =>
+          Option.match(refused(), { onSome: Effect.fail, onNone: () => Effect.sync(act) }),
+        );
 
       return Store.of({
-        load: Effect.sync(() => new Map(records)),
+        load: Effect.suspend(() => {
+          if (!own.open) return Effect.fail(new StorageFailure({ reason: "closed" }));
+          kept.claim += 1;
+          own.claim = kept.claim;
+
+          return Effect.succeed(new Map(kept.records));
+        }),
         write: (batch) =>
-          Effect.sync(() => {
+          guarded(() => {
             for (const w of flaw(batch))
               Option.match(w.value, {
-                onNone: () => records.delete(w.key),
-                onSome: (text) => records.set(w.key, text),
+                onNone: () => kept.records.delete(w.key),
+                onSome: (text) => kept.records.set(w.key, text),
               });
           }),
+        clear: guarded(() => {
+          kept.records.clear();
+          kept.claim += 1;
+        }),
       });
     }),
   );

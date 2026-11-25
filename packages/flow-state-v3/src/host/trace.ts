@@ -5,8 +5,9 @@ import type { Values } from "../core/compiled.ts";
 import { actorKey } from "../core/world.ts";
 import type { Purpose } from "./host.ts";
 import { OwnerRecord } from "./owners/owners.ts";
-import type { Batch, CallEntry, CallName } from "./testing/fake.ts";
-import { Step, StepData, type Tab, WorldWord } from "./testing/steps.ts";
+import type { Batch } from "./testing/fake-store.ts";
+import type { CallEntry, CallName } from "./testing/fake.ts";
+import { type Step, StepData, type TabOpen as Tab, WorldWord } from "./testing/steps.ts";
 
 /**
  * What one trace event records: a step at its start, a call an endpoint received, a store write
@@ -84,15 +85,26 @@ const listText = (label: string, items: ReadonlyArray<string>) =>
 const wordText = (word: WorldWord) =>
   WorldWord.$match(word, {
     control: ({ server, control, input }) => `${server.name}.${control} ${json(input)}`,
-    wire: ({ server, endpoint, word: kind, at }) =>
-      `${server.name}.${endpoint} ${kind}${kind === "release" ? "" : ` at ${at}`}`,
+    wire: ({ server, endpoint, word: kind, at, times }) =>
+      `${server.name}.${endpoint} ${kind}${kind === "release" ? "" : ` at ${at}`}${times > 1 ? ` ${times} times` : ""}`,
+    late: ({ server, endpoint, after }) =>
+      `${server.name}.${endpoint} late ${Duration.toMillis(Duration.fromInputUnsafe(after))} ms`,
     cleanup: ({ server, endpoint, outcome }) => `${server.name}.${endpoint} cleanup ${outcome}`,
-    storage: ({ word: kind }) => `storage ${kind}`,
+    storage: ({ word: kind, reason }) => `storage ${kind}${kind === "refuse" ? ` ${reason}` : ""}`,
     stored: ({ key, text }) => `storage put ${key} ${text}`,
+    mutated: ({ kind }) => `storage mutate ${kind}`,
     network: ({ word: kind }) => `network ${kind}`,
+    lockLost: ({ tab }) => `lock lost ${tab.name}`,
+    locksAbsent: () => "locks absent",
   });
 
-const stepText = (step: Step) =>
+// A death's words beyond the default: the inflight fate, a crash, and lost acknowledgements.
+// oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- a dishonest death word: absent unless the Story writes it
+const deathText = (inflight: string, hide: boolean, lostAcked: number | undefined) =>
+  `${inflight === "land" ? ", inflight land" : ""}${hide ? "" : ", crash"}${lostAcked === undefined ? "" : `, ${lostAcked} acknowledged lost`}`;
+
+// RETURN_TYPE: recursive: a scope's text holds its own steps' text.
+const stepText = (step: Step): string =>
   StepData.$match(step, {
     ensure: ({ actor }) => `ensure ${actorKey(actor)}`,
     create: ({ machine }) => `create ${machine}`,
@@ -104,10 +116,16 @@ const stepText = (step: Step) =>
     disposeRuntime: ({ forget }) => (forget ? "disposeRuntime with forget" : "disposeRuntime"),
     world: ({ words }) => `world ${words.map(wordText).join(", ")}`,
     advance: ({ duration }) => `advance ${Duration.toMillis(duration)} ms`,
-    reload: ({ reattach, heldWrites }) =>
-      `reload${reattach ? "" : " without reattach"}${heldWrites === "land" ? ", held writes land" : ""}`,
-    hide: () => "hide",
-    show: () => "show",
+    reload: ({ tab, reattach, inflight, hide, lostAcked }) =>
+      `reload ${tab.name}${reattach ? "" : " without reattach"}${deathText(inflight, hide, lostAcked)}`,
+    closeTab: ({ tab, inflight, hide, lostAcked }) =>
+      `closeTab ${tab.name}${deathText(inflight, hide, lostAcked)}`,
+    openTab: ({ tab, steps }) => `openTab ${tab.name} [${steps.map(stepText).join("; ")}]`,
+    inTab: ({ tab, steps }) => `inTab ${tab.name} [${steps.map(stepText).join("; ")}]`,
+    hide: ({ tab }) => `hide ${tab.name}`,
+    show: ({ tab }) => `show ${tab.name}`,
+    freeze: ({ tab }) => `freeze ${tab.name}`,
+    resume: ({ tab }) => `resume ${tab.name}`,
     checkpoint: ({ name }) => `checkpoint ${name}`,
     emits: ({ actor, emits }) => `emits ${actorKey(actor)} ${json(emits)}`,
   });

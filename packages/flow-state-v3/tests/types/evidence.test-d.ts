@@ -17,7 +17,7 @@ import {
   type Failure,
   Fake,
   type StoryRun,
-  type Tab,
+  type TabOpen as Tab,
   turnsOf,
 } from "../../src/host/testing/index.ts";
 import {
@@ -236,12 +236,12 @@ describe("Diagnostics R2, R7: a diagnostic's details are the keys its code write
 });
 
 describe("Stories R10, R13: the testing tooling's own names are closed", () => {
-  it("a tab's name", () => {
-    expectTypeOf(tab.name).toEqualTypeOf<"main">();
+  it("a tab's name and open (Host R17: a Story names its tabs)", () => {
+    expectTypeOf(tab.name).toEqualTypeOf<string>();
+    expectTypeOf(tab.open).toEqualTypeOf<number>();
 
-    // @ts-expect-error Stories R10: the only tab is main
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the wrong line the literal type refuses
-    void (tab.name === "mian");
+    // @ts-expect-error Host R17: an open is counted, not named
+    void (tab.open === "first");
   });
 
   it("a property test failure's rule", () => {

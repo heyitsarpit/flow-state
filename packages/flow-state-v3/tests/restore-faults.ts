@@ -58,8 +58,8 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/step.ts",
-        find: "          tx.noPersistence();\n",
-        replace: "",
+        find: "        Refused: () => {\n          tx.noPersistence();\n",
+        replace: "        Refused: () => {\n",
       },
     ],
   },
@@ -97,9 +97,8 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: "          store.write([...saved.keys()].map((key) => ({ key, value: Option.none() }))),",
-        replace:
-          "          store.write([...saved.keys()].filter(() => false).map((key) => ({ key, value: Option.none() }))),",
+        find: "store.clear.pipe(",
+        replace: "Effect.void.pipe(",
       },
     ],
   },

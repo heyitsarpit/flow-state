@@ -217,7 +217,7 @@ describe("Stories T2: forks and generated runs keep the Story's app", () => {
     );
 
     const forked = forkReloads(story, (_at, fork) =>
-      Effect.map(fork(Step.reload({ reattach: true, heldWrites: "abort" }), []), (forkRun) => {
+      Effect.map(fork(Step.reload({ reattach: true, inflight: "abort" }), []), (forkRun) => {
         expectTypeOf(forkRun).toEqualTypeOf<StoryRun<never, Ds>>();
         expectTypeOf(forkRun.end.read(pay)?.state).toEqualTypeOf<
           "IDLE" | "ON.A" | "ON.B" | undefined

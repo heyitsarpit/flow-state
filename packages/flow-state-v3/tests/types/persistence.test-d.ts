@@ -5,6 +5,7 @@ import {
   type ContractRunner,
   Fake,
   type Story,
+  type Tab,
   storeContract,
 } from "../../src/host/testing/index.ts";
 import {
@@ -68,7 +69,9 @@ describe("Pending D9: the store contract and the fake store as a Store Layer", (
 
 describe("WriteAhead R10, T5: a Story hides and shows its tab's page", () => {
   it("a Story has hide and show steps beside reload", () => {
-    expectTypeOf<Story<"a">["hide"]>().toEqualTypeOf<() => Story<"a">>();
-    expectTypeOf<Story<"a">["show"]>().toEqualTypeOf<() => Story<"a">>();
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's own optional tab
+    expectTypeOf<Story<"a">["hide"]>().toEqualTypeOf<(tab?: Tab) => Story<"a">>();
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's own optional tab
+    expectTypeOf<Story<"a">["show"]>().toEqualTypeOf<(tab?: Tab) => Story<"a">>();
   });
 });

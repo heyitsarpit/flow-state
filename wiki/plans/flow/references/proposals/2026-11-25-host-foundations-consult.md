@@ -168,7 +168,7 @@ can differ in what was already told.
 **What I would build** [proposed].
 
 - **Sound by default.** The core's World is plain data and the fake world already has `save()`
-  (code:packages/flow-state-v3/src/host/testing/fake.ts#makeStore). Take the summary as the canonical form of
+  (code:packages/flow-state-v3/src/host/testing/fake-store.ts#makeStore). Take the summary as the canonical form of
   everything: World, edge phase, fake world, rule monitors. The identity is trivially a congruence; coarsen only
   with a reason.
 - **Two witnesses per class.** When a second path reaches a known summary, extend both by one step once and compare

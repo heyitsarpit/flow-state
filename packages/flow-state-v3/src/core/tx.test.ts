@@ -1,7 +1,7 @@
 import { makeFreezer } from "./frozen.ts";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Input } from "./input.ts";
+import { Input, Stored } from "./input.ts";
 import { step } from "./step.ts";
 import { retain } from "./tx.ts";
 import { emptyWorld } from "./world.ts";
@@ -15,7 +15,7 @@ describe("a step's world (Turn realization)", () => {
     const open = step(
       new Map(),
       booting,
-      Input.Boot({ stored: Option.some(new Map()) }),
+      Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }),
       env,
     ).world;
 
@@ -30,14 +30,14 @@ describe("a step's world (Turn realization)", () => {
     const open = step(
       new Map(),
       booting,
-      Input.Boot({ stored: Option.some(new Map()) }),
+      Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }),
       env,
     ).world;
 
     const again = step(
       new Map(),
       booting,
-      Input.Boot({ stored: Option.some(new Map()) }),
+      Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }),
       env,
     ).world;
 

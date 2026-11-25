@@ -317,7 +317,7 @@ const bootAfter = async (
       steps: [
         ...story.steps,
         Step.world({ words: [Fake.storage.put(put.key, put.text)] }),
-        Step.reload({ reattach: false, heldWrites: "abort" }),
+        Step.reload({ reattach: false, inflight: "abort" }),
         Step.checkpoint({ name: "corrupt-booted" }),
         ...ensures,
       ],

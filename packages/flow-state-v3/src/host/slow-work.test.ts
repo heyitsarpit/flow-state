@@ -62,6 +62,7 @@ const timed = (clock: Option.Option<{ ms: number }>) => {
                 onSome: (text) => store.set(w.key, text),
               });
           }),
+        clear: Effect.sync(() => store.clear()),
       }),
     ),
     () => undefined,

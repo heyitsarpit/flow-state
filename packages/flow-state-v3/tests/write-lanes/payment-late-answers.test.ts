@@ -34,7 +34,7 @@ it("PAY-18: an acknowledgement that landed unheard sends nothing, and the boot r
       .send(checkout, VISA)
       .advance("10 seconds")
       .checkpoint("waiting")
-      .reload({ heldWrites: "land" })
+      .reload({ inflight: "land" })
       .checkpoint("reloaded"),
   );
 

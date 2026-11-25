@@ -208,7 +208,7 @@ describe("PAY-09 (WriteAhead R10, Restore R1)", () => {
         .send(checkout, START)
         .world(Fake.storage.hold())
         .send(checkout, VISA)
-        .reload({ heldWrites: "land" })
+        .reload({ inflight: "land" })
         .checkpoint("reloaded"),
     );
 

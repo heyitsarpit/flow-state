@@ -27,10 +27,10 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     rule: "Stories R13",
     edits: [
       {
-        file: "src/host/testing/fake.ts",
-        find: '      ))\n        mark(out, "aborted");',
+        file: "src/host/testing/fake-store.ts",
+        find: '        else answeredAs(out, { ...out.batch, status: "aborted", answered: Option.none() });',
         replace:
-          '      )) {\n        mark(out, "aborted");\n        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));\n      }',
+          '        else {\n          answeredAs(out, { ...out.batch, status: "aborted", answered: Option.none() });\n          Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));\n        }',
       },
     ],
   },
@@ -41,9 +41,9 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     rule: "Stories R13",
     edits: [
       {
-        file: "src/host/testing/fake.ts",
-        find: '      ))\n        mark(out, "aborted");',
-        replace: "      ))\n        void out;",
+        file: "src/host/testing/fake-store.ts",
+        find: '        else answeredAs(out, { ...out.batch, status: "aborted", answered: Option.none() });',
+        replace: "        else void out;",
       },
     ],
   },
@@ -55,7 +55,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/fake.ts",
-        find: "    if (Option.isSome(exit) && alive(entry.open) && !gone.has(entry.answer)) {",
+        find: "    if (Option.isSome(exit) && alive(entry.tab) && !gone.has(entry.answer)) {",
         replace: "    if (Option.isSome(exit) && !gone.has(entry.answer)) {",
       },
     ],
@@ -68,8 +68,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/fake.ts",
-        find: "    if (Option.isSome(exit) && alive(entry.open) && !gone.has(entry.answer)) {",
-        replace: "    if (Option.isSome(exit) && alive(entry.open)) {",
+        find: "    if (Option.isSome(exit) && alive(entry.tab) && !gone.has(entry.answer)) {",
+        replace: "    if (Option.isSome(exit) && alive(entry.tab)) {",
       },
     ],
   },
@@ -81,7 +81,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "      tab.settle();\n\n      return !tab.queued() && !built.driver.pending();",
+        find: "      clock.settle();\n\n      return !clock.queued() && !built.driver.pending();",
         replace: "      return true;",
       },
     ],
@@ -94,9 +94,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/fake.ts",
-        find: '        } else mark(index, "dropped at request");',
-        replace:
-          '        } else {\n          handled(server, endpoint, input);\n          mark(index, "dropped at request");\n        }',
+        find: '      if (at === "response") handled(call.server, call.endpoint, call.input);',
+        replace: "      handled(call.server, call.endpoint, call.input);",
       },
     ],
   },
@@ -120,9 +119,9 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     rule: "Stories I15",
     edits: [
       {
-        file: "src/host/testing/fake.ts",
-        find: "    data: () => new Map(data),",
-        replace: "    data: () => data,",
+        file: "src/host/platform/memory.ts",
+        find: "    records: () => new Map(records),",
+        replace: "    records: () => records,",
       },
     ],
   },
@@ -134,8 +133,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "    for (const { actor, context, count } of uses.values())\n      for (let k = 0; k < count; k++) attach(opened, actor, context);",
-        replace: "    uses.clear();",
+        find: "    for (const { actor, context, count } of next.uses.values())\n      for (let k = 0; k < count; k++) attach(next.opened, actor, context);",
+        replace: "    next.uses.clear();",
       },
     ],
   },
@@ -255,9 +254,9 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/store-contract.ts",
-        find: 'import { Store, StoreScope, type StoreWrite } from "../store.ts";',
+        find: 'import { Store, type StorageFailure, StoreScope, type StoreWrite } from "../store.ts";',
         replace:
-          'import "vite-plus/test";\nimport { Store, StoreScope, type StoreWrite } from "../store.ts";',
+          'import "vite-plus/test";\nimport { Store, type StorageFailure, StoreScope, type StoreWrite } from "../store.ts";',
       },
     ],
   },
@@ -307,9 +306,10 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     rule: "Stories R13",
     edits: [
       {
-        file: "src/host/testing/fake.ts",
-        find: '        apply(out.writes);\n        mark(out, "landed");\n      }\n    },',
-        replace: '        mark(out, "landed");\n      }\n    },',
+        file: "src/host/testing/fake-store.ts",
+        find: '        if (inflight === "land") land(out, Option.none());',
+        replace:
+          '        if (inflight === "land") answeredAs(out, { ...out.batch, status: "landed", answered: Option.none() });',
       },
     ],
   },
@@ -333,10 +333,10 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     rule: "Stories R11",
     edits: [
       {
-        file: "src/host/testing/fake.ts",
-        find: '        mark(out, "refused");\n        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));',
+        file: "src/host/testing/fake-store.ts",
+        find: '          status: "refused",\n          reason: "aborted",\n          answered: Option.some(step()),\n        });\n        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));',
         replace:
-          '        apply(out.writes);\n        mark(out, "landed");\n        Deferred.doneUnsafe(out.answer, Exit.void);',
+          '          status: "refused",\n          reason: "aborted",\n          answered: Option.some(step()),\n        });\n        land(out, Option.some(step()));\n        Deferred.doneUnsafe(out.answer, Exit.void);',
       },
     ],
   },
@@ -370,8 +370,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "  const uses = new Map(saved.uses);",
-        replace: "  const uses = new Map<string, Use>();",
+        find: "          uses: new Map(saved.uses),",
+        replace: "          uses: new Map<string, Use>(),",
       },
     ],
   },
@@ -383,8 +383,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "        const opened = reopen(saved.now, reload);",
-        replace: "        const opened = reopen(0, reload);",
+        find: "  let now = saved.now;",
+        replace: "  let now = 0;",
       },
     ],
   },
@@ -423,9 +423,9 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/fake.ts",
-        find: '          } else mark(index, "dropped at request");\n\n          return Effect.fail(server.lost());',
+        find: '      mark(call.index, at === "response" ? "dropped at response" : "dropped at request");\n\n      return Effect.fail(call.server.lost());',
         replace:
-          '          } else mark(index, "dropped at request");\n\n          return Effect.fail(new FakeLost());',
+          '      mark(call.index, at === "response" ? "dropped at response" : "dropped at request");\n\n      return Effect.fail(new FakeLost());',
       },
     ],
   },

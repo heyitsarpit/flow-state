@@ -20,7 +20,7 @@ import {
 } from "../../src/host/testing/index.ts";
 import { checked } from "./rules.ts";
 import { switchedOn } from "../switches.ts";
-import { heldSlotsAt, shardOf, skippable, slices, startsOver } from "./sweep.ts";
+import { heldSlotsAt, shardOf, shownAfterReload, skippable, slices, startsOver } from "./sweep.ts";
 import { compiledOf } from "../../src/host/internals.ts";
 
 const entries = manifests.flatMap((m) =>
@@ -49,7 +49,7 @@ const reactionTurns = (run: StoryRun) =>
       reactionEvents.has(`${e.actor.machine} ${e.event}`),
   ).length;
 
-export const reload = Step.reload({ reattach: true, heldWrites: "abort" });
+export const reload = Step.reload({ reattach: true, inflight: "abort" });
 
 // Every Story whose app runs a context consumer, the stress ones aside, and the steps each
 // refused-shape builder runs before the Runtime refuses its last.
@@ -179,7 +179,7 @@ const doubledOver = async (
   const verdicts: Array<{ readonly position: Position; readonly verdict: string }> = [];
 
   const rest = (at: number) =>
-    story.steps.slice(at, steps).filter((step) => !startsOver(step, reload));
+    shownAfterReload(story.steps.slice(at, steps).filter((step) => !startsOver(step, reload)));
 
   // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- a sweep runs its forks at the test's edge, one Story at a time
   await Effect.runPromise(

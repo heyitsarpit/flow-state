@@ -5978,7 +5978,7 @@ tasks
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
             in `wiki/specs/specs.log`.
 
-            **Supersedes:** code:packages/flow-state-v3/src/host/testing/fake.ts#makeStore (lines 558-660) and
+            **Supersedes:** code:packages/flow-state-v3/src/host/testing/fake-store.ts#makeStore (lines 558-660) and
             `Fake.storage.layer` (lines 798-830); code:packages/flow-state-v3/src/host/testing/steps.ts#WorldWord,
             code:packages/flow-state-v3/src/host/testing/steps.ts#Tab;
             code:packages/flow-state-v3/src/host/testing/run.ts#reopen; `heldWrites` in 28 files (renamed `inflight` in

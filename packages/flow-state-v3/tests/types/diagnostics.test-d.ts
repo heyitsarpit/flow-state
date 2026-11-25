@@ -18,6 +18,7 @@ type StorageFailureReason =
   | "closed"
   | "aborted"
   | "failed"
+  | "fenced"
   | "unbooted"
   | "unloaded"
   | "unsaved"
@@ -65,10 +66,12 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
     });
   });
 
-  it("a store raises only a store's own four reasons, never a forget's", () => {
+  it("a store raises only a store's own five reasons, never a forget's", () => {
     const refused = new StorageFailure({ reason: "quota" });
 
-    expectTypeOf(refused.reason).toEqualTypeOf<"quota" | "closed" | "aborted" | "failed">();
+    expectTypeOf(refused.reason).toEqualTypeOf<
+      "quota" | "closed" | "aborted" | "failed" | "fenced"
+    >();
 
     // @ts-expect-error Operations, Catalog: unbooted is a forget's reason, which no store raises
     void new StorageFailure({ reason: "unbooted" });

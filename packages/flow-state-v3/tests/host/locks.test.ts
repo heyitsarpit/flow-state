@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
-import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
-import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
-import { Fake, Story, type StoryRun, Tab } from "../../../src/host/testing/index.ts";
+import { account, bankSetup } from "../../fixtures/transfers/app.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import { BankFake } from "../../fixtures/transfers/server/layer.ts";
+import { Fake, Story, type StoryRun, Tab } from "../../src/host/testing/index.ts";
 
-// Called optionally until `Tab` is built, so each row that uses it fails on its own.
-const second = Tab?.("second");
+const second = Tab("second");
 
 // The lock and the fence (Host R7, I12; Host R16 with the fence; Host R7): the
 // lock decides at boot, with no store call, who is `Second`; the store's epoch decides whose
@@ -20,23 +19,13 @@ const bank = (id: string, world: ReadonlyArray<ReturnType<typeof Fake.locks.abse
 const batchesOf = (run: StoryRun<string>, name: string) =>
   run.end.records.batches.filter((b) => b.tab.name === name);
 
-// The endings one tab's Runtime heard, read from that tab's records in the trace.
+// The endings one tab's Runtimes heard, from that tab's records in the trace.
 const endings = (run: StoryRun<string>, name = "second") =>
-  run.trace.events.flatMap((e) => {
-    const evidence = (
-      e.record as {
-        readonly evidence?: {
-          readonly _tag: string;
-          readonly channel?: string;
-          readonly reason?: string;
-        };
-      }
-    ).evidence;
-
-    return e.tab.name === name && evidence?._tag === "Ended"
-      ? [`${evidence.channel} ${evidence.reason}`]
-      : [];
-  });
+  run.trace.events.flatMap((e) =>
+    e.tab.name === name && e.record._tag === "Runtime" && e.record.evidence._tag === "Ended"
+      ? [`${e.record.evidence.channel} ${e.record.evidence.reason}`]
+      : [],
+  );
 
 describe("the lock (Host R7, I12)", () => {
   it("Host I12: a tab opened while another holds the lock boots Second and makes no store call", async () => {

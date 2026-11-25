@@ -160,7 +160,7 @@ export const paymentTabClosed = atAddress("shop/payment-tab-closed")
   .world(Shop.confirm.hold())
   .send(flow, CheckoutFlow.E.PayByCard({ intentId: "pi-main", paymentMethodId: "visa" }))
   .checkpoint("paying")
-  .reload({ heldWrites: "land" })
+  .reload({ inflight: "land" })
   .checkpoint("reopened");
 
 /**

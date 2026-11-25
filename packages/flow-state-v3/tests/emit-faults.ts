@@ -204,8 +204,8 @@ export const emitFaults: ReadonlyArray<Fault> = [
     "a reload tells again the emits the run told before it",
     "Changes R5, I14",
     "src/host/testing/run.ts",
-    "    for (const made of remade) createIn(opened, made.machine, made.input, made.props);",
-    '    for (const made of remade) createIn(opened, made.machine, made.input, made.props);\n    evidence.push(...evidence.filter((e) => e._tag === "Emitted"));',
+    "    for (const made of next.remade) createIn(next, made.machine, made.input, made.props);",
+    '    for (const made of next.remade) createIn(next, made.machine, made.input, made.props);\n    evidence.push(...evidence.filter((e) => e._tag === "Emitted"));',
   ),
   one(
     "emit-address-at-delivery",

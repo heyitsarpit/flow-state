@@ -1,20 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
-import { mainFlow } from "../../../fixtures/shop/app.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
-import { checked } from "../../rules/rules.ts";
+import { mainFlow } from "../../fixtures/shop/app.ts";
+import type { Batch, StoryRun } from "../../src/host/testing/index.ts";
+import { checked } from "../rules/rules.ts";
 
 // Each row imports its fixture inside the test, so a Story whose words are not built yet fails
 // its own rows only.
-const shop = () => import("../../../fixtures/shop/pending/tabs.ts");
-const transfers = () => import("../../../fixtures/transfers/pending/tabs.ts");
-const session = () => import("../../../fixtures/session/pending/tabs.ts");
+const shop = () => import("../../fixtures/shop/pending/tabs.ts");
+const transfers = () => import("../../fixtures/transfers/pending/tabs.ts");
+const session = () => import("../../fixtures/session/pending/tabs.ts");
 
 // The fixtures' tab Stories (Host T7; Host R16 with the fence, Host R7, I12).
 
+// A batch's status, a refused one's by its reason.
+const statusOf = (b: Batch) => (b.status === "refused" ? b.reason : b.status);
+
 const reasonsOf = (run: StoryRun<string>, name: string) =>
-  run.end.records.batches.flatMap((b) =>
-    b.tab.name === name ? [b.status === "refused" ? b.reason : b.status] : [],
-  );
+  run.end.records.batches.filter((b) => b.tab.name === name).map(statusOf);
 
 describe("shop/back-twice-close (Host T7; R5, R6, I9, I11)", () => {
   it('Host T7: under inflight "abort" the reopened flow is at PAY, never at the slot', async () => {
@@ -87,11 +88,10 @@ describe("tab load and structure (fixtures: S8 churn under L4, L2)", () => {
 describe("shop/second-tab-looks-again (Host R17: inTab; R7: Second)", () => {
   it("Host R17: inTab reads the second tab again after the first changed: it shows its own empty cart, the first tab two lines", async () => {
     const run = checked(await (await shop()).secondTabLooksAgain.run());
-    const { mainCart } = await import("../../../fixtures/shop/app.ts");
+    const { mainCart } = await import("../../fixtures/shop/app.ts");
+
     const lines = (name: "second again" | "first") =>
-      Object.keys(
-        (run.checkpoints[name].read(mainCart)?.memory as { readonly lines?: object })?.lines ?? {},
-      ).length;
+      Object.keys(run.checkpoints[name].read(mainCart)?.memory.lines ?? {}).length;
 
     expect(lines("second again")).toBe(0);
     expect(lines("first")).toBe(2);

@@ -326,11 +326,15 @@ const wire = (
   where: "request" | "response",
 ) =>
   StepData.world({
-    words: [WorldWord.wire({ server: at.server, endpoint: at.endpoint, word, at: where })],
+    words: [
+      WorldWord.wire({ server: at.server, endpoint: at.endpoint, word, at: where, times: 1 }),
+    ],
   });
 
 const storage = (word: "hold" | "refuse" | "release" | "refuseHeld" | "refuseLoad") =>
-  StepData.world({ words: [WorldWord.storage({ word })] });
+  StepData.world({
+    words: [WorldWord.storage({ word, reason: word === "refuseHeld" ? "aborted" : "failed" })],
+  });
 
 const network = (word: "offline" | "online") =>
   StepData.world({ words: [WorldWord.network({ word })] });
@@ -375,7 +379,7 @@ export const quieting = (): Source => {
       return wire(held, "release", "request");
     }
 
-    if (view.heldWrites.length > 0) {
+    if (view.inflight.length > 0) {
       rounds = 0;
 
       return storage("release");
@@ -400,7 +404,13 @@ const armedSteps = (pools: Pools, at: Endpoint, answer: Answer, n: number) => {
   const hold = [
     StepData.world({
       words: [
-        WorldWord.wire({ server: at.server, endpoint: at.endpoint, word: "hold", at: "request" }),
+        WorldWord.wire({
+          server: at.server,
+          endpoint: at.endpoint,
+          word: "hold",
+          at: "request",
+          times: 1,
+        }),
         ...Option.toArray(
           Option.map(Option.flatten(pick(CLEANUPS, n)), (outcome) =>
             WorldWord.cleanup({ server: at.server, endpoint: at.endpoint, outcome }),
@@ -464,7 +474,7 @@ type Timer = {
  */
 export const pendingOf = (view: View) => [
   ...view.held.map((h) => `a call held at ${keyOf(h)}`),
-  ...Array.from({ length: view.heldWrites.length }, () => "a held write"),
+  ...Array.from({ length: view.inflight.length }, () => "a held write"),
   ...view
     .lanes()
     .filter((lane) => lane.state === "InFlight")
@@ -613,7 +623,7 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
     timers.splice(due, 1);
 
     return Option.match(timer.at, {
-      onNone: () => (view.heldWrites.length > 0 ? Option.some(storage("release")) : Option.none()),
+      onNone: () => (view.inflight.length > 0 ? Option.some(storage("release")) : Option.none()),
       onSome: (at) =>
         view.held.some((h) => keyOf(h) === keyOf(at))
           ? Option.some(wire(at, timer.word, ENDED_AT[timer.word]))
@@ -667,10 +677,10 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
         return [];
       },
       reload: () => {
-        const heldWrites = landOnReload ? "land" : "abort";
+        const inflight = landOnReload ? "land" : "abort";
         landOnReload = false;
 
-        const reload = StepData.reload({ reattach: b % 2 === 0, heldWrites });
+        const reload = Step.reload({ reattach: b % 2 === 0, inflight });
 
         // In a stress run one reload in four finds the store unreadable, so the tab runs on with no
         // persistence.

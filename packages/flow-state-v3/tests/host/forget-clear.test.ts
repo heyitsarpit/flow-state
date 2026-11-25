@@ -1,9 +1,8 @@
 import { Cause, Context, Effect, Exit, Layer, Option, Schema, Scope } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { CATALOG } from "../../../src/core/catalog.ts";
-import { heldUntilReleased } from "../../../src/host/close.ts";
-import { Store, StorageFailure } from "../../../src/host/persistence.ts";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import { CATALOG, heldUntilReleased } from "../../src/host/internals.ts";
+import { Store, StorageFailure } from "../../src/host/persistence.ts";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 
 // The forget is one atomic `clear`, with no load first (Restore R10; Restore R10), and the store's
 // new refusal `fenced` reaches the forget's report (Host R16).

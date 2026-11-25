@@ -63,7 +63,7 @@ const hidingTab = () => {
   const store = new Map<string, string>();
   const tab = platformOver(store, 1);
   const host = Context.get(tab.platform, Host);
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(why: "hidden" | "pagehide") => void>();
 
   const platform = Context.add(
     tab.platform,
@@ -88,7 +88,7 @@ const hidingTab = () => {
     built,
     store,
     hide: () => {
-      for (const listener of listeners) listener();
+      for (const listener of listeners) listener("hidden");
     },
   };
 };
@@ -119,7 +119,7 @@ const holdingTab = () => {
   const tab = platformOver(store, 1);
   const host = Context.get(tab.platform, Host);
   const inner = Context.get(tab.platform, Store);
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(why: "hidden" | "pagehide") => void>();
   const held: Array<() => void> = [];
   let batches = 0;
   let hidden = false;
@@ -148,6 +148,7 @@ const holdingTab = () => {
             held.push(() => resume(inner.write(writes).pipe(Effect.orDie)));
           });
         },
+        clear: inner.clear,
       }),
     ),
   );
@@ -166,7 +167,7 @@ const holdingTab = () => {
     hide: () => {
       hidden = true;
 
-      for (const listener of listeners) listener();
+      for (const listener of listeners) listener("hidden");
     },
   };
 };

@@ -230,9 +230,9 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/runtime.ts",
-        find: '[lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],\n                    Cause.fail(error),',
+        find: '[lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],\n                  Cause.fail(error),',
         replace:
-          '[lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],\n                    Cause.empty,',
+          '[lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],\n                  Cause.empty,',
       },
     ],
   },

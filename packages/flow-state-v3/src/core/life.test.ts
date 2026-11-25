@@ -3,6 +3,7 @@ import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { admit, Life, Verdict } from "./life.ts";
 import { CallResult, Input } from "./step.ts";
+import { Stored } from "./input.ts";
 import { emptyWorld } from "./world.ts";
 import { makeTx } from "./tx.ts";
 
@@ -22,7 +23,7 @@ const ticket = tx.mint("ticket");
 // One input of each kind, as the host and its timers give them.
 const inputs = {
   Start: Input.Start(),
-  Boot: Input.Boot({ stored: Option.some(new Map()) }),
+  Boot: Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }),
   BootFailed: Input.BootFailed(),
   Ensure: Input.Ensure({ actor, use: Option.none(), start: "create", wiring: Option.none() }),
   Create: Input.Create({ actor, input: {}, props: {} }),

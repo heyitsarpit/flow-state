@@ -34,7 +34,7 @@ import { Step, type StoryRun } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
 import { checked } from "../rules/rules.ts";
 
-const reload = Step.reload({ reattach: true, heldWrites: "abort" });
+const reload = Step.reload({ reattach: true, inflight: "abort" });
 
 describe("every value a selector returns, across reloads (Actors R9, R19)", () => {
   it("Actors R19: the digest hears each changed Date, undefined, NaN, -0, Map, Set, class instance, Option and nested mix once, and an equal one never", async () => {

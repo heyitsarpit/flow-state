@@ -1,7 +1,7 @@
 import { Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Store, StoreScope } from "../../../src/host/persistence.ts";
-import { Fake, storeContract } from "../../../src/host/testing/index.ts";
+import { Store, StoreScope } from "../../src/host/persistence.ts";
+import { Fake, storeContract } from "../../src/host/testing/index.ts";
 import { epochCases } from "./epoch-cases.ts";
 
 epochCases("Fake.storage", () => Fake.storage.layer());

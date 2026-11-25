@@ -1,6 +1,6 @@
-import { Cause, Context, Option, Predicate } from "effect";
+import { Cause, Context, Effect, Option, Predicate } from "effect";
 import { FlowError, flowErrorOf } from "../../error.ts";
-import { Host } from "../host.ts";
+import { type Hiding, Host, ScopeLock, type ScopeClaims } from "../host.ts";
 
 // A fresh 128-bit seed per boot from the platform's entropy, as 32 hex digits, so no two boots
 // mint equal Attempt ids.
@@ -15,23 +15,48 @@ const page = () =>
 
 // The hidden listener hears a visibilitychange to hidden, which fires first, and a pagehide, which
 // a page entering the bfcache or closing still fires; a visibilitychange to visible is not heard.
-const onHidden = (listener: () => void) =>
+const onHidden = (listener: (why: Hiding) => void) =>
   Option.match(page(), {
     onNone: () => () => undefined,
     onSome: (document) => {
       const heard = () => {
-        if (document.visibilityState === "hidden") listener();
+        if (document.visibilityState === "hidden") listener("hidden");
       };
 
+      const left = () => listener("pagehide");
       document.addEventListener("visibilitychange", heard);
-      globalThis.addEventListener("pagehide", listener);
+      globalThis.addEventListener("pagehide", left);
 
       return () => {
         document.removeEventListener("visibilitychange", heard);
-        globalThis.removeEventListener("pagehide", listener);
+        globalThis.removeEventListener("pagehide", left);
       };
     },
   });
+
+// The page's lock on a scope: `navigator.locks` with ifAvailable, held until the claim's Scope
+// closes; with no `navigator.locks`, or on a server where no page has tabs, every open owns, and
+// the store's fence decides.
+const scopeLock: ScopeClaims = {
+  claim: (name) =>
+    Option.isSome(page()) &&
+    Predicate.hasProperty(globalThis, "navigator") &&
+    Predicate.hasProperty(globalThis.navigator, "locks")
+      ? Effect.acquireRelease(
+          Effect.callback<{ readonly owned: boolean; readonly release: () => void }>((resume) => {
+            void globalThis.navigator.locks.request(
+              `flow-state/${name}`,
+              { ifAvailable: true },
+              (lock) =>
+                new Promise<void>((release) =>
+                  resume(Effect.succeed({ owned: lock !== null, release: () => release() })),
+                ),
+            );
+          }),
+          (held) => Effect.sync(() => held.release()),
+        ).pipe(Effect.map((held) => (held.owned ? "Owner" : "Second")))
+      : Effect.succeed("Owner"),
+};
 
 /**
  * The real host's platform: with the IndexedDB adapter beside it, the only code that touches the
@@ -42,9 +67,11 @@ const onHidden = (listener: () => void) =>
  * `Clock` and `Scheduler` are absent, so Effect's defaults apply (Date.now, a clamped timer,
  * MixedScheduler). Visibility is the page's: `hidden` reads `document.visibilityState`, and the
  * hidden listener hears a visibilitychange to hidden and a pagehide. On a server nothing hides.
+ * The scope's lock is `navigator.locks`, where the browser has it.
  */
 export const browserPlatform = () =>
-  Context.make(
+  Context.add(
+    Context.make(ScopeLock, scopeLock),
     Host,
     Host.of({
       hidden: () => Option.exists(page(), (document) => document.visibilityState === "hidden"),

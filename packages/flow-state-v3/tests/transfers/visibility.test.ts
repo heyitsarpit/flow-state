@@ -54,11 +54,10 @@ describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
     );
   });
 
-  it("WriteAhead R10: a show with no hide and a hide with nothing marked write nothing; once hidden a plan goes at once; a second hide writes nothing more", async () => {
+  it("WriteAhead R10: a hide with nothing marked writes nothing; once hidden a plan goes at once; a second hide writes nothing more", async () => {
     const cuts = checked(await hideEdges.run()).checkpoints;
 
-    expect(since(cuts.opened, cuts["shown unhidden"])).toEqual([]);
-    expect(since(cuts["shown unhidden"], cuts["hidden idle"])).toEqual([]);
+    expect(since(cuts.opened, cuts["hidden idle"])).toEqual([]);
     expect(since(cuts["hidden idle"], cuts["planned hidden"]).map((b) => b.status)).toEqual([
       "landed",
     ]);

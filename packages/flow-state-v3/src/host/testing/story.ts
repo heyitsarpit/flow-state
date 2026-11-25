@@ -1,4 +1,4 @@
-import { type Duration, Effect, type Layer, Option } from "effect";
+import { type Duration, Effect, type Layer, Option, Result } from "effect";
 import type { AnyDefinition, Machine } from "../../definition.ts";
 import type { EventOf, Parts } from "../../derive.ts";
 import type { EmitEntryOf } from "../../emit-types.ts";
@@ -19,13 +19,22 @@ import {
   type Reload,
   run,
   runForked,
+  runOver,
   type RunFault,
   startRun,
   type Cut,
   type StoryRun,
   type Subject,
 } from "./run.ts";
-import { Step, StepData, type WorldWord } from "./steps.ts";
+import {
+  DEFAULT_TAB,
+  type Inflight,
+  isTab,
+  Step,
+  StepData,
+  type Tab,
+  type WorldWord,
+} from "./steps.ts";
 import { overridesBy } from "../wiring.ts";
 import { entry } from "../../entry.ts";
 import { compiledOf } from "../../compiled-of.ts";
@@ -100,41 +109,104 @@ export type Scripted<
 };
 
 /**
- * A scripted run of an app over fakes: inert data until `run()`. Each step word returns a new
- * Story with one more step; `Names` are its checkpoints' names.
+ * The words of one tab's actors, and the reads, which a scope and the root chain share: each
+ * returns the same kind of chain with one more step.
  */
-export type Story<Names extends string = never, Ds extends AnyDefinition = AnyDefinition> = {
-  readonly [StoryId]: string;
-  readonly [SubjectId]: Subject;
-  readonly id: string;
-  readonly steps: Steps<Names>;
-  readonly ensure: <D extends Ds>(ref: ActorRef<D>) => Story<Names, Ds>;
+type ActorWords<Self, Ds extends AnyDefinition> = {
+  readonly ensure: <D extends Ds>(ref: ActorRef<D>) => Self;
   readonly create: <D extends Ds>(
     machine: Machine<D>,
     options: { readonly input: Parts<D>["Input"] },
-  ) => Story<Names, Ds>;
-  readonly detach: <D extends Ds>(ref: ActorRef<D>) => Story<Names, Ds>;
-  readonly send: <D extends Ds>(ref: ActorRef<D>, event: EventOf<D>) => Story<Names, Ds>;
+  ) => Self;
+  readonly detach: <D extends Ds>(ref: ActorRef<D>) => Self;
+  readonly send: <D extends Ds>(ref: ActorRef<D>, event: EventOf<D>) => Self;
   readonly dispose: <D extends Ds>(
     ref: ActorRef<D>,
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: an omitted option takes its default
     options?: { readonly how?: "forget" },
-  ) => Story<Names, Ds>;
+  ) => Self;
+  // A method, so two Stories of one app compare without expanding every emit entry.
+  emits<D extends Ds>(ref: ActorRef<D>, emits: ReadonlyArray<EmitEntryOf<D>>): Self;
+};
+
+/**
+ * The steps `openTab(tab, build)` and `inTab(tab, build)` run on one tab: its actors' words and
+ * the reads `checkpoint` and `emits`. A scope has no page, world or clock word and opens or enters
+ * no other tab.
+ */
+// oxlint-disable-next-line typescript/consistent-type-definitions -- an interface, so the scope's own words can return it
+export interface TabScope<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+> extends ActorWords<TabScope<Names, Ds>, Ds> {
+  readonly steps: ReadonlyArray<Step>;
+  readonly checkpoint: <N extends string>(name: N) => TabScope<Names | N, Ds>;
+}
+
+/**
+ * What a tab's death takes: `inflight`, the fate of the open's held store batches (`abort` by
+ * default); `hide: false` for a crash that hears no pagehide; `lostAcked`, how many of the open's
+ * last landed batches the store loses after acknowledging them.
+ */
+export type Death = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted option takes its default
+  readonly inflight?: Inflight;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted option takes its default
+  readonly hide?: boolean;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a dishonest store loses nothing unless the Story says so
+  readonly lostAcked?: number;
+};
+
+/**
+ * A scripted run of an app over fakes: inert data until `run()`. Each step word returns a new
+ * Story with one more step; `Names` are its checkpoints' names.
+ */
+// oxlint-disable-next-line typescript/consistent-type-definitions -- an interface, so the Story's own words can return it
+export interface Story<
+  Names extends string = never,
+  Ds extends AnyDefinition = AnyDefinition,
+> extends ActorWords<Story<Names, Ds>, Ds> {
+  readonly [StoryId]: string;
+  readonly [SubjectId]: Subject;
+  readonly id: string;
+  readonly steps: Steps<Names>;
   readonly disposeRuntime: (
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Runtime's public option: an omitted option keeps saved data
     options?: { readonly forget?: true },
   ) => Story<Names, Ds>;
   readonly world: (...words: ReadonlyArray<WorldWord>) => Story<Names, Ds>;
   readonly advance: (duration: Duration.Input) => Story<Names, Ds>;
-  readonly reload: (
-    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: an omitted option takes its default
-    options?: { readonly reattach?: boolean; readonly heldWrites?: "abort" | "land" },
-  ) => Story<Names, Ds>;
-  readonly hide: () => Story<Names, Ds>;
-  readonly show: () => Story<Names, Ds>;
+  // The default tab's reload with options, or a tab's.
+  readonly reload: {
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
+    (options?: ReloadOptions): Story<Names, Ds>;
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
+    (tab?: Tab, options?: ReloadOptions): Story<Names, Ds>;
+  };
+  // The default tab's death with options, or a tab's.
+  readonly closeTab: {
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
+    (options?: Death): Story<Names, Ds>;
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
+    (tab?: Tab, options?: Death): Story<Names, Ds>;
+  };
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
+  readonly hide: (tab?: Tab) => Story<Names, Ds>;
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
+  readonly show: (tab?: Tab) => Story<Names, Ds>;
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
+  readonly freeze: (tab?: Tab) => Story<Names, Ds>;
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
+  readonly resume: (tab?: Tab) => Story<Names, Ds>;
+  readonly openTab: <N extends string = never>(
+    tab: Tab,
+    build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>,
+  ) => Story<Names | N, Ds>;
+  readonly inTab: <N extends string = never>(
+    tab: Tab,
+    build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>,
+  ) => Story<Names | N, Ds>;
   readonly checkpoint: <N extends string>(name: N & NewName<N, Names>) => Story<Names | N, Ds>;
-  // A method, so two Stories of one app compare without expanding every emit entry.
-  emits<D extends Ds>(ref: ActorRef<D>, emits: ReadonlyArray<EmitEntryOf<D>>): Story<Names, Ds>;
   readonly run: {
     (): Promise<StoryRun<Names, Ds>>;
     <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds>>;
@@ -143,7 +215,7 @@ export type Story<Names extends string = never, Ds extends AnyDefinition = AnyDe
       readonly seed: number;
     }): Promise<StoryRun<N, Ds>>;
   };
-};
+}
 
 /**
  * A Story's steps as data, with the names of the checkpoints among them: `run({ steps })` keeps
@@ -167,6 +239,22 @@ export type ListedEmit = {
 };
 
 /**
+ * What a reload takes: a death's options and whether the next open ensures again the actors the
+ * Story uses there.
+ */
+export type ReloadOptions = Death & {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted option takes its default
+  readonly reattach?: boolean;
+};
+
+// A death's step fields from its options: `lostAcked` only when the Story names it.
+const deathOf = (options: Death) => {
+  const death = { inflight: options.inflight ?? ("abort" as const), hide: options.hide ?? true };
+
+  return options.lostAcked === undefined ? death : { ...death, lostAcked: options.lostAcked };
+};
+
+/**
  * A Story of a subject with no steps yet: `Story.app` makes one from a setup, and a generated run
  * of several fixtures from their merged subject.
  */
@@ -183,53 +271,90 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
     return foreignActorRef([id, compiledOf(ref.machine).id], compiledOf(ref.machine).id, "Story");
   };
 
+  // The actor words and reads, over any chain's `next`.
+  const words = <Self>(next: (step: Step) => Self) => ({
+    ensure: <D extends Ds>(ref: ActorRef<D>) =>
+      next(
+        StepData.ensure({
+          actor: own(ref),
+          context: overridesBy(ref, (_slot, p) => own(p)),
+        }),
+      ),
+    create: <D extends Ds>(machine: Machine<D>, { input }: { readonly input: Parts<D>["Input"] }) =>
+      next(StepData.create({ machine: compiledOf(machine).id, input, props: {}, remade: false })),
+    detach: <D extends Ds>(ref: ActorRef<D>) => next(StepData.detach({ actor: own(ref) })),
+    send: <D extends Ds>(ref: ActorRef<D>, event: EventOf<D>) =>
+      next(StepData.send({ actor: own(ref), event })),
+    dispose: <D extends Ds>(
+      ref: ActorRef<D>,
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: an omitted option takes its default
+      how?: { readonly how?: "forget" },
+    ) => next(StepData.dispose({ actor: own(ref), how: how?.how ?? "dispose" })),
+    emits: (ref: ActorRef, emits: ReadonlyArray<ListedEmit>) =>
+      next(
+        StepData.emits({
+          actor: own(ref),
+          emits: emits.map((e) => ({
+            name: e.name,
+            payload: e.payload,
+            address: e.address ?? "",
+          })),
+        }),
+      ),
+  });
+
+  // RETURN_TYPE: each word of a scope returns the TabScope contract with its names so far.
+  const scope = <Names extends string>(steps: ReadonlyArray<Step>): TabScope<Names, Ds> => ({
+    ...words((step) => scope<Names>([...steps, step])),
+    steps,
+    checkpoint: (name) => scope([...steps, StepData.checkpoint({ name })]),
+  });
+
+  // The steps a scope's build gives.
+  const built = (build: (scope: TabScope<never, Ds>) => TabScope<string, Ds>) =>
+    build(scope<never>([])).steps;
+
   // RETURN_TYPE: each step returns the Story contract with its names so far.
   const chain = <Names extends string>(steps: ReadonlyArray<Step>): Story<Names, Ds> => {
     const next = (step: Step) => chain<Names>([...steps, step]);
+
+    // A page word's tab and options: `(options)` names the default tab.
+    const page = <O>(given: Tab | O, more: O) =>
+      isTab(given) ? { tab: given, options: more } : { tab: DEFAULT_TAB, options: given };
 
     return {
       [StoryId]: subject.config.app.id,
       [SubjectId]: subject,
       id,
       steps,
-      ensure: (ref) =>
-        next(
-          StepData.ensure({
-            actor: own(ref),
-            context: overridesBy(ref, (_slot, p) => own(p)),
-          }),
-        ),
-      create: (machine, { input }) =>
-        next(StepData.create({ machine: compiledOf(machine).id, input, props: {}, remade: false })),
-      detach: (ref) => next(StepData.detach({ actor: own(ref) })),
-      send: (ref, event) => next(StepData.send({ actor: own(ref), event })),
-      dispose: (ref, how) =>
-        next(StepData.dispose({ actor: own(ref), how: how?.how ?? "dispose" })),
+      ...words(next),
       disposeRuntime: (options) =>
         next(StepData.disposeRuntime({ forget: options?.forget === true })),
       world: (...words) => next(StepData.world({ words })),
       advance: (duration) => next(StepData.advance({ duration })),
-      reload: (options) =>
-        next(
+      reload: (given: Tab | ReloadOptions = {}, more: ReloadOptions = {}) => {
+        const { tab, options } = page(given, more);
+
+        return next(
           StepData.reload({
-            reattach: options?.reattach ?? true,
-            heldWrites: options?.heldWrites ?? "abort",
+            tab,
+            reattach: options.reattach ?? true,
+            ...deathOf(options),
           }),
-        ),
-      hide: () => next(StepData.hide()),
-      show: () => next(StepData.show()),
+        );
+      },
+      closeTab: (given: Tab | Death = {}, more: Death = {}) => {
+        const { tab, options } = page(given, more);
+
+        return next(StepData.closeTab({ tab, ...deathOf(options) }));
+      },
+      hide: (tab = DEFAULT_TAB) => next(StepData.hide({ tab })),
+      show: (tab = DEFAULT_TAB) => next(StepData.show({ tab })),
+      freeze: (tab = DEFAULT_TAB) => next(StepData.freeze({ tab })),
+      resume: (tab = DEFAULT_TAB) => next(StepData.resume({ tab })),
+      openTab: (tab, build) => chain([...steps, StepData.openTab({ tab, steps: built(build) })]),
+      inTab: (tab, build) => chain([...steps, StepData.inTab({ tab, steps: built(build) })]),
       checkpoint: (name) => chain([...steps, StepData.checkpoint({ name })]),
-      emits: (ref: ActorRef, emits: ReadonlyArray<ListedEmit>) =>
-        next(
-          StepData.emits({
-            actor: own(ref),
-            emits: emits.map((e) => ({
-              name: e.name,
-              payload: e.payload,
-              address: e.address ?? "",
-            })),
-          }),
-        ),
       // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- run() runs the Story's own steps; an omitted seed keeps the Story's own world
       run: (given?: { readonly steps: ReadonlyArray<Step>; readonly seed?: number }) =>
         run<Names>(subject, id, given?.steps ?? steps, Option.fromUndefinedOr(given?.seed)).then(
@@ -258,7 +383,7 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
  * on `advance`. `reload` abandons the tab's open and boots its next one over the same store and fake
  * servers, at the same time, and ensures again every actor the Story still uses; `reload({ reattach: false })`
  * ensures none, so only what the boot itself wakes is live. A store write still held at a reload
- * aborts with its tab; `reload({ heldWrites: "land" })` lands every held write as the old tab dies,
+ * aborts with its tab; `reload({ inflight: "land" })` lands every held write as the old tab dies,
  * unheard, as a transaction that commits just before its tab is killed. `hide` hides the tab's
  * page, as a visibilitychange to hidden or a pagehide does, and `show` shows it again; a reload
  * opens the page shown. `steps` is the Story as
@@ -350,11 +475,19 @@ export const forkReloads = entry(
       startRun<Names>(subject, story.id, { seed: Option.none(), lenient: false }, Option.none()),
     );
 
+    // A crash reload forks from the world saved there; a reload that hears its pagehide needs the
+    // live open, and a run of several tabs keeps no world, so each replays its prefix instead.
     const forkAt = (at: number) => {
-      const saved = own.save();
+      const saved = Result.try(() => own.save());
 
       return visit(at, (reload, rest) =>
-        attempt(() => ranBy<never, Ds>(runForked(subject, story.id, saved, reload, rest))),
+        attempt(() =>
+          ranBy<never, Ds>(
+            Result.isSuccess(saved) && !reload.hide
+              ? runForked(subject, story.id, saved.success, reload, rest)
+              : runOver(subject, story.id, [...story.steps.slice(0, at), reload, ...rest]),
+          ),
+        ),
       );
     };
 

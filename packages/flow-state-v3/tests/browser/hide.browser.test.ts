@@ -92,6 +92,7 @@ const recording = (database: string) => {
 
           return inner.write(batch);
         },
+        clear: inner.clear,
       }),
     ),
   ).pipe(Layer.provide(layerIndexedDb({ database })));

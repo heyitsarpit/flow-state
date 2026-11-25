@@ -161,9 +161,9 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/runtime.ts",
-        find: "              onSome: ({ code }) =>\n                Effect.fail(",
+        find: "            onSome: ({ code }) =>\n              Effect.fail(",
         replace:
-          "              onSome: ({ code }) =>\n                code.length > 0 ? Effect.fail(error) : Effect.fail(",
+          "            onSome: ({ code }) =>\n              code.length > 0 ? Effect.fail(error) : Effect.fail(",
       },
     ],
   },
@@ -216,8 +216,8 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/platform/indexeddb.ts",
-        find: '        Option.match(failed, {\n          onSome: Effect.fail,\n          onNone: () =>\n            succeeded === requests.length\n              ? value()\n              : Effect.fail(new StorageFailure({ reason: "aborted" })),\n        }),',
-        replace: "        value(),",
+        find: '        Option.match(failed, {\n          onSome: Effect.fail,\n          onNone: () =>\n            succeeded === made\n              ? answer.value()\n              : Effect.fail(new StorageFailure({ reason: "aborted" })),\n        }),',
+        replace: "        answer.value(),",
       },
     ],
   },
@@ -229,9 +229,8 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/platform/indexeddb.ts",
-        find: "    const committed = Result.try({ try: () => tx.commit(), catch: refusedBy });",
-        replace:
-          '    const committed = mode === "readonly" ? Result.succeed(undefined) : Result.try({ try: () => tx.commit(), catch: refusedBy });',
+        find: "      read.values = Option.some(track(records.getAll(rangeOf(place))));\n      commit();",
+        replace: "      read.values = Option.some(track(records.getAll(rangeOf(place))));",
       },
     ],
   },
@@ -242,9 +241,9 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     rule: "WriteAhead R12",
     edits: [
       {
-        file: "src/host/testing/fake.ts",
-        find: "                for (const w of batch)",
-        replace: "                for (const w of batch.slice(0, -1))",
+        file: "src/host/platform/memory.ts",
+        find: "      for (const w of writes)",
+        replace: "      for (const w of writes.slice(0, -1))",
       },
     ],
   },

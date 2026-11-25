@@ -10,3 +10,7 @@ export { InternalsId } from "../core/compiled.ts";
 export { compiledOf, findingsOf } from "../compiled-of.ts";
 
 export { rebuilt } from "../machine.ts";
+
+export { CATALOG } from "../core/catalog.ts";
+
+export { heldUntilReleased } from "./close.ts";

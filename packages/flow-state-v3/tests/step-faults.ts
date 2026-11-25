@@ -53,8 +53,8 @@ export const stepFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "    retain(world);\n    scopesDrifted(world, took());\n",
-        replace: "    scopesDrifted(world, took());\n",
+        find: "      retain(world);\n      scopesDrifted(world, took());\n",
+        replace: "      scopesDrifted(world, took());\n",
       },
     ],
   },

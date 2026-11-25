@@ -54,9 +54,9 @@ const chosen = [
 ];
 
 const reloads: ReadonlyArray<Reload> = [
-  Step.reload({ reattach: true, heldWrites: "abort" }),
-  Step.reload({ reattach: true, heldWrites: "land" }),
-  Step.reload({ reattach: false, heldWrites: "abort" }),
+  Step.reload({ reattach: true, inflight: "abort" }),
+  Step.reload({ reattach: true, inflight: "land" }),
+  Step.reload({ reattach: false, inflight: "abort" }),
 ];
 
 const marked = Step.checkpoint({ name: "~reloaded" });
@@ -82,7 +82,7 @@ describe("A reload forked from a saved world", () => {
                   (seen) =>
                     void forks.push({
                       at,
-                      reload: `${reload.reattach} ${reload.heldWrites}`,
+                      reload: `${reload.reattach} ${reload.inflight}`,
                       seen,
                     }),
                 ),
@@ -99,7 +99,7 @@ describe("A reload forked from a saved world", () => {
           // oxlint-disable-next-line no-await-in-loop -- one run at a time: each replay is its own world
           const seen = await story.run({ steps }).then(shown, failed);
 
-          replays.push({ at, reload: `${reload.reattach} ${reload.heldWrites}`, seen });
+          replays.push({ at, reload: `${reload.reattach} ${reload.inflight}`, seen });
         }
 
       expect(forks).toEqual(replays);

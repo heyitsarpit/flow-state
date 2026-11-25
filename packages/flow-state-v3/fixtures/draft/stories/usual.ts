@@ -98,7 +98,7 @@ export const seededStress = Story.app(draftSetup, {
   .send(library, showOther)
   .advance("20 millis")
   .disposeRuntime()
-  .reload({ heldWrites: "land" })
+  .reload({ inflight: "land" })
   .advance("7 millis")
   .send(library, showOther)
   .world(Fake.storage.refuse())

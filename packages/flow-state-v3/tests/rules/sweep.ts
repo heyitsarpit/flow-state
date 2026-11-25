@@ -261,10 +261,22 @@ export const startsOver = (step: Step, reload: Reload) =>
   step._tag === "emits" &&
   (!reload.reattach || step.actor.name.startsWith("~") || !persisted.has(step.actor.machine));
 
+/**
+ * A reload opens its page shown (Host R17): the Story's next show of the page, before any hide,
+ * would show a shown page, a script fault, so a variant leaves that show out.
+ */
+export const shownAfterReload = (steps: ReadonlyArray<Step>) => {
+  const at = steps.findIndex((s) => s._tag === "show" || s._tag === "hide");
+
+  return at >= 0 && steps[at]?._tag === "show"
+    ? [...steps.slice(0, at), ...steps.slice(at + 1)]
+    : steps;
+};
+
 // A variant's steps after its reload, without the emits steps the reload may change; the emit run
 // rule judges every variant's emits.
 const afterReload = (story: Scripted<string>, at: number, reload: Reload) =>
-  story.steps.slice(at).filter((step) => !startsOver(step, reload));
+  shownAfterReload(story.steps.slice(at).filter((step) => !startsOver(step, reload)));
 
 // The cut right after the reload lets Restore I1 judge every position.
 const reloaded = Step.checkpoint({ name: "~reloaded" });
@@ -383,10 +395,10 @@ const replay = switchedOn("FLOW_REPLAY_SWEEP");
 export const sweep = async (
   stories: ReadonlyArray<Scripted<string>>,
   reattach: boolean,
-  heldWrites: "abort" | "land" = "abort",
+  inflight: "abort" | "land" = "abort",
   positions: Positions = every,
 ) => {
-  const reload = Step.reload({ reattach, heldWrites });
+  const reload = Step.reload({ reattach, inflight });
   const failed: Array<string> = [];
   const overBound: Array<string> = [];
   const differ: Array<string> = [];

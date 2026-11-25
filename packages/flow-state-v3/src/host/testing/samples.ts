@@ -7,7 +7,15 @@ import type { AnyDefinition } from "../../definition.ts";
 import type { EventOf } from "../../derive.ts";
 import type { AnyServer } from "./fake.ts";
 import type { StoryRun } from "./run.ts";
-import { scriptFault, Step, StepData, type StepOf, WorldWord } from "./steps.ts";
+import {
+  DEFAULT_TAB,
+  scriptFault,
+  Step,
+  StepData,
+  type StepOf,
+  type Tab,
+  WorldWord,
+} from "./steps.ts";
 import type { Story } from "./story.ts";
 import { entry } from "../../entry.ts";
 
@@ -120,18 +128,42 @@ const printWord = (samples: Samples, word: WorldWord) =>
   WorldWord.$match(word, {
     control: ({ server, control, input }) =>
       `${serverName(samples, server)}.${control}(${literal(input)})`,
-    wire: ({ server, endpoint, word: kind, at }) => {
-      const where =
-        (kind === "hold" || kind === "drop") && at === "response" ? '{ at: "response" }' : "";
+    wire: ({ server, endpoint, word: kind, at, times }) => {
+      const options = [
+        (kind === "hold" || kind === "drop") && at === "response" ? 'at: "response"' : "",
+        times > 1 ? `times: ${times}` : "",
+      ].filter((o) => o !== "");
 
-      return `${serverName(samples, server)}.${endpoint}.${kind}(${where})`;
+      return `${serverName(samples, server)}.${endpoint}.${kind}(${options.length === 0 ? "" : `{ ${options.join(", ")} }`})`;
     },
+    late: ({ server, endpoint, after }) =>
+      `${serverName(samples, server)}.${endpoint}.late(${durationText(after)})`,
     cleanup: ({ server, endpoint, outcome }) =>
       `${serverName(samples, server)}.${endpoint}.cleanup(${literal(outcome)})`,
-    storage: ({ word: kind }) => `Fake.storage.${kind}()`,
+    storage: ({ word: kind, reason }) =>
+      kind === "refuse" && reason !== "failed"
+        ? `Fake.storage.refuse({ reason: ${literal(reason)} })`
+        : `Fake.storage.${kind}()`,
     stored: ({ key, text }) => `Fake.storage.put(${literal(key)}, ${literal(text)})`,
+    mutated: ({ kind }) => `Fake.storage.mutate(${literal(kind)})`,
     network: ({ word: kind }) => `Fake.network.${kind}()`,
+    lockLost: ({ tab }) => `Fake.locks.lose(${tabArgument(tab)})`,
+    locksAbsent: () => "Fake.locks.absent()",
   });
+
+// A tab as printed code names it: none for the default tab, else the constant its declaration
+// line binds.
+const tabArgument = (tab: Tab) => (tab === DEFAULT_TAB ? "" : tabConstant(tab));
+
+const tabConstant = (tab: Tab) => `tab${tab.name.replace(/[^A-Za-z0-9]/gu, "_")}`;
+
+// A death's options beyond the defaults.
+// oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- a dishonest death word: absent unless the Story writes it
+const deathOptions = (inflight: "abort" | "land", hide: boolean, lostAcked: number | undefined) => [
+  inflight === "land" ? Option.some('inflight: "land"') : Option.none(),
+  hide ? Option.none() : Option.some("hide: false"),
+  lostAcked === undefined ? Option.none() : Option.some(`lostAcked: ${lostAcked}`),
+];
 
 const durationText = (duration: Duration.Input) =>
   Formatter.formatJson(
@@ -140,16 +172,20 @@ const durationText = (duration: Duration.Input) =>
       : `${Duration.toMillis(Duration.fromInputUnsafe(duration))} millis`,
   );
 
-const reloadOptions = (reattach: boolean, heldWrites: "abort" | "land") => {
-  const options = [
-    reattach ? Option.none() : Option.some("reattach: false"),
-    heldWrites === "land" ? Option.some('heldWrites: "land"') : Option.none(),
-  ].flatMap((o) => Option.toArray(o));
+// A page word's arguments: its tab, when not the default, then its options, when any.
+const pageArguments = (tab: Tab, options: ReadonlyArray<Option.Option<string>>) => {
+  const given = options.flatMap((o) => Option.toArray(o));
 
-  return options.length === 0 ? "" : `{ ${options.join(", ")} }`;
+  const options_ = given.length === 0 ? [] : [`{ ${given.join(", ")} }`];
+
+  // The default tab is named only to reach the options after it.
+  if (tab !== DEFAULT_TAB) return [tabConstant(tab), ...options_].join(", ");
+
+  return (given.length === 0 ? [] : ["undefined", ...options_]).join(", ");
 };
 
-const printStep = (samples: Samples, step: Step) =>
+// RETURN_TYPE: recursive: a scope prints its own steps.
+const printStep = (samples: Samples, step: Step): string =>
   StepData.$match(step, {
     ensure: ({ actor }) => `.ensure(${actorName(samples, actor)})`,
     create: ({ machine, input }) => `.create(${machine}, { input: ${literal(input)} })`,
@@ -163,9 +199,18 @@ const printStep = (samples: Samples, step: Step) =>
       forget ? ".disposeRuntime({ forget: true })" : ".disposeRuntime()",
     world: ({ words }) => `.world(${words.map((w) => printWord(samples, w)).join(", ")})`,
     advance: ({ duration }) => `.advance(${durationText(duration)})`,
-    reload: ({ reattach, heldWrites }) => `.reload(${reloadOptions(reattach, heldWrites)})`,
-    hide: () => ".hide()",
-    show: () => ".show()",
+    reload: ({ tab, reattach, inflight, hide, lostAcked }) =>
+      `.reload(${pageArguments(tab, [reattach ? Option.none() : Option.some("reattach: false"), ...deathOptions(inflight, hide, lostAcked)])})`,
+    closeTab: ({ tab, inflight, hide, lostAcked }) =>
+      `.closeTab(${pageArguments(tab, deathOptions(inflight, hide, lostAcked))})`,
+    openTab: ({ tab, steps }) =>
+      `.openTab(${tabConstant(tab)}, (t) => t${steps.map((s) => printStep(samples, s)).join("")})`,
+    inTab: ({ tab, steps }) =>
+      `.inTab(${tabConstant(tab)}, (t) => t${steps.map((s) => printStep(samples, s)).join("")})`,
+    hide: ({ tab }) => `.hide(${tabArgument(tab)})`,
+    show: ({ tab }) => `.show(${tabArgument(tab)})`,
+    freeze: ({ tab }) => `.freeze(${tabArgument(tab)})`,
+    resume: ({ tab }) => `.resume(${tabArgument(tab)})`,
     checkpoint: ({ name }) => `.checkpoint(${Formatter.formatJson(name)})`,
     emits: ({ actor, emits }) =>
       `.emits(${actorName(samples, actor)}, ${literal(
@@ -183,10 +228,18 @@ const printStep = (samples: Samples, step: Step) =>
  */
 export const print = entry("print", (samples: Samples, id: string, steps: ReadonlyArray<Step>) =>
   [
+    ...tabsOf(steps).map(
+      (tab) => `const ${tabConstant(tab)} = Tab(${Formatter.formatJson(tab.name)})`,
+    ),
     `Story.app(${samples.setup}, { id: ${Formatter.formatJson(id)}, fixtures: [${samples.fixtures.join(", ")}] })`,
     ...steps.map((step) => `  ${printStep(samples, step)}`),
   ].join("\n"),
 );
+
+// Every tab other than the default a run's steps open, in order.
+const tabsOf = (steps: ReadonlyArray<Step>) => [
+  ...new Set(steps.flatMap((s) => (s._tag === "openTab" ? [s.tab] : []))),
+];
 
 /**
  * Prints the steps of a run of several fixtures in one Runtime, each by the name its fixture gives

@@ -29,7 +29,7 @@ story transfers/lost-then-reload
   28 main:1 task work#5 alarm Interrupted
   29 main:1 step 3 checkpoint sending
   30 main:1 step 4 advance 5000 ms
-  31 main:1 step 5 reload
+  31 main:1 step 5 reload main
   32 main:2 task work#0 load silent started
   33 main:2 task work#1 load started
   34 main:2 task work#1 load Done

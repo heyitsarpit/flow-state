@@ -88,8 +88,8 @@ export const forgetFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: "        Effect.mapError((refused) => unforgotten(refused.reason)),",
-        replace: '        Effect.mapError(() => unforgotten("overdue")),',
+        find: "unforgotten(refused.reason)",
+        replace: 'unforgotten("overdue")',
       },
     ],
   },

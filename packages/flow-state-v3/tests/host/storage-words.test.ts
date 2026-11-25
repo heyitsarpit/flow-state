@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { account, bankSetup, savings } from "../../../fixtures/transfers/app.ts";
-import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
-import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
-import { Fake, Story, type StoryRun, Tab } from "../../../src/host/testing/index.ts";
+import { account, bankSetup, savings } from "../../fixtures/transfers/app.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
+import { BankFake } from "../../fixtures/transfers/server/layer.ts";
+import { Fake, Story, type StoryRun, Tab } from "../../src/host/testing/index.ts";
 
-// Called optionally until `Tab` is built, so each row that uses it fails on its own.
-const second = Tab?.("second");
+const second = Tab("second");
 
 // The Story store's hostile words (Persistence O1, O7):
 // `close` (a version change closes every live connection), `refuse({ reason })`, `wipe` (an
@@ -66,9 +65,9 @@ describe("Fake.storage.close: a closed connection stays closed (Persistence O1; 
 
 describe("Fake.storage.close in a second app (fixtures, variety)", () => {
   it("Persistence O1: a workspace renamed after its connection closed is refused closed", async () => {
-    const { workspaceQuietSetup, acme } = await import("../../../fixtures/session/app.ts");
-    const { Org } = await import("../../../fixtures/session/machines/org.ts");
-    const { IdentityFake } = await import("../../../fixtures/session/server/layer.ts");
+    const { workspaceQuietSetup, acme } = await import("../../fixtures/session/app.ts");
+    const { Org } = await import("../../fixtures/session/machines/org.ts");
+    const { IdentityFake } = await import("../../fixtures/session/server/layer.ts");
 
     const run = await Story.app(workspaceQuietSetup, {
       id: "storage/close-session",

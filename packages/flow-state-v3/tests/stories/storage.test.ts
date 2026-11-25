@@ -55,14 +55,14 @@ describe("Fake storage words", () => {
     expect(refused.read(account)?.memory).toEqual({ notice: "not sent StorageFailure" });
   });
 
-  it('a held write aborts at a reload by default; reload({ heldWrites: "land" }) lands it unheard, so the boot restores the transfer unknown and nothing is sent (Stories R13; WriteAhead R13; Restore R3)', async () => {
+  it('a held write aborts at a reload by default; reload({ inflight: "land" }) lands it unheard, so the boot restores the transfer unknown and nothing is sent (Stories R13; WriteAhead R13; Restore R3)', async () => {
     const held = bankStory("storage/held-at-reload")
       .ensure(account)
       .world(Fake.storage.hold())
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }));
 
     const aborted = checked(await held.reload().checkpoint("reloaded").run());
-    const landed = checked(await held.reload({ heldWrites: "land" }).checkpoint("reloaded").run());
+    const landed = checked(await held.reload({ inflight: "land" }).checkpoint("reloaded").run());
 
     const acknowledging = (run: StoryRun<"reloaded">) =>
       run.checkpoints.reloaded.records.batches
