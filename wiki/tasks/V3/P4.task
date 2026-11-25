@@ -4185,6 +4185,11 @@ tasks
         comment     2026-11-25T01:46:14Z
             Close review CHANGES (reviewer, 2026-11-25): blockers 2 (format 7 renames an app failure tag and input) and
             3 (message table states false facts) of @task.V3.T134's verdict, plus its routed T100 items.
+        comment     2026-11-25T02:31:22Z
+            [decided: user 2026-11-25] "make the update you want, whatever makes ais more productive": a forget skipped
+            because work outlived the disposal bound reports StorageFailure reason "overdue" (store never called); store
+            adapters keep the four store reasons and "failed" means the store was called. Reverse: neutral wording
+            under "failed".
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
