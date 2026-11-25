@@ -86,11 +86,11 @@ describe("defineConfig's silence (CommandLine O5)", () => {
   });
 
   it("silence takes the walk's three warnings, each by machine id; the reaction row, an error, is refused", () => {
-    // @ts-expect-error T154 builds the walk's warnings (CommandLine O5); delete this line when it types
+    // @ts-expect-error silence lacks the walk's warnings (CommandLine O5); delete this line when it types
     expectTypeOf<Silence>().toEqualTypeOf<{ readonly [R in Walked]?: ReadonlyArray<string> }>();
 
     expectTypeOf(
-      // @ts-expect-error T154 builds UnhandledEvent (CommandLine O5); delete this line when it types
+      // @ts-expect-error silence lacks UnhandledEvent (CommandLine O5); delete this line when it types
       defineConfig({ apps: [], silence: { UnhandledEvent: ["Search/ResultList"] } }),
     ).toEqualTypeOf<Config>();
 

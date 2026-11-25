@@ -6,8 +6,8 @@ import { app, definition, Flow, machine, transaction } from "../../../../src/ind
 // handled), a schedule's send no state handles (another schedule's send is heard only by an
 // `armOn`, which counts), a state nothing enters (its sibling is the default), an internal event
 // handled but sent by nothing (another is sent by a schedule), an alternative behind an unguarded
-// one (one behind a guarded one is not), and two state paths that read alike once a dot becomes
-// an underscore.
+// one (one behind a guarded one is not), two state paths that read alike once a dot becomes an
+// underscore, and two states that share a last name.
 
 const save = transaction({
   id: "Walk/save",
@@ -109,14 +109,14 @@ export const DoorMachine = machine(Door, ({ S }) => ({
 
 const Collide = definition({
   id: "Walk/Collide",
-  states: ["A_B", { A: ["B"] }],
-  events: { Go: {} },
+  states: ["A_B", { A: ["B"] }, { C: ["B"] }],
+  events: { Go: {}, Jump: {} },
 });
 
 export const CollideMachine = machine(Collide, ({ S }) => ({
   default: S.A_B,
-  on: { Go: S.A },
-  states: { A: { default: S.A.B } },
+  on: { Go: S.A, Jump: S.C },
+  states: { A: { default: S.A.B }, C: { default: S.C.B } },
 }));
 
 /**

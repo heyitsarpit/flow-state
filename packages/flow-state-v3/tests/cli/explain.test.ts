@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { fixtureMachines } from "./output.ts";
+import { factsOf, fixtureMachines, lineWith, named } from "./output.ts";
 import { cli } from "./run.ts";
 
 // `flow explain` (CommandLine O1): static answers from the compiled graph, with no
@@ -13,29 +13,32 @@ const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const walkRoot = fileURLToPath(new URL("./projects/walk", import.meta.url));
 const at = (root: string) => ["--project-root", root];
 
-// The stdout line that names every one of `facts`, or none.
-const lineWith = (stdout: string, facts: ReadonlyArray<string>) =>
-  stdout.split("\n").find((line) => facts.every((fact) => line.includes(fact)));
-
 const lineIndex = (stdout: string, facts: ReadonlyArray<string>) =>
-  stdout.split("\n").findIndex((line) => facts.every((fact) => line.includes(fact)));
+  stdout.split("\n").findIndex((line) => facts.every((fact) => named(line, fact)));
+
+const compiledOf = (id: string) =>
+  fixtureMachines.find(({ compiled }) => compiled.id === id)?.compiled;
 
 describe("a machine's facts (CommandLine O1)", () => {
   it("CommandLine O1: explain names a schedule's pause reasons and its armed and disarmed events", async () => {
     const explained = await cli(["explain", "Home/Room", ...at(projectRoot)]);
 
     expect(explained.code).toBe(0);
-    expect(lineWith(explained.stdout, ["poll", "Vacation"])).toBeDefined();
-    expect(lineWith(explained.stdout, ["poll", "Saving"])).toBeDefined();
-    expect(lineWith(explained.stdout, ["ping", "Away"])).toBeDefined();
+    expect(
+      lineWith(explained.stdout, ["poll", "Vacation"], ["ping", "boost", "Away"]),
+    ).toBeDefined();
+    expect(lineWith(explained.stdout, ["poll", "Saving"], ["ping", "boost", "Away"])).toBeDefined();
+    expect(
+      lineWith(explained.stdout, ["ping", "Away"], ["poll", "Vacation", "Saving"]),
+    ).toBeDefined();
+    expect(lineWith(explained.stdout, ["boost", "Boost"], ["poll", "ping"])).toBeDefined();
+    expect(lineWith(explained.stdout, ["boost", "CancelBoost"], ["poll", "ping"])).toBeDefined();
   });
 
   it("CommandLine O1: explain names each emit with the place of every alternative that emits it: Auth/Session's SignedOut", async () => {
     const explained = await cli(["explain", "Auth/Session", ...at(projectRoot)]);
 
-    const session = fixtureMachines.find(
-      ({ compiled }) => compiled.id === "Auth/Session",
-    )?.compiled;
+    const session = compiledOf("Auth/Session");
 
     const places = [...(session?.states.values() ?? [])]
       .flatMap((n) => [...n.on.values()].flat())
@@ -47,7 +50,14 @@ describe("a machine's facts (CommandLine O1)", () => {
     expect(explained.code).toBe(0);
     expect(places.length > 0).toBe(true);
     expect(
-      places.filter((place) => lineWith(explained.stdout, ["SignedOut", place]) === undefined),
+      places.filter(
+        (place) =>
+          lineWith(
+            explained.stdout,
+            ["SignedOut", place],
+            places.filter((other) => other !== place),
+          ) === undefined,
+      ),
     ).toEqual([]);
   });
 
@@ -55,17 +65,50 @@ describe("a machine's facts (CommandLine O1)", () => {
     const explained = await cli(["explain", "Palette/Menu", ...at(projectRoot)]);
 
     expect([
-      lineWith(explained.stdout, ["commands", "Listed"]) !== undefined,
-      lineWith(explained.stdout, ["open", "Hidden"]) !== undefined,
+      lineWith(explained.stdout, ["commands", "Listed"], ["open", "Hidden"]) !== undefined,
+      lineWith(explained.stdout, ["open", "Hidden"], ["commands", "Listed"]) !== undefined,
     ]).toEqual([true, true]);
   });
 
   it("CommandLine O1: explain names who sends each internal event: Walk/Note's Saved by the save's success, and that no state handles it", async () => {
     const explained = await cli(["explain", "Walk/Note", ...at(walkRoot)]);
-    const saved = lineWith(explained.stdout, ["Saved", "save", "success"]);
+    const saved = lineWith(explained.stdout, ["Saved", "save", "success"], ["SaveUnsure"]);
 
     expect(explained.code).toBe(0);
     expect([saved !== undefined, /unhandled|no state/iu.test(saved ?? "")]).toEqual([true, true]);
+  });
+});
+
+describe("every line says something about the machine (CommandLine O1)", () => {
+  it("CommandLine O1: each line of explain, for very different machines and for a state and event, names a fact of that machine; nothing else is printed", async () => {
+    const asked = [
+      ["Home/Room"],
+      ["Auth/Session"],
+      ["Palette/Menu"],
+      ["Wizard/Quote"],
+      ["Git/Sync"],
+      ["Music/Player", "OFF", "Pause"],
+    ];
+
+    const extra = [];
+
+    for (const operands of asked) {
+      const explained = await cli(["explain", ...operands, ...at(projectRoot)]);
+      const compiled = compiledOf(operands[0] ?? "");
+      const facts = compiled === undefined ? [] : factsOf(compiled);
+      const lines = explained.stdout.split("\n").filter((line) => line.trim() !== "");
+
+      if (explained.code !== 0 || lines.length === 0)
+        extra.push(`${operands.join(" ")}: printed nothing`);
+
+      extra.push(
+        ...lines
+          .filter((line) => !facts.some((fact) => named(line, fact)))
+          .map((line) => `${operands.join(" ")}: ${line}`),
+      );
+    }
+
+    expect(extra).toEqual([]);
   });
 });
 
@@ -77,7 +120,7 @@ describe("what a state does with an event (CommandLine O1)", () => {
 
     expect(explained.code).toBe(0);
     expect([first >= 0, second > first]).toEqual([true, true]);
-    expect(lineWith(explained.stdout, ["on.Next[0]", "unseen"])).toBeDefined();
+    expect(lineWith(explained.stdout, ["on.Next[0]", "unseen"], ["on.Next[1]"])).toBeDefined();
   });
 
   it("CommandLine O1: a state falls through to its parent's handler: Music/Player in ON.PLAYING takes ON's Pause to ON.PAUSED; OFF does not", async () => {
@@ -93,7 +136,7 @@ describe("what a state does with an event (CommandLine O1)", () => {
 
     expect([playing.code, off.code]).toEqual([0, 0]);
     expect(lineWith(playing.stdout, ["states.ON.on.Pause[0]", "ON.PAUSED"])).toBeDefined();
-    expect(off.stdout.includes("states.ON.on.Pause[0] ")).toBe(false);
+    expect(lineWith(off.stdout, ["states.ON.on.Pause[0]", "OFF"])).toBeUndefined();
   });
 
   it("CommandLine O1: an event a state does not handle is named Unhandled there, with the states that do: Music/Player's Pause in OFF, handled in ON", async () => {
@@ -101,9 +144,7 @@ describe("what a state does with an event (CommandLine O1)", () => {
 
     expect(explained.code).toBe(0);
 
-    const on = explained.stdout
-      .split("\n")
-      .find((l) => l.includes("Pause") && /\bON\b/u.test(l) && !l.includes("OFF"));
+    const on = lineWith(explained.stdout, ["Pause", "ON"], ["OFF"]);
 
     expect(lineWith(explained.stdout, ["Unhandled", "OFF"])).toBeDefined();
     expect([on !== undefined, /unhandled/iu.test(on ?? "")]).toEqual([true, false]);
@@ -113,16 +154,21 @@ describe("what a state does with an event (CommandLine O1)", () => {
     const explained = await cli(["explain", "Wizard/Quote", ...at(projectRoot)]);
 
     expect(explained.code).toBe(0);
-    expect(lineWith(explained.stdout, ["Licence", "MAIN_DRIVER", "CLAIMS"])).toBeDefined();
+    expect(
+      lineWith(explained.stdout, ["Licence", "MAIN_DRIVER", "CLAIMS", "skipped"], ["LICENCE"]),
+    ).toBeDefined();
+    expect(
+      lineWith(explained.stdout, ["Licence", "MAIN_DRIVER", "LICENCE", "skipped"]),
+    ).toBeUndefined();
   });
 });
 
 describe("what a code means (CommandLine O1; Diagnostics O2)", () => {
-  it("Diagnostics O2: explain InvalidConfiguration lists its reasons with their severity, the walk's warnings and the renamed reaction row among them", async () => {
+  it("Diagnostics O2: explain InvalidConfiguration lists its reasons, one a line, with their severity: the walk's warnings and the reaction row among them", async () => {
     const explained = await cli(["explain", "InvalidConfiguration", ...at(projectRoot)]);
 
     // By hand, from the rules check reports: a body rule, a definition rule, an app rule,
-    // the walk's three warnings, the reaction row's new name and an existing warning.
+    // the walk's three warnings, the reaction row and an existing warning.
     const reasons = [
       ["UnknownField", "error"],
       ["DelayOutOfRange", "error"],
@@ -135,7 +181,18 @@ describe("what a code means (CommandLine O1; Diagnostics O2)", () => {
     ];
 
     expect(explained.code).toBe(0);
-    expect(reasons.filter((facts) => lineWith(explained.stdout, facts) === undefined)).toEqual([]);
+    const names = reasons.map(([reason = ""]) => reason);
+
+    expect(
+      reasons.filter(
+        (facts) =>
+          lineWith(
+            explained.stdout,
+            facts,
+            names.filter((name) => name !== facts[0]),
+          ) === undefined,
+      ),
+    ).toEqual([]);
   });
 
   it("Diagnostics O2: explain of a check's reason prints its severity and how to comply: SharedTransaction is a warning a config may silence", async () => {
@@ -154,6 +211,16 @@ describe("explain's operands (CommandLine O1)", () => {
     expect(explained.code).toBe(2);
     expect(explained.stdout).toBe("");
     expect(explained.stderr).toContain("Home/Nope");
+  });
+
+  it("CommandLine O1, O4: recorded evidence is trace's: trace --at prints the run up to a checkpoint and each actor's state there, as explain --trace --at did, and nothing after it", async () => {
+    const traced = await cli(["trace", "home/card-usual", "--at", "shown", ...at(projectRoot)]);
+    const lines = traced.stdout.split("\n");
+
+    expect(traced.code).toBe(0);
+    expect(lineWith(traced.stdout, ["shown"])).toBeDefined();
+    expect(lineWith(traced.stdout, ["lounge", "SHOWN"])).toBeDefined();
+    expect(lines.filter((line) => named(line, "refreshed") || named(line, "advance"))).toEqual([]);
   });
 
   it("CommandLine O1: explain is static, recorded evidence is trace's: --trace is not one of its flags, so it fails, exit 2", async () => {

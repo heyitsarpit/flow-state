@@ -10669,6 +10669,16 @@ tasks
             the clean-app regex is sound, as a clean app prints no machine; Collide ids>=3 catches the A_B and A.B
             collision; test header comments are the tests convention and cite Spec rules; no wrong-ending Story is
             runnable for StateUnreachable; checks.ts:55 is the red the catalog test pins.
+        comment     2026-11-25T04:49:12Z
+            Requirements fix round (requirements lead): R1 to R8 fixed in the tests; 58 reds, each in the intended files
+            (suite 27759 passed). The leaf-id fault is caught: Walk/Collide gains C.B, and a probe feeding mermaidOf
+            last-name ids gives 4 ids for 5 states. Record and questions updated
+            in @proposal.graph-explain-requirements.
+        comment     2026-11-25T04:49:14Z
+            [decided: agent requirements lead 2026-11-25] The six runtime-only reasons leave CHECKS and stay
+            InvalidConfiguration reasons, which derive from CHECKS plus them
+            (code:packages/flow-state-v3/src/catalog.test.ts). Why: the review asked that the dropped rows be gone, and
+            the Runtime still raises them. Reverse: keep them as rows check never reports.
 
     T155
         title       Test reporter: what matters first

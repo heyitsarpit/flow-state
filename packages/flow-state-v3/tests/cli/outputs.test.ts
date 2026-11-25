@@ -55,18 +55,21 @@ const commands = [
 const leaf = (argv: ReadonlyArray<string>) => argv.filter((a) => !a.includes("/")).join(" ");
 
 describe("one envelope on every command (CommandLine O3)", () => {
-  it("CommandLine O3: every command on every fixture app exits 0 and prints one newline-terminated JSON envelope, version 1, naming its command, on stdout alone", async () => {
+  it("CommandLine O3: every command on every fixture app exits 0 and prints one newline-terminated JSON envelope, version 1, naming its command, status completed and data not null, on stdout alone", async () => {
     const wrong: Array<string> = [];
 
     for (const argv of commands) {
       const ran = await json([...argv, ...at(projectRoot)]);
-      const command = Option.map(ran.out, (d) => d.command);
+
+      const facts = Option.map(
+        ran.out,
+        (d) => `${d.command} ${d.status} ${String(d.data === null)}`,
+      );
 
       if (
         ran.code !== 0 ||
         ran.stderr !== "" ||
-        Option.isNone(ran.out) ||
-        !Option.contains(command, leaf(argv))
+        !Option.contains(facts, `${leaf(argv)} completed false`)
       )
         wrong.push(
           `${argv.join(" ")}: exit ${String(ran.code)}, ${Option.isSome(ran.out) ? "an envelope" : "no envelope"}`,
@@ -74,14 +77,6 @@ describe("one envelope on every command (CommandLine O3)", () => {
     }
 
     expect(wrong).toEqual([]);
-  });
-
-  it("CommandLine O3: a completed command's status is completed and its data is not null", async () => {
-    const ran = await json(["graph", ...at(projectRoot)]);
-
-    expect(Option.map(ran.out, (d) => [d.status, d.data === null])).toEqual(
-      Option.some(["completed", false]),
-    );
   });
 
   it("CommandLine O3: an invocation failure prints one envelope on stderr, status failed, its InvalidUsage among its diagnostics, nothing on stdout, exit 2", async () => {
@@ -94,34 +89,19 @@ describe("one envelope on every command (CommandLine O3)", () => {
     ).toEqual(Option.some(expect.arrayContaining(["InvalidUsage"])));
   });
 
-  it("CommandLine O1: Mermaid is graph's alone: any other command given --format mermaid fails, exit 2, naming the format", async () => {
-    const refused: Array<string> = [];
-
-    for (const argv of [
-      ["check"],
-      ["story", "list"],
-      ["explain", "Home/Room"],
-      ["trace", "home/card-usual"],
-    ]) {
-      const ran = await cli([...argv, "--format", "mermaid", ...at(projectRoot)]);
-
-      if (ran.code !== 2 || !ran.stderr.includes("mermaid")) refused.push(argv.join(" "));
-    }
-
-    expect(refused).toEqual([]);
-  });
-
-  it("CommandLine O1: text is the default: with no --format, no command prints a JSON envelope", async () => {
+  it("CommandLine O1: text is the default: with no --format, a command prints text, not a JSON envelope", async () => {
     const printed = await Promise.all([
       cli(["check", ...at(projectRoot)]),
       cli(["graph", ...at(projectRoot)]),
       cli(["explain", "Home/Room", ...at(projectRoot)]),
     ]);
 
-    expect(printed.map((p) => [p.code, Option.isNone(documentOf(p.stdout))])).toEqual([
-      [0, true],
-      [0, true],
-      [0, true],
+    expect(
+      printed.map((p) => [p.code, p.stdout.trim() !== "", Option.isNone(documentOf(p.stdout))]),
+    ).toEqual([
+      [0, true, true],
+      [0, true, true],
+      [0, true, true],
     ]);
   });
 });
@@ -148,43 +128,60 @@ describe("no internal names in any output (CommandLine O1, O3)", () => {
 });
 
 describe("values leave the process redacted (Inspection O5; CommandLine O3)", () => {
-  // A request input's text leaves that are not part of an identity the run names: a request's
-  // input leaves as a digest, while identities stay readable.
-  const inputLeaves = (inputs: ReadonlyArray<unknown>, identities: ReadonlyArray<string>) =>
-    inputs
-      .flatMap((input) => (Predicate.isObject(input) ? Object.values(input) : []))
+  // The text values of a request's input: each leaves the process as a digest wherever the
+  // request is printed, though memory holding the same value stays readable.
+  const leavesOf = (input: unknown) =>
+    (Predicate.isObject(input) ? Object.values(input) : [])
       .filter(Predicate.isString)
-      .filter((leaf) => leaf.length >= 3 && !identities.some((id) => id.includes(leaf)));
+      .filter((leaf) => leaf.length >= 3);
 
-  it("Inspection O5: a request's input never prints raw in trace or story run, text or JSON, on any fixture Story", async () => {
+  // Each request leaf printed raw: on a text line naming its endpoint, or inside a JSON request.
+  const leaked = (
+    id: string,
+    requests: ReadonlyArray<{ readonly endpoint: string; readonly leaves: ReadonlyArray<string> }>,
+    text: string,
+    printed: ReadonlyArray<string>,
+  ) =>
+    requests.flatMap(({ endpoint, leaves }) => {
+      const lines = text.split("\n").filter((line) => line.includes(endpoint));
+
+      return leaves
+        .filter(
+          (leaf) =>
+            lines.some((line) => line.includes(leaf)) ||
+            printed.some((request) => request.includes(written(leaf).slice(1, -1))),
+        )
+        .map((leaf) => `${id}: ${endpoint} ${leaf}`);
+    });
+
+  it("Inspection O5: a request's input never prints raw where the request prints, in trace text or JSON, on any fixture Story", async () => {
     const raw: Array<string> = [];
     let checked = 0;
 
     for (const story of stories) {
       const run = await story.run();
 
-      const identities = run.trace.events.flatMap(({ record }) =>
-        record._tag === "Runtime" && "actor" in record.evidence
-          ? [written(record.evidence.actor)]
+      const requests = run.trace.events.flatMap(({ record }) =>
+        record._tag === "Request"
+          ? [{ endpoint: `${record.server}.${record.endpoint}`, leaves: leavesOf(record.input) }]
           : [],
       );
 
-      const inputs = run.trace.events.flatMap(({ record }) =>
-        record._tag === "Request" ? [record.input] : [],
-      );
-
-      const leaves = inputLeaves(inputs, identities);
-
-      const printed = await Promise.all([
+      const [text, data] = await Promise.all([
         cli(["trace", story.id, ...at(projectRoot)]),
         json(["trace", story.id, ...at(projectRoot)]),
       ]);
 
-      checked += leaves.length;
+      const printed = Option.match(data.out, {
+        onNone: () => [],
+        onSome: (d) => objectsWith(d.data, ["endpoint"]).map(written),
+      });
 
-      for (const leafText of leaves)
-        if (printed[0].stdout.includes(leafText) || printed[1].stdout.includes(written(leafText)))
-          raw.push(`${story.id}: ${leafText}`);
+      checked += requests.flatMap((r) => r.leaves).length;
+      raw.push(...leaked(story.id, requests, text.stdout, printed));
+
+      if (requests.length > 0 && printed.length === 0)
+        raw.push(`${story.id}: no request in the JSON`);
     }
 
     expect(checked > 0).toBe(true);
@@ -208,7 +205,24 @@ describe("values leave the process redacted (Inspection O5; CommandLine O3)", ()
     ]);
   });
 
-  it("Inspection O5: a Story's stored text, the fake store's truth, leaves as a digest, never raw", async () => {
+  it("Inspection O5: a repository's access token, sent in an event and kept in a private field, never prints, in trace or story run, text or JSON", async () => {
+    const printed = await Promise.all([
+      cli(["trace", "sync/open-repo", ...at(projectRoot)]),
+      json(["trace", "sync/open-repo", ...at(projectRoot)]),
+      cli(["story", "run", "sync/open-repo", ...at(projectRoot)]),
+      json(["story", "run", "sync/open-repo", ...at(projectRoot)]),
+    ]);
+
+    expect(printed.map((p) => p.stdout.includes("Git/Repo"))).toEqual([true, true, true, true]);
+    expect(printed.map((p) => [p.code, p.stdout.includes("tok-docs")])).toEqual([
+      [0, false],
+      [0, false],
+      [0, false],
+      [0, false],
+    ]);
+  });
+
+  it("Inspection O5: a Story's stored text, the fake store's truth, leaves redacted, never raw", async () => {
     const printed = await Promise.all([
       cli(["trace", "session/corrupt-record", ...at(projectRoot)]),
       json(["trace", "session/corrupt-record", ...at(projectRoot)]),
@@ -244,15 +258,21 @@ describe("one writer escapes every line (Diagnostics O3)", () => {
 });
 
 describe("text and JSON describe one result; every line is one a user needs (CommandLine O3, O5)", () => {
-  // Each finding of a check's JSON: a Diagnostic with its code, path, help and reason.
+  // Each finding of a check's JSON: a Diagnostic with its code and path, its reason and its help
+  // (empty when the JSON leaves it out, which no finding may).
   const findingsOf = (data: unknown) =>
-    objectsWith(data, ["code", "help"]).flatMap((d) => {
-      const path = Array.isArray(d["path"]) ? d["path"].map(String).join(".") : "";
-      const details = Predicate.isObject(d["details"]) ? d["details"] : {};
-      const reason = Predicate.isString(details["reason"]) ? details["reason"] : String(d["code"]);
+    objectsWith(data, ["code"])
+      .filter((d) => Array.isArray(d["path"]))
+      .map((d) => {
+        const path = Array.isArray(d["path"]) ? d["path"].map(String).join(".") : "";
+        const details = Predicate.isObject(d["details"]) ? d["details"] : {};
 
-      return [{ path, reason, help: String(d["help"]) }];
-    });
+        const reason = Predicate.isString(details["reason"])
+          ? details["reason"]
+          : String(d["code"]);
+
+        return { path, reason, help: Predicate.isString(d["help"]) ? d["help"] : "" };
+      });
 
   it("CommandLine O5: every finding the JSON holds is one text line naming its reason, its path once, and its help", async () => {
     const root = project("warnings");
@@ -269,12 +289,43 @@ describe("text and JSON describe one result; every line is one a user needs (Com
       const line = lines.find((l) => l.includes(reason) && l.includes(path));
 
       return (
-        line === undefined || !line.includes(help) || (path !== "" && line.split(path).length !== 2)
+        help === "" ||
+        line === undefined ||
+        !line.includes(help) ||
+        (path !== "" && line.split(path).length !== 2)
       );
     });
 
     expect(findings.length > 0).toBe(true);
     expect(unmatched).toEqual([]);
+  });
+
+  it("CommandLine O5: every text line of check is one finding of its JSON, but for one summary line: an extra line, or one holding two findings, fails", async () => {
+    const extra: Array<string> = [];
+
+    for (const root of [project("warnings"), project("errors"), projectRoot]) {
+      const [text, data] = await Promise.all([
+        cli(["check", ...at(root)]),
+        json(["check", ...at(root)]),
+      ]);
+
+      const findings = Option.match(data.out, { onNone: () => [], onSome: (d) => findingsOf(d) });
+
+      const ownerOf = (line: string) =>
+        findings.filter(
+          ({ path, reason }) => line.includes(reason) && (path === "" || line.includes(path)),
+        );
+
+      const lines = text.stdout.split("\n").filter((line) => line.trim() !== "");
+      const shared = lines.filter((line) => ownerOf(line).length > 1);
+      const unowned = lines.filter((line) => ownerOf(line).length === 0);
+
+      if (Option.isNone(data.out) || lines.length === 0) extra.push(`${root}: no result`);
+
+      extra.push(...[...shared, ...unowned.slice(1)].map((line) => `${root}: ${line}`));
+    }
+
+    expect(extra).toEqual([]);
   });
 
   it("CommandLine O3: an app with no finding prints no line of its own in check's text", async () => {

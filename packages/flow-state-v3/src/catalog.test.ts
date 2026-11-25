@@ -11,6 +11,16 @@ import { render } from "./render.ts";
 
 const SAMPLES = 200;
 
+// The reasons only a running Runtime raises: `flow check` never runs these checks.
+const RUNTIME_ONLY = [
+  "MissingEvents",
+  "BareFunction",
+  "MissingService",
+  "PropsOnSharedActor",
+  "NameNeedsInput",
+  "WrongProvider",
+];
+
 // Every code Diagnostics O2 lists (InvariantViolation, O2; the command line's three, CommandLine
 // O1, O3, O6), with RunFailed and
 // RecordKept and the report codes of `src/core/evidence.ts` the Plan names. A code
@@ -134,11 +144,11 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
       expect([code, Option.isNone(made(code, "NotAReasonOfAnyCode", []))]).toEqual([code, true]);
   });
 
-  it("Types R12: InvalidConfiguration's reasons are the keys of CHECKS, derived, never copied", async () => {
+  it("Types R12: InvalidConfiguration's reasons are the keys of CHECKS and the reasons only a running Runtime raises, derived, never copied", async () => {
     const { CHECKS } = await import("./core/checks.ts");
 
     expect([...Errors.CATALOG.InvalidConfiguration.reasons].toSorted()).toEqual(
-      Object.keys(CHECKS).toSorted(),
+      [...new Set([...Object.keys(CHECKS), ...RUNTIME_ONLY])].toSorted(),
     );
   });
 });
@@ -284,10 +294,11 @@ describe("a message states only what its data proves (Diagnostics O2)", () => {
   });
 });
 
-// The check table (Types R12; CommandLine O5): one row per reason
-// `flow check` reports, the walk's three warnings among them, the reaction row renamed so the
-// graph warning can take its name, the stand-alone codes classed by a row of their own, and no
-// column nothing reads.
+// The check table (Types R12; CommandLine O5): one row per reason `flow check` reports, the
+// walk's three warnings among them, a reaction no state handles as its own error row, the
+// stand-alone codes classed by a row of their own, and no column nothing reads. Six reasons only a
+// running Runtime raises (a boot guard on a hand-made Compiled, a services Layer, an actor call)
+// are no rows, yet stay InvalidConfiguration's reasons.
 describe("the check table (Types R12; CommandLine O5)", () => {
   const table = async () => {
     const { CHECKS } = await import("./core/checks.ts");
@@ -295,6 +306,17 @@ describe("the check table (Types R12; CommandLine O5)", () => {
 
     return rows;
   };
+
+  it("CommandLine O5: the six reasons check can never report have no row, and the Runtime still raises each as an InvalidConfiguration reason", async () => {
+    const rows = await table();
+
+    expect(RUNTIME_ONLY.filter((reason) => rows[reason] !== undefined)).toEqual([]);
+    expect(
+      RUNTIME_ONLY.filter(
+        (reason) => !Errors.CATALOG.InvalidConfiguration.reasons.some((r) => r === reason),
+      ),
+    ).toEqual([]);
+  });
 
   it("CommandLine O5: UnhandledEvent, StateUnreachable and EventNeverProduced are warnings; a reaction sending an event no state handles is ReactionUnhandled, an error", async () => {
     const rows = await table();

@@ -7,13 +7,17 @@ import {
   alternativesOf,
   diagramsOf,
   edgesOf,
+  factsOf,
   fixtureMachines,
   json,
   marked,
   mermaidOf,
   objectsWith,
+  machinesOf,
+  named,
   written,
 } from "./output.ts";
+import { walk } from "./projects/walk/app.ts";
 import { cli } from "./run.ts";
 
 // `flow graph` (CommandLine O1, Inspection O6): one edge per alternative, named by
@@ -26,6 +30,8 @@ import { cli } from "./run.ts";
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const walkRoot = fileURLToPath(new URL("./projects/walk", import.meta.url));
 const at = (root: string) => ["--project-root", root];
+
+const walkMachines = machinesOf(walk);
 
 const graphData = async (root: string, operand: ReadonlyArray<string> = []) => {
   const ran = await json(["graph", ...operand, ...at(root)]);
@@ -121,27 +127,61 @@ describe("one edge per alternative (CommandLine O1)", () => {
     expect([...new Set(missing)]).toEqual([]);
   });
 
-  it("CommandLine O1: text names each edge's place on one line with its source state and its event", async () => {
+  it("CommandLine O1: text puts each edge on its own line, under its machine, naming its place, its source state and its event, and no other edge's place", async () => {
     const [text, data] = await Promise.all([
       cli(["graph", ...at(projectRoot)]),
       graphData(projectRoot),
     ]);
 
     const lines = text.stdout.split("\n");
+    const ids = [...new Set(fixtureMachines.map(({ compiled }) => compiled.id))];
+    const edges = edgesOf(data);
 
-    const unmatched = edgesOf(data).filter(
-      (e) =>
-        !lines.some(
-          (l) =>
-            l.includes(String(e["at"])) &&
-            l.includes(String(e["event"])) &&
-            (e["from"] === "root" || l.includes(String(e["from"]))),
-        ),
+    const placesOf = new Map(
+      ids.map((id) => [id, edges.filter((e) => e["machine"] === id).map((e) => String(e["at"]))]),
     );
 
+    // The machine a line belongs to: the one it names, else the last one a line above it names.
+    const machineAt = (index: number) =>
+      lines
+        .slice(0, index + 1)
+        .toReversed()
+        .map((line) => ids.find((id) => named(line, id)))
+        .find((id) => id !== undefined);
+
+    const unmatched = edges.filter((e) => {
+      const index = lines.findIndex(
+        (l, i) =>
+          named(l, String(e["at"])) &&
+          l.includes(String(e["event"])) &&
+          (e["from"] === "root" || named(l, String(e["from"]))) &&
+          machineAt(i) === e["machine"],
+      );
+
+      const others = (placesOf.get(String(e["machine"])) ?? []).filter(
+        (place) => place !== e["at"],
+      );
+
+      return index < 0 || others.some((place) => named(lines[index] ?? "", place));
+    });
+
     expect(text.code).toBe(0);
-    expect(edgesOf(data).length > 0).toBe(true);
+    expect(edges.length > 0).toBe(true);
     expect(unmatched.map((e) => key(e["machine"], e["at"]))).toEqual([]);
+  });
+
+  it("CommandLine O1: every line of the text names a fact of a fixture machine (its id, a state, an event, a schedule, an operation or an edge's place): nothing else is printed", async () => {
+    const text = await cli(["graph", ...at(projectRoot)]);
+
+    const facts = fixtureMachines.flatMap(({ compiled }) => factsOf(compiled));
+
+    expect(text.code).toBe(0);
+    expect(
+      text.stdout
+        .split("\n")
+        .filter((line) => line.trim() !== "")
+        .filter((line) => !facts.some((fact) => named(line, fact))),
+    ).toEqual([]);
   });
 });
 
@@ -205,13 +245,23 @@ describe("what decides an edge, by hand from the fixtures (CommandLine O1)", () 
     const resume = await edge("Music/Player", "states.OFF.on.Resume[0]");
     const target = written(resume?.["target"] ?? null);
 
-    expect([target.includes("ON"), /history/iu.test(target)]).toEqual([true, true]);
+    expect([
+      target.includes('"ON"'),
+      /"history"\s*:\s*true/u.test(target),
+      /"history"\s*:\s*false/u.test(target),
+    ]).toEqual([true, true, false]);
   });
 
   it("CommandLine O1: a send names its event, and its target, computed when the turn runs, is listed unseen, never left out: Music/Household's PlayGroup", async () => {
-    const playGroup = written((await edge("Music/Household", "on.PlayGroup[0]")) ?? {});
+    const playGroup = await edge("Music/Household", "on.PlayGroup[0]");
+    const text = written(playGroup ?? {});
 
-    expect([playGroup.includes("send"), playGroup.includes("unseen")]).toEqual([true, true]);
+    expect([
+      playGroup?.["event"],
+      text.includes("send"),
+      text.includes('"Next"'),
+      text.includes("unseen"),
+    ]).toEqual(["PlayGroup", true, true, true]);
   });
 
   it("CommandLine O1: Home/Room's schedules list their pause reasons by name and the events that arm and disarm them; Home/Thermometer places readings while SHOWN", async () => {
@@ -224,6 +274,12 @@ describe("what decides an edge, by hand from the fixtures (CommandLine O1)", () 
     const poll = written(room.find((s) => s["name"] === "poll") ?? {});
     const ping = written(room.find((s) => s["name"] === "ping") ?? {});
 
+    const events = (name: string, field: string) => {
+      const list = room.find((s) => s["name"] === name)?.[field];
+
+      return Array.isArray(list) ? list.map(String) : [];
+    };
+
     const placements = objectsWith(await graphData(projectRoot, ["Home/Thermometer"]), [
       "machine",
       "operation",
@@ -234,6 +290,12 @@ describe("what decides an edge, by hand from the fixtures (CommandLine O1)", () 
       true,
       true,
     ]);
+    expect([
+      events("boost", "armOn"),
+      events("boost", "disarmOn"),
+      events("ping", "disarmOn"),
+      events("check", "disarmOn"),
+    ]).toEqual([["Boost"], ["CancelBoost"], ["Quiet"], ["WindowOpened"]]);
     expect(placements.map((p) => [p["operation"], written(p).includes("SHOWN")])).toEqual([
       ["readings", true],
     ]);
@@ -354,53 +416,73 @@ describe("Mermaid (Inspection O6; CommandLine O1)", () => {
     ).toEqual([]);
   });
 
-  it("Inspection O6: one state diagram per machine, under a heading naming it, with every state a node and every targeted alternative an arrow labelled with its event", async () => {
-    const diagrams = diagramsOf((await mermaid(projectRoot)).stdout);
+  it("Inspection O6: one state diagram per machine, under a heading naming it, declaring every state once by its path with an id no other state has, and every targeted alternative as an arrow from its state to its target labelled with its event", async () => {
+    const printed = await Promise.all([mermaid(projectRoot), mermaid(walkRoot)]);
+    const diagrams = printed.flatMap((p) => diagramsOf(p.stdout));
 
-    const wrong = fixtureMachines.flatMap(({ compiled }) => {
-      const diagram = diagrams.find(
-        (d) => d.heading.includes(compiled.id) && mermaidOf(d.body).kind === "state",
-      );
+    const wrong = [...fixtureMachines.map((f) => f.compiled), ...walkMachines].flatMap(
+      (compiled) => {
+        const diagram = diagrams.find(
+          (d) => d.heading.includes(compiled.id) && mermaidOf(d.body).kind === "state",
+        );
 
-      if (diagram === undefined) return [`${compiled.id}: no state diagram`];
+        if (diagram === undefined) return [`${compiled.id}: no state diagram`];
 
-      const states = [...compiled.states.values()];
-      const arrows = diagram.body.split("\n").filter((l) => l.includes("-->"));
+        const { nodes, arrows } = mermaidOf(diagram.body);
+        const idOf = (path: string) => nodes.find((n) => n.label === path)?.id;
+        const paths = [...compiled.states.keys()];
 
-      const shared = mermaidOf(diagram.body).ids.size < states.length;
+        const arrowFor = ({
+          event,
+          from,
+          alternative,
+        }: ReturnType<typeof alternativesOf>[number]) =>
+          Option.match(alternative.target, {
+            onNone: () => true,
+            onSome: (target) =>
+              arrows.some(
+                (arrow) =>
+                  arrow.to === idOf(target.path) &&
+                  (from === "" || arrow.from === idOf(from)) &&
+                  named(arrow.label, event),
+              ),
+          });
 
-      return [
-        ...states
-          .filter((n) => !diagram.body.includes(n.leaf))
-          .map((n) => `${compiled.id}: no node ${n.path}`),
-        ...[`${compiled.id}: two states share an id`].filter(() => shared),
-        ...alternativesOf(compiled)
-          .filter(({ alternative }) => Option.isSome(alternative.target))
-          .filter(({ event }) => !arrows.some((l) => l.includes(event)))
-          .map(({ event }) => `${compiled.id}: no arrow for ${event}`),
-      ];
-    });
+        return [
+          ...paths
+            .filter((path) => nodes.filter((n) => n.label === path).length !== 1)
+            .map((path) => `${compiled.id}: ${path} is not one node`),
+          ...[`${compiled.id}: two states share an id`].filter(
+            () => new Set(paths.map(idOf)).size !== paths.length,
+          ),
+          ...alternativesOf(compiled)
+            .filter((alternative) => !arrowFor(alternative))
+            .map(({ alternative }) => `${compiled.id}: no arrow for ${alternative.at}`),
+        ];
+      },
+    );
 
     expect(wrong).toEqual([]);
   });
 
-  it("Inspection O6 (id derivation): two state paths that read alike once a dot becomes an underscore get two ids: Walk/Collide's A_B and A.B", async () => {
+  it("Inspection O6 (id derivation): Walk/Collide's five states get five ids, though A_B and A.B read alike once a dot becomes an underscore, and A.B and C.B share their last name", async () => {
     const diagram = diagramsOf((await mermaid(walkRoot, ["Walk/Collide"])).stdout).find((d) =>
       d.heading.includes("Walk/Collide"),
     );
 
-    expect(mermaidOf(diagram?.body ?? "").ids.size >= 3).toBe(true);
+    const { nodes } = mermaidOf(diagram?.body ?? "");
+    const paths = ["A_B", "A", "A.B", "C", "C.B"];
+
+    expect(paths.map((path) => nodes.filter((n) => n.label === path).length)).toEqual([
+      1, 1, 1, 1, 1,
+    ]);
+    expect(new Set(paths.map((path) => nodes.find((n) => n.label === path)?.id)).size).toBe(5);
   });
 
-  it("Inspection O6: each app's flowchart has an arrow between every context reader and the machine that provides the slot, each node labelled with its machine id", async () => {
+  it("Inspection O6: each app's flowchart has an arrow joining every context reader and the machine that provides the slot, each node labelled with its machine id", async () => {
     const diagrams = diagramsOf((await mermaid(projectRoot)).stdout).filter(
       (d) => mermaidOf(d.body).kind === "flow",
     );
-
-    const nodeOf = (body: string, id: string) =>
-      /^\s*(\S+)\["(.*)"\]\s*$/u.exec(
-        body.split("\n").find((l) => l.includes(`"${id}"`)) ?? "",
-      )?.[1];
 
     const reads = fixtureMachines.flatMap(({ app, compiled }) =>
       [...compiled.context.values()].map((slot) => ({
@@ -411,15 +493,17 @@ describe("Mermaid (Inspection O6; CommandLine O1)", () => {
     );
 
     const missing = reads.filter(({ app, reader, provider }) => {
-      const flow = diagrams.find((d) => d.heading.includes(app));
-      const from = nodeOf(flow?.body ?? "", reader);
-      const to = nodeOf(flow?.body ?? "", provider);
-      const arrows = (flow?.body ?? "").split("\n").filter((l) => l.includes("->"));
+      const { nodes, arrows } = mermaidOf(
+        diagrams.find((d) => d.heading.includes(app))?.body ?? "",
+      );
+
+      const from = nodes.find((n) => n.label === reader)?.id;
+      const to = nodes.find((n) => n.label === provider)?.id;
 
       return (
         from === undefined ||
         to === undefined ||
-        !arrows.some((l) => l.includes(from) && l.includes(to))
+        !arrows.some((a) => (a.from === from && a.to === to) || (a.from === to && a.to === from))
       );
     });
 

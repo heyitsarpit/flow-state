@@ -1,6 +1,7 @@
 import { Formatter, Option, Predicate, Schema } from "effect";
 import { manifests } from "../../fixtures/index.ts";
 import { compiledOf } from "../../src/host/internals.ts";
+import type { App } from "../../src/index.ts";
 import { cli } from "./run.ts";
 
 /**
@@ -63,13 +64,60 @@ export const json = async (argv: ReadonlyArray<string>) => {
  * place; what it computes is not).
  */
 export const INTERNAL = {
-  "a store record key": /\b(?:actor|work|lane|entry)\/[A-Z]/u,
+  "a store record key": /\b(?:actor|work|lane|owed|entry)\/[A-Z]/u,
   "a minted attempt or call id": /\b(?:att|call)-[0-9a-f]{16,}/u,
   "an owner's task number": /\bwork#\d+/u,
   "a symbol's description": /(?<![\w/.-])flow-state\//u,
   "a closure path":
     /\b(?:states|on)\.[\w.[\]]*\.(?:select|updateMemory|schedule|keys|restartOn|when|placeholder|payload|from|check|input|guards\[\d+\])(?![\w[])/u,
 } as const;
+
+const escapedForPattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/**
+ * Whether a line names `name` as a whole token: `on.X[1]` is not named by `on.X[10]`, nor `ON` by
+ * `ON.PAUSED`, `OFF` or `Online`.
+ */
+export const named = (line: string, name: string) =>
+  new RegExp(`(?<![\\w.[\\]/-])${escapedForPattern(name)}(?![\\w.[\\]/-])`, "u").test(line);
+
+/**
+ * The line that names every one of `facts` and none of `others`, or none: a line carries one fact.
+ */
+export const lineWith = (
+  text: string,
+  facts: ReadonlyArray<string>,
+  others: ReadonlyArray<string> = [],
+) =>
+  text
+    .split("\n")
+    .find(
+      (line) =>
+        facts.every((fact) => named(line, fact)) && !others.some((other) => named(line, other)),
+    );
+
+/**
+ * Every name a machine's definition gives a reader: its id, states, events, emits, operations,
+ * context slots, schedules and their pause reasons, slots, and its alternatives' and fillings'
+ * places. A line a command prints about the machine names one of them, or it says nothing.
+ */
+export const factsOf = (compiled: Compiled) => [
+  compiled.id,
+  ...compiled.states.keys(),
+  ...compiled.events.keys(),
+  ...compiled.emits.keys(),
+  ...compiled.operations.keys(),
+  ...compiled.context.keys(),
+  ...compiled.schedules.keys(),
+  ...[...compiled.states.values()].flatMap((n) =>
+    n.schedules.flatMap((s) => s.paused.map((p) => p.reason)),
+  ),
+  ...compiled.slots.map((s) => s.name),
+  ...alternativesOf(compiled).map(({ alternative }) => alternative.at),
+  ...compiled.slots.flatMap((s) =>
+    [...s.exits.values(), ...s.callbacks.values()].flat().map((a) => a.at),
+  ),
+];
 
 /**
  * The kinds of internal name a text carries, each with the first line that carries it.
@@ -135,6 +183,14 @@ export const edgesOf = (data: Node) => objectsWith(data, ["machine", "from", "ev
  */
 export const marked = (node: Readonly<Record<string, Node>>, word: string) =>
   Array.isArray(node["markers"]) && node["markers"].includes(word);
+
+/**
+ * Every machine an app lists, compiled.
+ */
+export const machinesOf = (app: App) =>
+  Object.values(app.machines).map((entry) =>
+    compiledOf("machine" in entry ? entry.machine : entry),
+  );
 
 /**
  * Every machine a fixture app lists, compiled, with its app's id.
@@ -251,8 +307,8 @@ const kindOf = (head: string) => {
 };
 
 /**
- * What a Mermaid diagram breaks of the grammar it declares, line by line, and every node id it
- * names. A state diagram starts `stateDiagram-v2`, a flowchart `flowchart <direction>`; an id is a
+ * What a Mermaid diagram breaks of the grammar it declares, line by line; every node id it names;
+ * each node it declares with its label; and each arrow with its source, target and label. A state diagram starts `stateDiagram-v2`, a flowchart `flowchart <direction>`; an id is a
  * letter then letters, digits or underscores, never a Mermaid keyword; a label is quoted or plain.
  * No Mermaid parser is installed, so this checks the subset Flow prints.
  */
@@ -279,5 +335,41 @@ export const mermaidOf = (body: string) => {
       },
     });
 
-  return { kind, broken, ids };
+  return { kind, broken, ids, ...structureOf(rest) };
 };
+
+type Declared = { readonly label: string; readonly id: string };
+
+type Arrow = { readonly from: string; readonly to: string; readonly label: string };
+
+// What one line of a diagram reads as: each pattern with how its groups become the value.
+type Reading<T> = ReadonlyArray<readonly [RegExp, (groups: ReadonlyArray<string>) => T]>;
+
+const NODE_LINES: Reading<Declared> = [
+  [/^state "([^"]*)" as (\S+?)(?: \{)?$/u, ([label = "", id = ""]) => ({ label, id })],
+  [/^(\S+)\["([^"]*)"\]$/u, ([id = "", label = ""]) => ({ label, id })],
+];
+
+const ARROW_LINES: Reading<Arrow> = [
+  [/^(\S+) --> (\S+)(?: : (.*))?$/u, ([from = "", to = "", label = ""]) => ({ from, to, label })],
+  [
+    /^(\S+) (?:-->|-\.->|==>)(?:\|"?([^"|]*)"?\|)? (\S+)$/u,
+    ([from = "", label = "", to = ""]) => ({ from, to, label }),
+  ],
+];
+
+// The value the first pattern that matches a line reads, or none.
+const readLine = <T>(line: string, reading: Reading<T>) =>
+  reading
+    .flatMap(([pattern, read]) => {
+      const m = pattern.exec(line);
+
+      return m === null ? [] : [read(m.slice(1))];
+    })
+    .slice(0, 1);
+
+// Each node a diagram declares with its label, and each arrow with its source, target and label.
+const structureOf = (lines: ReadonlyArray<string>) => ({
+  nodes: lines.flatMap((line) => readLine(line, NODE_LINES)),
+  arrows: lines.flatMap((line) => readLine(line, ARROW_LINES)),
+});
