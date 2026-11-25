@@ -178,6 +178,7 @@ describe("Diagnostics R7, WriteLanes R10: the runtime cut's rows use Flow's clos
       | "Stored"
       | "Refused"
       | "Capture"
+      | "StoreLost"
       | "DisposeRuntime"
       | "DisposeActor"
       | "Forget"

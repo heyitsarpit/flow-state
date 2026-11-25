@@ -176,8 +176,8 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     ["tests/stories/storage.test.ts"],
     "a write the store refused is answered landed, so live lane state moves on as if stored",
     "src/host/edge.ts",
-    "            Failed: () => answer(false),",
-    "            Failed: () => answer(true),",
+    '      Failed: ({ error }) => refusal(error instanceof StorageFailure ? error.reason : "failed"),',
+    "      Failed: () => step(Occasion.HeadLanded()),",
   ),
   fault(
     "consistent-reload-owes-context",

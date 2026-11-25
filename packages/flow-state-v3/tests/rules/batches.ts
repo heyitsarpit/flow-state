@@ -53,11 +53,12 @@ export const acknowledgedBeforeSent: Rule = {
 };
 
 /**
- * WriteAhead I23, over what the fake store received: one batch is out at a time, so in each tab
- * open a batch is issued only once the one before it has answered.
+ * Host I8, over what the fake store received: batches in flight answer in issue order, so in each
+ * tab open no batch is answered before one issued ahead of it. A batch its open's death answered
+ * for (`answered` none) heard nothing, and is judged by its fate alone.
  */
-export const oneBatchOut: Rule = {
-  rule: "WriteAhead I23",
+export const answersInOrder: Rule = {
+  rule: "Host I8",
   breaches: (run) => {
     const last = new Map<string, Batch>();
 
@@ -65,11 +66,19 @@ export const oneBatchOut: Rule = {
       const before = last.get(openOf(b));
       last.set(openOf(b), b);
 
-      return before === undefined || Option.exists(before.answered, (at) => at <= b.step)
-        ? []
-        : [
-            `WriteAhead I23: batch ${n} of tab ${openOf(b)} was issued at step ${b.step} while the batch before it was still out`,
-          ];
+      const early = Option.exists(b.answered, (at) =>
+        Option.match(Option.fromUndefinedOr(before), {
+          onNone: () => false,
+          onSome: (a) =>
+            a.status === "held" || Option.exists(a.answered, (earlier) => at < earlier),
+        }),
+      );
+
+      return early
+        ? [
+            `Host I8: batch ${n} of tab ${openOf(b)} was answered before the batch issued ahead of it`,
+          ]
+        : [];
     });
   },
 };

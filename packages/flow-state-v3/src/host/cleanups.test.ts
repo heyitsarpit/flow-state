@@ -756,6 +756,7 @@ describe("a store write interrupted at the close (Restore R10, Actors R23)", () 
         }),
       capture: () => undefined,
       answered: (_, landed) => void answers.push(landed),
+      lost: () => undefined,
     });
 
     edge.write(

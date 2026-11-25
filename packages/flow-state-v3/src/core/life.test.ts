@@ -39,6 +39,7 @@ const inputs = {
   Stored: Input.Stored({ ticket }),
   Refused: Input.Refused({ ticket }),
   Capture: Input.Capture({ tickets: [], again: new Map() }),
+  StoreLost: Input.StoreLost(),
   Run: Input.Run(),
   CleanupFailed: Input.CleanupFailed({ ending: Option.none() }),
 } as const;
@@ -76,6 +77,7 @@ const spec: Record<keyof typeof inputs, ReadonlyArray<Cell>> = {
   Stored: ["drop", "drop", "run", "drop", "run", "drop", "drop"],
   Refused: ["drop", "drop", "run", "drop", "run", "drop", "drop"],
   Capture: ["drop", "drop", "run", "drop", "run", "drop", "drop"],
+  StoreLost: ["drop", "drop", "run", "drop", "run", "drop", "drop"],
   Run: ["not ready", "not ready", "run", "not ready", "disposed", "disposed", "disposed"],
   CleanupFailed: ["drop", "drop", "run", "drop", "run", "run", "drop"],
 };

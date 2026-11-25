@@ -1,6 +1,6 @@
 import { Equal, Option, Predicate, Schema } from "effect";
 import { expect } from "vite-plus/test";
-import { acknowledgedBeforeSent, oneBatchOut } from "./batches.ts";
+import { acknowledgedBeforeSent, answersInOrder } from "./batches.ts";
 import { acknowledgedHeardAgain, everyCommitEndsOnce } from "./commits.ts";
 import { localNeverRestored, onlyActorsWithheld, putBy, recordKinds } from "./records.ts";
 import { atStart, knownAt, placesOf } from "./places.ts";
@@ -588,7 +588,7 @@ export const rules: ReadonlyArray<Rule> = [
   localNeverRestored,
   onlyActorsWithheld,
   acknowledgedBeforeSent,
-  oneBatchOut,
+  answersInOrder,
   mailboxOrder,
   everyTaskAccounted,
   emitsAfterPublication,

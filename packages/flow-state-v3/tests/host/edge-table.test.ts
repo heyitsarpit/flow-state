@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { EdgePhase, Occasion, transition } from "../../src/host/internals.ts";
 
 // The edge's one table (Host R6, I8 to I10, I19, I20; the edge algorithm), one row per cell: the
 // pure `transition(phase, occasion, page)` from `src/host/edge.ts`, its next phase, whether it
@@ -8,66 +9,90 @@ import { describe, expect, it } from "vite-plus/test";
 // `Second` Runtime starts closed (Host R16). Unreachable cells (wake in Quiet or Closed, hidden
 // in Closed, an answer outside Out and Closed) have no row.
 
-const edge = () => import("../../../src/host/edge.ts");
-
 const NOW = 1000;
 const C = 5000;
 
-const marked = { marked: true, tickets: [], again: [] };
-const ticketed = { marked: false, tickets: ["t9"], again: [] };
-const head = { tickets: ["t1"], marks: ["k1"] };
-const second = { tickets: ["t2"], marks: ["k2"] };
+type Waiting = {
+  readonly marked: boolean;
+  readonly tickets: ReadonlyArray<string>;
+  readonly again: ReadonlyArray<string>;
+};
 
-type PhaseOf = (P: Record<string, (fields?: object) => unknown>) => unknown;
+type Carried = { readonly tickets: ReadonlyArray<string>; readonly marks: ReadonlyArray<string> };
+
+const marked: Waiting = { marked: true, tickets: [], again: [] };
+const ticketed: Waiting = { marked: false, tickets: ["t9"], again: [] };
+const head: Carried = { tickets: ["t1"], marks: ["k1"] };
+const second: Carried = { tickets: ["t2"], marks: ["k2"] };
+
+type PhaseOf = (P: typeof EdgePhase) => Parameters<typeof transition>[0];
 
 type Row = {
   readonly cell: string;
   readonly from: PhaseOf;
-  readonly occasion: (O: Record<string, (fields?: object) => unknown>) => unknown;
+  readonly occasion: (O: typeof Occasion) => Parameters<typeof transition>[1];
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a row's page is shown unless it says hidden
   readonly hidden?: boolean;
   readonly tag: "Quiet" | "Marked" | "Out" | "Backoff" | "Closed";
   readonly issues: boolean;
-  readonly fields?: Record<string, unknown>;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a row checks only the fields it names
+  readonly fields?: Readonly<Record<string, unknown>>;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a row checks the answers only when it names them
   readonly answered?: ReadonlyArray<readonly [string, boolean]>;
 };
 
 const quiet: PhaseOf = (P) => P.Quiet();
+
+// RETURN_TYPE: a row's starting phase, built from the table's own constructors.
 const markedAt =
   (at: number): PhaseOf =>
   (P) =>
     P.Marked({ at, waiting: marked });
+
+// What an Out row starts from: the head alone in flight, nothing waiting, unless it says.
+type OutOf = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a row names only what differs from the head alone in flight
+  readonly flying?: ReadonlyArray<Carried>;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a row names only what differs from nothing waiting
+  readonly waiting?: Waiting;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a row names only what differs from no due time
+  readonly at?: number;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a row names only what differs from no hidden retry spent
+  readonly hiddenRetried?: boolean;
+};
+
+// RETURN_TYPE: a row's starting phase, built from the table's own constructors.
 const out =
-  (
-    o: {
-      flying?: ReadonlyArray<unknown>;
-      waiting?: unknown;
-      at?: number;
-      hiddenRetried?: boolean;
-    } = {},
-  ): PhaseOf =>
+  (o: OutOf = {}): PhaseOf =>
   (P) =>
     P.Out({
       flying: o.flying ?? [head],
-      waiting: o.waiting === undefined ? Option.none() : Option.some(o.waiting),
-      at: o.at === undefined ? Option.none() : Option.some(o.at),
+      waiting: Option.fromUndefinedOr(o.waiting),
+      at: Option.fromUndefinedOr(o.at),
       hiddenRetried: o.hiddenRetried ?? false,
     });
+
+// RETURN_TYPE: a row's starting phase, built from the table's own constructors.
 const backoff =
-  (hiddenRetried = false, waiting: unknown = marked): PhaseOf =>
+  (hiddenRetried = false, waiting: Waiting = marked): PhaseOf =>
   (P) =>
     P.Backoff({ until: NOW + C, waiting, hiddenRetried });
+
 const closed: PhaseOf = (P) => P.Closed();
 
-const later = (O: Record<string, (fields?: object) => unknown>) => O.AcceptLater();
-const now = (O: Record<string, (fields?: object) => unknown>) => O.AcceptNow({ ticket: "t9" });
-const wake = (O: Record<string, (fields?: object) => unknown>) => O.Wake();
-const hidden = (O: Record<string, (fields?: object) => unknown>) => O.Hidden();
-const shown = (O: Record<string, (fields?: object) => unknown>) => O.Shown();
-const landed = (O: Record<string, (fields?: object) => unknown>) => O.HeadLanded();
-const refused = (reason: string) => (O: Record<string, (fields?: object) => unknown>) =>
-  O.HeadRefused({ reason });
-const close = (O: Record<string, (fields?: object) => unknown>) => O.Close();
-const pagehide = (O: Record<string, (fields?: object) => unknown>) => O.Pagehide();
+const later = (O: typeof Occasion) => O.AcceptLater();
+const now = (O: typeof Occasion) => O.AcceptNow({ ticket: "t9" });
+const wake = (O: typeof Occasion) => O.Wake();
+const hidden = (O: typeof Occasion) => O.Hidden();
+const shown = (O: typeof Occasion) => O.Shown();
+const landed = (O: typeof Occasion) => O.HeadLanded();
+
+const refused =
+  (reason: "failed" | "quota" | "aborted" | "closed" | "fenced") => (O: typeof Occasion) =>
+    O.HeadRefused({ reason });
+
+const close = (O: typeof Occasion) => O.Close();
+const pagehide = (O: typeof Occasion) => O.Pagehide();
 
 const ROWS: ReadonlyArray<Row> = [
   {
@@ -466,9 +491,7 @@ const ROWS: ReadonlyArray<Row> = [
   },
 ];
 
-const stepOf = async (row: Row) => {
-  const { EdgePhase, Occasion, transition } = await edge();
-
+const stepOf = (row: Row) => {
   return transition(row.from(EdgePhase), row.occasion(Occasion), {
     hidden: row.hidden ?? false,
     now: NOW,
@@ -477,50 +500,49 @@ const stepOf = async (row: Row) => {
 };
 
 describe("a batch issued behind carries the flying batches' marks (Host I9; the committed prefix)", () => {
-  it("Host I9: a hidden accept in Out issues a batch whose marks include the flying head's, so a refused head never leaves its keys out of a later landed batch", async () => {
-    const { EdgePhase, Occasion, transition } = await edge();
+  it("Host I9: a hidden accept in Out issues a batch whose marks include the flying head's, so a refused head never leaves its keys out of a later landed batch", () => {
     const result = transition(out()(EdgePhase), later(Occasion), {
       hidden: true,
       now: NOW,
       interval: C,
     });
 
-    expect(
-      Option.map(result.issue, (w: { readonly again: ReadonlyArray<string> }) => [...w.again]),
-    ).toEqual(Option.some(["k1"]));
+    expect(Option.map(result.issue, (w) => [...w.again])).toEqual(Option.some(["k1"]));
   });
 });
 
 describe("the edge's table (Host R6; the edge algorithm)", () => {
   for (const row of ROWS)
-    it(`Host R6: ${row.cell} goes ${row.tag}${row.issues ? " and issues" : ""}`, async () => {
-      const result = await stepOf(row);
+    it(`Host R6: ${row.cell} goes ${row.tag}${row.issues ? " and issues" : ""}`, () => {
+      const result = stepOf(row);
 
       expect(result.phase._tag).toBe(row.tag);
       expect(Option.isSome(result.issue)).toBe(row.issues);
 
       for (const [name, value] of Object.entries(row.fields ?? {}))
-        expect((result.phase as Record<string, unknown>)[name]).toEqual(value);
+        expect(Object.entries(result.phase).find(([field]) => field === name)?.[1]).toEqual(value);
 
       if (row.answered !== undefined)
-        expect([...result.answered].map(([t, ok]) => [t, ok]).toSorted()).toEqual(
-          [...row.answered].toSorted(),
+        expect(
+          [...result.answered]
+            .map(([t, ok]) => `${t} ${String(ok)}`)
+            .toSorted((a, b) => a.localeCompare(b)),
+        ).toEqual(
+          row.answered
+            .map(([t, ok]) => `${t} ${String(ok)}`)
+            .toSorted((a, b) => a.localeCompare(b)),
         );
     });
 
-  it("Host I20: no row leaves Out with a waiting batch that has no ticket and no at", async () => {
+  it("Host I20: no row leaves Out with a waiting batch that has no ticket and no at", () => {
     const broken: Array<string> = [];
 
     for (const row of ROWS) {
-      const { phase } = await stepOf(row);
+      const { phase } = stepOf(row);
 
       if (phase._tag !== "Out") continue;
-      const waiting = phase.waiting as Option.Option<{ readonly tickets: ReadonlyArray<string> }>;
 
-      if (
-        Option.exists(waiting, (w) => w.tickets.length === 0) &&
-        Option.isNone(phase.at as Option.Option<number>)
-      )
+      if (Option.exists(phase.waiting, (w) => w.tickets.length === 0) && Option.isNone(phase.at))
         broken.push(row.cell);
     }
 

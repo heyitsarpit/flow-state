@@ -14,3 +14,5 @@ export { rebuilt } from "../machine.ts";
 export { CATALOG } from "../core/catalog.ts";
 
 export { heldUntilReleased } from "./close.ts";
+
+export { EdgePhase, Occasion, transition } from "./edge.ts";

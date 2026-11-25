@@ -134,8 +134,8 @@ export const lifeFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge.ts",
-        find: "        settle(carried, true);\n",
-        replace: "        out = false;\n",
+        find: "      if (writes.length === 0 && head) return step(Occasion.HeadLanded());",
+        replace: "      if (writes.length === 0 && head) return;",
       },
     ],
   },

@@ -76,6 +76,8 @@ export type Input = Data.TaggedEnum<{
   Refused: { ticket: TicketId };
   // The edge issues a batch: the tickets it carries, and the marks of a refused batch to write again.
   Capture: { tickets: ReadonlyArray<Ticket>; again: Marks };
+  // The store refused the edge for good (closed or fenced): nothing is written again.
+  StoreLost: {};
   DisposeRuntime: {};
   DisposeActor: { actor: ActorId };
   Forget: { actor: ActorId };

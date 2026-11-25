@@ -12,7 +12,7 @@ import {
   type TabOpen as Tab,
 } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
-import { acknowledgedBeforeSent, oneBatchOut } from "./batches.ts";
+import { acknowledgedBeforeSent, answersInOrder } from "./batches.ts";
 import { acknowledgedHeardAgain, everyCommitEndsOnce } from "./commits.ts";
 import { onlyActorsWithheld, recordKinds } from "./records.ts";
 import {
@@ -319,12 +319,14 @@ describe("run rules over the fake store's batches", () => {
     } satisfies StoryRun;
   };
 
-  it("WriteAhead I23: a batch issued while the one before it is held is a breach; one issued at its answer is not", async () => {
+  it("Host I8: a batch answered while the one issued ahead of it is held, or before its answer, is a breach; one answered at or after it is not", async () => {
     const held = await stored([batch(2, Option.none()), batch(3, Option.some(3))]);
-    const answered = await stored([batch(2, Option.some(4)), batch(4, Option.some(4))]);
+    const early = await stored([batch(2, Option.some(5)), batch(3, Option.some(4))]);
+    const inOrder = await stored([batch(2, Option.some(4)), batch(3, Option.some(4))]);
 
-    expect(oneBatchOut.breaches(held)).toHaveLength(1);
-    expect(oneBatchOut.breaches(answered)).toEqual([]);
+    expect(answersInOrder.breaches(held)).toHaveLength(1);
+    expect(answersInOrder.breaches(early)).toHaveLength(1);
+    expect(answersInOrder.breaches(inOrder)).toEqual([]);
   });
 
   it("WriteAhead I15: a request naming a persisted Attempt before its acknowledging batch landed is a breach; after it, not", async () => {

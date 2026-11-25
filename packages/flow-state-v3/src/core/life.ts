@@ -148,6 +148,7 @@ const table = {
   Stored: answer,
   Refused: answer,
   Capture: answer,
+  StoreLost: answer,
   Run: call,
   CleanupFailed: {
     Inert: drop,

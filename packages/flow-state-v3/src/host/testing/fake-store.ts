@@ -53,6 +53,8 @@ type Out = {
   readonly answer: Deferred.Deferred<void, StorageFailure>;
   readonly undo: Undo;
   readonly by: HeldBy;
+  // The refusal an armed word gives the batch when its turn comes.
+  readonly refuse: Option.Option<StorageReason>;
 };
 
 type Waiting = {
@@ -201,6 +203,7 @@ export const makeStore = (
           answer: Deferred.makeUnsafe(),
           undo: [],
           by: "word",
+          refuse: Option.none(),
         }) - 1,
       );
 
@@ -237,15 +240,14 @@ export const makeStore = (
             step: step(),
           };
 
-          const refusal = records.refusal(keyOf(tab));
-
-          if (Option.isSome(refusal)) return refused(refusal.value, writes, base);
           const armed = next.shift();
-
-          if (armed?.word === "refuse") return refused(armed.reason, writes, base);
-
           const answer = Deferred.makeUnsafe<void, StorageFailure>();
-          const by = heldBy(armed !== undefined, tab);
+          const by = heldBy(armed?.word === "hold", tab);
+
+          // A refusal the batch will meet when its turn comes: an armed refuse word.
+          const refuse = Option.fromUndefinedOr(
+            armed?.word === "refuse" ? armed.reason : undefined,
+          );
 
           const out: Out = {
             batch: { ...base, status: "held", answered: Option.none() },
@@ -253,7 +255,15 @@ export const makeStore = (
             answer,
             undo: [],
             by: Option.getOrElse(by, () => "order" as const),
+            refuse,
           };
+
+          // Its turn is now: the connection's refusal, then the armed one, else it lands.
+          if (Option.isNone(by)) {
+            const refusal = Option.orElse(records.refusal(keyOf(tab)), () => refuse);
+
+            if (Option.isSome(refusal)) return refused(refusal.value, writes, base);
+          }
 
           if (Option.isSome(by)) {
             issued(batches.push(out) - 1);
@@ -333,11 +343,31 @@ export const makeStore = (
         Deferred.doneUnsafe(out.answer, Exit.void);
       }
 
-      // The batches held only behind it land in turn, up to the next one a word or a death holds.
+      // The batches held only behind it take their turn in order, up to the next one a word or a
+      // death holds: each is refused as its connection or armed word says, else it lands.
       for (const behind of batches.filter((b) => b.batch.status === "held")) {
         if (behind.by !== "order") break;
-        land(behind, Option.some(step()));
-        Deferred.doneUnsafe(behind.answer, Exit.void);
+
+        const refusal = Option.orElse(
+          records.refusal(keyOf(behind.batch.tab)),
+          () => behind.refuse,
+        );
+
+        if (Option.isSome(refusal)) {
+          answeredAs(behind, {
+            ...behind.batch,
+            status: "refused",
+            reason: refusal.value,
+            answered: Option.some(step()),
+          });
+          Deferred.doneUnsafe(
+            behind.answer,
+            Exit.fail(new StorageFailure({ reason: refusal.value })),
+          );
+        } else {
+          land(behind, Option.some(step()));
+          Deferred.doneUnsafe(behind.answer, Exit.void);
+        }
       }
     },
     // An open begins to die: every batch it issues from now is held for its fate.

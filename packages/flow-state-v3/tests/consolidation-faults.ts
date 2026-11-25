@@ -75,14 +75,15 @@ export const consolidationFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "two-batches-out",
-    tests: ["tests/write-lanes/write-ahead-scope.test.ts"],
-    says: "the edge issues a batch while another is still out",
-    rule: "WriteAhead I23",
+    tests: ["tests/host/edge-table.test.ts"],
+    says: "a shown page's mark issues a batch behind one in flight at once, not at its due time",
+    rule: "Host I8",
     edits: [
       {
-        file: "src/host/edge.ts",
-        find: "  const pump = () => {\n    if (out) return;",
-        replace: "  const pump = () => {",
+        file: "src/host/edge-table.ts",
+        find: "        Out: (out) =>\n          page.hidden\n            ? issue(waitingIn(out, { marked: true }), out.flying, out.hiddenRetried)",
+        replace:
+          "        Out: (out) =>\n          page.hidden || true\n            ? issue(waitingIn(out, { marked: true }), out.flying, out.hiddenRetried)",
       },
     ],
   },

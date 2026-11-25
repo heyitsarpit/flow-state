@@ -15,22 +15,22 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge.ts",
-        find: '      work.fork(\n        "store",',
+        find: "      issued += 1;\n      work.fork(",
         replace:
-          '      for (const t of carried) options.answered(t.id, true);\n      work.fork(\n        "store",',
+          "      issued += 1;\n      for (const t of carried) options.answered(t.id, true);\n      work.fork(",
       },
     ],
   },
   {
     name: "batch-never-out",
-    tests: ["tests/write-lanes/write-ahead-records.test.ts"],
-    says: "an issued batch is not marked out, so the next one goes while it is held",
-    rule: "WriteAhead I23",
+    tests: ["tests/host/edge-table.test.ts"],
+    says: "an issued batch is not kept in flight, so its answer finds no head and its tickets are never answered",
+    rule: "Host I8",
     edits: [
       {
-        file: "src/host/edge.ts",
-        find: "    out = true;\n    options.capture(carried, keys);",
-        replace: "    out = false;\n    options.capture(carried, keys);",
+        file: "src/host/edge-table.ts",
+        find: "      flying: [...flying, { tickets: waiting.tickets, marks: carried, captured: false }],",
+        replace: "      flying,",
       },
     ],
   },
@@ -63,14 +63,14 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "refused-batch-waits",
-    tests: ["tests/write-lanes/write-ahead-records.test.ts"],
+    tests: ["tests/host/edge-table.test.ts", "tests/write-lanes/write-ahead-records.test.ts"],
     says: "a refused batch's records wait for the next accepted write, however long",
     rule: "WriteAhead I12",
     edits: [
       {
-        file: "src/host/edge.ts",
-        find: "    if (!landed)\n      work.fork(RETRY,",
-        replace: "    if (landed)\n      work.fork(RETRY,",
+        file: "src/host/edge-table.ts",
+        find: "  return stay(\n    EdgePhase.Backoff({",
+        replace: "  return stay(EdgePhase.Quiet()) ?? stay(\n    EdgePhase.Backoff({",
       },
     ],
   },
@@ -142,14 +142,15 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "interval-debounced",
-    tests: ["tests/write-lanes/write-ahead-records.test.ts"],
+    tests: ["tests/host/edge-table.test.ts", "tests/write-lanes/write-ahead-records.test.ts"],
     says: "each new dirty record pushes the plain batch back a whole interval",
     rule: "WriteAhead I12",
     edits: [
       {
-        file: "src/host/edge.ts",
-        find: "    if (!earlier) return;\n    wake = Wake.At({ at });",
-        replace: "    if (out) return;\n    wake = Wake.At({ at });",
+        file: "src/host/edge-table.ts",
+        find: "                EdgePhase.Marked({\n                  at: Math.min(at, page.now + page.interval),",
+        replace:
+          "                EdgePhase.Marked({\n                  at: page.now + page.interval,",
       },
     ],
   },
@@ -189,22 +190,26 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge.ts",
-        find: "      if (!out && (tickets.length > 0 || marked || again.size > 0)) issue();\n    }),",
-        replace: "      if (out && tickets.length < 0) issue();\n    }),",
+        find: '      step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true),',
+        replace: '      why === "pagehide" ? step(Occasion.Pagehide(), true) : undefined,',
       },
     ],
   },
   {
     name: "hide-waits",
-    tests: ["src/host/hidden.test.ts", "tests/transfers/visibility.test.ts"],
+    tests: [
+      "src/host/hidden.test.ts",
+      "tests/transfers/visibility.test.ts",
+      "tests/host/edge-table.test.ts",
+    ],
     says: "a hidden page's listener waits for the capture interval instead of issuing at once",
     rule: "WriteAhead T5",
     edits: [
       {
-        file: "src/host/edge.ts",
-        find: "      if (!out && (tickets.length > 0 || marked || again.size > 0)) issue();\n    }),",
+        file: "src/host/edge-table.ts",
+        find: "        Marked: ({ waiting }) => issue(waiting, [], false),\n        Out: (out) =>\n          Option.match(out.waiting, {\n            onNone: () => stay(phase),\n            onSome: (waiting) => issue(waiting, out.flying, out.hiddenRetried),\n          }),\n        Backoff: (b) => (b.hiddenRetried",
         replace:
-          "      if (!out && (tickets.length > 0 || marked || again.size > 0))\n        wakeAt(clock.currentTimeMillisUnsafe() + options.captureMs);\n    }),",
+          "        Marked: () => stay(phase),\n        Out: (out) =>\n          Option.match(out.waiting, {\n            onNone: () => stay(phase),\n            onSome: (waiting) => issue(waiting, out.flying, out.hiddenRetried),\n          }),\n        Backoff: (b) => (b.hiddenRetried",
       },
     ],
   },
@@ -249,27 +254,27 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "hidden-refused-retried-at-once",
-    tests: ["src/host/hidden.test.ts", "tests/transfers/visibility.test.ts"],
+    tests: ["src/host/hidden.test.ts", "tests/host/edge-table.test.ts"],
     says: "on a hidden page a refused batch's keys are captured again at once, in a loop",
     rule: "WriteAhead R10",
     edits: [
       {
-        file: "src/host/edge.ts",
-        find: "(again.size > 0 && due())",
-        replace: "(again.size > 0 && (due() || host.hidden()))",
+        file: "src/host/edge-table.ts",
+        find: "  if (page.hidden && !out.hiddenRetried) return issue(waiting, [], true);",
+        replace: "  if (page.hidden) return issue(waiting, [], true);",
       },
     ],
   },
   {
     name: "hidden-held-marks-wait",
-    tests: ["src/host/hidden.test.ts", "tests/transfers/visibility.test.ts"],
+    tests: ["tests/host/edge-table.test.ts", "src/host/hidden.test.ts"],
     says: "a hidden page's marks wait for the capture interval once a held batch answers",
     rule: "WriteAhead I12",
     edits: [
       {
-        file: "src/host/edge.ts",
-        find: "(marked && (due() || host.hidden()))",
-        replace: "(marked && due())",
+        file: "src/host/edge-table.ts",
+        find: "      if (waiting.tickets.length > 0 || at <= page.now || page.hidden)",
+        replace: "      if (waiting.tickets.length > 0 || at <= page.now)",
       },
     ],
   },
@@ -280,9 +285,9 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     rule: "WriteAhead I21",
     edits: [
       {
-        file: "src/host/edge.ts",
-        find: "        if (!landed) again = new Map([...marks, ...again]);\n",
-        replace: "",
+        file: "src/host/edge-table.ts",
+        find: "  const waiting = waitingIn(out, { again: head?.marks ?? [] });",
+        replace: "  const waiting = waitingIn(out, {});",
       },
     ],
   },
@@ -294,8 +299,9 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge.ts",
-        find: "      if (writes.length === 0) {",
-        replace: "      if (carried.length > 0 || writes.length === 0) {",
+        find: "      if (writes.length === 0 && head) return step(Occasion.HeadLanded());",
+        replace:
+          "      if ((carried.length > 0 || writes.length === 0) && head) return step(Occasion.HeadLanded());",
       },
     ],
   },

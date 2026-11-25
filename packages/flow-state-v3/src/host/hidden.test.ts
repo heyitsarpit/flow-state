@@ -43,17 +43,19 @@ const hiddenTab = (refusals: number) => {
 };
 
 describe("a refused batch on a hidden page (WriteAhead R10, I12)", () => {
-  it("WriteAhead R10: on a hidden page a refused batch's keys wait one default capture interval, never retried in a loop", () => {
+  it("Host I10: on a hidden page a refused batch is issued again at once one time, then its keys wait one default capture interval, never retried in a loop", () => {
     const { tab, built, refused } = hiddenTab(20);
     built.runtime.ensureActor(actorRef(NoteMachine, "n1")).send({ _tag: "Write", text: "milk" });
     tab.settle();
 
-    expect(refused()).toBe(1);
+    // The ensure's and the send's marks each issue at once on a hidden page, the second behind
+    // the first; both are refused, and the last is issued again once, at once, and refused.
+    expect(refused()).toBe(3);
 
     tab.advance(Duration.toMillis(RuntimeDefaults.captureInterval));
     tab.settle();
 
-    expect(refused()).toBe(2);
+    expect(refused()).toBe(4);
   });
 });
 
@@ -173,7 +175,7 @@ const holdingTab = () => {
 };
 
 describe("a hide while a batch is held (WriteAhead I12, R12)", () => {
-  it("WriteAhead I12, R12: a hide while a batch is out issues nothing until it answers, then the marks made before the hide go at once, not at the capture interval", () => {
+  it("Host R6: a hide while a batch is out issues the marks made before it behind that batch at once, not at the capture interval; they land in issue order", () => {
     const { tab, built, store, batches, release, hide } = holdingTab();
     const note = built.runtime.ensureActor(actorRef(NoteMachine, "n1"));
     tab.settle();
@@ -188,12 +190,11 @@ describe("a hide while a batch is held (WriteAhead I12, R12)", () => {
     hide();
     tab.settle();
 
-    expect(batches()).toBe(1);
+    expect(batches()).toBe(2);
 
     release();
     tab.settle();
 
-    expect(batches()).toBe(2);
     expect(store.get("actor/Hidden/Note/n1")).toContain("milk");
 
     release();

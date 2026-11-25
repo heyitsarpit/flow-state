@@ -1,16 +1,22 @@
-import { Clock, Context, Data, Effect, Schedule } from "effect";
+import { Clock, Context, Duration, Effect, Option } from "effect";
+import type { StorageReason } from "../core/catalog.ts";
 import { RuntimeDefaults } from "../core/defaults.ts";
-import { Due, type Marks, type Ticket, type TicketId, type Write } from "../core/world.ts";
+import {
+  Due,
+  type Mark,
+  type Marks,
+  type Ticket,
+  type TicketId,
+  type Write,
+} from "../core/world.ts";
+import { EdgePhase, Occasion, transition, union, type Waiting } from "./edge-table.ts";
 import { Ending, type Owner, sleepUntil } from "./owners/owners.ts";
 import { BatchFacts, Host, type Platform, type Purpose } from "./host.ts";
-import type { Store } from "./store.ts";
+import { StorageFailure, type Store } from "./store.ts";
 
-/**
- * When the next plain batch is due: not at all, at an instant, or now.
- */
-type Wake = Data.TaggedEnum<{ Idle: {}; At: { at: number }; Now: {} }>;
+export { EdgePhase, Occasion, transition } from "./edge-table.ts";
 
-const Wake = Data.taggedEnum<Wake>();
+export type { Carried, Page, Stepped, Waiting } from "./edge-table.ts";
 
 // RETURN_TYPE: a batch purpose, which the literals alone would widen.
 const purposeOf = (tickets: ReadonlyArray<Ticket>): Purpose => {
@@ -21,26 +27,22 @@ const purposeOf = (tickets: ReadonlyArray<Ticket>): Purpose => {
 
 const WAKE = "wake";
 
-const RETRY = "retry";
-
-// A refused batch's keys are captured again one default capture interval later, so a store that
-// keeps refusing is never retried in a loop, even with `captureMs` at 0.
-const refusedRetry = Schedule.duration(RuntimeDefaults.captureInterval);
+// The occasions whose issue captures at once: a page hiding or going away, which may freeze next,
+// and a wake, already in a task of its own.
+const AT_ONCE: ReadonlySet<Occasion["_tag"]> = new Set(["Hidden", "Pagehide", "Wake"]);
 
 /**
- * The persistence edge: it decides when the core captures a batch, and keeps one batch out at a
- * time for the Runtime's scope.
+ * The persistence edge: it runs the edge's one table over the Runtime's scope, arms its one wake,
+ * issues captures and writes their batches in order.
  *
  * **Details**
  *
- * - The core reports when a step's marks are due; the edge issues a capture by `capture`, which
- *   runs the core's Capture step, and writes the batch it returns.
- * - A batch due now or with a ticket, or any batch with `captureMs` at 0 or on a hidden page, is
- *   captured in the next host task; a later one waits at most `captureMs`.
- * - A refused batch's keys go to the next capture, at the latest one default capture interval
- *   later, which encodes them again from the World as it then stands.
+ * - The core reports when a step's marks are due; an issue runs the core's Capture step, and the
+ *   batch it returns is written as one Store write behind any in flight.
  * - Each ticket's answer is passed to `answered`, which runs a step of the core; a ticket whose
  *   batch has nothing to write is answered as landed.
+ * - A head refused `closed` or `fenced` closes the edge: `lost` tells the core it runs without
+ *   persistence from then on.
  */
 export const makeEdge = (
   platform: Platform,
@@ -50,135 +52,194 @@ export const makeEdge = (
     readonly store: () => Store["Service"];
     readonly capture: (tickets: ReadonlyArray<Ticket>, again: Marks) => void;
     readonly answered: (ticket: TicketId, landed: boolean) => void;
+    readonly lost: () => void;
   },
 ) => {
   const host = Context.get(platform, Host);
   const clock = Context.get(platform, Clock.Clock);
 
-  // Whether a step marked records since the last capture, the tickets waiting on the next batch,
-  // the keys of a refused batch, whether a capture or batch is out, and when the next plain batch
-  // is due. The edge's own state, written in place.
-  let marked = false;
-  let tickets: Array<Ticket> = [];
-  let again: Marks = new Map();
-  let out = false;
-  let wake: Wake = Wake.Idle();
+  // The edge's one phase, written only by `step`; the tickets and marks its ids and keys name;
+  // how many captures and writes it started, each its own task.
+  let phase: EdgePhase = EdgePhase.Quiet();
+  let captures = 0;
+  const waitingCaptures: Array<Waiting> = [];
+  const tickets = new Map<string, Ticket>();
+  const marks = new Map<string, Mark>();
 
-  const due = () =>
-    Wake.$match(wake, {
-      Idle: () => false,
-      At: ({ at }) => clock.currentTimeMillisUnsafe() >= at,
-      Now: () => true,
+  const step = (occasion: Occasion, hidden = host.hidden(), interval = options.captureMs) => {
+    const next = transition(phase, occasion, {
+      hidden,
+      now: clock.currentTimeMillisUnsafe(),
+      interval,
     });
 
-  const issue = () => {
-    work.cancel(WAKE);
-    work.cancel(RETRY);
+    const closed = !EdgePhase.$is("Closed")(phase) && EdgePhase.$is("Closed")(next.phase);
+    phase = next.phase;
 
-    const carried = tickets;
-    const keys = again;
-    tickets = [];
-    again = new Map();
-    marked = false;
-    wake = Wake.Idle();
-    out = true;
-    options.capture(carried, keys);
+    for (const [id, landed] of next.answered) {
+      const ticket = tickets.get(id);
+      tickets.delete(id);
+
+      if (ticket !== undefined) options.answered(ticket.id, landed);
+    }
+
+    arm();
+
+    if (closed) options.lost();
+
+    for (const issued of Option.toArray(next.issue)) {
+      waitingCaptures.push(issued);
+
+      // A page hiding or going away captures inside its own listener call, as it may freeze
+      // next, and a wake in its own task; an issue a step asked for captures in the next host
+      // task, after that step.
+      if (AT_ONCE.has(occasion._tag)) captureWaiting();
+      else {
+        captures += 1;
+        work.fork(`capture#${String(captures)}`, Effect.yieldNow, (ending) => {
+          if (Ending.$is("Done")(ending)) captureWaiting();
+        });
+      }
+    }
   };
 
-  const pump = () => {
-    if (out) return;
+  // Each issued batch's capture, in issue order. It runs outside a step, so every batch issued
+  // before it has been captured, and it carries their keys as they then stand: a refused head
+  // never leaves the store holding a later batch's keys without its own.
+  const captureWaiting = () => {
+    for (
+      let issued = waitingCaptures.shift();
+      issued !== undefined;
+      issued = waitingCaptures.shift()
+    ) {
+      step(Occasion.Capturing());
+      const flying = EdgePhase.$is("Out")(phase) ? phase.flying : [];
+      const at = flying.findIndex((f) => f.captured !== true);
+      const own = Option.fromUndefinedOr(flying[at]);
 
-    // A hidden page issues new marks at once; a refused batch's keys wait for their retry.
-    if (tickets.length > 0 || (marked && (due() || host.hidden())) || (again.size > 0 && due()))
-      issue();
+      const keys = union(
+        flying.slice(0, Math.max(0, at)).flatMap((f) => f.marks),
+        union(issued.again, Option.match(own, { onNone: () => [], onSome: (f) => f.marks })),
+      );
+
+      options.capture(
+        Option.match(own, { onNone: () => issued.tickets, onSome: (f) => f.tickets }).flatMap(
+          (id) => Option.toArray(Option.fromUndefinedOr(tickets.get(id))),
+        ),
+        new Map(
+          keys.flatMap((key) =>
+            Option.toArray(
+              Option.map(Option.fromUndefinedOr(marks.get(key)), (m) => [key, m] as const),
+            ),
+          ),
+        ),
+      );
+    }
   };
 
-  const wakeAt = (at: number) => {
-    const earlier = Wake.$match(wake, {
-      Idle: () => true,
-      At: (set) => at < set.at,
-      Now: () => false,
+  // The one wake, at the phase's due time; replaced by the next arm, so a stale one never fires.
+  const arm = () => {
+    const at = EdgePhase.$match(phase, {
+      Quiet: () => Option.none<number>(),
+      Marked: ({ at: due }) => Option.some(due),
+      Out: ({ at: due }) => due,
+      Backoff: ({ until }) => Option.some(until),
+      Closed: () => Option.none<number>(),
     });
 
-    if (!earlier) return;
-    wake = Wake.At({ at });
-
-    work.fork(WAKE, sleepUntil(clock, at), (ending) => {
-      if (!Ending.$is("Done")(ending)) return;
-      wake = Wake.Now();
-      pump();
+    Option.match(at, {
+      onNone: () => work.cancel(WAKE),
+      // A due time already reached wakes in the next host task.
+      onSome: (due) =>
+        work.fork(
+          WAKE,
+          due <= clock.currentTimeMillisUnsafe() ? Effect.yieldNow : sleepUntil(clock, due),
+          (ending) => {
+            if (Ending.$is("Done")(ending)) step(Occasion.Wake());
+          },
+        ),
     });
   };
 
-  const settle = (carried: ReadonlyArray<Ticket>, landed: boolean) => {
-    out = false;
-
-    for (const t of carried) options.answered(t.id, landed);
-
-    if (!landed)
-      work.fork(RETRY, Effect.schedule(Effect.void, refusedRetry), (ending) => {
-        if (!Ending.$is("Done")(ending)) return;
-        wake = Wake.Now();
-        pump();
-      });
-    pump();
-  };
-
-  // A hidden page captures at once whatever is marked; the listener goes with the Runtime's work.
+  // A hidden page captures at once whatever waits; a page going away issues every waiting mark.
   work.finalize(
-    host.onHidden(() => {
-      if (!out && (tickets.length > 0 || marked || again.size > 0)) issue();
-    }),
+    host.onHidden((why) =>
+      step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true),
+    ),
   );
+
+  const answer = (ending: Ending<void>) =>
+    Ending.$match(ending, {
+      Done: () => step(Occasion.HeadLanded()),
+      Failed: ({ error }) => refusal(error instanceof StorageFailure ? error.reason : "failed"),
+      Died: () => refusal("failed"),
+      // An interrupted write is unanswered, as a hung store is: it may have landed. Its cleanup's
+      // failure is its Owner's.
+      Interrupted: () => undefined,
+    });
+
+  // A refused batch waits at least one default capture interval, so a store that keeps refusing
+  // is never retried in a loop, even with `captureMs` at 0.
+  const refusal = (reason: StorageReason) =>
+    step(
+      Occasion.HeadRefused({ reason }),
+      host.hidden(),
+      Math.max(options.captureMs, Duration.toMillis(RuntimeDefaults.captureInterval)),
+    );
+
+  let issued = 0;
 
   return {
     /**
-     * Whether every record a step marked has landed: no capture or batch out and nothing left to
-     * capture.
+     * Whether every record a step marked has landed: nothing waiting and nothing in flight.
      */
-    settled: () => !out && !marked && again.size === 0,
+    settled: () => EdgePhase.$is("Quiet")(phase),
     /**
      * A step's marks: when they are due, and the tickets refused before any batch.
      */
     accept: (when: Due, refused: ReadonlyArray<TicketId>) => {
       for (const ticket of refused) options.answered(ticket, false);
 
-      marked = true;
-
-      if (Due.$is("Awaited")(when)) tickets.push(...when.tickets);
-
-      if (!Due.$is("Later")(when) || options.captureMs <= 0 || host.hidden()) {
-        wake = Wake.Now();
-        work.fork(WAKE, Effect.yieldNow, (ending) => {
-          if (Ending.$is("Done")(ending)) pump();
-        });
-      } else wakeAt(clock.currentTimeMillisUnsafe() + options.captureMs);
+      Due.$match(when, {
+        Later: () => step(Occasion.AcceptLater()),
+        // Due now: a mark whose due time is the instant itself.
+        Now: () => step(Occasion.AcceptLater(), host.hidden(), 0),
+        // A ticket's batch captures every mark there is: it waits behind a batch in flight, as a
+        // disposal's last save waits behind a hung one.
+        Awaited: ({ tickets: awaited }) => {
+          for (const ticket of awaited) {
+            tickets.set(ticket.id, ticket);
+            step(Occasion.AcceptNow({ ticket: ticket.id }));
+          }
+        },
+      });
     },
     /**
-     * A captured batch: written as one Store write, its tickets answered with its verdict; a ticket
-     * refused at capture is answered so at once.
+     * A captured batch: its keys join the batch in flight, and it is written as one Store write
+     * behind any other; a ticket refused at capture is answered so at once.
      */
     write: (
       writes: ReadonlyArray<Write>,
-      marks: Marks,
+      captured: Marks,
       carried: ReadonlyArray<Ticket>,
       refused: ReadonlyArray<TicketId>,
     ) => {
-      for (const ticket of refused) options.answered(ticket, false);
-
-      if (writes.length === 0) {
-        settle(carried, true);
-
-        return;
+      // A ticket its capture refused is answered at once, and never again by its batch.
+      for (const ticket of refused) {
+        tickets.delete(ticket);
+        options.answered(ticket, false);
       }
 
-      const answer = (landed: boolean) => {
-        if (!landed) again = new Map([...marks, ...again]);
-        settle(carried, landed);
-      };
+      for (const [key, mark] of captured) marks.set(key, mark);
+      step(Occasion.Captured({ marks: [...captured.keys()] }));
 
+      const head = EdgePhase.$is("Out")(phase) && phase.flying.length === 1;
+
+      if (writes.length === 0 && head) return step(Occasion.HeadLanded());
+
+      issued += 1;
       work.fork(
-        "store",
+        `store#${String(issued)}`,
         options
           .store()
           .write(writes.map((w) => ({ key: w.key, value: w.record })))
@@ -190,16 +251,12 @@ export const makeEdge = (
               ),
             }),
           ),
-        (ending) =>
-          Ending.$match(ending, {
-            Done: () => answer(true),
-            Failed: () => answer(false),
-            Died: () => answer(false),
-            // An interrupted write is unanswered, as a hung store is: it may have landed. Its
-            // cleanup's failure is its Owner's.
-            Interrupted: () => undefined,
-          }),
+        answer,
       );
     },
+    /**
+     * The services end: every ticket waiting or in flight is answered false.
+     */
+    close: () => step(Occasion.Close()),
   };
 };

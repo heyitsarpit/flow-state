@@ -164,6 +164,7 @@ export const makeDriver = (options: {
     capture: (tickets, again) => input(Input.Capture({ tickets, again })),
     answered: (ticket, landed) =>
       input(landed ? Input.Stored({ ticket }) : Input.Refused({ ticket })),
+    lost: () => input(Input.StoreLost()),
   });
 
   // A command names only operations its Compiled holds: a call that never settles would hang its

@@ -158,6 +158,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
       disposal.answered(ticket, false);
     },
     Capture: () => undefined,
+    // The store refused the edge for good: the Runtime runs on without persistence.
+    StoreLost: () => tx.noPersistence(),
     DisposeRuntime: () => disposal.disposeRuntime(),
     DisposeActor: ({ actor }) => incarnations.dispose(actor, false),
     Forget: ({ actor }) => incarnations.dispose(actor, true),

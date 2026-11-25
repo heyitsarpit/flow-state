@@ -22,7 +22,7 @@ type Open = {
   issues: number;
 };
 
-const taskOf = (open: number, into: Open, at: number, task: Task) => {
+const taskOf = (open: string, into: Open, at: number, task: Task) => {
   const lives = into.tasks.get(task.owner) ?? new Map<number, Life>();
   into.tasks.set(task.owner, lives);
   const id = `${task.owner}#${task.task} ${task.key}`;
@@ -48,20 +48,23 @@ const isCleanupIssue = (record: TraceRecord) =>
   record.evidence._tag === "Issue" &&
   record.evidence.code === "CleanupFailed";
 
+// Each open by its tab's name and open count: tabs count their opens apart.
 const opensOf = (run: StoryRun) => {
-  const opens = new Map<number, Open>();
+  const opens = new Map<string, Open>();
 
   for (const { sequence, tab, record } of run.trace.events) {
-    const into: Open = opens.get(tab.open) ?? {
+    const open = `${tab.name}:${String(tab.open)}`;
+
+    const into: Open = opens.get(open) ?? {
       tasks: new Map(),
       reports: [],
       breaches: [],
       issues: 0,
     };
 
-    opens.set(tab.open, into);
+    opens.set(open, into);
 
-    if (record._tag === "Task") taskOf(tab.open, into, sequence, record);
+    if (record._tag === "Task") taskOf(open, into, sequence, record);
     else if (record._tag === "Report") into.reports.push({ at: sequence, report: record });
     else if (isCleanupIssue(record)) into.issues += 1;
   }
@@ -72,7 +75,7 @@ const opensOf = (run: StoryRun) => {
 // A report's breaches: a task that had not ended or started after it, and causes that are not its
 // tasks' failed cleanups, its own Scope's failures and its nested Owners' causes.
 const reportBreaches = (
-  open: number,
+  open: string,
   { at, report }: { readonly at: number; readonly report: Report },
   lives: ReadonlyMap<number, Life>,
   nested: number,
@@ -136,7 +139,7 @@ export const everyTaskAccounted = {
 };
 
 // Each Owner reports once; the causes each Owner's close heard from the nested Owners it closed.
-const nestedOf = (open: number, into: Open) => {
+const nestedOf = (open: string, into: Open) => {
   const nested = new Map<string, number>();
   const seen = new Set<string>();
   const twice: Array<string> = [];
@@ -161,7 +164,7 @@ const failuresOf = (into: Open) =>
     .filter((life) => Option.exists(life.ended, (e) => e.failed)).length;
 
 // One open's breaches: its tasks', its reports' and its Issues'.
-const openBreaches = (open: number, into: Open) => {
+const openBreaches = (open: string, into: Open) => {
   const { nested, twice } = nestedOf(open, into);
 
   const heard = into.reports.flatMap((r) =>

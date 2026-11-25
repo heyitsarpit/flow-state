@@ -61,8 +61,8 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["src/host/cleanups.test.ts"],
     "a store write interrupted at the close is answered as refused, telling a lane that a write which may have landed was not sent",
     "src/host/edge.ts",
-    "            Interrupted: () => undefined,",
-    "            Interrupted: () => answer(false),",
+    "      Interrupted: () => undefined,",
+    '      Interrupted: () => refusal("failed"),',
   ),
   fault(
     "cleanup-judged-for-calls-only",
