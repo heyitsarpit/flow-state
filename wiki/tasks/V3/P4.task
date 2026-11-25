@@ -1312,6 +1312,10 @@ tasks
             builds, no summary or help sentence outside the message tables, one codec reasonOf, escaping only in
             render.ts. Catalog step 10 has no cells (it adds no feature). Owed: no fixture nests a subroutine in a
             subroutine, so the fillings walk has no red.
+        comment     2026-11-25T01:46:15Z
+            Close review CHANGES (reviewer, 2026-11-25): blocker 1 (check's dedup drops a second reason at one path) and
+            blocker 3's discover side of @task.V3.T134's verdict; fragment-finding location and the fillings red
+            routed here.
     T23
         title       `nub run verify` builds and checks v3
         status      review
@@ -1405,6 +1409,9 @@ tasks
             apps/docs/scripts, tsconfig.json, knip.json is empty. verify was run step by step, each under five minutes,
             not as one command (its stress step alone runs past five). nub.lock keeps the v3 importer empty; a frozen
             offline install accepts it.
+        comment     2026-11-25T01:46:16Z
+            Close review (reviewer, 2026-11-25): no blocker in this Task; routed: record the v3 importer in nub.lock
+            (oxc-parser resolves only by root hoisting). See @task.V3.T134's verdict.
     T73
         title       UI primitives, third wave: combobox, tree and token input fixtures
         status      draft
@@ -4175,6 +4182,9 @@ tasks
             boot-cut-drops-failure caught; 7c982b510). Gates A4.13 and A4.14 hold now (forgetFailed renamed unforgotten;
             one codec reasonOf in core/codec.ts, the error tag reader renamed tagOf). Evidence otherwise as
             on @task.V3.T22.
+        comment     2026-11-25T01:46:14Z
+            Close review CHANGES (reviewer, 2026-11-25): blockers 2 (format 7 renames an app failure tag and input) and
+            3 (message table states false facts) of @task.V3.T134's verdict, plus its routed T100 items.
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
@@ -9210,6 +9220,97 @@ tasks
             d0a4f519a, 7c982b510. Left red: T154's three graph and explain tests. For the slice review:
             SharedTransaction counts a bound transaction as committed (chat, kanban and shop warn), and the silence
             option name is provisional for @task.V3.T31.
+        comment     2026-11-25T01:46:13Z
+            Close review (independent reviewer, 2026-11-25): CHANGES. Three blockers, each in range and each red on
+            ec9306b3a by a probe kept outside the package. Gates: coverage run alone: only @task.V3.T154's three graph
+            and explain tests are red; stress alone: 34 files green; `nub run faults --only` over the slice's 36 faults:
+            36 of 36 caught by their targets (the unchanged run is red only on T154's 3).
+
+            Blockers:
+
+            1. `flow check` drops a finding (Types R4, I6; @task.V3.T22). `once`
+               (code:packages/flow-state-v3/src/host/cli/check.ts#once) keys findings on code and path and ignores
+               `details`. A schedule declared with `key` and `restartOn` but placed with neither gets two construction
+               findings at one path, KeysMissing and RestartOnMissing (`compile-schedules.ts:185,191`); check prints one
+               and counts "1 errors". Origin: dedup was added for a fragment that two machines place, and it keys on
+               less than the finding. Fix: key on the whole finding (code, path, details), or on the fragment's owner
+               identity. Missed because no project has two reasons at one path, and `check-first-finding-only` plants
+               only the per-machine first finding.
+            2. A saved application failure is rewritten by the format 7 rename (Records step; @task.V3.T100).
+               `withEndingsRenamed` (code:packages/flow-state-v3/src/core/record-step.ts#withEndingsRenamed) renames
+               `reason` on every `ending` key at any depth, whatever the channel. A failure ending whose app tag is
+               `StorageRefused` comes back as reason StorageFailure with value `_tag` StorageRefused, so the restored
+               ending is wrong. A user input with an `ending` member is rewritten too. `endingOf` repeats this for
+               format 5 rows. Fix: rename only Flow's own text: `unknown`'s reason and `notSent`'s why, at the work
+               record's own ending positions (Operations Q8). Missed because `tests/restore/old-refusal-name.test.ts`
+               plants only Flow's notSent and has no failure tag or input of that name.
+            3. The ConfigLoadFailed message states a false fact (Diagnostics O2; @task.V3.T100's message table,
+               @task.V3.T22's discover). `configAt` fails `Missing` with name `package.json` (`discover.ts:147`), but
+               CONFIG_LOAD.Missing always says "the project root has no flow.config.ts" (`messages.ts:173`). The probe
+               root has a flow.config.ts and no package.json. Fix: the wording reads `name`. In the same state (message
+               table, so carried in this fix round):
+               - `unforgotten()` defaults to reason `failed` where no store was called (never booted, work still
+                 closing, the forget asked after the close passed it; `close.ts:103,132,245,295`). It prints "the store
+                 failed", a fact the old text did not state. Give it its own reason.
+               - StorageFailure and CleanupFailed snapshot issues have no slot, but their help says "Fix the callback
+                 the slot names" (`check-messages.ts#issueSaid`).
+               - RunFailed's help says to read a cause the CLI error does not carry (`cli/main.ts:18`).
+
+            Checked and holding:
+            - The user's six answers, as built.
+            - Every code and reason is walked in all three formats (`src/catalog.test.ts:168`).
+            - One escaper, in `render.ts`.
+            - Format 7: FORMAT and the shape digest moved together.
+            - Construction as a value: Built, Refused or Blocked, every finding at `ready()`.
+            - InvariantViolation is raised by `core/defect.ts`.
+            - The located decoy, and silencing with a second transaction.
+            - The harness prints non-strings with `inspect`.
+            - No outside imports. `oxc-parser` is imported only by `host/cli/locate.ts` and `@effect/platform-node` only
+              by `host/cli/bin.ts`, so neither is reachable from the root route; `effect` is a peer.
+            - The core stays pure.
+
+            Watch items:
+            - SharedTransaction: chat, kanban and shop are true positives; in each, two machines commit the transaction.
+              The rule reads bound Write operations, though, so a machine that binds a transaction only to cancel it
+              would warn falsely. None does today. Noted, not blocking.
+            - `nub.lock` keeps `packages/flow-state-v3: {}`; `oxc-parser` 0.154.0 resolves only through the root's
+              hoisting. Routed to @task.V3.T23: record the importer with `nub install`.
+            - The fillings walk still has no red (no nested subroutine). Owed to @task.V3.T22, as a project
+              in `tests/cli/projects/warnings`.
+            - `verify` was run step by step. I accept that as its evidence, since its stress step alone runs past
+              five minutes.
+            - The sweep fix (`tests/rules/sweep.ts#skipBound`) changes a rule rather than raising a limit. An unattached
+              reload after a wire hold that no release answers may skip, by the same reason as before the first hold. It
+              has no negative test; routed to @task.V3.T100: one Story where the hold is answered and the reload must
+              still run.
+
+            Routed, not blocking:
+            - To @task.V3.T100, from my requirements items:
+              - no sentinel check at the snapshot, trace export or saved-record exits; the code shows no path that
+                writes a Cause there;
+              - no pin for `Finding` or `invalid(`;
+              - `renderAll`'s order check uses `indexOf`, not parsed JSON;
+              - no check that a typed failing cleanup is classed Failure;
+              - close hardening (b): a throwing Owner callback, or a failed close fiber.
+            - To @task.V3.T22, in the same file as blocker 1: a finding about a placed fragment, and SharedTransaction,
+              print the placing machine's or app's export instead of the definition's.
+            - To @task.V3.T114 and @task.V3.T31: story list, story run and trace print ids and stored text unescaped
+              (CommandLine O3).
+            - To the user, through the orchestrator: three report codes, RecordNotPersisted, ObligationCarried and
+              InstanceReset, have no question record. `src/catalog.test.ts:55` holds them as AWAITING with temporary
+              wording, and `tests/types/diagnostics.test-d.ts:58` names a Task id and a date. Both are temporary text,
+              which the package forbids.
+            - Records: Types R11 and I5 still say no constructor raises. The H8 decision on @task.V3.T22 keeps most
+              definition-stage reasons raising at `definition()`, so update the Spec.
+
+            Sidecars: 6 Haiku (blind, flip A, cohesion, exits/escaping/format 7, uncovered lines). Every finding was
+            checked against the code.
+            - Accepted: the three blockers and the routed items.
+            - Rejected: a browser `reportError` carrying a Cause (in process, which O3 allows); `print.ts` printing an
+              Error's message inside app data (that is app data, Inspection O5, not a Cause); the core importing
+              `error.ts` (pure data, which lint permits); InvariantViolation never produced (it is).
+            - Uncovered lines in the changed files: all reachable, except `warnings.ts:21` (dead fallback) and
+              `discover.ts:82,144` (paths only a defect reaches).
 
     T135
         title       Slice: Host A
