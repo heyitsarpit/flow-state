@@ -1177,3 +1177,8 @@ note 2026-11-25T18:26:06Z
 note 2026-11-25T19:49:55Z
     Host B builder 1 stopped at 2ec5c352c (about half built: runner, tooling, I4/I20 rules, sequence sweep); rulings on
     images, depth and I4 on T146; builder 2 starts.
+
+note 2026-11-25T21:05:24Z
+    Host B builder 2 stopped at 35bfcf0ce; rulings on T146 and T97 (depth per fixture shard, lost ending fixed here,
+    landing-order rule, Stories for clock rows, edge values in samplesOf); I20-every-run waits for the user; builder 3
+    starts.

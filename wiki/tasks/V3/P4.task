@@ -3864,6 +3864,13 @@ tasks
             does not catch, before the port as after: dispose-keeps-mail is missed (planted at fa7935bcf, all 31 rows
             pass), and run-promise-ignores-signal is not judged (its row only times out). Each needs a row that fails,
             not a re-aim; owner: Runtime life.
+        comment     2026-11-25T21:05:23Z
+            [decided: agent orchestrator 2026-11-26] Seam port and edge values (builder 2): rows that need the Story
+            clock, forget, attach or detach become Stories (their rules are Story-visible once a Story drives them);
+            forget while Booting gets a Story word if a Story can express it, else an inverted test titled by its rule
+            with the owner named; samplesOf derives each send's edge values from its Schema, drawn at the generator's
+            low weight, so every generated run may send them without dominating. Why: the seam goes, and edge values
+            reach every fixture at once. Reverse: hand-written edge rows per fixture.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -10717,6 +10724,18 @@ tasks
             caught by the sweep yet: marks-not-recarried (not reached by depth 4), fate-out-of-order (no rule reads the
             order a death's fate lands batches in, Host I11), started-host-starts-no-child (reached, no rule breaks);
             their rows stay in tests/pending/host/faults-plan.test.ts.
+        comment     2026-11-25T21:05:21Z
+            [decided: agent orchestrator 2026-11-26] On builder 2's points: (2) depth: the stress tier shards per
+            fixture, and each fixture runs to the depth its own shard reaches under the 10-minute cap, at least 5 where
+            it fits (transfers fits at 139.6 s), and reports the depth it reached where it does not, as this Task's Risk
+            line already says; not a narrowing. (3) the lost ending the sweep found (disposeRuntime while a call is held
+            and the store refuses the next write leaves the call never ended) is fixed in this slice, red first with a
+            fault: a lost ending is the worst class and the sweep is its only witness. Twins marks-not-recarried and
+            fate-out-of-order: add the run rule that reads landing order (Host I8 and Records I20) so the sweep catches
+            them. Palette minting 4 to 5 keys per operation: run palette at its real key count if its shard fits the
+            cap; otherwise record palette as outside the proven bound (consult Q4) with the measurement. (1) Records I20
+            on every run is with the user; until answered it stays judged in sweep runs. Why: keep each rule's reach and
+            pay for depth per fixture. Reverse: one shard for all fixtures at depth 4.
 
     T148
         title       Slice: Plan-to-types parity
