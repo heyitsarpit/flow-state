@@ -1166,3 +1166,7 @@ note 2026-11-25T17:31:32Z
 note 2026-11-25T17:41:56Z
     Host B requirements in (a7b3e9823; T146 58 rows, T97 106 rows); three calls made on T97 and T146; requirements
     review started.
+
+note 2026-11-25T18:04:31Z
+    Host B requirements review ISSUES at cd800d81b: the faults runner counts a timeout under load as a catch (earlier
+    parallel verdicts may hold made-up catches); fix round sent; T146 acceptance amended.

@@ -10507,17 +10507,21 @@ tasks
             reporting the distinct cuts reached per fixture, and by the planted faults below.
         acceptance
             - The pair sweep itself runs sequences of depth 2 and up over the verbs above on every fixture with
-              persisted records, until a depth adds no new runtime cut (at least depth 5), with the run rules checked
-              after each step and the closing at the end; each failing sequence prints as a Story. No second sweep
-              exists beside it.
+              persisted records, until a depth adds no new whole-state summary (World, edge, fake world and rule
+              monitors, two-witness checked; at least depth 5), with the run rules checked after each step and the
+              closing at the end; each failing sequence prints as a Story. No second sweep exists beside it.
             - A run rule that a kept record's bytes never change (@spec.Records I4) applies to every run.
             - Planted faults: the dispose that clears a kept mark, and the capture that ignores a record's fate, are
               each caught by the sequence sweep alone, with their hand-written tests left out of the targets.
             - The depth and count per tier come from a recorded bench measurement; the default tier stays within the
               fast-test bound and the full depth runs under `FLOW_STRESS`.
-            - The report names the distinct runtime cuts each fixture reached at each depth.
+            - The report names the distinct whole-state summaries each fixture reached at each depth.
+            - A run rule for the committed prefix (@spec.Records I20) applies to every run, its progress
+              clause included.
             - Correctness: the sweep is test tooling, so its correctness is shown by the planted faults above and the
-              dead core failing it; no new fixture feature. Covers @spec.Records I4 and R13 across sequences.
+              dead core failing it; no new fixture feature. Covers @spec.Records I4, I20 and R13 across sequences.
+            - Types: `pairSweep` returns `{ cells, sequences }` and takes a `depth` option (orchestrator, 2026-11-25),
+              pinned two-sided in `tests/types/` with a no-annotation snippet.
         comment     2026-11-23T14:05:28Z
             [decided: user 2026-11-23] "your first recommendation with 3-5 step depth seems good": enumerate lifecycle
             sequences on the real core. A tla-ts model, even design-time, was not taken up; the spike's notes are in
@@ -10569,6 +10573,10 @@ tasks
             Correction to the review comment above: four twins were caught together by one timed-out cell (not five),
             and today's sweep misses six of the seven twins alone; acknowledged-before-landing is already caught by
             today's stress sweep. @review.host-b-requirements-review.
+        comment     2026-11-25T18:04:16Z
+            Acceptance amended (orchestrator, 2026-11-25, within authority; asked by the requirements review):
+            whole-state summary for runtime cut (consult Q3), the Records I20 run rule with its progress clause, and a
+            Types item for pairSweep's new return.
 
     T148
         title       Slice: Plan-to-types parity
