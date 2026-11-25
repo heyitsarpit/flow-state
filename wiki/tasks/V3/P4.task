@@ -5956,7 +5956,7 @@ tasks
             four React conditions (Q5) stay here.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
-        status      in_progress
+        status      review
         priority    high
         parent      [@T135]
 
@@ -6230,6 +6230,44 @@ tasks
             cause named; the 5% floor stays. Why: under Host I8 one step issues several batches and each can be refused,
             so a per-batch draw models the real store; restating the floor would loosen a check (the user's call).
             Reverse: restate the floor per drawn answer, with the user's yes.
+        comment     2026-11-25T14:21:20Z
+            Wrong sides named, stress (builder 4, bf41b660b): both runtime's. WriteAhead I15 (lanes-records seeds 9,
+            10): a commit queued before Fake.storage.close was promoted after the closed refusal and sent unacknowledged
+            (lane-moves flush invoked once persistence was lost); now NotSent NoPersistence with its queue; red first at
+            7e219137a: storage-words 'a commit queued behind a call on the wire...' (2 sync calls, not 1). WriteAhead
+            I17 (draft-sections seed 7): dispose then ensure in one open re-owned an instance lane at the root (ledger
+            start), so it was saved under subject '' and carried Retired; red first at 7e219137a: sections 'an image put
+            acknowledged, the document disposed and ensured again...' (no Restored ending). Faults
+            promoted-sent-without-store, start-roots-instance-lanes caught; start-keeps-lanes-unwritten is MISSED at
+            7e219137a too (not this slice).
+        comment     2026-11-25T14:21:26Z
+            Question for the orchestrator (builder 4): the per-batch draw ruling rests on a premise the runs contradict,
+            so it is not built. Over every samples set at stress seeds 1-5, 99.3% of step-batch groups hold one batch
+            (117,771 of 118,626) and write draws match batches (118,718 vs 119,630); refused is 1.7% because 93% of
+            batches (111,036) sit behind a hung batch (Host edge: Out issues behind flying when at passes) and are
+            landed or aborted by their open's death, never meeting their drawn answer; of the 8,594 answered, 24% are
+            refused. profiles.test.ts stays red until the floor's reading is decided (batches the store answered, or
+            fewer hangs per open). Also: the 2.8 GB of lanes stress seed 12 is not undo (dropping every undo: 2,914 to
+            2,877 MB); it is the run itself, kept alive by the cut's read and snapshotOf closures (dropping read frees
+            2,688 MB), with 1 MB keys copied per lane id or record; nothing in the fake store to drop.
+        comment     2026-11-25T14:58:26Z
+            Hand-over (builder 4, bf41b660b, d5c6c7761; checkpoints before: 75618b7a1, 0ad7a9c73). New tests, red first
+            at 7e219137a, green at bf41b660b: storage-words 'WriteAhead I15: a commit queued behind a call on the
+            wire...' (2 sync calls, then 1) and sections 'WriteAhead I17: an image put acknowledged, the document
+            disposed and ensured again...' (no ending, then unknown Restored). Suite (no stress, 4 workers): 60 red = 58
+            T154 + profiles (open question above) + none else; check at zero. Stress, every *.stress file in 7 shards:
+            264 passed. Fresh seeds (FLOW_SEEDS=10): usual 71 passed; stress 39 passed and one worker out of memory at
+            lanes seed 29 (3,029 batches of open 1 issued behind a hung batch, each with the 1 MB-key work record; about
+            8.7 GB): the Host edge issues behind flying with no bound (hidden accepts, a passed at), so a decision for
+            the orchestrator. faults --only, 55 caught: the slice's 48 by name (Host A rows plus
+            write-under-actor-owner), promoted-sent-without-store, start-roots-instance-lanes, sent-without-persistence,
+            and the fake store's abort-fails-the-waiter, abort-keeps-held, landed-write-lost, refuse-held-lands. rg
+            gates empty: 'const incarnations = new Map' (driver.ts), asOutside, heldWrites, 'not built yet'. Review log:
+            Haiku on bf41b660b, accepted: plain fault plants (if (false)), the flush comment widened; checked and kept:
+            queued commits' NoPersistence rows route at the root, as a commit-time decline does; a Scope owner after a
+            start routes as a boot restores it. Haiku sweep: no outside reads or temporary names in the slice (its
+            doc-comment hits predate the slice). Allowances builder 3 named for the reviewer: page words dropped after a
+            reload that no longer fit, and NotHolder after a lost lock as a bounded skip (run.ts).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -9600,6 +9638,11 @@ tasks
             holds 2.8 GB). (4) not yet run: rules stress shard, generated.stress past draft (shrinks take minutes; scan
             without shrinking first), fresh seeds, faults --only over the slice's 48 names, the sidecar review, the
             hand-over and status. Stress needs shards under 10 minutes; a bounded runner kills by process group.
+        comment     2026-11-25T15:02:26Z
+            Builder 4 stop (bf41b660b, d5c6c7761): T112 and T156 at review; hand-over on T112. Two decisions for the
+            orchestrator there: the profiles refused floor (the per-batch draw premise does not hold: draws are already
+            per batch; 93% of batches wait behind a hung one), and unbounded batches in flight behind a hung batch
+            (fresh lanes stress seed 29 runs out of memory).
 
     T136
         title       Slice: Host B
@@ -10937,7 +10980,7 @@ tasks
 
     T156
         title       Publication and the edge in Node, one owner of the driver
-        status      in_progress
+        status      review
         priority    high
         parent      [@T135]
         blocked_by  [@T112]
@@ -11093,6 +11136,13 @@ tasks
             judges the issuing step. auth-session first reaches Recapturing at seed 1,188 (cap 1,000 to 1,200). Profiles
             OOM: the test kept 1,380 whole stress runs (about 15 MB each through the cut's worlds); it now keeps what
             it reads.
+        comment     2026-11-25T15:02:22Z
+            Hand-over (builder 4, d5c6c7761): close steps and evidence are in the slice hand-over on @task.V3.T112 (one
+            store, one driver, so one log). Suite at d5c6c7761: 59 red = 58 T154 + profiles (the T112 comment's 60
+            counted a fault list fixed since). T156's own: publication, crossings and owners faults
+            (report-assumes-reportError, project-second-cast, write-under-actor-owner and the rest of its rows) caught
+            by faults --only; rg asOutside and 'const incarnations = new Map' empty; no stress or fresh-seed red names a
+            T156 rule.
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation
