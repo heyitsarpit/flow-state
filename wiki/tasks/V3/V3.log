@@ -1182,3 +1182,8 @@ note 2026-11-25T21:05:24Z
     Host B builder 2 stopped at 35bfcf0ce; rulings on T146 and T97 (depth per fixture shard, lost ending fixed here,
     landing-order rule, Stories for clock rows, edge values in samplesOf); I20-every-run waits for the user; builder 3
     starts.
+
+note 2026-11-25T23:06:04Z
+    Host B builder 3 stopped at 2d6ae4973: lost ending fixed; 15 of 32 stress shards pass; the deep sweep found I20
+    progress breaches (store back to an earlier cut) in 3 fixtures, Actors I30 in chat, summary merges in 3; builder 4
+    triages them first.
