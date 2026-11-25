@@ -58,13 +58,15 @@ export const newAccountRuntime = shell("session/new-account-runtime")
   .checkpoint("bob");
 
 /**
- * The store refuses the team's rename; a second rename is the next publication.
+ * The store refuses the team's rename; a second rename, saved once the refusal's backoff passes,
+ * is the next publication.
  */
 export const refusedWriteRetries = shell("session/refused-write-retries")
   .world(Fake.storage.refuse())
   .send(coreTeam, Team.E.Rename({ name: "Core" }))
   .checkpoint("refused")
   .send(coreTeam, Team.E.Rename({ name: "Platform" }))
+  .advance("5 seconds")
   .reload()
   .checkpoint("reloaded");
 

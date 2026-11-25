@@ -6197,6 +6197,13 @@ tasks
             in src/catalog.test.ts, no Plan edit. (2) A Fake.server control name that clashes with an endpoint raises
             its own message naming both clashing names and the server, not NameCollision's props message. Reverse:
             reuse NameCollision.
+        comment     2026-11-25T11:09:35Z
+            Build (builder 2): 31 faults in tests/host-world-faults.ts, each caught by faults --only; port and Fake.http
+            share the refuse and close words, so one fault each covers both; duplicate-runs-once is not plantable on an
+            idempotent bank (truth is equal either way). User answers applied: SecondTabNoPersistence in PLAN_CODES; a
+            clashing control raises ControlNamedLikeEndpoint naming server and names. Write-ahead rows restated to Host
+            I8 (several held batches); refused-resend-capture and refused-write-retries wait out the 5 s refusal backoff
+            (Host I10 retries at once only while hidden).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -11020,3 +11027,12 @@ tasks
             (Changes.spec:662), against Operations.spec:539 and no emitter but entries.ts:155; the clause is deleted.
             Seven quarantine faults went with their code (the four named, late-quarantine-lost,
             ref-quarantine-dropped, ref-quarantine-kept).
+        comment     2026-11-25T11:09:34Z
+            Build (builder 2): publication.ts, project, the exact crossings list (Types I4 gains made.ts x2, error.ts,
+            compiled.ts#durationOf) and the capture gate built at 72a5eff89; mirror and publication rows green. Wrong
+            sides named: publication's disposed row reads disposed, not none (R15 lists ended identities;
+            command-palette told.test pins it); its fan-out row lacked persistence, so sign-in ended NoPersistence and
+            reached no avatar; mirror's Silent row checked at 11 s, after the 10 s alarm fired. Faults caught by faults
+            --only: 15 in tests/host-faults.ts plus emit-per-step, deliver-owed-at-stop, private-fields-leak re-pointed;
+            memo-kept-for-none and tx-writer-unmarked are not plantable (no public path makes a shown snapshot none:
+            forget keeps the ended one; a put's mark duplicates the dirty set).

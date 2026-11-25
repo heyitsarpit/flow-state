@@ -41,6 +41,39 @@ describe("both sides at every cut (Host I9, I7)", () => {
   });
 });
 
+describe("a refused batch's marks (Host I9)", () => {
+  it("Host I9: a batch refused with nothing behind it is retried carrying its own marks, so the store then holds them", async () => {
+    const run = await bankStory("mirror/refused-alone")
+      .world(Fake.storage.refuse())
+      .ensure(account)
+      .checkpoint("refused")
+      .advance("5 seconds")
+      .checkpoint("retried")
+      .run();
+
+    expect(run.checkpoints.refused.records.batches.map((b) => b.status)).toContain("refused");
+    expect(run.checkpoints.retried.records.stored.has("actor/Bank/Transfers/acct-1")).toBe(true);
+  });
+});
+
+describe("the memo's key set (Host I24)", () => {
+  it("Host I24: once an account is forgotten, the published memo holds no entry the world shows none for", async () => {
+    const run = await bankStory("mirror/forgotten")
+      .ensure(account)
+      .checkpoint("ensured")
+      .dispose(account, { how: "forget" })
+      .checkpoint("forgotten")
+      .run();
+
+    expect(run.checkpoints.ensured.published.size).toBeGreaterThan(0);
+
+    for (const cut of [run.checkpoints.ensured, run.checkpoints.forgotten])
+      expect([...cut.published.keys()].filter((key) => cut.snapshotOf(key) === undefined)).toEqual(
+        [],
+      );
+  });
+});
+
 describe("the Silent alarm per awaited batch (Changes I12)", () => {
   it("Changes I12: a batch held inside the storage silence holds one Silent alarm, and none once it is answered", async () => {
     const run = await bankStory("mirror/silent")

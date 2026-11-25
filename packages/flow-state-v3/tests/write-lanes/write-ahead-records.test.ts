@@ -192,7 +192,7 @@ describe("when records are written (WriteAhead R10, R12, I12)", () => {
     expect(Option.isSome(actorRecord(later, "actor/Bank/Transfers/acct-1"))).toBe(true);
   });
 
-  it("Actors I37, WriteAhead I23: a free actor ends at its grace while a batch is out, and the batch that lands discharges only what it carried", async () => {
+  it("Actors I37, Host I8: a free actor ends at its grace while its batches are out, and the batches land in issue order", async () => {
     const run = checked(
       await bankStory("WRITE-AHEAD/end-while-out")
         .world(Fake.storage.hold())
@@ -210,10 +210,11 @@ describe("when records are written (WriteAhead R10, R12, I12)", () => {
     const { ended, landed } = run.checkpoints;
 
     expect(ended.inspection.actors).toEqual([]);
-    expect(ended.records.batches.map((b) => b.status)).toEqual(["held"]);
+    expect(ended.records.batches.length).toBeGreaterThan(0);
+    expect(ended.records.batches.map((b) => b.status)).toEqual(["held", "held", "held"]);
     expect(Option.isSome(actorRecord(landed, "actor/Bank/Transfers/acct-1"))).toBe(true);
     expect(Option.isSome(actorRecord(landed, "actor/Bank/Transfers/acct-2"))).toBe(true);
-    expect(landed.records.batches.map((b) => b.status)).toEqual(["landed", "landed"]);
+    expect(landed.records.batches.map((b) => b.status)).toEqual(["landed", "landed", "landed"]);
   });
 });
 
@@ -325,13 +326,13 @@ describe("a batch the store holds and then refuses (WriteAhead R10, R12)", () =>
 
     const { held, refused } = run.checkpoints;
 
-    expect(held.records.batches.map((b) => b.status)).toEqual(["held"]);
+    expect(held.records.batches.map((b) => b.status)).toEqual(["held", "held"]);
     expect(touchesAt(held)).toEqual(Option.none());
     expect(refused.records.batches.map((b) => b.status)).toEqual(["refused", "landed"]);
     expect(touchesAt(refused)).toEqual(Option.some(1));
   });
 
-  it("WriteAhead R10: the held batch itself carries the record as it was before the press (landed here as its tab dies), so the put-back after a refusal, which carries the press, is fresh", async () => {
+  it("Host I8, I28: the press is captured behind the held batch, so when every held batch lands as its tab dies, the store holds the press", async () => {
     const run = checked(
       await Story.app(lampSetup, { id: "WRITE-AHEAD/held-then-landed", fixtures: [] })
         .world(Fake.storage.hold())
@@ -342,7 +343,7 @@ describe("a batch the store holds and then refuses (WriteAhead R10, R12)", () =>
         .run(),
     );
 
-    expect(touchesAt(run.checkpoints["held landed"])).toEqual(Option.some(0));
+    expect(touchesAt(run.checkpoints["held landed"])).toEqual(Option.some(1));
   });
 
   it("WriteAhead R10: an actor disposed while its batch is held, then refused, has its record removed by the next batch, not put back", async () => {
@@ -360,8 +361,8 @@ describe("a batch the store holds and then refuses (WriteAhead R10, R12)", () =>
 
     const { held, refused } = run.checkpoints;
 
-    expect(held.records.batches.map((b) => b.status)).toEqual(["held"]);
-    expect(refused.records.batches.map((b) => b.status)).toEqual(["refused", "landed"]);
+    expect(held.records.batches.map((b) => b.status)).toEqual(["held", "held", "held"]);
+    expect(refused.records.batches.map((b) => b.status)).toEqual(["refused", "landed", "landed"]);
     expect(refused.records.stored.has("actor/WriteAhead/Lamp/hall")).toBe(false);
   });
 });

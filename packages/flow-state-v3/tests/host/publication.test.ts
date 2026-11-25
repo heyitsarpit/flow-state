@@ -87,22 +87,25 @@ describe("snapshot listeners (Host R2, I3)", () => {
     expect(told).toBe(0);
   });
 
-  it("Host R1 (T6's fan-out over the session's avatars, the app's widest provider): a sign-in heard by 150 avatars tells the last avatar's listener once, when every avatar's snapshot is already new", async () => {
+  it("Host R1 (T6's fan-out over the session's avatars, the app's widest provider): a sign-in heard by 150 avatars tells the first and last avatars' listeners once each, when every avatar's snapshot is already new", async () => {
     const runtime = await ready(true);
     const avatars = Array.from({ length: 150 }, (_, n) => runtime.ensureActor(wallAvatar(n)));
     const session = runtime.ensureActor(mainSession);
-    await settle();
+
+    for (let n = 0; n < 5; n += 1) await settle();
     const before = avatars.map((a) => a.getSnapshot());
     const seen: Array<number> = [];
 
-    avatars[149]?.subscribe(
-      () => void seen.push(avatars.filter((a, n) => a.getSnapshot() === before[n]).length),
-    );
+    // The first avatar and the last: a publication with mail owed would tell the first early.
+    for (const avatar of [avatars[0], avatars[149]])
+      avatar?.subscribe(
+        () => void seen.push(avatars.filter((a, n) => a.getSnapshot() === before[n]).length),
+      );
     session.send(Session.E.SignIn({ user: "ada" }));
-    await settle();
-    await settle();
 
-    expect(seen).toEqual([0]);
+    for (let n = 0; n < 20 && seen.length < 2; n += 1) await settle();
+
+    expect(seen).toEqual([0, 0]);
   });
 });
 

@@ -99,6 +99,20 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
     expect(batchesOf(run, 1)).toHaveLength(before);
   });
 
+  it("Host R7, I29: a frozen page whose plan waits in Backoff dies hearing no pagehide, so the plan is not issued and the reopened rent is unplanned", async () => {
+    const run = checked(
+      await reopened(
+        planned("death/frozen-backoff")
+          .world(Fake.storage.refuse(), Fake.storage.refuse())
+          .hide()
+          .freeze()
+          .closeTab({ inflight: "land" }),
+      ).run(),
+    );
+
+    expect(rentCents(run.checkpoints.reopened)).toEqual(unplanned);
+  });
+
   it("Host R5: reload takes the death's options: reload({ hide: false }) is a crash, and a plain reload runs pagehide first", async () => {
     const flushed = checked(
       await planned("death/reload-flush").reload({ inflight: "land" }).checkpoint("back").run(),
@@ -169,6 +183,8 @@ describe("the fate of held batches (Host R5, I11)", () => {
     expect(held.map((b) => b.status)).toEqual(["landed", "landed"]);
     expect(held.map((b) => b.answered)).toEqual([Option.none(), Option.none()]);
     expect(held.map((b) => b.acknowledges.length)).toEqual([1, 1]);
+    // The later batch lands last, so the account's work record is the one that knows both.
+    expect(run.end.records.stored.get("work/Bank/Transfers/acct-1")).toContain("t2");
   });
 
   it('Host I11: under inflight "abort" every held batch is aborted, none answered, and the records are as before them', async () => {

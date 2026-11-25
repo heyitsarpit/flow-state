@@ -29,6 +29,8 @@ import { readsFaults } from "./reads-faults.ts";
 import { placementFaults } from "./placement-faults.ts";
 import { endingFaults } from "./ending-faults.ts";
 import { emitFaults } from "./emit-faults.ts";
+import { hostFaults } from "./host-faults.ts";
+import { hostWorldFaults } from "./host-world-faults.ts";
 import { uiFaults } from "./ui-faults.ts";
 import { diagnosticsFaults } from "./diagnostics-faults.ts";
 import { forgetFaults } from "./forget-faults.ts";
@@ -267,6 +269,8 @@ const planted: ReadonlyArray<Fault> = [
   ...placementFaults,
   ...endingFaults,
   ...emitFaults,
+  ...hostFaults,
+  ...hostWorldFaults,
   ...uiFaults,
   ...diagnosticsFaults,
   ...forgetFaults,

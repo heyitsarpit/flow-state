@@ -286,7 +286,7 @@ export const refusedResendCapture = bankStory("transfers/refused-resend-capture"
   .world(Fake.storage.refuse())
   .send(account, resendT1)
   .checkpoint("capture refused")
-  .advance("1 second")
+  .advance("5 seconds")
   .checkpoint("saved");
 
 const ids = (count: number) => Array.from({ length: count }, (_, n) => `t${n + 1}`);
