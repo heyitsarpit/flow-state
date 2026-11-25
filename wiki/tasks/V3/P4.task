@@ -4190,6 +4190,11 @@ tasks
             because work outlived the disposal bound reports StorageFailure reason "overdue" (store never called); store
             adapters keep the four store reasons and "failed" means the store was called. Reverse: neutral wording
             under "failed".
+        comment     2026-11-25T02:42:53Z
+            [decided: agent orchestrator 2026-11-25] Under the user's "whatever makes ais more productive": every
+            no-store-call forget names its cause, unbooted, unsaved (disposal writes unconfirmed) or late, beside
+            overdue; "failed" always means the store was called. Why: an agent acts on the reason without reading
+            close.ts. Reverse: fold them into failed.
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
