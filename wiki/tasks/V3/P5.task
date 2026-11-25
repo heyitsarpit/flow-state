@@ -17,10 +17,11 @@ description
     **Order:** @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T48, @task.V3.T115,
     @task.V3.T28, @task.V3.T27, @task.V3.T49, @task.V3.T29, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T31:
     the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its proposal), with T31 last since it ends on
-    the user's acceptance (re-plan section 8, the user, 2026-11-18). T98 (construction trust, kept in P9 because wk has
-    no move) comes first: every feature builds on constructed values. Streams come before the entity store, and lazy
-    features (T48) before server data (T115); re-planned by the breakdown review, the orchestrator, 2026-11-20. A
-    `blocked_by` link is a real dependency only; where several Tasks are ready, take the earliest in this order.
+    the user's acceptance (re-plan section 8, the user, 2026-11-18). T98 (construction trust, moved here from P9 by
+    hand, the user, 2026-11-25; wk has no move) comes first: every feature builds on constructed values. Streams come
+    before the entity store, and lazy features (T48) before server data (T115); re-planned by the breakdown review, the
+    orchestrator, 2026-11-20. A `blocked_by` link is a real dependency only; where several Tasks are ready, take the
+    earliest in this order.
 
     **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec, with a planted
     fault for each new rule; skill:check-runtime where users touch it; skill:check-task per Task.
@@ -73,7 +74,7 @@ tasks
         status      draft
         priority    high
 
-        blocked_by  [@task.V3.T21, @task.V3.T92, @task.V3.T56, @task.V3.T98]
+        blocked_by  [@task.V3.T21, @task.V3.T92, @task.V3.T56, @T98]
         satisfies   [@plan.Operations.O1, @plan.Operations.O4, @plan.Persistence.O4, @plan.Runtime.O6]
         description
             Write the streams Spec, then build streams on production with a real EventSource path. Adds `Fake.stream` on
@@ -124,7 +125,7 @@ tasks
         status      draft
         priority    high
 
-        blocked_by  [@task.V3.T21, @T25, @task.V3.T92, @task.V3.T56, @task.V3.T98]
+        blocked_by  [@task.V3.T21, @T25, @task.V3.T92, @task.V3.T56, @T98]
         satisfies   [
                     @plan.EntityDomains.O1,
                     @plan.EntityDomains.O2,
@@ -224,7 +225,7 @@ tasks
         priority    medium
 
         parent      [@T138]
-        blocked_by  [@task.V3.T109, @task.V3.T92, @task.V3.T56, @task.V3.T98]
+        blocked_by  [@task.V3.T109, @task.V3.T92, @task.V3.T56, @T98]
         satisfies   [
                     @plan.LazyFeatures.O1,
                     @plan.LazyFeatures.O2,
@@ -622,7 +623,7 @@ tasks
         priority    high
         parent      [@T139]
 
-        blocked_by  [@task.V3.T58, @task.V3.T76, @task.V3.T77, @task.V3.T98, @task.V3.T111]
+        blocked_by  [@task.V3.T58, @task.V3.T76, @task.V3.T77, @T98, @task.V3.T111]
         satisfies   [
                     @plan.React.O1,
                     @plan.React.O2,
@@ -706,7 +707,7 @@ tasks
         status      draft
         priority    high
         parent      [@T137]
-        blocked_by  [@task.V3.T109, @task.V3.T110, @task.V3.T98, @T114, @task.V3.T113, @task.V3.T22]
+        blocked_by  [@task.V3.T109, @task.V3.T110, @T98, @T114, @task.V3.T113, @task.V3.T22]
         satisfies   [
                     @plan.Rules.O1,
                     @plan.Rules.O2,
@@ -990,7 +991,7 @@ tasks
         priority    high
         parent      [@T138]
 
-        blocked_by  [@T24, @task.V3.T98, @T48]
+        blocked_by  [@T24, @T98, @T48]
         satisfies   [
                     @plan.ServerRendering.O1,
                     @plan.ServerRendering.O2,
@@ -1291,3 +1292,99 @@ tasks
               still caught by `nub run faults --only` with their names.
             - Correctness: a refactor that adds no feature, so no fixture or Story is added; Types: none, no public
               word changes.
+    T98
+        title       Raw-throw class: one general solution for construction trust and public refusals
+        status      draft
+        priority    high
+        blocked_by  [@task.V3.T131, @T132]
+        satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
+        description
+            One general solution for the raw-throw class: no public path of Flow, built or handed out, throws anything
+            but a FlowError on any argument, and construction trusts only what it made.
+
+            **Why now:** parked, not now (the user, 2026-11-19): the class reached its third instance (T81's failure
+            limit, T94's sweep, T94's review) and was blocking core work; the user chose to leave the known instances in
+            as inverted tests and solve the class once, later, with a general design instead of case by case. This Task
+            holds everything the class owes so the core phases can proceed. Split in the breakdown review (the
+            orchestrator, 2026-11-20): this Task is construction trust, and it starts P5 (every feature builds on
+            constructed values); the error vocabulary (a closed `details.reason`, one name for a store refusal) went
+            to @task.V3.T100.
+
+            **Read first:** @task.V3.T81 (its full approach and requirements 1 to 19, in its comments), @task.V3.T94
+            (its review of 2026-11-18 and the decisions in its comments), @convention.boundaries; @spec.Operations.R10,
+            @spec.Operations.I19 (code:wiki/specs/v3/Operations.md); @spec.Types.R13,
+            @spec.Types.I4 (code:wiki/specs/v3/Types.md).
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
+
+            **Supersedes:** see @task.V3.T131 (doors) and @task.V3.T132 (`intake`), which carry the code list; this Task
+            closes them.
+
+            **Risk:** the known instances stay red as `it.fails` tests titled by Diagnostics R1; any later Task that
+            adds a public function inherits the gap until this lands. Run convergence here (threshold already passed):
+            every known instance red first, then one redesign from scratch for the whole class, with T81's and T94's
+            approaches as prior art only.
+
+            Owes, from T81: definitions, machines and tokens recognised by the `Symbol.for("flow-state/Made")` mark on
+            one shared frozen prototype plus the owner compare (@spec.Operations.R10), not by `~` marks; builders that
+            capture their arguments unread; one complete Schema decode per entry through `walkerOf`; its planted faults
+            `token-by-shape`, `builder-reads-early`, `decode-not-walker`. From T94's review: inert data that hands out
+            callable functions (a bound contract's `textOfKey`, an operation's `make`) — taken off the public types or
+            wrapped, with the surface walk entering inert data; the testing route walked too (`defineConfig(null)`);
+            `run()`'s lost catch-all; the `no-mark-probe` lint missing bracket reads.
+
+            May change: `src/`, `tests/`, `fixtures/`, `tools/lint-bomb/FLOW-STATE.md`, @spec.Types and @spec.Operations
+            with `specs.log` notes. Evidence: this Task's comments.
+        acceptance
+            - Every inverted test of the class (titled by Diagnostics R1) is green and no longer inverted.
+            - The surface test walks the root and testing routes and enters inert data: no reachable function is
+              unwrapped or unregistered.
+            - No `~owner`, `~flow` or `HandleId` remains in `src/`; a Flow-made value is recognised only by its
+              `flow-state/Made` mark and the owner compare (@spec.Operations.R10).
+            - No builder reads its arguments: each called with an all-traps-throw Proxy returns a value.
+            - `nub run check`, the suite and stress pass; `nub run faults --only` catches this Task's planted faults.
+            - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
+              two-sided pin in `tests/types/` and a user snippet with no annotation for each.
+            - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
+              would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
+              fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
+              follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
+              Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
+              two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
+              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              @spec.Operations.R10, @spec.Operations.I19, @spec.Types.R13, @spec.Types.I4; the Invariants its tests
+              check after every step are @spec.Operations.I19 (tests T5, T6), @spec.Types.I4 (tests T7, T9).
+        comment     2026-11-18T19:14:16Z
+            Routed from P3's close-out, owed by the class but not named above: the ~token probes (machine.ts:121,
+            events.ts:96, config.ts:93); E.X(undefined) and E.X(new Date()) (T81, 11:21Z); operation-checks.ts:72 reads
+            an inherited key such as constructor; the testing route's raw throws in Story.app, generate, samplesOf,
+            pairSweep, forkReloads (T94 review). Error attribution is decided per module: one store refusal has five
+            names (StorageFailure, StorageSilent, StorageRefused, StoreRefused, forgetFailed), two reasonOf
+            (record-format.ts:19, boundary.ts:452), and details.reason is free text against Diagnostics O1's closed
+            reasons; design it once here.
+        comment     2026-11-18T19:39:06Z
+            Owes (proposed, P3 close fix round): closed details.reason values (@plan.Diagnostics.O1); construction runs
+            nothing and call sites supply no wiring (@plan.Runtime.O1); review item A13, refusal text built twice;
+            faults for the Compile gaps in code:wiki/tasks/V3/P3-coverage.md. See code:wiki/tasks/V3/P3-routing.md.
+        comment     2026-11-20T13:01:58Z
+            Breakdown review (orchestrator, 2026-11-20, R48): split: construction trust stays here (identity checks,
+            builders capture, decode whole), and the error vocabulary moved to T100. Kept in P9 because wk has no move;
+            set first in P5's Order, blocked_by T109, T110, T76, T77, and it blocks T24, T25, T48, T106, T30, T115
+            and T37.
+        comment     2026-11-20T13:12:06Z
+            Breakdown fix (orchestrator, 2026-11-20): blocked_by adds T100 (its refusals use T100's
+            closed details.reason).
+        comment     2026-11-21T18:31:18Z
+            Split per @review.spec-cohesion-r2 question 15: @task.V3.T131 doors (P4, before T113 and T109),
+            @task.V3.T132 intake (first in P5). [proposed] This Task stays as their close-out, and its blockers T109,
+            T110, T76, T77 and T100 are dropped, as that review's line 198 asks.
+        comment     2026-11-21T19:07:50Z
+            Spec check: Owes says Flow-made values are checked by `WeakSet` identity and no `~owner` remains; the user
+            decided (2026-11-21) a `Symbol.for("flow-state/Made")` mark on one shared frozen prototype plus the owner
+            compare (@spec.Operations.R10). Scope unchanged; reword when the Task closes.
+        comment     2026-11-21T19:27:01Z
+            Contradiction resolved: Owes and acceptance now use the user's Symbol.for("flow-state/Made") mark plus the
+            owner compare (@spec.Operations.R10), not WeakSet; Diagnostics and Compile cites re-pointed.
