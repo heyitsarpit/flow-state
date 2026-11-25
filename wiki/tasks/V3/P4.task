@@ -9553,6 +9553,16 @@ tasks
             (captureMs 0 issues behind a held batch, per the edge table); trace snapshot; (4) register
             fixtures/*/pending/tabs.ts Stories, plant the section-5 faults, stress and fresh seeds, rg gates; the run
             rules in tests/rules/batches, commits, places, played still key opens by number alone.
+        comment     2026-11-25T11:19:08Z
+            Resume (builder 2, commits 72a5eff89, 5eb9fc4a1): suite 73 red = 58 T154 (cli, catalog, construction-value,
+            silent-drops) + 10 slice + load timeouts that pass alone. T156 publication, crossings, owners (ruling A) and
+            47 faults are done and caught. Next, in order: (1) saved stress Stories (corrupt 4, story.test, then
+            saved.stress): reprinting all 16 from their seeds at 5eb9fc4a1 gives 960 to 3550 steps each (was about 60):
+            generate.ts forces a page word on every draw while Frozen, and print writes an undeclared tabt1 and
+            reload(undefined, ...); fix the draws and the printer first, then reprint, naming the generator cause. (2)
+            pairs-0/-2 reach lists, planted seed 17, the trace snapshot, many-tabs stress row timeout, the OOM worker.
+            (3) register fixtures/*/pending/tabs.ts, mark the fixture catalog, stress and fresh seeds, rg gates,
+            hand-over, status review. Scratch notes: STATE.md in builder 1's scratchpad.
 
     T136
         title       Slice: Host B
