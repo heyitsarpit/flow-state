@@ -1085,7 +1085,7 @@ tasks
             `it.fails` are none of T56's.
     T22
         title       CLI check, explain and graph
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T134]
         blocked_by  [@task.V3.T17, @T77, @T109, @T110, @T57, @T76, @T100]
@@ -1303,9 +1303,18 @@ tasks
             comments and local accumulators (the codebase convention); unfiltered `saved` in Compiled (a core runtime
             change outside this Task). Owed: no fixture nests a subroutine inside a subroutine, so the fillings walk has
             no red.
+        comment     2026-11-25T01:28:47Z
+            Close (builder, third run): built in d0a4f519a and 7c982b510; review fixes in 7c982b510. Evidence: nub run
+            check 0; full suite alone 27707 passed, red only T154's 3 graph and explain tests, A2.10 stays it.fails;
+            stress in two shards green (one sweep bound fixed by its rule: an unattached reload after a wire hold no
+            release answers may skip, T100's shop stress Story); generated Stories with FLOW_SEEDS=10 green; nub run
+            faults --only on the 17 check, discovery and boot faults: 17 caught; rg: no @ts-expect-error T100/T22/T23
+            builds, no summary or help sentence outside the message tables, one codec reasonOf, escaping only in
+            render.ts. Catalog step 10 has no cells (it adds no feature). Owed: no fixture nests a subroutine in a
+            subroutine, so the fillings walk has no red.
     T23
         title       `nub run verify` builds and checks v3
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T134]
 
@@ -1388,6 +1397,14 @@ tasks
             refuses test-runner imports, requires 0 errors per app; rejected lockfile drift (`nub install
             --frozen-lockfile --offline` accepts nub.lock); noted the smoke check loads fixtures from source, so only
             the CLI comes from the tarball.
+        comment     2026-11-25T01:28:48Z
+            Close (builder, third run): built in 7c982b510. Evidence: nub run build 0 (pack plus
+            scripts/check-packed-consumer.mjs: four routes import, flow --help and flow check from the tarball, 0 errors
+            in all 16 apps); API reference --check 0; check:toolchain 0; lint:rules 0; docs:build 0; check 0; suite and
+            stress as on @task.V3.T22. Gate C1/C2: rg "packages/flow-state(-rewrite)?/" over package.json, scripts,
+            apps/docs/scripts, tsconfig.json, knip.json is empty. verify was run step by step, each under five minutes,
+            not as one command (its stress step alone runs past five). nub.lock keeps the v3 importer empty; a frozen
+            offline install accepts it.
     T73
         title       UI primitives, third wave: combobox, tree and token input fixtures
         status      draft
@@ -3865,7 +3882,7 @@ tasks
 
     T100
         title       Diagnostics completed: whole Causes through cleanup and a safe renderer
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T134]
 
@@ -4152,6 +4169,12 @@ tasks
             Rejected: FlowError.message unescaped (in process, like cause, O3); backslash not escaped (JSON is exact);
             zero-width chars (the decided class); one-line comments (the codebase's convention, lint-clean); Cause in
             error.ts (data only).
+        comment     2026-11-25T01:28:49Z
+            Close (builder, third run): the owed item is fixed red first: a services Layer that fails while dispose cuts
+            the boot now keeps its failure in ready's RuntimeDisposed Cause (src/host/close.test.ts, fault
+            boot-cut-drops-failure caught; 7c982b510). Gates A4.13 and A4.14 hold now (forgetFailed renamed unforgotten;
+            one codec reasonOf in core/codec.ts, the error tag reader renamed tagOf). Evidence otherwise as
+            on @task.V3.T22.
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
@@ -9182,6 +9205,11 @@ tasks
             src/host/cli/main.ts over constructionFindings (src/host/setup.ts), tests/cli/check.test.ts; (4) the Q7
             location adapter, tests/cli/projects/located; (5) silence option, move tests/pending/cli into tests/cli.
             Then T23, then close comments. Known reds: 18 (check 14, routes 3, silenced 1).
+        comment     2026-11-25T01:28:54Z
+            Hand-over (builder, third run): T100, T22 and T23 are at review, each with its close comment; commits
+            d0a4f519a, 7c982b510. Left red: T154's three graph and explain tests. For the slice review:
+            SharedTransaction counts a bound transaction as committed (chat, kanban and shop warn), and the silence
+            option name is provisional for @task.V3.T31.
 
     T135
         title       Slice: Host A
