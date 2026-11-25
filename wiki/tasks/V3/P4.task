@@ -9341,6 +9341,11 @@ tasks
             the slice's 50: all caught. Open: a forget with no store call still reports failed when the Runtime never
             booted, a disposal write was refused or unanswered, or the forget came after the close (close.ts makeForget
             and join); only the bound case became overdue.
+        comment     2026-11-25T02:52:32Z
+            Forget reasons (builder, 2026-11-25): built in d21b538ba; failed now always means the store was called, and
+            a forget that called no store says unbooted, unloaded (a fifth reason: the store refused the boot's load),
+            unsaved, overdue or late. Persistence off: forget succeeds with nothing to delete. Each reason red first
+            with a planted fault; check 0, suite red only on T154's three, slice faults 54 of 54.
 
     T135
         title       Slice: Host A
