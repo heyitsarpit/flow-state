@@ -355,6 +355,9 @@ decisions
         Owner: @task.V3.T154.
     D49  @plan.Inspection: `Compiled` is the Model; one `--format` flag (accepted by the user 2026-11-25, not merged)
         **Before:** Inspection describes the Model as its own value, and commands take separate format words. **After:**
-        the compiled definition is the Model and `--format json` prints its data view; every command takes `--format
-        text|json|mermaid` and prints one JSON envelope. **Why:** one structural representation (Inspection D1) and one
-        flag. **Proven by:** `graph --format json` round-trips the data view. Owner: @task.V3.T154.
+        the compiled definition is the Model, and `graph --format json` prints a flat projection of it (states, edges,
+        schedules, placements), not its raw data view, which holds closure paths; every command takes `--format
+        text|json` and prints one versioned JSON envelope, and only `graph` takes `mermaid` (amended by the user
+        2026-11-25, @proposal.graph-explain-requirements Q2 and Q5). **Why:** one structural representation (Inspection
+        D1) and one flag; Mermaid only means something for a graph. **Proven by:** `graph --format json` parses against
+        the envelope on every fixture. Owner: @task.V3.T154.

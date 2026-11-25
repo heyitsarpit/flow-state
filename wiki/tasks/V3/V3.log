@@ -1019,3 +1019,7 @@ note 2026-11-25T04:49:52Z
     Resume (2026-11-25 10:20 IST): T154 requirements fixed (6f86c7c05, 58 reds) after review 57f6a0ffc; build waits on
     the user's nine answers in the graph-explain requirements record. Weekly 99%: start the building lead (medium) once
     answered and usage allows.
+
+note 2026-11-25T06:21:57Z
+    T154's nine answers accepted (on T154); T154 builds after Host A and Host B, which come next. Hourly wake cancelled
+    by the user.

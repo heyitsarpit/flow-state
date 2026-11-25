@@ -1,6 +1,7 @@
 ---
 proposal graph-explain-requirements
-status proposed 2026-11-25
+status accepted user 2026-11-25
+    proposed 2026-11-25
 description T154's requirements as failing checks, state inventory and planned faults; asks nine questions.
 ---
 # Requirements for `flow graph`, `flow explain` and clean CLI output (proposed)

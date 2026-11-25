@@ -62,13 +62,13 @@ description
     @task.V3.T121 to @task.V3.T124, @task.V3.T56, the Fragments slice (@task.V3.T133: @task.V3.T109, @task.V3.T110), the
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128, @task.V3.T153), the UI slice
     (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), @task.V3.T117 alone, the Errors and CLI slice
-    (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, @task.V3.T154 alone, the
-    Plan-to-types parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152); the host
-    track after @task.V3.T119: Host A (@task.V3.T135: @task.V3.T112, @task.V3.T111), Host B (@task.V3.T136:
-    @task.V3.T97, @task.V3.T146). [decided: user 2026-11-22] Why: the algorithm designs put the typed machine, the turn
-    walk and the records first, and every slice after them. Reverse: the order of the breakdown review (the
-    orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only; where several Tasks are ready, take the
-    earliest in this order.
+    (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A (@task.V3.T135:
+    @task.V3.T112, @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T146), @task.V3.T154 alone after the
+    host work (the user, 2026-11-25, on @task.V3.T154), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149,
+    @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22] Why: the algorithm designs put the typed
+    machine, the turn walk and the records first, and every slice after them. Reverse: the order of the breakdown review
+    (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only; where several Tasks are ready, take
+    the earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
@@ -10679,6 +10679,10 @@ tasks
             InvalidConfiguration reasons, which derive from CHECKS plus them
             (code:packages/flow-state-v3/src/catalog.test.ts). Why: the review asked that the dropped rows be gone, and
             the Runtime still raises them. Reverse: keep them as rows check never reports.
+        comment     2026-11-25T06:21:55Z
+            [decided: user 2026-11-25] "accepted, record this": @proposal.graph-explain-requirements Q1-Q9 as
+            recommended (Q1 A, Q2 A with its marker words, Q3 B, Q4 A, Q5 A both, Q6 A, Q7 B, Q8 A, Q9 A); D49 amended
+            in @plan.Pending. The build runs after Host A and Host B.
 
     T155
         title       Test reporter: what matters first
