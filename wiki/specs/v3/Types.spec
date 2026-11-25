@@ -705,8 +705,8 @@ invariants
         `slotRefs` joins the list or goes once its spike is run (Q12). The count of 38 cast disables at HEAD is of
         `src/` production files, not `tests/` or `fixtures/`. [@R13]
 
-    I5  Total construction. No authoring constructor past `definition` raises for a finding, and `definition`
-        raises only for one its tokens are built from. [@R11]
+    I5  Total construction. No authoring constructor past `definition` raises for a finding, and `definition` raises 
+        only for one its tokens are built from. [@R11]
 
     I6  Nothing hidden. `findingsOf(app)` holds every finding of every owner exactly once, warnings included, whatever 
         the state of the other machines. For a `Refused` machine one is its own error; for a `Blocked` one,

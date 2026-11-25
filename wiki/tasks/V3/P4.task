@@ -9311,6 +9311,13 @@ tasks
               `error.ts` (pure data, which lint permits); InvariantViolation never produced (it is).
             - Uncovered lines in the changed files: all reachable, except `warnings.ts:21` (dead fallback) and
               `discover.ts:82,144` (paths only a defect reaches).
+        comment     2026-11-25T02:18:08Z
+            Close review fixes (builder, 2026-11-25): the three blockers and the routed items are fixed in 8d8bbed8b,
+            each red first with a planted fault; check 0, full suite red only on T154's three graph and explain tests,
+            faults --only over the slice's 47: all caught. Open: forget at reason failed reads neutrally, since a
+            separate no-store-call reason would be a new public StorageReason literal (the user's call); the v3 importer
+            in nub.lock is not recorded, as nub install leaves it empty and a re-resolve drifts other
+            packages (@task.V3.T23).
 
     T135
         title       Slice: Host A
