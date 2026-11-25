@@ -153,6 +153,16 @@ describe("the default tab and tab values (Host R17)", () => {
     ).rejects.toThrow("DuplicateTab");
   });
 
+  it('Host R17: a declared Tab("main") names the default tab again: the script fault DuplicateTab', async () => {
+    const main = Tab?.("main");
+
+    await expect(
+      bank("tabs/declared-main")
+        .openTab(main, (t) => t.ensure(account))
+        .run(),
+    ).rejects.toThrow("DuplicateTab");
+  });
+
   it("Host R17: inTab runs its steps on the named tab only: the transfer's batch carries that tab", async () => {
     const run = await bank("tabs/in-tab")
       .closeTab()

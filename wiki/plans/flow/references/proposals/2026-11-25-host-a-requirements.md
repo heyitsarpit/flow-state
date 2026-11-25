@@ -5,8 +5,8 @@ description Host A's requirements as failing checks (T112, T156): state inventor
 ---
 # Host A: requirements, state inventory and faults (proposed)
 
-**Bottom line:** slice @task.V3.T135 has 264 red rows in the default suite (181 of @task.V3.T112, 83 of
-@task.V3.T156), 27 under the stress flag (T112's mutation pairs) and 28 type limit pins. Most sit in
+**Bottom line:** slice @task.V3.T135 has 283 red rows in the default suite (200 of @task.V3.T112, 83 of
+@task.V3.T156), 27 under the stress flag (T112's mutation pairs) and 29 type limit pins. Most sit in
 `tests/pending/host/` and `fixtures/*/pending/`, which run but are not type-checked until their build moves them out;
 seven are in `tests/surface/derivation.test.ts`; the pins are in `tests/types/host-world.test-d.ts`. Every red fails
 because its word or rule is not built yet, as its title says, except `mirror.test.ts`'s fan-out capture, a runtime bug
@@ -244,3 +244,14 @@ Story opens a tab once and acts on it there. *Recommend B for now:* no Story her
   `emits-per-step` beside the pager's I4 row.
 - Section 7 answered by the user (2026-11-25, on @task.V3.T112): Q1 A, Q2 A, Q3 A (`inTab`, used by
   `shop/second-tab-looks-again`).
+
+## 9. Three and four tabs, and the build's notes
+
+The user's Stories of three and four tabs (2026-11-25, on @task.V3.T112), under @plan.Persistence.O7 as written: a
+Second stays Second after the owner closes, and only its own reload or a new open owns (takeover is
+@proposal.tab-takeover). Rows in `tests/pending/host/many-tabs.test.ts`; Stories `transfers/three-tabs-owner-closes`,
+`transfers/chain-of-fences`, `transfers/four-tabs-mixed`, `transfers/death-among-three`, `shop/three-tabs-checkout`,
+`session/three-openers-no-locks`. A Second's ready reports `SecondTabNoPersistence` once and the code joins the
+catalog (red today: the code does not exist). Generated runs draw up to four tabs (Host Q7, the user). The build's
+notes: the scope pins drop the annotation and pin no page, world or clock word in a scope, and `checkpoint` in one;
+Host R17 names a scope's words; a declared `Tab("main")` is `DuplicateTab`.

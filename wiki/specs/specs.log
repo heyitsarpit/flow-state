@@ -848,3 +848,7 @@ note 2026-11-25T08:07:56Z
     Host: R16 (one owner's committed prefix: fence, fenced, closed for good, one atomic clear, strict durability, last
     opener owns, re-carried marks), R17 (freeze, resume, inTab), I27-I29; the pagehide row and absorbing refusals in the
     edge table; a hidden tab's death runs the pagehide row (@task.V3.T112, @task.V3.T156).
+
+note 2026-11-25T08:32:45Z
+    Host: R17 names a scope's words (actor words, checkpoint, emits; no page, world or clock word) and a declared
+    Tab("main") as a duplicate; Q7: generated runs draw up to four tabs (the user, on @task.V3.T112).

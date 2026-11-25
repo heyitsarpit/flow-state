@@ -146,8 +146,10 @@ requirements
                 and its reload (a death, then a boot), hear no `pagehide`. The host listens to no freeze or resume
                 event. A tab is a value, `Tab(name)`; the root chain is the default tab. `hide`, `show`, `reload`,
                 `freeze`, `resume`, `closeTab` and `Fake.locks.lose` take an optional Tab (none: the default tab);
-                `openTab(tab, build)` and `inTab(tab, build)` run build's actor words on that tab, and a scope opens
-                or enters no other tab. A tab used before its open or after its close, and two Tabs of one name, are
+                `openTab(tab, build)` and `inTab(tab, build)` run build's words on that tab: the actor words `ensure`,
+                `create`, `detach`, `send`, `dispose`, `props`, and the reads `checkpoint` and `emits`; a scope has
+                no page, world or clock word and opens or enters no other tab. A declared `Tab("main")` names the
+                default tab again. A tab used before its open or after its close, and two Tabs of one name, are
                 script faults.
                 [decided: agent requirements 2026-11-25] Why: a browser freezes only a hidden or cached page, and a
                 frozen page runs no task; the user's final tab design (2026-11-25, on @task.V3.T112). Reverse: Story
@@ -180,7 +182,8 @@ open
                  `refetch` event is designed here before @task.V3.T122 builds.
 
     Q7  Generated runs and `quieting` with several tabs (per-tab views, whether samples draw tabs).
-        outcome  Generated runs stay single-tab until it is designed.
+        outcome  Generated runs draw up to four tabs [decided: user 2026-11-25] (on @task.V3.T112). Why: three
+                 and four tabs are the cases the lock and the fence exist for. Reverse: single-tab runs.
 
     Q8  The mutation generator for `Records`' alphabet is one world word, `Fake.storage.mutate(kind)`; its applier and 
         the sweep are @task.V3.T112's.

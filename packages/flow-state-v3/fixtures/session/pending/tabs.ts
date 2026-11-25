@@ -1,4 +1,4 @@
-import { Story, Tab } from "../../../src/host/testing/index.ts";
+import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { acme, workspaceQuietSetup } from "../app.ts";
 import { Org } from "../machines/org.ts";
@@ -22,3 +22,34 @@ export const workspaceSecondTab = Story.app(workspaceQuietSetup, {
   .send(acme, Org.E.Rename({ name: "Acme" }))
   .advance(RuntimeDefaults.captureInterval)
   .checkpoint("first renamed");
+
+const third = Tab("third");
+
+/**
+ * Three tabs of the workspace where the browser has no `navigator.locks`: each opener claims the
+ * scope in turn, so the last one owns and the first two stand down; once it closes nobody owns,
+ * until the second tab reloads.
+ */
+export const threeOpenersNoLocks = Story.app(workspaceQuietSetup, {
+  id: "session/three-openers-no-locks",
+  fixtures: [IdentityFake],
+  world: [Fake.locks.absent()],
+})
+  .ensure(acme)
+  .openTab(second, (t) => t.ensure(acme))
+  .openTab(third, (t) => t.ensure(acme).send(acme, Org.E.Rename({ name: "From the third" })))
+  .send(acme, Org.E.Rename({ name: "From the first" }))
+  .inTab(second, (t) => t.send(acme, Org.E.Rename({ name: "From the second" })))
+  .hide()
+  .hide(second)
+  .hide(third)
+  .checkpoint("third owns")
+  .closeTab(third)
+  .show()
+  .send(acme, Org.E.Rename({ name: "Nobody owns" }))
+  .hide()
+  .checkpoint("nobody owns")
+  .reload(second)
+  .inTab(second, (t) => t.ensure(acme).send(acme, Org.E.Rename({ name: "Second owns" })))
+  .hide(second)
+  .inTab(second, (t) => t.checkpoint("second owns"));

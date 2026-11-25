@@ -49,3 +49,24 @@ export const secondTabLooksAgain = tabbedStory("shop/second-tab-looks-again")
   .send(mainCart, Cart.E.Add({ lineId: "l2", variantId: "v2" }))
   .inTab(second, (t) => t.checkpoint("second again"))
   .checkpoint("first");
+
+const third = Tab("third");
+
+/**
+ * The checkout open in three tabs: the first reaches the slot and closes; the other two, without
+ * persistence, show nothing of it until the second reloads, owns the shop and finds the checkout
+ * where the first left it; the third still saves nothing.
+ */
+export const threeTabsCheckout = tabbedStory("shop/three-tabs-checkout")
+  .ensure(mainShopper)
+  .ensure(mainCart)
+  .ensure(mainFlow)
+  .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
+  .send(mainFlow, CheckoutFlow.E.Begin())
+  .send(mainFlow, CheckoutFlow.E.AddressEntered({ line1: "12 Canal St" }))
+  .openTab(second, (t) => t.ensure(mainFlow))
+  .openTab(third, (t) => t.ensure(mainFlow))
+  .closeTab()
+  .reload(second)
+  .inTab(second, (t) => t.ensure(mainFlow).checkpoint("second owns"))
+  .inTab(third, (t) => t.send(mainFlow, CheckoutFlow.E.Back()).checkpoint("third still second"));

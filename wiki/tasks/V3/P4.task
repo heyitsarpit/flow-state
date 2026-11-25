@@ -6173,6 +6173,11 @@ tasks
             @plan.Persistence.O7 as written: a Second stays Second after the owner closes, reports
             SecondTabNoPersistence, and only a reload or a new open owns. The 3- and 4-tab Stories test that rule (the
             first of B and C to reload owns). Takeover on close is @proposal.tab-takeover. Reverse: build takeover here.
+        comment     2026-11-25T08:33:13Z
+            Third requirements round (requirements lead, 2026-11-25): 200 red rows, 27 stress rows, 28 limit pins.
+            Three- and four-tab Stories under Persistence O7 as written, SecondTabNoPersistence on a Second's ready,
+            generated runs up to four tabs, and the review's three build notes: @proposal.host-a-requirements section 9.
+            Requirements done; the build is next.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done

@@ -1067,3 +1067,7 @@ note 2026-11-25T08:17:43Z
 note 2026-11-25T08:30:29Z
     [decided: user 2026-11-25] O7 kept for Host A (on @task.V3.T112); takeover on close opened as
     @proposal.tab-takeover, its design lead waits for a free slot.
+
+note 2026-11-25T08:31:49Z
+    [decided: user 2026-11-25] "launch an opus and do it now": @proposal.tab-takeover's design lead runs beside the Host
+    A requirements lead (a second lead, user's call).

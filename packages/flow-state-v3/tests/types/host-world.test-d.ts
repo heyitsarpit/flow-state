@@ -98,6 +98,11 @@ describe("tabs are values (Host R17)", () => {
     expectTypeOf(story.closeTab).parameter(0).toEqualTypeOf<TabValue | undefined>();
   });
 
+  it("a scope has checkpoint", () => {
+    // @ts-expect-error not built yet: openTab's scope; delete this line when it types
+    expectTypeOf(story.openTab(second, (t) => t.checkpoint("seen"))).toEqualTypeOf<typeof story>();
+  });
+
   it("openTab and inTab take a Tab", () => {
     // @ts-expect-error not built yet: openTab; delete this line when it types
     expectTypeOf(story.openTab).parameter(0).toEqualTypeOf<TabValue>();
@@ -112,8 +117,14 @@ describe("tabs are values (Host R17)", () => {
     void story.freeze(42);
     // @ts-expect-error Host R17: a tab is a Tab value, not its name
     void story.openTab("second", (t: typeof story) => t);
-    // @ts-expect-error Host R17: a scope runs its own tab's actor words and opens no other tab
-    void story.openTab(second, (t: typeof story) => t.openTab(second, (u: typeof story) => u));
+    // @ts-expect-error Host R17: a scope opens no other tab
+    void story.openTab(second, (t) => t.openTab(second, (u) => u));
+    // @ts-expect-error Host R17: a scope has no page word
+    void story.openTab(second, (t) => t.hide());
+    // @ts-expect-error Host R17: a scope has no world word
+    void story.openTab(second, (t) => t.world());
+    // @ts-expect-error Host R17: a scope moves no clock
+    void story.openTab(second, (t) => t.advance("1 second"));
   });
 
   it("closeTab takes the death's fate word, the crash and the lost acknowledgements", () => {

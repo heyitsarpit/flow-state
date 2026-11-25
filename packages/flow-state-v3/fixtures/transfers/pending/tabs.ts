@@ -1,6 +1,7 @@
 import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
 import { account, bankSetup } from "../app.ts";
 import { Transfers } from "../machines/transfers.ts";
+import { Bank } from "../server/bank.ts";
 import { BankFake } from "../server/layer.ts";
 
 const second = Tab("second");
@@ -75,3 +76,88 @@ export const deepHeldQueue = Array.from({ length: 50 }, (_, n) => n)
     tabbedBank("transfers/deep-held-queue").ensure(account),
   )
   .closeTab({ inflight: "land" });
+
+const third = Tab("third");
+
+const fourth = Tab("fourth");
+
+const send = (transferId: string, cents: number) => Transfers.E.Send({ transferId, cents });
+
+/**
+ * The account is open in three tabs when the first one closes: the other two stay without
+ * persistence, as the Plan has it, until one of them reloads and owns the account; the other
+ * still saves nothing.
+ */
+export const threeTabsOwnerCloses = tabbedBank("transfers/three-tabs-owner-closes")
+  .ensure(account)
+  .openTab(second, (t) => t.ensure(account))
+  .openTab(third, (t) => t.ensure(account))
+  .closeTab()
+  .inTab(second, (t) => t.send(account, send("b1", 10)))
+  .inTab(third, (t) => t.send(account, send("c1", 20)))
+  .reload(second)
+  .inTab(second, (t) => t.ensure(account).send(account, send("b2", 30)))
+  .inTab(third, (t) => t.send(account, send("c2", 40)));
+
+/**
+ * A chain of tabs, each frozen in the background and losing its lock in turn: the first tab owns,
+ * a second owns after the first's lock is lost, a third after the second's. The frozen two resume
+ * and send: each is refused, and only the third's records land.
+ */
+export const chainOfFences = tabbedBank("transfers/chain-of-fences")
+  .ensure(account)
+  .send(account, send("a1", 10))
+  .hide()
+  .freeze()
+  .world(Fake.locks.lose())
+  .openTab(second, (t) => t.ensure(account).send(account, send("b1", 20)))
+  .hide(second)
+  .freeze(second)
+  .world(Fake.locks.lose(second))
+  .openTab(third, (t) => t.ensure(account).send(account, send("c1", 30)))
+  .inTab(third, (t) => t.checkpoint("third owns"))
+  .resume()
+  .send(account, send("a2", 40))
+  .resume(second)
+  .inTab(second, (t) => t.send(account, send("b2", 50)))
+  .inTab(third, (t) => t.checkpoint("after the zombies"));
+
+/**
+ * Four tabs at once: the owner hidden with a write in flight, a second tab frozen in the
+ * background, a third reloaded while the owner's write is still held, and a fourth just opened.
+ * Every transfer ends once: landed by the owner, or not sent where a tab has no persistence.
+ */
+export const fourTabsMixed = tabbedBank("transfers/four-tabs-mixed")
+  .ensure(account)
+  .world(Fake.storage.hold())
+  .send(account, send("a1", 10))
+  .hide()
+  .openTab(second, (t) => t.ensure(account).send(account, send("b1", 20)))
+  .hide(second)
+  .freeze(second)
+  .openTab(third, (t) => t.ensure(account))
+  .reload({ inflight: "land" })
+  .ensure(account)
+  .send(account, send("a2", 30))
+  .inTab(third, (t) => t.send(account, send("c1", 40)))
+  .openTab(fourth, (t) => t.ensure(account).send(account, send("d1", 50)));
+
+/**
+ * The owner dies with a transfer's call held at the bank and a second transfer's write in flight,
+ * while three other tabs keep sending: nothing of the dead tab is answered or written after its death.
+ */
+export const deathAmongThree = tabbedBank("transfers/death-among-three")
+  .ensure(account)
+  .openTab(second, (t) => t.ensure(account))
+  .openTab(third, (t) => t.ensure(account))
+  .openTab(fourth, (t) => t.ensure(account))
+  .world(Bank.transfer.hold())
+  .send(account, send("a1", 10))
+  .world(Fake.storage.hold())
+  .send(account, send("a2", 15))
+  .checkpoint("before the death")
+  .closeTab({ inflight: "abort" })
+  .inTab(second, (t) => t.send(account, send("b1", 20)))
+  .inTab(third, (t) => t.send(account, send("c1", 30)))
+  .inTab(fourth, (t) => t.send(account, send("d1", 40)))
+  .world(Bank.transfer.release());
