@@ -14,6 +14,37 @@ export const failedTestsOf = (out: string) => [
   ...new Set([...out.matchAll(/^\s*FAIL\s+(\S+ > .*?)\s*$/gmu)].map((match) => match[1] ?? "")),
 ];
 
+// The failed tests a run names whose error is a time limit. Tests that share one error print as
+// consecutive FAIL lines before it, so the error belongs to the whole group.
+export const timedOutTestsOf = (out: string) => {
+  const timedOut = new Set<string>();
+  const group: Array<string> = [];
+  let closed = false;
+
+  for (const line of out.split("\n")) {
+    const test = /^\s*FAIL\s+(\S+ > .*?)\s*$/u.exec(line)?.[1];
+
+    if (test !== undefined) {
+      if (closed) group.length = 0;
+      closed = false;
+      group.push(test);
+    } else if (group.length > 0) {
+      closed = true;
+
+      if (/Test timed out in \d+ms/u.test(line)) for (const name of group) timedOut.add(name);
+    }
+  }
+
+  return timedOut;
+};
+
+// The failed tests a run names that failed on an assertion or a rule, not on a time limit.
+export const judgedTestsOf = (out: string) => {
+  const timedOut = timedOutTestsOf(out);
+
+  return failedTestsOf(out).filter((test) => !timedOut.has(test));
+};
+
 // Whether a run shows a failed test: in its summary, or as a failed test's own line. A run stopped
 // at its first failure can print a summary without it; a file that would not load fails no test.
 const failedTest = (summary: string, out: string) =>
@@ -31,17 +62,23 @@ export const verdictOf = (result: Run) => {
 
   if (!failedTest(summary, result.out)) return "NOT JUDGED (no failed test)";
 
+  // The clock, not an assertion or a run rule, failed a test that ran out of time: under load a
+  // slow target times out with the fault planted or not.
+  if (failedTestsOf(result.out).length > 0 && judgedTestsOf(result.out).length === 0)
+    return `NOT JUDGED (only time limits failed: ${timedOutTestsOf(result.out).size})`;
+
   // A run stopped at its first failure exits non-zero with a partial summary.
   return `caught (${summary}${filesOf(result.out) === "" ? "" : `; test files ${filesOf(result.out)}`})`;
 };
 
 // A file's text with each of its edits applied in turn, each `find` occurring exactly once in the
-// text as the edits before it left it; undefined when one does not, so the fault is stale.
+// text as the edits before it left it; undefined when one does not, or when the edits leave the
+// text as it was (a plant that changes no line), so the fault is stale.
 export const applyEdits = (
   text: string,
   edits: ReadonlyArray<{ readonly find: string; readonly replace: string }>,
-): string | undefined =>
-  edits.reduce<string | undefined>(
+): string | undefined => {
+  const planted = edits.reduce<string | undefined>(
     (current, edit) =>
       current === undefined || current.split(edit.find).length !== 2
         ? undefined
@@ -49,10 +86,14 @@ export const applyEdits = (
     text,
   );
 
+  return planted === text ? undefined : planted;
+};
+
 // A fault's verdict once the tests already red in the unchanged run are set aside: the failed tests
-// it is credited with, and MISSED when only such tests failed.
+// it is credited with, and MISSED when only such tests failed. A verdict that is no catch credits
+// no test.
 export const credited = (verdict: string, failed: ReadonlyArray<string>, knownRed: ReadonlySet<string>) => {
-  const tests = failed.filter((test) => !knownRed.has(test)).toSorted();
+  const tests = verdict.startsWith("caught") ? failed.filter((test) => !knownRed.has(test)).toSorted() : [];
 
   return {
     verdict: verdict.startsWith("caught") && tests.length === 0 ? "MISSED (only tests red in the unchanged run failed)" : verdict,
@@ -90,7 +131,7 @@ export const judge = async (
   const first = await run(asked.files, mayBail ? ["--bail=1"] : []);
   const result = verdictOf(first) === "NOT JUDGED (no failed test)" ? await run(asked.files, []) : first;
 
-  return credited(verdictOf(result), result.kind === "ran" ? failedTestsOf(result.out) : [], asked.knownRed);
+  return credited(verdictOf(result), result.kind === "ran" ? judgedTestsOf(result.out) : [], asked.knownRed);
 };
 
 // What a run is asked for: every fault, or with `--only` (repeatable) the named ones in the order

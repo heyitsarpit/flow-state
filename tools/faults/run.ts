@@ -7,8 +7,8 @@
 // rules only; a type or lint rule's own tests are two-sided. A planted copy must type-check before
 // its targets run: one that does not compile is not judged, so a crash is never a catch. A
 // fault counts as caught only when its run fails and still prints its test summary with a failed
-// test: a timeout, output past the buffer, a run with no summary, or one whose summary shows no
-// failed test is reported as such and is never caught (tools/faults/verdict.ts, checked by
+// test: a timeout, output past the buffer, a run with no summary, one whose summary shows no
+// failed test, or one whose only failed tests ran out of time is reported as such and is never caught (tools/faults/verdict.ts, checked by
 // verdict.test.ts before every run).
 // The unchanged run goes first, and a test red there never counts as a fault's catch.
 // It exits 1 when the unchanged tests fail, a fault is missed, stale or not judged, or a target

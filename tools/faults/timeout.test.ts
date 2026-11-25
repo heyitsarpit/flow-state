@@ -1,8 +1,6 @@
 // A test that fails on its time limit is never a fault's catch: under a parallel run's load a slow
 // target can time out with the fault planted or not, so the clock, not an assertion or a run rule,
-// failed it. A run whose only failures are time limits is not judged (or is run again alone). Red
-// until the verdict tells a timeout from a failed assertion; the build wires this file into
-// `nub run faults` beside verdict.test.ts.
+// failed it. A run whose only failures are time limits is not judged.
 //
 //   node --experimental-strip-types tools/faults/timeout.test.ts
 import assert from "node:assert/strict";

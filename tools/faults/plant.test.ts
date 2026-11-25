@@ -1,6 +1,5 @@
 // A plant that changes no line is a stale fault, never an ordinary miss: its edits leave the file's
-// text as it was, so its targets cannot catch it and the runner must say so apart. Red until the
-// runner tells it apart; the build wires this file into `nub run faults` beside verdict.test.ts.
+// text as it was, so its targets cannot catch it and the runner must say so apart.
 //
 //   node --experimental-strip-types tools/faults/plant.test.ts
 import assert from "node:assert/strict";
