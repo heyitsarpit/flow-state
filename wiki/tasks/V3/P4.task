@@ -62,12 +62,13 @@ description
     @task.V3.T121 to @task.V3.T124, @task.V3.T56, the Fragments slice (@task.V3.T133: @task.V3.T109, @task.V3.T110), the
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128, @task.V3.T153), the UI slice
     (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), @task.V3.T117 alone, the Errors and CLI slice
-    (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T154 alone, the Plan-to-types parity slice
-    (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152); the host track after @task.V3.T119:
-    Host A (@task.V3.T135: @task.V3.T112, @task.V3.T111), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T146). [decided:
-    user 2026-11-22] Why: the algorithm designs put the typed machine, the turn walk and the records first, and every
-    slice after them. Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is
-    a real dependency only; where several Tasks are ready, take the earliest in this order.
+    (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, @task.V3.T154 alone, the
+    Plan-to-types parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152); the host
+    track after @task.V3.T119: Host A (@task.V3.T135: @task.V3.T112, @task.V3.T111), Host B (@task.V3.T136:
+    @task.V3.T97, @task.V3.T146). [decided: user 2026-11-22] Why: the algorithm designs put the typed machine, the turn
+    walk and the records first, and every slice after them. Reverse: the order of the breakdown review (the
+    orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only; where several Tasks are ready, take the
+    earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
@@ -10596,3 +10597,19 @@ tasks
             Carried from the Errors and CLI close (@task.V3.T134): setup.ts#noStore says failed with no store call; the
             stopped doc names the fact's timing loosely; the late forget's unreachable Delete arm; two non-doc comments
             and the dropped Runtime.forget span in close.ts.
+
+    T155
+        title       Test reporter: what matters first
+        status      open
+        priority    medium
+        description
+            Redesign what the Vitest reporter prints so a person or an agent reads what matters first, in fewer lines.
+            Vitest stays; the content is free (the user, 2026-11-25): failure name, the first stack frame inside the
+            package, the assertion's expected and actual with a capped diff, the test's own logs, a slow-test drift
+            flag, and one parseable summary line; then pretty printing for humans and agents.
+        acceptance
+            - A failing run prints, per failure, its name, the first in-package frame, expected and actual with a capped
+              diff, and that test's own logs; a passing test prints nothing.
+            - The last line is one parseable summary (passed, failed, skipped, slow, time).
+            - A test slower than its recorded time by a set margin is flagged.
+            - A planted wrong reporter (dropping a failure, or printing a passing name) is caught by a test.
