@@ -74,7 +74,6 @@ import {
 } from "./fake.ts";
 import { type Batch, type Load, makeStore, noStore, type StoreSaved } from "./fake-store.ts";
 import { EdgePhase, type Waiting } from "../edge-table.ts";
-import { testing } from "./seam.ts";
 import {
   DEFAULT_TAB,
   scriptFault,
@@ -162,8 +161,14 @@ export type TabLives = {
 
 /**
  * A finished run: its steps, every evidence record in order, each checkpoint by name, `end`, a cut
- * after the last step, `tabs`, each tab's life at the end, and `trace`, every step, evidence
- * record, call and write in order.
+ * after the last step, `tabs`, each tab's life at the end, `trace`, every step, evidence record,
+ * call and write in order, and `disposals`, the Exit each `disposeRuntime` step's `dispose()`
+ * answered, in step order.
+ *
+ * **Gotchas**
+ *
+ * - A disposal still running when the run ends (its store held past the last step) has no Exit in
+ *   `disposals`.
  */
 export type StoryRun<
   Names extends string = never,
@@ -178,6 +183,7 @@ export type StoryRun<
   readonly end: Cut<Ds>;
   readonly tabs: TabLives;
   readonly trace: Trace;
+  readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
 };
 
 type Noted =
@@ -375,6 +381,7 @@ export type Saved = {
   // The local actors a reload makes again, in the order made: each machine, input and last props.
   readonly remade: ReadonlyArray<Remade>;
   readonly locks: Locks;
+  readonly disposals: ReadonlyArray<Option.Option<Exit.Exit<void, FlowError>>>;
 };
 
 /**
@@ -399,6 +406,7 @@ const before: Saved = {
   told: new Map(),
   remade: [],
   locks: { absent: false, holder: Option.none() },
+  disposals: [],
 };
 
 const sameOpen = (a: TabOpen, b: TabOpen) => a.name === b.name && a.open === b.open;
@@ -726,6 +734,8 @@ export const startRun = <Names extends string>(
   const late: Array<Cause.Cause<unknown>> = [];
   const checkpoints = new Map(saved.checkpoints);
   const told = new Map(saved.told);
+  // Each disposeRuntime step's answer, by its order: none while its dispose still runs.
+  const disposals = [...saved.disposals];
 
   let stepAt = saved.steps.length - 1;
   const turns = { instant: -1, count: 0 };
@@ -937,12 +947,13 @@ export const startRun = <Names extends string>(
   // An ensure passes the Runtime's admission, as the public ensureActor does, with the ref's
   // context overrides; an ensure again after a reload passes it with the ones it was first given.
   const attach = (on: Opened, actor: ActorId, context: Wiring) =>
-    testing.attach(
-      on.built,
-      actor,
-      "story",
-      false,
-      Option.some(on.built.admission.ensure(actor, context)),
+    on.built.driver.input(
+      Input.Ensure({
+        actor,
+        use: Option.some("story"),
+        start: "create",
+        wiring: Option.some(on.built.admission.ensure(actor, context)),
+      }),
     );
 
   const machineNamed = (machine: string) =>
@@ -1261,23 +1272,24 @@ export const startRun = <Names extends string>(
 
         if (used === undefined || used.count <= 1) page.uses.delete(actorKey(actor));
         else page.uses.set(actorKey(actor), { ...used, count: used.count - 1 });
-        testing.detach(tab.built, actor, "story");
+        tab.built.driver.input(Input.Release({ actor, use: "story" }));
       },
       send: ({ actor, event }) => {
         live(page, "send");
         own(actor);
 
         if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
-          return testing.send(tab.built, actor, "", {});
+          return tab.built.driver.send(actor, "", {});
 
         const { _tag, ...payload } = event;
-        testing.send(tab.built, actor, _tag, payload);
+        tab.built.driver.send(actor, _tag, payload);
       },
       dispose: ({ actor, how }) => {
         live(page, "dispose");
         own(actor);
 
-        if (how === "forget") testing.forget(tab.built, actor);
+        if (how === "forget")
+          tab.built.driver.offer(Input.Forget({ actor }), `forget ${actor.name}`);
         else {
           tab.built.admission.dispose(actor);
           tab.built.driver.input(Input.DisposeActor({ actor }));
@@ -1349,7 +1361,17 @@ export const startRun = <Names extends string>(
       checkpoint: onDefault,
       disposeRuntime: ({ forget }) => {
         const page = pageAt("inTab", DEFAULT_TAB);
-        page.opened.perform(page.opened.built.runtime.dispose({ forget }));
+        const slot = disposals.push(Option.none()) - 1;
+
+        page.opened.perform(
+          page.opened.built.runtime
+            .dispose({ forget })
+            .pipe(
+              Effect.onExit((exit) =>
+                Effect.sync(() => void (disposals[slot] = Option.some(exit))),
+              ),
+            ),
+        );
       },
       world: ({ words }) => {
         for (const word of words) apply(word);
@@ -1431,6 +1453,7 @@ export const startRun = <Names extends string>(
       told: new Map(told),
       remade: page.remade.map((r) => ({ ...r })),
       locks: { absent: locks.absent, holder: locks.holder },
+      disposals: [...disposals],
     };
   };
 
@@ -1497,6 +1520,7 @@ export const startRun = <Names extends string>(
         end: cut(last),
         tabs: lives(),
         trace: { storyId: id, events },
+        disposals: disposals.flatMap((exit) => Option.toArray(exit)),
       },
       unused: [...fakes.unusedAt(), ...store.unusedAt()],
     };

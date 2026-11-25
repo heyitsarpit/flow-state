@@ -17,6 +17,7 @@ export const Speaker = Fake.server("Speaker", {
   initial: { playing: {}, blocked: [] },
   endpoints: {
     play: Fake.call({
+      idempotencyKey: "key",
       request: { device: Schema.String, trackId: Schema.String, key: Schema.String },
       success: Schema.Struct({}),
       failure: Unavailable,

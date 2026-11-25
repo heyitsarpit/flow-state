@@ -41,6 +41,7 @@ export const Docs = Fake.server("Docs", {
       }),
     }),
     save: Fake.call({
+      idempotencyKey: "key",
       request: {
         id: Schema.String,
         body: Schema.String,

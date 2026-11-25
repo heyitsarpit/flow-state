@@ -19,6 +19,7 @@ export const Bank = Fake.server("Bank", {
   initial: { receipts: {}, limit: 1000, receiptChars: 0, receiptPad: "0" },
   endpoints: {
     transfer: Fake.call({
+      idempotencyKey: "key",
       request: { transferId: Schema.String, cents: Schema.Number, key: Schema.String },
       success: Receipt,
       failure: Declined,

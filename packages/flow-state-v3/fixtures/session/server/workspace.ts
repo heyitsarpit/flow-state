@@ -37,6 +37,7 @@ export const Workspace = Fake.server("Workspace", {
       }),
     }),
     rename: Fake.call({
+      idempotencyKey: "key",
       request: { org: Schema.String, team: Schema.String, name: Schema.String, key: Schema.String },
       success: Renamed,
       failure: Schema.Never,

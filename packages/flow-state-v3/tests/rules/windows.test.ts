@@ -42,7 +42,7 @@ describe("a storage hold's window across a reload", () => {
 });
 
 describe("an unattached reload after a wire hold (the sweep's skip bound)", () => {
-  // How many reload positions past `after` an unattached reload of the Story may skip.
+  // The reload positions past `after` at which an unattached reload of the Story may skip.
   const skippableAfter = async (story: Scripted<string>, after: number) => {
     const run = await story.run();
 
@@ -57,7 +57,7 @@ describe("an unattached reload after a wire hold (the sweep's skip bound)", () =
       .checkpoint("sent")
       .checkpoint("end");
 
-    expect(await skippableAfter(story, 2)).toBe(3);
+    expect(await skippableAfter(story, 2)).toEqual(new Set([3, 4, 5]));
   });
 
   it("a wire hold its release answers bounds no reload after the release: each must run", async () => {
@@ -69,6 +69,6 @@ describe("an unattached reload after a wire hold (the sweep's skip bound)", () =
       .checkpoint("sent")
       .checkpoint("end");
 
-    expect(await skippableAfter(story, 3)).toBe(0);
+    expect(await skippableAfter(story, 3)).toEqual(new Set());
   });
 });

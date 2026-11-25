@@ -17,6 +17,7 @@ export const Thermostat = Fake.server("Thermostat", {
   initial: { targets: {}, offline: [] },
   endpoints: {
     setTarget: Fake.call({
+      idempotencyKey: "key",
       request: { room: Schema.String, celsius: Schema.Number, key: Schema.String },
       success: Schema.Struct({}),
       failure: Offline,

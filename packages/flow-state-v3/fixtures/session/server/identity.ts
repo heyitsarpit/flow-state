@@ -30,6 +30,7 @@ export const Identity = Fake.server("Identity", {
   initial: { sessions: {}, locked: [], nameChars: 0 },
   endpoints: {
     signIn: Fake.call({
+      idempotencyKey: "key",
       request: { user: Schema.String, key: Schema.String },
       success: Profile,
       failure: Refused,

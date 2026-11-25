@@ -26,6 +26,7 @@ export const Orders = Fake.server("Orders", {
       }),
     }),
     save: Fake.call({
+      idempotencyKey: "key",
       request: {
         order: Schema.String,
         lines: Schema.Record(Schema.String, Schema.Number),

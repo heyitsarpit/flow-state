@@ -22,10 +22,10 @@ import {
   checked,
   nothingInvokedDisposing,
   oneIdOneInput,
-  owingRestoredLive,
   publishedOnce,
   publishedPlainData,
 } from "./rules.ts";
+import { owingRestoredLive } from "./owing.ts";
 import { oneStart, ownedRowsSaved } from "./starts.ts";
 import { refusedTurnIssueOnly } from "./refusals.ts";
 import { mailboxOrder } from "./mailbox.ts";

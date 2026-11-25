@@ -18,6 +18,7 @@ export const Boards = Fake.server("Boards", {
   initial: { columns: {}, comments: [], locked: [] },
   endpoints: {
     move: Fake.call({
+      idempotencyKey: "key",
       request: { board: Schema.String, card: Schema.String, to: Schema.String, key: Schema.String },
       success: Schema.Struct({ column: Schema.String }),
       failure: Locked,
@@ -30,6 +31,7 @@ export const Boards = Fake.server("Boards", {
             },
     }),
     comment: Fake.call({
+      idempotencyKey: "key",
       request: { card: Schema.String, text: Schema.String, key: Schema.String },
       success: Schema.Struct({}),
       failure: Schema.Never,

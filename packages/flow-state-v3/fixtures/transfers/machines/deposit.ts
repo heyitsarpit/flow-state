@@ -42,6 +42,7 @@ export const Deposits = Fake.server("Deposits", {
   initial: { parts: {} },
   endpoints: {
     part: Fake.call({
+      idempotencyKey: "key",
       request: {
         depositId: Schema.String,
         part: Schema.Number,

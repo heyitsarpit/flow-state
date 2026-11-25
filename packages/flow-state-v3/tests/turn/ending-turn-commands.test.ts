@@ -1,6 +1,6 @@
-import { Data, Effect, Schema } from "effect";
+import { Context, Effect, Exit, Layer, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Story } from "../../src/host/testing/index.ts";
+import { Fake, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -20,24 +20,53 @@ import { started } from "../refusals.ts";
 // its lane, not to the ended copy's turn state: it goes to the server, even when the copy's
 // `whenAbandoned` lists its cancel, which releases only work in flight before that turn.
 
-class Lost extends Data.TaggedError("Lost")<{ readonly slip: string }> {}
+class NoAnswer extends Schema.TaggedError<NoAnswer>()("NoAnswer", {}) {}
 
-// Whether the server loses its answers, or holds them until the Runtime ends.
-const server = { lose: false, hang: false };
+// The slips server: the slips it has posted. A Story loses its answers with `drop` at response and
+// holds them with `hold`.
+const Slips = Fake.server("Slips", {
+  truth: Schema.Struct({ posted: Schema.Array(Schema.String) }),
+  initial: { posted: [] },
+  endpoints: {
+    post: Fake.call({
+      request: { slip: Schema.String },
+      success: Schema.Struct({}),
+      failure: Schema.Never,
+      handle: (truth: { readonly posted: ReadonlyArray<string> }, { slip }) => ({
+        truth: { posted: [...truth.posted, slip] },
+        exit: Exit.succeed({}),
+      }),
+    }),
+  },
+  controls: {},
+  lost: () => new NoAnswer(),
+});
+
+class SlipsApi extends Context.Service<
+  SlipsApi,
+  { readonly post: (input: { readonly slip: string }) => Effect.Effect<void, NoAnswer> }
+>()("flow-state-v3/tests/turn/SlipsApi") {}
+
+const SlipsFake = Layer.effect(
+  SlipsApi,
+  Effect.map(Slips, (slips) =>
+    SlipsApi.of({ post: (input) => slips.post(input).pipe(Effect.asVoid) }),
+  ),
+);
 
 const post = transaction({
   id: "Ending/post",
   input: { slip: Schema.String },
   key: ["slip"],
   concurrency: "serialize",
-  services: [],
+  services: [SlipsApi],
   commit: (input) =>
-    Effect.gen(function* () {
-      if (server.hang) return yield* Effect.never;
-
-      if (server.lose) return yield* Outcome.unknown(new Lost({ slip: input.slip }));
-    }),
+    SlipsApi.use((api) => api.post(input)).pipe(
+      Effect.catchTag("NoAnswer", (e) => Outcome.unknown(e)),
+    ),
 });
+
+const services = Layer.provide(SlipsFake, Fake.world);
 
 // A slip that posts itself, or retries its post, and when told it is the last one asks its host to
 // remove it in the same turn.
@@ -123,7 +152,10 @@ const desk = (id: string, cancels: boolean) => {
   return {
     Desk,
     ref,
-    setup: runtimeSetup({ app: app({ id: id.toLowerCase(), machines: { desk: DeskMachine } }) }),
+    setup: runtimeSetup({
+      app: app({ id: id.toLowerCase(), machines: { desk: DeskMachine } }),
+      services,
+    }),
   };
 };
 
@@ -140,10 +172,8 @@ const endings = (run: Awaited<ReturnType<typeof played>>) =>
 
 describe("a write issued in the turn that ends its copy (Changes R16, R17)", () => {
   it("Changes R17: a copy that commits and is removed in one turn, listing no cancel: the post goes to the server", async () => {
-    server.lose = false;
-
     const run = await played(
-      Story.app(kept.setup, { id: "ending/kept-commit", fixtures: [] })
+      Story.app(kept.setup, { id: "ending/kept-commit", fixtures: [SlipsFake] })
         .ensure(kept.ref)
         .send(kept.ref, kept.Desk.E.Add({ id: "a" }))
         .send(kept.ref, kept.Desk.E.Post({ last: true }))
@@ -156,10 +186,8 @@ describe("a write issued in the turn that ends its copy (Changes R16, R17)", () 
   });
 
   it("Changes R16: the same copy listing its cancel: the listed cancel releases only work from before the ending turn, so the post goes to the server", async () => {
-    server.lose = false;
-
     const run = await played(
-      Story.app(withdrawn.setup, { id: "ending/withdrawn-commit", fixtures: [] })
+      Story.app(withdrawn.setup, { id: "ending/withdrawn-commit", fixtures: [SlipsFake] })
         .ensure(withdrawn.ref)
         .send(withdrawn.ref, withdrawn.Desk.E.Add({ id: "a" }))
         .send(withdrawn.ref, withdrawn.Desk.E.Post({ last: true }))
@@ -171,9 +199,8 @@ describe("a write issued in the turn that ends its copy (Changes R16, R17)", () 
   });
 
   it("Changes R17: a retry a copy issues in the turn that removes it, listing no cancel, goes to the server", async () => {
-    server.lose = true;
-
-    const story = Story.app(kept.setup, { id: "ending/kept-retry", fixtures: [] })
+    const story = Story.app(kept.setup, { id: "ending/kept-retry", fixtures: [SlipsFake] })
+      .world(Slips.post.drop({ at: "response", times: 2 }))
       .ensure(kept.ref)
       .send(kept.ref, kept.Desk.E.Add({ id: "a" }))
       .send(kept.ref, kept.Desk.E.Post({ last: false }))
@@ -224,7 +251,10 @@ const stateDesk = (id: string) => {
   return {
     Desk,
     ref,
-    setup: runtimeSetup({ app: app({ id: id.toLowerCase(), machines: { desk: DeskMachine } }) }),
+    setup: runtimeSetup({
+      app: app({ id: id.toLowerCase(), machines: { desk: DeskMachine } }),
+      services,
+    }),
   };
 };
 
@@ -288,7 +318,10 @@ const tray = (id: string) => {
   return {
     Tray,
     ref,
-    setup: runtimeSetup({ app: app({ id: id.toLowerCase(), machines: { tray: TrayMachine } }) }),
+    setup: runtimeSetup({
+      app: app({ id: id.toLowerCase(), machines: { tray: TrayMachine } }),
+      services,
+    }),
   };
 };
 
@@ -302,10 +335,11 @@ const ended = (run: Awaited<ReturnType<typeof played>>, operation: string) =>
 
 describe("the last will: a listed cancel releases only work commanded in earlier turns (Changes R16, End table)", () => {
   it("Changes R16: a retry the copy issues in the turn that removes it, listing its cancel, goes to the server: work commanded in the ending turn is that turn's", async () => {
-    server.lose = true;
-    server.hang = false;
-
-    const story = Story.app(withdrawn.setup, { id: "ending/withdrawn-retry", fixtures: [] })
+    const story = Story.app(withdrawn.setup, {
+      id: "ending/withdrawn-retry",
+      fixtures: [SlipsFake],
+    })
+      .world(Slips.post.drop({ at: "response", times: 2 }))
       .ensure(withdrawn.ref)
       .send(withdrawn.ref, withdrawn.Desk.E.Add({ id: "a" }))
       .send(withdrawn.ref, withdrawn.Desk.E.Post({ last: false }))
@@ -317,11 +351,8 @@ describe("the last will: a listed cancel releases only work commanded in earlier
   });
 
   it("Changes R16, HostEnded: a slip that posts in the turn its folder is dropped, listing its cancel, still posts", async () => {
-    server.lose = false;
-    server.hang = false;
-
     const run = await played(
-      Story.app(filed.setup, { id: "ending/host-ended-commit", fixtures: [] })
+      Story.app(filed.setup, { id: "ending/host-ended-commit", fixtures: [SlipsFake] })
         .ensure(filed.ref)
         .send(filed.ref, filed.Tray.E.Post({ last: true }))
         .checkpoint("posted"),
@@ -332,20 +363,16 @@ describe("the last will: a listed cancel releases only work commanded in earlier
   });
 
   it("Changes R16, Left: a post still out from an earlier turn is released when the desk closes and leaves its slips", async () => {
-    server.lose = false;
-    server.hang = true;
-
     const run = await played(
-      Story.app(leaving.setup, { id: "ending/left-stale", fixtures: [] })
+      Story.app(leaving.setup, { id: "ending/left-stale", fixtures: [SlipsFake] })
         .ensure(leaving.ref)
         .send(leaving.ref, leaving.Desk.E.Add({ id: "a" }))
+        .world(Slips.post.hold())
         .send(leaving.ref, leaving.Desk.E.Post({ last: false }))
         .checkpoint("out")
         .send(leaving.ref, leaving.Desk.E.Close())
         .checkpoint("closed"),
     );
-
-    server.hang = false;
 
     expect(run.checkpoints.closed.read(leaving.ref)?.state).toBe("SHUT");
     expect(ended(run, "slips.post")).toEqual(["unknown Cancelled"]);

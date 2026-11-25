@@ -51,6 +51,7 @@ export const Chat = Fake.server("Chat", {
       }),
     }),
     send: Fake.call({
+      idempotencyKey: "key",
       request: {
         thread: Schema.String,
         clientId: Schema.String,
@@ -83,6 +84,7 @@ export const Chat = Fake.server("Chat", {
       },
     }),
     remove: Fake.call({
+      idempotencyKey: "key",
       request: { thread: Schema.String, messageId: Schema.String, key: Schema.String },
       success: Removed,
       failure: Gone,

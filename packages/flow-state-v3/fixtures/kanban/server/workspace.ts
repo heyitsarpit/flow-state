@@ -35,6 +35,7 @@ export const Workspaces = Fake.server("Workspaces", {
       handle: (truth: Truth) => ({ truth, exit: Exit.succeed(truth.boards) }),
     }),
     archive: Fake.call({
+      idempotencyKey: "key",
       request: { card: Schema.String, key: Schema.String },
       success: Schema.Struct({}),
       failure: Refused,
@@ -50,6 +51,7 @@ export const Workspaces = Fake.server("Workspaces", {
       },
     }),
     restore: Fake.call({
+      idempotencyKey: "key",
       request: { card: Schema.String, key: Schema.String },
       success: Schema.Struct({}),
       failure: Refused,

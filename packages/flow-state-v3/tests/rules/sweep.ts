@@ -13,6 +13,16 @@ import {
   type WorldWord,
 } from "../../src/host/testing/index.ts";
 import { pageMove } from "../../src/host/internals.ts";
+import {
+  awaits,
+  closes,
+  explained,
+  opens,
+  recordedBefore,
+  skippable,
+  slotOf,
+  wordsOf,
+} from "./skips.ts";
 import { switchedOn } from "../switches.ts";
 import { breachesOf } from "./rules.ts";
 import { instanceRules } from "./instances.ts";
@@ -24,37 +34,6 @@ import { oracles } from "./oracles.ts";
 export const fixtureStories: ReadonlyArray<Scripted<string>> = manifests.flatMap((m) =>
   Object.values(m.stories),
 );
-
-const SKIPPED = [/^nothing held at /u, / never used$/u, /^NotHolder: /u];
-
-/**
- * Whether a run's script fault is one a reload can cause: a word that finds nothing held, a hold
- * no call uses, or a lost lock's word for a tab that no longer holds it, since a reload of a tab
- * whose lock was lost takes the lock again.
- */
-export const skippable = (fault: StoryFailed) =>
-  fault.problem.split("; ").every((p) => SKIPPED.some((s) => s.test(p)));
-
-const slotOf = (word: WorldWord) =>
-  word._tag === "wire" || word._tag === "cleanup"
-    ? `${word.server.name}.${word.endpoint}`
-    : "storage";
-
-const opens = (word: WorldWord) =>
-  (word._tag === "wire" || word._tag === "storage") && word.word === "hold";
-
-const closes = (word: WorldWord) =>
-  (word._tag === "wire" && (word.word === "release" || word.word === "lose")) ||
-  (word._tag === "storage" && (word.word === "release" || word.word === "refuseHeld"));
-
-// A put changes the store at once and waits for nothing.
-const awaits = (word: WorldWord) =>
-  word._tag !== "control" && word._tag !== "stored" && !closes(word);
-
-const wordsOf = (story: Scripted<string>) =>
-  story.steps.flatMap((step, n) =>
-    step._tag === "world" ? step.words.map((word) => ({ word, n })) : [],
-  );
 
 // The step each storage arming word (hold or refuse) is used at: the store arms its next write
 // with the oldest word given before it, so the n-th write after a word takes it. A word no write
@@ -161,7 +140,7 @@ const every: Positions = () => true;
  * what the release then finds missing.
  * A reload that attaches nothing may also come before any hold, drop or refuse, or after a wire
  * hold no release answers, which the app, never woken, may then not use. A reload anywhere else
- * must run.
+ * must run, so a skip is judged by its position, not counted.
  */
 export const skipBound = (
   story: Scripted<string>,
@@ -182,13 +161,15 @@ export const skipBound = (
   // locks may find another tab not holding it.
   const firstLost = wordsOf(story).find(({ word }) => word._tag === "lockLost")?.n ?? Infinity;
 
-  return Array.from({ length: story.steps.length + 1 }, (_, at) => at).filter(
-    (at) =>
-      positions(at) &&
-      (held(at) ||
-        at > firstLost ||
-        (!reattach && (at <= lastWord || unanswered.some((from) => from < at)))),
-  ).length;
+  return new Set(
+    Array.from({ length: story.steps.length + 1 }, (_, at) => at).filter(
+      (at) =>
+        positions(at) &&
+        (held(at) ||
+          at > firstLost ||
+          (!reattach && (at <= lastWord || unanswered.some((from) => from < at)))),
+    ),
+  );
 };
 
 // The steps of wire holds no release or lose of the Story answers: an app no reload wakes may
@@ -208,13 +189,21 @@ const firstUnanswered = (story: Scripted<string>) => {
 
 type Variant =
   | { readonly kind: "ran"; readonly run: StoryRun }
-  | { readonly kind: "skipped" }
+  | {
+      readonly kind: "skipped";
+      readonly problem: string;
+      readonly recorded: Option.Option<StoryRun>;
+    }
   | { readonly kind: "faulted"; readonly fault: string };
 
 // FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
-const faultOf = (fault: unknown) =>
+const faultOf = (story: Scripted<string>, steps: ReadonlyArray<Step>) => (fault: unknown) =>
   fault instanceof StoryFailed && skippable(fault)
-    ? ({ kind: "skipped" } satisfies Variant)
+    ? ({
+        kind: "skipped",
+        problem: fault.problem,
+        recorded: recordedBefore(story, steps),
+      } satisfies Variant)
     : ({ kind: "faulted", fault: String(fault) } satisfies Variant);
 
 const nameAt = (story: Scripted<string>, at: number) => `${story.id} with a reload at ${at}`;
@@ -224,19 +213,43 @@ const nameAt = (story: Scripted<string>, at: number) => `${story.id} with a relo
 const instanceBreachesOf = (run: StoryRun) =>
   instanceRules(oracles).flatMap((rule) => rule.breaches(run));
 
-// What the variant at position `at` adds to the sweep: a skip, or the breaches and faults it shows.
+/**
+ * A skipped variant's verdict: the breaches of the run it recorded before the fault that stopped
+ * it, so a skip never hides what the reload broke first.
+ */
+export const judgedSkip = (
+  story: Scripted<string>,
+  at: number,
+  recorded: StoryRun,
+  problem = "",
+) => ({
+  at,
+  skipped: true,
+  problem,
+  failed: [...breachesOf(recorded), ...instanceBreachesOf(recorded)].map(
+    (b) => `${nameAt(story, at)}: ${b}`,
+  ),
+});
+
+// What the variant at position `at` adds to the sweep: a skip with what it recorded first, or the
+// breaches and faults it shows.
 const judgedVariant = (story: Scripted<string>, at: number, variant: Variant) => {
   const name = nameAt(story, at);
 
-  if (variant.kind === "skipped") return { at, skipped: true, failed: [] };
+  if (variant.kind === "skipped")
+    return Option.match(variant.recorded, {
+      onNone: () => ({ at, skipped: true, problem: variant.problem, failed: [] }),
+      onSome: (recorded) => judgedSkip(story, at, recorded, variant.problem),
+    });
 
   if (variant.kind === "faulted")
-    return { at, skipped: false, failed: [`${name}: ${variant.fault}`] };
+    return { at, skipped: false, problem: "", failed: [`${name}: ${variant.fault}`] };
   const silent = variant.run.evidence.length === 0 ? [`${name}: no evidence`] : [];
 
   return {
     at,
     skipped: false,
+    problem: "",
     failed: [
       ...[...breachesOf(variant.run), ...instanceBreachesOf(variant.run)].map(
         (b) => `${name}: ${b}`,
@@ -351,7 +364,7 @@ export const replayed = async (
     // oxlint-disable-next-line no-await-in-loop -- one run at a time: each variant is its own world
     const variant = await story
       .run({ steps })
-      .then((run) => ({ kind: "ran", run }) satisfies Variant, faultOf);
+      .then((run) => ({ kind: "ran", run }) satisfies Variant, faultOf(story, steps));
 
     verdicts.push(judgedVariant(story, at, variant));
   }
@@ -383,7 +396,12 @@ export const forked = (
         ? fork(reload, [reloaded, ...afterReload(story, at, reload)]).pipe(
             Effect.match({
               onSuccess: (run) => ({ kind: "ran", run }) satisfies Variant,
-              onFailure: faultOf,
+              onFailure: faultOf(story, [
+                ...story.steps.slice(0, at),
+                reload,
+                reloaded,
+                ...afterReload(story, at, reload),
+              ]),
             }),
             Effect.map((variant) => void verdicts.push(judgedVariant(story, at, variant))),
           )
@@ -458,16 +476,23 @@ export const sweep = async (
     const counted = replay ? await replayed(story, reload, positions) : fork;
 
     if (replay) differ.push(...differences(story, fork, counted));
-    const skips = counted.verdicts.filter((v) => v.skipped).length;
+    const skips = counted.verdicts.filter((v) => v.skipped);
     variants += counted.verdicts.length;
-    skipped += skips;
+    skipped += skips.length;
     failed.push(...counted.verdicts.flatMap((v) => v.failed));
 
     if (counted.own.kind === "failed") failed.push(`${story.id}'s own run: ${counted.own.fault}`);
     else {
       const bound = skipBound(story, counted.own.run.end.records.batches, reattach, positions);
 
-      if (skips > bound) overBound.push(`${story.id}: ${skips} variants skipped, bound ${bound}`);
+      const outside = skips
+        .filter((v) => !bound.has(v.at) && !explained(story, v.at, v.problem, reattach))
+        .map((v) => `${v.at} (${v.problem})`);
+
+      if (outside.length > 0)
+        overBound.push(
+          `${story.id}: skipped at ${outside.join(", ")}, outside its hold windows and unexplained by a later word`,
+        );
     }
   }
 

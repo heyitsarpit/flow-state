@@ -25,4 +25,6 @@ export { Store } from "./store.ts";
 
 export { platformOver, testing } from "./testing/seam.ts";
 
-export { pageMove } from "./testing/run.ts";
+export { pageMove, runFrom, type View } from "./testing/run.ts";
+
+export { SubjectId } from "./testing/story.ts";

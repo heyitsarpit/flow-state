@@ -243,8 +243,12 @@ export class FakeWorld extends Context.Service<
   }
 >()("flow-state/testing/FakeWorld") {}
 
+/**
+ * An endpoint's handle, the one constructor of its wire words: the sweep and the generator build
+ * theirs with it, so every printed Story is one a person writes.
+ */
 // RETURN_TYPE: the EndpointHandle contract the Server type names for each endpoint.
-const endpointOf = (server: AnyServer, name: string): EndpointHandle => {
+export const endpointOf = (server: AnyServer, name: string): EndpointHandle => {
   const wire = (word: Extract<WorldWord, { readonly _tag: "wire" }>["word"], at: At, times = 1) =>
     WorldWord.wire({ server, endpoint: name, word, at, times });
 

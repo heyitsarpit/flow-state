@@ -14,6 +14,7 @@ export const Images = Fake.server("Images", {
   initial: { stored: [] },
   endpoints: {
     put: Fake.call({
+      idempotencyKey: "image",
       request: { image: Schema.String, size: Schema.Number },
       success: Schema.Struct({}),
       failure: Schema.Never,

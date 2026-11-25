@@ -13,6 +13,7 @@ import {
 } from "./generate.ts";
 import type { Source, View } from "./run.ts";
 import { type Property, print, type Samples } from "./samples.ts";
+import { endpointOf } from "./fake.ts";
 import { Step, StepData, StoryFailed, WorldWord } from "./steps.ts";
 import { entry } from "../../entry.ts";
 
@@ -146,9 +147,7 @@ const faultOf = (fault: Fault, phase: Phase["_tag"], actor: ActorId, view: View)
       Option.match(ON_WIRE.has(phase) ? callOf(view, phase, actor) : Option.none(), {
         onNone: () => [],
         onSome: ({ server, endpoint }) => [
-          StepData.world({
-            words: [WorldWord.wire({ server, endpoint, word: "lose", at: "response", times: 1 })],
-          }),
+          StepData.world({ words: [endpointOf(server, endpoint).lose()] }),
         ],
       }),
     "storage refusal": () => [

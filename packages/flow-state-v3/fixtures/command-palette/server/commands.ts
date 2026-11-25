@@ -18,6 +18,7 @@ export const Commands = Fake.server("Commands", {
   initial: { ran: {}, failing: {} },
   endpoints: {
     run: Fake.call({
+      idempotencyKey: "key",
       request: { command: Schema.String, key: Schema.String },
       success: Schema.Struct({}),
       failure: ActionFailed,

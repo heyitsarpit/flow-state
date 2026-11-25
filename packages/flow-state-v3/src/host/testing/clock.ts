@@ -18,20 +18,35 @@ const TASK_LIMIT = 100_000;
  * A settle past 100,000 tasks calls `tooLong`. A dead tab is never drained or adjusted again.
  */
 export const tabClock = (host: Host["Service"], now: number, tooLong: () => never) => {
-  const tasks: Array<() => void> = [];
+  // The task list in order from `head`: a cancel marks its task, which the drain then skips, so
+  // neither a cancel nor a drain scans the list.
+  const tasks: Array<{ readonly run: () => void; cancelled: boolean }> = [];
+  let head = 0;
 
-  const loop = new Scheduler.MixedScheduler("async", (task) => {
+  const loop = new Scheduler.MixedScheduler("async", (run) => {
+    const task = { run, cancelled: false };
     tasks.push(task);
 
     return () => {
-      if (tasks.includes(task)) tasks.splice(tasks.indexOf(task), 1);
+      task.cancelled = true;
     };
   });
 
   const settle = () => {
-    for (let ran = 0; tasks.length > 0; ran++) {
-      if (ran >= TASK_LIMIT) tooLong();
-      tasks.shift()?.();
+    for (let ran = 0; head < tasks.length;) {
+      const task = tasks[head];
+      head += 1;
+
+      if (task !== undefined && !task.cancelled) {
+        if (ran >= TASK_LIMIT) tooLong();
+        ran += 1;
+        task.run();
+      }
+
+      if (head === tasks.length) {
+        tasks.length = 0;
+        head = 0;
+      }
     }
   };
 
@@ -64,7 +79,7 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
     platform,
     settle,
     perform,
-    queued: () => tasks.length > 0,
+    queued: () => tasks.slice(head).some((task) => !task.cancelled),
     now: () => clock.currentTimeMillisUnsafe(),
   };
 };

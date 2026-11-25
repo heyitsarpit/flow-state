@@ -24,6 +24,7 @@ export const Git = Fake.server("Git", {
   initial: { synced: {}, heads: {}, limits: [], outages: 0 },
   endpoints: {
     sync: Fake.call({
+      idempotencyKey: "key",
       request: { repo: Schema.String, key: Schema.String },
       success: Schema.Struct({}),
       failure: RateLimited,

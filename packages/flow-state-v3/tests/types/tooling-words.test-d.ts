@@ -70,7 +70,6 @@ declare const run: StoryRun;
 describe("a Story keeps its Runtime disposals' Exits (Stories R5)", () => {
   // On the run, not on its end: the end is a Cut, a checkpoint's type, and only the run disposes.
   it("the run holds one Exit per disposeRuntime step, in order, as dispose() answered each", () => {
-    // @ts-expect-error T97 builds the run's disposals (Stories R5); delete this line when it types
     expectTypeOf(run.disposals).toEqualTypeOf<ReadonlyArray<Exit.Exit<void, FlowError>>>();
     // @ts-expect-error Types R15: a checkpoint's cut carries no disposal
     void run.end.disposals;

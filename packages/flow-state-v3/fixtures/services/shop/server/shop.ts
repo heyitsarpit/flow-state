@@ -79,6 +79,7 @@ export const Shop = Fake.server("Shop", {
   initial: { intents: {}, charges: {}, orders: {}, confirms: [], crashes: [] },
   endpoints: {
     confirm: Fake.call({
+      idempotencyKey: "key",
       request: { intentId: Schema.String, paymentMethodId: Schema.String, ...key },
       success: Intent,
       failure: Schema.Union([Busy, CardDeclined, ServerError]),
@@ -86,6 +87,7 @@ export const Shop = Fake.server("Shop", {
         crashed(truth, "confirm") ? afterCrash(truth) : confirm(truth, intentId, given),
     }),
     placeOrder: Fake.call({
+      idempotencyKey: "key",
       request: { cartId: Schema.String, intentId: Schema.String, ...key },
       success: Order,
       failure: Schema.Never,
@@ -100,6 +102,7 @@ export const Shop = Fake.server("Shop", {
       },
     }),
     voidAuthorization: Fake.call({
+      idempotencyKey: "key",
       request: { intentId: Schema.String, ...key },
       success: Schema.Struct({}),
       failure: Schema.Never,

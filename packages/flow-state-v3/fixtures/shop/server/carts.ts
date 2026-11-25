@@ -66,6 +66,7 @@ export const Carts = Fake.server("Carts", {
       }),
     }),
     addLine: Fake.call({
+      idempotencyKey: "key",
       request: { cartId: Schema.String, lineId: Schema.String, variantId: Schema.String, ...key },
       success: Line,
       failure: SoldOut,
@@ -85,6 +86,7 @@ export const Carts = Fake.server("Carts", {
       },
     }),
     setQuantity: Fake.call({
+      idempotencyKey: "key",
       request: { cartId: Schema.String, lineId: Schema.String, quantity: Schema.Number, ...key },
       success: Line,
       failure: NotEnough,

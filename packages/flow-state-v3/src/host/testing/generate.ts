@@ -2,7 +2,7 @@ import type { AnyDefinition } from "../../definition.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
 import { Arbitrary, Duration, Effect, Match, Option, Schema } from "effect";
 import { type ActorId, sameActor } from "../../core/world.ts";
-import { type AnyServer, Fake } from "./fake.ts";
+import { type AnyServer, endpointOf, Fake } from "./fake.ts";
 import { mixOf, sharedOf } from "./mix.ts";
 import { runFrom, type Source, type StoryRun, type View } from "./run.ts";
 import { type Property, print, printMix, type Samples } from "./samples.ts";
@@ -333,16 +333,8 @@ const poolsOf = (all: ReadonlyArray<Samples>, kept: ReadonlyArray<Samples>): Poo
 const pickSlot = <A>(items: ReadonlyArray<Option.Option<A>>, at: number) =>
   Option.flatten(pick(items, at));
 
-const wire = (
-  at: Endpoint,
-  word: "hold" | "drop" | "release" | "lose",
-  where: "request" | "response",
-) =>
-  StepData.world({
-    words: [
-      WorldWord.wire({ server: at.server, endpoint: at.endpoint, word, at: where, times: 1 }),
-    ],
-  });
+// An endpoint's own wire words, as its handle builds them, so the printed Story is the generated one.
+const wordsOf = (at: Endpoint) => endpointOf(at.server, at.endpoint);
 
 // The store's own words, so a drawn word is the word a Story writes.
 const storage = (word: "hold" | "refuse" | "release" | "refuseHeld" | "refuseLoad" | "close") =>
@@ -391,7 +383,7 @@ export const quieting = (): Source => {
     if (held !== undefined) {
       rounds = 0;
 
-      return wire(held, "release", "request");
+      return control(wordsOf(held).release());
     }
 
     if (view.inflight.length > 0) {
@@ -419,13 +411,7 @@ const armedSteps = (pools: Pools, at: Endpoint, answer: Answer, n: number) => {
   const hold = [
     StepData.world({
       words: [
-        WorldWord.wire({
-          server: at.server,
-          endpoint: at.endpoint,
-          word: "hold",
-          at: "request",
-          times: 1,
-        }),
+        wordsOf(at).hold(),
         ...Option.toArray(
           Option.map(Option.flatten(pick(CLEANUPS, n)), (outcome) =>
             WorldWord.cleanup({ server: at.server, endpoint: at.endpoint, outcome }),
@@ -435,7 +421,7 @@ const armedSteps = (pools: Pools, at: Endpoint, answer: Answer, n: number) => {
     }),
   ];
 
-  const lostButLanded = [wire(at, "drop", "response")];
+  const lostButLanded = [control(wordsOf(at).drop({ at: "response" }))];
 
   const steps: Record<Answer, () => ReadonlyArray<Step>> = {
     ok: () => [],
@@ -451,7 +437,7 @@ const armedSteps = (pools: Pools, at: Endpoint, answer: Answer, n: number) => {
         onNone: () => lostButLanded,
         onSome: (word) => [control(word)],
       }),
-    lost: () => [wire(at, "drop", "request")],
+    lost: () => [control(wordsOf(at).drop())],
     lostButLanded: () => lostButLanded,
   };
 
@@ -470,19 +456,16 @@ const delayOf = (answer: Answer, at: number) => {
   return Option.map(Option.fromUndefinedOr(delays[answer]), (delay) => delay());
 };
 
-// How a held answer ends when its delay passes: released, or lost on its way back.
-const endOf = (answer: Answer) => (answer === "heldThenLost" ? "lose" : "release");
-
-// Where each end word sits: as the endpoint's own `release()` and `lose()` build it, so the printed
-// Story is the generated one.
-const ENDED_AT = { release: "request", lose: "response" } as const;
-
-type Timer = {
-  readonly due: number;
-  readonly at: Option.Option<Endpoint>;
-  readonly afterCalls: number;
-  readonly word: "release" | "lose";
-};
+// What ends a held answer or write: its delay passing (an answer released, or lost on its way back
+// when it was drawn heldThenLost; with no endpoint, the store's oldest held write released), or,
+// for a reordered answer, its endpoint taking a later call.
+type Timer =
+  | {
+      readonly _tag: "Due";
+      readonly due: number;
+      readonly answer: Option.Option<{ readonly at: Endpoint; readonly drawn: Answer }>;
+    }
+  | { readonly _tag: "AfterCalls"; readonly at: Endpoint; readonly calls: number };
 
 /**
  * What is still pending when a run stops: held calls and writes, and lanes in flight.
@@ -531,7 +514,15 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
       : -1;
 
   let offlineLeft = 0;
-  let offline: Option.Option<Span> = Option.none();
+
+  // The span's steps are known once its offline and online words are given.
+  let offline: Option.Option<{
+    readonly from: number;
+    readonly until: number;
+    readonly fromStep: Option.Option<number>;
+    readonly untilStep: Option.Option<number>;
+  }> = Option.none();
+
   let online = false;
   let given = 0;
   const tally = new Map<string, string>();
@@ -558,19 +549,12 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
       if (Option.isSome(delay))
         timers.push({
+          _tag: "Due",
           due: now + delay.value,
-          at: Option.some(at),
-          afterCalls: 0,
-          word: endOf(before.answer),
+          answer: Option.some({ at, drawn: before.answer }),
         });
 
-      if (before.answer === "reordered")
-        timers.push({
-          due: Number.POSITIVE_INFINITY,
-          at: Option.some(at),
-          afterCalls: calls + 1,
-          word: "release",
-        });
+      if (before.answer === "reordered") timers.push({ _tag: "AfterCalls", at, calls: calls + 1 });
     }
 
     const offlineAnswer: Answer = digit(ANSWER) % 2 === 0 ? "lost" : "never";
@@ -605,10 +589,9 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
     if (Option.exists(writes, (w) => w.write === "slow"))
       timers.push({
+        _tag: "Due",
         due: now + span(50, 800, mix(digits[2], salt)),
-        at: Option.none(),
-        afterCalls: 0,
-        word: "release",
+        answer: Option.none(),
       });
 
     landOnReload = landOnReload || Option.exists(writes, (w) => w.write === "land");
@@ -627,11 +610,7 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
   const fire = (view: View) => {
     const due = timers.findIndex((t) =>
-      Option.match(t.at, {
-        onNone: () => t.due <= now,
-        onSome: (at) =>
-          t.due <= now || (t.afterCalls > 0 && view.calls(at.server, at.endpoint) >= t.afterCalls),
-      }),
+      t._tag === "Due" ? t.due <= now : view.calls(t.at.server, t.at.endpoint) >= t.calls,
     );
 
     const timer = timers[due];
@@ -639,12 +618,18 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
     if (timer === undefined) return Option.none<Step>();
     timers.splice(due, 1);
 
-    return Option.match(timer.at, {
+    const held = (at: Endpoint) => view.held.some((h) => keyOf(h) === keyOf(at));
+
+    if (timer._tag === "AfterCalls")
+      return held(timer.at) ? Option.some(control(wordsOf(timer.at).release())) : Option.none();
+
+    return Option.match(timer.answer, {
       onNone: () => (view.inflight.length > 0 ? Option.some(storage("release")) : Option.none()),
-      onSome: (at) =>
-        view.held.some((h) => keyOf(h) === keyOf(at))
-          ? Option.some(wire(at, timer.word, ENDED_AT[timer.word]))
-          : Option.none(),
+      onSome: ({ at, drawn }) => {
+        const end = drawn === "heldThenLost" ? wordsOf(at).lose() : wordsOf(at).release();
+
+        return held(at) ? Option.some(control(end)) : Option.none();
+      },
     });
   };
 
@@ -798,7 +783,9 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
     if (word?._tag === "network")
       offline = Option.map(offline, (o) =>
-        word.word === "offline" ? { ...o, fromStep: index } : { ...o, untilStep: index },
+        word.word === "offline"
+          ? { ...o, fromStep: Option.some(index) }
+          : { ...o, untilStep: Option.some(index) },
       );
 
     return step;
@@ -814,8 +801,8 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
   // Moves time on by what is left of a think time or gap, stopping at the next timer.
   const waited = () => {
-    const firstDue = Math.min(...timers.map((t) => t.due));
-    const step = Math.max(0, Math.min(rest, firstDue - now));
+    const dues = timers.flatMap((t) => (t._tag === "Due" ? [t.due - now] : []));
+    const step = Math.max(0, Math.min(rest, ...dues));
     rest -= step;
 
     return step > 0 ? give(advance(step)) : "skip";
@@ -878,8 +865,8 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
       offline = Option.some({
         from: now,
         until: now + span(5000, 120_000, draw[2]),
-        fromStep: Number.POSITIVE_INFINITY,
-        untilStep: Number.POSITIVE_INFINITY,
+        fromStep: Option.none(),
+        untilStep: Option.none(),
       });
       offlineLeft = 5 + (draw[2] % 16);
       front.push(network("offline"));
@@ -898,7 +885,15 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
     return "skip";
   };
 
-  return { source, pending: () => pending, offline: () => offline, tally: () => new Map(tally) };
+  // RETURN_TYPE: the exported Span, once both of its steps were given.
+  const offlineSpan = (): Option.Option<Span> =>
+    Option.flatMap(offline, ({ from, until, fromStep, untilStep }) =>
+      Option.flatMap(fromStep, (opened) =>
+        Option.map(untilStep, (closed) => ({ from, until, fromStep: opened, untilStep: closed })),
+      ),
+    );
+
+  return { source, pending: () => pending, offline: offlineSpan, tally: () => new Map(tally) };
 };
 
 /**

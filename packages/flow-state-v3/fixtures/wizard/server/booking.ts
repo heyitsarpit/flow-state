@@ -49,6 +49,7 @@ export const Inspections = Fake.server("Inspections", {
       }),
     }),
     hold: Fake.call({
+      idempotencyKey: "key",
       request: { area: Schema.String, slot: Schema.String, key: Schema.String },
       success: Schema.Struct({ heldUntil: Schema.Number }),
       failure: Taken,

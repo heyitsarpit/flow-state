@@ -24,6 +24,7 @@ export const Auth = Fake.server("Auth", {
   initial: { codes: {}, sessions: [], throttled: 0 },
   endpoints: {
     begin: Fake.call({
+      idempotencyKey: "key",
       request: { email: Schema.String, key: Schema.String },
       success: Schema.Struct({}),
       failure: Throttled,
@@ -39,6 +40,7 @@ export const Auth = Fake.server("Auth", {
             },
     }),
     verify: Fake.call({
+      idempotencyKey: "key",
       request: { email: Schema.String, code: Schema.String, key: Schema.String },
       success: Schema.Struct({}),
       failure: WrongCode,

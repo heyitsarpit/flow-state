@@ -24,6 +24,7 @@ export const Accounts = Fake.server("Accounts", {
       }),
     }),
     debit: Fake.call({
+      idempotencyKey: "key",
       request: { account: Schema.String, cents: Schema.Number, key: Schema.String },
       success: Schema.Struct({ cents: Schema.Number }),
       failure: Schema.Never,

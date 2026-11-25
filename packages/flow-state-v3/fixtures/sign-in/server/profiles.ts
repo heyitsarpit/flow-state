@@ -19,6 +19,7 @@ export const Profiles = Fake.server("Profiles", {
   initial: { handles: {}, refusals: 0 },
   endpoints: {
     setUsername: Fake.call({
+      idempotencyKey: "key",
       request: { email: Schema.String, handle: Schema.String, key: Schema.String },
       success: Schema.Struct({ handle: Schema.String }),
       failure: Taken,

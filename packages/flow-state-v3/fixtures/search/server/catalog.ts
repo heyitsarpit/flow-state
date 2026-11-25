@@ -58,6 +58,7 @@ export const Catalog = Fake.server("Catalog", {
       }),
     }),
     save: Fake.call({
+      idempotencyKey: "key",
       request: { shopper: Schema.String, q: Schema.String, key: Schema.String },
       success: Schema.Struct({ searches: Schema.Array(Schema.String) }),
       failure: Schema.Never,

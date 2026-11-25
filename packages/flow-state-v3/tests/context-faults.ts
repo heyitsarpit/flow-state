@@ -269,8 +269,8 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "      Option.some(on.built.admission.ensure(actor, context)),",
-        replace: "      context.size === 0 ? Option.none() : Option.some(context),",
+        find: "wiring: Option.some(on.built.admission.ensure(actor, context)),",
+        replace: "wiring: context.size === 0 ? Option.none() : Option.some(context),",
       },
     ],
   },
@@ -363,8 +363,8 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "      Option.some(on.built.admission.ensure(actor, context)),",
-        replace: "      Option.some(on.built.admission.ensure(actor, new Map())),",
+        find: "wiring: Option.some(on.built.admission.ensure(actor, context)),",
+        replace: "wiring: Option.some(on.built.admission.ensure(actor, new Map())),",
       },
     ],
   },

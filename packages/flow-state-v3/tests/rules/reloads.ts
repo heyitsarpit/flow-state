@@ -20,15 +20,8 @@ import {
 } from "../../src/host/testing/index.ts";
 import { checked } from "./rules.ts";
 import { switchedOn } from "../switches.ts";
-import {
-  heldSlotsAt,
-  openFor,
-  shardOf,
-  shownAfterReload,
-  skippable,
-  slices,
-  startsOver,
-} from "./sweep.ts";
+import { heldSlotsAt, openFor, shardOf, shownAfterReload, slices, startsOver } from "./sweep.ts";
+import { skippable } from "./skips.ts";
 import { compiledOf } from "../../src/host/internals.ts";
 
 const entries = manifests.flatMap((m) =>
