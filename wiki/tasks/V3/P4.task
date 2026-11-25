@@ -3871,6 +3871,14 @@ tasks
             with the owner named; samplesOf derives each send's edge values from its Schema, drawn at the generator's
             low weight, so every generated run may send them without dominating. Why: the seam goes, and edge values
             reach every fixture at once. Reverse: hand-written edge rows per fixture.
+        comment     2026-11-25T23:05:33Z
+            Lead 3 at c159d2c81: life.test.ts ported to tests/actors/life.test.ts (public route; 5 faults caught alone
+            after; forget outside an open Runtime has no route, inverted row, owner Runtime life). Edge values derived
+            by samplesOf (5% draws; found home Device every: 0 looping a schedule) and machine-Story props samples for
+            Pager, Menu, CardMenu: tooling rows moved to tests/generated/samples-edges.test.ts. Saved stress Stories
+            regenerated. Left: port lanes, ledger, close, restore, cleanups, hidden (they need Story clock and Fake
+            words; lanes rows fit fixtures/lanes), run.ts and internals.ts seam imports, then delete seam.ts and
+            test/cleanups.ts; run-promise-ignores-signal row; re-aim dispose-keeps-mail.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -9839,6 +9847,13 @@ tasks
             generated run would then send them (decision on fallout); (3) props samples: samplesOf over a machine Story
             needs the generator to start from the Story's create step; (4) stress shards, fresh seeds, faults one at a
             time, the close.
+        comment     2026-11-25T23:05:34Z
+            Build resume (lead 3, stop): done through c159d2c81: lost ending fixed (9aa8ccf56, red 438787f34), Host I8
+            landing order and Host I9 rules, edge values, props samples, life port, per-fixture stress shards. Suite: 67
+            failed = 58 T154 + 9 pending (seam-port 8, faults-plan 1); 480 unhandled errors come from tests/surface
+            under nub's reportError polyfill, also at 291b66b46. Next, in order: the stress findings on T146's comment,
+            the marks twin and started-host Story, then T97's seam port (5 files), faults one at a time, sidecar
+            review, close.
 
     T140
         title       Declared schedules: every user migrated, old form deleted
@@ -10736,6 +10751,21 @@ tasks
             cap; otherwise record palette as outside the proven bound (consult Q4) with the measurement. (1) Records I20
             on every run is with the user; until answered it stays judged in sweep runs. Why: keep each rule's reach and
             pay for depth per fixture. Reverse: one shard for all fixtures at depth 4.
+        comment     2026-11-25T21:51:20Z
+            Lost ending fixed (lead 3): a refused disposal write ended the disposal in disposal.answered without the
+            bound's everyLane(BoundPassed), so an Attempt on the wire never ended (Actors I41, I43). Red at 438787f34
+            (number-input/order-closed-refused: 'expected [] to deeply equal [ 'unknown Disposed' ]'), flipped at
+            9aa8ccf56; fault refused-disposal-leaves-call caught alone by tests/number-input/orders.test.ts.
+        comment     2026-11-25T23:05:32Z
+            Stress at c159d2c81 (lead 3, per-fixture shards, depth 5 or 4 under the cap, session 3): 15 of 32 shards
+            green. Findings, red, for routing: Records I20 (progress) 'the store moved back' in auth-session,
+            kanban-board, lanes (depth 5 or 4); Actors I30 in chat-composer (Uploads.chunk called after the open's
+            disposal began, step 4); two-witness summary gaps in cells, shop-checkout-sends, shop-store; probes not
+            reached: kanban-toaster (two archives out, archive after close), transfers S6 (child-first, parent-first),
+            wizard host-with-children; generated rest-2 lanes-records seed 11 WriteAhead I15 (new with edge draws);
+            restore/lane-bound timed out under load. Twins: fate-out-of-order-swept caught alone (pairs-0, pairs-3, Host
+            I8 landing order); marks-not-recarried-swept not yet caught (needs a refused head with a second batch
+            flying; Host I9 rule built in batches.ts).
 
     T148
         title       Slice: Plan-to-types parity
