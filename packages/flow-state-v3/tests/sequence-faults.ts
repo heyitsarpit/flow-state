@@ -1,4 +1,6 @@
 import type { Fault } from "./faults.ts";
+import { hostFaults } from "./host-faults.ts";
+import { hostWorldFaults } from "./host-world-faults.ts";
 import { recordFaults } from "./record-faults.ts";
 import { releaseFaults } from "./release-faults.ts";
 import { restoreFaults } from "./restore-faults.ts";
@@ -9,9 +11,9 @@ import { writeAheadFaults } from "./write-ahead-faults.ts";
 const SWEEP = "tests/generated/pairs-2.test.ts";
 
 // RETURN_TYPE: a Fault, whose edits list the literals alone would narrow.
-const twin = (of: Fault, rule: string): Fault => ({
+const twin = (of: Fault, rule: string, tests: ReadonlyArray<string> = [SWEEP]): Fault => ({
   name: `${of.name}-swept`,
-  tests: [SWEEP],
+  tests,
   says: `${of.says}, found by the sequence sweep alone`,
   rule,
   edits: of.edits,
@@ -31,6 +33,15 @@ export const sequenceFaults: ReadonlyArray<Fault> = [
   twin(original(restoreFaults, "forget-over-pending-write"), "Records I20 (forget)"),
   twin(original(recordFaults, "crash-heard-not-sent"), "WriteAhead I17"),
   twin(original(writeAheadFaults, "acknowledged-before-landing"), "WriteAhead I15"),
+  twin(
+    original(hostFaults, "marks-not-recarried"),
+    "Host I9",
+    Array.from({ length: 8 }, (_, n) => `tests/generated/sequences-${n}.stress.test.ts`),
+  ),
+  twin(original(hostWorldFaults, "fate-out-of-order"), "Host I8", [
+    "tests/generated/pairs-0.test.ts",
+    "tests/generated/pairs-3.test.ts",
+  ]),
   {
     name: "summary-drops-store",
     tests: [SWEEP],

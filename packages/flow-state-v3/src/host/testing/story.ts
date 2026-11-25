@@ -255,13 +255,15 @@ const deathOf = (options: Death) => {
 };
 
 /**
- * A Story of a subject with no steps yet: `Story.app` makes one from a setup, and a generated run
- * of several fixtures from their merged subject.
+ * A Story of a subject, from its own first steps (none, unless a machine Story's samples start
+ * with its subject's making): `Story.app` makes one from a setup, and a generated run of several
+ * fixtures from their merged subject.
  */
 // RETURN_TYPE: the exported Story contract with no checkpoints yet.
 export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
   subject: Subject,
   id: string,
+  first: ReadonlyArray<Step> = [],
 ): Story<never, Ds> => {
   // A Story's ref names an identity only of a machine its app runs.
   const own = (ref: ActorRef) => {
@@ -363,7 +365,7 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
     };
   };
 
-  return chain([]);
+  return chain(first);
 };
 
 /**

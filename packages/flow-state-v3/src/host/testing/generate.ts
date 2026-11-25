@@ -1,6 +1,9 @@
 import type { AnyDefinition } from "../../definition.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
-import { Arbitrary, Duration, Effect, Match, Option, Schema } from "effect";
+import { Arbitrary, Duration, Effect, Match, Option, Result, Schema } from "effect";
+import { compiledOf } from "../../compiled-of.ts";
+import { checkedProps } from "../actor-handle.ts";
+import { machineOf } from "../runtime.ts";
 import { type ActorId, sameActor } from "../../core/world.ts";
 import { type AnyServer, endpointOf, Fake } from "./fake.ts";
 import { mixOf, sharedOf } from "./mix.ts";
@@ -184,6 +187,9 @@ export const profileTables = { steps: STEPS, answers: ANSWERS, writes: WRITES, l
 
 const RANGE = 1000;
 
+// The share of a person's steps, out of 100, that send an edge value instead of a usual sample.
+const EDGE_WEIGHT = 5;
+
 /**
  * One draw: the kind of step, and three numbers that pick within it and draw the answers and
  * writes armed before it.
@@ -302,7 +308,10 @@ const endpointsOf = (samples: Samples) =>
  */
 type Pools = {
   readonly mixed: boolean;
+  readonly starts: ReadonlyArray<Option.Option<Step>>;
+  readonly accepts: (step: Step) => boolean;
   readonly steps: ReadonlyArray<Option.Option<Step>>;
+  readonly edges: ReadonlyArray<Option.Option<Step>>;
   readonly actors: ReadonlyArray<Option.Option<Samples["actors"][number]>>;
   readonly endpoints: ReadonlyArray<Option.Option<Endpoint>>;
   readonly failures: ReadonlyArray<Option.Option<WorldWord>>;
@@ -319,10 +328,30 @@ const slots = <A>(
     of(part).map((a) => (kept.includes(part) ? Option.some(a) : Option.none<A>())),
   );
 
+// Whether a step is one its run may give: a props patch its machine's Props Schemas refuse
+// throws at setProps, so it is invalid wherever it falls.
+const propsAccepted = (all: ReadonlyArray<Samples>) => {
+  const machines = new Map(
+    all
+      .flatMap((p) => Object.values(p.story[SubjectId].config.app.machines))
+      .map((m) => compiledOf(machineOf(m)))
+      .map((c) => [c.id, c] as const),
+  );
+
+  return (step: Step) =>
+    step._tag !== "props" ||
+    Option.exists(Option.fromUndefinedOr(machines.get(step.actor.machine)), (c) =>
+      Result.isSuccess(Result.try(() => checkedProps(c, step.patch, "props"))),
+    );
+};
+
 // RETURN_TYPE: the Pools contract, whose slot lists inference would widen per field.
 const poolsOf = (all: ReadonlyArray<Samples>, kept: ReadonlyArray<Samples>): Pools => ({
   mixed: all.length > 1,
+  starts: slots(all, kept, (p) => p.story.steps),
+  accepts: propsAccepted(all),
   steps: slots(all, kept, (p) => p.steps),
+  edges: slots(all, kept, (p) => p.edges),
   actors: slots(all, kept, (p) => p.actors),
   endpoints: slots(all, kept, endpointsOf),
   failures: slots(all, kept, (p) => p.failures),
@@ -487,9 +516,12 @@ export const pendingOf = (view: View) => [
 const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, seed: number) => {
   let pending: ReadonlyArray<string> = [];
 
-  const queue: Array<Step> = pools.actors.flatMap((slot) =>
-    Option.toArray(Option.map(slot, ({ actor, context }) => StepData.ensure({ actor, context }))),
-  );
+  const queue: Array<Step> = [
+    ...pools.starts.flatMap((slot) => Option.toArray(slot)),
+    ...pools.actors.flatMap((slot) =>
+      Option.toArray(Option.map(slot, ({ actor, context }) => StepData.ensure({ actor, context }))),
+    ),
+  ];
 
   const front: Array<Step> = [];
   const endpoints = pools.endpoints.flatMap((slot) => Option.toArray(slot));
@@ -652,10 +684,18 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
         )
       : [];
 
+  const edged = pools.edges.some(Option.isSome);
+
+  // A person's step comes from the edge values at their low weight, else from the usual samples.
+  const userSteps = (b: number) => (edged && b % 100 < EDGE_WEIGHT ? pools.edges : pools.steps);
+
   const drawn = (view: View, [kind, a, b]: Draw) => {
     const live = !view.disposed;
 
-    const step = live ? pickSlot(pools.steps, a) : Option.none<Step>();
+    const step = live
+      ? Option.filter(pickSlot(userSteps(b), a), pools.accepts)
+      : Option.none<Step>();
+
     const opened = Option.match(step, { onNone: () => [], onSome: (s) => opening(view, s) });
     const user = [...opened, ...Option.toArray(step)];
 

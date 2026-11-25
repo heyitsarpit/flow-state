@@ -67,6 +67,10 @@ describe("a report on a host with no reportError (Host I5)", () => {
   it("Host I5: with no reportError, a report goes to the console's error stream and never throws", () => {
     const logged: Array<unknown> = [];
     const had = console.error;
+    // The test worker may carry a reportError another file's environment left on globalThis: this
+    // row's host has none, so it is taken away for the row and put back after.
+    const reportError = Object.getOwnPropertyDescriptor(globalThis, "reportError");
+    Reflect.deleteProperty(globalThis, "reportError");
     console.error = (error: unknown) => void logged.push(error);
 
     try {
@@ -74,6 +78,8 @@ describe("a report on a host with no reportError (Host I5)", () => {
       Context.get(browserPlatform(), Host).report(Cause.die(new Error("a listener's own bug")));
     } finally {
       console.error = had;
+
+      if (reportError !== undefined) Object.defineProperty(globalThis, "reportError", reportError);
     }
 
     assert.equal(logged.length, 1);

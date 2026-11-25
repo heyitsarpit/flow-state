@@ -1,12 +1,14 @@
 import { printValue } from "../print.ts";
-import { Duration, Formatter, Option, Predicate } from "effect";
+import { Duration, Formatter, Option, Predicate, Schema } from "effect";
 import { type ActorId, actorKey, sameActor, type Wiring } from "../../core/world.ts";
 import { overridesBy } from "../wiring.ts";
-import { actorIdOf, type ActorRef } from "../runtime.ts";
+import { actorIdOf, type ActorRef, machineOf } from "../runtime.ts";
+import type { Compiled } from "../../core/compiled.ts";
+import type { MachineStory } from "./machine-story.ts";
 import type { AnyDefinition } from "../../definition.ts";
 import type { EventOf } from "../../derive.ts";
 import type { AnyServer } from "./fake.ts";
-import type { StoryRun } from "./run.ts";
+import type { StoryRun, Subject } from "./run.ts";
 import {
   DEFAULT_TAB,
   scriptFault,
@@ -16,8 +18,9 @@ import {
   type Tab,
   WorldWord,
 } from "./steps.ts";
-import type { Story } from "./story.ts";
+import { type Story, storyOf, SubjectId } from "./story.ts";
 import { entry } from "../../entry.ts";
+import { compiledOf } from "../../compiled-of.ts";
 
 /**
  * A property of a run, as a run rule is: a name and a function from a finished run of the app's
@@ -42,6 +45,7 @@ export type Samples<Ds extends AnyDefinition = AnyDefinition> = {
   readonly setup: string;
   readonly fixtures: ReadonlyArray<string>;
   readonly steps: ReadonlyArray<StepOf<Ds>>;
+  readonly edges: ReadonlyArray<StepOf<Ds>>;
   readonly actors: ReadonlyArray<{
     readonly name: string;
     readonly actor: ActorId;
@@ -54,6 +58,37 @@ export type Samples<Ds extends AnyDefinition = AnyDefinition> = {
   readonly values: ReadonlyArray<{ readonly name: string; readonly value: EventIn<Ds> }>;
 };
 
+// A samples' Story, as samplesOf reads it: an app's, or one machine's, whose subject is a local
+// actor no ref names.
+type SampledStory = {
+  readonly [SubjectId]: Subject;
+  readonly id: string;
+  readonly steps: ReadonlyArray<Step>;
+};
+
+// The definitions a samples' Story runs.
+type DefinitionsOf<S> =
+  S extends Story<never, infer Ds> ? Ds : S extends MachineStory<never, infer D> ? D : never;
+
+// The Story its steps chain to: an app Story's or a machine Story's own.
+type ChainOf<S> =
+  S extends MachineStory<never, infer D>
+    ? MachineStory<string, D>
+    : Story<string, DefinitionsOf<S>>;
+
+type SamplesOptions<S> = {
+  readonly id: string;
+  readonly story: S;
+  readonly names: { readonly setup: string; readonly fixtures: ReadonlyArray<string> };
+  readonly actors: Readonly<Record<string, ActorRef<DefinitionsOf<S>>>>;
+  readonly servers: Readonly<Record<string, { readonly "~server": AnyServer }>>;
+  readonly failures: ReadonlyArray<WorldWord>;
+  readonly landedFailures: ReadonlyArray<WorldWord>;
+  readonly controls: ReadonlyArray<WorldWord>;
+  readonly values: Readonly<Record<string, EventIn<DefinitionsOf<S>>>>;
+  readonly steps: (story: S) => ChainOf<S>;
+};
+
 /**
  * Declares a fixture's samples for generated runs.
  *
@@ -64,10 +99,14 @@ export type Samples<Ds extends AnyDefinition = AnyDefinition> = {
  *
  * **Details**
  *
- * `story` is the fixture's app over its fakes, with no steps; `names` are the names its code gives
+ * `story` is the fixture's app over its fakes, with no steps, or a machine Story, whose making
+ * step every generated run starts with and whose `props` steps are samples too; `names` are the names its code gives
  * that Story's setup and fixtures, and `actors` and `servers` are keyed by the names it gives them,
  * so a printed run reads as the fixture's own code; an actor is ensured with the providers its ref
  * gives, as the printed `.ensure(ref)` is. `steps` chains the steps a person takes, each one sample.
+ * `edges` are derived from them: each send again with one field at an edge its event Schema
+ * accepts (an empty text, zero, an empty list, `undefined`, `null` or `Option.none()`), which a
+ * generated run draws at a low weight.
  * `failures` are control words after which the server's next answer is a domain failure;
  * `landedFailures` those after which it applies the write and still fails; `controls` the other
  * control words, such as a heal. `values` names events the fixture's code already holds, which a
@@ -79,39 +118,82 @@ export type Samples<Ds extends AnyDefinition = AnyDefinition> = {
  */
 export const samplesOf = entry(
   "samplesOf",
-  // RETURN_TYPE: the exported Samples contract, by the Story's app.
-  <Ds extends AnyDefinition>(options: {
-    readonly id: string;
-    readonly story: Story<never, Ds>;
-    readonly names: { readonly setup: string; readonly fixtures: ReadonlyArray<string> };
-    readonly actors: Readonly<Record<string, ActorRef<Ds>>>;
-    readonly servers: Readonly<Record<string, { readonly "~server": AnyServer }>>;
-    readonly failures: ReadonlyArray<WorldWord>;
-    readonly landedFailures: ReadonlyArray<WorldWord>;
-    readonly controls: ReadonlyArray<WorldWord>;
-    readonly values: Readonly<Record<string, EventIn<Ds>>>;
-    readonly steps: (story: Story<never, Ds>) => Story<string, Ds>;
-  }): Samples<Ds> => ({
-    id: options.id,
-    story: options.story,
-    setup: options.names.setup,
-    fixtures: options.names.fixtures,
-    steps: options.steps(options.story).steps,
-    actors: Object.entries(options.actors).map(([name, ref]) => ({
-      name,
-      actor: actorIdOf(ref),
-      context: overridesBy(ref, (_slot, p) => actorIdOf(p)),
-    })),
-    servers: Object.entries(options.servers).map(([name, server]) => ({
-      name,
-      server: server["~server"],
-    })),
-    failures: options.failures,
-    landedFailures: options.landedFailures,
-    controls: options.controls,
-    values: Object.entries(options.values).map(([name, value]) => ({ name, value })),
-  }),
+  // RETURN_TYPE: the exported Samples contract, by the Story's definitions.
+  <S extends SampledStory>(options: SamplesOptions<S>): Samples<DefinitionsOf<S>> => {
+    const own = options.story.steps;
+    const subject = options.story[SubjectId];
+    const steps = options.steps(options.story).steps.slice(own.length);
+
+    return {
+      id: options.id,
+      story: storyOf(subject, options.story.id, own),
+      setup: options.names.setup,
+      fixtures: options.names.fixtures,
+      steps,
+      edges: edgesOf(
+        steps,
+        Object.values(subject.config.app.machines).map((m) => compiledOf(machineOf(m))),
+      ),
+      actors: Object.entries(options.actors).map(([name, ref]) => ({
+        name,
+        actor: actorIdOf(ref),
+        context: overridesBy(ref, (_slot, p) => actorIdOf(p)),
+      })),
+      servers: Object.entries(options.servers).map(([name, server]) => ({
+        name,
+        server: server["~server"],
+      })),
+      failures: options.failures,
+      landedFailures: options.landedFailures,
+      controls: options.controls,
+      values: Object.entries(options.values).map(([name, value]) => ({ name, value })),
+    };
+  },
 );
+
+// The edge values a field may take, each sent where its event Schema accepts it.
+const EDGES: ReadonlyArray<unknown> = ["", 0, [], undefined, null, Option.none()];
+
+// Whether two values are the same edge: an empty list is any empty list, and None any None.
+const sameEdge = (value: unknown, edge: unknown) => {
+  if (Array.isArray(edge)) return Array.isArray(value) && value.length === 0;
+
+  return Option.isOption(edge)
+    ? Option.isOption(value) && Option.isNone(value)
+    : Object.is(value, edge);
+};
+
+// Each send of the samples again with one field at each edge its event Schema accepts, once per
+// event tag, field and edge, skipping a value the samples already send.
+const edgesOf = <S extends Step>(steps: ReadonlyArray<S>, machines: ReadonlyArray<Compiled>) => {
+  const events = new Map(machines.map((m) => [m.id, m.events]));
+  const seen = new Set<string>();
+
+  return steps.flatMap((step) => {
+    if (step._tag !== "send") return [];
+    const declared = events.get(step.actor.machine)?.get(step.event._tag);
+
+    if (declared === undefined) return [];
+    const accepts = Schema.is(declared.payload);
+    const event: Readonly<Record<string, unknown>> = step.event;
+
+    return Object.keys(event)
+      .filter((field) => field !== "_tag")
+      .flatMap((field) =>
+        EDGES.flatMap((edge, n) => {
+          const key = `${String(event["_tag"])}.${field}.${String(n)}`;
+          const variant = { ...event, [field]: edge };
+
+          const { _tag: _, ...payload } = variant;
+
+          if (seen.has(key) || sameEdge(event[field], edge) || !accepts(payload)) return [];
+          seen.add(key);
+
+          return [{ ...step, event: variant }];
+        }),
+      );
+  });
+};
 
 // FLOW_STATE_ALLOW_UNKNOWN: an event or control input is any plain value of its own Schema.
 const literal = (value: unknown) => printValue(value, "literal");
@@ -123,6 +205,25 @@ const serverName = (samples: Samples, server: AnyServer) =>
 const actorName = (samples: Samples, actor: ActorId) =>
   samples.actors.find((a) => sameActor(a.actor, actor))?.name ??
   scriptFault(`samples ${samples.id} name no actor ${actorKey(actor)}`);
+
+// A machine Story's subject, the one local actor its words act on without naming it.
+const localOf = (samples: Samples) =>
+  Option.flatMap(samples.story[SubjectId].focus, (f) =>
+    Option.isNone(f.slot) ? Option.some(f.actor) : Option.none(),
+  );
+
+// An actor step's first argument: none for a machine Story's subject, else the actor's name.
+const actorArgument = (samples: Samples, actor: ActorId) =>
+  Option.exists(localOf(samples), (local) => sameActor(local, actor))
+    ? []
+    : [actorName(samples, actor)];
+
+const actorCall = (
+  samples: Samples,
+  word: string,
+  actor: ActorId,
+  ...rest: ReadonlyArray<string>
+) => `.${word}(${[...actorArgument(samples, actor), ...rest].join(", ")})`;
 
 const printWord = (samples: Samples, word: WorldWord) =>
   WorldWord.$match(word, {
@@ -191,7 +292,12 @@ const printStep = (samples: Samples, step: Step): string =>
     props: ({ patch }) => `.props(${literal(patch)})`,
     detach: ({ actor }) => `.detach(${actorName(samples, actor)})`,
     send: ({ actor, event }) =>
-      `.send(${actorName(samples, actor)}, ${samples.values.find((v) => v.value === event)?.name ?? literal(event)})`,
+      actorCall(
+        samples,
+        "send",
+        actor,
+        samples.values.find((v) => v.value === event)?.name ?? literal(event),
+      ),
     dispose: ({ actor, how }) =>
       `.dispose(${actorName(samples, actor)}${how === "forget" ? ', { how: "forget" }' : ""})`,
     disposeRuntime: ({ forget }) =>
@@ -212,9 +318,12 @@ const printStep = (samples: Samples, step: Step): string =>
     resume: ({ tab }) => `.resume(${tabArgument(tab)})`,
     checkpoint: ({ name }) => `.checkpoint(${Formatter.formatJson(name)})`,
     emits: ({ actor, emits }) =>
-      `.emits(${actorName(samples, actor)}, ${literal(
-        emits.map((e) => (e.address === "" ? { name: e.name, payload: e.payload } : e)),
-      )})`,
+      actorCall(
+        samples,
+        "emits",
+        actor,
+        literal(emits.map((e) => (e.address === "" ? { name: e.name, payload: e.payload } : e))),
+      ),
   });
 
 /**
@@ -225,15 +334,19 @@ const printStep = (samples: Samples, step: Step): string =>
  *
  * - A step on an actor or server the samples do not name is a script fault.
  */
-export const print = entry("print", (samples: Samples, id: string, steps: ReadonlyArray<Step>) =>
-  [
+export const print = entry("print", (samples: Samples, id: string, steps: ReadonlyArray<Step>) => {
+  const made = Option.isSome(localOf(samples)) ? steps.find((s) => s._tag === "create") : undefined;
+
+  return [
     ...tabsOf(steps).map(
       (tab) => `const ${tabConstant(tab)} = Tab(${Formatter.formatJson(tab.name)})`,
     ),
-    `Story.app(${samples.setup}, { id: ${Formatter.formatJson(id)}, fixtures: [${samples.fixtures.join(", ")}] })`,
-    ...steps.map((step) => `  ${printStep(samples, step)}`),
-  ].join("\n"),
-);
+    made === undefined
+      ? `Story.app(${samples.setup}, { id: ${Formatter.formatJson(id)}, fixtures: [${samples.fixtures.join(", ")}] })`
+      : `Story.machine(${samples.setup}, ${literal({ id, input: made.input, props: made.props })})`,
+    ...steps.filter((s) => s !== made).map((step) => `  ${printStep(samples, step)}`),
+  ].join("\n");
+});
 
 // Every tab other than the default a run's steps open, in order.
 const tabsOf = (steps: ReadonlyArray<Step>) => [

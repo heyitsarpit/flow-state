@@ -1,3 +1,4 @@
+import { menuSamples } from "./stories/told.ts";
 import { toldStories } from "./stories/told.ts";
 import { actorRef } from "../../src/index.ts";
 import { PaletteMachine } from "./machines/palette.ts";
@@ -30,8 +31,8 @@ export const commandPalette = manifest({
     emptyQueryOrder,
     typingUnderHeldStore,
   },
-  samples: [samples],
-  stressSamples: [stressSamples],
+  samples: [samples, menuSamples],
+  stressSamples: [stressSamples, menuSamples],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: samples, stress: stressSamples }),

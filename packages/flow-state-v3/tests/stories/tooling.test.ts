@@ -94,6 +94,7 @@ describe("fixtures first (the user's coverage rule): each built public feature a
       ...Object.keys(Public),
       ...Object.keys(Public.Flow).map((member) => `Flow.${member}`),
     ];
+
     const unused = names.filter(
       (name) => !new RegExp(`\\b${name.replace(".", "\\.")}\\b`, "u").test(fixtureText),
     );

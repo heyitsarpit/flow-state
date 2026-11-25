@@ -1,4 +1,4 @@
-import { Story } from "../../../src/host/testing/index.ts";
+import { samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { Pager, PagerMachine } from "../machines/pager.ts";
 
 /**
@@ -109,3 +109,33 @@ export const pagerBurst = Array.from({ length: 96 }, (_, n) => 95 - n)
  * Every pager Story, by name.
  */
 export const pagerStories = { pagerUsual, pagerShrunk, pagerDefaults, pagerEdges, pagerBurst };
+
+/**
+ * What a results list's view does with its pager, for generated runs: every move, and the props
+ * at their edges (no results, 2^53 of them, a total the Schema refuses, and each prop back to its
+ * default).
+ */
+export const pagerSamples = samplesOf({
+  id: "search-pager",
+  story: pagerStory("search-pager/samples"),
+  names: { setup: "PagerMachine", fixtures: [] },
+  actors: {},
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  controls: [],
+  values: {},
+  steps: (story) =>
+    story
+      .send(Pager.E.Next())
+      .send(Pager.E.Prev())
+      .send(Pager.E.Go({ page: 2 }))
+      .send(Pager.E.Announce())
+      .props({ total: 41 })
+      .props({ total: 0 })
+      .props({ total: 2 ** 53 })
+      .props({ size: 2 ** 53 })
+      .props({ total: -1 })
+      .props({ total: undefined })
+      .props({ size: undefined }),
+});

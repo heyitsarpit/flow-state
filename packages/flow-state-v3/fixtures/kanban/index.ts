@@ -1,3 +1,4 @@
+import { cardMenuSamples } from "./stories/menu.ts";
 import { toldStories } from "./stories/told.ts";
 import { Option } from "effect";
 import { benchTurn, manifest } from "../manifest.ts";
@@ -28,8 +29,8 @@ export const kanban = manifest({
     preferencesSaved,
     seededStress,
   },
-  samples: [boardSamples, toasterSamples],
-  stressSamples: [boardSamples, toasterSamples],
+  samples: [boardSamples, toasterSamples, cardMenuSamples],
+  stressSamples: [boardSamples, toasterSamples, cardMenuSamples],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: boardSamples, stress: boardSamples }),

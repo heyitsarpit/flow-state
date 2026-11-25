@@ -1,3 +1,4 @@
+import { pagerSamples } from "./stories/pager.ts";
 import { searchFragments } from "./fragments.ts";
 import { Option } from "effect";
 import { benchTurn, manifest } from "../manifest.ts";
@@ -22,8 +23,8 @@ export const search = manifest({
     ...resultsStories,
     ...searchFragments.stories,
   },
-  samples: [typeaheadSamples, resultsSamples, ...searchFragments.samples],
-  stressSamples: [typeaheadSamples, resultsSamples, ...searchFragments.stressSamples],
+  samples: [typeaheadSamples, resultsSamples, pagerSamples, ...searchFragments.samples],
+  stressSamples: [typeaheadSamples, resultsSamples, pagerSamples, ...searchFragments.stressSamples],
   long: Option.none(),
   savedStress: { story: seededStress, seed: 36 },
   mix: Option.some({ usual: typeaheadSamples, stress: typeaheadSamples }),

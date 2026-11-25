@@ -292,16 +292,22 @@ describe("run rules over the fake store's batches", () => {
     step: number,
     answered: Option.Option<number>,
     acknowledges: Array<string> = [],
-  ) => ({
-    tab: mainTabAt(1),
-    purpose: acknowledges.length > 0 ? ("acknowledge" as const) : ("flush" as const),
-    keys: [`actor/${who.machine}/${who.name}`],
-    removes: [],
-    acknowledges,
-    status: Option.isSome(answered) ? ("landed" as const) : ("held" as const),
-    step,
-    answered,
-  });
+  ) => {
+    const base = {
+      tab: mainTabAt(1),
+      purpose: acknowledges.length > 0 ? ("acknowledge" as const) : ("flush" as const),
+      keys: [`actor/${who.machine}/${who.name}`],
+      removes: [],
+      acknowledges,
+      step,
+      answered,
+    };
+
+    // The store lands batches in issue order, so a landed batch's place is its issuing step.
+    return Option.isSome(answered)
+      ? { ...base, status: "landed" as const, landing: step }
+      : { ...base, status: "held" as const };
+  };
 
   // A run whose store received the given batches and whose trace is the given events.
   // A run whose store received the given batches and whose fake servers received the given calls,
@@ -327,6 +333,19 @@ describe("run rules over the fake store's batches", () => {
     expect(answersInOrder.breaches(held)).toHaveLength(1);
     expect(answersInOrder.breaches(early)).toHaveLength(1);
     expect(answersInOrder.breaches(inOrder)).toEqual([]);
+  });
+
+  it("Host I8: a batch a death's fate lands before one issued ahead of it is a breach, though neither was answered", async () => {
+    const fated = (step: number, landing: number) => ({
+      ...batch(step, Option.none()),
+      status: "landed" as const,
+      landing,
+    });
+
+    expect(answersInOrder.breaches(await stored([fated(2, 1), fated(3, 0)]))).toEqual([
+      "Host I8: batch 1 of tab main:1 landed before a batch issued ahead of it",
+    ]);
+    expect(answersInOrder.breaches(await stored([fated(2, 0), fated(3, 1)]))).toEqual([]);
   });
 
   it("WriteAhead I15: a request naming a persisted Attempt before its acknowledging batch landed is a breach; after it, not", async () => {

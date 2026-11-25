@@ -53,13 +53,14 @@ export const acknowledgedBeforeSent: Rule = {
 
 /**
  * Host I8, over what the fake store received: batches in flight answer in issue order, so in each
- * tab open no batch is answered before one issued ahead of it. A batch its open's death answered
- * for (`answered` none) heard nothing, and is judged by its fate alone.
+ * tab open no batch is answered before one issued ahead of it, and none lands before one issued
+ * ahead of it that also landed, a death's fate included (its batches are answered to no one).
  */
 export const answersInOrder: Rule = {
   rule: "Host I8",
   breaches: (run) => {
     const last = new Map<string, Batch>();
+    const landed = new Map<string, number>();
 
     return run.end.records.batches.flatMap((b, n) => {
       const before = last.get(openOf(b));
@@ -73,9 +74,50 @@ export const answersInOrder: Rule = {
         }),
       );
 
-      return early
+      const overtook = b.status === "landed" && b.landing < (landed.get(openOf(b)) ?? -1);
+
+      if (b.status === "landed") landed.set(openOf(b), b.landing);
+
+      const breaches: Array<string> = [];
+
+      if (early)
+        breaches.push(
+          `Host I8: batch ${n} of tab ${openOf(b)} was answered before the batch issued ahead of it`,
+        );
+
+      if (overtook)
+        breaches.push(
+          `Host I8: batch ${n} of tab ${openOf(b)} landed before a batch issued ahead of it`,
+        );
+
+      return breaches;
+    });
+  },
+};
+
+/**
+ * Host I9, over what the fake store received: a refused batch's records are in the next batch of
+ * its tab open that lands, whether that one flew beside it or was issued after it, so the store
+ * never holds a later batch's records without the refused one's.
+ */
+export const refusedCarried: Rule = {
+  rule: "Host I9",
+  breaches: (run) => {
+    const batches = run.end.records.batches;
+
+    return batches.flatMap((a, n) => {
+      if (a.status !== "refused") return [];
+
+      const next = batches
+        .slice(n + 1)
+        .find((b) => openOf(b) === openOf(a) && b.status === "landed");
+
+      if (next === undefined) return [];
+      const lost = a.keys.filter((k) => !next.keys.includes(k));
+
+      return lost.length > 0
         ? [
-            `Host I8: batch ${n} of tab ${openOf(b)} was answered before the batch issued ahead of it`,
+            `Host I9: batch ${n} of tab ${openOf(a)} was refused and the next to land left out ${lost.join(", ")}`,
           ]
         : [];
     });

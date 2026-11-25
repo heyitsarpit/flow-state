@@ -8,7 +8,12 @@ const Sensor = { id: Schema.String, kind: Schema.Literals(["temperature", "motio
 
 const POLL_EVERY = { temperature: Duration.minutes(1), motion: Duration.seconds(10) } as const;
 
-const Device = { id: Schema.String, every: Schema.Number, firmware: Schema.String };
+// A device reports how often it wants a ping: never 0, which would ping it again at the same instant.
+const Device = {
+  id: Schema.String,
+  every: Schema.Number.check(Schema.isGreaterThan(0)),
+  firmware: Schema.String,
+};
 
 const Devices = Schema.Array(Schema.Struct(Device));
 

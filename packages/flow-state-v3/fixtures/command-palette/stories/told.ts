@@ -1,4 +1,4 @@
-import { Story } from "../../../src/host/testing/index.ts";
+import { samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { command, group } from "../commands.ts";
 import { Commands } from "../server/commands.ts";
 import { CommandsFake } from "../server/layer.ts";
@@ -204,3 +204,39 @@ export const toldStories = { toldRan, toldReloaded, toldFailed, toldBurst };
  * Every Story of the menu, by name.
  */
 export const menuStories = { menuUsual, menuShrunk, menuWaits, menuFlash, menuDefaults };
+
+/**
+ * What a view does with its command menu, for generated runs: typing, moving, choosing, and the
+ * props at their edges (no commands, 200 of them, a clear at once, the longest a timer holds and
+ * one past it, the menu hidden and each prop back to its default).
+ */
+export const menuSamples = samplesOf({
+  id: "palette-menu",
+  story: menuStory("palette-menu/samples"),
+  names: { setup: "MenuMachine", fixtures: [] },
+  actors: {},
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  controls: [],
+  values: {},
+  steps: (story) =>
+    story
+      .send(Menu.E.Typed({ text: "co" }))
+      .send(Menu.E.Move({ by: 1 }))
+      .send(Menu.E.Move({ by: -1 }))
+      .send(Menu.E.Enter())
+      .props({ commands: [] })
+      .props({
+        commands: Array.from({ length: 200 }, (_, n) => command(`c${n}`, `Command ${n}`)),
+      })
+      .props({ commands: menuCommands })
+      .props({ clearAfterMs: 0 })
+      .props({ clearAfterMs: 2 ** 31 - 1 })
+      .props({ clearAfterMs: 2 ** 31 })
+      .props({ clearAfterMs: undefined })
+      .props({ open: false })
+      .props({ open: true })
+      .props({ autoHighlight: false })
+      .props({ autoHighlight: undefined }),
+});

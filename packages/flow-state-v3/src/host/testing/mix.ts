@@ -96,6 +96,7 @@ export const mixOf = (parts: ReadonlyArray<Samples>): Samples => {
     setup: parts.map((p) => p.setup).join(", "),
     fixtures: parts.flatMap((p) => p.fixtures),
     steps: parts.flatMap((p) => p.steps),
+    edges: parts.flatMap((p) => p.edges),
     actors: parts.flatMap((p) => p.actors),
     servers: parts.flatMap((p) => p.servers),
     failures: parts.flatMap((p) => p.failures),

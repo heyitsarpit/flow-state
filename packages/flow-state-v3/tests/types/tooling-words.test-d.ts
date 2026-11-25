@@ -33,7 +33,6 @@ describe("a props patch is a sample (Stories R3, Types R15)", () => {
   it("samplesOf takes a machine Story, so its props steps are samples a generated run draws", () => {
     type Given = Parameters<typeof samplesOf>[0]["story"];
 
-    // @ts-expect-error T97 builds samplesOf over a machine Story (Stories R3); delete this line when it types
     expectTypeOf<MachineStory<never, typeof Pager>>().toExtend<Given>();
     // @ts-expect-error Types R15: a run is not a Story
     expectTypeOf<StoryRun>().toExtend<Given>();

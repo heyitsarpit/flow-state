@@ -1,5 +1,5 @@
 import { Duration } from "effect";
-import { Story } from "../../../src/host/testing/index.ts";
+import { samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { CardMenu, CardMenuMachine } from "../machines/card-menu.ts";
 import { Workspaces, WorkspaceFake } from "../server/workspace.ts";
 
@@ -324,3 +324,37 @@ export const menuStories = {
   menuReloadMidArchive,
   menuBusy,
 };
+
+/**
+ * What a board's view does with a card's menu, for generated runs: opening it, choosing,
+ * prioritizing and closing, and the props at their edges (no triggers, 200 of them, read-only and
+ * disabled, a priority the Schema refuses, and each prop back to its default).
+ */
+export const cardMenuSamples = samplesOf({
+  id: "kanban-card-menu",
+  story: menuStory("kanban-card-menu/samples"),
+  names: { setup: "CardMenuMachine", fixtures: ["WorkspaceFake"] },
+  actors: {},
+  servers: { Workspaces },
+  failures: [],
+  landedFailures: [],
+  controls: [],
+  values: {},
+  steps: (story) =>
+    story
+      .send(CardMenu.E.Open({ trigger: "row-c1" }))
+      .send(CardMenu.E.Highlight({ item: "archive" }))
+      .send(CardMenu.E.Choose({ item: "rename" }))
+      .send(CardMenu.E.Priority({ level: "high" }))
+      .send(CardMenu.E.Close({ reason: "escape" }))
+      .props({ triggers: [] })
+      .props({ triggers: Array.from({ length: 200 }, (_, n) => `row-${n}`) })
+      .props({ triggers: ["row-c1", "header"] })
+      .props({ readOnly: true })
+      .props({ disabled: true })
+      // @ts-expect-error a priority the Schema refuses, as an untyped view sends it (E7)
+      .props({ priority: "urgent" })
+      .props({ priority: undefined })
+      .props({ readOnly: undefined })
+      .props({ disabled: undefined }),
+});

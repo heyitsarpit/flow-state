@@ -16,7 +16,8 @@ import { scriptFault, type StorageWord, type TabOpen } from "./steps.ts";
  * failed `StorageFailure` with its `reason`; `aborted` ended with its open's death under the fate
  * `abort`, so it never landed. `step` is the index of the step that issued it; `answered` is the
  * index of the step whose end first saw it landed, refused or aborted, and `None` while it is held
- * or when its open died first, so its page never heard it.
+ * or when its open died first, so its page never heard it. A landed batch's `landing` is its place
+ * in the order the store applied batches, a death's fate included.
  */
 export type Batch = {
   readonly tab: TabOpen;
@@ -27,7 +28,8 @@ export type Batch = {
   readonly step: number;
   readonly answered: Option.Option<number>;
 } & (
-  | { readonly status: "held" | "landed" | "aborted" }
+  | { readonly status: "held" | "aborted" }
+  | { readonly status: "landed"; readonly landing: number }
   | { readonly status: "refused"; readonly reason: StorageReason }
 );
 
@@ -141,6 +143,7 @@ export const makeStore = (
   // The keys the world wrote last, by a put or a mutation, not a batch.
   const foreign = new Set(from.foreign);
   const dying = new Set<string>();
+  let landings = batches.filter((b) => b.batch.status === "landed").length;
 
   const held = () => batches.some((b) => b.batch.status === "held");
 
@@ -172,8 +175,13 @@ export const makeStore = (
     records.apply(out.writes);
 
     for (const w of out.writes) foreign.delete(w.key);
+    landings += 1;
 
-    return answeredAs(out, { ...out.batch, status: "landed", answered }, undo);
+    return answeredAs(
+      out,
+      { ...out.batch, status: "landed", landing: landings - 1, answered },
+      undo,
+    );
   };
 
   const tell = (
