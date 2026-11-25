@@ -1143,3 +1143,7 @@ note 2026-11-25T16:31:18Z
 note 2026-11-25T17:03:57Z
     Host A PASS at e58d431d9: T112 and T156 done; page T135-host-a written; T135 closes when the user reads the T134 and
     T135 pages. Next: debugger rung 1 (@task.V3.T157).
+
+note 2026-11-25T17:14:16Z
+    [deferred: user 2026-11-25] Debugger ladder T157-T163 paused before its evaluation and taken out of the P4 Order (on
+    @task.V3.T157). Reopen if: the user asks. Host B runs next, before the browser slice.
