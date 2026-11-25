@@ -2,8 +2,8 @@ import { describe, expectTypeOf, it } from "vite-plus/test";
 import { rent } from "../../fixtures/transfers/app.ts";
 import { StandingOrder } from "../../fixtures/transfers/machines/standing-order.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
-import { evidenceOf, publishedOf, turnsOf } from "../../src/host/testing/index.ts";
-import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
+import { defineConfig, evidenceOf, publishedOf, turnsOf } from "../../src/host/testing/index.ts";
+import type { Config, Cut, Silence, StoryRun } from "../../src/host/testing/index.ts";
 
 declare const cut: Cut;
 declare const run: StoryRun;
@@ -51,5 +51,34 @@ describe("Stories read(target), evidence by token", () => {
 
     // @ts-expect-error a token of another definition than the actor's
     void evidenceOf(run, Transfers.E.Unsure, { actor: rent });
+  });
+});
+
+// The warnings a config silences (CommandLine O5, O6): each warning reason, by the ids it is
+// silenced for. The option's name is provisional until the CLI's words are settled.
+type Warned =
+  | "FanOutNeverHandled"
+  | "ExitUnreachable"
+  | "CancelOnOwnedLane"
+  | "SavedNeverKept"
+  | "SharedTransaction";
+
+describe("defineConfig's silence (CommandLine O5)", () => {
+  it("silence names warning reasons only, each with its ids; an error reason or a typo is refused", () => {
+    expectTypeOf<Silence>().toEqualTypeOf<{ readonly [R in Warned]?: ReadonlyArray<string> }>();
+    expectTypeOf<Config["silence"]>().toEqualTypeOf<Silence>();
+
+    expectTypeOf(
+      defineConfig({ apps: [], silence: { SharedTransaction: ["Shop/charge"] } }),
+    ).toEqualTypeOf<Config>();
+
+    // @ts-expect-error an error's reason is never silenced
+    void defineConfig({ apps: [], silence: { UnknownField: ["Shop/Pay"] } });
+
+    // @ts-expect-error a reason Flow has not
+    void defineConfig({ apps: [], silence: { SharedTransactions: ["Shop/charge"] } });
+
+    // @ts-expect-error ids are names, not one name
+    void defineConfig({ apps: [], silence: { SharedTransaction: "Shop/charge" } });
   });
 });

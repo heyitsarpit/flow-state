@@ -823,3 +823,8 @@ note 2026-11-24T11:13:07Z
 note 2026-11-24T19:03:37Z
     Schedules R13: a committed turn is heard by the live scopes it touched, root and instances alike, not every live
     scope (@proposal.core-incremental-algorithms Q4; @task.V3.T117).
+
+note 2026-11-25T01:30:00Z
+    Types, table Construction and Loading: a `Built` machine's warnings are derived from its Compiled by
+    `machineWarnings`, not stored on `Built`; a transaction two machines bind is an app warning (`appWarnings`), and a
+    config silences a warning per owner id (@task.V3.T22).

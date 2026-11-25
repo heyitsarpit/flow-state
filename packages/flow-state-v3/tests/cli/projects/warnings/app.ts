@@ -10,11 +10,20 @@ import {
 } from "../../../../src/index.ts";
 
 // Machines that build and run, each with a warning `flow check` gives: a fan-out raise no copy
-// handles, one transaction committed by two machines, a subroutine exit no path reaches, and a
+// handles, two transactions each committed by two machines, a subroutine exit no path reaches, and a
 // listed cancel of a persisted write whose lane the actor owns.
 
 const charge = transaction({
   id: "Warnings/charge",
+  input: { cents: Schema.Number },
+  key: [],
+  concurrency: "reject",
+  services: [],
+  commit: () => Effect.void,
+});
+
+const refund = transaction({
+  id: "Warnings/refund",
   input: { cents: Schema.Number },
   key: [],
   concurrency: "reject",
@@ -48,10 +57,11 @@ export const RoomMachine = machine(Room, ({ S, E }) => ({
 const Till = definition({
   id: "Warnings/Till",
   states: ["OPEN"],
-  events: { Charge: { cents: Schema.Number } },
+  events: { Charge: { cents: Schema.Number }, Refund: { cents: Schema.Number } },
   internalEvents: { Charged: {}, Unsure: Flow.uncertain({}) },
   operations: ({ E }) => ({
     charge: charge.outcomes({ success: E.Charged, failure: {}, unknown: E.Unsure }),
+    refund: refund.outcomes({ success: E.Charged, failure: {}, unknown: E.Unsure }),
   }),
 });
 
@@ -59,6 +69,7 @@ export const TillMachine = machine(Till, ({ S, O }) => ({
   default: S.OPEN,
   on: {
     Charge: { actions: [O.charge.commit(({ event }) => ({ cents: event.cents }))] },
+    Refund: { actions: [O.refund.commit(({ event }) => ({ cents: event.cents }))] },
     Charged: {},
     Unsure: {},
   },
@@ -67,10 +78,11 @@ export const TillMachine = machine(Till, ({ S, O }) => ({
 const Kiosk = definition({
   id: "Warnings/Kiosk",
   states: ["OPEN"],
-  events: { Charge: { cents: Schema.Number } },
+  events: { Charge: { cents: Schema.Number }, Refund: { cents: Schema.Number } },
   internalEvents: { Charged: {}, Unsure: Flow.uncertain({}) },
   operations: ({ E }) => ({
     charge: charge.outcomes({ success: E.Charged, failure: {}, unknown: E.Unsure }),
+    refund: refund.outcomes({ success: E.Charged, failure: {}, unknown: E.Unsure }),
   }),
 });
 
@@ -78,6 +90,7 @@ export const KioskMachine = machine(Kiosk, ({ S, O }) => ({
   default: S.OPEN,
   on: {
     Charge: { actions: [O.charge.commit(({ event }) => ({ cents: event.cents }))] },
+    Refund: { actions: [O.refund.commit(({ event }) => ({ cents: event.cents }))] },
     Charged: {},
     Unsure: {},
   },

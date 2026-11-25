@@ -15,6 +15,8 @@ type Check = { readonly severity: Severity; readonly stage: Stage };
 
 const error = (stage: Stage) => ({ severity: "error", stage }) satisfies Check;
 
+const warning = (stage: Stage) => ({ severity: "warning", stage }) satisfies Check;
+
 /**
  * Every configuration check Flow runs, by the reason its finding names: how severe it is and when
  * it runs. `InvalidConfiguration`'s closed reasons are its keys.
@@ -64,7 +66,19 @@ export const CHECKS = {
   PropsOnSharedActor: error("runtime"),
   NameNeedsInput: error("runtime"),
   WrongProvider: error("runtime"),
+  FanOutNeverHandled: warning("machine"),
+  ExitUnreachable: warning("machine"),
+  CancelOnOwnedLane: warning("machine"),
+  SavedNeverKept: warning("machine"),
+  SharedTransaction: warning("app"),
 } as const satisfies Record<string, Check>;
+
+/**
+ * A reason whose finding only reports: what a config may silence.
+ */
+export type WarningReason = {
+  readonly [R in keyof typeof CHECKS]: (typeof CHECKS)[R]["severity"] extends "warning" ? R : never;
+}[keyof typeof CHECKS];
 
 /**
  * A check's reason: one key of {@link CHECKS}.

@@ -376,6 +376,31 @@ const CHECK_MESSAGES = {
       `the slot is provided by ${name ?? "another machine"}, not ${other ?? "this one"}`,
       "Wire the slot to an actor of the machine it declares.",
     ),
+  FanOutNeverHandled: (path, { name, other }) =>
+    said(
+      `${where(path)} raises ${name ?? "an event"} into ${other ?? "a slot"}, whose fragment handles it in no state`,
+      "Handle the event in the fragment, or stop raising it: every copy skips it as Unhandled.",
+    ),
+  ExitUnreachable: (path, { name }) =>
+    said(
+      `no state the subroutine reaches from its default takes the exit ${name ?? where(path)}`,
+      "Take the exit from a state the subroutine reaches, or drop the exit.",
+    ),
+  CancelOnOwnedLane: (path, { name }) =>
+    said(
+      `${where(path)} cancels ${name ?? "an operation"}, saved work of this actor's own lane, when the instance is abandoned, so the actor's disposal drops it`,
+      "Cancel it in the actions of the event that abandons the work, or list it with onDispose: false.",
+    ),
+  SavedNeverKept: (path, { name }) =>
+    said(
+      `${name ?? where(path)} is saved on the device but kept no gcTime once unheld, so its saved entry never installs`,
+      "Give the resource a gcTime above 0, or do not persist it.",
+    ),
+  SharedTransaction: (path, { name, other }) =>
+    said(
+      `${name ?? "one machine"} and ${other ?? "another"} commit the transaction ${where(path)}, each on its own lane, so serialize does not order their commits`,
+      "Commit it from one machine, or silence SharedTransaction for this transaction in flow.config.ts.",
+    ),
 } as const satisfies Record<CheckReason, Wording<"InvalidConfiguration">>;
 
 /**

@@ -1,5 +1,6 @@
-import type { App } from "../runtime.ts";
+import type { WarningReason } from "../../core/checks.ts";
 import { entry } from "../../entry.ts";
+import type { App } from "../runtime.ts";
 
 /**
  * The key of a config's brand: how the CLI tells a `defineConfig` result from a lookalike.
@@ -7,13 +8,22 @@ import { entry } from "../../entry.ts";
 export const ConfigId = "~flow-state/Config";
 
 /**
- * A project's Flow config: its apps, each with the files its Stories are in, and the files of
- * Stories with no app. Each file entry is a glob relative to the project root.
+ * The warnings a project silences: for each warning's reason, the ids it is silenced for, each the
+ * id its finding's path starts with (a transaction's for `SharedTransaction`, else the machine's or
+ * fragment's).
+ */
+export type Silence = { readonly [R in WarningReason]?: ReadonlyArray<string> };
+
+/**
+ * A project's Flow config: its apps, each with the files its Stories are in, the files of Stories
+ * with no app, and the warnings `flow check` silences. Each file entry is a glob relative to the
+ * project root.
  */
 export type Config = {
   readonly [ConfigId]: typeof ConfigId;
   readonly apps: ReadonlyArray<{ readonly app: App; readonly stories: ReadonlyArray<string> }>;
   readonly stories: ReadonlyArray<string>;
+  readonly silence: Silence;
 };
 
 /**
@@ -21,13 +31,16 @@ export type Config = {
  *
  * **When to use**
  *
- * Once per project, so `flow story list`, `flow story run` and `flow trace` find its Stories.
+ * Once per project, so `flow check` finds its apps and `flow story list`, `flow story run` and
+ * `flow trace` find its Stories.
  *
  * **Details**
  *
  * `apps` lists each app with globs, relative to the project root, of the files its Stories are
  * exported from; `stories` lists the files of Stories with no app. Every Story a matched file
- * exports at its top level is found, by its own id.
+ * exports at its top level is found, by its own id. `silence` names, per warning reason, the ids
+ * `flow check` does not warn for: `{ SharedTransaction: ["Shop/charge"] }` silences that
+ * transaction only.
  *
  * **Gotchas**
  *
@@ -51,5 +64,12 @@ export const defineConfig = entry(
     readonly apps: Config["apps"];
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted option takes its default
     readonly stories?: ReadonlyArray<string>;
-  }): Config => ({ [ConfigId]: ConfigId, apps: config.apps, stories: config.stories ?? [] }),
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted option silences nothing
+    readonly silence?: Silence;
+  }): Config => ({
+    [ConfigId]: ConfigId,
+    apps: config.apps,
+    stories: config.stories ?? [],
+    silence: config.silence ?? {},
+  }),
 );

@@ -786,8 +786,8 @@ algorithm
         a function; no error finding; the body throws: `Refused`, one `Defect` finding, the cause kept; body runs 1.
         a function; no error finding; the body returns and a construction row has an error: `Refused`, every
             construction finding; body runs 1.
-        a function; no error finding; the body returns with construction warnings only, or none: `Built`, with those
-            warnings; body runs 1.
+        a function; no error finding; the body returns with construction warnings only, or none: `Built`; its
+            warnings are read from its Compiled when asked (`machineWarnings`), never stored; body runs 1.
         `Blocked` exists because a body run against a refused definition's tokens would throw for reasons that are
         not the body's. A definition or contract with only warnings does not block.
 
@@ -802,7 +802,8 @@ algorithm
             argument), all its diagnostics are printed; a Runtime start or Story run fails the same.
         `findingsOf(app)` visits owners in this order and each owner once, at its first visit: for each machine in
         key order, its contracts in declaration order, its definition, then the machine itself (`Refused.findings` or
-        `Built.warnings`), then, when `Built`, its graph rows. Within an owner: by path, then reason. `Blocked` has
+        `machineWarnings(compiled)`), then, when `Built`, its graph rows. Within an owner: by path, then reason. 
+            `Blocked` has
         no finding of its own; its definition's or contract's error is in the list under that owner. A graph error
         (`TerminalLeft`) fails `flow check` and does not stop a machine or a Runtime: only construction errors do.
 
@@ -874,7 +875,7 @@ algorithm
         seen = {}
         for machine in app, in key order:
             for owner in contracts of its definition, then its definition: if owner not in seen: add; yield findings
-            yield Refused.findings | Built.warnings | nothing when Blocked
+            yield Refused.findings | machineWarnings(compiled) | nothing when Blocked
             if Built: yield graph rows of CHECKS over edgesOf(compiled)     # computed per command, not stored
 
 composition

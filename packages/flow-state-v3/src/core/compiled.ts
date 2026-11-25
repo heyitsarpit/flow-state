@@ -239,10 +239,7 @@ export type ScheduleInput = {
 /**
  * A delay as a schedule computes it: milliseconds, or an Effect Schedule the host steps.
  */
-export type Planned = Data.TaggedEnum<{
-  Ms: { ms: number };
-  Stepped: { series: Series };
-}>;
+export type Planned = Data.TaggedEnum<{ Ms: { ms: number }; Stepped: { series: Series } }>;
 
 /**
  * Constructors and matchers for {@link Planned}.
@@ -616,6 +613,8 @@ export type Operation = Data.TaggedEnum<{
     // How long landed data serves an ask, and an unheld entry is kept, in milliseconds.
     staleTime: number;
     gcTime: number;
+    // Whether its contract saves it on the device.
+    persisted: boolean;
     // How its saved entry's data is written and read back: none when the read is not saved on
     // the device, or is kept no time once unheld.
     saved: Option.Option<{

@@ -10,7 +10,7 @@ export { storeContract } from "./store-contract.ts";
 
 export type { ContractRunner } from "./store-contract.ts";
 
-export type { Config } from "./config.ts";
+export type { Config, Silence } from "./config.ts";
 
 export type { EventOf } from "../../derive.ts";
 

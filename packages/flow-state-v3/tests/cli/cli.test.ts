@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
@@ -80,7 +82,7 @@ describe("flow story list", () => {
     expect(printed.code).toBe(0);
     expect(printed.stderr).toBe("");
     expect(printed.stdout.endsWith("\n")).toBe(true);
-    expect(printed.stdout.trimEnd().split("\n").toSorted()).toEqual(expected.toSorted());
+    expect(printed.stdout.split("\n").toSorted()).toEqual(["", ...expected].toSorted());
   });
 });
 
@@ -124,6 +126,63 @@ describe("unknown operands", () => {
     expect(printed.code).toBe(2);
     expect(printed.stdout).toBe("");
     expect(printed.stderr).toContain("flow.config.ts");
+  });
+});
+
+const project = (name: string) => fileURLToPath(new URL(`./projects/${name}`, import.meta.url));
+
+describe("configuration discovery (CommandLine O6)", () => {
+  it("CommandLine O6: a lookalike with only the brand is not a config: ConfigLoadFailed, exit 2, no defect", async () => {
+    const printed = await cli(["check", "--project-root", project("brand-only")]);
+
+    expect(printed.code).toBe(2);
+    expect(printed.stdout).toBe("");
+    expect(printed.stderr).toContain("NotAConfig");
+    expect(printed.stderr).not.toContain("Defect");
+  });
+
+  it("CommandLine O6: a root with no package.json is not a project, though it holds flow.config.ts", async () => {
+    const printed = await cli(["check", "--project-root", project("unmarked")]);
+
+    expect(printed.code).toBe(2);
+    expect(printed.stderr).toContain("ConfigLoadFailed");
+    expect(printed.stderr).toContain("package.json");
+    expect(printed.stdout).not.toContain("Errors/Lamp");
+  });
+
+  it("CommandLine O6: two Stories with one id fail the command before any runs", async () => {
+    const printed = await cli(["story", "list", "--project-root", project("duplicate")]);
+
+    expect(printed.code).toBe(2);
+    expect(printed.stdout).toBe("");
+    expect(printed.stderr).toContain("DuplicateStory");
+    expect(printed.stderr).toContain("errors/twice");
+  });
+
+  it("CommandLine O6: a Story file linked from outside the root is refused, though its link is inside", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flow-linked-"));
+
+    try {
+      const source = (file: string) => new URL(file, import.meta.url).href;
+
+      writeFileSync(join(root, "package.json"), '{ "type": "module" }');
+      writeFileSync(
+        join(root, "flow.config.ts"),
+        [
+          `import { defineConfig } from "${source("../../src/host/testing/index.ts")}";`,
+          `import { errors } from "${source("./projects/errors/app.ts")}";`,
+          'export default defineConfig({ apps: [{ app: errors, stories: ["linked.ts"] }] });',
+        ].join("\n"),
+      );
+      symlinkSync(project("errors/stories.ts"), join(root, "linked.ts"));
+
+      const printed = await cli(["story", "list", "--project-root", root]);
+
+      expect(printed.code).toBe(2);
+      expect(printed.stderr).toContain("OutsideRoot");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

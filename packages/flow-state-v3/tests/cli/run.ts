@@ -1,5 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- main needs effect/cli's environment, whose services Effect marks unstable; these are its test layers.
-import { glob } from "node:fs/promises";
+import { access, glob, readFile, realpath } from "node:fs/promises";
 import { inspect } from "node:util";
 import {
   Effect,
@@ -27,12 +27,42 @@ const text = (lines: ReadonlyArray<unknown>) =>
     .join("");
 
 /**
- * Runs `flow` over `argv` with a real file system glob and a test console: its exit code and
+ * Runs `flow` over `argv` with a real file system glob and file reads and a test console: its exit code and
  * everything it wrote to stdout and stderr.
  */
 export const cli = async (argv: ReadonlyArray<string>) => {
   const environment = Layer.mergeAll(
     FileSystem.layerNoop({
+      readFileString: (file) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness reads the project's files with Node's promise API.
+        Effect.tryPromise({
+          try: () => readFile(file, "utf8"),
+          catch: (cause) =>
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "FileSystem",
+              method: "readFileString",
+              cause,
+            }),
+        }),
+      exists: (file) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness asks Node's promise API whether a file is there.
+        Effect.tryPromise({ try: () => access(file), catch: () => false }).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        ),
+      realPath: (file) =>
+        // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness resolves links with Node's promise API.
+        Effect.tryPromise({
+          try: () => realpath(file),
+          catch: (cause) =>
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "FileSystem",
+              method: "realPath",
+              cause,
+            }),
+        }),
       glob: (pattern, options) =>
         Stream.runCollect(
           Stream.fromAsyncIterable(glob(pattern, { cwd: options?.root ?? "." }), (cause) =>

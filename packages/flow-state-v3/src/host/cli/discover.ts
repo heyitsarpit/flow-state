@@ -21,7 +21,14 @@ type Branded = Pick<Story<string>, typeof StoryId | typeof SubjectId | "id" | "s
 
 // FLOW_STATE_ALLOW_UNKNOWN: a config file's default export is whatever its module exports.
 // RETURN_TYPE: a type guard states the type it narrows to.
-const isConfig = (value: unknown): value is Config => Predicate.hasProperty(value, ConfigId);
+const isConfig = (value: unknown): value is Config =>
+  Predicate.hasProperty(value, ConfigId) &&
+  Predicate.hasProperty(value, "apps") &&
+  Array.isArray(value.apps) &&
+  Predicate.hasProperty(value, "stories") &&
+  Array.isArray(value.stories) &&
+  Predicate.hasProperty(value, "silence") &&
+  Predicate.isObject(value.silence);
 
 // An app's Story: a machine's or a fragment's Story runs its own stand-in app, which no config
 // lists, so it is no app's Story.
@@ -44,7 +51,10 @@ type LoadReason = DetailsOf<"ConfigLoadFailed">["reason"];
 const failed = (reason: LoadReason, name = "") =>
   flowError([{ code: "ConfigLoadFailed", path: ["flow.config.ts"], details: { reason, name } }]);
 
-const load = Effect.fn("load")(function* (file: string, what: string) {
+/**
+ * Imports one of the project's modules: its namespace, or ConfigLoadFailed naming `what`.
+ */
+export const load = Effect.fn("load")(function* (file: string, what: string) {
   const path = yield* Path.Path;
   const url = yield* Effect.mapError(path.toFileUrl(file), () => failed("NotLoaded", what));
 
@@ -65,8 +75,15 @@ const matches = Effect.fn("matches")(function* (root: string, pattern: string) {
 
   if (files.length === 0) return yield* failed("GlobEmpty", pattern);
 
-  const escaping = files.find((file) => {
-    const inside = path.relative(root, path.resolve(root, file));
+  // Where a path really is, its links followed: a link inside the root may lead out of it.
+  const real = (file: string) =>
+    Effect.mapError(fs.realPath(path.resolve(root, file)), () => failed("GlobUnreadable", file));
+
+  const top = yield* real(".");
+  const reals = yield* Effect.forEach(files, real, { concurrency: 1 });
+
+  const escaping = files.find((_, n) => {
+    const inside = path.relative(top, reals[n] ?? "");
 
     return inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
   });
@@ -105,16 +122,35 @@ const storiesIn = Effect.fn("storiesIn")(function* (
 });
 
 /**
+ * Reads `flow.config.ts` at a project root, which must hold a `package.json`: its default export,
+ * when `defineConfig` made it.
+ */
+export const configAt = Effect.fn("configAt")(function* (root: string) {
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+
+  const marked = yield* Effect.orElseSucceed(
+    fs.exists(path.join(root, "package.json")),
+    () => false,
+  );
+
+  if (!marked) return yield* failed("Missing", "package.json");
+
+  const loaded = yield* load(path.join(root, "flow.config.ts"), "flow.config.ts");
+  const config = loaded["default"];
+
+  if (!isConfig(config)) return yield* failed("NotAConfig");
+
+  return config;
+});
+
+/**
  * Reads `flow.config.ts` at a project root and returns every Story it lists, in config order:
  * each app's files, then the files of Stories with no app; within a glob, files in path order; within
  * a file, its exports in order.
  */
 export const discover = Effect.fn("discover")(function* (root: string) {
-  const path = yield* Path.Path;
-  const loaded = yield* load(path.join(root, "flow.config.ts"), "flow.config.ts");
-  const config = loaded["default"];
-
-  if (!isConfig(config)) return yield* failed("NotAConfig");
+  const config = yield* configAt(root);
 
   const groups = [
     ...config.apps.map(({ app, stories }) => ({ app: Option.some(app.id), stories })),

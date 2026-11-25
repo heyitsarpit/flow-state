@@ -18,12 +18,11 @@ const levelsOf = (compiled: Compiled) => [
 ];
 
 /**
- * The `FanOutNeverHandled` warnings of a compiled machine and of every fragment it places, read
- * from its declarations alone: one per raise whose slot's fragment handles the event nowhere.
+ * The `FanOutNeverHandled` warnings of a compiled machine or fragment, read from its declarations
+ * alone: one per raise of its own whose slot's fragment handles the event nowhere.
  */
-// RETURN_TYPE: recursive: each placed fragment's warnings join the machine's.
-export const fanOutNeverHandled = (compiled: Compiled): ReadonlyArray<FanOutNeverHandled> => [
-  ...levelsOf(compiled)
+export const fanOutNeverHandled = (compiled: Compiled) =>
+  levelsOf(compiled)
     .flatMap((level: Level) => [...level.values()].flat())
     .flatMap((alternative) =>
       alternative.raises.flatMap((raise) => {
@@ -33,6 +32,4 @@ export const fanOutNeverHandled = (compiled: Compiled): ReadonlyArray<FanOutNeve
           ? []
           : [{ machine: compiled.id, at: alternative.at, slot: raise.slot, event: raise.event }];
       }),
-    ),
-  ...compiled.slots.flatMap((slot) => fanOutNeverHandled(slot.fragment)),
-];
+    ) satisfies ReadonlyArray<FanOutNeverHandled>;

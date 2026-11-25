@@ -1272,6 +1272,24 @@ tasks
             PersistWithoutOutput and KeyOutsideInput are kept (the machine is Blocked); the rest, and a wrong-kind
             argument, still raise at definition(). Why: the others feed the tree, events or slots the tokens are built
             from. Reverse: carry more reasons once each is shown not to feed a token (66c44a3d7).
+        comment     2026-11-25T00:51:10Z
+            [decided: agent builder 2026-11-25] Warnings are derived on read from the Compiled
+            (code:packages/flow-state-v3/src/core/warnings.ts#machineWarnings, #appWarnings), not stored on Built; a
+            compiled read keeps its contract's `persisted` fact, since `saved` drops at gcTime 0. Why: store facts,
+            derive views. Reverse: Built carries warnings, as the Types sketch had.
+        comment     2026-11-25T00:51:11Z
+            [decided: agent builder 2026-11-25] Q7 spike holds for A: the adapter
+            (code:packages/flow-state-v3/src/host/cli/locate.ts#locator) walks flow.config.ts's value imports inside the
+            root, parses each with oxc-parser (a package dependency, declared at @task.V3.T23), finds a machine's export
+            by identity and follows the path through written keys, body then definition; a spread or helper key has no
+            line. Why: the decoy test (a comment and a later machine) and fault location-first-match catch a text
+            search. Reverse: B, a stack at machine().
+        comment     2026-11-25T00:51:12Z
+            [decided: agent builder 2026-11-25] B5 closes here under a provisional name: defineConfig({ silence: {
+            <warning reason>: [ids] } }), the id a finding's path starts with (a transaction's for SharedTransaction);
+            an error is never silenced. @task.V3.T31 may rename it. SharedTransaction counts a bound transaction as
+            committed; chat, kanban and shop warn. Why: the user asked only that it can be silenced. Reverse: a
+            per-transaction option on transaction().
     T23
         title       `nub run verify` builds and checks v3
         status      in_progress

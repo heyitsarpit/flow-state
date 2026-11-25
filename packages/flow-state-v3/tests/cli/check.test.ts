@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
 import { switchedOn } from "../switches.ts";
@@ -14,9 +15,13 @@ const project = (name: string) => fileURLToPath(new URL(`./projects/${name}`, im
 
 const at = (root: string) => ["--project-root", root];
 
-// The stdout line that names every one of `facts`, or none.
-const lineWith = (stdout: string, facts: ReadonlyArray<string>) =>
-  stdout.split("\n").find((line) => facts.every((fact) => line.includes(fact)));
+// The stdout line that names every one of `facts`, or none; a pattern fact must match.
+const lineWith = (stdout: string, facts: ReadonlyArray<string | RegExp>) =>
+  stdout
+    .split("\n")
+    .find((line) =>
+      facts.every((fact) => (Predicate.isString(fact) ? line.includes(fact) : fact.test(line))),
+    );
 
 // A stack frame, an Effect fiber id or a source location: what a Cause or a stack prints.
 const LEAKS = [/\n\s+at /u, /#\d+/u, /\.(?:ts|js|mjs):\d+:\d+/u];
@@ -72,7 +77,13 @@ describe("a finding says where (Types R5, Q7; Diagnostics O4)", () => {
     const checked = await cli(["check", ...at(project("located"))]);
 
     expect(checked.code).toBe(1);
-    expect(lineWith(checked.stdout, ["lamp.ts:13", "LampMachine", "colour"])).toBeDefined();
+    expect(lineWith(checked.stdout, [/lamp\.ts:13\b/u, "LampMachine", "colour"])).toBeDefined();
+  });
+
+  it("Types Q7: a key written again in a later machine is read at that machine's line, not the first `colour` in the file", async () => {
+    const checked = await cli(["check", ...at(project("located"))]);
+
+    expect(lineWith(checked.stdout, [/lamp\.ts:29\b/u, "ShadeMachine", "colour"])).toBeDefined();
   });
 
   it("Diagnostics O4: a key the path cannot be read to in the source gets its file and export and no invented line", async () => {
