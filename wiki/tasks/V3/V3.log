@@ -1119,3 +1119,7 @@ note 2026-11-25T11:57:01Z
 note 2026-11-25T12:54:53Z
     Tagged-variant lint rules built and validated, left off; on-demand nub run lint:tagged; cleanup filed as
     @task.V3.T164 in P5 (the user, 2026-11-25).
+
+note 2026-11-25T13:53:25Z
+    Host A builder 3 stopped at 0ad7a9c73 (slice reds 0 in the suite; stress I15/I17 breaches open); builder 4 starts
+    with the per-batch refusal draw ruled (on @task.V3.T112).

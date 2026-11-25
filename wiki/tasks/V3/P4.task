@@ -6224,6 +6224,12 @@ tasks
             fixed: both saved worlds). The palette's persist bench timed the reprinted stress-36, which stores nothing
             at its end (now its stress Story). Fake store: an answered batch keeps no writes and a dead open no undo
             (lanes seed 12 ran out of memory).
+        comment     2026-11-25T13:53:24Z
+            [decided: agent orchestrator 2026-11-25] profiles.test.ts refusal floor (builder 3's question): the
+            generator draws the store's answer per batch, not per step, and the saved Stories are reprinted with each
+            cause named; the 5% floor stays. Why: under Host I8 one step issues several batches and each can be refused,
+            so a per-batch draw models the real store; restating the floor would loosen a check (the user's call).
+            Reverse: restate the floor per drawn answer, with the user's yes.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
