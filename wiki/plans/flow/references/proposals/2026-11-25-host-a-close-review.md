@@ -1,7 +1,7 @@
 ---
 review host-a-close-review
 status open 2026-11-25
-description Close review of Host A at d5c6c7761: ISSUES, two blocking, the rest routed to the fix round.
+description Close review of Host A: ISSUES at d5c6c7761; PASS at b8aeccb9f with four notes for T156.
 ---
 # Close review of Host A (@task.V3.T135) at `d5c6c7761`
 
@@ -118,3 +118,49 @@ A, the blind pass and the cohesion pass myself.
   re-carries every flying mark, so bytes grow with the square of the hang.
 - **The refusal floor counts answered batches:** `profiles.test.ts:260` reads only batches the store answered, and
   a fault (a generator that draws no refusal) shows the floor still fails.
+
+## 5. Re-review of the fix round (`afa91f7d2`, `3c0dc543e`, `b8aeccb9f`)
+
+**Verdict: PASS.** Both blockers are fixed. The user's two decisions are built, each with a fault caught. Stress is
+green: 264 passed in 7 shards, 4 workers, 10-minute cap. The six new faults are each caught by their targets
+(`hide-skips-owed-mail`, `stopped-listener-told`, `locks-rejection-hangs`, `stress-draws-no-refusal`,
+`behind-unbounded`, `replacement-drops-marks`). Four notes go to @task.V3.T156; none blocks. Two Haiku sidecars ran
+this time (blind on the coalescing rule, cohesion), at effort high.
+
+- Blocker 1: a rejected `navigator.locks.request` now claims as with no locks (`browser.ts:66`), and
+  `browser.test.ts:53` shows it. `locks-rejection-hangs` is caught.
+- Blocker 2: the listener test records its report. The escape did not reproduce in 3 runs of the file alone
+  (12 passed each, no unhandled error), and the fan-out row passed in each.
+- Coalescing (Host R16): `issueBehind` keeps one batch behind a flying head and replaces it with the marks carried.
+  A `pagehide` issues past the bound, which is the orchestrator's call. The refusal floor reads answered batches and
+  fails under `stress-draws-no-refusal`.
+- Every item of sections 2 and 4 is resolved: coverage paths with rows, the flake, the fence's overlap case and the
+  stand-in, `pageMove` reading `TABS`, the quarantine reason, the type pin.
+- Forged ids moved to an all-`f` seed, which no Story mint can reach because a Story's seed always holds a `:`.
+  The run rule `3c0dc543e` judges an Attempt the run never minted, in a run that put text, as possibly sent
+  (Records R20). It is a narrow loosening, kept.
+
+Notes for @task.V3.T156:
+
+1. `NotSentWhy` (`core/cells.ts:42`) still omits `Restored`, but a restored queued commit reaches the `notSent`
+   mapper with `why: "Restored"` (`admit-work.ts:176-180`, `serve.ts:86`; `tests/restore/restore.test.ts:74`). The
+   pin `contract-endings.test-d.ts:170` says "and no other". A user's exhaustive match then has no case for a real
+   value. Derive the union from `Decline`, or exclude `Restored` with a reason.
+2. No edge row has two batches flying and one waiting at a `pagehide` (`edge-table.ts:356-364`), so the "one beyond
+   the bound" call is untested.
+3. A refused head that carried only tickets, with another batch still flying, leaves an empty `Waiting`
+   (`edge-table.ts:225`, `waitingIn(out, { again: [] })`). The next wake issues a batch with nothing in it.
+4. Wording left over from the quarantine: `close.ts:246`, `tests/shop/cleanups.test.ts:14`, and Operations Q14,
+   which cites `driver.ts:81`. Also a comment line over 120 characters in `fixtures/transfers/stories/samples.ts`.
+
+Sidecar log:
+
+- Blind: changed into notes 2 and 3. Rejected:
+  - a hidden refusal with others flying (they carry the head's marks);
+  - Backoff marks lost at a frozen death (I29: a frozen page runs nothing);
+  - close dropping waiting marks (the close row as written);
+  - flying tickets false at a death (the dead page is never answered, R5);
+  - the Spec's two texts on accepting Now in `Out` (older than the slice).
+- Cohesion: accepted 1 and 4. Rejected a third copy of the tab table: `tabs.test.ts` holds the expected rows,
+  which a test should. Noted only: the hand-listed page words at `run.ts:499` and `sweep.ts:284`, and three
+  stored-put scans in the run rules.

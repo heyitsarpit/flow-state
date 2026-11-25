@@ -6307,6 +6307,10 @@ tasks
             bank-records seeds 1-30 scanned with every rule, no breach; generated.stress, rest-2 and saved.stress 82
             passed; FLOW_SEEDS=10 65 passed; transfers, restore and generated folders 526 passed; check zero. NotSentWhy
             pinned two-sided with NoPersistence and Unencodable in tests/types/contract-endings.test-d.ts (afa91f7d2).
+        comment     2026-11-25T17:02:35Z
+            Close re-review (reviewer, b8aeccb9f): PASS. The lock rejection claims as with no locks (browser.test.ts:53,
+            locks-rejection-hangs caught); stress 264 green in 7 shards; 6 of 6 new faults caught; every T112 item
+            resolved (@review.host-a-close-review section 5).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -11215,6 +11219,11 @@ tasks
             Unencodable and NoPersistence (corrections, pinned two-sided). Why: a dying page must hand its waiting marks
             to the store (Host R17's pagehide row); the runtime already sends Unencodable. Reverse: hold the last save
             behind the held batch.
+        comment     2026-11-25T17:02:36Z
+            Close re-review (reviewer, b8aeccb9f): PASS. The listener escape no longer reproduces (3 runs alone, no
+            unhandled error); coalescing and the answered-batch floor built with faults caught. Four notes, none
+            blocking: NotSentWhy omits Restored though the notSent mapper gets it, no pagehide row with two flying, an
+            empty waiting batch after a ticket-only refusal, quarantine wording (@review.host-a-close-review section 5).
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation
