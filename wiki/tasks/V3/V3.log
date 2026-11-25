@@ -1043,3 +1043,7 @@ note 2026-11-25T07:08:04Z
 note 2026-11-25T07:11:02Z
     Amendment (2026-11-25, user): slices are not split for size; a lead near its fourth compaction rotates; Tasks merge
     when scope is similar. Commit: f06d3eb28.
+
+note 2026-11-25T07:14:33Z
+    [decided: user 2026-11-25] Story tab names declared by a typed tabs option on Story.app (on @task.V3.T112); sent to
+    the requirements lead.

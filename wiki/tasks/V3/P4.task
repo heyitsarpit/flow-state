@@ -6058,6 +6058,12 @@ tasks
             clear for forget (Q10), and Q2's durability flag; and owns the one host-event alphabet module. Q2 yes: the
             driver's Owner per scope, owners.ts's fork-key map and the four MISSED quarantine faults move
             to @task.V3.T156.
+        comment     2026-11-25T07:14:24Z
+            [decided: user 2026-11-25] "Recommendation accepted": tab names are declared up front by a `tabs` option on
+            `Story.app` (`tabs: ["second"]`; "main" is always there), inferred through a const type parameter as T =
+            "main" | the declared names; every page word and `openTab` take T, so an undeclared name is a type error.
+            Order (a step on an unopened or closed tab) stays a run-time script fault. Why: a typo compiled under bare
+            strings; the Story stays data. Reverse: bare strings, or Tab.make values.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
