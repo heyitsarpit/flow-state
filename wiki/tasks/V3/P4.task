@@ -9820,6 +9820,18 @@ tasks
             3 load time-outs and browser.test's Host I5 row, each passing alone. Next: life.test.ts (5 faults; its rows
             need the seam's clock and Bell: a Bell of its own and the public route), then lanes, ledger, runtime, close,
             restore, cleanups, run.ts, delete the seam.
+        comment     2026-11-25T21:04:39Z
+            Build resume (lead 2, stop): done through 1a1dc3db7: runtime.test.ts off the seam (9bfb723ed), feature
+            coverage (sign-in startup banner). Suite at 1a1dc3db7: 132 failed = 72 pending (tooling 60, seam-port 9,
+            faults-plan 3) + 58 T154 + lanes' 1,000-commit row and browser.test's Host I5 row under load (each passes
+            alone). Left, in order: (1) the seam port of lanes, ledger, life, close, restore, cleanups and
+            test/cleanups.ts: their rows need the Stories' clock and driver words (forget, attach, detach, world) that
+            the public route lacks, so most become fixture Stories (run.disposals, Fake.storage words, advance); the
+            admission rows of a forget while Booting or Disposing have no Story or public route (decision); (2) edge
+            values, 57 rows: a samplesOf that derives each send's Schema edges would meet them all at once, but every
+            generated run would then send them (decision on fallout); (3) props samples: samplesOf over a machine Story
+            needs the generator to start from the Story's create step; (4) stress shards, fresh seeds, faults one at a
+            time, the close.
 
     T140
         title       Declared schedules: every user migrated, old form deleted
