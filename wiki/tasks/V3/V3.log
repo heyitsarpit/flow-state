@@ -986,3 +986,12 @@ note 2026-11-25T01:13:03Z
     [decided: user 2026-11-25] "for this round agents get 6 compactions limit": leads in the Errors and CLI slice work
     through six compactions; and the test output keeps Vitest's format but shows only what matters (content, not
     format).
+
+note 2026-11-25T01:27:04Z
+    [decided: user 2026-11-25] "you can make some calls that makes sense and defer some stuff to me": on the check-rules
+    audit the orchestrator may drop or merge redundant rules and route clear additions to T22, T154 or T106; new public
+    codes or concepts wait for the user.
+
+note 2026-11-25T01:27:06Z
+    Resume (2026-11-25 06:55 IST): T134 third builder finishing T23 and close (six compactions allowed); check-rules
+    audit (Sonnet) running. User pending: three report codes; Flow-owned commit deadline (P5?).
