@@ -9360,6 +9360,12 @@ tasks
             from the Runtime's facts, and both the close's forget and a later one read it; persistence off has nothing
             to delete first. A defect-begun close is its own reason, stopped. Each case red on dcdcc517e with a planted
             fault; check 0, suite red only on T154's three, faults 61 of 61.
+        comment     2026-11-25T03:30:16Z
+            Forget redesign review (reviewer, 2026-11-25): PASS; T134 can close. forgetOutcome is the only decider (all
+            128 fact rows probed, no delete without every fact), messages hold, adapters typed to StorageReason, no
+            casts; suite red only on T154's 3; faults --only 13 of 13 (forget-before-boot stays disabled). Nits, not
+            blocking: catalog and forgetOutcome docs say stopped means a defect began the close, but life is read after
+            the work wait; the unasked Delete arm is unreachable.
 
     T135
         title       Slice: Host A
