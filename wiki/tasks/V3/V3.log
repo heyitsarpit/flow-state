@@ -1091,3 +1091,7 @@ note 2026-11-25T10:34:17Z
 note 2026-11-25T10:44:11Z
     Orchestrator ruling, 2026-11-25: T156's dead incarnation quarantine path and its four faults are deleted,
     not built (on @task.V3.T156).
+
+note 2026-11-25T11:05:12Z
+    [decided: user 2026-11-25] The agent debugger (`flow debug`) is the next slice after Host A; its design lead starts
+    after the 5-hour reset (@proposal.agent-debugger).

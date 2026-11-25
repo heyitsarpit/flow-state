@@ -87,6 +87,14 @@ a Story's Runtime directly would lock the debugger to fakes.
 
 ## How it makes agents productive
 
+**Narrow, never dump** [decided: user 2026-11-25] "it needs to actually make the agents productive, and we do not
+want to dump too much context into them at all points ... get tooling which will narrow down exactly the thing that
+we want instead of just dumping raw logs entirely into context". The recording may hold the whole run, as rr's does;
+an agent never reads it raw. Every command is a narrowing step that takes a question and returns only what answers
+it, so the agent controls how much enters its context, one call at a time. A command that can only answer by printing
+a large slice is redesigned, not shipped. Why: raw logs cost context and attention, and agents then guess. Reverse:
+a raw export command for tools, never for agents.
+
 - One tool call, one question, one bounded answer: the answer first, a line budget, `--format json` for parsing,
   nothing to page through.
 - Stateless and deterministic: the same command prints the same thing, so it can be cited as evidence in a Task
@@ -122,8 +130,14 @@ for it.
 
 ## Open, for the design lead and the user
 
-- The CLI cap: @plan.CommandLine keeps `check`, `explain`, `graph`, `story` and `trace` only; this needs a sixth
-  command (`debug`) or a home under `trace`. The user's call.
+- **The command** [decided: user 2026-11-25] "I would want it to be called debug, not trace, because this is a new
+  system": a sixth CLI command, `flow debug`, beside @plan.CommandLine's `check`, `explain`, `graph`, `story` and
+  `trace`. Whether it later supersedes `trace` or `story run`, reuses what they are built on, or coexists as a tool
+  not needed on every run is for the design lead to propose. The Plan change goes through @plan.Pending when this
+  proposal is accepted. Why: a new system with its own job. Reverse: subcommands under `trace`.
+- **When** [decided: user 2026-11-25] "We will build this after host A is complete": the next slice after Host A
+  (@task.V3.T135); its design lead starts when the 5-hour usage window allows. Why: Host A builds the publication,
+  edge and store events the journal records. Reverse: the first Task of P5.
 - @task.V3.T154 cuts internal names from CLI output for readers; the debugger needs them. A debug view keeps them,
   the default views stay clean.
 - The recording format and its cost; whether recording is always on in tests or opt-in.
