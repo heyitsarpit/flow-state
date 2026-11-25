@@ -9318,6 +9318,13 @@ tasks
             separate no-store-call reason would be a new public StorageReason literal (the user's call); the v3 importer
             in nub.lock is not recorded, as nub install leaves it empty and a re-resolve drifts other
             packages (@task.V3.T23).
+        comment     2026-11-25T02:30:55Z
+            Fix-round review (reviewer, 2026-11-25): CHANGES. (1)
+            code:packages/flow-state-v3/src/core/record-step.ts#renamedEnding renames an unknown's reason only; format 6
+            wrote Flow's HoldRefused unknown as reason and value.why both StorageRefused, so a restored owed unknown
+            keeps why StorageRefused (red by probe; ec9306b3a renamed it). (2) messages.ts GlobUnreadable says 'the glob
+            X' where discover.ts:89,91 pass a file or '.'. Rest holds: once keys the whole finding, Missing reads name,
+            Owner throw judged; tests red on ec9306b3a; suite red only on T154's 3; faults --only 46 of 46.
 
     T135
         title       Slice: Host A
