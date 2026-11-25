@@ -1071,3 +1071,11 @@ note 2026-11-25T08:30:29Z
 note 2026-11-25T08:31:49Z
     [decided: user 2026-11-25] "launch an opus and do it now": @proposal.tab-takeover's design lead runs beside the Host
     A requirements lead (a second lead, user's call).
+
+note 2026-11-25T08:36:25Z
+    Host A requirements done (726985b97, 402b90e9a; 283 reds); fresh building lead (Opus, medium) started on T112 and
+    T156.
+
+note 2026-11-25T09:33:56Z
+    [deferred: user 2026-11-25] The multi-tab model (keep O7's exclusion and revise takeover, or one owner serving every
+    tab) is decided at P5's start; see @proposal.tab-takeover.

@@ -1,7 +1,7 @@
 ---
 proposal tab-takeover
 status proposed 2026-11-25
-description How a Second tab takes over saved data when the owner closes; recommends adopting the store in place; five questions.
+description How a Second tab takes over on close; five questions deferred with the multi-tab scope decision to P5's start.
 ---
 # Tab takeover on close (proposed)
 
@@ -418,3 +418,41 @@ Sidecar findings (four Haiku, effort medium), each checked by the design lead:
   on bfcache and held locks: **rejected** as unverified.
 - TanStack Query, TanStack DB, Yjs, PGlite: **accepted** after reading the cited lines; RxDB, PowerSync and
   Automerge details are not used.
+
+## Deferred decision: multi-tab scope
+
+**Multi-tab model** [deferred: user 2026-11-25] "record the decision to be made later with all the nuances to be
+considered, we will decide when phase 5 starts". The questions above wait on a scope decision that comes first:
+whether to overturn @plan.FlowState C2's exclusion of multi-tab sharing, and with it @plan.Persistence.O7 ("no tab
+sharing or handover"). The only recorded reason for the exclusion is version-1 scope. Host A (@task.V3.T135) builds
+O7 as written; its store fence and tab roles are needed by every option below. Reopen if: phase 5 starts; or an
+example app or the browser slice (@task.V3.T111) shows a second tab losing work users notice.
+
+Options, from @proposal.tab-takeover-review and the orchestrator's comparison (2026-11-25):
+
+- **Keep the exclusion, revise this proposal:** takeover with the review's Q1 E (a Second restores saved memory
+  read-only at boot), Q2 D (the newest open steals the lock), Q5 C (re-queue, dropping a restored ending for an
+  Attempt already ended). Tabs still diverge, less; a takeover still replaces in-memory edits a Second made since boot.
+- **Every tab writes the shared store** (Firestore, Replicache, RxDB, Dexie): conflicts with the committed-prefix
+  invariant and the single-owner fence accepted in @proposal.host-foundations-consult (Q1, Q6); two tabs may hold one
+  identity with different memory, and Flow's memory is not a CRDT, so a merge rule per actor is needed.
+- **One owner serves every tab** (PowerSync, Notion, PGlite): a leader tab or a SharedWorker runs the persisted actors;
+  other tabs send events and render its publications; local actors stay in their tab. Keeps one writer, the fence,
+  the committed prefix and one runtime; tabs never diverge, so the replacement problem goes away. The orchestrator's
+  recommendation.
+
+Nuances to weigh at the decision:
+
+- Correctness: the review's issues hold for any takeover design: an Attempt with two endings when ownership returns
+  (issue 1), the owner's reload granting the scope to a background tab (issue 2), and silent replacement of drafts,
+  carts and form fields that never ended `NotSent` (issue 3).
+- End users: today a second tab saves nothing and a user left with it alone loses work until a reload; a takeover
+  saves the common untouched duplicate tab but can replace visible edits; a shared owner has neither problem.
+- Developers: no public read of the tab's role or of what a takeover replaced exists yet (`inspection.persistence
+  .status` is unbuilt, reports reach only the dev trace); a draft that must survive needs a local actor.
+- One owner's costs: snapshots and events cross a channel (the persistence codec exists); a round trip per event to a
+  persisted actor from a follower tab, which matters for typing-heavy machines; failover loads the store and ends the
+  dead owner's in-flight Attempts `Unknown`; SharedWorker needs Safari 16 or later, a leader tab otherwise; React
+  binding, SSR hydration and Stories with several tabs change with it.
+- Records it would change: @plan.FlowState C2, @plan.Persistence O7, @plan.Inspection ("no multi-tab coordination
+  events exist in v1"), @spec.Host R16 and R17 and its tab table.

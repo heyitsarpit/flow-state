@@ -63,6 +63,10 @@ comment 2026-11-20T13:02:20Z
 comment 2026-11-21T18:31:25Z
     [proposed] Order after the algorithm designs (@proposal.algo-resolutions section 6): T132, T114, T106, T25, T125,
     T48, T115, T126, then the existing order.
+comment 2026-11-25T09:33:42Z
+    [deferred: user 2026-11-25] At P5's start, decide the multi-tab model before any persistence Task:
+    @proposal.tab-takeover, section "Deferred decision: multi-tab scope" (options, nuances, records it changes), with
+    @proposal.tab-takeover-review. Reopen if: P5 starts.
 tasks
     T25
         title       Streams
@@ -320,9 +324,10 @@ tasks
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
             in `wiki/specs/specs.log`.
 
-            **Supersedes:** the in-memory store inside code:packages/flow-state-v3/src/host/testing/fake.ts#makeStore,
-            once @task.V3.T112 rewires the fake to wrap `platform/memory.ts` (Host companion, section 4). Do not delete
-            it before its replacement lands and the suite passes.
+            **Supersedes:** the in-memory store inside
+            code:packages/flow-state-v3/src/host/testing/fake-store.ts#makeStore, once @task.V3.T112 rewires the fake to
+            wrap `platform/memory.ts` (Host companion, section 4). Do not delete it before its replacement lands and the
+            suite passes.
         acceptance
             - Both adapters pass the store contract test of @task.V3.T58, the IndexedDB one in real Chrome and Safari,
               which meets Safari's D1 to D3 (D4 is @task.V3.T27's).
