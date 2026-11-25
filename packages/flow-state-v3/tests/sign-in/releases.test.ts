@@ -165,3 +165,29 @@ describe("a rollback to the release with no password sign-in (Records R6, R13; F
     );
   });
 });
+
+describe("a newer release's record forgotten and started again while the store refuses (Records I20, I4; Actors R21)", () => {
+  it("Records I20 (image): a return page the boot kept as a newer release's, forgotten and ensured again before the refused store takes the removal, keeps what it saves: the next open restores its route", async () => {
+    const run = checked(
+      await sessionStory("sign-in/forget-kept-ensure")
+        .ensure(mainSession)
+        .ensure(mainReturn)
+        .world(Fake.storage.mutate("formatPlusOne"))
+        .world(Fake.storage.refuse())
+        .reload()
+        .dispose(mainReturn, { how: "forget" })
+        .ensure(mainReturn)
+        .send(mainReturn, ReturnTo.E.Save({ route: "/sozluk/later", draft: "kept" }))
+        .advance("2 minutes")
+        .reload()
+        .ensure(mainReturn)
+        .checkpoint("restored")
+        .run(),
+    );
+
+    expect(run.checkpoints.restored.read(mainReturn)?.memory).toMatchObject({
+      route: "/sozluk/later",
+      draft: "kept",
+    });
+  });
+});
