@@ -3859,6 +3859,11 @@ tasks
             sync/sign-out-while-syncing 3; transfers/hide-while-held 3 (the store); wizard/double-pick 3, 4,
             late-slots 3. Unattached, a word armed before the reload that no call meets: kanban/toaster-archive 20,
             sign-in/long 82, sync/long 98 (drop at response), transfers/forget-refused 4 (storage refuse).
+        comment     2026-11-25T20:59:22Z
+            Port (lead 2): runtime.test.ts is off the seam (its Actors R10 row over runtimeSetup). Two faults its file
+            does not catch, before the port as after: dispose-keeps-mail is missed (planted at fa7935bcf, all 31 rows
+            pass), and run-promise-ignores-signal is not judged (its row only times out). Each needs a row that fails,
+            not a re-aim; owner: Runtime life.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done

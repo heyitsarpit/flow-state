@@ -20,7 +20,6 @@ import { Store } from "./store.ts";
 import { attachInspector, type Evidence, inspect } from "./inspect.ts";
 import { buildRuntime } from "./runtime.ts";
 import { snapshotIn } from "./snapshot.ts";
-import { bootWith } from "./testing/seam.ts";
 import { Life } from "../core/life.ts";
 import { Fate } from "../core/fate.ts";
 import { emptyWorld } from "../core/world.ts";
@@ -754,19 +753,20 @@ const countOf = (handle: {
 }) => Option.map(handle.getSnapshot(), (s) => s.memory.count);
 
 describe("mail at disposeActor (Actors R10, R20)", () => {
-  it("Actors R10: events queued past the dispose step's drain never reach the new incarnation an ensure in the same host task starts", () => {
-    const { built, tab } = bootWith(
-      app({ id: "fan", machines: { tally: TallyMachine, fan: FanMachine } }),
-      new Map(),
-      1,
-    );
+  it("Actors R10: events queued past the dispose step's drain never reach the new incarnation an ensure in the same host task starts", async () => {
+    const runtime = runtimeSetup({
+      app: app({ id: "fan", machines: { tally: TallyMachine, fan: FanMachine } }),
+      services: bell,
+    }).construct();
 
-    const first = built.runtime.ensureActor(tally);
-    built.runtime.ensureActor(actorRef(FanMachine, "f")).send({ _tag: "Burst" });
+    Effect.runSync(runtime.ready());
+    const first = runtime.ensureActor(tally);
+    runtime.ensureActor(actorRef(FanMachine, "f")).send({ _tag: "Burst" });
     const served = countOf(first);
-    built.runtime.disposeActor(tally);
-    const fresh = built.runtime.ensureActor(tally);
-    tab.settle();
+    runtime.disposeActor(tally);
+    const fresh = runtime.ensureActor(tally);
+
+    for (let n = 0; n < PAST_DRAIN; n += 1) await Effect.runPromise(Effect.yieldNow);
 
     assert.ok(Option.exists(served, (n) => Predicate.isNumber(n) && n < PAST_DRAIN));
     assert.deepStrictEqual(countOf(fresh), Option.some(0));
