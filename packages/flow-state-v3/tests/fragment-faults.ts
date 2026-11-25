@@ -474,8 +474,8 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/definition.ts",
-        find: "      ...slotNameFindings(slots, new Set(Object.keys(memory))),",
-        replace: "      ...slotNameFindings(slots, new Set<string>()),",
+        find: "    ...slotNameFindings(slots, new Set(Object.keys(memory))),",
+        replace: "    ...slotNameFindings(slots, new Set<string>()),",
       },
     ],
   },

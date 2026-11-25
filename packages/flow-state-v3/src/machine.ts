@@ -14,7 +14,7 @@ import type { AnyDefinition, Machine } from "./definition.ts";
 import type { Fields } from "./contract.ts";
 import type { BodyTokens, MachineBody } from "./derive.ts";
 import { bodyFindings, inDeclarationOrder } from "./config.ts";
-import { type Finding, flowErrorOf, invalid, raise, refuse } from "./error.ts";
+import { type Finding, invalid, refuse } from "./error.ts";
 import { builder, type Callable, door } from "./entry.ts";
 import { internalsOf, type KindOf, made, madeOf, ownerOf } from "./made.ts";
 import { endingOf, payloadOf, structOf } from "./events.ts";
@@ -27,7 +27,7 @@ import { slotReadsOf } from "./flow.ts";
 import { type AnyBody, type BodyFunction, walkOf } from "./compile-body.ts";
 import { indexOf } from "./compile-index.ts";
 import type { Compile } from "./compile-names.ts";
-import type { MachineInternals } from "./compiled-of.ts";
+import { Construction, type MachineInternals, placed } from "./compiled-of.ts";
 import { placementFindings, scheduleCodecsOf } from "./compile-schedules.ts";
 import { slot } from "./handles.ts";
 
@@ -208,6 +208,9 @@ export type FragmentExtras = {
   readonly facts: (compile: Compile, body: AnyBody) => FragmentFacts;
 };
 
+const isUnknownField = (finding: Finding) =>
+  finding.code === "InvalidConfiguration" && finding.details.reason === "UnknownField";
+
 /**
  * The Compiled of a definition and its body: what a machine and a fragment both build.
  */
@@ -226,6 +229,10 @@ export const compiledFrom = (
   if (!Predicate.isFunction(body)) wrong.push(invalid(["body"], "WrongKind", { about: "body" }));
 
   refuse(wrong);
+
+  const [blocked, ...blocking] = definitionInternalsOf(definition).findings;
+
+  if (blocked !== undefined) return Construction.Blocked({ findings: [blocked, ...blocking] });
 
   const owner = Result.getOrElse(
     Result.map(read, (card) => card.owner),
@@ -256,29 +263,26 @@ export const compiledFrom = (
   });
 
   if (Result.isFailure(written))
-    return raise(
-      flowErrorOf(
-        [
-          {
-            code: "Defect",
-            path: ["body"],
-            details: { reason: "BodyThrew" },
-          },
-        ],
-        written.failure,
-      ),
-    );
+    return Construction.Refused({
+      findings: [{ code: "Defect", path: ["body"], details: { reason: "BodyThrew" } }],
+      cause: Option.some(written.failure),
+    });
 
   const config = written.success;
 
-  refuse(
-    inDeclarationOrder(BODY_KEYS, [
-      ...bodyFindings(config),
-      ...reactionKinds(Array.isArray(config.onContext) ? config.onContext : [], reactor),
-      ...reactionKinds(Array.isArray(config.onProps) ? config.onProps : [], propsReactor),
-      ...placementFindings(declaration.schedules, config),
-    ]),
-  );
+  const kinds = inDeclarationOrder(BODY_KEYS, [
+    ...bodyFindings(config),
+    ...reactionKinds(Array.isArray(config.onContext) ? config.onContext : [], reactor),
+    ...reactionKinds(Array.isArray(config.onProps) ? config.onProps : [], propsReactor),
+    ...placementFindings(declaration.schedules, config),
+  ]);
+
+  // An unknown key leaves the body walkable, so the walk's findings join it; any other kind
+  // finding stops the compile here.
+  const [wrongKind, ...moreKinds] = kinds;
+
+  if (wrongKind !== undefined && !kinds.every(isUnknownField))
+    return Construction.Refused({ findings: [wrongKind, ...moreKinds], cause: Option.none() });
 
   const compile: Compile = {
     declaration,
@@ -313,7 +317,10 @@ export const compiledFrom = (
     ...leavingFindings([walked.root, ...walked.nodes.map((n) => n.on)], slots),
   );
 
-  refuse(compile.findings);
+  const [found, ...more] = [...kinds, ...compile.findings];
+
+  if (found !== undefined)
+    return Construction.Refused({ findings: [found, ...more], cause: Option.none() });
 
   // The definition refused every slot that does not read; each slot here reads one provider.
   const context = Object.entries(declaration.context).flatMap(([name, declared]) =>
@@ -381,7 +388,7 @@ export const compiledFrom = (
     },
   };
 
-  return compiled;
+  return Construction.Built({ compiled });
 };
 
 // A reaction compiled at its place: the slot or prop it watches, its when and its event.
@@ -418,10 +425,13 @@ const propsEntryOf = (props: Fields) => ({
 
 // The erased construction a machine's door and a rebuild share.
 const build = (definition: AnyDefinition, body: BodyFunction) => {
-  const compiled = compiledFrom(definition, body, Option.none());
+  const construction = placed(compiledFrom(definition, body, Option.none()), (finding) => ({
+    ...finding,
+    path: [definition.id, ...finding.path],
+  }));
 
   return made("machine", ownerOf("definition", definition), { definition }, {
-    compiled,
+    construction,
     body,
   } satisfies MachineInternals);
 };
@@ -446,8 +456,9 @@ const build = (definition: AnyDefinition, body: BodyFunction) => {
  *
  * **Gotchas**
  *
- * - An invalid body throws one FlowError listing every violation found, in walk order, each
- *   with its path.
+ * - An invalid body does not throw: the machine is `Refused` with every violation found, in walk
+ *   order, each with its path, and starting a Runtime of its app raises them with every other
+ *   machine's.
  */
 export const machine = door<
   // RETURN_TYPE: the exported Machine keeps the definition's literal types.

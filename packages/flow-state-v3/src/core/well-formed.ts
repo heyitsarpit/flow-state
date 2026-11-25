@@ -5,7 +5,6 @@ import { declarationOf } from "../declaration-of.ts";
 import type { Machine } from "../definition.ts";
 import { checkName } from "../construction.ts";
 import { type Finding, invalid } from "../error.ts";
-import { compiledOf } from "../compiled-of.ts";
 
 const APP_FIELDS = new Set(["id", "machines"]);
 
@@ -24,9 +23,9 @@ const entryFindings = (seen: Seen, key: string, entry: Machine) => {
 
   seen.byMachine.set(entry, key);
   const found: Array<Finding> = [];
-  const sameId = seen.byId.get(compiledOf(entry).id);
+  const sameId = seen.byId.get(entry.definition.id);
 
-  if (sameId === undefined) seen.byId.set(compiledOf(entry).id, key);
+  if (sameId === undefined) seen.byId.set(entry.definition.id, key);
   else found.push(invalid(at, "DuplicateMachineId", { name: key, other: sameId }));
 
   for (const [name, bound] of Object.entries(declarationOf(entry.definition).operations)) {

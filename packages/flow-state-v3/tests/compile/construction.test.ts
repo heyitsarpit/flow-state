@@ -12,11 +12,12 @@ import {
   transaction,
 } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
+import { started } from "../refusals.ts";
 
 // Each diagnostic of a refused construction as [code, reason, path].
 const refusal = (construct: () => unknown) => {
   try {
-    construct();
+    started(construct);
   } catch (error) {
     if (error instanceof FlowError)
       return error.diagnostics.map(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { definition, FlowError, machine } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
+import { started } from "../refusals.ts";
 
 const Clock = definition({
   id: "Construction/Clock",
@@ -18,7 +19,7 @@ const Bell = definition({
 // Each refusal as [code, reason, path], or none when construction did not refuse.
 const refusal = (construct: () => unknown) => {
   try {
-    construct();
+    started(construct);
   } catch (error) {
     if (error instanceof FlowError)
       return error.diagnostics.map(

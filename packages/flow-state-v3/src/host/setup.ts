@@ -1,6 +1,8 @@
 import { Array as Arr, Context, type Layer, Option } from "effect";
 import type { Compiled } from "../core/compiled.ts";
+import * as Construction from "../compiled-of.ts";
 import { compiledOf } from "../compiled-of.ts";
+import { malformedOf } from "../core/well-formed.ts";
 import { type Finding, flowError, flowErrorOf } from "../error.ts";
 import type { Machine } from "../definition.ts";
 import type { RequirementsOfDefinition } from "../fragment-types.ts";
@@ -150,3 +152,30 @@ export const noStore = flowError([
     details: { reason: "failed" },
   },
 ]);
+
+// Each Compiled's verdict, judged once: a Compiled never changes, and every boot of a Runtime over
+// it would walk it again.
+const verdicts = new WeakMap<Compiled, ReturnType<typeof malformedOf>>();
+
+const verdictOf = (compiled: Compiled) => {
+  const known = verdicts.get(compiled);
+
+  if (known !== undefined) return known;
+
+  const verdict = malformedOf(compiled);
+  verdicts.set(compiled, verdict);
+
+  return verdict;
+};
+
+/**
+ * Every finding of an app's construction, in entry order: each machine's that is not built, and
+ * each built machine's Compiled that is not well formed. A Runtime's boot fails with all of them.
+ */
+export const constructionFindings = (machines: ReadonlyArray<Machine>) =>
+  machines.flatMap((machine) =>
+    Option.match(Construction.compiledOption(machine), {
+      onNone: () => Construction.findingsOf(machine),
+      onSome: (compiled) => Option.toArray(verdictOf(compiled)),
+    }),
+  );

@@ -15,11 +15,12 @@ import {
 } from "../../fixtures/home/stories/structure.ts";
 import { definition, FlowError, machine } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
+import { started } from "../refusals.ts";
 
 // Each refusal as [code, path], or none when construction did not refuse.
 const refusal = (construct: () => unknown) => {
   try {
-    construct();
+    started(construct);
   } catch (error) {
     if (error instanceof FlowError)
       return error.diagnostics.map((d) => [d.code, d.path.join(".")] as const);
@@ -215,7 +216,7 @@ describe("schedule shapes at construction (Turn R14, R27; Compile T11)", () => {
 // Each refusal as [reason, path].
 const reasonsOf = (construct: () => unknown) => {
   try {
-    construct();
+    started(construct);
   } catch (error) {
     if (error instanceof FlowError)
       return error.diagnostics.map((d) => [d.details.reason ?? d.code, d.path.join(".")] as const);

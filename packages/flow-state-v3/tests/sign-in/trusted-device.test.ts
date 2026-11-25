@@ -30,10 +30,11 @@ import { laptopRecord } from "../../fixtures/sign-in/stories/samples.ts";
 import { FlowError } from "../../src/index.ts";
 import { played } from "../rules/played.ts";
 import { loose } from "../../src/test/loose.ts";
+import { started } from "../refusals.ts";
 
 const refusal = (construct: () => unknown) => {
   try {
-    construct();
+    started(construct);
   } catch (error) {
     if (error instanceof FlowError)
       return error.diagnostics.map(

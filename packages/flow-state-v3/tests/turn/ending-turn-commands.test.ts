@@ -14,6 +14,7 @@ import {
   transaction,
 } from "../../src/index.ts";
 import { played } from "../rules/played.ts";
+import { started } from "../refusals.ts";
 
 // Changes R16, R17: a write a copy commits, retries or cancels in the turn that ends it belongs to
 // its lane, not to the ended copy's turn state: it goes to the server, even when the copy's
@@ -375,38 +376,48 @@ describe("the last will: a listed cancel releases only work commanded in earlier
     });
 
     expect(() =>
-      machine(Host, ({ S, E }) => ({
-        default: S.OPEN,
-        states: {
-          OPEN: {
-            traits: { slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: {} } } },
-            on: { Close: { target: S.SHUT, raise: [E.slips.Post.from(() => ({ last: true }))] } },
+      started(() =>
+        machine(Host, ({ S, E }) => ({
+          default: S.OPEN,
+          states: {
+            OPEN: {
+              traits: { slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: {} } } },
+              on: { Close: { target: S.SHUT, raise: [E.slips.Post.from(() => ({ last: true }))] } },
+            },
           },
-        },
-      })),
+        })),
+      ),
     ).toThrow(/InvalidConfiguration/u);
   });
 
   it("Machines O2: a callback filling that moves its host out of the placement's state is refused at construction; one that stays builds", () => {
     expect(() =>
-      machine(leaving.Desk, ({ S }) => ({
-        default: S.OPEN,
-        states: {
-          OPEN: {
-            traits: { slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: S.SHUT } } },
+      started(() =>
+        machine(leaving.Desk, ({ S }) => ({
+          default: S.OPEN,
+          states: {
+            OPEN: {
+              traits: {
+                slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: S.SHUT } },
+              },
+            },
           },
-        },
-      })),
+        })),
+      ),
     ).toThrow(/moves out of OPEN/u);
     expect(() =>
-      machine(leaving.Desk, ({ S }) => ({
-        default: S.OPEN,
-        states: {
-          OPEN: {
-            traits: { slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: S.OPEN } } },
+      started(() =>
+        machine(leaving.Desk, ({ S }) => ({
+          default: S.OPEN,
+          states: {
+            OPEN: {
+              traits: {
+                slips: { input: ({ key }) => ({ id: key }), callbacks: { onDone: S.OPEN } },
+              },
+            },
           },
-        },
-      })),
+        })),
+      ),
     ).not.toThrow();
   });
 });

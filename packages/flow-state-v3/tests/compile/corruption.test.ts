@@ -8,6 +8,7 @@ import { fromAccount, StandingOrder } from "../../fixtures/transfers/machines/st
 import { balance } from "../../fixtures/transfers/operations/reads.ts";
 import { definition, Diagnostic, Flow, FlowError, machine } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
+import { started } from "../refusals.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: a valid construction value, taken apart one field at a time.
 type Sample = unknown;
@@ -76,7 +77,7 @@ const corruptionsOf = (value: Sample): ReadonlyArray<Corrupt> => {
 // How one construction of a corrupt shape went: refused with a listed code, accepted, or thrown raw.
 const outcomeOf = (construct: () => unknown) => {
   try {
-    construct();
+    started(construct);
 
     return "accepted";
   } catch (error) {

@@ -1,6 +1,5 @@
 import { Cause, Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
-import type { Compiled } from "../core/compiled.ts";
 import type { Evidence } from "../core/evidence.ts";
 import { dependentsOf, Input } from "../core/step.ts";
 import { endedBy, isStopped, Verdict } from "../core/life.ts";
@@ -19,7 +18,6 @@ import {
   refuse,
 } from "../error.ts";
 import { entry, entryEffect } from "../entry.ts";
-import { malformedOf } from "../core/well-formed.ts";
 import { setupFindings } from "../config.ts";
 import { makeDriver, type Driver } from "./driver.ts";
 import { actorIdOf, type ActorRef, refOf } from "./refs.ts";
@@ -70,6 +68,7 @@ import {
   type App,
   type DefsOf,
   machineOf,
+  constructionFindings,
   missingServices,
   noStore,
   type RuntimeConfig,
@@ -83,7 +82,7 @@ export { actorIdOf, actorRef, type ActorRef, type RefName } from "./refs.ts";
 export { app } from "./app.ts";
 
 import { app } from "./app.ts";
-import { compiledOf } from "../compiled-of.ts";
+import { compiledOf, compiledOption } from "../compiled-of.ts";
 
 export type { Actor, LocalActor, PropsPatchOf } from "./actor-handle.ts";
 
@@ -170,21 +169,6 @@ export type RuntimeSetup<R = never, A extends App = App> = {
   readonly "~app"?: A;
 };
 
-// Each Compiled's verdict, judged once: a Compiled never changes, and every boot of a Runtime over
-// it would walk it again.
-const verdicts = new WeakMap<Compiled, ReturnType<typeof malformedOf>>();
-
-const verdictOf = (compiled: Compiled) => {
-  const known = verdicts.get(compiled);
-
-  if (known !== undefined) return known;
-
-  const verdict = malformedOf(compiled);
-  verdicts.set(compiled, verdict);
-
-  return verdict;
-};
-
 const LOAD_SILENT = "load silent";
 
 // The store's load, a task of the Runtime's work, so a disposal during the boot interrupts it.
@@ -200,9 +184,12 @@ export const buildRuntime = <R = never, A extends App = App>(
   admit: (evidence: ReadonlyArray<Evidence>) => void,
   traced: Traced,
 ) => {
-  const entries = Object.values(config.app.machines);
+  // Only built machines run; every finding of the app's construction fails the boot, at once.
+  const entries = Object.values(config.app.machines).filter((e) =>
+    Option.isSome(compiledOption(machineOf(e))),
+  );
 
-  refuse(entries.flatMap((e) => Option.toArray(verdictOf(compiledOf(machineOf(e))))));
+  const refusals = constructionFindings(Object.values(config.app.machines).map(machineOf));
 
   const machines = new Map(entries.map((e) => [compiledOf(machineOf(e)).id, machineOf(e)]));
 
@@ -312,6 +299,10 @@ export const buildRuntime = <R = never, A extends App = App>(
           ),
         ),
       );
+
+    const [refusal, ...more] = refusals;
+
+    if (refusal !== undefined) return yield* failed(flowError([refusal, ...more]));
 
     if (config.services !== undefined)
       services = yield* Layer.buildWithScope(config.services, servicesScope).pipe(

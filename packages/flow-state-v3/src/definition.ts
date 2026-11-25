@@ -4,6 +4,7 @@ import type { Bound, BoundInternals, Fields } from "./contract.ts";
 import { fieldsOf, tokensOf } from "./events.ts";
 import { readHandle, writeHandle } from "./handles.ts";
 import { configFindings, inDeclarationOrder, operationsFindings } from "./config.ts";
+import type { CheckReason } from "./core/checks.ts";
 import { flowErrorOf, raise, refuse } from "./error.ts";
 import { door } from "./entry.ts";
 import type {
@@ -307,6 +308,14 @@ export const fragmentDefinition = door<
   >
 >("definition", (config: ErasedConfig) => declare(config, true));
 
+// The definition findings that leave every token in place: a machine of the definition is
+// Blocked, and the findings are reported with every other machine's.
+const KEPT: ReadonlySet<string> = new Set<CheckReason>([
+  "PropWithoutDefault",
+  "PersistWithoutOutput",
+  "KeyOutsideInput",
+]);
+
 /**
  * A definition's construction, for `definition` and for a fragment's own declaration: a fragment's
  * states list may be empty, since a trait has one level.
@@ -364,43 +373,49 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
     ),
   };
 
-  refuse(
-    inDeclarationOrder(keys, [
-      ...malformed,
-      ...definitionFindings(
-        {
-          id: config.id,
-          events: config.events,
-          internalEvents: internal,
-          memory,
-          context,
-          schedules,
-        },
-        tree.findings,
-        operations,
-        keys,
-      ).filter((f) => !fragment || f.code !== "IdentityFieldOptional"),
-      ...Object.entries(context).flatMap(([name, slot]) =>
-        Result.match(slotReadsOf(name, slot), { onFailure: (f) => f, onSuccess: () => [] }),
-      ),
-      ...slotNameFindings(slots, new Set(Object.keys(memory))),
-      ...propsFindings(
-        props,
-        new Set([
-          ...Object.keys(memory),
-          ...tree.nodes.map((n) => n.name),
-          ...slots.map((s) => s.name),
-          ...Object.keys(operations),
-          ...Object.keys(emits),
-        ]),
-      ),
-      ...eachFindings(slots, (field) =>
-        Object.hasOwn(memory, field)
-          ? Option.map(Option.fromUndefinedOr(memory[field]), (f) => schemaOfField(f).ast)
-          : Option.none(),
-      ),
-    ]),
+  const found = inDeclarationOrder(keys, [
+    ...malformed,
+    ...definitionFindings(
+      {
+        id: config.id,
+        events: config.events,
+        internalEvents: internal,
+        memory,
+        context,
+        schedules,
+      },
+      tree.findings,
+      operations,
+      keys,
+    ).filter((f) => !fragment || f.code !== "IdentityFieldOptional"),
+    ...Object.entries(context).flatMap(([name, slot]) =>
+      Result.match(slotReadsOf(name, slot), { onFailure: (f) => f, onSuccess: () => [] }),
+    ),
+    ...slotNameFindings(slots, new Set(Object.keys(memory))),
+    ...propsFindings(
+      props,
+      new Set([
+        ...Object.keys(memory),
+        ...tree.nodes.map((n) => n.name),
+        ...slots.map((s) => s.name),
+        ...Object.keys(operations),
+        ...Object.keys(emits),
+      ]),
+    ),
+    ...eachFindings(slots, (field) =>
+      Object.hasOwn(memory, field)
+        ? Option.map(Option.fromUndefinedOr(memory[field]), (f) => schemaOfField(f).ast)
+        : Option.none(),
+    ),
+  ]);
+
+  // A finding that leaves every token in place is kept for the definition's machines; any other
+  // raises here, since the definition cannot hand out its tokens.
+  const kept = found.every(
+    (f) => f.code === "InvalidConfiguration" && KEPT.has(f.details.reason ?? ""),
   );
+
+  if (!kept) refuse(found);
 
   const handles = Object.fromEntries(
     Object.entries(operations).map(([name, bound]) => [
@@ -494,6 +509,7 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
     tokens,
     histories,
     slots,
+    findings: found.map((f) => ({ ...f, path: [config.id, ...f.path] })),
   } satisfies DefinitionInternals);
 };
 

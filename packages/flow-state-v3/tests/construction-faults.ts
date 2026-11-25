@@ -60,9 +60,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/machine.ts",
-        find: '    return raise(\n      flowErrorOf(\n        [\n          {\n            code: "Defect",\n            path: ["body"],',
+        find: '    return Construction.Refused({\n      findings: [{ code: "Defect", path: ["body"], details: { reason: "BodyThrew" } }],',
         replace:
-          '    if (Number.isFinite(0)) throw written.failure;\n  if (Result.isFailure(written))\n    return raise(\n      flowErrorOf(\n        [\n          {\n            code: "Defect",\n            path: ["body"],',
+          '    if (Number.isFinite(0)) throw written.failure;\n  if (Result.isFailure(written))\n    return Construction.Refused({\n      findings: [{ code: "Defect", path: ["body"], details: { reason: "BodyThrew" } }],',
       },
     ],
   },
@@ -337,6 +337,19 @@ export const constructionFaults: ReadonlyArray<Fault> = [
         file: "src/machine.ts",
         find: "    if (twice)",
         replace: "    if (false)",
+      },
+    ],
+  },
+  {
+    name: "start-first-finding-only",
+    tests: ["tests/compile/construction-value.test.ts"],
+    says: "a Runtime start raises the first finding of the app's construction, not every one",
+    rule: "Types R11",
+    edits: [
+      {
+        file: "src/host/runtime.ts",
+        find: "    if (refusal !== undefined) return yield* failed(flowError([refusal, ...more]));",
+        replace: "    if (refusal !== undefined) return yield* failed(flowError([refusal]));",
       },
     ],
   },

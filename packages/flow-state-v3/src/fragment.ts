@@ -34,6 +34,7 @@ import { payloadOf } from "./events.ts";
 import type { Callback, Exit, GuardPort, OptionalCallback, OptionalGuard } from "./flow.ts";
 import { type ActionInternals, type GuardInternals, slot } from "./handles.ts";
 import { compiledFrom, type Exact, type FragmentExtras } from "./machine.ts";
+import { builtOrRaise } from "./compiled-of.ts";
 import { type Container, internalsOf, isMade, made, madeCallable, ownerOf } from "./made.ts";
 import { type PlacementInternals, placementsOf } from "./placement.ts";
 
@@ -238,7 +239,7 @@ const fragmentOf = (kind: "trait" | "subroutine", config: FragmentConfig, body: 
     }),
   };
 
-  const compiled = compiledFrom(definition, rooted, Option.some(extras));
+  const compiled = builtOrRaise(compiledFrom(definition, rooted, Option.some(extras)));
 
   const { each, resumable, resetOn, plain } = placementsOf({ fragment: compiled, events: hosted });
 

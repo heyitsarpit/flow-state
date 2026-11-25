@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { Effect, Option, Schema } from "effect";
 import { describe, it } from "vite-plus/test";
+import { compiledOf } from "./compiled-of.ts";
 import { actorRef, app, definition, Flow, FlowError, machine, runtimeSetup } from "./index.ts";
 
 const Lamp = definition({
@@ -23,15 +24,17 @@ describe("machine", () => {
 
     assert.throws(
       () =>
-        machine(Wrong, ({ S }) => ({
-          default: S.OFF,
-          // @ts-expect-error -- a foreign state token is a type error (Compile R14), and refused at run time
-          on: { Flip: { target: Lamp.S.ON } },
-        })),
+        compiledOf(
+          machine(Wrong, ({ S }) => ({
+            default: S.OFF,
+            // @ts-expect-error -- a foreign state token is a type error (Compile R14), and refused at run time
+            on: { Flip: { target: Lamp.S.ON } },
+          })),
+        ),
       (e: Error) =>
         invalid(e) &&
         e instanceof FlowError &&
-        e.diagnostics.some((d) => d.path.join(".") === "on.Flip.0.target"),
+        e.diagnostics.some((d) => d.path.join(".") === "Test/Wrong.on.Flip.0.target"),
     );
   });
 

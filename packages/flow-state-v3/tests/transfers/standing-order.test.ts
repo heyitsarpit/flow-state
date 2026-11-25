@@ -32,6 +32,7 @@ import { loose } from "../../src/test/loose.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
 import type { ActorRef } from "../../src/index.ts";
 import type { StandingOrder } from "../../fixtures/transfers/machines/standing-order.ts";
+import { started } from "../refusals.ts";
 
 // What a reload restores of a snapshot: all but its read rows, which no store keeps (a one-off
 // read's row is absent until its next lookup; Plan Operations O6).
@@ -47,7 +48,7 @@ const restoredAt = (cut: Cut, ref: ActorRef<typeof StandingOrder>) =>
 
 const refusal = (construct: () => unknown) => {
   try {
-    construct();
+    started(construct);
   } catch (error) {
     if (error instanceof FlowError)
       return error.diagnostics.map(

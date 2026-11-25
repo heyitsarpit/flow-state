@@ -5,6 +5,7 @@ import { results } from "../../fixtures/search/operations/reads.ts";
 import { played } from "../rules/played.ts";
 import { sweptClean } from "../fragments.ts";
 import { emitBreaches } from "../rules/emits.ts";
+import { started } from "../refusals.ts";
 
 // The results list's pager: the total and the page size are the view's props; the page is the
 // pager's own. Expected results: Changes R8, R20, I16 and its applier row C6 (an Inputs change
@@ -113,7 +114,7 @@ describe("refused props shapes (Machines O1; Runtime O3)", () => {
   // The refusal's code and each diagnostic's path, or "accepted".
   const refusal = (build: () => unknown) => {
     try {
-      build();
+      started(build);
     } catch (error) {
       if (error instanceof FlowError)
         return [error.code, ...error.diagnostics.map((d) => d.path.join("."))].join(" ");

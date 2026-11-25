@@ -7,6 +7,7 @@ import type {
   StateTree,
 } from "./definition.ts";
 import type { TreeNode } from "./construction.ts";
+import type { Finding } from "./error.ts";
 import { type Container, internalsOf } from "./made.ts";
 import type { PlacementInternals } from "./placement.ts";
 
@@ -70,6 +71,7 @@ export type DefinitionInternals = {
   // FLOW_STATE_ALLOW_UNKNOWN: a value a body names, recognised by identity.
   readonly histories: ReadonlyMap<unknown, string>;
   readonly slots: ReadonlyArray<DeclaredSlot>;
+  readonly findings: ReadonlyArray<Finding>;
 };
 
 /**

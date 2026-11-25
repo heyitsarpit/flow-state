@@ -13,6 +13,7 @@ import {
 } from "../../src/index.ts";
 import { compiledOf } from "../../src/host/inspect.ts";
 import { loose } from "../../src/test/loose.ts";
+import { started } from "../refusals.ts";
 
 const save = transaction({
   id: "Compiled/save",
@@ -66,7 +67,7 @@ const stringsIn = (view: unknown) => partsOf(view).filter(Predicate.isString);
 // The refusal a construction meets, as [code, reason].
 const refusalOfConstruct = (construct: () => unknown) => {
   try {
-    construct();
+    started(construct);
   } catch (error) {
     if (error instanceof FlowError)
       return [error.code, error.diagnostics[0].details["reason"] ?? null] as const;
@@ -116,13 +117,18 @@ describe("Compiled and its data view (Compile R16, R17, T8, T9)", () => {
     ]);
   });
 
-  it("Compile R17: untyped code that puts a function that is not a Slot into a machine's own Compiled is refused BareFunction at construct", () => {
+  it("Compile R17: untyped code that puts a function that is not a Slot into a machine's own Compiled is refused BareFunction when its Runtime starts", () => {
     const lamp = build();
     const compiled = compiledOf(lamp);
     const [first] = [...(compiled.root.get("Dim") ?? [])];
 
     const construct = () =>
-      runtimeSetup({ app: app({ id: "lamps", machines: { lamp } }) }).construct();
+      // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- a test boots its Runtime once, at its edge
+      Effect.runSync(
+        runtimeSetup({ app: app({ id: "lamps", machines: { lamp } }) })
+          .construct()
+          .ready(),
+      );
 
     // Untyped code holds the Compiled's tables as plain Maps.
     const root: Map<string, unknown> = loose(compiled.root);
