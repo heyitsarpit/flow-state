@@ -203,7 +203,26 @@ const failuresAfterUnknown = (
 export const endingChannels: Rule = {
   rule: "WriteLanes I3",
   breaches: (run) => {
-    const sent = new Set<string>();
+    // In a run where a world step put text in the store, an Attempt the run never minted came
+    // from that text: whether it was sent is outside the fault model (Records R20), so it is
+    // judged as one that may have been.
+    const minted = new Set(run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : [])));
+
+    const put = run.trace.events.some(
+      ({ record }) =>
+        TraceRecord.$is("Step")(record) &&
+        record.step._tag === "world" &&
+        record.step.words.some((w) => w._tag === "stored"),
+    );
+
+    const sent = new Set<string>(
+      run.evidence.flatMap((e) =>
+        put && e._tag === "Ended" && Option.isSome(e.attempt) && !minted.has(e.attempt.value)
+          ? [e.attempt.value]
+          : [],
+      ),
+    );
+
     const unknowns = new Map<string, ReadonlyArray<Unknown>>();
     const starting = atStart(run);
     const found: Array<string> = [];
