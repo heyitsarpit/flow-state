@@ -1111,3 +1111,7 @@ note 2026-11-25T11:24:53Z
 note 2026-11-25T11:53:47Z
     [decided: user 2026-11-25] @proposal.agent-debugger-r2 accepted (Q6-Q11 as recommended; small first, expand on
     proof); the debugger is the slice after Host A, rung 1 first.
+
+note 2026-11-25T11:57:01Z
+    [decided: user 2026-11-25] The debugger ladder (@task.V3.T157 to @task.V3.T163) runs after Host A in proving order,
+    one slice per rung, each after the one before passes.

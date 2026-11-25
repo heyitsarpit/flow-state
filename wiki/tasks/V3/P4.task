@@ -11046,3 +11046,236 @@ tasks
             --only: 15 in tests/host-faults.ts plus emit-per-step, deliver-owed-at-stop, private-fields-leak re-pointed;
             memo-kept-for-none and tx-writer-unmarked are not plantable (no public path makes a shown snapshot none:
             forget keeps the ended one; a put's mark duplicates the dirty set).
+
+    T157
+        title       Debugger rung 1 prototype, proven on an agent evaluation
+        status      draft
+        priority    high
+        blocked_by  [@T135]
+        description
+            A throwaway prototype of `flow debug` rung 1 (`record` and `at --changed`) is built and evaluated, and its
+            result decides whether production rung 1 is built.
+
+            **Why now:** the user wants a debugger that makes agents measurably more productive, built as a serial
+            ladder where each rung ships only after it beats the one before (@proposal.agent-debugger-r2, accepted
+            2026-11-25; Q8 A: prototype rung 1 first). It is the slice after Host A (@task.V3.T135), whose publication,
+            edge and store events the recorder sits beside.
+
+            **Read first:** @proposal.agent-debugger-r2 (section 1 the journal, section 3 rung 1, section 4 the
+            protocol, bars and rung 1's fault set, Q8 A); code:packages/flow-state-v3/src/host/driver.ts#drainInbox;
+            code:packages/flow-state-v3/src/core/step.ts; code:packages/flow-state-v3/tests/faults.ts.
+
+            **Approach:** the prototype lives in `packages/flow-state-v3/prototypes/debugger-rung-1/` and never becomes
+            production code (about 400 lines): the recorder through the runtime hook at the core's step entry, held in
+            memory, each command re-running its target in-process instead of reading a file, no codec. Stories and
+            scratch scripts on the test clock are both producers, so the runtime intake is what is tested. Then the
+            evaluation, by section 4's protocol exactly: Sonnet, 5 frozen faults x 2 arms x 3 runs, each run in a
+            one-commit copy with `tests/*faults.ts`, `tools/faults/` and `wiki/plans/flow/references/` removed, Spec ids
+            stripped from breach texts, scored mechanically against each fault's file and function, false root causes
+            counted apart, transcripts read by Haiku readers and checked by the Opus lead.
+
+            **Risk:** the evaluation's cost (1.2 to 3 million tokens, 2 to 3 hours with 8 runs in parallel) is spent
+            inside one usage window; builders' briefs never cite the fault set, so the prototype is not tuned to it.
+
+            May change: `packages/flow-state-v3/prototypes/debugger-rung-1/`, a scratch folder for the evaluation
+            copies. Evidence: this Task's comments.
+
+            False pass: an arm B that wins because it was handed the answer (a Spec id, a fault name, a proposal in the
+            copy) → caught by the copy's removals, the stripped Spec ids and the lead's check of every false root cause
+            and a third of the rest. Stops: a rung 1 miss after its one redesign round (the user decides whether the
+            ladder continues). User's read: the evaluation's numbers and the transcripts' reasons.
+        acceptance
+            - The prototype answers `record <target>` (verdict, the failing Story step, suspects ranked by section 3's
+              fixed signals, a `next:` line) and `at <run> <turn> [ref…] [--changed]` within the 20-line cap, on a
+              registered Story and on a scratch runtime script, as section 3's examples show.
+            - Rung 1's fault set (`exit-keeps-schedules`, `hold-skipped-without-reasons`,
+              `restore-binds-default-context`, `publish-ignores-owed-mail`, `stopped-runtime-writes`) is confirmed to
+              apply and red by a runner before the evaluation, and frozen.
+            - The evaluation ran 30 paired runs by section 4's protocol; the result table (correct root causes, false
+              root causes, median tokens to a correct answer, tool calls per arm) is in a Task comment with the verdict
+              against rung 1's bar: at least as many correct, no more false, and a 30% token cut or 3 more correct runs.
+            - On a pass, the production rung 1 Task is written in full with skill:to-task; on a miss, the transcripts'
+              reasons and one redesign on a fresh fault set; a second miss stops for the user.
+            - Correctness: the prototype is test tooling outside the package's production code, so its correctness is
+              the evaluation's own: every false root cause and a third of the rest checked against the transcript by the
+              lead; no fixture feature. Types: none, the prototype adds no public word.
+
+    T158
+        title       Debugger rung 1 in production: the journal, record and at
+        status      draft
+        priority    high
+        blocked_by  [@T157]
+
+        description
+            Production `flow debug` rung 1: the input journal written at the core's step entry, its codec, replay loop,
+            digest and drift guard, and the commands `record` and `at`.
+
+            **Why now:** built only if @task.V3.T157's evaluation passes rung 1's bar (@proposal.agent-debugger-r2, Q8
+            A); the full text, acceptance and correctness items are written with skill:to-task at that point, from the
+            prototype's lessons.
+
+            **Read first:** @proposal.agent-debugger-r2 (sections 1 to 3 and 5), @task.V3.T157's evaluation
+            comment, @plan.CommandLine.
+
+            Blocked by @task.V3.T157: its verdict decides whether this is built. A CommandLine Plan change for `debug`
+            goes through @plan.Pending when this rung passes.
+
+            May change: `src/host/`, `src/core/` (the step-entry hook only), `src/host/cli/`, `tests/`, `fixtures/`.
+            Evidence: this Task's comments.
+        acceptance
+            - Written in full with skill:to-task once @task.V3.T157 passes; until then this Task stays draft and is
+              not built.
+    T159
+        title       Debugger rung 2: why, naming the code that wrote a value
+        status      draft
+        priority    medium
+        blocked_by  [@T158]
+
+        description
+            `flow debug` rung 2 (`why`) is built in production and shipped only if its agent evaluation beats the
+            rung before.
+
+            **Why now:** the debugger is built as a serial ladder in proving order; each rung adds the fewest commands
+            that answer one question class (why is this value what it is, and which code wrote it) and ships only after
+            it is measured to make agents more productive (@proposal.agent-debugger-r2, the user's serial-ladder and
+            small-first decisions, 2026-11-25).
+
+            **Read first:** @proposal.agent-debugger-r2 (section 3, rung 2; section 4, the protocol, bars and fault-set
+            rule); the evaluation comment on @task.V3.T158.
+
+            Blocked by @task.V3.T158: this rung is planned only after that rung passed. Its full text, requirements and
+            fault set (frozen before the build, by section 4's selection rule) are written with skill:to-task at that
+            point; until then it stays draft.
+
+            May change: `src/host/`, `src/host/cli/`, `tests/`. Evidence: this Task's comments.
+
+            Stops: a miss after one redesign round on fresh faults; the user decides whether the ladder continues.
+            User's read: the evaluation's numbers and reasons.
+        acceptance
+            - Written in full with skill:to-task after @task.V3.T158 passes; built at its smallest form.
+            - Evaluated by section 4's protocol (rules hidden, answer key out of reach, 5 frozen faults x 2 arms x 3
+              runs, false root causes scored apart, transcripts read); the result table and verdict against the bar (20%
+              token cut or 3 more correct runs) in a Task comment; shipped only on a pass.
+    T160
+        title       Debugger rung 3: steps and find
+        status      draft
+        priority    medium
+        blocked_by  [@T159]
+
+        description
+            `flow debug` rung 3 (`steps`, `find`) is built in production and shipped only if its agent evaluation beats
+            the rung before.
+
+            **Why now:** the debugger is built as a serial ladder in proving order; each rung adds the fewest commands
+            that answer one question class (where is the thing I am looking for) and ships only after it is measured to
+            make agents more productive (@proposal.agent-debugger-r2, the user's serial-ladder and small-first
+            decisions, 2026-11-25).
+
+            **Read first:** @proposal.agent-debugger-r2 (section 3, rung 3; section 4, the protocol, bars and fault-set
+            rule); the evaluation comment on @task.V3.T159.
+
+            Blocked by @task.V3.T159: this rung is planned only after that rung passed. Its full text, requirements and
+            fault set (frozen before the build, by section 4's selection rule) are written with skill:to-task at that
+            point; until then it stays draft.
+
+            May change: `src/host/`, `src/host/cli/`, `tests/`. Evidence: this Task's comments.
+
+            Stops: a miss after one redesign round on fresh faults; the user decides whether the ladder continues.
+            User's read: the evaluation's numbers and reasons.
+        acceptance
+            - Written in full with skill:to-task after @task.V3.T159 passes; built at its smallest form.
+            - Evaluated by section 4's protocol (rules hidden, answer key out of reach, 5 frozen faults x 2 arms x 3
+              runs, false root causes scored apart, transcripts read); the result table and verdict against the bar (20%
+              token cut or 3 more correct runs) in a Task comment; shipped only on a pass.
+    T161
+        title       Debugger rung 4: at --diff and --follow
+        status      draft
+        priority    medium
+        blocked_by  [@T160]
+
+        description
+            `flow debug` rung 4 (`at --diff`, `at --follow`) is built in production and shipped only if its agent
+            evaluation beats the rung before.
+
+            **Why now:** the debugger is built as a serial ladder in proving order; each rung adds the fewest commands
+            that answer one question class (what changed between two points; one thing's life) and ships only after it
+            is measured to make agents more productive (@proposal.agent-debugger-r2, the user's serial-ladder and
+            small-first decisions, 2026-11-25).
+
+            **Read first:** @proposal.agent-debugger-r2 (section 3, rung 4; section 4, the protocol, bars and fault-set
+            rule); the evaluation comment on @task.V3.T160.
+
+            Blocked by @task.V3.T160: this rung is planned only after that rung passed. Its full text, requirements and
+            fault set (frozen before the build, by section 4's selection rule) are written with skill:to-task at that
+            point; until then it stays draft.
+
+            May change: `src/host/`, `src/host/cli/`, `tests/`. Evidence: this Task's comments.
+
+            Stops: a miss after one redesign round on fresh faults; the user decides whether the ladder continues.
+            User's read: the evaluation's numbers and reasons.
+        acceptance
+            - Written in full with skill:to-task after @task.V3.T160 passes; built at its smallest form.
+            - Evaluated by section 4's protocol (rules hidden, answer key out of reach, 5 frozen faults x 2 arms x 3
+              runs, false root causes scored apart, transcripts read); the result table and verdict against the bar (20%
+              token cut or 3 more correct runs) in a Task comment; shipped only on a pass.
+    T162
+        title       Debugger rung 5: until
+        status      draft
+        priority    medium
+        blocked_by  [@T161]
+
+        description
+            `flow debug` rung 5 (`until` and its predicates) is built in production and shipped only if its agent
+            evaluation beats the rung before.
+
+            **Why now:** the debugger is built as a serial ladder in proving order; each rung adds the fewest commands
+            that answer one question class (when did this first hold) and ships only after it is measured to make agents
+            more productive (@proposal.agent-debugger-r2, the user's serial-ladder and small-first
+            decisions, 2026-11-25).
+
+            **Read first:** @proposal.agent-debugger-r2 (section 3, rung 5; section 4, the protocol, bars and fault-set
+            rule); the evaluation comment on @task.V3.T161.
+
+            Blocked by @task.V3.T161: this rung is planned only after that rung passed. Its full text, requirements and
+            fault set (frozen before the build, by section 4's selection rule) are written with skill:to-task at that
+            point; until then it stays draft.
+
+            May change: `src/host/`, `src/host/cli/`, `tests/`. Evidence: this Task's comments.
+
+            Stops: a miss after one redesign round on fresh faults; the user decides whether the ladder continues.
+            User's read: the evaluation's numbers and reasons.
+        acceptance
+            - Written in full with skill:to-task after @task.V3.T161 passes; built at its smallest form.
+            - Evaluated by section 4's protocol (rules hidden, answer key out of reach, 5 frozen faults x 2 arms x 3
+              runs, false root causes scored apart, transcripts read); the result table and verdict against the bar (20%
+              token cut or 3 more correct runs) in a Task comment; shipped only on a pass.
+    T163
+        title       Debugger rung 6: check over saved journals
+        status      draft
+        priority    medium
+        blocked_by  [@T162]
+        description
+            `flow debug` rung 6 (`check` over a corpus, bisect exit codes) is built in production and shipped only if
+            its agent evaluation beats the rung before.
+
+            **Why now:** the debugger is built as a serial ladder in proving order; each rung adds the fewest commands
+            that answer one question class (did a change alter recorded behaviour) and ships only after it is measured
+            to make agents more productive (@proposal.agent-debugger-r2, the user's serial-ladder and small-first
+            decisions, 2026-11-25).
+
+            **Read first:** @proposal.agent-debugger-r2 (section 3, rung 6; section 4, the protocol, bars and fault-set
+            rule); the evaluation comment on @task.V3.T162.
+
+            Blocked by @task.V3.T162: this rung is planned only after that rung passed. Its full text, requirements and
+            fault set (frozen before the build, by section 4's selection rule) are written with skill:to-task at that
+            point; until then it stays draft.
+
+            May change: `src/host/`, `src/host/cli/`, `tests/`. Evidence: this Task's comments.
+
+            Stops: a miss after one redesign round on fresh faults; the user decides whether the ladder continues.
+            User's read: the evaluation's numbers and reasons.
+        acceptance
+            - Written in full with skill:to-task after @task.V3.T162 passes; built at its smallest form.
+            - Evaluated by section 4's protocol (rules hidden, answer key out of reach, 5 frozen faults x 2 arms x 3
+              runs, false root causes scored apart, transcripts read); the result table and verdict against the bar (the
+              right commit at least as often, in 20% fewer tokens) in a Task comment; shipped only on a pass.
