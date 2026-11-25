@@ -203,7 +203,8 @@ instructions
       package and submit ideas (the user, 2026-11-10 and 2026-11-15). A lead reads every line a sidecar wrote (the user,
       2026-11-08); re-running and logging results is skill:policy-delegation's.
     - A lead works through three context compactions and is rotated out only when a fourth is close: finish the step,
-      commit, leave a resume note (the user, 2026-11-14).
+      commit, leave a resume note (the user, 2026-11-14). For the Errors and CLI slice (@task.V3.T134) a lead works
+      through six compactions instead (the user, 2026-11-25; that slice only).
     - Who runs each step of a slice (the user, 2026-11-23): the requirements lead, at high effort, writes the
       requirements and their fix round, then stops; a fresh building lead at medium effort takes the build and every
       later fix round. A fix round's review goes back by message to the lead that wrote the verdict, so it re-runs its

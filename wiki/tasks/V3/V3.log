@@ -981,3 +981,8 @@ note 2026-11-25T00:30:18Z
 note 2026-11-25T01:08:40Z
     [decided: user 2026-11-25] "compressed outputs is a goal": agents read command output compressed (minimal reporter,
     failures and summary only), sidecars report in 20 lines at most; instructions edited.
+
+note 2026-11-25T01:13:03Z
+    [decided: user 2026-11-25] "for this round agents get 6 compactions limit": leads in the Errors and CLI slice work
+    through six compactions; and the test output keeps Vitest's format but shows only what matters (content, not
+    format).
