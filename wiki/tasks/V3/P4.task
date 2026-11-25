@@ -1265,6 +1265,13 @@ tasks
             `tests/cli/check.test.ts` ("flow graph and flow explain"), owned by that Task, with B2, B3 and the explain
             half of B4 above; this slice's build leaves them red. Builder items 7 to 9 on @task.V3.T134 apply here
             (7, 9) and there (8).
+        comment     2026-11-25T00:29:27Z
+            [decided: agent builder 2026-11-25] H8 walk, first acceptance row: every machine-stage reason leaves the
+            tokens in place (the definition made them), so a body's findings make the machine Refused; an unknown body
+            key lets the walk run, other kind findings stop it. Of the definition-stage reasons only PropWithoutDefault,
+            PersistWithoutOutput and KeyOutsideInput are kept (the machine is Blocked); the rest, and a wrong-kind
+            argument, still raise at definition(). Why: the others feed the tree, events or slots the tokens are built
+            from. Reverse: carry more reasons once each is shown not to feed a token (66c44a3d7).
     T23
         title       `nub run verify` builds and checks v3
         status      in_progress
@@ -4087,6 +4094,16 @@ tasks
             is a code but core/defect.ts still throws a plain Error. Pre-existing: faults lift-drops-unheard,
             unheard-quarantine-dropped, heard-quarantine-repeated, ensure-forgets-unheard are MISSED since 55c51bc49 (no
             incarnation Owner is made, so the quarantine path is dead).
+        comment     2026-11-25T00:04:39Z
+            Sidecar review of the build (4 Haiku, high; lead verified each), fixed in 00074dd54 and 4d75c076e. Accepted:
+            a dying forget skipped the services phase; several services finalizers were one CleanupFailed; paths and
+            classes unasserted; escape class sampled; code list checked only four; format 7 rename test passed with no
+            positive check. Changed: shop's classes are not in Story evidence, so close.test asserts them. Owed: a
+            services failure while dispose cuts the boot drops the services error (runtime.ts boot failed, Reject
+            branch), no cheap red; sentinel through snapshot, trace and record (builder item 1); empty-path messages.
+            Rejected: FlowError.message unescaped (in process, like cause, O3); backslash not escaped (JSON is exact);
+            zero-width chars (the decided class); one-line comments (the codebase's convention, lint-clean); Cause in
+            error.ts (data only).
     T102
         title       Core shapes: typed reason codes, branded runtime ids, chain state, one turn cause
         status      done
@@ -5950,6 +5967,10 @@ tasks
             Routed from @task.V3.T119's fix round: I12's Silent row is unjudged, since the store's unanswered batches
             are not kept in the World; keep them (the host's store edge) so the harness's alarm judge
             (src/host/testing/run.ts, the cut) can check a Silent alarm per awaited batch.
+        comment     2026-11-24T23:52:51Z
+            Routed from the Errors and CLI slice (lead, 2026-11-25): faults lift-drops-unheard,
+            unheard-quarantine-dropped, heard-quarantine-repeated and ensure-forgets-unheard are MISSED since 55c51bc49,
+            before that slice: no incarnation Owner is made, so the quarantine path is dead. Not fixed there.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -9103,6 +9124,16 @@ tasks
             builder item 7's decoy in tests/cli/projects/located/lamp.ts; (5) the silence option in defineConfig, then
             move tests/pending/cli into tests/cli. Then T23: exports map, flow bin, packed-consumer smoke script, verify
             over v3. Then sidecar review and the close comments.
+        comment     2026-11-25T00:29:43Z
+            Resume note (builder, second run, 2026-11-25): T100's rulings done (4d75c076e: InvariantViolation defects,
+            cast ratchet 20; 00074dd54: sidecar fix round, results on T100); quarantine faults routed to T112; A2.10
+            stays it.fails. T22 step 1 built (66c44a3d7): construction as a value, H8 decision on T22; flip lines:
+            construction-value red at the found list, the forget-dies close test at released, the services-finalizers
+            test at its diagnostics. Next, T22 steps 2-5 from the first resume note: (2) CHECKS warning rows with
+            severity in src/core/checks.ts, Built carrying warnings in src/compiled-of.ts; (3) check command in
+            src/host/cli/main.ts over constructionFindings (src/host/setup.ts), tests/cli/check.test.ts; (4) the Q7
+            location adapter, tests/cli/projects/located; (5) silence option, move tests/pending/cli into tests/cli.
+            Then T23, then close comments. Known reds: 18 (check 14, routes 3, silenced 1).
 
     T135
         title       Slice: Host A
