@@ -5958,6 +5958,10 @@ tasks
             is untested; (2) a refused batch that carried only tickets, with another still in flight, leaves an empty
             waiting batch and the next wake sends an empty write; (3) comments still naming the old quarantine, and one
             samples.ts line over 120 characters.
+        comment     2026-11-25T17:31:27Z
+            [decided: user 2026-11-25] "will take recommendations" (R23): no ref quarantine (Actors R23 as revised); the
+            gap it leaves goes here: a tab that dies without dispose() reports each cleanup failure, best effort, on
+            pagehide through the host report, shown in a real browser and by a Story.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
@@ -9301,7 +9305,7 @@ tasks
 
     T134
         title       Slice: Errors and the CLI
-        status      draft
+        status      done
         priority    medium
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -9622,7 +9626,7 @@ tasks
 
     T135
         title       Slice: Host A, the fakes, the Store port, publication and the edge
-        status      draft
+        status      done
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and

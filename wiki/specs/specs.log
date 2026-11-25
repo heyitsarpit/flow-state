@@ -872,3 +872,7 @@ note 2026-11-25T10:49:05Z
 note 2026-11-25T10:49:10Z
     Actors R23: ref quarantine dropped; an actor's end closes no Owner, so every failed cleanup is the Runtime's
     (orchestrator ruling A on @task.V3.T156).
+
+note 2026-11-25T17:31:32Z
+    Actors R23: ref quarantine removed, confirmed by the user 2026-11-25; the undisposed-tab report gap routed to
+    @task.V3.T111.

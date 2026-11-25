@@ -1158,3 +1158,7 @@ note 2026-11-25T17:17:21Z
 note 2026-11-25T17:19:17Z
     [decided: user 2026-11-25] "okay accepted": type parity (@task.V3.T148) runs after the browser slice and before P5.
     Why: P5 builds on those public types. Reverse: type parity as P5's first slice.
+
+note 2026-11-25T17:31:32Z
+    [decided: user 2026-11-25] R23 as recommended (no ref quarantine; pagehide cleanup report in @task.V3.T111). Pages
+    read: slices T134 (Errors and CLI) and T135 (Host A) closed.
