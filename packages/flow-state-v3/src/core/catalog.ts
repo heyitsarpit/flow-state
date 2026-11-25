@@ -86,6 +86,17 @@ export const StorageReason = Schema.Literals(["quota", "closed", "aborted", "fai
 export type StorageReason = typeof StorageReason.Type;
 
 /**
+ * Why a StorageFailure was reported: a store's refusal, or `overdue` for a forget skipped because
+ * the Runtime's work outlived the disposal bound, with no store called.
+ */
+export const StorageFailureReason = Schema.Literals([...StorageReason.literals, "overdue"]);
+
+/**
+ * The decoded {@link StorageFailureReason}.
+ */
+export type StorageFailureReason = typeof StorageFailureReason.Type;
+
+/**
  * Flow's closed list of diagnostic codes, each with how it is classed, whether a boot report names
  * it, its closed reasons and the Schema of its details. A code outside it is a defect in Flow; a
  * feature that produces a new code adds its row here.
@@ -151,8 +162,8 @@ export const CATALOG = {
   StorageFailure: {
     class: "Failure",
     report: true as const,
-    reasons: StorageReason.literals,
-    details: { reason: StorageReason, ...issue },
+    reasons: StorageFailureReason.literals,
+    details: { reason: StorageFailureReason, ...issue },
   },
   InvalidUsage: withReasons("Failure", ["UnknownStory", "UnknownMachine", "Arguments"], named),
   ConfigLoadFailed: withReasons(

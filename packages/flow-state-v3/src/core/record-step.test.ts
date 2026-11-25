@@ -3,10 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { withEndingsRenamed, workFromFive } from "./record-step.ts";
 import { strictly, WorkRecord } from "./record-shape.ts";
 
-// The format 7 step's rename (Operations Q8; Records R12): only Flow's own old text, an unknown's
-// reason and a NotSent's reason and why, at a work record's ending positions. An application's
-// failure tag and every input, rest or value the application wrote keep their text, whatever
-// they are named.
+// The format 7 step's rename (Operations Q8; Records R12): only Flow's own old text, at a work
+// record's ending positions: an unknown's reason, with its why when it names the same reason (a
+// refused hold saved both), and a NotSent's reason and why. An application's failure tag and every
+// input, rest or value the application wrote keep their text, whatever they are named.
 
 const OLD = "StorageRefused";
 const NEW = "StorageFailure";
@@ -63,6 +63,24 @@ const record = (renamed: boolean) => {
           attempt: `att-${SEED}-4`,
           rest: lookalike,
           ending: { channel: "success", reason: "success", value: { ending: { reason: OLD } } },
+          kept: false,
+        },
+        {
+          subject: "",
+          contract: "Bank/transfer",
+          keyText: '{"transferId":"t5"}',
+          attempt: `att-${SEED}-5`,
+          rest: lookalike,
+          ending: { channel: "unknown", reason: flow, value: { why: flow } },
+          kept: false,
+        },
+        {
+          subject: "",
+          contract: "Bank/transfer",
+          keyText: '{"transferId":"t6"}',
+          attempt: `att-${SEED}-6`,
+          rest: lookalike,
+          ending: { channel: "unknown", reason: "TimeoutError", value: { why: OLD } },
           kept: false,
         },
       ],

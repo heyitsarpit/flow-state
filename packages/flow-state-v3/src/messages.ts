@@ -27,6 +27,12 @@ const storage: Wording<"StorageFailure"> = (path, details) => {
       "Check the store; the issue clears when this source next succeeds.",
     );
 
+  if (details.reason === "overdue")
+    return said(
+      "dispose did not forget the scope's records: its work outlived the disposal bound",
+      "Nothing was deleted; forget it from a new Runtime once it has booted.",
+    );
+
   if (path[0] === "dispose" && path[1] === "forget")
     return details.reason === "failed"
       ? said(
@@ -190,8 +196,13 @@ const CONFIG_LOAD = {
     ),
   Unreadable: () =>
     said("flow.config.ts could not be read", "Make the config's apps and stories plain values."),
-  GlobUnreadable: (_, { name }) =>
-    said(`the glob ${name ?? ""} could not be read`, "List globs of readable folders."),
+  GlobUnreadable: (_, { name, other }) =>
+    other === undefined
+      ? said(`the glob ${name ?? ""} could not be read`, "List globs of readable folders.")
+      : said(
+          `${name ?? "a path"} could not be read while matching the glob ${other}`,
+          "Make the project root and every file a glob matches readable, links included.",
+        ),
   GlobEmpty: (_, { name }) =>
     said(`the glob ${name ?? ""} matches no file`, "List globs that match Story files."),
   OutsideRoot: (_, { name }) =>

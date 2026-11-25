@@ -229,6 +229,18 @@ describe("a message states only what its data proves (Diagnostics O2)", () => {
     ).toEqual(Option.some([true, false]));
   });
 
+  it("Diagnostics O2: a forget skipped because work outlived the disposal bound says so, and that nothing was deleted", () => {
+    const overdue = made("StorageFailure", "overdue", ["dispose", "forget"]);
+
+    expect(
+      Option.map(overdue, (d) => [
+        d.summary ===
+          "dispose did not forget the scope's records: its work outlived the disposal bound",
+        d.help === "Nothing was deleted; forget it from a new Runtime once it has booted.",
+      ]),
+    ).toEqual(Option.some([true, true]));
+  });
+
   it("Diagnostics O2: a forget at reason failed names no store answer; a store's own reason is named", () => {
     const said = (reason: string) =>
       Option.map(made("StorageFailure", reason, ["dispose", "forget"]), (d) => d.summary);
@@ -237,6 +249,25 @@ describe("a message states only what its data proves (Diagnostics O2)", () => {
       Option.map(said("failed"), (s) => /\bstore\b/u.test(s)),
       Option.map(said("quota"), (s) => s.includes("full")),
     ]).toEqual([Option.some(false), Option.some(true)]);
+  });
+
+  it("Diagnostics O2: an unreadable glob names the glob; an unreadable match names the file and the glob that matched it", () => {
+    const glob = madeOf("ConfigLoadFailed", { reason: "GlobUnreadable", name: "stories/*.ts" }, []);
+
+    const match = madeOf(
+      "ConfigLoadFailed",
+      { reason: "GlobUnreadable", name: "stories/gone.ts", other: "stories/*.ts" },
+      [],
+    );
+
+    expect([
+      Option.map(glob, (d) => d.summary.includes("the glob stories/*.ts")),
+      Option.map(match, (d) => [
+        d.summary.includes("the glob stories/gone.ts"),
+        d.summary.includes("stories/gone.ts") && d.summary.includes("stories/*.ts"),
+        /\bglobs? of readable folders\b/u.test(d.help),
+      ]),
+    ]).toEqual([Option.some(true), Option.some([false, true, false])]);
   });
 
   it("CommandLine O3: a run the CLI reports failed points to no cause, since the CLI prints none", () => {

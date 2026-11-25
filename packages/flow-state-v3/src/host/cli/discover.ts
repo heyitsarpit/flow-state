@@ -48,8 +48,17 @@ type LoadReason = DetailsOf<"ConfigLoadFailed">["reason"];
 
 // The project's `flow.config.ts` is missing, does not load, or lists Stories it cannot have: what
 // failed and the name it names, never what a module threw.
-const failed = (reason: LoadReason, name = "") =>
-  flowError([{ code: "ConfigLoadFailed", path: ["flow.config.ts"], details: { reason, name } }]);
+const failed = (reason: LoadReason, name = "", glob: Option.Option<string> = Option.none()) =>
+  flowError([
+    {
+      code: "ConfigLoadFailed",
+      path: ["flow.config.ts"],
+      details: Option.match(glob, {
+        onNone: () => ({ reason, name }),
+        onSome: (other) => ({ reason, name, other }),
+      }),
+    },
+  ]);
 
 /**
  * Whether a path is the root or below it.
@@ -84,11 +93,14 @@ const matches = Effect.fn("matches")(function* (root: string, pattern: string) {
 
   if (files.length === 0) return yield* failed("GlobEmpty", pattern);
 
-  // Where a path really is, its links followed: a link inside the root may lead out of it.
+  // Where a path really is, its links followed: a link inside the root may lead out of it. One
+  // that cannot be followed is named with the glob being matched.
   const real = (file: string) =>
-    Effect.mapError(fs.realPath(path.resolve(root, file)), () => failed("GlobUnreadable", file));
+    Effect.mapError(fs.realPath(path.resolve(root, file)), () =>
+      failed("GlobUnreadable", file, Option.some(pattern)),
+    );
 
-  const top = yield* real(".");
+  const top = yield* real(root);
 
   const reals = yield* Effect.forEach(
     files,

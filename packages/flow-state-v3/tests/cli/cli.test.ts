@@ -185,6 +185,36 @@ describe("configuration discovery (CommandLine O6)", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("Diagnostics O2: a matched file that cannot be read is named as that file, with the glob that matched it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flow-dangling-"));
+
+    try {
+      const source = (file: string) => new URL(file, import.meta.url).href;
+
+      writeFileSync(join(root, "package.json"), '{ "type": "module" }');
+      writeFileSync(
+        join(root, "flow.config.ts"),
+        [
+          `import { defineConfig } from "${source("../../src/host/testing/index.ts")}";`,
+          `import { errors } from "${source("./projects/errors/app.ts")}";`,
+          'export default defineConfig({ apps: [{ app: errors, stories: ["*.stories.ts"] }] });',
+        ].join("\n"),
+      );
+      symlinkSync(join(root, "nowhere.ts"), join(root, "gone.stories.ts"));
+
+      const printed = await cli(["story", "list", "--project-root", root]);
+
+      expect(printed.code).toBe(2);
+      expect([
+        printed.stderr.includes("GlobUnreadable"),
+        printed.stderr.includes("gone.stories.ts could not be read"),
+        printed.stderr.includes("the glob gone.stories.ts"),
+      ]).toEqual([true, true, false]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("public routes", () => {

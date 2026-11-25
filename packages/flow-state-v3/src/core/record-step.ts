@@ -97,18 +97,26 @@ const withMember = (json: Json, name: string, f: (member: Json) => Json) =>
 // RETURN_TYPE: a type guard narrows a JSON value to its array form.
 const isList = (json: Json): json is ReadonlyArray<Json> => Array.isArray(json);
 
-// A saved ending with Flow's own old text renamed: an unknown's reason, a NotSent's reason and why.
-// A success's or a failure's reason and value are the application's, and stay as written.
+// An ending's reason and the why its value names, both renamed.
+const reasonAndWhyRenamed = (ending: Json) =>
+  withMember(withMember(ending, "reason", renamed), "value", (value) =>
+    withMember(value, "why", renamed),
+  );
+
+// A saved ending with Flow's own old text renamed: an unknown's reason, with its why when it names
+// the same reason (a refused hold saved both), and a NotSent's reason and why. A success's or a
+// failure's reason and value, and any other unknown's value, are the application's, and stay as
+// written.
 const renamedEnding = (ending: Json) => {
   const channel = member(ending, "channel");
+  const reason = member(ending, "reason");
 
-  if (channel === "unknown") return withMember(ending, "reason", renamed);
+  if (channel === "unknown")
+    return member(member(ending, "value"), "why") === reason
+      ? reasonAndWhyRenamed(ending)
+      : withMember(ending, "reason", renamed);
 
-  return channel === "notSent"
-    ? withMember(withMember(ending, "reason", renamed), "value", (value) =>
-        withMember(value, "why", renamed),
-      )
-    : ending;
+  return channel === "notSent" ? reasonAndWhyRenamed(ending) : ending;
 };
 
 // Each value of a JSON object through `f`.

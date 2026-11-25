@@ -17,7 +17,7 @@ import { Input } from "../core/step.ts";
 import { isInFlight } from "../core/tx.ts";
 import { actorKey, type AttemptId, byCodeUnits } from "../core/world.ts";
 import { type Finding, type FlowError, flowError } from "../error.ts";
-import type { StorageReason } from "../core/catalog.ts";
+import type { StorageFailureReason } from "../core/catalog.ts";
 import { failureOf } from "./owners/failure.ts";
 import type { Driver } from "./driver.ts";
 import {
@@ -99,8 +99,9 @@ const releaseOverdue: Finding = {
   details: {},
 };
 
-// A forget that cannot know it deleted everything, or whose store refused: the store's reason.
-const unforgotten = (reason: StorageReason = "failed") =>
+// A forget that cannot know it deleted everything, or whose store refused: the store's reason, or
+// `overdue` when the work outlived the disposal bound.
+const unforgotten = (reason: StorageFailureReason = "failed") =>
   flowError([{ code: "StorageFailure", path: ["dispose", "forget"], details: { reason } }]);
 
 /**
@@ -225,7 +226,7 @@ export const makeClose = (
 
     const forgot = wanted.forget;
 
-    const deletion = () => (workClosed ? forget() : Effect.fail(unforgotten()));
+    const deletion = () => (workClosed ? forget() : Effect.fail(unforgotten("overdue")));
 
     // The forget's own failure, when it failed: a refusal's diagnostics join the close's one
     // FlowError, and a forget that died is a failed cleanup of its phase.

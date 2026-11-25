@@ -9,6 +9,7 @@ import {
   Latch,
   Layer,
   Option,
+  Predicate,
   Result,
   Schema,
 } from "effect";
@@ -27,7 +28,7 @@ import {
   transaction,
 } from "../index.ts";
 import type { Platform } from "./host.ts";
-import { Store } from "./store.ts";
+import { Store, StorageFailure } from "./store.ts";
 import type { Runtime } from "./runtime.ts";
 import { platformOver, testing } from "./testing/seam.ts";
 
@@ -219,6 +220,40 @@ describe("a cleanup outside a call that fails at the close (Actors R23, I33)", (
   });
 });
 
+describe("a forget the store refuses (Restore R10; Diagnostics O2)", () => {
+  it("Diagnostics O2: a forget whose deletion the store refuses keeps the store's own reason, never the bound's", () => {
+    const tab = platformOver(new Map(), 1);
+    const saved = new Map<string, string>();
+
+    // A store that saves every write but refuses a batch that only deletes: the forget's.
+    const store: Store["Service"] = {
+      load: Effect.sync(() => new Map(saved)),
+      write: (batch) =>
+        batch.every((w) => Option.isNone(w.value))
+          ? Effect.fail(new StorageFailure({ reason: "quota" }))
+          : Effect.sync(() => {
+              for (const w of batch)
+                Option.match(w.value, {
+                  onNone: () => saved.delete(w.key),
+                  onSome: (text) => saved.set(w.key, text),
+                });
+            }),
+    };
+
+    const runtime = readyOver(Context.add(tab.platform, Store, store), bell);
+    runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
+    tab.settle();
+
+    const { diagnostics } = diagnosticsIn(disposedPastBounds(tab, runtime, { forget: true }));
+
+    assert.deepStrictEqual(
+      diagnostics.map((d) => [d.code, d.reason]),
+      [["StorageFailure", "quota"]],
+    );
+    assert.ok(saved.size > 0, "nothing was deleted");
+  });
+});
+
 describe("a cleanup that does not end (Actors R22, R23)", () => {
   it("Actors R22, Operations R8 (Releases): a call that cannot be interrupted is waited for no longer than the bound; dispose rejects ReleaseOverdue", () => {
     const tab = platformOver(new Map(), 1);
@@ -261,9 +296,13 @@ describe("a cleanup that does not end (Actors R22, R23)", () => {
 
     assert.equal(errors, 1);
     assert.deepStrictEqual(
-      diagnostics.map((d) => d.code),
-      ["StorageFailure", "ReleaseOverdue"],
+      diagnostics.map((d) => [d.code, d.reason]),
+      [
+        ["StorageFailure", "overdue"],
+        ["ReleaseOverdue", undefined],
+      ],
     );
+    assert.ok(diagnostics[0]?.summary.includes("outlived the disposal bound"));
 
     assert.deepStrictEqual(store, kept);
   });
@@ -442,6 +481,7 @@ const diagnosticsIn = (exit: Option.Option<Exit.Exit<void, FlowError>>) =>
             path: d.path,
             classification: d.classification,
             summary: d.summary,
+            reason: Predicate.hasProperty(d.details, "reason") ? d.details.reason : undefined,
           })),
         ),
       };

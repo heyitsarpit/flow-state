@@ -245,8 +245,8 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/record-step.ts",
-        find: '  if (channel === "unknown") return withMember(ending, "reason", renamed);',
-        replace: '  if (channel !== "notSent") return withMember(ending, "reason", renamed);',
+        find: '  if (channel === "unknown")\n',
+        replace: '  if (channel !== "notSent")\n',
       },
     ],
   },
@@ -363,6 +363,63 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
         file: "tests/rules/sweep.ts",
         find: "    else if (closes(word)) open.get(slot)?.shift();",
         replace: "    else if (closes(word)) open.get(slot);",
+      },
+    ],
+  },
+
+  {
+    name: "unknown-why-kept",
+    tests: ["src/core/record-step.test.ts"],
+    says: "a refused hold's saved unknown keeps its old why beside its renamed reason",
+    rule: "Operations Q8",
+    edits: [
+      {
+        file: "src/core/record-step.ts",
+        find: '    return member(member(ending, "value"), "why") === reason',
+        replace: '    return member(member(ending, "value"), "why") === null',
+      },
+    ],
+  },
+
+  {
+    name: "glob-match-named-as-glob",
+    tests: ["src/catalog.test.ts", "tests/cli/cli.test.ts"],
+    says: "a matched file that cannot be read is called an unreadable glob",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/messages.ts",
+        find: "    other === undefined\n",
+        replace: "    other === undefined || other.length >= 0\n",
+      },
+    ],
+  },
+
+  {
+    name: "overdue-reported-failed",
+    tests: ["src/host/close.test.ts"],
+    says: "a forget skipped because work outlived the disposal bound says the store failed",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/host/close.ts",
+        find: '    const deletion = () => (workClosed ? forget() : Effect.fail(unforgotten("overdue")));',
+        replace:
+          '    const deletion = () => (workClosed ? forget() : Effect.fail(unforgotten("failed")));',
+      },
+    ],
+  },
+
+  {
+    name: "refusal-reported-overdue",
+    tests: ["src/host/close.test.ts"],
+    says: "a forget the store refused is reported as overdue, losing the store's own reason",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/host/close.ts",
+        find: "      Effect.mapError((refused) => unforgotten(refused.reason)),",
+        replace: '      Effect.mapError(() => unforgotten("overdue")),',
       },
     ],
   },
