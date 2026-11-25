@@ -21,8 +21,9 @@ export type ReportedError = {
   readonly message?: string;
   readonly stack?: string;
   readonly stacks?: ReadonlyArray<{ readonly file: string; readonly line: number; readonly column: number }>;
-  readonly expected?: string;
-  readonly actual?: string;
+  // Vitest passes the matcher's own values: a string for most, a number for `toBeGreaterThan`.
+  readonly expected?: unknown;
+  readonly actual?: unknown;
   readonly diff?: string;
 };
 
@@ -47,6 +48,8 @@ export type Options = { readonly out?: (line: string) => void; readonly color?: 
 
 const ansi = /\u001b\[[0-9;]*m/gu;
 
+const flat = (value: unknown): string =>
+  (typeof value === "string" ? value : (JSON.stringify(value) ?? String(value))).replace(/\s*\n\s*/gu, " ");
 const clip = (text: string): string => (text.length > WIDTH ? `${text.slice(0, WIDTH - 1)}…` : text);
 const lines = (text: string): Array<string> => text.split("\n").map((line) => line.trimEnd());
 const capped = (all: ReadonlyArray<string>, max: number): Array<string> =>
@@ -178,8 +181,8 @@ export default class CompactReporter {
 
       if (frame !== undefined) this.#out(`  at ${frame}`);
       for (const line of capped(lines((error.message ?? "").replace(ansi, "")), 3)) this.#out(`  ${clip(line)}`);
-      if (error.expected !== undefined) this.#out(`  expected: ${clip(error.expected.replace(/\s*\n\s*/gu, " "))}`);
-      if (error.actual !== undefined) this.#out(`  actual:   ${clip(error.actual.replace(/\s*\n\s*/gu, " "))}`);
+      if (error.expected !== undefined) this.#out(`  expected: ${clip(flat(error.expected))}`);
+      if (error.actual !== undefined) this.#out(`  actual:   ${clip(flat(error.actual))}`);
       if (error.diff !== undefined) {
         const diff = this.#color ? error.diff : error.diff.replace(ansi, "");
 

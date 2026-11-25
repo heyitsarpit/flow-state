@@ -96,6 +96,15 @@ assert.deepEqual(run(CompactReporter, [test("noisy", "passed", { logs: ["USAGE f
   "tests passed=1 failed=0 skipped=0 time=2.5s",
 ]);
 
+// A matcher that compares numbers hands the reporter numbers, not text: they print, and the run's
+// summary still ends the output.
+const counted = run(CompactReporter, [
+  test("numbers", "failed", { errors: [{ message: "expected 0 to be greater than 0", expected: 0, actual: 0 }] }),
+]);
+
+assert.ok(counted.includes("  expected: 0") && counted.includes("  actual:   0"));
+assert.equal(counted.at(-1), "tests passed=0 failed=1 skipped=0 time=2.5s");
+
 // Planted wrong reporters, each caught by the same check.
 class DropsAFailure extends CompactReporter {
   override onTestCaseResult(t: ReportedTest) {
