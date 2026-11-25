@@ -6141,6 +6141,16 @@ tasks
             Requirements re-review (reviewer, f09e199a3): T112's blockers resolved (the pagehide row with Host R17,
             control calls queue); its items resolved; the slice stays ISSUES on one T156 row
             (@review.host-a-requirements-review section 6).
+        comment     2026-11-25T08:17:42Z
+            [decided: user 2026-11-25] Final tab design, replacing this Task's earlier tab comments ("finalise one
+            thing", "i meant const second = Tab(\"second\")", "we don't need Tab.main", "keep openTab and closeTab and
+            inTab where ... we are deviating from the main tab"): a tab is a value, `const second = Tab("second")`; the
+            root chain is the default tab and there is no Tab.main; `hide`, `show`, `reload`, `freeze`, `resume` and
+            `Fake.locks.lose` take an optional Tab (none = the default tab); `openTab(tab, build)`, `inTab(tab, build)`
+            take a Tab and run build's actor words on it; `closeTab(tab?)` closes a tab, the default one when omitted;
+            `Fake.locks.absent()` takes none. Dropped: the tabs option and hideTab, showTab, reloadTab, freezeTab,
+            resumeTab. heldWrites becomes inflight. Order and a duplicate tab name stay run-time script faults. Reverse:
+            the tabs option with Tab-suffixed words.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
