@@ -9384,6 +9384,11 @@ tasks
             slices run in turn: A1 this slice (@task.V3.T112 with T111's store work), A2 @task.V3.T156 (publication and
             edge in Node, the driver's one owner), A3 @task.V3.T111 (React binding and browsers). Why: one slice fits
             about 100 reds. Reverse: re-parent T111 here and fold T156 back into it.
+        comment     2026-11-25T07:04:05Z
+            Requirements lead (2026-11-25): stopped before writing requirements; A1 sizes past the slice bound (about 85
+            reds by table, 125 by row) over three disjoint state families, and the hostile default turns only 5 existing
+            tests red, each test-side. Split, seams and three questions in @proposal.host-a1-split; T112 stays
+            in_progress, nothing in packages/ changed.
 
     T136
         title       Slice: Host B
