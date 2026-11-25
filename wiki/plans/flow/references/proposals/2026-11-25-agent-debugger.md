@@ -53,6 +53,38 @@ root cause, measured (below). Nothing interactive, nothing decorative.
 5. **Cost profile for the optimisation phase:** per-turn time and allocation, and per state, lane and entry costs,
    over the same recordings.
 
+## Intake: input journals, not Stories
+
+The debugger reads an input journal, never a Story or a Runtime directly, so real applications can be debugged as well
+as fake-backed Stories (the user, 2026-11-25: "i don't [want] the debugger to intake only stories built on fakes").
+The core is the same code in a Story and in a real app, pure and deterministic, so its turns are determined by what
+the host feeds it: events sent to actors, server answers (what came back), store answers, timer fires and clock
+readings, page events (hide, freeze, pagehide) and the mint's seed. A journal records those; replaying it in Node
+reproduces every turn exactly, with no network, browser or fake: the recorded answers stand in for the world (rr's
+model: record what is nondeterministic, replay deterministically).
+
+| Source                                                        | How the journal is made                                                                             | When                           |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Story runs on fakes                                           | the run writes it                                                                                   | v1                             |
+| A real app in development (browser or Node)                   | the dev host appends each input through the inspector sink (@plan.Inspection.O3) and exports a file | soon after v1                  |
+| End-to-end runs of the example apps in real Chrome and Safari | the same recorder                                                                                   | with the example apps          |
+| Production                                                    | an opt-in flight recorder: a redacted ring buffer (@plan.Inspection.O5), exported on an error       | later; privacy and size decide |
+
+Every command works the same on any journal, `fork` included: change one server answer at step N of a real session
+and see what Flow would have done.
+
+Limits:
+
+- The host's own decisions (the edge table, the driver, on Effect fibers and real timing) are recorded in the journal
+  too, or a host bug shows only as "the core received this".
+- The outside world is seen by its answers: the journal shows what IndexedDB or a server answered, not why.
+- Impure user code (an action reading `Date.now()` or `Math.random()`) makes a replay diverge; a state hash per turn
+  turns that into a finding ("nondeterminism at turn N, in action X").
+- A journal replays only against the build that made it, so it carries the app build's id.
+
+v1 may start with Stories, but it is built on the journal format, with Stories as its first producer; a v1 that reads
+a Story's Runtime directly would lock the debugger to fakes.
+
 ## How it makes agents productive
 
 - One tool call, one question, one bounded answer: the answer first, a line budget, `--format json` for parsing,
