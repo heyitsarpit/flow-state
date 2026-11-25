@@ -1010,3 +1010,7 @@ note 2026-11-25T01:39:33Z
 note 2026-11-25T01:45:13Z
     CLI commands audit calls (tagged on the Tasks): Q1 to T29, Q6 and Q7 to T154. Q2-Q5 and Q8-Q10 (Plan
     edits, new flags and evidence fields) wait for the user.
+
+note 2026-11-25T03:32:10Z
+    Errors and CLI slice (@task.V3.T134) passed its fourth review at 47c95ede9; T100, T22 and T23 done; page
+    T134-errors-and-cli written; T134 closes when the user reads it. Next: the reporter redesign, then @task.V3.T154.
