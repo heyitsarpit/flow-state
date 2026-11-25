@@ -11003,3 +11003,10 @@ tasks
             timers are the host wake, and no one-off lookup exists, so no task is an incarnation's and the path is dead.
             Condition: two traces here and one blind Haiku sidecar on the rule first; the build review re-checks.
             Reverse: B, one-off lookups that give a scope Owner work.
+        comment     2026-11-25T10:46:14Z
+            [decided: agent orchestrator 2026-11-25] Spec contradiction (builder 2's blind check): @spec.Operations wins
+            over Changes.spec:662. Why: @plan.Operations.O2 makes a one-off read operation a lane pointing at a shared
+            entry whose request is the entry's ("cancel on a one-off read releases the operation's wait, not the shared
+            request"), as Operations.spec's Start move forks it under the Runtime's Owner; no Plan names a request owned
+            by an incarnation. Changes.spec:662's one-off clause is deleted (logged in specs.log) and the deletion ruled
+            above goes ahead. Reverse: a Plan decision giving one-off reads their own request.
