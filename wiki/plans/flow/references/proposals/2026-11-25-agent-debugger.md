@@ -1,0 +1,101 @@
+---
+proposal agent-debugger
+status proposed 2026-11-25
+description Incomplete: an agent-first terminal debugger over recorded Flow runs; what to build, why, prior art, open questions.
+---
+# An agent-first debugger for Flow runs (proposed, incomplete)
+
+**Bottom line:** build a terminal debugger over recorded runs of Flow's runtime, designed first for coding agents and
+used by the loop's builders and reviewers: one-shot commands that answer one question about a run (state at a step,
+what changed, why a value is what it is, why something never happened, where two runs diverge) in bounded,
+citable output. No UI is in scope; a UI for humans may later read the same data. This record is a starting brief, not
+a design: nothing here is decided, and a design lead fills the open sections.
+
+**Why now:** the test system checks behaviour well (the graph, Stories that run it, run rules, planted faults), but
+nothing lets anyone look inside a run while working. `flow trace` prints a flat timeline; `flow story run` prints
+checkpoints; `inspect(runtime)` returns one cut. Builders and reviewers find the wrong side of a red, and the owner of
+a state, by reading code and guessing (Host A's ownership questions on 2026-11-25 were settled by hand-written traces
+and a blind sidecar reading Specs). That makes each slice slow, and it will make the later optimisation work slow:
+cutting and reshaping the graph's lifecycle needs to see where state and time go.
+
+**Why Flow can afford a real one:** the core is pure, synchronous and deterministic; a turn is (state, input) to
+(state, effects); ids come from the runtime's mint; a Story replays exactly. Recording every turn gives full reverse
+execution without instrumentation, the thing rr and Pernosco work hard to get.
+
+## What to build
+
+Principles: no nonsense, pure productivity. Every command earns its place by cutting an agent's time or tokens to a
+root cause, measured (below). Nothing interactive, nothing decorative.
+
+1. **Recording.** A run of any Story, generated seed or sweep sequence is recorded once: each turn's input, the state
+   before and after, the effects, and which rule, transition or edge-table row produced each change, plus every
+   fake's view and each run-rule result. Recorded runs have stable ids.
+2. **One-shot commands over a recorded run** (shape only; names open):
+
+   ```bash
+   flow debug record <story|seed>                 # run id, steps, breaches, first failing step
+   flow debug at <run> <step|checkpoint>          # the whole runtime cut there, answer first
+   flow debug diff <run> <a> <b>                  # only what changed between two steps
+   flow debug why <run> <ref> [--at <step>]       # the chain of turns and rules that produced it
+   flow debug why-not <run> <expectation>         # why an ending, write or transition never happened
+   flow debug follow <run> <ref>                  # one Attempt, lane, entry, timer or tab, birth to end
+   flow debug until <run> <predicate>             # first step where a condition over the cut holds
+   flow debug fork <run> --at <step> <world word> # what-if run beside the original, first divergence
+   flow debug compare <runA> <runB>               # two runs aligned, first divergence and its cause
+   flow debug shrink <run>                        # the smallest Story that still fails the same rule
+   ```
+
+3. **Domain references, not code locations:** actors, lanes, entries, Attempts, tabs, batches, timers, owed endings,
+   edge-table rows and run rules, with a small predicate language over the cut. Answers name Spec rules, so a reviewer
+   can check them against the Spec.
+4. **Run rules as watchpoints:** every run rule can stop a run at its first breach; a breach report includes the
+   `why` chain.
+5. **Cost profile for the optimisation phase:** per-turn time and allocation, and per state, lane and entry costs,
+   over the same recordings.
+
+## How it makes agents productive
+
+- One tool call, one question, one bounded answer: the answer first, a line budget, `--format json` for parsing,
+  nothing to page through.
+- Stateless and deterministic: the same command prints the same thing, so it can be cited as evidence in a Task
+  comment and re-run by a reviewer (the loop's "replay the red and name the wrong side" becomes "cite the command").
+- Stable ids an agent can paste into the next command; each answer ends with the next useful commands.
+- Errors say what to do, as `flow story run`'s `UnknownStory` fix line does.
+- Guardrails against wasted calls: refuse ambiguous references with the candidates listed; never print a whole cut
+  when a path was asked.
+- Measured: the planted faults in `tests/faults.ts` are a ready evaluation set. An agent gets a fault with and without
+  the debugger; time and tokens to the named root cause decide which commands stay.
+- The loop adopts it: builders and reviewers cite debug commands for every red they reason about.
+
+## Prior art to explore
+
+- Debuggers: gdb and lldb (breakpoints, watchpoints, scripting), rr (record and reverse execution), Pernosco
+  (omniscient debugging, dataflow "where did this value come from"), UndoDB, Replay.io (time travel for the web),
+  omniscient debuggers such as TOD.
+- Asking why: the Whyline (Amy Ko's "why did" and "why didn't" questions over a recorded run), provenance and
+  causality tracking.
+- Narrowing a failure: delta debugging (Zeller) and test-case shrinking (Hypothesis, fast-check), `git bisect run`
+  with a debug predicate across commits.
+- State-machine and event tools: Redux DevTools and the Elm debugger (time travel over pure updates), Stately's
+  inspector for XState, Temporal's event-history replay, the TLA+ TLC trace explorer.
+- Effect: its tracer and spans, `Effect.withSpan`, OpenTelemetry export, for the host side.
+- Interfaces: the Debug Adapter Protocol and Chrome DevTools Protocol (for a later UI or editor), and agent-computer
+  interface research (SWE-agent's ACI: concise output, guarded commands, feedback per call) for the command design.
+
+## A UI later
+
+Optional, for humans and demos: the same recordings and JSON drive a graph view with the run laid over it, timelines
+of lanes and tabs, run diffs, and an editor adapter through the Debug Adapter Protocol. Nothing in the CLI is shaped
+for it.
+
+## Open, for the design lead and the user
+
+- The CLI cap: @plan.CommandLine keeps `check`, `explain`, `graph`, `story` and `trace` only; this needs a sixth
+  command (`debug`) or a home under `trace`. The user's call.
+- @task.V3.T154 cuts internal names from CLI output for readers; the debugger needs them. A debug view keeps them,
+  the default views stay clean.
+- The recording format and its cost; whether recording is always on in tests or opt-in.
+- The predicate language: as small as answers need, or an existing one (jq paths, JSONPath).
+- Where it lands: an Epic phase or Tasks, and which first (record, at, diff, why, until first is the obvious cut).
+- Live runs: attaching to a dev Runtime through the inspector sink (@plan.Inspection.O3) and saving a dev session as a
+  Story.
