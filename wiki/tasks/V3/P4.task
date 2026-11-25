@@ -9330,6 +9330,12 @@ tasks
             keeps why StorageRefused (red by probe; ec9306b3a renamed it). (2) messages.ts GlobUnreadable says 'the glob
             X' where discover.ts:89,91 pass a file or '.'. Rest holds: once keys the whole finding, Missing reads name,
             Owner throw judged; tests red on ec9306b3a; suite red only on T154's 3; faults --only 46 of 46.
+        comment     2026-11-25T02:42:16Z
+            Second fix round (builder, 2026-11-25): both re-review blockers and the overdue reason are fixed in
+            46b194d73, each red first with a planted fault; check 0, suite red only on T154's three, faults --only over
+            the slice's 50: all caught. Open: a forget with no store call still reports failed when the Runtime never
+            booted, a disposal write was refused or unanswered, or the forget came after the close (close.ts makeForget
+            and join); only the bound case became overdue.
 
     T135
         title       Slice: Host A
