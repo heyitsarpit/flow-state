@@ -6120,6 +6120,11 @@ tasks
             refuse(), close(); `{ times }` is an option on hold and drop; idempotencyKey names a request field. (3)
             inTab(name, build) runs steps on an open tab, with a fixture Story that uses it. Why: one convention for tab
             words; a count sits on the word it limits. Reverse: the bare words and no inTab.
+        comment     2026-11-25T08:02:41Z
+            Requirements review (reviewer, 5c0680016): ISSUES. Blocking: a Hidden tab's death has no row and
+            Host.spec:725 says no second hide (marks accepted while hidden are lost); 'a control call overwriting an
+            earlier one' (acceptance item 4) has no row. Fix-round items and the user's new tab, inTab and lock
+            rows: @review.host-a-requirements-review.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -10875,3 +10880,7 @@ tasks
             Closed, c2 accepted, answered NotSent at once, store unchanged. Trace B (retry): Backoff, B2 refused again,
             c2 waits until the disposal bound. Blind Haiku: close. Why: consult Q6 (a fenced Runtime never retries).
             Reverse: retry as any refusal.
+        comment     2026-11-25T08:02:42Z
+            Requirements review (reviewer, 5c0680016): ISSUES. Blocking: emit delivery (R3, I4; acceptance item 1) has
+            no red, and emits-per-step has no target. Fix round: B3's grep is vacuous, mirror rows pass on empty sides,
+            a refused head with a landing successor needs a row or a reason: @review.host-a-requirements-review.

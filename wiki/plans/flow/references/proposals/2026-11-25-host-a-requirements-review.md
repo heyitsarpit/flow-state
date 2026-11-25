@@ -1,0 +1,98 @@
+---
+review host-a-requirements-review
+status open 2026-11-25
+description Requirements review of Host A at 5c0680016: ISSUES, three blocking gaps, twelve fix-round items.
+---
+# Requirements review of Host A (@task.V3.T135)
+
+**Verdict: ISSUES at `5c0680016`.** Three findings block the build; the fix round also takes items 4 to 12 and the
+user's new decisions (section 3). The 274 reds re-ran red (288 rows, 14 green guards); the lead's four decisions
+stand; the 23 existing reds are test-side as claimed.
+
+**Read first:** @proposal.host-a-requirements, @task.V3.T112, @task.V3.T156.
+
+## 1. Blocking
+
+1. **A Hidden tab's death has no row, and the Spec says the opposite of the decision.** Section 2 decides that a
+   Hidden tab's death reruns the hide listeners (`pagehide` follows the visibility change, as
+   `code:packages/flow-state-v3/src/host/platform/browser.ts` hears both, lines 16-27). @spec.Host's tab table
+   (`Host.spec:725`) says "Hidden: Dying (no second hide)". `tabs.test.ts` checks only the life (`Gone`), and no
+   `death.test.ts` row closes a Hidden tab. Wrong ending: a `Later` mark accepted while hidden (waiting for `at`) is
+   never issued at the death, so it is lost under both fates. Origin: the requirements (missing row) and the Spec
+   text. Missed because the tab table reads `run.tabs` only. Fix: a death row (hide, send, closeTab under `land`:
+   the mark lands) and the Spec cell rewritten.
+2. **Emit delivery has no red.** @task.V3.T156's first acceptance item says emits are delivered with the single
+   call, each shown by a Story (red first); @spec.Host.R3 and I4 are in range. No file under `tests/pending/host/`
+   or `fixtures/*/pending/` mentions an emit, and `tests/rules/emits.ts` (`emitsAfterPublication`) passes today.
+   Wrong endings: an emit delivered before the publication's snapshot listeners, or not delivered when no snapshot
+   changed; the planted fault `emits-per-step` has no target. Origin: the requirements mapping (B1).
+3. **"A control call overwriting an earlier one" has no row.** @task.V3.T112's acceptance item 4 names it; its
+   source (`wiki/tasks/V3/P5.task:534`) asks to "decide queue or refuse, test-first". A4 maps it to the endpoint-name
+   clash (`servers.test.ts:181`), which is a different routed item (`wiki/tasks/V3/P3.task:484`). Origin: the
+   requirements mapping. Fix: decide queue or refuse, with a row.
+
+## 2. Fix round (not blocking)
+
+4. Weak rows a wrong build passes (verified): `mirror.test.ts:19-31` (empty `edge` sets and `published` pass I9
+   and I7: assert non-empty); `tab-stories.test.ts:76-81` (no count of fifty); `mutate-pairs.stress.test.ts:30-39`
+   (no `applied > 0`, as `mutate.test.ts:93` has); `mutate.test.ts:87-90` (each kind's own change is never checked,
+   so any edit passes all 27); `owners.test.ts:42` (admits the root's `"root"` Report); `locks.test.ts:40` (any
+   tab's ending matches).
+5. B3's check is vacuous: `rg "incarnations: new Map"` already returns nothing (`src/host/driver.ts:142` declares
+   `const incarnations = new Map`). Use the four quarantine faults and a row, or a grep that fails today.
+6. `reload` on a Frozen tab is `TabFrozen` (`tabs.test.ts:83`) while `closeTab` on one is a death; "a reload is a
+   death and a boot" (section 2) says it should be a death with no `pagehide`, then a boot. Decide and record why.
+7. Spec drift. The decisions live only in the proposal: `Host.spec:204` (`TabLife` has no Frozen), `:752-755`
+   ("the Story has no `freeze` word"), `:725` (above), the head-refused row (no absorbing `closed` or `fenced`), and
+   T9 (cites session's double hide). The Store port's epoch, fence, `fenced`, absorbing `closed`, atomic `clear`,
+   strict durability and last opener owns have no Spec id anywhere (`rg fenced wiki/specs` finds none); the rows
+   cite Plan outcomes (Persistence O1, O7; Testing O3, O6). Put them in a Spec and cite its ids.
+8. Temporary names in package code: 24 `T112 builds … / T156 …` lines in `tests/types/host-world.test-d.ts`;
+   "the requirements chose" or "decided with the requirements" in `alphabet.test.ts:8`, `mutate.test.ts:14`,
+   `tabs.test.ts:9`, `edge-table.test.ts:7` and `tests/surface/derivation.test.ts:160` (not pending).
+9. Section 5's faults name no target row. Some have none: `capture-while-owed` (I1; @spec.Host T8 names "a
+   fan-out Story with a hide") and `emits-per-step` (finding 2).
+10. Siblings with no runtime row: `refuse()` and `close()` on a port fake (typed at `host-world.test-d.ts:147-157`,
+    run only through `Fake.http`); `drop({ times })` has no type pin; `refuseLoad` and `refuseHeld` have no row;
+    `refuse({ reason: "fenced" })` has no word row (`storage-words.test.ts:86`).
+11. `alphabet.test.ts:31-47`: 31 rows compare a constant table to itself; one row does it. The draw rows read
+    `wordsOf`, the code under test; read the generated Story's steps instead.
+12. A refused head with a later flying batch that lands (the edge's head-refused row, "others flying: Out") can
+    leave a store that is no committed prefix (@proposal.host-foundations-consult section 1). The lead decides,
+    with two traces: a row, or a reason why the decode tolerates it. Owner: @task.V3.T156.
+
+## 3. Rows the user's decisions need (fix round)
+
+- Every tab word is `xxxTab(tab, …)`: rows and fixtures renamed; type pins showing that a call with no tab, or with
+  an undeclared one, is an error; `rg heldWrites packages/flow-state-v3` returns nothing.
+- `inTab(name, build)`: tab-table rows for Shown and Hidden (it runs), Unopened (`TabNotOpen`), Gone (`TabClosed`)
+  and Frozen (`TabFrozen`); `inTab` nested in `openTab`; a type pin with `name: T`; one fixture Story that uses it.
+- `Fake.locks.lose(tab)`: rows for a tab that does not hold the lock (a `Second`) and for a Gone tab; a type pin
+  requiring the tab. `absent()` is unchanged.
+- `Fake.http`: a type pin where a route key that is not an endpoint is an error.
+
+## 4. Checked and kept
+
+- The lead's decisions are accepted. Freeze only while Hidden: the browser freezes only hidden pages. No heard
+  freeze: the hide already ran (consult Q8). `AlreadyHidden`: matches `Host.spec:722`. A held batch makes a later
+  load wait: IndexedDB orders a later transaction behind an earlier readwrite one on the same scope (consult
+  section 4). A `closed` or `fenced` head closes the edge (consult Q6), with rows at `edge-table.test.ts:360-380`.
+- The forged id (section 6): the sample's Attempt `att-…6d61696e3a38-1` (`fixtures/transfers/stories/samples.ts:154`)
+  is hex for `main:8`, the fake mint's seed for open 8. The test side is wrong; the fix gives samples ids outside
+  the mint. The other reds are consistent with the cited rules (not re-run: no suite re-run in this review).
+- No imports from outside the package; no feature that re-creates Effect.
+
+## 5. Sidecar log
+
+- Blind A: accepted the publication gaps (finding 2) and the control overwrite (3). Rejected "edge and tab cells
+  untitled": the titles are template literals (`tabs.test.ts:107`, `edge-table.test.ts:423`), one row per cell.
+  Out of range: tooling I13 to I17, I21 to I26.
+- Blind B: changed into finding 1 (Hidden death) and accepted 12 (prefix). Rejected: store close versus the edge's
+  close row (IndexedDB lets a running transaction finish, so "released, it lands" is right); an un-held batch at a
+  crash (the fake lands it at once); a duplicated store answer (`duplicate` is a server word).
+- Flip A: accepted 8 and 10. Rejected the shop single hold: `Host.spec:731` holds every batch invoked in the Dying
+  window, so one hold is enough (T7). Tab naming moved to section 3. The failure kinds were checked and are
+  legitimate.
+- Flip B: accepted 4 and 11. Noted only: substring fault matching (`tabs.test.ts:117`).
+- Cohesion: accepted 5, 8 and 10. Noted only: hand-written `"abort" | "land"` and reason unions; derive them from
+  the exported words in the build.
