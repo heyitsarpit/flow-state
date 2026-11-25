@@ -3,6 +3,7 @@ import {
   Cause,
   Clock,
   type Context,
+  Data,
   Deferred,
   Duration,
   Effect,
@@ -12,12 +13,13 @@ import {
   Scope,
 } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
+import { isStopped } from "../core/life.ts";
 import { laneKeyText } from "../core/lane-moves.ts";
 import { Input } from "../core/step.ts";
 import { isInFlight } from "../core/tx.ts";
 import { actorKey, type AttemptId, byCodeUnits } from "../core/world.ts";
 import { type Finding, type FlowError, flowError } from "../error.ts";
-import type { StorageFailureReason } from "../core/catalog.ts";
+import type { StorageFailureReason, StorageReason } from "../core/catalog.ts";
 import { failureOf } from "./owners/failure.ts";
 import type { Driver } from "./driver.ts";
 import {
@@ -104,44 +106,101 @@ const unforgotten = (reason: StorageFailureReason) =>
   flowError([{ code: "StorageFailure", path: ["dispose", "forget"], details: { reason } }]);
 
 /**
- * `dispose({ forget: true })`'s deletion: every record the scope holds, in one batch, after the
- * disposal's own writes.
+ * The Runtime's facts a forget is decided from: whether it saves at all, whether it booted with a
+ * Store and loaded the scope, whether the disposal's own writes are confirmed, whether its work
+ * closed within the disposal bound, whether the forget was asked before the close reached it, and
+ * whether a defect stopped the Runtime.
+ */
+export type ForgetFacts = {
+  readonly persistence: boolean;
+  readonly store: Option.Option<Store["Service"]>;
+  readonly loaded: boolean;
+  readonly stored: boolean;
+  readonly workClosed: boolean;
+  readonly asked: boolean;
+  readonly stopped: boolean;
+};
+
+/**
+ * What a forget does: nothing, when the Runtime saves nothing; delete the scope's records in its
+ * Store; or refuse with no store call, by why.
+ */
+export type ForgetOutcome = Data.TaggedEnum<{
+  Nothing: {};
+  Delete: { store: Store["Service"] };
+  Refuse: { reason: Exclude<StorageFailureReason, StorageReason> };
+}>;
+
+const ForgetOutcome = Data.taggedEnum<ForgetOutcome>();
+
+/**
+ * The one decision of a forget, from the Runtime's facts alone, read by every path that answers
+ * one.
  *
  * **Details**
  *
- * It fails StorageFailure with no store call when it cannot know it deleted everything, each by
- * its own reason: `unbooted` for a Runtime that never booted, `unloaded` for one whose load failed
- * (neither owned what it would delete), `unsaved` while a write of the disposal is unconfirmed (it
- * may land later). `failed` always means the store was called. A Runtime that saves nothing has
- * nothing to forget, and succeeds.
+ * A Runtime that saves nothing has nothing to delete, before anything else. A forget asked once the
+ * close passed its own is refused `late`, or `stopped` when that close began on a defect. One that
+ * cannot know it would delete everything is refused: `unbooted` (no boot, or no Store), `unloaded`
+ * (the boot's load failed), `overdue` (work outlived the disposal bound and may yet write),
+ * `unsaved` (a disposal write is unconfirmed and may land later). Otherwise it deletes; a refusal
+ * of that deletion is the store's own reason, so `failed` always means the store was called.
  */
-export const makeForget = (
+export const forgetOutcome = (facts: ForgetFacts) => {
+  const refuse = (reason: Exclude<StorageFailureReason, StorageReason>) =>
+    ForgetOutcome.Refuse({ reason });
+
+  if (!facts.persistence) return ForgetOutcome.Nothing();
+
+  if (!facts.asked) return refuse(facts.stopped ? "stopped" : "late");
+
+  if (Option.isNone(facts.store)) return refuse("unbooted");
+
+  if (!facts.loaded) return refuse("unloaded");
+
+  if (!facts.workClosed) return refuse("overdue");
+
+  return facts.stored ? ForgetOutcome.Delete({ store: facts.store.value }) : refuse("unsaved");
+};
+
+/**
+ * The Runtime's own facts for {@link forgetOutcome}, read as its close reaches the forget: whether
+ * it saves, its Store when it booted with one, whether the boot loaded the scope, whether the
+ * disposal's writes are confirmed, and whether a defect stopped it.
+ */
+export const forgetFacts = (
   driver: Driver,
   persistence: boolean,
   storeOf: () => Option.Option<Store["Service"]>,
   booted: Deferred.Deferred<void, FlowError>,
 ) =>
-  Effect.fn("Runtime.forget")(function* () {
-    if (!persistence) return;
-
-    const store = storeOf();
-
+  Effect.gen(function* () {
     const opened = (yield* Deferred.isDone(booted))
       ? Exit.isSuccess(yield* Effect.exit(Deferred.await(booted)))
       : false;
 
-    if (!opened || Option.isNone(store)) return yield* Effect.fail(unforgotten("unbooted"));
+    return {
+      persistence,
+      store: opened ? storeOf() : Option.none(),
+      loaded: driver.world().persistence,
+      stored: driver.stored(),
+      stopped: isStopped(driver.world().life),
+    };
+  });
 
-    if (!driver.world().persistence) return yield* Effect.fail(unforgotten("unloaded"));
-
-    if (!driver.stored()) return yield* Effect.fail(unforgotten("unsaved"));
-
-    yield* store.value.load.pipe(
-      Effect.flatMap((saved) =>
-        store.value.write([...saved.keys()].map((key) => ({ key, value: Option.none() }))),
+// What a decided forget did: nothing, the deletion's own refusal by the store's reason, or a
+// refusal with no store call.
+const forgetRun = (outcome: ForgetOutcome) =>
+  ForgetOutcome.$match(outcome, {
+    Nothing: () => Effect.void,
+    Delete: ({ store }) =>
+      store.load.pipe(
+        Effect.flatMap((saved) =>
+          store.write([...saved.keys()].map((key) => ({ key, value: Option.none() }))),
+        ),
+        Effect.mapError((refused) => unforgotten(refused.reason)),
       ),
-      Effect.mapError((refused) => unforgotten(refused.reason)),
-    );
+    Refuse: ({ reason }) => Effect.fail(unforgotten(reason)),
   });
 
 /**
@@ -179,12 +238,12 @@ export const heldUntilReleased = (given: Store["Service"], services: Scope.Scope
  *
  * The close runs on its own fiber from construction, and every caller joins it, so it runs exactly
  * once whoever asks and however a caller leaves. Every use of the Store, the forget's included,
- * comes before the services' release: a forget asked once the close passed its forget fails
- * StorageFailure with no store call. Once the core's life ends (within its own disposal bound), the
- * Owner tree's close is waited for at most one more bound, the forget's storage wait not counted;
- * past it the close keeps running, dispose rejects with a `ReleaseOverdue` diagnostic, and each
- * later failure goes to the host's report. A forget after a work close past its bound fails
- * StorageFailure with no store call: a task still closing may yet write. Each failed cleanup the
+ * comes before the services' release. Whether a forget deletes, has nothing to delete or is
+ * refused is {@link forgetOutcome}'s alone, both at the close's forget and for a forget asked once
+ * the close passed it. Once the core's life ends (within its own disposal bound), the Owner tree's
+ * close is waited for at most one more bound, the forget's storage wait not counted; past it the
+ * close keeps running, dispose rejects with a `ReleaseOverdue` diagnostic, and each later failure
+ * goes to the host's report. Each failed cleanup the
  * close hears (a task's, a services finalizer's, a quarantine no ensure reported) fails it with
  * one CleanupFailed keeping every Cause; a defect that stopped the Runtime is its failure instead,
  * with every cleanup's Cause beside it. Each failure was an Issue when it was found.
@@ -193,7 +252,7 @@ export const makeClose = (
   driver: Driver,
   root: Scope.Closeable,
   report: RuntimeReport,
-  forget: () => Effect.Effect<void, FlowError>,
+  facts: Effect.Effect<Omit<ForgetFacts, "workClosed" | "asked">>,
   context: () => Context.Context<never>,
   traced: Traced,
 ) => {
@@ -229,13 +288,12 @@ export const makeClose = (
     const spent = (yield* Clock.currentTimeMillis) - started;
 
     const forgot = wanted.forget;
-
-    const deletion = () => (workClosed ? forget() : Effect.fail(unforgotten("overdue")));
+    const known = { ...(yield* facts), workClosed };
 
     // The forget's own failure, when it failed: a refusal's diagnostics join the close's one
     // FlowError, and a forget that died is a failed cleanup of its phase.
     const forgotten = forgot
-      ? yield* cleanupRun(deletion(), ["forget"])
+      ? yield* cleanupRun(forgetRun(forgetOutcome({ ...known, asked: true })), ["forget"])
       : { failed: Option.none<FlowError>(), died: [] };
 
     const released = detach(Effect.andThen(Fiber.await(work), services), context);
@@ -282,7 +340,15 @@ export const makeClose = (
       onSome: (error) => error.diagnostics,
     });
 
-    return { ended, cleanups, overdue, forgot, forgotten: refused };
+    // What a forget asked once the close passed its own is answered: decided as unasked, since
+    // the Store is gone.
+    const unasked = ForgetOutcome.$match(forgetOutcome({ ...known, asked: false }), {
+      Refuse: ({ reason }) => unforgotten(reason).diagnostics,
+      Nothing: () => [],
+      Delete: () => [],
+    });
+
+    return { ended, cleanups, overdue, forgotten: forgot ? refused : unasked };
   });
 
   const shared = detach(close, context);
@@ -295,10 +361,8 @@ export const makeClose = (
     // What the close ended with: one FlowError for the whole crossing, the forget's failure in its
     // phase when one was wanted; a defect that stopped the Runtime leads it.
     join: (forgetting: boolean) =>
-      Effect.flatMap(Fiber.join(shared), ({ ended, cleanups, overdue, forgot, forgotten }) => {
-        // A forget asked once the close passed its own finds the Store released.
-        const late = forgot ? forgotten : unforgotten("late").diagnostics;
-        const forget = forgetting ? late : [];
+      Effect.flatMap(Fiber.join(shared), ({ ended, cleanups, overdue, forgotten }) => {
+        const forget = forgetting ? forgotten : [];
 
         return Option.match(
           failureOf({

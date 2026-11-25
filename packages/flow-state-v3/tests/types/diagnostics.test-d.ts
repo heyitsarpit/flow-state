@@ -1,6 +1,7 @@
 import type { Option } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import type { Evidence, ReportCode } from "../../src/host/inspect.ts";
+import { StorageFailure } from "../../src/host/persistence.ts";
 import * as Root from "../../src/index.ts";
 import { Diagnostic, type Code, type FlowError } from "../../src/index.ts";
 
@@ -10,8 +11,9 @@ import { Diagnostic, type Code, type FlowError } from "../../src/index.ts";
 
 declare const error: FlowError;
 
-// StorageFailure's closed reasons (Operations, Catalog): a store's four, and why a forget called no store.
-type StorageReason =
+// StorageFailure's closed reasons (Operations, Catalog): a store's four, and why a forget called no
+// store.
+type StorageFailureReason =
   | "quota"
   | "closed"
   | "aborted"
@@ -20,7 +22,8 @@ type StorageReason =
   | "unloaded"
   | "unsaved"
   | "overdue"
-  | "late";
+  | "late"
+  | "stopped";
 
 describe("Diagnostic and FlowError (Diagnostics O1)", () => {
   it("code is the catalog's literal union, and a misspelt code is a type error", () => {
@@ -37,7 +40,7 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
 
     /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the build makes compile */
     if (first.code === "StorageFailure")
-      expectTypeOf(first.details.reason).toEqualTypeOf<StorageReason>();
+      expectTypeOf(first.details.reason).toEqualTypeOf<StorageFailureReason>();
   });
 
   it("a Diagnostic is made from its data alone: summary and help come from the message table", () => {
@@ -60,6 +63,15 @@ describe("Diagnostic and FlowError (Diagnostics O1)", () => {
       // @ts-expect-error Diagnostics O1: a Diagnostic stores no sentence; its summary is the message table's
       summary: "the store did not answer",
     });
+  });
+
+  it("a store raises only a store's own four reasons, never a forget's", () => {
+    const refused = new StorageFailure({ reason: "quota" });
+
+    expectTypeOf(refused.reason).toEqualTypeOf<"quota" | "closed" | "aborted" | "failed">();
+
+    // @ts-expect-error Operations, Catalog: unbooted is a forget's reason, which no store raises
+    void new StorageFailure({ reason: "unbooted" });
   });
 
   it("FlowError carries typed evidence, not unknown", () => {

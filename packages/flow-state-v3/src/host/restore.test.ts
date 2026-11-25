@@ -219,6 +219,24 @@ describe("forgetting a scope (Restore R10, I18)", () => {
     expect([forgetReason(disposing), writes]).toEqual([Option.some("unloaded"), 0]);
   });
 
+  it("Restore R10: with persistence off a forget asked after the close passed it still has nothing to delete, and succeeds", () => {
+    const tab = platformOver(new Map(), 1);
+    const built = testing.build({ app: badges, scope: "test" }, tab.platform);
+
+    Effect.runFork(built.runtime.ready());
+    tab.settle();
+
+    const disposing = Effect.runFork(built.runtime.dispose());
+    tab.settle();
+    tab.advance(Duration.toMillis(RuntimeDefaults.disposalBound));
+    expect(outcome(disposing)).toBe("ran");
+
+    const forgetting = Effect.runFork(built.runtime.dispose({ forget: true }));
+    tab.settle();
+
+    expect(outcome(forgetting)).toBe("ran");
+  });
+
   it("Restore R10: with persistence off there is nothing saved, so a forget succeeds with nothing to delete", () => {
     const tab = platformOver(new Map(), 1);
     const built = testing.build({ app: badges, scope: "test" }, tab.platform);

@@ -31,6 +31,7 @@ import { endingFaults } from "./ending-faults.ts";
 import { emitFaults } from "./emit-faults.ts";
 import { uiFaults } from "./ui-faults.ts";
 import { diagnosticsFaults } from "./diagnostics-faults.ts";
+import { forgetFaults } from "./forget-faults.ts";
 import { checkFaults } from "./check-faults.ts";
 
 /**
@@ -268,6 +269,7 @@ const planted: ReadonlyArray<Fault> = [
   ...emitFaults,
   ...uiFaults,
   ...diagnosticsFaults,
+  ...forgetFaults,
   ...checkFaults,
   ...restoreFaults,
   ...recordFaults,

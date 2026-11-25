@@ -88,8 +88,8 @@ export type StorageReason = typeof StorageReason.Type;
 /**
  * Why a StorageFailure was reported: a store's refusal (the store was called), or why a forget
  * called no store: the Runtime never booted, its store did not load the scope at boot, the
- * disposal's own writes were not confirmed, its work outlived the disposal bound, or the forget
- * was asked after the close had passed it.
+ * disposal's own writes were not confirmed, its work outlived the disposal bound, the forget was
+ * asked after the close had passed it, or after a defect stopped the Runtime and began its close.
  */
 export const StorageFailureReason = Schema.Literals([
   ...StorageReason.literals,
@@ -98,6 +98,7 @@ export const StorageFailureReason = Schema.Literals([
   "unsaved",
   "overdue",
   "late",
+  "stopped",
 ]);
 
 /**

@@ -205,8 +205,8 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["src/host/close.test.ts"],
     "dispose({ forget: true }) whose close fails CleanupFailed discards the forget's StorageFailure",
     "src/host/close.ts",
-    "        const forget = forgetting ? late : [];",
-    "        const forget = forgetting && cleanups.length === 0 ? late : [];",
+    "        const forget = forgetting ? forgotten : [];",
+    "        const forget = forgetting && cleanups.length === 0 ? forgotten : [];",
   ),
   fault(
     "close-waits-unbounded",

@@ -220,6 +220,28 @@ describe("a cleanup outside a call that fails at the close (Actors R23, I33)", (
   });
 });
 
+describe("a forget with persistence off (Restore R10)", () => {
+  it("Restore R10: with persistence off, a forget whose work outlives the disposal bound has nothing to delete: only ReleaseOverdue", () => {
+    const tab = platformOver(new Map(), 1);
+
+    const built = testing.build(
+      { app: notes, services: ringingBell(Effect.never), scope: "test" },
+      tab.platform,
+    );
+
+    Effect.runSync(built.runtime.ready());
+    built.runtime.ensureActor(front).send({ _tag: "Ring", tone: "ding" });
+    tab.settle();
+
+    const { diagnostics } = diagnosticsIn(disposedPastBounds(tab, built.runtime, { forget: true }));
+
+    assert.deepStrictEqual(
+      diagnostics.map((d) => d.code),
+      ["ReleaseOverdue"],
+    );
+  });
+});
+
 describe("a forget the store refuses (Restore R10; Diagnostics O2)", () => {
   it("Diagnostics O2: a forget whose deletion the store refuses keeps the store's own reason, never the bound's", () => {
     const tab = platformOver(new Map(), 1);

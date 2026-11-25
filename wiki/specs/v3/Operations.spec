@@ -708,7 +708,7 @@ algorithm
             StorageFailure:     { class: "Failure", issue: true,  report: true,
                 // a store's four ("failed": the store was called), then why a forget called no store
                 reasons: ["quota", "closed", "aborted", "failed",
-                    "unbooted", "unloaded", "unsaved", "overdue", "late"] },
+                    "unbooted", "unloaded", "unsaved", "overdue", "late", "stopped"] },
             CleanupFailed:      { class: "ByCause", issue: false, report: true,  reasons: [] },
             ReleaseOverdue:     { class: "Failure", issue: true,  report: true,  reasons: [] },    // NEW
             RecordUndecodable: { class: "Failure", issue: true,  report: true,  reasons: [/* Records' Reason tags */] },

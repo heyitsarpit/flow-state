@@ -246,10 +246,24 @@ describe("a message states only what its data proves (Diagnostics O2)", () => {
       Option.map(made("StorageFailure", reason, ["dispose", "forget"]), (d) => d.summary);
 
     expect(
-      ["failed", "quota", "unbooted", "unloaded", "unsaved", "overdue", "late"].map((reason) =>
-        Option.map(said(reason), (s) => s.includes("the store did not delete")),
+      ["failed", "quota", "unbooted", "unloaded", "unsaved", "overdue", "late", "stopped"].map(
+        (reason) => Option.map(said(reason), (s) => s.includes("the store did not delete")),
       ),
-    ).toEqual([true, true, false, false, false, false, false].map(Option.some));
+    ).toEqual([true, true, false, false, false, false, false, false].map(Option.some));
+  });
+
+  it("Diagnostics O2: a forget's no-store help holds for each of its causes: unsaved names StorageSilent too, stopped never says the first dispose lacked forget", () => {
+    const help = (reason: string) =>
+      Option.map(made("StorageFailure", reason, ["dispose", "forget"]), (d) => d.help);
+
+    expect([
+      Option.map(
+        help("unsaved"),
+        (h) => h.includes("StorageFailure") && h.includes("StorageSilent"),
+      ),
+      Option.map(help("stopped"), (h) => h.includes("first dispose")),
+      Option.map(help("late"), (h) => h.includes("first dispose")),
+    ]).toEqual([Option.some(true), Option.some(false), Option.some(true)]);
   });
 
   it("CommandLine O3: a run the CLI reports failed points to no cause, since the CLI prints none", () => {

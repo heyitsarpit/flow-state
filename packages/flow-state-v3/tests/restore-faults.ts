@@ -71,8 +71,8 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: '    if (!driver.stored()) return yield* Effect.fail(unforgotten("unsaved"));\n',
-        replace: "",
+        find: '  return facts.stored ? ForgetOutcome.Delete({ store: facts.store.value }) : refuse("unsaved");',
+        replace: "  return ForgetOutcome.Delete({ store: facts.store.value });",
       },
     ],
   },
@@ -84,8 +84,8 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: "    if (!opened || Option.isNone(store)) return",
-        replace: "    if (Option.isNone(store)) return",
+        find: "      store: opened ? storeOf() : Option.none(),",
+        replace: "      store: storeOf(),",
       },
     ],
   },
@@ -97,9 +97,9 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: '    if (!driver.stored()) return yield* Effect.fail(unforgotten("unsaved"));',
+        find: "          store.write([...saved.keys()].map((key) => ({ key, value: Option.none() }))),",
         replace:
-          '    if (!driver.stored()) return yield* Effect.fail(unforgotten("unsaved"));\n\n    if (opened) return;',
+          "          store.write([...saved.keys()].filter(() => false).map((key) => ({ key, value: Option.none() }))),",
       },
     ],
   },

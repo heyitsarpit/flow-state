@@ -838,3 +838,8 @@ note 2026-11-25T04:30:00Z
     Operations, Catalog: StorageFailure's reasons are a store's four, where `failed` means the store was called,
     and a forget's no-store reasons `unbooted`, `unloaded`, `unsaved`, `overdue`, `late`; `silent` is its own code,
     StorageSilent. A forget with persistence off succeeds with nothing to delete (@task.V3.T100).
+
+note 2026-11-25T05:30:00Z
+    Operations, Catalog: one function, `close.ts#forgetOutcome`, decides every forget from the Runtime's facts:
+    persistence off has nothing to delete before any other fact; a forget asked after the close passed it is `late`,
+    or `stopped` when a defect began that close (@task.V3.T100).

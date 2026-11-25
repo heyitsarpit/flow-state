@@ -382,6 +382,72 @@ describe("a defect inside a step (Actors R25)", () => {
     const disposed = await Effect.runPromiseExit(runtime.dispose());
     assert.ok(Exit.isFailure(disposed) && Cause.hasDies(disposed.cause));
   });
+
+  it("Diagnostics O2: a forget asked of a Runtime a defect stopped says its close passed the forget on the defect, never to pass forget on the first dispose", async () => {
+    const broken = new Map([["actor/x", "{}"]]);
+    broken[Symbol.iterator] = () => {
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the planted defect that stops the Runtime
+      throw new Error("the store's records cannot be read");
+    };
+
+    const platform = Context.add(
+      Context.make(
+        Host,
+        Host.of({
+          hidden: () => false,
+          onHidden: () => () => undefined,
+          sessionSeed: "0".repeat(32),
+          freezeValues: true,
+          workClock: Option.none(),
+          report: () => undefined,
+        }),
+      ),
+      Store,
+      Store.of({ load: Effect.succeed(broken), write: () => Effect.void }),
+    );
+
+    const { runtime } = buildRuntime(
+      {
+        app: app({ id: "broken", machines: { door: DoorMachine } }),
+        scope: "broken",
+        persistence: {},
+        services: Layer.succeed(Bell, { ring: () => Effect.succeed("ding") }),
+      },
+      platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    await Effect.runPromiseExit(runtime.ready());
+    const disposed = await Effect.runPromiseExit(runtime.dispose({ forget: true }));
+
+    // The forget's diagnostic, wherever the Cause keeps the FlowError.
+    const forgot = Exit.isFailure(disposed)
+      ? disposed.cause.reasons.flatMap((r) => {
+          // FLOW_STATE_ALLOW_UNKNOWN: a Cause holds whatever failed or died.
+          // RETURN_TYPE: a die's defect and a fail's error are each whatever was raised.
+          const errorOf = (): unknown => {
+            if (Cause.isDieReason(r)) return r.defect;
+
+            return Cause.isFailReason(r) ? r.error : null;
+          };
+
+          const error = errorOf();
+
+          return error instanceof FlowError
+            ? error.diagnostics.filter((d) => d.code === "StorageFailure")
+            : [];
+        })
+      : [];
+
+    assert.deepStrictEqual(
+      forgot.map((d) => [
+        Predicate.hasProperty(d.details, "reason") ? d.details.reason : "",
+        d.help.includes("first dispose"),
+      ]),
+      [["stopped", false]],
+    );
+  });
 });
 
 // A session seed whose next text read throws once, after it is armed: that mint fails inside its

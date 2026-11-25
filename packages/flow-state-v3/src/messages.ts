@@ -39,12 +39,16 @@ const UNFORGOTTEN = {
   },
   unsaved: {
     why: "the disposal's own writes were not confirmed",
-    help: "Check the store's earlier StorageFailure; nothing was deleted, so forget them from a new Runtime once the store answers.",
+    help: "Check the store's earlier StorageFailure or StorageSilent; nothing was deleted, so forget them from a new Runtime once the store answers.",
   },
   overdue: { why: "its work outlived the disposal bound", help: FROM_NEW_RUNTIME },
   late: {
     why: "forget was asked after the close had passed it",
     help: "Pass forget: true on the first dispose call.",
+  },
+  stopped: {
+    why: "a defect stopped the Runtime and its close passed the forget before it was asked",
+    help: FROM_NEW_RUNTIME,
   },
 } as const satisfies Record<
   Exclude<StorageFailureReason, StorageReason>,

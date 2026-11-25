@@ -4,7 +4,7 @@ import type { Evidence } from "../core/evidence.ts";
 import { dependentsOf, Input } from "../core/step.ts";
 import { endedBy, isStopped, Verdict } from "../core/life.ts";
 import { type ActorId, actorKey, sameActor, type Wiring } from "../core/world.ts";
-import { heldUntilReleased, makeClose, makeForget, type Unsettled, unsettledOf } from "./close.ts";
+import { forgetFacts, heldUntilReleased, makeClose, type Unsettled, unsettledOf } from "./close.ts";
 import { inputFieldsOf, LOCAL_PREFIX } from "../core/identity.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
 import type { Parts } from "../derive.ts";
@@ -380,9 +380,9 @@ export const buildRuntime = <R = never, A extends App = App>(
     });
   });
 
-  const forget = makeForget(driver, persistence, () => store, booted);
+  const facts = forgetFacts(driver, persistence, () => store, booted);
 
-  const close = makeClose(driver, root, report, forget, context, traced);
+  const close = makeClose(driver, root, report, facts, context, traced);
 
   // Local actors are numbered by the Runtime that creates them; they never persist or outlive it.
   let locals = 0;
