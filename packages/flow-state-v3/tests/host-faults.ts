@@ -233,7 +233,7 @@ export const hostFaults: ReadonlyArray<Fault> = [
   {
     name: "hide-skips-owed-mail",
     rule: "Host R1",
-    tests: ["tests/host/hide-drain.test.ts"],
+    tests: ["src/host/hide-drain.test.ts"],
     says: "a hide captures without serving the owed mail first, so its batch misses what that mail changed",
     edits: [
       {
