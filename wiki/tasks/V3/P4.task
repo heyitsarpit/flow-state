@@ -6191,6 +6191,12 @@ tasks
             (the test); lock, storage and tab Story rows counted ensure batches (the tests; now acknowledging batches
             only); host-world pins: closeTab and reload take (options) or (tab, options), and a scope's checkpoint name
             joins the Story's names.
+        comment     2026-11-25T10:34:15Z
+            [decided: user 2026-11-25] "accepted recommendation": (1) SecondTabNoPersistence is a Plan code;
+            @plan.Diagnostics already lists it (Persistence and lazy features), so it moves from AWAITING to PLAN_CODES
+            in src/catalog.test.ts, no Plan edit. (2) A Fake.server control name that clashes with an endpoint raises
+            its own message naming both clashing names and the server, not NameCollision's props message. Reverse:
+            reuse NameCollision.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done

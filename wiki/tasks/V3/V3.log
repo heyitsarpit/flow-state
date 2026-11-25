@@ -1079,3 +1079,11 @@ note 2026-11-25T08:36:25Z
 note 2026-11-25T09:33:56Z
     [deferred: user 2026-11-25] The multi-tab model (keep O7's exclusion and revise takeover, or one owner serving every
     tab) is decided at P5's start; see @proposal.tab-takeover. Reopen if: P5 starts.
+
+note 2026-11-25T10:31:34Z
+    Host A builder 1 rotated at 94c4e8819 (283 reds down to 41); builder 2 started from T135's resume note. Two user
+    questions open.
+
+note 2026-11-25T10:34:17Z
+    [decided: user 2026-11-25] SecondTabNoPersistence joins the code list; a fake-server name clash gets its own message
+    (on @task.V3.T112).
