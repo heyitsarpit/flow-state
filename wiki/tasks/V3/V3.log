@@ -995,3 +995,6 @@ note 2026-11-25T01:27:04Z
 note 2026-11-25T01:27:06Z
     Resume (2026-11-25 06:55 IST): T134 third builder finishing T23 and close (six compactions allowed); check-rules
     audit (Sonnet) running. User pending: three report codes; Flow-owned commit deadline (P5?).
+
+note 2026-11-25T01:29:21Z
+    Errors and CLI T100, T22, T23 at review (through ec9306b3a); slice close review sent to its requirements reviewer.
