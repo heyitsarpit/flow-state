@@ -10613,3 +10613,7 @@ tasks
             - The last line is one parseable summary (passed, failed, skipped, slow, time).
             - A test slower than its recorded time by a set margin is flagged.
             - A planted wrong reporter (dropping a failure, or printing a passing name) is caught by a test.
+        comment     2026-11-25T03:41:28Z
+            Compact reporter in tools/reporter (default for nub run test; --reporter=verbose still works; faults
+            unchanged). Slow = >10 s or >3x file median (>=2 s, 5+ tests): 48 flagged in a full run, top 5 listed.
+            Reporter tests run first in nub run test.

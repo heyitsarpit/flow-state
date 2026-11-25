@@ -404,6 +404,8 @@ export default defineConfig({
     ignorePatterns: frozen,
   },
   test: {
+    // What matters first: tools/reporter/compact-reporter.ts. Pass `--reporter=verbose` for every name.
+    reporters: ["./tools/reporter/compact-reporter.ts"],
     include: stressRun ? [stressTests] : ["packages/**/*.test.ts"],
     testTimeout: coverageRun ? 12_500 : 5000,
     // The real-browser tests run only under tools/browser/vitest.config.ts (`nub run test:browser`).
