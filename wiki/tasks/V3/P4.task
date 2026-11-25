@@ -10993,3 +10993,13 @@ tasks
             (answers in issue order), since the edge table issues behind a flying batch. Not built: publication.ts, one
             Owner per scope, project and the crossings list, mirror rows, the four quarantine faults; MOST_IN_TESTING is
             10 (Fake.http's two crossings) until the crossings list replaces the ratchet.
+        comment     2026-11-25T10:44:09Z
+            [decided: agent orchestrator 2026-11-25] Owner per scope (builder 2's question): A, delete the dead
+            incarnation path (the driver's incarnations map, ref quarantine, EndWork's "ref" report) and the four faults
+            lift-drops-unheard, unheard-quarantine-dropped, heard-quarantine-repeated, ensure-forgets-unheard; drop
+            Actors R23's ref-quarantine clause (logged in specs.log); owners.test.ts states every task runs under the
+            Runtime's work and an actor's end closes no Owner, with a fault forking a lane's write under a per-actor
+            Owner. Why: reads run in the Runtime's work, writes belong to lanes that outlive their actor (WriteLanes),
+            timers are the host wake, and no one-off lookup exists, so no task is an incarnation's and the path is dead.
+            Condition: two traces here and one blind Haiku sidecar on the rule first; the build review re-checks.
+            Reverse: B, one-off lookups that give a scope Owner work.
