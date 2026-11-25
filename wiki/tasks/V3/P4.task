@@ -10589,6 +10589,12 @@ tasks
             dormant row; I20 has a breach and a pass for image, forget and progress, with twin fate-out-of-order-swept
             for progress; the every-step row needs a one-step dispose reported; reach rows are probes over judged runs.
             Details: @proposal.host-b-requirements sections 2 and 3.
+        comment     2026-11-25T18:11:34Z
+            [decided: agent orchestrator 2026-11-25] Accepted from the requirements fix round: the disposal's Exit lives
+            in run.disposals, one per disposeRuntime step (replaces the earlier run.end.disposal call, since run.end has
+            the checkpoint's type); the Cut gains end.records.images and end.records.clears for the I20 rows. Why: each
+            fact sits where its type already lives; fields, not new concepts. Reverse: run.end.disposal; I20 judged from
+            evidence alone.
 
     T148
         title       Slice: Plan-to-types parity
