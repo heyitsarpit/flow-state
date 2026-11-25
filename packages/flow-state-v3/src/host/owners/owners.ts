@@ -1,4 +1,5 @@
 import {
+  Array as Arr,
   Cause,
   type Clock,
   Context,
@@ -463,12 +464,31 @@ export const waitAtMost = <A, E>(fiber: Fiber.Fiber<A, E>, bound: Duration.Durat
   );
 
 /**
- * Closes a Scope that holds no tasks (the services' root), judged by the rule every task's cleanup
- * is: the failures its finalizers left, none for a pure interrupt.
+ * A cleanup run in place to its end: its typed failure, or the failed cleanup at `at` it left when
+ * it died.
+ */
+export const cleanupRun = <E>(cleanup: Effect.Effect<void, E>, at: ReadonlyArray<string>) =>
+  cleanup.pipe(
+    Effect.match({
+      onFailure: (error) => ({ failed: Option.some(error), died: Arr.empty<Heard>() }),
+      onSuccess: () => ({ failed: Option.none<E>(), died: Arr.empty<Heard>() }),
+    }),
+    Effect.catchDefect((died) =>
+      Effect.succeed({ failed: Option.none<E>(), died: [{ cause: Cause.die(died), at }] }),
+    ),
+  );
+
+/**
+ * Closes a Scope that holds no tasks (the services' root): one failed cleanup per failure its
+ * finalizers left, none for an interrupt.
  */
 export const releaseScope = (scope: Scope.Closeable) =>
   Effect.map(Effect.exit(Scope.close(scope, Exit.void)), (released) =>
-    Exit.isFailure(released) ? Option.toArray(cleanupOf(released.cause)) : [],
+    Exit.isFailure(released)
+      ? released.cause.reasons.flatMap((reason) =>
+          Cause.isInterruptReason(reason) ? [] : [Cause.fromReasons([reason])],
+        )
+      : [],
   );
 
 /**

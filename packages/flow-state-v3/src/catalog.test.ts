@@ -11,8 +11,8 @@ import { render } from "./render.ts";
 
 const SAMPLES = 200;
 
-// Every code Diagnostics O2 lists that Flow produces today or that this slice adds
-// (InvariantViolation, O2; the command line's three, CommandLine O1, O3, O6), with RunFailed and
+// Every code Diagnostics O2 lists (InvariantViolation, O2; the command line's three, CommandLine
+// O1, O3, O6), with RunFailed and
 // RecordKept and the report codes of `src/core/evidence.ts` the Plan names. A code
 // outside the Plan's closed vocabulary is a defect in Flow (Diagnostics R7).
 const PLAN_CODES = [
@@ -101,9 +101,7 @@ describe("one catalog (Operations R13, I18; Diagnostics R7)", () => {
     const known: ReadonlyArray<string> = [...PLAN_CODES, ...AWAITING];
     const codes: ReadonlyArray<string> = Errors.Code.literals;
 
-    for (const report of [...PLAN_CODES.slice(-4), ...AWAITING, "RecordKept"])
-      expect(codes).toContain(report);
-    expect(codes.filter((c) => !known.includes(c))).toEqual([]);
+    expect(codes.toSorted()).toEqual(known.toSorted());
   });
 
   it("Diagnostics O1: a code outside the catalog is refused on decode", () => {

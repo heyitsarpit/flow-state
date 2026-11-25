@@ -7,8 +7,7 @@ import { render, renderAll } from "./render.ts";
 // Safe rendering (Diagnostics O4, R10, I10, T6): the formatters are the only place that escapes;
 // a Diagnostic keeps its data raw. Every control character from a path, a detail, the summary or
 // the help is escaped in every format, the output shows no raw input, stack or Cause, and never
-// a location the Diagnostic does not hold. The formatters are built by the Errors slice; until
-// then this file is outside the type check and every test here is red.
+// a location the Diagnostic does not hold.
 
 const FORMATS = ["text", "terse", "json"] as const;
 
@@ -28,6 +27,17 @@ const HOSTILE = [
   "para\u2029graph",
   "\u202eexe.txt",
   "iso\u2066late\u2069",
+  // Every character of the escaped class, walked whole rather than sampled.
+  String.fromCodePoint(
+    ...[
+      [0x00, 0x1f],
+      [0x7f, 0x9f],
+      [0x61c, 0x61c],
+      [0x200e, 0x200f],
+      [0x2028, 0x202e],
+      [0x2066, 0x2069],
+    ].flatMap(([from = 0, to = 0]) => Array.from({ length: to - from + 1 }, (_, i) => from + i)),
+  ),
 ] as const;
 
 // A raw control character or a character that reorders or splits text, other than the newline a
@@ -88,7 +98,11 @@ const checkLeaf = (d: Diagnostic, text: string, leaf: string, hostile: Diagnosti
     expect(shown).toContain(hostile.code);
   }
 
-  expect(render(hostile, "text").split("\n").length).toBe(render(clean, "text").split("\n").length);
+  expect([
+    render(hostile, "text").split("\n").length,
+    render(hostile, "terse").split("\n").length,
+    render(hostile, "json").split("\n").length,
+  ]).toEqual([render(clean, "text").split("\n").length, 1, 1]);
 };
 
 describe("safe rendering (Diagnostics O4, R10, I10)", () => {

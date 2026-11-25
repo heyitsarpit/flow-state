@@ -26,8 +26,12 @@ export type Crossing = {
   readonly overdue: ReadonlyArray<Finding>;
 };
 
-// The phase a failed cleanup ran in: the Runtime's work, or its services' release.
-const phaseOf = (heard: Heard) => (heard.at[0] === "services" ? "services" : "work");
+type Phase = "work" | "forget" | "services";
+
+// The phase a failed cleanup ran in: the Runtime's work, its forget, or its services' release.
+// RETURN_TYPE: the phase union, which a read of a path's first segment widens to string.
+const phaseOf = (heard: Heard): Phase =>
+  heard.at[0] === "services" || heard.at[0] === "forget" ? heard.at[0] : "work";
 
 // One failed cleanup as its own CleanupFailed, at the crossing, its phase and where it ran,
 // classed by its own Cause.
@@ -49,13 +53,14 @@ const cleanupFailed = (where: Crossing["where"], reason: Crossing["reason"]) => 
  * diagnostics, and one reason in the combined Cause.
  */
 export const failureOf = ({ where, reason, primary, cleanups, forget, overdue }: Crossing) => {
-  const inPhase = (phase: "work" | "services") =>
+  const inPhase = (phase: Phase) =>
     cleanups.filter((h) => phaseOf(h) === phase).map(cleanupFailed(where, reason));
 
   const diagnostics = [
     ...primary.map((p) => diagnosticOf(p.finding, Option.some(p.cause))),
     ...inPhase("work"),
     ...forget,
+    ...inPhase("forget"),
     ...inPhase("services"),
     ...overdue.map((f) => diagnosticOf(f, Option.none())),
   ];

@@ -124,8 +124,8 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/owners/failure.ts",
-        find: '    ...forget,\n    ...inPhase("services"),',
-        replace: '    ...inPhase("services"),\n    ...forget,',
+        find: '    ...forget,\n    ...inPhase("forget"),\n    ...inPhase("services"),',
+        replace: '    ...inPhase("services"),\n    ...forget,\n    ...inPhase("forget"),',
       },
     ],
   },
@@ -191,6 +191,33 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
         file: "src/core/defect.ts",
         find: '  raise(flowError([{ code: "InvariantViolation", path: [], details: { name: rule } }]));',
         replace: "  raise(new Error(rule) as never);",
+      },
+    ],
+  },
+  {
+    name: "forget-defect-dropped",
+    tests: ["src/host/close.test.ts"],
+    says: "a forget that dies is no CleanupFailed",
+    rule: "Operations I17",
+    edits: [
+      {
+        file: "src/host/owners/owners.ts",
+        find: "      Effect.succeed({ failed: Option.none<E>(), died: [{ cause: Cause.die(died), at }] }),",
+        replace: "      Effect.succeed({ failed: Option.none<E>(), died: Arr.empty<Heard>() }),",
+      },
+    ],
+  },
+  {
+    name: "services-failures-merged",
+    tests: ["src/host/close.test.ts"],
+    says: "the services' finalizers that failed are one CleanupFailed",
+    rule: "Operations I17",
+    edits: [
+      {
+        file: "src/host/owners/owners.ts",
+        find: "          Cause.isInterruptReason(reason) ? [] : [Cause.fromReasons([reason])],",
+        replace:
+          "          Cause.isInterruptReason(reason) || reason !== released.cause.reasons[0] ? [] : [released.cause],",
       },
     ],
   },

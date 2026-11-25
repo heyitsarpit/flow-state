@@ -48,9 +48,9 @@ describe("many checks whose abort hooks throw, and a session that fails to close
     const run = await manyChecksCleanupsFail.run();
     const names = named(run.evidence);
 
-    expect(names).toHaveLength(CHECKING + 1);
-    expect(new Set(names.slice(0, CHECKING)).size).toBe(CHECKING);
-    expect(names.slice(0, CHECKING).every((n) => n.endsWith(" intent"))).toBe(true);
-    expect(names.at(-1)).toBe("services");
+    expect(names.slice(0, CHECKING).toSorted()).toEqual(
+      Array.from({ length: CHECKING }, (_, n) => `checkout-${n + 1} intent`).toSorted(),
+    );
+    expect(names.slice(CHECKING)).toEqual(["services"]);
   });
 });

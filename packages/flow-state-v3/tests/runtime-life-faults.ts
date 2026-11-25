@@ -142,8 +142,8 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["src/host/cleanups.test.ts"],
     "a quarantine no ensure reported is left out of dispose's CleanupFailed, so its failure is reported nowhere",
     "src/host/close.ts",
-    "    const cleanups = [...report.late(), ...driver.unheard()];",
-    "    const cleanups = [...report.late()];",
+    "    const cleanups = [...report.late(), ...driver.unheard(), ...forgotten.died];",
+    "    const cleanups = [...report.late(), ...forgotten.died];",
   ),
   fault(
     "abort-interrupts-wait",

@@ -70,16 +70,30 @@ const restoredWith = async (reason: string) => {
 };
 
 describe("a saved refusal under its old name (Diagnostics O1)", () => {
-  it("Records: the derived record is read: the restored transfer's ending is heard", async () => {
+  it("Records: the derived record is read: the boot writes it again at the current format, its ending kept", async () => {
     const run = await restoredWith("Rejected");
+    const work = Schema.decodeUnknownSync(Json)(run.checkpoints.restored.records.stored.get(KEY));
 
-    expect(run.checkpoints.restored.read(account)?.memory.notice).not.toBe("");
+    expect([
+      at(work, "format"),
+      Schema.encodeSync(Json)(at(work, "body", "rows")).includes(
+        '"ending":{"channel":"notSent","reason":"Rejected"',
+      ),
+    ]).toEqual([7, true]);
   });
 
   it("Diagnostics O1: after the boot reads a record saved with StorageRefused, no stored text, evidence or trace holds the old name", async () => {
     const run = await restoredWith(OLD);
     const stored = [...run.checkpoints.restored.records.stored.values()].join("\n");
 
+    const work = Schema.decodeUnknownSync(Json)(run.checkpoints.restored.records.stored.get(KEY));
+
+    expect([
+      at(work, "format"),
+      Schema.encodeSync(Json)(at(work, "body", "rows")).includes(
+        '"ending":{"channel":"notSent","reason":"StorageFailure"',
+      ),
+    ]).toEqual([7, true]);
     expect(stored).not.toContain(OLD);
     expect(Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))(run.evidence)).not.toContain(
       OLD,

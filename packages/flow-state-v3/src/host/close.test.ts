@@ -424,7 +424,13 @@ const diagnosticsIn = (exit: Option.Option<Exit.Exit<void, FlowError>>) =>
       return {
         errors: errors.length,
         diagnostics: errors.flatMap((e) =>
-          e.diagnostics.map((d) => ({ code: d.code, phase: d.path[1], summary: d.summary })),
+          e.diagnostics.map((d) => ({
+            code: d.code,
+            phase: d.path[1],
+            path: d.path,
+            classification: d.classification,
+            summary: d.summary,
+          })),
         ),
       };
     },
@@ -445,9 +451,13 @@ describe("one failure for a crossing of cleanup (Operations R9, I17; Diagnostics
 
     assert.equal(errors, 1);
     assert.deepStrictEqual(
-      diagnostics.map((d) => d.code),
-      ["CleanupFailed", "CleanupFailed"],
+      diagnostics.map((d) => [d.code, d.classification, d.path.slice(0, 2), d.path.length]),
+      [
+        ["CleanupFailed", "Defect", ["dispose", "work"], 3],
+        ["CleanupFailed", "Defect", ["dispose", "work"], 3],
+      ],
     );
+    assert.equal(new Set(diagnostics.map((d) => d.path[2])).size, 2, "each at its own task");
     assert.ok(
       diagnostics.every((d) => !/\d/u.test(d.summary)),
       "no summary holds a number",
@@ -491,6 +501,20 @@ const bootHangsTab = (cleanup: string) => {
   const store: Store["Service"] = {
     load: Effect.onInterrupt(Effect.never, () => Effect.die(cleanup)),
     write: () => Effect.void,
+  };
+
+  return { ...tab, platform: Context.add(tab.platform, Store, store) };
+};
+
+// A tab whose store deletes nothing: the forget's batch dies with `crash`.
+const forgetDiesTab = (crash: string) => {
+  const tab = platformOver(new Map(), 1);
+  const own = Context.get(tab.platform, Store);
+
+  const store: Store["Service"] = {
+    load: own.load,
+    write: (writes) =>
+      writes.every((w) => Option.isNone(w.value)) ? Effect.die(crash) : own.write(writes),
   };
 
   return { ...tab, platform: Context.add(tab.platform, Store, store) };
@@ -557,6 +581,61 @@ describe("the close's own failures (Runtime O6)", () => {
         ["StorageFailure", "forget"],
         ["CleanupFailed", "services"],
       ],
+    );
+  });
+
+  it("Operations I17: two services finalizers that die are two CleanupFailed diagnostics at services", () => {
+    const tab = platformOver(new Map(), 1);
+
+    const closing = (line: string) =>
+      Layer.effectDiscard(Effect.addFinalizer(() => Effect.die(`the ${line} line did not close`)));
+
+    const runtime = readyOver(
+      tab.platform,
+      Layer.mergeAll(bell, closing("first"), closing("second")),
+    );
+
+    runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
+    tab.settle();
+
+    const { errors, diagnostics } = diagnosticsIn(disposedPastBounds(tab, runtime));
+
+    assert.equal(errors, 1);
+    assert.deepStrictEqual(
+      diagnostics.map((d) => [d.code, d.classification, d.path]),
+      [
+        ["CleanupFailed", "Defect", ["dispose", "services"]],
+        ["CleanupFailed", "Defect", ["dispose", "services"]],
+      ],
+    );
+  });
+
+  it("Runtime O6, Operations I17: a forget that dies is a CleanupFailed Defect at forget, and the services phase still runs", () => {
+    const tab = forgetDiesTab("SECRET-the-store-crashed");
+    const released: Array<string> = [];
+
+    const services = Layer.merge(
+      bell,
+      Layer.effectDiscard(Effect.addFinalizer(() => Effect.sync(() => void released.push("line")))),
+    );
+
+    const runtime = readyOver(tab.platform, services);
+    runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
+    tab.settle();
+
+    const ended = disposedPastBounds(tab, runtime, { forget: true });
+
+    const failed = Option.flatMap(Option.filter(ended, Exit.isFailure), (exit) =>
+      Cause.findErrorOption(exit.cause),
+    );
+
+    assert.deepStrictEqual(released, ["line"]);
+    assert.deepStrictEqual(
+      Option.map(failed, (e) => e.diagnostics.map((d) => [d.code, d.classification, d.path])),
+      Option.some([["CleanupFailed", "Defect", ["dispose", "forget"]]]),
+    );
+    assert.ok(
+      Option.exists(failed, (e) => e.diagnostics.every((d) => !d.summary.includes("SECRET"))),
     );
   });
 });

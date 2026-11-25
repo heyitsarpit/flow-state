@@ -21,6 +21,7 @@ import type { StorageReason } from "../core/catalog.ts";
 import { failureOf } from "./owners/failure.ts";
 import type { Driver } from "./driver.ts";
 import {
+  cleanupRun,
   detach,
   OwnerRecord,
   releaseTraced,
@@ -226,13 +227,11 @@ export const makeClose = (
 
     const deletion = () => (workClosed ? forget() : Effect.fail(forgetFailed()));
 
-    // The forget's own failure, when it failed: its diagnostics join the close's one FlowError.
+    // The forget's own failure, when it failed: a refusal's diagnostics join the close's one
+    // FlowError, and a forget that died is a failed cleanup of its phase.
     const forgotten = forgot
-      ? yield* Effect.match(deletion(), {
-          onFailure: (error) => error.diagnostics,
-          onSuccess: () => [],
-        })
-      : [];
+      ? yield* cleanupRun(deletion(), ["forget"])
+      : { failed: Option.none<FlowError>(), died: [] };
 
     const released = detach(Effect.andThen(Fiber.await(work), services), context);
 
@@ -271,9 +270,14 @@ export const makeClose = (
     }
 
     // Every cleanup that failed, in the phase it ran in.
-    const cleanups = [...report.late(), ...driver.unheard()];
+    const cleanups = [...report.late(), ...driver.unheard(), ...forgotten.died];
 
-    return { ended, cleanups, overdue, forgot, forgotten };
+    const refused = Option.match(forgotten.failed, {
+      onNone: () => [],
+      onSome: (error) => error.diagnostics,
+    });
+
+    return { ended, cleanups, overdue, forgot, forgotten: refused };
   });
 
   const shared = detach(close, context);
