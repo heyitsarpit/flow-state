@@ -876,3 +876,8 @@ note 2026-11-25T10:49:10Z
 note 2026-11-25T17:31:32Z
     Actors R23: ref quarantine removed, confirmed by the user 2026-11-25; the undisposed-tab report gap routed to
     @task.V3.T111.
+
+note 2026-11-25T17:33:34Z
+    Records I20 added: the committed-prefix invariant the user accepted (consult Q1, on @task.V3.T136); its image,
+    restore and forget clauses become run rules and sequence-sweep checks of @task.V3.T146; write-ahead stays WriteAhead
+    I15.

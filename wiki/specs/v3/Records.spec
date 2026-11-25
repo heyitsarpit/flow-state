@@ -452,6 +452,13 @@ invariants
 
     I19  A hydrate payload holds no work kind. [@R9, @R18]
 
+    I20  Committed prefix [decided: user 2026-11-25, on @task.V3.T136] (@proposal.host-foundations-consult Q1). At every
+        instant the scope's records are the image of one committed prefix of one owner's history: (image) they equal
+        `encodeStore` of one quiescent cut, `Kept` and `Dormant` keys riding along (I4); (restore) a boot's world is
+        `admit` of them plus only R16's derivations; (forget) a forget answered done leaves the scope empty with no
+        later batch of its epoch; (progress, an honest store only) the cut never moves back. The write-ahead clause
+        is @spec.WriteAhead's I15. Checked as run rules over every run and by the sequence sweep. [@R1, @R13, @R16]
+
 operations
     structure(stored: ReadonlyMap<string, string>) -> Structured
         ensures  Stage 1, definition-free. Pure; throws nothing; reads no clock; returns no `StoreWrite`. [@R5, @R10]

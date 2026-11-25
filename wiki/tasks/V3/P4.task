@@ -3801,6 +3801,30 @@ tasks
         comment     2026-11-24T09:13:51Z
             Routed from loop finding 6 (the user, 2026-11-24): the faults runner fails a fault whose plant changes no
             line, apart from one its targets miss (a stale plant once read as an ordinary miss for months).
+        comment     2026-11-25T17:40:09Z
+            Requirements (requirements lead, 2026-11-25): 106 red rows, 2 type limit pins and tools/faults/plant.test.ts
+            (a no-op plant is stale), mapped one to one to the acceptance as A1 to A7 in @proposal.host-b-requirements
+            section 3; routed items found done, with evidence, in its section 6; decisions (2i closed, 5f routed on,
+            shrinks doc, quieting by construction) in section 2. Files:
+            tests/pending/host/{seam-port,tooling,faults-plan}.test.ts, tests/types/tooling-words.test-d.ts.
+        comment     2026-11-25T17:40:10Z
+            Scope found: seam.ts reaches eleven files, not four: runtime, close, restore and cleanups tests,
+            tests/host/hide-drain, run.ts and test/cleanups.ts beside the four named, with 77 fault targets (16 in the
+            named files). Deleting the seam (the acceptance) moves them all; how is Q2 for the user in
+            @proposal.host-b-requirements section 7.
+        comment     2026-11-25T17:40:11Z
+            Fixtures proof (Host R8; Testing O3; the user's 2026-11-16 coverage and edge rule): ported host tests land
+            as Stories of transfers, shop, sign-in and session (catalog: runPromise from a host, Actors R27); edge
+            values from each event Schema in every samples set, usual and stress together (57 red); props samples with E
+            codes for Search/Pager, Palette/Menu, Kanban/CardMenu through samplesOf over machine Stories (3 red); a
+            write key declared idempotent on every fake endpoint (20 red, git's cancel exempt); public words Diagnostic,
+            FlowError, render, renderAll used in no fixture (1 red).
+        comment     2026-11-25T17:40:12Z
+            Sidecar log, fixtures review (Haiku, high): accepted and applied: lazy entries reach their definition,
+            stress steps count, null and None join the edges, props rows find samples by machine id, Menu's clearAfterMs
+            -1 decodes so E5 values replace it, the toaster row reads all pairs, idempotency rows cover every server
+            (git cancel exempt). Rejected: no rows for usual, load, structure Stories here: the port's Stories cite the
+            moved rules (seam-port rows).
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -9714,6 +9738,11 @@ tasks
             the committed-prefix invariant with its run rules (Q1), prunes on a whole-state summary with a two-witness
             check, not the inspection cut (Q3), and states two keys per operation as an assumed hypothesis (Q4); the
             sweep and T112's fakes share one host-event alphabet.
+        comment     2026-11-25T17:40:13Z
+            Requirements in (requirements lead, 2026-11-25): 164 red rows, 4 type limit pins, one tools red;
+            @proposal.host-b-requirements holds the whole-slice state inventory (no state with two writers; sweep.ts
+            shared, T146 owns its state), the mapping and three questions for the user. Both Tasks stay in_progress for
+            the requirements review.
 
     T140
         title       Declared schedules: every user migrated, old form deleted
@@ -10496,6 +10525,23 @@ tasks
             Routed (orchestrator, 2026-11-25): the fault started-host-starts-no-child is missed by its targets (at
             17e8adc7a and after the T117 revert alike); no fixture starts a host with children in one step. Give it a
             Story the deeper sweep reaches, or name its bound.
+        comment     2026-11-25T17:39:55Z
+            Requirements (requirements lead, 2026-11-25): 58 red rows and 2 type limit pins, mapped one to one to the
+            acceptance as B1 to B6 in @proposal.host-b-requirements section 3; state inventory section 1 (the enumerator
+            owns frontier, summary and the run phase), faults section 4. Files:
+            tests/pending/host/{sequences,prefix-rules,faults-plan}.test.ts, tests/types/tooling-words.test-d.ts.
+            Records I20 added to @spec.Records (the user's Q1).
+        comment     2026-11-25T17:39:56Z
+            [decided: agent requirements 2026-11-25] The Records I4 rule keys on the boot report's reason (kept or
+            dormant), not the RecordKept code: Kept(Structure), Name, Foreign and NotPersisted report other codes, so
+            trace B (code) lets their overwrite pass; a removal in a batch is a breach (a forget is the store's clear).
+            One blind Haiku chose the same. Why: Fates, Capture: withheld. Reverse: a fate field on the report.
+        comment     2026-11-25T17:39:58Z
+            Fixtures proof (Records R13, I4; Runtime life L5, S6): fixtures with persisted pairs (30 samples sets),
+            kanban's toaster joining its pairs (two archives out, an archive after close), wizard (a host started with
+            its children), transfers (forget with a hold out, child-first and parent-first disposal, sends while held);
+            verbs boot, ensure, send, capture, dispose, forget, reload, a newer release's write (mutate formatPlusOne);
+            red today: every row (no sequences). Risk: run time; depth per tier from one --only bench case.
 
     T148
         title       Slice: Plan-to-types parity
