@@ -1131,3 +1131,7 @@ note 2026-11-25T15:03:13Z
 note 2026-11-25T15:11:03Z
     [decided: user 2026-11-25] Host A fix round takes coalesced batches behind a hung one and the profiles floor over
     answered batches (on @task.V3.T156, @task.V3.T112); per-machine multi-tab opt-out noted in @proposal.tab-takeover.
+
+note 2026-11-25T15:30:04Z
+    Host A close review ISSUES at f95dbb810 (lock rejection hangs boot; an escaping listener error fails the run); fix
+    round with the user's two decisions sent to builder 4.
