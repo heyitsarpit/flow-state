@@ -112,9 +112,10 @@ To A3 (@task.V3.T111), one browser conformance test per word, each against its s
 
 ## 5. Questions for the user
 
-**Q1. Split Host A1?** A: as section 3, two slices: A1 (T112 narrowed) now, the new Task after A3. B: keep A1 whole,
-about 85 reds by table and 125 by row; its builder is likely to rotate mid-build. *Recommend A:* A2 and A3 wait on
-the first half only, and the second half's state is disjoint.
+**Q1. Split Host A1?** [decided: user 2026-11-25] B, keep A1 whole: "being large is fine ... we can just rotate the
+builder when compaction happens multiple times ... the problem with splitting is every phase gets a requirement phase
+and then a review phase". Why: each slice adds a requirements round and a review. Reverse: section 3's split. The
+options were A: as section 3, two slices; B: keep A1 whole, about 85 reds by table and 125 by row.
 
 **Q2. How does a Story address a tab?** A: the page words take the tab's name first, `"main"` by default, and
 `openTab(name, build)` runs `build`'s steps on the new tab, as @spec.Host's Tabs already writes `closeTab(t, ...)`

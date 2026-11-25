@@ -224,10 +224,11 @@ instructions
       whole-slice state inventory, one requirements review, one build and one build review. The parent closes when every
       child is accepted and the slice review has checked the seams between them. Tasks stay the unit of acceptance. A
       Task with no parent is its own slice. Slices run in the order of the phase's Task order. The orchestrator may
-      regroup by moving `parent`, with the reason in a V3 log note. A slice fits one builder run inside one 5-hour usage
-      window. Before its requirements round the orchestrator sizes it: a slice likely to exceed about 100 reds is split
-      along disjoint state into slices run in turn; a builder near its fourth compaction leaves a resume note and a
-      fresh builder continues the same build, with one build review (the user, 2026-11-24).
+      regroup by moving `parent`, with the reason in a V3 log note. A slice is not split for size (the user, 2026-11-25;
+      was split past about 100 reds, 2026-11-24): a large slice keeps one requirements round, one requirements review,
+      one build and one build review; a lead near its fourth compaction commits, leaves a resume note, and a fresh lead
+      continues the same step. Tasks are merged into one slice when their scope is similar enough to share a state
+      inventory (the user, 2026-11-25).
     - Slice commands (wk): `wk show @epic.V3 --tree` lists parents with their children (a child shows `Parent:`); `wk
       show @task.V3.Tn --tree` lists one parent's children. `wk next` offers leaf Tasks only, since a parent is never
       ready: when it offers a child, take that child's parent and all its open children. `wk brief` on a parent shows

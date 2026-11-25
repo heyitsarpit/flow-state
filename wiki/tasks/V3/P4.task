@@ -62,8 +62,8 @@ description
     @task.V3.T121 to @task.V3.T124, @task.V3.T56, the Fragments slice (@task.V3.T133: @task.V3.T109, @task.V3.T110), the
     channels slice (@task.V3.T77: @task.V3.T127, @task.V3.T76, @task.V3.T128, @task.V3.T153), the UI slice
     (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), @task.V3.T117 alone, the Errors and CLI slice
-    (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A1 (@task.V3.T135:
-    @task.V3.T112), Host A2 (@task.V3.T156 alone), Host A3 (@task.V3.T111 alone), Host B (@task.V3.T136: @task.V3.T97,
+    (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A (@task.V3.T135:
+    @task.V3.T112, @task.V3.T156), the browser slice (@task.V3.T111 alone), Host B (@task.V3.T136: @task.V3.T97,
     @task.V3.T146), @task.V3.T154 alone after the host work (the user, 2026-11-25, on @task.V3.T154), the Plan-to-types
     parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22]
     Why: the algorithm designs put the typed machine, the turn walk and the records first, and every slice after them.
@@ -9364,7 +9364,7 @@ tasks
             the work wait; the unasked Delete arm is unreachable.
 
     T135
-        title       Slice: Host A1, the fakes and the Store port
+        title       Slice: Host A, the fakes, the Store port, publication and the edge
         status      draft
         priority    high
         description
@@ -9389,6 +9389,12 @@ tasks
             reds by table, 125 by row) over three disjoint state families, and the hostile default turns only 5 existing
             tests red, each test-side. Split, seams and three questions in @proposal.host-a1-split; T112 stays
             in_progress, nothing in packages/ changed.
+        comment     2026-11-25T07:10:46Z
+            [decided: agent orchestrator 2026-11-25] A1 and A2 merge into this slice (children @task.V3.T112,
+            @task.V3.T156); @task.V3.T111 stays its own slice after it. Why: the user's test is scope similarity
+            (2026-11-25); T156's edge rows are the only reader of T112's store answers and page words, one
+            host-lifecycle state; T111 is React and real-browser work reading only getSnapshot, subscribe and delivered
+            emits. Reverse: clear T156's parent.
 
     T136
         title       Slice: Host B
@@ -10726,8 +10732,9 @@ tasks
 
     T156
         title       Publication and the edge in Node, one owner of the driver
-        status      draft
+        status      in_progress
         priority    high
+        parent      [@T135]
         blocked_by  [@T112]
         description
             The host publishes each turn and runs the edge's phase table in Node, with one owner of the driver, so the

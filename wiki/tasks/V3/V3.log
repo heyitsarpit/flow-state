@@ -1035,3 +1035,7 @@ note 2026-11-25T06:43:45Z
 note 2026-11-25T06:48:46Z
     [decided: user 2026-11-25] Host A split in three slices (on @task.V3.T135): A1 T135/T112, A2 @task.V3.T156, A3 T111;
     driver ownership to T156. P4 Order updated.
+
+note 2026-11-25T07:08:04Z
+    [decided: user 2026-11-25] Host A1 stays whole (@proposal.host-a1-split Q1 B): rotate the builder on compactions
+    instead of splitting; Q2 and Q3 open.
