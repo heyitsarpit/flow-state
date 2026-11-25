@@ -22,7 +22,7 @@ export { Fake, FakeCleanupDied, FakeCleanupFailed, FakeLost } from "./fake.ts";
 
 export type { FakeWorld } from "./fake.ts";
 
-export type { Batch, Load } from "./fake-store.ts";
+export type { Batch, Clear, Load } from "./fake-store.ts";
 
 export { MUTATION_KINDS } from "./mutations.ts";
 
@@ -47,7 +47,7 @@ export { Step, StoryFailed, StoryTurnLimit, Tab } from "./steps.ts";
 
 export type { At, Cleanup, ControlWord, Inflight, TabOpen, WorldWord } from "./steps.ts";
 
-export type { Cut, Reload, RunFault, StoryRun, TabLife, TabLives } from "./run.ts";
+export type { Cut, Image, Reload, RunFault, StoryRun, TabLife, TabLives } from "./run.ts";
 
 export { evidenceOf, publishedOf, turnsOf } from "./select.ts";
 

@@ -472,7 +472,12 @@ export const forkReloads = entry(
     const subject = story[SubjectId];
 
     const own = yield* attempt(() =>
-      startRun<Names>(subject, story.id, { seed: Option.none(), lenient: false }, Option.none()),
+      startRun<Names>(
+        subject,
+        story.id,
+        { seed: Option.none(), lenient: false, images: false },
+        Option.none(),
+      ),
     );
 
     // A crash reload forks from the world saved there; a reload that hears its pagehide needs the

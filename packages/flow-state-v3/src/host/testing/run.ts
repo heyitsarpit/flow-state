@@ -72,7 +72,15 @@ import {
   noServers,
   type ServersSaved,
 } from "./fake.ts";
-import { type Batch, type Load, makeStore, noStore, type StoreSaved } from "./fake-store.ts";
+import {
+  type Batch,
+  type Clear,
+  type Load,
+  makeStore,
+  noStore,
+  type StoreSaved,
+} from "./fake-store.ts";
+import { imageOf, isImageKey } from "./image.ts";
 import { EdgePhase, type Waiting } from "../edge-table.ts";
 import {
   DEFAULT_TAB,
@@ -114,6 +122,9 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
     readonly loads: ReadonlyArray<Load>;
     // The keys the world wrote last (Fake.storage.put, mutate), not a batch.
     readonly foreign: ReadonlySet<string>;
+    // Each committed cut the default tab's open reached so far, and each clear of the store.
+    readonly images: ReadonlyArray<Image>;
+    readonly clears: ReadonlyArray<Clear>;
   };
   readonly calls: ReadonlyArray<CallEntry & CallName>;
   readonly tabs: TabLives;
@@ -133,6 +144,18 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type: it carries the type for reads and holds no value
     <T>(server: { readonly "~server": AnyServer; readonly "~truth"?: T }): T;
   };
+};
+
+/**
+ * A committed cut of a run: after `step` steps, with the default tab's open the only live one and
+ * quiescent (its edge quiet, no batch held), the image of its World and the store's records then,
+ * each of the actor and work keys only. A run notes one when either moved since the last.
+ */
+export type Image = {
+  readonly step: number;
+  readonly tab: TabOpen;
+  readonly image: ReadonlyMap<string, string>;
+  readonly stored: ReadonlyMap<string, string>;
 };
 
 /**
@@ -337,10 +360,15 @@ export type Source = (view: View) => Step | "skip" | "done";
 
 /**
  * How a run treats its world: `seed` shuffles the store's load order and changes the session
- * seeds; `lenient` lets hold, drop and refuse words go unused and reports their steps instead of
+ * seeds; `images` notes each committed cut in the run's records (costly, so only the sequence sweep
+ * asks); `lenient` lets hold, drop and refuse words go unused and reports their steps instead of
  * failing the run.
  */
-export type Options = { readonly seed: Option.Option<number>; readonly lenient: boolean };
+export type Options = {
+  readonly seed: Option.Option<number>;
+  readonly lenient: boolean;
+  readonly images: boolean;
+};
 
 /**
  * A run of a source: what it recorded, and the indices of the steps whose words went unused.
@@ -382,6 +410,7 @@ export type Saved = {
   readonly remade: ReadonlyArray<Remade>;
   readonly locks: Locks;
   readonly disposals: ReadonlyArray<Option.Option<Exit.Exit<void, FlowError>>>;
+  readonly images: ReadonlyArray<Image>;
 };
 
 /**
@@ -407,6 +436,7 @@ const before: Saved = {
   remade: [],
   locks: { absent: false, holder: Option.none() },
   disposals: [],
+  images: [],
 };
 
 const sameOpen = (a: TabOpen, b: TabOpen) => a.name === b.name && a.open === b.open;
@@ -736,6 +766,14 @@ export const startRun = <Names extends string>(
   const told = new Map(saved.told);
   // Each disposeRuntime step's answer, by its order: none while its dispose still runs.
   const disposals = [...saved.disposals];
+  const images = [...saved.images];
+
+  // The World and the store's landings and clears the last cut was noted at: an image is costly.
+  let lastImaged = Option.none<{
+    readonly world: World;
+    readonly landed: number;
+    readonly clears: number;
+  }>();
 
   let stepAt = saved.steps.length - 1;
   const turns = { instant: -1, count: 0 };
@@ -1071,6 +1109,68 @@ export const startRun = <Names extends string>(
 
   const main = () => pages.get(DEFAULT_TAB.name) ?? scriptFault("the default tab never opened");
 
+  const sameRecords = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) =>
+    a.size === b.size && [...a].every(([key, text]) => b.get(key) === text);
+
+  // The default tab's open, when it alone lives and is quiescent: no batch held, its edge quiet,
+  // open (a disposal commits no cut) and persisting (a refused load writes nothing).
+  const quiescent = () => {
+    const live = livePages();
+    const page = live[0];
+
+    if (live.length !== 1 || page?.tab.name !== DEFAULT_TAB.name || store.inflight().length > 0)
+      return Option.none();
+    const { driver } = page.opened.built;
+    const world = driver.world();
+
+    const still =
+      EdgePhase.$is("Quiet")(driver.edge().phase) &&
+      world.life._tag === "Open" &&
+      world.persistence;
+
+    return still ? Option.some({ page, world }) : Option.none();
+  };
+
+  // After step n, the committed cut of the quiescent open, noted when its World or the store moved
+  // since the last and its image or records differ from the last noted.
+  const imaged = (n: number) => {
+    for (const { page, world } of Option.toArray(options.images ? quiescent() : Option.none())) {
+      const at = {
+        world,
+        landed: store.batches().filter((b) => b.status === "landed").length,
+        clears: store.clears().length,
+      };
+
+      const moved = !Option.exists(
+        lastImaged,
+        (l) => l.world === at.world && l.landed === at.landed && l.clears === at.clears,
+      );
+
+      if (moved) {
+        lastImaged = Option.some(at);
+        noteCut(page, world, n);
+      }
+    }
+  };
+
+  // Notes a cut: a text equal to the stored one is kept as that one, so a run holds it once.
+  const noteCut = (page: Page, world: World, n: number) => {
+    const data = store.data();
+    const stored = new Map([...data].filter(([key]) => isImageKey(key)));
+
+    const image = new Map(
+      [...imageOf(page.opened.built.driver.machines, world, page.opened.now(), data)].map(
+        ([key, text]) =>
+          [key, stored.get(key) === text ? (stored.get(key) ?? text) : text] as const,
+      ),
+    );
+
+    const last = images.at(-1);
+
+    if (last === undefined || !sameRecords(last.image, image) || !sameRecords(last.stored, stored))
+      images.push({ step: n + 1, tab: { name: page.tab.name, open: page.open }, image, stored });
+  };
+
   const opening = () =>
     Option.match(from, {
       onNone: () => {
@@ -1094,6 +1194,7 @@ export const startRun = <Names extends string>(
           reload.reattach,
         );
         settled(n);
+        imaged(n);
       },
     });
 
@@ -1156,6 +1257,8 @@ export const startRun = <Names extends string>(
         batches: store.batches(),
         loads: store.loads(),
         foreign: store.foreign(),
+        images: [...images],
+        clears: store.clears(),
       },
       calls: log.map((l) => ({ ...l.entry, server: l.server.name, endpoint: l.endpoint })),
       tabs: lives(),
@@ -1429,6 +1532,7 @@ export const startRun = <Names extends string>(
     });
 
     settled(n);
+    imaged(n);
 
     for (const page of livePages()) if (page.life !== "Frozen") page.checks.afterStep();
   };
@@ -1454,6 +1558,7 @@ export const startRun = <Names extends string>(
       remade: page.remade.map((r) => ({ ...r })),
       locks: { absent: locks.absent, holder: locks.holder },
       disposals: [...disposals],
+      images: [...images],
     };
   };
 
@@ -1560,7 +1665,11 @@ export const runOver = <Names extends string>(
 ): StoryRun<Names> => {
   let next = 0;
 
-  return runFrom<Names>(subject, id, () => steps[next++] ?? "done", { seed, lenient: false }).run;
+  return runFrom<Names>(subject, id, () => steps[next++] ?? "done", {
+    seed,
+    lenient: false,
+    images: false,
+  }).run;
 };
 
 /**
@@ -1578,7 +1687,7 @@ export const runForked = (
   const started = startRun(
     subject,
     id,
-    { seed: Option.none(), lenient: false },
+    { seed: Option.none(), lenient: false, images: false },
     Option.some({ saved, reload }),
   );
 

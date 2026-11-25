@@ -132,7 +132,12 @@ export const recordedBefore = (story: Scripted<string>, steps: ReadonlyArray<Ste
 
   return Result.match(
     Result.try(
-      () => runFrom(story[SubjectId], story.id, source, { seed: Option.none(), lenient: true }).run,
+      () =>
+        runFrom(story[SubjectId], story.id, source, {
+          seed: Option.none(),
+          lenient: true,
+          images: false,
+        }).run,
     ),
     {
       onSuccess: (run) => Option.some<StoryRun>(run),

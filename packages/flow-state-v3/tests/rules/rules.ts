@@ -11,6 +11,7 @@ import { refusedTurnIssueOnly } from "./refusals.ts";
 import { unchangedPartsKept } from "./memory.ts";
 import { emitsAfterPublication } from "./emits.ts";
 import { owingRestoredLive } from "./owing.ts";
+import { forgetEndsEpoch, keptBytesKept, prefixMovesOn, storeIsAnImage } from "./prefix.ts";
 import type { Evidence, EvidenceOf } from "../../src/host/inspect.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
@@ -514,6 +515,10 @@ export const rules: ReadonlyArray<Rule> = [
   onlyActorsWithheld,
   acknowledgedBeforeSent,
   answersInOrder,
+  keptBytesKept,
+  storeIsAnImage,
+  forgetEndsEpoch,
+  prefixMovesOn,
   mailboxOrder,
   everyTaskAccounted,
   emitsAfterPublication,

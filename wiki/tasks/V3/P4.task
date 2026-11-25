@@ -10606,6 +10606,14 @@ tasks
             alone is MISSED by today's sweep except the labelled guard acknowledged-before-landing. Build notes: breach
             rows read ?? [] (use not built); wire timeout.test.ts and plant.test.ts into nub run faults; run
             summary-drops-store alone at the close. @review.host-b-requirements-review.
+        comment     2026-11-25T19:24:44Z
+            Build (lead): Records I4 and I20 rules in tests/rules/prefix.ts. Two rulings differ from the requirements,
+            each from a red run: an identity's forget removes its kept keys in a batch (transfers/releases 'forgetting
+            the kept account'), and a legacy lane or owed key is removed by its work write (Records I4's own exits), so
+            neither is a breach. Images (end.records.images) are noted only when a run asks (Options.images): noting
+            them in every run took the default suite from 210 s to 755 s and ran a worker out of heap; the sequence
+            sweep asks, so I20 image and progress judge every sweep run, not every Story. Reverse: a cheaper image (per
+            changed key) and images on.
 
     T148
         title       Slice: Plan-to-types parity

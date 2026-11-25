@@ -919,12 +919,13 @@ export type Generated<Ds extends AnyDefinition = AnyDefinition> = {
 
 /**
  * Runs a source over a fixture's samples, keeping the Story's own store order and session seeds so
- * the printed steps replay it exactly as a Story.
+ * the printed steps replay it exactly as a Story; with `images`, the run notes its committed cuts.
  */
-export const runSource = (samples: Samples, id: string, source: Source) => {
+export const runSource = (samples: Samples, id: string, source: Source, images = false) => {
   const drawn = runFrom(samples.story[SubjectId], id, source, {
     seed: Option.none(),
     lenient: true,
+    images,
   });
 
   const unused = new Set(drawn.unused);

@@ -66,9 +66,19 @@ type Armed =
   | { readonly word: "refuse"; readonly reason: StorageReason; readonly step: number };
 
 /**
+ * One clear of the store's records, a forget: its tab, the step it was asked in, and the step its
+ * answer was heard, done.
+ */
+export type Clear = {
+  readonly tab: TabOpen;
+  readonly step: number;
+  readonly answered: Option.Option<number>;
+};
+
+/**
  * The store between two steps, as `save` copies it: its records with their claim, each open's
  * connection, the storage words still armed, the refused loads still waiting, every load and every
- * batch it received with its writes.
+ * batch it received with its writes, and every clear that emptied it.
  */
 export type StoreSaved = {
   readonly scope: ScopeSaved;
@@ -77,6 +87,7 @@ export type StoreSaved = {
   readonly loads: ReadonlyArray<Load>;
   readonly batches: ReadonlyArray<Out>;
   readonly foreign: ReadonlySet<string>;
+  readonly clears: ReadonlyArray<Clear>;
 };
 
 /**
@@ -89,6 +100,7 @@ export const noStore: StoreSaved = {
   loads: [],
   batches: [],
   foreign: new Set(),
+  clears: [],
 };
 
 const keyOf = (tab: TabOpen) => `${tab.name}:${String(tab.open)}`;
@@ -102,6 +114,7 @@ const storeOf = (saved: StoreSaved) => ({
   refusing: [...saved.refusing],
   loads: [...saved.loads],
   batches: [...saved.batches],
+  clears: [...saved.clears],
 });
 
 /**
@@ -123,7 +136,7 @@ export const makeStore = (
   seed: Option.Option<number>,
   from: StoreSaved = noStore,
 ) => {
-  const { scope: records, next, refusing, loads, batches } = storeOf(from);
+  const { scope: records, next, refusing, loads, batches, clears } = storeOf(from);
   const waiting: Array<Waiting> = [];
   // The keys the world wrote last, by a put or a mutation, not a batch.
   const foreign = new Set(from.foreign);
@@ -301,7 +314,11 @@ export const makeStore = (
       clear: Effect.suspend(() =>
         Option.match(records.refusal(keyOf(tab)), {
           onSome: (reason) => Effect.fail(new StorageFailure({ reason })),
-          onNone: () => Effect.sync(records.clear),
+          onNone: () =>
+            Effect.sync(() => {
+              records.clear();
+              clears.push({ tab, step: step(), answered: Option.some(step()) });
+            }),
         }),
       ),
     };
@@ -316,9 +333,11 @@ export const makeStore = (
       loads: [...loads],
       batches: [...batches],
       foreign: new Set(foreign),
+      clears: [...clears],
     }),
     data: records.records,
     batches: () => batches.map((b) => b.batch),
+    clears: () => [...clears],
     loads: () => [...loads],
     at,
     put: (key: string, text: string) => {
