@@ -341,8 +341,7 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
       {
         file: "src/core/lane-moves.ts",
         find: "    if (!resend && !persisted(at.actor) && tx.declaresPersist(at.actor)) {",
-        replace:
-          "    if (!resend && !persisted(at.actor) && tx.declaresPersist(at.actor) && resend) {",
+        replace: "    if (false) {",
       },
     ],
   },

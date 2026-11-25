@@ -30,7 +30,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
         file: "src/host/testing/fake-store.ts",
         find: '        else answeredAs(out, { ...out.batch, status: "aborted", answered: Option.none() });',
         replace:
-          '        else {\n          answeredAs(out, { ...out.batch, status: "aborted", answered: Option.none() });\n          Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));\n        }',
+          '        else\n          tell(\n            answeredAs(out, { ...out.batch, status: "aborted", answered: Option.none() }),\n            Exit.fail(new StorageFailure({ reason: "aborted" })),\n          );',
       },
     ],
   },
@@ -334,9 +334,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/fake-store.ts",
-        find: '          status: "refused",\n          reason: "aborted",\n          answered: Option.some(step()),\n        });\n        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));',
-        replace:
-          '          status: "refused",\n          reason: "aborted",\n          answered: Option.some(step()),\n        });\n        land(out, Option.some(step()));\n        Deferred.doneUnsafe(out.answer, Exit.void);',
+        find: '      if (word === "refuseHeld")\n        tell(',
+        replace: '      if (word === "refuseHeld" && false)\n        tell(',
       },
     ],
   },

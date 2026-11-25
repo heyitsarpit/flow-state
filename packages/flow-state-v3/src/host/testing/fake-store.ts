@@ -50,7 +50,6 @@ type HeldBy = "word" | "order" | "death";
 type Out = {
   readonly batch: Batch;
   readonly writes: ReadonlyArray<StoreWrite>;
-  readonly answer: Deferred.Deferred<void, StorageFailure>;
   readonly undo: Undo;
   readonly by: HeldBy;
   // The refusal an armed word gives the batch when its turn comes.
@@ -139,10 +138,19 @@ export const makeStore = (
     for (const w of waiting.splice(0)) Deferred.doneUnsafe(w.go, Exit.void);
   };
 
-  // An answered batch keeps no writes: they are applied or dropped, and a run keeps every batch.
+  // The answer each held batch's issuing fiber waits on, while it is held. A death's fate tells
+  // no one, so its open's fiber, and all that fiber holds, goes with the waiter.
+  const waiters = new Map<Out, Deferred.Deferred<void, StorageFailure>>();
+
+  // An answered batch keeps no writes and no waiter: its writes are applied or dropped, its
+  // waiter is returned to be told, and a run keeps every batch.
   const answeredAs = (out: Out, batch: Batch, undo: Undo = out.undo) => {
+    const waiter = Option.fromUndefinedOr(waiters.get(out));
+    waiters.delete(out);
     batches[batches.indexOf(out)] = { ...out, batch, undo, writes: [] };
     wake();
+
+    return waiter;
   };
 
   const land = (out: Out, answered: Option.Option<number>) => {
@@ -151,7 +159,15 @@ export const makeStore = (
     records.apply(out.writes);
 
     for (const w of out.writes) foreign.delete(w.key);
-    answeredAs(out, { ...out.batch, status: "landed", answered }, undo);
+
+    return answeredAs(out, { ...out.batch, status: "landed", answered }, undo);
+  };
+
+  const tell = (
+    waiter: Option.Option<Deferred.Deferred<void, StorageFailure>>,
+    exit: Exit.Exit<void, StorageFailure>,
+  ) => {
+    for (const d of Option.toArray(waiter)) Deferred.doneUnsafe(d, exit);
   };
 
   // Why a batch issued now is held, if it is: a hold word, its open's death, or a held batch
@@ -207,7 +223,6 @@ export const makeStore = (
         batches.push({
           batch: { ...base, status: "refused", reason, answered: Option.some(base.step) },
           writes,
-          answer: Deferred.makeUnsafe(),
           undo: [],
           by: "word",
           refuse: Option.none(),
@@ -259,7 +274,6 @@ export const makeStore = (
           const out: Out = {
             batch: { ...base, status: "held", answered: Option.none() },
             writes,
-            answer,
             undo: [],
             by: Option.getOrElse(by, () => "order" as const),
             refuse,
@@ -273,6 +287,7 @@ export const makeStore = (
           }
 
           if (Option.isSome(by)) {
+            waiters.set(out, answer);
             issued(batches.push(out) - 1);
 
             return Deferred.await(answer);
@@ -345,18 +360,17 @@ export const makeStore = (
 
       const out = oldestHeld();
 
-      if (word === "refuseHeld") {
-        answeredAs(out, {
-          ...out.batch,
-          status: "refused",
-          reason: "aborted",
-          answered: Option.some(step()),
-        });
-        Deferred.doneUnsafe(out.answer, Exit.fail(new StorageFailure({ reason: "aborted" })));
-      } else {
-        land(out, Option.some(step()));
-        Deferred.doneUnsafe(out.answer, Exit.void);
-      }
+      if (word === "refuseHeld")
+        tell(
+          answeredAs(out, {
+            ...out.batch,
+            status: "refused",
+            reason: "aborted",
+            answered: Option.some(step()),
+          }),
+          Exit.fail(new StorageFailure({ reason: "aborted" })),
+        );
+      else tell(land(out, Option.some(step())), Exit.void);
 
       // The batches held only behind it take their turn in order, up to the next one a word or a
       // death holds: each is refused as its connection or armed word says, else it lands.
@@ -368,21 +382,17 @@ export const makeStore = (
           () => behind.refuse,
         );
 
-        if (Option.isSome(refusal)) {
-          answeredAs(behind, {
-            ...behind.batch,
-            status: "refused",
-            reason: refusal.value,
-            answered: Option.some(step()),
-          });
-          Deferred.doneUnsafe(
-            behind.answer,
+        if (Option.isSome(refusal))
+          tell(
+            answeredAs(behind, {
+              ...behind.batch,
+              status: "refused",
+              reason: refusal.value,
+              answered: Option.some(step()),
+            }),
             Exit.fail(new StorageFailure({ reason: refusal.value })),
           );
-        } else {
-          land(behind, Option.some(step()));
-          Deferred.doneUnsafe(behind.answer, Exit.void);
-        }
+        else tell(land(behind, Option.some(step())), Exit.void);
       }
     },
     // An open begins to die: every batch it issues from now is held for its fate.
