@@ -10407,3 +10407,10 @@ tasks
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
               follow the public types convention (@convention.public-types); each new runtime rule has a planted fault
               its own target tests catch.
+        comment     2026-11-25T01:33:45Z
+            [decided: agent orchestrator 2026-11-25] From @proposal.check-rules-audit: drop the six check rows that can
+            never fire (MissingEvents, BareFunction, MissingService, PropsOnSharedActor, NameNeedsInput, WrongProvider)
+            and the dead data (CHECKS' unread stage column, the KeyOutsideInput twin, the dead KEPT PersistWithoutOutput
+            entry); give the seven stand-alone codes CHECKS rows; the UnencodableMemory spike goes to P5. New codes,
+            app() as a value, Q6 and Q7 wait for the user. Why: the user delegated the clear calls; these remove dead
+            code and change no public name. Reverse: keep the rows.
