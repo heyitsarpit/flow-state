@@ -296,15 +296,25 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     "Write: (w) => w.notSent,",
     "Write: (w) => Option.some(w.unknown),",
   ),
-  fault(
-    "sent-without-persistence",
-    "WriteLanes R12",
-    ["tests/actors/edges.test.ts"],
-    "a persisted identity's commit in a Runtime without persistence is sent, not declined NoPersistence",
-    "src/core/lanes.ts",
-    "      !tx.world().persistence &&\n",
-    "      false &&\n",
-  ),
+  {
+    name: "sent-without-persistence",
+    rule: "WriteLanes R12",
+    tests: ["tests/actors/edges.test.ts"],
+    says: "a persisted identity's commit in a Runtime without persistence is sent, not declined NoPersistence",
+    edits: [
+      {
+        file: "src/core/lanes.ts",
+        find: "tx.declaresPersist(incarnation.actor) && !tx.world().persistence",
+        replace: "tx.declaresPersist(incarnation.actor) && false",
+      },
+      {
+        file: "src/core/lane-moves.ts",
+        find: "    if (!resend && !persisted(at.actor) && tx.declaresPersist(at.actor)) {",
+        replace:
+          "    if (!resend && !persisted(at.actor) && tx.declaresPersist(at.actor) && resend) {",
+      },
+    ],
+  },
   fault(
     "cancel-keeps-unsent-head",
     "WriteLanes R14",

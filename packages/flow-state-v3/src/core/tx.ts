@@ -485,10 +485,10 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
   });
 
   // A local actor never persists, whatever its machine declares.
-  const persisted = (actor: ActorId) =>
-    machines.get(actor.machine)?.persist === true &&
-    world.persistence &&
-    !actor.name.startsWith(LOCAL_PREFIX);
+  const declaresPersist = (actor: ActorId) =>
+    machines.get(actor.machine)?.persist === true && !actor.name.startsWith(LOCAL_PREFIX);
+
+  const persisted = (actor: ActorId) => declaresPersist(actor) && world.persistence;
 
   return {
     machines,
@@ -528,6 +528,7 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     mintActivation,
     mintPosition,
     mintArming,
+    declaresPersist,
     persisted,
     putIncarnation,
     dropIncarnation,

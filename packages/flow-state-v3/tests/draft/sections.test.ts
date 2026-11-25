@@ -101,3 +101,36 @@ describe("a copy's work saved under its subject (WriteAhead I21; Records Carried
     expect(breachesOf(drawn.run)).toEqual([]);
   });
 });
+
+describe("a copy's lane kept under its subject when its identity starts again (WriteAhead I17)", () => {
+  it("WriteAhead I17: an image put acknowledged, the document disposed and ensured again in the same open, is heard unknown Restored after a reload", async () => {
+    const { Fake } = await import("../../src/host/testing/index.ts");
+    const { sectioned } = await import("../../fixtures/draft/grown-app.ts");
+    const { Document } = await import("../../fixtures/draft/machines/document.ts");
+    const { sectionsStory } = await import("../../fixtures/draft/stories/fragments.ts");
+
+    // The held batch acknowledges the put; the reload lands it, so the next open holds the lane.
+    const run = await sectionsStory("draft/restarted-copy-lane")
+      .ensure(sectioned)
+      .send(sectioned, Document.E.Open())
+      .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+      .world(Fake.storage.hold())
+      .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i1", size: 0 }))
+      .dispose(sectioned)
+      .ensure(sectioned)
+      .reload({ inflight: "land" })
+      .ensure(sectioned)
+      .run();
+
+    expect(
+      run.trace.events.flatMap((e) =>
+        e.tab.open === 2 && e.record._tag === "Runtime" && e.record.evidence._tag === "Ended"
+          ? [
+              `${e.record.evidence.operation} ${e.record.evidence.channel} ${e.record.evidence.reason}`,
+            ]
+          : [],
+      ),
+    ).toEqual(["parts.picture.putImage unknown Restored"]);
+    expect(breachesOf(run)).toEqual([]);
+  });
+});

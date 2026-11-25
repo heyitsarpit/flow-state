@@ -134,8 +134,9 @@ export const lanePolicyFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/lanes.ts",
-        find: "      !tx.world().persistence &&\n      !incarnation.actor.name.startsWith(LOCAL_PREFIX)\n",
-        replace: "      !tx.world().persistence\n",
+        find: "    if (tx.declaresPersist(incarnation.actor) && !tx.world().persistence) {",
+        replace:
+          "    if (tx.machines.get(incarnation.actor.machine)?.persist === true && !tx.world().persistence) {",
       },
     ],
   },

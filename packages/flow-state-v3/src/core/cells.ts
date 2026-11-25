@@ -39,7 +39,13 @@ export const Cue = Data.taggedEnum<Cue>();
 /**
  * Why a never-sent Attempt ends `NotSent`.
  */
-export const NotSentWhy = Decline.pick(["Rejected", "Cancelled", "StorageFailure", "Disposed"]);
+export const NotSentWhy = Decline.pick([
+  "Rejected",
+  "Cancelled",
+  "StorageFailure",
+  "Disposed",
+  "NoPersistence",
+]);
 
 /**
  * The decoded {@link NotSentWhy}.

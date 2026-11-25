@@ -482,8 +482,8 @@ export const recordFaults: ReadonlyArray<Fault> = [
     ["tests/draft/local-documents.test.ts"],
     "a local actor of a persisted machine has its records written",
     "src/core/tx.ts",
-    "    !actor.name.startsWith(LOCAL_PREFIX);",
-    "    (actor.name.startsWith(LOCAL_PREFIX) || true);",
+    " && !actor.name.startsWith(LOCAL_PREFIX);",
+    " && (actor.name.startsWith(LOCAL_PREFIX) || true);",
   ),
   fault(
     "capture-ignores-fate",

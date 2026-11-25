@@ -3,8 +3,9 @@ import type { Fault } from "./faults.ts";
 /**
  * Wrong runtimes for write-ahead: a send or a batch that does not wait for the store, a record a
  * step changed and did not write, a capture that skips, forgets or answers what it should carry,
- * that undercounts its re-send or serves mail, a refusal that strands marked records, and a
- * cancelled bootstrap that fails as its service did.
+ * that undercounts its re-send or serves mail, a refusal that strands marked records, a
+ * cancelled bootstrap that fails as its service did, a commit promoted after the store closed that
+ * is sent unacknowledged, and an instance's lane whose subject a start drops.
  */
 export const writeAheadFaults: ReadonlyArray<Fault> = [
   {
@@ -55,9 +56,8 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/ledger.ts",
-        find: "      persistence.setLane(id, { ...lane, head: { ...lane.head, owner: OwnedBy.Root() } });",
-        replace:
-          "      persistence.sendLane(id, { ...lane, head: { ...lane.head, owner: OwnedBy.Root() } });",
+        find: "      persistence.setLane(id, {\n        ...lane,\n        head: {",
+        replace: "      persistence.sendLane(id, {\n        ...lane,\n        head: {",
       },
     ],
   },
@@ -329,6 +329,33 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
         file: "src/core/step.ts",
         find: "    persistence.capture(input.tickets, input.again);\n\n    return tx.out();\n",
         replace: "    persistence.capture(input.tickets, input.again);\n",
+      },
+    ],
+  },
+  {
+    name: "promoted-sent-without-store",
+    tests: ["tests/host/storage-words.test.ts"],
+    says: "a commit queued before the store closed is promoted and sent with no batch acknowledging it",
+    rule: "WriteAhead I15",
+    edits: [
+      {
+        file: "src/core/lane-moves.ts",
+        find: "    if (!resend && !persisted(at.actor) && tx.declaresPersist(at.actor)) {",
+        replace:
+          "    if (!resend && !persisted(at.actor) && tx.declaresPersist(at.actor) && resend) {",
+      },
+    ],
+  },
+  {
+    name: "start-roots-instance-lanes",
+    tests: ["tests/draft/sections.test.ts"],
+    says: "a start owns an instance's lanes at the root, so they are saved with no subject and the next boot carries them unread",
+    rule: "WriteAhead I17",
+    edits: [
+      {
+        file: "src/core/ledger.ts",
+        find: '          owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),',
+        replace: "          owner: OwnedBy.Root(),",
       },
     ],
   },

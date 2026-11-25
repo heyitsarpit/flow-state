@@ -154,6 +154,16 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     const resend = purpose === "capture";
     const sendCount = lane.head.retryCount + (resend ? 1 : 0);
 
+    // A head promoted after its Runtime lost the store is never sent: no batch can acknowledge it,
+    // so it and every commit queued behind it end as a commit made now would.
+    if (!resend && !persisted(at.actor) && tx.declaresPersist(at.actor)) {
+      notSent(at, "NoPersistence", lane.head);
+      endQueue(at, "NoPersistence");
+      dropLane(at.id, laneAt(at));
+
+      return;
+    }
+
     if (!persisted(at.actor)) {
       invoke(at, lane, sendCount);
 

@@ -15,8 +15,8 @@ export const consolidationFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/ledger.ts",
-        find: "head: { ...lane.head, owner: OwnedBy.Root() } });",
-        replace: "head: lane.head });",
+        find: '          owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),',
+        replace: "          owner: lane.head.owner,",
       },
     ],
   },

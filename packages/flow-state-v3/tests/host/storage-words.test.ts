@@ -219,3 +219,34 @@ describe("the store holds one committed prefix (Host I9; the committed prefix)",
     expect(acknowledging(run)).toHaveLength(1);
   });
 });
+
+describe("a commit queued before the store closed is never sent unacknowledged (WriteAhead I15)", () => {
+  it("WriteAhead I15: a commit queued behind a call on the wire, promoted after a closed refusal, ends NotSent NoPersistence and is never sent", async () => {
+    const { Git } = await import("../../fixtures/services/git/server/git.ts");
+    const { GitFake } = await import("../../fixtures/services/git/server/layer.ts");
+    const { lanesSetup, serializeClient } = await import("../../fixtures/lanes/app.ts");
+    const { Serialize } = await import("../../fixtures/lanes/machines/clients.ts");
+    const flow = { repo: "flow" };
+
+    // The second commit's own work record batch is refused closed, so the edge closes (Host edge,
+    // "Out, refused closed"); its commit waits behind the first, which the release answers.
+    const run = await Story.app(lanesSetup, { id: "storage/close-queued", fixtures: [GitFake] })
+      .ensure(serializeClient)
+      .world(Git.sync.hold())
+      .send(serializeClient, Serialize.E.Commit(flow))
+      .world(Fake.storage.close())
+      .send(serializeClient, Serialize.E.Commit(flow))
+      .world(Git.sync.release())
+      .run();
+
+    expect(refusedReasons(run)).toContain("closed");
+    expect(run.end.calls.filter((c) => c.endpoint === "sync")).toHaveLength(1);
+    expect(
+      run.trace.events.flatMap((e) =>
+        e.record._tag === "Runtime" && e.record.evidence._tag === "Ended"
+          ? [`${e.record.evidence.channel} ${e.record.evidence.reason}`]
+          : [],
+      ),
+    ).toEqual(["success success", "notSent NoPersistence"]);
+  });
+});

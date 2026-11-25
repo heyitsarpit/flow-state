@@ -393,12 +393,19 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
    * The one delivery point of a start, whatever began it: the identity's lanes are adopted, so
    * their later endings are current; Waiting rows queue and Kept rows take their one try, in the
    * order owed. A Held head owes nothing of its own: the boot derived what a restored one owes.
+   * An instance's lane keeps its address, as a boot restores it, so it is saved under its subject.
    */
   const start = (actor: ActorId) => {
     const lanes = tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(a, b));
 
     for (const [id, lane] of lanes)
-      persistence.setLane(id, { ...lane, head: { ...lane.head, owner: OwnedBy.Root() } });
+      persistence.setLane(id, {
+        ...lane,
+        head: {
+          ...lane.head,
+          owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),
+        },
+      });
 
     // A row already in the mailbox keeps its try.
     for (const row of rowsOf(tx.world().owed, actor))

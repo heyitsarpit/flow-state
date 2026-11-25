@@ -55,8 +55,9 @@ export const actorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/tx.ts",
-        find: "    world.persistence &&\n    !actor.name.startsWith(LOCAL_PREFIX);",
-        replace: "    world.persistence;",
+        find: "  const persisted = (actor: ActorId) => declaresPersist(actor) && world.persistence;",
+        replace:
+          "  const persisted = (actor: ActorId) =>\n    machines.get(actor.machine)?.persist === true && world.persistence;",
       },
     ],
   },

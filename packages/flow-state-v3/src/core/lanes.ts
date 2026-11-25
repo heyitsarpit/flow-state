@@ -29,7 +29,6 @@ import {
   subjectOf,
 } from "./world.ts";
 import { type Persistence, workKept } from "./persist.ts";
-import { LOCAL_PREFIX } from "./identity.ts";
 
 // A commit's cue by its operation's concurrency policy.
 const commitCue = {
@@ -214,11 +213,7 @@ export const makeLanes = (
     }
 
     // A local actor never persists, so it has nothing to decline for.
-    if (
-      tx.machines.get(incarnation.actor.machine)?.persist === true &&
-      !tx.world().persistence &&
-      !incarnation.actor.name.startsWith(LOCAL_PREFIX)
-    ) {
+    if (tx.declaresPersist(incarnation.actor) && !tx.world().persistence) {
       decline(incarnation.actor, operation.name, "NoPersistence", input);
 
       return member;
