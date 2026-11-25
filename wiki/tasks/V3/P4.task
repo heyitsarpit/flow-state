@@ -9767,6 +9767,24 @@ tasks
             @proposal.host-b-requirements holds the whole-slice state inventory (no state with two writers; sweep.ts
             shared, T146 owns its state), the mapping and three questions for the user. Both Tasks stay in_progress for
             the requirements review.
+        comment     2026-11-25T19:37:20Z
+            Build resume (lead): done at 3426d4151: faults runner (timeout no catch, no-op plant stale, both wired),
+            lost-answer constructor, 2g, 3g, run.disposals, skips judged and placed, idempotency keys and Images.put,
+            ending-turn-commands on a fake, Records I4 and I20 rules with end.records.images (opt-in) and clears. Next,
+            in order: the sequence enumerator in sweep.ts (pairSweep { cells, sequences }, depth, View.summary, two
+            witnesses, restores; drafts in the lead's scratchpad are not kept), the twins and harness faults, move
+            pending rows, then the seam port (11 files, 77 faults), feature coverage, edge values, props samples, bench
+            tiers, close. Open reds: tests/pending/host (sequences, tooling, seam-port, faults-plan).
+        comment     2026-11-25T19:49:26Z
+            Build resume (lead, stop): done at d4ea9b762: the sequence sweep (pairSweep { cells, sequences }, depth,
+            View.summary, two witnesses, restores; default depth 2, 33 rows green) on top of 3426d4151 and 65b396591.
+            Measured: transfers depth 2 0.35 s, depth 3 2.3 s, about 6.5x per depth (advance and memory keep summaries
+            distinct), so depth 5 is near 100 s a fixture: split sequences.stress.test.ts into shards like pairs-N and
+            bench it before trusting it. Next, in order: plant the twins and harness faults and run each alone (--only),
+            move the tooling, seam-port and faults-plan rows out of pending, the seam port (11 files, 77 faults;
+            seam-port's internals regex also matches './testing/run.ts' paths, fix with a Task comment), feature
+            coverage, edge values, props samples, bench tiers, close steps. sweep-probes' disposedInOrder read a Map
+            with Object.values (never matched); fixed in d4ea9b762.
 
     T140
         title       Declared schedules: every user migrated, old form deleted
