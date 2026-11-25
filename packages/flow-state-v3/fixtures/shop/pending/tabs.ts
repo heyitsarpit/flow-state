@@ -33,3 +33,17 @@ export const backTwiceThenClose = (inflight: "abort" | "land") =>
     .send(mainFlow, CheckoutFlow.E.Back())
     .closeTab("main", { inflight })
     .openTab("second", (t) => t.ensure(mainFlow).checkpoint("reopened", "second"));
+
+/**
+ * The shopper adds a line, opens the shop in a second tab to look around, goes back to the first
+ * tab to add another line, then looks at the second tab again: it shows its own cart, which it
+ * neither loaded nor saved, since another tab holds the shop.
+ */
+export const secondTabLooksAgain = tabbedStory("shop/second-tab-looks-again")
+  .ensure(mainShopper)
+  .ensure(mainCart)
+  .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
+  .openTab("second", (t) => t.ensure(mainCart).checkpoint("second opened", "second"))
+  .send(mainCart, Cart.E.Add({ lineId: "l2", variantId: "v2" }))
+  .inTab("second", (t) => t.checkpoint("second again", "second"))
+  .checkpoint("first", "main");

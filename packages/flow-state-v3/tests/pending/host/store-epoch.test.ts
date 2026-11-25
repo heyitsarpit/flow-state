@@ -6,7 +6,7 @@ import { epochCases } from "./epoch-cases.ts";
 
 epochCases("Fake.storage", () => Fake.storage.layer());
 
-describe("storeContract fails a store with no fence (Persistence O7)", () => {
+describe("storeContract fails a store with no fence (Host R16)", () => {
   it("a store whose writes ignore a later claim fails the fence case", async () => {
     const cases: Array<{ readonly name: string; readonly body: () => Promise<void> }> = [];
 

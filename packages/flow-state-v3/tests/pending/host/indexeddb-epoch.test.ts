@@ -7,7 +7,7 @@ import { epochCases } from "./epoch-cases.ts";
 // The IndexedDB adapter's epoch in Node, over a stand-in for the page's IndexedDB that keeps
 // IndexedDB's own rules: requests run in order, a transaction's writes apply only when it
 // completes and none when it aborts, and a closed connection throws InvalidStateError
-// (Persistence O7 with the fence, Persistence O1, O7, Restore R10). The browser runner checks the same cases
+// (Host R16 with the fence, Persistence O1, O7, Restore R10). The browser runner checks the same cases
 // on real IndexedDB through `storeContract`.
 
 type Key = string | number | ReadonlyArray<Key>;
@@ -219,7 +219,7 @@ describe("the IndexedDB adapter asks strict durability and claims in one transac
     ]);
   });
 
-  it("Persistence O7: the load claims and reads in one transaction: it writes the epoch and reads the scope", async () => {
+  it("Host R16: the load claims and reads in one transaction: it writes the epoch and reads the scope", async () => {
     await used((store) => store.load);
 
     expect(world.opened).toHaveLength(1);
@@ -238,7 +238,7 @@ describe("the IndexedDB adapter asks strict durability and claims in one transac
     expect(cleared[0]?.outcome).toBe("complete");
   });
 
-  it("Persistence O7: a write checks the epoch first, inside its own transaction", async () => {
+  it("Host R16: a write checks the epoch first, inside its own transaction", async () => {
     await used((store) =>
       Effect.andThen(store.load, store.write([{ key: "k", value: Option.some("v") }])),
     );

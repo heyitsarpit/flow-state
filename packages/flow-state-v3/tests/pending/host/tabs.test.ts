@@ -6,7 +6,7 @@ import { Story } from "../../../src/host/testing/index.ts";
 
 // The tab table (Host R7, R5, the Tabs algorithm; Host R7): one row per page word and tab
 // life, its expected end read from the run's tab lives (`run.tabs`) or its script fault. Rows
-// with `freeze` and `resume` are decided beside the requirements: a page freezes only
+// with `freeze` and `resume` follow Host R17: a page freezes only
 // while hidden, a frozen page hears no page event and runs no step, and `resume` leaves it hidden.
 
 type Life = "Shown" | "Hidden" | "Frozen" | "Gone" | "Unopened";
@@ -21,8 +21,8 @@ const bank = (id: string) =>
 // Each life of the tab a row acts on: "main" for the first four, "second" never opened.
 const reach = {
   Shown: (s: ReturnType<typeof bank>) => s,
-  Hidden: (s: ReturnType<typeof bank>) => s.hide("main"),
-  Frozen: (s: ReturnType<typeof bank>) => s.hide("main").freeze("main"),
+  Hidden: (s: ReturnType<typeof bank>) => s.hideTab("main"),
+  Frozen: (s: ReturnType<typeof bank>) => s.hideTab("main").freezeTab("main"),
   Gone: (s: ReturnType<typeof bank>) => s.closeTab("main"),
   Unopened: (s: ReturnType<typeof bank>) => s,
 } satisfies Record<Life, unknown>;
@@ -30,40 +30,42 @@ const reach = {
 const subject = (life: Life) => (life === "Unopened" ? "second" : "main");
 
 const words = {
-  hide: (s: ReturnType<typeof bank>, t: "main" | "second") => s.hide(t),
-  show: (s: ReturnType<typeof bank>, t: "main" | "second") => s.show(t),
-  freeze: (s: ReturnType<typeof bank>, t: "main" | "second") => s.freeze(t),
-  resume: (s: ReturnType<typeof bank>, t: "main" | "second") => s.resume(t),
+  hideTab: (s: ReturnType<typeof bank>, t: "main" | "second") => s.hideTab(t),
+  showTab: (s: ReturnType<typeof bank>, t: "main" | "second") => s.showTab(t),
+  freezeTab: (s: ReturnType<typeof bank>, t: "main" | "second") => s.freezeTab(t),
+  resumeTab: (s: ReturnType<typeof bank>, t: "main" | "second") => s.resumeTab(t),
   closeTab: (s: ReturnType<typeof bank>, t: "main" | "second") => s.closeTab(t),
-  reload: (s: ReturnType<typeof bank>, t: "main" | "second") => s.reload(t),
+  reloadTab: (s: ReturnType<typeof bank>, t: "main" | "second") => s.reloadTab(t),
   openTab: (s: ReturnType<typeof bank>, t: "main" | "second") => s.openTab(t),
   send: (s: ReturnType<typeof bank>) =>
     s.send(account, Transfers.E.Send({ transferId: "t1", cents: 1 })),
+  inTab: (s: ReturnType<typeof bank>, t: "main" | "second") =>
+    s.inTab(t, (on) => on.send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))),
 };
 
 const TABLE: Record<keyof typeof words, Record<Life, Expected | "none">> = {
-  hide: {
+  hideTab: {
     Shown: { life: "Hidden", open: 1 },
     Hidden: { fault: "AlreadyHidden" },
     Frozen: { fault: "TabFrozen" },
     Gone: { fault: "TabClosed" },
     Unopened: { fault: "TabNotOpen" },
   },
-  show: {
+  showTab: {
     Shown: { fault: "AlreadyShown" },
     Hidden: { life: "Shown", open: 1 },
     Frozen: { fault: "TabFrozen" },
     Gone: { fault: "TabClosed" },
     Unopened: { fault: "TabNotOpen" },
   },
-  freeze: {
+  freezeTab: {
     Shown: { fault: "NotHidden" },
     Hidden: { life: "Frozen", open: 1 },
     Frozen: { fault: "AlreadyFrozen" },
     Gone: { fault: "TabClosed" },
     Unopened: { fault: "TabNotOpen" },
   },
-  resume: {
+  resumeTab: {
     Shown: { fault: "NotFrozen" },
     Hidden: { fault: "NotFrozen" },
     Frozen: { life: "Hidden", open: 1 },
@@ -77,10 +79,12 @@ const TABLE: Record<keyof typeof words, Record<Life, Expected | "none">> = {
     Gone: { fault: "TabClosed" },
     Unopened: { fault: "TabNotOpen" },
   },
-  reload: {
+  // A frozen page brought back is reloaded (pageshow with persisted): a death that hears no
+  // pagehide, then a boot, as closeTab on a frozen tab is a death that hears none.
+  reloadTab: {
     Shown: { life: "Shown", open: 2 },
     Hidden: { life: "Shown", open: 2 },
-    Frozen: { fault: "TabFrozen" },
+    Frozen: { life: "Shown", open: 2 },
     Gone: { fault: "TabClosed" },
     Unopened: { fault: "TabNotOpen" },
   },
@@ -98,6 +102,13 @@ const TABLE: Record<keyof typeof words, Record<Life, Expected | "none">> = {
     Gone: { fault: "TabClosed" },
     // An actor step names its tab through the tab's own builder, so no row reaches an unopened one.
     Unopened: "none",
+  },
+  inTab: {
+    Shown: { life: "Shown", open: 1 },
+    Hidden: { life: "Hidden", open: 1 },
+    Frozen: { fault: "TabFrozen" },
+    Gone: { fault: "TabClosed" },
+    Unopened: { fault: "TabNotOpen" },
   },
 };
 
@@ -126,6 +137,21 @@ describe("the tab table (Host R7; the Tabs algorithm; Host R7)", () => {
     }
 });
 
+describe("inTab runs steps on an open tab (the user's inTab)", () => {
+  it("Host R7: inTab nested in openTab runs its steps on the named tab, the open one, in order", async () => {
+    const run = await bank("tabs/in-tab-nested")
+      .hideTab("main")
+      .openTab("second", (t) =>
+        t.inTab("main", (m) => m.send(account, Transfers.E.Send({ transferId: "t9", cents: 9 }))),
+      )
+      .run();
+
+    expect(
+      run.end.records.batches.filter((b) => b.acknowledges.length > 0).map((b) => b.tab.name),
+    ).toEqual(["main"]);
+  });
+});
+
 describe("time on each tab life (the Tabs algorithm: advance)", () => {
   // A transfer's nudge fires 20 seconds after its send.
   const nudged = (run: { readonly evidence: ReadonlyArray<{ readonly _tag: string }> }) =>
@@ -148,7 +174,7 @@ describe("time on each tab life (the Tabs algorithm: advance)", () => {
     const frozen = sent("Frozen").advance("21 seconds");
 
     expect(nudged(await frozen.checkpoint("frozen").run())).toBe(0);
-    expect(nudged(await frozen.resume("main").run())).toBe(1);
+    expect(nudged(await frozen.resumeTab("main").run())).toBe(1);
   });
 
   it("Host R5: a closed tab's clock never moves: its due timer never fires", async () => {

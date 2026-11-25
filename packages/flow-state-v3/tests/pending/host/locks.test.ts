@@ -4,7 +4,7 @@ import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
 import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
 import { Fake, Story, type StoryRun } from "../../../src/host/testing/index.ts";
 
-// The lock and the fence (Host R7, I12; Persistence O7 with the fence; Host R7): the
+// The lock and the fence (Host R7, I12; Host R16 with the fence; Host R7): the
 // lock decides at boot, with no store call, who is `Second`; the store's epoch decides whose
 // batches land. A `Second` open, or one the fence refused, runs with no persistence: its persisted
 // commits end NotSent NoPersistence.
@@ -19,8 +19,23 @@ const bank = (id: string, world: ReadonlyArray<ReturnType<typeof Fake.locks.abse
 const batchesOf = (run: StoryRun<string>, name: string) =>
   run.end.records.batches.filter((b) => b.tab.name === name);
 
-const endings = (run: StoryRun<string>) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+// The endings one tab's Runtime heard, read from that tab's records in the trace.
+const endings = (run: StoryRun<string>, name = "second") =>
+  run.trace.events.flatMap((e) => {
+    const evidence = (
+      e.record as {
+        readonly evidence?: {
+          readonly _tag: string;
+          readonly channel?: string;
+          readonly reason?: string;
+        };
+      }
+    ).evidence;
+
+    return e.tab.name === name && evidence?._tag === "Ended"
+      ? [`${evidence.channel} ${evidence.reason}`]
+      : [];
+  });
 
 describe("the lock (Host R7, I12)", () => {
   it("Host I12: a tab opened while another holds the lock boots Second and makes no store call", async () => {
@@ -32,7 +47,7 @@ describe("the lock (Host R7, I12)", () => {
     expect(run.end.records.loads.filter((l) => l.tab.name === "second")).toEqual([]);
   });
 
-  it("Persistence O7: a Second tab's persisted commit ends NotSent NoPersistence", async () => {
+  it("Host R16: a Second tab's persisted commit ends NotSent NoPersistence", async () => {
     const run = await bank("locks/second-commit")
       .openTab("second", (t) => t.ensure(account).send(account, send("t2")))
       .run();
@@ -63,7 +78,7 @@ describe("the lock (Host R7, I12)", () => {
     const run = await bank("locks/second-reload")
       .openTab("second", (t) => t.ensure(account))
       .closeTab("main")
-      .reload("second")
+      .reloadTab("second")
       .run();
 
     expect(
@@ -80,21 +95,30 @@ describe("the lock (Host R7, I12)", () => {
     expect(run.end.records.loads.filter((l) => l.tab.name === "second")).toHaveLength(1);
   });
 
-  it("Host R7: Fake.locks.lose() with no holder is the script fault NothingHeld", async () => {
+  it("Host R17: Fake.locks.lose(tab) on a closed tab is the script fault TabClosed", async () => {
     await expect(
-      bank("locks/lose-free").closeTab("main").world(Fake.locks.lose()).run(),
-    ).rejects.toThrow("NothingHeld");
+      bank("locks/lose-gone").closeTab("main").world(Fake.locks.lose("main")).run(),
+    ).rejects.toThrow("TabClosed");
   });
 
-  it("Persistence O7: Fake.locks.absent() after the first open is the script fault LocksKnownAtBoot", async () => {
+  it("Host R17: Fake.locks.lose(tab) on a Second tab, which holds no lock, is the script fault NotHolder", async () => {
+    await expect(
+      bank("locks/lose-second")
+        .openTab("second", (t) => t.ensure(account))
+        .world(Fake.locks.lose("second"))
+        .run(),
+    ).rejects.toThrow("NotHolder");
+  });
+
+  it("Host R16: Fake.locks.absent() after the first open is the script fault LocksKnownAtBoot", async () => {
     await expect(bank("locks/absent-late").world(Fake.locks.absent()).run()).rejects.toThrow(
       "LocksKnownAtBoot",
     );
   });
 });
 
-describe("the fence (Persistence O7 with the fence; Persistence O7)", () => {
-  it("Persistence O7: with no locks, the last opener owns: the second tab loads and the first tab's next batch is refused fenced", async () => {
+describe("the fence (Host R16 with the fence; Host R16)", () => {
+  it("Host R16: with no locks, the last opener owns: the second tab loads and the first tab's next batch is refused fenced", async () => {
     const run = await bank("fence/absent", [Fake.locks.absent()])
       .openTab("second", (t) => t.ensure(account))
       .send(account, send("t1"))
@@ -105,9 +129,9 @@ describe("the fence (Persistence O7 with the fence; Persistence O7)", () => {
     ).toEqual(["fenced"]);
   });
 
-  it("Persistence O7: a lost lock lets a new tab own the scope, and the old holder's next batch is refused fenced", async () => {
+  it("Host R16: a lost lock lets a new tab own the scope, and the old holder's next batch is refused fenced", async () => {
     const run = await bank("fence/lost")
-      .world(Fake.locks.lose())
+      .world(Fake.locks.lose("main"))
       .openTab("second", (t) => t.ensure(account).send(account, send("t2")))
       .send(account, send("t1"))
       .run();
@@ -118,7 +142,7 @@ describe("the fence (Persistence O7 with the fence; Persistence O7)", () => {
     ).toEqual(["fenced"]);
   });
 
-  it("Persistence O7: once fenced, the old tab writes no more: its later persisted commit ends NotSent NoPersistence with no batch", async () => {
+  it("Host R16: once fenced, the old tab writes no more: its later persisted commit ends NotSent NoPersistence with no batch", async () => {
     const run = await bank("fence/stands-down", [Fake.locks.absent()])
       .openTab("second", (t) => t.ensure(account))
       .send(account, send("t1"))
@@ -126,6 +150,6 @@ describe("the fence (Persistence O7 with the fence; Persistence O7)", () => {
       .run();
 
     expect(batchesOf(run, "main")).toHaveLength(1);
-    expect(endings(run)).toContain("notSent NoPersistence");
+    expect(endings(run, "main")).toContain("notSent NoPersistence");
   });
 });

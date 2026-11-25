@@ -5,7 +5,7 @@ import { generate } from "../../../src/host/testing/index.ts";
 // The one host-event alphabet (Testing O6): every environmental event is a word of
 // the Story, as data, with the resource it acts on, whether the page hears it, and whether the
 // store stays honest under it. Generated runs draw every honest word by default; the dishonest
-// ones (`wipe`, `lostAcked`) wait for the image and restore rules that judge them (decided with the requirements). "Heard" means the Runtime receives the word as an
+// ones (`wipe`, `lostAcked`) wait for the image and restore rules that judge them. "Heard" means the Runtime receives the word as an
 // Input through its host: the host listens to no freeze or resume event, since the hide row has
 // already run on the way to a freeze and a frozen page runs no task.
 
@@ -52,27 +52,23 @@ const EXPECTED: Record<string, Entry> = {
   online: { resource: "server", heard: true, honest: true },
 };
 
-describe("the host-event alphabet (Persistence O1)", () => {
-  it("Testing O6: the alphabet holds exactly these words", async () => {
+describe("the host-event alphabet (Testing O6)", () => {
+  it("Testing O6: the alphabet holds exactly these words, each with its resource, whether the Runtime hears it, and whether the store stays honest", async () => {
     const { HOST_EVENTS } = await alphabet();
 
-    expect(HOST_EVENTS.map((e) => e.word).toSorted()).toEqual(Object.keys(EXPECTED).toSorted());
+    expect(
+      Object.fromEntries(
+        HOST_EVENTS.map((e) => [
+          e.word,
+          { resource: e.resource, heard: e.heard, honest: e.honest },
+        ]),
+      ),
+    ).toEqual(EXPECTED);
   });
-
-  for (const [word, entry] of Object.entries(EXPECTED))
-    it(`Persistence O1: ${word} acts on the ${entry.resource}, ${entry.heard ? "heard" : "unheard"} by the page, ${entry.honest ? "honest" : "dishonest"}`, async () => {
-      const { HOST_EVENTS } = await alphabet();
-      const found = HOST_EVENTS.find((e) => e.word === word);
-
-      expect(
-        found && { resource: found.resource, heard: found.heard, honest: found.honest },
-      ).toEqual(entry);
-    });
 });
 
 // One tab only: generated runs stay single-tab (Host Q7), so no lock word is drawn.
 const DRAWN = [
-  "land",
   "refuse",
   "hold",
   "release",
@@ -94,18 +90,39 @@ describe("generated runs draw the honest alphabet by default (Testing O6)", () =
 
   let cached: Promise<ReadonlySet<string>> | undefined;
 
-  // Every word the stress runs drew, by the alphabet's own reading of a step.
-  const drawn = () =>
-    (cached ??= alphabet().then(
-      ({ wordsOf }) =>
-        new Set(
-          sampled === undefined
-            ? []
-            : Array.from({ length: 20 }, (_, n) =>
-                generate(sampled, { drawing: "stress", seed: n + 1 }),
-              ).flatMap((g) => g.steps.flatMap((step) => wordsOf(step))),
+  // Every host word the stress runs drew, read from the generated Story's own steps.
+  const wordsIn = (
+    step: { readonly _tag: string } & Record<string, unknown>,
+  ): ReadonlyArray<string> => {
+    const death = () => [
+      step["hide"] === false ? "crash" : "pagehide",
+      step["inflight"] === "land" ? "fateLand" : "fateAbort",
+      ...(typeof step["lostAcked"] === "number" ? ["lostAcked"] : []),
+    ];
+    const tags: Record<string, () => ReadonlyArray<string>> = {
+      hideTab: () => ["hide"],
+      showTab: () => ["show"],
+      freezeTab: () => ["freeze"],
+      resumeTab: () => ["resume"],
+      advance: () => ["advance"],
+      closeTab: death,
+      reloadTab: death,
+      world: () =>
+        (step["words"] as ReadonlyArray<{ readonly _tag: string; readonly word?: string }>).flatMap(
+          (w) => (w._tag === "storage" && w.word !== undefined ? [w.word] : []),
         ),
-    ));
+    };
+
+    return tags[step._tag]?.() ?? [];
+  };
+
+  const drawn = new Set(
+    sampled === undefined
+      ? []
+      : Array.from({ length: 20 }, (_, n) =>
+          generate(sampled, { drawing: "stress", seed: n + 1 }),
+        ).flatMap((g) => g.steps.flatMap((step) => wordsIn(step as never))),
+  );
 
   it("Testing O6: the transfers fixture has samples to draw from", () => {
     expect(sampled).toBeDefined();
@@ -113,10 +130,10 @@ describe("generated runs draw the honest alphabet by default (Testing O6)", () =
 
   for (const word of DRAWN)
     it(`Testing O6: stress runs over seeds 1 to 20 draw ${word}`, async () => {
-      expect((await drawn()).has(word)).toBe(true);
+      expect(drawn.has(word)).toBe(true);
     });
 
   it("Testing O6: no generated run draws a dishonest word (lostAcked, wipe) until the image rules judge them", async () => {
-    expect([...(await drawn())].filter((w) => w === "lostAcked" || w === "wipe")).toEqual([]);
+    expect([...drawn].filter((w) => w === "lostAcked" || w === "wipe")).toEqual([]);
   });
 });

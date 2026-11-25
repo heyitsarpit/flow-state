@@ -17,16 +17,16 @@ export const tabbedBank = (id: string) =>
 export const zombieTab = tabbedBank("transfers/zombie-tab")
   .ensure(account)
   .send(account, Transfers.E.Send({ transferId: "t1", cents: 100 }))
-  .hide("main")
-  .freeze("main")
-  .world(Fake.locks.lose())
+  .hideTab("main")
+  .freezeTab("main")
+  .world(Fake.locks.lose("main"))
   .openTab("second", (t) =>
     t
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t2", cents: 200 }))
       .checkpoint("owned", "second"),
   )
-  .resume("main")
+  .resumeTab("main")
   .send(account, Transfers.E.Send({ transferId: "t3", cents: 300 }))
   .checkpoint("resumed", "second");
 
@@ -72,8 +72,8 @@ export const deepHeldQueue = Array.from({ length: 50 }, (_, n) => n)
       story
         .world(Fake.storage.hold())
         .send(account, Transfers.E.Send({ transferId: `q${String(n)}`, cents: n + 1 }))
-        .hide("main")
-        .show("main"),
+        .hideTab("main")
+        .showTab("main"),
     tabbedBank("transfers/deep-held-queue").ensure(account),
   )
   .closeTab("main", { inflight: "land" });

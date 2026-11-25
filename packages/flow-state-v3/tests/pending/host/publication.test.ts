@@ -141,3 +141,31 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
     expect(badge.getSnapshot()).toEqual(Option.none());
   });
 });
+
+describe("emits are delivered after the publication that holds their turn (Host R3, I4)", () => {
+  it("Host I4: when the pager's PageChanged listener runs, the snapshot listener of that publication has run and getSnapshot shows the page the emit names", async () => {
+    const { searchPaged } = await import("../../../fixtures/search/paged-app.ts");
+    const { PagerMachine, Pager } = await import("../../../fixtures/search/machines/pager.ts");
+    const { SearchFake } = await import("../../../fixtures/search/server/layer.ts");
+    const runtime = runtimeSetup({
+      app: searchPaged,
+      services: Layer.provide(SearchFake, Fake.world),
+    }).construct();
+    await Effect.runPromise(runtime.ready());
+    const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95, size: 20 } });
+    await settle();
+    const order: Array<string> = [];
+
+    pager.subscribe(() => void order.push("snapshot"));
+    pager.onEmit({
+      PageChanged: ({ page }) =>
+        void order.push(
+          `emit ${String(page)} read ${String(Option.map(pager.getSnapshot(), (s) => s.memory.page).pipe(Option.getOrElse(() => -1)))}`,
+        ),
+    });
+    pager.send(Pager.E.Go({ page: 4 }));
+    await settle();
+
+    expect(order).toEqual(["snapshot", "emit 4 read 4"]);
+  });
+});

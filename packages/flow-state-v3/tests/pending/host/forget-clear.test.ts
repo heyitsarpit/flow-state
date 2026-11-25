@@ -6,7 +6,7 @@ import { Store, StorageFailure } from "../../../src/host/persistence.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 
 // The forget is one atomic `clear`, with no load first (Restore R10; Restore R10), and the store's
-// new refusal `fenced` reaches the forget's report (Persistence O7).
+// new refusal `fenced` reaches the forget's report (Host R16).
 
 const Memo = definition({
   id: "Pending/Memo",
@@ -88,7 +88,7 @@ describe("the forget is one clear (Restore R10; Restore R10)", () => {
     expect([...given.records]).toEqual([]);
   });
 
-  it("Persistence O7: a forget whose clear is refused fenced rejects dispose with StorageFailure fenced", async () => {
+  it("Host R16: a forget whose clear is refused fenced rejects dispose with StorageFailure fenced", async () => {
     const given = countingStore(Effect.fail(new StorageFailure({ reason: "fenced" })));
     const { disposed } = await Effect.runPromise(forgetOver(given));
 
@@ -129,7 +129,7 @@ describe("the forget is one clear (Restore R10; Restore R10)", () => {
     expect(given.calls).toEqual([]);
   });
 
-  it("Persistence O7: fenced is one of the StorageFailure reasons a store answers", () => {
+  it("Host R16: fenced is one of the StorageFailure reasons a store answers", () => {
     expect(CATALOG.StorageFailure.reasons).toContain("fenced");
   });
 });

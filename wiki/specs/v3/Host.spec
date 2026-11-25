@@ -126,6 +126,29 @@ requirements
         must    The memo's key set is every identity `snapshotIn` returns `some` for in the published world:
                 incarnations, records, quarantined and ended identities. There is no fallback read.
 
+    R16  The saved scope is one owner's committed prefix
+        source  @plan.Persistence.O7, @plan.Persistence.O5, @plan.Persistence.O1.
+        must    A `Store` build's `load` claims its app and scope; once a later build loaded, every `write` and `clear`
+                of the earlier build is refused `fenced` and lands nothing. A build whose connection closed (its
+                services released, a version change, a wipe) refuses every later call `closed`, for good; a batch
+                already held still takes its own answer. A forget is one `clear`: every record of the scope removed
+                in one atomic batch, with no load first, after which the clearing build's own writes are `fenced`.
+                Every readwrite batch asks strict durability. Where the platform has no lock, every open owns and
+                the last opener's load fences the others. A batch issued behind flying ones carries their marks too,
+                so a refused head never leaves the store holding a later cut's keys without its own.
+                [decided: agent requirements 2026-11-25] Why: the accepted store fence, atomic clear and durability
+                of the host foundations consult (Q2, Q6, Q7, Q10) had no Spec home. Reverse: the per-route rules.
+
+    R17  A Story page freezes, resumes and is addressed by its declared name
+        source  @plan.Testing.O6, @plan.Testing.O7.
+        must    A tab freezes only while Hidden. A frozen tab runs no step and no task, hears no page word, and its
+                clock stands still; `resumeTab` leaves it Hidden and its due timers fire then. A frozen tab's death,
+                and its reload (a death, then a boot), hear no `pagehide`. The host listens to no freeze or resume
+                event. `inTab(t, build)` runs steps on an open tab. Every tab word takes a tab the Story declared.
+                [decided: agent requirements 2026-11-25] Why: a browser freezes only a hidden or cached page, and a
+                frozen page runs no task; the user's tab words (2026-11-25, on @task.V3.T112). Reverse: Story
+                pages with no freeze, as before.
+
 open
     Q1  Nothing is built, and the package sequences of `tests` are not written. The executable model checked the tables 
         of the first revision; the revised ones (several flying batches, the hidden retry, the quiet capture,
@@ -201,7 +224,7 @@ model
     Quiescent = a world with no mail, obtained only through `quiescent(world, at)`. `publish` and `Capture` take one.
 
     Tab = a page of a Story with its own Runtime over the Story's one world (store, fake servers, time, locks);
-        `TabLife = Shown | Hidden | Dying | Gone`, with an open number.
+        `TabLife = Shown | Hidden | Frozen | Dying | Gone`, with an open number.
 
     Death = the one occasion on which a tab ends. Its Dying window is the synchronous run of the hide listeners and
         nothing else: no clock settle, no `Serve`, timer or answer task runs after it, as a frozen page runs none.
@@ -461,6 +484,14 @@ invariants
     I24  The memo's key set equals the set of identities `snapshotIn` returns `some` for; `getSnapshot` of any other
         identity is `none`. [@R15]
 
+    I27  At most one open's batches land: a batch or a clear of a build a later load claimed is refused `fenced`; a
+        closed build lands nothing more. [@R16, @R7]
+
+    I28  At every instant the store's records are the image of one committed cut: no landed batch leaves a mark of an
+        earlier cut out. [@R16, @R6]
+
+    I29  A frozen tab runs nothing until it resumes or dies, and its death issues no batch. [@R17]
+
 operations
     publish(q: Quiescent, p: Unpublished) -> Published
         ensures  The only writer of S1 and S2: compares, then writes, then notifies, then delivers emits. One call
@@ -676,8 +707,18 @@ algorithm
                 none); others flying: Out; none flying: a ticket waits: issue, `hiddenRetried` unchanged; else
                 hidden and not `hiddenRetried`: issue with `hiddenRetried` true; else Backoff{now + C, waiting,
                 hiddenRetried}
+            Out, refused `closed` or `fenced`: Closed; every flying and waiting ticket false; later persisted
+                commits end NotSent NoPersistence [decided: agent requirements 2026-11-25] Why: both refusals are
+                for good, so a retry only parks the tickets. Reverse: retry them as any refusal.
             Closed: ignored
             other phases: unreachable
+        pagehide (a death heard by the page)
+            Quiet: Quiet
+            Marked, Out with waiting, Backoff (hiddenRetried or not): issue every waiting mark, behind any flying
+            Out with none waiting: no change
+            Closed: unreachable
+            [decided: agent requirements 2026-11-25] Why: a page's death is the last chance to save; a mark waiting
+            in Backoff with its hidden retry spent would be lost under both fates. Reverse: the hidden row at death.
         close (services end)
             Quiet: Closed
             Marked: Closed; tickets false
@@ -722,11 +763,19 @@ algorithm
         hide: Shown: Hidden, hide listeners run. Hidden: script fault `AlreadyHidden`. Gone: script fault
             `TabClosed`. No such tab: script fault.
         show: Shown: script fault. Hidden: Shown. Gone: script fault `TabClosed`. No such tab: script fault.
-        closeTab(t, { inflight }): Shown: Dying, hide listeners run (drain, capture), then death. Hidden: Dying (no
-            second hide), death. Gone: script fault. No such tab: script fault.
+        closeTab(t, { inflight, hide, lostAcked }): Shown: Dying, hide listeners run (drain, capture), then the
+            pagehide row, then death. Hidden: Dying, the pagehide row (no second visibility change), then death.
+            Frozen: death, no listener. `hide: false` runs no listener. Gone: script fault `TabClosed`. No such tab:
+            script fault `TabNotOpen`. [decided: agent requirements 2026-11-25] Why: the browser fires `pagehide`
+            on a hidden page's death and `browser.ts` hears it; "no second hide" lost a mark waiting in Backoff.
+            Reverse: the earlier "Hidden: Dying (no second hide)".
+        freezeTab(t): Hidden: Frozen. Shown: `NotHidden`. Frozen: `AlreadyFrozen`. Gone: `TabClosed`.
+        resumeTab(t): Frozen: Hidden, due timers fire. Shown or Hidden: `NotFrozen`. Gone: `TabClosed`.
+        inTab(t, build): Shown or Hidden: runs. Frozen: `TabFrozen`. Gone: `TabClosed`. No such tab: `TabNotOpen`.
+        any page word or actor step on a Frozen tab, but closeTab, reloadTab and resumeTab: `TabFrozen`.
         any step while Dying: not reachable: Dying lasts one step and no task runs in it.
-        reload(t, { inflight }): Shown or Hidden: `closeTab`, then the same name's next open, Shown. Gone: script
-            fault. No such tab: script fault.
+        reloadTab(t, { reattach, inflight, hide, lostAcked }): Shown, Hidden or Frozen: `closeTab`, then the same
+            name's next open, Shown. Gone: script fault. No such tab: script fault.
         openTab(t): Shown: script fault `TabOpen`. Hidden: script fault. Gone: the next open, Shown. No such tab:
             open 1, Shown.
         advance(d): the one clock moves; every live tab's timers fire; a Gone tab's clock never moves.
@@ -751,9 +800,10 @@ algorithm
 
         Locks: a fake `Locks` in the world. `openTab` while another live open holds the app's lock boots `Second`: no
         store call; the death of the holder frees it; a `Second` stays `Second` until its own reload. The browser's
-        bfcache return is a host rule (`pageshow` with `persisted` reloads), proved in the browser tier, so the Story
-        has no `freeze` word, and the Safari lock mode (a lock dropped on freeze) is not simulated in Stories, only
-        in the browser tier.
+        bfcache return is a host rule (`pageshow` with `persisted` reloads), proved in the browser tier; the Story
+        has `freezeTab`, `resumeTab` and a silently lost lock (`Fake.locks.lose(tab)`), and `Fake.locks.absent()`
+        before the first open makes every open an owner (the host foundations consult, Q8 and Q7, accepted by the
+        user 2026-11-25).
 
     The verdict. `verdictOf` is the one judge of a run: project run rules, tooling rules and machine rules alike.
         judged  = rules minus sw.off                  -- an off rule's check is never called
@@ -1079,6 +1129,8 @@ coverage
     @R13   enforced_by [@I22]                            open_by [@Q1]
     @R14   enforced_by [@I16]                            open_by [@Q1, @Q12]
     @R15   enforced_by [@I24]                            open_by [@Q1, @Q5]
+    @R16   enforced_by [@I27, @I28]                      open_by [@Q1]
+    @R17   enforced_by [@I29]                            open_by [@Q1]
 
 tests
     T1  Levels. (1) The executable model: the three tables (publication, edge, tabs) as plain functions, every sequence 
@@ -1141,6 +1193,7 @@ tests
     T9  Fixtures. Transfers' `hideFlush` and `hiddenRefusing` (`fixtures/transfers/stories/visibility.ts:30-103`: hide 
         issues once; a refused hidden batch retries at once, a single time); `tests/stories/storage.test.ts:58-80` and
             `tests/write-lanes/payment-leave-and-reload.test.ts:184-216` (abort gives CARD with no charge, land gives
-            UNSURE, nothing sent: both fates, now named); session's `workspaceHide` (hide twice: one batch, the Hidden
-            row); wizard's `reloadedPastHold` (a reload is a death and a boot). No fixture runs two tabs today;
+            UNSURE, nothing sent: both fates, now named); session's `workspaceHide` (one hide: its second hide, which no
+            page can send, is the script fault `AlreadyHidden`); wizard's `reloadedPastHold` (a reload is a death and a 
+                boot). No fixture runs two tabs today;
             `shop/back-twice-close` is the first. [@R5, @R6, @R7]

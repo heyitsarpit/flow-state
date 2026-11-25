@@ -39,7 +39,8 @@ describe("the driver's Owner per scope (Actors R23, I48)", () => {
 
     const ended = run.trace.events.filter(
       (e) =>
-        e.record._tag === "Report" && (e.record as { readonly owner: string }).owner !== "work",
+        e.record._tag === "Report" &&
+        !["work", "root"].includes((e.record as { readonly owner: string }).owner),
     );
 
     expect(ended).not.toEqual([]);

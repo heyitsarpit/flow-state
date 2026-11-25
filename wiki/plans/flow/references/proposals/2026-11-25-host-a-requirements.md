@@ -5,11 +5,13 @@ description Host A's requirements as failing checks (T112, T156): state inventor
 ---
 # Host A: requirements, state inventory and faults (proposed)
 
-**Bottom line:** slice @task.V3.T135 has 274 red rows in the default suite, 27 under the stress flag and 24 type limit
-pins. 202 default rows and the 27 stress rows are @task.V3.T112's; 72 are @task.V3.T156's. Most sit in
-`tests/pending/host/` and `fixtures/*/pending/`, which run but are not type-checked until their build moves them out.
-Seven are in `tests/surface/derivation.test.ts`; the limit pins are in `tests/types/host-world.test-d.ts`. Every red
-fails because its word or rule is not built yet, as its title says. Three questions are for the user (section 7).
+**Bottom line:** slice @task.V3.T135 has 264 red rows in the default suite (182 of @task.V3.T112, 82 of
+@task.V3.T156), 27 under the stress flag (T112's mutation pairs) and 28 type limit pins. Most sit in
+`tests/pending/host/` and `fixtures/*/pending/`, which run but are not type-checked until their build moves them out;
+seven are in `tests/surface/derivation.test.ts`; the pins are in `tests/types/host-world.test-d.ts`. Every red fails
+because its word or rule is not built yet, as its title says, except `mirror.test.ts`'s fan-out capture, a runtime bug
+today (a capture taken with mail owed: 99 avatars, then 51). The fix round of @review.host-a-requirements-review is in
+sections 2, 5 and 8; the user answered section 7.
 
 **Read first:** @proposal.host-foundations-consult, @proposal.host-a1-split (measurements and seams),
 @spec.Host (Tabs, the edge table, the publication table), @convention.fixtures.
@@ -75,6 +77,20 @@ Q5 below reached the same answers on its own reading of @spec.Host and the consu
   mirrored fact (Epic, earlier surfacing).
 - **The mint** in @spec.Types I4 is read as `core/tx.ts#branded`.
 
+- **A hidden tab's death runs the pagehide row** (Host R17, the tab table and the edge's `pagehide` row): the Spec's
+  "Hidden: Dying (no second hide)" loses an ending. Case: plan the rent, two refusals, hide (one hidden retry spent,
+  Backoff), close under `land`. Trace A (no second hide): the plan waits in Backoff, the death issues nothing, the
+  reopened rent has no plan under both fates. Trace B (pagehide row): the death issues the waiting mark, it lands,
+  the reopened rent holds 9500. B loses no ending; the Spec cell is rewritten.
+- **A frozen tab's reload is a death with no pagehide, then a boot** (Host R17): a cached page brought back reloads
+  (`pageshow` with `persisted`), as its close is a death that hears nothing. Was `TabFrozen`.
+- **Control calls queue** (Testing O3): each control applies in order to the truth the one before left. Trace A
+  (queue): `limit(0)`, `limit(1000)`, send: success. Trace B (refuse the second): the Story's setup of two settings
+  is a script fault no real operator meets. Today's code already queues; three rows pin it.
+- **A batch issued behind flying ones re-carries their marks** (Host R16, I28): case B1 (acct-1) flying, hide issues
+  B2 (acct-2) behind it, B1 refused, B2 lands. Trace A (marks apart): the store holds acct-2's record and not
+  acct-1's, an image of no cut. Trace B (re-carried): B2 holds both, the image of B2's cut. B keeps the prefix.
+
 ## 3. Requirements, mapped to the acceptance
 
 @task.V3.T112:
@@ -106,7 +122,7 @@ Q5 below reached the same answers on its own reading of @spec.Host and the consu
 - **B2, the edge's one table:** `edge-table.test.ts`, one row per reachable cell with the refused, hidden and close rows
   T112's answers feed; Stories: `transfers/zombie-tab`, `transfers/last-opener-owns`, `locks.test.ts`'s fence rows.
 - **B3, one Owner per scope:** `owners.test.ts`; the four quarantine faults caught by `nub run faults --only`; `rg
-  "incarnations: new Map"` in `src/host/driver.ts` returns nothing.
+  "const incarnations = new Map" packages/flow-state-v3/src/host/driver.ts` returns nothing (one hit today).
 - **B4, `project`, the crossings:** `tests/surface/derivation.test.ts`, one row per cast outside @spec.Types I4 and one
   that `project` holds the snapshot's cast; `rg asOutside packages/flow-state-v3/src` returns nothing.
 - **B5, B6, gates and Types:** `subscribe` pinned in `host-world.test-d.ts`.
@@ -123,21 +139,45 @@ New Stories, under `fixtures/<app>/pending/` until their words land, then regist
 (Q7), `transfers/tab-churn` (S8 under L4), `transfers/deep-held-queue` (L2), `session/second-tab` (`Second`). Fixtures
 reused: transfers (bank, standing orders at the interval), shop (checkout), session (avatars, workspace).
 
-## 5. Planted faults, for the builder
+## 5. Planted faults and their targets
 
-T112: `store-ignores-fence`, `load-claims-nothing`, `clear-keeps-epoch`, `forget-loads-first`, `closed-store-writes`,
-`idb-relaxed-durability`, `idb-unfenced-write`, `death-skips-pagehide`, `frozen-death-hears-pagehide`,
-`death-settles-clock`, `fate-out-of-order`, `abort-lands-pagehide`, `dead-open-answered`, `lost-acked-ignored`,
-`second-loads`, `holder-death-keeps-lock`, `lost-lock-told`, `frozen-clock-moves`, `hide-twice-allowed`,
-`wipe-keeps-connection`, `held-batch-holds-nothing`, `refuse-reason-dropped`, `late-answers-at-once`,
-`duplicate-runs-once`, `idempotency-runs-twice`, `times-applies-once`, `http-refused-runs-handler`,
-`http-closed-skips-handler`, `mutate-noop`, `alphabet-drops-freeze`.
+Each fault, then the row that catches it (file under `tests/pending/host/` unless named).
 
-T156: `publish-ignores-owed-mail`, `memo-written-before-compare`, `getSnapshot-reads-world`, `emits-per-step`,
-`tx-writer-unmarked`, `later-cancels-backoff`, `capture-while-owed`, `hide-not-behind-flying`, `refused-drops-marks`,
-`waiting-without-at`, `memo-kept-for-none`, `fenced-retried`, `close-keeps-tickets`, `final-twice`,
-`listener-told-unchanged`, `project-second-cast`; and the existing `lift-drops-unheard`, `unheard-quarantine-dropped`,
-`heard-quarantine-repeated`, `ensure-forgets-unheard`.
+T112: `store-ignores-fence`, `idb-unfenced-write`: `epoch-cases.ts` "a later build's load fences";
+`load-claims-nothing`: same, and `locks.test.ts` "with no locks, the last opener owns"; `clear-keeps-epoch`: "once a
+build cleared"; `forget-loads-first`: `forget-clear.test.ts` "calls the store's clear once"; `closed-store-writes`:
+"a build whose scope closed refuses write"; `idb-relaxed-durability`: `indexeddb-epoch.test.ts` "a write's
+transaction is readwrite"; `death-skips-pagehide`: `death.test.ts` "closeTab issues the waiting plan";
+`hidden-death-skips-pagehide`: "a plan waiting in Backoff on a hidden page"; `frozen-death-hears-pagehide`: "a
+frozen page's death hears no pagehide"; `death-settles-clock`: `tab-stories.test.ts` back-twice-close under land,
+and `tabs.test.ts` "a closed tab's clock"; `fate-out-of-order`: "every held batch lands in issue order",
+deep-held-queue; `abort-lands-pagehide`: "under inflight abort the pagehide batch is aborted"; `dead-open-answered`:
+`servers.test.ts` "a late answer whose caller's tab died"; `lost-acked-ignored`: "lostAcked: 1 undoes";
+`second-loads`: "boots Second and makes no store call"; `holder-death-keeps-lock`: "the holder's death frees the
+lock"; `lost-lock-told`: zombie-tab "refused fenced"; `frozen-clock-moves`: "a frozen tab's clock stands still";
+`hide-twice-allowed`: the tab table's hideTab on Hidden; `intab-on-frozen-runs`: the tab table's inTab on Frozen;
+`wipe-keeps-connection`: "a wipe closes the open's connection"; `held-batch-holds-nothing`: "a second tab's load
+waits"; `refuse-reason-dropped`: "refuse({ reason: quota })"; `late-answers-at-once`: "late(d) answers d after";
+`duplicate-runs-once`: "duplicate() delivers the next request twice"; `idempotency-runs-twice`: "a repeated key runs
+the handler once"; `times-applies-once`: "hold({ times: 2 })"; `port-refuse-runs-handler`,
+`http-refused-runs-handler`: the two refuse() rows; `port-close-skips-handler`, `http-closed-skips-handler`: the two
+close() rows; `mutate-noop`: `mutate.test.ts`'s per-kind rows; `alphabet-drops-freeze`: `alphabet.test.ts` "draw
+freeze".
+
+T156: `publish-ignores-owed-mail`: `publication.test.ts` "a sign-in heard by 150 avatars";
+`memo-written-before-compare`: "a listener of the changed actor is told once"; `getSnapshot-reads-world`: "two reads
+with no publication"; `emits-per-step`: "when the pager's PageChanged listener runs"; `tx-writer-unmarked`:
+`mirror.test.ts` "the published snapshot of each actor"; `capture-while-owed`: `mirror.test.ts` "captured in one
+batch after the whole fan-out"; `later-cancels-backoff`: `edge-table.test.ts` "accept Later, Backoff";
+`hide-not-behind-flying`: "accept Later, Out, hidden"; `marks-not-recarried`: "a batch issued behind carries the
+flying batches' marks", `storage-words.test.ts` "the store still holds the first batch's keys";
+`refused-drops-marks`: `mirror.test.ts` I9 rows; `waiting-without-at`: the I20 row; `memo-kept-for-none`: "disposed
+with nothing left"; `fenced-retried`: "head refused fenced", and `storage-words.test.ts` "refuse({ reason: fenced
+})"; `close-keeps-tickets`: "close, Out"; `pagehide-skips-backoff`: "pagehide, Backoff, hiddenRetried";
+`final-twice`: "dispose tells every listener exactly once"; `listener-told-unchanged`: "a turn that leaves the
+snapshot equal"; `project-second-cast`: `derivation.test.ts` "project holds the snapshot's one cast"; the four
+quarantine faults: `src/host/cleanups.test.ts`, with `owners.test.ts`'s two rows red until an incarnation Owner
+exists.
 
 ## 6. Reds a hostile default makes, wrong side named
 
@@ -188,3 +228,12 @@ answers once per value. B: `times` as a word of its own. *Recommend A.*
 **Q3. Addressing a tab after it opened?** The Story words reach another tab only inside `openTab(name, build)`, and
 `checkpoint(name, tab)` reads any tab. A: add `tab(name, build)` for later steps on an open tab. B: no new word; a
 Story opens a tab once and acts on it there. *Recommend B for now:* no Story here needs more.
+
+## 8. Close gates the fix round adds
+
+- `rg "heldWrites|\.(hide|show|reload)\(" packages/flow-state-v3` returns nothing: every tab word is renamed
+  `hideTab`, `showTab`, `reloadTab` with its tab (the user's decision on @task.V3.T112), in fixtures, tests, the
+  generator's words, trace printing and CLI rendering.
+- `rg "not built yet" packages/flow-state-v3/tests/types` returns nothing: every limit pin flipped.
+- Section 7 answered by the user (2026-11-25, on @task.V3.T112): Q1 A (`Fake.http` per server), Q2 A, Q3 A
+  (`inTab(name, build)`, used by `shop/second-tab-looks-again`).

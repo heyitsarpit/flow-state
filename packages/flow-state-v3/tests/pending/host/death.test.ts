@@ -89,7 +89,7 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
   });
 
   it("Host R7: a frozen page's death hears no pagehide: nothing is issued at it, whatever hide says", async () => {
-    const story = planned("death/frozen").hide("main").freeze("main");
+    const story = planned("death/frozen").hideTab("main").freezeTab("main");
     const before = (await story.run()).end.records.batches.length;
     const run = checked(await reopened(story.closeTab("main", { inflight: "land" })).run());
 
@@ -98,17 +98,56 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
 
   it("Host R5: reload takes the death's options: reload({ hide: false }) is a crash, and a plain reload runs pagehide first", async () => {
     const flushed = checked(
-      await planned("death/reload-flush").reload({ inflight: "land" }).checkpoint("back").run(),
+      await planned("death/reload-flush")
+        .reloadTab("main", { inflight: "land" })
+        .checkpoint("back")
+        .run(),
     );
     const crashed = checked(
       await planned("death/reload-crash")
-        .reload({ inflight: "land", hide: false })
+        .reloadTab("main", { inflight: "land", hide: false })
         .checkpoint("back")
         .run(),
     );
 
     expect(rentCents(flushed.checkpoints.back)).toEqual(Option.some(9500));
     expect(rentCents(crashed.checkpoints.back)).toEqual(Option.none());
+  });
+});
+
+describe("a hidden tab's death (Host R5, I9: the pagehide row)", () => {
+  it("Host I9: a plan waiting in Backoff on a hidden page, its one hidden retry spent, is issued at the death and lands under land", async () => {
+    const run = checked(
+      await reopened(
+        planned("death/hidden-backoff")
+          .world(Fake.storage.refuse(), Fake.storage.refuse())
+          .hideTab("main")
+          .closeTab("main", { inflight: "land" }),
+      ).run(),
+    );
+
+    expect(rentCents(run.checkpoints.reopened)).toEqual(Option.some(9500));
+  });
+
+  it("Host I9: a plan made while the tab is hidden is saved by its death under land", async () => {
+    const run = checked(
+      await reopened(
+        Story.app(bankPlannedQuietSetup, {
+          id: "death/hidden-then-plan",
+          fixtures: [BankFake, AccountsFake],
+          tabs: ["second"],
+        })
+          .ensure(mainCustomer)
+          .ensure(rent)
+          .send(mainCustomer, Customer.E.Choose({ account: "acct-1" }))
+          .advance(RuntimeDefaults.captureInterval)
+          .hideTab("main")
+          .send(rent, planRent)
+          .closeTab("main", { inflight: "land" }),
+      ).run(),
+    );
+
+    expect(rentCents(run.checkpoints.reopened)).toEqual(Option.some(9500));
   });
 });
 
@@ -120,7 +159,7 @@ describe("the fate of held batches (Host R5, I11)", () => {
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
       .send(account, Transfers.E.Send({ transferId: "t2", cents: 2 }))
       // A hide issues the waiting second batch behind the flying first (the edge's hidden row).
-      .hide("main");
+      .hideTab("main");
 
   it('Host I11: under inflight "land" every held batch lands in issue order and none is answered', async () => {
     const run = await twoHeld("death/land-in-order").closeTab("main", { inflight: "land" }).run();
@@ -213,9 +252,9 @@ describe("a dead open is never answered (Host I11)", () => {
 
   it("Host I11: the dead open's hide listeners are cleared: hiding the next open issues only that open's batches", async () => {
     const run = await planned("death/listeners-cleared")
-      .reload({ inflight: "abort" })
+      .reloadTab("main", { inflight: "abort" })
       .send(rent, planRent)
-      .hide("main")
+      .hideTab("main")
       .run();
 
     // The planned Story is five steps, so the reload is step 5: open 1 issues nothing after it.

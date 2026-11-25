@@ -6125,6 +6125,18 @@ tasks
             Host.spec:725 says no second hide (marks accepted while hidden are lost); 'a control call overwriting an
             earlier one' (acceptance item 4) has no row. Fix-round items and the user's new tab, inTab and lock
             rows: @review.host-a-requirements-review.
+        comment     2026-11-25T08:10:54Z
+            The user's tab words are requirements: every tab word ends in Tab with a required declared tab, inTab
+            (tab-table rows and shop/second-tab-looks-again), Fake.locks.lose(tab) (TabClosed, NotHolder rows); the ~434
+            renamed call sites and heldWrites are a close gate by rg (section 8), since the renamed calls cannot compile
+            before the words exist. Store rules now Host R16, I27, I28; frozen pages R17, I29 (specs.log).
+        comment     2026-11-25T08:11:05Z
+            Requirements fix round (requirements lead, 2026-11-25): 182 red rows, 27 stress rows, 27 limit pins; every
+            review item answered in @proposal.host-a-requirements (sections 2, 5, 8). [decided: agent requirements
+            2026-11-25] A hidden tab's death runs the pagehide row, which issues every waiting mark even in Backoff with
+            its hidden retry spent (tab and edge tables rewritten, Host R17); control calls queue in order; a frozen
+            tab's reload is a death with no pagehide, then a boot. Why: two traces each in section 2 (no second hide
+            loses the plan under both fates). Reverse: Host.spec's earlier "Hidden: Dying (no second hide)".
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -10884,3 +10896,11 @@ tasks
             Requirements review (reviewer, 5c0680016): ISSUES. Blocking: emit delivery (R3, I4; acceptance item 1) has
             no red, and emits-per-step has no target. Fix round: B3's grep is vacuous, mirror rows pass on empty sides,
             a refused head with a landing successor needs a row or a reason: @review.host-a-requirements-review.
+        comment     2026-11-25T08:11:06Z
+            Requirements fix round (requirements lead, 2026-11-25): 82 red rows, one limit pin. Emits:
+            publication.test.ts's pager row, the target of emits-per-step. A runtime bug is red today: a fan-out of 150
+            saved avatars is captured as 99 then 51 with mail owed (Host I1; mirror.test.ts), the target of
+            capture-while-owed. The vacuous gate is now rg "const incarnations = new Map" (one hit today). [decided:
+            agent requirements 2026-11-25] A batch issued behind flying ones re-carries their marks (Host R16, I28).
+            Why: otherwise a refused head leaves an image of no cut (traces in @proposal.host-a-requirements section 2).
+            Reverse: marks apart, with the decode tolerating the gap.

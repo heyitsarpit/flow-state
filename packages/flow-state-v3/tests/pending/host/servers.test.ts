@@ -178,6 +178,60 @@ describe("one answer per idempotency key (Testing O3: stateful fakes remember id
   });
 });
 
+// Control calls queue: each applies in order to the truth the one before left, as an operator's
+// changes reach a real server one after another; none is refused or replaced.
+describe("control calls queue, in order (Testing O3)", () => {
+  it("Testing O3: two different controls in one world step both apply, in order", async () => {
+    const run = await bank("servers/controls-compose")
+      .world(Bank.receiptLength({ chars: 8 }), Bank.receiptPad({ pad: "x" }))
+      .send(account, send("t1"))
+      .run();
+
+    expect(Object.values(run.end.read(Bank).receipts)).toEqual(["r1xxxxxx"]);
+  });
+
+  it("Testing O3: the same control twice in one step: the later applies after the earlier, so its value stands", async () => {
+    const run = await bank("servers/controls-twice")
+      .world(Bank.limit({ cents: 0 }), Bank.limit({ cents: 1000 }))
+      .send(account, send("t1"))
+      .run();
+
+    expect(endings(run)).toEqual(["success success"]);
+  });
+
+  it("Testing O3: a call held at request meets the truth of its release, after a control applied meanwhile", async () => {
+    const run = await bank("servers/control-while-held")
+      .world(Bank.transfer.hold())
+      .send(account, send("t1"))
+      .world(Bank.limit({ cents: 0 }), Bank.transfer.release())
+      .run();
+
+    expect(endings(run)).toEqual(["failure Declined"]);
+  });
+});
+
+describe("refuse() and close() on a port fake (Testing O3)", () => {
+  it("Testing O3: refuse() on a port fake fails the call with the server's lost error before the handler runs", async () => {
+    const run = await bank("servers/refuse-port")
+      .world(Bank.transfer.refuse())
+      .send(account, send("t1"))
+      .run();
+
+    expect(run.end.read(Bank.transfer).map((c) => c.status)).toEqual(["refused at request"]);
+    expect(run.end.read(Bank).receipts).toEqual({});
+  });
+
+  it("Testing O3: close() on a port fake runs the handler and loses the answer", async () => {
+    const run = await bank("servers/close-port")
+      .world(Bank.transfer.close())
+      .send(account, send("t1"))
+      .run();
+
+    expect(run.end.read(Bank.transfer).map((c) => c.status)).toEqual(["closed at response"]);
+    expect(Object.keys(run.end.read(Bank).receipts)).toHaveLength(1);
+  });
+});
+
 describe("a control named like an endpoint (Stories R8, at run time)", () => {
   it("Stories R8: Fake.server refuses a control named like one of its endpoints, even past the type check", () => {
     const declare = () =>

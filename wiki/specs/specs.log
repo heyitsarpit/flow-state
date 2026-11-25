@@ -843,3 +843,8 @@ note 2026-11-25T05:30:00Z
     Operations, Catalog: one function, `close.ts#forgetOutcome`, decides every forget from the Runtime's facts:
     persistence off has nothing to delete before any other fact; a forget asked after the close passed it is `late`,
     or `stopped` when a defect began that close (@task.V3.T100).
+
+note 2026-11-25T08:07:56Z
+    Host: R16 (one owner's committed prefix: fence, fenced, closed for good, one atomic clear, strict durability, last
+    opener owns, re-carried marks), R17 (freeze, resume, inTab), I27-I29; the pagehide row and absorbing refusals in the
+    edge table; a hidden tab's death runs the pagehide row (@task.V3.T112, @task.V3.T156).

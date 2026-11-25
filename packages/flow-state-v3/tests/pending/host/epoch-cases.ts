@@ -2,7 +2,7 @@ import { Cause, Context, Effect, Exit, Layer, Option, Scope } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Store, StoreScope, type StoreWrite } from "../../../src/host/persistence.ts";
 
-// The cases the Store port gains with its epoch (Persistence O7 with the fence; Host R7, I12;
+// The cases the Store port gains with its epoch (Host R16 with the fence; Host R7, I12;
 // Restore R10): a load claims the scope, a later claim fences every earlier build, `clear`
 // empties the scope in one batch and fences its own build, and a closed build stays closed. The
 // build moves them into `storeContract`, which the browser runner already runs on real IndexedDB.
@@ -34,7 +34,7 @@ const run = <A, E>(body: Effect.Effect<A, E, Scope.Scope>) =>
  */
 export const epochCases = (name: string, layer: () => Layer.Layer<Store, unknown, StoreScope>) =>
   describe(`the Store's epoch: ${name}`, () => {
-    it("Persistence O7: a later build's load fences the earlier build: its write is refused fenced and lands nothing", () =>
+    it("Host R16: a later build's load fences the earlier build: its write is refused fenced and lands nothing", () =>
       run(
         Effect.gen(function* () {
           const given = layer();
@@ -49,7 +49,7 @@ export const epochCases = (name: string, layer: () => Layer.Layer<Store, unknown
         }),
       ));
 
-    it("Persistence O7: a batch the earlier build issued before the later build's load lands, and that load reads it", () =>
+    it("Host R16: a batch the earlier build issued before the later build's load lands, and that load reads it", () =>
       run(
         Effect.gen(function* () {
           const given = layer();

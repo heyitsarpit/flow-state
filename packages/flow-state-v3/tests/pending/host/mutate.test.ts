@@ -11,7 +11,7 @@ import { breachesOf } from "../../rules/rules.ts";
 // open. Each kind applies to at least one of the two saved worlds below, and over each one it
 // applies to, the reopened run boots and keeps every run rule (Records R5, R6, I1 to I7, I11).
 
-// Records T2's alphabet, by names the requirements chose; the build may
+// Records T2's alphabet, by name; the build may
 // rename them, keeping one kind per T2 item.
 const KINDS = [
   "deleteKey",
@@ -43,6 +43,70 @@ const KINDS = [
   "machineLazy",
 ] as const;
 
+type Stored = ReadonlyMap<string, string>;
+
+// Each record's envelope fields, read as JSON, for the envelope kinds' own checks.
+const envelopes = (stored: Stored) =>
+  [...stored].flatMap(([key, text]) => {
+    try {
+      const parsed: unknown = JSON.parse(text);
+
+      return typeof parsed === "object" && parsed !== null
+        ? [[key, parsed as Record<string, unknown>] as const]
+        : [];
+    } catch {
+      return [];
+    }
+  });
+
+// What one kind's own change looks like between the store before and after it (Records T2's item).
+const changedBy = (kind: (typeof KINDS)[number], before: Stored, after: Stored) => {
+  const keysBefore = [...before.keys()].toSorted();
+  const keysAfter = [...after.keys()].toSorted();
+  const sameKeys = JSON.stringify(keysBefore) === JSON.stringify(keysAfter);
+  const textChanged = sameKeys && keysBefore.some((k) => before.get(k) !== after.get(k));
+  const old = new Map(envelopes(before));
+  const field = (name: string, holds: (was: unknown, now: unknown, has: boolean) => boolean) =>
+    envelopes(after).some(
+      ([key, env]) => old.has(key) && holds(old.get(key)?.[name], env[name], name in env),
+    );
+
+  switch (kind) {
+    case "deleteKey":
+      return keysAfter.length === keysBefore.length - 1;
+    case "copyToOwner":
+    case "workBesideLegacy":
+      return keysAfter.length === keysBefore.length + 1;
+    case "swapKindPrefix":
+    case "changeName":
+    case "localName":
+      return keysAfter.length === keysBefore.length && !sameKeys;
+    case "formatPlusOne":
+      return field("format", (was, now) => typeof was === "number" && now === was + 1);
+    case "formatZero":
+      return field("format", (was, now) => was !== 0 && now === 0);
+    case "formatNull":
+      return field("format", (_, now, has) => has && now === null);
+    case "formatString":
+      return field("format", (_, now) => typeof now === "string");
+    case "formatFraction":
+      return field("format", (_, now) => typeof now === "number" && !Number.isInteger(now));
+    case "formatAbsent":
+      return field("format", (was, _, has) => was !== undefined && !has);
+    case "shapeChanged":
+      return field("shape", (was, now, has) => has && JSON.stringify(was) !== JSON.stringify(now));
+    case "shapeAbsent":
+      return field("shape", (was, _, has) => was !== undefined && !has);
+    case "extraField":
+      return envelopes(after).some(
+        ([key, env]) =>
+          old.has(key) && Object.keys(env).length > Object.keys(old.get(key) ?? {}).length,
+      );
+    default:
+      return textChanged;
+  }
+};
+
 const testing = () => import("../../../src/host/testing/index.ts");
 
 // Two saved worlds: a bank account with a sent transfer and its lane, and a shop checkout across a
@@ -62,7 +126,7 @@ describe("the mutation alphabet as data (Records T2)", () => {
   });
 
   for (const kind of KINDS)
-    it(`Records T2, R5, R6: mutate(${kind}) changes a saved world's text, which then boots and keeps every run rule`, async () => {
+    it(`Records T2, R5, R6: mutate(${kind}) makes its own change to a saved world, which then boots and keeps every run rule`, async () => {
       const { MUTATION_KINDS } = await testing();
       const own = MUTATION_KINDS[KINDS.indexOf(kind)];
       let applied = 0;
@@ -72,7 +136,7 @@ describe("the mutation alphabet as data (Records T2)", () => {
           .checkpoint("unmutated")
           .world(Fake.storage.mutate(own))
           .checkpoint("mutated store")
-          .reload()
+          .reloadTab("main")
           .checkpoint("mutated")
           .run()
           .catch((e: unknown) => {
@@ -84,9 +148,13 @@ describe("the mutation alphabet as data (Records T2)", () => {
         if (run === undefined) continue;
         applied += 1;
 
-        expect(run.checkpoints["mutated store"].records.stored).not.toEqual(
-          run.checkpoints.unmutated.records.stored,
-        );
+        expect(
+          changedBy(
+            kind,
+            run.checkpoints.unmutated.records.stored,
+            run.checkpoints["mutated store"].records.stored,
+          ),
+        ).toBe(true);
         expect(breachesOf(run)).toEqual([]);
       }
 

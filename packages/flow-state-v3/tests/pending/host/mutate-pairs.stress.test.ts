@@ -21,21 +21,24 @@ describe("pairs of mutations (Records T2)", () => {
       const { MUTATION_KINDS } = await testing();
       const kinds = MUTATION_KINDS as ReadonlyArray<string>;
       const broken: Array<string> = [];
+      let applied = 0;
 
       for (const then of kinds) {
         const run = await saved
           .world(Fake.storage.mutate(kinds[first]), Fake.storage.mutate(then))
-          .reload()
+          .reloadTab("main")
           .run()
           .catch((e: unknown) => {
             if (e instanceof StoryFailed && e.problem.includes("no record")) return undefined;
             throw e;
           });
 
+        if (run !== undefined) applied += 1;
         if (run !== undefined)
           broken.push(...breachesOf(run).map((b) => `${String(kinds[first])} then ${then}: ${b}`));
       }
 
+      expect(applied).toBeGreaterThan(0);
       expect(broken).toEqual([]);
     });
 });

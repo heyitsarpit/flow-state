@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
+import { account, bankSetup, savings } from "../../../fixtures/transfers/app.ts";
 import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
 import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
 import { Fake, Story, type StoryRun } from "../../../src/host/testing/index.ts";
@@ -52,7 +52,7 @@ describe("Fake.storage.close: a closed connection stays closed (Persistence O1; 
   it("Persistence O1: the next open has its own connection: after a reload its batch lands", async () => {
     const run = await bank("storage/close-reload")
       .world(Fake.storage.close())
-      .reload()
+      .reloadTab("main")
       .send(account, send("t2"))
       .run();
 
@@ -75,7 +75,7 @@ describe("Fake.storage.close in a second app (fixtures, variety)", () => {
       .ensure(acme)
       .world(Fake.storage.close())
       .send(acme, Org.E.Rename({ name: "Acme" }))
-      .hide("main")
+      .hideTab("main")
       .run();
 
     expect(refusedReasons(run)).toContain("closed");
@@ -118,7 +118,7 @@ describe("Fake.storage.wipe: an eviction (Persistence O1, dishonest)", () => {
     const run = await bank("storage/wipe-reload")
       .send(account, send("t1"))
       .world(Fake.storage.wipe())
-      .reload()
+      .reloadTab("main")
       .checkpoint("back")
       .run();
 
@@ -126,8 +126,8 @@ describe("Fake.storage.wipe: an eviction (Persistence O1, dishonest)", () => {
   });
 });
 
-describe("a held batch holds the store (Persistence O7: a frozen page's transaction)", () => {
-  it("Persistence O7: with no locks, a second tab's load waits behind the first tab's held batch, and loads it once released", async () => {
+describe("a held batch holds the store (Host R16: a frozen page's transaction)", () => {
+  it("Host R16: with no locks, a second tab's load waits behind the first tab's held batch, and loads it once released", async () => {
     const run = await Story.app(bankSetup, {
       id: "storage/held-holds-load",
       fixtures: [BankFake],
@@ -147,5 +147,62 @@ describe("a held batch holds the store (Persistence O7: a frozen page's transact
 
     expect(loadedWork("opened")).toBe(0);
     expect(loadedWork("released")).toBe(1);
+  });
+});
+
+describe("the store holds one committed prefix (Host I9; the committed prefix)", () => {
+  it("Host I9: the first batch refused while a later one, issued behind it, lands: the store still holds the first batch's keys", async () => {
+    const run = await Story.app(bankSetup, {
+      id: "storage/prefix",
+      fixtures: [BankFake],
+      tabs: ["second"],
+    })
+      .ensure(account)
+      .ensure(savings)
+      .world(Fake.storage.hold(), Fake.storage.hold())
+      .send(account, send("t1"))
+      .send(savings, send("t2"))
+      .hideTab("main")
+      .world(Fake.storage.refuseHeld(), Fake.storage.release())
+      .checkpoint("second landed")
+      .run();
+
+    const keys = [...run.checkpoints["second landed"].records.stored.keys()];
+
+    expect(keys.filter((k) => k.startsWith("work/") && k.endsWith("acct-1"))).toHaveLength(1);
+    expect(keys.filter((k) => k.startsWith("work/") && k.endsWith("acct-2"))).toHaveLength(1);
+  });
+
+  it("Persistence O1: refuseLoad refuses the next open's load, so it boots with nothing restored", async () => {
+    const run = await bank("storage/refuse-load")
+      .send(account, send("t1"))
+      .world(Fake.storage.refuseLoad())
+      .reloadTab("main")
+      .checkpoint("back")
+      .run();
+
+    expect(run.checkpoints.back.records.loads.at(-1)?.status).toBe("refused");
+    expect(run.checkpoints.back.inspection.lanes).toEqual([]);
+  });
+
+  it("Persistence O1: refuseHeld refuses the oldest held batch with aborted and lands none of it", async () => {
+    const run = await bank("storage/refuse-held")
+      .world(Fake.storage.hold())
+      .send(account, send("t1"))
+      .world(Fake.storage.refuseHeld())
+      .run();
+
+    expect(refusedReasons(run)[0]).toBe("aborted");
+  });
+
+  it('Host R16: refuse({ reason: "fenced" }) refuses the next batch fenced, and the edge closes: a later transfer writes nothing', async () => {
+    const run = await bank("storage/refuse-fenced")
+      .world(Fake.storage.refuse({ reason: "fenced" }))
+      .send(account, send("t1"))
+      .send(account, send("t2"))
+      .run();
+
+    expect(refusedReasons(run)).toEqual(["fenced"]);
+    expect(run.end.records.batches).toHaveLength(1);
   });
 });

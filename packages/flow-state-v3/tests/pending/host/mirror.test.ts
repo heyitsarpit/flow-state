@@ -16,7 +16,12 @@ const cutsOf = async (story: typeof hideFlush) =>
 describe("both sides at every cut (Host I9, I7)", () => {
   for (const story of [hideFlush, hiddenRefusing])
     it(`Host I9: at every checkpoint of ${story.id}, every key the core marked is waiting, flying or landed in the edge`, async () => {
-      for (const cut of await cutsOf(story)) {
+      const cuts = await cutsOf(story);
+
+      // A cut that shows no edge at all would pass the rule below, so the Story's marks must show.
+      expect(cuts.some((cut) => cut.edge.marked.size > 0)).toBe(true);
+
+      for (const cut of cuts) {
         const { marked, waiting, flying, landed } = cut.edge;
 
         expect(
@@ -26,9 +31,12 @@ describe("both sides at every cut (Host I9, I7)", () => {
     });
 
   it("Host I7: at every checkpoint of transfers/hide-flush the published snapshot of each actor is the one its world gives", async () => {
-    for (const cut of await cutsOf(hideFlush))
+    for (const cut of await cutsOf(hideFlush)) {
+      expect(cut.published.size).toBeGreaterThan(0);
+
       for (const [actor, published] of cut.published)
         expect(published).toEqual(cut.snapshotOf(actor));
+    }
   });
 });
 
@@ -47,5 +55,27 @@ describe("the Silent alarm per awaited batch (Changes I12)", () => {
     expect(run.checkpoints.silent.edge.flying.size).toBe(1);
     expect(run.checkpoints.silent.alarms.filter((a) => a.startsWith("silent"))).toHaveLength(1);
     expect(run.checkpoints.answered.alarms.filter((a) => a.startsWith("silent"))).toEqual([]);
+  });
+});
+
+describe("a capture reads a world with no mail (Host I1)", () => {
+  it("Host I1: a sign-in heard by 150 saved avatars is captured in one batch after the whole fan-out, holding every avatar", async () => {
+    const { grownStory } = await import("../../../fixtures/session/stories/structure.ts");
+    const { mainSession, wallAvatar } = await import("../../../fixtures/session/app.ts");
+    const { Session } = await import("../../../fixtures/session/machines/session.ts");
+
+    const run = await Array.from({ length: 150 }, (_, n) => wallAvatar(n))
+      .reduce((s, a) => s.ensure(a), grownStory("mirror/fan-out-capture").ensure(mainSession))
+      .checkpoint("ensured")
+      .send(mainSession, Session.E.SignIn({ user: "ada" }))
+      .checkpoint("signed in")
+      .run();
+
+    const after = run.checkpoints["signed in"].records.batches.slice(
+      run.checkpoints.ensured.records.batches.length,
+    );
+    const avatarKeys = after.map((b) => b.keys.filter((k) => k.includes("avatar-")).length);
+
+    expect(avatarKeys.filter((n) => n > 0)).toEqual([150]);
   });
 });

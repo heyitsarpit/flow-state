@@ -9,7 +9,7 @@ const shop = () => import("../../../fixtures/shop/pending/tabs.ts");
 const transfers = () => import("../../../fixtures/transfers/pending/tabs.ts");
 const session = () => import("../../../fixtures/session/pending/tabs.ts");
 
-// The fixtures' tab Stories (Host T7; Persistence O7 with the fence, Host R7, I12).
+// The fixtures' tab Stories (Host T7; Host R16 with the fence, Host R7, I12).
 
 const reasonsOf = (run: StoryRun<string>, name: string) =>
   run.end.records.batches.flatMap((b) =>
@@ -31,21 +31,21 @@ describe("shop/back-twice-close (Host T7; R5, R6, I9, I11)", () => {
 });
 
 describe("transfers/zombie-tab (Host R7)", () => {
-  it("Persistence O7: the resumed tab's batch is refused fenced", async () => {
+  it("Host R16: the resumed tab's batch is refused fenced", async () => {
     const run = checked(await (await transfers()).zombieTab.run());
 
     expect(reasonsOf(run, "main").at(-1)).toBe("fenced");
   });
 
-  it("Persistence O7: the owner's records are never overwritten by the resumed tab", async () => {
+  it("Host R16: the owner's records are never overwritten by the resumed tab", async () => {
     const run = checked(await (await transfers()).zombieTab.run());
 
     expect(run.checkpoints.resumed.records.stored).toEqual(run.checkpoints.owned.records.stored);
   });
 });
 
-describe("transfers/last-opener-owns (Persistence O7)", () => {
-  it("Persistence O7: with no locks, the first tab's transfer after the second opened is refused fenced", async () => {
+describe("transfers/last-opener-owns (Host R16)", () => {
+  it("Host R16: with no locks, the first tab's transfer after the second opened is refused fenced", async () => {
     const run = checked(await (await transfers()).lastOpenerOwns.run());
 
     expect(reasonsOf(run, "main").at(-1)).toBe("fenced");
@@ -77,7 +77,23 @@ describe("tab load and structure (fixtures: S8 churn under L4, L2)", () => {
     const run = await (await transfers()).deepHeldQueue.run();
     const held = run.end.records.batches.filter((b) => b.acknowledges.length > 0);
 
+    expect(held).toHaveLength(50);
+
     expect(held.map((b) => b.status)).toEqual(held.map(() => "landed"));
     expect(held.map((b) => b.step)).toEqual(held.map((b) => b.step).toSorted((x, y) => x - y));
+  });
+});
+
+describe("shop/second-tab-looks-again (Host R17: inTab; R7: Second)", () => {
+  it("Host R17: inTab reads the second tab again after the first changed: it shows its own empty cart, the first tab two lines", async () => {
+    const run = checked(await (await shop()).secondTabLooksAgain.run());
+    const { mainCart } = await import("../../../fixtures/shop/app.ts");
+    const lines = (name: "second again" | "first") =>
+      Object.keys(
+        (run.checkpoints[name].read(mainCart)?.memory as { readonly lines?: object })?.lines ?? {},
+      ).length;
+
+    expect(lines("second again")).toBe(0);
+    expect(lines("first")).toBe(2);
   });
 });

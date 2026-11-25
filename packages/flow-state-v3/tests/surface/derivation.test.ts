@@ -156,8 +156,7 @@ describe("a type crosses into the erased core at named functions only (Types R13
 });
 
 // Types I4's named crossings, by file and function: `door`, `slot`, `project`, `provided`; the
-// mint (`core/tx.ts#branded`, the reading of "the mint" the
-// requirements chose); `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in `core/boundary.ts`.
+// mint (`core/tx.ts#branded`, read as the mint); `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in `core/boundary.ts`.
 // `refs.ts#slotRefs` waits on its spike (Types Q12), so it is neither required nor refused here.
 const NAMED_CROSSINGS = [
   "entry.ts#door",

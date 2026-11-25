@@ -77,89 +77,103 @@ type HttpLayer = Layer.Layer<HttpClient.HttpClient, never, FakeWorld>;
 type Listen = (listener: () => void) => () => void;
 
 // The user's snippet, with no annotation: tab names declared once on Story.app ; "main" is always there.
-// @ts-expect-error T112 builds the tabs option; delete this line when it types
+// @ts-expect-error not built yet: the tabs option; delete this line when it types
 const tabbed = Story.app(setup, { id: "types/tabs", fixtures: [], tabs: ["second"] });
 
 describe("Story tabs are declared up front (Host R7)", () => {
   it("every page word and openTab take the declared names", () => {
-    // @ts-expect-error T112 builds freeze; delete this line when it types
-    expectTypeOf(tabbed.freeze).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error T112 builds resume; delete this line when it types
-    expectTypeOf(tabbed.resume).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error T112 builds closeTab; delete this line when it types
+    // @ts-expect-error not built yet: freezeTab; delete this line when it types
+    expectTypeOf(tabbed.freezeTab).parameter(0).toEqualTypeOf<Tabs>();
+    // @ts-expect-error not built yet: resumeTab; delete this line when it types
+    expectTypeOf(tabbed.resumeTab).parameter(0).toEqualTypeOf<Tabs>();
+    // @ts-expect-error not built yet: showTab; delete this line when it types
+    expectTypeOf(tabbed.showTab).parameter(0).toEqualTypeOf<Tabs>();
+    // @ts-expect-error not built yet: reloadTab; delete this line when it types
+    expectTypeOf(tabbed.reloadTab).parameter(0).toEqualTypeOf<Tabs>();
+    // @ts-expect-error not built yet: inTab; delete this line when it types
+    expectTypeOf(tabbed.inTab).parameter(0).toEqualTypeOf<Tabs>();
+    // @ts-expect-error not built yet: closeTab; delete this line when it types
     expectTypeOf(tabbed.closeTab).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error T112 builds openTab; delete this line when it types
+    // @ts-expect-error not built yet: openTab; delete this line when it types
     expectTypeOf(tabbed.openTab).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error T112 builds hide's tab; delete this line when it types
-    expectTypeOf(tabbed.hide).parameter(0).toEqualTypeOf<Tabs | undefined>();
+    // @ts-expect-error not built yet: hideTab; delete this line when it types
+    expectTypeOf(tabbed.hideTab).parameter(0).toEqualTypeOf<Tabs>();
   });
 
   it("an undeclared tab name is a type error", () => {
-    // @ts-expect-error Host R7: "mian" is no declared tab
-    void tabbed.resume("mian");
+    // @ts-expect-error Host R17: "mian" is no declared tab
+    void tabbed.resumeTab("mian");
+    // @ts-expect-error Host R17: a tab word names its tab
+    void tabbed.hideTab();
+    // @ts-expect-error Host R17: "third" is no declared tab
+    void tabbed.inTab("third", (t: typeof tabbed) => t);
     // @ts-expect-error Host R7: "third" is no declared tab
     void tabbed.openTab("third", (t: typeof tabbed) => t);
   });
 
   it("closeTab takes the death's fate word, the crash and the lost acknowledgements", () => {
-    // @ts-expect-error T112 builds closeTab; delete this line when it types
+    // @ts-expect-error not built yet: closeTab; delete this line when it types
     expectTypeOf(tabbed.closeTab).parameter(1).toEqualTypeOf<Death | undefined>();
   });
 });
 
 describe("Fake.storage and Fake.locks words (Persistence O1)", () => {
   it("each new word is a world word", () => {
-    // @ts-expect-error T112 builds Fake.storage.close; delete this line when it types
+    // @ts-expect-error not built yet: Fake.storage.close; delete this line when it types
     expectTypeOf(Fake.storage.close()).toEqualTypeOf<WorldWord>();
-    // @ts-expect-error T112 builds Fake.storage.wipe; delete this line when it types
+    // @ts-expect-error not built yet: Fake.storage.wipe; delete this line when it types
     expectTypeOf(Fake.storage.wipe()).toEqualTypeOf<WorldWord>();
-    // @ts-expect-error T112 builds Fake.locks; delete this line when it types
-    expectTypeOf(Fake.locks.lose()).toEqualTypeOf<WorldWord>();
-    // @ts-expect-error T112 builds Fake.locks; delete this line when it types
+    // @ts-expect-error not built yet: Fake.locks; delete this line when it types
+    expectTypeOf(Fake.locks.lose).toEqualTypeOf<(tab: string) => WorldWord>();
+    // @ts-expect-error Host R17: lose names the tab that loses its lock
+    void Fake.locks.lose();
+    // @ts-expect-error not built yet: Fake.locks; delete this line when it types
     expectTypeOf(Fake.locks.absent()).toEqualTypeOf<WorldWord>();
   });
 
   it("refuse takes the store's own reasons, and no other", () => {
-    // @ts-expect-error T112 builds refuse's reason; delete this line when it types
+    // @ts-expect-error not built yet: refuse's reason; delete this line when it types
     expectTypeOf(Fake.storage.refuse).parameter(0).toEqualTypeOf<{ reason: Reasons } | undefined>();
     // @ts-expect-error Persistence O1: "melted" is no store reason
     void Fake.storage.refuse({ reason: "melted" });
   });
 
   it("mutate takes the exported mutation alphabet's literal union (Records T2)", () => {
-    // @ts-expect-error T112 builds mutate; delete this line when it types
+    // @ts-expect-error not built yet: mutate; delete this line when it types
     expectTypeOf(Fake.storage.mutate).parameter(0).toEqualTypeOf<Kinds>();
     // @ts-expect-error Records T2: "melt" is no mutation of the alphabet
     void Fake.storage.mutate("melt");
   });
 });
 
-describe("the Store port's epoch (Persistence O7; Restore R10)", () => {
+describe("the Store port's epoch (Host R16; Restore R10)", () => {
   it("Store gains clear, and fenced is a store reason", () => {
-    // @ts-expect-error T112 builds clear; delete this line when it types
+    // @ts-expect-error not built yet: clear; delete this line when it types
     expectTypeOf<Store["Service"]["clear"]>().toEqualTypeOf<Effect.Effect<void, StorageFailure>>();
-    // @ts-expect-error T112 builds fenced; delete this line when it types
+    // @ts-expect-error not built yet: fenced; delete this line when it types
     expectTypeOf<StorageFailure["reason"]>().toEqualTypeOf<Reasons>();
   });
 });
 
 describe("fake server words (Testing O3)", () => {
   it("late, never, duplicate, refuse and close are each an endpoint's world word", () => {
-    // @ts-expect-error T112 builds late; delete this line when it types
+    // @ts-expect-error not built yet: late; delete this line when it types
     expectTypeOf(Ledger.post.late).toEqualTypeOf<(after: Duration.Input) => WorldWord>();
-    // @ts-expect-error T112 builds never; delete this line when it types
+    // @ts-expect-error not built yet: never; delete this line when it types
     expectTypeOf(Ledger.post.never).toEqualTypeOf<() => WorldWord>();
-    // @ts-expect-error T112 builds duplicate; delete this line when it types
+    // @ts-expect-error not built yet: duplicate; delete this line when it types
     expectTypeOf(Ledger.post.duplicate).toEqualTypeOf<() => WorldWord>();
-    // @ts-expect-error T112 builds refuse; delete this line when it types
+    // @ts-expect-error not built yet: refuse; delete this line when it types
     expectTypeOf(Ledger.post.refuse).toEqualTypeOf<() => WorldWord>();
-    // @ts-expect-error T112 builds close; delete this line when it types
+    // @ts-expect-error not built yet: close; delete this line when it types
     expectTypeOf(Ledger.post.close).toEqualTypeOf<() => WorldWord>();
   });
 
   it("hold and drop take a count of calls", () => {
-    // @ts-expect-error T112 builds times; delete this line when it types
+    // @ts-expect-error not built yet: times; delete this line when it types
     expectTypeOf(Ledger.post.hold).parameter(0).toEqualTypeOf<Wire | undefined>();
+    // @ts-expect-error not built yet: times; delete this line when it types
+    expectTypeOf(Ledger.post.drop).parameter(0).toEqualTypeOf<Wire | undefined>();
   });
 
   it("an idempotency key names one of the endpoint's request fields", () => {
@@ -170,7 +184,7 @@ describe("fake server words (Testing O3)", () => {
       handle: (truth: typeof Truth.Type) => ({ truth, exit: Exit.succeed(1) }),
     };
 
-    // @ts-expect-error T112 builds idempotencyKey; delete this line when it types
+    // @ts-expect-error not built yet: idempotencyKey; delete this line when it types
     void Fake.call({ ...keyed, idempotencyKey: "key" });
     // @ts-expect-error Testing O3: "nope" is no request field
     void Fake.call({ ...keyed, idempotencyKey: "nope" });
@@ -179,8 +193,10 @@ describe("fake server words (Testing O3)", () => {
   it("Fake.http gives an HttpClient over a server's endpoints", () => {
     const route = { method: "POST", path: "/post", request: () => ({ key: "k" }), failure: 400 };
 
-    // @ts-expect-error T112 builds Fake.http; delete this line when it types
+    // @ts-expect-error not built yet: Fake.http; delete this line when it types
     expectTypeOf(Fake.http(Ledger, { post: route })).toEqualTypeOf<HttpLayer>();
+    // @ts-expect-error Testing O3: "nope" is no endpoint of the server
+    void Fake.http(Ledger, { nope: route });
   });
 });
 
@@ -189,7 +205,7 @@ describe("the snapshot and subscription surface the binding reads (Host R2, R4)"
     const handle = setup.construct().ensureActor(actorRef(IdleMachine, "a"));
 
     expectTypeOf(handle).toEqualTypeOf<Actor<typeof Idle>>();
-    // @ts-expect-error T156 builds subscribe; delete this line when it types
+    // @ts-expect-error not built yet: subscribe; delete this line when it types
     expectTypeOf(handle.subscribe).toEqualTypeOf<Listen>();
     // @ts-expect-error Host R2: a listener takes no snapshot; it reads getSnapshot()
     handle.subscribe((snapshot: string) => snapshot);

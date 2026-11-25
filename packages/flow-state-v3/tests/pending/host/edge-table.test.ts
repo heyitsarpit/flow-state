@@ -4,8 +4,8 @@ import { describe, expect, it } from "vite-plus/test";
 // The edge's one table (Host R6, I8 to I10, I19, I20; the edge algorithm), one row per cell: the
 // pure `transition(phase, occasion, page)` from `src/host/edge.ts`, its next phase, whether it
 // issues a batch, and the tickets it answers. The rows for a head refused `closed` or `fenced`
-// are decided beside the requirements: an absorbing refusal closes the edge, as a
-// `Second` Runtime starts closed (Persistence O7). Unreachable cells (wake in Quiet or Closed, hidden
+// follow the edge table's refused row (Host R16): an absorbing refusal closes the edge, as a
+// `Second` Runtime starts closed (Host R16). Unreachable cells (wake in Quiet or Closed, hidden
 // in Closed, an answer outside Out and Closed) have no row.
 
 const edge = () => import("../../../src/host/edge.ts");
@@ -67,6 +67,7 @@ const landed = (O: Record<string, (fields?: object) => unknown>) => O.HeadLanded
 const refused = (reason: string) => (O: Record<string, (fields?: object) => unknown>) =>
   O.HeadRefused({ reason });
 const close = (O: Record<string, (fields?: object) => unknown>) => O.Close();
+const pagehide = (O: Record<string, (fields?: object) => unknown>) => O.Pagehide();
 
 const ROWS: ReadonlyArray<Row> = [
   {
@@ -379,6 +380,62 @@ const ROWS: ReadonlyArray<Row> = [
       ["t9", false],
     ],
   },
+  {
+    cell: "pagehide, Quiet",
+    from: quiet,
+    occasion: pagehide,
+    hidden: true,
+    tag: "Quiet",
+    issues: false,
+  },
+  {
+    cell: "pagehide, Marked",
+    from: markedAt(NOW + 100),
+    occasion: pagehide,
+    hidden: true,
+    tag: "Out",
+    issues: true,
+  },
+  {
+    cell: "pagehide, Out with waiting: issued behind the flying batch",
+    from: out({ waiting: marked, at: NOW + C }),
+    occasion: pagehide,
+    hidden: true,
+    tag: "Out",
+    issues: true,
+  },
+  {
+    cell: "pagehide, Out with none waiting",
+    from: out(),
+    occasion: pagehide,
+    hidden: true,
+    tag: "Out",
+    issues: false,
+  },
+  {
+    cell: "pagehide, Backoff, not hiddenRetried",
+    from: backoff(false),
+    occasion: pagehide,
+    hidden: true,
+    tag: "Out",
+    issues: true,
+  },
+  {
+    cell: "pagehide, Backoff, hiddenRetried: the death issues what the hidden row would not",
+    from: backoff(true),
+    occasion: pagehide,
+    hidden: true,
+    tag: "Out",
+    issues: true,
+  },
+  {
+    cell: "pagehide, Closed",
+    from: closed,
+    occasion: pagehide,
+    hidden: true,
+    tag: "Closed",
+    issues: false,
+  },
   { cell: "close, Quiet", from: quiet, occasion: close, tag: "Closed", issues: false },
   {
     cell: "close, Marked with a ticket",
@@ -418,6 +475,21 @@ const stepOf = async (row: Row) => {
     interval: C,
   });
 };
+
+describe("a batch issued behind carries the flying batches' marks (Host I9; the committed prefix)", () => {
+  it("Host I9: a hidden accept in Out issues a batch whose marks include the flying head's, so a refused head never leaves its keys out of a later landed batch", async () => {
+    const { EdgePhase, Occasion, transition } = await edge();
+    const result = transition(out()(EdgePhase), later(Occasion), {
+      hidden: true,
+      now: NOW,
+      interval: C,
+    });
+
+    expect(
+      Option.map(result.issue, (w: { readonly again: ReadonlyArray<string> }) => [...w.again]),
+    ).toEqual(Option.some(["k1"]));
+  });
+});
 
 describe("the edge's table (Host R6; the edge algorithm)", () => {
   for (const row of ROWS)

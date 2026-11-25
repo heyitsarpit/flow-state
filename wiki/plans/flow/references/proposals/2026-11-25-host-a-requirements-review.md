@@ -1,6 +1,7 @@
 ---
 review host-a-requirements-review
-status open 2026-11-25
+status resolved 2026-11-25 [@task.V3.T135]
+    open 2026-11-25
 description Requirements review of Host A at 5c0680016: ISSUES, three blocking gaps, twelve fix-round items.
 ---
 # Requirements review of Host A (@task.V3.T135)
