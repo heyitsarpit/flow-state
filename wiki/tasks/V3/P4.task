@@ -3849,6 +3849,16 @@ tasks
             (tools/faults/timeout.test.ts) fails for its stated reason; items 5 to 16 are resolved (moved faults named
             and kept planted, whole rule ids, stub-proof tooling rows, run.disposals, Images by business key). Build
             note: wire timeout.test.ts and plant.test.ts into nub run faults first. @review.host-b-requirements-review.
+        comment     2026-11-25T20:43:06Z
+            Builder 1's point 4, accounted (lead 2): 19 Stories skip at 28 reload positions outside their storage-hold
+            windows, each explained by a later word on its slot (tests/rules/skips.ts#explained). With reattach, a
+            release finds nothing held because the reload made the app drop or re-issue the call: home/probe-returned 8,
+            probes-offline 9, probes-room-disposed 8 (Sensors.reading); kanban/comment-save-close, comment-stale,
+            comment-stale-then-close 5 and 6 (Boards.comment); toaster-undo 3, 4, 23, toaster-undo-late 3, 4, 13, 14,
+            toaster-undo-out 3 (Workspaces.restore); search/turned-mid-read 2; sign-in/told-submit-twice 2;
+            sync/sign-out-while-syncing 3; transfers/hide-while-held 3 (the store); wizard/double-pick 3, 4,
+            late-slots 3. Unattached, a word armed before the reload that no call meets: kanban/toaster-archive 20,
+            sign-in/long 82, sync/long 98 (drop at response), transfers/forget-refused 4 (storage refuse).
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -9785,6 +9795,19 @@ tasks
             seam-port's internals regex also matches './testing/run.ts' paths, fix with a Task comment), feature
             coverage, edge values, props samples, bench tiers, close steps. sweep-probes' disposedInOrder read a Map
             with Object.values (never matched); fixed in d4ea9b762.
+        comment     2026-11-25T20:45:21Z
+            Build resume (lead 2): done at b97efd803: sequences checked in the pair sweep (usual 3 or 2, stress shards
+            sequences-0..7), six sweep faults and four harness faults each caught alone, summary fixes, WriteAhead I17
+            notSent clause, cut digests (sweep runs only: the cost question is open on T146), identity.test.ts ported
+            (local-actor-persists caught before by it, after by tests/draft/local-documents.test.ts), T97 point 4
+            accounted on T97. All 17 named-file faults were caught alone before the port (scratch log, re-run each after
+            its move). Suite at b97efd803: 137 failed = 75 pending + 58 T154 + 3 load time-outs that pass alone (lanes
+            1,000 commits, cart-lines, checkout-fragments; their 31 unhandled listener errors follow the time-outs).
+            Next, in order: the seam port of lanes, ledger, life (Runtime API rows over runtimeSetup with
+            Fake.storage.layer(), as tests/actors/identity.test.ts's handle row), runtime, close, restore, cleanups,
+            hide-drain, run.ts's seam imports, then delete seam.ts and test/cleanups.ts; edge values (57 rows), feature
+            coverage, props samples, the stress run in shards, close. Open: tests/pending/host (faults-plan 3, seam-port
+            11, tooling 61).
 
     T140
         title       Declared schedules: every user migrated, old form deleted
