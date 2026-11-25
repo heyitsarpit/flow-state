@@ -10531,3 +10531,9 @@ tasks
             [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q2, Q3 and Q10 as recommended: one
             --format text|json|mermaid flag and one JSON envelope on every command; Compiled is the Model, with JSON as
             its data view; explain --trace folds into trace queries. Built here with graph and explain.
+        comment     2026-11-25T02:04:20Z
+            [decided: user 2026-11-25] "accepted. target clean outputs actually useful to the user": every command
+            writes through one output writer that alone redacts and escapes; planted faults for a raw payload and an
+            unescaped line; a test that no fixture's JSON carries internal ids, keys or timer names; acceptance runs
+            check, graph, explain and trace on every fixture app, each exiting cleanly with JSON parsing against the one
+            envelope, which carries a version. The goal: clean output, each line something a user needs.
