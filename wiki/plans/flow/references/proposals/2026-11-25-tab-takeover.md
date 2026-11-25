@@ -459,5 +459,28 @@ Nuances to weigh at the decision:
   local actor (never persisted, untouched by a takeover); open: whether opt-out is a word on the machine's definition
   (a property beside its persistence), how its state survives a reload in that tab only, and how an opted-out machine
   reads shared state it depends on.
+- The orchestrator's recommended answer to the opt-out questions (2026-11-25; an idea, not accepted):
+  - Where: a value on the existing persistence property, beside what it describes: `persist: "tab"` on a machine's
+    definition, saved for that tab only, never shared, never replaced by a takeover; `persist: true` stays shared.
+  - Surviving a reload in that tab only: `sessionStorage`, the browser's per-tab store (survives reload and the
+    back-forward cache, isolated from other tabs, cleared on close), with the records' existing codec; no lock, fence
+    or owner, since no other tab writes it. Stated limits: duplicating a tab copies its `sessionStorage` (the copy
+    starts with the same draft), and about 5 MB fits drafts and UI state, not large data; a per-tab IndexedDB key held
+    in `sessionStorage` only when a real app needs it.
+  - Reading shared state: through the normal words; a tab-local machine reads shared actors and entries from the
+    owner's publications and sends events and commits to them through the owner, as any send to another actor.
+  - Why it matters: it answers the one-owner model's main cost, a cross-tab round trip per keystroke in typing-heavy
+    machines, by keeping those machines local.
+  - Adds: one value on `persist`, a `sessionStorage` store adapter, and a rule that tab-scoped actors never take part
+    in a takeover.
+
+  ```ts
+  // NEW: persist: "tab"   existing: machine, persist, states, on   user-defined: DraftMachine, DocumentMachine
+  export const DraftMachine = machine({
+    persist: "tab", // saved for this tab only; never shared, never replaced by a takeover
+    states: { Editing: { on: { Type: {}, Save: {} } } }, // Save sends Document.E.Save to the shared document
+  })
+  export const DocumentMachine = machine({ persist: true, states: {} }) // shared; one owner serves every tab
+  ```
 - Records it would change: @plan.FlowState C2, @plan.Persistence O7, @plan.Inspection ("no multi-tab coordination
   events exist in v1"), @spec.Host R16 and R17 and its tab table.
