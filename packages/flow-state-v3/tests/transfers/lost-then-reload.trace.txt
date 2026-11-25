@@ -8,20 +8,20 @@ story transfers/lost-then-reload
    7 main:1 published Bank/Transfers/acct-1 READY {"notice":""}
    8 main:1 task work#2 wake started
    9 main:1 task work#2 wake Done
-  10 main:1 task work#3 store started
+  10 main:1 task work#3 store#1 started
   11 main:1 write flush [actor/Bank/Transfers/acct-1] landed
-  12 main:1 task work#3 store Done
+  12 main:1 task work#3 store#1 Done
   13 main:1 step 1 world Bank.transfer hold at response
   14 main:1 step 2 send Bank/Transfers/acct-1 Send {"transferId":"t1","cents":500}
   15 main:1 turn Bank/Transfers/acct-1 Send READY -> READY parts [states.READY.on.Send[0] READY -> self] members [commit transfer {"transferId":"t1"}]
   16 main:1 minted transfer att-000000000000000000006d61696e3a31-1 for Bank/Transfers/acct-1 key {"transferId":"t1"}
   17 main:1 published Bank/Transfers/acct-1 READY {"notice":""}
-  18 main:1 task work#4 wake started
+  18 main:1 task work#4 capture#1 started
   19 main:1 task work#5 alarm started
-  20 main:1 task work#4 wake Done
-  21 main:1 task work#6 store started
+  20 main:1 task work#4 capture#1 Done
+  21 main:1 task work#6 store#2 started
   22 main:1 write acknowledge [actor/Bank/Transfers/acct-1, work/Bank/Transfers/acct-1] acknowledges [att-000000000000000000006d61696e3a31-1] landed
-  23 main:1 task work#6 store Done
+  23 main:1 task work#6 store#2 Done
   24 main:1 sent transfer att-000000000000000000006d61696e3a31-1
   25 main:1 task work#7 call/call-000000000000000000006d61696e3a31-6 started
   26 main:1 request Bank.transfer {"transferId":"t1","cents":500,"key":"att-000000000000000000006d61696e3a31-1"} held at response
@@ -45,9 +45,9 @@ story transfers/lost-then-reload
   44 main:2 task work#2 wake started
   45 main:2 task work#3 alarm started
   46 main:2 task work#2 wake Done
-  47 main:2 task work#4 store started
+  47 main:2 task work#4 store#1 started
   48 main:2 write flush [actor/Bank/Transfers/acct-1, work/Bank/Transfers/acct-1] landed
-  49 main:2 task work#4 store Done
+  49 main:2 task work#4 store#1 Done
   50 main:2 task work#5 alarm started
   51 main:2 task work#3 alarm Interrupted
   52 main:2 step 6 checkpoint reloaded

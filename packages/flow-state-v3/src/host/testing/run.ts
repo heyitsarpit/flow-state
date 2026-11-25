@@ -303,7 +303,7 @@ type Opened = ReturnType<typeof openPage>;
 
 /**
  * What a step source reads before it gives the next step: the calls held at the fake servers, each
- * endpoint's call count, every write batch's status, the held store writes (oldest first, each as
+ * endpoint's call count, every write batch's status and the step that issued it, the held store writes (oldest first, each as
  * the Attempts it acknowledges), whether the default tab's Runtime is disposed, an actor's uses,
  * the live consumers that read it as context, and the write lanes.
  */
@@ -314,7 +314,7 @@ export type View = {
     readonly input: CallEntry["input"];
   }>;
   readonly calls: (server: AnyServer, endpoint: string) => number;
-  readonly writes: ReadonlyArray<Batch["status"]>;
+  readonly writes: ReadonlyArray<{ readonly status: Batch["status"]; readonly step: number }>;
   readonly inflight: ReadonlyArray<ReadonlyArray<string>>;
   readonly disposed: boolean;
   readonly page: TabLife;
@@ -1174,7 +1174,7 @@ export const startRun = <Names extends string>(
   const view = (): View => ({
     held: fakes.held(),
     calls: fakes.calls,
-    writes: store.batches().map((b) => b.status),
+    writes: store.batches().map((b) => ({ status: b.status, step: b.step })),
     inflight: store.inflight(),
     disposed: disposed(),
     page: pages.get(DEFAULT_TAB.name)?.life ?? "Gone",

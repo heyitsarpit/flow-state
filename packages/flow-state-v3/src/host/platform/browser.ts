@@ -34,6 +34,15 @@ const onHidden = (listener: (why: Hiding) => void) =>
     },
   });
 
+// An error reported as the page reports an uncaught one; a server with no `reportError` logs it
+// to the console's error stream instead, as a page with no listener shows one, so a report never
+// throws into the Runtime's loop.
+// FLOW_STATE_ALLOW_UNKNOWN: a report carries whatever failed, as `reportError` takes it.
+const unhandled = (error: unknown) =>
+  Predicate.hasProperty(globalThis, "reportError") && Predicate.isFunction(globalThis.reportError)
+    ? globalThis.reportError(error)
+    : console.error(error);
+
 // The page's lock on a scope: `navigator.locks` with ifAvailable, held until the claim's Scope
 // closes; with no `navigator.locks`, or on a server where no page has tabs, every open owns, and
 // the store's fence decides.
@@ -83,7 +92,7 @@ export const browserPlatform = () =>
       // already as itself, a cleanup that failed after dispose stopped waiting as a FlowError
       // keeping its whole Cause.
       report: (cause) =>
-        globalThis.reportError(
+        unhandled(
           Cause.squash(cause) instanceof FlowError
             ? Cause.squash(cause)
             : flowErrorOf(

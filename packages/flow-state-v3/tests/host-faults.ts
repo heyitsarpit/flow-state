@@ -8,6 +8,19 @@ import type { Fault } from "./faults.ts";
  */
 export const hostFaults: ReadonlyArray<Fault> = [
   {
+    name: "report-assumes-reportError",
+    rule: "Host I5",
+    tests: ["tests/host/publication.test.ts"],
+    says: "the page's report calls reportError wherever it runs, so on a server a throwing listener's report throws into the final publication and dispose never ends",
+    edits: [
+      {
+        file: "src/host/platform/browser.ts",
+        find: '  Predicate.hasProperty(globalThis, "reportError") && Predicate.isFunction(globalThis.reportError)',
+        replace: "  true",
+      },
+    ],
+  },
+  {
     name: "publish-ignores-owed-mail",
     rule: "Host R1",
     tests: ["tests/host/publication.test.ts"],

@@ -39,20 +39,40 @@ const WRITE_MIX = Object.fromEntries(
   profileTables.writes.stress.map(([w, p]) => [`write ${w}`, p]),
 );
 
-const wordsOf = (run: Generated) => run.steps.flatMap((s) => (s._tag === "world" ? s.words : []));
+const wordsOf = (run: { readonly steps: ReadonlyArray<Step> }) =>
+  run.steps.flatMap((s) => (s._tag === "world" ? s.words : []));
 
 const share = (part: number, whole: number) => (whole === 0 ? 0 : part / whole);
+
+// What the tests read of a run: its steps, draws and offline span, and the calls and batches its
+// end recorded. A whole run keeps every open's world alive through its cut, about 15 MB for a
+// stress run, so the 1,380 stress runs are kept as this alone.
+const kept = (r: Generated) => ({
+  steps: r.steps,
+  tally: r.tally,
+  offline: r.offline,
+  run: {
+    steps: r.run.steps,
+    end: { calls: r.run.end.calls, records: { batches: r.run.end.records.batches } },
+  },
+});
 
 // The runs a profile's tests read, each of which must have run the app: a run with no evidence makes
 // every mix below hold trivially, so it fails the whole file.
 const runsOf = (profile: "usual" | "stress") => {
+  const silent: Array<string> = [];
+
   const runs = samples.flatMap((sampled) =>
-    SEEDS.map((seed) => generate(sampled, { drawing: profile, seed })),
+    SEEDS.map((seed) => {
+      const generated = generate(sampled, { drawing: profile, seed });
+
+      if (generated.run.evidence.length === 0) silent.push(generated.run.trace.storyId);
+
+      return kept(generated);
+    }),
   );
 
-  expect(runs.filter((r) => r.run.evidence.length === 0).map((r) => r.run.trace.storyId)).toEqual(
-    [],
-  );
+  expect(silent).toEqual([]);
 
   return runs;
 };

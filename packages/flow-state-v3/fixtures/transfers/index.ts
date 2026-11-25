@@ -1,4 +1,5 @@
 import { transfersFragments } from "./fragments.ts";
+import { tabStories } from "./stories/tabs.ts";
 import { actorRef } from "../../src/index.ts";
 import { releaseSamples, threeOut } from "./stories/releases.ts";
 import { TransfersMachine } from "./machines/transfers.ts";
@@ -66,6 +67,7 @@ export const transfers = manifest({
     ...stories,
     threeOut,
     ...visibilityStories,
+    ...tabStories,
     ...depositStories,
     ...balanceStories,
     formBoundLate,

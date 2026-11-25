@@ -19,7 +19,7 @@ export const tabbedStory = (id: string) =>
  * behind it; both take the death's fate. The reopened flow is at PAY under `abort` and at the
  * method under `land`, never at the slot.
  */
-export const backTwiceThenClose = (inflight: "abort" | "land") =>
+const backTwiceThenClose = (inflight: "abort" | "land") =>
   tabbedStory(`shop/back-twice-close-${inflight}`)
     .ensure(mainShopper)
     .ensure(mainCart)
@@ -50,6 +50,16 @@ export const secondTabLooksAgain = tabbedStory("shop/second-tab-looks-again")
   .inTab(second, (t) => t.checkpoint("second again"))
   .checkpoint("first");
 
+/**
+ * Back twice then close, under `abort`: the reopened flow is at PAY.
+ */
+export const backTwiceCloseAbort = backTwiceThenClose("abort");
+
+/**
+ * Back twice then close, under `land`: the reopened flow is at the method.
+ */
+export const backTwiceCloseLand = backTwiceThenClose("land");
+
 const third = Tab("third");
 
 /**
@@ -70,3 +80,13 @@ export const threeTabsCheckout = tabbedStory("shop/three-tabs-checkout")
   .reload(second)
   .inTab(second, (t) => t.ensure(mainFlow).checkpoint("second owns"))
   .inTab(third, (t) => t.send(mainFlow, CheckoutFlow.E.Back()).checkpoint("third still second"));
+
+/**
+ * The tab Stories, for the manifest.
+ */
+export const tabStories = {
+  backTwiceCloseAbort,
+  backTwiceCloseLand,
+  secondTabLooksAgain,
+  threeTabsCheckout,
+};

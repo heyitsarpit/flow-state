@@ -53,3 +53,8 @@ export const threeOpenersNoLocks = Story.app(workspaceQuietSetup, {
   .inTab(second, (t) => t.ensure(acme).send(acme, Org.E.Rename({ name: "Second owns" })))
   .hide(second)
   .inTab(second, (t) => t.checkpoint("second owns"));
+
+/**
+ * The tab Stories, for the manifest.
+ */
+export const tabStories = { workspaceSecondTab, threeOpenersNoLocks };

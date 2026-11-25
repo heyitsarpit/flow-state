@@ -9,9 +9,9 @@ import { checked } from "../rules/rules.ts";
 // locks is refused by the fence at each step; with no locks the last opener owns; four tabs in
 // mixed lives lose and double nothing; a dead tab is never answered among live ones.
 
-const transfers = () => import("../../fixtures/transfers/pending/tabs.ts");
-const session = () => import("../../fixtures/session/pending/tabs.ts");
-const shop = () => import("../../fixtures/shop/pending/tabs.ts");
+const transfers = () => import("../../fixtures/transfers/stories/tabs.ts");
+const session = () => import("../../fixtures/session/stories/tabs.ts");
+const shop = () => import("../../fixtures/shop/stories/tabs.ts");
 
 // A tab's batches that acknowledge a transfer: an ensure's own record batch is not counted.
 const batchesOf = (run: StoryRun<string>, name: string) =>

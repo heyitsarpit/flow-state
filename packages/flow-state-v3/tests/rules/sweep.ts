@@ -9,6 +9,7 @@ import {
   StoryFailed,
   type Scripted,
   type StoryRun,
+  type TabLife,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
 import { switchedOn } from "../switches.ts";
@@ -23,11 +24,12 @@ export const fixtureStories: ReadonlyArray<Scripted<string>> = manifests.flatMap
   Object.values(m.stories),
 );
 
-const SKIPPED = [/^nothing held at /u, / never used$/u];
+const SKIPPED = [/^nothing held at /u, / never used$/u, /^NotHolder: /u];
 
 /**
- * Whether a run's script fault is one a reload can cause: a word that finds nothing held, or a
- * hold no call uses.
+ * Whether a run's script fault is one a reload can cause: a word that finds nothing held, a hold
+ * no call uses, or a lost lock's word for a tab that no longer holds it, since a reload of a tab
+ * whose lock was lost takes the lock again.
  */
 export const skippable = (fault: StoryFailed) =>
   fault.problem.split("; ").every((p) => SKIPPED.some((s) => s.test(p)));
@@ -136,6 +138,16 @@ export const heldSlotsAt = (story: Scripted<string>, batches: ReadonlyArray<Batc
     );
 };
 
+/**
+ * How many of a Story's first steps run while the tab a reload reloads is open: a `closeTab` of it
+ * closes it for good, so a reload of it is judged only before that step.
+ */
+export const openFor = (story: Scripted<string>, reload: Reload) => {
+  const closed = story.steps.findIndex((s) => s._tag === "closeTab" && s.tab === reload.tab);
+
+  return closed === -1 ? story.steps.length : closed;
+};
+
 /** Which reload positions of a Story a sweep covers, by index. */
 export type Positions = (at: number) => boolean;
 
@@ -165,10 +177,16 @@ export const skipBound = (
 
   const unanswered = firstUnanswered(story);
 
+  // A reload after a lock was lost takes the default tab's lock again, so the Story's later lost
+  // locks may find another tab not holding it.
+  const firstLost = wordsOf(story).find(({ word }) => word._tag === "lockLost")?.n ?? Infinity;
+
   return Array.from({ length: story.steps.length + 1 }, (_, at) => at).filter(
     (at) =>
       positions(at) &&
-      (held(at) || (!reattach && (at <= lastWord || unanswered.some((from) => from < at)))),
+      (held(at) ||
+        at > firstLost ||
+        (!reattach && (at <= lastWord || unanswered.some((from) => from < at)))),
   ).length;
 };
 
@@ -261,22 +279,50 @@ export const startsOver = (step: Step, reload: Reload) =>
   step._tag === "emits" &&
   (!reload.reattach || step.actor.name.startsWith("~") || !persisted.has(step.actor.machine));
 
-/**
- * A reload opens its page shown (Host R17): the Story's next show of the page, before any hide,
- * would show a shown page, a script fault, so a variant leaves that show out.
- */
-export const shownAfterReload = (steps: ReadonlyArray<Step>) => {
-  const at = steps.findIndex((s) => s._tag === "show" || s._tag === "hide");
+// A page word's move of its tab's life, as the Story checks it: from the life it needs to the one
+// it leaves.
+const PAGE_MOVES: Partial<Record<Step["_tag"], readonly [TabLife, TabLife]>> = {
+  hide: ["Shown", "Hidden"],
+  show: ["Hidden", "Shown"],
+  freeze: ["Hidden", "Frozen"],
+  resume: ["Frozen", "Hidden"],
+};
 
-  return at >= 0 && steps[at]?._tag === "show"
-    ? [...steps.slice(0, at), ...steps.slice(at + 1)]
-    : steps;
+/**
+ * A reload opens its page shown (Host R17): the Story's later page words for that tab were written
+ * for the page's old life, so a variant keeps each one only where it moves the reloaded page's life
+ * as it stands (a show of a shown page, or a resume of a page never frozen, is left out), until the
+ * Story reloads or closes the tab itself.
+ */
+export const shownAfterReload = (steps: ReadonlyArray<Step>, reload: Reload) => {
+  let life: TabLife = "Shown";
+  let own = true;
+
+  return steps.filter((step) => {
+    if (!own || !("tab" in step) || step.tab !== reload.tab) return true;
+
+    if (step._tag === "reload") life = "Shown";
+
+    if (step._tag === "closeTab") own = false;
+
+    const move = PAGE_MOVES[step._tag];
+
+    if (move === undefined) return true;
+
+    if (life !== move[0]) return false;
+    life = move[1];
+
+    return true;
+  });
 };
 
 // A variant's steps after its reload, without the emits steps the reload may change; the emit run
 // rule judges every variant's emits.
 const afterReload = (story: Scripted<string>, at: number, reload: Reload) =>
-  shownAfterReload(story.steps.slice(at).filter((step) => !startsOver(step, reload)));
+  shownAfterReload(
+    story.steps.slice(at).filter((step) => !startsOver(step, reload)),
+    reload,
+  );
 
 // The cut right after the reload lets Restore I1 judge every position.
 const reloaded = Step.checkpoint({ name: "~reloaded" });
@@ -293,7 +339,7 @@ export const replayed = async (
 ): Promise<Swept> => {
   const verdicts: Array<Judged> = [];
 
-  for (let at = 0; at <= story.steps.length; at += 1) {
+  for (let at = 0; at <= openFor(story, reload); at += 1) {
     if (!positions(at)) continue;
 
     const steps = [
@@ -329,11 +375,12 @@ export const forked = (
   positions: Positions = every,
 ): Promise<Swept> => {
   const verdicts: Array<Judged> = [];
+  const open = openFor(story, reload);
 
   // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- a sweep runs its forks at the test's edge, one Story at a time
   return Effect.runPromise(
     forkReloads(story, (at, fork) =>
-      positions(at)
+      positions(at) && at <= open
         ? fork(reload, [reloaded, ...afterReload(story, at, reload)]).pipe(
             Effect.match({
               onSuccess: (run) => ({ kind: "ran", run }) satisfies Variant,

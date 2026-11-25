@@ -1,4 +1,5 @@
 import { actorRef } from "../../src/index.ts";
+import { tabStories } from "./stories/tabs.ts";
 import { OrgMachine } from "./machines/org.ts";
 import { Option } from "effect";
 import { benchPoint, benchSeries, benchStress, benchTurn, manifest } from "../manifest.ts";
@@ -61,6 +62,7 @@ export const session = manifest({
   app: workspaceGrown,
   stories: {
     workspaceHide,
+    ...tabStories,
     ...stories,
     shellBeforeSession,
     newAccountRuntime,

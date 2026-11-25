@@ -2,7 +2,7 @@ import type { AnyDefinition } from "../../definition.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
 import { Arbitrary, Duration, Effect, Match, Option, Schema } from "effect";
 import { type ActorId, sameActor } from "../../core/world.ts";
-import type { AnyServer } from "./fake.ts";
+import { type AnyServer, Fake } from "./fake.ts";
 import { mixOf, sharedOf } from "./mix.ts";
 import { runFrom, type Source, type StoryRun, type View } from "./run.ts";
 import { type Property, print, printMix, type Samples } from "./samples.ts";
@@ -75,8 +75,13 @@ const STEPS: Record<Drawing, Table<StepKind>> = {
     ["navigate", 2],
     ["control", 2],
   ],
+  // The page, tab and store-close kinds take their weight from the end of user's span, so a draw
+  // past it keeps the kind it had before them and a saved seed keeps its shape.
   stress: [
     ["user", 58],
+    ["page", 4],
+    ["tab", 1],
+    ["storeClose", 1],
     ["burst", 1],
     ["gap", 28],
     ["reload", 3],
@@ -84,9 +89,6 @@ const STEPS: Record<Drawing, Table<StepKind>> = {
     ["disposeActor", 1],
     ["navigate", 1],
     ["control", 1],
-    ["page", 4],
-    ["tab", 1],
-    ["storeClose", 1],
   ],
   drive: [
     ["user", 60],
@@ -188,8 +190,8 @@ const RANGE = 1000;
  */
 type Draw = readonly [number, number, number, number];
 
-// The most other tabs a generated run opens beside the default one.
-const MAX_TABS = 3;
+// The other tabs a generated run opens beside the default one, at most one per name.
+const TAB_NAMES = ["second", "third", "fourth"] as const;
 
 // Drawn from a wide range and spread down to 0..999: Arbitrary favours small values and 0, so a
 // narrow range would draw the first weight far too often.
@@ -342,10 +344,9 @@ const wire = (
     ],
   });
 
+// The store's own words, so a drawn word is the word a Story writes.
 const storage = (word: "hold" | "refuse" | "release" | "refuseHeld" | "refuseLoad" | "close") =>
-  StepData.world({
-    words: [WorldWord.storage({ word, reason: word === "refuseHeld" ? "aborted" : "failed" })],
-  });
+  StepData.world({ words: [Fake.storage[word]()] });
 
 const network = (word: "offline" | "online") =>
   StepData.world({ words: [WorldWord.network({ word })] });
@@ -743,8 +744,10 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
       tab: () => {
         const extra = Option.fromUndefinedOr(tabs[b % Math.max(tabs.length, 1)]);
 
-        if (tabs.length < MAX_TABS && (b % 2 === 0 || Option.isNone(extra))) {
-          const tab = Tab(`t${String(tabs.length + 1)}`);
+        const named = Option.fromUndefinedOr(TAB_NAMES[tabs.length]);
+
+        if (Option.isSome(named) && (b % 2 === 0 || Option.isNone(extra))) {
+          const tab = Tab(named.value);
           tabs.push(tab);
 
           return [

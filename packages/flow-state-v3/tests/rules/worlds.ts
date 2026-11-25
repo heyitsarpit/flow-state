@@ -3,6 +3,7 @@ import { LIMITS } from "../limits.ts";
 import { Step, type Scripted } from "../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
 import { checked } from "./rules.ts";
+import { openFor } from "./sweep.ts";
 
 type Ensure = Extract<Step, { readonly _tag: "ensure" }>;
 
@@ -47,9 +48,11 @@ export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted
             ),
           );
 
+          const reload = Step.reload({ reattach: true, inflight: "abort" });
+
           const steps = [
-            ...story.steps,
-            Step.reload({ reattach: true, inflight: "abort" }),
+            ...story.steps.slice(0, openFor(story, reload)),
+            reload,
             // The cut right after the reload lets Restore I1 judge it.
             Step.checkpoint({ name: "~reloaded" }),
             // Each writer is ensured with the context its Story's ref gave it, as an app does.

@@ -126,6 +126,26 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
     );
   });
 
+  it("Host I5: on a page with no reportError (a server), a listener that throws at dispose is reported, and dispose ends, once and again", async () => {
+    const runtime = await ready();
+    const badges = [runtime.ensureActor(wallBadge(0)), runtime.ensureActor(wallBadge(1))];
+    await settle();
+    let told = 0;
+    badges[0]?.subscribe(() => {
+      throw new Error("a listener's own bug");
+    });
+    badges[1]?.subscribe(() => void (told += 1));
+
+    const ended = await Effect.runPromise(
+      Effect.exit(Effect.andThen(runtime.dispose(), runtime.dispose())).pipe(
+        Effect.timeoutOption("2 seconds"),
+      ),
+    );
+
+    expect(Option.map(ended, (exit) => exit._tag)).toEqual(Option.some("Success"));
+    expect(told).toBe(1);
+  });
+
   it("Host R4: subscribe after the final publication never calls its listener", async () => {
     const runtime = await ready();
     const badge = runtime.ensureActor(wallBadge(0));

@@ -124,8 +124,8 @@ const callOf = (view: View, phase: Phase["_tag"], actor: ActorId) =>
       )[0],
   );
 
-// Whether the oldest held store write acknowledges the write standing in the phase: one batch is
-// out at a time, so no later write can be issued while the write waits on it.
+// Whether the oldest held store write, the one `refuseHeld` refuses, acknowledges the write
+// standing in the phase.
 const waitsOnHeld = (view: View, phase: Phase["_tag"], actor: ActorId) =>
   view
     .lanes()
@@ -175,8 +175,6 @@ const faultOf = (fault: Fault, phase: Phase["_tag"], actor: ActorId, view: View)
   return steps[fault]();
 };
 
-const refusedOf = (view: View) => view.writes.filter((w) => w === "refused").length;
-
 // One run of a cell: the drive's steps to the phase, the fault, at most one nudge (a sample step
 // of the write's actor, which gives it a turn to write while a refusal waits), then quiet.
 const tryCell = (
@@ -191,8 +189,12 @@ const tryCell = (
   const quiet = quieting();
   let given = false;
   let fired = false;
-  let refusedBefore = 0;
+  let issuedBefore = 0;
   let stood = false;
+  // The steps that began with the write in its phase: a refusal fires when the batch it refuses
+  // was issued in one of them, whenever its answer comes, since answers come in issue order.
+  const stoodAt = new Set<number>();
+  let at = 0;
   let replayed = false;
   let pending: ReadonlyArray<string> = [];
 
@@ -218,7 +220,7 @@ const tryCell = (
     const steps = stood ? faultOf(fault, phase, reach.actor, view) : [];
     fired =
       steps.length > 0 && (fault !== "storage refusal" || waitsOnHeld(view, phase, reach.actor));
-    refusedBefore = refusedOf(view);
+    issuedBefore = view.writes.length;
     queue.push(...steps);
 
     return "skip" as const;
@@ -227,7 +229,9 @@ const tryCell = (
   // While a refusal waits for its write, the nudge, then a held write's release, give it one; once
   // the write's own batch is the oldest held, that batch is refused.
   const wait = (view: View) => {
-    if (refusedOf(view) > refusedBefore) fired = stood;
+    const refused = view.writes.slice(issuedBefore).find((w) => w.status === "refused");
+
+    if (refused !== undefined) fired = stoodAt.has(refused.step);
     stood = standing(view, phase, reach.actor);
 
     if (!fired && stood && waitsOnHeld(view, phase, reach.actor)) {
@@ -244,7 +248,7 @@ const tryCell = (
     return step === undefined || pointless ? quietly(view) : step;
   };
 
-  const source: Source = (view) => {
+  const next: Source = (view) => {
     const prefixed = queue.shift();
 
     if (prefixed !== undefined) return prefixed;
@@ -252,6 +256,17 @@ const tryCell = (
     if (!given) return give(view);
 
     return fault === "storage refusal" && !fired ? wait(view) : quietly(view);
+  };
+
+  const source: Source = (view) => {
+    const step = next(view);
+
+    if (Predicate.isObject(step)) {
+      if (standing(view, phase, reach.actor)) stoodAt.add(at);
+      at += 1;
+    }
+
+    return step;
   };
 
   const beforeGiven = () => !given;

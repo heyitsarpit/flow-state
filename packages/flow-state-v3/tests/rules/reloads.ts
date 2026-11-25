@@ -20,7 +20,15 @@ import {
 } from "../../src/host/testing/index.ts";
 import { checked } from "./rules.ts";
 import { switchedOn } from "../switches.ts";
-import { heldSlotsAt, shardOf, shownAfterReload, skippable, slices, startsOver } from "./sweep.ts";
+import {
+  heldSlotsAt,
+  openFor,
+  shardOf,
+  shownAfterReload,
+  skippable,
+  slices,
+  startsOver,
+} from "./sweep.ts";
 import { compiledOf } from "../../src/host/internals.ts";
 
 const entries = manifests.flatMap((m) =>
@@ -63,7 +71,7 @@ export const contextStories: ReadonlyArray<{
     )
       ? Object.values(m.stories)
           .filter((s) => slices.rest.includes(s))
-          .map((story) => ({ story, steps: story.steps.length }))
+          .map((story) => ({ story, steps: openFor(story, reload) }))
       : [],
   ),
   ...[
@@ -179,7 +187,10 @@ const doubledOver = async (
   const verdicts: Array<{ readonly position: Position; readonly verdict: string }> = [];
 
   const rest = (at: number) =>
-    shownAfterReload(story.steps.slice(at, steps).filter((step) => !startsOver(step, reload)));
+    shownAfterReload(
+      story.steps.slice(at, steps).filter((step) => !startsOver(step, reload)),
+      reload,
+    );
 
   // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- a sweep runs its forks at the test's edge, one Story at a time
   await Effect.runPromise(

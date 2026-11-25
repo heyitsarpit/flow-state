@@ -388,6 +388,13 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
     - [x] HoldForgotten under L4 with retired holds: one per hold, three boots after. built:
       `transfers/forgotten-retired-holds` (in `tests/transfers/releases.test.ts`).
 
+  - **Tabs (@task.V3.T112; Host R5, R6, R17, I11):**
+    - [x] Back twice on PAY while the store is slow, then close: `abort` reopens at PAY, `land` at the method, never at
+      the slot (Host T7). built: `shop/back-twice-close-abort`, `shop/back-twice-close-land`.
+    - [x] A second tab looks again (`inTab`): its own cart, neither loaded nor saved. built:
+      `shop/second-tab-looks-again`. Three tabs at checkout, the second owning after its reload. built:
+      `shop/three-tabs-checkout`.
+
 ### cells
 
 A one-click checkout: a client-side cell over pay's body. Kept as it is. Source: no source.
@@ -741,6 +748,15 @@ kamp.us for rows restored after a failure.
       race fix (`transfers/interrupt-cleanup-fails`), then joins at L1. left: owner @task.V3.T100. HoldForgotten
       under load: left: proposed for @task.V3.T146, the generator's lifecycle sequences.
 
+  - **Tabs, the lock and the store (@task.V3.T112, @task.V3.T156; Host R5, R7, R16, R17, I11, I12, I27):**
+    - [x] A frozen tab that lost its lock resumes and sends: refused fenced (D50). built: `transfers/zombie-tab`.
+    - [x] No `navigator.locks`: the last opener owns (Q7). built: `transfers/last-opener-owns`.
+    - [x] S8 churn under L4: eight tabs in turn. built: `transfers/tab-churn`. L2: fifty held batches, a death under
+      `land`. built: `transfers/deep-held-queue`.
+    - [x] Three and four tabs under Persistence O7: built: `transfers/three-tabs-owner-closes`,
+      `transfers/chain-of-fences`, `transfers/four-tabs-mixed`, `transfers/death-among-three`.
+    - [x] The saved stress Story draws page words, a second tab and crash reloads. built: `transfers/stress-45`.
+
 ### sign-in
 
 Email-code sign-in, grown with a persisted session around today's unpersisted screen. Source: kamp.us's auth page
@@ -1024,6 +1040,12 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
       there is no window (outage fallback / flag off) — no throw". left: @task.V3.T30, needs server rendering.
     - [x] A context update never counts toward the loop guard, so it never waits (@plan.Pending.D13). built:
       `session/avatar-wall`.
+
+  - **Tabs (@task.V3.T112; Persistence O7, Host R16):**
+    - [x] A second tab boots without persistence: its rename is never saved. built: `session/second-tab`.
+    - [x] No `navigator.locks` with three openers, the owner closing. built: `session/three-openers-no-locks`.
+    - [ ] Server words (`late`, `never`, `duplicate`, `refuse`, `close`, `{ times }`) in chat and wizard, for variety.
+      left: @task.V3.T29, the Story words across fixtures.
 
 ### command-palette
 
@@ -1418,7 +1440,8 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
     - [x] I9's life-held and subject-held halves, R15 and R17. built by @task.V3.T109 (`home/probe-returned`, `chat/composer-photo-reattached`).
     - [x] `Collect` and `Release` alarms, set and taken: judged at every cut by the harness (a Release alarm
       while held). built: `search/repeat-query` (@task.V3.T122), `home/release-meets-schedule` (@task.V3.T123).
-    - [ ] I12's `Silent` row. left: @task.V3.T112, needs the store's unanswered batches kept in the World.
+    - [x] I12's `Silent` row: the Silent alarm per awaited batch, judged at every cut. built: `mirror/silent` in
+      `tests/host/mirror.test.ts` (@task.V3.T156).
     - [x] Every two-step sequence of 17 atoms (sends, a refused vacation, sensors, a failed save, detach, ensure,
       time, dispose, reload, the Runtime's disposal), judged after every step for I5, I9, I12, I13 and I15 to I17.
       built: `tests/turn/sequence.test.ts` (three-step under the stress flag).

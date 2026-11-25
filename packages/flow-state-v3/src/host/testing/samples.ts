@@ -152,10 +152,11 @@ const printWord = (samples: Samples, word: WorldWord) =>
   });
 
 // A tab as printed code names it: none for the default tab, else the constant its declaration
-// line binds.
+// line binds, named as the tab is, as a fixture declares `const second = Tab("second")`.
 const tabArgument = (tab: Tab) => (tab === DEFAULT_TAB ? "" : tabConstant(tab));
 
-const tabConstant = (tab: Tab) => `tab${tab.name.replace(/[^A-Za-z0-9]/gu, "_")}`;
+const tabConstant = (tab: Tab) =>
+  /^[A-Za-z_$][\w$]*$/u.test(tab.name) ? tab.name : `tab_${tab.name.replace(/\W/gu, "_")}`;
 
 // A death's options beyond the defaults.
 // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- a dishonest death word: absent unless the Story writes it
@@ -178,10 +179,8 @@ const pageArguments = (tab: Tab, options: ReadonlyArray<Option.Option<string>>) 
 
   const options_ = given.length === 0 ? [] : [`{ ${given.join(", ")} }`];
 
-  // The default tab is named only to reach the options after it.
-  if (tab !== DEFAULT_TAB) return [tabConstant(tab), ...options_].join(", ");
-
-  return (given.length === 0 ? [] : ["undefined", ...options_]).join(", ");
+  // The default tab is not named: its options come first, as `reload(options)` takes them.
+  return (tab === DEFAULT_TAB ? options_ : [tabConstant(tab), ...options_]).join(", ");
 };
 
 // RETURN_TYPE: recursive: a scope prints its own steps.

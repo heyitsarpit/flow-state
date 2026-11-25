@@ -161,3 +161,17 @@ export const deathAmongThree = tabbedBank("transfers/death-among-three")
   .inTab(third, (t) => t.send(account, send("c1", 30)))
   .inTab(fourth, (t) => t.send(account, send("d1", 40)))
   .world(Bank.transfer.release());
+
+/**
+ * The tab Stories, for the manifest.
+ */
+export const tabStories = {
+  zombieTab,
+  lastOpenerOwns,
+  tabChurn,
+  deepHeldQueue,
+  threeTabsOwnerCloses,
+  chainOfFences,
+  fourTabsMixed,
+  deathAmongThree,
+};

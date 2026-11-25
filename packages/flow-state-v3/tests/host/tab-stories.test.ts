@@ -5,9 +5,9 @@ import { checked } from "../rules/rules.ts";
 
 // Each row imports its fixture inside the test, so a Story whose words are not built yet fails
 // its own rows only.
-const shop = () => import("../../fixtures/shop/pending/tabs.ts");
-const transfers = () => import("../../fixtures/transfers/pending/tabs.ts");
-const session = () => import("../../fixtures/session/pending/tabs.ts");
+const shop = () => import("../../fixtures/shop/stories/tabs.ts");
+const transfers = () => import("../../fixtures/transfers/stories/tabs.ts");
+const session = () => import("../../fixtures/session/stories/tabs.ts");
 
 // The fixtures' tab Stories (Host T7; Host R16 with the fence, Host R7, I12).
 
@@ -19,13 +19,13 @@ const reasonsOf = (run: StoryRun<string>, name: string) =>
 
 describe("shop/back-twice-close (Host T7; R5, R6, I9, I11)", () => {
   it('Host T7: under inflight "abort" the reopened flow is at PAY, never at the slot', async () => {
-    const run = checked(await (await shop()).backTwiceThenClose("abort").run());
+    const run = checked(await (await shop()).backTwiceCloseAbort.run());
 
     expect(run.checkpoints.reopened.read(mainFlow)?.state).toBe("PAY");
   });
 
   it('Host T7: under inflight "land" the reopened flow is at the method, never at the slot', async () => {
-    const run = checked(await (await shop()).backTwiceThenClose("land").run());
+    const run = checked(await (await shop()).backTwiceCloseLand.run());
 
     expect(run.checkpoints.reopened.read(mainFlow)?.state).toBe("SHIPPING.METHOD");
   });
