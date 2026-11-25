@@ -63,6 +63,17 @@ describe("findings reported whole (Types R4, R11, I6; CommandLine O5)", () => {
     expect(expected.filter((facts) => lineWith(checked.stdout, facts) === undefined)).toEqual([]);
   });
 
+  it("Types R4, I6: two findings at one path are two lines: a schedule placed without its declared key and restart", async () => {
+    const checked = await cli(["check", ...at(project("errors"))]);
+    const pump = ["Errors/Pump", "pump"];
+
+    expect([
+      lineWith(checked.stdout, [...pump, "KeysMissing"]) === undefined,
+      lineWith(checked.stdout, [...pump, "RestartOnMissing"]) === undefined,
+    ]).toEqual([false, false]);
+    expect(lineWith(checked.stdout, ["app", "errors"])).toContain("6 errors");
+  });
+
   it("Types R11: a module of machines with findings loads: no authoring constructor raises, so check names them rather than ConfigLoadFailed", async () => {
     const checked = await cli(["check", ...at(project("errors"))]);
 
@@ -84,6 +95,23 @@ describe("a finding says where (Types R5, Q7; Diagnostics O4)", () => {
     const checked = await cli(["check", ...at(project("located"))]);
 
     expect(lineWith(checked.stdout, [/lamp\.ts:29\b/u, "ShadeMachine", "colour"])).toBeDefined();
+  });
+
+  it("Types Q7: a finding about an exported subroutine is read where the subroutine is written, not at a machine that places it", async () => {
+    const checked = await cli(["check", ...at(project("warnings"))]);
+
+    expect(
+      lineWith(checked.stdout, ["ExitUnreachable", /app\.ts:108\b/u, /\bConfirm;/u]),
+    ).toBeDefined();
+  });
+
+  it("Types Q7: a shared transaction is named at its own export; one the project does not export, at its app's", async () => {
+    const checked = await cli(["check", ...at(project("warnings"))]);
+
+    expect([
+      lineWith(checked.stdout, ["Warnings/charge", /\bcharge;/u]) === undefined,
+      lineWith(checked.stdout, ["Warnings/refund", /\bwarnings;/u]) === undefined,
+    ]).toEqual([false, false]);
   });
 
   it("Diagnostics O4: a key the path cannot be read to in the source gets its file and export and no invented line", async () => {
@@ -116,11 +144,17 @@ describe("what is not a warning (CommandLine O5)", () => {
   const linesWith = (stdout: string, facts: ReadonlyArray<string>) =>
     stdout.split("\n").filter((line) => facts.every((fact) => line.includes(fact)));
 
-  it("CommandLine O5: an exit a reachable state takes is not reported; the unreachable one is, once", async () => {
+  it("CommandLine O5: an exit a reachable state takes is not reported; the unreachable one is, once, though two machines place its subroutine", async () => {
     const checked = await cli(["check", ...at(project("warnings"))]);
 
     expect(linesWith(checked.stdout, ["ExitUnreachable", "Confirmed"])).toEqual([]);
     expect(linesWith(checked.stdout, ["ExitUnreachable"])).toHaveLength(1);
+  });
+
+  it("CommandLine O5: a subroutine's exits taken only by its fillings of a placed subroutine's exits are reachable", async () => {
+    const checked = await cli(["check", ...at(project("warnings"))]);
+
+    expect(linesWith(checked.stdout, ["Warnings/Ask"])).toEqual([]);
   });
 
   it("CommandLine O5: a listed cancel warns only on a saved actor that drops it at disposal: once, at the saved machine", async () => {

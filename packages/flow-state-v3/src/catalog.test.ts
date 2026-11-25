@@ -69,7 +69,7 @@ const FORMATS = ["text", "terse", "json"] as const;
 // A Diagnostic of one code and details from its data alone, or none when its Schema refuses it.
 const madeOf = (
   code: string,
-  details: Readonly<Record<string, string>>,
+  details: Readonly<Record<string, Schema.Json>>,
   path: ReadonlyArray<string>,
 ) =>
   Schema.decodeUnknownOption(Diagnostic)({
@@ -189,5 +189,70 @@ describe("one message table (Diagnostics O1, O2)", () => {
       expect([code, summaries.length]).toEqual([code, reasons.length]);
       expect([code, new Set(summaries).size]).toEqual([code, reasons.length]);
     }
+  });
+});
+
+describe("a message states only what its data proves (Diagnostics O2)", () => {
+  // An open issue with no callback slot, of every code and reason that takes one.
+  const slotless = Errors.Code.literals.flatMap((code) => {
+    const reasons: ReadonlyArray<string> = Errors.CATALOG[code].reasons;
+    const issue = { refused: code, slot: null };
+
+    return [issue, ...reasons.map((reason) => ({ ...issue, reason }))].flatMap((details) =>
+      Option.toArray(madeOf(code, details, ["Shop/Cart", "main", "source"])),
+    );
+  });
+
+  it("Diagnostics O2: an issue with no slot names no slot, in its summary or its help", () => {
+    expect(slotless.length).toBeGreaterThan(0);
+    expect(slotless.filter((d) => /\bslot\b/u.test(d.summary) || /\bslot\b/u.test(d.help))).toEqual(
+      [],
+    );
+  });
+
+  it("Diagnostics O2: an issue at a slot names it, and says to fix that slot's callback", () => {
+    const atSlot = madeOf("GuardDefect", { refused: "GuardDefect", slot: "guard" }, ["S", "a"]);
+
+    expect(
+      Option.map(atSlot, (d) => [d.summary.includes("guard"), /\bslot\b/u.test(d.help)]),
+    ).toEqual(Option.some([true, true]));
+  });
+
+  it("Diagnostics O2: a missing marker file is named as the file the root lacks", () => {
+    const missing = madeOf("ConfigLoadFailed", { reason: "Missing", name: "package.json" }, []);
+
+    expect(
+      Option.map(missing, (d) => [
+        d.summary.includes("package.json"),
+        d.summary.includes("flow.config.ts"),
+      ]),
+    ).toEqual(Option.some([true, false]));
+  });
+
+  it("Diagnostics O2: a forget at reason failed names no store answer; a store's own reason is named", () => {
+    const said = (reason: string) =>
+      Option.map(made("StorageFailure", reason, ["dispose", "forget"]), (d) => d.summary);
+
+    expect([
+      Option.map(said("failed"), (s) => /\bstore\b/u.test(s)),
+      Option.map(said("quota"), (s) => s.includes("full")),
+    ]).toEqual([Option.some(false), Option.some(true)]);
+  });
+
+  it("CommandLine O3: a run the CLI reports failed points to no cause, since the CLI prints none", () => {
+    const run = madeOf("RunFailed", {}, ["story", "shop/checkout"]);
+
+    expect(
+      Option.map(run, (d) => [
+        /\bcause\b/u.test(`${d.summary} ${d.help}`),
+        d.summary.includes("shop/checkout"),
+      ]),
+    ).toEqual(Option.some([false, true]));
+  });
+
+  it("Operations R13: runPromise's RunFailed keeps its cause, so its help still points to it", () => {
+    const run = madeOf("RunFailed", {}, ["runPromise"]);
+
+    expect(Option.map(run, (d) => /\bcause\b/u.test(d.help))).toEqual(Option.some(true));
   });
 });

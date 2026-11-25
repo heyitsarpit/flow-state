@@ -20,13 +20,23 @@ const STORE = {
 } as const satisfies Record<StorageReason, string>;
 
 const storage: Wording<"StorageFailure"> = (path, details) => {
-  if (details.refused !== undefined) return issueSaid(path, details);
+  if (details.refused !== undefined)
+    return issueSaid(
+      path,
+      details,
+      "Check the store; the issue clears when this source next succeeds.",
+    );
 
   if (path[0] === "dispose" && path[1] === "forget")
-    return said(
-      `the store did not delete the scope's records: ${STORE[details.reason]}`,
-      "The saved data may still be there; forget it from a new Runtime once the store answers.",
-    );
+    return details.reason === "failed"
+      ? said(
+          "dispose could not confirm that it forgot the scope's records",
+          "The saved data may still be there; forget it from a new Runtime once it has booted.",
+        )
+      : said(
+          `the store did not delete the scope's records: ${STORE[details.reason]}`,
+          "The saved data may still be there; forget it from a new Runtime once the store answers.",
+        );
 
   if (path[0] === "services")
     return said(
@@ -170,7 +180,7 @@ const USAGE = {
 const FROM_ROOT = "Run the CLI from the project's root, or give --project-root.";
 
 const CONFIG_LOAD = {
-  Missing: () => said("the project root has no flow.config.ts", FROM_ROOT),
+  Missing: (_, { name }) => said(`the project root has no ${name ?? "flow.config.ts"}`, FROM_ROOT),
   NotLoaded: (_, { name }) =>
     said(`${name ?? "a module"} did not load`, "Fix the module so it imports on its own."),
   NotAConfig: () =>
@@ -219,7 +229,13 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
     details.reason === undefined ? issueSaid(path, details) : DEFECT[details.reason](path, details),
   GuardDefect: issueSaid,
   CleanupFailed: (path, details) =>
-    details.reason === undefined ? issueSaid(path, details) : CLEANUP[details.reason](path),
+    details.reason === undefined
+      ? issueSaid(
+          path,
+          details,
+          "Fix the failing cleanup; the issue clears when this source next succeeds.",
+        )
+      : CLEANUP[details.reason](path),
   TwoDefaults: (path, { name }) =>
     said(
       `${name ?? where(path)} has a Schema default beside Flow.initial`,
@@ -324,11 +340,16 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
   InvalidUsage: (path, details) => USAGE[details.reason](path, details),
   ConfigLoadFailed: (path, details) => CONFIG_LOAD[details.reason](path, details),
   OutputFailed: () => said("the CLI could not write its output", "Check that stdout is open."),
-  RunFailed: () =>
-    said(
-      "the Effect runPromise ran did not succeed",
-      "Read the cause on this error: the Effect failed, died or was interrupted.",
-    ),
+  RunFailed: (path) =>
+    path[0] === "story"
+      ? said(
+          `the Story ${String(path[1] ?? "")} did not finish its run`,
+          "Run the Story with the test runner to see what failed.",
+        )
+      : said(
+          "the Effect runPromise ran did not succeed",
+          "Read the cause on this error: the Effect failed, died or was interrupted.",
+        ),
   UnencodableValue: (path, { name }) =>
     said(
       `${name ?? where(path)} holds a value with no encoded form, so it was not saved`,

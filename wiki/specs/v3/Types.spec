@@ -103,10 +103,12 @@ requirements
 
     R11  Construction is a value
         source  @plan.Diagnostics.O1; @plan.CommandLine.O5.
-        must    No authoring constructor (`definition`, `transaction`, `resource`, `machine`, `app`, `runtimeSetup`,
-                `Story.app`) raises for a finding. A machine is `Built`, `Refused` or `Blocked`. Only `compiledOf`
-                turns an app into something runnable, and raises, once, with every finding. A machine with an error
-                construction row never runs; only construction errors stop a run, a graph error never does.
+        must    `machine`, `app`, `runtimeSetup` and `Story.app` raise for no finding; `definition` raises only for
+                a finding that feeds the tree, events or slots its tokens are built from, or a wrong-kind argument,
+                and carries `PropWithoutDefault`, `PersistWithoutOutput` and `KeyOutsideInput` as values. A machine is
+                `Built`, `Refused` or `Blocked`. Only `compiledOf` turns an app into something runnable, and raises,
+                once, with every finding. A machine with an error construction row never runs; only construction
+                errors stop a run, a graph error never does.
 
     R12  One reason, one row
         source  @plan.Diagnostics.O2.
@@ -703,7 +705,8 @@ invariants
         `slotRefs` joins the list or goes once its spike is run (Q12). The count of 38 cast disables at HEAD is of
         `src/` production files, not `tests/` or `fixtures/`. [@R13]
 
-    I5  Total construction. No authoring constructor raises for a finding. [@R11]
+    I5  Total construction. No authoring constructor past `definition` raises for a finding, and `definition`
+        raises only for one its tokens are built from. [@R11]
 
     I6  Nothing hidden. `findingsOf(app)` holds every finding of every owner exactly once, warnings included, whatever 
         the state of the other machines. For a `Refused` machine one is its own error; for a `Blocked` one,

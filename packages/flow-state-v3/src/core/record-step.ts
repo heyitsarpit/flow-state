@@ -82,44 +82,62 @@ type RowFive = (typeof OwedFive.Type)["rows"][number];
 // Saved text an earlier release wrote, by its current name.
 const renamed = (json: Json) => (Predicate.isString(json) ? (RENAMED.get(json) ?? json) : json);
 
-// Each member of a JSON object through the renamer its name selects; an unnamed member as it is.
+// A JSON object's member, or null.
+const member = (json: Json, name: string) => (isObject(json) ? (json[name] ?? null) : null);
+
+// Each value of a JSON object through `f`, given its name; anything else as it is.
 // RETURN_TYPE: JSON in, JSON out, whatever the object holds.
-const membersRenamed = (
-  json: Json,
-  renamers: Readonly<Record<string, (member: Json) => Json>>,
-): Json =>
-  isObject(json)
-    ? Object.fromEntries(
-        Object.entries(json).map(([name, member]) => [name, (renamers[name] ?? keep)(member)]),
+const eachMember = (json: Json, f: (value: Json, name: string) => Json): Json =>
+  isObject(json) ? Object.fromEntries(Object.entries(json).map(([k, v]) => [k, f(v, k)])) : json;
+
+// A JSON object with one member through `f`; anything else as it is.
+const withMember = (json: Json, name: string, f: (member: Json) => Json) =>
+  eachMember(json, (value, k) => (k === name ? f(value) : value));
+
+// RETURN_TYPE: a type guard narrows a JSON value to its array form.
+const isList = (json: Json): json is ReadonlyArray<Json> => Array.isArray(json);
+
+// A saved ending with Flow's own old text renamed: an unknown's reason, a NotSent's reason and why.
+// A success's or a failure's reason and value are the application's, and stay as written.
+const renamedEnding = (ending: Json) => {
+  const channel = member(ending, "channel");
+
+  if (channel === "unknown") return withMember(ending, "reason", renamed);
+
+  return channel === "notSent"
+    ? withMember(withMember(ending, "reason", renamed), "value", (value) =>
+        withMember(value, "why", renamed),
       )
-    : json;
+    : ending;
+};
 
-const keep = (json: Json) => json;
+// Each value of a JSON object through `f`.
+const eachValue = (json: Json, f: (value: Json) => Json) => eachMember(json, (value) => f(value));
 
-// A NotSent's value with its why renamed.
-const valueRenamed = (json: Json) => membersRenamed(json, { why: renamed });
-
-// A saved ending with the text an earlier release wrote renamed: its reason, and a NotSent's why.
-const renamedEnding = (ending: Json) =>
-  membersRenamed(ending, { reason: renamed, value: valueRenamed });
+// A saved lane with its head's unknown ending renamed.
+const laneRenamed = (lane: Json) =>
+  withMember(lane, "head", (head) =>
+    withMember(head, "unknown", (unknown) => withMember(unknown, "ending", renamedEnding)),
+  );
 
 /**
- * A saved work record's JSON with every ending's old text renamed (the rename table, a step that
- * reads no definition): each `ending` object's reason and why.
+ * A saved work record's JSON with Flow's own old ending text renamed (the rename table, a step
+ * that reads no definition), at the record's ending positions only: each lane head's unknown and
+ * each row's ending. Inputs, rests and application values are not read.
  */
-// RETURN_TYPE: recursive: each part of the record is renamed in place.
-export const withEndingsRenamed = (json: Json): Json => {
-  if (Array.isArray(json)) return json.map(withEndingsRenamed);
-
-  if (!isObject(json)) return json;
-
-  return Object.fromEntries(
-    Object.entries(json).map(([key, value]) => [
-      key,
-      key === "ending" ? renamedEnding(value) : withEndingsRenamed(value),
-    ]),
+// RETURN_TYPE: JSON in, JSON out, whatever the record holds.
+export const withEndingsRenamed = (json: Json): Json =>
+  withMember(json, "body", (body) =>
+    withMember(
+      withMember(body, "lanes", (lanes) =>
+        eachValue(lanes, (bySubject) =>
+          eachValue(bySubject, (byContract) => eachValue(byContract, laneRenamed)),
+        ),
+      ),
+      "rows",
+      (rows) => (isList(rows) ? rows.map((row) => withMember(row, "ending", renamedEnding)) : rows),
+    ),
   );
-};
 
 // A format 5 row's ending, its old text renamed: a Flow-made unknown saved its missing value as
 // null.

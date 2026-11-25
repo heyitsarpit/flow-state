@@ -1,6 +1,7 @@
 import { Cause, Duration, Effect, Exit, Option, Schema, type Fiber } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import { describe, expect, it } from "vite-plus/test";
+import type { FlowError } from "../error.ts";
 import { actorRef, app, definition, Flow, machine } from "../index.ts";
 import { bootWith, platformOver, testing } from "./testing/seam.ts";
 
@@ -78,6 +79,14 @@ const outcome = (fiber: Fiber.Fiber<void, { readonly code: string }>) =>
             onSome: (e) => e.code,
           }),
   });
+
+// What a failed forget printed: its summary, or none when it did not fail.
+const forgetSaid = (fiber: Fiber.Fiber<void, FlowError>) =>
+  Option.flatMap(Option.fromUndefinedOr(fiber.pollUnsafe()), (exit) =>
+    Exit.isSuccess(exit)
+      ? Option.none()
+      : Option.map(Cause.findErrorOption(exit.cause), (e) => e.diagnostics[0].summary),
+  );
 
 describe("forgetting a scope (Restore R10, I18)", () => {
   it("Restore R10: dispose({ forget: true }) deletes every record of the scope before it succeeds", () => {
@@ -158,6 +167,19 @@ describe("forgetting a scope (Restore R10, I18)", () => {
 
     expect(outcome(disposing)).toBe("StorageFailure");
     expect([...store.keys()]).toEqual(["actor/Restore/Session/main"]);
+  });
+
+  it("Diagnostics O2: a forget that called no store says nothing of the store: it only could not know the scope is deleted", () => {
+    const store = new Map<string, string>([["actor/Restore/Session/main", "saved before"]]);
+    const tab = platformOver(store, 1);
+    const built = testing.build({ app: badges, scope: "test", persistence: {} }, tab.platform);
+
+    const disposing = Effect.runFork(built.runtime.dispose({ forget: true }));
+    tab.settle();
+
+    expect(Option.map(forgetSaid(disposing), (said) => /\bstore\b/u.test(said))).toEqual(
+      Option.some(false),
+    );
   });
 
   it("Restore R10: an ordinary disposal keeps the scope's records", () => {

@@ -147,6 +147,7 @@ describe("configuration discovery (CommandLine O6)", () => {
     expect(printed.code).toBe(2);
     expect(printed.stderr).toContain("ConfigLoadFailed");
     expect(printed.stderr).toContain("package.json");
+    expect(printed.stderr).not.toContain("no flow.config.ts");
     expect(printed.stdout).not.toContain("Errors/Lamp");
   });
 

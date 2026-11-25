@@ -1,6 +1,7 @@
 // @effect-diagnostics unstableApiUsage:off -- check runs inside effect/cli's environment and uses its Path service, which Effect marks unstable.
-import { Console, Data, Effect, Option, Path } from "effect";
+import { Console, Data, Effect, Option, Path, Result } from "effect";
 import { compiledOption } from "../../compiled-of.ts";
+import { writeCanonical } from "../../core/codec.ts";
 import { CHECKS, type CheckReason, type WarningReason } from "../../core/checks.ts";
 import { appWarnings, machineWarnings } from "../../core/warnings.ts";
 import type { Machine } from "../../definition.ts";
@@ -48,18 +49,23 @@ const machineFindings = (machine: Machine) =>
     onSome: (compiled) => [...constructionFindings([machine]), ...machineWarnings(compiled)],
   });
 
-// Each finding once, at its first owner: a fragment two machines place warns under the first.
+// Each finding once, at its first owner: a fragment two machines place warns under the first. Two
+// findings are one only when code, path and details all match.
 const once = <F extends { readonly finding: Finding }>(found: ReadonlyArray<F>) => {
   const seen = new Set<string>();
 
-  return found.filter(({ finding }) => {
-    const key = [finding.code, ...finding.path].join("\u0000");
-    const first = !seen.has(key);
+  return found.filter(({ finding }) =>
+    Result.match(writeCanonical(finding), {
+      onFailure: () => true,
+      onSuccess: (key) => {
+        const first = !seen.has(key);
 
-    seen.add(key);
+        seen.add(key);
 
-    return first;
-  });
+        return first;
+      },
+    }),
+  );
 };
 
 // Every finding of an app: each machine's in key order, then the app's own.
@@ -127,7 +133,11 @@ export const check = Effect.fn("check")(function* (projectRoot: string) {
         severityOf(finding),
         writtenAt(
           Option.flatMap(locate, (at) =>
-            at(owner, finding.path[0] === id ? finding.path.slice(1) : []),
+            finding.path[0] === id
+              ? at.of(owner, finding.path.slice(1))
+              : Option.orElse(at.named(String(finding.path[0]), finding.path.slice(1)), () =>
+                  at.of(owner, []),
+                ),
           ),
         ),
       ),

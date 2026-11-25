@@ -7,6 +7,7 @@ import {
   parseSync,
   type Program,
 } from "oxc-parser";
+import { isMade } from "../../made.ts";
 import { insideRoot, load } from "./discover.ts";
 
 /**
@@ -235,18 +236,24 @@ const writtenIn = Effect.fn("writtenIn")(function* (
   );
 });
 
-/**
- * The source adapter: reads the project's own modules the config imports, follows their value
- * imports inside the root, and finds a value Flow made by identity among their own exports. It
- * reads a finding's line along the definition path: the machine's body, then its definition, a
- * step per path segment through written keys; a key computed by a helper or a spread has no line.
- */
-export const locator = Effect.fn("locator")(function* (root: string, entry: string) {
+// The Flow id of a value a definition names by id alone: a trait's, a subroutine's or a
+// contract's.
+// FLOW_STATE_ALLOW_UNKNOWN: a value a module exports.
+const namedId = (value: unknown) =>
+  Predicate.isObject(value) &&
+  (isMade("fragment")(value) || isMade("contract")(value)) &&
+  Predicate.hasProperty(value, "id") &&
+  Predicate.isString(value.id)
+    ? Option.some(value.id)
+    : Option.none<string>();
+
+// Every export of the project's modules the config reaches through value imports inside the root,
+// in the order they are read: each with the value its namespace holds and where it is written.
+const exportsFrom = Effect.fn("exportsFrom")(function* (root: string, entry: string) {
   const path = yield* Path.Path;
   const read = new Set<string>();
   const pending = [entry];
-  // FLOW_STATE_ALLOW_UNKNOWN: a value a module exports, found by identity.
-  const written = new Map<unknown, Written>();
+  const found: Array<Effect.Success<ReturnType<typeof writtenIn>>[number]> = [];
 
   // The modules a parsed file imports inside the root.
   const importedBy = (file: string, program: Program) =>
@@ -260,23 +267,47 @@ export const locator = Effect.fn("locator")(function* (root: string, entry: stri
 
       for (const module of Option.toArray(yield* parsed(file))) {
         pending.push(...importedBy(file, module.program));
-
-        for (const found of yield* writtenIn(root, file, module))
-          if (!written.has(found.value)) written.set(found.value, found.written);
+        found.push(...(yield* writtenIn(root, file, module)));
       }
     }
 
-  return (
-    // FLOW_STATE_ALLOW_UNKNOWN: a value a module exports, found by identity.
-    value: unknown,
-    at: ReadonlyArray<Segment>,
-  ) =>
-    Option.map(Option.fromUndefinedOr(written.get(value)), (w) => ({
+  return found;
+});
+
+/**
+ * The source adapter: reads the project's own modules the config imports, follows their value
+ * imports inside the root, and finds a value Flow made among their own exports: a machine or an app
+ * by identity, a trait, a subroutine or a contract by its id. It reads a finding's line along the
+ * definition path: the machine's body, then its definition, a step per path segment through
+ * written keys; a key computed by a helper or a spread has no line. The first export read of a
+ * value or an id is the one named.
+ */
+export const locator = Effect.fn("locator")(function* (root: string, entry: string) {
+  // FLOW_STATE_ALLOW_UNKNOWN: a value a module exports, found by identity.
+  const written = new Map<unknown, Written>();
+  const byId = new Map<string, Written>();
+
+  for (const found of (yield* exportsFrom(root, entry)).toReversed()) {
+    written.set(found.value, found.written);
+
+    for (const id of Option.toArray(namedId(found.value))) byId.set(id, found.written);
+  }
+
+  const locationOf = (w: Written, at: ReadonlyArray<Segment>) =>
+    ({
       file: w.file,
       export: w.name,
       line: Option.map(
         Option.firstSomeOf(rootsOf(w.init).map((from) => follow(from, at, w.consts))),
         ({ start }) => lineAt(w.text, start),
       ),
-    })) satisfies Option.Option<Location>;
+    }) satisfies Location;
+
+  return {
+    // FLOW_STATE_ALLOW_UNKNOWN: a value a module exports, found by identity.
+    of: (value: unknown, at: ReadonlyArray<Segment>) =>
+      Option.map(Option.fromUndefinedOr(written.get(value)), (w) => locationOf(w, at)),
+    named: (id: string, at: ReadonlyArray<Segment>) =>
+      Option.map(Option.fromUndefinedOr(byId.get(id)), (w) => locationOf(w, at)),
+  };
 });

@@ -236,4 +236,134 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+
+  {
+    name: "rename-any-channel",
+    tests: ["src/core/record-step.test.ts", "tests/restore/old-refusal-name.test.ts"],
+    says: "the format 7 rename rewrites an application failure's tag",
+    rule: "Operations Q8",
+    edits: [
+      {
+        file: "src/core/record-step.ts",
+        find: '  if (channel === "unknown") return withMember(ending, "reason", renamed);',
+        replace: '  if (channel !== "notSent") return withMember(ending, "reason", renamed);',
+      },
+    ],
+  },
+
+  {
+    name: "rename-inside-rest",
+    tests: ["src/core/record-step.test.ts"],
+    says: "the format 7 rename rewrites an input member named ending",
+    rule: "Operations Q8",
+    edits: [
+      {
+        file: "src/core/record-step.ts",
+        find: '      (rows) => (isList(rows) ? rows.map((row) => withMember(row, "ending", renamedEnding)) : rows),',
+        replace:
+          '      (rows) =>\n        isList(rows)\n          ? rows.map((row) =>\n              withMember(withMember(row, "ending", renamedEnding), "rest", (rest) =>\n                withMember(rest, "ending", renamedEnding),\n              ),\n            )\n          : rows,',
+      },
+    ],
+  },
+
+  {
+    name: "missing-names-config",
+    tests: [CATALOG, "tests/cli/cli.test.ts"],
+    says: "a root missing package.json is said to have no flow.config.ts",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/messages.ts",
+        find: 'said(`the project root has no ${name ?? "flow.config.ts"}`, FROM_ROOT)',
+        replace:
+          'said(`the project root has no ${name === undefined ? "flow.config.ts" : "flow.config.ts"}`, FROM_ROOT)',
+      },
+    ],
+  },
+
+  {
+    name: "issue-help-names-slot",
+    tests: [CATALOG],
+    says: "an issue with no slot is told to fix the callback its slot names",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/check-messages.ts",
+        find: "  help = details.slot === undefined || details.slot === null ? FIX_SOURCE : FIX_CALLBACK,",
+        replace:
+          "  help = details.slot === undefined || details.slot === null ? FIX_CALLBACK : FIX_SOURCE,",
+      },
+    ],
+  },
+
+  {
+    name: "forget-says-store-failed",
+    tests: [CATALOG, "src/host/restore.test.ts"],
+    says: "a forget that called no store says the store failed",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/messages.ts",
+        find: '    return details.reason === "failed"\n      ? said(',
+        replace: '    return details.reason === "failed" && path.length < 0\n      ? said(',
+      },
+    ],
+  },
+
+  {
+    name: "cli-run-points-to-cause",
+    tests: [CATALOG],
+    says: "the CLI's RunFailed tells the reader to read a cause it does not print",
+    rule: "CommandLine O3",
+    edits: [
+      {
+        file: "src/messages.ts",
+        find: '    path[0] === "story"\n      ? said(',
+        replace: '    path[0] === "nowhere"\n      ? said(',
+      },
+    ],
+  },
+
+  {
+    name: "owner-ending-throw-dropped",
+    tests: ["src/host/cleanups.test.ts"],
+    says: "a task whose ending callback throws is dropped, judged by no one",
+    rule: "Actors R23",
+    edits: [
+      {
+        file: "src/host/owners/owners.ts",
+        find: "          Effect.catchDefect((thrown) => Effect.sync(() => failedCleanup(Cause.die(thrown)))),",
+        replace: "          Effect.catchDefect(() => Effect.void),",
+      },
+    ],
+  },
+
+  {
+    name: "typed-cleanup-as-defect",
+    tests: ["src/host/close.test.ts"],
+    says: "a cleanup that fails with a typed error is classed a Defect",
+    rule: "Diagnostics R6",
+    edits: [
+      {
+        file: "src/error.ts",
+        find: '  return Cause.hasFails(cause.value) ? ("Failure" as const) : ("Interruption" as const);',
+        replace:
+          '  return Cause.hasFails(cause.value) ? ("Defect" as const) : ("Interruption" as const);',
+      },
+    ],
+  },
+
+  {
+    name: "sweep-answered-hold-skips",
+    tests: ["tests/rules/windows.test.ts"],
+    says: "a wire hold its release answered still lets every later unattached reload skip",
+    rule: "the sweep's skip bound",
+    edits: [
+      {
+        file: "tests/rules/sweep.ts",
+        find: "    else if (closes(word)) open.get(slot)?.shift();",
+        replace: "    else if (closes(word)) open.get(slot);",
+      },
+    ],
+  },
 ];

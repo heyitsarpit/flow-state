@@ -31,9 +31,8 @@ const sent = bankStory("probe/old-refusal-name/source")
   .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
   .checkpoint("sent");
 
-// The record format 6 wrote for the transfer ended NotSent with `reason`: its keys in canonical
-// order.
-const withOldName = (text: string, reason: string) => {
+// The record format 6 wrote for the transfer ended with `ending`: its keys in canonical order.
+const withRows = (text: string, ending: Schema.Json) => {
   const record = Schema.decodeUnknownSync(Json)(text);
   const head = at(record, "body", "lanes", "", "Bank/transfer", '{"transferId":"t1"}', "head");
 
@@ -44,7 +43,7 @@ const withOldName = (text: string, reason: string) => {
         {
           attempt: at(head, "attempt"),
           contract: "Bank/transfer",
-          ending: { channel: "notSent", reason, value: { why: reason } },
+          ending,
           kept: false,
           keyText: '{"transferId":"t1"}',
           subject: "",
@@ -56,12 +55,14 @@ const withOldName = (text: string, reason: string) => {
   });
 };
 
-const restoredWith = async (reason: string) => {
+const declined = (reason: string) => ({ channel: "notSent", reason, value: { why: reason } });
+
+const restoredWith = async (name: string, ending: Schema.Json) => {
   const source = await sent.run();
-  const text = withOldName(source.checkpoints.sent.records.stored.get(KEY) ?? "", reason);
+  const text = withRows(source.checkpoints.sent.records.stored.get(KEY) ?? "", ending);
   const actor = source.checkpoints.sent.records.stored.get(ACTOR) ?? "";
 
-  return bankStory(`probe/old-refusal-name/${reason}`)
+  return bankStory(`probe/old-refusal-name/${name}`)
     .world(Fake.storage.put(ACTOR, actor), Fake.storage.put(KEY, text))
     .reload({ reattach: false })
     .ensure(account)
@@ -71,7 +72,7 @@ const restoredWith = async (reason: string) => {
 
 describe("a saved refusal under its old name (Diagnostics O1)", () => {
   it("Records: the derived record is read: the boot writes it again at the current format, its ending kept", async () => {
-    const run = await restoredWith("Rejected");
+    const run = await restoredWith("Rejected", declined("Rejected"));
     const work = Schema.decodeUnknownSync(Json)(run.checkpoints.restored.records.stored.get(KEY));
 
     expect([
@@ -83,7 +84,7 @@ describe("a saved refusal under its old name (Diagnostics O1)", () => {
   });
 
   it("Diagnostics O1: after the boot reads a record saved with StorageRefused, no stored text, evidence or trace holds the old name", async () => {
-    const run = await restoredWith(OLD);
+    const run = await restoredWith(OLD, declined(OLD));
     const stored = [...run.checkpoints.restored.records.stored.values()].join("\n");
 
     const work = Schema.decodeUnknownSync(Json)(run.checkpoints.restored.records.stored.get(KEY));
@@ -98,5 +99,39 @@ describe("a saved refusal under its old name (Diagnostics O1)", () => {
     expect(Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))(run.evidence)).not.toContain(
       OLD,
     );
+  });
+
+  // The wrong ending of the rename: an application's own text keeps its old spelling (Operations
+  // Q8: only Flow's unknown reason and NotSent why are renamed).
+  const rowsOf = (run: {
+    readonly checkpoints: {
+      readonly restored: { readonly records: { readonly stored: ReadonlyMap<string, string> } };
+    };
+  }) =>
+    Schema.encodeSync(Json)(
+      at(
+        Schema.decodeUnknownSync(Json)(run.checkpoints.restored.records.stored.get(KEY)),
+        "body",
+        "rows",
+      ),
+    );
+
+  it("Operations Q8: an application failure whose tag is StorageRefused restores with that tag as its reason", async () => {
+    const run = await restoredWith("failure", {
+      channel: "failure",
+      reason: OLD,
+      value: { _tag: OLD },
+    });
+
+    expect(rowsOf(run)).toContain(`"ending":{"channel":"failure","reason":"${OLD}"`);
+  });
+
+  it("Operations Q8: Flow's own unknown under the old name is renamed", async () => {
+    const run = await restoredWith("unknown", { channel: "unknown", reason: OLD });
+
+    expect([rowsOf(run).includes(OLD), rowsOf(run).includes('"reason":"StorageFailure"')]).toEqual([
+      false,
+      true,
+    ]);
   });
 });

@@ -818,6 +818,86 @@ describe("an Owner's own Scope (Actors R23, I47, I48)", () => {
   });
 });
 
+describe("an Owner whose own callbacks throw (Actors R23; Operations I17)", () => {
+  // An Owner over a tab with every failure it judged and every failure its closer heard.
+  const ownerOver = () => {
+    const tab = platformOver(new Map(), 1);
+    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
+    const judged: Array<Cause.Cause<unknown>> = [];
+
+    // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the test owns the Owner's parent Scope, which the Owner's close releases from
+    const owner = makeOwner(
+      Scope.makeUnsafe(),
+      () => tab.platform,
+      (failure) => void judged.push(failure.cause),
+      "work",
+      Option.none(),
+    );
+
+    return { tab, owner, judged };
+  };
+
+  it("Operations I17: a nested Owner whose finalizer dies does not stop the close: the parent's own finalizer still runs, and its closer hears the failure", () => {
+    const { tab, owner } = ownerOver();
+    const ran: Array<string> = [];
+    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
+    const heard: Array<Cause.Cause<unknown>> = [];
+
+    owner.finalize(() => void ran.push("parent"));
+    owner.child("reads").finalize(() => {
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a finalizer that dies is what this test plants
+      throw died;
+    });
+    owner.stop((found) => void heard.push(...found.map((f) => f.cause)));
+    tab.settle();
+
+    assert.deepStrictEqual(ran, ["parent"]);
+    assert.ok(
+      heard.length === 1 && heard.every((cause) => keeps(cause, died)),
+      "its closer heard the nested failure once",
+    );
+  });
+
+  it("Actors R23: a closer whose hearer throws still ends the close, so a later closer does not wait for ever", () => {
+    const { tab, owner } = ownerOver();
+
+    owner.stop(() => {
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a hearer that throws is what this test plants
+      throw died;
+    });
+    tab.settle();
+
+    const later = Effect.runFork(owner.end(() => undefined));
+    tab.settle();
+
+    assert.ok(Option.exists(Option.fromUndefinedOr(later.pollUnsafe()), Exit.isSuccess));
+  });
+
+  it("Actors R23: a task whose ending callback throws is judged as a failed cleanup, and the close still ends", () => {
+    const { tab, owner, judged } = ownerOver();
+    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
+    const heard: Array<Cause.Cause<unknown>> = [];
+
+    owner.fork("task", Effect.never, () => {
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an ending callback that throws is what this test plants
+      throw died;
+    });
+    tab.settle();
+
+    const closing = Effect.runFork(
+      owner.end((found) => void heard.push(...found.map((f) => f.cause))),
+    );
+
+    tab.settle();
+
+    assert.ok(Option.exists(Option.fromUndefinedOr(closing.pollUnsafe()), Exit.isSuccess));
+    assert.ok(
+      heard.length === 1 && heard.every((cause) => keeps(cause, died)) && judged.length === 1,
+      "the throw is judged once and heard by the closer",
+    );
+  });
+});
+
 describe("dispose and forget (Actors R20, R22, R23)", () => {
   it("Actors R20: a dispose({ forget: true }) whose caller is interrupted mid-close still deletes the scope's records", async () => {
     const store = new Map<string, string>();

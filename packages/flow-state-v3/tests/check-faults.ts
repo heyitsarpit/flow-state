@@ -224,4 +224,60 @@ export const checkFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+
+  {
+    name: "check-dedup-code-and-path",
+    tests: [CHECK],
+    says: "check counts two findings at one path as one",
+    rule: "Types I6",
+    edits: [
+      {
+        file: "src/host/cli/check.ts",
+        find: "Result.match(writeCanonical(finding), {",
+        replace: "Result.match(writeCanonical([finding.code, ...finding.path]), {",
+      },
+    ],
+  },
+
+  {
+    name: "check-dedup-none",
+    tests: [CHECK],
+    says: "a fragment two machines place warns once per placing machine",
+    rule: "CommandLine O5",
+    edits: [
+      {
+        file: "src/host/cli/check.ts",
+        find: "        const first = !seen.has(key);",
+        replace: "        const first = key.length > 0;",
+      },
+    ],
+  },
+
+  {
+    name: "fragment-located-at-placer",
+    tests: [CHECK],
+    says: "a finding about a trait, a subroutine or a contract is named at the machine or app that holds it",
+    rule: "Types Q7",
+    edits: [
+      {
+        file: "src/host/cli/check.ts",
+        find: ": Option.orElse(at.named(String(finding.path[0]), finding.path.slice(1)), () =>",
+        replace: ': Option.orElse(at.named("", finding.path.slice(1)), () =>',
+      },
+    ],
+  },
+
+  {
+    name: "fillings-not-walked",
+    tests: [CHECK],
+    says: "a subroutine's exits reached only through its fillings of a placed subroutine warn",
+    rule: "CommandLine O5",
+    edits: [
+      {
+        file: "src/core/warnings.ts",
+        find: "      take([...node.on.values(), ...fillingsAt(compiled, path)]);",
+        replace: "      take([...node.on.values()]);",
+      },
+    ],
+  },
 ];

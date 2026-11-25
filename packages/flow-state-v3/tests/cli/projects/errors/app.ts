@@ -2,8 +2,9 @@ import { Schema } from "effect";
 import { app, definition, machine } from "../../../../src/index.ts";
 import { loose } from "../../../../src/test/loose.ts";
 
-// Three machines with findings, as an untyped caller writes them: a body with an unknown key and
-// a state it does not declare, a prop with no default, and a fixed negative delay.
+// Four machines with findings, as an untyped caller writes them: a body with an unknown key and
+// a state it does not declare, a prop with no default, a fixed negative delay, and a schedule
+// placed without the key and the restart its declaration names: two findings at one path.
 
 const Lamp = definition({ id: "Errors/Lamp", states: ["OFF", "ON"], events: { Flip: {} } });
 
@@ -40,7 +41,22 @@ export const ClockMachine = machine(Clock, ({ S, E }) =>
   }),
 );
 
+const Pump = definition({
+  id: "Errors/Pump",
+  states: ["RUNNING"],
+  events: { Pumped: {} },
+  schedules: { pump: { key: { id: Schema.String }, restartOn: Schema.Number } },
+});
+
+export const PumpMachine = machine(Pump, ({ S, E }) =>
+  loose({
+    default: S.RUNNING,
+    on: { Pumped: {} },
+    states: { RUNNING: { schedules: { pump: { schedule: "1 minute", send: E.Pumped } } } },
+  }),
+);
+
 export const errors = app({
   id: "errors",
-  machines: { lamp: LampMachine, fan: FanMachine, clock: ClockMachine },
+  machines: { lamp: LampMachine, fan: FanMachine, clock: ClockMachine, pump: PumpMachine },
 });

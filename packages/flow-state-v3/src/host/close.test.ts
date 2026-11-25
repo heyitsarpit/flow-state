@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   Cause,
   Context,
+  Data,
   Duration,
   Effect,
   Exit,
@@ -625,6 +626,71 @@ describe("the close's own failures (Runtime O6)", () => {
         ["StorageFailure", "forget"],
         ["CleanupFailed", "services"],
       ],
+    );
+  });
+
+  it("Diagnostics R6: a cleanup that fails with a typed error is a CleanupFailed classed Failure, beside one that dies, a Defect", () => {
+    class Busy extends Data.TaggedError("Busy")<{ readonly door: string }> {}
+
+    const knock = (cleanup: Effect.Effect<void, Busy>) =>
+      transaction({
+        id: "Test/knock",
+        input: { door: Schema.String },
+        key: ["door"],
+        concurrency: "reject",
+        services: [],
+        commit: () => Effect.onInterrupt(Effect.never, () => cleanup),
+      });
+
+    const failing = knock(Effect.fail(new Busy({ door: "red" })));
+
+    const Knocker = definition({
+      id: "Test/Knocker",
+      states: ["WAITING"],
+      events: { Knock: { door: Schema.String } },
+      internalEvents: { Answered: {}, Unsure: Flow.uncertain({}) },
+      operations: ({ E }) => ({
+        knock: failing.outcomes({
+          success: E.Answered,
+          failure: { Busy: E.Answered },
+          unknown: E.Unsure,
+        }),
+      }),
+    });
+
+    const KnockerMachine = machine(Knocker, ({ S, O }) => ({
+      default: S.WAITING,
+      on: {
+        Knock: { actions: [O.knock.commit(({ event }) => ({ door: event.door }))] },
+        Answered: {},
+        Unsure: {},
+      },
+    }));
+
+    const tab = platformOver(new Map(), 1);
+
+    const built = testing.build(
+      {
+        app: app({ id: "knocks", machines: { knocker: KnockerMachine, door: DoorMachine } }),
+        services: ringingBell(Effect.die("the bell did not hang up")),
+        scope: "test",
+        persistence: { captureMs: 0 },
+      },
+      tab.platform,
+    );
+
+    Effect.runSync(built.runtime.ready());
+    built.runtime.ensureActor(actorRef(KnockerMachine, "k")).send({ _tag: "Knock", door: "red" });
+    built.runtime.ensureActor(front).send({ _tag: "Ring", tone: "ding" });
+    tab.settle();
+
+    const { diagnostics } = diagnosticsIn(disposedPastBounds(tab, built.runtime));
+
+    assert.deepStrictEqual(
+      diagnostics
+        .map((d) => `${d.code} ${d.classification} ${String(d.path[1])}`)
+        .toSorted((a, b) => a.localeCompare(b)),
+      ["CleanupFailed Defect work", "CleanupFailed Failure work"],
     );
   });
 

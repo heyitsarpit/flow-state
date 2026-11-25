@@ -12,9 +12,11 @@ import {
 // Machines that build and run, each with a warning `flow check` gives: a fan-out raise no copy
 // handles, two transactions each committed by two machines, a subroutine exit no path reaches, and a
 // listed cancel of a persisted write whose lane the actor owns; the same cancel on an actor that
-// is not saved, and one kept at disposal, give none.
+// is not saved, and one kept at disposal, give none. A subroutine placed in a subroutine takes
+// its host's exits only through the host's fillings, which give none. `charge` and `Confirm` are
+// exported, so their findings are read where they are written; `refund` is not.
 
-const charge = transaction({
+export const charge = transaction({
   id: "Warnings/charge",
   input: { cents: Schema.Number },
   key: [],
@@ -97,7 +99,7 @@ export const KioskMachine = machine(Kiosk, ({ S, O }) => ({
   },
 }));
 
-const Confirm = subroutine(
+export const Confirm = subroutine(
   {
     id: "Warnings/Confirm",
     states: ["ASKING", "LOST"],
@@ -126,6 +128,73 @@ export const DoorMachine = machine(Door, ({ S, E }) => ({
     CONFIRMING: {
       exits: { Confirmed: S.OPEN, Abandoned: S.SHUT },
       on: { Yes: { raise: [E.CONFIRMING.Yes] } },
+    },
+  },
+}));
+
+const Gate = definition({
+  id: "Warnings/Gate",
+  states: [{ CONFIRMING: Confirm }, "OPEN"],
+  events: { Yes: {} },
+});
+
+export const GateMachine = machine(Gate, ({ S, E }) => ({
+  default: S.CONFIRMING,
+  states: {
+    CONFIRMING: {
+      exits: { Confirmed: S.OPEN, Abandoned: S.OPEN },
+      on: { Yes: { raise: [E.CONFIRMING.Yes] } },
+    },
+  },
+}));
+
+const Answer = subroutine(
+  {
+    id: "Warnings/Answer",
+    states: ["WAITING"],
+    default: "WAITING",
+    hostEvents: { Yes: {}, No: {} },
+    exits: { Said: Flow.exit({}), Later: Flow.exit({}) },
+  },
+  ({ exits }) => ({ on: { Yes: exits.Said, No: exits.Later } }),
+);
+
+const Ask = subroutine(
+  {
+    id: "Warnings/Ask",
+    states: ["ASKING", { ANSWERING: Answer }, "LATE"],
+    default: "ASKING",
+    hostEvents: { Go: {}, Yes: {}, No: {} },
+    exits: { Finished: Flow.exit({}), Late: Flow.exit({}) },
+  },
+  ({ S, E, exits }) => ({
+    states: {
+      ASKING: { on: { Go: { target: S.ANSWERING } } },
+      ANSWERING: {
+        exits: { Said: exits.Finished, Later: S.LATE },
+        on: { Yes: { raise: [E.ANSWERING.Yes] }, No: { raise: [E.ANSWERING.No] } },
+      },
+      LATE: { on: { Yes: exits.Late } },
+    },
+  }),
+);
+
+const Porch = definition({
+  id: "Warnings/Porch",
+  states: [{ ASKING: Ask }, "DONE"],
+  events: { Go: {}, Yes: {}, No: {} },
+});
+
+export const PorchMachine = machine(Porch, ({ S, E }) => ({
+  default: S.ASKING,
+  states: {
+    ASKING: {
+      exits: { Finished: S.DONE, Late: S.DONE },
+      on: {
+        Go: { raise: [E.ASKING.Go] },
+        Yes: { raise: [E.ASKING.Yes] },
+        No: { raise: [E.ASKING.No] },
+      },
     },
   },
 }));
@@ -182,6 +251,8 @@ export const warnings = app({
     till: TillMachine,
     kiosk: KioskMachine,
     door: DoorMachine,
+    gate: GateMachine,
+    porch: PorchMachine,
     drawer: DrawerMachine,
     ledger: LedgerMachine,
   },

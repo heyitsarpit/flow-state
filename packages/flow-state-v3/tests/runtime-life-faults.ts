@@ -43,7 +43,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["src/host/cleanups.test.ts", "tests/actors/runtime-life.test.ts"],
     "a task's failed cleanup is not kept in its Owner's ledger, so whoever closes the Owner hears nothing",
     "src/host/owners/owners.ts",
-    "            failures.push(heard);\n",
+    "      failures.push(heard);\n",
     "",
   ),
   fault(
@@ -70,8 +70,8 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["src/host/cleanups.test.ts", "src/host/close.test.ts"],
     "only a call's failing cleanup is judged; any other task's is lost at the close",
     "src/host/owners/owners.ts",
-    "          for (const cause of Option.toArray(failure)) {",
-    '          for (const cause of key.startsWith("call/") ? Option.toArray(failure) : []) {',
+    "          for (const cause of Option.toArray(failure)) failedCleanup(cause);",
+    '          for (const cause of key.startsWith("call/") ? Option.toArray(failure) : []) failedCleanup(cause);',
   ),
   fault(
     "issue-not-at-once",

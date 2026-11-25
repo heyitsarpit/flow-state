@@ -29,6 +29,8 @@ export const where = (path: Path) => (path.length === 0 ? "the configuration" : 
 const FIX_CALLBACK =
   "Fix the callback the slot names; the issue clears when this source next succeeds.";
 
+const FIX_SOURCE = "Fix the failing source; the issue clears when it next succeeds.";
+
 type IssueFacts = Pick<DetailsOf<"GuardDefect">, "refused" | "slot">;
 
 const slotText = (slot: IssueFacts["slot"]) =>
@@ -36,9 +38,13 @@ const slotText = (slot: IssueFacts["slot"]) =>
 
 /**
  * An open issue's message: the source that raised it (its path's last part), its refusal and the
- * slot that failed.
+ * slot that failed; its help names the slot only when there is one.
  */
-export const issueSaid = (path: Path, details: IssueFacts, help = FIX_CALLBACK) =>
+export const issueSaid = (
+  path: Path,
+  details: IssueFacts,
+  help = details.slot === undefined || details.slot === null ? FIX_SOURCE : FIX_CALLBACK,
+) =>
   said(
     `${String(path.at(-1) ?? "a source")} raised ${details.refused ?? "an issue"}${slotText(details.slot)}`,
     help,

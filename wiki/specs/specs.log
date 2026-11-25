@@ -828,3 +828,8 @@ note 2026-11-25T01:30:00Z
     Types, table Construction and Loading: a `Built` machine's warnings are derived from its Compiled by
     `machineWarnings`, not stored on `Built`; a transaction two machines bind is an app warning (`appWarnings`), and a
     config silences a warning per owner id (@task.V3.T22).
+
+note 2026-11-25T03:00:00Z
+    Types R11, I5: `definition` still raises for a finding its tokens are built from and for a wrong-kind argument;
+    only `PropWithoutDefault`, `PersistWithoutOutput` and `KeyOutsideInput` are carried as values. Why: the build's
+    walk decision on @task.V3.T22 (the other reasons feed the tree, events or slots).

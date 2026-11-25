@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
   CHECKING,
@@ -6,6 +6,7 @@ import {
   statusCheckCleanupDies,
 } from "../../fixtures/shop/stories/cleanups.ts";
 import type { Evidence } from "../../src/host/inspect.ts";
+import { render } from "../../src/host/trace.ts";
 
 // The checkout's intent check whose abort hook throws (Actors R23; Operations R9, I17; Diagnostics
 // O2, O3): each failed cleanup is its own CleanupFailed, naming the actor and the operation whose
@@ -52,5 +53,31 @@ describe("many checks whose abort hooks throw, and a session that fails to close
       Array.from({ length: CHECKING }, (_, n) => `checkout-${n + 1} intent`).toSorted(),
     );
     expect(names.slice(CHECKING)).toEqual(["services"]);
+  });
+});
+
+describe("what a failed cleanup threw reaches no exit (Diagnostics T5, O3)", () => {
+  // What the dying and failing cleanups and the session's close threw: in a Cause, never printed.
+  const THROWN = ["FakeCleanupDied", "FakeCleanupFailed", "the payment session did not close"];
+
+  const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+  it("Diagnostics T5: no snapshot, trace (text or JSON) or saved record holds what a cleanup threw", async () => {
+    const run = await manyChecksCleanupsFail.run();
+    const cuts = Object.values(run.checkpoints);
+
+    const exits = {
+      snapshots: json(cuts.map((cut) => cut.inspection)),
+      "trace text": render(run.trace, "text"),
+      "trace json": json(run.trace),
+      records: cuts.flatMap((cut) => [...cut.records.stored.values()]).join("\n"),
+    };
+
+    expect(
+      Object.entries(exits).flatMap(([exit, text]) =>
+        THROWN.filter((thrown) => text.includes(thrown)).map((thrown) => `${exit}: ${thrown}`),
+      ),
+    ).toEqual([]);
+    expect(cleanupsFailed(run.evidence).length).toBeGreaterThan(CHECKING);
   });
 });

@@ -197,5 +197,16 @@ describe("safe rendering (Diagnostics O4, R10, I10)", () => {
       expect(at.every((n) => n >= 0)).toBe(true);
       expect(at[0]! < at[1]!).toBe(true);
     }
+
+    // JSON is read as data: its entries' codes and paths, in order.
+    const parsed = Schema.decodeUnknownSync(
+      Schema.fromJsonString(
+        Schema.Array(Schema.Struct({ code: Schema.String, path: Schema.Array(Schema.Unknown) })),
+      ),
+    )(renderAll(error, "json"));
+
+    expect(parsed.map(({ code, path }) => ({ code, path }))).toEqual(
+      [first, second].map(({ code, path }) => ({ code, path })),
+    );
   });
 });

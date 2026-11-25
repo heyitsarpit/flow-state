@@ -288,8 +288,16 @@ const build = (
     if (Option.isSome(traced))
       traced.value(OwnerRecord.Task({ owner: name, task, key, phase: "started", failed: false }));
 
+    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
+    const failedCleanup = (cause: Cause.Cause<unknown>) => {
+      const heard = { cause, at: [...named.path, key] };
+      failures.push(heard);
+      judged(heard);
+    };
+
     // A value that is not an Effect (a host's runPromise of anything) dies inside the task, so it
-    // is judged too: Effect's own loop ends such a fiber without running its finalizers.
+    // is judged too: Effect's own loop ends such a fiber without running its finalizers. An ending
+    // callback that throws is a failed cleanup of its task, judged as one.
     const fiber = run(
       Effect.onExit(notAnEffect(work), (exit) =>
         Effect.sync(() => {
@@ -306,14 +314,13 @@ const build = (
               }),
             );
 
-          for (const cause of Option.toArray(failure)) {
-            const heard = { cause, at: [...named.path, key] };
-            failures.push(heard);
-            judged(heard);
-          }
+          for (const cause of Option.toArray(failure)) failedCleanup(cause);
 
-          onEnd(ending, exit);
-        }),
+          return ending;
+        }).pipe(
+          Effect.flatMap((ending) => Effect.sync(() => onEnd(ending, exit))),
+          Effect.catchDefect((thrown) => Effect.sync(() => failedCleanup(Cause.die(thrown)))),
+        ),
       ),
     );
 
