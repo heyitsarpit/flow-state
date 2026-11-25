@@ -1,6 +1,7 @@
 ---
 proposal check-rules-audit
-status proposed 2026-11-25
+status accepted user 2026-11-25
+    proposed 2026-11-25
 description Audits the 56 rules flow check carries (what to keep, drop, fix) and ranks 8 missing ones; nothing decided.
 ---
 # Audit of the rules `flow check` enforces (proposed)

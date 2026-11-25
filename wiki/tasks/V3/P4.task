@@ -10414,3 +10414,9 @@ tasks
             entry); give the seven stand-alone codes CHECKS rows; the UnencodableMemory spike goes to P5. New codes,
             app() as a value, Q6 and Q7 wait for the user. Why: the user delegated the clear calls; these remove dead
             code and change no public name. Reverse: keep the rows.
+        comment     2026-11-25T01:39:29Z
+            [decided: user 2026-11-25] "accepted": @proposal.check-rules-audit Q1-Q7 as recommended: build
+            UnhandledEvent for endings and schedule sends (the reaction row renamed ReactionUnhandled), StateUnreachable
+            and EventNeverProduced, and fix the fixtures they flag (four silent drops such as Search/ResultList stuck in
+            LOADING, the dead CartLoaded handler in cells); app() returns a value like machine(); reword names only
+            (Q6); Pending D19's money-write warning withdrawn. Built in this Task with graph and explain.
