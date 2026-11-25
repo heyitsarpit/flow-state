@@ -9531,6 +9531,15 @@ tasks
         comment     2026-11-25T07:45:54Z
             Requirements (requirements lead, 2026-11-25): in @proposal.host-a-requirements; T112 and T156 stay
             in_progress for the requirements review. Three questions for the user are its section 7.
+        comment     2026-11-25T10:30:24Z
+            Resume (builder, 2026-11-25, commits b0273a997, 5a854097d, 254a479d9): suite 99 red = 58 T154 + 41 slice.
+            Next, in order: (1) T156: publication.ts (tests/pending/host/publication, mirror, owners), project and the
+            crossings list (derivation.test), quarantine faults; (2) reprint every fixture's saved stress Story
+            (generator draws changed; story.test and corrupt fail on transfers/stress-45), then pairs-0/-2 reach lists
+            and planted.test's seed 17 (shrinks to 15+ lines now); (3) write-ahead-records 5 rows and workspace R9
+            (captureMs 0 issues behind a held batch, per the edge table); trace snapshot; (4) register
+            fixtures/*/pending/tabs.ts Stories, plant the section-5 faults, stress and fresh seeds, rg gates; the run
+            rules in tests/rules/batches, commits, places, played still key opens by number alone.
 
     T136
         title       Slice: Host B
@@ -10971,3 +10980,10 @@ tasks
             Requirements re-review (reviewer, b905f1646): PASS. Host R3's unchanged-snapshot emit is red (the pager's
             Announce), and an emit gated on a change fails it; the pager change leaves search, generated and emit type
             tests green (@review.host-a-requirements-review section 7).
+        comment     2026-11-25T10:30:23Z
+            Build note (builder, 2026-11-25): the edge is one pure table, src/host/edge-table.ts#transition
+            (tests/host/edge-table.test.ts, 59 rows green), driven by edge.ts; a head refused closed or fenced closes it
+            and Input.StoreLost drops persistence. The run rule WriteAhead I23 (one batch out) is replaced by Host I8
+            (answers in issue order), since the edge table issues behind a flying batch. Not built: publication.ts, one
+            Owner per scope, project and the crossings list, mirror rows, the four quarantine faults; MOST_IN_TESTING is
+            10 (Fake.http's two crossings) until the crossings list replaces the ratchet.
