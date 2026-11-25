@@ -10340,6 +10340,9 @@ tasks
             - `flow graph` prints every state, edge and placement of a definition, checked edge by edge, not by
               substring; `flow explain` prints a code's or a definition's facts, including emits and fan-out lines,
               through T100's formatters.
+            - `flow graph` renders as text, JSON or Mermaid (@plan.Inspection.O6, @plan.CommandLine): Mermaid draws a
+              state diagram per machine and a flowchart of sends and context reads, deterministic, with ids derived
+              stably; golden files only as change detectors, expected structure from the Plan.
             - Types: none beyond @task.V3.T100's renderer and @task.V3.T22's config; say so with why.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
