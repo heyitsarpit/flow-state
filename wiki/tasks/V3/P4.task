@@ -9355,6 +9355,11 @@ tasks
             typed to four, no casts; suite red only on T154's 3; faults --only 36 of 36. Nits: unsaved's help names only
             StorageFailure (silent is StorageSilent); test-d alias StorageReason holds nine literals; no negative pin
             that a store cannot raise late.
+        comment     2026-11-25T03:18:13Z
+            One forget decision (builder, 2026-11-25): built in 5aefed599. close.ts#forgetOutcome decides every forget
+            from the Runtime's facts, and both the close's forget and a later one read it; persistence off has nothing
+            to delete first. A defect-begun close is its own reason, stopped. Each case red on dcdcc517e with a planted
+            fault; check 0, suite red only on T154's three, faults 61 of 61.
 
     T135
         title       Slice: Host A
