@@ -2,15 +2,17 @@ import { describe, expect, it } from "vite-plus/test";
 import { account, bankSetup, savings } from "../../../fixtures/transfers/app.ts";
 import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
 import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
-import { Fake, Story, type StoryRun } from "../../../src/host/testing/index.ts";
+import { Fake, Story, type StoryRun, Tab } from "../../../src/host/testing/index.ts";
+
+// Called optionally until `Tab` is built, so each row that uses it fails on its own.
+const second = Tab?.("second");
 
 // The Story store's hostile words (Persistence O1, O7):
 // `close` (a version change closes every live connection), `refuse({ reason })`, `wipe` (an
 // eviction), and a batch held by one open holding the next open's load (a frozen page's
 // transaction). Each answer is the store's own: the Runtime's reaction is the edge's rows.
 
-const bank = (id: string) =>
-  Story.app(bankSetup, { id, fixtures: [BankFake], tabs: ["second"] }).ensure(account);
+const bank = (id: string) => Story.app(bankSetup, { id, fixtures: [BankFake] }).ensure(account);
 
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 1 });
 
@@ -52,7 +54,7 @@ describe("Fake.storage.close: a closed connection stays closed (Persistence O1; 
   it("Persistence O1: the next open has its own connection: after a reload its batch lands", async () => {
     const run = await bank("storage/close-reload")
       .world(Fake.storage.close())
-      .reloadTab("main")
+      .reload()
       .send(account, send("t2"))
       .run();
 
@@ -75,7 +77,7 @@ describe("Fake.storage.close in a second app (fixtures, variety)", () => {
       .ensure(acme)
       .world(Fake.storage.close())
       .send(acme, Org.E.Rename({ name: "Acme" }))
-      .hideTab("main")
+      .hide()
       .run();
 
     expect(refusedReasons(run)).toContain("closed");
@@ -118,7 +120,7 @@ describe("Fake.storage.wipe: an eviction (Persistence O1, dishonest)", () => {
     const run = await bank("storage/wipe-reload")
       .send(account, send("t1"))
       .world(Fake.storage.wipe())
-      .reloadTab("main")
+      .reload()
       .checkpoint("back")
       .run();
 
@@ -131,15 +133,14 @@ describe("a held batch holds the store (Host R16: a frozen page's transaction)",
     const run = await Story.app(bankSetup, {
       id: "storage/held-holds-load",
       fixtures: [BankFake],
-      tabs: ["second"],
       world: [Fake.locks.absent()],
     })
       .ensure(account)
       .world(Fake.storage.hold())
       .send(account, send("t1"))
-      .openTab("second", (t) => t.checkpoint("opened", "second"))
+      .openTab(second, (t) => t.checkpoint("opened"))
       .world(Fake.storage.release())
-      .checkpoint("released", "second")
+      .inTab(second, (t) => t.checkpoint("released"))
       .run();
 
     const loadedWork = (name: "opened" | "released") =>
@@ -155,14 +156,13 @@ describe("the store holds one committed prefix (Host I9; the committed prefix)",
     const run = await Story.app(bankSetup, {
       id: "storage/prefix",
       fixtures: [BankFake],
-      tabs: ["second"],
     })
       .ensure(account)
       .ensure(savings)
       .world(Fake.storage.hold(), Fake.storage.hold())
       .send(account, send("t1"))
       .send(savings, send("t2"))
-      .hideTab("main")
+      .hide()
       .world(Fake.storage.refuseHeld(), Fake.storage.release())
       .checkpoint("second landed")
       .run();
@@ -177,7 +177,7 @@ describe("the store holds one committed prefix (Host I9; the committed prefix)",
     const run = await bank("storage/refuse-load")
       .send(account, send("t1"))
       .world(Fake.storage.refuseLoad())
-      .reloadTab("main")
+      .reload()
       .checkpoint("back")
       .run();
 

@@ -1,10 +1,12 @@
 // @effect-diagnostics unstableApiUsage:off -- Fake.http gives the HttpClient a real adapter takes
-/* oxlint-disable flow-state/paired-refusals, lint-bomb/no-optional-domain-properties -- limit pins: each exact positive is its own line, which the build makes compile, and the expected option types are the public words' own optional options */
+/* oxlint-disable flow-state/paired-refusals, lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- limit pins: each exact positive is its own line, which the build makes compile, and the expected option types are the public words' own optional options */
 import { type Duration, type Effect, Exit, type Layer, Schema } from "effect";
 import type { HttpClient } from "effect/http";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import type { Store, StorageFailure } from "../../src/host/persistence.ts";
 import { Fake, type FakeWorld, Story, type WorldWord } from "../../src/host/testing/index.ts";
+// @ts-expect-error not built yet: Tab as a value; delete this line when it types
+import { Tab } from "../../src/host/testing/index.ts";
 import { type Actor, actorRef, app, definition, machine, runtimeSetup } from "../../src/index.ts";
 
 // Host A's public words , each pinned two-sided under
@@ -30,8 +32,6 @@ const Ledger = Fake.server("types/host/Ledger", {
   endpoints: { post },
   lost: () => new Fake.Lost(),
 });
-
-type Tabs = "main" | "second";
 
 type Death = {
   readonly inflight?: "abort" | "land";
@@ -76,44 +76,49 @@ type HttpLayer = Layer.Layer<HttpClient.HttpClient, never, FakeWorld>;
 
 type Listen = (listener: () => void) => () => void;
 
-// The user's snippet, with no annotation: tab names declared once on Story.app ; "main" is always there.
-// @ts-expect-error not built yet: the tabs option; delete this line when it types
-const tabbed = Story.app(setup, { id: "types/tabs", fixtures: [], tabs: ["second"] });
+const story = Story.app(setup, { id: "types/tabs", fixtures: [] });
 
-describe("Story tabs are declared up front (Host R7)", () => {
-  it("every page word and openTab take the declared names", () => {
-    // @ts-expect-error not built yet: freezeTab; delete this line when it types
-    expectTypeOf(tabbed.freezeTab).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error not built yet: resumeTab; delete this line when it types
-    expectTypeOf(tabbed.resumeTab).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error not built yet: showTab; delete this line when it types
-    expectTypeOf(tabbed.showTab).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error not built yet: reloadTab; delete this line when it types
-    expectTypeOf(tabbed.reloadTab).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error not built yet: inTab; delete this line when it types
-    expectTypeOf(tabbed.inTab).parameter(0).toEqualTypeOf<Tabs>();
+// A tab is a value; its name is its declaration. The root chain is the default tab.
+// @ts-expect-error not built yet: Tab as a value; delete this line when it types
+const second = Tab("second");
+
+type TabValue = Tab;
+
+describe("tabs are values (Host R17)", () => {
+  it("each page word takes an optional Tab, none meaning the default tab", () => {
+    // @ts-expect-error not built yet: hide's Tab; delete this line when it types
+    expectTypeOf(story.hide).parameter(0).toEqualTypeOf<TabValue | undefined>();
+    // @ts-expect-error not built yet: show's Tab; delete this line when it types
+    expectTypeOf(story.show).parameter(0).toEqualTypeOf<TabValue | undefined>();
+    // @ts-expect-error not built yet: freeze; delete this line when it types
+    expectTypeOf(story.freeze).parameter(0).toEqualTypeOf<TabValue | undefined>();
+    // @ts-expect-error not built yet: resume; delete this line when it types
+    expectTypeOf(story.resume).parameter(0).toEqualTypeOf<TabValue | undefined>();
     // @ts-expect-error not built yet: closeTab; delete this line when it types
-    expectTypeOf(tabbed.closeTab).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error not built yet: openTab; delete this line when it types
-    expectTypeOf(tabbed.openTab).parameter(0).toEqualTypeOf<Tabs>();
-    // @ts-expect-error not built yet: hideTab; delete this line when it types
-    expectTypeOf(tabbed.hideTab).parameter(0).toEqualTypeOf<Tabs>();
+    expectTypeOf(story.closeTab).parameter(0).toEqualTypeOf<TabValue | undefined>();
   });
 
-  it("an undeclared tab name is a type error", () => {
-    // @ts-expect-error Host R17: "mian" is no declared tab
-    void tabbed.resumeTab("mian");
-    // @ts-expect-error Host R17: a tab word names its tab
-    void tabbed.hideTab();
-    // @ts-expect-error Host R17: "third" is no declared tab
-    void tabbed.inTab("third", (t: typeof tabbed) => t);
-    // @ts-expect-error Host R7: "third" is no declared tab
-    void tabbed.openTab("third", (t: typeof tabbed) => t);
+  it("openTab and inTab take a Tab", () => {
+    // @ts-expect-error not built yet: openTab; delete this line when it types
+    expectTypeOf(story.openTab).parameter(0).toEqualTypeOf<TabValue>();
+    // @ts-expect-error not built yet: inTab; delete this line when it types
+    expectTypeOf(story.inTab).parameter(0).toEqualTypeOf<TabValue>();
+  });
+
+  it("a tab's name or another value is no Tab", () => {
+    // @ts-expect-error Host R17: a tab is a Tab value, not its name
+    void story.hide("second");
+    // @ts-expect-error Host R17: a number is no Tab
+    void story.freeze(42);
+    // @ts-expect-error Host R17: a tab is a Tab value, not its name
+    void story.openTab("second", (t: typeof story) => t);
+    // @ts-expect-error Host R17: a scope runs its own tab's actor words and opens no other tab
+    void story.openTab(second, (t: typeof story) => t.openTab(second, (u: typeof story) => u));
   });
 
   it("closeTab takes the death's fate word, the crash and the lost acknowledgements", () => {
-    // @ts-expect-error not built yet: closeTab; delete this line when it types
-    expectTypeOf(tabbed.closeTab).parameter(1).toEqualTypeOf<Death | undefined>();
+    // @ts-expect-error not built yet: closeTab's options; delete this line when it types
+    expectTypeOf(story.closeTab).parameter(1).toEqualTypeOf<Death | undefined>();
   });
 });
 
@@ -124,9 +129,9 @@ describe("Fake.storage and Fake.locks words (Persistence O1)", () => {
     // @ts-expect-error not built yet: Fake.storage.wipe; delete this line when it types
     expectTypeOf(Fake.storage.wipe()).toEqualTypeOf<WorldWord>();
     // @ts-expect-error not built yet: Fake.locks; delete this line when it types
-    expectTypeOf(Fake.locks.lose).toEqualTypeOf<(tab: string) => WorldWord>();
-    // @ts-expect-error Host R17: lose names the tab that loses its lock
-    void Fake.locks.lose();
+    expectTypeOf(Fake.locks.lose).toEqualTypeOf<(tab?: TabValue) => WorldWord>();
+    // @ts-expect-error Host R17: lose takes a Tab value, not a tab's name
+    void Fake.locks.lose("second");
     // @ts-expect-error not built yet: Fake.locks; delete this line when it types
     expectTypeOf(Fake.locks.absent()).toEqualTypeOf<WorldWord>();
   });

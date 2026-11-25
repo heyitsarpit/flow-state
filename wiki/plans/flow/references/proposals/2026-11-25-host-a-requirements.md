@@ -5,7 +5,7 @@ description Host A's requirements as failing checks (T112, T156): state inventor
 ---
 # Host A: requirements, state inventory and faults (proposed)
 
-**Bottom line:** slice @task.V3.T135 has 264 red rows in the default suite (182 of @task.V3.T112, 82 of
+**Bottom line:** slice @task.V3.T135 has 264 red rows in the default suite (181 of @task.V3.T112, 83 of
 @task.V3.T156), 27 under the stress flag (T112's mutation pairs) and 28 type limit pins. Most sit in
 `tests/pending/host/` and `fixtures/*/pending/`, which run but are not type-checked until their build moves them out;
 seven are in `tests/surface/derivation.test.ts`; the pins are in `tests/types/host-world.test-d.ts`. Every red fails
@@ -229,11 +229,18 @@ answers once per value. B: `times` as a word of its own. *Recommend A.*
 `checkpoint(name, tab)` reads any tab. A: add `tab(name, build)` for later steps on an open tab. B: no new word; a
 Story opens a tab once and acts on it there. *Recommend B for now:* no Story here needs more.
 
-## 8. Close gates the fix round adds
+## 8. Close gates and the second fix round
 
-- `rg "heldWrites|\.(hide|show|reload)\(" packages/flow-state-v3` returns nothing: every tab word is renamed
-  `hideTab`, `showTab`, `reloadTab` with its tab (the user's decision on @task.V3.T112), in fixtures, tests, the
-  generator's words, trace printing and CLI rendering.
+- `rg heldWrites packages/flow-state-v3` returns nothing: the fate word is `inflight`, in fixtures, tests, the
+  generator's words, trace printing and CLI rendering. The page words keep their names (`hide`, `show`, `reload`),
+  so their call sites stay.
 - `rg "not built yet" packages/flow-state-v3/tests/types` returns nothing: every limit pin flipped.
-- Section 7 answered by the user (2026-11-25, on @task.V3.T112): Q1 A (`Fake.http` per server), Q2 A, Q3 A
-  (`inTab(name, build)`, used by `shop/second-tab-looks-again`).
+- Tabs are values (`[decided: user 2026-11-25]`, the final tab design on @task.V3.T112): `Tab("second")`, the root chain
+  the default tab; `hide`, `show`, `reload`, `freeze`, `resume`, `closeTab`, `Fake.locks.lose` take an optional Tab;
+  `openTab` and `inTab` take one and run its actor words; order and a duplicate name are script faults (rows in
+  `tabs.test.ts`); a name, a number, or a scope opening another tab are type errors (`host-world.test-d.ts`).
+- Host R3's emit with no snapshot change: the search pager gains `Announce`, which tells the view the page it shows
+  again and moves nothing (`fixtures/search/machines/pager.ts`); the row in `publication.test.ts` is a target of
+  `emits-per-step` beside the pager's I4 row.
+- Section 7 answered by the user (2026-11-25, on @task.V3.T112): Q1 A, Q2 A, Q3 A (`inTab`, used by
+  `shop/second-tab-looks-again`).

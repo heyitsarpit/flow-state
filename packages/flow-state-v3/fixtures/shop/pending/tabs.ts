@@ -1,15 +1,17 @@
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
 import { mainCart, mainFlow, mainShopper, storeSetup } from "../app.ts";
 import { Cart } from "../machines/cart.ts";
 import { CheckoutFlow } from "../machines/checkout-flow.ts";
 import { CartFake } from "../server/layer.ts";
 import { ShopFake } from "../../services/shop/server/layer.ts";
 
+const second = Tab("second");
+
 /**
  * The shop over its port fakes in two tabs, with no steps yet.
  */
 export const tabbedStory = (id: string) =>
-  Story.app(storeSetup, { id, fixtures: [ShopFake, CartFake], tabs: ["second"] });
+  Story.app(storeSetup, { id, fixtures: [ShopFake, CartFake] });
 
 /**
  * On PAY the shopper clicks Back twice while the store is slow, then closes the tab and opens the
@@ -31,8 +33,8 @@ export const backTwiceThenClose = (inflight: "abort" | "land") =>
     .world(Fake.storage.hold())
     .send(mainFlow, CheckoutFlow.E.Back())
     .send(mainFlow, CheckoutFlow.E.Back())
-    .closeTab("main", { inflight })
-    .openTab("second", (t) => t.ensure(mainFlow).checkpoint("reopened", "second"));
+    .closeTab({ inflight })
+    .openTab(second, (t) => t.ensure(mainFlow).checkpoint("reopened"));
 
 /**
  * The shopper adds a line, opens the shop in a second tab to look around, goes back to the first
@@ -43,7 +45,7 @@ export const secondTabLooksAgain = tabbedStory("shop/second-tab-looks-again")
   .ensure(mainShopper)
   .ensure(mainCart)
   .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
-  .openTab("second", (t) => t.ensure(mainCart).checkpoint("second opened", "second"))
+  .openTab(second, (t) => t.ensure(mainCart).checkpoint("second opened"))
   .send(mainCart, Cart.E.Add({ lineId: "l2", variantId: "v2" }))
-  .inTab("second", (t) => t.checkpoint("second again", "second"))
-  .checkpoint("first", "main");
+  .inTab(second, (t) => t.checkpoint("second again"))
+  .checkpoint("first");

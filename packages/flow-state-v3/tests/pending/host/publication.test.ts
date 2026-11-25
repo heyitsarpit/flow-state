@@ -169,3 +169,29 @@ describe("emits are delivered after the publication that holds their turn (Host 
     expect(order).toEqual(["snapshot", "emit 4 read 4"]);
   });
 });
+
+describe("an emit is delivered even when no snapshot changed (Host R3)", () => {
+  it("Host R3: the pager's Announce emits PageChanged once and changes no snapshot, so its emit listener runs and no snapshot listener does", async () => {
+    const { searchPaged } = await import("../../../fixtures/search/paged-app.ts");
+    const { PagerMachine, Pager } = await import("../../../fixtures/search/machines/pager.ts");
+    const { SearchFake } = await import("../../../fixtures/search/server/layer.ts");
+    const runtime = runtimeSetup({
+      app: searchPaged,
+      services: Layer.provide(SearchFake, Fake.world),
+    }).construct();
+    await Effect.runPromise(runtime.ready());
+    const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95, size: 20 } });
+    pager.send(Pager.E.Go({ page: 2 }));
+    await settle();
+    const before = pager.getSnapshot();
+    const told = { snapshot: 0, emits: [] as Array<number> };
+
+    pager.subscribe(() => void (told.snapshot += 1));
+    pager.onEmit({ PageChanged: ({ page }) => void told.emits.push(page) });
+    pager.send(Pager.E.Announce());
+    await settle();
+
+    expect(told).toEqual({ snapshot: 0, emits: [2] });
+    expect(pager.getSnapshot()).toBe(before);
+  });
+});

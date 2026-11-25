@@ -9,7 +9,7 @@ import { definition, deny, Flow, machine } from "../../../src/index.ts";
 export const Pager = definition({
   id: "Search/Pager",
   states: ["READY"],
-  events: { Next: {}, Prev: {}, Go: { page: Schema.Number } },
+  events: { Next: {}, Prev: {}, Go: { page: Schema.Number }, Announce: {} },
   internalEvents: { Shrunk: {} },
   memory: { page: Flow.initial(Schema.Number, 0) },
   props: {
@@ -37,7 +37,8 @@ const moved = (props: PagerProps, page: number) => ({ page, offset: page * props
  * which page to read, with its first result's offset; a move off either end, or to the page
  * already shown, is refused. When the
  * results shrink below the page the user is on, the pager moves to the last page and tells the
- * view; results that grow, or shrink above that page, move nothing.
+ * view; results that grow, or shrink above that page, move nothing. Announce tells the view the
+ * page it shows again, moving nothing, as a list that re-mounted or a screen reader asks.
  */
 export const PagerMachine = machine(Pager, ({ S, E, P, emits }) => ({
   default: S.READY,
@@ -62,6 +63,9 @@ export const PagerMachine = machine(Pager, ({ S, E, P, emits }) => ({
       ],
       updateMemory: ({ event }) => ({ page: event.page }),
       emit: [emits.PageChanged.from(({ event, props }) => moved(props, event.page))],
+    },
+    Announce: {
+      emit: [emits.PageChanged.from(({ memory, props }) => moved(props, memory.page))],
     },
     Shrunk: [
       {

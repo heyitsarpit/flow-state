@@ -94,19 +94,23 @@ describe("generated runs draw the honest alphabet by default (Testing O6)", () =
   const wordsIn = (
     step: { readonly _tag: string } & Record<string, unknown>,
   ): ReadonlyArray<string> => {
-    const death = () => [
-      step["hide"] === false ? "crash" : "pagehide",
-      step["inflight"] === "land" ? "fateLand" : "fateAbort",
-      ...(typeof step["lostAcked"] === "number" ? ["lostAcked"] : []),
-    ];
+    // A death names its fate with `inflight`; a step of the old reload shape names none.
+    const death = () =>
+      "inflight" in step
+        ? [
+            step["hide"] === false ? "crash" : "pagehide",
+            step["inflight"] === "land" ? "fateLand" : "fateAbort",
+            ...(typeof step["lostAcked"] === "number" ? ["lostAcked"] : []),
+          ]
+        : [];
     const tags: Record<string, () => ReadonlyArray<string>> = {
-      hideTab: () => ["hide"],
-      showTab: () => ["show"],
-      freezeTab: () => ["freeze"],
-      resumeTab: () => ["resume"],
+      hide: () => ["hide"],
+      show: () => ["show"],
+      freeze: () => ["freeze"],
+      resume: () => ["resume"],
       advance: () => ["advance"],
       closeTab: death,
-      reloadTab: death,
+      reload: death,
       world: () =>
         (step["words"] as ReadonlyArray<{ readonly _tag: string; readonly word?: string }>).flatMap(
           (w) => (w._tag === "storage" && w.word !== undefined ? [w.word] : []),

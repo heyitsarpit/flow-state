@@ -142,11 +142,15 @@ requirements
     R17  A Story page freezes, resumes and is addressed by its declared name
         source  @plan.Testing.O6, @plan.Testing.O7.
         must    A tab freezes only while Hidden. A frozen tab runs no step and no task, hears no page word, and its
-                clock stands still; `resumeTab` leaves it Hidden and its due timers fire then. A frozen tab's death,
+                clock stands still; `resume` leaves it Hidden and its due timers fire then. A frozen tab's death,
                 and its reload (a death, then a boot), hear no `pagehide`. The host listens to no freeze or resume
-                event. `inTab(t, build)` runs steps on an open tab. Every tab word takes a tab the Story declared.
+                event. A tab is a value, `Tab(name)`; the root chain is the default tab. `hide`, `show`, `reload`,
+                `freeze`, `resume`, `closeTab` and `Fake.locks.lose` take an optional Tab (none: the default tab);
+                `openTab(tab, build)` and `inTab(tab, build)` run build's actor words on that tab, and a scope opens
+                or enters no other tab. A tab used before its open or after its close, and two Tabs of one name, are
+                script faults.
                 [decided: agent requirements 2026-11-25] Why: a browser freezes only a hidden or cached page, and a
-                frozen page runs no task; the user's tab words (2026-11-25, on @task.V3.T112). Reverse: Story
+                frozen page runs no task; the user's final tab design (2026-11-25, on @task.V3.T112). Reverse: Story
                 pages with no freeze, as before.
 
 open
@@ -769,12 +773,12 @@ algorithm
             script fault `TabNotOpen`. [decided: agent requirements 2026-11-25] Why: the browser fires `pagehide`
             on a hidden page's death and `browser.ts` hears it; "no second hide" lost a mark waiting in Backoff.
             Reverse: the earlier "Hidden: Dying (no second hide)".
-        freezeTab(t): Hidden: Frozen. Shown: `NotHidden`. Frozen: `AlreadyFrozen`. Gone: `TabClosed`.
-        resumeTab(t): Frozen: Hidden, due timers fire. Shown or Hidden: `NotFrozen`. Gone: `TabClosed`.
+        freeze(t): Hidden: Frozen. Shown: `NotHidden`. Frozen: `AlreadyFrozen`. Gone: `TabClosed`.
+        resume(t): Frozen: Hidden, due timers fire. Shown or Hidden: `NotFrozen`. Gone: `TabClosed`.
         inTab(t, build): Shown or Hidden: runs. Frozen: `TabFrozen`. Gone: `TabClosed`. No such tab: `TabNotOpen`.
-        any page word or actor step on a Frozen tab, but closeTab, reloadTab and resumeTab: `TabFrozen`.
+        any page word or actor step on a Frozen tab, but closeTab, reload and resume: `TabFrozen`.
         any step while Dying: not reachable: Dying lasts one step and no task runs in it.
-        reloadTab(t, { reattach, inflight, hide, lostAcked }): Shown, Hidden or Frozen: `closeTab`, then the same
+        reload(t, { reattach, inflight, hide, lostAcked }): Shown, Hidden or Frozen: `closeTab`, then the same
             name's next open, Shown. Gone: script fault. No such tab: script fault.
         openTab(t): Shown: script fault `TabOpen`. Hidden: script fault. Gone: the next open, Shown. No such tab:
             open 1, Shown.
@@ -801,7 +805,7 @@ algorithm
         Locks: a fake `Locks` in the world. `openTab` while another live open holds the app's lock boots `Second`: no
         store call; the death of the holder frees it; a `Second` stays `Second` until its own reload. The browser's
         bfcache return is a host rule (`pageshow` with `persisted` reloads), proved in the browser tier; the Story
-        has `freezeTab`, `resumeTab` and a silently lost lock (`Fake.locks.lose(tab)`), and `Fake.locks.absent()`
+        has `freeze`, `resume` and a silently lost lock (`Fake.locks.lose(tab?)`), and `Fake.locks.absent()`
         before the first open makes every open an owner (the host foundations consult, Q8 and Q7, accepted by the
         user 2026-11-25).
 

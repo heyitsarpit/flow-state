@@ -136,7 +136,7 @@ describe("the mutation alphabet as data (Records T2)", () => {
           .checkpoint("unmutated")
           .world(Fake.storage.mutate(own))
           .checkpoint("mutated store")
-          .reloadTab("main")
+          .reload()
           .checkpoint("mutated")
           .run()
           .catch((e: unknown) => {

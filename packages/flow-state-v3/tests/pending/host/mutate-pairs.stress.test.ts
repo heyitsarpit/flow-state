@@ -26,7 +26,7 @@ describe("pairs of mutations (Records T2)", () => {
       for (const then of kinds) {
         const run = await saved
           .world(Fake.storage.mutate(kinds[first]), Fake.storage.mutate(then))
-          .reloadTab("main")
+          .reload()
           .run()
           .catch((e: unknown) => {
             if (e instanceof StoryFailed && e.problem.includes("no record")) return undefined;

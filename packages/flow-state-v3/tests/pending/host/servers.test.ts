@@ -84,12 +84,11 @@ describe("wire words (Testing O3)", () => {
     const run = await Story.app(bankSetup, {
       id: "servers/after-gone",
       fixtures: [BankFake],
-      tabs: ["second"],
     })
       .ensure(account)
       .world(Bank.transfer.late("2 seconds"))
       .send(account, send("t1"))
-      .closeTab("main")
+      .closeTab()
       .advance("2 seconds")
       .run();
 

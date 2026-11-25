@@ -1,13 +1,14 @@
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
 import { account, bankSetup } from "../app.ts";
 import { Transfers } from "../machines/transfers.ts";
 import { BankFake } from "../server/layer.ts";
 
+const second = Tab("second");
+
 /**
  * The bank app over its port fakes in two tabs, with no steps yet.
  */
-export const tabbedBank = (id: string) =>
-  Story.app(bankSetup, { id, fixtures: [BankFake], tabs: ["second"] });
+export const tabbedBank = (id: string) => Story.app(bankSetup, { id, fixtures: [BankFake] });
 
 /**
  * A customer sends from one tab, puts it in the background, and Safari freezes it and drops its
@@ -17,18 +18,18 @@ export const tabbedBank = (id: string) =>
 export const zombieTab = tabbedBank("transfers/zombie-tab")
   .ensure(account)
   .send(account, Transfers.E.Send({ transferId: "t1", cents: 100 }))
-  .hideTab("main")
-  .freezeTab("main")
-  .world(Fake.locks.lose("main"))
-  .openTab("second", (t) =>
+  .hide()
+  .freeze()
+  .world(Fake.locks.lose())
+  .openTab(second, (t) =>
     t
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t2", cents: 200 }))
-      .checkpoint("owned", "second"),
+      .checkpoint("owned"),
   )
-  .resumeTab("main")
+  .resume()
   .send(account, Transfers.E.Send({ transferId: "t3", cents: 300 }))
-  .checkpoint("resumed", "second");
+  .checkpoint("resumed");
 
 /**
  * Two tabs of the bank where the browser has no `navigator.locks`: the last opener owns the
@@ -37,12 +38,11 @@ export const zombieTab = tabbedBank("transfers/zombie-tab")
 export const lastOpenerOwns = Story.app(bankSetup, {
   id: "transfers/last-opener-owns",
   fixtures: [BankFake],
-  tabs: ["second"],
   world: [Fake.locks.absent()],
 })
   .ensure(account)
   .send(account, Transfers.E.Send({ transferId: "t1", cents: 100 }))
-  .openTab("second", (t) => t.ensure(account).checkpoint("opened", "second"))
+  .openTab(second, (t) => t.ensure(account).checkpoint("opened"))
   .send(account, Transfers.E.Send({ transferId: "t2", cents: 200 }))
   .checkpoint("refused");
 
@@ -52,13 +52,11 @@ export const lastOpenerOwns = Story.app(bankSetup, {
  */
 export const tabChurn = Array.from({ length: 8 }, (_, n) => n).reduce(
   (story, n) =>
-    story
-      .closeTab(n === 0 ? "main" : "second")
-      .openTab("second", (t) =>
-        t
-          .ensure(account)
-          .send(account, Transfers.E.Send({ transferId: `t${String(n)}`, cents: n + 1 })),
-      ),
+    (n === 0 ? story.closeTab() : story.closeTab(second)).openTab(second, (t) =>
+      t
+        .ensure(account)
+        .send(account, Transfers.E.Send({ transferId: `t${String(n)}`, cents: n + 1 })),
+    ),
   tabbedBank("transfers/tab-churn").ensure(account),
 );
 
@@ -72,8 +70,8 @@ export const deepHeldQueue = Array.from({ length: 50 }, (_, n) => n)
       story
         .world(Fake.storage.hold())
         .send(account, Transfers.E.Send({ transferId: `q${String(n)}`, cents: n + 1 }))
-        .hideTab("main")
-        .showTab("main"),
+        .hide()
+        .show(),
     tabbedBank("transfers/deep-held-queue").ensure(account),
   )
-  .closeTab("main", { inflight: "land" });
+  .closeTab({ inflight: "land" });

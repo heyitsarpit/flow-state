@@ -6151,6 +6151,11 @@ tasks
             `Fake.locks.absent()` takes none. Dropped: the tabs option and hideTab, showTab, reloadTab, freezeTab,
             resumeTab. heldWrites becomes inflight. Order and a duplicate tab name stay run-time script faults. Reverse:
             the tabs option with Tab-suffixed words.
+        comment     2026-11-25T08:21:47Z
+            Second requirements fix round (requirements lead, 2026-11-25): 181 red rows, 27 stress rows, 27 limit pins,
+            rewritten to the user's final tab design (Tab values, optional Tab on the page words, openTab and inTab
+            scopes of actor words); order and duplicate-name rows in tabs.test.ts; the rename gate dropped, heldWrites
+            to inflight kept (@proposal.host-a-requirements section 8).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -10923,3 +10928,7 @@ tasks
             snapshot changed' has no row; the new I4 row changes the snapshot, so an emit gated on a change passes.
             capture-while-owed confirmed as the runtime's (drainYield 100, sliceEnd yields with mail owed). Everything
             else resolved: @review.host-a-requirements-review section 6.
+        comment     2026-11-25T08:21:48Z
+            Second requirements fix round (requirements lead, 2026-11-25): 83 red rows, one limit pin. Host R3's emit
+            with no snapshot change: the search pager's new Announce re-tells the shown page and moves nothing;
+            publication.test.ts's row expects one emit and no snapshot listener, a second target of emits-per-step.
