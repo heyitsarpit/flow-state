@@ -1162,3 +1162,7 @@ note 2026-11-25T17:19:17Z
 note 2026-11-25T17:31:32Z
     [decided: user 2026-11-25] R23 as recommended (no ref quarantine; pagehide cleanup report in @task.V3.T111). Pages
     read: slices T134 (Errors and CLI) and T135 (Host A) closed.
+
+note 2026-11-25T17:41:56Z
+    Host B requirements in (a7b3e9823; T146 58 rows, T97 106 rows); three calls made on T97 and T146; requirements
+    review started.
