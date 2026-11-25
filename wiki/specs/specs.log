@@ -833,3 +833,8 @@ note 2026-11-25T03:00:00Z
     Types R11, I5: `definition` still raises for a finding its tokens are built from and for a wrong-kind argument;
     only `PropWithoutDefault`, `PersistWithoutOutput` and `KeyOutsideInput` are carried as values. Why: the build's
     walk decision on @task.V3.T22 (the other reasons feed the tree, events or slots).
+
+note 2026-11-25T04:30:00Z
+    Operations, Catalog: StorageFailure's reasons are a store's four, where `failed` means the store was called,
+    and a forget's no-store reasons `unbooted`, `unloaded`, `unsaved`, `overdue`, `late`; `silent` is its own code,
+    StorageSilent. A forget with persistence off succeeds with nothing to delete (@task.V3.T100).

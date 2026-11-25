@@ -86,10 +86,19 @@ export const StorageReason = Schema.Literals(["quota", "closed", "aborted", "fai
 export type StorageReason = typeof StorageReason.Type;
 
 /**
- * Why a StorageFailure was reported: a store's refusal, or `overdue` for a forget skipped because
- * the Runtime's work outlived the disposal bound, with no store called.
+ * Why a StorageFailure was reported: a store's refusal (the store was called), or why a forget
+ * called no store: the Runtime never booted, its store did not load the scope at boot, the
+ * disposal's own writes were not confirmed, its work outlived the disposal bound, or the forget
+ * was asked after the close had passed it.
  */
-export const StorageFailureReason = Schema.Literals([...StorageReason.literals, "overdue"]);
+export const StorageFailureReason = Schema.Literals([
+  ...StorageReason.literals,
+  "unbooted",
+  "unloaded",
+  "unsaved",
+  "overdue",
+  "late",
+]);
 
 /**
  * The decoded {@link StorageFailureReason}.

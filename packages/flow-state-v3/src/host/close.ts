@@ -99,9 +99,8 @@ const releaseOverdue: Finding = {
   details: {},
 };
 
-// A forget that cannot know it deleted everything, or whose store refused: the store's reason, or
-// `overdue` when the work outlived the disposal bound.
-const unforgotten = (reason: StorageFailureReason = "failed") =>
+// A forget whose store refused, by the store's reason, or one that called no store, by why not.
+const unforgotten = (reason: StorageFailureReason) =>
   flowError([{ code: "StorageFailure", path: ["dispose", "forget"], details: { reason } }]);
 
 /**
@@ -110,9 +109,11 @@ const unforgotten = (reason: StorageFailureReason = "failed") =>
  *
  * **Details**
  *
- * It fails StorageFailure with no store call when it cannot know it deleted everything: a write of
- * the disposal still unanswered may land later, and a Runtime that never booted, or whose load
- * failed, never owned what it would delete. A Runtime that saves nothing has nothing to forget.
+ * It fails StorageFailure with no store call when it cannot know it deleted everything, each by
+ * its own reason: `unbooted` for a Runtime that never booted, `unloaded` for one whose load failed
+ * (neither owned what it would delete), `unsaved` while a write of the disposal is unconfirmed (it
+ * may land later). `failed` always means the store was called. A Runtime that saves nothing has
+ * nothing to forget, and succeeds.
  */
 export const makeForget = (
   driver: Driver,
@@ -129,8 +130,11 @@ export const makeForget = (
       ? Exit.isSuccess(yield* Effect.exit(Deferred.await(booted)))
       : false;
 
-    if (!opened || Option.isNone(store) || !driver.world().persistence || !driver.stored())
-      return yield* Effect.fail(unforgotten());
+    if (!opened || Option.isNone(store)) return yield* Effect.fail(unforgotten("unbooted"));
+
+    if (!driver.world().persistence) return yield* Effect.fail(unforgotten("unloaded"));
+
+    if (!driver.stored()) return yield* Effect.fail(unforgotten("unsaved"));
 
     yield* store.value.load.pipe(
       Effect.flatMap((saved) =>
@@ -293,7 +297,7 @@ export const makeClose = (
     join: (forgetting: boolean) =>
       Effect.flatMap(Fiber.join(shared), ({ ended, cleanups, overdue, forgot, forgotten }) => {
         // A forget asked once the close passed its own finds the Store released.
-        const late = forgot ? forgotten : unforgotten().diagnostics;
+        const late = forgot ? forgotten : unforgotten("late").diagnostics;
         const forget = forgetting ? late : [];
 
         return Option.match(

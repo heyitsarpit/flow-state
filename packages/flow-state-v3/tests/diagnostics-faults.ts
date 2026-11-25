@@ -299,13 +299,13 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
   {
     name: "forget-says-store-failed",
     tests: [CATALOG, "src/host/restore.test.ts"],
-    says: "a forget that called no store says the store failed",
+    says: "a forget on a Runtime that never booted says the store failed",
     rule: "Diagnostics O2",
     edits: [
       {
         file: "src/messages.ts",
-        find: '    return details.reason === "failed"\n      ? said(',
-        replace: '    return details.reason === "failed" && path.length < 0\n      ? said(',
+        find: '  unbooted: { why: "the Runtime never booted", help: FROM_NEW_RUNTIME },',
+        replace: '  unbooted: { why: "the store failed", help: FROM_NEW_RUNTIME },',
       },
     ],
   },
@@ -420,6 +420,62 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
         file: "src/host/close.ts",
         find: "      Effect.mapError((refused) => unforgotten(refused.reason)),",
         replace: '      Effect.mapError(() => unforgotten("overdue")),',
+      },
+    ],
+  },
+
+  {
+    name: "forget-unbooted-as-failed",
+    tests: ["src/host/restore.test.ts"],
+    says: "a forget on a Runtime that never booted says the store failed",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/host/close.ts",
+        find: 'unforgotten("unbooted")',
+        replace: 'unforgotten("failed")',
+      },
+    ],
+  },
+
+  {
+    name: "forget-unloaded-as-failed",
+    tests: ["src/host/restore.test.ts"],
+    says: "a forget on a Runtime whose load failed says the store failed",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/host/close.ts",
+        find: 'unforgotten("unloaded")',
+        replace: 'unforgotten("failed")',
+      },
+    ],
+  },
+
+  {
+    name: "forget-unsaved-as-failed",
+    tests: ["src/host/restore.test.ts"],
+    says: "a forget after unconfirmed disposal writes says the store failed",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/host/close.ts",
+        find: 'unforgotten("unsaved")',
+        replace: 'unforgotten("failed")',
+      },
+    ],
+  },
+
+  {
+    name: "forget-late-as-failed",
+    tests: ["src/host/restore.test.ts"],
+    says: "a forget asked after the close passed it says the store failed",
+    rule: "Diagnostics O2",
+    edits: [
+      {
+        file: "src/host/close.ts",
+        find: 'unforgotten("late")',
+        replace: 'unforgotten("failed")',
       },
     ],
   },

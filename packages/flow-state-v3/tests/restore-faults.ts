@@ -71,8 +71,8 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: "    if (!opened || Option.isNone(store) || !driver.world().persistence || !driver.stored())",
-        replace: "    if (!opened || Option.isNone(store) || !driver.world().persistence)",
+        find: '    if (!driver.stored()) return yield* Effect.fail(unforgotten("unsaved"));\n',
+        replace: "",
       },
     ],
   },
@@ -84,8 +84,8 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: "    if (!opened || Option.isNone(store) || !driver.world().persistence || !driver.stored())",
-        replace: "    if (Option.isNone(store) || !driver.world().persistence)",
+        find: "    if (!opened || Option.isNone(store)) return",
+        replace: "    if (Option.isNone(store)) return",
       },
     ],
   },
@@ -97,8 +97,9 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: "      return yield* Effect.fail(unforgotten());",
-        replace: "      return yield* Effect.fail(unforgotten());\n\n    if (opened) return;",
+        find: '    if (!driver.stored()) return yield* Effect.fail(unforgotten("unsaved"));',
+        replace:
+          '    if (!driver.stored()) return yield* Effect.fail(unforgotten("unsaved"));\n\n    if (opened) return;',
       },
     ],
   },

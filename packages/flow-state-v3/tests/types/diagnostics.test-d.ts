@@ -10,8 +10,17 @@ import { Diagnostic, type Code, type FlowError } from "../../src/index.ts";
 
 declare const error: FlowError;
 
-// StorageFailure's closed reasons (Operations, Catalog): a store's four, and a forget overdue.
-type StorageReason = "quota" | "closed" | "aborted" | "failed" | "overdue";
+// StorageFailure's closed reasons (Operations, Catalog): a store's four, and why a forget called no store.
+type StorageReason =
+  | "quota"
+  | "closed"
+  | "aborted"
+  | "failed"
+  | "unbooted"
+  | "unloaded"
+  | "unsaved"
+  | "overdue"
+  | "late";
 
 describe("Diagnostic and FlowError (Diagnostics O1)", () => {
   it("code is the catalog's literal union, and a misspelt code is a type error", () => {

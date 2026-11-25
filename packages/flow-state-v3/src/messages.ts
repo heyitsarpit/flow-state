@@ -1,4 +1,10 @@
-import type { Code, DetailsOf, StorageReason } from "./core/catalog.ts";
+import { Schema } from "effect";
+import {
+  type Code,
+  type DetailsOf,
+  type StorageFailureReason,
+  StorageReason,
+} from "./core/catalog.ts";
 import {
   configured,
   issueSaid,
@@ -19,6 +25,32 @@ const STORE = {
   failed: "the store failed",
 } as const satisfies Record<StorageReason, string>;
 
+// A reason the store gave, so the store was called.
+const isStoreReason = Schema.is(StorageReason);
+
+const FROM_NEW_RUNTIME = "Nothing was deleted; forget it from a new Runtime once it has booted.";
+
+// Why a forget called no store, and what to do.
+const UNFORGOTTEN = {
+  unbooted: { why: "the Runtime never booted", help: FROM_NEW_RUNTIME },
+  unloaded: {
+    why: "the store did not load them at boot",
+    help: "Check the boot's StorageFailure; forget them from a new Runtime once the store loads.",
+  },
+  unsaved: {
+    why: "the disposal's own writes were not confirmed",
+    help: "Check the store's earlier StorageFailure; nothing was deleted, so forget them from a new Runtime once the store answers.",
+  },
+  overdue: { why: "its work outlived the disposal bound", help: FROM_NEW_RUNTIME },
+  late: {
+    why: "forget was asked after the close had passed it",
+    help: "Pass forget: true on the first dispose call.",
+  },
+} as const satisfies Record<
+  Exclude<StorageFailureReason, StorageReason>,
+  { why: string; help: string }
+>;
+
 const storage: Wording<"StorageFailure"> = (path, details) => {
   if (details.refused !== undefined)
     return issueSaid(
@@ -27,22 +59,17 @@ const storage: Wording<"StorageFailure"> = (path, details) => {
       "Check the store; the issue clears when this source next succeeds.",
     );
 
-  if (details.reason === "overdue")
+  if (!isStoreReason(details.reason))
     return said(
-      "dispose did not forget the scope's records: its work outlived the disposal bound",
-      "Nothing was deleted; forget it from a new Runtime once it has booted.",
+      `dispose did not forget the scope's records: ${UNFORGOTTEN[details.reason].why}`,
+      UNFORGOTTEN[details.reason].help,
     );
 
   if (path[0] === "dispose" && path[1] === "forget")
-    return details.reason === "failed"
-      ? said(
-          "dispose could not confirm that it forgot the scope's records",
-          "The saved data may still be there; forget it from a new Runtime once it has booted.",
-        )
-      : said(
-          `the store did not delete the scope's records: ${STORE[details.reason]}`,
-          "The saved data may still be there; forget it from a new Runtime once the store answers.",
-        );
+    return said(
+      `the store did not delete the scope's records: ${STORE[details.reason]}`,
+      "The saved data may still be there; forget it from a new Runtime once the store answers.",
+    );
 
   if (path[0] === "services")
     return said(
