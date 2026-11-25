@@ -6137,6 +6137,10 @@ tasks
             its hidden retry spent (tab and edge tables rewritten, Host R17); control calls queue in order; a frozen
             tab's reload is a death with no pagehide, then a boot. Why: two traces each in section 2 (no second hide
             loses the plan under both fates). Reverse: Host.spec's earlier "Hidden: Dying (no second hide)".
+        comment     2026-11-25T08:15:37Z
+            Requirements re-review (reviewer, f09e199a3): T112's blockers resolved (the pagehide row with Host R17,
+            control calls queue); its items resolved; the slice stays ISSUES on one T156 row
+            (@review.host-a-requirements-review section 6).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -10904,3 +10908,8 @@ tasks
             agent requirements 2026-11-25] A batch issued behind flying ones re-carries their marks (Host R16, I28).
             Why: otherwise a refused head leaves an image of no cut (traces in @proposal.host-a-requirements section 2).
             Reverse: marks apart, with the decode tolerating the gap.
+        comment     2026-11-25T08:15:36Z
+            Requirements re-review (reviewer, f09e199a3): ISSUES, one blocker. R3's 'emit delivered even when no
+            snapshot changed' has no row; the new I4 row changes the snapshot, so an emit gated on a change passes.
+            capture-while-owed confirmed as the runtime's (drainYield 100, sliceEnd yields with mail owed). Everything
+            else resolved: @review.host-a-requirements-review section 6.

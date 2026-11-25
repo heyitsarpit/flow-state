@@ -2,7 +2,7 @@
 review host-a-requirements-review
 status resolved 2026-11-25 [@task.V3.T135]
     open 2026-11-25
-description Requirements review of Host A at 5c0680016: ISSUES, three blocking gaps, twelve fix-round items.
+description Requirements review of Host A: ISSUES at 5c0680016; at f09e199a3 one blocker left (R3's unchanged-snapshot emit).
 ---
 # Requirements review of Host A (@task.V3.T135)
 
@@ -97,3 +97,34 @@ stand; the 23 existing reds are test-side as claimed.
 - Flip B: accepted 4 and 11. Noted only: substring fault matching (`tabs.test.ts:117`).
 - Cohesion: accepted 5, 8 and 10. Noted only: hand-written `"abort" | "land"` and reason unions; derive them from
   the exported words in the build.
+
+## 6. Re-review of the fix round (`f09e199a3`)
+
+**Verdict: ISSUES, one blocker left.** @spec.Host.R3 says a turn's emit is delivered "even when no snapshot
+changed" (a user decision), and no row checks it. The new I4 row (`publication.test.ts`, the pager) changes the
+page, so a build that delivers emits only with a changed snapshot passes every red and loses the emit. Origin: the
+requirements (blocker 2 half fixed). Fix: one row where a turn emits and leaves its snapshot equal, so the listener is
+called once and no snapshot listener runs.
+
+The reds re-ran: 264 of 285 red, as claimed. The 21 green rows are guards: the six draw rows and the dishonest-draw
+row (today's generator already draws those words), three control-queue rows (today's behaviour, kept), and the
+earlier ones. The rest fail on the missing word, except four storage rows, which fail on the missing `reason`, and
+the capture row below.
+
+- Blocker 1 resolved: Host R17 and the `pagehide` row (`Host.spec`, the edge and tab tables). The two traces hold
+  against `browser.ts:16-27`. The death rows "a plan made while the tab is hidden" and "waiting in Backoff, its one
+  hidden retry spent" are the checks.
+- Blocker 3 resolved: control calls queue, pinned by three rows that pass today.
+- `capture-while-owed` is the runtime's fault. `RuntimeDefaults.drainYield` is 100 (`src/core/defaults.ts:39`), so the
+  sign-in and 99 avatars are served in one step. `driver.ts#sliceEnd` then yields with mail owed (`:323`), and the
+  edge captures in that gap. @spec.Host.R1 says a slice that ends with mail owed captures nothing. Owner:
+  @task.V3.T156.
+- Host R16 (re-carried marks) and I27 to I29 are consistent with the consult and the edge's rows. Item 12 is resolved
+  by I28, with rows in `edge-table.test.ts` and `storage-words.test.ts`.
+- Items 4 to 11 are resolved: non-empty guards, counts and `applied`, per-kind changes, the `root` exclusion,
+  per-tab endings, the B3 grep, `reloadTab` on Frozen as a death, Spec ids, faults with targets, rows for the port
+  fakes' `refuse` and `close`, `refuseLoad` and `refuseHeld`, the `drop` pin, and the alphabet rows. One remnant,
+  not blocking: "The user's snippet" at `tests/types/host-world.test-d.ts:79`.
+- Coverage of the user's words: rows and pins for `inTab` (every life, nested, one fixture Story) and
+  `Fake.locks.lose(tab)` (Second, Gone). Naming is pending.
+- No sidecars ran in this round: each fix was small enough to check directly against its cited lines.
