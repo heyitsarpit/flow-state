@@ -9377,6 +9377,13 @@ tasks
             build review.
         acceptance
             - Every child accepted, and the seams between the children checked by the slice review.
+        comment     2026-11-25T06:41:04Z
+            [decided: user 2026-11-25] "yes": @proposal.host-foundations-consult Q1-Q10 as recommended. Host A builds
+            them: T112 hostile by default means the default host-event alphabet plus absorbing states, every word
+            explicit in the Story (Q9); Stories gain freeze, resume and a silently lost lock (Q8); T111 carries the four
+            React conditions with the Provider grace as a core alarm (Q5), strict durability for all batches unless
+            T111's numbers say otherwise (Q2), the IndexedDB store fence (Q6), last opener owns where navigator.locks is
+            absent (Q7), and an atomic Store clear for forget (Q10).
 
     T136
         title       Slice: Host B
@@ -9387,6 +9394,11 @@ tasks
             build review.
         acceptance
             - Every child accepted, and the seams between the children checked by the slice review.
+        comment     2026-11-25T06:41:05Z
+            [decided: user 2026-11-25] "yes": @proposal.host-foundations-consult Q1, Q3, Q4 as recommended. T146 checks
+            the committed-prefix invariant with its run rules (Q1), prunes on a whole-state summary with a two-witness
+            check, not the inspection cut (Q3), and states two keys per operation as an assumed hypothesis (Q4); the
+            sweep and T112's fakes share one host-event alphabet.
 
     T140
         title       Declared schedules: every user migrated, old form deleted

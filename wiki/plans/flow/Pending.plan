@@ -361,3 +361,9 @@ decisions
         2026-11-25, @proposal.graph-explain-requirements Q2 and Q5). **Why:** one structural representation (Inspection
         D1) and one flag; Mermaid only means something for a graph. **Proven by:** `graph --format json` parses against
         the envelope on every fixture. Owner: @task.V3.T154.
+    D50  @plan.Persistence.O7: an IndexedDB store fence beside the Web Lock (accepted by the user 2026-11-25, not
+        merged) **Before:** O7 lets one tab persist under a Web Lock and treats the lock as ownership. **After:** the
+        store holds a fencing token that every batch checks, so a frozen tab that lost its lock cannot write after
+        another took over; where `navigator.locks` is absent, the last opener owns the scope; forget is one atomic Store
+        clear. **Why:** the Safari prototype measured a cached page losing its lock (@proposal.host-foundations-consult
+        Q6, Q7, Q10). **Proven by:** a Story where a frozen tab resumes and its write is refused. Owner: @task.V3.T135.

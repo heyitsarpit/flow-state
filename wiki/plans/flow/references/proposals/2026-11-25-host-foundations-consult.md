@@ -1,6 +1,7 @@
 ---
 proposal host-foundations-consult
-status proposed 2026-11-25
+status accepted user 2026-11-25
+    proposed 2026-11-25
 description Answers five host and persistence foundation questions before Host A, Host B and P5; asks 10, decides none.
 ---
 # Host and persistence foundations: a consult (proposed)
