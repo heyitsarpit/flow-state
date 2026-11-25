@@ -1,6 +1,7 @@
 ---
 proposal host-a1-split
-status proposed 2026-11-25
+status rejected user 2026-11-25 [@task.V3.T135]
+    proposed 2026-11-25
 description Sizes Host A1 past the slice bound; proposes moving its fake servers and stored text out; three questions.
 ---
 # Host A1: split the fake servers and stored text out (proposed)
@@ -117,9 +118,11 @@ builder when compaction happens multiple times ... the problem with splitting is
 and then a review phase". Why: each slice adds a requirements round and a review. Reverse: section 3's split. The
 options were A: as section 3, two slices; B: keep A1 whole, about 85 reds by table and 125 by row.
 
-**Q2. How does a Story address a tab?** A: the page words take the tab's name first, `"main"` by default, and
-`openTab(name, build)` runs `build`'s steps on the new tab, as @spec.Host's Tabs already writes `closeTab(t, ...)`
-and `openTab(name, build)`. B: every word takes `{ tab }` in its options. *Recommend A.*
+**Q2. How does a Story address a tab?** [answered: user 2026-11-25] A, with the names declared up front on
+`Story.app({ tabs })`: the user's comment of 2026-11-25T07:14 on @task.V3.T112 holds the decision. The question was A:
+the page words take the tab's name first, `"main"` by default, and `openTab(name, build)` runs `build`'s steps on the
+new tab, as @spec.Host's Tabs already writes `closeTab(t, ...)` and `openTab(name, build)`. B: every word takes `{ tab
+}` in its options. *Recommend A.*
 
 ```ts
 // existing: ensure, send, hide, world, checkpoint   NEW: freeze, resume, openTab, Fake.locks.lose
@@ -135,6 +138,8 @@ story
   .send(flow, Flow.E.Next())                          // main's next batch is refused `fenced`
 ```
 
-**Q3. The lock's world words?** A: `Fake.locks.lose()` and `Fake.locks.absent()`, beside `Fake.storage` and
-`Fake.network`. B: page words, `loseLock(tab)` and a `Story.app` option `{ locks: false }`. *Recommend A:* the lock
-is the world's, like the store and the network, and `absent` is known before the first open as a world word is.
+**Q3. The lock's world words?** [decided: agent orchestrator 2026-11-25] A. Why: a small API call the user delegated;
+the lock is the world's, like the store. Reverse: B's page word and option. The question was A: `Fake.locks.lose()`
+and `Fake.locks.absent()`, beside `Fake.storage` and `Fake.network`. B: page words, `loseLock(tab)` and a `Story.app`
+option `{ locks: false }`. *Recommend A:* the lock is the world's, like the store and the network, and `absent` is
+known before the first open as a world word is.

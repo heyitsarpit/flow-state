@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vite-plus/test";
+import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
+import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
+import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
+import { Fake, Story, type StoryRun } from "../../../src/host/testing/index.ts";
+
+// The Story store's hostile words (Persistence O1, O7):
+// `close` (a version change closes every live connection), `refuse({ reason })`, `wipe` (an
+// eviction), and a batch held by one open holding the next open's load (a frozen page's
+// transaction). Each answer is the store's own: the Runtime's reaction is the edge's rows.
+
+const bank = (id: string) =>
+  Story.app(bankSetup, { id, fixtures: [BankFake], tabs: ["second"] }).ensure(account);
+
+const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 1 });
+
+const refusedReasons = (run: StoryRun<string>) =>
+  run.end.records.batches.flatMap((b) => (b.status === "refused" ? [b.reason] : []));
+
+describe("Fake.storage.close: a closed connection stays closed (Persistence O1; Persistence O1)", () => {
+  it("Persistence O1: after close, the open's next batch is refused closed and lands nothing", async () => {
+    const run = await bank("storage/close")
+      .world(Fake.storage.close())
+      .send(account, send("t1"))
+      .run();
+
+    expect(refusedReasons(run)).toEqual(["closed"]);
+    expect([...run.end.records.stored.keys()].filter((k) => k.startsWith("work/"))).toEqual([]);
+  });
+
+  it("Persistence O1: a batch held when the connection closes still takes its own answer: released, it lands", async () => {
+    const run = await bank("storage/close-held")
+      .world(Fake.storage.hold())
+      .send(account, send("t1"))
+      .world(Fake.storage.close(), Fake.storage.release())
+      .run();
+
+    expect(run.end.records.batches.map((b) => b.status)).toEqual(["landed"]);
+  });
+
+  it("Persistence O1: a closed connection stays closed for that open: a second batch is refused closed too", async () => {
+    const run = await bank("storage/close-twice")
+      .world(Fake.storage.close())
+      .send(account, send("t1"))
+      .send(account, send("t2"))
+      .run();
+
+    expect(refusedReasons(run).every((r) => r === "closed")).toBe(true);
+    expect(refusedReasons(run).length).toBeGreaterThan(0);
+  });
+
+  it("Persistence O1: the next open has its own connection: after a reload its batch lands", async () => {
+    const run = await bank("storage/close-reload")
+      .world(Fake.storage.close())
+      .reload()
+      .send(account, send("t2"))
+      .run();
+
+    expect(run.end.records.batches.filter((b) => b.tab.open === 2).map((b) => b.status)).toEqual([
+      "landed",
+    ]);
+  });
+});
+
+describe("Fake.storage.close in a second app (fixtures, variety)", () => {
+  it("Persistence O1: a workspace renamed after its connection closed is refused closed", async () => {
+    const { workspaceQuietSetup, acme } = await import("../../../fixtures/session/app.ts");
+    const { Org } = await import("../../../fixtures/session/machines/org.ts");
+    const { IdentityFake } = await import("../../../fixtures/session/server/layer.ts");
+
+    const run = await Story.app(workspaceQuietSetup, {
+      id: "storage/close-session",
+      fixtures: [IdentityFake],
+    })
+      .ensure(acme)
+      .world(Fake.storage.close())
+      .send(acme, Org.E.Rename({ name: "Acme" }))
+      .hide("main")
+      .run();
+
+    expect(refusedReasons(run)).toContain("closed");
+  });
+});
+
+describe("Fake.storage.refuse({ reason }) answers the store's own reason (Persistence O1)", () => {
+  for (const reason of ["quota", "aborted", "failed", "closed"] as const)
+    it(`Persistence O1: refuse({ reason: "${reason}" }) refuses the next batch with ${reason}`, async () => {
+      const run = await bank(`storage/refuse-${reason}`)
+        .world(Fake.storage.refuse({ reason }))
+        .send(account, send("t1"))
+        .run();
+
+      expect(refusedReasons(run)[0]).toBe(reason);
+    });
+});
+
+describe("Fake.storage.wipe: an eviction (Persistence O1, dishonest)", () => {
+  it("Persistence O1: after a wipe the store holds no record of the scope", async () => {
+    const run = await bank("storage/wipe")
+      .send(account, send("t1"))
+      .world(Fake.storage.wipe())
+      .run();
+
+    expect([...run.end.records.stored]).toEqual([]);
+  });
+
+  it("Persistence O1: a wipe closes the open's connection: its next batch is refused closed", async () => {
+    const run = await bank("storage/wipe-closes")
+      .send(account, send("t1"))
+      .world(Fake.storage.wipe())
+      .send(account, send("t2"))
+      .run();
+
+    expect(refusedReasons(run)).toContain("closed");
+  });
+
+  it("Persistence O1: the next open after a wipe loads nothing: the transfer is not restored", async () => {
+    const run = await bank("storage/wipe-reload")
+      .send(account, send("t1"))
+      .world(Fake.storage.wipe())
+      .reload()
+      .checkpoint("back")
+      .run();
+
+    expect(run.checkpoints.back.inspection.lanes).toEqual([]);
+  });
+});
+
+describe("a held batch holds the store (Persistence O7: a frozen page's transaction)", () => {
+  it("Persistence O7: with no locks, a second tab's load waits behind the first tab's held batch, and loads it once released", async () => {
+    const run = await Story.app(bankSetup, {
+      id: "storage/held-holds-load",
+      fixtures: [BankFake],
+      tabs: ["second"],
+      world: [Fake.locks.absent()],
+    })
+      .ensure(account)
+      .world(Fake.storage.hold())
+      .send(account, send("t1"))
+      .openTab("second", (t) => t.checkpoint("opened", "second"))
+      .world(Fake.storage.release())
+      .checkpoint("released", "second")
+      .run();
+
+    const loadedWork = (name: "opened" | "released") =>
+      run.checkpoints[name].inspection.lanes.length;
+
+    expect(loadedWork("opened")).toBe(0);
+    expect(loadedWork("released")).toBe(1);
+  });
+});

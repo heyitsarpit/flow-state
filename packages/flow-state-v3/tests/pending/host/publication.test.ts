@@ -1,0 +1,143 @@
+import { Effect, Layer, Option } from "effect";
+import { describe, expect, it } from "vite-plus/test";
+import {
+  mainSession,
+  wallAvatar,
+  wallBadge,
+  workspaceGrown,
+} from "../../../fixtures/session/app.ts";
+import { Badge } from "../../../fixtures/session/machines/badge.ts";
+import { Session } from "../../../fixtures/session/machines/session.ts";
+import { IdentityFake, WorkspaceFake } from "../../../fixtures/session/server/layer.ts";
+import { Fake } from "../../../src/host/testing/index.ts";
+import { runtimeSetup } from "../../../src/index.ts";
+
+// The publication (Host R1 to R4, R15; I1 to I7, I24): a reader sees only published worlds, read
+// from the memo; a snapshot listener is told once per publication and only when its actor's
+// snapshot changed; stop and dispose tell every reader once. Read through the handles the React
+// binding reads: `getSnapshot` and `subscribe`.
+
+const workspace = () =>
+  runtimeSetup({
+    app: workspaceGrown,
+    services: Layer.provide(Layer.mergeAll(IdentityFake, WorkspaceFake), Fake.world),
+  }).construct();
+
+const ready = async () => {
+  const runtime = workspace();
+  await Effect.runPromise(runtime.ready());
+
+  return runtime;
+};
+
+// Lets the driver's tasks run: a send is served in a later task.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("getSnapshot reads the memo (Host R2, I2)", () => {
+  it("Host I2: two reads with no publication between return the same object", async () => {
+    const runtime = await ready();
+    const badge = runtime.ensureActor(wallBadge(0));
+
+    expect(badge.getSnapshot()).toBe(badge.getSnapshot());
+  });
+
+  it("Host R2: a turn on one actor gives it a new snapshot and leaves another's the same object", async () => {
+    const runtime = await ready();
+    const pinged = runtime.ensureActor(wallBadge(0));
+    const other = runtime.ensureActor(wallBadge(1));
+    await settle();
+    const [before, otherBefore] = [pinged.getSnapshot(), other.getSnapshot()];
+    pinged.send(Badge.E.Ping());
+    await settle();
+
+    expect(pinged.getSnapshot()).not.toBe(before);
+    expect(other.getSnapshot()).toBe(otherBefore);
+  });
+});
+
+describe("snapshot listeners (Host R2, I3)", () => {
+  it("Host I3: a listener of the changed actor is told once per publication; another actor's listener is not told", async () => {
+    const runtime = await ready();
+    const pinged = runtime.ensureActor(wallBadge(0));
+    const other = runtime.ensureActor(wallBadge(1));
+    await settle();
+    const told = { pinged: 0, other: 0 };
+    pinged.subscribe(() => void (told.pinged += 1));
+    other.subscribe(() => void (told.other += 1));
+    pinged.send(Badge.E.Ping());
+    await settle();
+
+    expect(told).toEqual({ pinged: 1, other: 0 });
+  });
+
+  it("Host I3: a turn that leaves the snapshot equal tells no listener", async () => {
+    const runtime = await ready();
+    const session = runtime.ensureActor(mainSession);
+    await settle();
+    let told = 0;
+    session.subscribe(() => void (told += 1));
+    session.send(Session.E.GiveUp());
+    await settle();
+
+    expect(told).toBe(0);
+  });
+
+  it("Host R1 (T6's fan-out over the session's avatars, the app's widest provider): a sign-in heard by 150 avatars tells the last avatar's listener once, when every avatar's snapshot is already new", async () => {
+    const runtime = await ready();
+    const avatars = Array.from({ length: 150 }, (_, n) => runtime.ensureActor(wallAvatar(n)));
+    const session = runtime.ensureActor(mainSession);
+    await settle();
+    const before = avatars.map((a) => a.getSnapshot());
+    const seen: Array<number> = [];
+
+    avatars[149]?.subscribe(
+      () => void seen.push(avatars.filter((a, n) => a.getSnapshot() === before[n]).length),
+    );
+    session.send(Session.E.SignIn({ user: "ada" }));
+    await settle();
+    await settle();
+
+    expect(seen).toEqual([0]);
+  });
+});
+
+describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
+  it("Host I5: dispose tells every listener exactly once, and none again", async () => {
+    const runtime = await ready();
+    const badges = [runtime.ensureActor(wallBadge(0)), runtime.ensureActor(wallBadge(1))];
+    await settle();
+    const told = [0, 0];
+    badges.forEach((b, n) => b.subscribe(() => void (told[n] = (told[n] ?? 0) + 1)));
+    await Effect.runPromise(runtime.dispose());
+    await settle();
+
+    expect(told).toEqual([1, 1]);
+    expect(Option.map(badges[0]?.getSnapshot() ?? Option.none(), (s) => s.lifecycle)).toEqual(
+      Option.some("disposed"),
+    );
+  });
+
+  it("Host R4: subscribe after the final publication never calls its listener", async () => {
+    const runtime = await ready();
+    const badge = runtime.ensureActor(wallBadge(0));
+    await Effect.runPromise(runtime.dispose());
+    let told = 0;
+    badge.subscribe(() => void (told += 1));
+    await settle();
+
+    expect(told).toBe(0);
+  });
+
+  it("Host R4, I24: an actor disposed with nothing left tells its listener once, and its snapshot is then none", async () => {
+    const runtime = await ready();
+    const badge = runtime.ensureActor(wallBadge(0));
+    await settle();
+    let told = 0;
+    badge.subscribe(() => void (told += 1));
+    runtime.disposeActor(wallBadge(0));
+    await settle();
+
+    expect(told).toBe(1);
+    expect(badge.getSnapshot()).toEqual(Option.none());
+  });
+});

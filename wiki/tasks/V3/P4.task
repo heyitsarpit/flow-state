@@ -6064,6 +6064,53 @@ tasks
             "main" | the declared names; every page word and `openTab` take T, so an undeclared name is a type error.
             Order (a step on an unopened or closed tab) stays a run-time script fault. Why: a typo compiled under bare
             strings; the Story stays data. Reverse: bare strings, or Tab.make values.
+        comment     2026-11-25T07:45:44Z
+            Requirements (requirements lead, 2026-11-25): 202 red rows, 27 stress rows and 23 type limit pins, mapped
+            one to one to the acceptance as A1 to A7 in @proposal.host-a-requirements section 3; the state inventory,
+            one owner per state, is its section 1, the planted faults its section 5. Files: tests/pending/host/ (all but
+            edge-table, publication, owners, mirror),
+            fixtures/{shop,transfers,session}/pending/tabs.ts, tests/types/host-world.test-d.ts.
+        comment     2026-11-25T07:45:45Z
+            [decided: agent requirements 2026-11-25] Design questions, each with two traces in
+            @proposal.host-a-requirements section 2 and one blind Haiku that reached the same answer: freeze needs a
+            Hidden tab, has no heard option, and a frozen tab's death runs no listener; hide on Hidden is AlreadyHidden
+            while a Hidden tab's death reruns the listeners (pagehide); a held batch holds another open's load. Trace:
+            hide, issue B1 held, freeze, B boots: B's load waits; under the other reading B reads past B1 and A's later
+            landing mixes two epochs. Why: consult sections 4 and 5. Reverse: section 2's B for each.
+        comment     2026-11-25T07:45:46Z
+            Hostile default (measured, stress included): 23 existing tests turn red, none the runtime's; each wrong side
+            with its evidence is @proposal.host-a-requirements section 6 (session/values, fork, generated draws, 16
+            saved stress Stories, bank-records seed 6's forged future id, session/hide's double hide). Method:
+            @proposal.host-a1-split section 1.
+        comment     2026-11-25T07:45:47Z
+            Fixtures proof, tabs and death (Host R5, I11, the Tabs algorithm): fixtures shop, transfers, session
+            (changed); machines Shop/CheckoutFlow, Bank/Transfers, Bank/StandingOrder, Workspace/Org; journeys checkout
+            Back twice then close, plan then close; usual shop/back-twice-close-{abort,land}; load
+            transfers/deep-held-queue (L2), transfers/tab-churn (L4); structure S8 churn; samples E1 lostAcked 0, E4
+            lostAcked past the batches, E8 a reload mid-batch (fates); combos lanes (transfer), schedules (nudge on each
+            tab life), persistence; sources Host.md walkthrough, Safari RESULTS items 2, 4; red today: every row (no
+            tab words).
+        comment     2026-11-25T07:45:48Z
+            Fixtures proof, lock and fence (Host R7, I12; Persistence O7 with the fence; Pending D50): fixtures
+            transfers, session; machines Bank/Transfers, Workspace/Org; journeys a second tab, a frozen tab that lost
+            its lock; usual session/second-tab; wrong ending transfers/zombie-tab (D50), transfers/last-opener-owns
+            (Q7); structure S8 churn; combos lanes; sources consult sections 4, 5 and Safari's measured lost lock; red
+            today: every row (no Fake.locks, no fence).
+        comment     2026-11-25T07:45:50Z
+            Fixtures proof, store words and epoch (Persistence O1, O7; consult Q2, Q6, Q10): fixtures transfers, session
+            (changed); usual refuse/close/wipe on a transfer and a workspace rename; edge values: every store reason, a
+            closed store twice, a held batch at close; contract cases on Fake.storage and the adapter under IndexedDB's
+            rules, run on real IndexedDB through storeContract; sources consult section 5, IndexedDB 3.0; red today:
+            every row. Fixtures proof, servers (Testing O3, Pending D7): transfers' Bank behind its real HTTP adapter;
+            E5 late(-1, 0, 2^31), E4 times past its count; red today: every row. Left: server words in chat and wizard
+            (variety), added at the build with the catalog rows.
+        comment     2026-11-25T07:45:51Z
+            Fixtures review (two Haiku, verified): accepted and changed 11: a late answer of a dead open stays late
+            (algo-host 6.5), lostAcked's title, the alphabet's heard defined, a vacuous dishonest check, the fan-out
+            label, quota and aborted refusal rows, E5 late rows, lostAcked 0 and past, times' third call, the stand-in's
+            array delete, churn and deep-queue Stories, a second-app close row, mutation pairs. Rejected 6, each against
+            the Spec's text: head landed with a ticket issues; head refused sets at; reload takes the death's options
+            (decided); step 5 is 0-based; mix and pairs stay single-tab (Host Q7); Records T2's sequences are T146's.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -9401,6 +9448,9 @@ tasks
             (2026-11-25); T156's edge rows are the only reader of T112's store answers and page words, one
             host-lifecycle state; T111 is React and real-browser work reading only getSnapshot, subscribe and delivered
             emits. Reverse: clear T156's parent.
+        comment     2026-11-25T07:45:54Z
+            Requirements (requirements lead, 2026-11-25): in @proposal.host-a-requirements; T112 and T156 stay
+            in_progress for the requirements review. Three questions for the user are its section 7.
 
     T136
         title       Slice: Host B
@@ -10805,3 +10855,14 @@ tasks
               own target tests catch. Tests cover @spec.Host.R1 with R2–R4, R6, I1–I10, I19, I20, I24 of the same Spec,
               and @spec.Types.R13 with I4; the Invariants its tests check after every step are @spec.Host.I1 with
               I2–I10, I19, I20, I24 (tests T1, T2, T4–T9).
+        comment     2026-11-25T07:45:52Z
+            Requirements (requirements lead, 2026-11-25): 72 red rows and one type limit pin, mapped one to one to the
+            acceptance as B1 to B7 in @proposal.host-a-requirements section 3; inventory section 1, faults section 5.
+            Files: tests/pending/host/{edge-table,publication,owners,mirror}.test.ts,
+            tests/surface/derivation.test.ts, tests/types/host-world.test-d.ts.
+        comment     2026-11-25T07:45:53Z
+            [decided: agent requirements 2026-11-25] A head refused closed or fenced closes the edge: every flying and
+            waiting ticket false, later persisted commits NotSent NoPersistence. Trace A (close): B1 refused fenced,
+            Closed, c2 accepted, answered NotSent at once, store unchanged. Trace B (retry): Backoff, B2 refused again,
+            c2 waits until the disposal bound. Blind Haiku: close. Why: consult Q6 (a fenced Runtime never retries).
+            Reverse: retry as any refusal.

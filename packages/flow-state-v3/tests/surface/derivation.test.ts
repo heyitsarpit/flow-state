@@ -154,3 +154,40 @@ describe("a type crosses into the erased core at named functions only (Types R13
     ]);
   });
 });
+
+// Types I4's named crossings, by file and function: `door`, `slot`, `project`, `provided`; the
+// mint (`core/tx.ts#branded`, the reading of "the mint" the
+// requirements chose); `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in `core/boundary.ts`.
+// `refs.ts#slotRefs` waits on its spike (Types Q12), so it is neither required nor refused here.
+const NAMED_CROSSINGS = [
+  "entry.ts#door",
+  "handles.ts#slot",
+  "host/snapshot.ts#project",
+  "host/driver.ts#provided",
+  "core/tx.ts#branded",
+  "core/tx.ts#draft",
+  "core/codec.ts#parsed",
+  "core/boundary.ts#rebuildOf",
+  "core/boundary.ts#bodyOf",
+  "core/boundary.ts#withContextOf",
+  "core/boundary.ts#transformationOf",
+  "core/boundary.ts#kept",
+  "core/boundary.ts#typedOf",
+];
+
+const WAITING_ON_SPIKE = ["host/refs.ts#slotRefs"];
+
+describe("the exact list of crossings (Types I4, T7)", () => {
+  const casts = production.flatMap(castsOf);
+
+  for (const site of [...new Set(casts)].filter(
+    (c) => !NAMED_CROSSINGS.includes(c) && !WAITING_ON_SPIKE.includes(c),
+  ))
+    it(`Types I4: ${site} is no named crossing: its cast disable goes, or I4 names it with its reason`, () => {
+      expect(casts.filter((c) => c === site)).toEqual([]);
+    });
+
+  it("Types I4: host/snapshot.ts#project holds the snapshot's one cast", () => {
+    expect(casts.filter((c) => c === "host/snapshot.ts#project")).toHaveLength(1);
+  });
+});
