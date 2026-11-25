@@ -457,7 +457,26 @@ code; no integration.
 
 ## Questions for the user (round 1)
 
-**Q5. Where recording happens and when it is on** [open: 2026-11-25; recommend A]
+**Q5. Where recording happens and when it is on** [decided: user 2026-11-25] The runtime, not Stories, is the
+intake, and any run can be recorded on demand ("why do we need to do story first, it should be runtime intake no? and
+why only when a test fails? ... a scenarios maybe temporary that would be written specifically to do debugging"):
+
+- The recorder is a journal sink in the Runtime's host (the driver's inbox, the edge's `step`, the Owners), so any
+  run that boots a Runtime writes a journal: a Story on fakes, a dev app in the browser or Node, a plain script that
+  builds a runtime and sends events, an end-to-end run. Nothing in the journal or the commands knows about Stories;
+  Stories are only the first producer.
+- Recording is a Runtime option: on in debug and dev runs, off by default in production.
+- `flow debug record <target>` runs anything with recording on: a registered Story, a test, or a scratch scenario.
+- Scratch scenarios: an agent probing a question writes a throwaway Story or plain runtime script in a scratch folder
+  and records it, with no registration and no fixture rules; a probe that finds a real bug is promoted to a Story with
+  expected results.
+- The suite keeps a cheap default: it records in memory and writes a journal only for a failing test, whose last line
+  names it; any passing test can be re-run under `record`.
+- The spike records through this runtime hook from its first commit, with Stories and scratch scripts both as
+  producers, so the evaluation tests the real intake.
+
+Why: debugging must reach real runs and ad-hoc probes, not only failing fake-backed tests. Reverse: record only Story
+runs, written on a red (the options below). The options as written:
 
 - A. (recommended) A journal sink on the host at `drainInbox`, the edge's `step` and the Owners; always on in Story
   runs, in memory, written by `flow debug record` or on a red; off by default in apps until the dev producer.
