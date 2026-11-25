@@ -5956,7 +5956,7 @@ tasks
             four React conditions (Q5) stay here.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
-        status      in_progress
+        status      review
         priority    high
         parent      [@T135]
 
@@ -6298,6 +6298,15 @@ tasks
             inputs): the id is first named by a world put's stored text and later minted again by open main:8's
             deterministic seed; seed 12's I3 breach of the same kind was the rule's (3c0dc543e, no put exemption). Not
             yet diagnosed which side owns the collision (generator put text vs the rule).
+        comment     2026-11-25T16:36:03Z
+            Wrong side named (builder 4, b8aeccb9f): bank-records stress seed 20's WriteLanes I6 breach is the
+            fixture's. Its forged work records (fixtures/transfers/stories/samples.ts, forgedWork and laneFive) named
+            att-...6d61696e3a38-1, the first id open main:8 mints, so a put's Attempt and the tab's own later Attempt
+            shared one id with two inputs, which no real store can hold (128-bit seeds). The forged ids now use an all-f
+            seed no Story seed reaches (each holds a tab's ':'); seed 12's I3 case had the same source. Evidence:
+            bank-records seeds 1-30 scanned with every rule, no breach; generated.stress, rest-2 and saved.stress 82
+            passed; FLOW_SEEDS=10 65 passed; transfers, restore and generated folders 526 passed; check zero. NotSentWhy
+            pinned two-sided with NoPersistence and Unencodable in tests/types/contract-endings.test-d.ts (afa91f7d2).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
