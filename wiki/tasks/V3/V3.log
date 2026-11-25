@@ -1150,3 +1150,7 @@ note 2026-11-25T17:14:16Z
 
 note 2026-11-25T17:14:44Z
     Host B (@task.V3.T136: T97, T146) started: requirements lead (Opus, high).
+
+note 2026-11-25T17:17:21Z
+    [deferred: user 2026-11-25] T154 (CLI graph and explain) stays deferred with the debugger (on @task.V3.T154). Reopen
+    if: the user asks. After Host B: the browser slice, then type parity or P5.
