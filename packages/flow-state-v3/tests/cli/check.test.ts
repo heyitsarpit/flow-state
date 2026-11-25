@@ -112,6 +112,35 @@ describe("warnings never fail the check (CommandLine O5)", () => {
     });
 });
 
+describe("what is not a warning (CommandLine O5)", () => {
+  const linesWith = (stdout: string, facts: ReadonlyArray<string>) =>
+    stdout.split("\n").filter((line) => facts.every((fact) => line.includes(fact)));
+
+  it("CommandLine O5: an exit a reachable state takes is not reported; the unreachable one is, once", async () => {
+    const checked = await cli(["check", ...at(project("warnings"))]);
+
+    expect(linesWith(checked.stdout, ["ExitUnreachable", "Confirmed"])).toEqual([]);
+    expect(linesWith(checked.stdout, ["ExitUnreachable"])).toHaveLength(1);
+  });
+
+  it("CommandLine O5: a listed cancel warns only on a saved actor that drops it at disposal: once, at the saved machine", async () => {
+    const checked = await cli(["check", ...at(project("warnings"))]);
+    const cancels = linesWith(checked.stdout, ["CancelOnOwnedLane"]);
+
+    expect(cancels).toHaveLength(1);
+    expect(cancels[0]).toContain("LedgerMachine");
+    expect(linesWith(checked.stdout, ["Warnings/Keeping"])).toEqual([]);
+  });
+
+  it("Operations Q15: among the fixtures only draft's outline is a saved read kept no time", async () => {
+    const checked = await cli(["check", ...at(projectRoot)]);
+    const saved = linesWith(checked.stdout, ["SavedNeverKept"]);
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toContain("Draft/outline");
+  });
+});
+
 describe("flow graph and flow explain (CommandLine O1; Types R4)", () => {
   it("CommandLine O1: every alternative a fixture's Story took is a graph edge under the same name, and every emit it made", async () => {
     const graph = await cli(["graph", ...at(projectRoot)]);

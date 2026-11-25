@@ -48,11 +48,25 @@ const machineFindings = (machine: Machine) =>
     onSome: (compiled) => [...constructionFindings([machine]), ...machineWarnings(compiled)],
   });
 
+// Each finding once, at its first owner: a fragment two machines place warns under the first.
+const once = <F extends { readonly finding: Finding }>(found: ReadonlyArray<F>) => {
+  const seen = new Set<string>();
+
+  return found.filter(({ finding }) => {
+    const key = [finding.code, ...finding.path].join("\u0000");
+    const first = !seen.has(key);
+
+    seen.add(key);
+
+    return first;
+  });
+};
+
 // Every finding of an app: each machine's in key order, then the app's own.
 const appFindings = (app: App) => {
   const machines = Object.values(app.machines).map(machineOf);
 
-  return [
+  return once([
     ...machines.flatMap((machine) =>
       machineFindings(machine).map((finding) => ({
         finding,
@@ -65,7 +79,7 @@ const appFindings = (app: App) => {
       owner: app,
       id: app.id,
     })),
-  ];
+  ]);
 };
 
 const writtenAt = (location: Option.Option<Location>) =>
@@ -97,14 +111,16 @@ export const check = Effect.fn("check")(function* (projectRoot: string) {
     ? Option.some(yield* locator(root, path.join(root, "flow.config.ts")))
     : Option.none();
 
-  const checked = apps.map(({ app, found }) => ({
-    app,
-    found,
-    errors: found.filter(({ finding }) => severityOf(finding) === "error").length,
-  }));
+  const errorsOf = (found: ReadonlyArray<{ readonly finding: Finding }>) =>
+    found.filter(({ finding }) => severityOf(finding) === "error").length;
 
-  const lines = checked.flatMap(({ app, found, errors }) => [
-    renderWords(["app", app.id, `${errors} errors,`, `${found.length - errors} warnings`]),
+  const lines = apps.flatMap(({ app, found }) => [
+    renderWords([
+      "app",
+      app.id,
+      `${errorsOf(found)} errors,`,
+      `${found.length - errorsOf(found)} warnings`,
+    ]),
     ...found.map(({ finding, owner, id }) =>
       renderFinding(
         diagnosticOf(finding, Option.none()),
@@ -120,7 +136,7 @@ export const check = Effect.fn("check")(function* (projectRoot: string) {
 
   yield* Console.log(lines.join("\n"));
 
-  const errors = checked.reduce((sum, app) => sum + app.errors, 0);
+  const errors = errorsOf(apps.flatMap(({ found }) => found));
 
   if (errors > 0) return yield* new ChecksFailed({ errors });
 });

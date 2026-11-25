@@ -9,7 +9,7 @@
   "type": "module",
   "scripts": {
     "build": "nub run build:library",
-    "build:library": "nub run --filter flow-state build && nub run --filter flow-state check:packed-consumers",
+    "build:library": "nub run --filter flow-state-v3 build && node ./scripts/check-packed-consumer.mjs",
     "check": "vp check packages/flow-state-v3 && nub run check:effect && nub run check:plans && nub run check:references",
     "check:references": "oxlint -c tools/flow-state-lint/no-undeclared-schedule.oxlintrc.json wiki/plans/flow/references/checkout wiki/plans/flow/references/dispatch-desk",
     "check:effect": "effect-tsgo tsc -p packages/flow-state-v3/tsconfig.json",
@@ -31,7 +31,7 @@
     "test": "vp test",
     "test:browser": "node tools/browser/run.ts",
     "test:stress": "node --experimental-strip-types tools/stress/select.test.ts && FLOW_STRESS=1 vp test run packages/flow-state-v3",
-    "verify": "nub run check:toolchain && nub run lint:rules && nub run check && nub run test && nub run test:stress && nub run docs:build",
+    "verify": "nub run check:toolchain && nub run lint:rules && nub run check && nub run test && nub run test:stress && nub run build && node ./apps/docs/scripts/generate-api-reference.mjs --check && nub run docs:build",
     "test:coverage": "FLOW_COVERAGE=1 vp test run packages/flow-state-v3 --coverage",
     "report:unused": "knip --workspace packages/flow-state-v3 --no-exit-code"
   },

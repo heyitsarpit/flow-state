@@ -97,8 +97,8 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/close.ts",
-        find: "      return yield* Effect.fail(forgetFailed());",
-        replace: "      return yield* Effect.fail(forgetFailed());\n\n    if (opened) return;",
+        find: "      return yield* Effect.fail(unforgotten());",
+        replace: "      return yield* Effect.fail(unforgotten());\n\n    if (opened) return;",
       },
     ],
   },

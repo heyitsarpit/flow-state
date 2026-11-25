@@ -408,5 +408,5 @@ export const Outcome = {
  * The reason an error names: its `_tag`, or `Error` for an untagged one.
  */
 // FLOW_STATE_ALLOW_UNKNOWN: a commit's error is the application's own value.
-export const reasonOf = (error: unknown) =>
+export const tagOf = (error: unknown) =>
   Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag) ? error._tag : "Error";

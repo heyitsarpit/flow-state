@@ -25,8 +25,15 @@ const entered = (compiled: Compiled, target: Target) => {
   return [...node.chain, ...below];
 };
 
-// Every alternative a subroutine can take: the root's, and each level of a state reachable from
-// its default by the targets of alternatives it can take, guards counted as passable.
+// The host's fillings of the callbacks and exits of the slots placed at a node ("" for the root).
+const fillingsAt = (compiled: Compiled, at: string) =>
+  compiled.slots
+    .filter((slot) => slot.at === at)
+    .flatMap((slot) => [...slot.callbacks.values(), ...slot.exits.values()]);
+
+// Every alternative a subroutine can take: the root's and its slots' fillings, and each level and
+// filling of a state reachable from its default by the targets of alternatives it can take, guards
+// counted as passable.
 const reachableAlternatives = (compiled: Compiled) => {
   const reached = new Set<string>();
   const pending = [...entered(compiled, Target.State({ path: compiled.initial }))];
@@ -41,14 +48,14 @@ const reachableAlternatives = (compiled: Compiled) => {
     }
   };
 
-  take(compiled.root.values());
+  take([...compiled.root.values(), ...fillingsAt(compiled, "")]);
 
   for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
     const node = compiled.states.get(path);
 
     if (node !== undefined && !reached.has(path)) {
       reached.add(path);
-      take(node.on.values());
+      take([...node.on.values(), ...fillingsAt(compiled, path)]);
     }
   }
 

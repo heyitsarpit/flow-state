@@ -4,7 +4,7 @@ import { Room } from "../../fixtures/home/machines/room.ts";
 import { Flow, machine } from "../../src/index.ts";
 import { type Tokens, untyped } from "../untyped.ts";
 import { refusal } from "../refusals.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 // Declared schedules, the runtime half: the declaration on the definition, the body's placement
 // checked against it at construction (the twin rule), and each schedule's key and selection codec

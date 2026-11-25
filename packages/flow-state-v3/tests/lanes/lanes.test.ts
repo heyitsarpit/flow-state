@@ -14,7 +14,7 @@ import { attachInspector } from "../../src/host/inspect.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { FlowError } from "../../src/index.ts";
 import { played } from "../rules/played.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 const endings = (run: StoryRun) =>
   run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));

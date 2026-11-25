@@ -9,7 +9,7 @@ import { nestedConflictingTeam } from "../../fixtures/session/stories/values.ts"
 import { sessionFirst } from "../../fixtures/sign-in/stories/structure.ts";
 import { syncFirst } from "../../fixtures/sync/stories/structure.ts";
 import { customerFirst } from "../../fixtures/transfers/stories/structure.ts";
-import { InternalsId } from "../../src/host/inspect.ts";
+import { InternalsId } from "../../src/host/internals.ts";
 import {
   forkReloads,
   type RunFault,
@@ -21,7 +21,7 @@ import {
 import { checked } from "./rules.ts";
 import { switchedOn } from "../switches.ts";
 import { heldSlotsAt, shardOf, skippable, slices, startsOver } from "./sweep.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 const entries = manifests.flatMap((m) =>
   Object.values(m.app.machines).map((entry) => ("machine" in entry ? entry.machine : entry)),

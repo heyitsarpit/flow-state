@@ -100,7 +100,7 @@ const releaseOverdue: Finding = {
 };
 
 // A forget that cannot know it deleted everything, or whose store refused: the store's reason.
-const forgetFailed = (reason: StorageReason = "failed") =>
+const unforgotten = (reason: StorageReason = "failed") =>
   flowError([{ code: "StorageFailure", path: ["dispose", "forget"], details: { reason } }]);
 
 /**
@@ -129,13 +129,13 @@ export const makeForget = (
       : false;
 
     if (!opened || Option.isNone(store) || !driver.world().persistence || !driver.stored())
-      return yield* Effect.fail(forgetFailed());
+      return yield* Effect.fail(unforgotten());
 
     yield* store.value.load.pipe(
       Effect.flatMap((saved) =>
         store.value.write([...saved.keys()].map((key) => ({ key, value: Option.none() }))),
       ),
-      Effect.mapError((refused) => forgetFailed(refused.reason)),
+      Effect.mapError((refused) => unforgotten(refused.reason)),
     );
   });
 
@@ -225,7 +225,7 @@ export const makeClose = (
 
     const forgot = wanted.forget;
 
-    const deletion = () => (workClosed ? forget() : Effect.fail(forgetFailed()));
+    const deletion = () => (workClosed ? forget() : Effect.fail(unforgotten()));
 
     // The forget's own failure, when it failed: a refusal's diagnostics join the close's one
     // FlowError, and a forget that died is a failed cleanup of its phase.
@@ -292,7 +292,7 @@ export const makeClose = (
     join: (forgetting: boolean) =>
       Effect.flatMap(Fiber.join(shared), ({ ended, cleanups, overdue, forgot, forgotten }) => {
         // A forget asked once the close passed its own finds the Store released.
-        const late = forgot ? forgotten : forgetFailed().diagnostics;
+        const late = forgot ? forgotten : unforgotten().diagnostics;
         const forget = forgetting ? late : [];
 
         return Option.match(

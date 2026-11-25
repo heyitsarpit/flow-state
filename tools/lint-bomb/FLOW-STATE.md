@@ -34,8 +34,8 @@ The lint rules for Flow State v3 production code. The config is the `lint` block
   - `fixtures/` imports from `src/` only `src/index.ts`, `src/host/persistence.ts` and
     `src/host/testing/index.ts`, and nothing from `tests/` or `bench/`;
   - `tests/` and `bench/` import from `src/` only `src/index.ts`, `src/host/testing/index.ts`,
-    `src/host/persistence.ts`, `src/host/inspect.ts`, `src/host/trace.ts` and `src/host/cli/main.ts` (the CLI tests call
-    `main(argv)`, since there is no `flow` bin yet).
+    `src/host/persistence.ts`, `src/host/inspect.ts`, `src/host/internals.ts` (the internals tests and the bench read,
+    off every package route), `src/host/trace.ts` and `src/host/cli/main.ts` (the CLI tests call `main(argv)`).
 - Owners, enforced by `flow-state/owners-only` with plants in
   `tools/flow-state-lint/rules/owners-only.test.ts`: in `src/host/` outside `src/host/owners/`,
   `src/host/testing/`, `src/host/platform/`, `src/host/cli/` (a program of its own, which no

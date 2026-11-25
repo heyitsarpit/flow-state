@@ -338,3 +338,9 @@ export const decodeCanonical = (text: string) => {
     ),
   );
 };
+
+/**
+ * What a codec failure says: its reason at its path.
+ */
+export const reasonOf = (failure: CodecFailure) =>
+  CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });

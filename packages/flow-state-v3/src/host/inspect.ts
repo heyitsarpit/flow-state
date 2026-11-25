@@ -1,6 +1,6 @@
 import { Option } from "effect";
 import { Operation, operationOf } from "../core/compiled.ts";
-import { Evidence } from "../core/evidence.ts";
+import type { Evidence } from "../core/evidence.ts";
 import { laneKeyText } from "../core/lane-moves.ts";
 import { type Life, lifecycleOf } from "../core/life.ts";
 import type { Delivery } from "../core/ledger.ts";
@@ -51,7 +51,7 @@ export const attachInspector = entry(
   }),
 );
 
-export { Evidence };
+export type { Evidence };
 
 export type { EvidenceOf, LaneFact, ReportCode } from "../core/evidence.ts";
 
@@ -218,11 +218,3 @@ export const inspect: <R, A extends App>(runtime: Runtime<R, A>) => RuntimeCut<D
   "inspect",
   (runtime: Runtime) => cutOf(internalsOf(runtime).driver),
 );
-
-export { dataView } from "../core/data-view.ts";
-
-export { InternalsId } from "../core/compiled.ts";
-
-export { compiledOf, findingsOf } from "../compiled-of.ts";
-
-export { rebuilt } from "../machine.ts";

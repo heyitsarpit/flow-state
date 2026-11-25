@@ -1290,6 +1290,19 @@ tasks
             an error is never silenced. @task.V3.T31 may rename it. SharedTransaction counts a bound transaction as
             committed; chat, kanban and shop warn. Why: the user asked only that it can be silenced. Reverse: a
             per-transaction option on transaction().
+        comment     2026-11-25T01:17:14Z
+            Sidecar review of check and the source adapter (4 Haiku, high; lead verified each). Accepted and fixed:
+            exits and fan-out raises in slot fillings were not walked; a fragment two machines place warned twice (now
+            once per app, first owner); a spread or computed key after a key gave its line (now none); a call with more
+            than one argument was followed (now none); an alias export could win the identity map (aliases skipped);
+            `..name` refused as outside the root (one insideRoot helper, discover and locate); negatives added (a taken
+            exit, an unsaved or onDispose: false cancel, one SavedNeverKept across fixtures, a fragment id silenced);
+            faults owned-cancel-ignores-persist and shared-transaction-reads-only. Rejected: SharedTransaction counting
+            a bound transaction (decided above); block-scoped shadowing of a top-level const (rare, no line beats a
+            wrong one only there); type-only specifiers without `type` (verbatimModuleSyntax refuses them); one-line
+            comments and local accumulators (the codebase convention); unfiltered `saved` in Compiled (a core runtime
+            change outside this Task). Owed: no fixture nests a subroutine inside a subroutine, so the fillings walk has
+            no red.
     T23
         title       `nub run verify` builds and checks v3
         status      in_progress
@@ -1358,6 +1371,23 @@ tasks
             Flipping with the build (requirements lead, fix round, 2026-11-25): `tests/cli/cli.test.ts`'s "exports no
             CLI from the package's routes" asserts no `exports` and no `bin`; its package.json half is replaced by
             `tests/package/routes.test.ts`, its no-`main` half stays.
+        comment     2026-11-25T01:17:15Z
+            [decided: agent builder 2026-11-25] The package ships built: `nub run build` packs src with `vp pack --root
+            src --dts` to dist (four routes and the flow bin, src/host/cli/bin.ts on NodeServices), effect a peer,
+            @effect/platform-node and oxc-parser dependencies; the routes test pins the map and bin. Internals tests
+            read (dataView, InternalsId, compiledOf, findingsOf, rebuilt, the Evidence value) moved to
+            src/host/internals.ts, which no route exports; the import lint allows it for tests and bench. Why: Node
+            strips no types under node_modules, so a consumer needs JS. Reverse: ship sources with a loader.
+        comment     2026-11-25T01:17:16Z
+            Verify steps, old to new (C2 false-pass check): check:toolchain (now reads v3 package.json; frozen and
+            rewrite version checks dropped), lint:rules, check, test, test:stress kept; new: build (pack v3 plus
+            scripts/check-packed-consumer.mjs), the API reference --check, docs:build (generator reads v3 routes,
+            descriptions from doc comments, an undocumented export fails). Dropped only the frozen package build checks
+            (vnext declarations, build output) that served packages/flow-state. Review (Haiku, high): accepted smoke
+            reads routes and bin from the packed package.json, checks every target exists, runs the bin by its shebang,
+            refuses test-runner imports, requires 0 errors per app; rejected lockfile drift (`nub install
+            --frozen-lockfile --offline` accepts nub.lock); noted the smoke check loads fixtures from source, so only
+            the CLI comes from the tarball.
     T73
         title       UI primitives, third wave: combobox, tree and token input fixtures
         status      draft

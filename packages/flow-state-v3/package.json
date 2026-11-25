@@ -2,5 +2,39 @@
   "name": "flow-state-v3",
   "version": "0.0.0",
   "private": true,
-  "type": "module"
+  "bin": {
+    "flow": "./dist/host/cli/bin.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./testing": {
+      "types": "./dist/host/testing/index.d.mts",
+      "import": "./dist/host/testing/index.mjs"
+    },
+    "./inspect": {
+      "types": "./dist/host/inspect.d.mts",
+      "import": "./dist/host/inspect.mjs"
+    },
+    "./persistence": {
+      "types": "./dist/host/persistence.d.mts",
+      "import": "./dist/host/persistence.mjs"
+    }
+  },
+  "scripts": {
+    "build": "vp pack --no-config --logLevel warn --no-report --root src --dts --tsconfig tsconfig.json src/index.ts src/host/testing/index.ts src/host/inspect.ts src/host/persistence.ts src/host/cli/bin.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.4",
+    "oxc-parser": "0.154.0"
+  },
+  "peerDependencies": {
+    "effect": "4.1.4"
+  }
 }

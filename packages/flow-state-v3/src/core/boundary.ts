@@ -10,7 +10,7 @@ import {
   SchemaParser,
 } from "effect";
 import { inert } from "../entry.ts";
-import { Canonical, CodecFailure, writeCanonical } from "./codec.ts";
+import { Canonical, reasonOf, writeCanonical } from "./codec.ts";
 import type { Values } from "./compiled.ts";
 
 type Ast = SchemaAST.AST;
@@ -440,9 +440,6 @@ const typedOf = <T>(parsed: Parsed) =>
         parsed.value as T,
       )
     : Result.fail<"schema">("schema");
-
-const reasonOf = (failure: CodecFailure) =>
-  CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });
 
 /**
  * A Schema's walkers: its encode to its encoded form, its decode, its type-side check, and its

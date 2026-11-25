@@ -28,7 +28,7 @@ import {
   type World,
 } from "../core/world.ts";
 import { flowError, flowErrorOf, lifeRejection, raise } from "../error.ts";
-import { OutcomeFailure, OutcomeUnknown, reasonOf } from "../flow.ts";
+import { OutcomeFailure, OutcomeUnknown, tagOf } from "../flow.ts";
 import { makeEdge } from "./edge.ts";
 import {
   combinedOf,
@@ -67,15 +67,15 @@ const resultOf = (kind: "read" | "write") => (ending: Ending<unknown>) =>
     Interrupted: () => CallResult.Interrupted(),
     Failed: ({ error }) => {
       if (error instanceof OutcomeUnknown)
-        return CallResult.Unknown({ reason: reasonOf(error.error), error: error.error });
+        return CallResult.Unknown({ reason: tagOf(error.error), error: error.error });
 
       if (error instanceof OutcomeFailure)
-        return CallResult.Failure({ reason: reasonOf(error.error), error: error.error });
+        return CallResult.Failure({ reason: tagOf(error.error), error: error.error });
 
       if (kind === "write" && Cause.isTimeoutError(error))
         return CallResult.Unknown({ reason: "TimeoutError", error });
 
-      return CallResult.Failure({ reason: reasonOf(error), error });
+      return CallResult.Failure({ reason: tagOf(error), error });
     },
   });
 

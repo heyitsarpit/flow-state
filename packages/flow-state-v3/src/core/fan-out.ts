@@ -11,10 +11,12 @@ export type FanOutNeverHandled = {
   readonly event: string;
 };
 
-// Every handler level of a Compiled: its root's, then each state's.
+// Every handler level of a Compiled: its root's, then each state's, then its slots' fillings of
+// their callbacks and exits.
 const levelsOf = (compiled: Compiled) => [
   compiled.root,
   ...[...compiled.states.values()].map((node) => node.on),
+  ...compiled.slots.flatMap((slot) => [slot.callbacks, slot.exits]),
 ];
 
 /**

@@ -3,405 +3,272 @@
     {
       "id": "core",
       "title": "Core",
-      "importPath": "flow-state",
-      "description": "Live named exports for core builders, runtime wiring, and state-owned commands.",
+      "importPath": "flow-state-v3",
+      "description": "Definitions, machines, contracts, apps and the Runtime.",
       "entries": [
         {
-          "name": "createKey",
-          "description": "Stable resource keys.",
-          "href": "/reference/resources"
-        },
-        {
-          "name": "createTag",
-          "description": "Shared invalidation tags.",
-          "href": "/reference/resources"
-        },
-        {
           "name": "resource",
-          "description": "Canonical shared reads.",
-          "href": "/reference/resources"
+          "description": "Declares a resource: a server read with its key and lookup.",
+          "href": "/reference/api#core"
         },
         {
           "name": "transaction",
-          "description": "Typed writes with preview, routes, invalidation, and concurrency.",
-          "href": "/reference/transactions"
+          "description": "Declares a transaction: a server write with its key, concurrency and commit.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "definition",
+          "description": "Declares a machine's structure: its states, events, memory and operations.",
+          "href": "/reference/api#core"
         },
         {
           "name": "machine",
-          "description": "Workflow state, legal events, guards, updates, and state-owned work.",
-          "href": "/reference/machines"
+          "description": "Compiles a definition and its handlers into a Machine.",
+          "href": "/reference/api#core"
         },
         {
-          "name": "view",
-          "description": "Optional multi-source UI projections.",
-          "href": "/reference/views-react"
+          "name": "subroutine",
+          "description": "Declares a subroutine: a fragment that is a state, with its own states, entered at its default and left by its exits.",
+          "href": "/reference/api#core"
         },
         {
-          "name": "module",
-          "description": "Domain manifests with inventory, fixtures, and validation.",
-          "href": "/guide/app-structure"
+          "name": "trait",
+          "description": "Declares a trait: a fragment of memory and handlers placed on a machine's root or on a state, one instance, or one copy per entry of a host list with `.each`.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "send",
+          "description": "Sends a public event to another actor, as a later turn of the target.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "Diagnostic",
+          "description": "Diagnostic's Schema and constructor.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "FlowError",
+          "description": "Every Flow failure at a host boundary: one error with a closed code and every finding.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "render",
+          "description": "Prints one Diagnostic, every unsafe character escaped.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "renderAll",
+          "description": "Prints every Diagnostic of a FlowError in order, and nothing of its Cause.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "deny",
+          "description": "A guard's refusal with a literal code.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "Flow",
+          "description": "Flow's markers for definitions and schedules.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "Outcome",
+          "description": "How a commit classifies its ending.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "actorRef",
+          "description": "Names a shared actor.",
+          "href": "/reference/api#core"
         },
         {
           "name": "app",
-          "description": "App composition from modules.",
-          "href": "/guide/app-structure"
+          "description": "Declares an app: the closed list of machines a Runtime may run.",
+          "href": "/reference/api#core"
         },
         {
-          "name": "runtime",
-          "description": "Runtime bridge for resources, actors, inspection, and boot hydration.",
-          "href": "/reference/runtime"
+          "name": "runtimeSetup",
+          "description": "Sets up a Runtime over an app: `construct()` is synchronous and inert.",
+          "href": "/reference/api#core"
         },
         {
-          "name": "selectView",
-          "description": "View selection outside React.",
-          "href": "/reference/views-react"
-        },
-        {
-          "name": "outcomes",
-          "description": "Transaction outcome routing.",
-          "href": "/reference/transactions"
-        },
-        {
-          "name": "store",
-          "description": "Store installers for live and test runtimes.",
-          "href": "/reference/runtime"
-        },
-        {
-          "name": "orchestrators",
-          "description": "Orchestrator installers for live and test runtimes.",
-          "href": "/reference/runtime"
-        },
-        {
-          "name": "ensure",
-          "description": "Required resource dependency for a state.",
-          "href": "/reference/resources"
-        },
-        {
-          "name": "observe",
-          "description": "Active subscription to a resource.",
-          "href": "/reference/resources"
-        },
-        {
-          "name": "refresh",
-          "description": "Explicit resource refresh.",
-          "href": "/reference/resources"
-        },
-        {
-          "name": "run",
-          "description": "Run a transaction from a state.",
-          "href": "/reference/transactions"
-        },
-        {
-          "name": "patch",
-          "description": "Patch a resource and record receipts.",
-          "href": "/reference/resources"
-        },
-        {
-          "name": "invalidate",
-          "description": "Mark refs, tags, or filters stale.",
-          "href": "/reference/resources"
-        },
-        {
-          "name": "stream",
-          "description": "State-scoped ongoing values.",
-          "href": "/reference/streams-time"
-        },
-        {
-          "name": "after",
-          "description": "One-shot delayed transitions.",
-          "href": "/reference/streams-time"
-        },
-        {
-          "name": "child",
-          "description": "Parent-owned child actors.",
-          "href": "/reference/machines"
-        },
-        {
-          "name": "can",
-          "description": "Legal-command checks.",
-          "href": "/reference/machines"
-        }
-      ]
-    },
-    {
-      "id": "react",
-      "title": "React",
-      "importPath": "flow-state/react",
-      "description": "React-only runtime bindings for providers, actor reads, resource reads, and view reads.",
-      "entries": [
-        {
-          "name": "FlowProvider",
-          "description": "Runtime boundary for React hooks.",
-          "href": "/reference/views-react"
-        },
-        {
-          "name": "useResource",
-          "description": "Provider-backed resource reads.",
-          "href": "/reference/views-react"
-        },
-        {
-          "name": "useActor",
-          "description": "Provider-backed actor creation and subscription.",
-          "href": "/reference/views-react"
-        },
-        {
-          "name": "useView",
-          "description": "Explicit view projection in React.",
-          "href": "/reference/views-react"
+          "name": "RuntimeDefaults",
+          "description": "The Runtime's named defaults: every timing and pacing value it runs on, each defined here once.",
+          "href": "/reference/api#core"
         }
       ]
     },
     {
       "id": "testing",
       "title": "Testing",
-      "importPath": "flow-state/testing",
-      "description": "Focused builders, story helpers, controlled streams, and debug formatters for testing lanes.",
+      "importPath": "flow-state-v3/testing",
+      "description": "Stories, fakes, the project config and the store contract.",
       "entries": [
         {
-          "name": "test",
-          "description": "Preferred builder for focused `test(machine).with(...).run()` scenarios.",
-          "href": "/reference/testing"
+          "name": "forkReloads",
+          "description": "Runs a reload at every position of a Story, each forked from the world saved there instead of replayed from boot.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "flowTest",
-          "description": "Narrow migration alias for `flowTest(machine).start()`.",
-          "href": "/reference/testing"
+          "name": "Story",
+          "description": "Scripts runs of an app as data.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "createControlledStream",
-          "description": "Deterministic stream control for harness and runtime tests.",
-          "href": "/guide/testing"
+          "name": "defineConfig",
+          "description": "Declares a project's Flow config, the default export of its `flow.config.ts`.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "runFlowScenario",
-          "description": "Execute default-start or snapshot-start stories in tests.",
-          "href": "/reference/testing"
+          "name": "storeContract",
+          "description": "Checks a `Store` Layer against the store's contract, as Flow checks its own adapters.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "runFlowScenarioWithDiagnostics",
-          "description": "Execute a story and keep the pending-work diagnostics alongside the run result.",
-          "href": "/reference/testing"
+          "name": "Fake",
+          "description": "Stands in for the world outside the app in a Story.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "scenarioToReport",
-          "description": "Turn a Scenario outcome into a reusable pass/fail report.",
-          "href": "/reference/testing"
+          "name": "FakeCleanupDied",
+          "description": "A fake call's cleanup died as the call was interrupted: the defect of `cleanup(\"dies\")`.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "createScenarioEvidence",
-          "description": "Project one bounded Scenario status object for programmatic and CLI consumers.",
-          "href": "/reference/testing"
+          "name": "FakeCleanupFailed",
+          "description": "A fake call's cleanup failed as the call was interrupted: the typed error of `cleanup(\"fails\")`.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "formatHarnessTracePretty",
-          "description": "Pretty-print a harness trace for debugging.",
-          "href": "/guide/testing"
+          "name": "FakeLost",
+          "description": "A fake call's answer was lost: the lost error of a server that stands behind no port, such as one that only holds truth for its controls.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "formatPendingWorkPretty",
-          "description": "Pretty-print pending work while a test is stuck.",
-          "href": "/guide/testing"
+          "name": "Step",
+          "description": "The step words a script writes by hand, with the matchers for Step.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "formatScenarioTranscript",
-          "description": "Format scenario receipts as a readable transcript.",
-          "href": "/guide/testing"
+          "name": "StoryFailed",
+          "description": "A run's fault of its script, not of the app: it rejects `run()`.",
+          "href": "/reference/api#testing"
         },
         {
-          "name": "formatTransactionEventsPretty",
-          "description": "Pretty-print transaction receipts and routed events.",
-          "href": "/guide/testing"
-        }
-      ]
-    },
-    {
-      "id": "server",
-      "title": "Server",
-      "importPath": "flow-state/server",
-      "description": "Request-scoped runtime boot helpers and typed boot payload boundaries.",
-      "entries": [
+          "name": "StoryTurnLimit",
+          "description": "A step ran past a turn or settle limit: it rejects `run()` with the evidence so far.",
+          "href": "/reference/api#testing"
+        },
         {
-          "name": "withRequestRuntime",
-          "description": "Create and dispose one runtime per server request.",
-          "href": "/guide/server-hydration"
+          "name": "evidenceOf",
+          "description": "Every evidence record that names one event of one definition, in order: its turns, deliveries, unhandled arrivals, denials and dropped sends.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "publishedOf",
+          "description": "Every snapshot one actor published in a run, in order, its state and memory typed by its definition.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "turnsOf",
+          "description": "Every turn one event of one definition ran, in order.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "generate",
+          "description": "Runs one drawing of a fixture's samples, or of several fixtures' in one Runtime, from a seed and returns the run it gives.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "profileTables",
+          "description": "What each drawing draws: a person's steps, the server's answers and the store's writes, each by weight out of 100, and a run's length as the least and most draws.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "propertyTest",
+          "description": "Generates runs of a fixture, or of several fixtures in one Runtime, from seeds and applies properties to each.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "print",
+          "description": "Prints steps as a chained `Story.app(...)` expression over a fixture's samples, to paste into the fixture as ordinary Story code.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "samplesOf",
+          "description": "Declares a fixture's samples for generated runs.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "FAULTS",
+          "description": "The faults the pair sweep gives a write in each phase: a reload, a lost answer, a refused storage write, the actor's disposal, forget and release, and the Runtime's disposal with its bound.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "PHASES",
+          "description": "The phases a write's head can stand in, as the pair sweep crosses them.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "pairSweep",
+          "description": "Drives a fixture until a write stands in each phase, then gives it each fault, quiets the world and applies the properties.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "recordLiterals",
+          "description": "Every string literal the record codecs name (channels, holds, tags, statuses): the other valid values a literal slot of a saved record may be swapped for.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "writerDecodes",
+          "description": "Whether a saved record's JSON decodes, strictly, by the one Shape codec of its kind that the writer encodes with and the boot decodes with: an actor key's position, a work key's work, an entry key's saved read entry.",
+          "href": "/reference/api#testing"
         }
       ]
     },
     {
       "id": "inspect",
       "title": "Inspect",
-      "importPath": "flow-state/inspect",
-      "description": "Machine analysis, behavior-contract builders, trace formatting, story descriptors, and live runtime inspection helpers.",
+      "importPath": "flow-state-v3/inspect",
+      "description": "A Runtime's evidence and its inspection cut.",
       "entries": [
         {
-          "name": "graphOf",
-          "description": "Machine graph descriptors.",
-          "href": "/reference/inspection"
+          "name": "attachInspector",
+          "description": "Attaches a callback to a Runtime's evidence.",
+          "href": "/reference/api#inspect"
         },
         {
-          "name": "buildBehaviorContract",
-          "description": "Build the canonical app-level behavior contract from an assembled app and explicit stories.",
-          "href": "/reference/inspection"
+          "name": "inspect",
+          "description": "Reads a Runtime's state as a RuntimeCut.",
+          "href": "/reference/api#inspect"
+        }
+      ]
+    },
+    {
+      "id": "persistence",
+      "title": "Persistence",
+      "importPath": "flow-state-v3/persistence",
+      "description": "Stores a Runtime saves its records to.",
+      "entries": [
+        {
+          "name": "Store",
+          "description": "A scope's durable store, as a persisted Runtime uses it: every record of the scope at boot, and atomic batches after.",
+          "href": "/reference/api#persistence"
         },
         {
-          "name": "diffBehaviorContracts",
-          "description": "Compare two behavior contracts section-by-section, with optional module-slice filtering before diffing.",
-          "href": "/reference/behavior"
+          "name": "StorageFailure",
+          "description": "The store refused a load or a batch, so nothing in the batch landed.",
+          "href": "/reference/api#persistence"
         },
         {
-          "name": "renderBehaviorContract",
-          "description": "Render the shared behavior brief from the canonical contract.",
-          "href": "/reference/behavior"
+          "name": "StoreScope",
+          "description": "Which app and scope a `Store` holds: the Runtime provides it while it builds its services.",
+          "href": "/reference/api#persistence"
         },
         {
-          "name": "renderBehaviorCoverage",
-          "description": "Render the detailed story-coverage view from the live behavior gateway inputs.",
-          "href": "/reference/behavior"
-        },
-        {
-          "name": "renderBehaviorDiff",
-          "description": "Render the human-readable report from a structured behavior-contract diff.",
-          "href": "/reference/behavior"
-        },
-        {
-          "name": "sliceBehaviorContract",
-          "description": "Derive a module-focused behavior lens from the assembled app contract.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "captureTrace",
-          "description": "Capture a trace descriptor from a snapshot.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "analyzeTrace",
-          "description": "Machine-aware analysis from a captured trace.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "diffTrace",
-          "description": "Section-by-section comparison of two traces.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "exportTraceArtifact",
-          "description": "Export a versioned JSON-safe trace artifact.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "importTraceArtifact",
-          "description": "Validate and rehydrate a trace artifact.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "compressTraceArtifact",
-          "description": "Gzip a trace artifact for transport or storage.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "decompressTraceArtifact",
-          "description": "Restore a gzipped trace artifact.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "summarizeTrace",
-          "description": "Concise incident summary from a trace.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatTrace",
-          "description": "Format a captured trace.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatTracePretty",
-          "description": "Pretty-print a captured trace.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "whyNoTransition",
-          "description": "Explain why an event had no legal transition.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatNoTransitionSummary",
-          "description": "Summarize why an event could not transition.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatResourceFreshnessReport",
-          "description": "Summarize resource freshness changes from a trace.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatTransactionOverlapSummary",
-          "description": "Summarize overlapping transaction activity.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatRehydrationSummary",
-          "description": "Summarize boot and rehydration facts from a trace.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "flowStories",
-          "description": "Story descriptors for docs and inspection.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "storyToDoc",
-          "description": "Turn a story into a docs-friendly descriptor.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "attachInspectionSink",
-          "description": "Stream live runtime inspection entries into a sink.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "createInspectionBufferSink",
-          "description": "Buffer inspection messages in memory.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatInspectionEvent",
-          "description": "Format one inspection event.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatInspectionEventPretty",
-          "description": "Pretty-print one inspection event.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatInspectionTimeline",
-          "description": "Format an inspection timeline.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "formatInspectionTimelinePretty",
-          "description": "Pretty-print an inspection timeline.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "createLocalInspectionProof",
-          "description": "Combine trace and inspection events into a local proof.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "inspectActions",
-          "description": "Inspect action scheduling and execution facts.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "inspectMicrosteps",
-          "description": "Inspect microstep expansion and ordering facts.",
-          "href": "/reference/inspection"
-        },
-        {
-          "name": "inspectTransition",
-          "description": "Inspect one transition attempt in detail.",
-          "href": "/reference/inspection"
+          "name": "layerIndexedDb",
+          "description": "The scope's records in the page's IndexedDB, as a `Store` Layer.",
+          "href": "/reference/api#persistence"
         }
       ]
     }

@@ -36,7 +36,7 @@ import type { Evidence } from "../../src/host/inspect.ts";
 import type { ActorRef } from "../../src/index.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { before } from "../checkout.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 // What `runtime.unsettledWrites()` said at a checkpoint.
 const unsettledAt = (cut: Cut) => cut.unsettled;

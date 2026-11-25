@@ -16,18 +16,13 @@ function installedVersion(packageName, owner = root) {
 }
 
 const rootPackage = readJson("package.json");
-const flowPackage = readJson("packages", "flow-state", "package.json");
-const rewritePackage = readJson("packages", "flow-state-rewrite", "package.json");
-const flowRoot = join(root, "packages", "flow-state");
-const rewriteRoot = join(root, "packages", "flow-state-rewrite");
-const rootRequire = createRequire(join(root, "package.json"));
+const flowPackage = readJson("packages", "flow-state-v3", "package.json");
+const flowRoot = join(root, "packages", "flow-state-v3");
 const baseTsconfig = readJson("tsconfig.base.json");
 const expected = {
   typescript: rootPackage.devDependencies.typescript,
   nodeTypes: rootPackage.devDependencies["@types/node"],
   effect: rootPackage.devDependencies.effect,
-  legacyEffect: flowPackage.devDependencies.effect,
-  rewriteEffect: rewritePackage.dependencies.effect,
   languageService: rootPackage.devDependencies["@effect/language-service"],
 };
 
@@ -55,30 +50,15 @@ if (rootPackage.engines.node !== ">=22.18.0") {
 checkVersion("TypeScript", "typescript", expected.typescript);
 checkVersion("Node types", "@types/node", expected.nodeTypes);
 checkVersion("Effect", "effect", expected.effect);
-checkVersion("Frozen package Effect", "effect", expected.legacyEffect, flowRoot);
-checkVersion("Rewrite Effect", "effect", expected.rewriteEffect, rewriteRoot);
-checkVersion(
-  "Frozen Node platform",
-  "@effect/platform-node",
-  flowPackage.dependencies["@effect/platform-node"],
-  flowRoot,
-);
-checkVersion(
-  "Rewrite test adapter",
-  "@effect/vitest",
-  rewritePackage.devDependencies["@effect/vitest"],
-  rewriteRoot,
-);
-for (const packageName of ["@effect/platform-node", "@effect/platform-node-shared"]) {
-  const owner = dirname(rootRequire.resolve(`${packageName}/package.json`));
-  checkVersion(`${packageName} Effect`, "effect", expected.legacyEffect, owner);
+checkVersion("Package Effect", "effect", flowPackage.peerDependencies.effect, flowRoot);
+for (const [name, version] of Object.entries(flowPackage.dependencies)) {
+  checkVersion(`Package dependency ${name}`, name, version, flowRoot);
 }
-checkVersion(
-  "Frozen shared Node platform",
-  "@effect/platform-node-shared",
-  flowPackage.dependencies["@effect/platform-node"],
-  flowRoot,
-);
+for (const packageName of ["@effect/platform-node", "@effect/platform-node-shared"]) {
+  const owner = dirname(createRequire(join(root, "package.json")).resolve(`${packageName}/package.json`));
+  checkVersion(`${packageName} Effect`, "effect", expected.effect, owner);
+}
+const rootRequire = createRequire(join(root, "package.json"));
 const vitePlusRequire = createRequire(rootRequire.resolve("vite-plus/package.json"));
 const effectVitestRequire = createRequire(rootRequire.resolve("@effect/vitest/package.json"));
 if (
@@ -86,9 +66,6 @@ if (
   effectVitestRequire.resolve("vitest/package.json")
 ) {
   failures.push("Vite Plus and @effect/vitest must resolve the same Vitest instance");
-}
-if (expected.rewriteEffect !== expected.effect) {
-  failures.push("Workspace and rewrite must use the same Effect version");
 }
 checkVersion("Effect language service", "@effect/language-service", expected.languageService);
 
@@ -132,7 +109,6 @@ console.log(
     `TypeScript ${expected.typescript}`,
     `@types/node ${expected.nodeTypes}`,
     `Effect ${expected.effect}`,
-    `frozen Effect ${expected.legacyEffect}`,
     `@effect/language-service ${expected.languageService}`,
   ].join(" | "),
 );

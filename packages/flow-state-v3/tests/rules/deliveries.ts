@@ -1,5 +1,6 @@
 import { Option } from "effect";
-import { Evidence, type EvidenceOf } from "../../src/host/inspect.ts";
+import type { EvidenceOf } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 

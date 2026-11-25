@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { Option, Predicate, Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { compiledOf, InternalsId } from "../../src/host/inspect.ts";
+import { compiledOf, InternalsId } from "../../src/host/internals.ts";
 import { loose } from "../../src/test/loose.ts";
 
 type Compiled = ReturnType<typeof compiledOf>;

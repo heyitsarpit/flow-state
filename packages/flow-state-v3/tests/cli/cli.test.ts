@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -187,17 +187,9 @@ describe("configuration discovery (CommandLine O6)", () => {
 });
 
 describe("public routes", () => {
-  // Flips when the package gains its exports map and the flow bin
-  // (tests/package/routes.test.ts); only the routes' no-`main` half stays.
+  // The bin and the exports map are tests/package/routes.test.ts's; no route exports main itself.
   it("exports no CLI from the package's routes", () => {
     expect(Object.keys(root)).not.toContain("main");
     expect(Object.keys(testing)).not.toContain("main");
-
-    const pkg: unknown = JSON.parse(
-      readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-    );
-
-    expect(pkg).not.toHaveProperty("exports");
-    expect(pkg).not.toHaveProperty("bin");
   });
 });

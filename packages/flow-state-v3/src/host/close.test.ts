@@ -1,5 +1,16 @@
 import assert from "node:assert/strict";
-import { Cause, Context, Duration, Effect, Exit, Layer, Option, Result, Schema } from "effect";
+import {
+  Cause,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  Latch,
+  Layer,
+  Option,
+  Result,
+  Schema,
+} from "effect";
 import { describe, it } from "vite-plus/test";
 import {
   actorRef,
@@ -546,6 +557,39 @@ describe("the close's own failures (Runtime O6)", () => {
     assert.ok(
       firstCauseIn(ready).includes("the store's load did not abort"),
       "the boot's failure kept",
+    );
+    assert.ok(Option.isSome(Option.fromUndefinedOr(disposing.pollUnsafe())), "dispose ended");
+  });
+
+  it("Runtime O6: a services Layer that fails while dispose cuts the boot makes ready fail RuntimeDisposed, keeping the services' failure", () => {
+    const tab = platformOver(new Map(), 1);
+    const gate = Latch.makeUnsafe();
+
+    const services = Layer.merge(
+      bell,
+      Layer.effectDiscard(
+        Effect.uninterruptible(
+          gate.await.pipe(Effect.andThen(Effect.fail("the services refused to start"))),
+        ),
+      ),
+    );
+
+    const built = testing.build({ app: notes, services }, tab.platform);
+    const booting = Effect.runFork(built.runtime.ready());
+    tab.settle();
+    const disposing = Effect.runFork(built.runtime.dispose());
+    tab.settle();
+    gate.openUnsafe();
+    tab.settle();
+    tab.advance(Duration.toMillis(RuntimeDefaults.disposalBound));
+    tab.settle();
+
+    const ready = Option.fromUndefinedOr(booting.pollUnsafe());
+
+    assert.deepStrictEqual(codesIn(ready), ["RuntimeDisposed"]);
+    assert.ok(
+      firstCauseIn(ready).includes("the services refused to start"),
+      "the services' failure kept",
     );
     assert.ok(Option.isSome(Option.fromUndefinedOr(disposing.pollUnsafe())), "dispose ended");
   });

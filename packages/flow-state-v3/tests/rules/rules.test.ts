@@ -3,12 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { checkout } from "../../fixtures/shop/app.ts";
 import { shopStory } from "../../fixtures/shop/stories/usual.ts";
 import { lostThenReload } from "../../fixtures/transfers/stories/usual.ts";
-import {
-  type ActorKey,
-  type AttemptId,
-  Evidence,
-  type RuntimeCut,
-} from "../../src/host/inspect.ts";
+import type { ActorKey, AttemptId, RuntimeCut } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { type Cut, Step, type StoryRun, type Tab } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { acknowledgedBeforeSent, oneBatchOut } from "./batches.ts";

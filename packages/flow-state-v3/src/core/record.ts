@@ -1,5 +1,5 @@
 import { Option, Result } from "effect";
-import { CodecFailure, encodeCanonical } from "./codec.ts";
+import { encodeCanonical, reasonOf } from "./codec.ts";
 import { InternalsId, type Compiled, Source, type Values } from "./compiled.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
 import { parseOwner } from "./record-key.ts";
@@ -8,9 +8,6 @@ import { stampOf } from "./stamp.ts";
 import { sameForm, type Selected } from "./slots.ts";
 import type { ActorId, ActorRecord } from "./world.ts";
 import type { Instance } from "./instances.ts";
-
-const reasonOf = (failure: CodecFailure) =>
-  CodecFailure.$match(failure, { Malformed: ({ reason, path }) => `${reason} at ${path}` });
 
 /**
  * A record's canonical text in its envelope, stamped with the definition that wrote it, or why it

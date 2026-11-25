@@ -40,7 +40,7 @@ import { Team } from "../../fixtures/session/machines/team.ts";
 import { attachInspector } from "../../src/host/inspect.ts";
 import { FlowError } from "../../src/index.ts";
 import { played } from "../rules/played.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 // The fields read off a stored avatar record; a change to its format fails the decode.
 const AvatarRecord = Schema.fromJsonString(

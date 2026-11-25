@@ -1,16 +1,16 @@
 import { Effect, type Option, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
-import {
-  type ActorKey,
-  type AttemptId,
-  type Channel,
-  Evidence,
-  type EvidenceOf,
-  type LaneFact,
-  type PhaseTag,
-  type ReportCode,
-  type RuntimeCut,
+import type {
+  ActorKey,
+  AttemptId,
+  Channel,
+  EvidenceOf,
+  LaneFact,
+  PhaseTag,
+  ReportCode,
+  RuntimeCut,
 } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import {
   type EventRecord,
   evidenceOf,

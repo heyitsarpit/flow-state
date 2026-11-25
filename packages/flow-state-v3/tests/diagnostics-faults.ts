@@ -221,4 +221,19 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
       },
     ],
   },
+
+  {
+    name: "boot-cut-drops-failure",
+    tests: ["src/host/close.test.ts"],
+    says: "a boot dispose cut short fails ready RuntimeDisposed and drops what failed the boot",
+    rule: "Runtime O6",
+    edits: [
+      {
+        file: "src/host/runtime.ts",
+        find: '[lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],\n                    Cause.fail(error),',
+        replace:
+          '[lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],\n                    Cause.empty,',
+      },
+    ],
+  },
 ];

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { Option } from "effect";
 import type { Manifest } from "../../fixtures/index.ts";
-import { compiledOf, dataView, rebuilt } from "../../src/host/inspect.ts";
+import { compiledOf, dataView, rebuilt } from "../../src/host/internals.ts";
 import type { Machine } from "../../src/index.ts";
 
 // A machine's extent: its states, and its deepest state's depth.

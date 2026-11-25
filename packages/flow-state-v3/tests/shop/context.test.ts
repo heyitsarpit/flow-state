@@ -8,13 +8,13 @@ import {
 } from "../../fixtures/shop/stories/context.ts";
 import { BURST, LARGE, largePulse, pulseBurst } from "../../fixtures/shop/stories/load.ts";
 import { mixedProviderPulse, unhandledPulse } from "../../fixtures/shop/stories/structure.ts";
-import { dataView } from "../../src/host/inspect.ts";
+import { dataView } from "../../src/host/internals.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
 import { LIMITS } from "../limits.ts";
 import { checked } from "../rules/rules.ts";
 import { played } from "../rules/played.ts";
 import { refusal } from "../refusals.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 const line = (variantId: string, quantity: number) => ({ variantId, quantity });
 

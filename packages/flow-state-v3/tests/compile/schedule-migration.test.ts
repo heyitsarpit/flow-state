@@ -5,7 +5,7 @@ import { manifests } from "../../fixtures/index.ts";
 import { Flow } from "../../src/index.ts";
 import { untyped } from "../untyped.ts";
 import { refusal } from "../refusals.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 // Every user of schedules migrated to the declared form, and the old form deleted. Each check is
 // inverted until the last user moves.

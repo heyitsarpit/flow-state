@@ -28,8 +28,16 @@ describe("the package's routes (Package O1)", () => {
     for (const target of Object.values(routes)) expect(Object.keys(target)).toContain("import");
   });
 
-  it("CommandLine O1: the package has the flow bin", () => {
-    expect(Object.keys(pkg.bin ?? {})).toEqual(["flow"]);
+  it("CommandLine O1: the package has the flow bin, built from the CLI's bin module", () => {
+    expect(pkg.bin).toEqual({ flow: "./dist/host/cli/bin.mjs" });
+  });
+
+  it("Package O1: each route's import and types are the built module of its source", () => {
+    expect(pkg.exports?.["."]).toEqual({ types: "./dist/index.d.mts", import: "./dist/index.mjs" });
+    expect(pkg.exports?.["./testing"]).toEqual({
+      types: "./dist/host/testing/index.d.mts",
+      import: "./dist/host/testing/index.mjs",
+    });
   });
 
   it("Package O1: the inspect route exports only its Plan names, no internals a test or the bench reached for", async () => {
@@ -38,5 +46,6 @@ describe("the package's routes (Package O1)", () => {
     const named = new Set(["attachInspector", "inspect", "render", "trace"]);
 
     expect(Object.keys(route).filter((name) => !named.has(name))).toEqual([]);
+    expect(Object.keys(route)).toEqual(expect.arrayContaining(["attachInspector", "inspect"]));
   });
 });

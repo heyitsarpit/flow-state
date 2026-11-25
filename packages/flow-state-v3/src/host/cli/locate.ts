@@ -7,7 +7,7 @@ import {
   parseSync,
   type Program,
 } from "oxc-parser";
-import { load } from "./discover.ts";
+import { insideRoot, load } from "./discover.ts";
 
 /**
  * Where a finding's owner is written: the project file, relative to its root, the export that
@@ -79,8 +79,13 @@ const objectOf = (value: Expression, consts: Consts, depth: number): Option.Opti
       objectOf(init, consts, depth + 1),
     );
 
-  if (at.type === "CallExpression")
-    return Option.fromUndefinedOr(writtenArguments(at).find((a) => a.type === "ObjectExpression"));
+  if (at.type === "CallExpression") {
+    const [only, ...more] = writtenArguments(at);
+
+    return only?.type === "ObjectExpression" && more.length === 0
+      ? Option.some<Expression>(only)
+      : Option.none<Expression>();
+  }
 
   return Option.flatMap(returned(at), (body) => objectOf(body, consts, depth + 1));
 };
@@ -113,19 +118,25 @@ const stepIndex = (at: Expression, index: number) => {
     : Option.none<Stepped>();
 };
 
-// A step by a name: the last written property of that name, read at its key.
-const stepName = (at: Expression, name: string) =>
-  Option.map(
-    Option.fromUndefinedOr(
-      at.type === "ObjectExpression"
-        ? at.properties.findLast(
-            // RETURN_TYPE: a type guard states the type it narrows to.
-            (p): p is ObjectProperty => p.type === "Property" && Option.contains(keyName(p), name),
-          )
-        : undefined,
-    ),
-    (p) => ({ value: p.value, start: p.key.start }) satisfies Stepped,
+// A step by a name: the last written property of that name, read at its key; none when a spread
+// or a computed key after it may write the name again.
+const stepName = (at: Expression, name: string) => {
+  const properties = at.type === "ObjectExpression" ? at.properties : [];
+
+  const n = properties.findLastIndex(
+    (p) => p.type === "Property" && Option.contains(keyName(p), name),
   );
+
+  const found = properties[n];
+
+  const overwritten = properties
+    .slice(n + 1)
+    .some((p) => p.type === "SpreadElement" || Option.isNone(keyName(p)));
+
+  return found?.type === "Property" && !overwritten
+    ? Option.some<Stepped>({ value: found.value, start: found.key.start })
+    : Option.none<Stepped>();
+};
 
 const step = (at: Expression, segment: Segment) =>
   Predicate.isNumber(segment) ? stepIndex(at, segment) : stepName(at, segment);
@@ -183,16 +194,10 @@ const importsOf = (program: Program) =>
     })
     .filter((specifier) => specifier.startsWith("./") || specifier.startsWith("../"));
 
-const inside = (path: Path.Path, root: string, file: string) => {
-  const relative = path.relative(root, file);
-
-  return (
-    relative !== "" &&
-    !relative.startsWith("..") &&
-    !path.isAbsolute(relative) &&
-    !relative.split(path.sep).includes("node_modules")
-  );
-};
+const inside = (path: Path.Path, root: string, file: string) =>
+  file !== root &&
+  insideRoot(path, root, file) &&
+  !path.relative(root, file).split(path.sep).includes("node_modules");
 
 // One project module, parsed: none when it cannot be read or parsed.
 const parsed = Effect.fn("parsed")(function* (file: string) {
@@ -208,7 +213,8 @@ const parsed = Effect.fn("parsed")(function* (file: string) {
   });
 });
 
-// A module's own exported consts, each with the value its namespace holds under that name.
+// A module's own exported consts, each with the value its namespace holds under that name; an
+// alias of another const is not where a value is written.
 const writtenIn = Effect.fn("writtenIn")(function* (
   root: string,
   file: string,
@@ -221,7 +227,7 @@ const writtenIn = Effect.fn("writtenIn")(function* (
 
   return Option.toArray(namespace).flatMap((exports) =>
     declarations
-      .filter(({ exported }) => exported)
+      .filter(({ exported, init }) => exported && bare(init).type !== "Identifier")
       .map(({ name, init }) => ({
         value: exports[name],
         written: { file: path.relative(root, file), name, init, consts, text: module.text },

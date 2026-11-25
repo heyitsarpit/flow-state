@@ -1,5 +1,5 @@
 import { Predicate, Result, Schema } from "effect";
-import { compiledOf, findingsOf } from "../src/host/inspect.ts";
+import { compiledOf, findingsOf } from "../src/host/internals.ts";
 import { Diagnostic, FlowError } from "../src/index.ts";
 
 const encode = Schema.encodeSync(Diagnostic);

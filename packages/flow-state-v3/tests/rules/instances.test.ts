@@ -1,6 +1,7 @@
 import { Brand } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Evidence, type EvidenceOf } from "../../src/host/inspect.ts";
+import type { EvidenceOf } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { instanceBreaches, type Oracle } from "./instances.ts";
 
 // The instance rules can fail: each breach the Changes Spec names (its T13 faults) is caught on a

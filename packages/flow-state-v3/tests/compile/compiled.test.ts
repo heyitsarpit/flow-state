@@ -1,6 +1,6 @@
 import { Effect, Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { dataView } from "../../src/host/inspect.ts";
+import { dataView } from "../../src/host/internals.ts";
 import {
   app,
   definition,
@@ -11,7 +11,7 @@ import {
   runtimeSetup,
   transaction,
 } from "../../src/index.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 import { loose } from "../../src/test/loose.ts";
 import { started } from "../refusals.ts";
 

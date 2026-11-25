@@ -1,8 +1,8 @@
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { dataView } from "../../src/host/inspect.ts";
+import { dataView } from "../../src/host/internals.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 // A list nested `depth` deep, its innermost item a note.
 const nested = (depth: number) => {

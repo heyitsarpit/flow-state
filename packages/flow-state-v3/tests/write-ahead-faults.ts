@@ -161,8 +161,9 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/runtime.ts",
-        find: "              onSome: ({ code }) => Effect.fail(rejected(code)),",
-        replace: "              onSome: () => Effect.fail(error),",
+        find: "              onSome: ({ code }) =>\n                Effect.fail(",
+        replace:
+          "              onSome: ({ code }) =>\n                code.length > 0 ? Effect.fail(error) : Effect.fail(",
       },
     ],
   },

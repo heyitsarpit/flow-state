@@ -87,8 +87,8 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: '    errors: found.filter(({ finding }) => severityOf(finding) === "error").length,',
-        replace: "    errors: found.length,",
+        find: '    found.filter(({ finding }) => severityOf(finding) === "error").length;',
+        replace: "    found.length;",
       },
     ],
   },
@@ -132,15 +132,15 @@ export const checkFaults: ReadonlyArray<Fault> = [
     ],
   },
   {
-    name: "shared-transaction-needs-three",
-    tests: [SILENCED],
-    says: "a transaction committed by two machines is not reported",
+    name: "shared-transaction-reads-only",
+    tests: [CHECK, SILENCED],
+    says: "a transaction two machines commit is not reported: only reads are grouped",
     rule: "CommandLine O5",
     edits: [
       {
         file: "src/core/warnings.ts",
-        find: "    first !== undefined && rest.length > 0",
-        replace: "    first !== undefined && rest.length > 1",
+        find: '      if (operation._tag === "Write") {',
+        replace: '      if (operation._tag === "Read") {',
       },
     ],
   },
@@ -205,8 +205,22 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/discover.ts",
-        find: '    const inside = path.relative(top, reals[n] ?? "");',
-        replace: '    const inside = path.relative(top, path.resolve(top, files[n] ?? ""));',
+        find: "    (file) => Effect.map(real(file), (at) => ({ file, at })),",
+        replace: "    (file) => Effect.succeed({ file, at: path.resolve(top, file) }),",
+      },
+    ],
+  },
+
+  {
+    name: "owned-cancel-ignores-persist",
+    tests: [CHECK],
+    says: "a listed cancel warns on an actor that is not saved",
+    rule: "CommandLine O5",
+    edits: [
+      {
+        file: "src/core/warnings.ts",
+        find: "    ...ownedCancels(at, compiled.persist),",
+        replace: "    ...ownedCancels(at, true),",
       },
     ],
   },

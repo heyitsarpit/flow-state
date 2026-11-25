@@ -43,6 +43,7 @@ const cases: ReadonlyArray<{ file: string; imports: string; refused: boolean }> 
   { file: "fixtures/pay/f.tsx", imports: "../../src/core/world.ts", refused: true },
   { file: "tests/pay/a.ts", imports: "../../src/host/testing/index.ts", refused: false },
   { file: "tests/pay/b.ts", imports: "../../src/host/inspect.ts", refused: false },
+  { file: "tests/pay/i.ts", imports: "../../src/host/internals.ts", refused: false },
   { file: "tests/pay/c.ts", imports: "../../src/index.ts", refused: false },
   { file: "tests/pay/d.ts", imports: "../../fixtures/pay/stories.ts", refused: false },
   { file: "tests/pay/e.ts", imports: "../../src/core/world.ts", refused: true },

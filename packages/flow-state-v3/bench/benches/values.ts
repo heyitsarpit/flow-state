@@ -1,8 +1,8 @@
 import { Option, Result } from "effect";
 import type { Story } from "../../src/host/testing/index.ts";
 import type { App } from "../../src/index.ts";
-import { InternalsId } from "../../src/host/inspect.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { InternalsId } from "../../src/host/internals.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 type Walk = (typeof WALKS)[number];
 

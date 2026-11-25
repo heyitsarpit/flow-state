@@ -146,8 +146,9 @@ const every: Positions = () => true;
  * the release that answers it (a wire hold to its endpoint's release or lose, oldest first; a
  * storage hold to a storage release or the reload that ends the held write), where the reload aborts
  * what the release then finds missing.
- * A reload that attaches nothing may also come before any hold, drop or refuse, which the app,
- * never woken, may then not use. A reload anywhere else must run.
+ * A reload that attaches nothing may also come before any hold, drop or refuse, or after a wire
+ * hold no release answers, which the app, never woken, may then not use. A reload anywhere else
+ * must run.
  */
 export const skipBound = (
   story: Scripted<string>,
@@ -162,9 +163,28 @@ export const skipBound = (
     ...wordsOf(story).flatMap(({ word, n }) => (awaits(word) ? [n] : [])),
   );
 
+  const unanswered = firstUnanswered(story);
+
   return Array.from({ length: story.steps.length + 1 }, (_, at) => at).filter(
-    (at) => positions(at) && (held(at) || (!reattach && at <= lastWord)),
+    (at) =>
+      positions(at) &&
+      (held(at) || (!reattach && (at <= lastWord || unanswered.some((from) => from < at)))),
   ).length;
+};
+
+// The steps of wire holds no release or lose of the Story answers: an app no reload wakes may
+// never make the call such a hold waits for, at any later position.
+const firstUnanswered = (story: Scripted<string>) => {
+  const open = new Map<string, Array<number>>();
+
+  for (const { word, n } of wordsOf(story)) {
+    const slot = slotOf(word);
+
+    if (word._tag === "wire" && opens(word)) open.set(slot, [...(open.get(slot) ?? []), n]);
+    else if (closes(word)) open.get(slot)?.shift();
+  }
+
+  return [...open.values()].flat();
 };
 
 type Variant =

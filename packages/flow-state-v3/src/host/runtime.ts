@@ -285,7 +285,7 @@ export const buildRuntime = <R = never, A extends App = App>(
   const boot = Effect.fn("Runtime.boot")(function* () {
     const failed = (error: FlowError) =>
       Effect.sync(() => driver.input(Input.BootFailed())).pipe(
-        // A bootstrap the disposal cancelled fails as the life says, whatever its service did.
+        // A bootstrap the disposal cancelled fails as the life says, keeping what failed it.
         Effect.andThen(
           Option.match(
             Option.liftPredicate(
@@ -293,7 +293,13 @@ export const buildRuntime = <R = never, A extends App = App>(
               Verdict.$is("Reject"),
             ),
             {
-              onSome: ({ code }) => Effect.fail(rejected(code)),
+              onSome: ({ code }) =>
+                Effect.fail(
+                  flowErrorOf(
+                    [lifeRejection(code, "ready", "ready()", endedBy(driver.world().life))],
+                    Cause.fail(error),
+                  ),
+                ),
               onNone: () => Effect.fail(error),
             },
           ),

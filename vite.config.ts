@@ -76,6 +76,7 @@ const sourceFromTests = {
     "!**/src/index.ts",
     "!**/src/host/testing/index.ts",
     "!**/src/host/inspect.ts",
+    "!**/src/host/internals.ts",
     "!**/src/host/trace.ts",
     "!**/src/host/cli/main.ts",
     "!**/src/host/persistence.ts",
@@ -83,7 +84,7 @@ const sourceFromTests = {
     "!**/src/test/loose.ts",
   ],
   message:
-    "A test imports only the public entry, the test tooling, the persistence route, inspection, the CLI's main, the registry of public functions and the untyped caller's helper.",
+    "A test imports only the public entry, the test tooling, the persistence route, inspection, the internals tests read, the CLI's main, the registry of public functions and the untyped caller's helper.",
 };
 
 export default defineConfig({

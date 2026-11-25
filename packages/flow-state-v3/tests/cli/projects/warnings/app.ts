@@ -11,7 +11,8 @@ import {
 
 // Machines that build and run, each with a warning `flow check` gives: a fan-out raise no copy
 // handles, two transactions each committed by two machines, a subroutine exit no path reaches, and a
-// listed cancel of a persisted write whose lane the actor owns.
+// listed cancel of a persisted write whose lane the actor owns; the same cancel on an actor that
+// is not saved, and one kept at disposal, give none.
 
 const charge = transaction({
   id: "Warnings/charge",
@@ -140,16 +141,38 @@ const Saving = trait(
   ({ O }) => ({ whenAbandoned: [O.charge.cancel] }),
 );
 
-const Ledger = definition({
-  id: "Warnings/Ledger",
-  persist: true,
+const Keeping = trait(
+  {
+    id: "Warnings/Keeping",
+    internalEvents: { Kept: {}, Unsure: Flow.uncertain({}) },
+    operations: ({ E }) => ({
+      refund: refund.outcomes({ success: E.Kept, failure: {}, unknown: E.Unsure }),
+    }),
+  },
+  ({ O }) => ({ whenAbandoned: [O.refund.cancel({ onDispose: false })] }),
+);
+
+const Drawer = definition({
+  id: "Warnings/Drawer",
   states: ["OPEN", { SAVING: Saving }],
   events: { Save: {} },
 });
 
-export const LedgerMachine = machine(Ledger, ({ S }) => ({
+export const DrawerMachine = machine(Drawer, ({ S }) => ({
   default: S.OPEN,
   on: { Save: { target: S.SAVING } },
+}));
+
+const Ledger = definition({
+  id: "Warnings/Ledger",
+  persist: true,
+  states: ["OPEN", { SAVING: Saving }, { KEEPING: Keeping }],
+  events: { Save: {}, Keep: {} },
+});
+
+export const LedgerMachine = machine(Ledger, ({ S }) => ({
+  default: S.OPEN,
+  on: { Save: { target: S.SAVING }, Keep: { target: S.KEEPING } },
 }));
 
 export const warnings = app({
@@ -159,6 +182,7 @@ export const warnings = app({
     till: TillMachine,
     kiosk: KioskMachine,
     door: DoorMachine,
+    drawer: DrawerMachine,
     ledger: LedgerMachine,
   },
 });

@@ -9,7 +9,7 @@ import { selectBenches } from "../../bench/select.ts";
 import { appendRows, type Row, readRows } from "../../bench/history.ts";
 import { changeOf, madOf, slopeOf, spreadOf, verdictOf } from "../../bench/stats.ts";
 import { manifests } from "../../fixtures/index.ts";
-import { compiledOf } from "../../src/host/inspect.ts";
+import { compiledOf } from "../../src/host/internals.ts";
 
 describe("bench declarations", () => {
   it("every bench has one unique id, a declared concern and at most two headline numbers", () => {

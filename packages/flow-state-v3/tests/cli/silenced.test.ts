@@ -20,4 +20,10 @@ describe("a silenced warning (CommandLine O5, O6)", () => {
     expect(lines(checked.stdout, ["SharedTransaction", "Warnings/refund"])).toHaveLength(1);
     expect(lines(checked.stdout, ["FanOutNeverHandled"])).toHaveLength(1);
   });
+
+  it("CommandLine O5: a warning silenced for a fragment's id is not printed", async () => {
+    const checked = await cli(["check", "--project-root", root]);
+
+    expect(lines(checked.stdout, ["ExitUnreachable"])).toEqual([]);
+  });
 });

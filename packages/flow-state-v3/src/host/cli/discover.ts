@@ -52,6 +52,15 @@ const failed = (reason: LoadReason, name = "") =>
   flowError([{ code: "ConfigLoadFailed", path: ["flow.config.ts"], details: { reason, name } }]);
 
 /**
+ * Whether a path is the root or below it.
+ */
+export const insideRoot = (path: Path.Path, root: string, file: string) => {
+  const relative = path.relative(root, file);
+
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+};
+
+/**
  * Imports one of the project's modules: its namespace, or ConfigLoadFailed naming `what`.
  */
 export const load = Effect.fn("load")(function* (file: string, what: string) {
@@ -80,15 +89,16 @@ const matches = Effect.fn("matches")(function* (root: string, pattern: string) {
     Effect.mapError(fs.realPath(path.resolve(root, file)), () => failed("GlobUnreadable", file));
 
   const top = yield* real(".");
-  const reals = yield* Effect.forEach(files, real, { concurrency: 1 });
 
-  const escaping = files.find((_, n) => {
-    const inside = path.relative(top, reals[n] ?? "");
+  const reals = yield* Effect.forEach(
+    files,
+    (file) => Effect.map(real(file), (at) => ({ file, at })),
+    { concurrency: 1 },
+  );
 
-    return inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
-  });
+  const escaping = reals.find(({ at }) => !insideRoot(path, top, at));
 
-  if (escaping !== undefined) return yield* failed("OutsideRoot", escaping);
+  if (escaping !== undefined) return yield* failed("OutsideRoot", escaping.file);
 
   return files.toSorted().map((file) => path.resolve(root, file));
 });
