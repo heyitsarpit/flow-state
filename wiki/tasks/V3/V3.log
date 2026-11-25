@@ -973,3 +973,7 @@ note 2026-11-24T22:55:01Z
 note 2026-11-24T23:42:48Z
     Errors and CLI builder rotated after T100's core (e00873c3d..2c3257131); second builder runs from the T134 resume
     note. For the user: A2.10, Flow owning a commit's deadline (a new contract option).
+
+note 2026-11-25T00:30:18Z
+    Errors and CLI second builder stopped for context after T100's rulings and T22 step 1 (construction as a value);
+    third builder runs from the T134 resume note.
