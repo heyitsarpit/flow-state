@@ -1123,3 +1123,7 @@ note 2026-11-25T12:54:53Z
 note 2026-11-25T13:53:25Z
     Host A builder 3 stopped at 0ad7a9c73 (slice reds 0 in the suite; stress I15/I17 breaches open); builder 4 starts
     with the per-batch refusal draw ruled (on @task.V3.T112).
+
+note 2026-11-25T15:03:13Z
+    Host A at review (build through d5c6c7761); close review sent to its requirements reviewer. Two calls with the user:
+    profiles floor, unbounded batches behind a hung one.
