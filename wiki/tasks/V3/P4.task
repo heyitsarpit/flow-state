@@ -11200,6 +11200,12 @@ tasks
             hide-drain.test (a newsletter's thousand messages, the hide's batch holds the inbox), red with the drain
             removed, fault hide-skips-owed-mail. Quarantine leftovers: the Quarantined reason and message removed, four
             titles reworded, the helper renamed. R23 untouched.
+        comment     2026-11-25T16:31:16Z
+            [decided: agent orchestrator 2026-11-25] Pagehide may issue one batch beyond the coalescing bound (the
+            page's last save, once per death), so the bound is at most two out plus that save; NotSentWhy includes
+            Unencodable and NoPersistence (corrections, pinned two-sided). Why: a dying page must hand its waiting marks
+            to the store (Host R17's pagehide row); the runtime already sends Unencodable. Reverse: hold the last save
+            behind the held batch.
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation

@@ -1135,3 +1135,7 @@ note 2026-11-25T15:11:03Z
 note 2026-11-25T15:30:04Z
     Host A close review ISSUES at f95dbb810 (lock rejection hangs boot; an escaping listener error fails the run); fix
     round with the user's two decisions sent to builder 4.
+
+note 2026-11-25T16:31:18Z
+    Host A fix round in (afa91f7d2, 3c0dc543e); T156 at review, T112 back in progress for bank-records seed 20
+    (WriteLanes I6), sent to builder 4.
