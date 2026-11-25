@@ -6168,6 +6168,11 @@ tasks
             build notes: drop the root-typed annotation in the scope pin and pin the scope's words, name the scope's
             word set (checkpoint) in Host R17, and Tab("main") as DuplicateTab (@review.host-a-requirements-review
             section 7).
+        comment     2026-11-25T08:30:27Z
+            [decided: user 2026-11-25] "we do the simple thing now and proposal for correct behaviour": Host A keeps
+            @plan.Persistence.O7 as written: a Second stays Second after the owner closes, reports
+            SecondTabNoPersistence, and only a reload or a new open owns. The 3- and 4-tab Stories test that rule (the
+            first of B and C to reload owns). Takeover on close is @proposal.tab-takeover. Reverse: build takeover here.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
