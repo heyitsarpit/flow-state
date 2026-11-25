@@ -9808,6 +9808,13 @@ tasks
             hide-drain, run.ts's seam imports, then delete seam.ts and test/cleanups.ts; edge values (57 rows), feature
             coverage, props samples, the stress run in shards, close. Open: tests/pending/host (faults-plan 3, seam-port
             11, tooling 61).
+        comment     2026-11-25T20:51:42Z
+            Build resume (lead 2): hide-drain ported at d922a1089 (src/host/hide-drain.test.ts, own app, runtimeSetup
+            over happy-dom page events with a granted navigator.locks stub; host APIs are banned under tests/,
+            Effect.sleep is restricted, yield instead). Suite at d922a1089: 136 failed = 74 pending + 58 T154 + the same
+            3 load time-outs and browser.test's Host I5 row, each passing alone. Next: life.test.ts (5 faults; its rows
+            need the seam's clock and Bell: a Bell of its own and the public route), then lanes, ledger, runtime, close,
+            restore, cleanups, run.ts, delete the seam.
 
     T140
         title       Declared schedules: every user migrated, old form deleted
