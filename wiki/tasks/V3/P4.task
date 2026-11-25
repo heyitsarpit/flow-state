@@ -5956,7 +5956,7 @@ tasks
             four React conditions (Q5) stay here.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
-        status      review
+        status      in_progress
         priority    high
         parent      [@T135]
 
@@ -6279,6 +6279,25 @@ tasks
             faults 7 of 7. Fix round: the fence's concurrent case untested and the IDB stand-in not serial, PAGE_MOVES
             restates TABS, NotSentWhy widened unpinned, rows for the user's one-waiting-batch
             rule: @review.host-a-close-review.
+        comment     2026-11-25T16:30:40Z
+            Fix round (builder 4, afa91f7d2, 3c0dc543e). Blocker 1: browser.ts ignored a rejected
+            navigator.locks.request; it now claims as with no locks (the fence decides). Red first at f95dbb810:
+            browser.test 'a rejected navigator.locks.request claims as with no locks' (5 s hang, unhandled
+            SecurityError); fault locks-rejection-hangs caught. Missed because Node runs Fake.locks only. Decision (a):
+            edge-table keeps at most one batch behind the head, later marks wait (roomBehind; Host R16 and rows edited);
+            four rows in edge-table.test red at f95dbb810's edge; deep-held-queue Story rewritten (at most 2 before the
+            death, 50 acks); lanes seed 29: 3,081 batches to 40, 467 MB; faults behind-unbounded,
+            replacement-drops-marks caught; 10 saved stress Stories reprinted (fewer batches, fewer write draws).
+            Decision (b): the floor counts refusals reason failed among answered batches; fault stress-draws-no-refusal
+            caught. Overlap contract case added and the stand-in runs transactions in creation order (the case passes on
+            the old stand-in too: no runtime defect). Sweep reads the tab table (pageMove). NotSentWhy pinned two-sided,
+            with Unencodable as well (commit-time decline already sent it). faults --only: 65 of 65 caught (the slice's
+            48, 17 added or re-pointed). Suite: exit 1 from the 58 T154 reds only, no errors. Stress: rules shards all
+            pass; generated, pairs and the rest pass but bank-records (below). Fresh seeds: usual 71 pass. Open, T112:
+            bank-records stress seed 20 breaches WriteLanes I6 (Bank.transfer gets att-...6d61696e3a38-1 with two
+            inputs): the id is first named by a world put's stored text and later minted again by open main:8's
+            deterministic seed; seed 12's I3 breach of the same kind was the rule's (3c0dc543e, no put exemption). Not
+            yet diagnosed which side owns the collision (generator put text vs the rule).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -9654,6 +9673,11 @@ tasks
             orchestrator there: the profiles refused floor (the per-batch draw premise does not hold: draws are already
             per batch; 93% of batches wait behind a hung one), and unbounded batches in flight behind a hung batch
             (fresh lanes stress seed 29 runs out of memory).
+        comment     2026-11-25T16:30:43Z
+            Resume (builder 4 stop, 3c0dc543e): fix round done except one stress red; T156 at review, T112 back to
+            in_progress for bank-records stress seed 20 (WriteLanes I6, an Attempt id a put's text names and open main:8
+            mints again; see T112). Next: replay seed 20 without shrinking, name the side (the generator's put text or
+            the I6 rule), fix, rerun generated.stress and FLOW_SEEDS=10, then T112 to review.
 
     T136
         title       Slice: Host B
@@ -11166,6 +11190,16 @@ tasks
             load (fixed 1 ms ticks), subscribe's stop and the hide-drains-owed-mail path never run, quarantine
             leftovers. No Cause lost or doubled while disposed; a tab that closes without dispose never reports one
             (user's R23 call): @review.host-a-close-review.
+        comment     2026-11-25T16:30:41Z
+            Fix round (builder 4, afa91f7d2): blocker 2: the listener-throw test now records the page's reports and
+            asserts one naming subscribe; the console fallback is its own row in browser.test; not reproduced alone at
+            d5c6c7761 (3 runs, exit 0) nor in 3 suite runs, so the evidence is the reviewer's. Hand-over counts the
+            run's exit code and errors: suite exit 1 from 58 T154 reds, errors none. Fan-out waits until a host task
+            publishes nothing new. subscribe's stop: row 'a stopped listener is not told again' and fault
+            stopped-listener-told; the last stop's entry clearing has no public reading. Hide drains owed mail:
+            hide-drain.test (a newsletter's thousand messages, the hide's batch holds the inbox), red with the drain
+            removed, fault hide-skips-owed-mail. Quarantine leftovers: the Quarantined reason and message removed, four
+            titles reworded, the helper renamed. R23 untouched.
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation
