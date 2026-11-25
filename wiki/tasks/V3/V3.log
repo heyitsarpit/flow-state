@@ -1095,3 +1095,7 @@ note 2026-11-25T10:44:11Z
 note 2026-11-25T11:05:12Z
     [decided: user 2026-11-25] The agent debugger (`flow debug`) is the next slice after Host A; its design lead starts
     after the 5-hour reset (@proposal.agent-debugger).
+
+note 2026-11-25T11:19:41Z
+    Host A builder 2 stopped at 98fa45220 (slice reds 10, stress-Story reprint blocked on generator and printer);
+    builder 3 starts after the 5-hour reset. Builder 2 ran one pkill -f vitest, against the exact-pid rule.
