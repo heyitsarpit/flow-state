@@ -3838,6 +3838,12 @@ tasks
             substring rule ids, faults dropped into disabledFaults, tooling rows that pass on stubs, the limit pins'
             form, the lost-answer regex, business-key idempotency. The 77 targets and the items found done
             hold. @review.host-b-requirements-review.
+        comment     2026-11-25T18:10:52Z
+            Requirements fix round (requirements lead): review findings 1, 6, 7, 9, 10, 12, 13 and 16 in; 107 default
+            reds, tools/faults/timeout.test.ts red (a run failing only on time limits is no catch). Parallel faults
+            verdicts before it passes may hold made-up catches: this Task's close re-runs the slice's faults one at a
+            time. The disposal's Exit moves to run.disposals (review 16; deviates from the Q1 ruling's run.end.disposal,
+            Reverse in @proposal.host-b-requirements section 2).
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -10577,6 +10583,12 @@ tasks
             Acceptance amended (orchestrator, 2026-11-25, within authority; asked by the requirements review):
             whole-state summary for runtime cut (consult Q3), the Records I20 run rule with its progress clause, and a
             Types item for pairSweep's new return.
+        comment     2026-11-25T18:10:51Z
+            Requirements fix round (requirements lead): review findings 2 to 5, 8, 9, 11 and 15 in; 55 default reds, 43
+            stress reds (full depth now behind FLOW_STRESS), 2 limit pins in the convention's form. Records I4 gains the
+            dormant row; I20 has a breach and a pass for image, forget and progress, with twin fate-out-of-order-swept
+            for progress; the every-step row needs a one-step dispose reported; reach rows are probes over judged runs.
+            Details: @proposal.host-b-requirements sections 2 and 3.
 
     T148
         title       Slice: Plan-to-types parity

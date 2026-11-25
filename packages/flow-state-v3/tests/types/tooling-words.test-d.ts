@@ -1,8 +1,9 @@
 /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the build makes compile */
-import type { Exit, Option } from "effect";
+import type { Exit } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import { Pager, PagerMachine } from "../../fixtures/search/machines/pager.ts";
 import {
+  type Cell,
   type MachineStory,
   pairSweep,
   type Samples,
@@ -32,7 +33,7 @@ describe("a props patch is a sample (Stories R3, Types R15)", () => {
   it("samplesOf takes a machine Story, so its props steps are samples a generated run draws", () => {
     type Given = Parameters<typeof samplesOf>[0]["story"];
 
-    // @ts-expect-error not built yet: samplesOf takes a machine Story (tests/pending/host/tooling.test.ts, props row)
+    // @ts-expect-error T97 builds samplesOf over a machine Story (Stories R3); delete this line when it types
     expectTypeOf<MachineStory<never, typeof Pager>>().toExtend<Given>();
     // @ts-expect-error Types R15: a run is not a Story
     expectTypeOf<StoryRun>().toExtend<Given>();
@@ -42,17 +43,21 @@ describe("a props patch is a sample (Stories R3, Types R15)", () => {
 declare const samples: Samples;
 
 describe("the pair sweep reports its sequences (Records R13)", () => {
-  it("pairSweep takes a least depth and returns the cells beside the sequences' report", () => {
+  // Today's exact pin, tests/types/public.test-d.ts (`Array<Cell>`), flips with this build.
+  it("pairSweep takes a least depth and returns the cells beside the sequences' report, with no annotation", () => {
     const result = pairSweep(samples, {
       properties: [],
       seeds: [],
       stopAt: [],
-      // @ts-expect-error not built yet: the least depth of the sequence sweep (tests/pending/host/sequences.test.ts)
+      // @ts-expect-error T146 builds pairSweep's depth (Records R13); delete this line when it types
       depth: 5,
     });
 
-    // @ts-expect-error not built yet: the sequences' depths, each with its distinct summaries
-    expectTypeOf(result.sequences.depths).toEqualTypeOf<
+    // @ts-expect-error T146 builds pairSweep's { cells, sequences } (Records R13); delete this line when it types
+    const { cells, sequences } = result;
+
+    expectTypeOf(cells).toEqualTypeOf<ReadonlyArray<Cell>>();
+    expectTypeOf(sequences.depths).toEqualTypeOf<
       ReadonlyArray<{ readonly depth: number; readonly summaries: number }>
     >();
     // @ts-expect-error Types R15: the depth is a number, not a word
@@ -62,11 +67,12 @@ describe("the pair sweep reports its sequences (Records R13)", () => {
 
 declare const run: StoryRun;
 
-describe("a Story keeps its Runtime disposal's Exit (Stories R5)", () => {
-  it("the run's end holds the Exit dispose() answered, none when the Story never disposed the Runtime", () => {
-    // @ts-expect-error not built yet: the disposal's Exit at the run's end (tests/pending/host/tooling.test.ts)
-    expectTypeOf(run.end.disposal).toEqualTypeOf<Option.Option<Exit.Exit<void, FlowError>>>();
-    // @ts-expect-error Types R15: the Exit is read, never written
-    run.end.disposal = undefined;
+describe("a Story keeps its Runtime disposals' Exits (Stories R5)", () => {
+  // On the run, not on its end: the end is a Cut, a checkpoint's type, and only the run disposes.
+  it("the run holds one Exit per disposeRuntime step, in order, as dispose() answered each", () => {
+    // @ts-expect-error T97 builds the run's disposals (Stories R5); delete this line when it types
+    expectTypeOf(run.disposals).toEqualTypeOf<ReadonlyArray<Exit.Exit<void, FlowError>>>();
+    // @ts-expect-error Types R15: a checkpoint's cut carries no disposal
+    void run.end.disposals;
   });
 });

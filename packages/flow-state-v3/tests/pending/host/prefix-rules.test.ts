@@ -3,15 +3,17 @@ import { describe, expect, it } from "vite-plus/test";
 import { checkout } from "../../../fixtures/shop/app.ts";
 import { shopStory } from "../../../fixtures/shop/stories/usual.ts";
 import { Evidence } from "../../../src/host/internals.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
+import { Step, type StoryRun } from "../../../src/host/testing/index.ts";
 import { TraceRecord } from "../../../src/host/trace.ts";
 import { rules } from "../../rules/rules.ts";
 
-// The committed-prefix run rules (image, restore and forget join the run
-// rules; WriteAhead I15's `acknowledgedBeforeSent` is the write-ahead clause and is reused, not
-// added). Red until the rules exist: `rules` has none titled Records I4 or Records I20.
+// The committed-prefix run rules, named once: "Records I4", "Records I20 (image)", "Records I20
+// (forget)" and "Records I20 (progress)". Restore is the sequence sweep's lookup, not a run rule;
+// WriteAhead I15's `acknowledgedBeforeSent` is the write-ahead clause, reused. Red until the rules
+// exist: `rules` has none of these names.
 
-const KEY = "actor/Shop/Checkout/checkout-1";
+// The checkout's actor record key (`record-key.ts#keyText`): machine Checkout/Pay, name checkout-1.
+const KEY = "actor/Checkout/Pay/checkout-1";
 
 const ruleOf = (title: string) => rules.find((r) => r.rule === title);
 
@@ -120,6 +122,15 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
     expect(ruleOf("Records I4")?.breaches(run) ?? ["not built"]).toEqual([]);
   });
 
+  it("Records I4: a dormant key (reported RecordKept, reason dormant) is kept: a batch writing it is a breach", async () => {
+    const run = await keptThen([{ open: 1, batch: capture }], {
+      code: "RecordKept",
+      reason: "dormant: leaves wait for adoption",
+    });
+
+    expect(ruleOf("Records I4")?.breaches(run) ?? []).toHaveLength(1);
+  });
+
   it("Records I4: a later open whose boot did not keep the key may write it", async () => {
     const run = await keptThen([{ open: 2, batch: capture }]);
 
@@ -127,20 +138,134 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
   });
 });
 
+// The run's record of the committed prefix, as the build adds it to the run's end (proposed shape;
+// the build may rename it, the cases stand): at each quiescent step, the image of the World
+// (`encodeStore`, kept keys riding along) and the store's records then; and each store clear (a
+// forget), with the step its answer was heard.
+type Image = {
+  readonly step: number;
+  readonly image: ReadonlyMap<string, string>;
+  readonly stored: ReadonlyMap<string, string>;
+};
+
+type Clear = { readonly step: number; readonly answered: Option.Option<number> };
+
+const map = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
+
+// A run whose steps are the given ones and whose prefix record is the given images, clears and
+// landed batches.
+const prefixRun = async (
+  images: ReadonlyArray<Image>,
+  options: {
+    readonly steps?: StoryRun["steps"];
+    readonly clears?: ReadonlyArray<Clear>;
+    readonly landedAt?: ReadonlyArray<number>;
+  } = {},
+) => {
+  const real = await shopStory("rules/prefix").ensure(checkout).run();
+
+  return {
+    ...real,
+    steps: options.steps ?? [],
+    checkpoints: {},
+    evidence: [],
+    end: {
+      ...real.end,
+      records: {
+        ...real.end.records,
+        images,
+        clears: options.clears ?? [],
+        batches: (options.landedAt ?? []).map((step) => ({
+          tab: { name: "main", open: 1 },
+          purpose: "capture" as const,
+          keys: [KEY],
+          removes: [],
+          acknowledges: [],
+          status: "landed" as const,
+          step,
+          answered: Option.some(step),
+        })),
+      },
+    },
+  } as unknown as StoryRun;
+};
+
+const C0 = map({});
+const C1 = map({ [KEY]: "v1" });
+const C2 = map({ [KEY]: "v2", "actor/Checkout/Pay/checkout-2": "w1" });
+
 describe("the saved scope is the image of one committed prefix (Records I20)", () => {
-  it("Records I20 (image): a run rule judges every run's store against the images of its quiescent cuts", () => {
-    expect(ruleOf("Records I20")).toBeDefined();
+  it("Records I20 (image): a store equal to no cut's image (two cuts mixed) is a breach", async () => {
+    const torn = map({ [KEY]: "v2" });
+    const run = await prefixRun([
+      { step: 1, image: C1, stored: C1 },
+      { step: 2, image: C2, stored: torn },
+    ]);
+
+    expect(ruleOf("Records I20 (image)")?.breaches(run) ?? []).toHaveLength(1);
   });
 
-  it("Records I20 (forget): a run rule judges that after a forget answered done the scope stays empty through the closing", () => {
-    expect(rules.filter((r) => r.rule.startsWith("Records I20")).length).toBeGreaterThanOrEqual(2);
+  it("Records I20 (image): a store one cut behind the World, every key of one cut, is no breach", async () => {
+    const run = await prefixRun([
+      { step: 1, image: C1, stored: C0 },
+      { step: 2, image: C2, stored: C1 },
+      { step: 3, image: C2, stored: C2 },
+    ]);
+
+    expect(ruleOf("Records I20 (image)")?.breaches(run) ?? ["not built"]).toEqual([]);
   });
 
-  it("Records I20 (image): the image rule passes on a real honest run, the kept-bytes and image rules alike", async () => {
-    const run = await shopStory("rules/honest").ensure(checkout).run();
-    const prefix = rules.filter((r) => r.rule === "Records I4" || r.rule.startsWith("Records I20"));
+  it("Records I20 (forget): a batch landing after a forget answered done is a breach", async () => {
+    const run = await prefixRun(
+      [
+        { step: 1, image: C1, stored: C1 },
+        { step: 3, image: C1, stored: C1 },
+      ],
+      { clears: [{ step: 2, answered: Option.some(2) }], landedAt: [3] },
+    );
 
-    expect(prefix.length).toBeGreaterThanOrEqual(3);
-    expect(prefix.flatMap((r) => r.breaches(run))).toEqual([]);
+    expect(ruleOf("Records I20 (forget)")?.breaches(run) ?? []).toHaveLength(1);
+  });
+
+  it("Records I20 (forget): a forget answered done, the scope empty to the end, is no breach", async () => {
+    const run = await prefixRun(
+      [
+        { step: 1, image: C1, stored: C1 },
+        { step: 3, image: C0, stored: C0 },
+      ],
+      { clears: [{ step: 2, answered: Option.some(2) }], landedAt: [1] },
+    );
+
+    expect(ruleOf("Records I20 (forget)")?.breaches(run) ?? ["not built"]).toEqual([]);
+  });
+
+  it("Records I20 (progress): under honest words the store moving back to an earlier cut is a breach", async () => {
+    const run = await prefixRun([
+      { step: 1, image: C1, stored: C1 },
+      { step: 2, image: C2, stored: C2 },
+      { step: 3, image: C2, stored: C1 },
+    ]);
+
+    expect(ruleOf("Records I20 (progress)")?.breaches(run) ?? []).toHaveLength(1);
+  });
+
+  it("Records I20 (progress): after a death that lost acknowledged batches, an earlier cut is no breach", async () => {
+    const run = await prefixRun(
+      [
+        { step: 1, image: C1, stored: C1 },
+        { step: 2, image: C2, stored: C2 },
+        { step: 4, image: C1, stored: C1 },
+      ],
+      {
+        steps: [
+          Step.advance({ duration: "1 second" }),
+          Step.advance({ duration: "1 second" }),
+          Step.reload({ inflight: "land", lostAcked: 1 }),
+          Step.advance({ duration: "1 second" }),
+        ],
+      },
+    );
+
+    expect(ruleOf("Records I20 (progress)")?.breaches(run) ?? ["not built"]).toEqual([]);
   });
 });

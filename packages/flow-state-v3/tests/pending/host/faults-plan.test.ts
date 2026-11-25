@@ -17,7 +17,14 @@ const TWINS = [
   ["marks-not-recarried-swept", "marks-not-recarried", "Records I20 (image)"],
   ["forget-over-pending-write-swept", "forget-over-pending-write", "Records I20 (forget)"],
   ["crash-heard-not-sent-swept", "crash-heard-not-sent", "Records I20 (restore)"],
-  ["acknowledged-before-landing-swept", "acknowledged-before-landing", "WriteAhead I15"],
+  ["fate-out-of-order-swept", "fate-out-of-order", "Records I20 (progress)"],
+  // A regression guard, not a new requirement: today's stress sweep already catches this fault for
+  // its own rule (the cells and draft-document cells); the twin keeps the deeper sweep catching it.
+  [
+    "acknowledged-before-landing-swept",
+    "acknowledged-before-landing",
+    "WriteAhead I15 (regression guard)",
+  ],
 ] as const;
 
 describe("the sequence sweep catches the committed prefix's faults alone (Records I4, I20)", () => {
@@ -44,7 +51,7 @@ const HARNESS = [
   ["skip-drops-breaches", "Stories R13 (reload sweep)", "tests/rules/reloads.test.ts"],
   ["skip-outside-window", "Stories R13 (reload sweep)", "tests/rules/reloads.test.ts"],
   ["dispose-exit-dropped", "Stories R5", "tests/stories/"],
-  ["fixture-key-ignored", "Testing O3 (idempotency keys)", "tests/"],
+  ["fixture-key-ignored", "Testing O3 (idempotency keys)", "tests/draft/"],
 ] as const;
 
 describe("the harness rules routed to the host tests' port each have a planted fault", () => {

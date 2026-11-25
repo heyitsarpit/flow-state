@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { Option, Predicate, Schema } from "effect";
+import { Cause, Exit, Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../../fixtures/index.ts";
+import { Images } from "../../../fixtures/draft/server/images.ts";
 import { saveCleanupDies } from "../../../fixtures/sign-in/stories/structure.ts";
 import * as Public from "../../../src/index.ts";
 import type { Samples } from "../../../src/host/testing/index.ts";
@@ -70,12 +71,18 @@ describe("a fake server answers a repeated idempotency key once (Testing O3, Ope
 
       expect(undeclared).toEqual([]);
     });
+
+  // A write declared idempotent by its business key (Operations R1) is answered once per key by its
+  // fake: draft's putImage is idempotent by its image, and its fake appends on a repeat today.
+  it("Testing O3, Operations R1: the images fake answers putImage once per image, its business key", () => {
+    expect(Images["~server"].endpoints.put.idempotencyKey).toBe("image");
+  });
 });
 
 describe("one lost answer, built once (Stories R9)", () => {
   it("Stories R9: the sweep and the generator lose an answer with the fake's own constructor, never a hand-built wire word", () => {
     const handBuilt = ["src/host/testing/sweep.ts", "src/host/testing/generate.ts"].filter((f) =>
-      /word: "lose"|wire\(at, "drop", "response"\)/u.test(text(f)),
+      /["']lose["']|wire\(at, "drop", "response"\)/u.test(text(f)),
     );
 
     expect(handBuilt).toEqual([]);
@@ -87,27 +94,59 @@ describe("one lost answer, built once (Stories R9)", () => {
 });
 
 describe("the reload sweep judges what it skips (Stories R13, R18)", () => {
-  it("Stories R13: skipBound names the positions a reload may skip at, so a skip outside them fails even within the count", () => {
-    const story = fixtureStories[0];
-    const bound: unknown = story === undefined ? 0 : skipBound(story, [], true);
+  // A Story with a storage hold and its later release: a reload may skip inside that window, and a
+  // reload before any word (position 0) must run.
+  const held = fixtureStories.find((story) => {
+    const at = (word: string) =>
+      story.steps.findIndex(
+        (s) => s._tag === "world" && s.words.some((w) => w._tag === "storage" && w.word === word),
+      );
 
-    expect(bound instanceof Set || Array.isArray(bound)).toBe(true);
+    return at("hold") > 0 && at("release") > at("hold");
   });
 
-  it("Stories R13: a reload variant stopped by a skippable script fault keeps the breaches its run recorded before the fault", async () => {
-    const module: Record<string, unknown> = await import("../../rules/sweep.ts");
+  it("Stories R13: skipBound gives the positions a reload may skip at: inside a storage hold's window, never before the first word", async () => {
+    expect(held).toBeDefined();
+    const batches = held === undefined ? [] : (await held.run()).end.records.batches;
+    const bound: unknown = held === undefined ? 0 : skipBound(held, batches, true);
+    const hold =
+      held?.steps.findIndex(
+        (s) => s._tag === "world" && s.words.some((w) => w._tag === "storage" && w.word === "hold"),
+      ) ?? 0;
 
-    // The skipped variant carries the run so far, and the judge reads its breaches.
-    expect(module["judgedSkip"]).toBeTypeOf("function");
+    expect(bound instanceof Set && bound.has(hold + 1) && !bound.has(0)).toBe(true);
+  });
+
+  it("Stories R13: a reload variant stopped by a skippable script fault is judged on the run it recorded before the fault", async () => {
+    expect(held).toBeDefined();
+    const module: Record<string, unknown> = await import("../../rules/sweep.ts");
+    const judge = module["judgedSkip"];
+    // A run that breaks Turn I9 before the skip: a snapshot published before any turn began.
+    const real = await saveCleanupDies.run();
+    const broken = {
+      ...real,
+      evidence: real.evidence.filter((e) => e._tag === "Published").slice(0, 1),
+    };
+    const judged: unknown =
+      typeof judge === "function" && held !== undefined ? judge(held, 1, broken) : { failed: [] };
+    const failed = (judged as { readonly failed: ReadonlyArray<string> }).failed;
+
+    expect(failed.some((f) => f.includes("Turn I9"))).toBe(true);
   });
 });
 
-describe("a Story's Runtime disposal keeps its Exit (Stories R5)", () => {
-  it("Stories R5, Actors R23: a disposeRuntime step whose cleanup dies past the bound leaves its failed Exit in the run, as the caller of dispose() hears it", async () => {
+describe("a Story keeps its Runtime disposal's Exit (Stories R5)", () => {
+  // `run.disposals`, one Exit per disposeRuntime step in order, on the run, not on its end cut (a
+  // checkpoint is a Cut too): a second disposal keeps its own Exit beside the first.
+  it("Stories R5, Actors R23: a disposeRuntime whose cleanup dies past the bound keeps its failed Exit, the CleanupFailed dispose() answered", async () => {
     const run = await saveCleanupDies.run();
-    const disposal: unknown = (run.end as Record<string, unknown>)["disposal"];
+    const disposals: unknown = (run as unknown as Record<string, unknown>)["disposals"];
+    const first = Array.isArray(disposals) ? disposals[0] : undefined;
 
-    expect(Option.isOption(disposal) && Option.isSome(disposal)).toBe(true);
+    expect(Exit.isExit(first) && Exit.isFailure(first)).toBe(true);
+    expect(Exit.isExit(first) && Exit.isFailure(first) ? Cause.pretty(first.cause) : "").toContain(
+      "CleanupFailed",
+    );
   });
 });
 

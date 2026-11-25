@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { faults } from "../../faults.ts";
+import { disabledFaults, faults } from "../../faults.ts";
 
 // Flow's own host tests run on Story and Fake only (Host R8: no Story route skips the verdict; a
 // test that wants rules is a Story), and the test seam that drove a Runtime beside them, with its
@@ -14,6 +14,37 @@ const filesUnder = (dir: string): ReadonlyArray<string> =>
   readdirSync(new URL(dir, PACKAGE), { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith(".ts"))
     .map((e) => `${e.parentPath.slice(new URL(".", PACKAGE).pathname.length)}/${e.name}`);
+
+// The faults each ported file's tests catch today: each stays planted (not dropped, not disabled)
+// and is re-aimed at Story tests under tests/.
+const MOVED = {
+  "src/host/lanes.test.ts": [
+    "resend-new-id",
+    "boot-after-dispose-runs",
+    "disposal-writes-once",
+    "boot-wakes-no-one",
+  ],
+  "src/host/ledger.test.ts": [
+    "kept-blocks-cancel-policy",
+    "refused-batch-forgotten",
+    "second-unknown-row",
+    "held-lane-in-flight",
+    "dispose-forgets-owed-rows",
+    "drain-backlog-waits-for-input",
+  ],
+  "src/host/life.test.ts": [
+    "ensure-while-disposing-runs",
+    "dispose-actor-before-ready-runs",
+    "failed-boot-retried",
+    "host-ignores-rejected-ready",
+    "cancelled-boot-fails-as-service",
+  ],
+  "src/host/identity.test.ts": ["local-actor-persists"],
+} as const;
+
+// A rule id cited as itself: "Actors R2" is not met by "Actors R22".
+const cites = (text: string, rule: string) =>
+  new RegExp(`${rule.replace(" ", "\\s")}(?!\\d)`, "u").test(text);
 
 const SEAM = /from "[./]*(?:testing\/)?seam\.ts"/u;
 
@@ -119,11 +150,17 @@ describe("each ported host test is a Story test citing the same rules (Host R8, 
         .filter((f) => /\.run\(|Story\./u.test(text(f)))
         .map(text)
         .join("\n");
-      const aimed = faults.filter((f) => f.tests.includes(file));
+      const moved: ReadonlyArray<string> = MOVED[file as keyof typeof MOVED];
+      const lost = moved.filter((name) => !faults.some((f) => f.name === name));
+      const unaimed = faults
+        .filter((f) => moved.includes(f.name))
+        .filter((f) => f.tests.includes(file) || !f.tests.some((t) => t.startsWith("tests/")))
+        .map((f) => f.name);
 
       expect(existsSync(new URL(file, PACKAGE))).toBe(false);
-      expect(aimed.map((f) => f.name)).toEqual([]);
-      expect(cited.filter((rule) => !storyText.includes(rule))).toEqual([]);
+      expect(lost).toEqual([]);
+      expect(unaimed).toEqual([]);
+      expect(cited.filter((rule) => !cites(storyText, rule))).toEqual([]);
     });
 
   it("Host I23 (one way to run): the admit hook's throwing trap and runPromise's cases are Story tests: their faults target only files under tests/", () => {
@@ -132,10 +169,19 @@ describe("each ported host test is a Story test citing the same rules (Host R8, 
       "run-promise-after-dispose-runs",
       "run-promise-ignores-signal",
     ];
-    const outside = faults
-      .filter((f) => named.includes(f.name))
-      .flatMap((f) => f.tests.filter((t) => !t.startsWith("tests/")).map((t) => `${f.name}: ${t}`));
+    const planted = faults.filter((f) => named.includes(f.name));
+    const outside = planted.flatMap((f) =>
+      f.tests.filter((t) => !t.startsWith("tests/")).map((t) => `${f.name}: ${t}`),
+    );
 
+    expect(planted.map((f) => f.name).toSorted()).toEqual(named.toSorted());
     expect(outside).toEqual([]);
+  });
+
+  it("Host R8: the port disables no fault: disabledFaults keeps its two entries, forget-before-boot among them", () => {
+    expect([...disabledFaults.keys()].toSorted()).toEqual([
+      "forget-before-boot",
+      "worker-takes-any-flag",
+    ]);
   });
 });
