@@ -6111,6 +6111,15 @@ tasks
             array delete, churn and deep-queue Stories, a second-app close row, mutation pairs. Rejected 6, each against
             the Spec's text: head landed with a ticket issues; head refused sets at; reload takes the death's options
             (decided); step 5 is 0-based; mix and pairs stay single-tab (Host Q7); Records T2's sequences are T146's.
+        comment     2026-11-25T07:53:37Z
+            [decided: user 2026-11-25] "all accepted except for 3 where we should add 3 A and a story that does inTab".
+            (0) Every tab word ends in Tab and takes a declared tab first, required: openTab, closeTab, reloadTab,
+            hideTab, showTab, freezeTab, resumeTab; hide, show, reload are renamed at every call site, heldWrites
+            becomes inflight; Fake.locks.lose(tab) names its tab, Fake.locks.absent() does not. (1) Fake.http is one
+            HttpClient Layer per fake server, a route per endpoint. (2) Server words late(d), never(), duplicate(),
+            refuse(), close(); `{ times }` is an option on hold and drop; idempotencyKey names a request field. (3)
+            inTab(name, build) runs steps on an open tab, with a fixture Story that uses it. Why: one convention for tab
+            words; a count sits on the word it limits. Reverse: the bare words and no inTab.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done

@@ -1047,3 +1047,7 @@ note 2026-11-25T07:11:02Z
 note 2026-11-25T07:14:33Z
     [decided: user 2026-11-25] Story tab names declared by a typed tabs option on Story.app (on @task.V3.T112); sent to
     the requirements lead.
+
+note 2026-11-25T07:53:38Z
+    [decided: user 2026-11-25] Tab words end in Tab with the tab first; inTab added; Fake.http per server; server words
+    with a times option (on @task.V3.T112).
