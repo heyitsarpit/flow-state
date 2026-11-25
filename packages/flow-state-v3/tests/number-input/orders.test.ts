@@ -58,6 +58,17 @@ describe("an order form fed by its steppers", () => {
     ).toEqual(["Unstocked"]);
   });
 
+  it("Actors I41, I43: a save on the wire when the store refuses the disposal's write ends unknown Disposed as the disposal ends, and nothing is left on the wire", async () => {
+    const run = await played(orderStories.orderClosedRefused);
+
+    expect(
+      run.evidence.flatMap((e) =>
+        e._tag === "Ended" && e.operation === "saveOrder" ? [`${e.channel} ${e.reason}`] : [],
+      ),
+    ).toEqual(["unknown Disposed"]);
+    expect(run.checkpoints.closed.read(Orders.save).map((c) => c.status)).toEqual(["handled"]);
+  });
+
   it("Changes I14: a reload at every step of the order Stories breaks no run rule", async () => {
     await sweptClean([
       orderStories.orderUsual,

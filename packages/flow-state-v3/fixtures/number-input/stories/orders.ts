@@ -1,5 +1,5 @@
 import { Duration } from "effect";
-import { Story } from "../../../src/host/testing/index.ts";
+import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { MOST_LINES, OrderForm } from "../machines/order-form.ts";
 import { basket, orderSetup } from "../order-app.ts";
 import { Orders, OrdersFake } from "../server/orders.ts";
@@ -79,6 +79,25 @@ export const orderUnstocked = orderStory("number-input/order-unstocked")
   .checkpoint("stocked");
 
 /**
+ * The page closed while a save is on the wire, and the store refuses the closing write: the close
+ * ends at the refusal, and the save ends there as unknown, never left without an ending.
+ */
+export const orderClosedRefused = orderStory("number-input/order-closed-refused")
+  .send(basket, E.Add({ product: "pears" }))
+  .world(Orders.save.hold())
+  .send(basket, E.Save())
+  .world(Fake.storage.refuse())
+  .disposeRuntime()
+  .world(Orders.save.release())
+  .checkpoint("closed");
+
+/**
  * Every Story of the order form, by name.
  */
-export const orderStories = { orderUsual, orderRestocked, orderMany, orderUnstocked };
+export const orderStories = {
+  orderUsual,
+  orderRestocked,
+  orderMany,
+  orderUnstocked,
+  orderClosedRefused,
+};
