@@ -9346,6 +9346,15 @@ tasks
             a forget that called no store says unbooted, unloaded (a fifth reason: the store refused the boot's load),
             unsaved, overdue or late. Persistence off: forget succeeds with nothing to delete. Each reason red first
             with a planted fault; check 0, suite red only on T154's three, slice faults 54 of 54.
+        comment     2026-11-25T03:04:21Z
+            Second fix-round review (reviewer, 2026-11-25): CHANGES. (1) Persistence off still fails a forget: close.ts
+            makeClose deletion (overdue) and join (late) never read persistence, so a Runtime that saves nothing gets
+            StorageFailure overdue or late (probe), against makeForget's doc and the specs.log note. (2) late's help
+            'Pass forget: true on the first dispose call' is false after a defect stop, where the first dispose did pass
+            it (probe). Both blockers from 32233c24 hold in general (lane heads and rows); unloaded justified; adapters
+            typed to four, no casts; suite red only on T154's 3; faults --only 36 of 36. Nits: unsaved's help names only
+            StorageFailure (silent is StorageSilent); test-d alias StorageReason holds nine literals; no negative pin
+            that a store cannot raise late.
 
     T135
         title       Slice: Host A
