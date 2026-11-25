@@ -559,6 +559,10 @@ tasks
             Routed from the Channels close review (2026-11-24): consider a Story word that leaves mail owed (a step that
             does not settle), so a fixture can show a props patch or emit waiting behind a backlog; today only
             src/host/backlog.test.ts reaches it, since each Story step ends idle. See @task.V3.T77.
+        comment     2026-11-25T01:45:06Z
+            [decided: agent orchestrator 2026-11-25] From @proposal.cli-commands-audit Q1: trace prints the evidence
+            Turn already holds (cause, instance address, emits, steps, skipped), grouped by Step. Why: no new data or
+            name. Reverse: keep the flat event list.
 
     T31
         title       CLI outputs designed for people

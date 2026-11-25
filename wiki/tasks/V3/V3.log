@@ -1006,3 +1006,7 @@ note 2026-11-25T01:33:40Z
 note 2026-11-25T01:39:33Z
     [decided: user 2026-11-25] Check-rules audit accepted (new codes, app() as a value, D19 withdrawn); built in
     @task.V3.T154. Audits of explain, graph, story and trace started.
+
+note 2026-11-25T01:45:13Z
+    CLI commands audit calls (tagged on the Tasks): Q1 to T29, Q6 and Q7 to T154. Q2-Q5 and Q8-Q10 (Plan
+    edits, new flags and evidence fields) wait for the user.

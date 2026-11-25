@@ -10420,3 +10420,9 @@ tasks
             and EventNeverProduced, and fix the fixtures they flag (four silent drops such as Search/ResultList stuck in
             LOADING, the dead CartLoaded handler in cells); app() returns a value like machine(); reword names only
             (Q6); Pending D19's money-write warning withdrawn. Built in this Task with graph and explain.
+        comment     2026-11-25T01:45:01Z
+            [decided: agent orchestrator 2026-11-25] From @proposal.cli-commands-audit Q6 and Q7: build the reachability
+            and producer walk once here, read by check, graph and explain; trace redacts keys and payloads as
+            trace.export does (a shipped defect against CommandLine O5). Q1 (print Turn's cause, steps and skipped,
+            grouped by Step) goes to @task.V3.T29. Why: delegated clear calls, no new public name. Reverse: separate
+            walks; raw trace.
