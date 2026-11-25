@@ -380,11 +380,10 @@ requirements
                 first and the CleanupFailed beside it (R25). No ref is quarantined: an actor's end
                 closes no Owner, since a read is its entry's and a write its lane's (Operations,
                 Releases; WriteLanes R12), so every failed cleanup is the Runtime's to report.
-                [
-                decided: user 2026-11-25
-                ] ("will take recommendations"; the orchestrator's ruling confirmed) Why: no task kind is an incarnation's, so the
-                ref quarantine of "Q8 A" (user, 2026-11-19) had no work to hear. Reverse: give an
-                incarnation its own requests and restore the quarantine.
+                [decided: user 2026-11-25] "will take recommendations": the orchestrator's ruling confirmed.
+                Why: no task kind is an incarnation's, so the ref quarantine of "Q8 A" (user, 2026-11-19)
+                had no work to hear. Reverse: give an incarnation its own requests and restore the
+                quarantine.
 
                 Flow reports every cleanup failure that reaches the effect it runs; inside the
                 app's own error handling, typed failures follow Effect's rules; cleanups that die

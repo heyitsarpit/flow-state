@@ -3825,6 +3825,13 @@ tasks
             -1 decodes so E5 values replace it, the toaster row reads all pairs, idempotency rows cover every server
             (git cancel exempt). Rejected: no rows for usual, load, structure Stories here: the port's Stories cite the
             moved rules (seam-port rows).
+        comment     2026-11-25T17:41:31Z
+            [decided: agent orchestrator 2026-11-25] Host B requirements Q2 and Q3: (Q2) of the eleven files on the
+            seam, Runtime API tests build their Runtime through the public route, and only tests citing Story-visible
+            rules become Stories; (Q3) samplesOf accepts a machine Story, so its .props steps become samples with no new
+            word. Why: the seam's side door goes either way; Stories where a Story can show the rule, the public route
+            where the rule is the API's; no word added where an existing one carries the data. Reverse: everything onto
+            Stories; an app Story .props word.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -10542,6 +10549,10 @@ tasks
             its children), transfers (forget with a hold out, child-first and parent-first disposal, sends while held);
             verbs boot, ensure, send, capture, dispose, forget, reload, a newer release's write (mutate formatPlusOne);
             red today: every row (no sequences). Risk: run time; depth per tier from one --only bench case.
+        comment     2026-11-25T17:41:30Z
+            [decided: agent orchestrator 2026-11-25] Host B requirements Q1: pairSweep returns { cells, sequences } with
+            a depth option, and run.end.disposal holds the disposal's Exit; the array return goes. Why: the Task asks
+            for one sweep, extended in place, not a second. Reverse: keep the array and add a separate sequence entry.
 
     T148
         title       Slice: Plan-to-types parity
