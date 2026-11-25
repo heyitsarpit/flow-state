@@ -52,6 +52,9 @@ const planned = (id: string) =>
     .advance(RuntimeDefaults.captureInterval)
     .send(rent, planRent);
 
+// The rent as saved before its plan, at the capture interval: a death that saves nothing leaves it.
+const unplanned = Option.some(0);
+
 const reopened = (story: ReturnType<typeof planned>) =>
   story.openTab(second, (t) => t.ensure(rent).checkpoint("reopened"));
 
@@ -76,7 +79,7 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
 
     expect(last?.status).toBe("aborted");
     expect(last?.answered).toEqual(Option.none());
-    expect(rentCents(run.checkpoints.reopened)).toEqual(Option.none());
+    expect(rentCents(run.checkpoints.reopened)).toEqual(unplanned);
   });
 
   it("Host R5: a crash (hide: false) runs no hide listener, so nothing is issued at the death even under land", async () => {
@@ -85,7 +88,7 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
     const run = checked(await reopened(story.closeTab({ inflight: "land", hide: false })).run());
 
     expect(batchesOf(run, 1)).toHaveLength(before);
-    expect(rentCents(run.checkpoints.reopened)).toEqual(Option.none());
+    expect(rentCents(run.checkpoints.reopened)).toEqual(unplanned);
   });
 
   it("Host R7: a frozen page's death hears no pagehide: nothing is issued at it, whatever hide says", async () => {
@@ -109,7 +112,7 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
     );
 
     expect(rentCents(flushed.checkpoints.back)).toEqual(Option.some(9500));
-    expect(rentCents(crashed.checkpoints.back)).toEqual(Option.none());
+    expect(rentCents(crashed.checkpoints.back)).toEqual(unplanned);
   });
 });
 
@@ -160,7 +163,8 @@ describe("the fate of held batches (Host R5, I11)", () => {
 
   it('Host I11: under inflight "land" every held batch lands in issue order and none is answered', async () => {
     const run = await twoHeld("death/land-in-order").closeTab({ inflight: "land" }).run();
-    const held = batchesOf(run, 1);
+    // The two transfers' batches: the ensure's landed before the holds.
+    const held = batchesOf(run, 1).filter((b) => b.acknowledges.length > 0);
 
     expect(held.map((b) => b.status)).toEqual(["landed", "landed"]);
     expect(held.map((b) => b.answered)).toEqual([Option.none(), Option.none()]);
@@ -172,7 +176,11 @@ describe("the fate of held batches (Host R5, I11)", () => {
     const before = (await story.checkpoint("before").run()).checkpoints.before.records.stored;
     const run = await story.closeTab({ inflight: "abort" }).run();
 
-    expect(batchesOf(run, 1).map((b) => [b.status, b.answered])).toEqual([
+    expect(
+      batchesOf(run, 1)
+        .filter((b) => b.acknowledges.length > 0)
+        .map((b) => [b.status, b.answered]),
+    ).toEqual([
       ["aborted", Option.none()],
       ["aborted", Option.none()],
     ]);
@@ -190,7 +198,9 @@ describe("the fate of held batches (Host R5, I11)", () => {
 
     const first = (await story.run()).checkpoints.first.records.stored;
 
+    // The bank holds t2's call, so its acknowledgement is the one batch the open lands after t1.
     const run = await story
+      .world(Bank.transfer.hold())
       .send(account, Transfers.E.Send({ transferId: "t2", cents: 2 }))
       .closeTab({ inflight: "land", lostAcked: 1 })
       .run();
@@ -219,13 +229,12 @@ describe("the fate of held batches (Host R5, I11)", () => {
       fixtures: [BankFake],
     })
       .ensure(account)
-      .checkpoint("loaded")
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }));
 
-    const loaded = (await story.run()).checkpoints.loaded.records.stored;
     const run = await story.closeTab({ inflight: "land", lostAcked: 99 }).run();
 
-    expect(run.end.records.stored).toEqual(loaded);
+    // The open loaded nothing: every batch it was told landed is lost.
+    expect(run.end.records.stored).toEqual(new Map());
   });
 });
 

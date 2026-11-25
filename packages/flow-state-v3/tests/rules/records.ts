@@ -132,7 +132,10 @@ const ownerOf = (key: string) => {
 // A record of an identity whose records the Story put itself carries what it put byte for byte
 // (Records, Carried), so only the records of other identities are judged.
 const breachesAt = (cut: Cut, at: string, put: ReadonlySet<string>) => {
-  const owners = new Set([...put].map((entry) => ownerOf(entry.slice(0, entry.indexOf("\n")))));
+  const owners = new Set([
+    ...[...put].map((entry) => ownerOf(entry.slice(0, entry.indexOf("\n")))),
+    ...[...cut.records.foreign].map(ownerOf),
+  ]);
 
   return [...cut.records.stored].flatMap(([key, text]) =>
     owners.has(ownerOf(key)) || writtenByText(key, text)

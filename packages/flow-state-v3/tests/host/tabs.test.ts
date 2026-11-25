@@ -178,10 +178,15 @@ describe("time on each tab life (the Tabs algorithm: advance)", () => {
   // A transfer's nudge fires 20 seconds after its send.
   const nudged = (run: StoryRun<string>) => turnsOf(run, Transfers.E.Nudge).length;
 
-  const sent = (life: Exclude<Life, "Unopened" | "Gone">) =>
-    reach[life](
-      bank(`tabs/advance-${life}`).send(account, Transfers.E.Send({ transferId: "t1", cents: 1 })),
+  // The tab that sends is the one whose life the row names: the default tab here.
+  const sent = (life: Exclude<Life, "Unopened" | "Gone">) => {
+    const story = bank(`tabs/advance-${life}`).send(
+      account,
+      Transfers.E.Send({ transferId: "t1", cents: 1 }),
     );
+
+    return { Shown: story, Hidden: story.hide(), Frozen: story.hide().freeze() }[life];
+  };
 
   it("Host R7: a shown tab's timers fire as the one clock moves", async () => {
     expect(nudged(await sent("Shown").advance("21 seconds").run())).toBe(1);
@@ -194,7 +199,7 @@ describe("time on each tab life (the Tabs algorithm: advance)", () => {
   it("Host R7: a frozen tab's clock stands still while frozen, and its due timer fires once at resume", async () => {
     const frozen = sent("Frozen").advance("21 seconds");
 
-    expect(nudged(await frozen.checkpoint("frozen").run())).toBe(0);
+    expect(nudged(await frozen.run())).toBe(0);
     expect(nudged(await frozen.resume().run())).toBe(1);
   });
 

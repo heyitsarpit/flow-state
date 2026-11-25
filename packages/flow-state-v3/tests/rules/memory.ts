@@ -2,6 +2,7 @@ import { Equal, Predicate } from "effect";
 import type { Evidence } from "../../src/host/inspect.ts";
 import { isRefusal, isTurnStart, nameOf } from "./deliveries.ts";
 import type { Rule } from "./rules.ts";
+import { opensOfEvidence } from "./opens.ts";
 
 const memoryOf = (e: Evidence) => (e._tag === "Published" ? e.memory : {});
 
@@ -33,18 +34,22 @@ export const unchangedPartsKept: Rule = {
   rule: "Turn I30",
   breaches: (run) => {
     const last = new Map<string, Memory>();
+    const opens = opensOfEvidence(run);
     let quiet = false;
 
     return run.evidence.flatMap((e, at) => {
-      if (e._tag === "Incarnated") last.delete(nameOf(e.actor));
+      // Each tab's open runs its own Runtime: an actor's snapshots are judged within one open.
+      const open = opens[at] ?? "";
+
+      if (e._tag === "Incarnated") last.delete(`${open} ${nameOf(e.actor)}`);
 
       if (isTurnStart(e, run.evidence)) quiet = runsNoUpdate(e, run.evidence);
 
       if (e._tag !== "Published") return [];
       const who = nameOf(e.actor);
-      const before = last.get(who);
+      const before = last.get(`${open} ${who}`);
       const now = memoryOf(e);
-      last.set(who, now);
+      last.set(`${open} ${who}`, now);
 
       if (before === undefined) return [];
 

@@ -112,6 +112,8 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
     readonly stored: ReadonlyMap<string, string>;
     readonly batches: ReadonlyArray<Batch>;
     readonly loads: ReadonlyArray<Load>;
+    // The keys the world wrote last (Fake.storage.put, mutate), not a batch.
+    readonly foreign: ReadonlySet<string>;
   };
   readonly calls: ReadonlyArray<CallEntry & CallName>;
   readonly tabs: TabLives;
@@ -261,6 +263,7 @@ export type View = {
   readonly writes: ReadonlyArray<Batch["status"]>;
   readonly inflight: ReadonlyArray<ReadonlyArray<string>>;
   readonly disposed: boolean;
+  readonly page: TabLife;
   readonly uses: (actor: ActorId) => number;
   readonly dependents: (actor: ActorId) => ReadonlyArray<ActorId>;
   readonly lanes: () => RuntimeCut["lanes"];
@@ -1067,7 +1070,12 @@ export const startRun = <Names extends string>(
       now: page.opened.now(),
       inspection: inspect(page.opened.built.runtime),
       unsettled: page.opened.built.runtime.unsettledWrites(),
-      records: { stored: store.data(), batches: store.batches(), loads: store.loads() },
+      records: {
+        stored: store.data(),
+        batches: store.batches(),
+        loads: store.loads(),
+        foreign: store.foreign(),
+      },
       calls: log.map((l) => ({ ...l.entry, server: l.server.name, endpoint: l.endpoint })),
       tabs: lives(),
       read,
@@ -1104,6 +1112,7 @@ export const startRun = <Names extends string>(
     writes: store.batches().map((b) => b.status),
     inflight: store.inflight(),
     disposed: disposed(),
+    page: pages.get(DEFAULT_TAB.name)?.life ?? "Gone",
     uses: (actor) => main().uses.get(actorKey(actor))?.count ?? 0,
     dependents: (actor) => dependentsOf(main().opened.built.driver.world(), actor),
     lanes: () => inspect(main().opened.built.runtime).lanes,

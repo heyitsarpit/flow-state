@@ -77,8 +77,9 @@ const once = <A>(make: () => A): (() => A) => {
 
 describe("generated runs: seeds (Testing O6)", () => {
   it("the same seed gives the same steps and the same printed Story; another seed gives others", () => {
-    const one = generate(pay, { drawing: "stress", seed: 3 });
-    const again = generate(pay, { drawing: "stress", seed: 3 });
+    // Seed 2's run is a long one; seed 3's ends in a disposal before it does much.
+    const one = generate(pay, { drawing: "stress", seed: 2 });
+    const again = generate(pay, { drawing: "stress", seed: 2 });
     const other = generate(pay, { drawing: "stress", seed: 4 });
 
     expect(again.steps).toEqual(one.steps);

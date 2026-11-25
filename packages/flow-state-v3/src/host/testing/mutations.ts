@@ -46,13 +46,16 @@ type JsonObject = { readonly [name: string]: Json };
 
 const JsonText = Schema.fromJsonString(Schema.Json);
 
-const JsonObject = Schema.Record(Schema.String, Schema.Json);
-
 const decoded = (text: string) => Schema.decodeUnknownOption(JsonText)(text);
 
 const encoded = (json: Json) => Schema.encodeSync(JsonText)(json);
 
-const objectOf = (json: Json) => Schema.decodeUnknownOption(JsonObject)(json);
+// The same object, so a walk finds a node by identity.
+// RETURN_TYPE: a type guard narrows a JSON value to its object form.
+const isObjectNode = (j: Json): j is JsonObject => Predicate.isObject(j) && !Array.isArray(j);
+
+// A JSON value's object form, the same object, when it is one.
+const objectOf = (json: Json) => Option.liftPredicate(json, isObjectNode);
 
 // RETURN_TYPE: a type guard narrows a JSON value to its list form.
 const isList = (j: Json): j is ReadonlyArray<Json> => Array.isArray(j);

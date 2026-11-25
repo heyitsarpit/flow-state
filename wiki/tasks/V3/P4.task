@@ -6178,6 +6178,19 @@ tasks
             Three- and four-tab Stories under Persistence O7 as written, SecondTabNoPersistence on a Second's ready,
             generated runs up to four tabs, and the review's three build notes: @proposal.host-a-requirements section 9.
             Requirements done; the build is next.
+        comment     2026-11-25T10:30:02Z
+            [decided: agent builder 2026-11-25] The IndexedDB fence is an add then delete of the next claim's mark in
+            each write and clear, committed at once; the load reads the claim count and commits after it. Why: abort()
+            after commit() throws (IndexedDB 3.0), so a get-then-abort write cannot fence a frozen page. Reverse:
+            get-then-abort, no commit at once. The stand-in in tests/host/indexeddb-epoch.test.ts was made to keep that
+            rule (wrong side: the stand-in).
+        comment     2026-11-25T10:30:03Z
+            Wrong side named (builder, 2026-11-25): the Stories transfers/hide-edges and session/hide (a show of a shown
+            page, a second hide); tabs.test.ts clock rows sent on main and froze second (the test); death.test.ts
+            expected no rent record where the pre-plan record exists, and counted the ensure's batch with the held ones
+            (the test); lock, storage and tab Story rows counted ensure batches (the tests; now acknowledging batches
+            only); host-world pins: closeTab and reload take (options) or (tab, options), and a scope's checkpoint name
+            joins the Story's names.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -10887,8 +10900,8 @@ tasks
 
             **Supersedes:** code:packages/flow-state-v3/src/host/driver.ts#drainInbox,
             code:packages/flow-state-v3/src/host/driver.ts#run, code:packages/flow-state-v3/src/host/driver.ts#stop;
-            code:packages/flow-state-v3/src/host/actor-handle.ts#getSnapshot;
-            `edge.ts` pump and settle (replaced by code:packages/flow-state-v3/src/host/edge-table.ts#transition);
+            code:packages/flow-state-v3/src/host/actor-handle.ts#getSnapshot; `edge.ts` pump and settle (replaced by
+            code:packages/flow-state-v3/src/host/edge-table.ts#transition);
             code:packages/flow-state-v3/src/core/tx.ts#Out; code:packages/flow-state-v3/src/core/step.ts#Capture. Do not
             delete it before its replacement lands and the suite passes.
 

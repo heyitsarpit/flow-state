@@ -15,6 +15,10 @@ const bank = (id: string) => Story.app(bankSetup, { id, fixtures: [BankFake] }).
 
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 1 });
 
+// The batches that acknowledge a transfer: an ensure's own record batch is not counted.
+const acknowledging = (run: StoryRun<string>) =>
+  run.end.records.batches.filter((b) => b.acknowledges.length > 0);
+
 const refusedReasons = (run: StoryRun<string>) =>
   run.end.records.batches.flatMap((b) => (b.status === "refused" ? [b.reason] : []));
 
@@ -36,7 +40,7 @@ describe("Fake.storage.close: a closed connection stays closed (Persistence O1; 
       .world(Fake.storage.close(), Fake.storage.release())
       .run();
 
-    expect(run.end.records.batches.map((b) => b.status)).toEqual(["landed"]);
+    expect(acknowledging(run).map((b) => b.status)).toEqual(["landed"]);
   });
 
   it("Persistence O1: a closed connection stays closed for that open: a second batch is refused closed too", async () => {
@@ -57,9 +61,11 @@ describe("Fake.storage.close: a closed connection stays closed (Persistence O1; 
       .send(account, send("t2"))
       .run();
 
-    expect(run.end.records.batches.filter((b) => b.tab.open === 2).map((b) => b.status)).toEqual([
-      "landed",
-    ]);
+    expect(
+      acknowledging(run)
+        .filter((b) => b.tab.open === 2)
+        .map((b) => b.status),
+    ).toEqual(["landed"]);
   });
 });
 
@@ -166,7 +172,15 @@ describe("the store holds one committed prefix (Host I9; the committed prefix)",
       .checkpoint("second landed")
       .run();
 
-    const keys = [...run.checkpoints["second landed"].records.stored.keys()];
+    // The batch that lands after the refused one carries the refused one's keys too; the two
+    // transfers then end at once and their work records are removed, so the store is read at it.
+    const refused = run.end.records.batches.findIndex((b) => b.status === "refused");
+
+    const next = run.end.records.batches
+      .slice(refused + 1)
+      .find((b) => b.status === "landed" && b.acknowledges.length > 0);
+
+    const keys = next?.keys ?? [];
 
     expect(keys.filter((k) => k.startsWith("work/") && k.endsWith("acct-1"))).toHaveLength(1);
     expect(keys.filter((k) => k.startsWith("work/") && k.endsWith("acct-2"))).toHaveLength(1);
@@ -202,6 +216,6 @@ describe("the store holds one committed prefix (Host I9; the committed prefix)",
       .run();
 
     expect(refusedReasons(run)).toEqual(["fenced"]);
-    expect(run.end.records.batches).toHaveLength(1);
+    expect(acknowledging(run)).toHaveLength(1);
   });
 });

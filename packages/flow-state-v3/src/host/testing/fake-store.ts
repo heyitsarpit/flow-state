@@ -77,6 +77,7 @@ export type StoreSaved = {
   readonly refusing: ReadonlyArray<{ readonly step: number }>;
   readonly loads: ReadonlyArray<Load>;
   readonly batches: ReadonlyArray<Out>;
+  readonly foreign: ReadonlySet<string>;
 };
 
 /**
@@ -88,6 +89,7 @@ export const noStore: StoreSaved = {
   refusing: [],
   loads: [],
   batches: [],
+  foreign: new Set(),
 };
 
 const keyOf = (tab: TabOpen) => `${tab.name}:${String(tab.open)}`;
@@ -124,6 +126,8 @@ export const makeStore = (
 ) => {
   const { scope: records, next, refusing, loads, batches } = storeOf(from);
   const waiting: Array<Waiting> = [];
+  // The keys the world wrote last, by a put or a mutation, not a batch.
+  const foreign = new Set(from.foreign);
   const dying = new Set<string>();
 
   const held = () => batches.some((b) => b.batch.status === "held");
@@ -144,6 +148,8 @@ export const makeStore = (
     const undo = out.writes.map((w) => [w.key, records.get(w.key)] as const);
 
     records.apply(out.writes);
+
+    for (const w of out.writes) foreign.delete(w.key);
     answeredAs(out, { ...out.batch, status: "landed", answered }, undo);
   };
 
@@ -293,12 +299,17 @@ export const makeStore = (
       refusing: [...refusing],
       loads: [...loads],
       batches: [...batches],
+      foreign: new Set(foreign),
     }),
     data: records.records,
     batches: () => batches.map((b) => b.batch),
     loads: () => [...loads],
     at,
-    put: records.put,
+    put: (key: string, text: string) => {
+      records.put(key, text);
+      foreign.add(key);
+    },
+    foreign: () => new Set(foreign),
     mutate: (kind: MutationKind) => {
       const changed = mutated(kind, records.records());
 
@@ -310,7 +321,10 @@ export const makeStore = (
       ))
         Option.match(text, {
           onNone: () => records.remove(key),
-          onSome: (t) => records.put(key, t),
+          onSome: (t) => {
+            records.put(key, t);
+            foreign.add(key);
+          },
         });
     },
     word: (word: StorageWord, reason: StorageReason) => {
@@ -388,8 +402,12 @@ export const makeStore = (
     // The open's last `count` landed batches are lost after their acknowledgement: each is undone,
     // newest first, so the store holds what it held before them.
     lostAcked: (tab: TabOpen, count: number) => {
+      // Only a batch the page heard landed was acknowledged; one landed by the death was not.
       const landed = batches.filter(
-        (b) => b.batch.status === "landed" && keyOf(b.batch.tab) === keyOf(tab),
+        (b) =>
+          b.batch.status === "landed" &&
+          Option.isSome(b.batch.answered) &&
+          keyOf(b.batch.tab) === keyOf(tab),
       );
 
       for (const out of landed.slice(Math.max(0, landed.length - count)).toReversed())

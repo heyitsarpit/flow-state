@@ -13,8 +13,9 @@ const transfers = () => import("../../fixtures/transfers/pending/tabs.ts");
 const session = () => import("../../fixtures/session/pending/tabs.ts");
 const shop = () => import("../../fixtures/shop/pending/tabs.ts");
 
+// A tab's batches that acknowledge a transfer: an ensure's own record batch is not counted.
 const batchesOf = (run: StoryRun<string>, name: string) =>
-  run.end.records.batches.filter((b) => b.tab.name === name);
+  run.end.records.batches.filter((b) => b.tab.name === name && b.acknowledges.length > 0);
 
 const statusOf = (b: Batch) => (b.status === "refused" ? b.reason : b.status);
 

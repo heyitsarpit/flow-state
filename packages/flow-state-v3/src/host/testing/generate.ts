@@ -8,9 +8,11 @@ import { runFrom, type Source, type StoryRun, type View } from "./run.ts";
 import { type Property, print, printMix, type Samples } from "./samples.ts";
 import {
   type Cleanup,
+  DEFAULT_TAB,
   scriptFault,
   Step,
   StepData,
+  Tab,
   type StepOf,
   StoryFailed,
   StoryTurnLimit,
@@ -42,7 +44,10 @@ type StepKind =
   | "disposeRuntime"
   | "disposeActor"
   | "navigate"
-  | "control";
+  | "control"
+  | "page"
+  | "tab"
+  | "storeClose";
 
 type Answer =
   | "ok"
@@ -71,7 +76,7 @@ const STEPS: Record<Drawing, Table<StepKind>> = {
     ["control", 2],
   ],
   stress: [
-    ["user", 64],
+    ["user", 58],
     ["burst", 1],
     ["gap", 28],
     ["reload", 3],
@@ -79,6 +84,9 @@ const STEPS: Record<Drawing, Table<StepKind>> = {
     ["disposeActor", 1],
     ["navigate", 1],
     ["control", 1],
+    ["page", 4],
+    ["tab", 1],
+    ["storeClose", 1],
   ],
   drive: [
     ["user", 60],
@@ -179,6 +187,9 @@ const RANGE = 1000;
  * writes armed before it.
  */
 type Draw = readonly [number, number, number, number];
+
+// The most other tabs a generated run opens beside the default one.
+const MAX_TABS = 3;
 
 // Drawn from a wide range and spread down to 0..999: Arbitrary favours small values and 0, so a
 // narrow range would draw the first weight far too often.
@@ -331,7 +342,7 @@ const wire = (
     ],
   });
 
-const storage = (word: "hold" | "refuse" | "release" | "refuseHeld" | "refuseLoad") =>
+const storage = (word: "hold" | "refuse" | "release" | "refuseHeld" | "refuseLoad" | "close") =>
   StepData.world({
     words: [WorldWord.storage({ word, reason: word === "refuseHeld" ? "aborted" : "failed" })],
   });
@@ -502,6 +513,8 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
   const quiet = quieting();
   let writes: Option.Option<{ readonly count: number; readonly write: Write }> = Option.none();
   let landOnReload = false;
+  // The other tabs this run opened, in order.
+  const tabs: Array<Tab> = [];
   let now = 0;
   let rest = 0;
   let next = 0;
@@ -680,7 +693,8 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
         const inflight = landOnReload ? "land" : "abort";
         landOnReload = false;
 
-        const reload = Step.reload({ reattach: b % 2 === 0, inflight });
+        // One reload in five is a crash, which hears no pagehide.
+        const reload = Step.reload({ reattach: b % 2 === 0, inflight, hide: b % 5 !== 4 });
 
         // In a stress run one reload in four finds the store unreadable, so the tab runs on with no
         // persistence.
@@ -713,12 +727,62 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
             )
           : [],
       control: () => Option.toArray(Option.map(pickSlot(pools.controls, a), control)),
+      // The default tab's page: a shown page hides; a hidden one shows, or freezes one time in
+      // three; a frozen one resumes.
+      page: () => {
+        if (!live) return [];
+
+        if (view.page === "Shown") return [Step.hide()];
+
+        if (view.page === "Frozen") return [StepData.resume({ tab: DEFAULT_TAB })];
+
+        return b % 3 === 0 ? [StepData.freeze({ tab: DEFAULT_TAB })] : [Step.show()];
+      },
+      // Another tab of the app, up to three: a new one opens and ensures a sample's actor, or one
+      // already open takes a sample step. Each boots Second while the default tab owns the scope.
+      tab: () => {
+        const extra = Option.fromUndefinedOr(tabs[b % Math.max(tabs.length, 1)]);
+
+        if (tabs.length < MAX_TABS && (b % 2 === 0 || Option.isNone(extra))) {
+          const tab = Tab(`t${String(tabs.length + 1)}`);
+          tabs.push(tab);
+
+          return [
+            StepData.openTab({
+              tab,
+              steps: Option.toArray(
+                Option.map(actor, (it) =>
+                  StepData.ensure({ actor: it.actor, context: it.context }),
+                ),
+              ),
+            }),
+          ];
+        }
+
+        return Option.toArray(
+          Option.flatMap(extra, (tab) =>
+            Option.map(
+              Option.filter(step, (s) => s._tag === "send"),
+              (s) =>
+                StepData.inTab({
+                  tab,
+                  steps: [...opening(view, s), s],
+                }),
+            ),
+          ),
+        );
+      },
+      // A version change closes the store's connection: the open's later batches are refused.
+      storeClose: () => (live ? [storage("close")] : []),
     };
 
-    // A disposed Runtime takes no step but a reload: the next draw opens the tab again.
-    return steps[
-      live || stepKind(drawing, kind) === "nothing" ? stepKind(drawing, kind) : "reload"
-    ]();
+    // A disposed Runtime takes no step but a reload: the next draw opens the tab again. A frozen
+    // page runs nothing until the next draw resumes it.
+    const drawnKind = stepKind(drawing, kind);
+
+    if (view.page === "Frozen" && drawnKind !== "nothing") return steps.page();
+
+    return steps[live || drawnKind === "nothing" ? drawnKind : "reload"]();
   };
 
   const give = (step: Step) => {

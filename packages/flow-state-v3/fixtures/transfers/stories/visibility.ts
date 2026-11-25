@@ -71,8 +71,8 @@ export const hideEdges = quietStory("transfers/hide-edges")
   .checkpoint("hidden twice");
 
 /**
- * A batch is held at the store; the rent is paused, the page hides, and nothing more is issued
- * until the held batch answers; then the pause goes at once.
+ * A batch is held at the store; the rent is paused and the page hides: the pause is issued behind
+ * the held batch at once, and lands once it does.
  */
 export const hideWhileHeld = quietStory("transfers/hide-while-held")
   .world(Fake.storage.hold())
@@ -87,7 +87,7 @@ export const hideWhileHeld = quietStory("transfers/hide-while-held")
 
 /**
  * The page hides, and the store refuses the next batch: the customer's switch to savings is
- * refused at once, and tried again one capture interval later, not in a loop.
+ * refused, and tried again at once one time, as a hidden page may freeze any moment; not in a loop.
  */
 export const hiddenRefusing = quietStory("transfers/hidden-refusing")
   .hide()

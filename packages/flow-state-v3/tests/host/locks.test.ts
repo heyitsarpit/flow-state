@@ -16,8 +16,9 @@ const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 1 });
 const bank = (id: string, world: ReadonlyArray<ReturnType<typeof Fake.locks.absent>> = []) =>
   Story.app(bankSetup, { id, fixtures: [BankFake], world }).ensure(account);
 
+// A tab's batches that acknowledge a transfer: an ensure's own record batch is not counted.
 const batchesOf = (run: StoryRun<string>, name: string) =>
-  run.end.records.batches.filter((b) => b.tab.name === name);
+  run.end.records.batches.filter((b) => b.tab.name === name && b.acknowledges.length > 0);
 
 // The endings one tab's Runtimes heard, from that tab's records in the trace.
 const endings = (run: StoryRun<string>, name = "second") =>

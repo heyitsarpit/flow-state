@@ -38,10 +38,15 @@ describe("transfers/zombie-tab (Host R7)", () => {
     expect(reasonsOf(run, "main").at(-1)).toBe("fenced");
   });
 
-  it("Host R16: the owner's records are never overwritten by the resumed tab", async () => {
+  it("Host R16: the owner's records are never overwritten by the resumed tab: no batch of it lands after it resumes", async () => {
     const run = checked(await (await transfers()).zombieTab.run());
+    const resumed = run.steps.findIndex((s) => s._tag === "resume");
 
-    expect(run.checkpoints.resumed.records.stored).toEqual(run.checkpoints.owned.records.stored);
+    expect(
+      run.end.records.batches.filter(
+        (b) => b.tab.name === "main" && b.step >= resumed && b.status === "landed",
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -70,7 +75,9 @@ describe("tab load and structure (fixtures: S8 churn under L4, L2)", () => {
     const run = checked(await (await transfers()).tabChurn.run());
 
     expect(
-      run.end.records.batches.filter((b) => b.status === "landed" && b.tab.name === "second"),
+      run.end.records.batches.filter(
+        (b) => b.status === "landed" && b.tab.name === "second" && b.acknowledges.length > 0,
+      ),
     ).toHaveLength(8);
   });
 

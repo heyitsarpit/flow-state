@@ -64,11 +64,11 @@ describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
     expect(since(cuts["planned hidden"], cuts["hidden twice"])).toEqual([]);
   });
 
-  it("WriteAhead I12, R12: a hide while a batch is held issues nothing until it answers, then the pause goes at once", async () => {
+  it("Host R6: a hide while a batch is held issues the pause behind it at once; it lands once the held batch does", async () => {
     const cuts = checked(await hideWhileHeld.run()).checkpoints;
 
     expect(since(cuts.opened, cuts.held).map((b) => b.status)).toEqual(["held"]);
-    expect(since(cuts.held, cuts["hidden while held"])).toEqual([]);
+    expect(since(cuts.held, cuts["hidden while held"]).map((b) => b.status)).toEqual(["held"]);
     expect(since(cuts.opened, cuts.released).map((b) => b.status)).toEqual(["landed", "landed"]);
     expect(
       Option.isSome(
@@ -77,12 +77,14 @@ describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
     ).toBe(true);
   });
 
-  it("WriteAhead R10: on a hidden page a refused batch is tried again one capture interval later, not in a loop", async () => {
+  it("Host I10: on a hidden page a refused batch is tried again at once one time, not in a loop", async () => {
     const cuts = checked(await hiddenRefusing.run()).checkpoints;
 
-    expect(since(cuts.opened, cuts["refused once"]).map((b) => b.status)).toEqual(["refused"]);
-    expect(since(cuts["refused once"], cuts["before the retry"])).toEqual([]);
-    expect(since(cuts.opened, cuts.retried).map((b) => b.status)).toEqual(["refused", "landed"]);
+    expect(since(cuts.opened, cuts["refused once"]).map((b) => b.status)).toEqual([
+      "refused",
+      "landed",
+    ]);
+    expect(since(cuts["refused once"], cuts.retried)).toEqual([]);
   });
 
   it("WriteAhead I12: a rename at 4,999 ms waits; a hide writes it at once; shown, the next rename waits for the interval; a second hide writes nothing", async () => {
