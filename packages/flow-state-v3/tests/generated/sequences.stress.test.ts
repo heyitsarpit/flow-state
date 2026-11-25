@@ -1,8 +1,8 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { manifests } from "../../../fixtures/index.ts";
-import { type Property, pairSweep, type StoryRun } from "../../../src/host/testing/index.ts";
-import { rules } from "../../rules/rules.ts";
+import { manifests } from "../../fixtures/index.ts";
+import { type Property, pairSweep, type StoryRun } from "../../src/host/testing/index.ts";
+import { rules } from "../rules/rules.ts";
 import {
   archiveAfterClose,
   disposedInOrder,
@@ -18,7 +18,6 @@ import {
 
 // The sequence sweep at its full depth, under FLOW_STRESS (Records R13, I4, I20): each fixture with
 // persisted records runs from depth 2 until a depth reaches no new whole-state summary, at least 5.
-// Red until the sequence sweep is built: `pairSweep` returns today's cells only.
 
 const pairOf = (id: string) => manifests.flatMap((m) => m.pairs).find((p) => p.samples.id === id);
 
@@ -53,19 +52,20 @@ describe("the pair sweep runs lifecycle sequences until no new summary is reache
   for (const { samples } of persistedPairs)
     it(`Records R13, I4: ${samples.id}'s sweep reports depths 2 to at least 5, each with its distinct summaries, and saturates or names the depth it reached`, () => {
       const result = sweepOf(samples.id, []);
+
       const depths: ReadonlyArray<{ readonly depth: number; readonly summaries: number }> =
-        result?.sequences?.depths ?? [];
+        result?.sequences.depths ?? [];
 
       expect(depths.map((d) => d.depth).slice(0, 4)).toEqual([2, 3, 4, 5]);
       expect(depths.every((d) => d.summaries > 0)).toBe(true);
       expect(
-        Option.isSome(result?.sequences?.saturated ?? Option.none()) ||
-          (result?.sequences?.bounded ?? 0) >= 5,
+        Option.isSome(result?.sequences.saturated ?? Option.none()) ||
+          (result?.sequences.bounded ?? 0) >= 5,
       ).toBe(true);
     });
 
   it("Records R13: transfers' sweep crosses every lifecycle verb: ensure, send, capture, dispose, forget, reload and a newer release's write", () => {
-    const verbs: ReadonlyArray<string> = sweepOf("transfers", [])?.sequences?.verbs ?? [];
+    const verbs: ReadonlyArray<string> = sweepOf("transfers", [])?.sequences.verbs ?? [];
 
     expect(VERBS.filter((v) => !verbs.includes(v))).toEqual([]);
   });
@@ -75,39 +75,43 @@ describe("the pair sweep runs lifecycle sequences until no new summary is reache
   it("Records R13 (whole-state summary): a second path to a known summary is extended one step beside the first, and no field of the two differs", () => {
     const result = sweepOf("transfers", []);
 
-    expect(result?.sequences?.witnessed ?? 0).toBeGreaterThan(0);
-    expect(result?.sequences?.mismatches ?? ["not built"]).toEqual([]);
+    expect(result?.sequences.witnessed ?? 0).toBeGreaterThan(0);
+    expect(result?.sequences.mismatches ?? ["not built"]).toEqual([]);
   });
 
   it("Records R13 (key bound): the report's keys per operation equal the most keys the sweep minted Attempts under for one operation, at most two", () => {
     const runs: Array<StoryRun> = [];
-    const noting = { rule: "Probe R0", breaches: (run: StoryRun) => (runs.push(run), []) };
-    const report: string = sweepOf("transfers", [noting])?.sequences?.report ?? "";
+    const { seen, property: noting } = probe((run) => (runs.push(run), true));
+    const report: string = sweepOf("transfers", [noting])?.sequences.report ?? "";
     const stated = /with (\d+) keys? per operation/u.exec(report)?.[1];
 
-    expect(report).toMatch(/(saturated at depth \d+|bounded to depth \d+) over \d+ words/u);
+    expect(/(saturated at depth \d+|bounded to depth \d+) over \d+ words/u.test(report)).toBe(true);
     expect(Number(stated)).toBe(keysPerOperation(runs));
-    expect(keysPerOperation(runs)).toBeLessThanOrEqual(2);
+    expect(seen.matched).toBe(true);
+    expect(keysPerOperation(runs) <= 2).toBe(true);
   });
 
   it("Records I20 (restore): after a reload under any fault, the summary reached is one the sweep also reaches by a clean reload over an honest store", () => {
-    expect(sweepOf("transfers", [])?.sequences?.restores ?? ["not built"]).toEqual([]);
+    expect(sweepOf("transfers", [])?.sequences.restores ?? ["not built"]).toEqual([]);
   });
 
   it("Stories R16: a sequence that breaks a rule prints as a Story of the fixture's own setup, its steps written out, with the rule's breaches", () => {
     const pair = pairOf("transfers");
+
     const deep = {
       rule: "Probe R1",
       breaches: (run: StoryRun) => (run.steps.length >= 3 ? ["Probe R1: three steps"] : []),
     };
+
     const failures: ReadonlyArray<{
       readonly story: string;
       readonly breaches: ReadonlyArray<string>;
     }> =
       pair === undefined
         ? []
-        : (pairSweep(pair.samples, { properties: [deep], seeds, stopAt: [], depth: 3 })?.sequences
-            ?.failures ?? []);
+        : pairSweep(pair.samples, { properties: [deep], seeds, stopAt: [], depth: 3 }).sequences
+            .failures;
+
     const story = failures[0]?.story ?? "";
 
     expect(story).toContain(pair?.samples.setup ?? "no setup");

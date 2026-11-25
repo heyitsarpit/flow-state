@@ -1,5 +1,6 @@
-import { manifests } from "../../../fixtures/index.ts";
-import type { Samples, Step, StoryRun } from "../../../src/host/testing/index.ts";
+import { Formatter } from "effect";
+import { manifests } from "../../fixtures/index.ts";
+import type { Samples, Step, StoryRun } from "../../src/host/testing/index.ts";
 
 /**
  * The seeds the sequence rows pass: they read the sequences only, so `stopAt` is empty and no seed
@@ -87,20 +88,21 @@ export const disposedInOrder =
     const disposed = run.steps.flatMap((s) => (s._tag === "dispose" ? [keyOf(s.actor)] : []));
 
     return samples.actors.some(({ actor, context }) =>
-      Object.values(context).some((provider) => {
-        const child = disposed.indexOf(keyOf(actor));
-        const parent = disposed.indexOf(keyOf(provider as { machine: string; name: string }));
+      [...context.values()]
+        .flatMap((slots) => [...slots.values()])
+        .some((provider) => {
+          const child = disposed.indexOf(keyOf(actor));
+          const parent = disposed.indexOf(keyOf(provider));
 
-        return (
-          child >= 0 && parent >= 0 && (order === "child first" ? child < parent : parent < child)
-        );
-      }),
+          return (
+            child >= 0 && parent >= 0 && (order === "child first" ? child < parent : parent < child)
+          );
+        }),
     );
   };
 
 // A send's event fields, as the toaster's events carry them.
-const fieldsOf = (step: Step) =>
-  step._tag === "send" ? (step.event as Readonly<Record<string, unknown>>) : {};
+const fieldsOf = (step: Step) => new Map(step._tag === "send" ? Object.entries(step.event) : []);
 
 /**
  * Two cards archived while the first archive's call is held.
@@ -108,8 +110,8 @@ const fieldsOf = (step: Step) =>
 export const twoArchivesOut = (run: StoryRun) => {
   const cards = whileHeld(run.steps)
     .map(fieldsOf)
-    .filter((e) => e["_tag"] === "Archive")
-    .map((e) => e["card"]);
+    .filter((e) => e.get("_tag") === "Archive")
+    .map((e) => e.get("card"));
 
   return new Set(cards).size >= 2;
 };
@@ -119,12 +121,12 @@ export const twoArchivesOut = (run: StoryRun) => {
  */
 export const archiveAfterClose = (run: StoryRun) =>
   run.steps.map(fieldsOf).some((e, n, all) => {
-    if (e["_tag"] !== "Dismiss" || e["how"] !== "close") return false;
-    const id = e["id"];
+    if (e.get("_tag") !== "Dismiss" || e.get("how") !== "close") return false;
+    const id = e.get("id");
 
     return (
-      all.slice(0, n).some((b) => b["_tag"] === "Archive" && b["id"] === id) &&
-      all.slice(n + 1).some((a) => a["_tag"] === "Archive" && a["id"] === id)
+      all.slice(0, n).some((b) => b.get("_tag") === "Archive" && b.get("id") === id) &&
+      all.slice(n + 1).some((a) => a.get("_tag") === "Archive" && a.get("id") === id)
     );
   });
 
@@ -144,7 +146,10 @@ export const keysPerOperation = (runs: ReadonlyArray<StoryRun>) => {
   for (const run of runs)
     for (const e of run.evidence)
       if (e._tag === "Minted")
-        keys.set(e.operation, (keys.get(e.operation) ?? new Set()).add(JSON.stringify(e.key)));
+        keys.set(
+          e.operation,
+          (keys.get(e.operation) ?? new Set()).add(Formatter.formatJson(e.key)),
+        );
 
   return Math.max(0, ...[...keys.values()].map((k) => k.size));
 };

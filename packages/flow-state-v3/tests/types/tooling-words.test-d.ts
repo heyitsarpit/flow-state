@@ -49,11 +49,9 @@ describe("the pair sweep reports its sequences (Records R13)", () => {
       properties: [],
       seeds: [],
       stopAt: [],
-      // @ts-expect-error T146 builds pairSweep's depth (Records R13); delete this line when it types
       depth: 5,
     });
 
-    // @ts-expect-error T146 builds pairSweep's { cells, sequences } (Records R13); delete this line when it types
     const { cells, sequences } = result;
 
     expectTypeOf(cells).toEqualTypeOf<ReadonlyArray<Cell>>();

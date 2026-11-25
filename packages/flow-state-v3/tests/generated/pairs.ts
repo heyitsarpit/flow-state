@@ -88,7 +88,7 @@ const reachablePhases = (reachable: Reach) =>
  * so a forbidden phase a late seed would open is probed too.
  */
 export const sweepChecks = (samples: Samples, reachable: Reach, tier: "usual" | "stress") => () => {
-  const cells = pairSweep(samples, {
+  const { cells } = pairSweep(samples, {
     properties: rules,
     seeds: tier === "usual" ? USUAL_SEEDS : (STRESS_SEEDS_OF.get(samples.id) ?? STRESS_SEEDS),
     stopAt: tier === "usual" ? reachablePhases(reachable) : PHASES,

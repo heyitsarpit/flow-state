@@ -419,9 +419,9 @@ describe("Stories T2: the words that erased the app carry it", () => {
     const own: Property<"own", Ds> = { rule: "own", breaches: () => [] };
     const foreign: Property<"foreign", typeof Stray> = { rule: "foreign", breaches: () => [] };
 
-    expectTypeOf(pairSweep(samples, { properties: [own], seeds: [1], stopAt: [] })).toEqualTypeOf<
-      Array<Cell>
-    >();
+    expectTypeOf(
+      pairSweep(samples, { properties: [own], seeds: [1], stopAt: [] }).cells,
+    ).toEqualTypeOf<ReadonlyArray<Cell>>();
     void pairSweep(samples, { properties: [any], seeds: [1], stopAt: [] });
     // @ts-expect-error Stories T2: a property of another app
     void pairSweep(samples, { properties: [foreign], seeds: [1], stopAt: [] });

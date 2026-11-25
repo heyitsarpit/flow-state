@@ -1,5 +1,5 @@
 import type { AnyDefinition } from "../../definition.ts";
-import { Option, Predicate } from "effect";
+import { Formatter, Option, Predicate, Result } from "effect";
 import { RuntimeDefaults } from "../../core/defaults.ts";
 import type { Phase } from "../../core/world.ts";
 import { type ActorId, actorKey, sameActor } from "../../core/world.ts";
@@ -11,7 +11,7 @@ import {
   quieting,
   runSource,
 } from "./generate.ts";
-import type { Source, View } from "./run.ts";
+import type { Source, StoryRun, View } from "./run.ts";
 import { type Property, print, type Samples } from "./samples.ts";
 import { endpointOf } from "./fake.ts";
 import { Step, StepData, StoryFailed, WorldWord } from "./steps.ts";
@@ -340,6 +340,367 @@ const cellOf = (
 };
 
 /**
+ * The lifecycle verbs the pair sweep's sequences cross, beside the host words of one tab.
+ */
+const VERB = {
+  ensure: "ensure",
+  send: "send",
+  capture: "capture",
+  dispose: "dispose",
+  forget: "forget",
+  reload: "reload",
+  newer: "newer release's write",
+  host: "host",
+} as const;
+
+type Verb = (typeof VERB)[keyof typeof VERB];
+
+// One word of a sequence: its verb, the host-event words it expresses, and its steps where it is
+// enabled (none where it is not).
+type Word = {
+  readonly verb: Verb;
+  readonly label: string;
+  readonly host: ReadonlyArray<string>;
+  readonly steps: (view: View) => ReadonlyArray<Step>;
+};
+
+const storageWord = (word: "hold" | "refuse" | "release" | "close" | "refuseLoad") =>
+  StepData.world({ words: [WorldWord.storage({ word, reason: "failed" })] });
+
+// The words of one tab over a samples set: each actor's ensure, dispose and forget, each distinct
+// send of the samples, a capture (a hide and a show), a reload heard and a crash unheard, a newer
+// release's write, and the store's and clock's honest words.
+// RETURN_TYPE: every word of the alphabet is a Word, whose literals alone would narrow it.
+const lifecycleWords = (samples: Samples): ReadonlyArray<Word> => {
+  const live = (view: View, actor: ActorId) => !view.disposed && view.uses(actor) > 0;
+
+  const actors = samples.actors.flatMap(({ actor, context }) => [
+    {
+      verb: VERB.ensure,
+      label: `ensure ${actor.name}`,
+      host: [],
+      steps: (view: View) =>
+        !view.disposed && view.uses(actor) === 0 ? [StepData.ensure({ actor, context })] : [],
+    },
+    {
+      verb: VERB.dispose,
+      label: `dispose ${actor.name}`,
+      host: [],
+      steps: (view: View) =>
+        live(view, actor)
+          ? closing(view, actor).map((closed) =>
+              StepData.dispose({ actor: closed, how: "dispose" }),
+            )
+          : [],
+    },
+    {
+      verb: VERB.forget,
+      label: `forget ${actor.name}`,
+      host: [],
+      steps: (view: View) =>
+        live(view, actor) ? [StepData.dispose({ actor, how: "forget" })] : [],
+    },
+  ]);
+
+  const sends = [
+    ...new Map(
+      samples.steps.flatMap((step) =>
+        step._tag === "send"
+          ? [[`${actorKey(step.actor)} ${String(step.event._tag)}`, step] as const]
+          : [],
+      ),
+    ),
+  ].map(([label, step]) => ({
+    verb: VERB.send,
+    label: `send ${label}`,
+    host: [],
+    steps: (view: View) => (live(view, step.actor) ? [step] : []),
+  }));
+
+  const page = (view: View) => !view.disposed && view.page === "Shown";
+
+  const host: ReadonlyArray<Word> = [
+    {
+      verb: VERB.capture,
+      label: "capture",
+      host: ["hide", "show"],
+      steps: (view) => (page(view) ? [Step.hide(), Step.show()] : []),
+    },
+    {
+      verb: VERB.reload,
+      label: "reload",
+      host: ["pagehide", "fateAbort"],
+      steps: () => [Step.reload({ inflight: "abort" })],
+    },
+    {
+      verb: VERB.reload,
+      label: "crash",
+      host: ["crash", "fateLand"],
+      steps: () => [Step.reload({ inflight: "land", hide: false })],
+    },
+    {
+      verb: VERB.newer,
+      label: "newer release's write",
+      host: [],
+      steps: (view) =>
+        view.writes.some((w) => w.status === "landed")
+          ? [StepData.world({ words: [WorldWord.mutated({ kind: "formatPlusOne" })] })]
+          : [],
+    },
+    { verb: VERB.host, label: "hold", host: ["hold"], steps: () => [storageWord("hold")] },
+    { verb: VERB.host, label: "refuse", host: ["refuse"], steps: () => [storageWord("refuse")] },
+    {
+      verb: VERB.host,
+      label: "release",
+      host: ["release", "land"],
+      steps: (view) => (view.inflight.length > 0 ? [storageWord("release")] : []),
+    },
+    { verb: VERB.host, label: "close", host: ["close"], steps: () => [storageWord("close")] },
+    {
+      verb: VERB.host,
+      label: "refuseLoad",
+      host: ["refuseLoad"],
+      steps: () => [storageWord("refuseLoad")],
+    },
+    {
+      verb: VERB.host,
+      label: "advance",
+      host: ["advance"],
+      steps: () => [StepData.advance({ duration: "5 seconds" })],
+    },
+  ];
+
+  return [...actors, ...sends, ...host];
+};
+
+/**
+ * What a pair sweep's sequences reached: the distinct whole-state summaries first reached at each
+ * depth from 2, where the search saturated (no new summary) or the depth it was bounded to, the
+ * report, the verbs its sequences crossed, the host words its alphabet draws, its two-witness checks and their
+ * mismatches, the restores that brought back no committed cut, and every sequence that broke a
+ * rule, printed as a Story.
+ */
+export type Sequences = {
+  readonly depths: ReadonlyArray<{ readonly depth: number; readonly summaries: number }>;
+  readonly saturated: Option.Option<number>;
+  readonly bounded: number;
+  readonly report: string;
+  readonly verbs: ReadonlyArray<string>;
+  readonly hostWords: ReadonlyArray<string>;
+  readonly witnessed: number;
+  readonly mismatches: ReadonlyArray<string>;
+  readonly restores: ReadonlyArray<string>;
+  readonly failures: ReadonlyArray<{
+    readonly verbs: ReadonlyArray<string>;
+    readonly story: string;
+    readonly breaches: ReadonlyArray<string>;
+  }>;
+};
+
+// One sequence's run: every sample actor ensured, the words' steps, then the closing. None when a
+// word is not enabled where it falls, or its script faults there.
+const runSequence = (
+  samples: Samples,
+  id: string,
+  words: ReadonlyArray<Word>,
+  properties: ReadonlyArray<Property>,
+) => {
+  const queue: Array<Step> = samples.actors.map(({ actor, context }) =>
+    StepData.ensure({ actor, context }),
+  );
+
+  const quiet = quieting();
+  const none: ReadonlyArray<string> = [];
+  const state = { next: 0, enabled: true, summary: "", pending: none };
+
+  const source: Source = (view) => {
+    const queued = queue.shift();
+
+    if (queued !== undefined) return queued;
+    const word = words[state.next];
+
+    if (word !== undefined) {
+      const steps = word.steps(view);
+      state.next += 1;
+      state.enabled = steps.length > 0;
+      queue.push(...steps);
+
+      return state.enabled ? "skip" : "done";
+    }
+
+    if (state.summary === "") state.summary = view.summary();
+    const step = quiet(view);
+
+    if (step === "done") state.pending = pendingOf(view);
+
+    return step;
+  };
+
+  const ran = Result.try(() => runSource(samples, id, source, true));
+
+  if (Result.isFailure(ran)) {
+    if (ran.failure instanceof StoryFailed) return Option.none();
+
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a defect of the run is the sweep's, never a finding about the app
+    throw ran.failure;
+  }
+
+  if (!state.enabled || state.summary === "") return Option.none();
+  const { run, steps } = ran.success;
+
+  return Option.some({
+    run,
+    summary: state.summary,
+    story: print(samples, id, steps),
+    breaches: [
+      ...properties.flatMap((p) => p.breaches(run)),
+      ...inconclusiveOf(run, state.pending).flatMap((v) => v.breaches),
+    ],
+  });
+};
+
+type Sequenced = NonNullable<Option.Option.Value<ReturnType<typeof runSequence>>>;
+
+const sameRecords = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) =>
+  a.size === b.size && [...a].every(([key, text]) => b.get(key) === text);
+
+// A restore after the sequence's last word, a reload: the first cut its boot noted, before any
+// batch of the new open landed, holds the records the store held (Records I20, restore).
+const restoredWrong = (sequenced: Sequenced, label: string) => {
+  const { run } = sequenced;
+  const reloaded = run.steps.findLastIndex((s) => s._tag === "reload");
+  const first = run.end.records.images.find((i) => i.step > reloaded);
+
+  const landedFirst = run.end.records.batches.some(
+    (b) => b.status === "landed" && b.step >= reloaded && Option.isSome(b.answered),
+  );
+
+  return first !== undefined && !landedFirst && !sameRecords(first.image, first.stored)
+    ? [`${label}: the boot after the reload restored no committed cut at step ${first.step}`]
+    : [];
+};
+
+// The most distinct keys a run minted Attempts under for one operation.
+const keysOf = (minted: Map<string, Set<string>>, run: StoryRun) => {
+  for (const e of run.evidence)
+    if (e._tag === "Minted")
+      minted.set(
+        e.operation,
+        (minted.get(e.operation) ?? new Set()).add(Formatter.formatJson(e.key)),
+      );
+};
+
+// What a sequence sweep gathers as it goes: the summaries met and each one's first path, the
+// summaries already witnessed twice, the keys minted per operation, and its findings.
+const gathered = () => ({
+  visited: new Map<string, ReadonlyArray<Word>>(),
+  witnessedAt: new Set<string>(),
+  minted: new Map<string, Set<string>>(),
+  verbs: new Set<string>(),
+  witnessed: { count: 0 },
+  mismatches: new Array<string>(),
+  restores: new Array<string>(),
+  failures: new Array<Sequences["failures"][number]>(),
+});
+
+// The sequences of a samples set, breadth first from its start, each depth extending only the
+// sequences that reached a new summary, until a depth reaches none or `depth` is run.
+const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, depth: number) => {
+  const words = lifecycleWords(samples);
+  const extension = Option.fromUndefinedOr(words.find((w) => w.label === "reload"));
+  const seen = gathered();
+
+  const idOf = (seq: ReadonlyArray<Word>) =>
+    `${samples.id}/sequence-${seq.map((w) => w.label.replaceAll(" ", "-")).join(".")}`;
+
+  const sequence = (seq: ReadonlyArray<Word>) => runSequence(samples, idOf(seq), seq, properties);
+
+  // Two paths to one summary: each is extended by one more word, a reload, and both must agree.
+  const witness = (summary: string, first: ReadonlyArray<Word>, seq: ReadonlyArray<Word>) => {
+    seen.witnessedAt.add(summary);
+
+    for (const reload of Option.toArray(extension)) {
+      const [a, b] = [sequence([...first, reload]), sequence([...seq, reload])];
+
+      for (const [x, y] of Option.toArray(Option.all([a, b]))) {
+        seen.witnessed.count += 1;
+
+        if (x.summary !== y.summary || x.breaches.join("\n") !== y.breaches.join("\n"))
+          seen.mismatches.push(
+            `${idOf(first)} and ${idOf(seq)} share a summary a reload tells apart`,
+          );
+      }
+    }
+  };
+
+  // A sequence run: its findings noted, and whether its summary is new.
+  const visit = (seq: ReadonlyArray<Word>, ran: Sequenced) => {
+    const last = seq.at(-1);
+    seen.verbs.add(last?.verb ?? VERB.host);
+    keysOf(seen.minted, ran.run);
+
+    if (ran.breaches.length > 0)
+      seen.failures.push({
+        verbs: seq.map((w) => w.verb),
+        story: ran.story,
+        breaches: ran.breaches,
+      });
+
+    if (last?.verb === VERB.reload) seen.restores.push(...restoredWrong(ran, idOf(seq)));
+    const first = seen.visited.get(ran.summary);
+
+    if (first === undefined) seen.visited.set(ran.summary, seq);
+    else if (!seen.witnessedAt.has(ran.summary)) witness(ran.summary, first, seq);
+
+    return first === undefined;
+  };
+
+  for (const root of Option.toArray(sequence([]))) seen.visited.set(root.summary, []);
+  const depths: Array<{ readonly depth: number; readonly summaries: number }> = [];
+  let frontier: ReadonlyArray<ReadonlyArray<Word>> = seen.visited.size > 0 ? [[]] : [];
+  let reached = 0;
+
+  while (reached < depth && frontier.length > 0) {
+    reached += 1;
+    frontier = frontier.flatMap((prefix) =>
+      words.flatMap((word) =>
+        Option.toArray(sequence([...prefix, word])).flatMap((ran) =>
+          visit([...prefix, word], ran) ? [[...prefix, word]] : [],
+        ),
+      ),
+    );
+
+    if (reached >= 2) depths.push({ depth: reached, summaries: frontier.length });
+  }
+
+  const saturated = frontier.length === 0 ? Option.some(reached) : Option.none<number>();
+  const keys = Math.max(0, ...[...seen.minted.values()].map((k) => k.size));
+
+  const where = Option.match(saturated, {
+    onSome: (d) => `saturated at depth ${d}`,
+    onNone: () => `bounded to depth ${reached}`,
+  });
+
+  return {
+    depths,
+    saturated,
+    bounded: reached,
+    report: `${where} over ${words.length} words with ${keys} keys per operation`,
+    verbs: [...seen.verbs],
+    hostWords: [...new Set(words.flatMap((w) => w.host))],
+    witnessed: seen.witnessed.count,
+    mismatches: seen.mismatches,
+    restores: seen.restores,
+    failures: seen.failures,
+  } satisfies Sequences;
+};
+
+/**
+ * What a pair sweep gives: every cell, and its sequences' report.
+ */
+export type PairSwept = { readonly cells: ReadonlyArray<Cell>; readonly sequences: Sequences };
+
+/**
  * Drives a fixture until a write stands in each phase, then gives it each fault, quiets the world
  * and applies the properties.
  *
@@ -364,14 +725,17 @@ const cellOf = (
  */
 export const pairSweep = entry(
   "pairSweep",
+  // RETURN_TYPE: the exported contract: read-only cells beside the sequences' report.
   <Ds extends AnyDefinition>(
     samples: Samples<Ds>,
     options: {
       readonly properties: ReadonlyArray<Property<string, Ds>>;
       readonly seeds: ReadonlyArray<number>;
       readonly stopAt: ReadonlyArray<Phase["_tag"]>;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public option: a sweep with no depth runs its cells alone
+      readonly depth?: number;
     },
-  ) => {
+  ): PairSwept => {
     // SAFETY: each property reads runs drawn from samples of Ds, which is every run the sweep judges.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the sweep runs erased; its runs are the samples' own
     const properties = options.properties as ReadonlyArray<Property>;
@@ -380,7 +744,7 @@ export const pairSweep = entry(
     for (const seed of options.seeds)
       if (!options.stopAt.every((phase) => found.has(phase))) reachOf(samples, seed, found);
 
-    return PHASES.flatMap((phase) =>
+    const cells = PHASES.flatMap((phase) =>
       FAULTS.map((fault) => {
         const reach = found.get(phase);
 
@@ -393,5 +757,7 @@ export const pairSweep = entry(
           : cellOf(samples, phase, fault, reach, properties);
       }),
     );
+
+    return { cells, sequences: sequencesOf(samples, properties, options.depth ?? 0) };
   },
 );

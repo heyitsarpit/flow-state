@@ -81,6 +81,7 @@ import {
   type StoreSaved,
 } from "./fake-store.ts";
 import { imageOf, isImageKey } from "./image.ts";
+import { summaryText } from "./summary.ts";
 import { EdgePhase, type Waiting } from "../edge-table.ts";
 import {
   DEFAULT_TAB,
@@ -350,6 +351,7 @@ export type View = {
   readonly uses: (actor: ActorId) => number;
   readonly dependents: (actor: ActorId) => ReadonlyArray<ActorId>;
   readonly lanes: () => RuntimeCut["lanes"];
+  readonly summary: () => string;
 };
 
 /**
@@ -1310,7 +1312,45 @@ export const startRun = <Names extends string>(
     uses: (actor) => main().uses.get(actorKey(actor))?.count ?? 0,
     dependents: (actor) => dependentsOf(main().opened.built.driver.world(), actor),
     lanes: () => inspect(main().opened.built.runtime).lanes,
+    summary: () => summaryText(stateOf()),
   });
+
+  // The whole state between two steps, for the sweep's summary: each live open's life, World and
+  // edge phase, the uses the run holds, the fake servers' truths, armed words and held calls, and the
+  // store's records, armed words and held batches. The logs of what happened are left out: two
+  // paths to one state differ there.
+  const stateOf = () => {
+    const servers = fakes.save();
+    const saved = store.save();
+
+    return {
+      pages: livePages().map((p) => ({
+        tab: p.tab.name,
+        life: p.life,
+        world: p.opened.built.driver.world(),
+        edge: p.opened.built.driver.edge().phase,
+        uses: p.uses,
+      })),
+      truths: new Map([...servers.truths].map(([server, truth]) => [server.name, truth])),
+      pending: new Map(
+        [...servers.pending].map(([key, words]) => [
+          key,
+          words.map((w) => (w.word === "late" ? [w.word, w.after] : [w.word, w.at])),
+        ]),
+      ),
+      cleanups: new Map(
+        [...servers.cleanups].map(([key, armed]) => [key, armed.map((a) => a.outcome)]),
+      ),
+      held: servers.held.map((h) => `${h.server.name}.${h.endpoint}`),
+      offline: servers.offline,
+      records: saved.scope.records,
+      next: saved.next.map((armed) =>
+        armed.word === "hold" ? [armed.word] : [armed.word, armed.reason],
+      ),
+      refusing: saved.refusing.length,
+      flying: store.batches().flatMap((b) => (b.status === "held" ? [b.keys] : [])),
+    };
+  };
 
   // A step names an identity only of a machine the app runs, as the Story's own words check: a
   // step array may come from another app's Story.

@@ -92,7 +92,7 @@ describe("the pair sweep gives each fault to the write it drove (Testing O6)", (
   it(
     "a lost answer loses the write's own call, not another call held beside it",
     () => {
-      const cells = pairSweep(over("pay-peeking", PeekingShopFake, "PeekingShopFake"), {
+      const { cells } = pairSweep(over("pay-peeking", PeekingShopFake, "PeekingShopFake"), {
         properties: rules,
         seeds: SEEDS,
         stopAt: PHASES,
@@ -111,7 +111,7 @@ describe("the pair sweep gives each fault to the write it drove (Testing O6)", (
   it(
     "a fault is given only while the write still stands in the phase when the drive is replayed",
     () => {
-      const cells = pairSweep(over("pay-first-only", FirstOnlyShopFake, "FirstOnlyShopFake"), {
+      const { cells } = pairSweep(over("pay-first-only", FirstOnlyShopFake, "FirstOnlyShopFake"), {
         properties: rules,
         seeds: SEEDS,
         stopAt: PHASES,
