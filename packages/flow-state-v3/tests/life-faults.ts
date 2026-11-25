@@ -9,7 +9,7 @@ import type { Fault } from "./faults.ts";
 export const lifeFaults: ReadonlyArray<Fault> = [
   {
     name: "ensure-while-disposing-runs",
-    tests: ["src/core/life.test.ts", "src/host/life.test.ts"],
+    tests: ["src/core/life.test.ts", "tests/actors/life.test.ts"],
     says: "an ensure while the Runtime is disposing runs instead of rejecting RuntimeDisposed",
     rule: "Actors R22",
     edits: [
@@ -22,7 +22,7 @@ export const lifeFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "dispose-actor-before-ready-runs",
-    tests: ["src/core/life.test.ts", "src/host/life.test.ts"],
+    tests: ["src/core/life.test.ts", "tests/actors/life.test.ts"],
     says: "disposeActor before ready runs instead of rejecting RuntimeNotReady",
     rule: "Actors R4",
     edits: [
@@ -49,7 +49,7 @@ export const lifeFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "failed-boot-retried",
-    tests: ["src/core/life.test.ts", "src/host/life.test.ts"],
+    tests: ["src/core/life.test.ts", "tests/actors/life.test.ts"],
     says: "a ready after a failed bootstrap runs the bootstrap again",
     rule: "Actors R2",
     edits: [
@@ -63,7 +63,7 @@ export const lifeFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "host-ignores-rejected-ready",
-    tests: ["src/host/life.test.ts"],
+    tests: ["tests/actors/life.test.ts"],
     says: "ready after dispose waits for a bootstrap that never runs instead of rejecting",
     rule: "Actors I42",
     edits: [

@@ -15,43 +15,43 @@ import {
   twoArchivesOut,
 } from "./sweep-probes.ts";
 
-// The stress tier's depth per fixture and its shard. Depth 5 where the sequences to depth 3 took at
-// most 3 s alone (bench tooling.sequences.<id>.depth-3; each depth costs about 7 to 10 times the
-// last, so depth 5 stays under the 10-minute cap); depth 4 where they took longer; session, 58.6 s
-// at depth 3, is bounded to depth 3. The shards hold about the same time each.
-const DEEP: ReadonlyArray<readonly [id: string, depth: number, shard: number]> = [
-  ["auth-session", 5, 0],
-  ["draft-document", 5, 0],
-  ["session", 3, 0],
-  ["transfers", 5, 1],
-  ["number-input", 5, 1],
-  ["lanes", 4, 1],
-  ["search-filters", 5, 1],
-  ["cells", 5, 2],
-  ["home-rooms", 4, 2],
-  ["kanban-toaster", 4, 2],
-  ["bank-reminders", 5, 2],
-  ["auth-devices", 5, 3],
-  ["shop-checkout-sends", 4, 3],
-  ["home-probes", 4, 3],
-  ["kanban-board", 4, 3],
-  ["home-trips", 5, 4],
-  ["draft-sections", 5, 4],
-  ["wizard-quotes", 5, 4],
-  ["chat-composer", 4, 4],
-  ["shop", 5, 5],
-  ["shop-store", 4, 5],
-  ["palette", 5, 5],
-  ["home-hub", 4, 5],
-  ["bank-orders", 5, 6],
-  ["transfers-step-up", 5, 6],
-  ["auth-idle", 5, 6],
-  ["transfers-deposits", 5, 6],
-  ["bank-form", 5, 7],
-  ["chat", 4, 7],
-  ["shop-fragments", 4, 7],
-  ["sign-in-reauth", 5, 7],
-  ["wizard-booking", 5, 7],
+// The stress tier's depth per fixture, each fixture its own shard under the 10-minute proof cap:
+// depth 5 where it fits; where it does not, depth 4, the depth its shard reached under the cap (a
+// stress run with four shards at once took 688 to 1,479 s at depth 5 for these; session is held
+// at depth 3, 58.6 s alone at depth 3).
+export const DEEP: ReadonlyArray<readonly [id: string, depth: number]> = [
+  ["auth-session", 5],
+  ["draft-document", 5],
+  ["session", 3],
+  ["transfers", 5],
+  ["number-input", 5],
+  ["lanes", 4],
+  ["search-filters", 5],
+  ["cells", 5],
+  ["home-rooms", 4],
+  ["kanban-toaster", 5],
+  ["bank-reminders", 5],
+  ["auth-devices", 5],
+  ["shop-checkout-sends", 4],
+  ["home-probes", 4],
+  ["kanban-board", 5],
+  ["home-trips", 5],
+  ["draft-sections", 5],
+  ["wizard-quotes", 5],
+  ["chat-composer", 5],
+  ["shop", 5],
+  ["shop-store", 4],
+  ["palette", 5],
+  ["home-hub", 5],
+  ["bank-orders", 5],
+  ["transfers-step-up", 5],
+  ["auth-idle", 5],
+  ["transfers-deposits", 5],
+  ["bank-form", 5],
+  ["chat", 4],
+  ["shop-fragments", 4],
+  ["sign-in-reauth", 5],
+  ["wizard-booking", 5],
 ];
 
 const pairOf = (id: string) => manifests.flatMap((m) => m.pairs).find((p) => p.samples.id === id);
@@ -223,12 +223,12 @@ const transfersRows = (deep: () => Deep) => {
  * Declares the stress tier's sequence rows of shard `shard`: each of its fixtures swept to its
  * depth once, every sequence judged by the run rules, and the probe rows its fixture holds.
  */
-export const deepShard = (shard: number) => {
-  it(`Records R13: every fixture of shard ${String(shard)} is a pairs entry of its manifest`, () => {
-    expect(DEEP.filter(([id, , s]) => s === shard && pairOf(id) === undefined)).toEqual([]);
+export const deepShard = (fixture: string) => {
+  it(`Records R13: ${fixture} is a pairs entry of its manifest with a stress depth`, () => {
+    expect(DEEP.filter(([id]) => id === fixture && pairOf(id) !== undefined)).toHaveLength(1);
   });
 
-  for (const [id, depth] of DEEP.filter(([, , s]) => s === shard))
+  for (const [id, depth] of DEEP.filter(([d]) => d === fixture))
     for (const { samples } of Option.toArray(Option.fromUndefinedOr(pairOf(id)))) {
       let memo = Option.none<Deep>();
 
@@ -251,7 +251,7 @@ export const deepShard = (shard: number) => {
           expect(Option.isSome(sequences.saturated) || sequences.bounded === depth).toBe(true);
           expect(sequenceFindings(sequences)).toEqual([]);
         },
-        LIMITS.sequenceSweep,
+        LIMITS.sequenceCap,
       );
 
       if (id === "transfers") transfersRows(deep);

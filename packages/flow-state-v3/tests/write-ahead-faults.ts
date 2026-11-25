@@ -156,7 +156,7 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "cancelled-boot-fails-as-service",
-    tests: ["src/host/life.test.ts"],
+    tests: ["tests/actors/life.test.ts"],
     says: "a bootstrap the disposal cancelled fails ready with its service's error",
     rule: "Actors T24",
     edits: [

@@ -33,11 +33,10 @@ export const sequenceFaults: ReadonlyArray<Fault> = [
   twin(original(restoreFaults, "forget-over-pending-write"), "Records I20 (forget)"),
   twin(original(recordFaults, "crash-heard-not-sent"), "WriteAhead I17"),
   twin(original(writeAheadFaults, "acknowledged-before-landing"), "WriteAhead I15"),
-  twin(
-    original(hostFaults, "marks-not-recarried"),
-    "Host I9",
-    Array.from({ length: 8 }, (_, n) => `tests/generated/sequences-${n}.stress.test.ts`),
-  ),
+  twin(original(hostFaults, "marks-not-recarried"), "Host I9", [
+    "tests/generated/sequences.transfers.stress.test.ts",
+    "tests/generated/sequences.number-input.stress.test.ts",
+  ]),
   twin(original(hostWorldFaults, "fate-out-of-order"), "Host I8", [
     "tests/generated/pairs-0.test.ts",
     "tests/generated/pairs-3.test.ts",
