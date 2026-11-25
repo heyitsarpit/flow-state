@@ -10600,7 +10600,7 @@ tasks
 
     T155
         title       Test reporter: what matters first
-        status      open
+        status      done
         priority    medium
         description
             Redesign what the Vitest reporter prints so a person or an agent reads what matters first, in fewer lines.
