@@ -6206,6 +6206,24 @@ tasks
             clashing control raises ControlNamedLikeEndpoint naming server and names. Write-ahead rows restated to Host
             I8 (several held batches); refused-resend-capture and refused-write-retries wait out the 5 s refusal backoff
             (Host I10 retries at once only while hidden).
+        comment     2026-11-25T12:42:50Z
+            Wrong sides named (builder 3, 75618b7a1). Saved stress Stories: the reprints grew to 960-3550 steps by a
+            burst, not by page words while frozen: the new kinds sat below burst, shifting every later kind; they now
+            take the top of user's span, and all 16 Stories are reprinted (5 by the new draws alone: kanban, player,
+            search, sign-in, sync; 11 also by Host I8's store answers per batch). Printer: tab constants named as the
+            tab, a default tab's options first; drawn store words are Fake.storage's own (close printed reason failed).
+            planted.test: seed 17 now shrinks to 11 lines at a disposeRuntime-reload local minimum (9 with the old
+            table); seed 82 shrinks to 9 in 2.2 s. Trace snapshot: store and capture tasks named per batch (Host I8),
+            events unchanged.
+        comment     2026-11-25T13:49:05Z
+            Wrong sides named, stress (builder 3). Run rules keyed opens by number alone, so a second tab's open 1 read
+            the first tab's disposal (Actors I30, session-shell seed 10; rule fixed) and WriteAhead I15/I17 compared
+            opens across tabs; opens are now numbered across tabs and a second tab counts as unloaded. Quiet never
+            resumed a frozen page, so lanes stayed Acknowledging (session seed 20, inconclusive; generator fixed).
+            mutate-pairs ran only the bank, whose records hold no slots or refs, so 8 first kinds applied nowhere (test
+            fixed: both saved worlds). The palette's persist bench timed the reprinted stress-36, which stores nothing
+            at its end (now its stress Story). Fake store: an answered batch keeps no writes and a dead open no undo
+            (lanes seed 12 ran out of memory).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -9565,6 +9583,17 @@ tasks
             pairs-0/-2 reach lists, planted seed 17, the trace snapshot, many-tabs stress row timeout, the OOM worker.
             (3) register fixtures/*/pending/tabs.ts, mark the fixture catalog, stress and fresh seeds, rg gates,
             hand-over, status review. Scratch notes: STATE.md in builder 1's scratchpad.
+        comment     2026-11-25T13:52:43Z
+            Resume (builder 3, commits 75618b7a1 and the next): suite 59 red = 58 T154 + profiles' refused-share floor;
+            slice reds, load timeouts and the OOM worker gone. Open, in order: (1) stress lanes-records seeds 9, 10
+            break WriteAhead I15 after Fake.storage.close among held batches (undiagnosed; shrunk Story in
+            generated.rest-2); draft-sections seed 7 breaks WriteAhead I17. (2) profiles: refused batches are 4.1% of
+            batches, under its 5% floor (masked by the OOM before): the store answer is drawn per step while Host I8
+            issues several batches per step; a decision for the orchestrator (draw per batch and reprint, or restate the
+            floor per draw). (3) the fake store still keeps undo for a live open's landed batches (lanes stress seed 12
+            holds 2.8 GB). (4) not yet run: rules stress shard, generated.stress past draft (shrinks take minutes; scan
+            without shrinking first), fresh seeds, faults --only over the slice's 48 names, the sidecar review, the
+            hand-over and status. Stress needs shards under 10 minutes; a bounded runner kills by process group.
 
     T136
         title       Slice: Host B
@@ -11048,6 +11077,16 @@ tasks
             --only: 15 in tests/host-faults.ts plus emit-per-step, deliver-owed-at-stop, private-fields-leak re-pointed;
             memo-kept-for-none and tx-writer-unmarked are not plantable (no public path makes a shown snapshot none:
             forget keeps the ended one; a put's mark duplicates the dirty set).
+        comment     2026-11-25T12:42:57Z
+            Wrong sides named (builder 3, 75618b7a1). Surface walk hangs (4 apps, 5 s each): the runtime's.
+            browserPlatform's report called globalThis.reportError, absent in Node, so a throwing listener's report
+            threw out of the final publication, leaving dispose never done; red first: publication.test 'on a page with
+            no reportError' (Failure, then a hang), green after the console fallback; fault report-assumes-reportError
+            caught by faults --only. Pair sweep: the sweep's; it judged a storage refusal by its answer, but under Host
+            I8 answers come in issue order, so palette OnWire's refusal answered after the write left the phase; it now
+            judges the issuing step. auth-session first reaches Recapturing at seed 1,188 (cap 1,000 to 1,200). Profiles
+            OOM: the test kept 1,380 whole stress runs (about 15 MB each through the cut's worlds); it now keeps what
+            it reads.
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation

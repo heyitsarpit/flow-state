@@ -3,7 +3,7 @@ import type { Evidence } from "../../src/host/inspect.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { nameOf } from "./deliveries.ts";
-import { knownAt, placesOf } from "./places.ts";
+import { knownAt, openOrder, placesOf } from "./places.ts";
 import type { Rule } from "./rules.ts";
 
 // What an evidence record says about commits of an operation: admitted by a turn's commit member,
@@ -41,7 +41,7 @@ export const acknowledgedHeardAgain: Rule = {
       b.status !== "landed"
         ? []
         : b.acknowledges.flatMap((attempt) => {
-            const open = b.tab.open;
+            const open = openOrder(run, b.tab);
             const actor = owner.get(attempt) ?? "";
             const heard = [...(ended.get(attempt) ?? [])];
             const later = [...(started.get(actor) ?? [])].filter((o) => o > open);
@@ -73,7 +73,9 @@ const putsOf = (run: StoryRun) =>
   run.trace.events.flatMap(({ tab, record }) =>
     TraceRecord.$is("Step")(record) && record.step._tag === "world"
       ? record.step.words.flatMap((w) =>
-          w._tag === "stored" ? [{ key: w.key, open: tab.open, index: record.index }] : [],
+          w._tag === "stored"
+            ? [{ key: w.key, open: openOrder(run, tab), index: record.index }]
+            : [],
         )
       : [],
   );
@@ -98,11 +100,12 @@ const opensOf = (run: StoryRun) => {
   const ended = new Map<string, Set<number>>();
   const started = new Map<string, Set<number>>();
 
-  // An open whose store failed to load runs without persistence and reads no record (Restore
-  // I16): what the store owes is neither heard nor lost there.
+  // An open whose store failed to load, or a second tab's, runs without persistence and reads no
+  // record (Restore I16, Persistence O7): what the store owes is neither heard nor lost there.
   const unloaded = new Set(
     [...run.evidence.entries()].flatMap(([at, e]) =>
-      e._tag === "Reported" && e.code === "StorageFailure" && e.reason === "load"
+      e._tag === "Reported" &&
+      ((e.code === "StorageFailure" && e.reason === "load") || e.code === "SecondTabNoPersistence")
         ? [places[at]?.open ?? 0]
         : [],
     ),

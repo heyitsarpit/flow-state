@@ -998,6 +998,7 @@ export const startRun = <Names extends string>(
     store.fate(open, death.inflight);
 
     if (death.lostAcked !== undefined) store.lostAcked(open, death.lostAcked);
+    store.buried(open);
     page.listeners.clear();
     release(open);
     setLife(page.tab.name, "Gone");

@@ -382,6 +382,9 @@ export const quieting = (): Source => {
 
     if (pulls > QUIET_LIMIT) return "done";
 
+    // A frozen page runs nothing, so it comes back first, as a person returns to it.
+    if (view.page === "Frozen") return StepData.resume({ tab: DEFAULT_TAB });
+
     // Time passes every deadline first, so an answer never released (Never) comes too late.
     if (pulls === 1) return QUIET;
 

@@ -139,8 +139,9 @@ export const makeStore = (
     for (const w of waiting.splice(0)) Deferred.doneUnsafe(w.go, Exit.void);
   };
 
+  // An answered batch keeps no writes: they are applied or dropped, and a run keeps every batch.
   const answeredAs = (out: Out, batch: Batch, undo: Undo = out.undo) => {
-    batches[batches.indexOf(out)] = { ...out, batch, undo };
+    batches[batches.indexOf(out)] = { ...out, batch, undo, writes: [] };
     wake();
   };
 
@@ -416,6 +417,13 @@ export const makeStore = (
             onNone: () => records.remove(key),
             onSome: (t) => records.put(key, t),
           });
+    },
+    // A dead open's batches are past every word that undoes them: their undo goes, so a long run
+    // keeps no text it replaced.
+    buried: (tab: TabOpen) => {
+      for (const [n, out] of batches.entries())
+        if (keyOf(out.batch.tab) === keyOf(tab) && out.undo.length > 0)
+          batches[n] = { ...out, undo: [] };
     },
     unused: () => [
       ...next.map(({ word }) => `storage ${word} never used`),

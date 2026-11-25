@@ -4,7 +4,14 @@ import { PaletteMachine } from "./machines/palette.ts";
 import { Option } from "effect";
 import { benchSeries, manifest } from "../manifest.ts";
 import { paletteApp, paletteSetup } from "./app.ts";
-import { samples, seededStress, stories, stressSamples, listSavedOf } from "./stories/usual.ts";
+import {
+  samples,
+  seededStress,
+  stories,
+  stress,
+  stressSamples,
+  listSavedOf,
+} from "./stories/usual.ts";
 import { emptyQueryOrder, typingUnderHeldStore } from "./stories/load.ts";
 import { framesEight, twoPalettes } from "./stories/structure.ts";
 
@@ -43,7 +50,7 @@ export const commandPalette = manifest({
   ],
   bench: {
     probe: (n) => actorRef(PaletteMachine, `palette-${String(n)}`),
-    persist: Option.some(() => seededStress),
+    persist: Option.some(() => stress),
     stories: benchSeries(
       {
         series: "list-length",

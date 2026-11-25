@@ -409,16 +409,18 @@ const invokedWhileDisposing = (
 export const nothingInvokedDisposing: Rule = {
   rule: "Actors I30",
   breaches: (run) => {
-    const disposingFrom = new Map<number, number>();
-    const recorded = new Map<number, Set<string>>();
+    // Keyed by tab and open: each tab numbers its own opens.
+    const disposingFrom = new Map<string, number>();
+    const recorded = new Map<string, Set<string>>();
 
     return run.trace.events.flatMap(({ tab, record }) => {
-      if (TraceRecord.$is("Step")(record) && record.step._tag === "disposeRuntime")
-        if (!disposingFrom.has(tab.open)) disposingFrom.set(tab.open, record.index);
+      const open = `${tab.name}:${String(tab.open)}`;
+      const disposing = TraceRecord.$is("Step")(record) && record.step._tag === "disposeRuntime";
 
-      const from = disposingFrom.get(tab.open);
-      const tags = recorded.get(tab.open) ?? new Set<string>();
-      recorded.set(tab.open, tags);
+      if (disposing && !disposingFrom.has(open)) disposingFrom.set(open, record.index);
+      const from = disposingFrom.get(open);
+      const tags = recorded.get(open) ?? new Set<string>();
+      recorded.set(open, tags);
 
       if (TraceRecord.$is("Runtime")(record))
         if (record.evidence._tag === "RuntimeDisposed" || from !== undefined)

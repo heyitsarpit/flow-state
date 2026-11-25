@@ -3,16 +3,42 @@ import type { StoryRun } from "../../src/host/testing/index.ts";
 import { nameOf } from "./deliveries.ts";
 
 /**
- * Where an evidence record sits in a run's trace: its tab's open and its sequence.
+ * Where an evidence record sits in a run's trace: its open, numbered across every tab in the order
+ * the opens first appear, and its sequence.
  */
 export type Place = { readonly open: number; readonly sequence: number };
+
+type TabOpenOf = StoryRun["trace"]["events"][number]["tab"];
+
+// Each tab numbers its own opens; a run's opens are numbered across its tabs as they appear, so a
+// later number is a later open whichever tab it is in.
+const ordersOf = new WeakMap<StoryRun, Map<string, number>>();
+
+/**
+ * The number of a tab's open across a run's tabs, in the order the opens first appear in its trace.
+ */
+export const openOrder = (run: StoryRun, tab: TabOpenOf) => {
+  const order =
+    ordersOf.get(run) ??
+    run.trace.events.reduce((seen, e) => {
+      const key = `${e.tab.name}:${String(e.tab.open)}`;
+
+      if (!seen.has(key)) seen.set(key, seen.size + 1);
+
+      return seen;
+    }, new Map<string, number>());
+
+  ordersOf.set(run, order);
+
+  return order.get(`${tab.name}:${String(tab.open)}`) ?? 0;
+};
 
 /**
  * Each evidence record's place, in evidence order.
  */
 export const placesOf = (run: StoryRun) =>
   run.trace.events.flatMap((e) =>
-    e.record._tag === "Runtime" ? [{ open: e.tab.open, sequence: e.sequence }] : [],
+    e.record._tag === "Runtime" ? [{ open: openOrder(run, e.tab), sequence: e.sequence }] : [],
   );
 
 // Each open's landed batches, in trace order: each one's sequence and its keys without their kind.
@@ -23,8 +49,9 @@ const landedOf = (run: StoryRun) => {
 
   for (const e of run.trace.events)
     if (e.record._tag === "Write" && e.record.status === "landed") {
-      const batches = landed.get(e.tab.open) ?? [];
-      landed.set(e.tab.open, batches);
+      const open = openOrder(run, e.tab);
+      const batches = landed.get(open) ?? [];
+      landed.set(open, batches);
       batches.push({
         sequence: e.sequence,
         keys: e.record.keys.map((k) => k.split("/").slice(1).join("/")),

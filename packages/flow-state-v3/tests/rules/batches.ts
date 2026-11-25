@@ -4,11 +4,12 @@ import type { Rule } from "./rules.ts";
 
 const openOf = (b: Batch) => `${b.tab.name}:${b.tab.open}`;
 
-// Whether batch b had landed by step s of tab open `open`: in an earlier open, or in the same
-// open at or before s.
-const landedBy = (b: Batch, open: number, s: number) =>
+// Whether batch b had landed by step s of a tab's open: in an earlier open of that tab, or at or
+// before s. Each tab numbers its own opens.
+const landedBy = (b: Batch, tab: Batch["tab"], s: number) =>
   b.status === "landed" &&
-  (b.tab.open < open || Option.exists(b.answered, (answered) => answered <= s));
+  ((b.tab.name === tab.name && b.tab.open < tab.open) ||
+    Option.exists(b.answered, (answered) => answered <= s));
 
 /**
  * WriteAhead I15, over what the fake servers and the fake store received: a request that names a
@@ -40,9 +41,7 @@ export const acknowledgedBeforeSent: Rule = {
         if (owner === undefined || !Predicate.isString(value) || !persists(owner.machine))
           return [];
 
-        return batches.some(
-          (b) => b.acknowledges.includes(value) && landedBy(b, c.tab.open, c.step),
-        )
+        return batches.some((b) => b.acknowledges.includes(value) && landedBy(b, c.tab, c.step))
           ? []
           : [
               `WriteAhead I15: ${c.server}.${c.endpoint} received ${owner.machine}/${owner.name}'s Attempt ${value} at step ${c.step} before a landed batch acknowledged it`,
