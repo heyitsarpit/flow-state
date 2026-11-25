@@ -3832,6 +3832,12 @@ tasks
             word. Why: the seam's side door goes either way; Stories where a Story can show the rule, the public route
             where the rule is the API's; no word added where an existing one carries the data. Reverse: everything onto
             Stories; an app Story .props word.
+        comment     2026-11-25T18:02:42Z
+            Requirements review (independent reviewer, 2026-11-25): ISSUES at a7b3e9823. Blocking for T97: the faults
+            runner credits a test that fails on its time limit as a catch, and A2's verdict rests on it. Fix round:
+            substring rule ids, faults dropped into disabledFaults, tooling rows that pass on stubs, the limit pins'
+            form, the lost-answer regex, business-key idempotency. The 77 targets and the items found done
+            hold. @review.host-b-requirements-review.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -10553,6 +10559,16 @@ tasks
             [decided: agent orchestrator 2026-11-25] Host B requirements Q1: pairSweep returns { cells, sequences } with
             a depth option, and run.end.disposal holds the disposal's Exit; the array return goes. Why: the Task asks
             for one sweep, extended in place, not a second. Reverse: keep the array and add a separate sequence entry.
+        comment     2026-11-25T18:02:41Z
+            Requirements review (independent reviewer, 2026-11-25): ISSUES at a7b3e9823. Blocking: the faults runner
+            credits a time-limit failure as a catch (five twins caught together, each MISSED alone); Records I4 has no
+            Dormant row; Records I20 (progress) has no row or fault, and its image and forget rows pass on stubs; the
+            after-each-step row asserts nothing. Today's sweep misses all seven twins. Fix round and
+            notes: @review.host-b-requirements-review.
+        comment     2026-11-25T18:03:42Z
+            Correction to the review comment above: four twins were caught together by one timed-out cell (not five),
+            and today's sweep misses six of the seven twins alone; acknowledged-before-landing is already caught by
+            today's stress sweep. @review.host-b-requirements-review.
 
     T148
         title       Slice: Plan-to-types parity
