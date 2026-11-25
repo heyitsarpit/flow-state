@@ -6163,6 +6163,11 @@ tasks
             mid-reload, new opener); a dead tab with inflight writes beside three live ones. They extend transfers, shop
             and session; generated runs draw up to four tabs. Why: two tabs never reach queued handoff or
             chained fences.
+        comment     2026-11-25T08:27:03Z
+            Requirements re-review (reviewer, b905f1646): PASS. The final tab design is covered by rows and pins; three
+            build notes: drop the root-typed annotation in the scope pin and pin the scope's words, name the scope's
+            word set (checkpoint) in Host R17, and Tab("main") as DuplicateTab (@review.host-a-requirements-review
+            section 7).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -10939,3 +10944,7 @@ tasks
             Second requirements fix round (requirements lead, 2026-11-25): 83 red rows, one limit pin. Host R3's emit
             with no snapshot change: the search pager's new Announce re-tells the shown page and moves nothing;
             publication.test.ts's row expects one emit and no snapshot listener, a second target of emits-per-step.
+        comment     2026-11-25T08:27:04Z
+            Requirements re-review (reviewer, b905f1646): PASS. Host R3's unchanged-snapshot emit is red (the pager's
+            Announce), and an emit gated on a change fails it; the pager change leaves search, generated and emit type
+            tests green (@review.host-a-requirements-review section 7).

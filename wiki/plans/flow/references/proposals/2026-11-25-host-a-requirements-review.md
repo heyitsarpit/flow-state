@@ -2,7 +2,7 @@
 review host-a-requirements-review
 status resolved 2026-11-25 [@task.V3.T135]
     open 2026-11-25
-description Requirements review of Host A: ISSUES at 5c0680016; at f09e199a3 one blocker left (R3's unchanged-snapshot emit).
+description Requirements review of Host A: ISSUES at 5c0680016 and f09e199a3; PASS at b905f1646 with three build notes.
 ---
 # Requirements review of Host A (@task.V3.T135)
 
@@ -128,3 +128,30 @@ the capture row below.
 - Coverage of the user's words: rows and pins for `inTab` (every life, nested, one fixture Story) and
   `Fake.locks.lose(tab)` (Second, Gone). Naming is pending.
 - No sidecars ran in this round: each fix was small enough to check directly against its cited lines.
+
+## 7. Re-review of the second fix round (`b905f1646`)
+
+**Verdict: PASS.** The last blocker is closed and the user's final tab design is covered. Three notes go to the
+build (@task.V3.T112), and none blocks.
+
+- Host R3: the row in `publication.test.ts` sends the pager's `Announce` and expects `{ snapshot: 0, emits: [2] }`
+  and the same snapshot object. Today it fails on the missing `subscribe`. A build that delivers emits only with a
+  snapshot change gives `emits: []`, so it fails. `Announce` is a natural pager event: a view that re-mounted, or a
+  screen reader, asks for the page again. It changes no other test: `tests/search`, `tests/generated` and
+  `emits-props.test-d.ts` pass (283 rows).
+- The remnant at `tests/types/host-world.test-d.ts` is gone.
+- Tab design: the default tab and `Tab("second")`, each page word's optional Tab, `openTab` and `inTab` scopes,
+  and the order and duplicate-name faults each have rows (`tabs.test.ts`: one table row per word and life, the
+  default tab, a step after close, `DuplicateTab`, `inTab` on that tab only) and type pins (a name or a number is
+  no Tab; `Fake.locks.lose(tab?)`). The naming reads well against Playwright's page values.
+- The reds re-ran: 264 of 285 red, each failing on its missing word or field.
+
+Notes for the build:
+
+1. The scope pin `story.openTab(second, (t: typeof story) => t.openTab(...))` annotates `t` as the root chain.
+   Once built, the error comes from the parameter's type and not from `openTab`, so drop the annotation when the pin
+   flips. Add pins that a scope has no `hide`, `world` or `advance`, and that it does have `checkpoint`.
+2. Scopes use `checkpoint` (`fixtures/shop/pending/tabs.ts:50`, `storage-words.test.ts:143`), but Host R17 says a
+   scope runs "actor words". Name the scope's word set in R17.
+3. `Tab("main")`: the default tab's name in `run.tabs` is `main`, so a declared `Tab("main")` should be
+   `DuplicateTab`. Add a row.
