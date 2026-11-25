@@ -10527,3 +10527,7 @@ tasks
             trace.export does (a shipped defect against CommandLine O5). Q1 (print Turn's cause, steps and skipped,
             grouped by Step) goes to @task.V3.T29. Why: delegated clear calls, no new public name. Reverse: separate
             walks; raw trace.
+        comment     2026-11-25T02:01:01Z
+            [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q2, Q3 and Q10 as recommended: one
+            --format text|json|mermaid flag and one JSON envelope on every command; Compiled is the Model, with JSON as
+            its data view; explain --trace folds into trace queries. Built here with graph and explain.
