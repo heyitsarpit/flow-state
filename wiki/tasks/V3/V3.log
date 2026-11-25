@@ -1099,3 +1099,11 @@ note 2026-11-25T11:05:12Z
 note 2026-11-25T11:19:41Z
     Host A builder 2 stopped at 98fa45220 (slice reds 10, stress-Story reprint blocked on generator and printer);
     builder 3 starts after the 5-hour reset. Builder 2 ran one pkill -f vitest, against the exact-pid rule.
+
+note 2026-11-25T11:23:06Z
+    Interim review of Host A's built decisions started on the user's word (2026-11-25), beside builder 3 and the
+    debugger design lead.
+
+note 2026-11-25T11:24:53Z
+    Interim review stopped at once (the user meant keep building); Host A builder 3 started with vitest capped at 4
+    workers.
