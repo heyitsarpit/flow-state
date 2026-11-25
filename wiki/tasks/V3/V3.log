@@ -1051,3 +1051,7 @@ note 2026-11-25T07:14:33Z
 note 2026-11-25T07:53:38Z
     [decided: user 2026-11-25] Tab words end in Tab with the tab first; inTab added; Fake.http per server; server words
     with a times option (on @task.V3.T112).
+
+note 2026-11-25T08:03:23Z
+    Host A requirements review ISSUES at 7df2df980 (three blockers); fix round sent to the requirements lead with the
+    user's tab and server decisions.
