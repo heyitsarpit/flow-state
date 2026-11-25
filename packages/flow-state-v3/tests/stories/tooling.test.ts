@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
 import { Images } from "../../fixtures/draft/server/images.ts";
+import * as Public from "../../src/index.ts";
 
 // The test tooling's own rules: each row names the rule it holds the tooling to.
 
@@ -75,5 +76,28 @@ describe("the generator, the sweep and the test clock keep one state each (no im
     expect(/tasks\.(includes|indexOf|splice)\(/u.test(text("src/host/testing/clock.ts"))).toBe(
       false,
     );
+  });
+});
+
+// Every fixture's own code, as text: what a user's app would hold.
+const fixtureText = readdirSync(new URL("fixtures", PACKAGE), {
+  recursive: true,
+  withFileTypes: true,
+})
+  .filter((e) => e.isFile() && e.name.endsWith(".ts") && !e.parentPath.includes("/pending"))
+  .map((e) => readFileSync(`${e.parentPath}/${e.name}`, "utf8"))
+  .join("\n");
+
+describe("fixtures first (the user's coverage rule): each built public feature appears in a fixture", () => {
+  it("Fixtures: every value the package's entry exports, and every member of Flow, is used by some fixture's code", () => {
+    const names = [
+      ...Object.keys(Public),
+      ...Object.keys(Public.Flow).map((member) => `Flow.${member}`),
+    ];
+    const unused = names.filter(
+      (name) => !new RegExp(`\\b${name.replace(".", "\\.")}\\b`, "u").test(fixtureText),
+    );
+
+    expect(unused).toEqual([]);
   });
 });

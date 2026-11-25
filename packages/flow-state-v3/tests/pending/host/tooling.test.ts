@@ -4,7 +4,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../../fixtures/index.ts";
 import { Images } from "../../../fixtures/draft/server/images.ts";
 import { saveCleanupDies } from "../../../fixtures/sign-in/stories/structure.ts";
-import * as Public from "../../../src/index.ts";
 import type { Samples } from "../../../src/host/testing/index.ts";
 
 import { fixtureStories, skipBound } from "../../rules/sweep.ts";
@@ -36,27 +35,9 @@ const PACKAGE = new URL("../../../", import.meta.url);
 
 const text = (file: string) => readFileSync(new URL(file, PACKAGE), "utf8");
 
-const fixtureText = readdirSync(new URL("fixtures", PACKAGE), {
-  recursive: true,
-  withFileTypes: true,
-})
-  .filter((e) => e.isFile() && e.name.endsWith(".ts") && !e.parentPath.includes("/pending"))
-  .map((e) => readFileSync(`${e.parentPath}/${e.name}`, "utf8"))
-  .join("\n");
+
 
 describe("fixtures first (the user's coverage rule): each built public feature appears in a fixture", () => {
-  it("Fixtures: every value the package's entry exports, and every member of Flow, is used by some fixture's code", () => {
-    const names = [
-      ...Object.keys(Public),
-      ...Object.keys(Public.Flow).map((member) => `Flow.${member}`),
-    ];
-    const unused = names.filter(
-      (name) => !new RegExp(`\\b${name.replace(".", "\\.")}\\b`, "u").test(fixtureText),
-    );
-
-    expect(unused).toEqual([]);
-  });
-
   // Every samples set's sends carry, for each field a sample fills, an edge value its own event
   // Schema accepts there: an empty text, zero, an empty list or an explicit undefined. The oracle is
   // the definition's event Schema (a candidate is an edge only when the event with it decodes).
