@@ -15,7 +15,8 @@ const skipped = new Set(["node_modules", "prototypes"]);
 
 // What a stress run reads: a fixture's stress Story or one it builds on call (`stress<Name>`), the
 // stress slice of the reload sweep and its rule checks, a saved seeded stress Story (a manifest's
-// `savedStress`), the generated stress seeds, or a fixture's lifecycle sequences at its stress depth.
+// `savedStress`), the generated stress seeds, a fixture's lifecycle sequences at its stress depth,
+// or every pair of mutation kinds (Records T2), whose single kinds are the default tier's.
 const stressMaterial = [
   /import \{[^}]*\bstress\b[^}]*\} from "[^"]*fixtures\//u,
   /import \{[^}]*\bstress[A-Z]\w*\b[^}]*\} from "[^"]*fixtures\//u,
@@ -27,6 +28,7 @@ const stressMaterial = [
   /\bseededRuns\("stress"/u,
   /\bseeds\("stress"\)/u,
   /\bdeepShard\(/u,
+  /\bdescribe\("pairs of mutations\b/u,
 ];
 
 const testFiles = (dir: string): ReadonlyArray<string> =>

@@ -3879,6 +3879,15 @@ tasks
             regenerated. Left: port lanes, ledger, close, restore, cleanups, hidden (they need Story clock and Fake
             words; lanes rows fit fixtures/lanes), run.ts and internals.ts seam imports, then delete seam.ts and
             test/cleanups.ts; run-promise-ignores-signal row; re-aim dispose-keeps-mail.
+        comment     2026-11-25T23:58:27Z
+            Port (lead 4): hidden.test.ts and restore.test.ts are off the seam: tests/host/hidden.test.ts (Stories over
+            the bank at the default capture interval; a second tab with no locks for the load that never answers) and
+            tests/restore/forget-scope.test.ts (Stories with run.disposals; the forget before boot over the public route
+            on one memory store). Each moved fault caught before and after alone (16 of 16, the stale plant of
+            forget-deletes-nothing fixed: it did not compile); restore-binds-default-context re-aimed at
+            tests/session/values.test.ts, which catches it; the Actors R18 reload row is already
+            tests/actors/context.test.ts's. run-promise-ignores-signal now fails on its assertion (settlesSoon), caught
+            alone. tools/stress/select.test.ts: the pattern list lacked the pairs of mutations (the name was right).
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done

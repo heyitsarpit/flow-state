@@ -176,7 +176,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "forget-after-services-released",
     "Restore R10",
-    ["tests/restore/store-provision.test.ts", "src/host/restore.test.ts"],
+    ["tests/restore/store-provision.test.ts", "tests/restore/forget-scope.test.ts"],
     "the close releases the services, the Store among them, before a wanted forget, so the forget's load and deletion are refused",
     "src/host/close.ts",
     "    const work = detach(driver.work.end(report.hear), context);",

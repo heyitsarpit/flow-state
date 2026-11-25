@@ -184,7 +184,7 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "hide-does-nothing",
-    tests: ["src/host/hidden.test.ts", "tests/transfers/visibility.test.ts"],
+    tests: ["tests/host/hidden.test.ts", "tests/transfers/visibility.test.ts"],
     says: "a hidden page's listener issues nothing, so marked records wait for the capture interval",
     rule: "WriteAhead T5",
     edits: [
@@ -198,7 +198,7 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   {
     name: "hide-waits",
     tests: [
-      "src/host/hidden.test.ts",
+      "tests/host/hidden.test.ts",
       "tests/transfers/visibility.test.ts",
       "tests/host/edge-table.test.ts",
     ],
@@ -254,7 +254,7 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "hidden-refused-retried-at-once",
-    tests: ["src/host/hidden.test.ts", "tests/host/edge-table.test.ts"],
+    tests: ["tests/host/hidden.test.ts", "tests/host/edge-table.test.ts"],
     says: "on a hidden page a refused batch's keys are captured again at once, in a loop",
     rule: "WriteAhead R10",
     edits: [
@@ -267,7 +267,7 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "hidden-held-marks-wait",
-    tests: ["tests/host/edge-table.test.ts", "src/host/hidden.test.ts"],
+    tests: ["tests/host/edge-table.test.ts", "tests/host/hidden.test.ts"],
     says: "a hidden page's marks wait for the capture interval once a held batch answers",
     rule: "WriteAhead I12",
     edits: [

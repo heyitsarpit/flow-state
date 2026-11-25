@@ -830,6 +830,20 @@ const rejection = (promise: Promise<unknown>) =>
     (e: unknown) => e,
   );
 
+// Whether a promise settles within a hundred of the Runtime's tasks: an Effect the signal never
+// reaches runs on, and the row fails on its assertion, not its time limit.
+const settlesSoon = async (promise: Promise<unknown>) => {
+  const seen = { settled: false };
+
+  void promise.finally(() => {
+    seen.settled = true;
+  });
+
+  for (let n = 0; n < 100 && !seen.settled; n += 1) await Effect.runPromise(Effect.yieldNow);
+
+  return seen.settled;
+};
+
 describe("runtime.runPromise (Actors R27, R22; Diagnostics R8)", () => {
   it("Actors R27: runPromise runs an Effect with the app's installed services", async () => {
     const rings: Array<string> = [];
@@ -891,6 +905,7 @@ describe("runtime.runPromise (Actors R27, R22; Diagnostics R8)", () => {
     );
 
     abort.abort();
+    assert.ok(await settlesSoon(running), "the aborted Effect ran on");
     const interrupted = await running;
 
     assert.ok(interrupted instanceof FlowError);
@@ -922,6 +937,7 @@ describe("runPromise across cleanup (Operations R9, I17; Diagnostics O3)", () =>
     );
 
     abort.abort();
+    assert.ok(await settlesSoon(running), "the aborted Effect ran on");
     const failed = await running;
 
     assert.ok(failed instanceof FlowError);

@@ -7,7 +7,7 @@ import type { Fault } from "./faults.ts";
 export const forgetFaults: ReadonlyArray<Fault> = [
   {
     name: "forget-unbooted-as-failed",
-    tests: ["src/host/restore.test.ts"],
+    tests: ["tests/restore/forget-scope.test.ts"],
     says: "a forget on a Runtime that never booted says the store failed",
     rule: "Diagnostics O2",
     edits: [
@@ -22,7 +22,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "forget-unloaded-as-failed",
-    tests: ["src/host/restore.test.ts"],
+    tests: ["tests/restore/forget-scope.test.ts"],
     says: "a forget on a Runtime whose load failed says the store failed",
     rule: "Diagnostics O2",
     edits: [
@@ -37,7 +37,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "forget-unsaved-as-failed",
-    tests: ["src/host/restore.test.ts"],
+    tests: ["tests/restore/forget-scope.test.ts"],
     says: "a forget after unconfirmed disposal writes says the store failed",
     rule: "Diagnostics O2",
     edits: [
@@ -67,7 +67,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "forget-late-as-failed",
-    tests: ["src/host/restore.test.ts"],
+    tests: ["tests/restore/forget-scope.test.ts"],
     says: "a forget asked after the close passed it says the store failed",
     rule: "Diagnostics O2",
     edits: [
@@ -96,7 +96,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "forget-persistence-not-first",
-    tests: ["src/host/close.test.ts", "src/host/restore.test.ts"],
+    tests: ["src/host/close.test.ts", "tests/restore/forget-scope.test.ts"],
     says: "a Runtime that saves nothing is refused a forget instead of having nothing to delete",
     rule: "Restore R10",
     edits: [
@@ -124,7 +124,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "forget-late-decided-apart",
-    tests: ["src/host/restore.test.ts"],
+    tests: ["tests/restore/forget-scope.test.ts"],
     says: "a forget asked after the close passed it is refused whatever the one decision says",
     rule: "Restore R10",
     edits: [
@@ -138,7 +138,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "forget-says-store-failed",
-    tests: ["src/catalog.test.ts", "src/host/restore.test.ts"],
+    tests: ["src/catalog.test.ts", "tests/restore/forget-scope.test.ts"],
     says: "a forget on a Runtime that never booted says the store failed",
     rule: "Diagnostics O2",
     edits: [

@@ -2,7 +2,7 @@ import type { Fault } from "./faults.ts";
 
 const RESTORE = "tests/restore/restore.test.ts";
 const UNENCODABLE = "tests/restore/unencodable.test.ts";
-const HOST = "src/host/restore.test.ts";
+const HOST = "tests/restore/forget-scope.test.ts";
 
 /**
  * Wrong runtimes for restore: records in the wrong shape, a boot that wakes too few, loses a
@@ -98,13 +98,13 @@ export const restoreFaults: ReadonlyArray<Fault> = [
       {
         file: "src/host/close.ts",
         find: "store.clear.pipe(",
-        replace: "Effect.void.pipe(",
+        replace: "(Effect.void as typeof store.clear).pipe(",
       },
     ],
   },
   {
     name: "restore-binds-default-context",
-    tests: [HOST],
+    tests: ["tests/session/values.test.ts"],
     says: "a restored consumer binds its app entry's providers, not the ones its record saved",
     rule: "Actors R18",
     edits: [
