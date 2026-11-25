@@ -472,6 +472,30 @@ interface LargeService {
 
 `{{name}}` has {{members}} type members, including properties, methods, and signatures. Review whether this service-like contract groups one cohesive capability. Split independent authority or lifetimes into explicit contracts and compose Service Layers where appropriate; keep operations together when shared invariants require one owner. Member count alone does not justify a split.
 
+## no-hand-tagged-literal
+
+Opt-in: scope with `exceptPaths` (files or folders to skip). Syntactic: it has no type information.
+
+### Prescription
+
+Build a tagged variant with its union's constructor. For `Data.TaggedEnum`, call the
+`Data.taggedEnum` constructor; for `Schema.TaggedUnion`, call `Union.cases.Name.make({ ... })`. An
+object literal with a string `_tag` skips the constructor and drifts when the union changes. Every
+object literal with a string-literal `_tag` property is reported, because syntax cannot tell a
+variant from a plain record; objects whose `_tag` is not a string literal and type positions are
+not. Keep the literal, with a line disable naming the reason, for a constructor's own
+implementation or for encoded wire data; use `exceptPaths` for whole files of encoded fixtures.
+
+**Failing target**
+
+```ts
+movedAfter(memory, card, { _tag: "Refused", title, reason });
+```
+
+**Shipped message**
+
+This object literal builds a tagged variant by hand. Use the variant's constructor: a Data.taggedEnum constructor (`Shape.Circle({ r })`) or, for a Schema.TaggedUnion, `Union.cases.Name.make({ ... })`. Hand-written `_tag` literals skip the constructor and drift from the union. If this is a constructor's own implementation or encoded wire data, disable this line with the reason.
+
 ## no-implicit-effect-concurrency
 
 ### Prescription
@@ -1291,6 +1315,30 @@ const value = enabled ? (() => buildValue())() : fallback;
 **Shipped message**
 
 Remove a trivial immediately invoked wrapper; otherwise use explicit branches or a meaningful named function. Preserve lazy branch evaluation and the branch result.
+
+## no-tag-literal-comparison
+
+Opt-in: scope with `exceptPaths`. Syntactic: it has no type information, so it reports any value.
+Overlaps `no-manual-tag-comparison` on Effect values (both report).
+
+### Prescription
+
+Test a variant with its union's guard (`$is` from `Data.taggedEnum`, `.isAnyOf` from
+`Schema.TaggedUnion`) and dispatch with `$match` or `.match`, which check every case. Reports
+`x._tag === "Name"`, `!==`, and `switch (x._tag)`. For unknown wire data or a foreign shape, disable
+the line with the reason. Comparing two `_tag` values or a non-literal is not reported.
+
+**Failing target**
+
+```ts
+if (archive._tag === "Refused") handle(archive);
+```
+
+**Shipped messages**
+
+Test the variant with the union's guard: `$is("Name")` from Data.taggedEnum, or `.isAnyOf(["Name"])` from Schema.TaggedUnion. A `_tag` string comparison is not checked against the union's cases. If the value is unknown wire data or a foreign shape, disable this line with the reason.
+
+Dispatch with the union's `$match` from Data.taggedEnum or `.match` from Schema.TaggedUnion, which check that every case is handled. A `switch` on `_tag` does not.
 
 ## no-throw-in-core
 

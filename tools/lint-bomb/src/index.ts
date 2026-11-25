@@ -61,6 +61,8 @@ import { noEffectRunnerInDomainRule } from "./rules/effect/no-effect-runner-in-d
 import { noEmptyContextMakeUnsafeRule } from "./rules/effect/no-empty-context-make-unsafe.ts";
 import { noImplicitEffectConcurrencyRule } from "./rules/effect/no-implicit-effect-concurrency.ts";
 import { noManualEffectErrorTagRule } from "./rules/effect/no-manual-effect-error-tag.ts";
+import { noHandTaggedLiteralRule } from "./rules/effect/no-hand-tagged-literal.ts";
+import { noTagLiteralComparisonRule } from "./rules/effect/no-tag-literal-comparison.ts";
 import { noManualTagComparisonRule } from "./rules/effect/no-manual-tag-comparison.ts";
 import { noNumericDurationRule } from "./rules/effect/no-numeric-duration.ts";
 import { noObjectIterationResultCastRule } from "./rules/effect/no-object-iteration-result-cast.ts";
@@ -106,6 +108,8 @@ const lintBombPlugin = eslintCompatPlugin({
 		"no-implicit-effect-concurrency": noImplicitEffectConcurrencyRule,
 		"no-manual-effect-error-tag": noManualEffectErrorTagRule,
 		"no-manual-tag-comparison": noManualTagComparisonRule,
+		"no-hand-tagged-literal": noHandTaggedLiteralRule,
+		"no-tag-literal-comparison": noTagLiteralComparisonRule,
 		"no-known-value-widening": noKnownValueWideningRule,
 		"no-inline-import-type-query": noInlineImportTypeQueryRule,
 		"no-local-definite-assignment": noLocalDefiniteAssignmentRule,

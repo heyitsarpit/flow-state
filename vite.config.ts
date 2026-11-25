@@ -182,6 +182,9 @@ export default defineConfig({
       "lint-bomb/no-local-definite-assignment": "error",
       "lint-bomb/no-manual-effect-error-tag": "error",
       "lint-bomb/no-manual-tag-comparison": "error",
+      // Off until the cleanup Task migrates hand-built variants and `_tag` comparisons; run on demand.
+      "lint-bomb/no-hand-tagged-literal": "off",
+      "lint-bomb/no-tag-literal-comparison": "off",
       "lint-bomb/no-module-level-mutable-state": ["error", { sourceRoots: productionCode }],
       "lint-bomb/no-module-mocking": "error",
       "lint-bomb/no-nested-conditional-expression": "error",

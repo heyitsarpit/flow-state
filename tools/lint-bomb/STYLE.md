@@ -38,6 +38,8 @@ expectations against both, using actual files for the filesystem implementation.
 
 Use `Data.TaggedEnum` for alternatives created inside trusted code.
 Its constructors do not validate inputs.
+Build variants with those constructors, never an object literal with a string `_tag`
+([no-hand-tagged-literal](RULES.md#no-hand-tagged-literal)).
 Use `Schema.TaggedUnion` when those alternatives need a runtime admission or serialization contract.
 Once Schema owns the variants, use its constructors and matching helpers; avoid a parallel Data
 model.
@@ -113,6 +115,9 @@ Use `Schema.OptionFromOptionalNullOr` when missing, null, and undefined share on
 For schema-owned variants, use `Schema.TaggedUnion` or `Schema.toTaggedUnion`.
 Derive exhaustive `.match` and typed `.isAnyOf` selection from that union.
 These operations consume admitted values; they do not validate unknown payloads.
+Construct with `Union.cases.Name.make(...)` and test with `.isAnyOf` or `.match`, not a `_tag` comparison
+([no-hand-tagged-literal](RULES.md#no-hand-tagged-literal),
+[no-tag-literal-comparison](RULES.md#no-tag-literal-comparison)).
 
 Express field constraints with `.check` and refinements; use `Schema.makeFilter` for relationships.
 Attach relational failures to the responsible fields.

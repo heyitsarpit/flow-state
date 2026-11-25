@@ -11,6 +11,8 @@ import "../src/rules/effect/no-empty-context-make-unsafe.test.ts";
 import "../src/rules/effect/no-implicit-effect-concurrency.test.ts";
 import "../src/rules/effect/no-manual-effect-error-tag.test.ts";
 import "../src/rules/effect/no-manual-tag-comparison.test.ts";
+import "../src/rules/effect/no-hand-tagged-literal.test.ts";
+import "../src/rules/effect/no-tag-literal-comparison.test.ts";
 import "../src/rules/effect/no-numeric-duration.test.ts";
 import "../src/rules/effect/no-object-iteration-result-cast.test.ts";
 import "../src/rules/effect/prefer-effect-native-tagged-types.test.ts";
