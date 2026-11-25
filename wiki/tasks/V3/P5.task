@@ -1246,3 +1246,48 @@ tasks
             build review.
         acceptance
             - Every child accepted, and the seams between the children checked by the slice review.
+
+    T164
+        title       Tagged variants through constructors and matchers; the two lint rules on
+        status      draft
+        priority    medium
+        description
+            Every hand-built tagged variant and `_tag` string comparison in `packages/flow-state-v3/` is migrated to its
+            union's constructor and matcher, and lint-bomb's `no-hand-tagged-literal` and `no-tag-literal-comparison`
+            are switched on in `nub run check`.
+
+            **Why now:** lint-bomb's STYLE.md prescribes `Data.taggedEnum` constructors and `Schema.TaggedUnion` with
+            `.cases.X.make`, `.match` and `.isAnyOf`, but nothing enforced it, and the package drifted (the user found
+            it in the kanban toaster, 2026-11-25). The two rules were built and validated that day and left off: on
+            2026-11-25 they found, literals then comparisons, fixtures 10 and 10, `src/core` 27 and 49, `src/host` 77
+            and 52, `tests` 40 and 471, `bench` 0 and 12.
+
+            **Read first:** `tools/lint-bomb/RULES.md` (the two rules), `tools/lint-bomb/STYLE.md` (Data and Schema
+            variants), `nub run lint:tagged` (the on-demand run, config `tools/flow-state-lint/tagged.oxlintrc.json`).
+
+            **Approach:** literals first, everywhere; then comparisons in `src`, `fixtures` and `bench`. A hand-rolled
+            tagged type with no constructor (for example `Checked<T>` in `src/core/schedule-decision.ts`) becomes a
+            `Data.TaggedEnum` with one. Events built as raw literals in tests use the machine's event constructors. The
+            471 test comparisons are migrated where a union exists, or allowed in tests by `exceptPaths` with the
+            reason. Merge the overlap with `no-manual-tag-comparison`, which reports Effect values twice. Then switch
+            both rules on in `vite.config.ts` and delete `lint:tagged`.
+
+            **Risk:** a large mechanical diff across files other Tasks touch: run it when no other Task edits the
+            package, as its own slice.
+
+            May change: `packages/flow-state-v3/`, `tools/lint-bomb/`, `vite.config.ts`, `package.json`. Evidence: this
+            Task's comments.
+
+            False pass: sites silenced by line disables instead of migrated → caught by an `rg` count of disables for
+            the two rules, each with its reason, listed in the hand-over.
+        acceptance
+            - `nub run lint:tagged` reports zero, then both rules are on in `nub run check` at zero errors and warnings,
+              and `lint:tagged` with its config is deleted.
+            - Each remaining line disable for the two rules carries its reason (a constructor's own implementation,
+              encoded wire data); their `rg` count is in the hand-over.
+            - The overlap with `no-manual-tag-comparison` is resolved (merged or scoped) so a site reports once, with
+              lint-bomb's rule tests updated.
+            - The suite passes; no behaviour change (a refactor): the planted faults the touched files' tests catch are
+              still caught by `nub run faults --only` with their names.
+            - Correctness: a refactor that adds no feature, so no fixture or Story is added; Types: none, no public
+              word changes.

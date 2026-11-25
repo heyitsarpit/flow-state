@@ -1115,3 +1115,7 @@ note 2026-11-25T11:53:47Z
 note 2026-11-25T11:57:01Z
     [decided: user 2026-11-25] The debugger ladder (@task.V3.T157 to @task.V3.T163) runs after Host A in proving order,
     one slice per rung, each after the one before passes.
+
+note 2026-11-25T12:54:53Z
+    Tagged-variant lint rules built and validated, left off; on-demand nub run lint:tagged; cleanup filed as
+    @task.V3.T164 in P5 (the user, 2026-11-25).

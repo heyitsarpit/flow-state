@@ -1,0 +1,10 @@
+{
+  "plugins": [],
+  "categories": { "correctness": "off" },
+  "ignorePatterns": ["**/prototypes/**"],
+  "jsPlugins": [{ "name": "lint-bomb", "specifier": "../lint-bomb/src/index.ts" }],
+  "rules": {
+    "lint-bomb/no-hand-tagged-literal": "error",
+    "lint-bomb/no-tag-literal-comparison": "error"
+  }
+}
