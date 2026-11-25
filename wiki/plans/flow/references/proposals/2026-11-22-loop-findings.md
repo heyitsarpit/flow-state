@@ -27,7 +27,20 @@ into the Epic (or a convention) and then deleted here, with the merging commit n
 
 ## Proposed changes
 
-None open: items 1 to 17 were merged into @epic.V3 or routed on 2026-11-24 (the user).
+Items 1 to 17 were merged into @epic.V3 or routed on 2026-11-24 (the user). New, from slice T135 (Host A), all
+proposed:
+
+18. **A blind sidecar on every mid-build design ruling, before the code changes.** The orchestrator's first ruling on
+    T156's ownership would have deleted a path one Spec still used; the builder's blind Haiku found the conflict
+    first. Keep it as written; worth stating in briefs as "stop if the sidecar disagrees".
+19. **Hand-overs count a run by exit code and its errors, not failed tests.** An escaping listener error made the
+    suite exit 1 with every test green, and the hand-over missed it.
+20. **Forged ids in fixtures come from a seed no Story can produce.** Two stress breaks (seeds 12 and 20) and one
+    earlier requirements red came from saved records using an id the run's own mint later issues.
+21. **Stress runs go in capped shards with at most 4 workers, killed by process group.** A full stress run exceeds
+    the 10-minute cap, heats the laptop, and killing `vp` alone left `vitest` running.
+22. **Count reds per row at sizing, and expect builder rotation.** Host A ran about 285 reds through four builders;
+    rotation worked because each left a resume comment with ordered next steps.
 
 ## Already merged
 

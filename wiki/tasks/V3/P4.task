@@ -5954,9 +5954,15 @@ tasks
             edge, project, the crossings list and project-second-cast moved to @task.V3.T156, the store fence, last
             opener, atomic clear and durability flag to @task.V3.T112. Durability numbers in real browsers (Q2) and the
             four React conditions (Q5) stay here.
+        comment     2026-11-25T17:03:13Z
+            Routed from Host A's close re-review (e58d431d9), page death in real browsers: (1) no test has two batches
+            in flight plus one waiting at a pagehide, so the one-batch-beyond-the-bound call (comment on @task.V3.T156)
+            is untested; (2) a refused batch that carried only tickets, with another still in flight, leaves an empty
+            waiting batch and the next wake sends an empty write; (3) comments still naming the old quarantine, and one
+            samples.ts line over 120 characters.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
-        status      review
+        status      done
         priority    high
         parent      [@T135]
 
@@ -10733,6 +10739,10 @@ tasks
             code:packages/flow-state-v3/src/flow.ts#PlacedState and
             code:packages/flow-state-v3/src/host/testing/fragment-story.ts#Storied. Each is held to
             @convention.public-types: an exact two-sided pin, then the fix.
+        comment     2026-11-25T17:03:12Z
+            Routed from Host A's close re-review (e58d431d9): NotSentWhy omits Restored, yet a restored queued commit
+            reaches the notSent mapper with why "Restored"; the type test says "and no other", so a user's exhaustive
+            match lacks a case for a value that arrives. Close the type with the runtime's real set.
 
     T153
         title       Last will: listed cancels release only work from before the ending turn
@@ -11028,7 +11038,7 @@ tasks
 
     T156
         title       Publication and the edge in Node, one owner of the driver
-        status      review
+        status      done
         priority    high
         parent      [@T135]
         blocked_by  [@T112]
@@ -11227,9 +11237,9 @@ tasks
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation
-        status      draft
+        status      in_progress
         priority    high
-        blocked_by  [@T135]
+        blocked_by  [@T156, @T112]
         description
             A throwaway prototype of `flow debug` rung 1 (`record` and `at --changed`) is built and evaluated, and its
             result decides whether production rung 1 is built.
@@ -11278,6 +11288,9 @@ tasks
               the evaluation's own: every false root cause and a third of the rest checked against the transcript by the
               lead; no fixture feature. Types: none, the prototype adds no public word.
 
+        comment     2026-11-25T17:03:56Z
+            Blocked by T112 and T156 (the code the recorder sits beside), not by slice T135, whose close waits on the
+            user reading the previous page. Orchestrator, 2026-11-25.
     T158
         title       Debugger rung 1 in production: the journal, record and at
         status      draft
