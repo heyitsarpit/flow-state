@@ -6156,6 +6156,13 @@ tasks
             rewritten to the user's final tab design (Tab values, optional Tab on the page words, openTab and inTab
             scopes of actor words); order and duplicate-name rows in tabs.test.ts; the rename gate dropped, heldWrites
             to inflight kept (@proposal.host-a-requirements section 8).
+        comment     2026-11-25T08:25:48Z
+            [decided: user 2026-11-25] "yes add them": Stories with three and four tabs join the requirements: lock
+            handoff to one of two waiters; a chain of fences (A, B, C; frozen A and B resume refused); no
+            navigator.locks with three openers and the owner closing; a four-tab mixed lifecycle (hidden owner, frozen,
+            mid-reload, new opener); a dead tab with inflight writes beside three live ones. They extend transfers, shop
+            and session; generated runs draw up to four tabs. Why: two tabs never reach queued handoff or
+            chained fences.
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
