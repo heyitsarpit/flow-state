@@ -1147,3 +1147,6 @@ note 2026-11-25T17:03:57Z
 note 2026-11-25T17:14:16Z
     [deferred: user 2026-11-25] Debugger ladder T157-T163 paused before its evaluation and taken out of the P4 Order (on
     @task.V3.T157). Reopen if: the user asks. Host B runs next, before the browser slice.
+
+note 2026-11-25T17:14:44Z
+    Host B (@task.V3.T136: T97, T146) started: requirements lead (Opus, high).

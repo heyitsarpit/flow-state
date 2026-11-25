@@ -3687,7 +3687,7 @@ tasks
             NotAdopted to @task.V3.T48.
     T97
         title       Host tests on Story and Fake; the seam harness deleted
-        status      draft
+        status      in_progress
         priority    medium
         parent      [@T136]
 
@@ -10426,7 +10426,7 @@ tasks
 
     T146
         title       The pair sweep goes deeper: lifecycle sequences until no new state is reached
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T136]
         description
