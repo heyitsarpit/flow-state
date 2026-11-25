@@ -10,7 +10,7 @@ import type { Persistence } from "./persist.ts";
 import { shownMemory } from "./shown.ts";
 import { create } from "./tree.ts";
 import type { Tx } from "./tx.ts";
-import { type ActorRecord, actorKey, Command, type Incarnation } from "./world.ts";
+import { type ActorRecord, actorKey, type Incarnation } from "./world.ts";
 
 /**
  * The writes that start and drop an incarnation, for the applier's write row: `begun` mints one
@@ -118,7 +118,6 @@ export const makeActorWrites = (
       props: incarnation.props,
     });
     parts.entries.end(incarnation);
-    tx.command(Command.EndWork({ owners: [incarnation.id], reportTo: "ref" }));
   };
 
   return { begun, dropped };

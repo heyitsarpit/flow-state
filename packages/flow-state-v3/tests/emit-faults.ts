@@ -42,8 +42,8 @@ export const emitFaults: ReadonlyArray<Fault> = [
     "emits are delivered at every step's end, before the slice that owes mail publishes",
     "Host R3, I4",
     "src/host/driver.ts",
-    "    else publish();",
-    "    publish();",
+    "      return;\n    }\n\n    if (isDisposed(world.life)) {",
+    "    }\n\n    if (isDisposed(world.life)) {",
   ),
   one(
     "deliver-owed-at-stop",
@@ -51,8 +51,8 @@ export const emitFaults: ReadonlyArray<Fault> = [
     "emits owed when the Runtime leaves Open are still delivered",
     "Host Emits",
     "src/host/driver.ts",
-    '      Verdict.$is("Run")(admit(world.life, Input.Run())) &&',
-    "      world.life === world.life &&",
+    "      pending.emitted.length = 0;\n      pending.finished.length = 0;\n",
+    "      publication.publish(world, pending, true);\n",
   ),
   one(
     "emits-out-of-turn-order",

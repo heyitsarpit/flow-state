@@ -64,12 +64,8 @@ const castsOf = (file: string) => {
   );
 };
 
-// Types T7's ratchet, exact: the count of cast disables in production, and apart in the test
-// tooling. A deletion lowers it; the exact list of crossings is owed by the Task that builds
-// host/snapshot.ts#project. One is the Diagnostic's: one class whose type is the union narrowed by
-// code (error.ts#Diagnostic), since a constructor returns one object type.
-const MOST = 20;
-
+// The test tooling's cast disables, counted apart from production, so a cast cannot move there
+// unseen; production's are the exact list of Types I4's named crossings below.
 // Two are Fake.http's: an endpoint's erased Schemas, and its routes' erased requests.
 const MOST_IN_TESTING = 10;
 
@@ -124,11 +120,13 @@ describe("a definition's face holds tokens and codecs, not its declaration (Type
 });
 
 describe("a type crosses into the erased core at named functions only (Types R13, I4, T7)", () => {
-  it("Types T7: the cast disables in src/ are exactly the ratchet, and the test tooling's apart", () => {
+  it("Types T7: the cast disables in production are exactly Types I4's named crossings, and the test tooling's are counted apart", () => {
+    const casts = production.flatMap(castsOf);
+
     expect({
-      production: production.flatMap(castsOf).length,
+      production: [...new Set(casts)].filter((c) => !WAITING_ON_SPIKE.includes(c)).toSorted(),
       testing: testing.flatMap(castsOf).length,
-    }).toEqual({ production: MOST, testing: MOST_IN_TESTING });
+    }).toEqual({ production: [...NAMED_CROSSINGS].toSorted(), testing: MOST_IN_TESTING });
   });
 
   it("Types R13: door and slot each hold their crossing's one cast, and the casts they absorb are gone", () => {
@@ -157,7 +155,9 @@ describe("a type crosses into the erased core at named functions only (Types R13
 });
 
 // Types I4's named crossings, by file and function: `door`, `slot`, `project`, `provided`; the
-// mint (`core/tx.ts#branded`, read as the mint); `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in `core/boundary.ts`.
+// mint (`core/tx.ts#branded`); `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in
+// `core/boundary.ts`; the made-value door's two (`made.ts`); the Diagnostic's one class
+// (`error.ts`, at module level); and Effect's Duration input (`compiled.ts#durationOf`).
 // `refs.ts#slotRefs` waits on its spike (Types Q12), so it is neither required nor refused here.
 const NAMED_CROSSINGS = [
   "entry.ts#door",
@@ -173,6 +173,10 @@ const NAMED_CROSSINGS = [
   "core/boundary.ts#transformationOf",
   "core/boundary.ts#kept",
   "core/boundary.ts#typedOf",
+  "made.ts#describe",
+  "made.ts#madeOf",
+  "error.ts#(module)",
+  "core/compiled.ts#durationOf",
 ];
 
 const WAITING_ON_SPIKE = ["host/refs.ts#slotRefs"];

@@ -10935,8 +10935,9 @@ tasks
             - The edge's phase table is one owner function with its transition table; each cell, including the refused,
               hidden and close rows fed by @task.V3.T112's answers and page words, is shown by a Story and a planted
               fault caught by `nub run faults --only`.
-            - The driver has one Owner per scope and the fork-key map is gone; the four quarantine faults named above
-              are caught by `nub run faults --only` with their names.
+            - Every host task runs under the Runtime's work Owner and the driver's incarnations map is gone; the planted
+              fault `write-under-actor-owner` is caught by `nub run faults --only` with its name. The four quarantine
+              faults planted dead code and are deleted (orchestrator ruling A, 2026-11-25, comment on this Task).
             - `host/snapshot.ts#project` holds the snapshot's one cast and `asOutside` is gone; the cast check in
               `tests/surface/derivation.test.ts` is the exact list of crossings; the planted fault `project-second-cast`
               is caught by `nub run faults --only` with its name.
@@ -11010,3 +11011,12 @@ tasks
             request"), as Operations.spec's Start move forks it under the Runtime's Owner; no Plan names a request owned
             by an incarnation. Changes.spec:662's one-off clause is deleted (logged in specs.log) and the deletion ruled
             above goes ahead. Reverse: a Plan decision giving one-off reads their own request.
+        comment     2026-11-25T10:50:30Z
+            Owner per scope resolved (orchestrator ruling A, Operations wins): no task kind is an incarnation's, so the
+            ref quarantine, EndWork and the driver's incarnations map are deleted; Story owners/write-outlives-actor
+            (transfer held, disposeActor, release): under work the call ends Done and the bank holds 1 receipt; under a
+            per-actor Owner (fault write-under-actor-owner) the call is Interrupted while the bank still records it, an
+            unknown ending for a landed write. Blind Haiku (effort high) found one kind, one-off lookups
+            (Changes.spec:662), against Operations.spec:539 and no emitter but entries.ts:155; the clause is deleted.
+            Seven quarantine faults went with their code (the four named, late-quarantine-lost,
+            ref-quarantine-dropped, ref-quarantine-kept).

@@ -659,8 +659,7 @@ algorithm
         A life-held ending never reaches a later instance; a subject-held one reaches the next instance of the same
         subject. A row whose subject never returns waits until the actor is forgotten, as an identity's row does
         today. A reload ends every life: life-held rows are not saved; a restored row is routed current, so no saved
-        row holds an id. A one-off lookup forks under its scope's Owner in the host; shared calls stay under the
-        Runtime's.
+        row holds an id. Every call forks under the Runtime's work Owner in the host (`Operations` Releases).
 
     The applier. Owner: `apply`. It runs rows C1 to C7 in order, each once, for every `Change`; "none" means the row
         does nothing for that change.

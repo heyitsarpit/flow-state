@@ -37,6 +37,7 @@ import {
   WorldWord,
 } from "./steps.ts";
 import { builder, entry } from "../../entry.ts";
+import { flowError, invalid, raise } from "../../error.ts";
 
 /**
  * A fake call's answer was lost: the lost error of a server that stands behind no port, such as one
@@ -898,8 +899,13 @@ export const Fake = {
       },
     ): Server<T, E, C, L> => {
       // A control named like an endpoint would shadow its handle, even where a cast passed it.
-      for (const clash of Object.keys(config.controls ?? {}).filter((c) => c in config.endpoints))
-        scriptFault(`${name}'s control ${clash} is named like one of its endpoints`);
+      const [clash, ...clashes] = Object.keys(config.controls ?? {})
+        .filter((c) => c in config.endpoints)
+        .map((c) =>
+          invalid([name, "controls", c], "ControlNamedLikeEndpoint", { name: c, other: name }),
+        );
+
+      if (clash !== undefined) raise(flowError([clash, ...clashes]));
 
       const server: AnyServer = {
         name,

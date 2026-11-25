@@ -701,9 +701,13 @@ invariants
         type: a type test and a Story read the same reader. [@R3, @R15]
 
     I4  Named crossings. The cast disables in `src/` outside test tooling are exactly: `door`, `slot`, `project`, 
-        `provided`; the mint, `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in `core/boundary.ts`. `refs.ts`'s
-        `slotRefs` joins the list or goes once its spike is run (Q12). The count of 38 cast disables at HEAD is of
-        `src/` production files, not `tests/` or `fixtures/`. [@R13]
+        `provided`; the mint, `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in `core/boundary.ts`; the
+        made-value door's kind brand and card (`made.ts#describe`, `made.ts#madeOf`); the Diagnostic's one class,
+        whose type is the union narrowed by code (`error.ts`); and `compiled.ts#durationOf`, since Effect's
+        `Duration.fromInput` takes no unknown value. `refs.ts`'s `slotRefs` joins the list or goes once its spike is
+        run (Q12). `provided` serves `runPromise` too. The list is of `src/` production files, not `tests/` or
+        `fixtures/`. [@R13] [decided: agent builder 2026-11-25] Why: each of the four added holds one class of cast
+        no named crossing absorbs; `run-promise.ts#admitted` reuses `provided`. Reverse: absorb them into `door`.
 
     I5  Total construction. No authoring constructor past `definition` raises for a finding, and `definition` raises 
         only for one its tokens are built from. [@R11]

@@ -60,16 +60,12 @@ const PLAN_CODES = [
   "FieldDropped",
   "StorageSilent",
   "UnboundLane",
+  "SecondTabNoPersistence",
 ] as const;
 
 // Report codes no Plan names, put to the user: allowed until the answer, then
 // either joined to PLAN_CODES or removed from the runtime.
-const AWAITING = [
-  "RecordNotPersisted",
-  "ObligationCarried",
-  "InstanceReset",
-  "SecondTabNoPersistence",
-] as const;
+const AWAITING = ["RecordNotPersisted", "ObligationCarried", "InstanceReset"] as const;
 
 // A Diagnostic through JSON and back, as another process reads it.
 const json = Schema.fromJsonString(Diagnostic);

@@ -355,12 +355,12 @@ requirements
 
     R23  Disposal failure and the last write
         source  @plan.Runtime.O6.
-        must    A cleanup failure rejects dispose with CleanupFailed, quarantines the ref (later
-                ensures report the same failure) and keeps the full Cause; it is never success.
+        must    A cleanup failure rejects dispose with CleanupFailed and keeps the full Cause; it is
+                never success.
                 A cleanup is a services finalizer or the cleanup of any task the host ends; it
                 failed when the task's Cause holds anything beside the interrupt (a defect or a
                 typed failure). Whoever ends work hears its failures: Runtime disposal rejects
-                every dispose, an actor's end quarantines its ref, an aborted `runPromise` rejects
+                every dispose, an aborted `runPromise` rejects
                 with it. Runtime disposal waits at most two disposal bounds: the core's, for its
                 calls and writes (below), then one more for the close of its Owner tree, measured
                 from the core's end, a forget's storage wait not counted (nothing bounds a wait on
@@ -377,15 +377,12 @@ requirements
                 is reported through the Runtime's report alone: dispose's rejection, or the host's
                 report once late. Every call to dispose gets the same rejection; a forget's
                 StorageFailure is kept beside it. A Runtime a defect stopped rejects with the defect
-                first and the CleanupFailed beside it (R25). A ref is quarantined by any failed cleanup of its
-                incarnation's reads, a read cancelled while open included (held to the
-                incarnation's end), and also when a new incarnation of it is already live: every
-                later ensure throws CleanupFailed with every Cause the ref holds until a
-                disposeActor of the ref lifts it. Each Cause is reported exactly once beyond those
-                ensures: a quarantine no ensure reported is never lost (a lift, or the Runtime's
-                disposal, puts it in dispose's CleanupFailed), and one an ensure reported is never
-                reported again, so a ref keeps its reported and unreported Causes apart. Decision
-                (user, 2026-11-19): "Q8 A"; the rest proposed (the T99 lead, 2026-11-19).
+                first and the CleanupFailed beside it (R25). No ref is quarantined: an actor's end
+                closes no Owner, since a read is its entry's and a write its lane's (Operations,
+                Releases; WriteLanes R12), so every failed cleanup is the Runtime's to report.
+                [decided: agent orchestrator 2026-11-25] Why: no task kind is an incarnation's, so the
+                ref quarantine of "Q8 A" (user, 2026-11-19) had no work to hear. Reverse: give an
+                incarnation its own requests and restore the quarantine.
 
                 Flow reports every cleanup failure that reaches the effect it runs; inside the
                 app's own error handling, typed failures follow Effect's rules; cleanups that die

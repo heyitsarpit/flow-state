@@ -1,37 +1,42 @@
 import { Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  mainSession,
-  wallAvatar,
-  wallBadge,
-  workspaceGrown,
-} from "../../../fixtures/session/app.ts";
-import { Badge } from "../../../fixtures/session/machines/badge.ts";
-import { Session } from "../../../fixtures/session/machines/session.ts";
-import { IdentityFake, WorkspaceFake } from "../../../fixtures/session/server/layer.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
-import { runtimeSetup } from "../../../src/index.ts";
+import { mainSession, wallAvatar, wallBadge, workspaceGrown } from "../../fixtures/session/app.ts";
+import { Badge } from "../../fixtures/session/machines/badge.ts";
+import { Session } from "../../fixtures/session/machines/session.ts";
+import { IdentityFake, WorkspaceFake } from "../../fixtures/session/server/layer.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import { runtimeSetup } from "../../src/index.ts";
 
 // The publication (Host R1 to R4, R15; I1 to I7, I24): a reader sees only published worlds, read
 // from the memo; a snapshot listener is told once per publication and only when its actor's
 // snapshot changed; stop and dispose tell every reader once. Read through the handles the React
 // binding reads: `getSnapshot` and `subscribe`.
 
-const workspace = () =>
-  runtimeSetup({
-    app: workspaceGrown,
-    services: Layer.provide(Layer.mergeAll(IdentityFake, WorkspaceFake), Fake.world),
-  }).construct();
+// The workspace in memory; persisted, its sign-in is written ahead, so it reaches the avatars.
+const services = Layer.provide(
+  Layer.mergeAll(IdentityFake, WorkspaceFake, Fake.storage.layer()),
+  Fake.world,
+);
 
-const ready = async () => {
-  const runtime = workspace();
+const workspace = (persisted: boolean) =>
+  persisted
+    ? runtimeSetup({
+        app: workspaceGrown,
+        services,
+        scope: "workspace",
+        persistence: { captureMs: 0 },
+      }).construct()
+    : runtimeSetup({ app: workspaceGrown, services }).construct();
+
+const ready = async (persisted = false) => {
+  const runtime = workspace(persisted);
   await Effect.runPromise(runtime.ready());
 
   return runtime;
 };
 
 // Lets the driver's tasks run: a send is served in a later task.
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = () => Effect.runPromise(Effect.sleep("1 millis"));
 
 describe("getSnapshot reads the memo (Host R2, I2)", () => {
   it("Host I2: two reads with no publication between return the same object", async () => {
@@ -83,7 +88,7 @@ describe("snapshot listeners (Host R2, I3)", () => {
   });
 
   it("Host R1 (T6's fan-out over the session's avatars, the app's widest provider): a sign-in heard by 150 avatars tells the last avatar's listener once, when every avatar's snapshot is already new", async () => {
-    const runtime = await ready();
+    const runtime = await ready(true);
     const avatars = Array.from({ length: 150 }, (_, n) => runtime.ensureActor(wallAvatar(n)));
     const session = runtime.ensureActor(mainSession);
     await settle();
@@ -107,7 +112,8 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
     const badges = [runtime.ensureActor(wallBadge(0)), runtime.ensureActor(wallBadge(1))];
     await settle();
     const told = [0, 0];
-    badges.forEach((b, n) => b.subscribe(() => void (told[n] = (told[n] ?? 0) + 1)));
+
+    for (const [n, b] of badges.entries()) b.subscribe(() => void (told[n] = (told[n] ?? 0) + 1));
     await Effect.runPromise(runtime.dispose());
     await settle();
 
@@ -128,7 +134,7 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
     expect(told).toBe(0);
   });
 
-  it("Host R4, I24: an actor disposed with nothing left tells its listener once, and its snapshot is then none", async () => {
+  it("Host R4, R15: a disposed actor tells its listener once, and its snapshot then reads disposed, never none", async () => {
     const runtime = await ready();
     const badge = runtime.ensureActor(wallBadge(0));
     await settle();
@@ -138,19 +144,21 @@ describe("the end of a Runtime and of an actor (Host R4, I5, R15, I24)", () => {
     await settle();
 
     expect(told).toBe(1);
-    expect(badge.getSnapshot()).toEqual(Option.none());
+    expect(Option.map(badge.getSnapshot(), (s) => s.lifecycle)).toEqual(Option.some("disposed"));
   });
 });
 
 describe("emits are delivered after the publication that holds their turn (Host R3, I4)", () => {
   it("Host I4: when the pager's PageChanged listener runs, the snapshot listener of that publication has run and getSnapshot shows the page the emit names", async () => {
-    const { searchPaged } = await import("../../../fixtures/search/paged-app.ts");
-    const { PagerMachine, Pager } = await import("../../../fixtures/search/machines/pager.ts");
-    const { SearchFake } = await import("../../../fixtures/search/server/layer.ts");
+    const { searchPaged } = await import("../../fixtures/search/paged-app.ts");
+    const { PagerMachine, Pager } = await import("../../fixtures/search/machines/pager.ts");
+    const { SearchFake } = await import("../../fixtures/search/server/layer.ts");
+
     const runtime = runtimeSetup({
       app: searchPaged,
       services: Layer.provide(SearchFake, Fake.world),
     }).construct();
+
     await Effect.runPromise(runtime.ready());
     const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95, size: 20 } });
     await settle();
@@ -172,19 +180,22 @@ describe("emits are delivered after the publication that holds their turn (Host 
 
 describe("an emit is delivered even when no snapshot changed (Host R3)", () => {
   it("Host R3: the pager's Announce emits PageChanged once and changes no snapshot, so its emit listener runs and no snapshot listener does", async () => {
-    const { searchPaged } = await import("../../../fixtures/search/paged-app.ts");
-    const { PagerMachine, Pager } = await import("../../../fixtures/search/machines/pager.ts");
-    const { SearchFake } = await import("../../../fixtures/search/server/layer.ts");
+    const { searchPaged } = await import("../../fixtures/search/paged-app.ts");
+    const { PagerMachine, Pager } = await import("../../fixtures/search/machines/pager.ts");
+    const { SearchFake } = await import("../../fixtures/search/server/layer.ts");
+
     const runtime = runtimeSetup({
       app: searchPaged,
       services: Layer.provide(SearchFake, Fake.world),
     }).construct();
+
     await Effect.runPromise(runtime.ready());
     const pager = runtime.createActor(PagerMachine, { input: {}, props: { total: 95, size: 20 } });
     pager.send(Pager.E.Go({ page: 2 }));
     await settle();
     const before = pager.getSnapshot();
-    const told = { snapshot: 0, emits: [] as Array<number> };
+    const emits: Array<number> = [];
+    const told = { snapshot: 0, emits };
 
     pager.subscribe(() => void (told.snapshot += 1));
     pager.onEmit({ PageChanged: ({ page }) => void told.emits.push(page) });

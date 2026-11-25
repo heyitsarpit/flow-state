@@ -50,7 +50,8 @@ export const makeEdge = (
   options: {
     readonly captureMs: number;
     readonly store: () => Store["Service"];
-    readonly capture: (tickets: ReadonlyArray<Ticket>, again: Marks) => void;
+    // `now` when the page is going away: the capture cannot wait for a later task.
+    readonly capture: (tickets: ReadonlyArray<Ticket>, again: Marks, now: boolean) => void;
     readonly answered: (ticket: TicketId, landed: boolean) => void;
     readonly lost: () => void;
   },
@@ -93,11 +94,11 @@ export const makeEdge = (
       // A page hiding or going away captures inside its own listener call, as it may freeze
       // next, and a wake in its own task; an issue a step asked for captures in the next host
       // task, after that step.
-      if (AT_ONCE.has(occasion._tag)) captureWaiting();
+      if (AT_ONCE.has(occasion._tag)) captureWaiting(occasion._tag !== "Wake");
       else {
         captures += 1;
         work.fork(`capture#${String(captures)}`, Effect.yieldNow, (ending) => {
-          if (Ending.$is("Done")(ending)) captureWaiting();
+          if (Ending.$is("Done")(ending)) captureWaiting(false);
         });
       }
     }
@@ -106,7 +107,7 @@ export const makeEdge = (
   // Each issued batch's capture, in issue order. It runs outside a step, so every batch issued
   // before it has been captured, and it carries their keys as they then stand: a refused head
   // never leaves the store holding a later batch's keys without its own.
-  const captureWaiting = () => {
+  const captureWaiting = (now: boolean) => {
     for (
       let issued = waitingCaptures.shift();
       issued !== undefined;
@@ -133,6 +134,7 @@ export const makeEdge = (
             ),
           ),
         ),
+        now,
       );
     }
   };
@@ -194,6 +196,10 @@ export const makeEdge = (
      * Whether every record a step marked has landed: nothing waiting and nothing in flight.
      */
     settled: () => EdgePhase.$is("Quiet")(phase),
+    /**
+     * The edge's phase and every key a capture gave it, for the test tooling's cut.
+     */
+    view: () => ({ phase, issued: new Set(marks.keys()) }),
     /**
      * A step's marks: when they are due, and the tickets refused before any batch.
      */

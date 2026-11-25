@@ -645,9 +645,6 @@ export type Command = Data.TaggedEnum<{
   // A read's request belongs to its entry, so it runs in the Runtime's work, not a life's.
   Lookup: { call: CallId; machine: string; operation: string; input: Values };
   Interrupt: { call: CallId };
-  // The end of each named incarnation's work: its reads stop and their cleanups are awaited, in
-  // order; a failed cleanup is the ref's at an incarnation's end, the Runtime's at its disposal.
-  EndWork: { owners: ReadonlyArray<string>; reportTo: "ref" | "runtime" };
   // The host's one wake: at the earliest alarm's deadline, a Tick; it replaces any earlier wake.
   Wake: { at: number };
   // No alarm is due: the host drops the wake it holds.

@@ -852,3 +852,23 @@ note 2026-11-25T08:07:56Z
 note 2026-11-25T08:32:45Z
     Host: R17 names a scope's words (actor words, checkpoint, emits; no page, world or clock word) and a declared
     Tab("main") as a duplicate; Q7: generated runs draw up to four tabs (the user, on @task.V3.T112).
+
+note 2026-11-25T10:41:25Z
+    Types I4: the exact crossing list adds made.ts#describe and #madeOf, error.ts's Diagnostic class and
+    compiled.ts#durationOf; runPromise reuses provided (@task.V3.T156).
+
+note 2026-11-25T10:41:26Z
+    Host R4, R15: a disposed actor's snapshot reads disposed (ended identities stay in the memo); only a forget removes
+    a memo entry (@task.V3.T156).
+
+note 2026-11-25T10:46:17Z
+    Host publication table: final runs at Disposed only; a Failed boot publishes as an open life, since it still
+    disposes (@task.V3.T156).
+
+note 2026-11-25T10:49:05Z
+    Changes: one-off lookup clause deleted, every call forks under the Runtime's work (Operations wins,
+    @plan.Operations.O2; orchestrator ruling on @task.V3.T156).
+
+note 2026-11-25T10:49:10Z
+    Actors R23: ref quarantine dropped; an actor's end closes no Owner, so every failed cleanup is the Runtime's
+    (orchestrator ruling A on @task.V3.T156).

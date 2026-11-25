@@ -240,6 +240,11 @@ const CHECK_MESSAGES = {
       `the prop ${name ?? where(path)} is named like another part of the definition`,
       "Give the prop a name no memory field, state, slot, operation or emit has.",
     ),
+  ControlNamedLikeEndpoint: (path, { name, other }) =>
+    said(
+      `${other ?? where(path)}'s control ${name ?? where(path)} is named like its endpoint ${name ?? where(path)}`,
+      "Rename the control: a server's controls and endpoints share one namespace.",
+    ),
   PropWithoutDefault: (path, { name }) =>
     said(
       `the prop ${name ?? where(path)} has no default`,

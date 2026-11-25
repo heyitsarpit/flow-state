@@ -8,15 +8,7 @@ import type { LedgerSteps } from "./ledger.ts";
 import { Life } from "./life.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import type { Tx } from "./tx.ts";
-import {
-  type ActorId,
-  actorKey,
-  Command,
-  Mail,
-  byStart,
-  type TicketId,
-  type World,
-} from "./world.ts";
+import { type ActorId, actorKey, Mail, byStart, type TicketId, type World } from "./world.ts";
 import type { Persistence } from "./persist.ts";
 import { onWire } from "./lane-moves.ts";
 import type { LaneSteps } from "./lanes.ts";
@@ -85,19 +77,6 @@ export const makeDisposal = (
 
     lanes.everyLane(Cue.DisposalStarts());
 
-    tx.command(
-      Command.EndWork({
-        owners: endOrder(tx.world()).flatMap((actor) =>
-          Option.toArray(
-            Option.map(
-              Option.fromUndefinedOr(tx.world().incarnations.get(actorKey(actor))),
-              (i) => i.id,
-            ),
-          ),
-        ),
-        reportTo: "runtime",
-      }),
-    );
     entries.runtimeEnds();
     clearAlarmsWhere((a) => CLEARED_AT_DISPOSAL[a._tag]);
 

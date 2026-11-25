@@ -204,7 +204,6 @@ describe("the snapshot and subscription surface the binding reads (Host R2, R4)"
     const handle = setup.construct().ensureActor(actorRef(IdleMachine, "a"));
 
     expectTypeOf(handle).toEqualTypeOf<Actor<typeof Idle>>();
-    // @ts-expect-error not built yet: subscribe; delete this line when it types
     expectTypeOf(handle.subscribe).toEqualTypeOf<Listen>();
     // @ts-expect-error Host R2: a listener takes no snapshot; it reads getSnapshot()
     handle.subscribe((snapshot: string) => snapshot);

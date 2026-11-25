@@ -3,7 +3,7 @@ import { endedBy, Verdict } from "../core/life.ts";
 import { Input } from "../core/step.ts";
 import { flowError, lifeRejection } from "../error.ts";
 import { runFailure } from "./owners/failure.ts";
-import type { Driver } from "./driver.ts";
+import { type Driver, provided } from "./driver.ts";
 
 /**
  * A Runtime's `runPromise` over the app's services `R`, as the Runtime type states it: admitted as
@@ -26,9 +26,7 @@ export const makeRunPromise = <R>(driver: Driver) => {
           ]),
         );
 
-      // SAFETY: the boot provides every service the app's contracts list, which is `R`.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the app's services are erased in the Runtime and provided by its Owners
-      const provided = effect as Effect.Effect<A, E>;
+      const services = provided(effect);
       const call = driver.work.child(`run ${runs}`);
       runs += 1;
 
@@ -41,7 +39,7 @@ export const makeRunPromise = <R>(driver: Driver) => {
           if (s.aborted) end();
           else s.addEventListener("abort", end, { once: true });
 
-        call.forkWhole("run", provided, (whole) => {
+        call.forkWhole("run", services, (whole) => {
           for (const s of Option.toArray(signal)) s.removeEventListener("abort", end);
           resume(Effect.succeed(whole));
           end();

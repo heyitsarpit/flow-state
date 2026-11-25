@@ -332,7 +332,7 @@ export const makeClose = (
     }
 
     // Every cleanup that failed, in the phase it ran in.
-    const cleanups = [...report.late(), ...driver.unheard(), ...forgotten.died];
+    const cleanups = [...report.late(), ...forgotten.died];
 
     const refused = Option.match(forgotten.failed, {
       onNone: () => [],

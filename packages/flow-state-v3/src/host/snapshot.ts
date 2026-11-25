@@ -27,11 +27,10 @@ import {
 } from "../core/world.ts";
 import { fateText, notPersisted, type Unread, unreadCode } from "../core/fate.ts";
 import { Arming, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
-import type { AnyDefinition, KeyOfDecl, ReasonOfDecl, Machine, Operations } from "../definition.ts";
+import type { AnyDefinition, KeyOfDecl, ReasonOfDecl, Operations } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import { type Diagnostic, diagnosticOf, type Finding } from "../error.ts";
 import type { Driver } from "./driver.ts";
-import { compiledOf } from "../compiled-of.ts";
 
 // A definition whose leaves are text is the erased one: its snapshot keeps text and Values.
 type Erased<D extends AnyDefinition> = Parts<D>["Leaves"] extends infer L
@@ -371,19 +370,25 @@ export const snapshotIn = (
   );
 };
 
-// An outside snapshot omits the machine's Flow.private fields; Stories and Inspection see them.
-export const outside = <D extends AnyDefinition>(machine: Machine<D>, snapshot: Snapshot) => {
-  const memory = publicMemory(compiledOf(machine), snapshot.memory);
+/**
+ * A snapshot as a handle shows it: the machine's Flow.private fields dropped; Stories and
+ * Inspection see them. The publication projects it once per published snapshot.
+ */
+export const outsideOf = (compiled: Compiled, snapshot: Snapshot) => {
+  const memory = publicMemory(compiled, snapshot.memory);
 
-  return asOutside<D>(memory === snapshot.memory ? snapshot : { ...snapshot, memory });
+  return memory === snapshot.memory ? snapshot : { ...snapshot, memory };
 };
 
-// A snapshot of a machine's actor as its definition's outside view.
-const asOutside = <D extends AnyDefinition>(snapshot: Snapshot) =>
-  // SAFETY: the snapshot is of an actor of Machine<D>, whose Compiled holds D's leaves, operations and slots, and publicMemory has dropped its private fields.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the definition's types are erased in Compiled and restored here, at the one handle boundary
-  snapshot as Snapshot<D, "outside">;
+/**
+ * A published outside snapshot as its machine's handle types it: the one point where the
+ * definition's types, erased in the publication's memo, are restored.
+ */
+export const project = <D extends AnyDefinition>(published: Option.Option<Snapshot>) =>
+  // SAFETY: the memo holds an actor of Machine<D> under its identity, projected from D's Compiled by outsideOf.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the definition's types are erased in the memo and restored here, at the one handle boundary
+  published as Option.Option<Snapshot<D, "outside">>;
 
-// RETURN_TYPE: an Option of the snapshot: none when the identity has no incarnation and no record.
+// RETURN_TYPE: an Option of the snapshot: none when no publication showed the identity.
 export const snapshotOf = (driver: Driver, actor: ActorId): Option.Option<Snapshot> =>
-  snapshotIn(driver.world(), driver.machines, actor);
+  driver.publication.inside(actor);

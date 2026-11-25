@@ -16,7 +16,8 @@ const fault = (
  * a close that waits unbounded or runs per caller, services released before calls, terminal
  * evidence providers first, a
  * forget that keeps a retired hold, a boot that hides an unbound lane, and a disposeActor that
- * keeps its record's quarantine or its mail; each planted alone like the runtime's other faults.
+ * keeps its record's quarantine or its mail, a write whose call an actor's own Owner holds; each
+ * planted alone like the runtime's other faults.
  */
 export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
@@ -101,51 +102,6 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     "",
   ),
   fault(
-    "lift-drops-unheard",
-    "Actors R23",
-    ["src/host/cleanups.test.ts"],
-    "disposeActor lifts a quarantine no ensure reported and drops its failure, so it is reported nowhere",
-    "src/host/driver.ts",
-    "      report.hear(\n        Option.toArray(\n          Option.map(\n            Option.flatMap(Option.fromUndefinedOr(quarantined.get(key)), (q) => unheardOf(q.held)),\n            heardAt(actor),\n          ),\n        ),\n      );\n",
-    "",
-  ),
-  fault(
-    "heard-quarantine-repeated",
-    "Actors R23, I48",
-    ["src/host/cleanups.test.ts"],
-    "a failure landing after an ensure reported the ref's quarantine makes the whole quarantine unheard, so dispose reports the heard Cause a second time",
-    "src/host/quarantine.ts",
-    "      Heard: ({ heard }) => Quarantine.Partly({ heard, unheard: cause }),",
-    "      Heard: ({ heard }) => Quarantine.Unheard({ unheard: Cause.combine(heard, cause) }),",
-  ),
-  fault(
-    "ensure-forgets-unheard",
-    "Actors R23, I48",
-    ["src/host/cleanups.test.ts"],
-    "an ensure reports only what was heard before, so a failure that landed after the last ensure is reported nowhere",
-    "src/host/quarantine.ts",
-    "  Partly: ({ heard, unheard }) => Cause.combine(heard, unheard),",
-    "  Partly: ({ heard }) => heard,",
-  ),
-  fault(
-    "late-quarantine-lost",
-    "Actors R23",
-    ["src/host/cleanups.test.ts"],
-    "an ended actor's cleanup that fails once no ensure can run quarantines a ref nobody will ensure, so it is reported nowhere",
-    "src/host/driver.ts",
-    '    if (!Verdict.$is("Run")(admit(world.life, Input.Run()))) return report.hear(failures);\n',
-    "",
-  ),
-  fault(
-    "unheard-quarantine-dropped",
-    "Actors R23",
-    ["src/host/cleanups.test.ts"],
-    "a quarantine no ensure reported is left out of dispose's CleanupFailed, so its failure is reported nowhere",
-    "src/host/close.ts",
-    "    const cleanups = [...report.late(), ...driver.unheard(), ...forgotten.died];",
-    "    const cleanups = [...report.late(), ...forgotten.died];",
-  ),
-  fault(
     "abort-interrupts-wait",
     "Actors R27",
     ["src/host/cleanups.test.ts"],
@@ -180,24 +136,6 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     "src/host/run-promise.ts",
     '          else s.addEventListener("abort", end, { once: true });\n',
     "",
-  ),
-  fault(
-    "ref-quarantine-dropped",
-    "Actors R23",
-    ["src/host/close.test.ts", "src/host/cleanups.test.ts"],
-    "a read's cleanup that fails as its actor ends is dropped, so the next ensure starts the ref as if nothing failed",
-    "src/host/driver.ts",
-    "(failures) => quarantine(actor, failures)",
-    "() => undefined",
-  ),
-  fault(
-    "ref-quarantine-kept",
-    "Actors R23",
-    ["src/host/close.test.ts"],
-    "disposeActor never lifts a ref's quarantine, so the ref stays refused for ever",
-    "src/host/runtime.ts",
-    " driver.lift(actor);",
-    " void actor;",
   ),
   fault(
     "forget-failure-discarded",
@@ -289,4 +227,29 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     "        const heard = [...failures, ...nested, ...own];",
     "        const heard = [...failures, ...nested];",
   ),
+  {
+    name: "write-under-actor-owner",
+    rule: "Actors R22; WriteLanes R12",
+    tests: ["tests/host/owners.test.ts"],
+    says: "a write's call is forked under an Owner of its actor that the actor's end closes, so disposeActor interrupts a lane on the wire",
+    edits: [
+      {
+        file: "src/host/driver.ts",
+        find: "  const perform = (command: Command) =>",
+        replace:
+          "  const actorOwners = new Map<string, Owner>();\n  const actorOwner = (machine: string) => actorOwners.get(machine) ?? actorOwners.set(machine, work.child(machine)).get(machine) ?? work;\n  const perform = (command: Command) =>",
+      },
+      {
+        file: "src/host/driver.ts",
+        find: '            call("write", work, id, () =>',
+        replace: '            call("write", actorOwner(machine), id, () =>',
+      },
+      {
+        file: "src/host/driver.ts",
+        find: '    pending.finished.push(...evidence.filter(Evidence.$is("Finished")).map((e) => e.actor));',
+        replace:
+          '    pending.finished.push(...evidence.filter(Evidence.$is("Finished")).map((e) => e.actor));\n    for (const e of evidence.filter(Evidence.$is("Finished"))) { actorOwners.get(e.actor.machine)?.stop(() => undefined); actorOwners.delete(e.actor.machine); }',
+      },
+    ],
+  },
 ];

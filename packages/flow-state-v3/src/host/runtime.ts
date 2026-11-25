@@ -28,6 +28,7 @@ import { makeRunPromise } from "./run-promise.ts";
 import { makeWiring } from "./wiring.ts";
 import { Host, type Platform, storedAtBoot } from "./host.ts";
 import { makeEmits } from "./emits.ts";
+import { makePublication } from "./publication.ts";
 import {
   type Actor,
   checkedProps,
@@ -232,26 +233,27 @@ export const buildRuntime = <R = never, A extends App = App>(
   // Flow's test host gives one; a setup's own services win.
   let store = Option.none<Store["Service"]>();
 
+  const compiledMachines = new Map(
+    [...machines].map(([id, m]) => [
+      id,
+      {
+        ...compiledOf(m),
+        wiring: new Map(
+          Object.entries(defaults.get(id) ?? {}).map(([slot, ref]) => [slot, actorIdOf(ref)]),
+        ),
+      },
+    ]),
+  );
+
   const driver = makeDriver({
-    machines: new Map(
-      [...machines].map(([id, m]) => [
-        id,
-        {
-          ...compiledOf(m),
-          wiring: new Map(
-            Object.entries(defaults.get(id) ?? {}).map(([slot, ref]) => [slot, actorIdOf(ref)]),
-          ),
-        },
-      ]),
-    ),
+    machines: compiledMachines,
     platform,
     work,
-    report,
     persistence,
     store: () => Option.getOrElse(store, () => defect("a capture before the store was found")),
     captureMs: config.persistence?.captureMs ?? Duration.toMillis(RuntimeDefaults.captureInterval),
     admit,
-    deliver: (emitted, finished) => emits.deliver(emitted, finished),
+    publication: makePublication({ machines: compiledMachines, emits, report: host.report }),
     // A callback that throws detaches only itself; sinks never change a step.
     sink: (batch) => {
       for (const e of batch)
@@ -480,11 +482,6 @@ export const buildRuntime = <R = never, A extends App = App>(
       // The life decides first; then the context graph is checked, before any work.
       if (!Verdict.$is("Run")(driver.verdict(probe))) driver.offer(probe, what);
 
-      // A ref whose ended actor's cleanup failed reports that failure until it is disposed.
-      const failed = driver.quarantine(actor);
-
-      if (Option.isSome(failed)) raise(failed.value);
-
       const graph = admission.ensure(actor, overridesOf(ref));
       driver.offer(Input.Ensure({ ...probe, wiring: Option.some(graph) }), what);
 
@@ -520,10 +517,6 @@ export const buildRuntime = <R = never, A extends App = App>(
       <D extends AnyDefinition>(target: Actor<D> | ActorRef<D>) => {
         const actor = identityOf(target);
         admission.dispose(actor);
-
-        // Lifted first, by a disposal that runs: this disposal's own reads may quarantine the ref
-        // again as they end.
-        if (Verdict.$is("Run")(driver.verdict(Input.DisposeActor({ actor })))) driver.lift(actor);
         driver.offer(Input.DisposeActor({ actor }), `disposeActor ${actor.name}`);
       },
     ),

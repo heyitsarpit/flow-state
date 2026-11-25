@@ -246,7 +246,7 @@ describe("a control named like an endpoint (Stories R8, at run time)", () => {
         lost: () => new Fake.Lost(),
       });
 
-    expect(declare).toThrow("transfer");
+    expect(declare).toThrow("pending/Clash's control transfer is named like its endpoint transfer");
   });
 });
 

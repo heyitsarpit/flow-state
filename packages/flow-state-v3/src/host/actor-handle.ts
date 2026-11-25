@@ -12,14 +12,16 @@ import { entry } from "../entry.ts";
 import type { Driver } from "./driver.ts";
 import type { Emits } from "./emits.ts";
 import type { ActorRef } from "./refs.ts";
-import { outside, type Snapshot, snapshotOf } from "./snapshot.ts";
+import { project, type Snapshot } from "./snapshot.ts";
 
 /**
  * A handle to an actor: it follows the identity, not the incarnation.
  *
  * **Details**
  *
- * `onEmit(handlers)` adds a listener of the actor's emits, any of its own and, under each slot's
+ * `getSnapshot()` returns the actor's last published snapshot, the same object until a
+ * publication changes it; `subscribe(listener)` is told once per such publication, and once more
+ * at the Runtime's end. `onEmit(handlers)` adds a listener of the actor's emits, any of its own and, under each slot's
  * name, its fragments'; it returns the listener's stop. Listening is not a use.
  */
 export type Actor<D extends AnyDefinition = AnyDefinition> = {
@@ -27,6 +29,8 @@ export type Actor<D extends AnyDefinition = AnyDefinition> = {
   // A method, so a handle of one machine reads as a handle of any machine.
   send(event: EventOf<D>): void;
   readonly getSnapshot: () => Option.Option<Snapshot<D, "outside">>;
+  // Adds a listener told once per publication that changes this actor's snapshot; returns its stop.
+  readonly subscribe: (listener: () => void) => () => void;
   // A method, so a handle of one machine reads as a handle of any machine.
   onEmit(handlers: EmitHandlersOf<D>): () => void;
 };
@@ -117,7 +121,10 @@ export const makeHandles = (driver: Driver, emits: Emits) => {
       driver.send(actor, tag, payload);
     }),
     getSnapshot: entry(`getSnapshot of ${actor.name}`, () =>
-      Option.map(snapshotOf(driver, actor), (x) => outside(machine, x)),
+      project<D>(driver.publication.read(actor)),
+    ),
+    subscribe: entry(`subscribe to ${actor.name}`, (listener: () => void) =>
+      driver.publication.subscribe(actor, listener),
     ),
     onEmit: entry(`onEmit of ${actor.name}`, (handlers: EmitHandlersOf<D>) =>
       emits.listen(actor, handlers),

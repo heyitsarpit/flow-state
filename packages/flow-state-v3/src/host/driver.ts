@@ -6,7 +6,7 @@ import { makeScheduleSteps } from "./owners/schedule-steps.ts";
 import { Operation, operationOf } from "../core/compiled.ts";
 import { defect } from "../core/defect.ts";
 import type { Values } from "../core/compiled.ts";
-import { type CleanupOf, Evidence, type EvidenceOf } from "../core/evidence.ts";
+import { type CleanupOf, Evidence } from "../core/evidence.ts";
 import { admit, endedBy, isDisposed, Verdict } from "../core/life.ts";
 import {
   CallResult,
@@ -19,39 +19,24 @@ import {
 } from "../core/step.ts";
 import { Touched } from "../core/tx.ts";
 import { joinScopes, type Scopes } from "../core/scopes.ts";
-import {
-  type ActorId,
-  actorKey,
-  type CallId,
-  Command,
-  emptyWorld,
-  type World,
-} from "../core/world.ts";
-import { flowError, flowErrorOf, lifeRejection, raise } from "../error.ts";
+import { type CallId, Command, emptyWorld, type World } from "../core/world.ts";
+import { flowError, lifeRejection, raise } from "../error.ts";
 import { OutcomeFailure, OutcomeUnknown, tagOf } from "../flow.ts";
 import { makeEdge } from "./edge.ts";
-import {
-  combinedOf,
-  Ending,
-  type Heard,
-  type Owner,
-  type RuntimeReport,
-  sleepUntil,
-} from "./owners/owners.ts";
+import { Ending, type Owner, sleepUntil } from "./owners/owners.ts";
 import { workOfCall } from "../core/call-work.ts";
-import { failedIn, Quarantine, unheardOf, wholeOf } from "./quarantine.ts";
 import { Host, type Platform } from "./host.ts";
+import { type Publication, unpublished } from "./publication.ts";
 import type { Store } from "./store.ts";
 
 /**
- * A call's Effect with its contract's services erased: the Runtime provides every service the
- * machines' contracts list.
+ * An Effect whose services the Runtime provides: a call's, its contract's services erased, or a
+ * `runPromise` Effect's, the app's.
  */
-// FLOW_STATE_ALLOW_UNKNOWN: a call's value, error and services are the contract's own.
-const provided = (effect: Effect.Effect<unknown, unknown, unknown>) =>
-  // SAFETY: the boot provides every service the machines' contracts list.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a contract's services are erased in Compiled and provided by the Runtime's fibers
-  effect as Effect.Effect<unknown, unknown>;
+export const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  // SAFETY: the boot provides every service the machines' contracts list, which is every `R` a caller names.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- services are erased in Compiled and the Runtime, and provided by the Runtime's fibers
+  effect as Effect.Effect<A, E>;
 
 /**
  * How a call ended, as the core hears it: Flow's own marks, then a plain error as a failure; an
@@ -89,24 +74,20 @@ const resultOf = (kind: "read" | "write") => (ending: Ending<unknown>) =>
  * runs or drops each as the core's `admit` says. `offer` throws the error a rejected public call
  * names. `ended` completes when the core's life reads Disposed (the core waits for calls on the
  * wire and its own writes, within its bound), or fails with the defect that stopped it.
- * Every task runs in an Owner: writes, timers and store writes in the Runtime's work, each read in
- * its incarnation's. Each failed cleanup is an Issue as it is judged; an incarnation's end
- * quarantines its ref with its failures, and the Runtime's disposal reports them to `report`.
+ * Every task runs in the Runtime's work: calls, timers and store writes, since a read belongs to its
+ * entry and a write to its lane, both of which outlive any actor. Each failed cleanup is an Issue
+ * as it is judged; the Runtime's close reports it.
  */
 export const makeDriver = (options: {
   readonly machines: Machines;
   readonly platform: Platform;
   readonly work: Owner;
-  readonly report: RuntimeReport;
   readonly persistence: boolean;
   readonly store: () => Store["Service"];
   readonly captureMs: number;
   readonly sink: (evidence: ReadonlyArray<Evidence>) => void;
   readonly admit: (evidence: ReadonlyArray<Evidence>) => void;
-  readonly deliver: (
-    emitted: ReadonlyArray<EvidenceOf<"Emitted">>,
-    finished: ReadonlyArray<ActorId>,
-  ) => void;
+  readonly publication: Publication;
 }) => {
   const { machines } = options;
   const clock = Context.get(options.platform, Clock.Clock);
@@ -118,50 +99,30 @@ export const makeDriver = (options: {
   const inbox: Array<Input> = [];
   let running = false;
 
-  // The emits of every turn since the last publication, and the actors finished with them: what
-  // the next slice that leaves no mail owed delivers. Never saved.
-  const owedEmits: Array<EvidenceOf<"Emitted">> = [];
-  const owedFinished: Array<ActorId> = [];
+  // The turns since the last publication: what the next slice that leaves no mail owed publishes.
+  // Never saved.
+  const pending = unpublished();
+  const { publication } = options;
+
+  // The captures the edge asked for while mail was owed: each runs at the next slice end that owes
+  // none, after its publication, so the store is never given a world the screen was not.
+  const asked: Array<Input> = [];
 
   const disposed = Deferred.makeUnsafe<void>();
 
-  const { work, report } = options;
-
-  // Each ref whose ended actor's cleanup failed, by identity: an ensure reports it until a
-  // disposeActor of that identity lifts it.
-  const quarantined = new Map<string, { readonly actor: ActorId; readonly held: Quarantine }>();
-
-  // An identity's unreported cleanup failure as the Runtime's report hears it: at the identity.
-  // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-  const heardAt = (actor: ActorId) => (cause: Cause.Cause<unknown>) => ({
-    cause,
-    at: ["work", actor.machine, actor.name],
-  });
-
-  // The Owner of each incarnation's reads, made at its first read, until its work ends.
-  const incarnations = new Map<string, { readonly owner: Owner; readonly actor: ActorId }>();
-
-  const quarantine = (actor: ActorId, failures: ReadonlyArray<Heard>) => {
-    if (failures.length === 0) return;
-
-    // Once no ensure can run, no ensure can report it: the Runtime's report hears it instead.
-    if (!Verdict.$is("Run")(admit(world.life, Input.Run()))) return report.hear(failures);
-
-    const key = actorKey(actor);
-
-    quarantined.set(key, {
-      actor,
-      held: failedIn(
-        Option.map(Option.fromUndefinedOr(quarantined.get(key)), (q) => q.held),
-        combinedOf(failures),
-      ),
-    });
-  };
+  const { work } = options;
 
   const edge = makeEdge(options.platform, work, {
     captureMs: options.captureMs,
     store: options.store,
-    capture: (tickets, again) => input(Input.Capture({ tickets, again })),
+    capture: (tickets, again, now) => {
+      // A hide cannot wait for a later task: the owed mail is served first, in this call.
+      if (now && !running)
+        while (world.mail.size > 0 && Verdict.$is("Run")(admit(world.life, Input.Serve())))
+          input(Input.Serve());
+
+      input(Input.Capture({ tickets, again }));
+    },
     answered: (ticket, landed) =>
       input(landed ? Input.Stored({ ticket }) : Input.Refused({ ticket })),
     lost: () => input(Input.StoreLost()),
@@ -221,30 +182,6 @@ export const makeDriver = (options: {
           Write: () => defect(`${machine}.${operation} is not a read`),
         }),
       Interrupt: ({ call }) => work.cancel(`call/${call}`),
-      // Each named incarnation's Owner closes in turn; the Runtime's close takes over any not yet
-      // closing, and then hears them itself.
-      EndWork: ({ owners, reportTo }) => {
-        const ending = owners.flatMap((id) => {
-          const held = Option.fromUndefinedOr(incarnations.get(id));
-          incarnations.delete(id);
-
-          return Option.toArray(held);
-        });
-
-        if (ending.length > 0)
-          work.fork(
-            `end/${owners.join(",")}`,
-            Effect.forEach(
-              ending,
-              ({ owner, actor }) =>
-                owner.end(
-                  reportTo === "ref" ? (failures) => quarantine(actor, failures) : report.hear,
-                ),
-              { concurrency: 1, discard: true },
-            ),
-            () => undefined,
-          );
-      },
       // The one wake replaces the last: a deadline past the host timer's limit would fire at once,
       // and the core never sets one.
       Wake: ({ at }) =>
@@ -274,8 +211,8 @@ export const makeDriver = (options: {
     world = stopped(world);
     touched = Option.none();
     inbox.length = 0;
-    owedEmits.length = 0;
-    owedFinished.length = 0;
+    asked.length = 0;
+    publication.final(Option.none(), world.life);
     Deferred.doneUnsafe(disposed, Exit.die(defect));
   };
 
@@ -298,36 +235,58 @@ export const makeDriver = (options: {
       ),
     );
 
-  // The slice ends with no mail owed: the turns since the last publication are shown, so their
-  // emits are delivered, in turn order. Once the Runtime leaves Open they were never shown, and are
-  // dropped.
-  const publish = () => {
-    const emitted = owedEmits.splice(0);
-    const finished = owedFinished.splice(0);
-
-    if (
-      Verdict.$is("Run")(admit(world.life, Input.Run())) &&
-      (emitted.length > 0 || finished.length > 0)
-    )
-      options.deliver(emitted, finished);
+  // A step's touched actors, emits and finished actors wait for the publication that shows them.
+  const owe = (stepped: Touched, evidence: ReadonlyArray<Evidence>) => {
+    Touched.$match(stepped, {
+      All: () => {
+        pending.all = true;
+      },
+      Some: ({ actors }) => {
+        for (const key of actors) pending.touched.add(key);
+      },
+    });
+    pending.emitted.push(...evidence.filter(Evidence.$is("Emitted")));
+    pending.finished.push(...evidence.filter(Evidence.$is("Finished")).map((e) => e.actor));
   };
 
-  // A step's emits and finished actors wait for the publication that shows them.
-  const owe = (evidence: ReadonlyArray<Evidence>) => {
-    owedEmits.push(...evidence.filter(Evidence.$is("Emitted")));
-    owedFinished.push(...evidence.filter(Evidence.$is("Finished")).map((e) => e.actor));
-  };
-
-  // Mail the step's drain left is served by a later step, after a yield to the host's tasks; a
-  // step that leaves none ends the slice, which publishes.
+  // A slice that ends with mail owed publishes and captures nothing; its mail is served by a later
+  // slice, after a yield to the host's tasks. One that owes none publishes, then runs the captures
+  // asked meanwhile; an ended Runtime's last publication is final. Emits are delivered only while
+  // the Runtime is Open: once it leaves Open its turns were never shown.
   const sliceEnd = () => {
-    if (owesServe(world))
-      work.fork(
-        "serve",
-        Effect.yieldNow,
-        onDone(() => input(Input.Serve())),
-      );
-    else publish();
+    if (world.mail.size > 0) {
+      if (owesServe(world))
+        work.fork(
+          "serve",
+          Effect.yieldNow,
+          onDone(() => input(Input.Serve())),
+        );
+
+      return;
+    }
+
+    if (isDisposed(world.life)) {
+      pending.emitted.length = 0;
+      pending.finished.length = 0;
+
+      return publication.final(Option.some(world), world.life);
+    }
+
+    publication.publish(world, pending, Verdict.$is("Run")(admit(world.life, Input.Run())));
+    pending.all = false;
+    pending.touched.clear();
+    pending.emitted.length = 0;
+    pending.finished.length = 0;
+    inbox.push(...asked.splice(0));
+  };
+
+  // A capture reads a world with no mail: one asked while mail is owed waits for the slice end.
+  const waits = (next: Input) => {
+    const owed = Input.$is("Capture")(next) && world.mail.size > 0;
+
+    if (owed) asked.push(next);
+
+    return owed;
   };
 
   // Runs each queued input's step and performs its work. A defect in the step, or a throw while
@@ -336,6 +295,8 @@ export const makeDriver = (options: {
   const drainInbox = () => {
     for (let next = inbox.shift(); next !== undefined; next = inbox.shift()) {
       const current = next;
+
+      if (waits(current)) continue;
 
       const stepped = Result.try({
         try: () => {
@@ -401,7 +362,7 @@ export const makeDriver = (options: {
       });
 
       if (evidence.length > 0) options.sink(evidence);
-      owe(evidence);
+      owe(out.touched, evidence);
 
       const performed = Result.try({
         try: () => {
@@ -465,6 +426,8 @@ export const makeDriver = (options: {
     // The Runtime's work, whose tasks are judged as the driver's own are: a host's Effect runs here.
     work,
     world: () => world,
+    // What the Runtime's readers see: its last publication.
+    publication,
     // The actors the steps touched since the last take, for the test tooling's drift checks.
     takeTouched: () => {
       const taken = Option.match(touched, {
@@ -478,6 +441,8 @@ export const makeDriver = (options: {
     },
     pending: () => inbox.length > 0,
     stored: () => edge.settled(),
+    // The edge's phase and captured keys, for the test tooling's cut.
+    edge: () => edge.view(),
     send: (
       actor: { readonly machine: string; readonly name: string },
       tag: string,
@@ -506,50 +471,8 @@ export const makeDriver = (options: {
 
       input(Input.Send({ actor, tag, payload: decoded.value }));
     },
-    // The CleanupFailed an identity's ensure reports, with the whole Cause its ended actor's reads
-    // left, if any; the failure is heard from then on.
-    quarantine: (actor: ActorId) => {
-      const key = actorKey(actor);
-
-      return Option.map(Option.fromUndefinedOr(quarantined.get(key)), ({ held }) => {
-        const cause = wholeOf(held);
-        quarantined.set(key, { actor, held: Quarantine.Heard({ heard: cause }) });
-
-        return flowErrorOf(
-          [
-            {
-              code: "CleanupFailed",
-              path: [actor.machine, actor.name],
-              details: { reason: "Quarantined" },
-            },
-          ],
-          cause,
-        );
-      });
-    },
-    // A disposeActor of the identity lifts its quarantine; a failure no ensure reported goes to the
-    // Runtime's report, so it is never lost.
-    lift: (actor: ActorId) => {
-      const key = actorKey(actor);
-
-      report.hear(
-        Option.toArray(
-          Option.map(
-            Option.flatMap(Option.fromUndefinedOr(quarantined.get(key)), (q) => unheardOf(q.held)),
-            heardAt(actor),
-          ),
-        ),
-      );
-
-      quarantined.delete(key);
-    },
     // The work a failed cleanup ran for, by where it ran: a call's actor and operation, or none.
     workAt: (at: ReadonlyArray<string>) => Option.fromUndefinedOr(workOfTask.get(at.at(-1) ?? "")),
-    // Every quarantined failure no ensure reported, for the Runtime's close.
-    unheard: () =>
-      [...quarantined.values()].flatMap((q) =>
-        Option.toArray(Option.map(unheardOf(q.held), heardAt(q.actor))),
-      ),
   };
 };
 

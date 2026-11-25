@@ -563,8 +563,10 @@ algorithm
             then the deferred capture.
         slice end: world life `Disposing` (mail cleared at its start). Open. `publish` as above: every snapshot's
             `lifecycle` changed (`lifeChanged`).
-        slice end: world life `Disposed`, or `Failed` (boot failed). Open. `final`: every memo entry compared (`all`),
-            notify, deliver, then `Final`; listeners cleared.
+        slice end: world life `Disposed`. Open. `final`: every memo entry compared (`all`), notify, then `Final`;
+            listeners cleared. A `Failed` boot publishes as an open life does, since it still disposes.
+            [decided: agent builder 2026-11-25] Why: `Failed` admits `DisposeRuntime` (`core/life.ts`), so a final there
+            would end the readers before the disposal tells them. Reverse: final at `Failed`, and dispose tells no one.
         slice end: a step, the admit hook or `publish` threw (`stop`). Open. `final` over the memo: each published
             snapshot with `lifecycle` set to stopped; then `Final`.
         any. Final. Nothing; the inbox is cleared, later inputs are dropped by the life table, no `Serve` is armed.

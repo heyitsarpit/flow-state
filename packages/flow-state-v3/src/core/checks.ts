@@ -35,6 +35,7 @@ export const CHECKS = {
   ReservedField: error("definition"),
   ComputedStart: error("definition"),
   NameCollision: error("definition"),
+  ControlNamedLikeEndpoint: error("definition"),
   PropWithoutDefault: error("definition"),
   PersistWithoutOutput: error("definition"),
   KeyOutsideInput: error("definition"),

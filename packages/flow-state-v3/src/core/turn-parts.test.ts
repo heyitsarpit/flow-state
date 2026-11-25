@@ -248,7 +248,7 @@ const draftMachines = new Map([
   [draft.machine, { ...compiledOf(DraftMachine), wiring: new Map() }],
 ]);
 
-const RELEASES: ReadonlySet<string> = new Set(["Interrupt", "EndWork"]);
+const RELEASES: ReadonlySet<string> = new Set(["Interrupt"]);
 
 const STARTS: ReadonlySet<string> = new Set(["Invoke", "Lookup"]);
 

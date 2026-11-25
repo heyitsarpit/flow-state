@@ -73,6 +73,7 @@ import {
   type ServersSaved,
 } from "./fake.ts";
 import { type Batch, type Load, makeStore, noStore, type StoreSaved } from "./fake-store.ts";
+import { EdgePhase, type Waiting } from "../edge-table.ts";
 import { testing } from "./seam.ts";
 import {
   DEFAULT_TAB,
@@ -117,6 +118,15 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
   };
   readonly calls: ReadonlyArray<CallEntry & CallName>;
   readonly tabs: TabLives;
+  // Both sides of the persistence edge: the keys the core marked or the edge was given, and where
+  // each stands in the edge (waiting, flying) or the store (landed).
+  readonly edge: EdgeCut;
+  // The published inside snapshot of each identity, by its key, and the world's own for a key.
+  readonly published: ReadonlyMap<string, Snapshot>;
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- as `read`: undefined for an identity the world shows no snapshot of
+  readonly snapshotOf: (key: string) => Snapshot | undefined;
+  // The world's alarms, by their owner fact's key.
+  readonly alarms: ReadonlyArray<string>;
   readonly read: {
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's read: undefined for an absent actor
     <R extends ActorRef<Ds>>(ref: R): SnapshotOf<R> | undefined;
@@ -124,6 +134,18 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type: it carries the type for reads and holds no value
     <T>(server: { readonly "~server": AnyServer; readonly "~truth"?: T }): T;
   };
+};
+
+/**
+ * The persistence edge at a cut, by record key: `marked` is every key the core marked or a
+ * capture gave the edge; each is `waiting` (marked again or due), `flying` (in a batch in flight)
+ * or `landed` (in a landed batch).
+ */
+export type EdgeCut = {
+  readonly marked: ReadonlySet<string>;
+  readonly waiting: ReadonlySet<string>;
+  readonly flying: ReadonlySet<string>;
+  readonly landed: ReadonlySet<string>;
 };
 
 /**
@@ -204,6 +226,38 @@ const seedOf = (tab: TabOpen, seed: Option.Option<number>) => {
 
 // RETURN_TYPE: the core's ActorId, which the driver's inputs take.
 const actorOf = <D extends AnyDefinition>(ref: ActorRef<D>): ActorId => actorIdOf(ref);
+
+// Both sides of the edge at a cut: the core's marked keys beside what the edge holds of them.
+// RETURN_TYPE: the cut's exported edge view.
+const edgeCut = (
+  world: World,
+  edge: { readonly phase: EdgePhase; readonly issued: ReadonlySet<string> },
+  batches: ReadonlyArray<Batch>,
+): EdgeCut => {
+  const marked = [...world.marked.keys()];
+
+  const waiting = EdgePhase.$match(edge.phase, {
+    Quiet: () => Option.none<Waiting>(),
+    Marked: ({ waiting: w }) => Option.some(w),
+    Out: ({ waiting: w }) => w,
+    Backoff: ({ waiting: w }) => Option.some(w),
+    Closed: () => Option.none<Waiting>(),
+  });
+
+  return {
+    marked: new Set([...marked, ...edge.issued]),
+    waiting: new Set(
+      Option.match(waiting, {
+        onNone: () => [],
+        onSome: (w) => [...(w.marked ? marked : []), ...w.again],
+      }),
+    ),
+    flying: new Set(
+      EdgePhase.$is("Out")(edge.phase) ? edge.phase.flying.flatMap((f) => f.marks) : [],
+    ),
+    landed: new Set(batches.flatMap((b) => (b.status === "landed" ? b.keys : []))),
+  };
+};
 
 type Limits = {
   readonly fail: (reason: "Turns" | "Settle") => never;
@@ -1039,6 +1093,7 @@ export const startRun = <Names extends string>(
     const machines = page.opened.built.driver.machines;
     const truths = fakes.truths();
     const log = fakes.log();
+    const shown = page.opened.built.driver.publication.shown();
 
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/prefer-inferred-return-types -- the Plan's read: undefined for an absent actor; an overload states its own result
     function read<D extends AnyDefinition>(ref: ActorRef<D>): Snapshot<D> | undefined;
@@ -1078,6 +1133,16 @@ export const startRun = <Names extends string>(
       },
       calls: log.map((l) => ({ ...l.entry, server: l.server.name, endpoint: l.endpoint })),
       tabs: lives(),
+      edge: edgeCut(world, page.opened.built.driver.edge(), store.batches()),
+      published: new Map(shown.map(([actor, snapshot]) => [actorKey(actor), snapshot] as const)),
+      snapshotOf: (key) =>
+        Option.getOrUndefined(
+          Option.flatMap(
+            Option.fromUndefinedOr(shown.find(([actor]) => actorKey(actor) === key)),
+            ([actor]) => snapshotIn(world, machines, actor),
+          ),
+        ),
+      alarms: [...world.alarms.keys()],
       read,
     };
   };
