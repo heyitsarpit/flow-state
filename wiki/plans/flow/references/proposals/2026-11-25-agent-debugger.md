@@ -1,6 +1,7 @@
 ---
 proposal agent-debugger
-status proposed 2026-11-25
+status merged user 2026-11-25 [@proposal.agent-debugger-r2]
+    proposed 2026-11-25
 description Proposed design for flow debug: an input journal replayed through the core, seven v1 commands, a spike gated on ten planted faults, Q1-Q4 answered, Q5-Q9 for the user.
 ---
 # An agent-first debugger for Flow runs (proposed)

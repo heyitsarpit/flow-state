@@ -1,6 +1,7 @@
 ---
 proposal agent-debugger-review
-status proposed 2026-11-25
+status merged user 2026-11-25 [@proposal.agent-debugger-r2]
+    proposed 2026-11-25
 description Four Sonnet reviews of @proposal.agent-debugger merged: real size, the Input codec, agent UX gaps, a fairer evaluation, a smaller v1.
 ---
 # Review of the agent debugger proposal (proposed)

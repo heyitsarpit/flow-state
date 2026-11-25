@@ -1,6 +1,7 @@
 ---
 proposal agent-debugger-r2
-status proposed 2026-11-25
+status accepted user 2026-11-25
+    proposed 2026-11-25
 description flow debug revised: a journal at step entry, an Input codec, six rungs each gated by an evaluation; Q6-Q11.
 ---
 # An agent-first debugger for Flow runs, revision 2 (proposed)
@@ -382,7 +383,7 @@ O3's exit 2 conflict with rungs 4, 3 and 6; each change goes through @plan.Pendi
 
 The first design's Q6-Q9, restated against this revision, and two new ones. None is decided.
 
-**Q6. The ladder's order and rung 1's contents** [open: 2026-11-25; recommend A]
+**Q6. The ladder's order and rung 1's contents** [decided: user 2026-11-25] A, "agree, keep scope small and expand only when it makes sense too after proving it". Why: the recommendation, with the serial ladder's proof per rung. Reverse: the other options below.
 
 - A. (recommended) Section 4: `record` + `at`; `why`; `steps` + `find`; `at --diff`/`--follow`; `until`; `check`.
   Before: one v1 of seven commands, gated once. After: six rungs, each gated; the first two answer the two questions
@@ -392,7 +393,7 @@ The first design's Q6-Q9, restated against this revision, and two new ones. None
   earned its place.
 - C. Discovery (`steps`, `find`) in rung 1: friendlier first contact, 500 more lines before any evidence.
 
-**Q7. `debug` beside `trace` and the CommandLine Plan** [open: 2026-11-25; recommend A]
+**Q7. `debug` beside `trace` and the CommandLine Plan** [decided: user 2026-11-25] A, "agree, keep scope small and expand only when it makes sense too after proving it". Why: the recommendation, with the serial ladder's proof per rung. Reverse: the other options below.
 
 - A. (recommended) Coexist (section 5); each Plan change through @plan.Pending only when its rung passes; exit 128 for
   the debugger's own failures under `debug check` only.
@@ -402,7 +403,7 @@ The first design's Q6-Q9, restated against this revision, and two new ones. None
   Story-shaped timeline.
 - C. Keep O4's trace queries too: two ways to ask one question.
 
-**Q8. How rung 1 proves itself** [open: 2026-11-25; recommend A]
+**Q8. How rung 1 proves itself** [decided: user 2026-11-25] A, "agree, keep scope small and expand only when it makes sense too after proving it". Why: the recommendation, with the serial ladder's proof per rung. Reverse: the other options below.
 
 - A. (recommended) A rung 1 prototype first, in `prototypes/` (about 400 lines): the recorder through the runtime hook,
   held in memory, each command re-running its target in-process instead of reading a file, no codec; evaluated by
@@ -411,7 +412,7 @@ The first design's Q6-Q9, restated against this revision, and two new ones. None
 - B. Build production rung 1 and evaluate it: no throwaway code, but 3,300 lines at risk on an unproven rung.
 - C. Prototype every rung: the same check per rung, but later rungs are small enough to build for real.
 
-**Q9. What to integrate** [open: 2026-11-25; recommend A]
+**Q9. What to integrate** [decided: user 2026-11-25] A, "agree, keep scope small and expand only when it makes sense too after proving it". Why: the recommendation, with the serial ladder's proof per rung. Reverse: the other options below.
 
 - A. (recommended) JSONL (jq reads it), `git bisect run`'s exit codes at rung 6, nothing else. No MCP: a CLI line is
   citable and re-runnable by a reviewer (schema cost is no longer the reason; deferred tool loading removes it). No
@@ -419,13 +420,13 @@ The first design's Q6-Q9, restated against this revision, and two new ones. None
 - B. An MCP server over the commands now, for harnesses without a shell.
 - C. `node:sqlite` as the journal index now.
 
-**Q10. The evaluation's size and model** [open: 2026-11-25; recommend A]
+**Q10. The evaluation's size and model** [decided: user 2026-11-25] A, "agree, keep scope small and expand only when it makes sense too after proving it". Why: the recommendation, with the serial ladder's proof per rung. Reverse: the other options below.
 
 - A. (recommended) Sonnet, 5 faults x 2 arms x 3 runs per rung, 1.2 to 3 million tokens a rung.
 - B. Opus arms: closer to the builders who will use it, about five times the cost.
 - C. 3 faults x 2 runs: a third of the cost, but one lucky run decides a rung.
 
-**Q11. Errors and values with no encoded form** [open: 2026-11-25; recommend A]
+**Q11. Errors and values with no encoded form** [decided: user 2026-11-25] A, "agree, keep scope small and expand only when it makes sense too after proving it". Why: the recommendation, with the serial ladder's proof per rung. Reverse: the other options below.
 
 - A. (recommended) Section 1's policy: plain values exact, errors and tagged classes lossy and marked, anything else
   unencodable and replay stops there. No API change.
@@ -472,3 +473,11 @@ rebuilds, today's CLI and red outputs, the fault set) returned findings that wer
 - Orchestrator's calls: `check` in corpus form at rung 6 with the golden journal from rung 1: **accepted**. The spike
   through the runtime hook in memory with no encoder: **accepted** as Q8 A's prototype. The proposed v1 list:
   **accepted** as rungs 1 to 3.
+
+## Scope rule
+
+**Small first, expand on proof** [decided: user 2026-11-25] "keep scope small and expand only when it makes sense too
+after proving it": each rung is built at its smallest form; a later rung, command, flag or integration is added only
+after the rungs before it passed their evaluation and the evidence shows the need. Why: the debugger earns each
+addition by measured agent productivity. Reverse: build the ladder as one plan.
+

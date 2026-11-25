@@ -1107,3 +1107,7 @@ note 2026-11-25T11:23:06Z
 note 2026-11-25T11:24:53Z
     Interim review stopped at once (the user meant keep building); Host A builder 3 started with vitest capped at 4
     workers.
+
+note 2026-11-25T11:53:47Z
+    [decided: user 2026-11-25] @proposal.agent-debugger-r2 accepted (Q6-Q11 as recommended; small first, expand on
+    proof); the debugger is the slice after Host A, rung 1 first.
