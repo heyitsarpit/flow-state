@@ -145,3 +145,34 @@ for it.
 - Where it lands: an Epic phase or Tasks, and which first (record, at, diff, why, until first is the obvious cut).
 - Live runs: attaching to a dev Runtime through the inspector sink (@plan.Inspection.O3) and saving a dev session as a
   Story.
+
+## Build or integrate: questions the user asked (2026-11-25)
+
+The design lead answers each with evidence (sources read, a spike where cheap) and a recommendation; none is decided.
+
+### Q1. How hard is it to build? [open: 2026-11-25]
+
+The size of each part, in Flow's terms: the journal recorder in the host, replay in Node, the reference and predicate
+language, each v1 command, the evaluation on planted faults. Which parts are small because the core is pure and
+deterministic, and which are large (the host's recorded decisions, `why` and `why-not`, shrinking).
+
+### Q2. What existing tooling can we integrate instead of building? [open: 2026-11-25]
+
+Leads to check, not conclusions: storing the journal as JSONL or Parquet and querying it with DuckDB, SQLite or jq,
+so the narrowing commands are thin queries over a standard engine; OpenTelemetry spans from Effect's tracer for the
+host side, read by existing trace tools; fast-check's shrinking for `shrink`; `git bisect run` for regressions across
+commits. For each: what it saves, what it costs (a dependency, a format, output agents can't narrow), and whether it
+keeps the package self-contained.
+
+### Q3. Should it integrate with existing JavaScript debuggers? [open: 2026-11-25]
+
+Node's inspector and the Chrome DevTools Protocol, V8 breakpoints in user actions and guards, editor debuggers through
+source maps, Replay.io's recordings. Where a turn-level debugger and a line-level JavaScript debugger meet: for
+example, a `debug` step that opens the JavaScript debugger at the action a turn ran, replayed from the journal.
+
+### Q4. Is there language-agnostic debugging tooling we could plug into? [open: 2026-11-25]
+
+The Debug Adapter Protocol (one adapter, every editor and some agent harnesses), the Chrome DevTools Protocol,
+OpenTelemetry and its trace viewers, rr's and Pernosco's model as a design reference (rr itself records native
+processes, not a Flow run), Model Context Protocol servers as the agent-facing surface. For each: whether an agent
+gets narrowed answers through it, or only humans gain.
