@@ -581,6 +581,21 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     expect(acknowledgedHeardAgain.breaches(run)).toEqual([]);
   });
 
+  it("WriteAhead I17: an acknowledged Attempt a later open hears as notSent Restored is a breach: it may have applied", async () => {
+    const run = checked(await lostThenReload.run());
+    const restored = run.evidence.findIndex((e) => e._tag === "Ended" && e.reason === "Restored");
+
+    const notSent = {
+      ...run,
+      evidence: run.evidence.map((e, n) =>
+        n === restored && e._tag === "Ended" ? { ...e, channel: "notSent" as const } : e,
+      ),
+    };
+
+    expect(restored >= 0).toBe(true);
+    expect(acknowledgedHeardAgain.breaches(notSent)).toHaveLength(1);
+  });
+
   it("Records I2: a stored key of no record kind is a breach; the Runtime's own records are not", async () => {
     const run = checked(await lostThenReload.run());
 

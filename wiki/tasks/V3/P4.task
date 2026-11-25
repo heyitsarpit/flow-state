@@ -10642,6 +10642,34 @@ tasks
             loses no distinct state. (3) the two I4 readings (an actor's own forget removes its kept keys; a legacy key
             removed by its work write) are accepted as non-breaches, for the close review to check. Why: keep the rule's
             reach and pay for it with a cheaper record. Reverse: images only in sweep runs.
+        comment     2026-11-25T20:36:37Z
+            Build (lead 2): the pair sweep's own check now runs its sequences (usual depth 3 for the 20 fixtures at most
+            3 s at depth 3, else 2) and fails on any finding; the stress tier is sequences-0..7 (depth 5, 4 or session
+            3, set from bench tooling.sequences.<id>.depth-<n>: transfers 2.6, 17.6 and 139.6 s at 3, 4, 5). Caught
+            alone by pairs-2.test.ts: dispose-clears-kept-swept, capture-ignores-fate-swept,
+            forget-over-pending-write-swept, crash-heard-not-sent-swept, acknowledged-before-landing-swept,
+            summary-drops-store. The two-witness check found two summary gaps, fixed: instants are written relative to
+            now, held batches by their writes. The alphabet gains the wire's hold, release and lose, refuseHeld and the
+            Runtime's forget; WriteAhead I17's rule breaks on an acknowledged Attempt restored notSent (row red first:
+            'expected [] to have a length of 1 but got +0').
+        comment     2026-11-25T20:36:52Z
+            [open: 2026-11-26; recommend B] Records I20 on every run costs a capture of every identity at each quiescent
+            step, not the record: with cut digests (built, image.ts#digestOf) in every run the default suite took 451 s
+            against about 210 s, with 25 time-outs; schedule-sequences took 307 s against 22.9 s alone even noting only
+            when the store moved, and capturing a copy instead of retaining the World saved nothing (the 1,000-commit
+            lane row 4.9 s against 5.1 s). The digests carry the image, progress and restore clauses. A: judge every run
+            and re-measure the limits (the suite about doubles). B: judge every sweep run, as built now (narrows 'every
+            run', the user's call). C: a cheaper image, which needs a core change outside this slice's May change.
+        comment     2026-11-25T20:37:01Z
+            Findings of the deeper sweep, for routing (lead 2): (1) a disposeRuntime while a call is held on the wire
+            and the store refuses the next write leaves the call's lane InFlight OnWire with no ending, where without
+            the refusal it ends unknown Disposed (number-input: hold Orders.save, send Save, Fake.storage.refuse(),
+            disposeRuntime, release); the stress shards of transfers and number-input report it at depth 4 as
+            inconclusive at the horizon, so they stay red until the Runtime's disposal ends it (owner: Runtime life).
+            (2) palette's sweep mints 4 to 5 keys for one operation by depth 3 to 4, past Q4's assumed two. (3) Not
+            caught by the sweep yet: marks-not-recarried (not reached by depth 4), fate-out-of-order (no rule reads the
+            order a death's fate lands batches in, Host I11), started-host-starts-no-child (reached, no rule breaks);
+            their rows stay in tests/pending/host/faults-plan.test.ts.
 
     T148
         title       Slice: Plan-to-types parity

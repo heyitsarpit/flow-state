@@ -2,7 +2,7 @@ import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { checkout } from "../../fixtures/shop/app.ts";
 import { shopStory } from "../../fixtures/shop/stories/usual.ts";
-import { Evidence } from "../../src/host/internals.ts";
+import { digestOf, Evidence } from "../../src/host/internals.ts";
 import { type Clear, type Image, Step, type StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { rules } from "./rules.ts";
@@ -143,7 +143,8 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
 // the step its answer was heard. One tab, main, open 1.
 const MAIN = { name: "main", open: 1 };
 
-const map = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
+const map = (entries: Readonly<Record<string, string>>) =>
+  digestOf(new Map(Object.entries(entries)));
 
 type Shown = Omit<Image, "tab">;
 

@@ -77,3 +77,34 @@ export const imageOf = (
     ),
   ]);
 };
+
+/**
+ * A canonical digest of a set of records: its keys sorted, each with its text, hashed to 64 bits.
+ * Two record sets have one digest exactly when they hold the same texts under the same keys, but
+ * for a collision of about one in 2^64.
+ *
+ * **When to use**
+ *
+ * To note a committed cut and the store beside it at every quiescent step without keeping either
+ * whole: the committed-prefix rules only ask whether two of them are equal.
+ */
+export const digestOf = (records: ReadonlyMap<string, string>) => {
+  const text = [...records]
+    .toSorted(([a], [b]) => (a < b ? -1 : 1))
+    .map(([key, value]) => `${key}\u0000${value}`)
+    .join("\u0001");
+
+  let h1 = 0xde_ad_be_ef;
+  let h2 = 0x41_c6_ce_57;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ code, 2_654_435_761);
+    h2 = Math.imul(h2 ^ code, 1_597_334_677);
+  }
+
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2_246_822_507) ^ Math.imul(h2 ^ (h2 >>> 13), 3_266_489_909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2_246_822_507) ^ Math.imul(h1 ^ (h1 >>> 13), 3_266_489_909);
+
+  return `${(h2 >>> 0).toString(16).padStart(8, "0")}${(h1 >>> 0).toString(16).padStart(8, "0")}`;
+};

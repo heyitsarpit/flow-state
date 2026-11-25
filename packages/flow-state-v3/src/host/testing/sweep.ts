@@ -1,5 +1,5 @@
 import type { AnyDefinition } from "../../definition.ts";
-import { Formatter, Option, Predicate, Result } from "effect";
+import { Data, Formatter, Option, Predicate, Result } from "effect";
 import { RuntimeDefaults } from "../../core/defaults.ts";
 import type { Phase } from "../../core/world.ts";
 import { type ActorId, actorKey, sameActor } from "../../core/world.ts";
@@ -174,6 +174,20 @@ const faultOf = (fault: Fault, phase: Phase["_tag"], actor: ActorId, view: View)
   return steps[fault]();
 };
 
+// Where one run of a cell stands: driving the prefix to the phase; given a fault where the write
+// did not stand in the phase again; given one that could not fire there; a refusal waiting for its
+// write (the writes issued before it); or fired. A refusal is given even where the replay missed
+// the phase, and fires if its write stands later; `replayed` says whether the replay reached it.
+type CellRun = Data.TaggedEnum<{
+  Driving: {};
+  Missed: {};
+  Unfired: {};
+  Waiting: { issuedBefore: number; replayed: boolean };
+  Fired: { replayed: boolean };
+}>;
+
+const CellRun = Data.taggedEnum<CellRun>();
+
 // One run of a cell: the drive's steps to the phase, the fault, at most one nudge (a sample step
 // of the write's actor, which gives it a turn to write while a refusal waits), then quiet.
 const tryCell = (
@@ -186,15 +200,11 @@ const tryCell = (
 ) => {
   const queue = [...reach.prefix];
   const quiet = quieting();
-  let given = false;
-  let fired = false;
-  let issuedBefore = 0;
-  let stood = false;
+  let run: CellRun = CellRun.Driving();
   // The steps that began with the write in its phase: a refusal fires when the batch it refuses
   // was issued in one of them, whenever its answer comes, since answers come in issue order.
   const stoodAt = new Set<number>();
   let at = 0;
-  let replayed = false;
   let pending: ReadonlyArray<string> = [];
 
   const waits = [
@@ -213,13 +223,15 @@ const tryCell = (
   // The drive's steps replayed must leave the write in its phase; a fault given elsewhere would
   // judge some other cell.
   const give = (view: View) => {
-    given = true;
-    stood = standing(view, phase, reach.actor);
-    replayed = stood;
+    const stood = standing(view, phase, reach.actor);
     const steps = stood ? faultOf(fault, phase, reach.actor, view) : [];
-    fired =
-      steps.length > 0 && (fault !== "storage refusal" || waitsOnHeld(view, phase, reach.actor));
-    issuedBefore = view.writes.length;
+
+    const refusal = fault === "storage refusal";
+
+    if (refusal && !(stood && waitsOnHeld(view, phase, reach.actor)))
+      run = CellRun.Waiting({ issuedBefore: view.writes.length, replayed: stood });
+    else if (!stood) run = CellRun.Missed();
+    else run = steps.length === 0 ? CellRun.Unfired() : CellRun.Fired({ replayed: true });
     queue.push(...steps);
 
     return "skip" as const;
@@ -227,21 +239,25 @@ const tryCell = (
 
   // While a refusal waits for its write, the nudge, then a held write's release, give it one; once
   // the write's own batch is the oldest held, that batch is refused.
-  const wait = (view: View) => {
+  const wait = (view: View, issuedBefore: number, replayed: boolean) => {
     const refused = view.writes.slice(issuedBefore).find((w) => w.status === "refused");
+    const stood = standing(view, phase, reach.actor);
 
-    if (refused !== undefined) fired = stoodAt.has(refused.step);
-    stood = standing(view, phase, reach.actor);
+    if (refused !== undefined && stoodAt.has(refused.step)) {
+      run = CellRun.Fired({ replayed });
 
-    if (!fired && stood && waitsOnHeld(view, phase, reach.actor)) {
-      fired = true;
+      return quietly(view);
+    }
+
+    if (stood && waitsOnHeld(view, phase, reach.actor)) {
+      run = CellRun.Fired({ replayed });
 
       return StepData.world({
         words: [WorldWord.storage({ word: "refuseHeld", reason: "aborted" })],
       });
     }
 
-    const step = !fired && stood ? waits.shift() : undefined;
+    const step = stood ? waits.shift() : undefined;
     const pointless = step?._tag === "world" && view.inflight.length === 0;
 
     return step === undefined || pointless ? quietly(view) : step;
@@ -252,9 +268,13 @@ const tryCell = (
 
     if (prefixed !== undefined) return prefixed;
 
-    if (!given) return give(view);
-
-    return fault === "storage refusal" && !fired ? wait(view) : quietly(view);
+    return CellRun.$match(run, {
+      Driving: () => give(view),
+      Waiting: ({ issuedBefore, replayed }) => wait(view, issuedBefore, replayed),
+      Missed: () => quietly(view),
+      Unfired: () => quietly(view),
+      Fired: () => quietly(view),
+    });
   };
 
   const source: Source = (view) => {
@@ -268,16 +288,23 @@ const tryCell = (
     return step;
   };
 
-  const beforeGiven = () => !given;
-
   try {
     const generated = runSource(samples, id, source);
+    const fired = CellRun.$is("Fired")(run);
+
+    const replayed = CellRun.$match(run, {
+      Driving: () => false,
+      Missed: () => false,
+      Unfired: () => true,
+      Waiting: (w) => w.replayed,
+      Fired: (f) => f.replayed,
+    });
 
     return { steps: generated.steps, run: Option.some(generated.run), fired, replayed, pending };
   } catch (fault) {
     // A drive that does not replay can fail its own script (a release with nothing held) before
     // the fault is given: that cell is unreached, not a fault of the sweep.
-    if (fault instanceof StoryFailed && beforeGiven())
+    if (fault instanceof StoryFailed && CellRun.$is("Driving")(run))
       return { steps: reach.prefix, run: Option.none(), fired: false, replayed: false, pending };
 
     // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a script fault after the fault is given is a defect of the sweep, never a finding about the app
@@ -439,6 +466,12 @@ const lifecycleWords = (samples: Samples): ReadonlyArray<Word> => {
       steps: () => [Step.reload({ inflight: "land", hide: false })],
     },
     {
+      verb: VERB.forget,
+      label: "forget the Runtime",
+      host: [],
+      steps: (view) => (view.disposed ? [] : [StepData.disposeRuntime({ forget: true })]),
+    },
+    {
       verb: VERB.newer,
       label: "newer release's write",
       host: [],
@@ -449,6 +482,19 @@ const lifecycleWords = (samples: Samples): ReadonlyArray<Word> => {
     },
     { verb: VERB.host, label: "hold", host: ["hold"], steps: () => [storageWord("hold")] },
     { verb: VERB.host, label: "refuse", host: ["refuse"], steps: () => [storageWord("refuse")] },
+    {
+      verb: VERB.host,
+      label: "refuseHeld",
+      host: ["refuse"],
+      steps: (view) =>
+        view.inflight.length > 0
+          ? [
+              StepData.world({
+                words: [WorldWord.storage({ word: "refuseHeld", reason: "aborted" })],
+              }),
+            ]
+          : [],
+    },
     {
       verb: VERB.host,
       label: "release",
@@ -470,7 +516,44 @@ const lifecycleWords = (samples: Samples): ReadonlyArray<Word> => {
     },
   ];
 
-  return [...actors, ...sends, ...host];
+  // The wire's words: the next call of every endpoint held, and the oldest held call answered or
+  // lost, so a call can be out across a capture, a forget or a death.
+  const oldest = (view: View, act: (handle: ReturnType<typeof endpointOf>) => WorldWord) =>
+    Option.match(Option.fromUndefinedOr(view.held[0]), {
+      onNone: () => [],
+      onSome: ({ server, endpoint }) => [
+        StepData.world({ words: [act(endpointOf(server, endpoint))] }),
+      ],
+    });
+
+  const wire: ReadonlyArray<Word> = [
+    {
+      verb: VERB.host,
+      label: "serverHold",
+      host: ["serverHold"],
+      steps: () => [
+        StepData.world({
+          words: samples.servers.flatMap(({ server }) =>
+            Object.keys(server.endpoints).map((name) => endpointOf(server, name).hold()),
+          ),
+        }),
+      ],
+    },
+    {
+      verb: VERB.host,
+      label: "serverRelease",
+      host: ["serverRelease"],
+      steps: (view) => oldest(view, (handle) => handle.release()),
+    },
+    {
+      verb: VERB.host,
+      label: "serverLose",
+      host: ["serverLose"],
+      steps: (view) => oldest(view, (handle) => handle.lose()),
+    },
+  ];
+
+  return [...actors, ...sends, ...host, ...wire];
 };
 
 /**
@@ -561,9 +644,6 @@ const runSequence = (
 
 type Sequenced = NonNullable<Option.Option.Value<ReturnType<typeof runSequence>>>;
 
-const sameRecords = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) =>
-  a.size === b.size && [...a].every(([key, text]) => b.get(key) === text);
-
 // A restore after the sequence's last word, a reload: the first cut its boot noted, before any
 // batch of the new open landed, holds the records the store held (Records I20, restore).
 const restoredWrong = (sequenced: Sequenced, label: string) => {
@@ -575,7 +655,7 @@ const restoredWrong = (sequenced: Sequenced, label: string) => {
     (b) => b.status === "landed" && b.step >= reloaded && Option.isSome(b.answered),
   );
 
-  return first !== undefined && !landedFirst && !sameRecords(first.image, first.stored)
+  return first !== undefined && !landedFirst && first.image !== first.stored
     ? [`${label}: the boot after the reload restored no committed cut at step ${first.step}`]
     : [];
 };

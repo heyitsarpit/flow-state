@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Duration, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Story } from "../../src/host/testing/index.ts";
+import { Fake, Story } from "../../src/host/testing/index.ts";
 import { loose } from "../../src/test/loose.ts";
 import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
 import {
@@ -275,5 +275,47 @@ describe("app entries (Runtime O1)", () => {
     expect(Option.isSome(runtime.ensureActor(actorRef(ClockMachine, "c")).getSnapshot())).toBe(
       true,
     );
+  });
+});
+
+// A persisted note, kept in a store: a handle names the identity, not one incarnation of it.
+const Note = definition({
+  id: "Identity/Note",
+  persist: true,
+  states: ["OPEN"],
+  events: { Write: { text: Schema.String } },
+  memory: { noteId: Flow.input(Schema.String), body: Flow.initial(Schema.String, "") },
+});
+
+const NoteMachine = machine(Note, ({ S }) => ({
+  default: S.OPEN,
+  on: { Write: { updateMemory: ({ event, memory }) => ({ body: memory.body + event.text }) } },
+}));
+
+describe("a handle follows its identity (Actors R6, R9)", () => {
+  // Sleeps past the grace in real time, as the local actor's row above does: the handle is held
+  // across the end of one incarnation, which no Story step can hold.
+  it("Actors R6, R9: after its incarnation ends at the grace, a handle sends to and reads the next one, which starts from the saved record", async () => {
+    const runtime = runtimeSetup({
+      app: app({ id: "notes", machines: { note: NoteMachine } }),
+      scope: "notes",
+      persistence: { captureMs: 0 },
+      services: Fake.storage.layer(),
+    }).construct();
+
+    const seen: Array<Evidence> = [];
+    attachInspector(runtime, (e) => void seen.push(e));
+    await Effect.runPromise(runtime.ready());
+    const note = runtime.ensureActor(actorRef(NoteMachine, { noteId: "n" }));
+    note.send(Note.E.Write({ text: "a" }));
+    await Effect.runPromise(Effect.sleep(PAST_GRACE));
+
+    expect(seen.filter((e) => e._tag === "Finished")).toHaveLength(1);
+
+    note.send(Note.E.Write({ text: "b" }));
+
+    expect(Option.map(note.getSnapshot(), (s) => s.memory.body)).toEqual(Option.some("ab"));
+    expect(seen.filter((e) => e._tag === "Incarnated")).toHaveLength(2);
+    await Effect.runPromise(runtime.dispose());
   });
 });

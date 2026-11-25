@@ -1,6 +1,13 @@
 import { expect, it } from "vite-plus/test";
 import { manifests, type Reach } from "../../fixtures/index.ts";
-import { FAULTS, generate, PHASES, pairSweep, type Samples } from "../../src/host/testing/index.ts";
+import {
+  FAULTS,
+  generate,
+  PHASES,
+  pairSweep,
+  type Samples,
+  type Sequences,
+} from "../../src/host/testing/index.ts";
 import { rules } from "../rules/rules.ts";
 import { LIMITS } from "../limits.ts";
 
@@ -77,6 +84,35 @@ const STRESS_SEEDS_OF = new Map([
   ["auth-session", USUAL_SEEDS],
 ]);
 
+// How deep the usual tier crosses a persisted fixture's lifecycle words: depth 3 where the
+// sequences to depth 3 took at most 3 s alone (bench tooling.sequences.<id>.depth-3, so the test
+// stays within LIMITS.pairSweep with its cells), else depth 2. Measured: transfers 2.6 s,
+// auth-session 2.7 s, cells 2.3 s; chat-composer 4.3 s, session 58.6 s stay at depth 2.
+const USUAL_DEPTH_THREE: ReadonlySet<string> = new Set([
+  "cells",
+  "palette",
+  "draft-document",
+  "draft-sections",
+  "home-trips",
+  "number-input",
+  "shop",
+  "search-filters",
+  "auth-session",
+  "auth-devices",
+  "auth-idle",
+  "sign-in-reauth",
+  "transfers",
+  "bank-form",
+  "bank-orders",
+  "bank-reminders",
+  "transfers-deposits",
+  "transfers-step-up",
+  "wizard-booking",
+  "wizard-quotes",
+]);
+
+const usualDepth = (id: string) => (USUAL_DEPTH_THREE.has(id) ? 3 : 2);
+
 // The phases a write of the fixture can stand in: those some fault is not forbidden in.
 const reachablePhases = (reachable: Reach) =>
   PHASES.filter((phase) => FAULTS.some((fault) => whyUnreachable(reachable, phase, fault) === ""));
@@ -88,10 +124,11 @@ const reachablePhases = (reachable: Reach) =>
  * so a forbidden phase a late seed would open is probed too.
  */
 export const sweepChecks = (samples: Samples, reachable: Reach, tier: "usual" | "stress") => () => {
-  const { cells } = pairSweep(samples, {
+  const { cells, sequences } = pairSweep(samples, {
     properties: rules,
     seeds: tier === "usual" ? USUAL_SEEDS : (STRESS_SEEDS_OF.get(samples.id) ?? STRESS_SEEDS),
     stopAt: tier === "usual" ? reachablePhases(reachable) : PHASES,
+    depth: tier === "usual" && reachable.persisted ? usualDepth(samples.id) : 0,
   });
 
   const expected = PHASES.flatMap((phase) =>
@@ -121,7 +158,19 @@ export const sweepChecks = (samples: Samples, reachable: Reach, tier: "usual" | 
   expect(cells).toHaveLength(PHASES.length * FAULTS.length);
   expect(broken).toEqual([]);
   expect(unreached).toEqual(expected);
+  expect(sequenceFindings(sequences)).toEqual([]);
 };
+
+/**
+ * What a sweep's sequences found wrong: each sequence that broke a rule, printed as a Story with
+ * its breaches, each two paths to one summary that one more word tells apart, and each restore
+ * that brought back no committed cut.
+ */
+export const sequenceFindings = (sequences: Sequences) => [
+  ...sequences.failures.map((f) => `${f.breaches.join("\n")}\n${f.story}`),
+  ...sequences.mismatches,
+  ...sequences.restores,
+];
 
 const sweeps = (samples: Samples, reachable: Reach, tier: "usual" | "stress") =>
   it(

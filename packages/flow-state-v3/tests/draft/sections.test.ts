@@ -38,6 +38,13 @@ describe("two copies with one operation key (Changes R17; Operations O2)", () =>
       ["risks", true],
     ]);
   });
+
+  it("Testing O3, Operations R1: the images server answers its idempotency key once, so the two puts of one image store it once", async () => {
+    const run = await playedFragments((await stories()).imageShared);
+    const { Images } = await import("../../fixtures/draft/server/images.ts");
+
+    expect(run.checkpoints["both landed"].read(Images)?.stored).toEqual(["logo"]);
+  });
 });
 
 describe("a section's image (Changes R16; Operations O7)", () => {

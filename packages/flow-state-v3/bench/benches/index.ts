@@ -7,7 +7,7 @@ import { persistSubject } from "./persist.ts";
 import { constructed, constructSubject } from "./construct.ts";
 import { bootSubject } from "./startup.ts";
 import { storySubject } from "./story.ts";
-import { toolingBenches } from "./tooling.ts";
+import { sequenceBenches, toolingBenches } from "./tooling.ts";
 import { valuesSubject, WALKS } from "./values.ts";
 
 // The default bound on each growth kind's log-log slope: a flat cost may about double per 10x of
@@ -193,4 +193,5 @@ export const benches = [
   ...constructBenches,
   ...manifests.flatMap(memoryBenches),
   ...toolingBenches,
+  ...sequenceBenches,
 ];

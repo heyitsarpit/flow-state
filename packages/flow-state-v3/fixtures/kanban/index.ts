@@ -45,6 +45,17 @@ export const kanban = manifest({
         resends: false,
       },
     },
+    {
+      samples: toasterSamples,
+      reach: {
+        writes: true,
+        persisted: false,
+        cancelsAcknowledging: false,
+        retainsUnknown: true,
+        storesBeside: false,
+        resends: false,
+      },
+    },
   ],
   bench: {
     probe: (n) => board(`board-${String(n)}`),

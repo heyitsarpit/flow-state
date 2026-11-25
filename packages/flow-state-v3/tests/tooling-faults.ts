@@ -7,6 +7,55 @@ import type { Fault } from "./faults.ts";
  */
 export const toolingFaults: ReadonlyArray<Fault> = [
   {
+    name: "skip-drops-breaches",
+    tests: ["tests/rules/reloads.test.ts"],
+    says: "a reload variant stopped by a skippable fault is judged on nothing, so what the reload broke before it hides",
+    rule: "Stories R13 (reload sweep)",
+    edits: [
+      {
+        file: "tests/rules/sweep.ts",
+        find: "[...breachesOf(recorded), ...instanceBreachesOf(recorded)]",
+        replace:
+          "[...breachesOf(recorded).slice(0, 0), ...instanceBreachesOf(recorded).slice(0, 0)]",
+      },
+    ],
+  },
+  {
+    name: "skip-outside-window",
+    tests: ["tests/rules/reloads.test.ts"],
+    says: "the reload sweep lets a variant skip at any position, a hold's window or not",
+    rule: "Stories R13 (reload sweep)",
+    edits: [
+      { file: "tests/rules/sweep.ts", find: "        (held(at) ||", replace: "        (true ||" },
+    ],
+  },
+  {
+    name: "dispose-exit-dropped",
+    tests: ["tests/stories/disposals.test.ts"],
+    says: "a Story drops its Runtime disposal's Exit, so a cleanup that failed past the bound is never seen",
+    rule: "Stories R5",
+    edits: [
+      {
+        file: "src/host/testing/run.ts",
+        find: "Effect.sync(() => void (disposals[slot] = Option.some(exit))),",
+        replace: "Effect.sync(() => void exit),",
+      },
+    ],
+  },
+  {
+    name: "fixture-key-ignored",
+    tests: ["tests/draft/sections.test.ts"],
+    says: "the images fake ignores its idempotency key, so a put repeated for one image stores it twice",
+    rule: "Testing O3 (idempotency keys)",
+    edits: [
+      {
+        file: "fixtures/draft/server/images.ts",
+        find: '      idempotencyKey: "image",\n',
+        replace: "",
+      },
+    ],
+  },
+  {
     name: "fake-cleanup-ignored",
     tests: ["tests/sign-in/cleanups.test.ts"],
     says: "a held fake call's armed cleanup is swallowed when the call is interrupted, so no Story sees a cleanup fail",

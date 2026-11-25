@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { Option } from "effect";
+import { manifests } from "../../fixtures/index.ts";
+import { pairSweep, type Samples } from "../../src/host/testing/index.ts";
 import { bench } from "../declare.ts";
 
 const repo = join(import.meta.dirname, "..", "..", "..", "..");
@@ -98,3 +100,50 @@ export const toolingBenches = (["test", "test:stress", "faults"] as const).map((
     load: () => toolingSubject(script),
   }),
 );
+
+// The depths a pair sweep's sequences are timed at: the usual tier's and the stress tier's.
+const DEPTHS = [2, 3, 4, 5] as const;
+
+// One pair sweep's sequences alone, to a depth: no cells and no rules judged, so the time is the
+// search's, which sets each tier's depth.
+const sequenceSubject = async (samples: Samples, depth: number) => ({
+  op: async () => {
+    const start = performance.now();
+    const { sequences } = pairSweep(samples, { properties: [], seeds: [], stopAt: [], depth });
+    const last = sequences.depths.at(-1)?.summaries ?? 0;
+
+    return {
+      units: 1,
+      counters: { summaries: last, saturated: Option.isSome(sequences.saturated) ? 1 : 0 },
+      sample: Option.some(performance.now() - start),
+    };
+  },
+  proof: async () => Option.none(),
+  shape: async () => ({ depth }),
+});
+
+/**
+ * One `tooling` bench per persisted pairs entry and depth: the wall time of its pair sweep's
+ * sequences to that depth, with the distinct summaries its last depth reached. The tiers' depths in
+ * `tests/generated/pairs.ts` and `tests/generated/sequences.ts` are read from these.
+ */
+export const sequenceBenches = manifests
+  .flatMap((m) => m.pairs)
+  .filter((p) => p.reach.persisted)
+  .flatMap(({ samples }) =>
+    DEPTHS.map((depth) =>
+      bench({
+        id: `tooling.sequences.${samples.id}.depth-${String(depth)}.wall-ms`,
+        concern: "tooling",
+        tags: ["sequences", samples.id],
+        size: { n: depth, unit: "depth" },
+        headline: ["median"],
+        budget: Option.none(),
+        workers: 1,
+        minRuns: 1,
+        warm: false,
+        timeoutMs: Option.some(10 * 60 * 1000),
+        load: () => sequenceSubject(samples, depth),
+      }),
+    ),
+  );

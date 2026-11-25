@@ -49,6 +49,8 @@ export const LIMITS = {
   pairSweep: limitFrom(5500),
   /** The pair sweep's own tool tests over a peeking or first-only shop: 2.2 s. */
   pairSweepTool: limitFrom(2200),
+  /** One fixture's sequences at the stress tier's depth, in its shard: slowest 243 s estimated (auth-session at depth 5, from 2.7 s at depth 3). */
+  sequenceSweep: limitFrom(243_000),
   /** An app mix test: 2.4 s; the mix's stress run 7.9 s. */
   mix: limitFrom(2400),
   mixStress: limitFrom(7900),

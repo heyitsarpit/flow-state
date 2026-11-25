@@ -1,10 +1,14 @@
 import { Option } from "effect";
+import { digestOf } from "../../src/host/internals.ts";
 import type { Image, StoryRun, TabOpen } from "../../src/host/testing/index.ts";
 import type { Rule } from "./rules.ts";
 
 // The committed-prefix run rules (Records I4, I20): what the store holds is the image of one
 // committed cut of one owner's history. Restore is the sequence sweep's lookup; the write-ahead
 // clause is WriteAhead I15's rule.
+
+// The digest of an empty scope, the cut before any.
+const EMPTY = digestOf(new Map());
 
 const openOf = (tab: TabOpen) => `${tab.name} open ${tab.open}`;
 
@@ -77,9 +81,6 @@ export const keptBytesKept: Rule = {
   },
 };
 
-const sameRecords = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) =>
-  a.size === b.size && [...a].every(([key, text]) => b.get(key) === text);
-
 // Whether a step leaves the store holding what no cut of the World wrote: another release's write
 // or a damaged disk (a put or a mutation), or a dishonest word (a wipe, a death that lost what it
 // acknowledged).
@@ -111,9 +112,9 @@ export const storeIsAnImage: Rule = {
     const honest = judged(run);
 
     return images.flatMap((at, n) => {
-      const cuts = [new Map<string, string>(), ...images.slice(0, n + 1).map((i) => i.image)];
+      const cuts = [EMPTY, ...images.slice(0, n + 1).map((i) => i.image)];
 
-      return honest(at) && !cuts.some((cut) => sameRecords(cut, at.stored))
+      return honest(at) && !cuts.includes(at.stored)
         ? [`Records I20 (image): at step ${at.step} the store holds the image of no committed cut`]
         : [];
     });
@@ -167,7 +168,7 @@ export const prefixMovesOn: Rule = {
       const since = images[n - 1]?.step ?? 0;
 
       if (resets.some((r) => r >= since && r < at.step)) held = -1;
-      const cut = images.slice(0, n + 1).findLastIndex((i) => sameRecords(i.image, at.stored));
+      const cut = images.slice(0, n + 1).findLastIndex((i) => i.image === at.stored);
 
       if (cut < 0) return [];
       const back = cut < held;

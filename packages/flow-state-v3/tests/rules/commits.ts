@@ -58,14 +58,34 @@ export const acknowledgedHeardAgain: Rule = {
                 (p.open > open || (p.open === open && p.index >= b.step)),
             );
 
-            return heard.length > 0 || later.length === 0 || quarantined || replaced
-              ? []
-              : [
-                  `WriteAhead I17: ${attempt} of ${actor} was acknowledged in open ${open} with no ending there, and no later open of ${actor} heard it`,
-                ];
+            const unheard =
+              heard.length > 0 || later.length === 0 || quarantined || replaced
+                ? []
+                : [
+                    `WriteAhead I17: ${attempt} of ${actor} was acknowledged in open ${open} with no ending there, and no later open of ${actor} heard it`,
+                  ];
+
+            return [...unheard, ...restoredNotSent(run, attempt, open)];
           }),
     );
   },
+};
+
+// An acknowledged Attempt may have applied, so a later open restores it unknown, never notSent.
+const restoredNotSent = (run: StoryRun, attempt: string, open: number) => {
+  const places = placesOf(run);
+
+  return [...run.evidence.entries()].flatMap(([at, e]) =>
+    e._tag === "Ended" &&
+    e.channel === "notSent" &&
+    e.reason === "Restored" &&
+    Option.contains(e.attempt, attempt) &&
+    (places[at]?.open ?? 0) > open
+      ? [
+          `WriteAhead I17: ${attempt} was acknowledged in open ${open} and restored notSent (evidence ${at}), though it may have applied`,
+        ]
+      : [],
+  );
 };
 
 // Every text a world step put in the store, with the open and step that put it.

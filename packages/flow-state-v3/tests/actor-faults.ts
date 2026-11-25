@@ -49,7 +49,7 @@ export const actorFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "local-actor-persists",
-    tests: ["src/host/identity.test.ts"],
+    tests: ["tests/draft/local-documents.test.ts"],
     says: "a local actor of a persisted machine is written to the store",
     rule: "Actors R6",
     edits: [

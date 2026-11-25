@@ -9,6 +9,7 @@ import { lifeFaults } from "./life-faults.ts";
 import { runtimeLifeFaults } from "./runtime-life-faults.ts";
 import { mixFaults } from "./mix-faults.ts";
 import { toolingFaults } from "./tooling-faults.ts";
+import { sequenceFaults } from "./sequence-faults.ts";
 import { structureFaults } from "./structure-faults.ts";
 import { constructionFaults } from "./construction-faults.ts";
 import { admissionFaults } from "./admission-faults.ts";
@@ -253,6 +254,7 @@ const planted: ReadonlyArray<Fault> = [
     ],
   },
   ...toolingFaults,
+  ...sequenceFaults,
   ...consolidationFaults,
   ...lanePolicyFaults,
   ...lifeFaults,

@@ -80,7 +80,7 @@ import {
   noStore,
   type StoreSaved,
 } from "./fake-store.ts";
-import { imageOf, isImageKey } from "./image.ts";
+import { digestOf, imageOf, isImageKey } from "./image.ts";
 import { summaryText } from "./summary.ts";
 import { EdgePhase, type Waiting } from "../edge-table.ts";
 import {
@@ -149,14 +149,15 @@ export type Cut<Ds extends AnyDefinition = AnyDefinition> = {
 
 /**
  * A committed cut of a run: after `step` steps, with the default tab's open the only live one and
- * quiescent (its edge quiet, no batch held), the image of its World and the store's records then,
- * each of the actor and work keys only. A run notes one when either moved since the last.
+ * quiescent (its edge quiet, no batch held), the digest of its World's image and of the store's
+ * records then, each of the actor and work keys only (`digestOf`: equal digests, equal records).
+ * A run notes one when either moved since the last.
  */
 export type Image = {
   readonly step: number;
   readonly tab: TabOpen;
-  readonly image: ReadonlyMap<string, string>;
-  readonly stored: ReadonlyMap<string, string>;
+  readonly image: string;
+  readonly stored: string;
 };
 
 /**
@@ -362,9 +363,9 @@ export type Source = (view: View) => Step | "skip" | "done";
 
 /**
  * How a run treats its world: `seed` shuffles the store's load order and changes the session
- * seeds; `images` notes each committed cut in the run's records (costly, so only the sequence sweep
- * asks); `lenient` lets hold, drop and refuse words go unused and reports their steps instead of
- * failing the run.
+ * seeds; `images` notes the digest of each committed cut in the run's records (a capture of every
+ * identity at each quiescent step, so only the sequence sweep asks); `lenient` lets hold, drop and
+ * refuse words go unused and reports their steps instead of failing the run.
  */
 export type Options = {
   readonly seed: Option.Option<number>;
@@ -1111,9 +1112,6 @@ export const startRun = <Names extends string>(
 
   const main = () => pages.get(DEFAULT_TAB.name) ?? scriptFault("the default tab never opened");
 
-  const sameRecords = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) =>
-    a.size === b.size && [...a].every(([key, text]) => b.get(key) === text);
-
   // The default tab's open, when it alone lives and is quiescent: no batch held, its edge quiet,
   // open (a disposal commits no cut) and persisting (a refused load writes nothing).
   const quiescent = () => {
@@ -1155,21 +1153,18 @@ export const startRun = <Names extends string>(
     }
   };
 
-  // Notes a cut: a text equal to the stored one is kept as that one, so a run holds it once.
+  // Notes a cut: the digests of its image and of the store's records then, when either moved.
   const noteCut = (page: Page, world: World, n: number) => {
     const data = store.data();
-    const stored = new Map([...data].filter(([key]) => isImageKey(key)));
+    const stored = digestOf(new Map([...data].filter(([key]) => isImageKey(key))));
 
-    const image = new Map(
-      [...imageOf(page.opened.built.driver.machines, world, page.opened.now(), data)].map(
-        ([key, text]) =>
-          [key, stored.get(key) === text ? (stored.get(key) ?? text) : text] as const,
-      ),
+    const image = digestOf(
+      imageOf(page.opened.built.driver.machines, world, page.opened.now(), data),
     );
 
     const last = images.at(-1);
 
-    if (last === undefined || !sameRecords(last.image, image) || !sameRecords(last.stored, stored))
+    if (last === undefined || last.image !== image || last.stored !== stored)
       images.push({ step: n + 1, tab: { name: page.tab.name, open: page.open }, image, stored });
   };
 
@@ -1312,7 +1307,7 @@ export const startRun = <Names extends string>(
     uses: (actor) => main().uses.get(actorKey(actor))?.count ?? 0,
     dependents: (actor) => dependentsOf(main().opened.built.driver.world(), actor),
     lanes: () => inspect(main().opened.built.runtime).lanes,
-    summary: () => summaryText(stateOf()),
+    summary: () => summaryText(stateOf(), now),
   });
 
   // The whole state between two steps, for the sweep's summary: each live open's life, World and
@@ -1348,7 +1343,11 @@ export const startRun = <Names extends string>(
         armed.word === "hold" ? [armed.word] : [armed.word, armed.reason],
       ),
       refusing: saved.refusing.length,
-      flying: store.batches().flatMap((b) => (b.status === "held" ? [b.keys] : [])),
+      flying: saved.batches.flatMap((out) =>
+        out.batch.status === "held"
+          ? [[out.by, out.writes.map((w) => [w.key, Option.getOrNull(w.value)])]]
+          : [],
+      ),
     };
   };
 

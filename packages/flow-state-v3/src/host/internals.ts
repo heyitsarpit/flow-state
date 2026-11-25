@@ -27,4 +27,6 @@ export { platformOver, testing } from "./testing/seam.ts";
 
 export { pageMove, runFrom, type View } from "./testing/run.ts";
 
+export { digestOf } from "./testing/image.ts";
+
 export { SubjectId } from "./testing/story.ts";
