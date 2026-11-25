@@ -1170,3 +1170,6 @@ note 2026-11-25T17:41:56Z
 note 2026-11-25T18:04:31Z
     Host B requirements review ISSUES at cd800d81b: the faults runner counts a timeout under load as a catch (earlier
     parallel verdicts may hold made-up catches); fix round sent; T146 acceptance amended.
+
+note 2026-11-25T18:26:06Z
+    Host B requirements PASS at b175c8036; building lead (Opus, medium) started.
