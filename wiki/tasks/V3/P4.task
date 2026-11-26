@@ -3640,6 +3640,23 @@ tasks
             fixture today, routed to Changes; (b) draft-sections seed 25 WriteLanes I15: the runtime delivers a released
             lane's parked Restored ending to a new copy at the same address, pre-existing, routed to Write lanes and
             Changes as one class with (a). @review.host-b-requirements-review section 7.
+        comment     2026-11-26T04:27:55Z
+            Review fix round (builder 5) at 66b292050, section 7 of @review.host-b-requirements-review: (3) the depth
+            row is depthsHold (tests/generated/sequences.ts), with its own row in sequences.test.ts: the old check
+            passed a sweep that ran nothing (depths [], saturated at 0) and failed one saturating at its last depth
+            (summaries 0); both now go the right way. (4) restoredWrong skips a run only when a batch landed at or
+            before the boot's first cut, not any batch after the reload; all 32 sequence shards green after it
+            (chat-composer 404.2 s, home-hub 420.7 s two at a time). [decided: agent builder 2026-11-26] The two-witness
+            check keeps extending by a reload only. Why: one step over every word is about 26 times the witness runs per
+            shard, past the cap for the deep fixtures, and summary-drops-store and the twins are caught as it stands.
+            Reverse: extend by every word in the stress tier. (5) unnoted steps make the sweep stricter, not a false
+            pass: left. (6) dead code removed: the clock's queued (run.ts's idle reads only the driver;
+            step-left-unsettled re-aimed, caught alone) and visit's verb fallback; the lane-moves arms are
+            exhaustiveness; persist.ts's Gone branch is the one forgotten-kept-mark-wins flips, caught alone. (7) Image
+            and Clear pinned in tests/types/tooling-words.test-d.ts, the stale pin note gone; run.disposals has one
+            writer (perform's return is discarded, onExit fills the slot). Faults alone after: the seven sequence twins,
+            summary-drops-store, step-left-unsettled. Suite alone at 66b292050: exit 1, 58 failed, all T154's. Routed to
+            @task.V3.T165: decline, seed 25, displaced-subject-dropped.
 
     T148
         title       Slice: Plan-to-types parity
