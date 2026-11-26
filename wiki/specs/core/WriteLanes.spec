@@ -233,7 +233,8 @@ requirements
                 Evidence by declaration: a replaced never-sent commit, a released lookup, a declined
                 retry, a bare write's endings, an ending mapped to Flow.ignore, the interrupted
                 Attempt under concurrency cancel with no cancel pending on it, a fragment's lookup
-                whose incarnation ended, and a releasing lane's endings and queued commits.
+                whose incarnation ended, and a head released on leave with its displaced heads and
+                queued commits (R16).
 
     R11  Old-version holds
         source  @plan.Operations.O3.
@@ -486,8 +487,8 @@ invariants
         reload or return (@spec.Restore.I6); an ending whose turn is refused (InvalidTurn, an outcome mapper throw at
         admission included) is delivered once more after queued mail, and a second refusal ends its tries until the
         next start (a reload, a return or an adoption), each of which gives it exactly one try with no redelivery
-        after a refusal there (@spec.Actors.R15); a releasing lane delivers nothing (a crash before its release was
-        saved undoes the release, @spec.WriteAhead.I21); evidence-only endings (a bare
+        after a refusal there (@spec.Actors.R15); a head released on leave delivers nothing (a crash or a refused
+        batch before its release landed undoes the release, @spec.WriteAhead.I21); evidence-only endings (a bare
         operation, Flow.ignore, Superseded, the interrupted Attempt under concurrency cancel when no cancel is
         pending on it, a released lookup) are recorded, never delivered. Re-parking is not a second delivery.
         Decision (agent, 2026-11-11): rulings CQ1 and CQ9, as in R10 and R7. [@R10, @R16]

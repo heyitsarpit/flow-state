@@ -66,9 +66,9 @@ requirements
                 a row like any other, owed to the identity and saved with its owed record
                 (@spec.WriteAhead.R5). A lane record holds its queue and the Attempts of
                 displaced heads whose endings are owed; the boot ends each queued commit NotSent {
-                Restored } and each such displaced Attempt unknown { Restored }. A Releasing lane's Held head is 
-                released at the Start instead of heard
-                (@spec.WriteLanes `algorithm`, start).
+                Restored } and each such displaced Attempt unknown { Restored }. A head released on
+                leave is not saved, so the boot restores nothing of it (@spec.WriteLanes.R16); one whose
+                release did not land is restored and heard as above (@spec.WriteAhead.I21).
 
                 An Attempt acknowledged once ends unknown { Restored } even if its re-send was
                 waiting or it was never invoked; a head with an owed row for its own Attempt hears

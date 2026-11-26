@@ -890,3 +890,8 @@ note 2026-11-26T06:24:15Z
     WriteLanes R16, its release-on-leave algorithm line, T11 and Q7 revised: a release on leave records Released for
     each earlier head in the turn that ends the copy; an on-wire one steps aside unsaved and the Releasing mode goes;
     a new commit on the key may go before the released call exits, as Replace allows (@task.V3.T165).
+
+note 2026-11-26T08:40:18Z
+    Restore R3, WriteLanes R10 and I15 no longer name a releasing lane: a head released on leave is unsaved and
+    delivers nothing; one whose release did not land (crash or refused batch) is restored, by WriteAhead I21
+    (@task.V3.T167).
