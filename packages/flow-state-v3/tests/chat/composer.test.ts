@@ -160,6 +160,29 @@ describe("an ending that waits for its subject (Changes R17, I9 subject-held hal
   });
 });
 
+describe("a disposed thread's upload ending across a reload (Changes R3, R17; the actor's end, Disposed)", () => {
+  it("Changes R3, R17: an upload that ends never sent as its thread is disposed is owed to its attachment's place; after a reload the attachment there hears it, and nothing is carried", async () => {
+    const run = await playedFragments((await stories()).uploadDisposedReattached);
+
+    const owed = run.evidence.flatMap((e) =>
+      e._tag === "Ended" && e.channel === "notSent" && e.operation.endsWith("upload")
+        ? Option.toArray(e.attempt)
+        : [],
+    );
+
+    const heard = run.evidence.flatMap((e) =>
+      e._tag === "Recorded" && Option.exists(e.attempt, (a) => owed.includes(a)) ? [e.why] : [],
+    );
+
+    expect(owed).toHaveLength(1);
+    expect(reportedCodes(run)).not.toContain("ObligationCarried");
+    expect(heard).toEqual(["evidence"]);
+    expect([...run.checkpoints.reattached.records.stored.keys()]).not.toContain(
+      'work/Chat/Thread/{"thread":"general"}',
+    );
+  });
+});
+
 describe("a slot the definition no longer declares (Changes End table, Dropped; Records Carried)", () => {
   it("Changes End table, Dropped: under a release with no composer, the composer and its uploads are dropped with no callback and no release; the upload's lane is carried as Retired", async () => {
     const { writing, composerDropped } = await stories();

@@ -135,6 +135,26 @@ export const photoReattached = writing("chat/photo-reattached")
   .checkpoint("reattached");
 
 /**
+ * The thread is disposed while a file waits for the store to take its upload, so the upload ends
+ * never sent; after a reload the file is attached again at the same place and hears how the old
+ * upload ended, as an attachment does without the reload.
+ */
+export const uploadDisposedReattached = composerStory("chat/upload-disposed-reattached")
+  .ensure(me)
+  .ensure(general)
+  .world(Fake.storage.hold())
+  .send(general, Thread.E.Attach({ ref: "b", chunks: 3 }))
+  .dispose(general)
+  .dispose(me)
+  .world(Fake.storage.release())
+  .reload()
+  .ensure(me)
+  .ensure(general)
+  .checkpoint("booted")
+  .send(general, Thread.E.Attach({ ref: "b", chunks: 1 }))
+  .checkpoint("reattached");
+
+/**
  * The thread's first release, which has no composer, over the store this release left with the
  * photo on its way up: the composer and its uploads are no longer declared.
  */
@@ -212,4 +232,5 @@ export const composerStories = {
   composerFull,
   photoReattached,
   photoRetried,
+  uploadDisposedReattached,
 };
