@@ -2906,6 +2906,17 @@ tasks
             tests/actors/close.test.ts does), driver-throw-stays-open under tests/, internals.ts re-export, delete
             seam.ts. (4) palette's key count from a report run of its shard. (5) close: shards at up to 8 processes,
             faults one at a time, sidecar review, name the tests/surface unhandled errors, hand-over on T97 and T146.
+        comment     2026-11-26T01:34:06Z
+            Build resume (builder 5, stop) at f7f0da2e8: (1) chat-composer Records I20 fixed on the save side (T146 tag;
+            red 7620429f1, 757a8ed3c, flip c0b205f7e; two faults caught alone; shard green at depth 5); palette swept at
+            its real 5 keys at depth 5 in 34.8 s (T146). Suite at f7f0da2e8 before the plant fix: exit 1, 64 failed = 58
+            T154 + 4 seam-port + unsent-as-failure's stale plant (fixed, caught alone) + cart-lines' load time-out
+            (passes alone). Left, in order: (2) dispose-keeps-mail is open on T97 (no runtime shows it; A, B or C); (3)
+            port src/host/cleanups.test.ts and src/host/test/cleanups.ts: its late-report rows need the Story run's late
+            reports, which today fail the run ('N cleanups failed after dispose stopped waiting');
+            driver-throw-stays-open has no Story route (perform throws only from the host's hidden(); the Story's admit
+            hook does throw StoryTurnLimit past 10,000 turns, for the admit row); then internals.ts's seam re-export and
+            delete seam.ts; (4) the close as the brief lists it, palette's shard at depth 6 if it fits (near 175 s).
 
     T140
         title       Declared schedules: every user migrated, old form deleted
