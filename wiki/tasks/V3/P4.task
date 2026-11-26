@@ -3874,7 +3874,8 @@ tasks
             caught by the seed-25 Story and the sweep over re-added copies.
         acceptance
             - draft-sections stress seed 25 passes WriteLanes I15: a released lane delivers no parked ending, and a
-              re-added copy receives none of its predecessor's endings (red first).
+              re-added copy receives none of its predecessor's read endings and none of a released Attempt's, while an
+              unreleased write's ending still reaches it (red first).
             - A fragment copy's declined, unsent or storage-failed commit ending reaches that copy, or is dropped by the
               rule if the copy is gone, never the root (a Story whose copy handles `notSent` and declines; red first).
             - One routing identity serves save, restore and delivery; each fix has a planted fault caught alone.
