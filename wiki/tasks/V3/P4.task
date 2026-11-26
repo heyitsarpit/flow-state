@@ -3888,6 +3888,13 @@ tasks
             tests/session/values.test.ts, which catches it; the Actors R18 reload row is already
             tests/actors/context.test.ts's. run-promise-ignores-signal now fails on its assertion (settlesSoon), caught
             alone. tools/stress/select.test.ts: the pattern list lacked the pairs of mutations (the name was right).
+        comment     2026-11-26T00:03:23Z
+            Port (lead 4): lanes.test.ts is off the seam: tests/write-lanes/production-lanes.test.ts, Stories over a
+            bell port fake (held, lost, never-answered calls, a reload with the call on the wire, a second tab for a
+            Runtime without persistence), and the Runtime API across its disposal over the public route. Moved faults
+            caught alone after: resend-new-id, boot-wakes-no-one (the owed re-send row reloads unattached so only the
+            boot wakes), disposal-writes-once; boot-after-dispose-runs re-aimed at tests/actors/life.test.ts, whose
+            Actors T24 row catches it (the bootstrap row here does not).
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done

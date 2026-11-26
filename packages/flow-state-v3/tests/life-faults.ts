@@ -35,7 +35,7 @@ export const lifeFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "boot-after-dispose-runs",
-    tests: ["src/core/life.test.ts", "src/host/lanes.test.ts"],
+    tests: ["src/core/life.test.ts", "tests/actors/life.test.ts"],
     says: "a bootstrap that ends after dispose opens the Runtime",
     rule: "Actors R4",
     edits: [
@@ -115,7 +115,7 @@ export const lifeFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "disposal-writes-once",
-    tests: ["tests/actors/runtime-disposal.test.ts", "src/host/lanes.test.ts"],
+    tests: ["tests/actors/runtime-disposal.test.ts", "tests/write-lanes/production-lanes.test.ts"],
     says: "the disposal writes only at its start, so a call settling within the bound is unwritten",
     rule: "Actors R23",
     edits: [

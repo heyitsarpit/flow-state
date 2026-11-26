@@ -238,7 +238,7 @@ export const admissionFaults: ReadonlyArray<Fault> = [
   fault(
     "boot-wakes-no-one",
     "Restore I1",
-    ["src/host/lanes.test.ts"],
+    ["tests/write-lanes/production-lanes.test.ts"],
     "the boot wakes no identity it owes an ending",
     BOOT,
     '    for (const actor of admitted.owing) ensure(actor, Option.none(), "wake", Option.none());',

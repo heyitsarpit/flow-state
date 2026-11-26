@@ -82,7 +82,7 @@ const planted: ReadonlyArray<Fault> = [
   },
   {
     name: "resend-new-id",
-    tests: ["src/host/lanes.test.ts"],
+    tests: ["tests/write-lanes/production-lanes.test.ts"],
     says: "a re-send carries a fresh id",
     rule: "WriteLanes I6",
     edits: [
