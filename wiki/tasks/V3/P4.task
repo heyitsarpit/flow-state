@@ -3886,7 +3886,7 @@ tasks
 
     T166
         title       A lean default suite: sweeps, seeds and faults checks behind FLOW_STRESS
-        status      draft
+        status      in_progress
         priority    high
         description
             The default test suite runs Stories, run rules, type tests and a small property tier only; deep and reload
@@ -3932,6 +3932,10 @@ tasks
             rules/sweep-0..7 about 1,200 s together (reload at every position), restore/corrupt and corrupt-session 209
             s, generated/pairs-0..3 about 150 s, generated/sequences 60 s, rules/seeds 46 s. Moving sweep-1..7,
             profiles, corrupt fuzzing and pairs behind FLOW_STRESS is about 60% of the CPU.
+        comment     2026-11-26T07:34:51Z
+            [decided: agent orchestrator 2026-11-26] One lead writes this Task's checks and builds it; no separate
+            requirements review (R47 allows dropping it for a Task with no state of its own: this one only gates test
+            files); the close review stands. Why: speed on a tooling Task. Reverse: the full requirements cycle.
 
     T167
         title       Lane follow-ups: one decoded subject, tagged flags, one phase table
