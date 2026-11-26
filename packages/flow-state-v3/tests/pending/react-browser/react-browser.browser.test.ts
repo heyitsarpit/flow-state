@@ -602,7 +602,7 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
       return React.createElement("span", { "data-slot": name, "data-op": op }, op);
     };
 
-    const view = await renderInDomSafe(
+    const view = await renderDom(
       React.createElement(
         FlowProvider,
         { setup },
@@ -644,10 +644,20 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
   });
 });
 
-const renderInDomSafe = renderDom;
-
 // ── 6. Every fixture alone in Chrome & Safari over React + IndexedDB (@convention.fixtures) ─
 describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB", () => {
+  const countingIndexedDb = (database: string, onLoad: () => void) =>
+    Layer.effect(
+      Store,
+      Effect.map(Effect.service(Store), (inner) =>
+        Store.of({
+          load: Effect.tap(inner.load, () => Effect.sync(onLoad)),
+          write: inner.write,
+          clear: inner.clear,
+        }),
+      ),
+    ).pipe(Layer.provide(layerIndexedDb({ database })));
+
   type LoadedFixture = {
     readonly manifest: Manifest;
     readonly steps: ReadonlyArray<Step>;
@@ -660,7 +670,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       "cells",
       async () => {
         const m = (await import("../../../fixtures/cells/index.ts")).cells;
-        return { manifest: m, steps: m.samples[0]!.steps, expectPersisted: true };
+        return { manifest: m, steps: m.stories.reloadedOnWire!.steps, expectPersisted: true };
       },
     ],
     [
@@ -747,7 +757,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       "search",
       async () => {
         const m = (await import("../../../fixtures/search/index.ts")).search;
-        return { manifest: m, steps: m.samples[1]!.steps, expectPersisted: false };
+        return { manifest: m, steps: m.stories.resultsUsual!.steps, expectPersisted: false };
       },
     ],
     [
@@ -775,7 +785,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       "transfers",
       async () => {
         const m = (await import("../../../fixtures/transfers/index.ts")).transfers;
-        return { manifest: m, steps: m.stories.usual!.steps, expectPersisted: true };
+        return { manifest: m, steps: m.stories.switcherReloaded!.steps, expectPersisted: true };
       },
     ],
     [
@@ -803,10 +813,8 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
 
       // Use story/sample subject aligned with the steps we selected.
       const sourceStory =
-        fixtureName === "search"
-          ? manifest.samples[1]!.story
-          : (Object.values(manifest.stories).find((s) => s?.steps === steps) ??
-            manifest.samples[0]!.story);
+        Object.values(manifest.stories).find((s) => s?.steps === steps) ??
+        manifest.samples[0]!.story;
       const subject = sourceStory[Internals.SubjectId];
       const reloadIdx = steps.findIndex((s) => s._tag === "reload");
       const preReloadSteps = reloadIdx >= 0 ? steps.slice(0, reloadIdx) : steps;
@@ -905,7 +913,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         );
         const initialViews = readDomViews(v1.container);
 
-        for (const sendStep of sends.slice(0, 6)) {
+        for (const sendStep of sends) {
           await act(async () => {
             const k = `${sendStep.actor.machine}|${sendStep.actor.name}`;
             handles.get(k)?.send(sendStep.event);
@@ -917,6 +925,14 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         const settledViews = readDomViews(v1.container);
         // Guard against vacuous initial === initial passes.
         expect(settledViews).not.toEqual(initialViews);
+        if (expectPersisted) {
+          const persistedMutated = [...ensuredActors.entries()].some(
+            ([actorKey, target]) =>
+              compiledOf(target.machine).persist &&
+              settledViews[actorKey] !== initialViews[actorKey],
+          );
+          expect(persistedMutated).toBe(true);
+        }
 
         await v1.unmount();
         v1 = undefined;
@@ -959,11 +975,15 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     const { CartFake } = await import("../../../fixtures/shop/server/layer.ts");
 
     const database = `checkout-view-${Date.now()}`;
+    let checkoutLoads = 0;
     const makeSetup = () => {
       const fakes = Layer.provide(Layer.mergeAll(ShopFake, CartFake), Fake.world as never);
       return runtimeSetup({
         app: store,
-        services: Layer.merge(fakes, layerIndexedDb({ database })),
+        services: Layer.merge(
+          fakes,
+          countingIndexedDb(database, () => void (checkoutLoads += 1)),
+        ),
         scope: "shop",
         persistence: { captureMs: 0 },
       });
@@ -1032,6 +1052,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
     try {
       await waitFor(() => reloaded.container.querySelector("[data-count]")?.textContent === "1");
+      expect(checkoutLoads).toBe(2);
       expect(reloaded.container.querySelector("[data-count]")?.textContent).toBe("1");
       expect(reloaded.container.querySelector("[data-line1]")?.textContent).toBe("1 Main St");
       expect(reloaded.container.querySelector("[data-payment]")?.getAttribute("data-payment")).toBe(
@@ -1062,10 +1083,14 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
 
     const database = `order-view-${Date.now()}`;
+    let orderLoads = 0;
     const makeSetup = () =>
       runtimeSetup({
         app: orderApp,
-        services: Layer.merge(ordersLayer, layerIndexedDb({ database })),
+        services: Layer.merge(
+          ordersLayer,
+          countingIndexedDb(database, () => void (orderLoads += 1)),
+        ),
         scope: "orders",
         persistence: { captureMs: 0 },
       });
@@ -1133,7 +1158,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       });
       const heldLinesAfterStepperGrace =
         mounted.container.querySelector("form")?.getAttribute("data-lines") ?? "";
-      // Re-mount steppers briefly, record stable quantity, then test form-first unmount while held.
+      // Re-mount steppers: fresh LineStepper must return IDLE; then test active press during form-first hide.
       await mounted.rerender(
         React.createElement(
           React.StrictMode,
@@ -1141,11 +1166,22 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
           React.createElement(OrderPage, { setup, showForm: true, showSteppers: true }),
         ),
       );
-      expectedQty =
+      expect(
+        mounted.container
+          .querySelector('[data-product="apples"]')
+          ?.getAttribute("data-stepper-state"),
+      ).toBe("IDLE");
+      const qtyBeforeFormHide =
         mounted.container.querySelector('[data-product="apples"] output')?.textContent ?? "";
-      expect(heldLinesAfterStepperGrace).toBe(`apples:${expectedQty}`);
+      expect(heldLinesAfterStepperGrace).toBe(`apples:${qtyBeforeFormHide}`);
 
-      // Form-first hide (OrderEditor unmounts, dropping basket's last React `use`) while save is held.
+      // Form-first hide (OrderEditor unmounts, dropping basket's last React `use`) WITH active press while save is held.
+      const pressMoreDuringFormHide = mounted.container.querySelector<HTMLButtonElement>(
+        '[aria-label="more apples"]',
+      );
+      await act(async () => {
+        pressMoreDuringFormHide?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      });
       await mounted.rerender(
         React.createElement(
           React.StrictMode,
@@ -1158,9 +1194,13 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       });
       // Because saveOrder is inFlight, OrderSteppers (non-ensuring lookup) still sees basket alive!
       expect(mounted.container.querySelector('[data-steppers="mounted"]')).not.toBeNull();
-      expect(mounted.container.querySelector('[data-product="apples"] output')?.textContent).toBe(
-        expectedQty,
-      );
+      await act(async () => {
+        pressMoreDuringFormHide?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+        await sleep(20);
+      });
+      expectedQty =
+        mounted.container.querySelector('[data-product="apples"] output')?.textContent ?? "";
+      expect(Number(expectedQty)).toBeGreaterThan(Number(qtyBeforeFormHide));
 
       // Remount OrderEditor and let held save complete; assert FULL post-remount state.
       await mounted.rerender(
@@ -1184,6 +1224,19 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         expectedQty,
       );
       expect(mounted.container.querySelector('[data-stock="apples"]')?.textContent).toBe("5");
+
+      // Non-held form-first unmount past freeGrace: basket ends and OrderSteppers lookup shows absent.
+      await mounted.rerender(
+        React.createElement(
+          React.StrictMode,
+          null,
+          React.createElement(OrderPage, { setup, showForm: false, showSteppers: true }),
+        ),
+      );
+      await act(async () => {
+        await sleep(GRACE_WAIT_MS);
+      });
+      expect(mounted.container.querySelector('[data-steppers="absent"]')).not.toBeNull();
     } finally {
       await mounted.unmount();
     }
@@ -1203,6 +1256,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
     try {
       await waitFor(() => reloaded.container.querySelector('[data-product="apples"]') !== null);
+      expect(orderLoads).toBe(2);
       const restoredForm = reloaded.container.querySelector("form");
       expect(restoredForm?.getAttribute("data-save")).toBe("Idle");
       expect(restoredForm?.getAttribute("data-issues")).toBe("");
@@ -1223,17 +1277,6 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await import("../../../fixtures/session/server/layer.ts");
 
     let loadsA = 0;
-    const countingDb = (database: string, onLoad: () => void) =>
-      Layer.effect(
-        Store,
-        Effect.map(Effect.service(Store), (inner) =>
-          Store.of({
-            load: Effect.tap(inner.load, () => Effect.sync(onLoad)),
-            write: inner.write,
-            clear: inner.clear,
-          }),
-        ),
-      ).pipe(Layer.provide(layerIndexedDb({ database })));
 
     const makeSetup = (scope: string, db: Layer.Layer<Store, never, never>) =>
       runtimeSetup({
@@ -1249,7 +1292,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     const dbA = `workspace-a-${Date.now()}`;
     const setupA = makeSetup(
       "a",
-      countingDb(dbA, () => void (loadsA += 1)),
+      countingIndexedDb(dbA, () => void (loadsA += 1)),
     );
     const setupB = makeSetup("b", layerIndexedDb({ database: `workspace-b-${Date.now()}` }));
 

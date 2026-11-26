@@ -54,6 +54,7 @@ export function LineStepper({
     [stepper, product, onChange],
   );
 
+  const stepperState = useView(stepper, (s) => s.state);
   const atMin = useView(stepper, (s) => atBound(s.props, s.props.value, -1, "step"));
   const atMax = useView(stepper, (s) => atBound(s.props, s.props.value, 1, "step"));
   const stepperIssues = useView(stepper, (s) => s.issues.map((i) => i.code).join(","));
@@ -62,6 +63,7 @@ export function LineStepper({
   return (
     <li
       data-product={product}
+      data-stepper-state={stepperState}
       data-left={max === null ? "unknown" : String(max)}
       data-stepper-issues={stepperIssues}
     >

@@ -5,6 +5,7 @@ import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
 import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../../fixtures/transfers/server/bank.ts";
 import { BankFakeCleanupThrows } from "../../../fixtures/transfers/server/layer.ts";
+import { BankApi } from "../../../fixtures/transfers/services.ts";
 import { RuntimeDefaults } from "../../../src/core/defaults.ts";
 import { attachInspector, type Evidence } from "../../../src/host/inspect.ts";
 import * as Internals from "../../../src/host/internals.ts";
@@ -196,6 +197,69 @@ describe("a dying tab reports cleanup failures on pagehide through the host repo
 
     expect(reported(withPagehide)?.length).toBeGreaterThanOrEqual(1);
     expect(reported(withoutPagehide)).toEqual([]);
+  });
+
+  it("Actors R23: die() drains async pagehide cleanup fibers into StoryRun.reports before marking tab Gone, while true post-dispose late cleanups keep scriptFault", async () => {
+    const asyncYieldCleanup = Layer.succeed(
+      BankApi,
+      BankApi.of({
+        transfer: () =>
+          Effect.acquireUseRelease(
+            Effect.void,
+            () => Effect.never,
+            () =>
+              Effect.yieldNow.pipe(
+                Effect.andThen(Effect.die(new Error("async-pagehide-cleanup-boom"))),
+              ),
+          ),
+      }),
+    );
+
+    const asyncRun = await Story.app(bankSetup, {
+      id: "r23/async-pagehide-cleanup-drain",
+      fixtures: [asyncYieldCleanup],
+    })
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t-async", cents: 5 }))
+      .closeTab({ inflight: "abort", hide: true })
+      .run();
+
+    const asyncReports =
+      Predicate.hasProperty(asyncRun, "reports") && Array.isArray(asyncRun.reports)
+        ? asyncRun.reports
+        : undefined;
+    expect(asyncReports?.length).toBeGreaterThanOrEqual(1);
+    expect(asyncReports?.map((r) => String(r)).join("\n")).toMatch(
+      /async-pagehide-cleanup-boom|CleanupFailed|cleanup/iu,
+    );
+
+    // Negative guard: post-dispose late cleanup failing after disposal bound keeps scriptFault.
+    const lateAfterDispose = Layer.succeed(
+      BankApi,
+      BankApi.of({
+        transfer: () =>
+          Effect.acquireUseRelease(
+            Effect.void,
+            () => Effect.never,
+            () =>
+              Effect.sleep(
+                Duration.millis(Duration.toMillis(RuntimeDefaults.disposalBound) + 500),
+              ).pipe(Effect.andThen(Effect.die(new Error("late-post-dispose-boom")))),
+          ),
+      }),
+    );
+
+    await expect(
+      Story.app(bankSetup, {
+        id: "r23/post-dispose-late-cleanup-fault",
+        fixtures: [lateAfterDispose],
+      })
+        .ensure(account)
+        .send(account, Transfers.E.Send({ transferId: "t-late", cents: 5 }))
+        .disposeRuntime()
+        .advance(Duration.millis(Duration.toMillis(RuntimeDefaults.disposalBound) + 1000))
+        .run(),
+    ).rejects.toThrow(/cleanups failed after dispose stopped waiting for them/iu);
   });
 });
 

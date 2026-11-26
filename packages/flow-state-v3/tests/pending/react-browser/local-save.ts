@@ -77,14 +77,14 @@ export const CardSave = definition({
   id: "ReactBrowser/CardSave",
   states: ["IDLE", "SAVING", "UNSURE", "SAVED"],
   events: { Save: {}, Retry: {} },
-  internalEvents: { Done: {}, Unsure: Flow.uncertain({}) },
+  internalEvents: { Done: {}, NotSent: {}, Unsure: Flow.uncertain({}) },
   emits: { Saved: { card: Schema.String }, Unsure: { card: Schema.String } },
   memory: { card: Flow.input(Schema.String) },
   operations: ({ E }) => ({
     save: saveOp.outcomes({
       success: E.Done,
       failure: {},
-      notSent: E.Done,
+      notSent: E.NotSent,
       unknown: E.Unsure,
     }),
   }),
@@ -98,6 +98,7 @@ export const CardSaveMachine = machine(CardSave, ({ S, O, emits }) => ({
   on: {
     Save: { target: S.SAVING, actions: [O.save.commit(({ memory }) => ({ card: memory.card }))] },
     Retry: { target: S.SAVING, actions: [O.save.retry(({ memory }) => ({ card: memory.card }))] },
+    NotSent: { target: S.IDLE },
   },
   states: {
     IDLE: {},

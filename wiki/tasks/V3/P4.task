@@ -1984,6 +1984,64 @@ tasks
               collision policy), #5 (die() async cleanup drain for StoryRun.reports), #6 (HeadRefused rest===0
               hiddenPage empty batch), #7 (all-16 persisted mutation & slice(0,6)), #8 (vite.config.ts/tsconfig.json),
               #9 (pending lint traps as build-promotion checklist).
+        comment     2026-11-26T14:06:19Z
+            Requirements re-review blockers #1-#5 resolved (still zero src/ changes).
+
+            Updated state inventory & transition rules closing all 5 remaining blockers:
+            1. Provider refcount & Booting Tick / BootFailed / Inert (life.ts:147, tx.ts:447, step.ts:59,144,
+               alarm-drift.ts:34-51, world.ts):
+               - Replace boolean with world.provider = { uses: number, released: boolean } (initial { uses: 0, released:
+                 false }).
+               - ProviderAcquire (Inert | Booting | Open): uses += 1, released = false, clear Alarm.ProviderGrace().
+                 Failed | Disposing | Disposed | Stopped: no-op.
+               - ProviderRelease({ graceMs }) (Inert | Booting | Open): next = Math.max(0, uses - 1); arm
+                 Alarm.ProviderGrace() at now + graceMs and set released = true ONLY when uses transitions >0 -> 0
+                 (preserving shared (app.id, scope) Runtime when 2+ Providers mount); Disposing | Failed | Disposed |
+                 Stopped: no-op.
+               - Tick (life.ts:147): admit Run in Booting (as well as Open | Disposing) so pre-Boot Tick runs due
+                 ProviderGrace without leaving world.wake stale or hanging Boot.
+               - BootFailed (step.ts:144) & DisposalStarts (disposal.ts): clear Alarm.ProviderGrace() and reset provider
+                 = { uses: 0, released: false }. owed(world) (alarm-drift.ts) expects ProviderGrace iff (Booting | Open)
+                 && provider.uses === 0 && provider.released.
+            2. Local identity Incarnation.input, Input.Create({ use }), LaneId re-keying & collisions
+               (world.ts:80-85,175, incarnations.ts:154-160,317-320, identity.test.ts:188):
+               - Incarnation stores input: Values (matching by (machine, encodedInput); locals keep no disk record).
+                 Single ~N counter preserved.
+               - Input.Create gains use: string ('host' in runtime.createActor so identity.test.ts:188 outlives grace
+                 until disposeActor; 'story' in Story create; 'component' in React useActor).
+               - Unbound Held lanes move atomically on How.Grace / Create oldest-first (byStart): re-key world.lanes to
+                 laneId(targetActor, op, text, subject) (via tx.putLane/tx.dropLane updating lanesOfActor) and re-target
+                 pending owed / displaced rows to targetActor & new LaneId. Collision rule: if oldest matching
+                 incarnation already owns a lane for (op, key, subject), skip to the next-oldest eligible matching
+                 incarnation (keep unbound under (machine, input) if none eligible).
+               - Fixed local-save.ts (notSent: E.NotSent -> IDLE, never emits Saved); updated Story + DOM inFlight tests
+                 to assert ~3/~4 Retry emits nothing and ~1 Finished after gate resolves.
+            3. die() async pagehide cleanup drain vs StoryRun.reports / late (run.ts:880,1058-1071,1105,1614):
+               - Order in die(): store.dying(open) (routes Host.report for open to StoryRun.reports) -> if !Frozen &&
+                 hide, fire pagehide listeners AND drain page.opened zero-time Effect scheduler (without moving
+                 TestClock) before store.buried(open) & setLife(Gone) -> store.fate -> buried -> release -> Gone.
+                 Post-disposeRuntime late cleanups keep scriptFault at run.ts:1614. Added async Effect.yieldNow pagehide
+                 drain + post-dispose late scriptFault red checks in dev-workclock-and-routed.test.ts.
+            4. HeadRefused rest===0 on hiddenPage (edge-table.ts:212, edge.test.ts): afterRefusal guards empty waiting
+               on both hidden: false and hidden: true (!hiddenRetried), returning Quiet + Option.none().
+            5. Step 9 FIXTURE_LOADERS & order-view S6 + nits (react-browser.browser.test.ts, order-view.tsx):
+               - Replay all pre-reload sends without .slice(0, 6); use cells reloadedOnWire, search resultsUsual,
+                 transfers switcherReloaded; assert persisted mutation (persist: true) for all 13 persisted fixtures.
+               - order-view.tsx exposes data-stepper-state; S6 tests active pointerdown during form-first unmount, idle
+                 form unmount -> [data-steppers='absent'] past freeGrace, and IDLE after stepper-first unmount;
+                 Store.load spies assert loads === 2 in checkout-view & order-view; discarded render asserts []
+                 inspector trace; removed renderInDomSafe.
+
+            Red verification after final edits:
+            - Node pending suite (react-browser/, excluding browser test): 8 passed, 28 failed (36 cases; edge
+              hiddenPage rest=0, async pagehide drain + post-dispose late scriptFault, Booting pre-Tick / BootFailed /
+              multi-Provider, Story inFlight & ~3/~4 Retry all fail for expected unbuilt reasons).
+            - tsc pending (react.test-d.ts + 3 TSX views + row-status + local-save): only TS2307 (missing
+              src/react/index.ts) + downstream TS7006/TS2578.
+            - Chrome 146.0.7680.76 alone: 2 passed (UTF-8 parity; [hide-timing] 50=72.00us/actor 3.60ms
+              strictIDB=2.30ms, 200=14.50us/actor 2.90ms strictIDB=4.60ms), 23 failed.
+            - Safari 26.6 alone: 2 passed (UTF-8 parity; [hide-timing] 50=80.00us/actor 4.00ms strictIDB=89.00ms,
+              200=30.00us/actor 6.00ms strictIDB=222.00ms), 1 skipped (display-bound), 22 failed.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done

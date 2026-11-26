@@ -128,4 +128,23 @@ describe("a refused head that carried only tickets, with another in flight (Host
     expect(EdgePhase.$is("Quiet")(refused.phase)).toBe(true);
     expect([refused.issue, woke.issue].flatMap(Option.toArray)).toEqual([]);
   });
+
+  it("Host R6, I20 (rest === 0 on hiddenPage): sole tickets-only refusal while hidden leaves Quiet rather than issuing an empty retry batch", () => {
+    const singleTicketsOnly = EdgePhase.Out({
+      flying: [{ tickets: ["t1"], marks: [] }],
+      waiting: Option.none(),
+      at: Option.none(),
+      hiddenRetried: false,
+    });
+
+    const refused = transition(
+      singleTicketsOnly,
+      Occasion.HeadRefused({ reason: "quota" }),
+      hiddenPage,
+    );
+
+    expect(refused.answered).toEqual([["t1", false]]);
+    expect(EdgePhase.$is("Quiet")(refused.phase)).toBe(true);
+    expect(Option.isNone(refused.issue)).toBe(true);
+  });
 });

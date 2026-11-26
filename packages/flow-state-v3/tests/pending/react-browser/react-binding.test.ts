@@ -187,41 +187,76 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       step: () => Option.none(),
     });
 
-    // Booting: acquire + release arms grace cleanly before Boot finishes, then Boot + Tick honours it.
-    const booting = step(machines, emptyWorld(false), Input.Start(), envAt(500)).world;
-    expect(Life.$is("Booting")(booting.life)).toBe(true);
-    const bootReleased = step(
+    // Booting: pre-Boot Tick runs due ProviderGrace without stale world.wake hang or leak.
+    const bootingPreTick = step(machines, emptyWorld(false), Input.Start(), envAt(500)).world;
+    expect(Life.$is("Booting")(bootingPreTick.life)).toBe(true);
+    const bootRelPreTick = step(
       machines,
-      step(machines, booting, acquire!(), envAt(500)).world,
+      step(machines, bootingPreTick, acquire!(), envAt(500)).world,
       release!({ graceMs: 0 }),
       envAt(500),
     ).world;
-    expect(hasProviderGrace(bootReleased)).toBe(true);
+    expect(hasProviderGrace(bootRelPreTick)).toBe(true);
+    const bootPreTickDisposed = step(machines, bootRelPreTick, Input.Tick(), envAt(500)).world;
+    expect(
+      Life.$is("Disposing")(bootPreTickDisposed.life) ||
+        Life.$is("Disposed")(bootPreTickDisposed.life),
+    ).toBe(true);
+    expect(hasProviderGrace(bootPreTickDisposed)).toBe(false);
+    expect(Option.isNone(bootPreTickDisposed.wake)).toBe(true);
 
-    // Booting -> Acquire clears grace before Tick; remains Open after Boot + Tick.
-    const bootReacquired = step(machines, bootReleased, acquire!(), envAt(500)).world;
-    expect(hasProviderGrace(bootReacquired)).toBe(false);
+    // BootFailed clears any armed ProviderGrace so alarmDrift remains clean.
+    const bootingForFail = step(machines, emptyWorld(false), Input.Start(), envAt(500)).world;
+    const bootRelBeforeFail = step(
+      machines,
+      step(machines, bootingForFail, acquire!(), envAt(500)).world,
+      release!({ graceMs: 5000 }),
+      envAt(500),
+    ).world;
+    expect(hasProviderGrace(bootRelBeforeFail)).toBe(true);
+    const bootFailed = step(machines, bootRelBeforeFail, Input.BootFailed(), envAt(600)).world;
+    expect(Life.$is("Failed")(bootFailed.life)).toBe(true);
+    expect(hasProviderGrace(bootFailed)).toBe(false);
+    expect(Option.isNone(bootFailed.wake)).toBe(true);
+
+    // Inert -> Acquire -> Release(0ms) -> Acquire keeps open across Start -> Boot -> Tick.
+    const inertAcquired = step(machines, emptyWorld(false), acquire!(), envAt(400)).world;
+    const inertReleased = step(machines, inertAcquired, release!({ graceMs: 0 }), envAt(400)).world;
+    const inertReacquired = step(machines, inertReleased, acquire!(), envAt(400)).world;
+    expect(hasProviderGrace(inertReacquired)).toBe(false);
+    const started = step(machines, inertReacquired, Input.Start(), envAt(500)).world;
     const booted = step(
       machines,
-      bootReacquired,
+      started,
       Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }),
       envAt(1000),
     ).world;
     expect(Life.$is("Open")(booted.life)).toBe(true);
 
-    // Open: grace=0 Acquire -> Release -> Acquire in same task clears ProviderGrace before Tick.
-    const afterRelease = step(
+    // Two Providers sharing one Runtime (providerUses: 2 -> 1 -> 0): first Release keeps Open; second arms ProviderGrace.
+    const twoAcquires = step(
       machines,
       step(machines, booted, acquire!(), envAt(1000)).world,
-      release!({ graceMs: 0 }),
+      acquire!(),
       envAt(1000),
     ).world;
-    expect(hasProviderGrace(afterRelease)).toBe(true);
+    const firstReleased = step(machines, twoAcquires, release!({ graceMs: 0 }), envAt(1000)).world;
+    expect(hasProviderGrace(firstReleased)).toBe(false);
+    const stillOpenPastZero = step(machines, firstReleased, Input.Tick(), envAt(1001)).world;
+    expect(Life.$is("Open")(stillOpenPastZero.life)).toBe(true);
 
-    const afterReacquire = step(machines, afterRelease, acquire!(), envAt(1000)).world;
-    expect(hasProviderGrace(afterReacquire)).toBe(false);
+    const secondReleased = step(
+      machines,
+      stillOpenPastZero,
+      release!({ graceMs: 0 }),
+      envAt(1001),
+    ).world;
+    expect(hasProviderGrace(secondReleased)).toBe(true);
 
-    const afterTickKept = step(machines, afterReacquire, Input.Tick(), envAt(1001)).world;
+    const reacquiredBeforeTick = step(machines, secondReleased, acquire!(), envAt(1001)).world;
+    expect(hasProviderGrace(reacquiredBeforeTick)).toBe(false);
+
+    const afterTickKept = step(machines, reacquiredBeforeTick, Input.Tick(), envAt(1002)).world;
     expect(Life.$is("Open")(afterTickKept.life)).toBe(true);
 
     // Open: grace=freeGrace keeps Open before deadline and Disposes at deadline.
@@ -229,17 +264,17 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       machines,
       afterTickKept,
       release!({ graceMs: defaultMs }),
-      envAt(1001),
+      envAt(1002),
     ).world;
     const beforeDeadline = step(
       machines,
       releasedDefault,
       Input.Tick(),
-      envAt(1001 + Math.max(0, defaultMs - 1)),
+      envAt(1002 + Math.max(0, defaultMs - 1)),
     ).world;
     expect(Life.$is("Open")(beforeDeadline.life)).toBe(true);
 
-    const atDeadline = step(machines, beforeDeadline, Input.Tick(), envAt(1001 + defaultMs)).world;
+    const atDeadline = step(machines, beforeDeadline, Input.Tick(), envAt(1002 + defaultMs)).world;
     expect(Life.$is("Disposed")(atDeadline.life)).toBe(true);
     expect(hasProviderGrace(atDeadline)).toBe(false);
 
@@ -248,7 +283,7 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       machines,
       atDeadline,
       release!({ graceMs: 0 }),
-      envAt(1002 + defaultMs),
+      envAt(1003 + defaultMs),
     ).world;
     expect(Life.$is("Disposed")(afterDisposedRelease.life)).toBe(true);
     expect(hasProviderGrace(afterDisposedRelease)).toBe(false);
@@ -346,6 +381,30 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       );
       await waitUntil(() => loadsAlice >= 2);
       expect(loadsAlice).toBe(2);
+
+      // Two sibling Providers sharing (app.id, scope): unmounting one keeps Runtime alive past grace.
+      await view.rerender(
+        React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(FlowProvider, { setup: aliceSetup }, React.createElement(OrgProbe)),
+          React.createElement(FlowProvider, { setup: aliceSetup }, React.createElement(OrgProbe)),
+        ),
+      );
+      await act(async () => {
+        latestSend?.(Org.E.Rename({ name: "SharedTwo" }));
+        await pauseMs(20);
+      });
+      expect(loadsAlice).toBe(2);
+
+      await view.rerender(
+        React.createElement(FlowProvider, { setup: aliceSetup }, React.createElement(OrgProbe)),
+      );
+      await act(async () => {
+        await pauseMs(GRACE_WAIT_MS);
+      });
+      expect(loadsAlice).toBe(2);
+      expect(view.container.querySelector("[data-org]")?.textContent).toBe("SharedTwo");
     } finally {
       await view.unmount();
     }
@@ -628,6 +687,32 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
       expect(loads).toBe(0);
     } finally {
       await discarded.unmount();
+    }
+
+    // Inspector confirms zero Incarnated/Turn trace events emitted from discarded render pass.
+    const traceRt = discardSetup.construct();
+    await Effect.runPromise(traceRt.ready());
+    const discardTrace: Array<Evidence> = [];
+    const stopDiscardInspect = attachInspector(traceRt, (e) => void discardTrace.push(e));
+    const discardedWithInspect = await renderInDom(
+      React.createElement(
+        Boundary,
+        null,
+        React.createElement(
+          FlowProvider,
+          { runtime: traceRt },
+          React.createElement(Probe),
+          React.createElement(Thrower),
+        ),
+      ),
+    );
+    try {
+      await pauseMs(20);
+      expect(discardTrace).toEqual([]);
+    } finally {
+      stopDiscardInspect();
+      await discardedWithInspect.unmount();
+      await Effect.runPromise(traceRt.dispose());
     }
 
     // 2. ForeignActorRef passed into useView under a different FlowProvider throws cleanly.
@@ -921,11 +1006,19 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
 
       const savedEmits = events.filter((e) => e._tag === "Emitted" && e.name === "Saved");
       expect(savedEmits).toHaveLength(1);
-      expect(savedEmits[0]?._tag === "Emitted" ? savedEmits[0].actor.name : undefined).toMatch(
-        /^~/u,
-      );
+      const ownerName = savedEmits[0]?._tag === "Emitted" ? savedEmits[0].actor.name : undefined;
+      expect(ownerName).toMatch(/^~/u);
       expect(seen.second).toEqual([]);
       expect(seen.third).toEqual([]);
+
+      // Now that inFlight settled and first is still unmounted, freeGrace finishes first.
+      await act(async () => {
+        await pauseMs(GRACE_WAIT_MS);
+      });
+      const finishedAfterSettle = events.filter(
+        (e) => e._tag === "Finished" && e.actor.name === ownerName,
+      );
+      expect(finishedAfterSettle).toHaveLength(1);
     } finally {
       detachInspector();
       await mounted.unmount();
@@ -1156,17 +1249,59 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
       StepData.detach({ actor: first }),
       StepData.advance({ duration: RuntimeDefaults.freeGrace }),
       StepData.checkpoint({ name: "adopted" }),
+      // Wrong-ending probes: Retry on newest ~3 or unequal ~4 never adopts Held or emits Saved.
+      StepData.send({ actor: third, event: CardSave.E.Retry() }),
+      StepData.emits({ actor: third, emits: [] }),
+      StepData.send({ actor: other, event: CardSave.E.Retry() }),
+      StepData.emits({ actor: other, emits: [] }),
       StepData.send({ actor: second, event: CardSave.E.Retry() }),
       StepData.emits({
         actor: second,
         emits: [{ name: "Saved", payload: { card: "c1" }, address: "" }],
       }),
-      StepData.emits({ actor: third, emits: [] }),
-      StepData.emits({ actor: other, emits: [] }),
     ];
 
     const run = await baseStory.run({ steps });
     const heldLanes = run.checkpoints.adopted.inspection.lanes.filter((l) => l.state === "Held");
     expect(heldLanes.map((l) => l.actor)).toEqual([second]);
+  });
+
+  it("React O2, O3 (Story): inFlight clears Alarm.Grace across freeGrace and finishes on first without stealing", async () => {
+    const saveSetup = runtimeSetup({
+      app: app({ id: "story-local-inflight", machines: { cardSave: CardSaveMachine } }),
+      services: Layer.succeed(SaveApi, SaveApi.of({ save: () => Effect.void })),
+    });
+    const baseStory = Story.app(saveSetup, {
+      id: "react-browser/local-inflight",
+      fixtures: [SaveFake],
+    });
+    const first = { machine: CardSave.id, name: "~1" } as const;
+    const second = { machine: CardSave.id, name: "~2" } as const;
+
+    const steps = [
+      StepData.create({ machine: CardSave.id, input: { card: "c1" }, props: {}, remade: false }),
+      StepData.create({ machine: CardSave.id, input: { card: "c1" }, props: {}, remade: false }),
+      StepData.world({ words: [SaveServer.save.hold()] }),
+      StepData.send({ actor: first, event: CardSave.E.Save() }),
+      StepData.detach({ actor: first }),
+      StepData.advance({ duration: RuntimeDefaults.freeGrace }),
+      StepData.checkpoint({ name: "stillInFlight" }),
+      StepData.world({ words: [SaveServer.save.release()] }),
+      StepData.emits({
+        actor: first,
+        emits: [{ name: "Saved", payload: { card: "c1" }, address: "" }],
+      }),
+      StepData.emits({ actor: second, emits: [] }),
+      StepData.advance({ duration: RuntimeDefaults.freeGrace }),
+      StepData.checkpoint({ name: "endedAfterSettle" }),
+    ];
+
+    const run = await baseStory.run({ steps });
+    expect(
+      run.checkpoints.stillInFlight.inspection.lanes.filter((l) => l.actor.name === first.name),
+    ).toHaveLength(1);
+    expect(
+      run.checkpoints.endedAfterSettle.inspection.actors.some((a) => a.actor.name === first.name),
+    ).toBe(false);
   });
 });
