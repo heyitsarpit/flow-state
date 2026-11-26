@@ -312,8 +312,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
             ? [Evidence.Lane({ kind: "Released", operation, attempt })]
             : [],
         Refused: () => [Evidence.Lane({ kind: "StorageFailure", operation, attempt })],
-        Leave: () =>
-          Option.isSome(was) ? [Evidence.Lane({ kind: "Released", operation, attempt })] : [],
+        Leave: () => [Evidence.Lane({ kind: "Released", operation, attempt })],
         CommitReject: none,
         CommitLatest: none,
         CommitSerialize: none,

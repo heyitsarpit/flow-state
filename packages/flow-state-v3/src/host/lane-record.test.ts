@@ -6,7 +6,7 @@ import { workKey } from "../core/persist.ts";
 import { encodeWork } from "../core/record-work.ts";
 import { Delivery, Origin, type Owed, type OwedId, Route } from "../core/ledger.ts";
 import { attempt } from "../core/test/ids.ts";
-import { type CallId, laneId, OwnedBy, Phase } from "../core/world.ts";
+import { type CallId, DisplacedEnding, laneId, OwnedBy, Phase } from "../core/world.ts";
 import { definition, Flow, machine, transaction } from "../index.ts";
 import { compiledOf } from "../compiled-of.ts";
 
@@ -77,7 +77,7 @@ const restoredFrom = (
         operation: "write",
         lane: id,
         head: { ...lane.head, id: attempt(d) },
-        ending: "owed",
+        ending: DisplacedEnding.Owed(),
       })),
       rows: [],
       carried: [],

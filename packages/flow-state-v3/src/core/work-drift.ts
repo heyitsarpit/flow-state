@@ -13,7 +13,7 @@ import {
   savedRow,
   type WorkParts,
 } from "./record-work.ts";
-import { type ActorId, actorKey, type Displaced, type World } from "./world.ts";
+import { type ActorId, actorKey, type Displaced, DisplacedEnding, type World } from "./world.ts";
 
 /**
  * What an identity's work record is written from, read from the World: its lanes, the displaced
@@ -29,7 +29,7 @@ export const workPartsOf = (world: World, actor: ActorId) =>
     }),
     // A released displaced Attempt is not saved: a later open hears nothing of it.
     displaced: [...world.displaced.values()].filter(
-      (d) => d.ending !== "released" && actorKey(d.actor) === actorKey(actor),
+      (d) => !DisplacedEnding.$is("Released")(d.ending) && actorKey(d.actor) === actorKey(actor),
     ),
     rows: rowsOf(world.owed, actor),
     carried: world.carried.get(actorKey(actor)) ?? [],

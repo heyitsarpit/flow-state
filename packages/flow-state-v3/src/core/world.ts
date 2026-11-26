@@ -360,8 +360,8 @@ export type Lane = {
  * **Details**
  *
  * It is kept by the call or ticket it waits on, apart from any lane, since its lane may end first.
- * `ending` says what its ending is: `owed`, delivered, when a cancel was pending on it;
- * `recorded`, evidence, when a commit replaced it; `released`, evidence, when a release on leave
+ * `ending` says what its ending is: `Owed`, delivered, when a cancel was pending on it;
+ * `Recorded`, evidence, when a commit replaced it; `Released`, evidence, when a release on leave
  * let it go. A displaced head that is not released is saved in its identity's work record, so one
  * still out at a reload ends unknown Restored there; a released one is not, so a reload that
  * landed its release hears nothing of it.
@@ -371,8 +371,18 @@ export type Displaced = {
   readonly operation: string;
   readonly lane: LaneId;
   readonly head: Head;
-  readonly ending: "owed" | "recorded" | "released";
+  readonly ending: DisplacedEnding;
 };
+
+/**
+ * What a displaced head's ending is: see {@link Displaced}.
+ */
+export type DisplacedEnding = Data.TaggedEnum<{ Owed: {}; Recorded: {}; Released: {} }>;
+
+/**
+ * Constructors and matchers for {@link DisplacedEnding}.
+ */
+export const DisplacedEnding = Data.taggedEnum<DisplacedEnding>();
 
 /**
  * One item of an actor's mailbox; an ending is a reference to its owed row, never the ending. A

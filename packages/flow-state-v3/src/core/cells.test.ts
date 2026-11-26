@@ -56,7 +56,7 @@ const shown = (move: Move) =>
     Mint: () => "Mint",
     Decline: ({ why }) => `Decline ${why}`,
     Queue: ({ latest }) => (latest ? "Queue latest" : "Queue"),
-    Replace: ({ ended }) => `Replace ${ended}`,
+    Replace: ({ ended }) => `Replace ${ended._tag}`,
     Displace: ({ owed }) => (owed ? "Displace owed" : "Displace evidence"),
     Become: ({ phase }) => `Become ${phase._tag}`,
     Owe: () => "Owe",

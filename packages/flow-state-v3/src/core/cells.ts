@@ -89,7 +89,7 @@ export type Move = Data.TaggedEnum<{
   Mint: { input: Values; owner: OwnedBy };
   Decline: { why: NotSentWhy };
   Queue: { input: Values; owner: OwnedBy; latest: boolean };
-  Replace: { input: Values; owner: OwnedBy; ended: "Superseded" | "Released" };
+  Replace: { input: Values; owner: OwnedBy; ended: Replaced };
   Displace: { input: Values; owner: OwnedBy; owed: boolean };
   Become: { phase: Phase };
   Owe: { owner: OwnedBy };
@@ -116,6 +116,16 @@ export type Move = Data.TaggedEnum<{
  * Constructors and matchers for {@link Move}.
  */
 export const Move = Data.taggedEnum<Move>();
+
+/**
+ * How a replaced head ends: `Superseded` by the newer commit, or `Released`, its open rows closed.
+ */
+export type Replaced = Data.TaggedEnum<{ Superseded: {}; Released: {} }>;
+
+/**
+ * Constructors and matchers for {@link Replaced}.
+ */
+export const Replaced = Data.taggedEnum<Replaced>();
 
 /**
  * The move of a pair the table rules out or leaves open.
@@ -162,10 +172,10 @@ const queueSerial = (_head: Head, cue: Commit) =>
   Move.Queue({ input: cue.input, owner: cue.owner, latest: false });
 
 const supersede = (_head: Head, cue: Commit) =>
-  Move.Replace({ input: cue.input, owner: cue.owner, ended: "Superseded" });
+  Move.Replace({ input: cue.input, owner: cue.owner, ended: Replaced.Superseded() });
 
 const releaseFor = (_head: Head, cue: Commit) =>
-  Move.Replace({ input: cue.input, owner: cue.owner, ended: "Released" });
+  Move.Replace({ input: cue.input, owner: cue.owner, ended: Replaced.Released() });
 
 const displace = (owed: boolean) => (_head: Head, cue: Commit) =>
   Move.Displace({ input: cue.input, owner: cue.owner, owed });

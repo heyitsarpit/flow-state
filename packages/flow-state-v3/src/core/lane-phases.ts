@@ -1,5 +1,6 @@
 import { Cue, cell, LaneState, Move } from "./cells.ts";
-import { type Lane, Phase } from "./world.ts";
+import { Option } from "effect";
+import { type Lane, Phase, waitOf } from "./world.ts";
 
 /**
  * A lane's state as the table reads it: its head and how many inputs wait behind it.
@@ -15,17 +16,7 @@ export const cueMoves = (lane: Lane, cue: Cue) => !Move.$is("Stay")(cell(headSta
 /**
  * Whether a lane's head is on the wire as the given call, cancelled or not.
  */
-export const onWireAs = (lane: Lane, call: string) =>
-  Phase.$match(lane.head.phase, {
-    Acknowledging: () => false,
-    Unsent: () => false,
-    Withdrawing: () => false,
-    Recapturing: () => false,
-    Resending: () => false,
-    OnWire: (p) => p.call === call,
-    Cancelling: (p) => p.call === call,
-    Held: () => false,
-  });
+export const onWireAs = (lane: Lane, call: string) => Option.contains(waitOf(lane), call);
 
 /**
  * Whether a lane's head is on the wire.
@@ -45,14 +36,4 @@ export const onWire = (lane: Lane) =>
 /**
  * Whether a lane's head awaits a store ticket's answer.
  */
-export const awaits = (lane: Lane, ticket: string) =>
-  Phase.$match(lane.head.phase, {
-    Acknowledging: (p) => p.ticket === ticket,
-    Unsent: () => false,
-    Withdrawing: (p) => p.ticket === ticket,
-    Recapturing: (p) => p.ticket === ticket,
-    Resending: () => false,
-    OnWire: () => false,
-    Cancelling: () => false,
-    Held: () => false,
-  });
+export const awaits = (lane: Lane, ticket: string) => Option.contains(waitOf(lane), ticket);

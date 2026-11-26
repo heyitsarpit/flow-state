@@ -1,6 +1,6 @@
 import { Option } from "effect";
 import { headState } from "./lane-phases.ts";
-import { Cue, cell, LaneState, Move, type NotSentWhy } from "./cells.ts";
+import { Cue, cell, LaneState, Move, type NotSentWhy, Replaced } from "./cells.ts";
 import { type Operation, operationOf as lookup, type Values } from "./compiled.ts";
 import { defect } from "./defect.ts";
 import { Act } from "./evidence-of.ts";
@@ -14,6 +14,7 @@ import {
   type AttemptId,
   Command,
   type Displaced,
+  DisplacedEnding,
   type Head,
   type IncarnationId,
   type Lane,
@@ -282,7 +283,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         const lane = laneAt(at);
         setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
 
-        if (ended === "Released") ledger.released(at.actor, lane.head.id);
+        if (Replaced.$is("Released")(ended)) ledger.released(at.actor, lane.head.id);
       },
       // The released head leaves to await its call, its ending recorded, never owed; the oldest
       // queued commit is the head.
@@ -295,7 +296,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
           operation: at.operation,
           lane: at.id,
           head,
-          ending: "released" as const,
+          ending: DisplacedEnding.Released(),
         };
 
         tx.putDisplaced(key, displaced);
@@ -310,7 +311,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
           operation: at.operation,
           lane: at.id,
           head,
-          ending: owed ? ("owed" as const) : ("recorded" as const),
+          ending: owed ? DisplacedEnding.Owed() : DisplacedEnding.Recorded(),
         };
 
         tx.putDisplaced(key, displaced);
@@ -418,7 +419,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     const at = atOf(d.lane, { actor: d.actor, operation: d.operation, head: d.head, queue: [] });
     const attempt = Option.some(d.head.id);
 
-    if (d.ending === "owed") {
+    if (DisplacedEnding.$is("Owed")(d.ending)) {
       ledger.owe({
         ...oweOf(at, attempt, d.head.input, d.head.owner),
         lane: Option.some(d.lane),
@@ -441,11 +442,11 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
   const leaveDisplaced = (key: string) => {
     const d = tx.world().displaced.get(key);
 
-    if (d === undefined || d.ending === "released") return;
+    if (d === undefined || DisplacedEnding.$is("Released")(d.ending)) return;
     const from = tx.commandCount();
     const at = atOf(d.lane, { actor: d.actor, operation: d.operation, head: d.head, queue: [] });
 
-    tx.putDisplaced(key, { ...d, ending: "released" });
+    tx.putDisplaced(key, { ...d, ending: DisplacedEnding.Released() });
     saveWork(d.actor);
     ledger.released(d.actor, d.head.id);
     report(
@@ -512,10 +513,8 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
    */
   const endQueue = (at: At, why: NotSentWhy) => dropQueued(at, () => true, why);
 
-  /**
-   * Ends the commits queued on a lane that `drops` picks NotSent with the given reason, keeping the
-   * others in order.
-   */
+  // Ends the commits queued on a lane that `drops` picks NotSent with the given reason, keeping the
+  // others in order.
   const dropQueued = (at: At, drops: (queued: Queued) => boolean, why: NotSentWhy) => {
     const lane = laneAt(at);
 
