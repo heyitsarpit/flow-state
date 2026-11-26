@@ -406,3 +406,11 @@ note 2026-11-26T13:25:59Z
     T111 requirements review (1cb87e7a6): ISSUES (9 blockers, 4 nits). Delegated ruling: ./react & 4-export minimal
     surface match @plan.React/@plan.Package/T30 split; StoryRun.reports added as small test-API field (user's read).
     Routing to T111 requirements lead.
+
+note 2026-11-26T13:53:23Z
+    T111 requirements fix round committed at cd01f3301 (58 pending tests, 61 type pins); sending re-review to T111
+    reviewing lead.
+
+note 2026-11-26T14:00:11Z
+    T111 requirements re-review (cd01f3301): ISSUES (5 blockers remaining, 4 resolved cleanly). Routing 5 blockers back
+    to T111 requirements lead.

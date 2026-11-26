@@ -1907,6 +1907,83 @@ tasks
             - Safari 26.6 alone: 2 passed (UTF-8 parity; [hide-timing] 50=0.00us/actor 0.00ms strictIDB=7.00ms,
               200=15.00us/actor 3.00ms strictIDB=82.00ms), 1 skipped (display-bound), 22 failed (missing
               src/react/index.ts & Internals.onReport).
+        comment     2026-11-26T13:59:33Z
+            Requirements re-review (cd01f3301): ISSUES — 5 blockers (3 inventory/core, 2 test/fixture), 4 prior
+            resolved, 3 nits, 0 rulings needed.
+
+            Rulings & red baseline verified at cd01f3301: delegated rulings in V3.log applied (./react 4-export minimal
+            surface, StoryRun.reports). Node pending (react-browser/*.test.ts): 8 pass / 25 fail (33 across 5 files;
+            inert.test.ts 4/4, edge R16 3/3, unobserved reportError 1/1 pass; Story wrong-ending fails at
+            react-binding.test.ts:1168). effect-tsgo tsc: 28/16/20/28 errors across react.test-d.ts and the 3 views from
+            missing src/react/index.ts. Chrome 146: 2 pass / 23 fail (2.10s, hide-timing 200=15.00us/actor
+            strictIDB=5.10ms). Safari 26.6: 2 pass / 22 fail / 1 skipped display-bound (7.95s, hide-timing
+            200=20.00us/actor strictIDB=21.00ms). Hygiene: 0 temporary strings or outside imports in pending files.
+
+            Resolved cleanly since 13cf938f: hidden-tab proof (react-browser.browser.test.ts:194-279, captureMs=60s +
+            wait until showPage), React O1-O4 / Host R2 / Condition-3 allowlist checks (react-binding.test.ts:257-834),
+            Host.report unobserved negative guard + Internals.onReport (surface-reports.test.ts:57-174), and
+            react.test-d.ts lint cleanup + PT2 PropsPatchOf + negative setProps pins.
+
+            Remaining / newly surfaced blocking findings:
+            1. ProviderAcquire/Release Booting wake leak & boolean counter (P4.task:1835-1844; src/core/life.ts:147;
+               tx.ts:447; step.ts:144; alarm-drift.ts:34-51; Flow core): (a) Tick is Drop in Booting, so if
+               ProviderRelease({ graceMs: 0 }) runs in Booting and Tick fires pre-Boot, step.ts:59 skips tx.wake()
+               leaving world.wake stale and Boot emits no Wake (Runtime hangs/leaks forever;
+               react-binding.test.ts:190-209 only ran Tick after Boot); (b) BootFailed/DisposeRuntime in Booting must
+               clear ProviderGrace for alarmDrift, and Inert is omitted; (c) providerHeld: boolean disposes a shared
+               (app.id, scope) Runtime on the first of two Providers unmounting — use providerUses: number.
+            2. Local-identity adoption false pass & state inventory gaps (tests/pending/react-browser/local-save.ts:87;
+               react-binding.test.ts:839-1171; src/core/world.ts:80-85,175; src/host/testing/run.ts:1012-1017;
+               tests/actors/identity.test.ts:188; Flow core/fixture/test): (a) local-save.ts:87 maps notSent: E.Done, so
+               Retry emits Saved on declined non-adopting siblings (~3/~4); split NotSent from Done/Saved; (b) Story
+               (:1135-1171) uses raw StepData/~1..~4, omits Retry check on ~3/~4 and inFlight-across-freeGrace, and
+               :839-934 never asserts first (~1) emits Finished after gate resolves; (c) state inventory omits
+               Incarnation.input storage, LaneId re-keying across lanes/lanesOfActor/owed/displaced, collision handling
+               if oldest ~2 already holds (op, key), and Input.Create({ use }) so identity.test.ts:188 keeps 'host' use
+               while Story uses 'story' / React 'component' with one ~N minting counter.
+            3. StoryRun.reports vs die() async cleanup drain (P4.task:1869-1871;
+               src/host/testing/run.ts:880,1058-1071,1105,1614; Flow testing): die() runs synchronous
+               listener('pagehide') and sets Gone immediately; settled() (:1105) skips Gone pages without draining
+               pagehide-spawned Effect cleanup fibers, risking lost StoryRun.reports or false scriptFault in late
+               (:1614). Track/drain dying open cleanup work before marking Gone.
+            4. Edge HeadRefused rest===0 hidden-retry empty batch (src/host/edge-table.ts:212;
+               tests/pending/react-browser/edge.test.ts:116-130; Flow edge/test): edge.test.ts tests rest===0 only on
+               page (hidden: false); on hiddenPage (hidden: true, hiddenRetried: false), afterRefusal (:212) still
+               returns issue(waiting, [], true) and sends an empty batch. Guard empty waiting in afterRefusal and add
+               hiddenPage test.
+            5. Step 9 all-16 loop guards & number-input S6 gaps (react-browser.browser.test.ts:658-952,1045-1216;
+               order-view.tsx:62-116; fixture/test): (a) FIXTURE_LOADERS truncates sends.slice(0, 6) (:908, dropping
+               sends in cells/kanban/wizard/search and world steps in lanes), expects settledViews !== initialViews
+               without confirming any persist:true actor mutated, and cells/transfers/number-input use non-reload
+               stories (rIdx: -1); (b) S6 (:1124-1164) has no active pointerdown hold during form-first unmount (:1153),
+               never unmounts OrderEditor without an in-flight save to prove OrderSteppers lookup goes 'absent' past
+               freeGrace, and never checks LineStepper returns IDLE after stepper-first unmount.
+
+            Non-blocking nits & build-promotion checklist:
+            - Before leaving pending/: add !**/src/react/index.ts to sourceFromFixtures/sourceFromTests
+              (vite.config.ts:64-88) and fixtures/**/*.tsx to tsconfig.json:12; resolve test lint blockers (core/host
+              internals imports at react-binding.test.ts:8,12-16, dev-workclock-and-routed.test.ts:8,11-13,
+              react-browser.browser.test.ts:8-10,13,15; Effect.sleep at surface-reports.test.ts:90,134,166 &
+              dev-workclock-and-routed.test.ts:76,97,141; setTimeout at react-binding.test.ts:41 & inert.test.ts:65;
+              no-clock at dev-workclock-and-routed.test.ts:34-35; no-event-name-filter at react-binding.test.ts:695,922;
+              no-unknown/no-hand-typed-callback/as never casts).
+            - Strengthen views/tests: spy Store.load in checkout-view & order-view reloads like workspace-view:1225;
+              assert zero inspector records in discarded-render probe (react-binding.test.ts:582-631); remove dead
+              renderInDomSafe alias (react-browser.browser.test.ts:647).
+            - Promote tests/pending/types/react.test-d.ts to tests/types/react.test-d.ts per PT8 in the first build
+              commit once src/react/index.ts exists (avoiding TS2578), and pin resolved PropsPatchOf<typeof Stepper>
+              fields alongside :150-153.
+
+            Sidecar dispositions:
+            - Sidecar 1 (blind spec-checker): Accepted #2 (partial replay / slice(0,6) / persisted mutation / Store.load
+              spy), #3 (S6 form-first hold & absent/IDLE checks), #4 (local-save notSent: E.Done & Story/inFlight
+              assertions), #5 (resolved scenarios). Changed #1 (PT2/PT7 pins verified resolved; PT8 move & PropsPatchOf
+              resolved pin tracked as non-blocking build-promotion checklist while src/react/ does not yet exist).
+            - Sidecar 2 (adversary): Accepted #1 (providerUses counter), #2 (Booting Tick wake leak, BootFailed/Inert
+              alarmDrift), #3 (Input.Create use parameter & ~N minting), #4 (Incarnation.input, LaneId re-keying,
+              collision policy), #5 (die() async cleanup drain for StoryRun.reports), #6 (HeadRefused rest===0
+              hiddenPage empty batch), #7 (all-16 persisted mutation & slice(0,6)), #8 (vite.config.ts/tsconfig.json),
+              #9 (pending lint traps as build-promotion checklist).
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
