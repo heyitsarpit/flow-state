@@ -3876,8 +3876,9 @@ tasks
             - draft-sections stress seed 25 passes WriteLanes I15: a released lane delivers no parked ending, and a
               re-added copy receives none of its predecessor's read endings and none of a released Attempt's, while an
               unreleased write's ending still reaches it (red first).
-            - A fragment copy's declined, unsent or storage-failed commit ending reaches that copy, or is dropped by the
-              rule if the copy is gone, never the root (a Story whose copy handles `notSent` and declines; red first).
+            - A fragment copy's declined, unsent or storage-failed commit ending reaches that copy, or waits for the
+              next copy of its subject if it is gone (Changes R17), never the root (a Story whose copy handles `notSent`
+              and declines; red first).
             - One routing identity serves save, restore and delivery; each fix has a planted fault caught alone.
             - Correctness: the fixture apps above (draft sections, chat composer, a fragment copy handling `notSent`);
               Types: none, no public word changes; covers @spec.Changes fragment rules and WriteLanes I15.
@@ -3956,3 +3957,6 @@ tasks
             sweeps, which name only the two seed-25 Stories). Two of four full runs also printed unhandled "a listener
             of subscribe threw" defects (120, then 31; none in a default-reporter run or in tests/host alone); not
             traced to this change, which touches no listener.
+        comment     2026-11-26T05:51:35Z
+            Acceptance 2 amended (orchestrator, 2026-11-26): a gone copy's ending waits for the next copy of its subject
+            (Changes R17), not dropped; dropping loses an ending the app shows.
