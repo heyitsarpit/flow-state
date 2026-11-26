@@ -304,6 +304,7 @@ export const Delay = Data.taggedEnum<Delay>();
  * What a schedule's send maps from: the firing's metadata.
  */
 export type FiringMetadata = {
+  readonly name: string;
   readonly attempt: number;
   readonly armedAt: number;
   readonly dueAt: number;
@@ -366,7 +367,8 @@ export type PlaceholderInput = {
  */
 export type Placement = {
   readonly operation: string;
-  readonly select: Slot<(input: PlaceInput) => Values>;
+  readonly each: boolean;
+  readonly select: Slot<(input: PlaceInput) => Values | ReadonlyArray<Values>>;
   // FLOW_STATE_ALLOW_UNKNOWN: a placeholder is the read's own value, or nothing.
   readonly placeholder: Option.Option<Slot<(input: PlaceholderInput) => unknown>>;
   // While it reads false, the read is not placed (`{ when }`); none places it always.
@@ -455,19 +457,30 @@ export type EventEntry = {
 };
 
 /**
- * What an ending's mapper reads beside its value: the row's input, its key fields, and whether
- * its value is a placement's placeholder rather than landed data.
+ * What an ending's mapper reads beside its value: the row's input, its key fields, its Attempt (for
+ * a write that minted one), its commit's progress (for a write), and whether its value is a
+ * placement's placeholder rather than landed data.
  */
 export type EndingContext = {
   readonly input: Values;
   readonly key: Values;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- attempt is absent for reads and declined writes
+  readonly attempt: Attempt | undefined;
+  // FLOW_STATE_ALLOW_UNKNOWN: a write's progress value has the type its contract's progress Schema declares.
+  readonly progress: unknown;
   readonly placeholder: boolean;
 };
 
 /**
  * The context of a mapping that ends no call, such as a context reaction's: no input, no key.
  */
-export const NO_CALL: EndingContext = { input: {}, key: {}, placeholder: false };
+export const NO_CALL: EndingContext = {
+  input: {},
+  key: {},
+  attempt: undefined,
+  progress: undefined,
+  placeholder: false,
+};
 
 /**
  * Where an ending goes: its event and the mapper that makes the event's payload.
@@ -476,6 +489,15 @@ export type Mapping = {
   readonly event: string;
   // FLOW_STATE_ALLOW_UNKNOWN: an ending's value is the commit's or lookup's own type, typed at the contract.
   readonly from: Option.Option<Slot<(value: unknown, context: EndingContext) => Values>>;
+};
+
+/**
+ * Where a write's unknown endings go: optional mappings per {@link Unknown} tag (`Option.none()` for
+ * `Flow.ignore`), and the required `otherwise` mapping (or `Option.none()` for `Flow.ignore`).
+ */
+export type UnknownRoutes = {
+  readonly tags: ReadonlyMap<string, Option.Option<Mapping>>;
+  readonly otherwise: Option.Option<Mapping>;
 };
 
 /**
@@ -516,6 +538,7 @@ export type Commit = (
  */
 export type ReadWrite = {
   readonly contract: string;
+  readonly key: Values;
   readonly keyText: Option.Option<string>;
   // FLOW_STATE_ALLOW_UNKNOWN: an update takes and returns the read's own value, typed at `write`.
   readonly update: (current: unknown) => unknown;
@@ -531,6 +554,7 @@ export const isReadWrites = (value: Values[string]): value is ReadonlyArray<Read
   value.every(
     (w) =>
       Predicate.hasProperty(w, "contract") &&
+      Predicate.hasProperty(w, "key") &&
       Predicate.hasProperty(w, "keyText") &&
       Option.isOption(w.keyText) &&
       Predicate.hasProperty(w, "update") &&
@@ -596,9 +620,9 @@ export type Operation = Data.TaggedEnum<{
     call: Slot<Commit>;
     writes: Option.Option<Slot<Writes>>;
     success: Mapping;
-    failure: ReadonlyMap<string, Mapping>;
+    failure: ReadonlyMap<string, Option.Option<Mapping>>;
     notSent: Option.Option<Mapping>;
-    unknown: Mapping;
+    unknown: UnknownRoutes;
   };
   Read: {
     name: string;
@@ -623,7 +647,7 @@ export type Operation = Data.TaggedEnum<{
     }>;
     call: Slot<Lookup>;
     success: Mapping;
-    failure: ReadonlyMap<string, Mapping>;
+    failure: ReadonlyMap<string, Option.Option<Mapping>>;
   };
 }>;
 

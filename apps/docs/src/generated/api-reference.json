@@ -87,6 +87,16 @@
           "href": "/reference/api#core"
         },
         {
+          "name": "check",
+          "description": "Evaluates a public event's guards against a snapshot without mutating state or running a turn.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "GuardOutcome",
+          "description": "Constructors and matchers for GuardOutcome.",
+          "href": "/reference/api#core"
+        },
+        {
           "name": "runtimeSetup",
           "description": "Sets up a Runtime over an app: `construct()` is synchronous and inert.",
           "href": "/reference/api#core"
@@ -94,6 +104,11 @@
         {
           "name": "RuntimeDefaults",
           "description": "The Runtime's named defaults: every timing and pacing value it runs on, each defined here once.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "ReadRow",
+          "description": "Constructors and matchers for ReadRow.",
           "href": "/reference/api#core"
         }
       ]
@@ -145,6 +160,16 @@
           "href": "/reference/api#testing"
         },
         {
+          "name": "MUTATION_KINDS",
+          "description": "The mutations of a stored text, one per item of the records' alphabet: per key, per envelope, per shape node, per relation and per reference row.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "HOST_EVENTS",
+          "description": "The one host-event alphabet: every event of a Story's world as data.",
+          "href": "/reference/api#testing"
+        },
+        {
           "name": "Step",
           "description": "The step words a script writes by hand, with the matchers for Step.",
           "href": "/reference/api#testing"
@@ -157,6 +182,11 @@
         {
           "name": "StoryTurnLimit",
           "description": "A step ran past a turn or settle limit: it rejects `run()` with the evidence so far.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "Tab",
+          "description": "Declares a tab of a Story by its name.",
           "href": "/reference/api#testing"
         },
         {

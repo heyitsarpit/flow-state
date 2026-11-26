@@ -284,7 +284,7 @@ type Depth3SchemaPlant = {
 // 1) Schema.TaggedError / Schema.Codec static codec & phantom keys (`DecodingServices`, `EncodingServices`,
 //    `Rebuild.*`, and `Schema.Top["~type.parameters"]`, typed as `any` on `Schema.Codec` for `Diagnostic`)
 //    are Effect Schema internals, not Flow runtime return values.
-// 2) `Step.$match` is Effect `Data.TaggedEnum`'s polymorphic matcher (`<R>(...) => R`), whose `R` is unknown when unapplied.
+// 2) `Step.$match` and `ReadRow.$match` are Effect `Data.TaggedEnum`'s polymorphic matcher (`<R>(...) => R`), whose `R` is unknown when unapplied.
 // 3) `forkReloads` carries Effect `Effect.fn`'s pipeable trailing overloads; its actual return type is pinned safe below.
 type SchemaMethod =
   | "~type.parameters"
@@ -295,7 +295,7 @@ type SchemaMethod =
   | "Rebuild.EncodingServices"
   | "Rebuild.Rebuild.~type.parameters";
 
-type PublicSchemaMember = `Diagnostic.${SchemaMethod}`;
+type PublicSchemaMember = `Diagnostic.${SchemaMethod}` | "GuardOutcome.$match" | "ReadRow.$match";
 
 type TestingFrameworkMember =
   | `${"Fake.Lost" | "FakeLost" | "StoryFailed" | "StoryTurnLimit" | "FakeCleanupDied" | "FakeCleanupFailed"}.${SchemaMethod}`

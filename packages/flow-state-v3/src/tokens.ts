@@ -1,7 +1,16 @@
 import type { Duration, Option, Schedule, Schema } from "effect";
-import type { Denial, ReadWrite, Values } from "./core/compiled.ts";
-import type { AnyRow, Row } from "./core/rows.ts";
-import type { BoundInput, BoundKey, Ending, Fields } from "./contract.ts";
+import type { Concurrency, Denial, ReadWrite, Values } from "./core/compiled.ts";
+import type { AnyRow, ReadRow, Row, WriteRow } from "./core/rows.ts";
+import type {
+  BoundConcurrency,
+  BoundInput,
+  BoundKey,
+  BoundProgress,
+  BoundReadError,
+  BoundReadValue,
+  Ending,
+  Fields,
+} from "./contract.ts";
 import type { ChildrenOf, ContextOf, ContextSlot, NamesOf } from "./definition.ts";
 import type { PayloadOf } from "./derive.ts";
 import type { Entry, Plain } from "./flow.ts";
@@ -105,6 +114,8 @@ export type GuardToken<P = unknown, Id extends string = string> = Branded<"guard
  */
 export type Operations = ReadonlyMap<string, ReadonlyMap<string, AnyRow>>;
 
+type Simplify<T> = { readonly [K in keyof T]: T[K] };
+
 /**
  * A write operation's members, guards and row read (`O.x.get`); `get` reads a snapshot of its own
  * definition, whose operations are `N`.
@@ -116,33 +127,49 @@ export type WriteHandle<
   Id extends string = string,
   L extends string = string,
   N extends string = string,
+  P = never,
+  C extends Concurrency = Concurrency,
+  Cx = Values,
 > = {
   readonly commit: {
-    <P>(select: (input: SelectArg<M, P>) => I): ActionToken<P, Id>;
-    <P>(select: (input: SelectArg<M, P>) => I, options: CommitOptions<M, P>): ActionToken<P, Id>;
+    <Ev>(select: (input: SelectArg<M, Ev>) => I): ActionToken<Ev, Id>;
+    <Ev>(
+      select: (input: SelectArg<M, Ev>) => I,
+      options: CommitOptions<M, Ev>,
+    ): ActionToken<Ev, Id>;
   };
   // FLOW_STATE_ALLOW_UNKNOWN: a keyless member reads no event, so it fits a handler of any.
   readonly retry: ActionToken<unknown, Id> &
-    (<P>(key: (input: SelectArg<M, P>) => K) => ActionToken<P, Id>);
+    (<Ev>(key: (input: SelectArg<M, Ev>) => K) => ActionToken<Ev, Id>);
   // FLOW_STATE_ALLOW_UNKNOWN: as above.
   readonly cancel: ActionToken<unknown, Id> & {
-    <P>(key: (input: SelectArg<M, P>) => K): ActionToken<P, Id>;
+    <Ev>(key: (input: SelectArg<M, Ev>) => K): ActionToken<Ev, Id>;
     // FLOW_STATE_ALLOW_UNKNOWN: as above.
     (options: { readonly onDispose: false }): ActionToken<unknown, Id>;
   };
-  readonly idle: <P>(key: (input: GuardArg<M, P, L>) => K) => GuardToken<P, Id>;
+  readonly idle: <Ev>(key: (input: GuardArg<M, Ev, L, Cx>) => K) => GuardToken<Ev, Id>;
   readonly retryable: {
     // FLOW_STATE_ALLOW_UNKNOWN: a keyless guard reads no event, so it fits a handler of any.
     (options: { readonly times: number }): GuardToken<unknown, Id>;
-    <P>(
-      key: (input: GuardArg<M, P, L>) => K,
+    <Ev>(
+      key: (input: GuardArg<M, Ev, L, Cx>) => K,
       options: { readonly times: number },
-    ): GuardToken<P, Id>;
+    ): GuardToken<Ev, Id>;
   };
-  readonly get: (
-    operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
-    key: K,
-  ) => Option.Option<Row>;
+  readonly get: [keyof K] extends [never]
+    ? {
+        (
+          operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
+        ): Option.Option<WriteRow<I, K, P, C>>;
+        (
+          operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
+          key: K,
+        ): Option.Option<WriteRow<I, K, P, C>>;
+      }
+    : (
+        operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
+        key: K,
+      ) => Option.Option<WriteRow<I, K, P, C>>;
 };
 
 /**
@@ -157,17 +184,31 @@ export type CommitOptions<M, P> = {
 
 /**
  * A read operation's members: `lookup` asks its slot's entry, `cancel` drops the slot, `refetch`
- * asks the slot's entry again now, and `invalidate` and `clear` make every entry a partial key
- * names stale or empty.
+ * asks the slot's entry again now, `invalidate` and `clear` make every entry a partial key
+ * names stale or empty, and `get` reads its row from a snapshot's operations.
  */
-export type ReadHandle<M, I, Id extends string = string> = {
-  readonly lookup: <P>(select: (input: SelectArg<M, P>) => I) => ActionToken<P, Id>;
+export type ReadHandle<
+  M,
+  I,
+  K = Values,
+  A = unknown,
+  E = unknown,
+  Id extends string = string,
+  N extends string = string,
+> = {
+  readonly lookup: <Ev>(select: (input: SelectArg<M, Ev>) => I) => ActionToken<Ev, Id>;
   // FLOW_STATE_ALLOW_UNKNOWN: a keyless member reads no event, so it fits a handler of any.
   readonly cancel: ActionToken<unknown, Id>;
   // FLOW_STATE_ALLOW_UNKNOWN: as above.
   readonly refetch: ActionToken<unknown, Id>;
-  readonly invalidate: <P>(key: (input: SelectArg<M, P>) => Partial<I>) => ActionToken<P, Id>;
-  readonly clear: <P>(key: (input: SelectArg<M, P>) => Partial<I>) => ActionToken<P, Id>;
+  readonly invalidate: <Ev>(key: (input: SelectArg<M, Ev>) => Partial<I>) => ActionToken<Ev, Id>;
+  readonly clear: <Ev>(key: (input: SelectArg<M, Ev>) => Partial<I>) => ActionToken<Ev, Id>;
+  readonly get: [keyof K] extends [never]
+    ? (operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>) => Option.Option<ReadRow<A, E, K>>
+    : (
+        operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
+        key: K,
+      ) => Option.Option<ReadRow<A, E, K>>;
 };
 
 /**
@@ -212,28 +253,99 @@ export type PlaceholderArg<I, A> = {
 /**
  * A placed read operation's members: `subscribe` places it in a state's `activities`, keyed by its
  * select; `refetch` asks the placement's entry again now; `invalidate` and `clear` make every entry
- * a partial key names stale or empty.
+ * a partial key names stale or empty; `get` reads its row from a snapshot's operations.
  */
-export type PlacedReadHandle<M, I, A, Id extends string = string, Cx = Values> = {
+export type PlacedReadHandle<
+  M,
+  I,
+  A,
+  K = Values,
+  E = unknown,
+  Id extends string = string,
+  Cx = Values,
+  N extends string = string,
+> = {
   readonly subscribe: {
     (select: (input: PlacementArg<M, Cx>) => I): ActivityToken<Id>;
     (
       select: (input: PlacementArg<M, Cx>) => I,
       options: SubscribeOptions<I, A, M, Cx>,
     ): ActivityToken<Id>;
+    readonly each: {
+      (select: (input: PlacementArg<M, Cx>) => ReadonlyArray<I>): ActivityToken<Id>;
+      (
+        select: (input: PlacementArg<M, Cx>) => ReadonlyArray<I>,
+        options: SubscribeOptions<I, A, M, Cx>,
+      ): ActivityToken<Id>;
+    };
   };
   // FLOW_STATE_ALLOW_UNKNOWN: a keyless member reads no event, so it fits a handler of any.
   readonly refetch: ActionToken<unknown, Id>;
-  readonly invalidate: <P>(key: (input: SelectArg<M, P>) => Partial<I>) => ActionToken<P, Id>;
-  readonly clear: <P>(key: (input: SelectArg<M, P>) => Partial<I>) => ActionToken<P, Id>;
+  readonly invalidate: <Ev>(key: (input: SelectArg<M, Ev>) => Partial<I>) => ActionToken<Ev, Id>;
+  readonly clear: <Ev>(key: (input: SelectArg<M, Ev>) => Partial<I>) => ActionToken<Ev, Id>;
+  readonly get: [keyof K] extends [never]
+    ? (operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>) => Option.Option<ReadRow<A, E, K>>
+    : (
+        operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
+        key: K,
+      ) => Option.Option<ReadRow<A, E, K>>;
 };
 
 export type Handles<O, M, Id extends string, L extends string, Cx = Values> = {
   readonly [K in keyof O]: O[K] extends { readonly kind: "write" }
-    ? WriteHandle<M, BoundInput<O[K]>, BoundKey<O[K]>, Id, L, keyof O & string>
-    : O[K] extends { readonly "~verb"?: "subscribe"; readonly "~value"?: infer A }
-      ? PlacedReadHandle<M, BoundInput<O[K]>, A, Id, Cx>
-      : ReadHandle<M, BoundInput<O[K]>, Id>;
+    ? WriteHandle<
+        M,
+        BoundInput<O[K]>,
+        BoundKey<O[K]>,
+        Id,
+        L,
+        keyof O & string,
+        BoundProgress<O[K]>,
+        BoundConcurrency<O[K]>,
+        Cx
+      >
+    : O[K] extends { readonly "~verb"?: "subscribe"; readonly "~value"?: infer V }
+      ? PlacedReadHandle<
+          M,
+          BoundInput<O[K]>,
+          NonNullable<V> extends () => readonly [infer A] ? A : BoundReadValue<O[K]>,
+          BoundKey<O[K]>,
+          BoundReadError<O[K]>,
+          Id,
+          Cx,
+          keyof O & string
+        >
+      : ReadHandle<
+          M,
+          BoundInput<O[K]>,
+          BoundKey<O[K]>,
+          BoundReadValue<O[K]>,
+          BoundReadError<O[K]>,
+          Id,
+          keyof O & string
+        >;
+};
+
+type SnapshotOperation<B> = B extends { readonly kind: "write" }
+  ? [keyof BoundKey<B>] extends [never]
+    ? WriteRow<BoundInput<B>, BoundKey<B>, BoundProgress<B>, BoundConcurrency<B>>
+    : ReadonlyArray<
+        Simplify<
+          WriteRow<BoundInput<B>, BoundKey<B>, BoundProgress<B>, BoundConcurrency<B>> & {
+            readonly key: BoundKey<B>;
+          }
+        >
+      >
+  : [keyof BoundKey<B>] extends [never]
+    ? ReadRow<BoundReadValue<B>, BoundReadError<B>, BoundKey<B>> | undefined
+    : ReadonlyArray<ReadRow<BoundReadValue<B>, BoundReadError<B>, BoundKey<B>>>;
+
+/**
+ * A typed snapshot's direct operations view (`snapshot.operations.<name>`): keyed operations as
+ * row lists, unkeyed writes as their row, and unkeyed reads as their row or `undefined`.
+ */
+export type SnapshotOperations<O> = {
+  readonly [K in keyof O]: SnapshotOperation<O[K]>;
 };
 
 export type GuardElement<
@@ -379,7 +491,8 @@ export type SelOfDecl<Dc> = Dc extends { readonly restartOn: infer S extends Sch
  * What a schedule's send maps from: the firing's metadata, times in Runtime Clock milliseconds,
  * its name and its key `K` as declared.
  */
-export type ScheduleMetadata<K = unknown> = {
+export type ScheduleMetadata<K = unknown, Name extends string = string> = {
+  readonly name: Name;
   readonly attempt: number;
   readonly armedAt: number;
   readonly dueAt: number;
@@ -417,7 +530,15 @@ type In<M, Cx, Dc, X> = Omit<ScheduleInput<M, Cx, KeyOfDecl<Dc>>, "now"> & X;
  * and disarms it, and, as its declaration `Dc` requires, its `keys`, its `restartOn` selection
  * and a callback for each of its pause reasons. Every callback reads the declared key.
  */
-export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc, X = Record<never, never>> = {
+export type ScheduleBodyOf<
+  M,
+  Ev,
+  Id extends string,
+  Cx,
+  Dc,
+  X = Record<never, never>,
+  Name extends string = string,
+> = {
   readonly schedule:
     | Duration.Input
     | AnySchedule
@@ -426,7 +547,7 @@ export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc, X = Record<never, n
     | { readonly tag: keyof Ev & string }
     | { readonly ending: { readonly event: keyof Ev & string } }
   ) &
-    Ending<ScheduleMetadata<KeyOfDecl<Dc>>, Id>;
+    Ending<ScheduleMetadata<KeyOfDecl<Dc>, Name>, Id>;
   readonly armOn?: ReadonlyArray<ScheduleEvent<Ev, Id> | Entry>;
   readonly disarmOn?: ReadonlyArray<ScheduleEvent<Ev, Id>>;
 } & ([KeyOfDecl<Dc>] extends [undefined]
@@ -456,7 +577,7 @@ export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc, X = Record<never, n
  * A state's `schedules`: a placement of each declared schedule it arms, by name.
  */
 export type SchedulesOf<M, Ev, Id extends string, Cx, Sch, X = Record<never, never>> = {
-  readonly [N in keyof Sch & string]?: ScheduleBodyOf<M, Ev, Id, Cx, Sch[N], X>;
+  readonly [N in keyof Sch & string]?: ScheduleBodyOf<M, Ev, Id, Cx, Sch[N], X, N>;
 };
 
 /**

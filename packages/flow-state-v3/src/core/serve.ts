@@ -1,6 +1,7 @@
-import { Option, Result } from "effect";
-import { callSlot, type Mapping, Operation, type Values } from "./compiled.ts";
+import { Cause, Option, Result } from "effect";
+import { type Attempt, callSlot, type Mapping, Operation, type Values } from "./compiled.ts";
 import { Act } from "./evidence-of.ts";
+import { Unknown } from "./vocabulary.ts";
 import { runTurn } from "./walk.ts";
 import { TurnResult, NO_ASKS } from "./walk-types.ts";
 import { ROOT } from "./instances.ts";
@@ -74,6 +75,44 @@ export const makeServe = (
   const { viewOf } = lanes;
   const { schedules, apply, context } = incarnations;
 
+  const UNKNOWN_TAGS: ReadonlySet<string> = new Set([
+    "StillUnknown",
+    "Defect",
+    "Cancelled",
+    "Restored",
+    "Interrupted",
+    "StorageFailure",
+    "Disposed",
+  ]);
+
+  const unknownTagOf = (reason: string) => (UNKNOWN_TAGS.has(reason) ? reason : "Outcome");
+
+  const staticUnknown = (tag: string) => {
+    if (tag === "Cancelled") return Option.some(Unknown.Cancelled());
+
+    if (tag === "Restored") return Option.some(Unknown.Restored());
+
+    if (tag === "Interrupted") return Option.some(Unknown.Interrupted());
+
+    if (tag === "StorageFailure") return Option.some(Unknown.StorageFailure());
+
+    if (tag === "Disposed") return Option.some(Unknown.Disposed());
+
+    return Option.none<Unknown>();
+  };
+
+  // FLOW_STATE_ALLOW_UNKNOWN: an ending's error or cause payload is carried verbatim inside Unknown.
+  const unknownValueOf = (reason: string, value: unknown) => {
+    const tag = unknownTagOf(reason);
+
+    if (tag === "StillUnknown") return Unknown.StillUnknown({ failure: value });
+
+    if (tag === "Defect")
+      return Unknown.Defect({ cause: Cause.isCause(value) ? value : Cause.empty });
+
+    return Option.getOrElse(staticUnknown(tag), () => Unknown.Outcome({ error: value }));
+  };
+
   // ── serving mail.
   // RETURN_TYPE: an Option of the operation's mapping, whichever channel selects it.
   const endingMapping = (
@@ -88,10 +127,14 @@ export const makeServe = (
           Write: (w) => w.notSent,
           Read: () => Option.none<Mapping>(),
         }),
-      failure: () => Option.fromUndefinedOr(operation.failure.get(ending.reason)),
+      failure: () => Option.flatten(Option.fromUndefinedOr(operation.failure.get(ending.reason))),
       unknown: () =>
         Operation.$match(operation, {
-          Write: (w) => Option.some(w.unknown),
+          Write: (w) => {
+            const matched = w.unknown.tags.get(unknownTagOf(ending.reason));
+
+            return matched !== undefined ? matched : w.unknown.otherwise;
+          },
           Read: () => Option.none<Mapping>(),
         }),
     } as const satisfies Record<Owed["channel"], () => Option.Option<Mapping>>;
@@ -210,14 +253,43 @@ export const makeServe = (
     }
 
     const input = Option.getOrElse(ending.input, () => ({}));
+    const key = pick(input, operation.keyFields);
+
+    const attempt: Attempt | undefined =
+      Operation.$is("Write")(operation) && Option.isSome(ending.attempt)
+        ? {
+            id: ending.attempt.value,
+            operation: operation.name,
+            key,
+            input,
+            retryCount: Option.match(ending.attempted, {
+              onNone: () => 0,
+              onSome: (a) => a.retryCount,
+            }),
+            mayHaveApplied: Option.match(ending.attempted, {
+              onNone: () => ending.channel === "unknown",
+              onSome: (a) => a.mayHaveApplied,
+            }),
+          }
+        : undefined;
+
+    const progress = Option.match(ending.attempted, {
+      onNone: () => undefined,
+      onSome: (a) => Option.getOrUndefined(a.progress),
+    });
+
+    const value =
+      ending.channel === "unknown" ? unknownValueOf(ending.reason, ending.value) : ending.value;
 
     const payload = Option.match(mapping.value.from, {
       onNone: () => Result.succeed<Values>({}),
       // FLOW_STATE_ALLOW_UNKNOWN: a throw from an outcome mapper refuses the turn.
       onSome: (from) =>
-        callSlot(from, ending.value, {
+        callSlot(from, value, {
           input,
-          key: pick(input, operation.keyFields),
+          key,
+          attempt,
+          progress,
           placeholder: Origin.$is("Placeholder")(ending.origin),
         }),
     });

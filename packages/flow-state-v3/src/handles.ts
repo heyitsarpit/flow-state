@@ -182,7 +182,7 @@ export const writeHandle = (
           : Guard.Retryable({ operation, key: Option.none(), times: first.times }),
       ),
   ),
-  get: entry(`O.${operation}.get`, (operations: Operations, value: Values) =>
+  get: entry(`O.${operation}.get`, (operations: Operations, value: Values = {}) =>
     Option.flatMap(Option.fromUndefinedOr(operations.get(operation)), (rows) =>
       Option.flatMap(keyText(value), (text) =>
         Option.filter(Option.fromUndefinedOr(rows.get(text)), isWriteRow),
@@ -201,7 +201,37 @@ const partialKeyed = (kind: "Invalidate" | "Clear", owner: symbol, operation: st
       ),
   );
 
-export const readHandle = (operation: string, owner: symbol) => ({
+const placementToken = (
+  owner: symbol,
+  operation: string,
+  each: boolean,
+  select: (input: PlaceInput) => Values | ReadonlyArray<Values>,
+  options: {
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without a placeholder shows nothing while a new key has no data
+    readonly placeholder?: (input: PlaceholderInput) => unknown;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without `when` is placed while its state is active
+    readonly when?: (input: PlaceInput) => boolean;
+  } = {},
+) =>
+  made("activity", owner, { operation }, {
+    make: (at) => ({
+      operation,
+      each,
+      select: slot<(input: PlaceInput) => Values | ReadonlyArray<Values>>(`${at}.select`, select),
+      placeholder: Option.map(Option.fromUndefinedOr(options.placeholder), (placeholder) =>
+        slot<(input: PlaceholderInput) => unknown>(`${at}.placeholder`, placeholder),
+      ),
+      when: Option.map(Option.fromUndefinedOr(options.when), (when) =>
+        slot<(input: PlaceInput) => boolean>(`${at}.when`, when),
+      ),
+    }),
+  } satisfies ActivityInternals);
+
+export const readHandle = (
+  operation: string,
+  keyText: (value: Values) => Option.Option<string>,
+  owner: symbol,
+) => ({
   lookup: builder(`O.${operation}.lookup`, (select: (input: SelectArg<Values>) => Values) =>
     member(owner, operation, (at) =>
       Action.Lookup({
@@ -211,31 +241,42 @@ export const readHandle = (operation: string, owner: symbol) => ({
     ),
   ),
   cancel: keyed("Cancel", owner, operation)(Option.none()),
-  subscribe: builder(
-    `O.${operation}.subscribe`,
-    (
-      select: (input: PlaceInput) => Values,
-      options: {
-        // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without a placeholder shows nothing while a new key has no data
-        readonly placeholder?: (input: PlaceholderInput) => unknown;
-        // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without `when` is placed while its state is active
-        readonly when?: (input: PlaceInput) => boolean;
-      } = {},
-    ) =>
-      made("activity", owner, { operation }, {
-        make: (at) => ({
-          operation,
-          select: slot<(input: PlaceInput) => Values>(`${at}.select`, select),
-          placeholder: Option.map(Option.fromUndefinedOr(options.placeholder), (placeholder) =>
-            slot<(input: PlaceholderInput) => unknown>(`${at}.placeholder`, placeholder),
-          ),
-          when: Option.map(Option.fromUndefinedOr(options.when), (when) =>
-            slot<(input: PlaceInput) => boolean>(`${at}.when`, when),
-          ),
-        }),
-      } satisfies ActivityInternals),
+  subscribe: Object.assign(
+    builder(
+      `O.${operation}.subscribe`,
+      (
+        select: (input: PlaceInput) => Values,
+        options: {
+          // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without a placeholder shows nothing while a new key has no data
+          readonly placeholder?: (input: PlaceholderInput) => unknown;
+          // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without `when` is placed while its state is active
+          readonly when?: (input: PlaceInput) => boolean;
+        } = {},
+      ) => placementToken(owner, operation, false, select, options),
+    ),
+    {
+      each: builder(
+        `O.${operation}.subscribe.each`,
+        (
+          select: (input: PlaceInput) => ReadonlyArray<Values>,
+          options: {
+            // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without a placeholder shows nothing while a new key has no data
+            readonly placeholder?: (input: PlaceholderInput) => unknown;
+            // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a placement without `when` is placed while its state is active
+            readonly when?: (input: PlaceInput) => boolean;
+          } = {},
+        ) => placementToken(owner, operation, true, select, options),
+      ),
+    },
   ),
   refetch: member(owner, operation, () => Action.Refetch({ operation })),
   invalidate: partialKeyed("Invalidate", owner, operation),
   clear: partialKeyed("Clear", owner, operation),
+  get: entry(`O.${operation}.get`, (operations: Operations, value: Values = {}) =>
+    Option.flatMap(Option.fromUndefinedOr(operations.get(operation)), (rows) =>
+      Option.flatMap(keyText(value), (text) =>
+        Option.filter(Option.fromUndefinedOr(rows.get(text)), (row) => !isWriteRow(row)),
+      ),
+    ),
+  ),
 });

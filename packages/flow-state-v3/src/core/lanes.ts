@@ -1,6 +1,12 @@
 import { Option, Result } from "effect";
 import { Cue, LaneState, Move } from "./cells.ts";
-import { type Concurrency, Operation, type ReadWrite, type Values } from "./compiled.ts";
+import {
+  type Concurrency,
+  Operation,
+  operationOf as compiledOperationOf,
+  type ReadWrite,
+  type Values,
+} from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";
 import { type Member, MemberTarget } from "./evidence.ts";
 import { type At, keyTextOf, makeMoves } from "./lane-moves.ts";
@@ -14,7 +20,7 @@ import { operationAt } from "./instance-steps.ts";
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
 // operations are held under.
 
-import { isInFlight, pick, type Tx } from "./tx.ts";
+import { isInFlight, type Machines, pick, type Tx } from "./tx.ts";
 import type { Channel, Decline } from "./vocabulary.ts";
 import {
   type ActorId,
@@ -28,6 +34,7 @@ import {
   OwnedBy,
   Phase,
   subjectOf,
+  type World,
 } from "./world.ts";
 import { type Persistence, workKept } from "./persist.ts";
 
@@ -42,6 +49,45 @@ const commitCue = {
 // A write's policy; a read never commits, so it has none of its own.
 const policyOf = (operation: Operation) =>
   Operation.$is("Write")(operation) ? operation.concurrency : "reject";
+
+/**
+ * A guard or member's view of one write lane from a world and its incarnation: `Idle`, `InFlight`,
+ * or `Held` with its retry count.
+ */
+export const laneViewIn =
+  (
+    world: World,
+    machines: Machines,
+    incarnation: Incarnation,
+    admit: (value: Values) => Values,
+    own: Option.Option<LaneId> = Option.none(),
+  ) =>
+  (scope: AddressKey, operation: string, key: Option.Option<Values>) =>
+    Option.match(
+      Option.flatMap(operationAt(scope, operation), (scoped) =>
+        Option.flatMap(
+          compiledOperationOf(machines, incarnation.actor.machine, scoped.name),
+          (op) => {
+            const named = Option.isSome(key) || op.keyFields.length === 0;
+
+            const id = named
+              ? Option.map(keyTextOf(op, admit(Option.getOrElse(key, () => ({})))), (text) =>
+                  laneId(incarnation.actor, op.name, text, scoped.subject),
+                )
+              : Option.filter(own, (laneKey) => world.lanes.get(laneKey)?.operation === op.name);
+
+            return Option.flatMap(id, (laneKey) =>
+              Option.fromUndefinedOr(world.lanes.get(laneKey)),
+            );
+          },
+        ),
+      ),
+      {
+        onNone: () => LaneView.Idle(),
+        onSome: (l) =>
+          isInFlight(l) ? LaneView.InFlight() : LaneView.Held({ retryCount: l.head.retryCount }),
+      },
+    );
 
 /**
  * Write lanes as one table: each member, turn end, answer, admitted or kept ending and disposal
@@ -177,6 +223,7 @@ export const makeLanes = (
       operation,
       input: Option.some(input),
       attempt: Option.none(),
+      attempted: Option.none(),
       lane: Option.none(),
       channel: "notSent",
       reason: why,
@@ -266,13 +313,14 @@ export const makeLanes = (
       { id, actor: incarnation.actor, operation: operation.name, key },
       commitCue[policyOf(operation)]({ input, owner }),
     );
-    layered(id, Option.fromUndefinedOr(before), optimistic);
+    layered(incarnation.actor, id, Option.fromUndefinedOr(before), optimistic);
 
     return member;
   };
 
   // A commit that minted its Attempt applies its optimistic changes on the reads they name.
   const layered = (
+    actor: ActorId,
     id: LaneId,
     before: Option.Option<AttemptId>,
     optimistic: ReadonlyArray<ReadWrite>,
@@ -282,7 +330,7 @@ export const makeLanes = (
       (attempt) => !Option.contains(before, attempt),
     );
 
-    if (Option.isSome(minted)) entries.layer(minted.value, optimistic);
+    if (Option.isSome(minted)) entries.layer(actor, minted.value, optimistic);
   };
 
   const retry = (
@@ -308,7 +356,12 @@ export const makeLanes = (
   ) =>
     Operation.$match(operation, {
       Read: () => {
-        entries.cancel({ life: incarnation.id, operation: operation.name, subject });
+        entries.cancel({
+          life: incarnation.id,
+          operation: operation.name,
+          subject,
+          key: Option.none(),
+        });
 
         return {
           operation: operation.name,
@@ -390,11 +443,7 @@ export const makeLanes = (
     if (Option.isSome(waiting)) {
       const [id, lane] = waiting.value;
 
-      if (onWireAs(lane, call))
-        persistence.sendLane(id, {
-          ...lane,
-          head: { ...lane.head, progress: Option.some(value) },
-        });
+      if (onWireAs(lane, call)) moves.progressed(id, lane, value);
     }
   };
 
@@ -435,20 +484,7 @@ export const makeLanes = (
   const viewOf =
     (incarnation: Incarnation, own: Option.Option<LaneId>) =>
     (scope: AddressKey, operation: string, key: Option.Option<Values>) =>
-      Option.match(
-        Option.flatMap(operationAt(scope, operation), (scoped) =>
-          Option.flatMap(operationOf(incarnation.actor, scoped.name), (op) =>
-            Option.flatMap(idFor(incarnation, op, key, own, scoped.subject), (id) =>
-              Option.fromUndefinedOr(tx.world().lanes.get(id)),
-            ),
-          ),
-        ),
-        {
-          onNone: () => LaneView.Idle(),
-          onSome: (l) =>
-            isInFlight(l) ? LaneView.InFlight() : LaneView.Held({ retryCount: l.head.retryCount }),
-        },
-      );
+      laneViewIn(tx.world(), tx.machines, incarnation, tx.env.admit, own)(scope, operation, key);
 
   /**
    * A turn's lane members in walk order, each owned by its part's scope: the activation of the
@@ -558,6 +594,7 @@ export const makeLanes = (
     flushLanes,
     settle,
     progressed,
+    adopt: moves.adoptLanes,
     answer,
     everyLane,
     viewOf,

@@ -24,6 +24,9 @@ import { type Actor, type LocalActor, makeHandles, type PropsPatchOf } from "./a
 import { Store, StoreScope } from "./store.ts";
 
 export {
+  check,
+  GuardOutcome,
+  shareSnapshotBacking,
   type Snapshot,
   snapshotIn,
   snapshotOf,

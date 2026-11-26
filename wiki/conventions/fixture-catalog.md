@@ -1093,7 +1093,8 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
       options, and the highlight leaves with its option". built: `palette/menu-usual`, `palette/menu-shrunk`,
       `palette/menu-defaults` and the host tests in `menu.test.ts`.
     - [x] Every reader of props: guard, `updateMemory`, an emit mapper, a delay, `restartOn`, `paused` and `keys`.
-      built: `palette/menu-waits`, `palette/menu-flash`. `check(s, event)`: left: @task.V3.T152, needs `check`.
+      built: `palette/menu-waits`, `palette/menu-flash`, `palette/menu-guard` (`menu-check.ts`),
+      `tests/turn/placements-and-check.test.ts`.
     - [x] Load: L5, 64 runs in a row under held answers, each told once in order. built: `palette/load-told-burst`. L5,
       200 props patches in a row while the palette's run is held, served in order. built: the host test in
       `menu.test.ts`.

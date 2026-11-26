@@ -35,6 +35,7 @@ export const ImageUpload = trait(
           "Disposed",
           "NoPersistence",
           "Unencodable",
+          "Restored",
         ]),
       },
     },

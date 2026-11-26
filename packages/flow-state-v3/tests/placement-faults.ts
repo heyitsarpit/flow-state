@@ -14,7 +14,7 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/placings.ts",
-        find: "          else instanceActive(incarnation, key, active);",
+        find: "          else instanceActive(compiled, incarnation, key, active);",
         replace: "          else void key;",
       },
     ],
@@ -158,8 +158,8 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/read-rows.ts",
-        find: "    data: Option.getOrUndefined(Option.map(entry.data, (d) => viewOf(entry, d.value))),",
-        replace: "    data: Option.getOrUndefined(Option.map(entry.data, (d) => d.value)),",
+        find: "  const landed = entryView(entry);",
+        replace: "  const landed = Option.map(entry.data, (d) => d.value);",
       },
     ],
   },
@@ -171,8 +171,8 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/read-rows.ts",
-        find: "    predicted: entry.layers.length > 0,",
-        replace: "    predicted: entry.layers.length < 0,",
+        find: "  const predicted = entry.layers.length > 0;",
+        replace: "  const predicted = entry.layers.length < 0;",
       },
     ],
   },
@@ -184,8 +184,9 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/read-rows.ts",
-        find: "          Defect: () => ReadRow.Defect(seen),",
-        replace: "          Defect: () => ReadRow.Ready(seen),",
+        find: "          Defect: () => ReadRow.Defect({ key, data: Option.getOrUndefined(landed), predicted }),",
+        replace:
+          "          Defect: () => ReadRow.Ready({ key, data: Option.getOrUndefined(landed), predicted }),",
       },
     ],
   },

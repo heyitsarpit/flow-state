@@ -124,6 +124,7 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
       operation,
       input: Option.some(input),
       attempt: Option.none(),
+      attempted: Option.none(),
       lane: Option.none(),
       channel: "failure",
       reason: "Defect",
@@ -151,7 +152,14 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
     if (Option.isNone(text)) return refused(incarnation, operation.name, input, owner);
 
     const key = entryKeyOf(operation.contract, text.value);
-    const h = { life: incarnation.id, operation: operation.name, subject: subjectOf(owner) };
+
+    const h = {
+      life: incarnation.id,
+      operation: operation.name,
+      subject: subjectOf(owner),
+      key: Option.none(),
+    };
+
     const existing = slotOf(h);
 
     if (Option.isSome(existing)) {

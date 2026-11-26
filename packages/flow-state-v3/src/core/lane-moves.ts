@@ -5,13 +5,14 @@ import { type Operation, operationOf as lookup, type Values } from "./compiled.t
 import { defect } from "./defect.ts";
 import { Act } from "./evidence-of.ts";
 import { Life } from "./life.ts";
-import { type LedgerSteps, Route, routeFrom } from "./ledger.ts";
-import { subjectKeyOf } from "./instances.ts";
+import { type AttemptFacts, type LedgerSteps, Route, routeFrom } from "./ledger.ts";
+import { type AddressKey, subjectKeyOf } from "./instances.ts";
 import { type Machines, pick, type Tx } from "./tx.ts";
 import type { Channel } from "./vocabulary.ts";
 import {
   type ActorId,
   type AttemptId,
+  byCodeUnits,
   Command,
   type Displaced,
   DisplacedEnding,
@@ -25,6 +26,46 @@ import {
   sentBefore,
 } from "./world.ts";
 import type { Persistence } from "./persist.ts";
+
+/**
+ * Builds a restored `Held` lane from persisted work data.
+ */
+export const restoredHeadLane = (params: {
+  readonly actor: ActorId;
+  readonly operation: string;
+  readonly attempt: AttemptId;
+  readonly input: Values;
+  readonly retryCount: number;
+  readonly subject: Option.Option<AddressKey>;
+}) => ({
+  actor: params.actor,
+  operation: params.operation,
+  head: {
+    id: params.attempt,
+    input: params.input,
+    retryCount: params.retryCount,
+    owner: Option.match(params.subject, {
+      onNone: () => OwnedBy.Root(),
+      onSome: (at) => OwnedBy.Scope({ at }),
+    }),
+    phase: Phase.Held(),
+    progress: Option.none(),
+    started: Option.none(),
+  },
+  queue: [],
+});
+
+/**
+ * Returns a copy of `lane` retargeted to `actor` with any incarnation-owned head promoted to Root.
+ */
+export const retargetedLane = (lane: Lane, actor: ActorId) => ({
+  ...lane,
+  actor,
+  head: {
+    ...lane.head,
+    owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),
+  },
+});
 
 /**
  * A lane's key text: its operation's key fields of a value, encoded; `None` when they have no
@@ -60,12 +101,26 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
 
   const open = () => Life.$is("Open")(tx.world().life);
 
+  const attemptedOf = (head: Head) =>
+    Option.some({
+      retryCount: head.retryCount,
+      mayHaveApplied: sentBefore(head),
+      progress: head.progress,
+    });
+
   // A write's row: owed to the identity and heard by its owner's subject, whatever is at its lane.
-  const oweOf = (at: At, attempt: Option.Option<AttemptId>, input: Values, owner: OwnedBy) => ({
+  const oweOf = (
+    at: At,
+    attempt: Option.Option<AttemptId>,
+    input: Values,
+    owner: OwnedBy,
+    attempted: Option.Option<AttemptFacts> = Option.none(),
+  ) => ({
     actor: at.actor,
     life: Option.none<IncarnationId>(),
     operation: at.operation,
     attempt,
+    attempted,
     input: Option.some(input),
     scope: subjectKeyOf(owner),
   });
@@ -121,7 +176,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
   // A never-sent Attempt's NotSent keeps its lane: when Kept, it blocks that key.
   const notSent = (at: At, why: NotSentWhy, head: Head) =>
     void ledger.owe({
-      ...oweOf(at, Option.some(head.id), head.input, head.owner),
+      ...oweOf(at, Option.some(head.id), head.input, head.owner, attemptedOf(head)),
       lane: Option.some(at.id),
       channel: "notSent",
       reason: why,
@@ -346,11 +401,12 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       Resend: () => invoke(at, laneAt(at), laneAt(at).head.retryCount + 1),
       HoldRefused: () => {
         const lane = laneAt(at);
+        const attempted = attemptedOf(lane.head);
         setLane(at.id, { ...lane, head: { ...lane.head, phase: Phase.Held() } });
         // Owed with no lane as before: giving it its lane lets a key-less retry in its handler name
         // it, which changes retry behaviour, owed elsewhere.
         ledger.owe({
-          ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner),
+          ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner, attempted),
           lane: Option.none(),
           channel: "unknown",
           reason: "StorageFailure",
@@ -361,6 +417,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       // Every hold writes the Held head's record, not in flight.
       Answer: ({ channel, reason, value, interrupt }) => {
         const lane = laneAt(at);
+        const attempted = attemptedOf(lane.head);
 
         if (Option.isSome(interrupt)) tx.command(Command.Interrupt({ call: interrupt.value }));
 
@@ -368,7 +425,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         else vacate(at, lane);
 
         ledger.owe({
-          ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner),
+          ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner, attempted),
           lane: Option.some(at.id),
           channel,
           reason,
@@ -407,7 +464,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
 
     if (DisplacedEnding.$is("Owed")(d.ending)) {
       ledger.owe({
-        ...oweOf(at, attempt, d.head.input, d.head.owner),
+        ...oweOf(at, attempt, d.head.input, d.head.owner, attemptedOf(d.head)),
         lane: Option.some(d.lane),
         ...ending,
         route: ending.channel === "notSent" ? Route.Current() : fromOwner(d.head.owner),
@@ -540,6 +597,19 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       tx.act(act);
   };
 
+  // FLOW_STATE_ALLOW_UNKNOWN: progress payload has the contract's own progress Schema type.
+  const progressed = (id: LaneId, lane: Lane, value: unknown) => {
+    persistence.sendLane(id, {
+      ...lane,
+      head: { ...lane.head, progress: Option.some(value) },
+    });
+  };
+
+  const adoptLanes = (actor: ActorId) => {
+    for (const [id, lane] of tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(a, b)))
+      persistence.setLane(id, retargetedLane(lane, lane.actor));
+  };
+
   // ── members.
   return {
     operationOf,
@@ -550,5 +620,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     leaveDisplaced,
     endQueue,
     releaseQueued,
+    progressed,
+    adoptLanes,
   };
 };

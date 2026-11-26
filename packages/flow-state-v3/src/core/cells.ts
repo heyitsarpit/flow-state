@@ -47,6 +47,7 @@ export const NotSentWhy = Decline.pick([
   "Disposed",
   "NoPersistence",
   "Unencodable",
+  "Restored",
 ]);
 
 /**

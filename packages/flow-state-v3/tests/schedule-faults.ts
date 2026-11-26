@@ -150,8 +150,8 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     [HOME, WIZARD],
     "an event a schedule lists in disarmOn leaves it running",
     "src/core/turn-arms.ts",
-    "if (schedule.disarmOn.includes(tag)) names.push(schedule.name);",
-    'if (schedule.disarmOn.includes(tag) && tag === "") names.push(schedule.name);',
+    "    for (const schedule of placed) if (schedule.disarmOn.includes(tag)) slots.push(schedule.slot);",
+    '    for (const schedule of placed) if (schedule.disarmOn.includes(tag) && tag === "") slots.push(schedule.slot);',
   ),
   fault(
     "guards-read-no-context",
@@ -346,13 +346,13 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     "  return timer.firing;\n};\n\n// Table Reasons",
   ),
   fault(
-    "nested-placement-accepted",
+    "nested-placement-refused",
     "Schedules R8",
     ["tests/turn/nested-placement.test.ts"],
-    "a schedule placed in a state and again in a state below it constructs, so two timers of one name are active at once",
+    "a schedule placed in a state and again in a state below it is refused construction instead of running independently",
     "src/compile-schedules.ts",
-    "  above.has(name) ? [",
-    "  above.has(`${name} below`) ? [",
+    '  const walk = (state: unknown, at: Path) => {\n    const schedules: unknown = Predicate.hasProperty(state, "schedules")\n      ? state.schedules\n      : undefined;\n\n    const states: unknown = Predicate.hasProperty(state, "states") ? state.states : undefined;\n\n    if (Predicate.isObject(schedules))\n      for (const [name, entry] of Object.entries(schedules))\n        found.push(\n          ...placementRows(\n            Option.filter(Option.fromUndefinedOr(declared[name]), () =>\n              Object.hasOwn(declared, name),\n            ),\n            entry,\n            name,\n            [...at, "schedules", name],\n          ),\n        );\n\n    if (Predicate.isObject(states))\n      for (const [name, child] of Object.entries(states)) walk(child, [...at, "states", name]);',
+    '  const walk = (state: unknown, at: Path, above: ReadonlySet<string> = new Set()) => {\n    const schedules: unknown = Predicate.hasProperty(state, "schedules")\n      ? state.schedules\n      : undefined;\n\n    const states: unknown = Predicate.hasProperty(state, "states") ? state.states : undefined;\n    const placed = new Set(above);\n\n    if (Predicate.isObject(schedules))\n      for (const [name, entry] of Object.entries(schedules)) {\n        if (above.has(name)) found.push(invalid([...at, "schedules", name], "ScheduleUndeclared", { name }));\n        placed.add(name);\n        found.push(\n          ...placementRows(\n            Option.filter(Option.fromUndefinedOr(declared[name]), () =>\n              Object.hasOwn(declared, name),\n            ),\n            entry,\n            name,\n            [...at, "schedules", name],\n          ),\n        );\n      }\n\n    if (Predicate.isObject(states))\n      for (const [name, child] of Object.entries(states)) walk(child, [...at, "states", name], placed);',
   ),
   {
     name: "unkeyed-key-empty-record",

@@ -3,6 +3,7 @@ import type { Compiled, Operation, Values } from "./compiled.ts";
 import type { Owed } from "./ledger.ts";
 import { keyFieldsOf, namesOf, operationAt, subjectNamed } from "./record-names.ts";
 import { type Address, addressKey, type AddressKey } from "./instances.ts";
+import { restoredHeadLane } from "./lane-moves.ts";
 
 // A decoded subject as the lanes under it name it: none for the root's, else an instance's
 // address.
@@ -19,8 +20,6 @@ import {
   type Lane,
   type LaneId,
   laneId,
-  OwnedBy,
-  Phase,
   Place,
 } from "./world.ts";
 
@@ -116,15 +115,15 @@ type Where = {
 };
 
 type Readable = {
+  readonly head: Option.Option<{
+    readonly saved: SavedHead;
+    readonly input: Values;
+  }>;
   readonly queue: ReadonlyArray<Values>;
   readonly displaced: ReadonlyArray<{
     readonly attempt: SavedLane["displaced"][number]["attempt"];
     readonly input: Option.Option<Values>;
     readonly json: SavedLane["displaced"][number];
-  }>;
-  readonly head: Option.Option<{
-    readonly saved: SavedHead;
-    readonly input: Values;
   }>;
 };
 
@@ -150,11 +149,11 @@ const readable = (operation: Operation, key: Key, text: string, lane: SavedLane)
   return unread
     ? Option.none<Readable>()
     : Option.some<Readable>({
-        queue: queue.flatMap(Option.toArray),
-        displaced: displaced.map((d) => ({ ...d, input: Option.flatten(d.input) })),
         head: Option.flatMap(head, (saved) =>
           Option.map(Option.flatten(headInput), (input) => ({ saved, input })),
         ),
+        queue: queue.flatMap(Option.toArray),
+        displaced: displaced.map((d) => ({ ...d, input: Option.flatten(d.input) })),
       });
 };
 
@@ -173,6 +172,7 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
       ({
         ...ended,
         attempt: Option.none(),
+        attempted: Option.none(),
         lane: Option.none(),
         channel: "notSent",
         reason: "Restored",
@@ -198,6 +198,11 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
             {
               ...ended,
               attempt: Option.some(d.attempt),
+              attempted: Option.some({
+                retryCount: 0,
+                mayHaveApplied: true,
+                progress: Option.none(),
+              }),
               lane: Option.some(id),
               channel: "unknown",
               reason: "Restored",
@@ -223,6 +228,11 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
                   row: {
                     ...ended,
                     attempt: Option.some(saved.attempt),
+                    attempted: Option.some({
+                      retryCount: saved.retryCount,
+                      mayHaveApplied: true,
+                      progress: Option.none(),
+                    }),
                     lane: Option.some(id),
                     ...Option.match(unknown, {
                       onNone: () => ({
@@ -248,23 +258,14 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
         lanes: [
           [
             id,
-            {
+            restoredHeadLane({
               actor,
               operation: operation.name,
-              head: {
-                id: saved.attempt,
-                input,
-                retryCount: saved.retryCount,
-                owner: Option.match(subject, {
-                  onNone: () => OwnedBy.Root(),
-                  onSome: (at) => OwnedBy.Scope({ at }),
-                }),
-                phase: Phase.Held(),
-                progress: Option.none(),
-                started: Option.none(),
-              },
-              queue: [],
-            },
+              attempt: saved.attempt,
+              input,
+              retryCount: saved.retryCount,
+              subject,
+            }),
           ],
         ],
       } satisfies Part;
@@ -338,6 +339,7 @@ const resolveRowAt = (
         ...common,
         operation: op.name,
         attempt: Option.none(),
+        attempted: Option.none(),
         lane: Option.none(),
         input: Option.none(),
       })),
@@ -352,15 +354,22 @@ const resolveRowAt = (
   return Option.filter(
     Option.flatMap(operation, (op) =>
       Option.flatMap(keyFieldsOf(op, text), (key) =>
-        Option.map(inputOf(op, key, text, rest), (input) => ({
-          ...common,
-          operation: op.name,
-          attempt: Option.fromUndefinedOr(row.attempt),
-          lane: Option.map(Option.fromUndefinedOr(row.attempt), () =>
-            laneId(actor, op.name, text, laneSubject(address)),
-          ),
-          input: Option.some(input),
-        })),
+        Option.map(inputOf(op, key, text, rest), (input) => {
+          const attempt = Option.fromUndefinedOr(row.attempt);
+
+          return {
+            ...common,
+            operation: op.name,
+            attempt,
+            attempted: Option.map(attempt, () => ({
+              retryCount: 0,
+              mayHaveApplied: row.ending.channel === "unknown",
+              progress: Option.none(),
+            })),
+            lane: Option.map(attempt, () => laneId(actor, op.name, text, laneSubject(address))),
+            input: Option.some(input),
+          };
+        }),
       ),
     ),
     () => endingReads(row.ending),

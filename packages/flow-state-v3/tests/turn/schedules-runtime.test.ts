@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
-import { findingsOf } from "../../src/host/testing/index.ts";
-import { instanceRecheckedStory, kitchenUnit } from "../../fixtures/home/pending/schedules.ts";
+import { findingsOf } from "../../src/host/internals.ts";
+import { instanceRecheckedStory, kitchenUnit } from "../../fixtures/home/stories/schedules.ts";
 
 describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested placements, and instance rechecked", () => {
   it("Schedules R8, Machines O5: nested schedule placements construct with zero findings, pass metadata name/output, and disarm on parent exit", async () => {
     const { NestedRoomMachine, nestedRoom, nestedSchedulesStory } =
-      await import("../../fixtures/home/pending/nested-schedules.ts");
+      await import("../../fixtures/home/stories/nested-schedules.ts");
 
     expect(findingsOf(NestedRoomMachine)).toEqual([]);
 
@@ -23,6 +23,7 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
     expect(afterStopInner).toBeDefined();
     expect(afterExit).toBeDefined();
     expect(afterArmedParentExit).toBeDefined();
+
     if (
       afterInner === undefined ||
       afterBoth === undefined ||
@@ -53,14 +54,20 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
 
     expect(whilePending).toBeDefined();
     expect(afterSettle).toBeDefined();
+
     if (whilePending === undefined || afterSettle === undefined) return;
 
     const unitPaused = whilePending.memory.unit;
     const unitResumed = afterSettle.memory.unit;
 
-    expect(unitPaused.beatsWhilePending).toBe(0);
+    expect(unitPaused).toBeDefined();
+    expect(unitResumed).toBeDefined();
+
+    if (unitPaused === undefined || unitResumed === undefined) return;
+
     expect(unitPaused.beats).toBe(0);
-    expect(unitResumed.beatsWhilePending).toBe(0);
     expect(unitResumed.beats).toBeGreaterThanOrEqual(1);
+    expect(run.evidence.some((e) => e._tag === "Paused" && e.schedule === "beat")).toBe(true);
+    expect(run.evidence.some((e) => e._tag === "Resumed" && e.schedule === "beat")).toBe(true);
   });
 });

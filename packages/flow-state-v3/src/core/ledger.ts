@@ -12,7 +12,6 @@ import {
   type ActorId,
   actorKey,
   type AttemptId,
-  byCodeUnits,
   type IncarnationId,
   type LaneId,
   Mail,
@@ -90,6 +89,17 @@ export const Origin = Data.taggedEnum<Origin>();
 export type Refusal = { readonly code: IssueCode; readonly slot: Option.Option<string> };
 
 /**
+ * Transient Attempt facts kept in memory for the ending mapper (`{ attempt, progress }`), never
+ * saved.
+ */
+export type AttemptFacts = {
+  readonly retryCount: number;
+  readonly mayHaveApplied: boolean;
+  // FLOW_STATE_ALLOW_UNKNOWN: the commit's reported progress, of its contract's own type.
+  readonly progress: Option.Option<unknown>;
+};
+
+/**
  * One owed ending: the only place an ending is held from its birth to its close.
  *
  * **Details**
@@ -105,6 +115,7 @@ export type Owed = {
   readonly life: Option.Option<IncarnationId>;
   readonly operation: string;
   readonly attempt: Option.Option<AttemptId>;
+  readonly attempted: Option.Option<AttemptFacts>;
   readonly lane: Option.Option<LaneId>;
   readonly channel: Channel;
   readonly reason: string;
@@ -388,17 +399,6 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
    * An instance's lane keeps its address, as a boot restores it, so it is saved under its subject.
    */
   const start = (actor: ActorId) => {
-    const lanes = tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(a, b));
-
-    for (const [id, lane] of lanes)
-      persistence.setLane(id, {
-        ...lane,
-        head: {
-          ...lane.head,
-          owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),
-        },
-      });
-
     // A row already in the mailbox keeps its try.
     for (const row of rowsOf(tx.world().owed, actor))
       Delivery.$match(row.delivery, {

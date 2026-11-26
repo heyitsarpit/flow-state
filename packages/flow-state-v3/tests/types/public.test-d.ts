@@ -309,20 +309,8 @@ describe("Turn R23, Operations O6: a write handle's row read takes its own defin
       readonly attempt?: Attempt<{ readonly orderId: string }, { readonly orderId: string }>;
     }>;
 
-    // FLOW_STATE_ALLOW_UNKNOWN: current erased progress row until parity replaces it with Attempt
-    type CurrentChargeRow = Option.Option<{
-      readonly pending: boolean;
-      readonly uncertain: boolean;
-      readonly waiting: boolean;
-      readonly retryCount: number;
-      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent until commit reports progress
-      readonly progress?: unknown;
-    }>;
-
     const gotCharge = Pay.O.charge.get(paySnapshot.operations, { orderId: "o1" });
 
-    expectTypeOf(gotCharge).toEqualTypeOf<CurrentChargeRow>();
-    // @ts-expect-error Operations O6: builds operations; delete when built
     expectTypeOf(gotCharge).toEqualTypeOf<ChargeRowOption>();
     expectTypeOf(Pay.O.charge.get).parameter(0).toEqualTypeOf<AnyOperationsMap>();
     // @ts-expect-error Turn R23: Ship's operations hold no charge rows
@@ -470,11 +458,8 @@ describe("Types R1: RuntimeCut preserves typed fields", () => {
 
     type BillingKeyedBy = RuntimeCut<typeof Billing>["lanes"][number]["keyedBy"];
 
-    // FLOW_STATE_ALLOW_UNKNOWN: today's erased type pinned beside the target
-    expectTypeOf<BillingKeyedBy>().toEqualTypeOf<ReadonlyArray<unknown>>();
     // @ts-expect-error Types R1: keyedBy holds input values (number), never boolean[]
     expectTypeOf<BillingKeyedBy>().toEqualTypeOf<ReadonlyArray<boolean>>();
-    // @ts-expect-error Types R1: builds RuntimeCutKeyedBy (cents input value); delete when built
     expectTypeOf<BillingKeyedBy>().toEqualTypeOf<ReadonlyArray<number>>();
 
     const attemptBilled = transaction({
@@ -499,11 +484,8 @@ describe("Types R1: RuntimeCut preserves typed fields", () => {
 
     type AttemptKeyedBy = RuntimeCut<typeof AttemptBilling>["lanes"][number]["keyedBy"];
 
-    // FLOW_STATE_ALLOW_UNKNOWN: today's erased type pinned beside the target
-    expectTypeOf<AttemptKeyedBy>().toEqualTypeOf<ReadonlyArray<unknown>>();
     // @ts-expect-error Types R1: idempotency "attempt" keyedBy holds AttemptId strings, never boolean[]
     expectTypeOf<AttemptKeyedBy>().toEqualTypeOf<ReadonlyArray<boolean>>();
-    // @ts-expect-error Types R1: builds RuntimeCutKeyedBy (AttemptId); delete when built
     expectTypeOf<AttemptKeyedBy>().toEqualTypeOf<ReadonlyArray<Attempt["id"]>>();
   });
 });

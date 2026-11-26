@@ -1,29 +1,40 @@
 import { Option } from "effect";
-import { type Entry, Placement, ReadEnding, Request, viewOf } from "./entry-view.ts";
+import { type Compiled, Operation } from "./compiled.ts";
+import { type Entry, entryView, Placement, ReadEnding, Request } from "./entry-view.ts";
 import { ReadRow } from "./rows.ts";
 import { pick, type Machines } from "./tx.ts";
 import type { Incarnation, World } from "./world.ts";
 
 // An entry's row: its tag from its request, its data and its last ending, and what readers see.
-const rowOf = (entry: Entry) => {
-  const seen = {
-    key: entry.key,
-    data: Option.getOrUndefined(Option.map(entry.data, (d) => viewOf(entry, d.value))),
-    predicted: entry.layers.length > 0,
-  };
-
-  const data = Option.isSome(entry.data);
+const rowOf = (entry: Entry, keyFields: ReadonlyArray<string>) => {
+  const key = pick(entry.key, keyFields);
+  const predicted = entry.layers.length > 0;
+  const landed = entryView(entry);
 
   return Request.$match(entry.request, {
-    Running: () => (data ? ReadRow.Refreshing(seen) : ReadRow.Pending(seen)),
+    Running: () =>
+      Option.match(landed, {
+        onNone: () => ReadRow.Pending({ key, data: undefined, predicted }),
+        onSome: (data) => ReadRow.Refreshing({ key, data, predicted }),
+      }),
     Idle: () =>
       Option.match(entry.last, {
-        onNone: () => (data ? ReadRow.Ready(seen) : ReadRow.Pending(seen)),
+        onNone: () =>
+          Option.match(landed, {
+            onNone: () => ReadRow.Pending({ key, data: undefined, predicted }),
+            onSome: (data) => ReadRow.Ready({ key, data, predicted }),
+          }),
         onSome: ReadEnding.$match({
-          Landed: () => ReadRow.Ready(seen),
-          Failed: ({ error }) => ReadRow.Failure({ ...seen, error }),
-          Defect: () => ReadRow.Defect(seen),
-          Interrupted: () => ReadRow.Interrupted(seen),
+          Landed: () =>
+            Option.match(landed, {
+              onNone: () => ReadRow.Pending({ key, data: undefined, predicted }),
+              onSome: (data) => ReadRow.Ready({ key, data, predicted }),
+            }),
+          Failed: ({ error }) =>
+            ReadRow.Failure({ key, data: Option.getOrUndefined(landed), predicted, error }),
+          Defect: () => ReadRow.Defect({ key, data: Option.getOrUndefined(landed), predicted }),
+          Interrupted: () =>
+            ReadRow.Interrupted({ key, data: Option.getOrUndefined(landed), predicted }),
         }),
       }),
   });
@@ -42,26 +53,76 @@ export const heldBy = (world: World, incarnation: Incarnation) => [
   ),
 ];
 
+const putRow = (
+  rows: Map<string, Map<string, ReadRow>>,
+  operation: string,
+  op: Operation,
+  entry: Entry,
+  overwrite: boolean,
+) => {
+  const text = op.walk.keyText(pick(entry.key, op.keyFields));
+
+  if (Option.isNone(text)) return;
+
+  const byKey = rows.get(operation) ?? new Map<string, ReadRow>();
+
+  if (overwrite || !byKey.has(text.value)) byKey.set(text.value, rowOf(entry, op.keyFields));
+
+  rows.set(operation, byKey);
+};
+
+const addHeldRows = (
+  world: World,
+  compiled: Option.Option<Compiled>,
+  incarnation: Incarnation,
+  rows: Map<string, Map<string, ReadRow>>,
+) => {
+  if (Option.isNone(compiled)) return;
+
+  for (const [operation, key] of heldBy(world, incarnation)) {
+    const entry = world.entries.get(key);
+    const op = compiled.value.operations.get(operation);
+
+    if (entry !== undefined && op !== undefined) putRow(rows, operation, op, entry, true);
+  }
+};
+
+const addUnheldEntriesForOp = (
+  world: World,
+  operation: string,
+  op: Operation,
+  rows: Map<string, Map<string, ReadRow>>,
+) => {
+  for (const entry of world.entries.values())
+    if (
+      entry.contract === op.contract &&
+      (entry.layers.some((l) => l.replaces) || Option.isSome(entry.data))
+    )
+      putRow(rows, operation, op, entry, false);
+};
+
+const addUnheldRootRows = (
+  world: World,
+  compiled: Option.Option<Compiled>,
+  rows: Map<string, Map<string, ReadRow>>,
+) => {
+  if (Option.isNone(compiled)) return;
+
+  for (const [operation, op] of compiled.value.operations)
+    if (Operation.$is("Read")(op) && !operation.includes("."))
+      addUnheldEntriesForOp(world, operation, op, rows);
+};
+
 /**
  * The read rows an incarnation shows, by operation and key text: one per slot and per placement
  * that holds an entry, each its entry's row.
  */
 export const readRowsOf = (world: World, machines: Machines, incarnation: Incarnation) => {
-  const rows = new Map<string, ReadonlyMap<string, ReadRow>>();
+  const rows = new Map<string, Map<string, ReadRow>>();
+  const compiled = Option.fromUndefinedOr(machines.get(incarnation.actor.machine));
 
-  for (const [operation, key] of heldBy(world, incarnation)) {
-    const entry = Option.fromUndefinedOr(world.entries.get(key));
-
-    const op = Option.fromUndefinedOr(
-      machines.get(incarnation.actor.machine)?.operations.get(operation),
-    );
-
-    if (Option.isSome(entry) && Option.isSome(op)) {
-      const text = op.value.walk.keyText(pick(entry.value.key, op.value.keyFields));
-
-      if (Option.isSome(text)) rows.set(operation, new Map([[text.value, rowOf(entry.value)]]));
-    }
-  }
+  addHeldRows(world, compiled, incarnation, rows);
+  addUnheldRootRows(world, compiled, rows);
 
   return rows;
 };

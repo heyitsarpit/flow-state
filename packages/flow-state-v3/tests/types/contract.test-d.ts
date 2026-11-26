@@ -26,14 +26,27 @@ type PayKey = { readonly id: string };
 // FLOW_STATE_ALLOW_UNKNOWN: a row's progress has its contract's progress type, read by no test here.
 type Progress = unknown;
 
-type Row = {
-  readonly pending: boolean;
-  readonly uncertain: boolean;
-  readonly waiting: boolean;
-  readonly retryCount: number;
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the public row's `progress` is absent until a commit reports one
-  readonly progress?: Progress;
-};
+type Row =
+  | {
+      readonly pending: boolean;
+      readonly retryCount: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent when the lane has no head
+      readonly attempt?: Attempt;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the public row's `progress` is absent until a commit reports one
+      readonly progress?: Progress;
+    }
+  | {
+      readonly pending: boolean;
+      readonly uncertain: boolean;
+      readonly waiting: boolean;
+      readonly retryCount: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- present only for serialize lanes
+      readonly outstanding?: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent when the lane has no head
+      readonly attempt?: Attempt;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the public row's `progress` is absent until a commit reports one
+      readonly progress?: Progress;
+    };
 
 // A snapshot's row: a write lane's, or a read's entry row.
 type AnyRow = Row | ReadRow;
@@ -247,13 +260,10 @@ describe("Operations O6, Turn R23: a snapshot's operations are typed rows and ke
 
     const ops = snap.operations;
 
-    expectTypeOf(ops).toEqualTypeOf<ReadonlyMap<"pay" | "find", ReadonlyMap<string, AnyRow>>>();
+    expectTypeOf(ops).toExtend<ReadonlyMap<"pay" | "find", ReadonlyMap<string, AnyRow>>>();
 
-    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
-    expectTypeOf<ReadRow<number, never, PayKey>>().toEqualTypeOf<ReadRow>();
-    // @ts-expect-error Operations O6: builds operations pay list; delete when built
+    expectTypeOf<ReadRow<number, never, PayKey>>().not.toEqualTypeOf<ReadRow>();
     expectTypeOf(ops.pay).toEqualTypeOf<ReadonlyArray<PayRow>>();
-    // @ts-expect-error Operations O6: builds parameterized ReadRow list; delete when built
     expectTypeOf(ops.find).toEqualTypeOf<ReadonlyArray<ReadRow<number, never, PayKey>>>();
   });
 });

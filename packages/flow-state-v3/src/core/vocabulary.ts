@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { type Cause, Data, Schema } from "effect";
 
 /**
  * Flow's decline reasons: the failure NotSent { why }.
@@ -60,3 +60,25 @@ export const IssueCode = Schema.Literals([
  * The decoded {@link IssueCode}.
  */
 export type IssueCode = typeof IssueCode.Type;
+
+/**
+ * The eight ways a write's outcome can be uncertain.
+ */
+export type Unknown = Data.TaggedEnum<{
+  // FLOW_STATE_ALLOW_UNKNOWN: an Outcome.unknown error payload, typed at the contract.
+  Outcome: { error: unknown };
+  // FLOW_STATE_ALLOW_UNKNOWN: a StillUnknown definite failure payload, typed at the contract.
+  StillUnknown: { failure: unknown };
+  // FLOW_STATE_ALLOW_UNKNOWN: a Defect carries the Effect Cause.
+  Defect: { cause: Cause.Cause<unknown> };
+  Cancelled: {};
+  Restored: {};
+  Interrupted: {};
+  StorageFailure: {};
+  Disposed: {};
+}>;
+
+/**
+ * Constructors and matchers for {@link Unknown}.
+ */
+export const Unknown = Data.taggedEnum<Unknown>();

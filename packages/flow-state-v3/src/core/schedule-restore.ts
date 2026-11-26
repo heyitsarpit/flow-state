@@ -113,7 +113,7 @@ export const savedSchedulesOf = (machines: Machines, incarnation: Incarnation) =
   for (const path of machines.get(incarnation.actor.machine)?.states.get(incarnation.state)
     ?.chain ?? [])
     for (const schedule of declared(path)) {
-      const scheduled = incarnation.schedules.get(schedule.name);
+      const scheduled = incarnation.schedules.get(schedule.slot);
 
       if (scheduled === undefined) continue;
 
@@ -141,7 +141,7 @@ export const savedScopeOf = (
   const saved: Record<string, SavedTimer | ReadonlyArray<SavedTimer>> = {};
 
   for (const schedule of declaredIn(compiled, state)) {
-    const scheduled = schedules.get(schedule.name);
+    const scheduled = schedules.get(schedule.slot);
 
     if (scheduled === undefined) continue;
 
@@ -247,7 +247,7 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
       onSome: (series) => {
         const step = Result.try(() =>
           tx.env.step({
-            id: seriesId(scoped.incarnation.actor, trackOf(schedule.name, key), run.armedAt),
+            id: seriesId(scoped.incarnation.actor, trackOf(schedule.slot, key), run.armedAt),
             series,
             attempt: run.attempt + 1,
             armedAt: run.armedAt,
@@ -361,7 +361,7 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
     for (const entry of entries) {
       const scheduled = scheduledOf(scoped, entry);
 
-      if (Option.isSome(scheduled)) decoded.set(entry.schedule.name, scheduled.value);
+      if (Option.isSome(scheduled)) decoded.set(entry.schedule.slot, scheduled.value);
     }
 
     return decoded;

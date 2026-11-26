@@ -102,8 +102,8 @@ export const ruleFaults: ReadonlyArray<Fault> = [
     ["tests/compile/unknown-target.test.ts"],
     "an unknown: mapped to a Flow.uncertain event is refused and a plain event accepted",
     "src/operation-checks.ts",
-    "if (target !== undefined && !isUncertain(target))",
-    "if (target !== undefined && isUncertain(target))",
+    "target !== undefined && !isUncertain(target)",
+    "target !== undefined && isUncertain(target)",
   ),
   fault(
     "schema-view-unequal",

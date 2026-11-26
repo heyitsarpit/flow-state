@@ -335,6 +335,7 @@ const follow = (ledger: Ledger, e: Evidence, at: number) =>
     Called: nothing,
     Unhandled: nothing,
     InvalidInput: nothing,
+    RefetchDropped: nothing,
     InvalidUpdate: nothing,
     SendTargetAbsent: nothing,
     HoldForgotten: nothing,

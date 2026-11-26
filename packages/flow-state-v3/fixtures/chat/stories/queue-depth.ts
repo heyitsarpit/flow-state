@@ -1,4 +1,4 @@
-import { Layer, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
 import {
@@ -7,6 +7,7 @@ import {
   definition,
   Flow,
   machine,
+  Outcome,
   runtimeSetup,
   transaction,
 } from "../../../src/index.ts";
@@ -25,7 +26,10 @@ export const heartbeat = transaction({
   key: [],
   concurrency: "reject",
   services: [UploadsApi],
-  commit: () => UploadsApi.use((api) => api.chunk({ uploadId: "hb", chunk: 1, of: 1 })),
+  commit: () =>
+    UploadsApi.use((api) => api.chunk({ uploadId: "hb", chunk: 1, of: 1 })).pipe(
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
+    ),
 });
 
 export const ChatQueue = definition({
@@ -122,7 +126,7 @@ export const unkeyedHeartbeatStory = queueStory("chat/unkeyed-heartbeat")
   .world(Uploads.chunk.release())
   .checkpoint("afterBeat");
 
-export const uploadProgressRowStory = queueStory("chat/upload-progress")
+export const uploadProgressRowStory = queueStory("chat/upload-progress-row")
   .world(Uploads.chunk.hold(), Uploads.chunk.hold())
   .send(queueActor, ChatQueue.E.Upload({ uploadId: "u-1", chunks: 2 }))
   .world(Uploads.chunk.release())

@@ -281,7 +281,10 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
   // by how its turn heard it, before the publish row, so the publication shows the move.
   const holders = (change: Change, actor: Option.Option<ActorId>) =>
     Change.$match(change, {
-      Begin: ({ actor: started }) => ledger.start(started),
+      Begin: ({ actor: started }) => {
+        lanes.adopt(started);
+        ledger.start(started);
+      },
       Turn: ({ trigger }) => {
         const ending = routeOf(trigger).ending;
 

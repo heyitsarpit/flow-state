@@ -54,6 +54,7 @@ import {
   type ActorRef,
   buildRuntime,
   type RuntimeConfig,
+  shareSnapshotBacking,
   type Snapshot,
   snapshotIn,
   machineOf,
@@ -1310,7 +1311,7 @@ export const startRun = <Names extends string>(
             onNone: () => at,
             onSome: (shown) =>
               Option.match(slot, {
-                onNone: () => ({ ...at, ...shown }),
+                onNone: () => shareSnapshotBacking(shown, { ...at, ...shown }),
                 onSome: (name) => ({ ...at, memory: shown.memory[name] }),
               }),
           },

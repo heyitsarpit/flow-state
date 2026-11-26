@@ -52,24 +52,25 @@ export const armingsOf = (
       if (arms(path, schedule)) {
         // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one step callback per schedule armed: the turn's result
         const first = firstStep(schedule, input, (series, attempt) =>
-          step(schedule.name, series, attempt),
+          step(schedule.slot, series, attempt),
         );
 
         // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one arming per schedule armed: the turn's result
-        armed.push({ name: schedule.name, first });
+        armed.push({ slot: schedule.slot, name: schedule.name, first });
       }
 
   return armed;
 };
 
 /**
- * The schedules of the states active after a turn that list its event in `disarmOn`.
+ * The schedules of the states active after a turn that list its event in `disarmOn`, by placement
+ * slot.
  */
 export const disarmedBy = (compiled: Compiled, leaf: string, tag: string) => {
-  const names: Array<string> = [];
+  const slots: Array<string> = [];
 
   for (const [, placed] of levelsOf(compiled, leaf))
-    for (const schedule of placed) if (schedule.disarmOn.includes(tag)) names.push(schedule.name);
+    for (const schedule of placed) if (schedule.disarmOn.includes(tag)) slots.push(schedule.slot);
 
-  return names;
+  return slots;
 };

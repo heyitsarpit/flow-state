@@ -3,7 +3,7 @@ import { type Change, PLACES } from "./change.ts";
 import { callSlot, Operation } from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";
 import { holderName } from "./entry-view.ts";
-import { activeIn, heldIn } from "./placings.ts";
+import { activeIn, asSingleInput, heldIn } from "./placings.ts";
 import type { Scopes } from "./scopes.ts";
 import type { Tx } from "./tx.ts";
 import type { Incarnation } from "./world.ts";
@@ -30,14 +30,23 @@ export const makePlacements = (tx: Tx, entries: EntrySteps) => {
 
     const operations = tx.machines.get(incarnation.actor.machine)?.operations;
 
-    for (const { holder, placing, owner, view } of active.values()) {
+    for (const { holder, placing, owner, view, input } of active.values()) {
       const read = Option.filter(
         Option.fromUndefinedOr(operations?.get(holder.operation)),
         Operation.$is("Read"),
       );
 
       if (Option.isSome(read))
-        entries.place(incarnation, read.value, placing, callSlot(placing.select, view), owner);
+        entries.place(
+          incarnation,
+          read.value,
+          placing,
+          Option.getOrElse(input, () =>
+            asSingleInput(placing.select.slot, callSlot(placing.select, view)),
+          ),
+          owner,
+          holder.key,
+        );
     }
   };
 

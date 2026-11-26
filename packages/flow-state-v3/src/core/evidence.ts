@@ -179,6 +179,8 @@ export type Evidence = Data.TaggedEnum<{
   Unhandled: { actor: Who; event: string };
   // A lookup whose input its Schema refused: nothing was asked.
   InvalidInput: { actor: Who; operation: string };
+  // A refetch whose life had neither slot nor active placement: nothing was asked.
+  RefetchDropped: { actor: Who; operation: string };
   // A success write whose read key has no valid form, or whose callback threw: nothing applied.
   InvalidUpdate: { actor: Who; operation: string };
   SendTargetAbsent: { actor: Who; event: string; reason: SendDrop; sender: Option.Option<Who> };

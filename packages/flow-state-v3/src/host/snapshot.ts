@@ -1,17 +1,25 @@
 import type { ShownMemory } from "../fragment-types.ts";
-import { Brand, Option, Predicate } from "effect";
+import { Brand, Data, Option, Predicate, Schema } from "effect";
+import { admitted } from "../core/boundary.ts";
+import { asItIs } from "../core/frozen.ts";
 import { begunInstances } from "../core/instance-steps.ts";
+import { type Instances, ROOT } from "../core/instances.ts";
+import { laneViewIn } from "../core/lanes.ts";
+import { pendingOwners } from "../core/serve.ts";
+import { LaneView } from "../core/turn.ts";
+import { runTurn } from "../core/walk.ts";
+import { NO_ASKS, type TurnInput, TurnResult } from "../core/walk-types.ts";
 import { savedScheduleIssues } from "../core/schedule-issues.ts";
 import { issuesOf } from "../core/issues-of.ts";
 import { operationsOf } from "../core/schedule-plan.ts";
-import { publicMemory } from "../core/compiled.ts";
+import { Operation, publicMemory } from "../core/compiled.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import { inputOfName } from "../core/identity.ts";
 import { positionKey } from "../core/persist.ts";
 import { shownMemory, shownOf, shownState } from "../core/shown.ts";
 import { create } from "../core/tree.ts";
 import { actorLifecycleOf, type Lifecycle, restingLifecycleOf } from "../core/life.ts";
-import type { AnyRow } from "../core/rows.ts";
+import { type AnyRow, idleWriteRow, isWriteRow } from "../core/rows.ts";
 import { readRowsOf } from "../core/read-rows.ts";
 import type { Machines } from "../core/tx.ts";
 import type { DetailsOf } from "../core/catalog.ts";
@@ -29,9 +37,16 @@ import {
 } from "../core/world.ts";
 import { fateText, notPersisted, type Unread, unreadCode } from "../core/fate.ts";
 import { Arming, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
-import type { AnyDefinition, KeyOfDecl, ReasonOfDecl, Operations } from "../definition.ts";
-import type { Parts } from "../derive.ts";
-import { type Diagnostic, diagnosticOf, type Finding } from "../error.ts";
+import type {
+  AnyDefinition,
+  KeyOfDecl,
+  ReasonOfDecl,
+  Operations,
+  SnapshotOperations,
+} from "../definition.ts";
+import type { EventOf, Parts } from "../derive.ts";
+import { entry } from "../entry.ts";
+import { type Diagnostic, diagnosticOf, type Finding, flowError, raise } from "../error.ts";
 import type { Driver } from "./driver.ts";
 
 // A definition whose leaves are text is the erased one: its snapshot keeps text and Values.
@@ -58,6 +73,9 @@ export type Snapshot<
   D extends AnyDefinition = AnyDefinition,
   View extends "inside" | "outside" = "inside",
 > = {
+  // A phantom type: the definition this snapshot belongs to, for `check(snapshot, event)`.
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- phantom key for definition inference; no runtime property
+  readonly "~definition"?: () => D;
   readonly state: Erased<D> extends true ? string : Parts<D>["Leaves"];
   readonly memory: Erased<D> extends true
     ? Values
@@ -66,7 +84,8 @@ export type Snapshot<
       : ShownMemory<D, Parts<D>["Memory"]>;
   readonly operations: Erased<D> extends true
     ? Operations
-    : ReadonlyMap<keyof Parts<D>["Operations"] & string, ReadonlyMap<string, AnyRow>>;
+    : ReadonlyMap<keyof Parts<D>["Operations"] & string, ReadonlyMap<string, AnyRow>> &
+        SnapshotOperations<Parts<D>["Operations"]>;
   readonly lifecycle: Lifecycle;
   readonly context: Erased<D> extends true ? Values : Parts<D>["Context"];
   readonly props: Erased<D> extends true ? Values : Parts<D>["Props"];
@@ -146,10 +165,19 @@ const shownBy = (entries: ReadonlyArray<readonly [string, Option.Option<Shown>]>
 const listed = (views: ReadonlyArray<KeyedView>) =>
   views.length === 0 ? Option.none<Shown>() : Option.some<Shown>(views);
 
+const scheduleNameOf = (slot: string) => {
+  const base = slot.endsWith(".schedule") ? slot.slice(0, -".schedule".length) : slot;
+  const dot = base.lastIndexOf(".");
+
+  return dot >= 0 ? base.slice(dot + 1) : base;
+};
+
 // The armed timers of a live incarnation, keyed ones in key order.
 const liveTimersOf = (incarnation: Incarnation) =>
   shownBy(
-    [...incarnation.schedules].map(([name, scheduled]) => {
+    [...incarnation.schedules].map(([slot, scheduled]) => {
+      const name = scheduleNameOf(slot);
+
       if (scheduled._tag === "Single") return [name, liveViewOf(scheduled.timer)] as const;
 
       const views = timersIn(scheduled).flatMap((tracked) =>
@@ -283,6 +311,58 @@ const freshStart = (compiled: Compiled, actor: ActorId) =>
 type Shows = Pick<Snapshot, "state" | "memory" | "lifecycle"> &
   Partial<Pick<Snapshot, "context" | "props" | "issues" | "schedules">>;
 
+const projectedWrite = (
+  op: Extract<Operation, { readonly _tag: "Write" }>,
+  byKey: Option.Option<ReadonlyMap<string, AnyRow>>,
+) => {
+  if (op.keyFields.length === 0)
+    return Option.flatMap(byKey, (rows) => Option.fromUndefinedOr(rows.values().next().value)).pipe(
+      Option.getOrElse(() => idleWriteRow(op)),
+    );
+
+  return Option.match(byKey, {
+    onNone: () => [],
+    onSome: (rows) =>
+      [...rows.entries()].map(([text, row]) => ({
+        ...row,
+        key:
+          isWriteRow(row) && row.attempt !== undefined
+            ? row.attempt.key
+            : Option.getOrElse(Schema.decodeUnknownOption(op.key)(text), () => ({})),
+      })),
+  });
+};
+
+const projectedOp = (op: Operation, byKey: Option.Option<ReadonlyMap<string, AnyRow>>) => {
+  if (op._tag === "Write") return projectedWrite(op, byKey);
+
+  if (op.keyFields.length === 0)
+    return Option.getOrUndefined(
+      Option.flatMap(byKey, (rows) => Option.fromUndefinedOr(rows.values().next().value)),
+    );
+
+  return Option.match(byKey, {
+    onNone: () => [],
+    onSome: (rows) => [...rows.values()],
+  });
+};
+
+const projectedOps = (compiled: Compiled, raw: Operations) => {
+  const ops = new Map<string, ReadonlyMap<string, AnyRow>>(raw);
+
+  for (const [name, op] of compiled.operations) {
+    if (name in Map.prototype) continue;
+
+    Object.defineProperty(ops, name, {
+      value: projectedOp(op, Option.fromUndefinedOr(raw.get(name))),
+      enumerable: true,
+      configurable: true,
+    });
+  }
+
+  return ops;
+};
+
 const shownAs = (operations: Operations, shows: Shows) =>
   ({
     state: shows.state,
@@ -324,14 +404,174 @@ export const initialSnapshot = (
 
   return outsideOf(
     compiled,
-    shownAs(new Map(), {
-      state: shownState(compiled.initial, instances),
-      memory: shownMemory(compiled, memory, instances),
-      lifecycle,
-      props: { ...compiled.props.defaults, ...definedProps },
-    }),
+    backed(
+      shownAs(projectedOps(compiled, new Map()), {
+        state: shownState(compiled.initial, instances),
+        memory: shownMemory(compiled, memory, instances),
+        lifecycle,
+        props: { ...compiled.props.defaults, ...definedProps },
+      }),
+      Option.some({
+        compiled,
+        state: compiled.initial,
+        activations,
+        history: new Map(),
+        memory,
+        context: {},
+        instances,
+        lane: () => LaneView.Idle(),
+        owns: () => false,
+      }),
+    ),
   );
 };
+
+type SnapshotBacking = {
+  readonly compiled: Compiled;
+  readonly state: string;
+  readonly activations: ReadonlyArray<ActivationId>;
+  readonly history: ReadonlyMap<string, string>;
+  readonly memory: Values;
+  readonly context: Values;
+  readonly instances: Instances;
+  readonly lane: TurnInput["lane"];
+  readonly owns: TurnInput["owns"];
+};
+
+const backings = new WeakMap<Snapshot, SnapshotBacking>();
+
+const backed = <T extends Snapshot>(snapshot: T, backing: Option.Option<SnapshotBacking>) => {
+  if (Option.isSome(backing)) backings.set(snapshot, backing.value);
+
+  return snapshot;
+};
+
+/**
+ * Shares a snapshot's backing with a derived checkpoint wrapper that spreads its properties.
+ */
+export const shareSnapshotBacking = <T extends Snapshot>(source: Snapshot, target: T) => {
+  const backing = backings.get(source);
+
+  if (backing !== undefined) backings.set(target, backing);
+
+  return target;
+};
+
+/**
+ * What {@link check} returns: `Allowed` when the event would select and accept a transition,
+ * `Denied` with every declined alternative's code and context, or `Unhandled` when no handler
+ * applies.
+ */
+export type GuardOutcome = Data.TaggedEnum<{
+  Allowed: {};
+  Denied: {
+    // FLOW_STATE_ALLOW_UNKNOWN: guard refusal context payload varies per machine denial
+    reasons: ReadonlyArray<{ readonly code: string; readonly context: unknown }>;
+  };
+  Unhandled: {};
+}>;
+
+/**
+ * Constructors and matchers for {@link GuardOutcome}.
+ */
+export const GuardOutcome = Data.taggedEnum<GuardOutcome>();
+
+/**
+ * Evaluates a public event's guards against a snapshot without mutating state or running a turn.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: external event value is decoded against Compiled at entry.
+export const check: <D extends AnyDefinition, M extends "inside" | "outside" = "inside">(
+  snapshot: Snapshot<D, M>,
+  event: EventOf<D>,
+) => GuardOutcome = entry("check", (snapshot: Snapshot, event: unknown) => {
+  const backing = backings.get(snapshot);
+
+  if (backing === undefined)
+    return raise(
+      flowError([
+        {
+          code: "InvalidUsage",
+          path: ["check"],
+          details: { reason: "Arguments", name: "snapshot" },
+        },
+      ]),
+    );
+
+  if (
+    !Predicate.isReadonlyObject(event) ||
+    !Predicate.hasProperty(event, "_tag") ||
+    !Predicate.isString(event._tag)
+  )
+    return raise(
+      flowError([
+        {
+          code: "InvalidEvent",
+          path: ["check"],
+          details: { reason: "NotPublic", name: "", other: backing.compiled.id },
+        },
+      ]),
+    );
+
+  const tag = event._tag;
+  const { _tag: _, ...rest } = event;
+  const compiledEvent = backing.compiled.events.get(tag);
+
+  if (compiledEvent === undefined || !compiledEvent.public) return GuardOutcome.Unhandled();
+
+  const decoded = admitted(compiledEvent.walk, compiledEvent.names, rest);
+
+  if (Option.isNone(decoded))
+    return raise(
+      flowError([
+        {
+          code: "InvalidEvent",
+          path: [backing.compiled.id, tag],
+          details: { reason: "PayloadRefused", name: tag, other: backing.compiled.id },
+        },
+      ]),
+    );
+
+  return TurnResult.$match(
+    runTurn({
+      compiled: backing.compiled,
+      state: backing.state,
+      activations: backing.activations,
+      history: backing.history,
+      memory: backing.memory,
+      context: backing.context,
+      props: snapshot.props,
+      asks: NO_ASKS,
+      instances: backing.instances,
+      at: ROOT,
+      tag,
+      payload: decoded.value,
+      late: false,
+      unrepeatable: false,
+      from: backing.activations.length,
+      now: 0,
+      lane: backing.lane,
+      owns: backing.owns,
+      step: () => Option.none(),
+    }),
+    {
+      Accepted: () => GuardOutcome.Allowed(),
+      Denied: ({ denials }) => GuardOutcome.Denied({ reasons: denials }),
+      Unhandled: () => GuardOutcome.Unhandled(),
+      Refused: ({ code, slot }) =>
+        code === "GuardDefect"
+          ? raise(
+              flowError([
+                {
+                  code: "GuardDefect",
+                  path: [backing.compiled.id, tag],
+                  details: { refused: "GuardDefect", slot },
+                },
+              ]),
+            )
+          : GuardOutcome.Denied({ reasons: [{ code, context: { slot } }] }),
+    },
+  );
+});
 
 // RETURN_TYPE: an Option of the snapshot: none when the identity has no incarnation and no record.
 export const snapshotIn = (
@@ -340,48 +580,85 @@ export const snapshotIn = (
   actor: ActorId,
 ): Option.Option<Snapshot> => {
   const key = actorKey(actor);
+  const compiled = machines.get(actor.machine);
   const live = world.incarnations.get(key);
   const record = world.records.get(key);
   const ended = world.ended.get(key);
-  const shown = (shows: Shows) => shownAs(operationsOf(world, machines, actor), shows);
+  const withOps = (raw: Operations) => (compiled === undefined ? raw : projectedOps(compiled, raw));
+  const shown = (shows: Shows) => shownAs(withOps(operationsOf(world, machines, actor)), shows);
 
-  if (live !== undefined)
-    return Option.some(
-      shownAs(
-        new Map<string, ReadonlyMap<string, AnyRow>>([
-          ...operationsOf(world, machines, actor),
-          ...readRowsOf(world, machines, live),
-        ]),
-        {
-          state: shownState(live.state, live.instances),
-          memory: Option.match(Option.fromUndefinedOr(machines.get(actor.machine)), {
-            onNone: () => live.memory,
-            onSome: (compiled) => shownOf(compiled, live, Option.none()),
-          }),
-          lifecycle: actorLifecycleOf(world.life),
-          context: Object.fromEntries([...live.context].map(([slot, s]) => [slot, s.value])),
-          props: live.props,
-          issues: issuesOf(world, machines, live).map((issue) => issueOf(actor, issue)),
-          schedules: liveTimersOf(live),
-        },
+  if (live !== undefined) {
+    const context = Object.fromEntries([...live.context].map(([slot, s]) => [slot, s.value]));
+
+    const pending = pendingOwners(
+      [...world.lanes.values()].filter(
+        (l) => l.actor.machine === actor.machine && l.actor.name === actor.name,
       ),
     );
 
+    return Option.some(
+      backed(
+        shownAs(
+          withOps(
+            new Map<string, ReadonlyMap<string, AnyRow>>([
+              ...operationsOf(world, machines, actor),
+              ...readRowsOf(world, machines, live),
+            ]),
+          ),
+          {
+            state: shownState(live.state, live.instances),
+            memory: Option.match(Option.fromUndefinedOr(machines.get(actor.machine)), {
+              onNone: () => live.memory,
+              onSome: (compiled) => shownOf(compiled, live, Option.none()),
+            }),
+            lifecycle: actorLifecycleOf(world.life),
+            context,
+            props: live.props,
+            issues: issuesOf(world, machines, live).map((issue) => issueOf(actor, issue)),
+            schedules: liveTimersOf(live),
+          },
+        ),
+        Option.map(Option.fromUndefinedOr(compiled), (c) => ({
+          compiled: c,
+          state: live.state,
+          activations: live.activations,
+          history: live.history,
+          memory: live.memory,
+          context,
+          instances: live.instances,
+          lane: laneViewIn(world, machines, live, asItIs),
+          owns: (activation) => pending.has(activation),
+        })),
+      ),
+    );
+  }
+
   if (record !== undefined)
     return Option.some(
-      shown({
-        state: shownState(record.state, record.instances),
-        memory: Option.match(Option.fromUndefinedOr(machines.get(actor.machine)), {
-          onNone: () => record.memory,
-          onSome: (compiled) => shownMemory(compiled, record.memory, record.instances),
+      backed(
+        shown({
+          state: shownState(record.state, record.instances),
+          memory: Option.match(Option.fromUndefinedOr(machines.get(actor.machine)), {
+            onNone: () => record.memory,
+            onSome: (compiled) => shownMemory(compiled, record.memory, record.instances),
+          }),
+          lifecycle: restingLifecycleOf(world.life, "active"),
+          issues: savedScheduleIssues(machines, record).map((issue) => issueOf(actor, issue)),
+          schedules: savedTimersOf(record.schedules),
         }),
-        lifecycle: restingLifecycleOf(world.life, "active"),
-        issues: savedScheduleIssues(machines, record).map((issue) => issueOf(actor, issue)),
-        schedules: savedTimersOf(record.schedules),
-      }),
+        Option.map(Option.fromUndefinedOr(compiled), (c) => ({
+          compiled: c,
+          state: record.state,
+          activations: [],
+          history: new Map(),
+          memory: record.memory,
+          context: {},
+          instances: new Map(),
+          lane: () => LaneView.Idle(),
+          owns: () => false,
+        })),
+      ),
     );
-
-  const compiled = machines.get(actor.machine);
 
   const kept = Option.filter(
     Option.fromUndefinedOr(world.kept.get(positionKey(actor))),
@@ -390,23 +667,52 @@ export const snapshotIn = (
 
   // A record the boot could not read shows the fresh start an ensure would make, with its issue; a
   // machine no longer persisted reads no record at all.
-  if (Option.isSome(kept) && compiled !== undefined)
+  if (Option.isSome(kept) && compiled !== undefined) {
+    const memory = freshStart(compiled, actor);
+
     return Option.some(
-      shown({
-        state: compiled.initial,
-        memory: freshStart(compiled, actor),
-        lifecycle: restingLifecycleOf(world.life, "quarantined"),
-        issues: [unreadOf(actor, kept.value)],
-      }),
+      backed(
+        shown({
+          state: compiled.initial,
+          memory,
+          lifecycle: restingLifecycleOf(world.life, "quarantined"),
+          issues: [unreadOf(actor, kept.value)],
+        }),
+        Option.some({
+          compiled,
+          state: compiled.initial,
+          activations: [],
+          history: new Map(),
+          memory,
+          context: {},
+          instances: new Map(),
+          lane: () => LaneView.Idle(),
+          owns: () => false,
+        }),
+      ),
     );
+  }
 
   return Option.map(Option.fromUndefinedOr(ended), (x) =>
-    shown({
-      state: x.state,
-      memory: x.memory,
-      props: x.props,
-      lifecycle: restingLifecycleOf(world.life, "disposed"),
-    }),
+    backed(
+      shown({
+        state: x.state,
+        memory: x.memory,
+        props: x.props,
+        lifecycle: restingLifecycleOf(world.life, "disposed"),
+      }),
+      Option.map(Option.fromUndefinedOr(compiled), (c) => ({
+        compiled: c,
+        state: x.state,
+        activations: [],
+        history: new Map(),
+        memory: x.memory,
+        context: {},
+        instances: new Map(),
+        lane: () => LaneView.Idle(),
+        owns: () => false,
+      })),
+    ),
   );
 };
 
@@ -417,7 +723,9 @@ export const snapshotIn = (
 export const outsideOf = (compiled: Compiled, snapshot: Snapshot) => {
   const memory = publicMemory(compiled, snapshot.memory);
 
-  return memory === snapshot.memory ? snapshot : { ...snapshot, memory };
+  return memory === snapshot.memory
+    ? snapshot
+    : shareSnapshotBacking(snapshot, { ...snapshot, memory });
 };
 
 /**

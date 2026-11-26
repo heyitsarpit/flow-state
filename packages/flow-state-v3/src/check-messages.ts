@@ -92,6 +92,8 @@ export const SUBJECT_HELP = {
   guardPort: "Fill only the guards the fragment declares.",
   optional: "Mark an optional field with Flow.optional.",
   ending: "Map to this definition's event: E.X, or E.X.from(f).",
+  unknownOtherwise: "Add an otherwise handler to the unknown record: { ..., otherwise: E.Unsure }.",
+  ignore: "Ignore an ending with Flow.ignore.",
   events:
     "Write events as a record of payloads: field Schemas, or Flow.uncertain(fields); {} means none.",
   states: "Write states as a list of leaf names and single-key compounds { NAME: [children] }.",
@@ -185,7 +187,12 @@ const CHECK_MESSAGES = {
   WrongKind: (path, { about }) =>
     said(`${where(path)} is not of the kind it must be`, SUBJECT_HELP[about ?? "configuration"]),
   MissingField: (path, { about }) =>
-    said(`${where(path)} is missing`, SUBJECT_HELP[about ?? "configuration"]),
+    said(
+      about === "unknownOtherwise"
+        ? `${where(path)} is missing its required otherwise handler`
+        : `${where(path)} is missing`,
+      SUBJECT_HELP[about ?? "configuration"],
+    ),
   UnknownField: (path, { about }) =>
     said(`${where(path)} is not a field here`, SUBJECT_HELP[about ?? "configuration"]),
   ForeignToken: (path, { about }) =>

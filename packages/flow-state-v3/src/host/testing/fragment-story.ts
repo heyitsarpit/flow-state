@@ -83,15 +83,14 @@ const hostOf = (fragment: Container) => {
   const subroutine = kind === "subroutine";
   const slot = subroutine ? INSIDE : SLOT;
 
+  if (!isFragment(fragment)) return defect("a Story's subject must be a fragment");
+
   const Host = erasedDefinition({
     id: `Story/${compiled.id}`,
     states: [
       OUTSIDE,
       {
-        [INSIDE]:
-          subroutine && isFragment(fragment)
-            ? fragment
-            : Flow.state({}, { traits: { [SLOT]: fragment } }),
+        [INSIDE]: subroutine ? fragment : Flow.state({}, { traits: { [SLOT]: fragment } }),
       },
     ],
     events: {

@@ -34,6 +34,7 @@ export const CommentBox = trait(
           "Disposed",
           "NoPersistence",
           "Unencodable",
+          "Restored",
         ]),
       },
     },

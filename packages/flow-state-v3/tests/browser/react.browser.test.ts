@@ -472,7 +472,8 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
               row !== undefined &&
               !("_tag" in row) &&
               !row.pending &&
-              row.uncertain
+              "uncertain" in row &&
+              row.uncertain === true
             );
           }),
         );

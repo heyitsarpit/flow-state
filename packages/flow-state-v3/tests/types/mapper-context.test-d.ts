@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import { Thread } from "../../fixtures/chat/machines/thread.ts";
 import { deleteMessage, send } from "../../fixtures/chat/operations/writes.ts";
-import type { Ending, MapperContext } from "../../src/index.ts";
+import type { Attempt, Ending, MapperContext } from "../../src/index.ts";
 
 // Operations R2 and DerivedTypes: an ending mapper takes `(value, { input, key })`, the context
 // typed from its contract as `MapperContext<I, Pick<I, Key[number]>>`, with no annotation: the
@@ -40,11 +40,14 @@ describe("Operations R2: an ending mapper's context is inferred from its contrac
     >();
   });
 
-  it("the context type is the input and the picked key", () => {
+  it("the context type is the input, attempt, progress, and the picked key", () => {
     expectTypeOf<
       MapperContext<{ thread: string; text: string }, { thread: string }>
     >().toEqualTypeOf<{
       readonly input: { thread: string; text: string };
+      readonly attempt: Attempt<{ thread: string; text: string }, { thread: string }>;
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- undeclared progress is undefined on MapperContext
+      readonly progress: undefined;
       readonly key: { thread: string };
     }>();
   });

@@ -17,6 +17,7 @@ import { Alarm } from "../core/alarms.ts";
 import { isInFlight } from "../core/tx.ts";
 import type { Driver } from "./driver.ts";
 import { entry } from "../entry.ts";
+import type { BoundKeyedBy } from "../contract.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import {
@@ -89,8 +90,7 @@ export type RuntimeCut<Ds extends AnyDefinition = AnyDefinition> = {
     readonly attempt: AttemptId;
     // What the server keys the head's sends by: its Attempt's id, or the values of the input
     // fields its contract declares as its idempotency.
-    // FLOW_STATE_ALLOW_UNKNOWN: an input field's value has its field's type.
-    readonly keyedBy: ReadonlyArray<unknown>;
+    readonly keyedBy: ReadonlyArray<KeyedByIn<Ds>>;
     readonly phase: Phase["_tag"];
     readonly retryCount: number;
   }>;
@@ -120,6 +120,21 @@ type SnapshotOf<Ds extends AnyDefinition> = Ds extends AnyDefinition ? Snapshot<
 export type OperationOf<Ds extends AnyDefinition> = Ds extends AnyDefinition
   ? keyof Parts<Ds>["Operations"] & string
   : never;
+
+// FLOW_STATE_ALLOW_UNKNOWN: erased AnyDefinition exposes unknown keyedBy elements.
+type KeyedByIn<Ds extends AnyDefinition> = Parts<Ds>["Tree"] extends
+  | readonly []
+  | readonly [unknown, ...ReadonlyArray<unknown>]
+  ? Ds extends AnyDefinition
+    ? {
+        readonly [K in keyof Parts<Ds>["Operations"]]: Parts<Ds>["Operations"][K] extends {
+          readonly kind: "write";
+        }
+          ? BoundKeyedBy<Parts<Ds>["Operations"][K]>
+          : never;
+      }[keyof Parts<Ds>["Operations"]]
+    : never
+  : unknown;
 
 const contractOf = (driver: Driver, machine: string, operation: string) =>
   Option.match(operationOf(driver.machines, machine, operation), {

@@ -400,9 +400,9 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/schedules.ts",
-        find: "    changed = changed || [...before.keys()].some((name) => !after.has(name));",
+        find: "    changed = changed || [...before.keys()].some((slot) => !after.has(slot));",
         replace:
-          "    for (const [name, kept] of before) if (!after.has(name)) after.set(name, kept);\n\n    changed = changed || [...before.keys()].some((name) => !after.has(name));",
+          "    for (const [slot, kept] of before) if (!after.has(slot)) after.set(slot, kept);\n\n    changed = changed || [...before.keys()].some((slot) => !after.has(slot));",
       },
     ],
   },

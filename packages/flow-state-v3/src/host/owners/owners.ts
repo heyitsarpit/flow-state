@@ -42,6 +42,13 @@ interface EndingOf extends Data.TaggedEnum.WithGenerics<1> {
  */
 export const Ending = Data.taggedEnum<EndingOf>();
 
+/**
+ * The raw defect Cause of a task that died, read only at the core boundary.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a died task's cause is any unknown defect value carried across the boundary.
+export const defectCause = (died: Extract<Ending<unknown>, { readonly _tag: "Died" }>) =>
+  died.cause;
+
 // A cleanup's Cause is a failure unless it is a pure interrupt; it is kept whole.
 // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
 const cleanupOf = (cause: Cause.Cause<unknown>) =>

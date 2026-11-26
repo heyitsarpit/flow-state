@@ -20,7 +20,7 @@ import type {
   SavedCodec,
   Values,
 } from "./core/compiled.ts";
-import type { OutcomeFailure, OutcomeUnknown } from "./flow.ts";
+import type { Flow, Ignore, OutcomeFailure, OutcomeUnknown } from "./flow.ts";
 import type {
   Exactly,
   LookedUp,
@@ -30,9 +30,10 @@ import type {
   Verb,
 } from "./contract-reads.ts";
 import { entry } from "./entry.ts";
+import { endingOf } from "./events.ts";
 import { flowError, invalid, raise } from "./error.ts";
 import { slot } from "./handles.ts";
-import { type Branded, made } from "./made.ts";
+import { type Branded, type Container, isMade, made } from "./made.ts";
 import { jsonStructOf } from "./events.ts";
 
 /**
@@ -98,13 +99,41 @@ export type Ending<V = unknown, Id extends string = string, C = unknown> = Brand
 export type ErasedEnding = Ending<never, string, never>;
 
 /**
- * An unknown ending's target: an uncertain event with no fields, since an unknown ending carries no
- * value to fill them.
+ * An unknown ending's target: an uncertain event, taking Flow's {@link Flow.Unknown} by default.
  */
-// FLOW_STATE_ALLOW_UNKNOWN: an unknown ending has no value, so its target takes any.
-export type UnknownEnding<Id extends string = string, C = unknown> = Ending<unknown, Id, C> & {
+export type UnknownEnding<Id extends string = string, C = unknown, V = Flow.Unknown> = Ending<
+  V,
+  Id,
+  C
+> & {
   readonly "~uncertain": true;
 };
+
+/**
+ * The record form of a write's `unknown:` ending: optional handlers per {@link Flow.Unknown} tag
+ * (narrowed to that variant) and a required `otherwise` handler (or `Flow.ignore`).
+ */
+export type UnknownRecord<Id extends string = string, C = unknown> = {
+  readonly [K in Flow.Unknown["_tag"]]?:
+    | UnknownEnding<Id, C, Extract<Flow.Unknown, { readonly _tag: K }>>
+    | Ignore;
+} & {
+  readonly otherwise: UnknownEnding<Id, C> | Ignore;
+};
+
+/**
+ * What a write's `unknown:` field accepts: a single uncertain event/mapping, `Flow.ignore`, or a
+ * record per {@link Flow.Unknown} tag with `otherwise`.
+ */
+export type UnknownMapping<Id extends string = string, C = unknown> =
+  | UnknownEnding<Id, C>
+  | Ignore
+  | UnknownRecord<Id, C>;
+
+// FLOW_STATE_ALLOW_UNKNOWN: erased Bound endings omit concrete MapperContext until bound.
+type NotSentContext<C> = unknown extends C
+  ? unknown
+  : { readonly [K in keyof C]: K extends "attempt" ? C[K] | undefined : C[K] };
 
 /**
  * The value one failure tag carries: the commit's error of that tag, `Outcome.failure` unwrapped.
@@ -116,17 +145,27 @@ export type FailureOf<E, T extends string> = Extract<
 
 /**
  * A write's endings mapped onto the declarer's events, by origin: `success` takes the commit's
- * value, `failure` is exhaustive over the commit's own failure tags and nothing else, each taking
- * its error; `notSent`, optional, takes Flow's `NotSent` for a commit never sent; `unknown` takes
- * every unknown ending, onto an uncertain event with no fields. Every mapper also takes `C`, the
- * call's {@link MapperContext}.
+ * value, `failure` is exhaustive over the commit's own failure tags and nothing else (or
+ * `Flow.ignore`), each taking its error; `notSent`, optional, takes Flow's `NotSent` for a commit
+ * never sent (or `Flow.ignore`); `unknown` takes a single uncertain target, `Flow.ignore`, or a
+ * tag record with required `otherwise`. Every mapper also takes `C`, the call's {@link MapperContext}.
  */
 export type WriteEndings<E, A, Id extends string = string, C = unknown> = {
   readonly success: Ending<A, Id, C>;
-  readonly failure: { readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> };
-  readonly notSent?: Ending<{ readonly why: NotSentWhy }, Id, C>;
-  readonly unknown: UnknownEnding<Id, C>;
+  readonly failure: { readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> | Ignore };
+  readonly notSent?: Ending<{ readonly why: NotSentWhy }, Id, NotSentContext<C>> | Ignore;
+  readonly unknown: UnknownMapping<Id, C>;
 };
+
+/**
+ * The erased `unknown:` configuration a Bound write contract carries at runtime.
+ */
+export type ErasedUnknown =
+  | ErasedEnding
+  | Ignore
+  | ({ readonly [K in Flow.Unknown["_tag"]]?: ErasedEnding | Ignore } & {
+      readonly otherwise?: ErasedEnding | Ignore;
+    });
 
 /**
  * A contract bound to a definition's events: what `operations` declares under one name, in the
@@ -138,11 +177,16 @@ export type Bound<
   I = Values,
   Ky = Values,
   Id extends string = string,
+  P = unknown,
+  C extends Concurrency = Concurrency,
+  A = unknown,
+  E = unknown,
+  Kb = unknown,
 > = (K extends "write"
   ? BoundFields & {
       readonly kind: "write";
-      readonly notSent: Option.Option<ErasedEnding>;
-      readonly unknown: ErasedEnding;
+      readonly notSent: Option.Option<ErasedEnding | Ignore>;
+      readonly unknown: ErasedUnknown;
     }
   : BoundFields & { readonly kind: "read"; readonly verb: Verb }) &
   Branded<"bound"> & {
@@ -151,6 +195,12 @@ export type Bound<
     readonly "~key"?: Ky;
     // A phantom type: the definition whose events its endings map onto.
     readonly "~definition"?: Id;
+    // A phantom type: a write contract's progress P and concurrency policy C.
+    readonly "~write"?: () => readonly [P, C];
+    // A phantom type: a read contract's data A and error E.
+    readonly "~read"?: () => readonly [A, E];
+    // A phantom type: a write contract's idempotency value type.
+    readonly "~keyedBy"?: () => Kb;
   };
 
 // A read's data mapping by its verb, as the bound read holds it.
@@ -176,14 +226,68 @@ export type BoundInput<B> = B extends { readonly "~input"?: infer I }
 export type BoundKey<B> = B extends { readonly "~key"?: infer Ky } ? Exclude<Ky, undefined> : never;
 
 /**
- * What an ending's mapper reads beside the value: the call's input `I` and its picked key record
- * `K`, each typed from the contract, as `E.X.from((value, { input, key }) => ...)` receives them.
+ * The progress type a bound write contract declares (`never` when undeclared).
+ */
+export type BoundProgress<B> = B extends { readonly "~write"?: infer W }
+  ? NonNullable<W> extends () => readonly [infer P, Concurrency]
+    ? P
+    : never
+  : never;
+
+/**
+ * The concurrency policy a bound write contract declares.
+ */
+export type BoundConcurrency<B> = B extends { readonly "~write"?: infer W }
+  ? NonNullable<W> extends () => readonly [unknown, infer C extends Concurrency]
+    ? C
+    : Concurrency
+  : Concurrency;
+
+/**
+ * The idempotency key value type a bound write contract keys by (`Attempt["id"]` or input field values).
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: erased Bound has no declared idempotency key type.
+export type BoundKeyedBy<B> = B extends { readonly "~keyedBy"?: infer Kb }
+  ? NonNullable<Kb> extends () => infer T
+    ? T
+    : unknown
+  : unknown;
+
+/**
+ * The data type a bound read contract returns.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: erased Bound has no declared read data type.
+export type BoundReadValue<B> = B extends { readonly "~read"?: infer R }
+  ? NonNullable<R> extends () => readonly [infer A, unknown]
+    ? A
+    : unknown
+  : unknown;
+
+/**
+ * The error type a bound read contract can fail with (`never` when infallible).
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: erased Bound has no declared read error type.
+export type BoundReadError<B> = B extends { readonly "~read"?: infer R }
+  ? NonNullable<R> extends () => readonly [unknown, infer E]
+    ? E
+    : unknown
+  : unknown;
+
+/**
+ * What an ending's mapper reads beside the value: the call's input `I`, its Attempt `A` (absent for
+ * a read or declined commit), its commit's progress `P | undefined` (or `undefined` when undeclared),
+ * and its picked key record `K`, each typed from the contract.
  *
  * **Details**
  *
  * For a bound contract `B`, `MapperContext<BoundInput<B>, BoundKey<B>>`.
  */
-export type MapperContext<I, K> = { readonly input: I; readonly key: K };
+export type MapperContext<I, K, A = Attempt<I, K>, P = never> = {
+  readonly input: I;
+  readonly attempt: A;
+  readonly progress: [P] extends [never] ? undefined : P | undefined;
+  readonly key: K;
+};
 
 type RequiredKeyOf<T> = {
   readonly [P in keyof T]-?: Record<never, never> extends Pick<T, P> ? never : P;
@@ -209,21 +313,43 @@ export type KeyRecord<F extends Fields, Key extends ReadonlyArray<string>> = Pic
 export const dataKeyOf = (bound: Bound) =>
   bound.kind === "read" && bound.verb === "subscribe" ? "value" : "success";
 
+// A runtime value of `unknown:` that is a plain record rather than a token, mapping, or ignore.
+// FLOW_STATE_ALLOW_UNKNOWN: inspecting unannotated runtime outcomes configuration.
+export const isUnknownRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  Predicate.isReadonlyObject(value) &&
+  !Array.isArray(value) &&
+  Object.getPrototypeOf(value) === Object.prototype &&
+  !isMade("ignore")(value) &&
+  Option.isNone(endingOf(value));
+
+const unknownEndingsOf = (raw: ErasedUnknown) => {
+  if (isMade("ignore")(raw)) return [];
+
+  if (!isUnknownRecord(raw)) return [[["unknown"], raw] as const];
+
+  return Object.entries(raw).flatMap(([tag, e]) =>
+    e !== undefined && !isMade("ignore")(e) ? ([[["unknown", tag], e] as const] as const) : [],
+  );
+};
+
 /**
  * Every ending a bound contract maps, each with its place in the contract's endings: `success`,
- * each `failure` tag, and a write's `notSent` and `unknown`.
+ * each non-ignored `failure` tag, and a write's non-ignored `notSent` and `unknown` entries.
  */
 export const endingsOf = (bound: Bound) => {
-  const endings: Array<readonly [ReadonlyArray<string>, ErasedEnding]> = [
+  const endings: Array<readonly [ReadonlyArray<string>, Container]> = [
     [[dataKeyOf(bound)], bound.success],
-    ...Object.entries(bound.failure).map(([tag, e]) => [["failure", tag], e] as const),
+    ...Object.entries(bound.failure).flatMap(([tag, e]) =>
+      isMade("ignore")(e) ? [] : ([[["failure", tag], e] as const] as const),
+    ),
   ];
 
-  if (bound.kind === "write")
-    endings.push(...Option.toArray(Option.map(bound.notSent, (e) => [["notSent"], e] as const)), [
-      ["unknown"],
-      bound.unknown,
-    ]);
+  if (bound.kind !== "write") return endings;
+
+  if (Option.isSome(bound.notSent) && !isMade("ignore")(bound.notSent.value))
+    endings.push([["notSent"], bound.notSent.value]);
+
+  endings.push(...unknownEndingsOf(bound.unknown));
 
   return endings;
 };
@@ -274,7 +400,7 @@ type BoundFields = {
   readonly keyJson: Schema.Codec<Values, Values>;
   readonly concurrency: Concurrency;
   readonly success: ErasedEnding;
-  readonly failure: Readonly<Record<string, ErasedEnding>>;
+  readonly failure: Readonly<Record<string, ErasedEnding | Ignore>>;
 };
 
 // A key's text from a value's key fields, by its key's walker: its key fields in name order as
@@ -307,6 +433,13 @@ const codecsOf = <F extends Fields>(fields: F, key: ReadonlyArray<keyof F & stri
 /**
  * A server write, declared once: inert until a machine commits it.
  */
+export type KeyedByOf<F extends Fields, Idem> =
+  Idem extends ReadonlyArray<infer K extends keyof F & string>
+    ? K extends keyof StructType<F>
+      ? StructType<F>[K]
+      : never
+    : Attempt["id"];
+
 export type Transaction<
   F extends Fields = Fields,
   A = never,
@@ -314,12 +447,14 @@ export type Transaction<
   R = never,
   Key extends ReadonlyArray<string> = ReadonlyArray<keyof F & string>,
   P = never,
+  C extends Concurrency = Concurrency,
+  Idem extends Idempotency<F> = "attempt",
 > = {
   readonly kind: "transaction";
   readonly id: string;
   readonly input: Schema.Struct<F>;
   readonly key: Key;
-  readonly concurrency: Concurrency;
+  readonly concurrency: C;
   readonly services: Services;
   readonly idempotency: Idempotency<F>;
   readonly commit: (
@@ -328,12 +463,54 @@ export type Transaction<
   ) => Effect.Effect<A, E, R>;
   readonly outcomes: {
     <Id extends string = string>(
-      endings: WriteEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>>>,
-    ): Bound<"write", R, StructType<F>, KeyRecord<F, Key>, Id>;
+      endings: WriteEndings<
+        E,
+        A,
+        Id,
+        MapperContext<
+          StructType<F>,
+          KeyRecord<F, Key>,
+          Attempt<StructType<F>, KeyRecord<F, Key>>,
+          P
+        >
+      >,
+    ): Bound<
+      "write",
+      R,
+      StructType<F>,
+      KeyRecord<F, Key>,
+      Id,
+      P,
+      C,
+      never,
+      never,
+      KeyedByOf<F, Idem>
+    >;
     <Id extends string = string>(
-      endings: WriteEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>>>,
+      endings: WriteEndings<
+        E,
+        A,
+        Id,
+        MapperContext<
+          StructType<F>,
+          KeyRecord<F, Key>,
+          Attempt<StructType<F>, KeyRecord<F, Key>>,
+          P
+        >
+      >,
       options: WriteOptions<A, StructType<F>>,
-    ): Bound<"write", R, StructType<F>, KeyRecord<F, Key>, Id>;
+    ): Bound<
+      "write",
+      R,
+      StructType<F>,
+      KeyRecord<F, Key>,
+      Id,
+      P,
+      C,
+      never,
+      never,
+      KeyedByOf<F, Idem>
+    >;
   };
 };
 
@@ -386,11 +563,15 @@ export type Resource<
   readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
   readonly outcomes: <
     Id extends string = string,
-    const X extends ReadEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>>> =
-      ReadEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>>>,
+    const X extends ReadEndings<
+      E,
+      A,
+      Id,
+      MapperContext<StructType<F>, KeyRecord<F, Key>, undefined>
+    > = ReadEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>, undefined>>,
   >(
     endings: X,
-  ) => Bound<"read", R, StructType<F>, KeyRecord<F, Key>, Id> &
+  ) => Bound<"read", R, StructType<F>, KeyRecord<F, Key>, Id, never, Concurrency, A, E> &
     (X extends { readonly value: unknown } ? Placed<A> : LookedUp);
   /**
    * A change of this read's entry at a key that replaces its data, for a commit's `optimistic` or
@@ -443,25 +624,27 @@ export const transaction = entry(
     const S extends Services,
     R extends ServiceIds<S>,
     P = never,
+    const C extends Concurrency = Concurrency,
+    const Idem extends Idempotency<F> = "attempt",
   >(config: {
     readonly id: string;
     readonly input: F;
     readonly key: Key;
-    readonly concurrency: Concurrency;
+    readonly concurrency: C;
     readonly services: S;
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted option takes its default, the Attempt's id
-    readonly idempotency?: Idempotency<F>;
+    readonly idempotency?: Idem;
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a write without progress reports none
     readonly progress?: ProgressSchema<P>;
     readonly commit: (
       input: StructType<F>,
       context: CommitContextOf<F, Key, P>,
     ) => Effect.Effect<A, E, R>;
-  }): Transaction<F, A, E, R, Key, P> => {
+  }): Transaction<F, A, E, R, Key, P, C, Idem> => {
     const identity = Symbol(config.id);
     const codecs = codecsOf(config.input, config.key);
 
-    const contract: Transaction<F, A, E, R, Key, P> = made(
+    const contract: Transaction<F, A, E, R, Key, P, C, Idem> = made(
       "contract",
       identity,
       {
@@ -477,9 +660,30 @@ export const transaction = entry(
           `${config.id}.outcomes`,
           // RETURN_TYPE: the bound contract carries its declarer's phantom types.
           <Id extends string>(
-            endings: WriteEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>>>,
+            endings: WriteEndings<
+              E,
+              A,
+              Id,
+              MapperContext<
+                StructType<F>,
+                KeyRecord<F, Key>,
+                Attempt<StructType<F>, KeyRecord<F, Key>>,
+                P
+              >
+            >,
             options: WriteOptions<A, StructType<F>> = {},
-          ): Bound<"write", R, StructType<F>, KeyRecord<F, Key>, Id> =>
+          ): Bound<
+            "write",
+            R,
+            StructType<F>,
+            KeyRecord<F, Key>,
+            Id,
+            P,
+            C,
+            never,
+            never,
+            KeyedByOf<F, Idem>
+          > =>
             made(
               "bound",
               identity,
@@ -577,6 +781,7 @@ export const resource = entry(
         lookup: entry(`${config.id}.lookup`, config.lookup),
         set: entry(`${config.id}.set`, (key: KeyRecord<F, Key>, value: A) => ({
           contract: config.id,
+          key,
           keyText: codecs.textOfKey(key),
           update: () => value,
           replaces: true,
@@ -585,6 +790,7 @@ export const resource = entry(
           `${config.id}.update`,
           (key: KeyRecord<F, Key>, update: (current: Readonly<A>) => A) => ({
             contract: config.id,
+            key,
             keyText: codecs.textOfKey(key),
             update: slot<ReadWrite["update"]>(`${config.id}.update`, update).run,
             replaces: false,
@@ -594,8 +800,13 @@ export const resource = entry(
           `${config.id}.outcomes`,
           // RETURN_TYPE: the bound contract carries its declarer's phantom types.
           <Id extends string>(
-            endings: ReadEndings<E, A, Id, MapperContext<StructType<F>, KeyRecord<F, Key>>>,
-          ): Bound<"read", R, StructType<F>, KeyRecord<F, Key>, Id> =>
+            endings: ReadEndings<
+              E,
+              A,
+              Id,
+              MapperContext<StructType<F>, KeyRecord<F, Key>, undefined>
+            >,
+          ): Bound<"read", R, StructType<F>, KeyRecord<F, Key>, Id, never, Concurrency, A, E> =>
             made(
               "bound",
               identity,

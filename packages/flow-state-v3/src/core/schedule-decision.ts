@@ -69,10 +69,12 @@ export type Next = Data.TaggedEnum<{
 export const Next = Data.taggedEnum<Next>();
 
 /**
- * A timer's firing, as its schedule's decision hears it: the schedule, the arming that fired
- * (never a key, so a new, restarted or removed timer cannot be taken for it) and its next step.
+ * A timer's firing, as its schedule's decision hears it: the schedule's slot and name, the arming
+ * that fired (never a key, so a new, restarted or removed timer cannot be taken for it) and its
+ * next step.
  */
 export type Firing = {
+  readonly slot: string;
   readonly name: string;
   readonly arming: ArmingId;
   readonly next: Next;

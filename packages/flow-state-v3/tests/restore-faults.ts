@@ -135,9 +135,10 @@ export const restoreFaults: ReadonlyArray<Fault> = [
     rule: "Restore I5",
     edits: [
       {
-        file: "src/core/ledger.ts",
-        find: "    const lanes = tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(a, b));",
-        replace: "    const lanes = tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(b, a));",
+        file: "src/core/lane-moves.ts",
+        find: "    for (const [id, lane] of tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(a, b)))",
+        replace:
+          "    for (const [id, lane] of tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(b, a)))",
       },
     ],
   },

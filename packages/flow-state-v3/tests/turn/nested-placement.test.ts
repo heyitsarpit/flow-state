@@ -6,10 +6,9 @@ import { loose } from "../../src/test/loose.ts";
 import { refusal } from "../refusals.ts";
 import { played } from "../rules/played.ts";
 
-// One declared schedule placed in a state and in a state below it: both are active at once, the
-// snapshot shows one timer per unkeyed name, and the two timers' issues could not be told apart,
-// so construction refuses the second placement. Placements in sibling states are never active
-// together and construct (Schedules R8, R15).
+// One declared schedule placed in a state and in a state below it: both construct and run
+// independent timers. Placements in sibling states also construct and run independently
+// (Schedules R8).
 const Nest = definition({
   id: "Nested/Lamp",
   states: [{ ON: ["A", "B"] }],
@@ -52,8 +51,8 @@ const SiblingMachine = machine(Nest, ({ S, E }) => ({
   },
 }));
 
-describe("one schedule placed in a state and in a state below it (Schedules R8, R15)", () => {
-  it("Schedules R8: a schedule placed in a state and again in its child is refused at the child's placement", () => {
+describe("one schedule placed in a state and in a state below it (Schedules R8)", () => {
+  it("Schedules R8: a schedule placed in a state and again in its child constructs", () => {
     expect(
       reasonsOf(() =>
         machine(Nest, ({ S, E }) =>
@@ -72,10 +71,10 @@ describe("one schedule placed in a state and in a state below it (Schedules R8, 
           }),
         ),
       ),
-    ).toEqual([["DuplicateName", "states.ON.states.A.schedules.tick"]]);
+    ).toEqual([]);
   });
 
-  it("Schedules R8: a schedule placed in a state and again two levels below it is refused at the lower placement", () => {
+  it("Schedules R8: a schedule placed in a state and again two levels below it constructs", () => {
     expect(
       reasonsOf(() =>
         machine(Deep, ({ S, E }) =>
@@ -98,7 +97,7 @@ describe("one schedule placed in a state and in a state below it (Schedules R8, 
           }),
         ),
       ),
-    ).toEqual([["DuplicateName", "states.ON.states.A.states.X.schedules.tick"]]);
+    ).toEqual([]);
   });
 
   it("Schedules R8: a schedule placed in two sibling states constructs, and each fires in its own state", async () => {

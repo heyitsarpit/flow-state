@@ -31,6 +31,8 @@ import {
   unusedWhileSaving,
   vacationEndedUnused,
 } from "./stories/structure.ts";
+import { nestedSchedulesStory } from "./stories/nested-schedules.ts";
+import { instanceRecheckedStory } from "./stories/schedules.ts";
 import { stories } from "./stories/usual.ts";
 
 /**
@@ -64,6 +66,8 @@ export const home = manifest({
     ...hubStories,
     manyRooms,
     seededStress,
+    instanceRecheckedStory,
+    nestedSchedulesStory,
     ...homeFragments.stories,
   },
   samples: [samples, hubSamples, tripSamples, readingsSamples, ...homeFragments.samples],

@@ -15,7 +15,6 @@ import {
   resource,
   send,
   transaction,
-  type UnknownEnding,
   type WriteEndings,
 } from "../../src/index.ts";
 
@@ -32,6 +31,8 @@ type Receipt = { readonly receipt: number };
 
 // What each mapper of `pay` and `look` reads beside its value: the call's input and its key.
 type IdContext = MapperContext<{ readonly id: string }, { readonly id: string }>;
+
+type ReadIdContext = MapperContext<{ readonly id: string }, { readonly id: string }, undefined>;
 
 const pay = transaction({
   id: "types/endings/pay",
@@ -76,9 +77,11 @@ describe("Compile R9, WriteLanes R3: a write's endings take the commit's values"
     >();
     expectTypeOf<PayEndings["success"]>().toEqualTypeOf<Ending<Receipt, string, IdContext>>();
     expectTypeOf<PayEndings["failure"]["Declined"]>().toEqualTypeOf<
-      Ending<Declined, string, IdContext>
+      Ending<Declined, string, IdContext> | Flow.Ignore
     >();
-    expectTypeOf<PayEndings["unknown"]>().toEqualTypeOf<UnknownEnding<string, IdContext>>();
+    expectTypeOf<PayEndings["unknown"]>().toEqualTypeOf<
+      WriteEndings<Declined | Busy, Receipt, string, IdContext>["unknown"]
+    >();
   });
 
   it("a success token whose payload no value fills", () => {
@@ -127,13 +130,15 @@ describe("Compile R9, WriteLanes R3: a write's endings take the commit's values"
       }),
     });
 
-    expectTypeOf<PayEndings["unknown"]>().toEqualTypeOf<UnknownEnding<string, IdContext>>();
+    expectTypeOf<PayEndings["unknown"]>().toEqualTypeOf<
+      WriteEndings<Declined | Busy, Receipt, string, IdContext>["unknown"]
+    >();
   });
 
   it("a mapper whose parameter is not the commit's value", () => {
     expectTypeOf<PayEndings["success"]>().toEqualTypeOf<Ending<Receipt, string, IdContext>>();
     expectTypeOf<PayEndings["failure"]["Declined"]>().toEqualTypeOf<
-      Ending<Declined, string, IdContext>
+      Ending<Declined, string, IdContext> | Flow.Ignore
     >();
 
     definition({
@@ -270,16 +275,16 @@ describe("Compile R9, Reads R1: a read's failures are its lookup's tags, each ma
     });
 
     expectTypeOf<Parameters<typeof look.outcomes>[0]>().toEqualTypeOf<
-      ReadEndings<Gone, { readonly cents: number }, string, IdContext>
+      ReadEndings<Gone, { readonly cents: number }, string, ReadIdContext>
     >();
     expectTypeOf<
-      PlacedEndings<{ readonly cents: number }, string, IdContext> &
-        ReadFailures<Gone, string, IdContext>
-    >().toExtend<ReadEndings<Gone, { readonly cents: number }, string, IdContext>>();
+      PlacedEndings<{ readonly cents: number }, string, ReadIdContext> &
+        ReadFailures<Gone, string, ReadIdContext>
+    >().toExtend<ReadEndings<Gone, { readonly cents: number }, string, ReadIdContext>>();
     expectTypeOf<
-      LookupEndings<{ readonly cents: number }, string, IdContext> &
-        ReadFailures<Gone, string, IdContext>
-    >().toExtend<ReadEndings<Gone, { readonly cents: number }, string, IdContext>>();
+      LookupEndings<{ readonly cents: number }, string, ReadIdContext> &
+        ReadFailures<Gone, string, ReadIdContext>
+    >().toExtend<ReadEndings<Gone, { readonly cents: number }, string, ReadIdContext>>();
   });
 });
 

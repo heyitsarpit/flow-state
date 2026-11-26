@@ -45,7 +45,6 @@ export const HeaterUnit = trait(
     memory: {
       room: Flow.initial(Schema.String, "kitchen"),
       beats: Flow.initial(Schema.Number, 0),
-      beatsWhilePending: Flow.initial(Schema.Number, 0),
       lastFiredAt: Flow.initial(Schema.Number, 0),
     },
   },
@@ -72,16 +71,10 @@ export const HeaterUnit = trait(
         ],
       },
       Heartbeat: {
-        updateMemory: ({ memory, event, operations }) => {
-          const row = O.setTarget.get(operations, { room: memory.room });
-          const pending = Option.isSome(row) && row.value.pending;
-
-          return {
-            beats: memory.beats + 1,
-            beatsWhilePending: pending ? memory.beatsWhilePending + 1 : memory.beatsWhilePending,
-            lastFiredAt: event.firedAt,
-          };
-        },
+        updateMemory: ({ memory, event }) => ({
+          beats: memory.beats + 1,
+          lastFiredAt: event.firedAt,
+        }),
       },
     },
   }),

@@ -38,12 +38,13 @@ export const makeFirings = (
       readonly scope: Option.Option<ActivationId>;
     },
   ) => {
-    const firedWith = metadata(due.tracked, due.run, due.dueAt);
+    const firedWith = metadata(schedule, due.tracked, due.run, due.dueAt);
 
     const firing: Firing = {
+      slot: schedule.slot,
       name: schedule.name,
       arming: due.run.arming,
-      next: next(incarnation, due.tracked, due.run),
+      next: next(incarnation, schedule.slot, due.tracked, due.run),
       scope: due.scope,
     };
 

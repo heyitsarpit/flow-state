@@ -30,6 +30,16 @@ type FieldsOf<X> = X extends Uncertain<infer F> ? F : X extends Fields ? X : nev
  */
 export type PayloadOf<X> = Schema.Struct<FieldsOf<X>>["Type"];
 
+/**
+ * The payload an event declares: its encoded fields record.
+ */
+export type PayloadEncodedOf<X> = Schema.Struct<FieldsOf<X>>["Encoded"];
+
+/**
+ * The empty record type shared across derivations.
+ */
+export type Empty = Record<never, never>;
+
 type Unwrapped<F> = F extends Private<infer G> ? G : F;
 
 type TypeOf<F> =
@@ -37,6 +47,13 @@ type TypeOf<F> =
     ? S["Type"]
     : Unwrapped<F> extends Plain
       ? Unwrapped<F>["Type"]
+      : never;
+
+type EncodedOf<F> =
+  Unwrapped<F> extends Branded<Kind> & { readonly schema: infer S extends Plain }
+    ? S["Encoded"]
+    : Unwrapped<F> extends Plain
+      ? Unwrapped<F>["Encoded"]
       : never;
 
 type OptionalKeys<M> = {
@@ -56,12 +73,26 @@ export type MemoryOf<M> = Flat<
   }
 >;
 
+/**
+ * A definition's memory as encoded: each field's Schema `Encoded` shape.
+ */
+export type MemoryEncodedOf<M> = Flat<
+  { readonly [K in Exclude<keyof M, OptionalKeys<M>>]: EncodedOf<M[K]> } & {
+    readonly [K in OptionalKeys<M>]?: EncodedOf<M[K]>;
+  }
+>;
+
 type PrivateKeys<M> = { readonly [K in keyof M]: M[K] extends Private ? K : never }[keyof M];
 
 /**
  * The memory an outside snapshot shows: every field but the `Flow.private` ones.
  */
 export type OutsideOf<M> = Omit<MemoryOf<M>, PrivateKeys<M>>;
+
+/**
+ * The memory an outside snapshot's Schema encodes to: every non-private field's `Encoded` shape.
+ */
+export type OutsideEncodedOf<M> = Omit<MemoryEncodedOf<M>, PrivateKeys<M>>;
 
 /**
  * The memory a handler may write: every field but the input fields, which name the actor.
@@ -72,6 +103,18 @@ export type WritableOf<M> = Omit<MemoryOf<M>, InputKeys<M>>;
  * What a creator supplies: the definition's `Flow.input` fields.
  */
 export type InputOf<M> = Flat<{ readonly [K in InputKeys<M>]: TypeOf<M[K]> }>;
+
+/**
+ * What a creator supplies, as its Schema encodes it.
+ */
+export type InputEncodedOf<M> = Flat<{ readonly [K in InputKeys<M>]: EncodedOf<M[K]> }>;
+
+/**
+ * Every external event envelope of `Ev` in its encoded form.
+ */
+export type EventEncodedOf<Ev> = {
+  readonly [K in keyof Ev & string]: Flat<Envelope<K, PayloadEncodedOf<Ev[K]>>>;
+}[keyof Ev & string];
 
 /**
  * A definition's declaration, as its type states it: a phantom key no value holds at run time.
@@ -183,8 +226,6 @@ type SlotFillings<D extends AnyDefinition, T> = [keyof T] extends [never]
   : Empty extends Fillings<Parts<D>, T>
     ? { readonly traits?: Fillings<Parts<D>, T> }
     : { readonly traits: Fillings<Parts<D>, T> };
-
-type Empty = Record<never, never>;
 
 type CompoundBody<D extends AnyDefinition, L, P extends string> = {
   readonly on?: Handlers<D>;

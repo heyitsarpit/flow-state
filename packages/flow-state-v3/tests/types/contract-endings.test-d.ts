@@ -125,9 +125,9 @@ describe("Operations O1, V1, WriteLanes R4: a contract and its endings", () => {
       }),
     });
 
-    expectTypeOf(transaction({ ...order, concurrency: "serialize" }).concurrency).toEqualTypeOf<
-      "serialize" | "cancel" | "latest" | "reject"
-    >();
+    expectTypeOf(
+      transaction({ ...order, concurrency: "serialize" }).concurrency,
+    ).toEqualTypeOf<"serialize">();
 
     void transaction({
       ...order,
@@ -168,7 +168,13 @@ describe("Operations O1, V1, WriteLanes R4: a contract and its endings", () => {
 describe("the reasons a commit's notSent mapper is told (WriteLanes R12, WriteAhead R16)", () => {
   it("NotSent's why is each reason a never-sent commit ends with, NoPersistence and Unencodable among them, and no other", () => {
     expectTypeOf<NotSentWhy>().toEqualTypeOf<
-      "Rejected" | "Cancelled" | "StorageFailure" | "Disposed" | "NoPersistence" | "Unencodable"
+      | "Rejected"
+      | "Cancelled"
+      | "StorageFailure"
+      | "Disposed"
+      | "NoPersistence"
+      | "Unencodable"
+      | "Restored"
     >();
   });
 });

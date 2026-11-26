@@ -1,8 +1,9 @@
-import { Option } from "effect";
+import { Option, type Schema } from "effect";
 import { Evidence, type EvidenceOf, type Member, type Part } from "../../core/evidence.ts";
-import type { Ending, ErasedEnding } from "../../contract.ts";
-import type { AnyDefinition, ActorRef, ReasonOfDecl } from "../../definition.ts";
+import type { BoundKey, Ending, ErasedEnding } from "../../contract.ts";
+import type { AnyDefinition, ActorRef, KeyOfDecl, ReasonOfDecl } from "../../definition.ts";
 import type { Parts } from "../../derive.ts";
+import type { SlotOf, SlotsOf } from "../../fragment-types.ts";
 import { definitionOfToken } from "../../events.ts";
 import { actorIdOf } from "../runtime.ts";
 import { scriptFault } from "./steps.ts";
@@ -18,28 +19,159 @@ export type Recorded<Ds extends AnyDefinition = AnyDefinition> = {
   readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
 };
 
-// A schedule's Paused or Resumed record of one definition: its schedule a declared name, and a
-// Paused record's reasons that schedule's declared reasons.
-type ScheduleRecordsOf<D extends AnyDefinition> = {
-  readonly [N in keyof Parts<D>["Schedules"] & string]:
-    | (Omit<EvidenceOf<"Paused">, "schedule" | "reasons"> & {
+type ScheduleKeyOf<Dc> = [KeyOfDecl<Dc>] extends [undefined] ? never : KeyOfDecl<Dc>;
+
+type ScheduleEntriesOf<Sch> = {
+  readonly [N in keyof Sch & string]:
+    | (Omit<EvidenceOf<"Paused">, "schedule" | "reasons" | "key"> & {
         readonly schedule: N;
-        readonly reasons: ReadonlyArray<ReasonOfDecl<Parts<D>["Schedules"][N]>>;
+        readonly key: Option.Option<ScheduleKeyOf<Sch[N]>>;
+        readonly reasons: ReadonlyArray<ReasonOfDecl<Sch[N]>>;
       })
-    | (Omit<EvidenceOf<"Resumed">, "schedule"> & { readonly schedule: N });
-}[keyof Parts<D>["Schedules"] & string];
+    | (Omit<EvidenceOf<"Resumed">, "schedule" | "key"> & {
+        readonly schedule: N;
+        readonly key: Option.Option<ScheduleKeyOf<Sch[N]>>;
+      });
+}[keyof Sch & string];
+
+type SlotSchedulesOf<S, Depth extends ReadonlyArray<0>> = Depth extends readonly [
+  0,
+  ...infer Next extends ReadonlyArray<0>,
+]
+  ? {
+      readonly [N in keyof S & string]: SlotOf<S[N]> extends infer Sl extends {
+        readonly decl: { readonly definition: AnyDefinition };
+      }
+        ? | ScheduleEntriesOf<Parts<Sl["decl"]["definition"]>["Schedules"]>
+          | SlotSchedulesOf<
+              SlotsOf<
+                Parts<Sl["decl"]["definition"]>["Tree"],
+                Parts<Sl["decl"]["definition"]>["Traits"]
+              >,
+              Next
+            >
+        : never;
+    }[keyof S & string]
+  : never;
+
+// A schedule's Paused or Resumed record of one definition and its placed slots: its schedule a
+// declared name, its key that schedule's declared key, and a Paused record's reasons that
+// schedule's declared reasons.
+type ScheduleRecordsOf<D extends AnyDefinition> = [keyof Parts<D>["Schedules"]] extends [never]
+  ? SlotSchedulesOf<SlotsOf<Parts<D>["Tree"], Parts<D>["Traits"]>, [0, 0, 0]>
+  : ScheduleEntriesOf<Parts<D>["Schedules"]>;
+
+type EmittedRecordsOf<D extends AnyDefinition> = {
+  readonly [K in keyof Parts<D>["Emits"] & string]: Omit<
+    EvidenceOf<"Emitted">,
+    "actor" | "name" | "payload"
+  > & {
+    readonly actor: { readonly machine: D["id"]; readonly name: string };
+    readonly name: K;
+    readonly payload: Schema.Struct<Parts<D>["Emits"][K]>["Type"];
+  };
+}[keyof Parts<D>["Emits"] & string];
+
+type PropsChangedRecordOf<D extends AnyDefinition> = Omit<
+  EvidenceOf<"PropsChanged">,
+  "actor" | "props"
+> & {
+  readonly actor: { readonly machine: D["id"]; readonly name: string };
+  readonly props: Parts<D>["Props"];
+};
+
+type WriteOperationsOf<O> = {
+  readonly [K in keyof O & string]: O[K] extends { readonly kind: "write" } ? K : never;
+}[keyof O & string];
+
+type SlotWritePairs<
+  S,
+  Depth extends ReadonlyArray<0>,
+  Prefix extends string = "",
+> = Depth extends readonly [0, ...infer Next extends ReadonlyArray<0>]
+  ? {
+      readonly [N in keyof S & string]: SlotOf<S[N]> extends infer Sl extends {
+        readonly decl: { readonly definition: AnyDefinition };
+        readonly each: unknown;
+      }
+        ? [Sl["each"]] extends [never]
+          ? | {
+                readonly [K in WriteOperationsOf<Parts<Sl["decl"]["definition"]>["Operations"]>]: {
+                  readonly name: `${Prefix}${N}.${K}`;
+                  readonly bound: Parts<Sl["decl"]["definition"]>["Operations"][K];
+                };
+              }[WriteOperationsOf<Parts<Sl["decl"]["definition"]>["Operations"]>]
+            | SlotWritePairs<
+                SlotsOf<
+                  Parts<Sl["decl"]["definition"]>["Tree"],
+                  Parts<Sl["decl"]["definition"]>["Traits"]
+                >,
+                Next,
+                `${Prefix}${N}.`
+              >
+          : | {
+                readonly [K in WriteOperationsOf<Parts<Sl["decl"]["definition"]>["Operations"]>]: {
+                  readonly name: `${Prefix}${N}.${string}.${K}`;
+                  readonly bound: Parts<Sl["decl"]["definition"]>["Operations"][K];
+                };
+              }[WriteOperationsOf<Parts<Sl["decl"]["definition"]>["Operations"]>]
+            | SlotWritePairs<
+                SlotsOf<
+                  Parts<Sl["decl"]["definition"]>["Tree"],
+                  Parts<Sl["decl"]["definition"]>["Traits"]
+                >,
+                Next,
+                `${Prefix}${N}.${string}.`
+              >
+        : never;
+    }[keyof S & string]
+  : never;
+
+type AllWritePairs<D extends AnyDefinition> =
+  | {
+      readonly [K in WriteOperationsOf<Parts<D>["Operations"]>]: {
+        readonly name: K;
+        readonly bound: Parts<D>["Operations"][K];
+      };
+    }[WriteOperationsOf<Parts<D>["Operations"]>]
+  | SlotWritePairs<SlotsOf<Parts<D>["Tree"], Parts<D>["Traits"]>, [0, 0, 0]>;
+
+type MintedFrom<D extends AnyDefinition, Pair> = Pair extends {
+  readonly name: infer N extends string;
+  readonly bound: infer B;
+}
+  ? Omit<EvidenceOf<"Minted">, "actor" | "operation" | "key"> & {
+      readonly actor: { readonly machine: D["id"]; readonly name: string };
+      readonly operation: N;
+      readonly key: BoundKey<B>;
+    }
+  : never;
+
+type MintedRecordsOf<D extends AnyDefinition> = MintedFrom<D, AllWritePairs<D>>;
+
+type NarrowedEvidenceOf<D extends AnyDefinition> =
+  | Exclude<
+      Evidence,
+      { readonly _tag: "Paused" | "Resumed" | "Published" | "Emitted" | "PropsChanged" | "Minted" }
+    >
+  | PublishedOf<D>
+  | EmittedRecordsOf<D>
+  | PropsChangedRecordOf<D>
+  | MintedRecordsOf<D>
+  | ScheduleRecordsOf<D>;
 
 /**
- * Every evidence record of a run of the definitions `Ds`: a schedule's Paused and Resumed records
- * typed by each definition's declaration, the rest as the Runtime records them.
+ * Every evidence record of a run of the definitions `Ds`: a schedule's Paused and Resumed records,
+ * plus Published, Emitted, PropsChanged and Minted typed by each definition's declaration, the
+ * rest as the Runtime records them.
  */
-export type EvidenceIn<Ds extends AnyDefinition> =
-  | Exclude<Evidence, { readonly _tag: "Paused" | "Resumed" }>
-  | (Ds extends AnyDefinition
-      ? string extends keyof Parts<Ds>["Schedules"]
-        ? EvidenceOf<"Paused" | "Resumed">
-        : ScheduleRecordsOf<Ds>
-      : never);
+export type EvidenceIn<Ds extends AnyDefinition> = Parts<Ds>["Tree"] extends
+  | readonly []
+  | readonly [unknown, ...ReadonlyArray<unknown>]
+  ? Ds extends AnyDefinition
+    ? NarrowedEvidenceOf<Ds>
+    : never
+  : Evidence;
 
 /**
  * An evidence record that names an event: a turn, a delivery, an event nothing handled, a denial
@@ -61,8 +193,8 @@ export type PublishedOf<D extends AnyDefinition> = Omit<
 
 type TokenOf<D extends AnyDefinition> = D["E"][keyof D["E"]];
 
-type Named<D extends AnyDefinition> = {
-  readonly machine: D["id"];
+type Named<D extends AnyDefinition, Id extends string = D["id"]> = {
+  readonly machine: Id;
   readonly states: Parts<D>["Leaves"];
   readonly events: keyof Parts<D>["Events"] & string;
   readonly operations: keyof Parts<D>["Operations"] & string;
@@ -115,12 +247,15 @@ export type NamedEvidence<
   R,
   D extends AnyDefinition,
   Ds extends AnyDefinition = AnyDefinition,
-> = NamedBy<R, Named<D>, Ds["id"]>;
+  Id extends string = D["id"],
+> = NamedBy<R, Named<D, Id>, Ds["id"]>;
+
+type TokenId<T> = T extends Ending<never, infer I> ? I : string;
 
 // The definition of a run's app that made a token; any definition when the run's app is erased.
 type DefinitionOf<Ds extends AnyDefinition, T> = AnyDefinition extends Ds
   ? AnyDefinition
-  : Extract<Ds, { readonly id: T extends Ending<never, infer I> ? I : string }>;
+  : Extract<Ds, { readonly id: TokenId<T> }>;
 
 // Any definition's event token, whatever its payload: what a name string is not.
 type AnyToken = ErasedEnding & { readonly tag: string };
@@ -133,7 +268,14 @@ export type Selector<R> = {
   <Ds extends AnyDefinition, T extends AppToken<Ds> & { readonly tag: string }>(
     run: Recorded<Ds>,
     token: T,
-  ): ReadonlyArray<NamedEvidence<R, DefinitionOf<Ds, T>, Ds>>;
+  ): ReadonlyArray<
+    NamedEvidence<
+      R,
+      DefinitionOf<Ds, T>,
+      Ds,
+      AnyDefinition extends Ds ? TokenId<T> : DefinitionOf<Ds, T>["id"]
+    >
+  >;
   <Ds extends AnyDefinition, D extends Ds>(
     run: Recorded<Ds>,
     token: NoInfer<TokenOf<D>>,
@@ -163,6 +305,7 @@ const NAMES_EVENT = {
   Recorded: false,
   Unhandled: true,
   InvalidInput: false,
+  RefetchDropped: false,
   InvalidUpdate: false,
   SendTargetAbsent: true,
   Denied: true,
@@ -342,8 +485,9 @@ export const publishedOf = entry(
   "publishedOf",
   <D extends Ds, Ds extends AnyDefinition = AnyDefinition>(run: Recorded<Ds>, ref: ActorRef<D>) => {
     const id = actorIdOf(ref);
+    const records: ReadonlyArray<Evidence> = run.evidence;
 
-    return run.evidence.filter(
+    return records.filter(
       // SAFETY: a Published record of this actor holds a leaf of its definition and the memory it declares, each field its decoded value.
       // RETURN_TYPE: a type guard types the actor's records by its definition.
       (e): e is PublishedOf<D> =>

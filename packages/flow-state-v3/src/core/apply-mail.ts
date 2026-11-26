@@ -83,14 +83,14 @@ export const makeMail =
         if (Option.isSome(after)) {
           const incarnation = after.value;
 
-          for (const { tracked, run, scope } of overdue)
+          for (const { slot, tracked, run, scope } of overdue)
             tx.enqueue(
               Mail.Firing({
                 actor: incarnation.actor,
                 incarnation: incarnation.id,
                 scope,
-                schedule: tracked.name,
-                track: trackOf(tracked.name, tracked.key),
+                schedule: slot,
+                track: trackOf(slot, tracked.key),
                 arming: run.arming,
               }),
             );

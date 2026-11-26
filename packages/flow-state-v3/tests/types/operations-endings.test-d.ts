@@ -167,10 +167,8 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
       | "Unencodable"
       | "Restored";
 
-    // @ts-expect-error Operations O3: builds Restored NotSentWhy; delete when built
     expectTypeOf<NotSentWhy>().toEqualTypeOf<ExpectedNotSentWhy>();
 
-    // @ts-expect-error Operations O3: builds Flow.Unknown; delete when built
     expectTypeOf<Flow.Unknown>().toEqualTypeOf<ExpectedUnknown>();
   });
 
@@ -217,18 +215,14 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
     ).toEqualTypeOf<typeof baseFetch>();
 
     submit.outcomes({
-      // @ts-expect-error Operations O3: builds MapperContext; delete when built
       success: E.Saved.from((_v, { attempt, progress, key }) => {
         expectTypeOf(attempt).toEqualTypeOf<Attempt<SubmitInput, SubmitKey>>();
         expectTypeOf(progress).toEqualTypeOf<number | undefined>();
 
         return { orderId: key.orderId, progress: progress ?? 0, attemptId: attempt.id };
       }),
-      // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
       failure: { Declined: Flow.ignore },
-      // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
       notSent: Flow.ignore,
-      // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
       unknown: Flow.ignore,
     });
 
@@ -239,7 +233,6 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
         attemptId: "a",
       })),
       failure: {
-        // @ts-expect-error Operations O3: builds MapperContext; delete when built
         Declined: E.Denied.from((e, { attempt, progress }) => {
           expectTypeOf(attempt).toEqualTypeOf<Attempt<SubmitInput, SubmitKey>>();
           expectTypeOf(progress).toEqualTypeOf<number | undefined>();
@@ -247,7 +240,6 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
           return { code: e.code };
         }),
       },
-      // @ts-expect-error Operations O3: builds MapperContext; delete when built
       notSent: E.NotSent.from((n, { attempt, progress }) => {
         expectTypeOf(attempt).toEqualTypeOf<Attempt<SubmitInput, SubmitKey> | undefined>();
         expectTypeOf(progress).toEqualTypeOf<number | undefined>();
@@ -255,14 +247,10 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
         return { why: n.why, hasAttempt: attempt !== undefined };
       }),
       unknown: {
-        // @ts-expect-error Operations O3: builds unknownRecord; delete when built
-        Outcome: E.UnsureOutcome.from((u) => ({ errorTag: String(u) })),
+        Outcome: E.UnsureOutcome.from((u) => ({ errorTag: u._tag })),
         StillUnknown: E.UnsureStill,
-        // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
         Cancelled: Flow.ignore,
-        // @ts-expect-error Operations O3: builds unknownRecord; delete when built
         Restored: E.UnsureRestored.from((_u, { key }) => ({ keyId: key.orderId })),
-        // @ts-expect-error Operations O3: builds unknownRecord; delete when built
         otherwise: E.UnsureOther.from((u) => ({ tag: u._tag })),
       },
     });
@@ -273,14 +261,11 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
         progress: 0,
         attemptId: "a",
       })),
-      // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
       failure: { Declined: Flow.ignore },
       // @ts-expect-error Operations O3: builds notSent attempt and narrows Attempt | undefined before reading id
       notSent: E.NotSent.from((n, ctx) => ({ why: n.why, hasAttempt: ctx.attempt.id.length > 0 })),
       unknown: {
-        // @ts-expect-error Operations O3: builds Flow.ignore on unknown key; delete when built
         Restored: Flow.ignore,
-        // @ts-expect-error Operations O3: builds unknownRecord; delete when built
         otherwise: E.UnsureOther.from((u, ctx) => ({ tag: `${u._tag}:${ctx.key.orderId}` })),
       },
     });
@@ -291,12 +276,9 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
         progress: 0,
         attemptId: "a",
       })),
-      // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
       failure: { Declined: Flow.ignore },
       unknown: {
-        // @ts-expect-error Operations O3: builds unknownRecord; delete when built
         Outcome: E.UnsureOutcome.from((u) => ({ errorTag: u._tag })),
-        // @ts-expect-error Operations O3: builds Flow.ignore on unknown otherwise; delete when built
         otherwise: Flow.ignore,
       },
     });
@@ -310,7 +292,6 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
     ).toEqualTypeOf<typeof basePlain>();
 
     plainWrite.outcomes({
-      // @ts-expect-error Operations O3: builds MapperContext; delete when built
       success: E.PlainSaved.from((_v, { key, progress }) => {
         expectTypeOf(progress).toEqualTypeOf<undefined>();
 
@@ -330,7 +311,6 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
     });
 
     fetchOrder.outcomes({
-      // @ts-expect-error Operations O3: builds MapperContext; delete when built
       success: E.Loaded.from((_v, { attempt, progress, key }) => {
         expectTypeOf(attempt).toEqualTypeOf<undefined>();
         expectTypeOf(progress).toEqualTypeOf<undefined>();
@@ -339,9 +319,7 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
       }),
       failure: {
         Missed: E.LoadFailed,
-        // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
         Defect: Flow.ignore,
-        // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
         Interrupted: Flow.ignore,
       },
     });
@@ -360,18 +338,14 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
           attemptId: "a",
         })),
         failure: { Declined: E.Denied.from((e) => ({ code: e.code })) },
-        // @ts-expect-error Operations O3: builds MapperContext on single-event unknown; delete when built
         unknown: E.UnsureOther.from((u, { input, attempt, progress, key }) => {
-          // FLOW_STATE_ALLOW_UNKNOWN: current single-event unknown callback parameter before Flow.Unknown wiring
-          expectTypeOf(u).toEqualTypeOf<unknown>();
-          // @ts-expect-error Operations O3: builds Flow.Unknown on single-event unknown; delete when built
           expectTypeOf(u).toEqualTypeOf<ExpectedUnknown>();
           expectTypeOf(input).toEqualTypeOf<SubmitInput>();
           expectTypeOf(attempt).toEqualTypeOf<Attempt<SubmitInput, SubmitKey>>();
           expectTypeOf(progress).toEqualTypeOf<number | undefined>();
           expectTypeOf(key).toEqualTypeOf<SubmitKey>();
 
-          return { tag: `${String(u)}:${key.orderId}` };
+          return { tag: `${u._tag}:${key.orderId}` };
         }),
       }),
     ).toEqualTypeOf<typeof baseSubmit>();
@@ -385,7 +359,6 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
         })),
         failure: { Declined: E.Denied.from((e) => ({ code: e.code })) },
         unknown: E.UnsureOther.from((u, ctx) => ({
-          // @ts-expect-error Operations O3: single-event unknown mapper receives Flow.Unknown._tag; delete when built
           tag: `${u._tag}:${ctx.key.orderId}`,
         })),
       }),
@@ -408,16 +381,12 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
       plainWrite.outcomes({
         success: E.PlainSaved.from((_v, { key }) => ({ orderId: key.orderId })),
         failure: {},
-        // @ts-expect-error Operations O3: single-event plain unknown MapperContext; delete when built
         unknown: E.UnsureOther.from((u, { attempt, progress, key }) => {
-          // FLOW_STATE_ALLOW_UNKNOWN: current single-event plain unknown parameter before Flow.Unknown wiring
-          expectTypeOf(u).toEqualTypeOf<unknown>();
-          // @ts-expect-error Operations O3: single-event plain unknown receives Flow.Unknown; delete when built
           expectTypeOf(u).toEqualTypeOf<ExpectedUnknown>();
           expectTypeOf(attempt).toEqualTypeOf<Attempt<SubmitKey, SubmitKey>>();
           expectTypeOf(progress).toEqualTypeOf<undefined>();
 
-          return { tag: `${String(u)}:${key.orderId}` };
+          return { tag: `${u._tag}:${key.orderId}` };
         }),
       }),
     ).toEqualTypeOf<typeof basePlain>();
@@ -505,7 +474,6 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
 
   it("NotSentWhy includes Restored so exhaustive matches cover every runtime reason", () => {
     expectTypeOf<"Cancelled" extends NotSentWhy ? true : false>().toEqualTypeOf<true>();
-    // @ts-expect-error Operations O3: builds Restored NotSentWhy; delete when built
     expectTypeOf<"Restored" extends NotSentWhy ? true : false>().toEqualTypeOf<true>();
   });
 });

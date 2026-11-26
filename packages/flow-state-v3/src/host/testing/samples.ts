@@ -124,7 +124,7 @@ export const samplesOf = entry(
     const subject = options.story[SubjectId];
     const steps = options.steps(options.story).steps.slice(own.length);
 
-    return {
+    const built: Samples = {
       id: options.id,
       story: storyOf(subject, options.story.id, own),
       setup: options.names.setup,
@@ -148,6 +148,10 @@ export const samplesOf = entry(
       controls: options.controls,
       values: Object.entries(options.values).map(([name, value]) => ({ name, value })),
     };
+
+    // SAFETY: options are typed by DefinitionsOf<S>, so the steps, edges, and values all belong to Ds.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- erased steps narrow to DefinitionsOf<S>
+    return built as Samples<DefinitionsOf<S>>;
   },
 );
 

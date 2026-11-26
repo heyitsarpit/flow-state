@@ -54,11 +54,13 @@ export type { OutcomeFailure, OutcomeUnknown } from "./flow.ts";
 
 export { deny, Flow, Outcome } from "./flow.ts";
 
-export { actorRef, app, runtimeSetup } from "./host/runtime.ts";
+export { actorRef, app, check, GuardOutcome, runtimeSetup } from "./host/runtime.ts";
 
 export { RuntimeDefaults } from "./core/defaults.ts";
 
-export type { ReadRow } from "./core/rows.ts";
+export { ReadRow } from "./core/rows.ts";
+
+export type { WriteRow } from "./core/rows.ts";
 
 export type {
   Actor,

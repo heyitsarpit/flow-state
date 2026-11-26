@@ -1,4 +1,4 @@
-import { Data, Effect, Schema } from "effect";
+import { Data, Effect, type Option, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
   type BodyTokens,
@@ -142,7 +142,6 @@ describe("Operations R3, O2, O6: read placements subscribe, placeholder, and opt
                   },
                 },
               ),
-              // @ts-expect-error Operations O2: builds subscribe.each; delete when built
               O.itemsRead.subscribe.each(({ memory }) => [{ filter: memory.filter }]),
             ],
             on: {
@@ -176,7 +175,6 @@ describe("Operations R3, O2, O6: read placements subscribe, placeholder, and opt
     const hItems = HostDef.O.itemsRead;
 
     expectTypeOf(
-      // @ts-expect-error Operations O2: builds subscribe.each array; delete when built
       hItems.subscribe.each(({ memory }) => memory.filters.map((f) => ({ filter: f }))),
     ).toEqualTypeOf(hItems.subscribe(({ memory }) => ({ filter: memory.filter })));
 
@@ -193,14 +191,13 @@ describe("Operations R3, O2, O6: read placements subscribe, placeholder, and opt
                 type ExpectedPrev =
                   | {
                       readonly data: {
-                        readonly items: ReadonlyArray<string>;
-                        readonly total: number;
+                        items: string[];
+                        total: number;
                       };
                       readonly input: { readonly filter: string };
                     }
                   | undefined;
 
-                // @ts-expect-error Operations O2: builds exact PlaceholderArg (A without | undefined from ~value?); delete when built
                 expectTypeOf(previous).toEqualTypeOf<ExpectedPrev>();
 
                 return previous === undefined
@@ -259,11 +256,8 @@ describe("Machines O4: check(snapshot, event) evaluates guards from snapshot wit
 
     expectTypeOf(Menu.id).toEqualTypeOf<"Palette/Menu">();
 
-    // @ts-expect-error Machines O4: builds check; delete when built
     expectTypeOf(p.check(menuSnap, enter)).toEqualTypeOf<ExpectedGuardOutcome>();
-    // @ts-expect-error Machines O4: builds check; delete when built
     expectTypeOf(p.check(hostSnap, ping)).toEqualTypeOf<ExpectedGuardOutcome>();
-    // @ts-expect-error Machines O4: builds check; delete when built
     expectTypeOf(p.check(hostOutsideSnap, ping)).toEqualTypeOf<ExpectedGuardOutcome>();
     // @ts-expect-error Machines O4: refuses event from another definition
     expectTypeOf(p.check(menuSnap, stray)).toEqualTypeOf<ExpectedGuardOutcome>();
@@ -274,7 +268,6 @@ describe("Machines O4: check(snapshot, event) evaluates guards from snapshot wit
     // @ts-expect-error Machines O4: refuses non-Snapshot value
     expectTypeOf(p.check({}, enter)).toEqualTypeOf<ExpectedGuardOutcome>();
 
-    // @ts-expect-error Machines O4: zero-annotation check helper infers boolean; delete when built
     expectTypeOf(p.check(menuSnap, enter)._tag === "Allowed").toEqualTypeOf<boolean>();
   });
 });
@@ -297,11 +290,6 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     const paused = hostRun.evidence.flatMap((e) => (e._tag === "Paused" ? [e] : []));
     const resumed = hostRun.evidence.flatMap((e) => (e._tag === "Resumed" ? [e] : []));
 
-    // FLOW_STATE_ALLOW_UNKNOWN: current erased Values payload on EvidenceIn
-    type ValuesOpt = Readonly<Record<string, unknown>> | undefined;
-
-    expectTypeOf(published[0]?.memory).toEqualTypeOf<ValuesOpt>();
-
     type ExpMem =
       | {
           readonly topic: string;
@@ -316,7 +304,7 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
 
     type ExpMintedKey = { readonly filter: string } | undefined;
 
-    type ExpSchedKey = { readonly item: string } | undefined;
+    type ExpSchedKey = Option.Option<{ readonly item: string }> | undefined;
 
     const pMem = published[0]?.memory;
     const ePay = emitted[0]?.payload;
@@ -325,23 +313,17 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     const psKey = paused[0]?.key;
     const rsKey = resumed[0]?.key;
 
-    // @ts-expect-error Types R1: builds EvidencePayloadTypes; delete when built
     expectTypeOf(pMem).toEqualTypeOf<ExpMem>();
     // @ts-expect-error Types R1: Published memory never accepts wrong field shape
     expectTypeOf(pMem).toEqualTypeOf<{ readonly wrong: number } | undefined>();
-    // @ts-expect-error Types R1: builds EvidencePayloadTypes; delete when built
     expectTypeOf(ePay).toEqualTypeOf<ExpEmit>();
     // @ts-expect-error Types R1: Emitted payload is { message: string }, never number
     expectTypeOf(ePay).toEqualTypeOf<number | undefined>();
-    // @ts-expect-error Types R1: builds EvidencePayloadTypes; delete when built
     expectTypeOf(pcProps).toEqualTypeOf<ExpProps>();
     // @ts-expect-error Types R1: PropsChanged props holds limit, never string
     expectTypeOf(pcProps).toEqualTypeOf<string | undefined>();
-    // @ts-expect-error Types R1: builds EvidencePayloadTypes; delete when built
     expectTypeOf(mKey).toEqualTypeOf<ExpMintedKey>();
-    // @ts-expect-error Types R1: builds EvidencePayloadTypes; delete when built
     expectTypeOf(psKey).toEqualTypeOf<ExpSchedKey>();
-    // @ts-expect-error Types R1: builds EvidencePayloadTypes; delete when built
     expectTypeOf(rsKey).toEqualTypeOf<ExpSchedKey>();
   });
 
@@ -356,11 +338,6 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     expectTypeOf(sentSteps[0]).toEqualTypeOf<
       Extract<HostStep, { readonly _tag: "send" }> | undefined
     >();
-
-    // FLOW_STATE_ALLOW_UNKNOWN: current erased Values patch on StepOf
-    type ValuesOpt = Readonly<Record<string, unknown>> | undefined;
-
-    expectTypeOf(patched[0]?.patch).toEqualTypeOf<ValuesOpt>();
 
     type ExpectedCreateInput = { readonly topic: string } | undefined;
 
@@ -383,24 +360,18 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     const emitPayload = emittedSteps[0]?.emits[0]?.payload;
     const sentEv = sentSteps[0]?.event;
 
-    expectTypeOf(createdInput).toEqualTypeOf<ValuesOpt>();
-    // @ts-expect-error Types R1: builds StepDataTypes (create.input preserves Flow.input); delete when built
     expectTypeOf(createdInput).toEqualTypeOf<ExpectedCreateInput>();
     // @ts-expect-error Types R1: create step input holds topic string, never number
     expectTypeOf(createdInput).toEqualTypeOf<number | undefined>();
-    // @ts-expect-error Types R1: builds StepDataTypes; delete when built
     expectTypeOf(createdProps).toEqualTypeOf<ExpectedPatch>();
     // @ts-expect-error Types R1: create step props holds limit, never string
     expectTypeOf(createdProps).toEqualTypeOf<string | undefined>();
-    // @ts-expect-error Types R1: builds StepDataTypes; delete when built
     expectTypeOf(patchedProps).toEqualTypeOf<ExpectedPatch>();
     // @ts-expect-error Types R1: props patch holds limit, never string
     expectTypeOf(patchedProps).toEqualTypeOf<string | undefined>();
-    // @ts-expect-error Types R1: builds StepDataTypes; delete when built
     expectTypeOf(emitPayload).toEqualTypeOf<ExpectedStepEmits>();
     // @ts-expect-error Types R1: emit payload is { message: string }, never number
     expectTypeOf(emitPayload).toEqualTypeOf<number | undefined>();
-    // @ts-expect-error Types R1: builds StepDataTypes; delete when built
     expectTypeOf(sentEv).toEqualTypeOf<ExpectedSendEv | undefined>();
     // @ts-expect-error Types R1: send step event never accepts number
     expectTypeOf(sentEv).toEqualTypeOf<number | undefined>();
@@ -416,8 +387,6 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     // oxlint-disable-next-line lint-bomb/no-object-type -- verifies Flow.state trait parameter is narrower than bare unknown/object
     type AcceptsArbitraryObject = object extends TraitSlotParam ? true : false;
 
-    expectTypeOf<AcceptsArbitraryObject>().toEqualTypeOf<true>();
-    // @ts-expect-error Types R1: builds PlacedStateTraits; delete when built
     expectTypeOf<AcceptsArbitraryObject>().toEqualTypeOf<false>();
   });
 
@@ -470,20 +439,15 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
       ({ S }) => ({ default: S.OPEN }),
     );
 
-    // @ts-expect-error Types R1, Machines PT5: Fragment shares Props face (Empty); delete when built
     expectTypeOf<typeof w.Props.Type>().toEqualTypeOf<Record<never, never>>();
     // @ts-expect-error Types R1: Fragment Props is Empty, never number
     expectTypeOf<typeof w.Props.Type>().toEqualTypeOf<number>();
-    // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
     expectTypeOf<typeof BaseWidget.Props.Type>().toEqualTypeOf<Record<never, never>>();
-    // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
     expectTypeOf<typeof w.Snapshot.Type>().toEqualTypeOf<{
       readonly state: never;
       readonly memory: { readonly max: number; readonly n: number };
     }>();
-    // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
     expectTypeOf<typeof sub.Props.Type>().toEqualTypeOf<Record<never, never>>();
-    // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
     expectTypeOf<typeof sub.Snapshot.Type>().toEqualTypeOf<{
       readonly state: "OPEN";
       readonly memory: Record<never, never>;

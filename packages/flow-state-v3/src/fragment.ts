@@ -21,6 +21,7 @@ import {
   type MemoryConfig,
   type NamesOf,
   type ScheduleDecls,
+  SHARED_DEFINITION_KEYS,
   type StateTree,
 } from "./definition.ts";
 import type { BodyTokens, FragmentBody, Parts } from "./derive.ts";
@@ -243,16 +244,7 @@ const fragmentOf = (kind: "trait" | "subroutine", config: FragmentConfig, body: 
   const { each, resumable, resetOn, plain } = placementsOf({ fragment: compiled, events: hosted });
 
   const face = {
-    id: config.id,
-    M: definition.M,
-    S: definition.S,
-    E: definition.E,
-    O: definition.O,
-    Event: definition.Event,
-    State: definition.State,
-    Input: definition.Input,
-    Memory: definition.Memory,
-    Emits: definition.Emits,
+    ...Object.fromEntries(SHARED_DEFINITION_KEYS.map((key) => [key, definition[key]])),
     exits: tokens.exits,
     callbacks: tokens.callbacks,
     guards: tokens.guards,

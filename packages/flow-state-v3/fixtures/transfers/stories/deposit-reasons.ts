@@ -17,7 +17,7 @@ import { Deposits, DepositsFake, DepositsLive } from "../machines/deposit.ts";
 import { available } from "../operations/reads.ts";
 import { Bank } from "../server/bank.ts";
 import { AccountsFake, AvailableFake, BankFake } from "../server/layer.ts";
-import { depositTracked, queuedTransfer, rejectTransfer } from "./deposit-contracts.ts";
+import { depositTracked, queuedTransfer, rejectTransfer } from "../operations/deposit-contracts.ts";
 
 export const DepositReasons = definition({
   id: "Bank/DepositReasons",
@@ -129,6 +129,7 @@ export const DepositReasons = definition({
     available: available.outcomes({
       success: E.BalanceLoaded.from((r) => ({ cents: r.cents })),
       failure: {
+        NoAnswer: Flow.ignore,
         Defect: Flow.ignore,
         Interrupted: Flow.ignore,
       },

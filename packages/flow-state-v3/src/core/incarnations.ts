@@ -9,7 +9,7 @@ import { Change, How, Origin } from "./change.ts";
 import { makeSchedules } from "./schedules.ts";
 import { makeScheduleRestore } from "./schedule-restore.ts";
 import { Act } from "./evidence-of.ts";
-import { laneKeyText } from "./lane-moves.ts";
+import { laneKeyText, retargetedLane } from "./lane-moves.ts";
 import type { LaneSteps } from "./lanes.ts";
 import type { EntrySteps } from "./entries.ts";
 import { isEntryKey } from "./entry-store.ts";
@@ -28,7 +28,6 @@ import {
   laneId,
   type LaneId,
   Mail,
-  OwnedBy,
   Phase,
   Place,
   byStart,
@@ -214,14 +213,7 @@ export const makeIncarnations = (
 
     const newId = laneId(target.actor, lane.operation, text, subject);
     tx.dropLane(oldId);
-    tx.putLane(newId, {
-      ...lane,
-      actor: target.actor,
-      head: {
-        ...lane.head,
-        owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),
-      },
-    });
+    tx.putLane(newId, retargetedLane(lane, target.actor));
     retargetLaneRecords(lane.actor, oldId, target.actor, newId);
 
     if ((tx.world().lanesOfActor.get(oldKey)?.size ?? 0) === 0) tx.drop("localInputs", oldKey);

@@ -28,7 +28,7 @@ export const makeAnswers = (tx: Tx, lanes: LaneSteps, entries: EntrySteps) => {
       Success: ({ value }) => classified("success", "success", value),
       Failure: ({ reason, error }) => classified("failure", reason, error),
       Unknown: ({ reason, error }) => classified("unknown", reason, error),
-      Defect: () => classified("unknown", "Defect", undefined),
+      Defect: ({ cause }) => classified("unknown", "Defect", cause),
       Interrupted: () => classified("unknown", "Interrupted", undefined),
     });
 

@@ -26,9 +26,9 @@ describe("a definition declares its schedules (Types R8; Schedules R16)", () => 
       | "callback"
       | "guard"
       | "optional"
+      | "ignore"
     >();
 
-    // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
     expectTypeOf<"ignore" extends keyof typeof Flow ? true : false>().toEqualTypeOf<true>();
   });
 });

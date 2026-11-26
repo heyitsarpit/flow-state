@@ -7,7 +7,9 @@ import type {
   MemoryConfig,
   StateTree,
 } from "./definition.ts";
-import type { Declared, InputOf, MemoryOf, PayloadOf } from "./derive.ts";
+import type { Exactly as ExcessKeys } from "./contract-reads.ts";
+import type { Declared, Empty, InputOf, MemoryOf, PayloadOf } from "./derive.ts";
+import type { SharedDefinitionKey } from "./definition.ts";
 import type { NamesOf } from "./state-tree.ts";
 import type {
   Callback,
@@ -22,8 +24,6 @@ import type { Denial } from "./core/compiled.ts";
 import type { EmitsConfig } from "./declaration-of.ts";
 import type { Branded } from "./made.ts";
 import type { ActionToken, GuardToken, Handler, Port, ScheduleDecls } from "./tokens.ts";
-
-type Empty = Record<never, never>;
 
 type Events = Readonly<Record<string, EventFields>>;
 
@@ -46,7 +46,7 @@ export type FragmentDecl = {
  */
 export type PortArg<M, P> = { readonly memory: M; readonly event: P; readonly payload: P };
 
-type Exactly<R, T> = R & { readonly [K in Exclude<keyof R, keyof T>]: never };
+type Exactly<R, T> = R & ExcessKeys<R, T>;
 
 /**
  * One port of a fragment as its body names it: bare for an empty payload, `.from(f)` to compute
@@ -146,23 +146,7 @@ export type Placement<F, Each = never, R = never> = Branded<"placement"> & {
  * `Input` and `Memory` Schemas, its `exits` and `callbacks` tokens, and the options it is placed by.
  */
 export type Fragment<X extends FragmentDecl> = Branded<"fragment"> &
-  Pick<
-    X["definition"],
-    Extract<
-      | typeof Declared
-      | "id"
-      | "M"
-      | "S"
-      | "E"
-      | "O"
-      | "Event"
-      | "State"
-      | "Input"
-      | "Memory"
-      | "Emits",
-      keyof X["definition"]
-    >
-  > & {
+  Pick<X["definition"], Extract<SharedDefinitionKey, keyof X["definition"]>> & {
     // A phantom type: what the declaration states beside its definition.
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom key no value holds: it types the fragment only
     readonly "~fragment"?: X;

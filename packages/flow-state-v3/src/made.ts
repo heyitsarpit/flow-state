@@ -53,7 +53,8 @@ export type Kind =
   | "exitTo"
   | "emit"
   | "guardPort"
-  | "optional";
+  | "optional"
+  | "ignore";
 
 /**
  * A type's kind of made value, as a phantom key: what tells one kind from another in the types.

@@ -101,8 +101,9 @@ export const endingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/lane-moves.ts",
-        find: "      ...oweOf(at, Option.some(head.id), head.input, head.owner),",
-        replace: "      ...oweOf(at, Option.some(head.id), head.input, OwnedBy.Root()),",
+        find: "      ...oweOf(at, Option.some(head.id), head.input, head.owner, attemptedOf(head)),",
+        replace:
+          "      ...oweOf(at, Option.some(head.id), head.input, OwnedBy.Root(), attemptedOf(head)),",
       },
     ],
   },

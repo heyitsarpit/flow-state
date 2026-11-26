@@ -1,4 +1,4 @@
-import { Data, type Option } from "effect";
+import { type Cause, Data, type Option } from "effect";
 import type { Values } from "./compiled.ts";
 import type { CleanupOf } from "./evidence.ts";
 import type { ActorId, CallId, Marks, Ticket, TicketId, Use, Wiring } from "./world.ts";
@@ -13,7 +13,7 @@ export type CallResult = Data.TaggedEnum<{
   Failure: { reason: string; error: unknown };
   // FLOW_STATE_ALLOW_UNKNOWN: a call's value and error are the contract's own, mapped at admission.
   Unknown: { reason: string; error: unknown };
-  Defect: {};
+  Defect: { cause: Cause.Cause<unknown> };
   Interrupted: {};
 }>;
 

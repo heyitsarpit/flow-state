@@ -171,6 +171,8 @@ export const Subject = Schema.Literals([
   "prop",
   "publicEvent",
   "internalEvent",
+  "unknownOtherwise",
+  "ignore",
   "configuration",
 ]);
 

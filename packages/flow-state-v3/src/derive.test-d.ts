@@ -40,12 +40,6 @@ describe("the mapper context row (Types R10, MapperTypes)", () => {
 
     type ActualContext = Contract.MapperContext<BoundInput<Bound>, BoundKey<Bound>>;
 
-    expectTypeOf<ActualContext>().toEqualTypeOf<{
-      readonly input: { readonly account: string; readonly cents: number };
-      readonly key: { readonly account: string };
-    }>();
-
-    // @ts-expect-error Operations O3: builds MapperContext; delete when built
     expectTypeOf<ActualContext>().toEqualTypeOf<FullContext>();
 
     // @ts-expect-error Types R10: the key is the picked record, not the whole input

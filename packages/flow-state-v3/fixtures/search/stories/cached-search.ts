@@ -1,7 +1,15 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  machine,
+  ReadRow,
+  runtimeSetup,
+} from "../../../src/index.ts";
 import { SearchLive } from "../adapters/search.ts";
 import { searchApp } from "../app.ts";
 import { results } from "../operations/reads.ts";
@@ -32,7 +40,7 @@ export const CachedSearch = definition({
   operations: ({ E }) => ({
     results: results.outcomes({
       value: E.Loaded.from((r, { key }) => ({ q: key.q, total: r.total })),
-      failure: { Defect: E.ReadFailed, Interrupted: E.ReadFailed },
+      failure: { NoResponse: E.ReadFailed, Defect: E.ReadFailed, Interrupted: E.ReadFailed },
     }),
     savePin: saveSearch.outcomes({
       success: E.Saved,
@@ -117,3 +125,5 @@ export const setEmptyEntryStory = searchStory("search/set-empty-entry")
   .checkpoint("optimisticEmptySet")
   .world(Catalog.save.release())
   .checkpoint("settledAfterSet");
+
+export const isReadyRow = (row: ReadRow) => ReadRow.$is("Ready")(row);

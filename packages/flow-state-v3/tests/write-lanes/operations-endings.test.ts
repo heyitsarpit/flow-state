@@ -1,16 +1,18 @@
-import { Option } from "effect";
+import { Option, Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
+import { turnsOf } from "../../src/host/testing/index.ts";
 import { FlowError, ReadRow, definition, Flow } from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
 import { BalanceCard } from "../../fixtures/transfers/machines/balance-card.ts";
-import { depositTracked } from "../../fixtures/transfers/pending/deposit-contracts.ts";
+import { depositTracked } from "../../fixtures/transfers/operations/deposit-contracts.ts";
 import { card } from "../../fixtures/transfers/app.ts";
 import { readAfterWrite } from "../../fixtures/transfers/stories/balance.ts";
 
 describe("Operations O3: unknown: record form routes each Unknown reason tag and requires otherwise", () => {
   it("Operations O3: routes Outcome with progress, Restored after reload, Cancelled -> ignore, Interrupted, StillUnknown, Defect, and StorageFailure", async () => {
     const { reasonsActor, unknownReasonsStory, storageFailureUnknownStory } =
-      await import("../../fixtures/transfers/pending/deposit-reasons.ts");
+      await import("../../fixtures/transfers/stories/deposit-reasons.ts");
 
     const run = checked(await unknownReasonsStory.run());
 
@@ -23,9 +25,15 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
 
     expect(afterCancel?.memory.lastLog).toBe("unknown:Outcome");
     expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
-    expect(run.evidence.filter((e) => e._tag === "Delivered" && e.event === "Cancelled")).toEqual(
-      [],
-    );
+    expect(
+      run.evidence.some(
+        (e) =>
+          e._tag === "Ended" &&
+          e.operation === "depositTracked" &&
+          e.channel === "unknown" &&
+          e.reason === "Cancelled",
+      ),
+    ).toBe(true);
 
     const afterReload = run.checkpoints.afterReload.read(reasonsActor);
 
@@ -62,47 +70,31 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
   });
 
   it("Operations O3: Story of the wrong ending — missing otherwise and non-uncertain targets throw FlowError with exact diagnostics", () => {
-    const BadDef = definition({
-      id: "Bank/WrongEndingTargets",
-      states: ["READY"],
-      events: {},
-      internalEvents: {
-        Done: {},
-        Declined: {},
-        Bad: {},
-        Unsure: Flow.uncertain({}),
-        Still: Flow.uncertain({}),
-      },
-    });
-
-    const validConfig = {
-      id: "Bank/ValidUnknownRecord",
-      states: ["READY"] as const,
-      events: {},
-      internalEvents: {
-        Done: {},
-        Declined: {},
-        Unsure: Flow.uncertain({}),
-        Still: Flow.uncertain({}),
-      },
-      operations: ({ E }: typeof BadDef) => ({
-        dep: depositTracked.outcomes({
-          success: E.Done,
-          failure: { Declined: Flow.ignore },
-          unknown: { Restored: E.Unsure, otherwise: E.Still },
+    expect(() =>
+      definition({
+        id: "Bank/ValidUnknownRecord",
+        states: ["READY"],
+        events: {},
+        internalEvents: {
+          Done: {},
+          Declined: {},
+          Unsure: Flow.uncertain({}),
+          Still: Flow.uncertain({}),
+        },
+        operations: ({ E }) => ({
+          dep: depositTracked.outcomes({
+            success: E.Done,
+            failure: { Declined: Flow.ignore },
+            unknown: { Restored: E.Unsure, otherwise: E.Still },
+          }),
         }),
       }),
-    };
-
-    expect(() => definition(validConfig)).not.toThrow();
+    ).not.toThrow();
 
     const readFlowError = (fn: () => unknown) => {
-      try {
-        fn();
-        return undefined;
-      } catch (err) {
-        return err;
-      }
+      const outcome = Result.try({ try: fn, catch: (err) => err });
+
+      return Result.isFailure(outcome) ? outcome.failure : undefined;
     };
 
     const missingErr = readFlowError(() =>
@@ -112,21 +104,24 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
         events: {},
         internalEvents: { Done: {}, Declined: {}, Unsure: Flow.uncertain({}) },
         operations: ({ E }) => ({
-          dep: depositTracked.outcomes({
-            success: E.Done,
-            failure: { Declined: E.Declined },
-            unknown: { Cancelled: E.Unsure },
-          }),
+          dep: depositTracked.outcomes(
+            loose({
+              success: E.Done,
+              failure: { Declined: E.Declined },
+              unknown: { Cancelled: E.Unsure },
+            }),
+          ),
         }),
       }),
     );
 
-    expect(missingErr).toBeInstanceOf(FlowError);
+    expect(missingErr instanceof FlowError).toBe(true);
+
     if (missingErr instanceof FlowError) {
       expect(missingErr.code).toBe("InvalidConfiguration");
-      expect(missingErr.diagnostics[0]?.code).toBe("InvalidConfiguration");
-      expect(missingErr.diagnostics[0]?.path).toEqual(["operations", "dep", "unknown"]);
-      expect(missingErr.diagnostics[0]?.summary.toLowerCase()).toContain("otherwise");
+      expect(missingErr.diagnostics[0].code).toBe("InvalidConfiguration");
+      expect(missingErr.diagnostics[0].path).toEqual(["operations", "dep", "unknown"]);
+      expect(missingErr.diagnostics[0].summary.toLowerCase()).toContain("otherwise");
     }
 
     const badTargetErr = readFlowError(() =>
@@ -136,20 +131,23 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
         events: {},
         internalEvents: { Done: {}, Declined: {}, Bad: {}, Still: Flow.uncertain({}) },
         operations: ({ E }) => ({
-          dep: depositTracked.outcomes({
-            success: E.Done,
-            failure: { Declined: E.Declined },
-            unknown: { Cancelled: E.Bad, otherwise: E.Still },
-          }),
+          dep: depositTracked.outcomes(
+            loose({
+              success: E.Done,
+              failure: { Declined: E.Declined },
+              unknown: { Cancelled: E.Bad, otherwise: E.Still },
+            }),
+          ),
         }),
       }),
     );
 
-    expect(badTargetErr).toBeInstanceOf(FlowError);
+    expect(badTargetErr instanceof FlowError).toBe(true);
+
     if (badTargetErr instanceof FlowError) {
       expect(badTargetErr.code).toBe("UnknownNotUncertain");
-      expect(badTargetErr.diagnostics[0]?.code).toBe("UnknownNotUncertain");
-      expect(badTargetErr.diagnostics[0]?.path).toEqual(["operations", "dep", "unknown"]);
+      expect(badTargetErr.diagnostics[0].code).toBe("UnknownNotUncertain");
+      expect(badTargetErr.diagnostics[0].path).toEqual(["operations", "dep", "unknown"]);
     }
 
     const badOtherwiseErr = readFlowError(() =>
@@ -159,26 +157,29 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
         events: {},
         internalEvents: { Done: {}, Declined: {}, Bad: {} },
         operations: ({ E }) => ({
-          dep: depositTracked.outcomes({
-            success: E.Done,
-            failure: { Declined: E.Declined },
-            unknown: { otherwise: E.Bad },
-          }),
+          dep: depositTracked.outcomes(
+            loose({
+              success: E.Done,
+              failure: { Declined: E.Declined },
+              unknown: { otherwise: E.Bad },
+            }),
+          ),
         }),
       }),
     );
 
-    expect(badOtherwiseErr).toBeInstanceOf(FlowError);
+    expect(badOtherwiseErr instanceof FlowError).toBe(true);
+
     if (badOtherwiseErr instanceof FlowError) {
       expect(badOtherwiseErr.code).toBe("UnknownNotUncertain");
-      expect(badOtherwiseErr.diagnostics[0]?.code).toBe("UnknownNotUncertain");
-      expect(badOtherwiseErr.diagnostics[0]?.path).toEqual(["operations", "dep", "unknown"]);
+      expect(badOtherwiseErr.diagnostics[0].code).toBe("UnknownNotUncertain");
+      expect(badOtherwiseErr.diagnostics[0].path).toEqual(["operations", "dep", "unknown"]);
     }
   });
 
   it("Operations O3: reject attempt arrives, Disposed unknown lands, and Flow.ignore settles failure/notSent without Delivered or Turn", async () => {
-    const { ignoredAndLifecycleReasonsStory, reasonsActor } =
-      await import("../../fixtures/transfers/pending/deposit-reasons.ts");
+    const { DepositReasons, ignoredAndLifecycleReasonsStory, reasonsActor } =
+      await import("../../fixtures/transfers/stories/deposit-reasons.ts");
 
     const run = checked(await ignoredAndLifecycleReasonsStory.run());
 
@@ -229,11 +230,9 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
       ),
     ).toBe(true);
     expect(
-      run.evidence.filter(
-        (e) =>
-          e._tag === "Delivered" && e.operation === "depositTracked" && e.event !== "DepositDone",
-      ),
-    ).toEqual([]);
+      run.evidence.filter((e) => e._tag === "Delivered" && e.operation === "depositTracked"),
+    ).toHaveLength(1);
+    expect(turnsOf(run, DepositReasons.E.DepositDone)).toHaveLength(1);
   });
 
   it("Operations O6: O.x.get reads ReadRow from BalanceCard snapshot", async () => {
@@ -241,11 +240,13 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     const snap = run.checkpoints.settled.read(card);
 
     expect(snap).toBeDefined();
+
     if (snap === undefined) return;
 
     const rowOpt = BalanceCard.O.available.get(snap.operations, { account: "acct-1" });
 
     expect(Option.isSome(rowOpt)).toBe(true);
+
     if (Option.isSome(rowOpt)) {
       expect(ReadRow.$is("Ready")(rowOpt.value)).toBe(true);
     }

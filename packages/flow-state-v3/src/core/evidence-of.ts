@@ -96,6 +96,7 @@ export type Act = Data.TaggedEnum<{
   ReadReleased: { operation: string };
   ReleaseOverdue: {};
   InvalidInput: { actor: ActorId; operation: string };
+  RefetchDropped: { actor: ActorId; operation: string };
   InvalidUpdate: { actor: ActorId; operation: string };
   Reported: Reported;
   Silent: { operation: string; attempt: string };
@@ -240,6 +241,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
       Evidence.Issue({ code: "ReleaseOverdue", ending: Option.none(), slot: Option.none() }),
     ],
     InvalidInput: ({ actor, operation }) => [Evidence.InvalidInput({ actor, operation })],
+    RefetchDropped: ({ actor, operation }) => [Evidence.RefetchDropped({ actor, operation })],
     InvalidUpdate: ({ actor, operation }) => [Evidence.InvalidUpdate({ actor, operation })],
     Silent: ({ operation, attempt }) => [
       Evidence.Lane({ kind: "StorageSilent", operation, attempt: Option.some(attempt) }),

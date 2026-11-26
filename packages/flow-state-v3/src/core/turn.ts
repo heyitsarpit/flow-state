@@ -55,11 +55,12 @@ export type Resolved = Data.TaggedEnum<{
 export const Resolved = Data.taggedEnum<Resolved>();
 
 /**
- * A schedule a turn arms at its end: its name and its first step, read from the memory after the
- * turn (none when its Effect Schedule is complete before a first step), or the slot whose delay
- * refused it.
+ * A schedule placement a turn arms at its end: its slot, its schedule name, and its first step,
+ * read from the memory after the turn (none when its Effect Schedule is complete before a first
+ * step), or the slot whose delay refused it.
  */
 export type Arming = {
+  readonly slot: string;
   readonly name: string;
   readonly first: Result.Result<Option.Option<Step>, string>;
 };
@@ -67,11 +68,12 @@ export type Arming = {
 type Failed = { readonly slot: string };
 
 /**
- * One guard's outcome: it passes, it declines with a code, or its callback is defective.
+ * One guard's outcome: it passes, it declines with a code and context, or its callback is defective.
  */
 export type Verdict = Data.TaggedEnum<{
   Pass: {};
-  Declined: { code: string };
+  // FLOW_STATE_ALLOW_UNKNOWN: guard refusal context payload varies per machine denial
+  Declined: { code: string; context: unknown };
   Defect: { slot: string };
 }>;
 
@@ -82,17 +84,17 @@ export const Verdict = Data.taggedEnum<Verdict>();
 
 const PASSED = Verdict.Pass();
 
-const NOT_IN_STATE = Verdict.Declined({ code: "NotInState" });
+const NOT_IN_STATE = Verdict.Declined({ code: "NotInState", context: undefined });
 
-const LATE_MAY_NOT_LEAVE = Verdict.Declined({ code: "LateMayNotLeave" });
+const LATE_MAY_NOT_LEAVE = Verdict.Declined({ code: "LateMayNotLeave", context: undefined });
 
-const IN_FLIGHT = Verdict.Declined({ code: "InFlight" });
+const IN_FLIGHT = Verdict.Declined({ code: "InFlight", context: undefined });
 
-const UNCERTAIN = Verdict.Declined({ code: "Uncertain" });
+const UNCERTAIN = Verdict.Declined({ code: "Uncertain", context: undefined });
 
-const NOTHING_TO_RESEND = Verdict.Declined({ code: "NothingToResend" });
+const NOTHING_TO_RESEND = Verdict.Declined({ code: "NothingToResend", context: undefined });
 
-const RETRY_LIMIT = Verdict.Declined({ code: "RetryLimit" });
+const RETRY_LIMIT = Verdict.Declined({ code: "RetryLimit", context: undefined });
 
 const NO_KEY = Result.succeed(Option.none<Values>());
 
@@ -159,9 +161,14 @@ const retryableVerdict = (view: LaneView, times: number) =>
 // A guard port asked with no payload asks with the empty one.
 const NO_PAYLOAD = Result.succeed<Values>({});
 
+const declineFrom = (denial: Denial) =>
+  Verdict.Declined({
+    code: denial.code,
+    context: "context" in denial ? denial.context : undefined,
+  });
+
 // A host's answer to a guard port as a guard's verdict.
-const answered = (answer: true | Denial) =>
-  answer === true ? PASSED : Verdict.Declined({ code: answer.code });
+const answered = (answer: true | Denial) => (answer === true ? PASSED : declineFrom(answer));
 
 const verdictOf = (checked: Result.Result<Verdict, Failed>) =>
   Result.getOrElse(checked, (failed) => Verdict.Defect({ slot: failed.slot }));
@@ -174,7 +181,7 @@ const guardCheck = (guard: Guard, input: TurnInput, read: GuardRead) =>
         call(check.slot, () => {
           const verdict = check.run(read);
 
-          return verdict === true ? PASSED : Verdict.Declined({ code: verdict.code });
+          return verdict === true ? PASSED : declineFrom(verdict);
         }),
       ),
     Idle: ({ operation, key }) =>

@@ -287,8 +287,8 @@ export const uiFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/entries.ts",
-        find: '    const placed = Option.filter(placementOf(h), Placement.$is("Placed"));\n\n    if (Option.isSome(placed))\n      apply(placed.value.entry, Cue.Ask({ asker: Option.none(), refetch: true }));',
-        replace: "",
+        find: "        hit = true;\n        apply(held.value.entry, Cue.Ask({ asker: Option.none(), refetch: true }));",
+        replace: "        hit = true;",
       },
     ],
   },

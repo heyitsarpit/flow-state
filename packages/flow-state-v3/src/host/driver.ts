@@ -23,7 +23,7 @@ import { type CallId, Command, emptyWorld, type World } from "../core/world.ts";
 import { flowError, lifeRejection, raise } from "../error.ts";
 import { OutcomeFailure, OutcomeUnknown, tagOf } from "../flow.ts";
 import { makeEdge } from "./edge.ts";
-import { Ending, type Owner, sleepUntil } from "./owners/owners.ts";
+import { defectCause, Ending, type Owner, sleepUntil } from "./owners/owners.ts";
 import { workOfCall } from "../core/call-work.ts";
 import { Host, type Platform } from "./host.ts";
 import { type Publication, unpublished } from "./publication.ts";
@@ -48,7 +48,7 @@ export const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 const resultOf = (kind: "read" | "write") => (ending: Ending<unknown>) =>
   Ending.$match(ending, {
     Done: ({ value }) => CallResult.Success({ value }),
-    Died: () => CallResult.Defect(),
+    Died: (died) => CallResult.Defect({ cause: defectCause(died) }),
     Interrupted: () => CallResult.Interrupted(),
     Failed: ({ error }) => {
       if (error instanceof OutcomeUnknown)

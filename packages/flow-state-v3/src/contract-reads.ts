@@ -1,5 +1,6 @@
 import type { Schema } from "effect";
 import type { Ending, FailureOf, FailureTag } from "./contract.ts";
+import type { Ignore } from "./flow.ts";
 
 /**
  * A read's endings mapped onto the declarer's events: its data, by the read's one verb, each of its
@@ -46,11 +47,13 @@ export type PlacedContext = { readonly placeholder: boolean };
  * A read's failure mappings: each of its own failure tags, and Flow's `Defect` and `Interrupted`.
  */
 export type ReadFailures<E, Id extends string = string, C = unknown> = {
-  readonly failure: { readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> } & {
+  readonly failure: {
+    readonly [T in FailureTag<E>]: Ending<FailureOf<E, T>, Id, C> | Ignore;
+  } & {
     // FLOW_STATE_ALLOW_UNKNOWN: Flow's defect and interruption carry no value a mapper reads.
-    readonly Defect?: Ending<unknown, Id, C>;
+    readonly Defect?: Ending<unknown, Id, C> | Ignore;
     // FLOW_STATE_ALLOW_UNKNOWN: as above.
-    readonly Interrupted?: Ending<unknown, Id, C>;
+    readonly Interrupted?: Ending<unknown, Id, C> | Ignore;
   };
 };
 
@@ -77,7 +80,7 @@ export type Placed<A> = {
   readonly "~verb"?: "subscribe";
   // A phantom type: the data a placement's `placeholder` gives.
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom type no value holds
-  readonly "~value"?: A;
+  readonly "~value"?: () => readonly [A];
 };
 
 /**

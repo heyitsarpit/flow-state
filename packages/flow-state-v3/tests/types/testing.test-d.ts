@@ -34,9 +34,7 @@ describe("Stories read(target), evidence by token", () => {
 
     // Evidence is selected by token: a misspelt token, a name string, and with `actor` another
     // definition's token fail to compile. Even on an erased `StoryRun`, the token's literal id stays.
-    // @ts-expect-error Types R1: builds literalMachineId; delete when built
     expectTypeOf(pausedMachine).toEqualTypeOf<StandingOrderId>();
-    expectTypeOf(pausedMachine).toEqualTypeOf<string | undefined>();
     expectTypeOf(
       turnsOf(run, StandingOrder.E.Pause, { actor: rent })[0]?.actor.machine,
     ).toEqualTypeOf<(typeof StandingOrder)["id"] | undefined>();

@@ -14,9 +14,9 @@ export const consolidationFaults: ReadonlyArray<Fault> = [
     rule: "Turn I26",
     edits: [
       {
-        file: "src/core/ledger.ts",
-        find: '          owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),',
-        replace: "          owner: lane.head.owner,",
+        file: "src/core/lane-moves.ts",
+        find: '    owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),',
+        replace: "    owner: lane.head.owner,",
       },
     ],
   },

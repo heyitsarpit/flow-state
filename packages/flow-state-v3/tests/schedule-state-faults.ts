@@ -151,7 +151,7 @@ export const scheduleStateFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/schedules.ts",
-        find: "      const was = fresh.has(schedule.name)",
+        find: "      const was = fresh.has(schedule.slot)",
         replace: '      const was = fresh.has("")',
       },
     ],

@@ -218,16 +218,19 @@ open
     Q9  Closed by R8: a schedule's `key` is a field record, always a struct with one canonical text.
         outcome  Closed.
 
-    Q10  A schedule's `send` mapper takes one argument, the firing's metadata `({ key, attempt, armedAt, dueAt,
-        firedAt, output })` without `name`; B would take `(value, { input, key })` like an ending, where `value` and
-        **`input` have no meaning for a firing.** [decided: user 2026-11-22] Why: a firing has no value or input.
-        Reverse: B takes `(value, { input, key })`.
-        outcome  A: the mapper takes the firing metadata.
+    Q10  A schedule's `send` mapper takes one argument, the firing's metadata `({ name, key, attempt, armedAt,
+        dueAt, firedAt, output })` with `name` the declared literal name; B would take `(value, { input, key })` like
+        an ending, where `value` and **`input` have no meaning for a firing.** [decided: user 2026-11-22] Why: a
+        firing has no value or input; `name` added as literal `Name` [decided: agent builder 2026-11-27] Why:
+        compiled `ScheduleBodyOf<..., N>` preserves the literal schedule name with zero annotations. Reverse:
+        B takes `(value, { input, key })`, or omit `name`.
+        outcome  A: the mapper takes the firing metadata with literal `name`.
 
-    Q11  The metadata's `output` stays `unknown`; two typed shapes were compiled and both failed. B declares `output:
-        Schema` on the schedule, typed and checked at the firing, one more declared field for a value no fixture
-        **reads.** [decided: user 2026-11-22] Why: no fixture reads it and two typed shapes failed to compile. Reverse:
-        B declares `output: Schema` on the schedule.
+    Q11  The metadata's `output` stays `unknown`; two typed shapes were compiled and both failed (re-verified
+        under TS 7.0.2 on cross-sibling `E.X.from(cb)`). B declares `output: Schema` on the schedule, typed and checked
+        at the firing, one more declared field for a value no fixture **reads.** [decided: user 2026-11-22] Why: no
+        fixture reads it and cross-sibling inference fails without declaring a Schema. Reverse: B declares
+        `output: Schema` on the schedule.
         outcome  A: `output` stays `unknown`.
 
     Q12  Two spikes block the cast deletions and Q1: `AnyBody` assigned from every `MachineBody<D>` with its `on`
@@ -390,12 +393,12 @@ model
             Dc extends { readonly restartOn: infer S extends Schema.Top } ? S["Type"] : never;
 
         type In<M, Cx, Dc> = Omit<ScheduleInput<M, Cx, KeyOfDecl<Dc>>, "now">;
-        export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc> = {
+        export type ScheduleBodyOf<M, Ev, Id extends string, Cx, Dc, N extends string = string> = {
             readonly schedule: Duration.Input | AnySchedule
                 | ((input: ScheduleInput<M, Cx, KeyOfDecl<Dc>>) => Duration.Input | AnySchedule);
             readonly send: ({ readonly tag: keyof Ev & string }
                 | { readonly ending: { readonly event: keyof Ev & string } })
-                & Ending<Omit<ScheduleMetadata, "name" | "key"> & { readonly key: KeyOfDecl<Dc> }, Id>;
+                & Ending<ScheduleMetadata<KeyOfDecl<Dc>, N>, Id>;
             readonly armOn?: ReadonlyArray<ScheduleEvent<Ev, Id> | Entry>;
             readonly disarmOn?: ReadonlyArray<ScheduleEvent<Ev, Id>>;
         } & ([KeyOfDecl<Dc>] extends [undefined] ? { readonly keys?: never }

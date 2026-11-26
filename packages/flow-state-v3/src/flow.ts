@@ -1,10 +1,12 @@
 import { Data, Effect, Option, Predicate, Result, Schema } from "effect";
 import type { Denial, Read, Values } from "./core/compiled.ts";
+import type { Unknown as CoreUnknown } from "./core/vocabulary.ts";
 import { builder, door } from "./entry.ts";
 import { type Branded, made, madeOf, type Container } from "./made.ts";
 import { type Finding, invalid } from "./error.ts";
 import type { ContextOfTokens } from "./tokens.ts";
 import type { Fields } from "./contract.ts";
+import type { Placed } from "./fragment-types.ts";
 
 /**
  * A Schema that decodes and encodes with no services, as every Flow field does.
@@ -88,10 +90,20 @@ export type OptionalGuard<F extends Fields = Fields> = Branded<"optional"> & {
  * A state of a states list with what sits on it (`Flow.state(children, { traits })`): its children,
  * none for a leaf, and the traits placed on it.
  */
-export type PlacedState<C = unknown, T = unknown> = Branded<"placed"> & {
+export type PlacedState<
+  C = unknown,
+  T extends Readonly<Record<string, Placed>> = Readonly<Record<string, Placed>>,
+> = Branded<"placed"> & {
   readonly children: C;
   readonly options: { readonly traits: T };
 };
+
+/**
+ * A marker refusing or ignoring an ending (`Flow.ignore`).
+ */
+export type Ignore = Branded<"ignore">;
+
+type IgnoreMarker = Ignore;
 
 /**
  * The entry of a schedule's owner state, as an `armOn` element (`Flow.entry`).
@@ -113,7 +125,8 @@ const marker = <
     | "callback"
     | "guardPort"
     | "optional"
-    | "placed",
+    | "placed"
+    | "ignore",
   A extends Container,
 >(
   kind: K,
@@ -121,6 +134,8 @@ const marker = <
 ) => made(kind, FREE, face, {});
 
 const entry: Entry = marker("entry", {});
+
+const ignore: Ignore = marker("ignore", {});
 
 // A port the host may leave unfilled: a callback, or a guard, which allows when unfilled.
 // RETURN_TYPE: each overload keeps its port's payload and marks it optional.
@@ -343,7 +358,7 @@ export const Flow = {
   state: builder(
     "Flow.state",
     // RETURN_TYPE: the marker keeps its children's and traits' literal types for the tree.
-    <const C, const T extends Readonly<Record<string, unknown>>>(
+    <const C, const T extends Readonly<Record<string, Placed>>>(
       children: C,
       options: { readonly traits: T },
     ): PlacedState<C, T> => marker("placed", { children, options }),
@@ -364,7 +379,24 @@ export const Flow = {
     <const F extends Fields>(fields: F): GuardPort<F> => marker("guardPort", { fields }),
   ),
   optional: builder("Flow.optional", optionalOf),
+  ignore,
 };
+
+/**
+ * Types under the {@link Flow} namespace.
+ */
+// oxlint-disable-next-line typescript/no-namespace -- declaration merging exposes Flow.Unknown and Flow.Ignore types beside the Flow value
+export namespace Flow {
+  /**
+   * The eight ways a write's outcome can be uncertain.
+   */
+  export type Unknown = CoreUnknown;
+
+  /**
+   * Marker ignoring an ending (`Flow.ignore`).
+   */
+  export type Ignore = IgnoreMarker;
+}
 
 /**
  * A guard's refusal with a literal code.

@@ -13,7 +13,17 @@ import type {
   EmitsConfig,
   PropsConfig,
 } from "./declaration-of.ts";
-import type { Declared, InputOf, MemoryOf, OutsideOf, PayloadOf } from "./derive.ts";
+import type {
+  Declared,
+  EventEncodedOf,
+  InputEncodedOf,
+  InputOf,
+  MemoryEncodedOf,
+  MemoryOf,
+  OutsideEncodedOf,
+  OutsideOf,
+  PayloadOf,
+} from "./derive.ts";
 import { type Branded, type Container, frozen, internalsOf, made } from "./made.ts";
 import {
   definitionFindings,
@@ -62,6 +72,7 @@ export type {
   ScheduleMetadata,
   SchedulesOf,
   SelOfDecl,
+  SnapshotOperations,
   StateConfig,
   StateRead,
   StateToken,
@@ -216,18 +227,42 @@ export type Definition<
   readonly O: Handles<O, MemoryOf<M>, Id, LeavesOf<States>, Partial<ContextOf<Cx>>>;
   readonly Event: Schema.Codec<
     { readonly [K in keyof Ev & string]: Envelope<K, PayloadOf<Ev[K]>> }[keyof Ev & string],
-    Values
+    EventEncodedOf<Ev>
   >;
   readonly State: Schema.Codec<LeavesOf<States>, string>;
-  readonly Input: Schema.Codec<InputOf<M>, Values>;
-  readonly Memory: Schema.Codec<MemoryOf<M>, Values>;
+  readonly Input: Schema.Codec<InputOf<M>, InputEncodedOf<M>>;
+  readonly Memory: Schema.Codec<MemoryOf<M>, MemoryEncodedOf<M>>;
   readonly Snapshot: Schema.Codec<
     { readonly state: LeavesOf<States>; readonly memory: OutsideOf<M> },
-    Values
+    { readonly state: LeavesOf<States>; readonly memory: OutsideEncodedOf<M> }
   >;
   readonly Emits: { readonly [K in keyof Em]: Schema.Struct<Em[K]> };
   readonly Props: Schema.Struct<Pr>;
 };
+
+/**
+ * The definition face keys shared between {@link Definition} and {@link Fragment} at runtime and
+ * in types.
+ */
+export const SHARED_DEFINITION_KEYS = [
+  "id",
+  "M",
+  "S",
+  "E",
+  "O",
+  "Event",
+  "State",
+  "Input",
+  "Memory",
+  "Snapshot",
+  "Emits",
+  "Props",
+] as const;
+
+/**
+ * The definition face keys picked onto a fragment's type face.
+ */
+export type SharedDefinitionKey = typeof Declared | (typeof SHARED_DEFINITION_KEYS)[number];
 
 const pick = (tokens: Values, names: ReadonlyArray<string>) =>
   Object.fromEntries(names.map((name) => [name, tokens[name]]));
@@ -418,12 +453,16 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
   if (!kept) refuse(found);
 
   const handles = Object.fromEntries(
-    Object.entries(operations).map(([name, bound]) => [
-      name,
-      bound.kind === "write"
-        ? writeHandle(name, internalsOf<BoundInternals>("bound", bound).textOfKey, owner)
-        : readHandle(name, owner),
-    ]),
+    Object.entries(operations).map(([name, bound]) => {
+      const { textOfKey } = internalsOf<BoundInternals>("bound", bound);
+
+      return [
+        name,
+        bound.kind === "write"
+          ? writeHandle(name, textOfKey, owner)
+          : readHandle(name, textOfKey, owner),
+      ];
+    }),
   );
 
   const leaves = tree.nodes.filter((n) => n.children.length === 0).map((n) => n.path);

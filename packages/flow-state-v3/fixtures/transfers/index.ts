@@ -55,6 +55,11 @@ import {
   orderCustomerForgotten,
   orderFirst,
 } from "./stories/structure.ts";
+import {
+  ignoredAndLifecycleReasonsStory,
+  storageFailureUnknownStory,
+  unknownReasonsStory,
+} from "./stories/deposit-reasons.ts";
 
 /**
  * The transfers fixture, as every runner reads it.
@@ -96,6 +101,9 @@ export const transfers = manifest({
     switcherRecent,
     switcherEdges,
     switcherReloaded,
+    unknownReasonsStory,
+    ignoredAndLifecycleReasonsStory,
+    storageFailureUnknownStory,
     ...reminderStories,
     ...transfersFragments.stories,
   },

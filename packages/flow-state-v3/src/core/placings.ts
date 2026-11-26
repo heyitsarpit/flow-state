@@ -31,20 +31,117 @@ export type Active = {
   readonly placing: Placement;
   readonly owner: OwnedBy;
   readonly view: PlaceInput;
+  readonly input: Option.Option<Result.Result<Values, string>>;
+};
+
+type ScopeInfo = {
+  readonly compiled: Compiled;
+  readonly state: string;
+  readonly reads: Scope;
+  readonly prefix: string;
+  readonly subject: Option.Option<AddressKey>;
+  readonly ownerAt: (depth: number) => Option.Option<OwnedBy>;
+};
+
+const addEachPlacing = (
+  incarnation: Incarnation,
+  operations: Option.Option<Compiled["operations"]>,
+  scope: ScopeInfo,
+  placing: Placement,
+  owner: OwnedBy,
+  view: PlaceInput,
+  active: Map<string, Active>,
+) => {
+  const operation = `${scope.prefix}${placing.operation}`;
+
+  const unkeyed = {
+    holder: { life: incarnation.id, operation, subject: scope.subject, key: Option.none<string>() },
+    placing,
+    owner,
+    view,
+    input: Option.some(Result.fail(placing.select.slot)),
+  };
+
+  const read = Option.filter(
+    Option.flatMap(operations, (ops) => Option.fromUndefinedOr(ops.get(operation))),
+    Operation.$is("Read"),
+  );
+
+  const listed = callSlot(placing.select, view);
+
+  if (Result.isFailure(listed) || !Array.isArray(listed.success) || Option.isNone(read)) {
+    active.set(holderName(unkeyed.holder), unkeyed);
+
+    return;
+  }
+
+  const elements: ReadonlyArray<Values> = listed.success;
+
+  for (const item of elements) {
+    const text = readKeyOf(read.value, item);
+
+    if (Option.isNone(text)) {
+      // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- invalid `.each` element records one unkeyed issue
+      active.set(holderName(unkeyed.holder), unkeyed);
+      continue;
+    }
+
+    const holder = {
+      life: incarnation.id,
+      operation,
+      subject: scope.subject,
+      key: Option.some(text.value),
+    };
+
+    // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one placed read per key returned by `.each`
+    active.set(holderName(holder), {
+      holder,
+      placing,
+      owner,
+      view,
+      input: Option.some(Result.succeed(item)),
+    });
+  }
+};
+
+const addSinglePlacing = (
+  incarnation: Incarnation,
+  operations: Option.Option<Compiled["operations"]>,
+  scope: ScopeInfo,
+  placing: Placement,
+  owner: OwnedBy,
+  view: PlaceInput,
+  active: Map<string, Active>,
+) => {
+  const whenSkipped = Option.exists(
+    placing.when,
+    (when) => !Result.getOrElse(callSlot(when, view), () => false),
+  );
+
+  if (whenSkipped) return;
+
+  if (placing.each) {
+    addEachPlacing(incarnation, operations, scope, placing, owner, view, active);
+
+    return;
+  }
+
+  const holder = {
+    life: incarnation.id,
+    operation: `${scope.prefix}${placing.operation}`,
+    subject: scope.subject,
+    key: Option.none<string>(),
+  };
+
+  active.set(holderName(holder), { holder, placing, owner, view, input: Option.none() });
 };
 
 // Each read one scope's active states place, the deepest state's last: its root level's, then
 // its chain's, each state's owned by `ownerAt` its depth, an instance's under its slot's path.
 const scopeActive = (
   incarnation: Incarnation,
-  scope: {
-    readonly compiled: Compiled;
-    readonly state: string;
-    readonly reads: Scope;
-    readonly prefix: string;
-    readonly subject: Option.Option<AddressKey>;
-    readonly ownerAt: (depth: number) => Option.Option<OwnedBy>;
-  },
+  operations: Option.Option<Compiled["operations"]>,
+  scope: ScopeInfo,
   active: Map<string, Active>,
 ) => {
   const view = readsOf(scope.reads, "Place", {});
@@ -59,25 +156,11 @@ const scopeActive = (
   ];
 
   for (const { placings, owner } of levels)
-    for (const placing of placings)
-      if (Option.isSome(owner)) {
-        if (
-          Option.exists(
-            placing.when,
-            (when) => !Result.getOrElse(callSlot(when, view), () => false),
-          )
-        )
-          continue;
+    if (Option.isSome(owner))
+      for (const placing of placings)
+        addSinglePlacing(incarnation, operations, scope, placing, owner.value, view, active);
 
-        const holder = {
-          life: incarnation.id,
-          operation: `${scope.prefix}${placing.operation}`,
-          subject: scope.subject,
-        };
-
-        // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one owner per placed read: the decision's record
-        active.set(holderName(holder), { holder, placing, owner: owner.value, view });
-      }
+  return active;
 };
 
 // The root's placing scope: its state, its view, and each depth's owner, the root level's the
@@ -85,6 +168,7 @@ const scopeActive = (
 const rootActive = (compiled: Compiled, incarnation: Incarnation, active: Map<string, Active>) =>
   scopeActive(
     incarnation,
+    Option.some(compiled.operations),
     {
       compiled,
       state: incarnation.state,
@@ -102,12 +186,18 @@ const rootActive = (compiled: Compiled, incarnation: Incarnation, active: Map<st
   );
 
 // One live instance's placing scope, owned by the instance; a frozen instance places nothing.
-const instanceActive = (incarnation: Incarnation, key: AddressKey, active: Map<string, Active>) => {
+const instanceActive = (
+  compiled: Compiled,
+  incarnation: Incarnation,
+  key: AddressKey,
+  active: Map<string, Active>,
+) => {
   const instance = incarnation.instances.get(key);
 
   if (instance?.status === "Live")
     scopeActive(
       incarnation,
+      Option.some(compiled.operations),
       {
         compiled: instance.slot.fragment,
         state: instance.state,
@@ -140,12 +230,13 @@ export const activeIn = (machines: Machines, incarnation: Incarnation, scopes: S
       All: () => {
         rootActive(compiled, incarnation, active);
 
-        for (const key of incarnation.instances.keys()) instanceActive(incarnation, key, active);
+        for (const key of incarnation.instances.keys())
+          instanceActive(compiled, incarnation, key, active);
       },
       Some: ({ scopes: touched }) => {
         for (const key of touched)
           if (key === ROOT) rootActive(compiled, incarnation, active);
-          else instanceActive(incarnation, key, active);
+          else instanceActive(compiled, incarnation, key, active);
       },
     });
   }
@@ -188,17 +279,36 @@ const heldAt = (placement: Option.Option<Placed>) =>
 const LEFT = "left";
 const FAILED = "failed";
 
-// Where a read's select places it now: the entry its key names, or `failed` when the select threw
-// or its Schema refuses the key.
+// RETURN_TYPE: a type guard narrows a single-placement select result to `Values`.
+const isSingleValues = (value: Values | ReadonlyArray<Values>): value is Values =>
+  !Array.isArray(value);
+
+/**
+ * Unwraps a single-placement select result to its `Values` input, failing with `slot` when a
+ * single placement's select returns an array.
+ */
+export const asSingleInput = (
+  slot: string,
+  result: Result.Result<Values | ReadonlyArray<Values>, string>,
+) =>
+  Result.flatMap(result, (value) =>
+    isSingleValues(value) ? Result.succeed(value) : Result.fail(slot),
+  );
+
 const wantedAt = (read: Operation, active: Active) =>
-  Result.match(callSlot(active.placing.select, active.view), {
-    onFailure: () => FAILED,
-    onSuccess: (input) =>
-      Option.match(readKeyOf(read, input), {
-        onNone: () => FAILED,
-        onSome: (text) => entryKeyOf(read.contract, text),
-      }),
-  });
+  Result.match(
+    Option.getOrElse(active.input, () =>
+      asSingleInput(active.placing.select.slot, callSlot(active.placing.select, active.view)),
+    ),
+    {
+      onFailure: () => FAILED,
+      onSuccess: (input) =>
+        Option.match(readKeyOf(read, input), {
+          onNone: () => FAILED,
+          onSome: (text) => entryKeyOf(read.contract, text),
+        }),
+    },
+  );
 
 /**
  * The holders of an incarnation's placements that differ from what its active states place now,

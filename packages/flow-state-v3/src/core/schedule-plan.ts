@@ -3,6 +3,8 @@ import {
   callSlot,
   type Compiled,
   Delay,
+  Operation,
+  operationOf as compiledOperationOf,
   Planned,
   type Schedule,
   type ScheduleInput,
@@ -22,7 +24,7 @@ import {
   trackOf,
   type World,
 } from "./world.ts";
-import { type AddressKey, type Instance, ROOT } from "./instances.ts";
+import { type AddressKey, type Instance, ROOT, slotPathOf } from "./instances.ts";
 import { type Scope, scopeOf } from "./reads.ts";
 import { Alarm } from "./alarms.ts";
 import { Arming, type Run, type Scheduled, timersIn, Timing, type Tracked } from "./timers.ts";
@@ -68,6 +70,7 @@ export type Scoped = {
   readonly scope: Option.Option<ActivationId>;
   readonly compiled: Compiled;
   readonly state: string;
+  readonly prefix: string;
   readonly reads: Scope;
   readonly schedules: ReadonlyMap<string, Scheduled>;
 };
@@ -81,6 +84,7 @@ export const rootScoped = (compiled: Compiled, incarnation: Incarnation) =>
     scope: Option.none(),
     compiled,
     state: incarnation.state,
+    prefix: "",
     reads: scopeOf(incarnation),
     schedules: incarnation.schedules,
   }) satisfies Scoped;
@@ -94,6 +98,7 @@ export const instanceScoped = (incarnation: Incarnation, instance: Instance) =>
     scope: Option.some(instance.id),
     compiled: instance.slot.fragment,
     state: instance.state,
+    prefix: `${slotPathOf(instance)}.`,
     reads: { state: instance.state, memory: instance.memory, context: {}, props: {}, copy: {} },
     schedules: instance.schedules,
   }) satisfies Scoped;
@@ -108,22 +113,38 @@ export const instanceWithId = (incarnation: Incarnation, id: ActivationId) =>
  * The rows of an actor's write lanes, by operation and key text: what a snapshot shows and what a
  * schedule's `keys` and pause reasons read.
  */
-export const operationsOf = (world: World, machines: Machines, actor: ActorId) => {
+const putOperationRow = (
+  world: World,
+  machines: Machines,
+  prefix: string,
+  rows: Map<string, Map<string, Row>>,
+  id: Parameters<World["lanes"]["get"]>[0],
+) => {
+  const lane = world.lanes.get(id);
+
+  if (lane === undefined || (prefix !== "" && !lane.operation.startsWith(prefix))) return;
+
+  const keyText = laneKeyText(machines, lane);
+
+  if (Option.isNone(keyText)) return;
+
+  const name = prefix === "" ? lane.operation : lane.operation.slice(prefix.length);
+
+  const operation = Option.filter(
+    compiledOperationOf(machines, lane.actor.machine, lane.operation),
+    Operation.$is("Write"),
+  );
+
+  const byKey = rows.get(name) ?? new Map<string, Row>();
+  byKey.set(keyText.value, rowOf(lane, operation));
+  rows.set(name, byKey);
+};
+
+export const operationsOf = (world: World, machines: Machines, actor: ActorId, prefix = "") => {
   const rows = new Map<string, Map<string, Row>>();
 
-  for (const id of world.lanesOfActor.get(actorKey(actor)) ?? []) {
-    const lane = world.lanes.get(id);
-
-    if (lane !== undefined) {
-      const keyText = laneKeyText(machines, lane);
-
-      if (Option.isSome(keyText)) {
-        const byKey = rows.get(lane.operation) ?? new Map<string, Row>();
-        byKey.set(keyText.value, rowOf(lane));
-        rows.set(lane.operation, byKey);
-      }
-    }
-  }
+  for (const id of world.lanesOfActor.get(actorKey(actor)) ?? [])
+    putOperationRow(world, machines, prefix, rows, id);
 
   return rows;
 };
@@ -204,6 +225,7 @@ export const firstStep = (schedule: Schedule, read: ScheduleInput, step: Steppin
 export type Due = {
   readonly incarnation: Incarnation;
   readonly scope: Option.Option<ActivationId>;
+  readonly slot: string;
   readonly tracked: Tracked;
   readonly run: Run;
   readonly dueAt: number;
@@ -225,7 +247,7 @@ const byDue = (machines: Machines) => {
           onNone: () => NO_SCHEDULES,
           onSome: (i) => declaredIn(i.slot.fragment, i.state),
         }),
-    }).findIndex((s) => s.name === d.tracked.name);
+    }).findIndex((s) => s.slot === d.slot);
 
   // A root's timers before its instances', each instance's by its id, the order it started in.
   const scopeRank = (d: Due) => Option.getOrElse(d.scope, () => 0);
@@ -239,11 +261,17 @@ const byDue = (machines: Machines) => {
 };
 
 // A timer's run while it is due, with its deadline.
-const dueRunOf = (incarnation: Incarnation, scope: Option.Option<ActivationId>, tracked: Tracked) =>
+const dueRunOf = (
+  incarnation: Incarnation,
+  scope: Option.Option<ActivationId>,
+  slot: string,
+  tracked: Tracked,
+) =>
   Arming.$is("Armed")(tracked.arming) && Timing.$is("Due")(tracked.arming.run.timing)
     ? Option.some({
         incarnation,
         scope,
+        slot,
         tracked,
         run: tracked.arming.run,
         dueAt: tracked.arming.run.timing.dueAt,
@@ -256,8 +284,10 @@ const dueIn = (
   scope: Option.Option<ActivationId>,
   schedules: ReadonlyMap<string, Scheduled>,
 ) =>
-  [...schedules.values()].flatMap((scheduled) =>
-    timersIn(scheduled).flatMap((tracked) => Option.toArray(dueRunOf(incarnation, scope, tracked))),
+  [...schedules.entries()].flatMap(([slot, scheduled]) =>
+    timersIn(scheduled).flatMap((tracked) =>
+      Option.toArray(dueRunOf(incarnation, scope, slot, tracked)),
+    ),
   );
 
 /**
@@ -302,14 +332,14 @@ export const alarmOf = (due: Due) =>
     actor: due.incarnation.actor,
     incarnation: due.incarnation.id,
     scope: due.scope,
-    schedule: due.tracked.name,
-    track: trackOf(due.tracked.name, due.tracked.key),
+    schedule: due.slot,
+    track: trackOf(due.slot, due.tracked.key),
     arming: due.run.arming,
   });
 
 /**
- * The timer a host alarm or a firing names, by its schedule and its timer's track (the schedule's
- * name, then a keyed timer's key text): one lookup, never a scan of the schedule's timers.
+ * The timer a host alarm or a firing names, by its schedule placement slot (or name) and its
+ * timer's track: one lookup, never a scan of the schedule's timers.
  */
 export const trackedAt = (
   incarnation: Incarnation,
@@ -318,11 +348,21 @@ export const trackedAt = (
   track: string,
 ) =>
   Option.flatMap(
-    Option.flatMap(schedulesAt(incarnation, scope), (s) => Option.fromUndefinedOr(s.get(name))),
-    (scheduled) =>
-      scheduled._tag === "Single"
-        ? Option.some(scheduled.timer)
-        : Option.fromUndefinedOr(scheduled.timers.get(track.slice(name.length + 1))),
+    Option.flatMap(schedulesAt(incarnation, scope), (s) =>
+      Option.fromUndefinedOr(
+        s.get(name) ??
+          [...s.values()].find((entry) => timersIn(entry).some((t) => t.name === name)),
+      ),
+    ),
+    (scheduled) => {
+      if (scheduled._tag === "Single") return Option.some(scheduled.timer);
+
+      const sep = track.indexOf("\u0000");
+
+      return sep >= 0
+        ? Option.fromUndefinedOr(scheduled.timers.get(track.slice(sep + 1)))
+        : Option.none();
+    },
   );
 
 /**
@@ -352,7 +392,7 @@ const dueOf = (world: World, alarm: Alarm) =>
         Option.fromUndefinedOr(world.incarnations.get(actorKey(actor))),
         (incarnation) =>
           Option.flatMap(trackedAt(incarnation, scope, schedule, track), (tracked) =>
-            dueRunOf(incarnation, scope, tracked),
+            dueRunOf(incarnation, scope, schedule, tracked),
           ),
       ),
   });

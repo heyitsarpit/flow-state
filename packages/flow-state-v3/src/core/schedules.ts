@@ -207,7 +207,7 @@ export const makeSchedules = (tx: Tx) => {
           firstStep(
             schedule,
             read(key),
-            stepper(incarnation.actor, trackOf(schedule.name, key), tx.env.now),
+            stepper(incarnation.actor, trackOf(schedule.slot, key), tx.env.now),
           ),
           (slot) => ({ code: "InvalidTurn", slot }) satisfies Failure,
         ),
@@ -259,9 +259,8 @@ export const makeSchedules = (tx: Tx) => {
         stepper(scoped.incarnation.actor, name, tx.env.now)(series, attempt),
     );
 
-  // Decides every schedule declared in one scope for one occasion, from `before`; a schedule in
-  // `fresh` starts its scope again, with no state. A schedule no longer declared goes. The same
-  // map when nothing changes.
+  // Decides every schedule declared in one scope for one occasion, from `before`; a schedule
+  // placement in `fresh` starts again, with no state. The same map when nothing changes.
   const passIn = (
     scoped: Scoped,
     before: ReadonlyMap<string, Scheduled>,
@@ -277,7 +276,12 @@ export const makeSchedules = (tx: Tx) => {
 
     const operations = () =>
       Option.getOrElse(rows, () => {
-        const gathered = operationsOf(tx.world(), tx.machines, scoped.incarnation.actor);
+        const gathered = operationsOf(
+          tx.world(),
+          tx.machines,
+          scoped.incarnation.actor,
+          scoped.prefix,
+        );
 
         rows = Option.some(gathered);
 
@@ -288,9 +292,9 @@ export const makeSchedules = (tx: Tx) => {
     let changed = before !== scoped.schedules;
 
     for (const schedule of declared) {
-      const was = fresh.has(schedule.name)
+      const was = fresh.has(schedule.slot)
         ? Option.none<Scheduled>()
-        : Option.fromUndefinedOr(before.get(schedule.name));
+        : Option.fromUndefinedOr(before.get(schedule.slot));
 
       const decision = decide(
         schedule,
@@ -301,11 +305,11 @@ export const makeSchedules = (tx: Tx) => {
       );
 
       reported(scoped.incarnation, schedule, decision.seen, decision.raised);
-      after.set(schedule.name, decision.after);
+      after.set(schedule.slot, decision.after);
       changed = changed || !Option.exists(was, (w) => w === decision.after);
     }
 
-    changed = changed || [...before.keys()].some((name) => !after.has(name));
+    changed = changed || [...before.keys()].some((slot) => !after.has(slot));
 
     return changed ? after : scoped.schedules;
   };
@@ -330,12 +334,12 @@ export const makeSchedules = (tx: Tx) => {
   // arming it gave, and the firing whose send it was.
   const turnOccasion = (work: TurnWork) => (schedule: Schedule) =>
     Occasion.Turn({
-      disarmed: work.disarms.includes(schedule.name),
+      disarmed: work.disarms.includes(schedule.slot),
       started: Option.map(
-        Option.fromUndefinedOr(work.arms.find((a) => a.name === schedule.name)),
+        Option.fromUndefinedOr(work.arms.find((a) => a.slot === schedule.slot)),
         (a) => a.first,
       ),
-      fired: Option.filter(work.fired, (f) => f.name === schedule.name),
+      fired: Option.filter(work.fired, (f) => f.slot === schedule.slot),
     });
 
   /**
@@ -367,7 +371,7 @@ export const makeSchedules = (tx: Tx) => {
     startArms(instanceScoped(incarnation, instance));
 
   const namesIn = (compiled: Compiled, paths: ReadonlyArray<string>) =>
-    new Set(paths.flatMap((path) => compiled.states.get(path)?.schedules.map((s) => s.name) ?? []));
+    new Set(paths.flatMap((path) => compiled.states.get(path)?.schedules.map((s) => s.slot) ?? []));
 
   /**
    * Decides an incarnation's schedules after a committed turn, its creation included: a schedule
@@ -400,7 +404,7 @@ export const makeSchedules = (tx: Tx) => {
     refusal: Option.Option<Failure>,
   ) => {
     const occasionOf = (schedule: Schedule) =>
-      schedule.name === firing.name ? Occasion.Settled({ firing, refusal }) : Occasion.Lanes();
+      schedule.slot === firing.slot ? Occasion.Settled({ firing, refusal }) : Occasion.Lanes();
 
     return Option.match(firing.scope, {
       onNone: () => pass(incarnation, incarnation.schedules, occasionOf, NO_NAMES),
@@ -470,10 +474,30 @@ export const makeSchedules = (tx: Tx) => {
   };
 
   /**
-   * Re-checks an incarnation's schedules on a context change or a lane move.
+   * Re-checks an incarnation's schedules, root and live instances, on a context change or a lane move.
    */
-  const rechecked = (incarnation: Incarnation, occasion: Occasion) =>
-    pass(incarnation, incarnation.schedules, () => occasion, NO_NAMES);
+  const rechecked = (incarnation: Incarnation, occasion: Occasion) => {
+    const root = pass(incarnation, incarnation.schedules, () => occasion, NO_NAMES);
+
+    if (root.instances.size === 0) return root;
+
+    let changed = false;
+    const instances = new Map(root.instances);
+
+    for (const [key, instance] of root.instances) {
+      if (instance.status !== "Live") continue;
+
+      const scoped = instanceScoped(root, instance);
+      const next = passIn(scoped, instance.schedules, () => occasion, NO_NAMES);
+
+      if (next !== instance.schedules) {
+        instances.set(key, { ...instance, schedules: next });
+        changed = true;
+      }
+    }
+
+    return changed ? { ...root, instances } : root;
+  };
 
   /**
    * An incarnation's schedules woken from their decoded record: each decided on a silent wake.

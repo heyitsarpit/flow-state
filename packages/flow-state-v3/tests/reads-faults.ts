@@ -173,9 +173,9 @@ export const readsFaults: ReadonlyArray<Fault> = [
     rule: "Plan Operations O6",
     edits: [
       {
-        file: "src/core/lanes.ts",
-        find: "          head: { ...lane.head, progress: Option.some(value) },",
-        replace: "          head: { ...lane.head, progress: Option.none() },",
+        file: "src/core/lane-moves.ts",
+        find: "      head: { ...lane.head, progress: Option.some(value) },",
+        replace: "      head: { ...lane.head, progress: Option.none() },",
       },
     ],
   },

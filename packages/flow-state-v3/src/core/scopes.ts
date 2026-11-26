@@ -55,8 +55,22 @@ export const scopesOf = (change: Change, before: Option.Option<Incarnation>) =>
           ...Option.toArray(routeOf(trigger).firing).flatMap((f) => firedIn(f, before)),
         ]),
       }),
-    Inputs: () => Scopes.Some({ scopes: ROOT_ONLY }),
-    Lanes: () => Scopes.Some({ scopes: ROOT_ONLY }),
+    Inputs: () =>
+      Option.match(before, {
+        onNone: () => Scopes.All(),
+        onSome: (b) =>
+          b.instances.size === 0
+            ? Scopes.Some({ scopes: ROOT_ONLY })
+            : Scopes.Some({ scopes: new Set([ROOT, ...b.instances.keys()]) }),
+      }),
+    Lanes: () =>
+      Option.match(before, {
+        onNone: () => Scopes.All(),
+        onSome: (b) =>
+          b.instances.size === 0
+            ? Scopes.Some({ scopes: ROOT_ONLY })
+            : Scopes.Some({ scopes: new Set([ROOT, ...b.instances.keys()]) }),
+      }),
     Settled: ({ firing }) => Scopes.Some({ scopes: new Set(firedIn(firing, before)) }),
     Refused: () => Scopes.Some({ scopes: NONE }),
     Unturned: () => Scopes.Some({ scopes: NONE }),

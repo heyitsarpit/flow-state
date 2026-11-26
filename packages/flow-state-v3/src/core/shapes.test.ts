@@ -17,6 +17,7 @@ const row: Owed = {
   life: Option.none(),
   operation: "save",
   attempt: Option.none(),
+  attempted: Option.none(),
   lane: Option.some(laneId(actor, "save", "{}")),
   channel: "unknown",
   reason: "Lost",

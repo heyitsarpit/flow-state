@@ -286,8 +286,8 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/walk-route.ts",
-        find: "  for (const path of (input.compiled.states.get(input.state)?.chain ?? []).slice(0, input.from))",
-        replace: "  for (const path of input.compiled.states.get(input.state)?.chain ?? [])",
+        find: '  const chain = ["", ...(input.compiled.states.get(input.state)?.chain ?? []).slice(0, input.from)];',
+        replace: '  const chain = ["", ...(input.compiled.states.get(input.state)?.chain ?? [])];',
       },
     ],
   },

@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Equal, Option } from "effect";
 import { Alarm } from "./alarms.ts";
 import type { Operation, Values } from "./compiled.ts";
 import { makeEntryPlacements } from "./entry-placements.ts";
@@ -116,6 +116,7 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
         operation: h.operation,
         input: Option.some(entry.key),
         attempt: Option.none(),
+        attempted: Option.none(),
         lane: Option.none(),
         ...rowEnding(ending),
         route: routeFrom(to.owner),
@@ -378,8 +379,10 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
    * nothing.
    */
   const refetch = (incarnation: Incarnation, operation: string, owner: OwnedBy) => {
-    const h = { life: incarnation.id, operation, subject: subjectOf(owner) };
+    const subject = subjectOf(owner);
+    const h = { life: incarnation.id, operation, subject, key: Option.none() };
     const slot = slotOf(h);
+    let hit = Option.isSome(slot);
 
     if (Option.isSome(slot))
       apply(
@@ -387,10 +390,17 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
         Cue.Ask({ asker: Option.some({ h, slot: slot.value }), refetch: true }),
       );
 
-    const placed = Option.filter(placementOf(h), Placement.$is("Placed"));
+    for (const held of tx.world().placements.get(incarnation.id)?.values() ?? [])
+      if (
+        held.holder.operation === operation &&
+        Equal.equals(held.holder.subject, subject) &&
+        Placement.$is("Placed")(held.value)
+      ) {
+        hit = true;
+        apply(held.value.entry, Cue.Ask({ asker: Option.none(), refetch: true }));
+      }
 
-    if (Option.isSome(placed))
-      apply(placed.value.entry, Cue.Ask({ asker: Option.none(), refetch: true }));
+    if (!hit) tx.act(Act.RefetchDropped({ actor: incarnation.actor, operation }));
   };
 
   // Every entry of a read's contract whose key holds a partial key's fields.
@@ -416,7 +426,11 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
     tx.drop("placements", incarnation.id);
   };
 
-  const { layer, attemptEnded, succeeded } = makeEntryWrites(tx, { apply, put });
+  const { layer, attemptEnded, succeeded } = makeEntryWrites(tx, {
+    apply,
+    put,
+    touch: (key) => void touched.add(key),
+  });
 
   // ── the dispatch and the step's edges.
 

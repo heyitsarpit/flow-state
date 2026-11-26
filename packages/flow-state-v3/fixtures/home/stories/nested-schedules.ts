@@ -1,5 +1,5 @@
 // @effect-diagnostics unstableApiUsage:off -- production adapters use HttpClient, matching home app setup
-import { Layer, Schedule, Schema } from "effect";
+import { Layer, Predicate, Schedule, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
@@ -47,7 +47,11 @@ export const NestedRoomMachine = machine(NestedRoom, ({ S, E }) => ({
       schedules: {
         check: {
           schedule: Schedule.spaced("2 seconds"),
-          send: E.OuterCheck.from(({ name, output, attempt }) => ({ name, output, attempt })),
+          send: E.OuterCheck.from(({ name, output, attempt }) => ({
+            name,
+            output: Predicate.isNumber(output) ? output : -1,
+            attempt,
+          })),
         },
       },
       on: {
@@ -69,7 +73,11 @@ export const NestedRoomMachine = machine(NestedRoom, ({ S, E }) => ({
             check: {
               schedule: Schedule.spaced("500 millis"),
               disarmOn: [E.StopInner],
-              send: E.InnerCheck.from(({ name, output, attempt }) => ({ name, output, attempt })),
+              send: E.InnerCheck.from(({ name, output, attempt }) => ({
+                name,
+                output: Predicate.isNumber(output) ? output : -1,
+                attempt,
+              })),
             },
           },
           on: {

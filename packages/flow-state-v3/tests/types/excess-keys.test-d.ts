@@ -436,7 +436,15 @@ describe("Reads R1, Compile R14: a contract's services are its commit's requirem
         commit: () => CartApi.use((api) => Effect.succeed(api.hi())),
       }),
     ).toEqualTypeOf<
-      Transaction<{ readonly id: typeof Schema.String }, number, never, CartApi, readonly ["id"]>
+      Transaction<
+        { readonly id: typeof Schema.String },
+        number,
+        never,
+        CartApi,
+        readonly ["id"],
+        never,
+        "reject"
+      >
     >();
   });
 });

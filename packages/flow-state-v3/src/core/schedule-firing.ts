@@ -1,5 +1,5 @@
 import { Option, Result } from "effect";
-import type { FiringMetadata, Series } from "./compiled.ts";
+import type { FiringMetadata, Schedule, Series } from "./compiled.ts";
 import { Next } from "./schedule-decision.ts";
 import { declaredIn, declaredOn, inRange, instanceWithId, trackedAt } from "./schedule-plan.ts";
 import { Arming, Cursor, type Run, Timing, type Tracked } from "./timers.ts";
@@ -29,15 +29,17 @@ type Stepper = (
 /**
  * What a timer's firing carries: its metadata for the send's mapper.
  */
-export const metadataOf = (tx: Tx) => (tracked: Tracked, run: Run, dueAt: number) =>
-  ({
-    attempt: run.attempt + 1,
-    armedAt: run.armedAt,
-    dueAt,
-    firedAt: tx.env.now,
-    output: Cursor.$is("Stepping")(run.cursor) ? run.cursor.output : undefined,
-    key: Option.getOrUndefined(Option.map(tracked.key, (k) => k.value)),
-  }) satisfies FiringMetadata;
+export const metadataOf =
+  (tx: Tx) => (schedule: Schedule, tracked: Tracked, run: Run, dueAt: number) =>
+    ({
+      name: schedule.name,
+      attempt: run.attempt + 1,
+      armedAt: run.armedAt,
+      dueAt,
+      firedAt: tx.env.now,
+      output: Cursor.$is("Stepping")(run.cursor) ? run.cursor.output : undefined,
+      key: Option.getOrUndefined(Option.map(tracked.key, (k) => k.value)),
+    }) satisfies FiringMetadata;
 
 /**
  * A firing's next step, read before its send: a Duration is done; a series steps from now, done
@@ -45,12 +47,12 @@ export const metadataOf = (tx: Tx) => (tracked: Tracked, run: Run, dueAt: number
  * cursor is over.
  */
 export const nextOf =
-  (stepper: Stepper) => (incarnation: Incarnation, tracked: Tracked, run: Run) =>
+  (stepper: Stepper) => (incarnation: Incarnation, slot: string, tracked: Tracked, run: Run) =>
     Cursor.$match(run.cursor, {
       Once: () => Next.Done(),
       Broken: () => Next.Over(),
       Stepping: ({ series }) => {
-        const track = trackOf(tracked.name, tracked.key);
+        const track = trackOf(slot, tracked.key);
 
         const step = Result.try(() =>
           stepper(incarnation.actor, track, run.armedAt)(series, run.attempt + 2),
@@ -96,7 +98,7 @@ export const firingRun =
     );
 
 /**
- * The schedule of an active state by name.
+ * The schedule of an active state by placement slot or schedule name.
  */
 export const scheduleNamed =
   (tx: Tx) => (incarnation: Incarnation, scope: Option.Option<ActivationId>, name: string) =>
@@ -108,5 +110,5 @@ export const scheduleNamed =
             onNone: () => [],
             onSome: (i) => declaredIn(i.slot.fragment, i.state),
           }),
-      }).find((s) => s.name === name),
+      }).find((s) => s.slot === name || s.name === name),
     );

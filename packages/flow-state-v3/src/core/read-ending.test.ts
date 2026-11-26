@@ -1,3 +1,4 @@
+import { Cause } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { endingOf, ReadEnding } from "./entry-view.ts";
 import { CallResult } from "./input.ts";
@@ -16,7 +17,9 @@ describe("a read's ending by its kind, not its reason's text (Operations, Issue 
   });
 
   it("Operations, Issue view (Entry): a call that died is Flow's Defect, whatever reason a contract uses", () => {
-    expect(ReadEnding.$is("Defect")(endingOf(CallResult.Defect()))).toBe(true);
+    expect(ReadEnding.$is("Defect")(endingOf(CallResult.Defect({ cause: Cause.empty })))).toBe(
+      true,
+    );
     expect(ReadEnding.$is("Interrupted")(endingOf(CallResult.Interrupted()))).toBe(true);
   });
 });

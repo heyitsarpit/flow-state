@@ -38,7 +38,11 @@ type Policy = "latest" | "serialize" | "cancel";
 type Row = {
   readonly ensure: (s: Story) => Story;
   readonly send: (s: Story, tag: Tag) => Story;
-  readonly rowOf: (cut: Cut) => Option.Option<{ readonly waiting: boolean }>;
+  readonly rowOf: (cut: Cut) => Option.Option<{
+    readonly pending: boolean;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- cancel policy rows omit `waiting`
+    readonly waiting?: boolean;
+  }>;
 };
 
 const FLOW = { repo: "flow" };
@@ -200,7 +204,9 @@ describe("a commit meets each phase under each policy (WriteLanes R7, R8, algori
         const run = await played(meeting(policy, phase));
         const want = expected[policy][phase];
 
-        expect(rowAt(run.checkpoints.met, policy)?.waiting ?? false).toBe(want.waiting);
+        const row = rowAt(run.checkpoints.met, policy);
+
+        expect(row !== undefined && "waiting" in row ? row.waiting : false).toBe(want.waiting);
         expect(seen(run.evidence)).toEqual(want.endings);
         expect(laneFacts(run.evidence, "Superseded")).toBe(want.superseded);
         expect(laneFacts(run.evidence, "Released")).toBe(want.released);

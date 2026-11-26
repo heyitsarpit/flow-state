@@ -55,9 +55,10 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     rule: "WriteAhead R5",
     edits: [
       {
-        file: "src/core/ledger.ts",
-        find: "      persistence.setLane(id, {\n        ...lane,\n        head: {",
-        replace: "      persistence.sendLane(id, {\n        ...lane,\n        head: {",
+        file: "src/core/lane-moves.ts",
+        find: "    for (const [id, lane] of tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(a, b)))\n      persistence.setLane(id, retargetedLane(lane, lane.actor));",
+        replace:
+          "    for (const [id, lane] of tx.lanesOf(actor).toSorted(([a], [b]) => byCodeUnits(a, b)))\n      persistence.sendLane(id, retargetedLane(lane, lane.actor));",
       },
     ],
   },
@@ -352,9 +353,9 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     rule: "WriteAhead I17",
     edits: [
       {
-        file: "src/core/ledger.ts",
-        find: '          owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),',
-        replace: "          owner: OwnedBy.Root(),",
+        file: "src/core/lane-moves.ts",
+        find: '    owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),',
+        replace: "    owner: OwnedBy.Root(),",
       },
     ],
   },

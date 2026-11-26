@@ -206,28 +206,21 @@ const placementRows = (
   return checks.flatMap(([refused, finding]) => (refused ? [finding] : []));
 };
 
-// A schedule placed again below a state that places it: both are active at once, and an unkeyed
-// schedule shows one timer.
-const nestedPlacement = (above: ReadonlySet<string>, name: string, at: Path) =>
-  above.has(name) ? [invalid(at, "DuplicateName", { about: "schedulePlacement", name })] : [];
-
 /**
  * Every placement of a machine body checked against its definition's declaration, state by state:
- * the construction twin of each refusal the types make for a schedule, and a schedule placed again
- * below a state that places it, which no type refuses.
+ * the construction twin of each refusal the types make for a schedule.
  */
 // FLOW_STATE_ALLOW_UNKNOWN: a machine body as written, judged before it is decoded.
 export const placementFindings = (declared: ScheduleDecls, body: unknown) => {
   const found: Array<Finding> = [];
 
-  // FLOW_STATE_ALLOW_UNKNOWN: a state body; `above` names the schedules its ancestors place.
-  const walk = (state: unknown, at: Path, above: ReadonlySet<string>) => {
+  // FLOW_STATE_ALLOW_UNKNOWN: a state body checked for schedule placement findings.
+  const walk = (state: unknown, at: Path) => {
     const schedules: unknown = Predicate.hasProperty(state, "schedules")
       ? state.schedules
       : undefined;
 
     const states: unknown = Predicate.hasProperty(state, "states") ? state.states : undefined;
-    const here = Predicate.isObject(schedules) ? Object.keys(schedules) : [];
 
     if (Predicate.isObject(schedules))
       for (const [name, entry] of Object.entries(schedules))
@@ -240,15 +233,13 @@ export const placementFindings = (declared: ScheduleDecls, body: unknown) => {
             name,
             [...at, "schedules", name],
           ),
-          ...nestedPlacement(above, name, [...at, "schedules", name]),
         );
 
     if (Predicate.isObject(states))
-      for (const [name, child] of Object.entries(states))
-        walk(child, [...at, "states", name], new Set([...above, ...here]));
+      for (const [name, child] of Object.entries(states)) walk(child, [...at, "states", name]);
   };
 
-  walk(body, [], new Set());
+  walk(body, []);
 
   return found;
 };

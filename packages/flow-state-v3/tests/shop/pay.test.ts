@@ -27,17 +27,27 @@ describe("Pay across a reload", () => {
     const { late, reloaded, after } = run.checkpoints;
 
     expect(payment(run.checkpoints["before deadline"])).toEqual(
-      expect.objectContaining({
-        value: { pending: true, uncertain: false, waiting: false, retryCount: 0 },
-      }),
+      Option.some(
+        expect.objectContaining({
+          pending: true,
+          uncertain: false,
+          waiting: false,
+          retryCount: 0,
+        }),
+      ),
     );
     expect(late.read(checkout)?.state).toBe("UNSURE");
     expect(reloaded.now).toBe(61_000);
     expect(reloaded.read(checkout)?.state).toBe("UNSURE");
     expect(payment(reloaded)).toEqual(
-      expect.objectContaining({
-        value: { pending: false, uncertain: true, waiting: false, retryCount: 0 },
-      }),
+      Option.some(
+        expect.objectContaining({
+          pending: false,
+          uncertain: true,
+          waiting: false,
+          retryCount: 0,
+        }),
+      ),
     );
     expect(reloaded.inspection.lanes.map((l) => [l.operation, l.state])).toEqual([["pay", "Held"]]);
     // The unknown told before the reload is not told again (Records R16).

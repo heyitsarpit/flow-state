@@ -94,7 +94,11 @@ export type Turn = {
  */
 export type TurnResult = Data.TaggedEnum<{
   Accepted: { turn: Turn };
-  Denied: { reasons: ReadonlyArray<string> };
+  Denied: {
+    reasons: ReadonlyArray<string>;
+    // FLOW_STATE_ALLOW_UNKNOWN: guard refusal context payload varies per machine denial
+    denials: ReadonlyArray<{ readonly code: string; readonly context: unknown }>;
+  };
   Unhandled: {};
   Refused: { code: RefusedCode; slot: string };
 }>;

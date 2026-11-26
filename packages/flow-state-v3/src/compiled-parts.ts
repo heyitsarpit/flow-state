@@ -15,8 +15,14 @@ import {
   type Values,
   type Writes,
 } from "./core/compiled.ts";
-import { type Bound, type BoundInternals, dataKeyOf } from "./contract.ts";
-import { internalsOf } from "./made.ts";
+import {
+  type Bound,
+  type BoundInternals,
+  dataKeyOf,
+  type ErasedUnknown,
+  isUnknownRecord,
+} from "./contract.ts";
+import { internalsOf, isMade } from "./made.ts";
 import { defect } from "./core/defect.ts";
 import { isUncertain } from "./config.ts";
 import {
@@ -69,11 +75,36 @@ const operationWalkOf = (bound: Bound): OperationWalk => ({
   keyText: internalsOf<BoundInternals>("bound", bound).textOfKey,
 });
 
+// FLOW_STATE_ALLOW_UNKNOWN: an authored unknown record entry is validated by construction findings.
+const optionalMapping = (ending: unknown, place: string) =>
+  isMade("ignore")(ending) ? Option.none<Mapping>() : Option.some(mappingOf(ending, place));
+
+const unknownRoutesOf = (raw: ErasedUnknown, place: string) => {
+  if (isMade("ignore")(raw)) return { tags: new Map(), otherwise: Option.none() };
+
+  if (!isUnknownRecord(raw))
+    return { tags: new Map(), otherwise: Option.some(mappingOf(raw, place)) };
+
+  const tags = new Map<string, Option.Option<Mapping>>();
+  let otherwise: Option.Option<Mapping> = Option.none();
+
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined) continue;
+
+    const mapped = optionalMapping(value, `${place}.${key}`);
+
+    if (key === "otherwise") otherwise = mapped;
+    else tags.set(key, mapped);
+  }
+
+  return { tags, otherwise };
+};
+
 export const operationOf = (name: string, bound: Bound) => {
   const failure = new Map(
     Object.entries(bound.failure).map(([tag, ending]) => [
       tag,
-      mappingOf(ending, `operations.${name}.failure.${tag}`),
+      optionalMapping(ending, `operations.${name}.failure.${tag}`),
     ]),
   );
 
@@ -122,10 +153,10 @@ export const operationOf = (name: string, bound: Bound) => {
         ),
         idempotency: internals.idempotency,
         concurrency: bound.concurrency,
-        notSent: Option.map(bound.notSent, (ending) =>
-          mappingOf(ending, `operations.${name}.notSent`),
+        notSent: Option.flatMap(bound.notSent, (ending) =>
+          optionalMapping(ending, `operations.${name}.notSent`),
         ),
-        unknown: mappingOf(bound.unknown, `operations.${name}.unknown`),
+        unknown: unknownRoutesOf(bound.unknown, `operations.${name}.unknown`),
       })
     : defect(`the read ${name} holds a write's call`);
 };

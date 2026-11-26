@@ -582,7 +582,7 @@ describe("write lanes on the production runtime", () => {
     expect(seen).toEqual(["Seen", "InvalidTurn", "Seen", "InvalidTurn"]);
   });
 
-  it("WriteLanes R14, WriteLanes I20: a call a cancel interrupted ends unknown Cancelled with no value, even when it succeeds", async () => {
+  it("WriteLanes R14, WriteLanes I20: a call a cancel interrupted ends unknown Cancelled, never the call's success", async () => {
     heard.values = [];
 
     const run = await story("lanes/cancelled-success")
@@ -596,7 +596,9 @@ describe("write lanes on the production runtime", () => {
     const [attempt = ""] = minted(run);
 
     expect(endingsOf(run, attempt)).toEqual(["unknown Cancelled"]);
-    expect(heard.values).toEqual([undefined]);
+    expect(heard.values.map((v) => (Predicate.hasProperty(v, "_tag") ? v._tag : v))).toEqual([
+      "Cancelled",
+    ]);
   });
 
   it("WriteLanes R8, WriteLanes I26, Records R16: a restored unknown admitted after a retry owes its re-send leaves that re-send standing", async () => {

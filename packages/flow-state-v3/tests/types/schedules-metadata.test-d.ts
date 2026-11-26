@@ -11,14 +11,14 @@ const TimedClean = definition({
     Backed: { name: Schema.String, wait: Schema.DurationFromMillis },
     Custom: { tag: Schema.String },
     Once: { name: Schema.String },
-    Keyed: { id: Schema.String, n: Schema.Number },
+    ByKey: { id: Schema.String, n: Schema.Number },
   },
   schedules: {
     spaced: {},
     backed: {},
     custom: {},
     once: {},
-    keyed: { key: { id: Schema.String } },
+    byKey: { key: { id: Schema.String } },
   },
 });
 
@@ -38,8 +38,8 @@ const mkTimedMachine = ({ S, E }: BodyTokens<typeof TimedClean>) =>
     },
   }));
 
-describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and types output from Schedule", () => {
-  it("infers literal schedule name, keyed schedules, computed schedules, and Effect Schedule output with zero annotations", () => {
+describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and keeps output unknown (Types Q10/Q11)", () => {
+  it("infers literal schedule name, keyed schedules, and computed schedules with zero annotations", () => {
     expectTypeOf(mkTimedMachine).returns.toEqualTypeOf<Machine<typeof TimedClean>>();
 
     expectTypeOf(
@@ -73,10 +73,10 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
                 schedule: "1 second",
                 send: E.Once.from(({ attempt }) => ({ name: `a-${attempt}` })),
               },
-              keyed: {
+              byKey: {
                 keys: () => [{ id: "k1" }],
                 schedule: Schedule.spaced("1 second"),
-                send: E.Keyed.from(({ key, attempt }) => ({ id: key.id, n: attempt })),
+                send: E.ByKey.from(({ key, attempt }) => ({ id: key.id, n: attempt })),
               },
             },
           },
@@ -92,11 +92,10 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
           schedules: {
             spaced: {
               schedule: () => Schedule.spaced("1 second"),
-              // @ts-expect-error Schedules R8: computed schedule carries ScheduleMetadata name & output; delete when built
               send: E.Spaced.from(({ name, output, attempt }) => {
                 expectTypeOf(name).toEqualTypeOf<"spaced">();
-                // @ts-expect-error Schedules R8: computed schedule output types from Schedule; delete when built
-                expectTypeOf(output).toEqualTypeOf<number>();
+                // FLOW_STATE_ALLOW_UNKNOWN: @spec.Types.Q11 keeps metadata output unknown
+                expectTypeOf(output).toEqualTypeOf<unknown>();
 
                 return { name, count: attempt };
               }),
@@ -116,60 +115,59 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
           schedules: {
             spaced: {
               schedule: Schedule.spaced("1 second"),
-              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
-              send: E.Spaced.from(({ name, output }) => {
+              send: E.Spaced.from(({ name, output, attempt }) => {
                 expectTypeOf(name).toEqualTypeOf<"spaced">();
-                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
-                expectTypeOf(output).toEqualTypeOf<number>();
+                // FLOW_STATE_ALLOW_UNKNOWN: @spec.Types.Q11 keeps metadata output unknown
+                expectTypeOf(output).toEqualTypeOf<unknown>();
 
-                return { name, count: output };
+                return { name, count: Predicate.isNumber(output) ? output : attempt };
               }),
             },
             backed: {
               schedule: Schedule.exponential("500 millis"),
-              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
-              send: E.Backed.from(({ name, output }) => {
+              send: E.Backed.from(({ name, output, attempt }) => {
                 expectTypeOf(name).toEqualTypeOf<"backed">();
-                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
-                expectTypeOf(output).toEqualTypeOf<Duration.Duration>();
+                // FLOW_STATE_ALLOW_UNKNOWN: @spec.Types.Q11 keeps metadata output unknown
+                expectTypeOf(output).toEqualTypeOf<unknown>();
 
-                return { name, wait: output };
+                return {
+                  name,
+                  wait: Duration.isDuration(output) ? output : Duration.millis(attempt),
+                };
               }),
             },
             custom: {
               schedule: Schedule.recurs(3).pipe(
                 Schedule.map((n) => (Predicate.isNumber(n) ? "tick" : "done")),
               ),
-              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
-              send: E.Custom.from(({ output }) => {
-                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
-                expectTypeOf(output).toEqualTypeOf<"tick" | "done">();
+              send: E.Custom.from(({ name, output }) => {
+                expectTypeOf(name).toEqualTypeOf<"custom">();
+                // FLOW_STATE_ALLOW_UNKNOWN: @spec.Types.Q11 keeps metadata output unknown
+                expectTypeOf(output).toEqualTypeOf<unknown>();
 
-                return { tag: output };
+                return { tag: Predicate.isString(output) ? output : name };
               }),
             },
             once: {
               schedule: "2 seconds",
-              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
               send: E.Once.from(({ name, output }) => {
                 expectTypeOf(name).toEqualTypeOf<"once">();
-                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
-                expectTypeOf(output).toEqualTypeOf<undefined>();
+                // FLOW_STATE_ALLOW_UNKNOWN: @spec.Types.Q11 keeps metadata output unknown
+                expectTypeOf(output).toEqualTypeOf<unknown>();
 
                 return { name };
               }),
             },
-            keyed: {
+            byKey: {
               keys: () => [{ id: "k1" }],
               schedule: Schedule.spaced("1 second"),
-              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
-              send: E.Keyed.from(({ name, output, key }) => {
-                expectTypeOf(name).toEqualTypeOf<"keyed">();
+              send: E.ByKey.from(({ name, output, key, attempt }) => {
+                expectTypeOf(name).toEqualTypeOf<"byKey">();
                 expectTypeOf(key).toEqualTypeOf<{ readonly id: string }>();
-                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
-                expectTypeOf(output).toEqualTypeOf<number>();
+                // FLOW_STATE_ALLOW_UNKNOWN: @spec.Types.Q11 keeps metadata output unknown
+                expectTypeOf(output).toEqualTypeOf<unknown>();
 
-                return { id: key.id, n: output };
+                return { id: key.id, n: Predicate.isNumber(output) ? output : attempt };
               }),
             },
           },
@@ -178,7 +176,7 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
     }));
   });
 
-  it("refuses wrong literal schedule name and wrong method on typed Schedule output", () => {
+  it("refuses wrong literal schedule name and unnarrowed method calls on metadata output", () => {
     expectTypeOf(
       machine(TimedClean, ({ S, E }) => ({
         default: S.OUTER,
@@ -215,7 +213,6 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
             schedules: {
               spaced: {
                 schedule: Schedule.spaced("1 second"),
-                // @ts-expect-error Schedules R8: ScheduleMetadata adds literal name; delete when built
                 send: E.Exact.from(({ name, attempt }) => ({ name, count: attempt })),
               },
             },
@@ -249,9 +246,9 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
               schedule: Schedule.spaced("1 second"),
               send: E.Spaced.from(({ attempt, output }) => {
                 expectTypeOf(attempt).toEqualTypeOf<number>();
-                // FLOW_STATE_ALLOW_UNKNOWN: current erased ScheduleMetadata output shape
+                // FLOW_STATE_ALLOW_UNKNOWN: @spec.Types.Q11 keeps metadata output unknown
                 expectTypeOf(output).toEqualTypeOf<unknown>();
-                // @ts-expect-error Schedules R8: Schedule.spaced output is number, not string
+                // @ts-expect-error Schedules R8: Schedule.spaced output is unnarrowed unknown
                 expectTypeOf(output.toUpperCase()).toEqualTypeOf<string>();
 
                 return { name: "spaced", count: attempt };

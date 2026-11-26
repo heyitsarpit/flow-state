@@ -20,7 +20,11 @@ export type Level = { readonly node: string; readonly alternatives: ReadonlyArra
  */
 export type Selected = Data.TaggedEnum<{
   Chosen: { alternative: Alternative; handler: string };
-  Declined: { reasons: ReadonlyArray<string> };
+  Declined: {
+    reasons: ReadonlyArray<string>;
+    // FLOW_STATE_ALLOW_UNKNOWN: guard refusal context payload varies per machine denial
+    denials: ReadonlyArray<{ readonly code: string; readonly context: unknown }>;
+  };
   Unhandled: {};
   Defect: { slot: string };
 }>;
@@ -31,35 +35,40 @@ export type Selected = Data.TaggedEnum<{
 export const Selected = Data.taggedEnum<Selected>();
 
 const lists = (input: TurnInput, path: string) => {
-  for (const schedule of input.compiled.states.get(path)?.schedules ?? NO_SCHEDULES)
+  const schedules =
+    path === ""
+      ? input.compiled.rootSchedules
+      : (input.compiled.states.get(path)?.schedules ?? NO_SCHEDULES);
+
+  for (const schedule of schedules)
     if (schedule.armOn.includes(input.tag) || schedule.disarmOn.includes(input.tag)) return true;
 
   return false;
 };
 
-// The implicit "self" of the deepest state on the route whose schedule lists the event in armOn
-// or disarmOn.
+// The implicit "self" of the deepest level on the route whose schedule lists the event in armOn
+// or disarmOn ("" for the scope's root).
 const implicit = (input: TurnInput) => {
-  let node = "";
+  const chain = ["", ...(input.compiled.states.get(input.state)?.chain ?? []).slice(0, input.from)];
+  let node = Option.none<string>();
 
-  for (const path of (input.compiled.states.get(input.state)?.chain ?? []).slice(0, input.from))
-    if (lists(input, path)) node = path;
+  for (const path of chain) if (lists(input, path)) node = Option.some(path);
 
-  if (node === "") return Option.none<Level>();
+  return Option.map(node, (here) => {
+    const alternative: Alternative = {
+      at: `trigger:${here}:${input.tag}`,
+      target: Option.none(),
+      guards: [],
+      update: Option.none(),
+      actions: [],
+      raises: [],
+      notifies: [],
+      emits: [],
+      exit: Option.none(),
+    };
 
-  const alternative: Alternative = {
-    at: `trigger:${node}:${input.tag}`,
-    target: Option.none(),
-    guards: [],
-    update: Option.none(),
-    actions: [],
-    raises: [],
-    notifies: [],
-    emits: [],
-    exit: Option.none(),
-  };
-
-  return Option.some<Level>({ node, alternatives: [alternative] });
+    return { node: here, alternatives: [alternative] } satisfies Level;
+  });
 };
 
 /**
@@ -99,6 +108,8 @@ export const choose = (
   },
 ) => {
   const reasons: Array<string> = [];
+  // FLOW_STATE_ALLOW_UNKNOWN: guard denial context varies per guard check.
+  const denials: Array<{ readonly code: string; readonly context: unknown }> = [];
   const read = readsOf(view, "Guard", { event: input.payload });
 
   for (const level of levels)
@@ -106,8 +117,9 @@ export const choose = (
       const chosen = Verdict.$match(firstDecline(alternative, level.node, input, read), {
         Pass: () => Option.some(Selected.Chosen({ alternative, handler: level.node })),
         Defect: ({ slot }) => Option.some(Selected.Defect({ slot })),
-        Declined: ({ code }) => {
+        Declined: ({ code, context }) => {
           reasons.push(code);
+          denials.push({ code, context });
 
           return Option.none<Selected>();
         },
@@ -116,5 +128,5 @@ export const choose = (
       if (Option.isSome(chosen)) return chosen.value;
     }
 
-  return reasons.length > 0 ? Selected.Declined({ reasons }) : Selected.Unhandled();
+  return reasons.length > 0 ? Selected.Declined({ reasons, denials }) : Selected.Unhandled();
 };

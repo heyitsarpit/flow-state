@@ -133,6 +133,7 @@ it("a Held head whose unknown is still owed saves it in its slot, and a boot owe
     life: Option.none(),
     operation: "write",
     attempt: Option.some(head.id),
+    attempted: Option.none(),
     lane: Option.some(id),
     channel: "unknown",
     reason: "Lost",

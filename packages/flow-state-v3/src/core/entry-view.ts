@@ -70,6 +70,7 @@ export const rowEnding = (ending: ReadEnding) =>
 export type Layer = {
   readonly attempt: AttemptId;
   readonly update: Update;
+  readonly replaces: boolean;
   readonly settled: Option.Option<number>;
 };
 
@@ -158,16 +159,24 @@ export type Holder = {
   readonly life: IncarnationId;
   readonly operation: string;
   readonly subject: Option.Option<AddressKey>;
+  readonly key: Option.Option<string>;
 };
 
 /**
- * A holder's name within its life: its operation, after its instance's address when it has one.
+ * A holder's name within its life: its operation, after its instance's address when it has one,
+ * followed by its item key when an `.each` placement holds more than one key.
  */
-export const holderName = (h: Pick<Holder, "operation" | "subject">) =>
-  Option.match(h.subject, {
+export const holderName = (h: Pick<Holder, "operation" | "subject" | "key">) => {
+  const base = Option.match(h.subject, {
     onNone: () => h.operation,
     onSome: (at) => `${at}\u0000${h.operation}`,
   });
+
+  return Option.match(h.key, {
+    onNone: () => base,
+    onSome: (k) => `${base}\u0000${k}`,
+  });
+};
 
 /**
  * A slot's or a placement's record with the holder it is.
@@ -351,6 +360,24 @@ export const applied = (update: Update, value: unknown) =>
 // FLOW_STATE_ALLOW_UNKNOWN: a read's value is the lookup's own.
 export const viewOf = (entry: Entry, confirmed: unknown) =>
   entry.layers.reduce((value, l) => applied(l.update, value), confirmed);
+
+/**
+ * What readers see of an entry: its confirmed value with live updates applied, or a replacing
+ * optimistic update applied when no confirmed data has landed yet; none while empty.
+ */
+export const entryView = (entry: Entry) => {
+  if (Option.isSome(entry.data)) return Option.some(viewOf(entry, entry.data.value.value));
+
+  const replacedAt = entry.layers.findLastIndex((l) => l.replaces);
+  // FLOW_STATE_ALLOW_UNKNOWN: a read entry's value is the contract's own; none until a layer or landing sets it.
+  const empty: unknown = undefined;
+
+  return replacedAt < 0
+    ? Option.none()
+    : Option.some(
+        entry.layers.slice(replacedAt).reduce((value, l) => applied(l.update, value), empty),
+      );
+};
 
 /**
  * Whether an entry's key holds every field of a partial key, by equal values.

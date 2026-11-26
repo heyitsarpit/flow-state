@@ -487,7 +487,7 @@ export const runTurn = (input: TurnInput): TurnResult => {
 
   return Selected.$match(choose(scoped, levelsOf(scoped), { ...view, memory: view.before }), {
     Defect: ({ slot }) => TurnResult.Refused({ code: "GuardDefect", slot }),
-    Declined: ({ reasons }) => TurnResult.Denied({ reasons }),
+    Declined: ({ reasons, denials }) => TurnResult.Denied({ reasons, denials }),
     Unhandled: () => TurnResult.Unhandled(),
     Chosen: (chosen) => {
       const event = { tag: input.tag, payload: input.payload };

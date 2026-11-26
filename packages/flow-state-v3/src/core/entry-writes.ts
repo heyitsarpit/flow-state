@@ -8,6 +8,7 @@ import {
   entryKeyOf,
   type Layer,
   movedBy,
+  Request,
 } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
 import type { Tx } from "./tx.ts";
@@ -24,11 +25,39 @@ export const makeEntryWrites = (
   {
     apply,
     put,
+    touch,
   }: {
     readonly apply: (key: EntryKey, cue: Cue) => void;
     readonly put: (key: EntryKey, entry: Entry) => void;
+    readonly touch: (key: EntryKey) => void;
   },
 ) => {
+  const readIn = (
+    compiled: { readonly id: string; readonly operations: ReadonlyMap<string, Operation> },
+    contract: string,
+  ) => {
+    for (const op of compiled.operations.values())
+      if (Operation.$is("Read")(op) && op.contract === contract)
+        return Option.some({ machine: compiled.id, operation: op.name });
+
+    return Option.none();
+  };
+
+  const readFor = (contract: string, actor: ActorId) => {
+    const owned = tx.machines.get(actor.machine);
+    const first = owned === undefined ? Option.none() : readIn(owned, contract);
+
+    if (Option.isSome(first)) return first;
+
+    for (const compiled of tx.machines.values()) {
+      const found = readIn(compiled, contract);
+
+      if (Option.isSome(found)) return found;
+    }
+
+    return Option.none();
+  };
+
   // The entry a change names, when its key is valid and the entry exists.
   const entryOf = (w: ReadWrite) =>
     Option.flatMap(w.keyText, (text) => {
@@ -40,19 +69,44 @@ export const makeEntryWrites = (
       }));
     });
 
+  // Ensures an entry exists for a replacing `set()` change on an uncached key.
+  const ensuredEntryOf = (w: ReadWrite, actor: ActorId) =>
+    Option.orElse(entryOf(w), () =>
+      Option.flatMap(w.replaces ? w.keyText : Option.none<string>(), (text) =>
+        Option.map(readFor(w.contract, actor), (read) => ({
+          key: entryKeyOf(w.contract, text),
+          entry: {
+            contract: w.contract,
+            key: tx.env.admit(w.key),
+            read,
+            data: Option.none(),
+            staleAt: 0,
+            request: Request.Idle(),
+            last: Option.none(),
+            unheldSince: Option.none(),
+            layers: [],
+          } satisfies Entry,
+        })),
+      ),
+    );
+
   /**
    * A commit that minted its Attempt applies its optimistic changes, each on the entry its read's
-   * contract and key name. A change of an entry that does not exist applies nothing.
+   * contract and key name; a replacing `set()` on an uncached key creates the entry held by its
+   * layer. An `update()` on an entry that does not exist applies nothing.
    */
-  const layer = (attempt: AttemptId, writes: ReadonlyArray<ReadWrite>) => {
+  const layer = (actor: ActorId, attempt: AttemptId, writes: ReadonlyArray<ReadWrite>) => {
     for (const w of writes) {
-      const found = entryOf(w);
+      const found = ensuredEntryOf(w, actor);
 
       if (Option.isSome(found)) {
         const { key, entry } = found.value;
         put(key, {
           ...entry,
-          layers: [...entry.layers, { attempt, update: w.update, settled: Option.none() }],
+          layers: [
+            ...entry.layers,
+            { attempt, update: w.update, replaces: w.replaces, settled: Option.none() },
+          ],
         });
       }
     }
@@ -120,19 +174,32 @@ export const makeEntryWrites = (
     );
   };
 
-  // A batch's writes by the entry each names, in order; a write of an entry that does not exist
-  // applies nothing.
-  const byEntry = (writes: ReadonlyArray<ReadWrite>) => {
+  // A batch's writes by the entry each names, in order; a `set()` on an uncached key creates its
+  // entry before writing, while an `update()` on an absent entry applies nothing.
+  const byEntry = (writes: ReadonlyArray<ReadWrite>, actor: ActorId) => {
     const named = new Map<EntryKey, { at: { key: EntryKey; entry: Entry }; ws: ReadWrite[] }>();
 
     for (const w of writes) {
-      const at = entryOf(w);
+      const current = named.get(
+        entryKeyOf(
+          w.contract,
+          Option.getOrElse(w.keyText, () => ""),
+        ),
+      );
 
-      if (Option.isSome(at))
+      const at = current !== undefined ? Option.some(current.at) : ensuredEntryOf(w, actor);
+
+      if (Option.isSome(at)) {
+        if (!tx.world().entries.has(at.value.key)) {
+          put(at.value.key, at.value.entry);
+          touch(at.value.key);
+        }
+
         named.set(at.value.key, {
           at: at.value,
           ws: [...(named.get(at.value.key)?.ws ?? []), w],
         });
+      }
     }
 
     return [...named.values()];
@@ -159,7 +226,7 @@ export const makeEntryWrites = (
 
       if (!isReadWrites(writes) || writes.some((w) => Option.isNone(w.keyText)))
         tx.act(Act.InvalidUpdate({ actor, operation: operation.name }));
-      else for (const { at, ws } of byEntry(writes)) written(at, ws, head.started);
+      else for (const { at, ws } of byEntry(writes, actor)) written(at, ws, head.started);
     }
   };
 

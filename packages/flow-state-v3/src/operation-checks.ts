@@ -3,9 +3,67 @@ import { endingOf } from "./events.ts";
 import { isUncertain } from "./config.ts";
 import { invalid } from "./error.ts";
 import { checkName } from "./construction.ts";
-import { type Bound, endingsOf } from "./contract.ts";
+import { type Bound, endingsOf, isUnknownRecord } from "./contract.ts";
 import type { EventFields } from "./definition.ts";
 import type { Finding } from "./error.ts";
+import { isMade } from "./made.ts";
+
+const UNKNOWN_TAGS: ReadonlySet<string> = new Set([
+  "Outcome",
+  "StillUnknown",
+  "Defect",
+  "Cancelled",
+  "Restored",
+  "Interrupted",
+  "StorageFailure",
+  "Disposed",
+]);
+
+const unknownFindings = (
+  name: string,
+  // FLOW_STATE_ALLOW_UNKNOWN: authored operation unknown entry is decoded dynamically.
+  raw: unknown,
+  internal: Readonly<Record<string, EventFields>>,
+  at: ReadonlyArray<string>,
+) => {
+  if (isMade("ignore")(raw)) return [];
+
+  // FLOW_STATE_ALLOW_UNKNOWN: an ending target in a dynamic record entry.
+  const checkUncertain = (targetToken: unknown) => {
+    const event = Option.getOrElse(
+      Option.map(endingOf(targetToken), (e) => e.event),
+      () => "",
+    );
+
+    const target = internal[event];
+
+    return target !== undefined && !isUncertain(target)
+      ? [
+          {
+            code: "UnknownNotUncertain",
+            path: [...at, "unknown"],
+            details: { name, other: event },
+          } satisfies Finding,
+        ]
+      : [];
+  };
+
+  if (!isUnknownRecord(raw)) return checkUncertain(raw);
+
+  const found: Array<Finding> = [];
+
+  for (const key of Object.keys(raw))
+    if (key !== "otherwise" && !UNKNOWN_TAGS.has(key))
+      found.push(invalid([...at, "unknown", key], "UnknownField", { about: "ending" }));
+
+  if (raw.otherwise === undefined)
+    found.push(invalid([...at, "unknown"], "MissingField", { about: "unknownOtherwise" }));
+
+  for (const [, entry] of Object.entries(raw))
+    if (entry !== undefined && !isMade("ignore")(entry)) found.push(...checkUncertain(entry));
+
+  return found;
+};
 
 const endingFindings = (
   name: string,
@@ -68,19 +126,7 @@ export const operationFindings = (
     found.push(...keyFieldFindings(name, bound), ...endingFindings(name, bound, internal));
 
     if (bound.kind === "write") {
-      const event = Option.getOrElse(
-        Option.map(endingOf(bound.unknown), (e) => e.event),
-        () => "",
-      );
-
-      const target = internal[event];
-
-      if (target !== undefined && !isUncertain(target))
-        found.push({
-          code: "UnknownNotUncertain",
-          path: [...at, "unknown"],
-          details: { name, other: event },
-        });
+      found.push(...unknownFindings(name, bound.unknown, internal, at));
 
       const first = writes.get(bound.contract);
 

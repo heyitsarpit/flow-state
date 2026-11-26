@@ -174,8 +174,15 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
     placing: Placing,
     selected: Result.Result<Values, string>,
     owner: OwnedBy,
+    keyTag: Option.Option<string> = Option.none(),
   ) => {
-    const h = { life: incarnation.id, operation: operation.name, subject: subjectOf(owner) };
+    const h = {
+      life: incarnation.id,
+      operation: operation.name,
+      subject: subjectOf(owner),
+      key: keyTag,
+    };
+
     const current = placementOf(h);
     const input = Result.map(selected, (given) => tx.env.admit(given));
 

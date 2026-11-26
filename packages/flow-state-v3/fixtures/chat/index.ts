@@ -6,6 +6,11 @@ import { threadOf } from "./app.ts";
 import { manyThreads, seededStress, sendBurst } from "./stories/load.ts";
 import { attachmentSamples, samples } from "./stories/samples.ts";
 import { uploadProgress, uploadStopped } from "./stories/attachments.ts";
+import {
+  serializedOutstandingStory,
+  unkeyedHeartbeatStory,
+  uploadProgressRowStory,
+} from "./stories/queue-depth.ts";
 import { stories, usual } from "./stories/usual.ts";
 
 /**
@@ -22,6 +27,9 @@ export const chat = manifest({
     seededStress,
     uploadProgress,
     uploadStopped,
+    serializedOutstandingStory,
+    unkeyedHeartbeatStory,
+    uploadProgressRowStory,
     adaKept,
     ...chatFragments.stories,
   },

@@ -112,6 +112,13 @@ const callIssues = (world: World, machines: Machines, incarnation: Incarnation) 
   );
 };
 
+const scheduleNameOf = (slot: string) => {
+  const base = slot.endsWith(".schedule") ? slot.slice(0, -".schedule".length) : slot;
+  const dot = base.lastIndexOf(".");
+
+  return dot >= 0 ? base.slice(dot + 1) : base;
+};
+
 /**
  * Every open issue of a live incarnation, each read from the state that holds its cause and
  * stored nowhere but its own source's: the stored ones (events, context reads, reactions), each
@@ -121,7 +128,9 @@ const callIssues = (world: World, machines: Machines, incarnation: Incarnation) 
  */
 export const issuesOf = (world: World, machines: Machines, incarnation: Incarnation) => [
   ...incarnation.issues,
-  ...[...incarnation.schedules].flatMap(([name, scheduled]) => scheduleIssues(name, scheduled)),
+  ...[...incarnation.schedules].flatMap(([slot, scheduled]) =>
+    scheduleIssues(scheduleNameOf(slot), scheduled),
+  ),
   ...endingIssues(world, machines, incarnation),
   ...entryIssues(world, machines, incarnation),
   ...placementIssues(world, incarnation),

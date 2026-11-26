@@ -61,7 +61,13 @@ describe("A run's trace (Stories R16)", () => {
     const { sending, reloaded } = run.checkpoints;
 
     expect(row(sending, "t1")).toEqual(
-      Option.some({ pending: true, uncertain: false, waiting: false, retryCount: 0 }),
+      Option.some({
+        pending: true,
+        uncertain: false,
+        waiting: false,
+        retryCount: 0,
+        attempt: expect.objectContaining({ operation: "transfer", key: { transferId: "t1" } }),
+      }),
     );
     expect(reloaded.now).toBe(5000);
     expect(reloaded.read(Bank.transfer).map((c) => c.status)).toEqual(["held at response"]);
@@ -70,7 +76,13 @@ describe("A run's trace (Stories R16)", () => {
       expect.objectContaining({ contract: "Bank/transfer", state: "Held" }),
     ]);
     expect(row(reloaded, "t1")).toEqual(
-      Option.some({ pending: false, uncertain: true, waiting: false, retryCount: 0 }),
+      Option.some({
+        pending: false,
+        uncertain: true,
+        waiting: false,
+        retryCount: 0,
+        attempt: expect.objectContaining({ operation: "transfer", key: { transferId: "t1" } }),
+      }),
     );
     expect(reloaded.read(account)?.memory).toEqual({ notice: "check your statement" });
 

@@ -67,7 +67,8 @@ const castsOf = (file: string) => {
 // The test tooling's cast disables, counted apart from production, so a cast cannot move there
 // unseen; production's are the exact list of Types I4's named crossings below.
 // Two are Fake.http's: an endpoint's erased Schemas, and its routes' erased requests.
-const MOST_IN_TESTING = 10;
+// One is samplesOf's: its Story's erased steps and edges narrow to DefinitionsOf<S>.
+const MOST_IN_TESTING = 11;
 
 // The casts the crossings door and slot absorb, and the kind-brand casts the made-value doors
 // absorb (Types R13, one point per class of cast).

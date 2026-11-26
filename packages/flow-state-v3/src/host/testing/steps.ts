@@ -1,10 +1,11 @@
-import { Data, type Duration } from "effect";
+import { Data, type Duration, type Schema } from "effect";
 import type { StorageReason } from "../../core/catalog.ts";
 import type { MutationKind } from "./mutations.ts";
 import type { Values } from "../../core/compiled.ts";
 import type { Evidence } from "../../core/evidence.ts";
 import type { ActorId, Wiring } from "../../core/world.ts";
 import type { AnyDefinition, Envelope } from "../../definition.ts";
+import type { EventOf, Parts } from "../../derive.ts";
 import type { AnyServer } from "./fake.ts";
 import { builder, entry } from "../../entry.ts";
 
@@ -168,14 +169,87 @@ export type Step = Data.TaggedEnum<{
   };
 }>;
 
-/**
- * A step of one app's run: an actor step names one of the app's machines. Over an erased app it
- * is any {@link Step}; the key a step without an actor gains is never set.
- */
-export type StepOf<Ds extends AnyDefinition> = Step & {
-  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a narrowing of an actor step's own actor, written optional so the type stays covariant; no step gains the key
-  readonly actor?: { readonly machine: Ds["id"] };
+type PropsPatch<D extends AnyDefinition> = {
+  readonly [K in keyof Parts<D>["Props"]]?: Parts<D>["Props"][K];
 };
+
+type StepEmitOf<D extends AnyDefinition> = {
+  readonly [K in keyof Parts<D>["Emits"] & string]: {
+    readonly name: K;
+    readonly payload: Schema.Struct<Parts<D>["Emits"][K]>["Type"];
+    readonly address: string;
+  };
+}[keyof Parts<D>["Emits"] & string];
+
+type FlatEvent<Ev> = Ev extends unknown ? { readonly [K in keyof Ev]: Ev[K] } : never;
+
+type StepOfDef<D extends AnyDefinition> =
+  | {
+      readonly _tag: "ensure";
+      readonly actor: { readonly machine: D["id"]; readonly name: string };
+      readonly context: Wiring;
+    }
+  | {
+      readonly _tag: "create";
+      readonly machine: D["id"];
+      readonly input: Parts<D>["Input"];
+      readonly props: PropsPatch<D>;
+      readonly remade: boolean;
+    }
+  | {
+      readonly _tag: "props";
+      readonly actor: { readonly machine: D["id"]; readonly name: string };
+      readonly patch: PropsPatch<D>;
+    }
+  | {
+      readonly _tag: "detach";
+      readonly actor: { readonly machine: D["id"]; readonly name: string };
+    }
+  | {
+      readonly _tag: "send";
+      readonly actor: { readonly machine: D["id"]; readonly name: string };
+      readonly event: FlatEvent<EventOf<D>>;
+    }
+  | {
+      readonly _tag: "dispose";
+      readonly actor: { readonly machine: D["id"]; readonly name: string };
+      readonly how: "dispose" | "forget";
+    }
+  | {
+      readonly _tag: "emits";
+      readonly actor: { readonly machine: D["id"]; readonly name: string };
+      readonly emits: ReadonlyArray<StepEmitOf<D>>;
+    }
+  | Extract<
+      Step,
+      {
+        readonly _tag:
+          | "disposeRuntime"
+          | "world"
+          | "advance"
+          | "reload"
+          | "closeTab"
+          | "openTab"
+          | "inTab"
+          | "hide"
+          | "show"
+          | "freeze"
+          | "resume"
+          | "checkpoint";
+      }
+    >;
+
+/**
+ * A step of one app's run: actor steps narrow `actor.machine`, `create`, `props`, `send`, and
+ * `emits` to the app's definitions `Ds`; over an erased app it stays {@link Step}.
+ */
+export type StepOf<Ds extends AnyDefinition> = Parts<Ds>["Tree"] extends
+  | readonly []
+  | readonly [unknown, ...ReadonlyArray<unknown>]
+  ? Ds extends AnyDefinition
+    ? StepOfDef<Ds>
+    : never
+  : Step;
 
 /**
  * Constructors and matchers for every {@link Step}, actor steps included: Flow's own tooling builds

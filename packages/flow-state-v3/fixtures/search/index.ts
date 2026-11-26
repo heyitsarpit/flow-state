@@ -1,3 +1,8 @@
+import {
+  droppedRefetchStory,
+  multiKeyReadsStory,
+  setEmptyEntryStory,
+} from "./stories/cached-search.ts";
 import { pagerSamples } from "./stories/pager.ts";
 import { searchFragments } from "./fragments.ts";
 import { Option } from "effect";
@@ -21,6 +26,9 @@ export const search = manifest({
   stories: {
     ...typeaheadStories,
     ...resultsStories,
+    multiKeyReadsStory,
+    droppedRefetchStory,
+    setEmptyEntryStory,
     ...searchFragments.stories,
   },
   samples: [typeaheadSamples, resultsSamples, pagerSamples, ...searchFragments.samples],

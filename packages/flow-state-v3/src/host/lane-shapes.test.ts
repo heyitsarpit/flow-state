@@ -50,6 +50,7 @@ const exactRecords = [
     | "life"
     | "operation"
     | "attempt"
+    | "attempted"
     | "lane"
     | "channel"
     | "reason"
