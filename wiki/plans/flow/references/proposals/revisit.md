@@ -213,3 +213,8 @@ Deferred items.
   pass forked from a cut (T90). Owed: the stress reload sweep and a dispose mode for the reload pass, the double reload
   as one run rule, the deep files moved to stress, a measured stress kill matrix, context-order equivalence.
   Reopen if: the suite's wall time grows past T83's baseline again.
+
+- **`wk` moves a Task between phases** [deferred: user 2026-11-26] (2026-11-26, the user: "we need to edit wk to move
+  tasks between phases"). wk has no move command, so T98 was moved from P9 to P5 by hand (84120b3c3): cut the block,
+  fix short `@Tn` references the move breaks, then `wk format --write` and `wk check`. The change belongs in the wk
+  CLI source, outside this repository. Reopen if: the next Task needs moving, or the user picks up wk work.
