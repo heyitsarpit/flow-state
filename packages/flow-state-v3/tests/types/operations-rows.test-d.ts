@@ -14,6 +14,7 @@ import {
   transaction,
 } from "../../src/index.ts";
 import { BalanceCard } from "../../fixtures/transfers/machines/balance-card.ts";
+import type { NoAnswer } from "../../fixtures/transfers/services.ts";
 import { Shopper } from "../../fixtures/shop/machines/shopper.ts";
 import { send, upload } from "../../fixtures/chat/operations/writes.ts";
 
@@ -165,20 +166,30 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
       >;
     };
 
-    // @ts-expect-error T150 builds operations
+    type ProfileD = { readonly name: string };
+
+    type ItemD = { readonly title: string };
+
+    type ItemK = { readonly itemId: string };
+
+    type NoK = Record<never, never>;
+
+    type UnkeyedRow<R> = R | undefined;
+
+    // @ts-expect-error Operations O6: builds operations; delete when built
     expectTypeOf(ops.ping).toEqualTypeOf<PingRow>();
-    // @ts-expect-error T150 builds operations
+    // @ts-expect-error Operations O6: builds operations; delete when built
     expectTypeOf(ops.searchLive).toEqualTypeOf<
       ReadonlyArray<CancelRow & { readonly key: { readonly q: string } }>
     >();
-    // @ts-expect-error T150 builds operations
+    // @ts-expect-error Operations O6: builds operations; delete when built
     expectTypeOf(ops.send).toEqualTypeOf<ReadonlyArray<SendKeyedRow>>();
-    // @ts-expect-error T150 builds operations
+    // @ts-expect-error Operations O6: builds operations; delete when built
     expectTypeOf(ops.upload).toEqualTypeOf<ReadonlyArray<UploadKeyedRow>>();
-    // @ts-expect-error T150 builds operations
-    expectTypeOf(ops.profile).toEqualTypeOf<ReadRow | undefined>();
-    // @ts-expect-error T150 builds operations
-    expectTypeOf(ops.items).toEqualTypeOf<ReadonlyArray<ReadRow>>();
+    // @ts-expect-error Operations O6: parameterized ReadRow and ops.profile; delete when built
+    expectTypeOf(ops.profile).toEqualTypeOf<UnkeyedRow<ReadRow<ProfileD, never, NoK>>>();
+    // @ts-expect-error Operations O6: parameterized ReadRow and ops.items; delete when built
+    expectTypeOf(ops.items).toEqualTypeOf<ReadonlyArray<ReadRow<ItemD, FetchFailed, ItemK>>>();
   });
 
   it("ReadRow carries typed data, error, and key across every variant", () => {
@@ -214,17 +225,17 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     expectTypeOf<
       Extract<ReadRow, { readonly _tag: "Ready" }>["predicted"]
     >().toEqualTypeOf<boolean>();
-    // @ts-expect-error T150 builds ReadRow
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<PendingData<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<D | undefined>();
-    // @ts-expect-error T150 builds ReadRow
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<ReadyData<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<D>();
-    // @ts-expect-error T150 builds ReadRow
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<RefreshData<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<D>();
-    // @ts-expect-error T150 builds ReadRow
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<FailErr<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<FetchFailed>();
-    // @ts-expect-error T150 builds ReadRow
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<DefectCause<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<Cause.Cause<unknown>>();
-    // @ts-expect-error T150 builds ReadRow
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<AnyKey<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<K>();
     // @ts-expect-error Operations O6: ReadRow error is FetchFailed, never string
     expectTypeOf<FailErr<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<string>();
@@ -248,6 +259,8 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     const currentSend = OrderOps.O.send.get(ops, { thread: "t1" });
 
     expectTypeOf(currentSend).toEqualTypeOf<BasicSend>();
+    // @ts-expect-error Operations O6: send.get returns write row Option, never Option<number>
+    expectTypeOf(currentSend).toEqualTypeOf<Option.Option<number>>();
 
     type SendOpt = Option.Option<{
       readonly pending: boolean;
@@ -262,35 +275,85 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
       >;
     }>;
 
+    type UploadOpt = Option.Option<{
+      readonly pending: boolean;
+      readonly uncertain: boolean;
+      readonly waiting: boolean;
+      readonly retryCount: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent when the lane has no head
+      readonly attempt?: Attempt<
+        { readonly uploadId: string; readonly chunks: number },
+        { readonly uploadId: string }
+      >;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent until commit reports progress
+      readonly progress?: number;
+    }>;
+
     type PingRowOpt = Option.Option<{
       readonly pending: boolean;
       readonly uncertain: boolean;
       readonly waiting: boolean;
       readonly retryCount: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent when the lane has no head
+      readonly attempt?: Attempt<Record<never, never>, Record<never, never>>;
     }>;
 
-    // @ts-expect-error T150 builds WriteHandle.get
+    type PD = { readonly name: string };
+
+    type ID = { readonly title: string };
+
+    type IK = { readonly itemId: string };
+
+    type BD = { readonly cents: number };
+
+    type BK = { readonly account: string };
+
+    type NoK = Record<never, never>;
+
+    type Opt<T> = Option.Option<T>;
+
+    const o = OrderOps.O;
+    const b = BalanceCard.O;
+    const iKey = { itemId: "i1" } as const;
+    const aKey = { account: "a1" } as const;
+
+    // @ts-expect-error Operations O6: builds WriteHandle.get; delete when built
     expectTypeOf(currentSend).toEqualTypeOf<SendOpt>();
-    // @ts-expect-error T150 builds WriteHandle.get
-    expectTypeOf(OrderOps.O.ping.get(ops)).toEqualTypeOf<PingRowOpt>();
-    // @ts-expect-error T150 builds ReadHandle.get
-    expectTypeOf(OrderOps.O.profile.get(ops)).toEqualTypeOf<Option.Option<ReadRow>>();
-    // @ts-expect-error T150 builds ReadHandle.get
-    expectTypeOf(OrderOps.O.items.get(ops, { itemId: "i1" })).toEqualTypeOf<
-      Option.Option<ReadRow>
-    >();
-    // @ts-expect-error T150 builds PlacedReadHandle.get
-    expectTypeOf(BalanceCard.O.available.get(bOps, { account: "a1" })).toEqualTypeOf<
-      Option.Option<ReadRow>
-    >();
+    // @ts-expect-error Operations O6: builds WriteHandle.get; delete when built
+    expectTypeOf(o.upload.get(ops, { uploadId: "u-1" })).toEqualTypeOf<UploadOpt>();
+    // @ts-expect-error Operations O6: builds 1-arg WriteHandle.get; delete when built
+    expectTypeOf(o.ping.get(ops)).toEqualTypeOf<PingRowOpt>();
+    expectTypeOf(o.ping.get).parameter(0).toEqualTypeOf<typeof ops>();
+    // @ts-expect-error Operations O6: parameterized ReadRow and ReadHandle.get; delete when built
+    expectTypeOf(o.profile.get(ops)).toEqualTypeOf<Opt<ReadRow<PD, never, NoK>>>();
+    // @ts-expect-error Operations O6: parameterized ReadRow and ReadHandle.get; delete when built
+    expectTypeOf(o.items.get(ops, iKey)).toEqualTypeOf<Opt<ReadRow<ID, FetchFailed, IK>>>();
+    // @ts-expect-error Operations O6: parameterized ReadRow and PlacedReadHandle.get; delete when built
+    expectTypeOf(b.available.get(bOps, aKey)).toEqualTypeOf<Opt<ReadRow<BD, NoAnswer, BK>>>();
+
+    const readTitle = (row: Extract<ReadRow, { readonly _tag: "Ready" }>) => row.data;
+
+    type TitleOfReady<R> =
+      Extract<R, { readonly _tag: "Ready" }> extends { readonly data: { readonly title: infer T } }
+        ? T
+        : never;
+
+    expectTypeOf(readTitle).returns.not.toBeNever();
+    // @ts-expect-error Operations O6: parameterized Ready ReadRow narrows data.title; delete when built
+    expectTypeOf<TitleOfReady<ReadRow<ID, FetchFailed, IK>>>().toEqualTypeOf<string>();
+
     // @ts-expect-error Operations O6: refuses snapshot from another machine
-    expectTypeOf(() => OrderOps.O.items.get(bOps, { itemId: "i1" })).toBeFunction();
+    expectTypeOf(() => o.items.get(bOps, iKey)).toBeFunction();
     // @ts-expect-error Operations O6: refuses wrong key field on ReadHandle.get
-    expectTypeOf(() => OrderOps.O.items.get(ops, { wrongKey: "i1" })).toBeFunction();
+    expectTypeOf(() => o.items.get(ops, { wrongKey: "i1" })).toBeFunction();
+    // @ts-expect-error Operations O6: refuses missing key on keyed ReadHandle.get
+    expectTypeOf(() => o.items.get(ops)).toBeFunction();
+    // @ts-expect-error Operations O6: refuses key argument on unkeyed ReadHandle.get
+    expectTypeOf(() => o.profile.get(ops, { id: "p1" })).toBeFunction();
     // @ts-expect-error Operations O6: refuses wrong key field on WriteHandle.get
-    expectTypeOf(() => OrderOps.O.send.get(ops, { wrongKey: "t1" })).toBeFunction();
+    expectTypeOf(() => o.send.get(ops, { wrongKey: "t1" })).toBeFunction();
     // @ts-expect-error Operations O6: refuses missing key on keyed WriteHandle.get
-    expectTypeOf(() => OrderOps.O.send.get(ops)).toBeFunction();
+    expectTypeOf(() => o.send.get(ops)).toBeFunction();
   });
 
   it("GuardArg and WriteHandle guards idle() and retryable() carry definition context Cx", () => {
@@ -327,7 +390,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
             guard: [
               O.send.idle(({ context }) => {
                 expectTypeOf(context).toEqualTypeOf<ValuesCtx>();
-                // @ts-expect-error T152 builds WriteHandleContext
+                // @ts-expect-error Types R1: WriteHandleContext carries Cx; delete when built
                 expectTypeOf(context.shopper).toEqualTypeOf<string | undefined>();
 
                 return {
@@ -337,7 +400,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
               O.upload.retryable(
                 ({ context }) => {
                   expectTypeOf(context).toEqualTypeOf<ValuesCtx>();
-                  // @ts-expect-error T152 builds WriteHandleContext
+                  // @ts-expect-error Types R1: WriteHandleContext carries Cx; delete when built
                   expectTypeOf(context.shopper).toEqualTypeOf<string | undefined>();
 
                   return {
@@ -364,7 +427,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     const okIdle = idle(() => ({ thread: "general" }));
 
     expectTypeOf(idle(() => ({ thread: "a" }))).toEqualTypeOf(okIdle);
-    // @ts-expect-error T152 builds WriteHandleContext
+    // @ts-expect-error Types R1: WriteHandleContext refuses typo; delete when built
     expectTypeOf(idle((c) => ({ thread: c.context.shoppr ?? "a" }))).toEqualTypeOf(okIdle);
   });
 });

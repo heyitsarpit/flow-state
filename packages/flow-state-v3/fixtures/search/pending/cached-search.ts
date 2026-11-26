@@ -1,19 +1,46 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  machine,
+  runtimeSetup,
+  trait,
+} from "../../../src/index.ts";
 import { SearchLive } from "../adapters/search.ts";
 import { results } from "../operations/reads.ts";
 import { saveSearch } from "../operations/writes.ts";
 import { Catalog } from "../server/catalog.ts";
 import { SearchFake } from "../server/layer.ts";
 
+export const AltSearch = trait(
+  {
+    id: "search/AltSearch",
+    internalEvents: {
+      Loaded: { q: Schema.String, total: Schema.Number },
+      ReadFailed: {},
+    },
+    memory: { altQ: Flow.initial(Schema.String, "sock") },
+    operations: ({ E }) => ({
+      results: results.outcomes({
+        value: E.Loaded.from((r, { key }) => ({ q: key.q, total: r.total })),
+        failure: { Defect: E.ReadFailed, Interrupted: E.ReadFailed },
+      }),
+    }),
+  },
+  ({ O }) => ({
+    activities: [O.results.subscribe(({ memory }) => ({ q: memory.altQ, page: 0 }))],
+  }),
+);
+
 export const CachedSearch = definition({
   id: "search/CachedSearch",
-  states: ["EMPTY", "OPEN", "UNKEYED"],
+  states: ["EMPTY", { OPEN: Flow.state(["VIEW"], { traits: { alt: AltSearch } }) }, "UNKEYED"],
   events: {
     Enter: { q: Schema.String },
-    EnterAlt: { q: Schema.String },
     Leave: {},
     RefetchNow: {},
     SavePin: { shopper: Schema.String, q: Schema.String },
@@ -27,7 +54,6 @@ export const CachedSearch = definition({
   },
   memory: {
     q: Flow.initial(Schema.String, "shoe"),
-    altQ: Flow.initial(Schema.String, "sock"),
     loadedCount: Flow.initial(Schema.Number, 0),
   },
   operations: ({ E }) => ({
@@ -66,16 +92,15 @@ export const CachedSearchMachine = machine(CachedSearch, ({ S, O }) => ({
       },
     },
     OPEN: {
-      activities: [
-        O.results.subscribe(({ memory }) => ({ q: memory.q, page: 0 })),
-        O.results.subscribe(({ memory }) => ({ q: memory.altQ, page: 0 })),
-      ],
+      default: S.OPEN.VIEW,
+      traits: { alt: {} },
+      activities: [O.results.subscribe(({ memory }) => ({ q: memory.q, page: 0 }))],
       on: {
         Enter: { updateMemory: ({ event }) => ({ q: event.q }) },
-        EnterAlt: { updateMemory: ({ event }) => ({ altQ: event.q }) },
         Leave: { target: S.EMPTY },
         RefetchNow: { actions: [O.results.refetch] },
       },
+      states: { VIEW: {} },
     },
     UNKEYED: {
       activities: [
@@ -90,9 +115,9 @@ export const CachedSearchMachine = machine(CachedSearch, ({ S, O }) => ({
 export const cachedSearchActor = actorRef(CachedSearchMachine, "search-cache");
 
 const searchSetup = runtimeSetup({
-  app: app({ id: "search-cache", machines: { CachedSearch: CachedSearchMachine } }),
+  app: app({ id: "search", machines: { CachedSearch: CachedSearchMachine } }),
   services: Layer.merge(SearchLive("https://search.example"), layerIndexedDb()),
-  scope: "search-cache",
+  scope: "search",
   persistence: { captureMs: 0 },
 });
 

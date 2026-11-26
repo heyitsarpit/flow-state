@@ -3065,17 +3065,21 @@ tasks
                  handles.ts/tokens.ts GuardArg/WriteHandle Cx,
                  core/evidence.ts/testing/select.ts/testing/steps.ts/host/inspect.ts#RuntimeCut.lanes[].keyedBy,
                  testing/fragment-story.ts#Storied, PT4 ErasedIn Census (tests/types/public.test-d.ts).
-            2. Starting files:
-               src/{contract,flow,compile-operations,definition,derive,fragment,fragment-types,handles,tokens,index}.ts,
-               src/core/{cells,entries,evidence,lanes,read-rows,rows,schedules,schedule-plan}.ts,
-               src/host/{snapshot,inspect,testing/select,testing/steps,testing/fragment-story}.ts.
-            3. Promotion map:
-               fixtures/*/pending/{deposit-reasons,queue-depth,schedules,nested-schedules,menu-check,cached-search}.ts
-               -> app folders;
-               tests/pending/{operations-endings,operations-rows,schedules-runtime,placements-and-check}.test.ts -> app
-               suites & tests/write-lanes/.
-            4. Pre-existing pins that invert on build: tests/types/{mapper-context,contract-endings}.test-d.ts,
-               tests/turn/nested-placement.test.ts, tests/shop/pay.test.ts, tests/transfers/transfers.test.ts.
+            2. Starting files: src/contract.ts, src/flow.ts, src/compile-operations.ts, src/definition.ts,
+               src/derive.ts, src/fragment.ts, src/fragment-types.ts, src/handles.ts, src/tokens.ts, src/index.ts,
+               src/core/cells.ts, src/core/entries.ts, src/core/evidence.ts, src/core/lanes.ts, src/core/read-rows.ts,
+               src/core/rows.ts, src/core/schedules.ts, src/core/schedule-plan.ts, src/host/snapshot.ts,
+               src/host/inspect.ts, src/host/testing/select.ts,
+               src/host/testing/steps.ts, src/host/testing/fragment-story.ts.
+            3. Promotion map: fixtures/transfers/pending/deposit-reasons.ts, fixtures/chat/pending/queue-depth.ts,
+               fixtures/home/pending/schedules.ts, fixtures/home/pending/nested-schedules.ts,
+               fixtures/search/pending/menu-check.ts, fixtures/search/pending/cached-search.ts -> app folders;
+               tests/pending/operations-endings.test.ts, tests/pending/operations-rows.test.ts,
+               tests/pending/schedules-runtime.test.ts, tests/pending/placements-and-check.test.ts -> app suites
+               & tests/write-lanes/.
+            4. Pre-existing pins that invert on build: tests/types/mapper-context.test-d.ts,
+               tests/types/contract-endings.test-d.ts, tests/turn/nested-placement.test.ts,
+               tests/shop/pay.test.ts, tests/transfers/transfers.test.ts.
             5. Traps: keep @ts-expect-error target lines <=95 chars so vp fmt does not wrap; flow-state/paired-refusals
                needs non-refused same-subject .toEqualTypeOf in each test; use checked(await story.run()).
             6. Verified counts: 24 requirements across T149-T152; 83 @ts-expect-error T149..T152 pins + PT4 ErasedIn
@@ -3116,6 +3120,38 @@ tasks
             `FragmentProps` vs @plan.Machines:99; (R3) O6 idle row vs `Option`; (R4) placements slot-key, `Unkeyed`
             Defect, empty `set()`. Clear: (R5) `StorageFailure` (Q8/D46); (R6) `Definition.Encoded` safe without
             `AnyDefinition` constraint.
+        comment     2026-11-26T20:06:08Z
+            Requirements -> Builder (T148 fix round verified; zero src/ runtime edits, guidance not contract):
+            1. State & 5-writer lane.head table (src/core/): @task.V3.T150 consolidates 5 runtime writers (lane-moves.ts
+               lifecycle moves; lanes.ts:396 progress; admit-work.ts:254 Held restore; incarnations.ts:217-223 putLane
+               owner; ledger.ts:394-400 setLane owner; record-step.ts:236 is format-5 JSON migration only) under one
+               lane.head owner alongside attempt, serialize outstanding, ReadRow<Data, Error, Key>, multi-key
+               readRowsOf, and O.x.get -> Option<Row> (R3).
+            2. Requirements map: @task.V3.T149 (Flow.ignore, unknown: record + otherwise, full MapperContext);
+               @task.V3.T150 (write attempt/outstanding, keyed lists, typed ReadRow/O.x.get); @task.V3.T151 (named/typed
+               ScheduleMetadata w/ literal name & output per R1, nested schedule placements + instance rechecked);
+               @task.V3.T152 (typed read placements, check(s,e) via readsOf, dropped refetch record, Restored in
+               NotSentWhy, Encoded w/ private omitted on Snapshot, single Empty/Exactly/Parts, Fragment<X> props per R2,
+               GuardArg/WriteHandle Cx, EvidenceIn/StepOf/PlacedState/RuntimeCut.keyedBy/Storied, PT4 ErasedIn Census
+               in tests/types/census.test-d.ts).
+            3. Delegated rulings R1-R6 (logged in V3.log): keep literal ScheduleMetadata name & output (R1, revise
+               @spec.Types Q10/Q11), shared key list & Empty default for Fragment Props (R2), Option<Row> on O.x.get
+               (R3), (life, operation) placement key & empty set() & Placement.Unkeyed Defect (R4), StorageFailure wins
+               (R5), Definition.Encoded safe without AnyDefinition change (R6).
+            4. Promotion map: fixtures/transfers/pending/deposit-contracts.ts &
+               fixtures/transfers/pending/deposit-reasons.ts -> fixtures/transfers/;
+               fixtures/chat/pending/queue-depth.ts -> fixtures/chat/; fixtures/home/pending/schedules.ts &
+               fixtures/home/pending/nested-schedules.ts -> fixtures/home/; fixtures/search/pending/menu-check.ts &
+               fixtures/search/pending/cached-search.ts -> fixtures/search/; tests/pending/operations-endings.test.ts,
+               operations-rows.test.ts, schedules-runtime.test.ts, placements-and-check.test.ts -> domain suites
+               & tests/write-lanes/.
+            5. Traps & Hygiene: 0 Task IDs (T148-T152) anywhere in packages/flow-state-v3/; keep @ts-expect-error target
+               lines <=95 chars for vp fmt; satisfy flow-state/paired-refusals & no-large-production-file (<500 code
+               lines: Census split to tests/types/census.test-d.ts).
+            6. Verified counts: 24 requirements (T149-T152); 88 '; delete when built' @ts-expect-error pins (503 total
+               type error pins, 239/239 passing in vp test run --typecheck tests/types/); 15 red runtime checks in
+               tests/pending/ (+1 passing Placement.Unkeyed Defect guard + 5/5 tests/write-lanes/one-builder.test.ts);
+               nub run check 0 errors / 0 warnings (plan-coverage 89/89).
 
     T149
         title       Unknown endings by reason and the whole mapper context

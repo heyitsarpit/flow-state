@@ -112,6 +112,7 @@ describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snaps
       memory: {
         created: Flow.initial(Schema.DurationFromMillis, Duration.zero),
         label: Flow.input(Schema.String),
+        secret: Flow.private(Flow.initial(Schema.DurationFromMillis, Duration.zero)),
       },
     });
 
@@ -119,15 +120,25 @@ describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snaps
 
     type TimedInEnc = { readonly label: string };
 
-    type TimedMemEnc = { readonly created: number; readonly label: string };
+    type TimedMemEnc = {
+      readonly created: number;
+      readonly label: string;
+      readonly secret: number;
+    };
 
     type TimedEvEnc = { readonly _tag: "At"; readonly when: number } | { readonly _tag: "Ping" };
 
-    type TimedPropsEnc = { readonly timeout: number };
+    type TimedPropsEnc = {
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- withDecodingDefaultKey makes encoded input key optional
+      readonly timeout?: number;
+    };
 
     type TimedEmitsEnc = { readonly took: number };
 
-    type TimedSnapEnc = { readonly state: "READY"; readonly memory: TimedMemEnc };
+    type TimedSnapEnc = {
+      readonly state: "READY";
+      readonly memory: { readonly created: number; readonly label: string };
+    };
 
     type ActualInEnc = typeof Timed.Input.Encoded;
 
@@ -141,16 +152,15 @@ describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snaps
 
     type ActualSnapEnc = typeof Timed.Snapshot.Encoded;
 
-    // @ts-expect-error T152 builds encodedSchemas
+    // @ts-expect-error Types O1: builds Input.Encoded; delete when built
     expectTypeOf<ActualInEnc>().toEqualTypeOf<TimedInEnc>();
-    // @ts-expect-error T152 builds encodedSchemas
+    // @ts-expect-error Types O1: builds Memory.Encoded; delete when built
     expectTypeOf<ActualMemEnc>().toEqualTypeOf<TimedMemEnc>();
-    // @ts-expect-error T152 builds encodedSchemas
+    // @ts-expect-error Types O1: builds Event.Encoded; delete when built
     expectTypeOf<ActualEvEnc>().toEqualTypeOf<TimedEvEnc>();
-    // @ts-expect-error T152 builds encodedSchemas
     expectTypeOf<ActualPropsEnc>().toEqualTypeOf<TimedPropsEnc>();
     expectTypeOf<ActualEmitsEnc>().toEqualTypeOf<TimedEmitsEnc>();
-    // @ts-expect-error T152 builds encodedSchemas
+    // @ts-expect-error Types O1: builds Snapshot.Encoded; delete when built
     expectTypeOf<ActualSnapEnc>().toEqualTypeOf<TimedSnapEnc>();
   });
 });

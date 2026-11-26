@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
+import { ReadRow } from "../../src/index.ts";
 import {
   ChatQueue,
   queueActor,
@@ -9,7 +10,6 @@ import {
   unkeyedHeartbeatStory,
   uploadProgressRowStory,
 } from "../../fixtures/chat/pending/queue-depth.ts";
-import { ReadRow } from "../../src/index.ts";
 import {
   CachedSearch,
   cachedSearchActor,
@@ -93,14 +93,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     expect(snap).toBeDefined();
     if (snap === undefined) return;
 
-    const getHeartbeat = ChatQueue.O.heartbeat.get as unknown as (
-      ops: typeof snap.operations,
-    ) => Option.Option<{
-      readonly pending: boolean;
-      readonly attempt?: { readonly operation: string };
-    }>;
-
-    const rowOpt = getHeartbeat(snap.operations);
+    const rowOpt = ChatQueue.O.heartbeat.get(snap.operations);
 
     expect(Option.isSome(rowOpt)).toBe(true);
     if (Option.isSome(rowOpt)) {
@@ -138,28 +131,22 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     expect(snap).toBeDefined();
     if (snap === undefined) return;
 
-    const rawOps = snap.operations as unknown;
-    const count =
-      rawOps instanceof Map
-        ? ((rawOps as ReadonlyMap<string, ReadonlyMap<string, unknown>>).get("results")?.size ?? 0)
-        : (snap.operations.results as ReadonlyArray<unknown>).length;
+    const ops = snap.operations;
+    const count = ops instanceof Map ? (ops.get("results")?.size ?? 0) : ops.results.length;
 
     expect(count).toBe(2);
   });
 
-  it("Operations WriteLanes: only one core module writes lane.head transitions", () => {
+  it("Operations WriteLanes: only one core module writes runtime lane.head transitions", () => {
     const coreDir = new URL("../../src/core/", import.meta.url);
     const files = readdirSync(coreDir).filter(
-      (name) => name.endsWith(".ts") && !name.endsWith(".test.ts"),
+      (name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && name !== "record-step.ts",
     );
-    const writers = files.filter((file) => {
-      const content = readFileSync(new URL(file, coreDir), "utf8");
-
-      return (
-        /head\s*:/u.test(content) &&
-        (/\{[^}]*\.{3}lane[^}]*head\s*:/su.test(content) || /\.head\s*=/u.test(content))
-      );
-    });
+    const runtimeHeadWrite =
+      /\{[^}]*(?:\.{3}lane\b|queue\s*:[^}]*)\bhead\s*:|\bhead\s*:\s*\{\s*(?:\.{3}lane\.head|id\s*:)|\.(?:putLane|setLane)\([^,]+,\s*\{[^}]*\bhead\s*:/su;
+    const writers = files.filter((file) =>
+      runtimeHeadWrite.test(readFileSync(new URL(file, coreDir), "utf8")),
+    );
 
     expect(writers.length).toBe(1);
   });

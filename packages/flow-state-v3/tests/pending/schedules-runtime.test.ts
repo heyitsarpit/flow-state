@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
 import { findingsOf } from "../../src/host/testing/index.ts";
-import { makeNestedSchedulesApp } from "../../fixtures/home/pending/nested-schedules.ts";
 import { instanceRecheckedStory, kitchenUnit } from "../../fixtures/home/pending/schedules.ts";
 
 describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested placements, and instance rechecked", () => {
-  it("Schedules R8, Machines O5: nested schedule placements construct without DuplicateName, pass metadata name/output, and disarm on parent exit", async () => {
-    const { NestedRoomMachine, nestedSchedulesStory } = makeNestedSchedulesApp();
-    const refusals = findingsOf(NestedRoomMachine).filter((r) => r.code === "DuplicateName");
+  it("Schedules R8, Machines O5: nested schedule placements construct with zero findings, pass metadata name/output, and disarm on parent exit", async () => {
+    const { NestedRoomMachine, nestedSchedulesStory } =
+      await import("../../fixtures/home/pending/nested-schedules.ts");
 
-    expect(refusals).toEqual([]);
+    expect(findingsOf(NestedRoomMachine)).toEqual([]);
 
     const run = checked(await nestedSchedulesStory.run());
 
@@ -22,6 +21,7 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
     expect(afterInner.memory.innerFires).toBe(3);
     expect(afterInner.memory.lastInnerName).toBe("check");
     expect(afterInner.memory.lastInnerOutput).toBe(2);
+    expect(afterInner.memory.outerFires).toBe(0);
     expect(afterBoth.memory.outerFires).toBe(1);
     expect(afterBoth.memory.lastOuterName).toBe("check");
     expect(afterBoth.memory.lastOuterOutput).toBe(0);

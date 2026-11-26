@@ -249,16 +249,12 @@ describe("Operations O6, Turn R23: a snapshot's operations are typed rows and ke
 
     expectTypeOf(ops).toEqualTypeOf<ReadonlyMap<"pay" | "find", ReadonlyMap<string, AnyRow>>>();
 
-    // @ts-expect-error T150 builds ReadRow
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<ReadRow<number, never, PayKey>>().toEqualTypeOf<ReadRow>();
-
-    type ExpectedOps = {
-      readonly pay: ReadonlyArray<PayRow>;
-      readonly find: ReadonlyArray<ReadRow>;
-    };
-
-    // @ts-expect-error T150 builds operations
-    expectTypeOf(ops).toEqualTypeOf<ExpectedOps>();
+    // @ts-expect-error Operations O6: builds operations pay list; delete when built
+    expectTypeOf(ops.pay).toEqualTypeOf<ReadonlyArray<PayRow>>();
+    // @ts-expect-error Operations O6: builds parameterized ReadRow list; delete when built
+    expectTypeOf(ops.find).toEqualTypeOf<ReadonlyArray<ReadRow<number, never, PayKey>>>();
   });
 });
 

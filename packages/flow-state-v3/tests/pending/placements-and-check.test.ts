@@ -4,6 +4,9 @@ import { checked } from "../rules/rules.ts";
 import * as Public from "../../src/index.ts";
 import { Menu } from "../../fixtures/command-palette/machines/menu.ts";
 import { menuCheckStory } from "../../fixtures/command-palette/pending/menu-check.ts";
+import { menuCommands } from "../../fixtures/command-palette/stories/told.ts";
+import { card } from "../../fixtures/transfers/app.ts";
+import { garbledLink } from "../../fixtures/transfers/stories/balance.ts";
 import {
   CachedSearch,
   cachedSearchActor,
@@ -11,32 +14,32 @@ import {
   setEmptyEntryStory,
 } from "../../fixtures/search/pending/cached-search.ts";
 
-describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped refetch evidence, and empty set()", () => {
+describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped refetch evidence, empty set(), and Unkeyed", () => {
   it("Machines O4, Changes R22: check(snapshot, event) reads props from snapshot via readsOf and never mutates or runs a turn", async () => {
     const run = checked(await menuCheckStory.run());
-    const beforeCheckTurns = run.evidence.filter((e) => e._tag === "TurnStarted").length;
-    const checkFn = (
-      Public as unknown as {
-        readonly check: (
-          s: unknown,
-          e: unknown,
-        ) => { readonly _tag: string; readonly reasons?: ReadonlyArray<{ readonly code: string }> };
-      }
-    ).check;
+    const turnsBefore = run.evidence.filter((e) => e._tag === "Turn").length;
 
     const highlightedSnap = run.checkpoints.afterMoveSecond;
     const shrunkSnap = run.checkpoints.afterPropsShrinkOutOfRange;
 
-    expect(checkFn(highlightedSnap, Menu.E.Enter())._tag).toBe("Allowed");
+    expect(Public.check(highlightedSnap, Menu.E.Enter())._tag).toBe("Allowed");
 
-    const denied = checkFn(shrunkSnap, Menu.E.Enter());
+    const denied = Public.check(shrunkSnap, Menu.E.Enter());
 
     expect(denied._tag).toBe("Denied");
     expect(denied.reasons?.some((r) => r.code === "NothingHighlighted")).toBe(true);
-    expect(shrunkSnap.memory.highlighted).toBe(
-      menuCheckStory ? shrunkSnap.memory.highlighted : null,
-    );
-    expect(run.evidence.filter((e) => e._tag === "TurnStarted").length).toBe(beforeCheckTurns);
+    expect(shrunkSnap.memory.highlighted).toBe(menuCommands[2].value);
+    expect(run.evidence.filter((e) => e._tag === "Turn").length).toBe(turnsBefore);
+  });
+
+  it("Operations R11, I23: key-less select records Placement.Unkeyed Defect issue while keeping last data", async () => {
+    const run = checked(await garbledLink.run());
+    const shownSnap = run.checkpoints.shown.read(card);
+    const garbledSnap = run.checkpoints.garbled.read(card);
+
+    expect(shownSnap?.memory.cents).toBe(10_000);
+    expect(garbledSnap?.memory.cents).toBe(10_000);
+    expect(garbledSnap?.issues.map((i) => i.code)).toContain("Defect");
   });
 
   it("Operations R3: dropped refetch without slot or active placement leaves an evidence record and asks nothing", async () => {

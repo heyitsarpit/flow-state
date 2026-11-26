@@ -45,7 +45,7 @@ describe("the mapper context row (Types R10, MapperTypes)", () => {
       readonly key: { readonly account: string };
     }>();
 
-    // @ts-expect-error T149 builds MapperContext
+    // @ts-expect-error Operations O3: builds MapperContext; delete when built
     expectTypeOf<ActualContext>().toEqualTypeOf<FullContext>();
 
     // @ts-expect-error Types R10: the key is the picked record, not the whole input

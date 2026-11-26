@@ -1,41 +1,73 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
-import { findingsOf } from "../../src/host/testing/index.ts";
-import { definition, Flow, machine } from "../../src/index.ts";
-import {
-  depositTracked,
-  makeDepositReasonsApp,
-  makeReadLookupApp,
-} from "../../fixtures/transfers/pending/deposit-reasons.ts";
+import { FlowError, ReadRow, definition, Flow } from "../../src/index.ts";
+import { BalanceCard } from "../../fixtures/transfers/machines/balance-card.ts";
+import { depositTracked } from "../../fixtures/transfers/pending/deposit-contracts.ts";
+import { card } from "../../fixtures/transfers/app.ts";
+import { readAfterWrite } from "../../fixtures/transfers/stories/balance.ts";
 
 describe("Operations O3: unknown: record form routes each Unknown reason tag and requires otherwise", () => {
-  it("Operations O3: routes Outcome with progress, Restored, Cancelled -> ignore, and otherwise", async () => {
-    const { reasonsActor, unknownReasonsStory } = makeDepositReasonsApp();
+  it("Operations O3: routes Outcome with progress, Restored after reload, Cancelled -> ignore, StillUnknown, Defect, and StorageFailure", async () => {
+    const { reasonsActor, unknownReasonsStory, storageFailureUnknownStory } =
+      await import("../../fixtures/transfers/pending/deposit-reasons.ts");
+
     const run = checked(await unknownReasonsStory.run());
 
     const afterOutcome = run.checkpoints.afterOutcomeUnknown.read(reasonsActor);
 
     expect(afterOutcome?.memory.lastLog).toBe("unknown:Outcome");
-    expect(afterOutcome?.memory.lastProgress).toBe(1);
+    expect(afterOutcome?.memory.lastProgress).toBe(0.5);
 
     const afterCancel = run.checkpoints.afterCancelledIgnore.read(reasonsActor);
 
     expect(afterCancel?.memory.lastLog).toBe("unknown:Outcome");
     expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
+    expect(run.evidence.filter((e) => e._tag === "Delivered" && e.event === "Cancelled")).toEqual(
+      [],
+    );
 
-    const afterOtherwise = run.checkpoints.afterOtherwise.read(reasonsActor);
+    const afterReload = run.checkpoints.afterReload.read(reasonsActor);
 
-    expect(afterOtherwise?.memory.lastLog).toBe("other:Interrupted");
+    expect(afterReload?.memory.lastLog).toBe("restored:dep-restore");
+    expect(afterReload?.memory.restoredDepositId).toBe("dep-restore");
+
+    const afterDefect = run.checkpoints.afterDefect.read(reasonsActor);
+
+    expect(afterDefect?.memory.lastLog).toBe("defect:Defect");
+
+    const afterStill = run.checkpoints.afterStillUnknown.read(reasonsActor);
+
+    expect(afterStill?.memory.sendLog).toBe("still:StillUnknown");
 
     const afterRestored = run.checkpoints.afterQueueRestored.read(reasonsActor);
 
     expect(afterRestored?.memory.restoredWhy).toBe("Restored");
+
+    const storeRun = checked(await storageFailureUnknownStory.run());
+
+    expect(storeRun.checkpoints.afterStorageFailure.read(reasonsActor)?.memory.lastLog).toBe(
+      "storage:StorageFailure",
+    );
   });
 
-  it("Operations O3: Story of the wrong ending — refuses missing otherwise and non-uncertain record target", () => {
-    const ValidDef = definition({
-      id: "Transfers/ValidUnknownRecord",
+  it("Operations O3: Story of the wrong ending — missing otherwise and non-uncertain targets throw FlowError with diagnostics", () => {
+    const BadDef = definition({
+      id: "Bank/WrongEndingTargets",
       states: ["READY"],
+      events: {},
+      internalEvents: {
+        Done: {},
+        Declined: {},
+        Bad: {},
+        Unsure: Flow.uncertain({}),
+        Still: Flow.uncertain({}),
+      },
+    });
+
+    const validConfig = {
+      id: "Bank/ValidUnknownRecord",
+      states: ["READY"] as const,
       events: {},
       internalEvents: {
         Done: {},
@@ -43,114 +75,140 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
         Unsure: Flow.uncertain({}),
         Still: Flow.uncertain({}),
       },
-      operations: ({ E }) => ({
+      operations: ({ E }: typeof BadDef) => ({
         dep: depositTracked.outcomes({
           success: E.Done,
-          failure: { Declined: E.Declined },
-          unknown: {
-            Restored: E.Unsure,
-            otherwise: E.Still,
-          },
+          failure: { Declined: Flow.ignore },
+          unknown: { Restored: E.Unsure, otherwise: E.Still },
         }),
       }),
-    });
+    };
 
-    const validMachine = machine(ValidDef, ({ S }) => ({ default: S.READY }));
+    expect(() => definition(validConfig)).not.toThrow();
 
-    const MissingOtherwise = definition({
-      id: "Transfers/MissingOtherwise",
-      states: ["READY"],
-      events: {},
-      internalEvents: { Done: {}, Declined: {}, Unsure: Flow.uncertain({}) },
-      operations: ({ E }) => ({
-        // @ts-expect-error Operations O3: unknown record requires otherwise
-        dep: depositTracked.outcomes({
-          success: E.Done,
-          failure: { Declined: E.Declined },
-          // runtime test intentionally omits `otherwise` on `unknown:` record
-          unknown: { Cancelled: E.Unsure },
+    const readFlowError = (fn: () => unknown) => {
+      try {
+        fn();
+        return undefined;
+      } catch (err) {
+        return err;
+      }
+    };
+
+    const missingErr = readFlowError(() =>
+      definition({
+        id: "Bank/MissingOtherwise",
+        states: ["READY"],
+        events: {},
+        internalEvents: { Done: {}, Declined: {}, Unsure: Flow.uncertain({}) },
+        operations: ({ E }) => ({
+          dep: depositTracked.outcomes({
+            success: E.Done,
+            failure: { Declined: E.Declined },
+            unknown: { Cancelled: E.Unsure },
+          }),
         }),
       }),
-    });
+    );
 
-    const missingOtherwiseMachine = machine(MissingOtherwise, ({ S }) => ({ default: S.READY }));
+    expect(missingErr).toBeInstanceOf(FlowError);
+    if (missingErr instanceof FlowError) {
+      expect(missingErr.diagnostics[0]?.summary.toLowerCase()).toContain("otherwise");
+    }
 
-    const NonUncertainTarget = definition({
-      id: "Transfers/NonUncertainTarget",
-      states: ["READY"],
-      events: {},
-      internalEvents: { Done: {}, Declined: {}, Bad: {}, Still: Flow.uncertain({}) },
-      operations: ({ E }) => ({
-        dep: depositTracked.outcomes({
-          success: E.Done,
-          failure: { Declined: E.Declined },
-          unknown: {
-            // @ts-expect-error Operations O3: target must be Flow.uncertain or Flow.ignore
-            Cancelled: E.Bad,
-            otherwise: E.Still,
-          },
+    const badTargetErr = readFlowError(() =>
+      definition({
+        id: "Bank/NonUncertainTarget",
+        states: ["READY"],
+        events: {},
+        internalEvents: { Done: {}, Declined: {}, Bad: {}, Still: Flow.uncertain({}) },
+        operations: ({ E }) => ({
+          dep: depositTracked.outcomes({
+            success: E.Done,
+            failure: { Declined: E.Declined },
+            unknown: { Cancelled: E.Bad, otherwise: E.Still },
+          }),
         }),
       }),
-    });
+    );
 
-    const nonUncertainMachine = machine(NonUncertainTarget, ({ S }) => ({ default: S.READY }));
+    expect(badTargetErr).toBeInstanceOf(FlowError);
+    if (badTargetErr instanceof FlowError) {
+      expect(badTargetErr.diagnostics[0]?.code).toBe("UnknownNotUncertain");
+    }
 
-    const NonUncertainOtherwise = definition({
-      id: "Transfers/NonUncertainOtherwise",
-      states: ["READY"],
-      events: {},
-      internalEvents: { Done: {}, Declined: {}, Bad: {} },
-      operations: ({ E }) => ({
-        dep: depositTracked.outcomes({
-          success: E.Done,
-          failure: { Declined: E.Declined },
-          unknown: {
-            // @ts-expect-error Operations O3: otherwise must be Flow.uncertain or Flow.ignore
-            otherwise: E.Bad,
-          },
+    const badOtherwiseErr = readFlowError(() =>
+      definition({
+        id: "Bank/NonUncertainOtherwise",
+        states: ["READY"],
+        events: {},
+        internalEvents: { Done: {}, Declined: {}, Bad: {} },
+        operations: ({ E }) => ({
+          dep: depositTracked.outcomes({
+            success: E.Done,
+            failure: { Declined: E.Declined },
+            unknown: { otherwise: E.Bad },
+          }),
         }),
       }),
-    });
+    );
 
-    const badOtherwiseMachine = machine(NonUncertainOtherwise, ({ S }) => ({ default: S.READY }));
-
-    const missingRefusals = findingsOf(missingOtherwiseMachine);
-    const badTargetRefusals = findingsOf(nonUncertainMachine);
-    const badOtherwiseRefusals = findingsOf(badOtherwiseMachine);
-
-    expect(findingsOf(validMachine)).toEqual([]);
-    expect(missingRefusals.some((r) => r.summary.toLowerCase().includes("otherwise"))).toBe(true);
-    expect(badTargetRefusals.some((r) => r.code === "UnknownNotUncertain")).toBe(true);
-    expect(badOtherwiseRefusals.some((r) => r.code === "UnknownNotUncertain")).toBe(true);
+    expect(badOtherwiseErr).toBeInstanceOf(FlowError);
+    if (badOtherwiseErr instanceof FlowError) {
+      expect(badOtherwiseErr.diagnostics[0]?.code).toBe("UnknownNotUncertain");
+    }
   });
 
-  it("Operations O3: Flow.ignore on failure, read failure, and notSent settles without machine turn or Unhandled", async () => {
-    const { ignoredFailureAndNotSentStory, reasonsActor } = makeDepositReasonsApp();
-    const run = checked(await ignoredFailureAndNotSentStory.run());
+  it("Operations O3: reject attempt arrives, Disposed unknown lands, and Flow.ignore settles failure/notSent without Delivered or Turn", async () => {
+    const { ignoredAndLifecycleReasonsStory, reasonsActor } =
+      await import("../../fixtures/transfers/pending/deposit-reasons.ts");
 
+    const run = checked(await ignoredAndLifecycleReasonsStory.run());
+
+    const doneSnap = run.checkpoints.afterDone.read(reasonsActor);
+
+    expect(doneSnap?.memory.lastLog).toBe("done:dep-done");
+    expect(doneSnap?.memory.lastAttemptId.length).toBeGreaterThan(0);
+
+    const turnsBeforeNotSent = run.evidence.filter((e) => e._tag === "Turn").length;
+
+    expect(turnsBeforeNotSent).toBeGreaterThan(0);
     expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
-    expect(run.checkpoints.afterDone.read(reasonsActor)?.memory.lastLog).toBe("done:dep-done");
     expect(
       run.evidence.some(
         (e) => e._tag === "Ended" && e.operation === "depositTracked" && e.channel === "failure",
       ),
     ).toBe(true);
+    expect(
+      run.evidence.some(
+        (e) => e._tag === "Ended" && e.operation === "depositTracked" && e.channel === "notSent",
+      ),
+    ).toBe(true);
+    expect(
+      run.evidence.some(
+        (e) => e._tag === "Ended" && e.operation === "depositTracked" && e.reason === "Disposed",
+      ),
+    ).toBe(true);
+    expect(
+      run.evidence.filter(
+        (e) =>
+          e._tag === "Delivered" && e.operation === "depositTracked" && e.event !== "DepositDone",
+      ),
+    ).toEqual([]);
   });
 
-  it("Operations O6: O.x.get reads ReadRow for keyed read outcome", async () => {
-    const { BalanceView, story, viewer } = makeReadLookupApp();
-    const run = checked(await story.run());
-    const snap = run.checkpoints.afterLookup.read(viewer);
+  it("Operations O6: O.x.get reads ReadRow from BalanceCard snapshot", async () => {
+    const run = checked(await readAfterWrite.run());
+    const snap = run.checkpoints.settled.read(card);
 
     expect(snap).toBeDefined();
     if (snap === undefined) return;
 
-    const readRow = (
-      BalanceView.O.available as unknown as {
-        readonly get: (ops: typeof snap.operations, key: { readonly account: string }) => unknown;
-      }
-    ).get(snap.operations, { account: "checking" });
+    const rowOpt = BalanceCard.O.available.get(snap.operations, { account: "acct-1" });
 
-    expect(readRow).toBeDefined();
+    expect(Option.isSome(rowOpt)).toBe(true);
+    if (Option.isSome(rowOpt)) {
+      expect(ReadRow.$is("Ready")(rowOpt.value)).toBe(true);
+    }
   });
 });

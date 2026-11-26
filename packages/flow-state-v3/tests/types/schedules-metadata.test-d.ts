@@ -92,10 +92,10 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
           schedules: {
             spaced: {
               schedule: Schedule.spaced("1 second"),
-              // @ts-expect-error T151 builds ScheduleMetadata
+              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
               send: E.Spaced.from(({ name, output }) => {
                 expectTypeOf(name).toEqualTypeOf<"spaced">();
-                // @ts-expect-error T151 builds ScheduleMetadataOutput
+                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
                 expectTypeOf(output).toEqualTypeOf<number>();
 
                 return { name, count: output };
@@ -103,10 +103,10 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
             },
             backed: {
               schedule: Schedule.exponential("500 millis"),
-              // @ts-expect-error T151 builds ScheduleMetadata
+              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
               send: E.Backed.from(({ name, output }) => {
                 expectTypeOf(name).toEqualTypeOf<"backed">();
-                // @ts-expect-error T151 builds ScheduleMetadataOutput
+                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
                 expectTypeOf(output).toEqualTypeOf<Duration.Duration>();
 
                 return { name, wait: output };
@@ -116,9 +116,9 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
               schedule: Schedule.recurs(3).pipe(
                 Schedule.map((n) => (Predicate.isNumber(n) ? "tick" : "done")),
               ),
-              // @ts-expect-error T151 builds ScheduleMetadata
+              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
               send: E.Custom.from(({ output }) => {
-                // @ts-expect-error T151 builds ScheduleMetadataOutput
+                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
                 expectTypeOf(output).toEqualTypeOf<"tick" | "done">();
 
                 return { tag: output };
@@ -126,10 +126,10 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
             },
             once: {
               schedule: "2 seconds",
-              // @ts-expect-error T151 builds ScheduleMetadata
+              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
               send: E.Once.from(({ name, output }) => {
                 expectTypeOf(name).toEqualTypeOf<"once">();
-                // @ts-expect-error T151 builds ScheduleMetadataOutput
+                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
                 expectTypeOf(output).toEqualTypeOf<undefined>();
 
                 return { name };
@@ -138,11 +138,11 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
             keyed: {
               keys: () => [{ id: "k1" }],
               schedule: Schedule.spaced("1 second"),
-              // @ts-expect-error T151 builds ScheduleMetadata
+              // @ts-expect-error Schedules R8: builds ScheduleMetadata; delete when built
               send: E.Keyed.from(({ name, output, key }) => {
                 expectTypeOf(name).toEqualTypeOf<"keyed">();
                 expectTypeOf(key).toEqualTypeOf<{ readonly id: string }>();
-                // @ts-expect-error T151 builds ScheduleMetadataOutput
+                // @ts-expect-error Schedules R8: builds ScheduleMetadataOutput; delete when built
                 expectTypeOf(output).toEqualTypeOf<number>();
 
                 return { id: key.id, n: output };
@@ -171,6 +171,49 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
         },
       })),
     ).toEqualTypeOf<Machine<typeof TimedClean>>();
+
+    const NamedCheck = definition({
+      id: "types/schedules-metadata/NamedCheck",
+      states: ["READY"],
+      events: {},
+      internalEvents: {
+        Exact: { name: Schema.Literal("spaced"), count: Schema.Number },
+        Wrong: { name: Schema.Literal("other"), count: Schema.Number },
+      },
+      schedules: { spaced: {} },
+    });
+
+    expectTypeOf(
+      machine(NamedCheck, ({ S, E }) => ({
+        default: S.READY,
+        states: {
+          READY: {
+            schedules: {
+              spaced: {
+                schedule: Schedule.spaced("1 second"),
+                // @ts-expect-error Schedules R8: ScheduleMetadata adds literal name; delete when built
+                send: E.Exact.from(({ name, attempt }) => ({ name, count: attempt })),
+              },
+            },
+          },
+        },
+      })),
+    ).toEqualTypeOf<Machine<typeof NamedCheck>>();
+
+    machine(NamedCheck, ({ S, E }) => ({
+      default: S.READY,
+      states: {
+        READY: {
+          schedules: {
+            spaced: {
+              schedule: Schedule.spaced("1 second"),
+              // @ts-expect-error Schedules R8: schedule name "spaced" is not assignable to "other"
+              send: E.Wrong.from(({ name, attempt }) => ({ name, count: attempt })),
+            },
+          },
+        },
+      },
+    }));
 
     machine(TimedClean, ({ S, E }) => ({
       default: S.OUTER,

@@ -1,297 +1,247 @@
-import { Effect, Layer, Match, Schema } from "effect";
+import { Layer, Match, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
-import {
-  actorRef,
-  app,
-  definition,
-  Flow,
-  machine,
-  Outcome,
-  runtimeSetup,
-  transaction,
-} from "../../../src/index.ts";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { AvailableLive } from "../adapters/accounts.ts";
 import { BankLive } from "../adapters/bank.ts";
-import { Deposits, DepositsApi, DepositsFake, DepositsLive } from "../machines/deposit.ts";
+import { Deposits, DepositsFake, DepositsLive } from "../machines/deposit.ts";
 import { available } from "../operations/reads.ts";
-import { Accounts } from "../server/accounts.ts";
 import { Bank } from "../server/bank.ts";
 import { AvailableFake, BankFake } from "../server/layer.ts";
-import { BankApi, Declined } from "../services.ts";
+import { depositTracked, queuedTransfer } from "./deposit-contracts.ts";
 
-export const depositTracked = transaction({
-  id: "transfers/deposit-tracked",
-  input: { depositId: Schema.String, cents: Schema.Number, parts: Schema.Number },
-  key: ["depositId"],
-  idempotency: ["depositId"],
-  concurrency: "reject",
-  progress: Schema.Number,
-  services: [DepositsApi],
-  commit: (input, { report }) =>
-    Effect.gen(function* () {
-      if (input.cents > 1000) {
-        return yield* Effect.fail(new Declined({ code: "limit" }));
-      }
-
-      const api = yield* DepositsApi;
-      const count = Math.max(1, input.parts);
-
-      for (let i = 1; i <= count; i++) {
-        yield* report(i / count);
-      }
-
-      return yield* api
-        .part(
-          { depositId: input.depositId, part: count, of: count },
-          { idempotencyKey: input.depositId },
-        )
-        .pipe(Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)));
-    }),
-});
-
-export const queuedTransfer = transaction({
-  id: "transfers/queued-transfer",
-  input: { transferId: Schema.String, cents: Schema.Number },
-  key: ["transferId"],
-  concurrency: "serialize",
-  services: [BankApi],
-  commit: (input, { attempt }) =>
-    BankApi.use((api) => api.transfer(input, { idempotencyKey: attempt.id })).pipe(
-      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
-    ),
-});
-
-export const makeDepositReasonsApp = () => {
-  const DepositReasons = definition({
-    id: "transfers/DepositReasons",
-    states: ["READY"],
-    events: {
-      Deposit: { depositId: Schema.String, cents: Schema.Number, parts: Schema.Number },
-      CancelDeposit: { depositId: Schema.String },
-      QueueSend: { transferId: Schema.String, cents: Schema.Number },
-      CancelSend: { transferId: Schema.String },
-      CheckAvailable: { account: Schema.String },
+export const DepositReasons = definition({
+  id: "Bank/DepositReasons",
+  persist: true,
+  states: ["READY"],
+  events: {
+    Deposit: { depositId: Schema.String, cents: Schema.Number, parts: Schema.Number },
+    CancelDeposit: { depositId: Schema.String },
+    QueueSend: { transferId: Schema.String, cents: Schema.Number },
+    RetrySend: { transferId: Schema.String },
+    CancelSend: { transferId: Schema.String },
+    CheckAvailable: { account: Schema.String },
+  },
+  internalEvents: {
+    DepositDone: {
+      depositId: Schema.String,
+      lastProgress: Schema.Number,
+      attemptId: Schema.String,
     },
-    internalEvents: {
-      DepositDone: { depositId: Schema.String, lastProgress: Schema.Number },
-      DepositUnsureOutcome: Flow.uncertain({ tag: Schema.String, lastProgress: Schema.Number }),
-      DepositUnsureStill: Flow.uncertain({ tag: Schema.String }),
-      DepositUnsureRestored: Flow.uncertain({ depositId: Schema.String }),
-      DepositUnsureOther: Flow.uncertain({ tag: Schema.String }),
-      SendDone: { receipt: Schema.String },
-      SendDeclined: { code: Schema.String },
-      SendNotSent: { why: Schema.String, attemptPresent: Schema.Boolean },
-      SendUnsure: Flow.uncertain({ tag: Schema.String }),
-      BalanceLoaded: { cents: Schema.Number },
-      BalanceFailed: {},
-    },
-    memory: {
-      lastLog: Flow.initial(Schema.String, "none"),
-      lastProgress: Flow.initial(Schema.Number, 0),
-      restoredWhy: Flow.initial(Schema.String, "none"),
-      lastBalance: Flow.initial(Schema.Number, 0),
-    },
-    operations: ({ E }) => ({
-      depositTracked: depositTracked.outcomes({
-        success: E.DepositDone.from((_v, { key, progress }) => ({
-          depositId: key.depositId,
+    DepositUnsureOutcome: Flow.uncertain({ tag: Schema.String, lastProgress: Schema.Number }),
+    DepositUnsureStill: Flow.uncertain({ tag: Schema.String }),
+    DepositUnsureRestored: Flow.uncertain({ depositId: Schema.String }),
+    DepositUnsureDefect: Flow.uncertain({ tag: Schema.String }),
+    DepositUnsureStorage: Flow.uncertain({ tag: Schema.String }),
+    DepositUnsureDisposed: Flow.uncertain({ tag: Schema.String }),
+    DepositUnsureOther: Flow.uncertain({ tag: Schema.String }),
+    SendDone: { receipt: Schema.String },
+    SendDeclined: { code: Schema.String },
+    SendNotSent: { why: Schema.String, attemptPresent: Schema.Boolean },
+    SendUnsureOutcome: Flow.uncertain({ tag: Schema.String }),
+    SendUnsureStill: Flow.uncertain({ tag: Schema.String }),
+    SendUnsureOther: Flow.uncertain({ tag: Schema.String }),
+    BalanceLoaded: { cents: Schema.Number },
+  },
+  memory: {
+    lastLog: Flow.initial(Schema.String, "none"),
+    lastProgress: Flow.initial(Schema.Number, 0),
+    lastAttemptId: Flow.initial(Schema.String, ""),
+    restoredDepositId: Flow.initial(Schema.String, ""),
+    sendLog: Flow.initial(Schema.String, "none"),
+    restoredWhy: Flow.initial(Schema.String, "none"),
+    lastBalance: Flow.initial(Schema.Number, 0),
+  },
+  operations: ({ E }) => ({
+    depositTracked: depositTracked.outcomes({
+      success: E.DepositDone.from((_v, { key, progress, attempt }) => ({
+        depositId: key.depositId,
+        lastProgress: progress ?? 0,
+        attemptId: attempt.id,
+      })),
+      failure: {
+        Declined: Flow.ignore,
+      },
+      notSent: Flow.ignore,
+      unknown: {
+        Outcome: E.DepositUnsureOutcome.from((u, { progress }) => ({
+          tag: u._tag,
           lastProgress: progress ?? 0,
         })),
-        failure: {
-          Declined: Flow.ignore,
-        },
-        notSent: Flow.ignore,
-        unknown: {
-          Outcome: E.DepositUnsureOutcome.from((u, { progress }) => ({
-            tag: u._tag,
-            lastProgress: progress ?? 0,
-          })),
-          StillUnknown: E.DepositUnsureStill.from((u) => ({ tag: u._tag })),
-          Cancelled: Flow.ignore,
-          Restored: E.DepositUnsureRestored.from((_u, { key }) => ({
-            depositId: key.depositId,
-          })),
-          otherwise: E.DepositUnsureOther.from((u) => ({ tag: u._tag })),
-        },
-      }),
-      queuedTransfer: queuedTransfer.outcomes({
-        success: E.SendDone.from((r) => ({ receipt: r.receipt })),
-        failure: {
-          Declined: E.SendDeclined.from((e) => ({ code: e.code })),
-        },
-        notSent: E.SendNotSent.from((n, { attempt }) => ({
-          why: Match.value(n.why).pipe(
-            Match.when("Restored", () => "Restored"),
-            Match.orElse((other) => other),
-          ),
-          attemptPresent: attempt !== undefined,
+        StillUnknown: E.DepositUnsureStill.from((u) => ({ tag: u._tag })),
+        Cancelled: Flow.ignore,
+        Restored: E.DepositUnsureRestored.from((_u, { key }) => ({
+          depositId: key.depositId,
         })),
-        unknown: E.SendUnsure.from((u) => ({ tag: u._tag })),
-      }),
-      available: available.outcomes({
-        success: E.BalanceLoaded.from((r) => ({ cents: r.cents })),
-        failure: {
-          Defect: Flow.ignore,
-          Interrupted: Flow.ignore,
-        },
-      }),
+        Defect: E.DepositUnsureDefect.from((u) => ({ tag: u._tag })),
+        StorageFailure: E.DepositUnsureStorage.from((u) => ({ tag: u._tag })),
+        Disposed: E.DepositUnsureDisposed.from((u) => ({ tag: u._tag })),
+        otherwise: E.DepositUnsureOther.from((u) => ({ tag: u._tag })),
+      },
     }),
-  });
+    queuedTransfer: queuedTransfer.outcomes({
+      success: E.SendDone.from((r) => ({ receipt: r.receipt })),
+      failure: {
+        Declined: E.SendDeclined.from((e) => ({ code: e.code })),
+      },
+      notSent: E.SendNotSent.from((n, { attempt }) => ({
+        why: Match.value(n.why).pipe(
+          Match.when("Restored", () => "Restored"),
+          Match.orElse((other) => other),
+        ),
+        attemptPresent: attempt !== undefined,
+      })),
+      unknown: {
+        Outcome: E.SendUnsureOutcome.from((u) => ({ tag: u._tag })),
+        StillUnknown: E.SendUnsureStill.from((u) => ({ tag: u._tag })),
+        otherwise: E.SendUnsureOther.from((u) => ({ tag: u._tag })),
+      },
+    }),
+    available: available.outcomes({
+      success: E.BalanceLoaded.from((r) => ({ cents: r.cents })),
+      failure: {
+        Defect: Flow.ignore,
+        Interrupted: Flow.ignore,
+      },
+    }),
+  }),
+});
 
-  const DepositReasonsMachine = machine(DepositReasons, ({ S, O }) => ({
-    default: S.READY,
-    states: {
-      READY: {
-        on: {
-          Deposit: { actions: [O.depositTracked.commit(({ event }) => event)] },
-          CancelDeposit: {
-            actions: [O.depositTracked.cancel(({ event }) => ({ depositId: event.depositId }))],
-          },
-          QueueSend: { actions: [O.queuedTransfer.commit(({ event }) => event)] },
-          CancelSend: {
-            actions: [O.queuedTransfer.cancel(({ event }) => ({ transferId: event.transferId }))],
-          },
-          CheckAvailable: {
-            actions: [O.available.lookup(({ event }) => ({ account: event.account }))],
-          },
-          DepositDone: {
-            updateMemory: ({ event }) => ({
-              lastLog: `done:${event.depositId}`,
-              lastProgress: event.lastProgress,
-            }),
-          },
-          DepositUnsureOutcome: {
-            updateMemory: ({ event }) => ({
-              lastLog: `unknown:${event.tag}`,
-              lastProgress: event.lastProgress,
-            }),
-          },
-          DepositUnsureStill: {
-            updateMemory: ({ event }) => ({ lastLog: `still:${event.tag}` }),
-          },
-          DepositUnsureRestored: {
-            updateMemory: ({ event }) => ({ lastLog: `restored:${event.depositId}` }),
-          },
-          DepositUnsureOther: {
-            updateMemory: ({ event }) => ({ lastLog: `other:${event.tag}` }),
-          },
-          SendNotSent: {
-            updateMemory: ({ event }) => ({ restoredWhy: event.why }),
-          },
-          BalanceLoaded: {
-            updateMemory: ({ event }) => ({ lastBalance: event.cents }),
-          },
+export const DepositReasonsMachine = machine(DepositReasons, ({ S, O }) => ({
+  default: S.READY,
+  states: {
+    READY: {
+      on: {
+        Deposit: { actions: [O.depositTracked.commit(({ event }) => event)] },
+        CancelDeposit: {
+          actions: [O.depositTracked.cancel(({ event }) => ({ depositId: event.depositId }))],
+        },
+        QueueSend: { actions: [O.queuedTransfer.commit(({ event }) => event)] },
+        RetrySend: {
+          actions: [O.queuedTransfer.retry(({ event }) => ({ transferId: event.transferId }))],
+        },
+        CancelSend: {
+          actions: [O.queuedTransfer.cancel(({ event }) => ({ transferId: event.transferId }))],
+        },
+        CheckAvailable: {
+          actions: [O.available.lookup(({ event }) => ({ account: event.account }))],
+        },
+        DepositDone: {
+          updateMemory: ({ event }) => ({
+            lastLog: `done:${event.depositId}`,
+            lastProgress: event.lastProgress,
+            lastAttemptId: event.attemptId,
+          }),
+        },
+        DepositUnsureOutcome: {
+          updateMemory: ({ event }) => ({
+            lastLog: `unknown:${event.tag}`,
+            lastProgress: event.lastProgress,
+          }),
+        },
+        DepositUnsureStill: {
+          updateMemory: ({ event }) => ({ lastLog: `still:${event.tag}` }),
+        },
+        DepositUnsureRestored: {
+          updateMemory: ({ event }) => ({
+            lastLog: `restored:${event.depositId}`,
+            restoredDepositId: event.depositId,
+          }),
+        },
+        DepositUnsureDefect: {
+          updateMemory: ({ event }) => ({ lastLog: `defect:${event.tag}` }),
+        },
+        DepositUnsureStorage: {
+          updateMemory: ({ event }) => ({ lastLog: `storage:${event.tag}` }),
+        },
+        DepositUnsureDisposed: {
+          updateMemory: ({ event }) => ({ lastLog: `disposed:${event.tag}` }),
+        },
+        DepositUnsureOther: {
+          updateMemory: ({ event }) => ({ lastLog: `other:${event.tag}` }),
+        },
+        SendUnsureOutcome: {
+          updateMemory: ({ event }) => ({ sendLog: `unknown:${event.tag}` }),
+        },
+        SendUnsureStill: {
+          updateMemory: ({ event }) => ({ sendLog: `still:${event.tag}` }),
+        },
+        SendUnsureOther: {
+          updateMemory: ({ event }) => ({ sendLog: `other:${event.tag}` }),
+        },
+        SendNotSent: {
+          updateMemory: ({ event }) => ({ restoredWhy: event.why }),
+        },
+        BalanceLoaded: {
+          updateMemory: ({ event }) => ({ lastBalance: event.cents }),
         },
       },
     },
-  }));
+  },
+}));
 
-  const reasonsActor = actorRef(DepositReasonsMachine, "reasons");
+export const reasonsActor = actorRef(DepositReasonsMachine, "reasons");
 
-  const transfersSetup = runtimeSetup({
-    app: app({
-      id: "transfers-reasons",
-      machines: { DepositReasons: DepositReasonsMachine },
-    }),
-    services: Layer.mergeAll(
-      layerIndexedDb(),
-      DepositsLive("https://deposits.example"),
-      BankLive("https://bank.example"),
-      AvailableLive("https://accounts.example"),
-    ),
-    scope: "transfers-reasons",
-    persistence: { captureMs: 0 },
-  });
+export const reasonsSetup = runtimeSetup({
+  app: app({ id: "bank", machines: { DepositReasons: DepositReasonsMachine } }),
+  services: Layer.mergeAll(
+    layerIndexedDb(),
+    DepositsLive("https://deposits.example"),
+    BankLive("https://bank.example"),
+    AvailableLive("https://accounts.example"),
+  ),
+  scope: "bank",
+  persistence: { captureMs: 0 },
+});
 
-  const reasonStory = (id: string) =>
-    Story.app(transfersSetup, { id, fixtures: [DepositsFake, BankFake, AvailableFake] }).ensure(
-      reasonsActor,
-    );
-
-  const unknownReasonsStory = reasonStory("transfers/unknown-reasons")
-    .world(Deposits.part.lose())
-    .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-1", cents: 500, parts: 2 }))
-    .checkpoint("afterOutcomeUnknown")
-    .world(Deposits.part.hold())
-    .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-2", cents: 200, parts: 1 }))
-    .send(reasonsActor, DepositReasons.E.CancelDeposit({ depositId: "dep-2" }))
-    .checkpoint("afterCancelledIgnore")
-    .world(Fake.unload(), Fake.reload())
-    .checkpoint("afterReload")
-    .world(Deposits.part.die("interrupted-dep"))
-    .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-3", cents: 150, parts: 1 }))
-    .checkpoint("afterOtherwise")
-    .world(Bank.transfer.hold())
-    .send(reasonsActor, DepositReasons.E.QueueSend({ transferId: "tx-1", cents: 100 }))
-    .send(reasonsActor, DepositReasons.E.QueueSend({ transferId: "tx-1", cents: 50 }))
-    .world(Fake.unload(), Fake.reload())
-    .checkpoint("afterQueueRestored")
-    .world(Bank.transfer.release());
-
-  const ignoredFailureAndNotSentStory = reasonStory("transfers/ignored-outcomes")
-    .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-fail", cents: 2000, parts: 3 }))
-    .checkpoint("afterIgnoredFailure")
-    .world(Accounts.balance.die("defect-read"))
-    .send(reasonsActor, DepositReasons.E.CheckAvailable({ account: "checking" }))
-    .checkpoint("afterIgnoredReadDefect")
-    .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-done", cents: 300, parts: 2 }))
-    .checkpoint("afterDone");
-
-  const readLookupRowStory = reasonStory("transfers/read-lookup")
-    .send(reasonsActor, DepositReasons.E.CheckAvailable({ account: "checking" }))
-    .checkpoint("afterLookup");
-
-  return {
-    DepositReasons,
-    DepositReasonsMachine,
+const reasonStory = (id: string) =>
+  Story.app(reasonsSetup, { id, fixtures: [DepositsFake, BankFake, AvailableFake] }).ensure(
     reasonsActor,
-    unknownReasonsStory,
-    ignoredFailureAndNotSentStory,
-    readLookupRowStory,
-  };
-};
+  );
 
-export const makeReadLookupApp = () => {
-  const BalanceView = definition({
-    id: "transfers/BalanceView",
-    states: ["READY"],
-    events: { CheckAvailable: { account: Schema.String } },
-    internalEvents: { BalanceLoaded: { cents: Schema.Number }, BalanceFailed: {} },
-    operations: ({ E }) => ({
-      available: available.outcomes({
-        success: E.BalanceLoaded.from((r) => ({ cents: r.cents })),
-        failure: { Defect: E.BalanceFailed, Interrupted: E.BalanceFailed },
-      }),
-    }),
-  });
+export const unknownReasonsStory = reasonStory("transfers/unknown-reasons")
+  .world(Deposits.part.hold(), Deposits.part.hold())
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-1", cents: 500, parts: 2 }))
+  .world(Deposits.part.release(), Deposits.part.lose())
+  .checkpoint("afterOutcomeUnknown")
+  .world(Deposits.part.hold())
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-2", cents: 200, parts: 1 }))
+  .send(reasonsActor, DepositReasons.E.CancelDeposit({ depositId: "dep-2" }))
+  .checkpoint("afterCancelledIgnore")
+  .world(Deposits.part.hold())
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-restore", cents: 150, parts: 1 }))
+  .reload()
+  .checkpoint("afterReload")
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "defect-dep", cents: 150, parts: 1 }))
+  .checkpoint("afterDefect")
+  .world(Bank.transfer.hold())
+  .send(reasonsActor, DepositReasons.E.QueueSend({ transferId: "tx-1", cents: 200 }))
+  .world(Bank.transfer.lose())
+  .world(Bank.limit({ cents: 50 }))
+  .send(reasonsActor, DepositReasons.E.RetrySend({ transferId: "tx-1" }))
+  .checkpoint("afterStillUnknown")
+  .world(Bank.transfer.hold())
+  .send(reasonsActor, DepositReasons.E.QueueSend({ transferId: "tx-2", cents: 20 }))
+  .send(reasonsActor, DepositReasons.E.QueueSend({ transferId: "tx-2", cents: 30 }))
+  .reload()
+  .checkpoint("afterQueueRestored")
+  .world(Bank.transfer.release());
 
-  const BalanceViewMachine = machine(BalanceView, ({ S, O }) => ({
-    default: S.READY,
-    states: {
-      READY: {
-        on: {
-          CheckAvailable: {
-            actions: [O.available.lookup(({ event }) => ({ account: event.account }))],
-          },
-        },
-      },
-    },
-  }));
+export const ignoredAndLifecycleReasonsStory = reasonStory("transfers/ignored-lifecycle")
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-done", cents: 300, parts: 2 }))
+  .checkpoint("afterDone")
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-fail", cents: 2000, parts: 1 }))
+  .checkpoint("afterIgnoredFailure")
+  .world(Fake.storage.refuse())
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-refused", cents: 100, parts: 1 }))
+  .checkpoint("afterIgnoredNotSent")
+  .world(Deposits.part.hold())
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-disp", cents: 100, parts: 1 }))
+  .dispose(reasonsActor)
+  .checkpoint("afterDisposed");
 
-  const viewer = actorRef(BalanceViewMachine, "viewer");
-
-  const setup = runtimeSetup({
-    app: app({ id: "transfers-balance", machines: { BalanceView: BalanceViewMachine } }),
-    services: Layer.merge(AvailableLive("https://accounts.example"), layerIndexedDb()),
-    scope: "transfers-balance",
-    persistence: { captureMs: 0 },
-  });
-
-  const story = Story.app(setup, { id: "transfers/balance-lookup", fixtures: [AvailableFake] })
-    .ensure(viewer)
-    .send(viewer, BalanceView.E.CheckAvailable({ account: "checking" }))
-    .checkpoint("afterLookup");
-
-  return { BalanceView, viewer, story };
-};
+export const storageFailureUnknownStory = reasonStory("transfers/storage-failure-unknown")
+  .world(Fake.storage.hold(), Deposits.part.hold())
+  .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-store", cents: 100, parts: 1 }))
+  .world(Fake.storage.refuseHeld())
+  .checkpoint("afterStorageFailure");

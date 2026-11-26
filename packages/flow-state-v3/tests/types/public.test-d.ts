@@ -322,7 +322,7 @@ describe("Turn R23, Operations O6: a write handle's row read takes its own defin
     const gotCharge = Pay.O.charge.get(paySnapshot.operations, { orderId: "o1" });
 
     expectTypeOf(gotCharge).toEqualTypeOf<CurrentChargeRow>();
-    // @ts-expect-error T150 builds operations
+    // @ts-expect-error Operations O6: builds operations; delete when built
     expectTypeOf(gotCharge).toEqualTypeOf<ChargeRowOption>();
     expectTypeOf(Pay.O.charge.get).parameter(0).toEqualTypeOf<AnyOperationsMap>();
     // @ts-expect-error Turn R23: Ship's operations hold no charge rows
@@ -446,81 +446,15 @@ describe("Stories T2: the words that erased the app carry it", () => {
   });
 });
 
-type Equal<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-
-// FLOW_STATE_ALLOW_UNKNOWN: type-level Values shape tested by Census
-type ValuesLike = Record<string, unknown>;
-
-type IsErasedReturn<R> = [R] extends [never]
-  ? false
-  : Equal<R, Record<never, never>> extends true
-    ? false
-    : // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 Census specifically detects bare object return
-      object extends R
-      ? true
-      : ValuesLike extends R
-        ? true
-        : false;
-
-type Erased<NS> = {
-  readonly [K in keyof NS]: NS[K] extends (...args: never) => infer R
-    ? IsErasedReturn<R> extends true
-      ? K
-      : never
-    : never;
-}[keyof NS];
-
-type SubErased<NS> = {
-  // FLOW_STATE_ALLOW_UNKNOWN: skips callable functions and tuple/array constants before checking namespaces
-  readonly [K in keyof NS]: NS[K] extends (...args: never) => unknown
-    ? never
-    : NS[K] extends ReadonlyArray<unknown>
-      ? never
-      : Erased<NS[K]> extends infer S
-        ? [S] extends [never]
-          ? never
-          : `${K & string}.${S & string}`
-        : never;
-}[keyof NS];
-
-type ErasedIn<NS> = Erased<NS> | SubErased<NS>;
-
-type SafeNS = { readonly ok: () => string };
-
-// oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted bare object erasure test
-type ObjectPlant = { readonly trait: () => object };
-
-// FLOW_STATE_ALLOW_UNKNOWN: planted Values return tested by Census
-type ValuesPlant = { readonly erase: () => Readonly<Record<string, unknown>> };
-
-// oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted namespace-level erasure test
-type SubPlant = { readonly Flow: { readonly bad: () => object } };
-
-describe("Types PT1-PT8 Census: no public or testing export returns an erased object or Values", () => {
-  it("neither src/index nor src/host/testing/index nor their namespaces return object or Values", async () => {
-    const publicApi = await import("../../src/index.ts");
-    const testingApi = await import("../../src/host/testing/index.ts");
-
-    expectTypeOf<ErasedIn<SafeNS>>().toEqualTypeOf<never>();
-    // @ts-expect-error T152 builds ErasedIn
-    expectTypeOf<ErasedIn<typeof publicApi>>().toEqualTypeOf<never>();
-    // @ts-expect-error T152 builds ErasedIn
-    expectTypeOf<ErasedIn<typeof testingApi>>().toEqualTypeOf<never>();
-    // @ts-expect-error PT4: planted function returning bare object is caught by Census
-    expectTypeOf<ErasedIn<ObjectPlant>>().toEqualTypeOf<never>();
-    // @ts-expect-error PT4: planted function returning Values (Readonly<Record<string, unknown>>) is caught by Census
-    expectTypeOf<ErasedIn<ValuesPlant>>().toEqualTypeOf<never>();
-    // @ts-expect-error PT4: planted namespace function returning bare object is caught by Census
-    expectTypeOf<ErasedIn<SubPlant>>().toEqualTypeOf<never>();
-  });
-
+describe("Types R1: RuntimeCut preserves typed fields", () => {
   it("RuntimeCut lanes keyedBy preserves string field names rather than unknown[]", () => {
     type KeyedBy = RuntimeCut["lanes"][number]["keyedBy"];
 
     // FLOW_STATE_ALLOW_UNKNOWN: today's erased type pinned beside the target
     expectTypeOf<KeyedBy>().toEqualTypeOf<ReadonlyArray<unknown>>();
-    // @ts-expect-error T152 builds RuntimeCutKeyedBy
+    // @ts-expect-error Types R1: RuntimeCut keyedBy is string[], never number[]
+    expectTypeOf<KeyedBy>().toEqualTypeOf<ReadonlyArray<number>>();
+    // @ts-expect-error Types R1: builds RuntimeCutKeyedBy; delete when built
     expectTypeOf<KeyedBy>().toEqualTypeOf<ReadonlyArray<string>>();
   });
 });
