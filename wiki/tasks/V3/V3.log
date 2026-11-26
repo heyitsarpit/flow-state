@@ -372,3 +372,7 @@ note 2026-11-26T08:28:57Z
 note 2026-11-26T08:33:07Z
     Amendment (2026-11-26, user): a Task with no runtime state gets one review of its diff, the close review with one
     blind Haiku sidecar; its builder runs none. Commit: e488634e1.
+
+note 2026-11-26T08:33:26Z
+    Amendment (2026-11-26, user): small Tasks and fix rounds use one or two sidecars, always one blind; five fixed
+    angles only for a full slice's requirements review. Commit: f83c98ab4.
