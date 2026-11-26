@@ -453,3 +453,7 @@ note 2026-11-26T16:34:47Z
 note 2026-11-26T16:39:53Z
     T111 close review (8f59af98a): ISSUES (4 Flow blockers: local bridge Grace re-attach, pagehide latch/5s hang,
     react-pool close.join, BootFailed IDB leak & construct DOM listeners; 6 nits). Routing to T111 building lead.
+
+note 2026-11-26T16:56:37Z
+    Amendment (2026-11-26, user): added structured Task-comment handoffs (Requirements->Builder, Builder->Close Reviewer
+    with HEAD SHA & Reviewer focus, Reviewer->Builder) and SHA-verified targeted close review.

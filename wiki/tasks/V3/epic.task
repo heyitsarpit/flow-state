@@ -291,8 +291,17 @@ instructions
       default suite runs before the final checkpoint and at the close, alone, unpiped, counted by exit code and errors.
       A builder needing a ruling states it and keeps doing independent work.
     - Any single verification step is capped at 10 minutes, past which it reports what it has (the user, 2026-11-18).
-    - The hand-over comment lists each close step with evidence: each new test with the commit that made it red first
-      and its flip line, the sidecar log, each `rg` gate; a missing step returns the Task (the user, 2026-11-24).
+    - **Structured Task-comment handoffs** [decided: user 2026-11-26] Handoffs live as stamped Task comments
+      (auto-evicted at slice close), never separate files, and carry productivity context for the next lead:
+      - *Requirements → Builder:* exact files/symbols to touch, pending-to-permanent promotion map, key
+        seams/invariants, and non-blocking gotchas or lint traps.
+      - *Builder → Close Reviewer:* exact `HEAD` SHA tested after the final edit, full gate results (`nub run check`,
+        `nub run build`, unpiped `nub run test` exit code/counts, browser runs/timings), each new test's red→green
+        commit pair, `rg` gates, sidecar log, plus a brief "Reviewer focus" note (riskiest seams, subtle choices,
+        intentional deviations); a missing step returns the Task (the user, 2026-11-24).
+      - *Close Reviewer (ISSUES) → Builder:* exact `file:line`, root cause, concrete repro/observed failure, why tests
+        missed it, and nits worth folding in. Why: eliminates redundant ramp-up and duplicate full-suite runs while
+        keeping all ephemeral context auto-evicted on `done`. Reverse: restore separate full-suite runs at close review.
 
     **Reviews and done**
 
@@ -311,9 +320,12 @@ instructions
       from proposals, catalog and routed comments; checks cohesion and house patterns: tokens not strings, `$match` or
       tag tables, branded ids, `X.use`, Schema-derived types). The lead checks the mapping and re-runs the cited reds;
       no suite run (the user, 2026-11-19).
-    - A close review runs skill:check-task with the diff (R17) and the default suite once (no per-slice coverage
-      sidecar, deferred above). Every review also checks outside imports, temporary names and re-created Effect features
-      (the user, 2026-11-14).
+    - A close review runs skill:check-task with the diff (R17) and `nub run check` (no per-slice coverage sidecar,
+      deferred above). When the builder's hand-over comment stamps full-suite and browser results at the exact clean
+      `HEAD` SHA (`git rev-parse HEAD`), the close review runs targeted slice tests and any repros it writes instead of
+      re-running the full default suite and both browsers; it re-runs the full suite only if `HEAD` drifted or a result
+      looks suspect (the user, 2026-11-26). Every review also checks outside imports, temporary names and re-created
+      Effect features (the user, 2026-11-14).
     - Stopping rule (the user, 2026-11-12, 23, 24): a finding blocks only when it is in range, red on current code, and
       a lost, doubled, made-up or wrong ending, a hang, or a broken acceptance item. A fix round carries the blockers,
       the user's decisions, routed items that change the same state, and any such ending the builder itself finds.
