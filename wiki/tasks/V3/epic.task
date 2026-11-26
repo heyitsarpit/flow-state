@@ -228,8 +228,8 @@ instructions
       fixture app that uses the feature (@convention.fixture-catalog), a Story of it plus the Spec's Story of the wrong
       ending, a test that runs it, a "Types:" item (each public word, its type and a no-annotation snippet, pinned
       two-sided in `tests/types/` from the requirements commit, or "Types: none" with why; @convention.public-types
-      PT1-PT8), a planted fault per new runtime rule, and a last line naming the Spec Requirements and Invariants its
-      tests cover. New Tasks inherit it.
+      PT1-PT8), a Story of the wrong ending per new runtime rule, and a last line naming the Spec Requirements and
+      Invariants its tests cover. New Tasks inherit it.
     - Requirements first (the user, 2026-11-12, 23), by skill:execute-task step 2: a list in the Task's comments, each
       rule with its source, one to one with the acceptance, covering every Requirement in the Spec range; the brief
       names @convention.fixtures' variety and extend-first rules; committed as checks that fail today.
@@ -244,11 +244,11 @@ instructions
       each. Every brief and every Task with fixture work cites the page; a gap returns to the lead before the build. A
       feature's benches are its fixture's `bench` entries (the user, 2026-11-18). Bug fixing and review wait until the
       catalog step's fixtures are built (the user, 2026-11-17).
-    - Planted faults (the user, 2026-11-22 Q7 B, 24): each new runtime rule gets a fault in `tests/faults.ts` caught by
-      its own targets with `nub run faults --only <names>`, planted by name in a scratch copy; type and lint rules get
-      two-sided tests instead. "Holds by construction" needs a named bound and a probe past it, re-run by the reviewer.
-      A plant that changes no line, or a catch that is only a timeout, fails the runner. The whole `nub run faults` runs
-      only on the user's demand, in the background, each miss routed (the user, 2026-11-22).
+    - **Stress, sweeps and faults out of the loop** [deferred: user 2026-11-26] "let's move them out of the loop for
+      now. We can come back to them later anyways": stress runs, deep and reload sweeps beyond the default suite, and
+      planted faults (`nub run faults`, whole or `--only`) run only on the user's demand; no Task, close or review
+      requires them, and a new runtime rule is shown by a Story of its wrong ending. Existing faults stay in
+      `tests/faults.ts`, unrun. Reopen if: the user asks, or a phase's completion audit wants them.
     - Known bugs and routed gaps are inverted tests (`it.fails`) titled by the rule they break, or a comment on the
       owner Task when no fixture can express them; no `it.todo` (the user, 2026-11-12). A gap is never written into a
       Spec as a limit (the user, 2026-11-16).
@@ -272,12 +272,9 @@ instructions
       sidecars in one message; a mid-build checkpoint runs `nub run check` and the tests the change affects; the full
       default suite runs before the final checkpoint and at the close, alone, unpiped, counted by exit code and errors.
       A builder needing a ruling states it and keeps doing independent work.
-    - Big runs (the user, 2026-11-16, 18): stress runs sit behind `FLOW_STRESS` and run at a Task's close (with
-      generated Stories over fresh seeds, each new failure fixed or inverted), in its review, and at a phase's close, in
-      per-fixture shards; any single verification step is capped at 10 minutes, past which it reports what it has.
+    - Any single verification step is capped at 10 minutes, past which it reports what it has (the user, 2026-11-18).
     - The hand-over comment lists each close step with evidence: each new test with the commit that made it red first
-      and its flip line, the sidecar log, stress and fresh-seed runs, the `faults --only` names, each `rg` gate; a
-      missing step returns the Task (the user, 2026-11-24).
+      and its flip line, the sidecar log, each `rg` gate; a missing step returns the Task (the user, 2026-11-24).
 
     **Reviews and done**
 
@@ -292,9 +289,8 @@ instructions
       reds; no suite run (the user, 2026-11-19).
     - A close review runs skill:check-task with the diff (R17); its one suite run is `nub run test:coverage`, with one
       sidecar naming, for each uncovered line in changed files, the Story or edge value that reaches it, dead code, or a
-      defect-only path; flip A re-runs; the suite once, stress only when the Task touched stress Stories or sweeps (the
-      user, 2026-11-18, 20). Every review also checks outside imports, temporary names and re-created Effect features
-      (the user, 2026-11-14).
+      defect-only path; flip A re-runs; the suite once (the user, 2026-11-18, 20). Every review also checks outside
+      imports, temporary names and re-created Effect features (the user, 2026-11-14).
     - Stopping rule (the user, 2026-11-12, 23, 24): a finding blocks only when it is in range, red on current code, and
       a lost, doubled, made-up or wrong ending, a hang, or a broken acceptance item. A fix round carries the blockers,
       the user's decisions, routed items that change the same state, and any such ending the builder itself finds.

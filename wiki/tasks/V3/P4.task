@@ -3966,3 +3966,40 @@ tasks
             faults aimed at the changed targets: 13 of 13. The departure loses and invents no ending (two traces of
             reattached); for the build: a new commit on the key may go before the released call exits, and WriteLanes
             R16, its algorithm line and T11 are revised.
+
+    T166
+        title       A lean default suite: sweeps, seeds and faults checks behind FLOW_STRESS
+        status      draft
+        priority    high
+        description
+            The default test suite runs Stories, run rules, type tests and a small property tier only; deep and reload
+            sweeps, generated seed batches and the faults plan's checks move behind `FLOW_STRESS`, measured before
+            and after.
+
+            **Why now:** the user moved stress, sweeps and faults out of the loop (2026-11-26, @epic.V3 instructions),
+            but the default suite still runs the pair sweep at depth 2, a reload at every position of every Story, and
+            generated seeds, so every checkpoint and close still pays for them. Libraries closest to Flow test the pure
+            update directly and run no such tiers routinely (Foldkit's Story and Scene testing; Effect's TestClock and
+            Schema-derived property tests).
+
+            **Read first:** `packages/flow-state-v3/vitest.config.ts` or the root config, `tests/generated/`, the reload
+            runners in `src/host/testing/`, `tests/faults-plan.test.ts`, `tools/faults/`.
+
+            **Approach:** profile one full default run with vitest's JSON reporter (time per file); move every sweep,
+            reload-at-every-position, generated-seed and faults-plan file behind `FLOW_STRESS`, keeping one fixed seed
+            or one sampled position per fixture in the default where it shows a rule cheaply; record the before and
+            after times in a comment.
+
+            May change: `packages/flow-state-v3/tests/`, `packages/flow-state-v3/src/host/testing/` (gating only), the
+            vitest config, `package.json` scripts. Evidence: this Task's comments.
+
+            False pass: a rule whose only test moved behind the flag → caught by listing, per Spec rule cited in the
+            moved files, the default test that still cites it, or naming it as stress-only in the comment.
+        acceptance
+            - The default `nub run test` runs no pair or sequence sweep beyond one sampled case per fixture, no reload
+              at every position, no generated seed batch and no faults-plan check; `FLOW_STRESS` runs all of
+              them unchanged.
+            - A before-and-after time per file and in total is in a Task comment, from vitest's JSON reporter on the
+              same machine.
+            - Every Spec rule a moved file cites is still cited by a default test, or is listed as stress-only.
+            - Correctness: test gating only, so no fixture or Story is added; Types: none.
