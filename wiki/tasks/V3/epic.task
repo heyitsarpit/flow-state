@@ -232,7 +232,8 @@ instructions
       Invariants its tests cover. New Tasks inherit it.
     - A Task that owns no runtime state (test tooling, gating, refactors, records, docs) runs as one builder and one
       close review, with no requirements phase or requirements review (the user, 2026-11-26: "doesn't make sense to do
-      requirements there"; R47 allows it).
+      requirements there"; R47 allows it); its builder runs no sidecar review of its own diff, and its close review
+      keeps one blind Haiku sidecar, so the diff gets one independent review, not two (the user, 2026-11-26: "fine").
     - Requirements first (the user, 2026-11-12, 23), by skill:execute-task step 2: a list in the Task's comments, each
       rule with its source, one to one with the acceptance, covering every Requirement in the Spec range; the brief
       names @convention.fixtures' variety and extend-first rules; committed as checks that fail today.
