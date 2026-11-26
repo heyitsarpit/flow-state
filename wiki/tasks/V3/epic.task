@@ -127,8 +127,9 @@ description
     reserve: the run stops at 100 percent weekly usage, all models (the user, 2026-11-15); at the reserve the lead
     finishes its step, commits and leaves a resume note. New slices start until the weekly limit is used up; the 5%
     start reserve is dropped (the user, 2026-11-25, was 2026-11-23). Usage always means the weekly window, never the
-    5-hour one, read from the harness's usage view. The user changes the reserve at any time: a new value is an edit
-    here and a note.
+    5-hour one, read from the harness's usage view; where the harness has no readable usage view (such as Antigravity),
+    stop on quota errors or the user's pause. The user changes the reserve at any time: a new value is an edit here and
+    a note.
 
     ## Glossary
 
@@ -176,9 +177,10 @@ run
     additions to R2: a Task in `review` comes first, and its independent check starts before any builder; a phase's
     Tasks stay `draft` until it starts; before its first Task starts, run R48's breakdown review, apply its re-splits,
     then write the next Task's full text with skill:to-task and open it; within a phase, follow its card's Order line.
-    Project addition to R7: a background agent's output file stays empty until it finishes, so activity is its
-    transcript file growing (size and time only, never its contents), plus commits and status changes (the
-    user, 2026-11-23).
+    Project addition to R7: in Claude Code a background agent's output file stays empty until it finishes, so activity
+    is its transcript file growing (size and time only, never its contents); in Antigravity check `manage_subagents` and
+    reactive completion wakeups; in all harnesses also count commits and status changes (the user,
+    2026-11-23, 2026-11-26).
 
     Rules: follow skill:build-a-loop#rules, skill:policy-delegation and skill:policy-verification at the library
     revision in skill; instructions override their defaults. The library is the Git repository
@@ -192,24 +194,28 @@ instructions
 
     **Models and agents**
 
-    - Opus leads, Haiku sidecars, Claude Code (2026-11-09). Effort: leads medium; the requirements lead high (the user,
-      2026-11-22); Haiku review sidecars high, read-only sweeps medium (the user, 2026-11-14); a small fix round's
-      re-review (a few files, no state owner's transition table) is a fresh Opus at low effort working from the
-      reviewer's record (the user, 2026-11-26). These override R30 and skill:policy-delegation's effort defaults.
+    Pick models and effort upfront from the active harness's row (the user, 2026-11-26):
+
+    | Harness | Lead (build / review) | Lead (requirements / audit) | Small fix re-review | Review sidecar | Sweep sidecar | Harness notes |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | Claude Code | Opus 5.5 (medium) | Opus 5.5 (high) | Fresh Opus 5.5 (low) | Haiku (high) | Haiku (medium) | Pass `effort` on every agent; exposes usage view |
+    | Antigravity | Gemini 4 Neon (Medium) | Gemini 4 Neon (High) | Fresh Gemini 4 Neon (Medium) | Gemini 4 Hydrogen | Gemini 4 Hydrogen | `invoke_subagent`: `pro` for leads (`EnableSubagentTools: true`), `flash` for review sidecars, `flash_lite` for sweeps (no per-call effort); `/swarm`: pin exact model and effort |
+    | Codex | Sol (medium) | Sol (high) | Fresh Sol (low) | Luna (high) | Luna (medium) | `fork_turns: none`; pass reasoning effort on every agent |
+
     - One lead at a time, building or reviewing (the user, 2026-11-16), unless the user starts another. A lead runs up
-      to eight Haiku sidecars and picks their jobs, never one per angle by default (the user, 2026-11-14 to 16). Reviews
-      run between builds; extra work waits for the slot. 5-hour window: above 80% only the current lead continues; above
-      90% it checkpoints and waits for the reset. Processes: the Constraints' serial-work line; vitest may use 8 workers
-      (the user, 2026-11-26).
+      to eight sidecars and picks their jobs, never one per angle by default (the user, 2026-11-14 to 16). Reviews run
+      between builds; extra work waits for the slot. Where the harness exposes a 5-hour window (Claude Code): above 80%
+      only the current lead continues; above 90% it checkpoints and waits for the reset. Processes: the Constraints'
+      serial-work line; vitest may use 8 workers (the user, 2026-11-26).
     - Settled with AGENTS.md (the user, 2026-11-22): the Epic's local commits stand and nothing is pushed.
-    - Haiku never writes or runs production code; it may experiment in scratch files outside the package (the user,
+    - Sidecars never write or run production code; they may experiment in scratch files outside the package (the user,
       2026-11-10, 15). A lead reads every line a sidecar wrote (the user, 2026-11-08).
     - Rotation: a lead works through three context compactions; near a fourth it commits, leaves a resume comment on the
       slice parent with ordered next steps, and stops (the user, 2026-11-14).
-    - Who runs a slice (the user, 2026-11-23, 24): the requirements lead (high) writes the requirements and their fix
-      round; a fresh building lead (medium) builds and takes every later fix round, rotating as above; the lead that
-      reviews the requirements also runs the close review and every re-review, by message, unless the re-review is small
-      (above) or that lead is gone.
+    - Who runs a slice (the user, 2026-11-23, 24): the requirements lead writes the requirements and their fix round; a
+      fresh building lead builds and takes every later fix round, rotating as above; the lead that reviews the
+      requirements also runs the close review and every re-review, by message, unless the re-review is small (a few
+      files, no state owner's transition table, using the table's small fix re-review tier) or that lead is gone.
     - Leads report once per stop, in at most 10 lines: verdict, commits, counts, what needs a decision (the
       user, 2026-11-11).
 
@@ -233,7 +239,7 @@ instructions
     - A Task that owns no runtime state (test tooling, gating, refactors, records, docs) runs as one builder and one
       close review, with no requirements phase or requirements review (the user, 2026-11-26: "doesn't make sense to do
       requirements there"; R47 allows it); its builder runs no sidecar review of its own diff, and its close review
-      keeps one blind Haiku sidecar, so the diff gets one independent review, not two (the user, 2026-11-26: "fine").
+      keeps one blind sidecar, so the diff gets one independent review, not two (the user, 2026-11-26: "fine").
     - Requirements first (the user, 2026-11-12, 23), by skill:execute-task step 2: a list in the Task's comments, each
       rule with its source, one to one with the acceptance, covering every Requirement in the Spec range; the brief
       names @convention.fixtures' variety and extend-first rules; committed as checks that fail today.
@@ -268,8 +274,8 @@ instructions
       `tools/flow-state-lint/rules/` with its own must-flag and must-not-flag tests only for a structural pattern, run
       on demand, deleted or promoted at zero. A migration gets one agent inventory and one mechanical pass, compared.
     - Earlier surfacing (the user, 2026-11-20 to 23): a design question found mid-build gets two traces and one blind
-      Haiku sidecar before the build relies on it; checks walk structures as the rule defines them; a boundary's oracle
-      is derived from its writer's codec; a fact the host mirrors is checked on both sides at every cut; an absence item
+      sidecar before the build relies on it; checks walk structures as the rule defines them; a boundary's oracle is
+      derived from its writer's codec; a fact the host mirrors is checked on both sides at every cut; an absence item
       gets an `rg` gate; the requirements name each real resource and what its fake does not yet do; a persisted shape
       is shown restoring after a reorder, add, remove and rename.
     - Speed (the user, 2026-11-14, 24; orchestrator, 2026-11-26): batch independent tool calls and launch a round's
@@ -336,16 +342,17 @@ cadence
     reserve and the 5-hour window; no wake starts a bench (the user, 2026-11-22; was the tooling bench every three
     hours). Reviews run on the events in instructions, not on the clock.
 
-    Session cron `7 * * * *`. One job only: the scheduler adds a different fixed delay to each job, so several jobs
-    drift apart.
+    Session cron `7 * * * *` (Claude Code's session cron or Antigravity's `schedule` tool). One job only: the scheduler
+    adds a different fixed delay to each job, so several jobs drift apart.
 
-    Prompt: "V3 wake. Read wiki/tasks/V3/epic.task and the last notes in its V3.log. Read the weekly usage and the
-    5-hour window from the harness's usage view; if the reserve in Limits is reached, stop the run by R21 and note it;
-    follow instructions' 5-hour pacing. Never start a bench or `nub run faults` whole (the user's demand only). If a
-    Task is in review with no verdict yet, or a review event in instructions has no review covering it, and no lead is
-    running, start one Opus lead at medium effort with its read-only Haiku sidecars, one of them blind; verify its
-    findings, route the accepted ones, and note the review. If the lead has shown no activity for 100 minutes, resume it
-    by message or replace it (R7) and note it. Otherwise write nothing."
+    Prompt: "V3 wake. Read wiki/tasks/V3/epic.task and the last notes in its V3.log. Where the harness exposes a usage
+    view, read the weekly usage and the 5-hour window (if the reserve in Limits is reached, stop the run by R21 and note
+    it; follow instructions' 5-hour pacing); otherwise stop only on quota errors or the user's pause. Never start a
+    bench or `nub run faults` whole (the user's demand only). If a Task is in review with no verdict yet, or a review
+    event in instructions has no review covering it, and no lead is running, start one reviewing lead from instructions'
+    harness table with its read-only sidecars, one of them blind; verify its findings, route the accepted ones, and note
+    the review. If the lead has shown no activity for 100 minutes, resume it by message or replace it (R7) and note it.
+    Otherwise write nothing."
 
     Quiet rule: a wake that finds nothing writes no note and sends no message; timings within bound are not noted.
 stops

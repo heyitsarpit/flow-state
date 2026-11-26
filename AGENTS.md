@@ -160,20 +160,25 @@ Attended work follows skill:collaboration. The lines below add to it, override i
 
 ### Agents
 - You decide. Reviewer findings are advice, and you have the most context.
-- Opus: design, proposals, from-scratch redesigns, and reviews (one Opus covers correctness and real code against the proposal; flag hacks and faked features). Sonnet: simple coding work, such as executable models. Haiku: research fan-out only.
-- Every review, research or survey task given to Opus launches with 4 Haiku sidecars at the same time, each
+- Pick models and effort upfront from the active harness's row (tell any lead that starts sidecars to use its row too):
+
+  | Harness | Lead (build / review) | Lead (requirements / audit) | Mid-tier (simple coding) | Review sidecar | Sweep sidecar | Harness notes |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Claude Code | Opus 5.5 (medium) | Opus 5.5 (high) | Sonnet (medium) | Haiku (high) | Haiku (medium) | Pass `effort` on every agent |
+  | Antigravity | Gemini 4 Neon (Medium) | Gemini 4 Neon (High) | Gemini 4 Neon (Medium) | Gemini 4 Hydrogen | Gemini 4 Hydrogen | `invoke_subagent`: `pro` for leads (`EnableSubagentTools: true`), `flash` for review sidecars, `flash_lite` for sweeps (no per-call effort); `/swarm`: pin exact model and effort |
+  | Codex | Sol (medium) | Sol (high) | Sol (low) | Luna (high) | Luna (medium) | `fork_turns: none`; pass reasoning effort on every agent |
+
+- Lead: design, proposals, from-scratch redesigns, and reviews (one lead covers correctness and real code against the proposal; flag hacks and faked features). Mid-tier: simple coding work, such as executable models. Sidecar: research fan-out and bounded checks only (review sidecars check diffs/proposals; sweep sidecars run locators, surveys, runners, and research fan-out).
+- Every review, research or survey task given to a lead launches with 4 sidecars at the same time, each
   attacking the same problem from a different named angle. Sidecars are read-only, run no gates or benchmarks, and
-  return findings with file:line evidence, not verdicts. The owning Opus agent starts its own sidecars, receives
+  return findings with file:line evidence, not verdicts. The owning lead starts its own sidecars, receives
   their findings, verifies them and folds them into its one report; sidecars never report to the coordinator.
-- The owner exercises its own judgement on every Haiku result and never accepts one on the sidecar's word: it reads
+- The owner exercises its own judgement on every sidecar result and never accepts one on the sidecar's word: it reads
   every line of a sidecar's code, re-runs the check itself, confirms a wrong runtime fails for the expected reason,
   verifies each finding before using it, and logs each result as accepted, changed or rejected, with why.
-- Haiku review sidecars run at effort high; read-only sweeps (locators, surveys, runners, research fan-out) run at
-  effort medium as a timed trial (the user, 2026-11-14). Set `effort` whenever starting one, and tell any lead that
-  starts its own which to use.
-- In prototype work the Opus builder is a lead (adopted 2026-11-08; runners get the oracle code, a reviewer
+- In prototype work the builder is a lead (adopted 2026-11-08; runners get the oracle code, a reviewer
   sidecar checks every oracle, harness or runtime change): it plans the round's tasks up front and delegates bounded ones to up
-  to 4 Haiku sidecars at once (coders on disjoint files with an acceptance check, runners for gates and traces,
+  to 4 sidecars at once (coders on disjoint files with an acceptance check, runners for gates and traces,
   reviewers of one diff against one rule). The lead owns the design, reads every diff, and alone commits.
 - Lenses (correctness, simplicity, agent UX, generality, consistency, semantics, type spike) are for judging proposals, not for shaping them.
 - From-scratch agents get the problem and the gaps, not the old draft, so they don't inherit its assumptions.
