@@ -362,3 +362,7 @@ note 2026-11-26T06:46:31Z
 note 2026-11-26T06:51:53Z
     [decided: user 2026-11-26] Whole nub run faults started once, in the background, on a clean snapshot of b0498048f in
     the scratchpad (T165's builder has uncommitted edits); misses get routed.
+
+note 2026-11-26T07:17:51Z
+    Amendment (2026-11-26, user): stress, sweeps beyond the default suite and planted faults leave the loop, run only on
+    demand; @task.V3.T166 slims the default suite. Commit: a20cf2cd6.
