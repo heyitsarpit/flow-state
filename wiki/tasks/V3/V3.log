@@ -466,3 +466,12 @@ note 2026-11-26T17:20:57Z
     T111 close re-review (92aca4f70, 6 min SHA-verified): ISSUES (4 blockers: pagehide/ProviderGrace double-report,
     bfcache/Settled ordering, react-pool early evict & Stopped double-report, useView cache/react-local wipe; 4 nits).
     Threshold 2 reached on pagehide/react-pool -> converging in fix round 2.
+
+note 2026-11-26T18:15:04Z
+    T111 converged fix round 2 handed over in review at 0218c98e6 (code cf69f9140; 53 min; Chrome 52/52, Node
+    27459/58-T154/0-unhandled, Safari partial due to locked display); sending SHA-verified targeted close re-review 2.
+
+note 2026-11-26T18:20:19Z
+    T111 close re-review 2 (cf69f9140, 5 min SHA-verified): ISSUES (3 blockers: react-pool peek dead E1 fallback, shared
+    notifyReady in entryForRuntime, owners Hearing.Late & pageshow pagehidePendingCleanups; 3 nits). Routing fix round 3
+    to T111 building lead.

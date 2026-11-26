@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      review
+        status      in_progress
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -2427,6 +2427,36 @@ tasks
               `close.ts` (`joinUnattended`), `owners.ts`, `browser.ts` (`PageResume`, `scopeLock` `lockDone`), plus
               serialized `react-pool.ts` `pendingClose`/`BootPhase.$is("Ready")` and full attended `52/52` Safari
               verification on unlocked display.
+        comment     2026-11-26T18:19:53Z
+            Close re-review 2 (cf69f9140): ISSUES — 3 blockers, 3 nits; 0 rulings needed.
+            - Verified at cf69f9140 (0 code drift): nub run check pass (1198 fmt, 1185 lint, tsc 0, 89/89 plans),
+              imports.test.ts pass, targeted slice tests 110/110 pass (4.2s), hygiene rg clean. Chrome 52/52 recorded at
+              cf69f9140; Safari 52/52 passed at 92aca4f70 + piecewise at cf69f9140 (full attended Safari 52/52 deferred
+              to morning awake display, non-blocking tonight).
+            - Plan outcomes: @plan.Inspection.O2 & @plan.Persistence.O4 delivered; @plan.React.O1 to @plan.React.O4
+              blocked by 3 remaining host/react lifecycle edge cases (B1-B4 from 3c8653b3 mostly converged except these
+              3 seams):
+            - B1 (Flow, stale candidate re-registered): react-pool.ts:108-122,225-234,250-258,309-318. If candidate E1
+              from peekSetupEntry expires ProviderGrace or BootFaileds before commitSetupEntry, acquireOrRegister falls
+              back to dead candidate E1, stores slot.active=Some(E1), skips watchEntryClose, and mounts a permanently
+              Disposed/Errored Runtime. Missed: no test expires/fails E1 between render and useLayoutEffect commit.
+            - B2 (Flow, sibling external runtime clobbers onBooted): react-pool.ts:171,239-248,333-343 &
+              runtime.ts:474-478. entryForRuntime shares one ProviderEntry and notifyReady ref; two sibling
+              <FlowProvider runtime={rt}> share one Set slot in bootListeners, so unmounting the first before rt.ready()
+              deletes notifyReady and hangs the surviving sibling's attach forever. Missed: no multi-sibling async
+              external runtime test.
+            - B3 (Flow, Hearing.Late double report & stale pageshow cleanup key): owners.ts:574-578 & driver.ts:150-155.
+              When work.end exceeds disposalBound, report.hear in Hearing.Late skips checking
+              !immediateDelivered.has(heard) (double-reporting earlier pagehide cleanup); drainPagehideCalls(true) on
+              pageshow clears pagehideCalls but leaves pagehidePendingCleanups until onEnd (later Open cleanup fail
+              double-reports via hearImmediate). Missed: pagehide tests settle work.end inside disposalBound and never
+              fail uninterruptible cleanup post-pageshow.
+            - Nits (3): (1) react/index.ts:300 caches NONE across rt.dispose() for unattached external handles (require
+              Option.isSome(snapOption) or track lifecycle); (2) clock.ts:35-57 & run.ts:1080 stepOne drains non-cleanup
+              FIFO tasks in Dying and omits ran reset; (3) react.browser.test.ts:231 &
+              fixtures-replay.browser.test.ts:416,443 waitFor/sleep outside act.
+            - Sidecars: Blind (0326df2f) #1->Nit2, #2->B3a, #3->Nit3, #4->verified; Adversary (6c3a3987) #1->B1, #2->B2,
+              #3->B3b, #4->Nit2, #5->Nit1.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
