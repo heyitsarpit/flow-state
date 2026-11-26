@@ -186,256 +186,143 @@ run
     /Users/arpit/Developer/workflow/skills rev-parse --short HEAD`, and if it differs from skill, read the pinned files
     from its Git history or ask the user.
 instructions
+    Compacted on 2026-11-26 at the user's word ("compacting epic instruction also allowed"): same rules, merged and
+    shortened; dropped items are in that day's Amendment note. Constraints: the Epic's Constraints section. Limits: its
+    Limits section.
+
     **Models and agents**
 
-    - Opus leads and Haiku sidecars, Claude Code (detected 2026-11-09). Every lead runs at medium effort, except the
-      requirements lead, which runs at high (the user, 2026-11-22); a re-review of a small fix round runs at low (the
-      user, 2026-11-26: "small fix re-review can go to opus low"); a small fix round touches a few files and no state
-      owner's transition table, and its re-review is a fresh Opus at low effort working from the reviewer's record, not
-      the reviewer by message; Haiku review sidecars at high, read-only sweeps at medium (the user, 2026-11-14;
-      overrides the effort defaults of R30 and skill:policy-delegation).
-    - Agents at once: one lead, building or reviewing, never both (the user, 2026-11-16; was one of each). The lead runs
-      up to eight sidecars and decides how many and which jobs they do, never one per angle by default (the user,
-      2026-11-14 to 2026-11-16). A review runs between builds: the builder stops at `review`, the review runs, then the
-      fix round or the next Task. Extra work (merges, code-quality reviews) waits for the slot. Before starting any
-      agent, the orchestrator reads the 5-hour window: above 80% only the current lead continues; above 90% it
-      checkpoints and stops until the reset. Processes and browsers: the Constraints' serial-work line.
-    - Settled conflicts with AGENTS.md (the user, 2026-11-22): the Epic's local commits stand and nothing is ever
-      pushed; a lead may run up to eight Haiku sidecars.
-    - Haiku never writes or runs production code; it may run experiments or hill-climb in scratch files outside the
-      package and submit ideas (the user, 2026-11-10 and 2026-11-15). A lead reads every line a sidecar wrote (the user,
-      2026-11-08); re-running and logging results is skill:policy-delegation's.
-    - A lead works through three context compactions and is rotated out only when a fourth is close: finish the step,
-      commit, leave a resume note (the user, 2026-11-14). For the Errors and CLI slice (@task.V3.T134) a lead works
-      through six compactions instead (the user, 2026-11-25; that slice only).
-    - Who runs each step of a slice (the user, 2026-11-23): the requirements lead, at high effort, writes the
-      requirements and their fix round, then stops; a fresh building lead at medium effort takes the build and every
-      later fix round. A fix round's review goes back by message to the lead that wrote the verdict, so it re-runs its
-      own probes; a fresh reviewer is started only when that lead is gone or past its compactions. The lead that reviews
-      a slice's requirements also runs its close review and every re-review, by message (the user, 2026-11-24).
-    - Leads report once per batch or stop, in at most 10 lines: verdict, commits, test counts, and what needs a decision
-      (the user, 2026-11-11).
-    - Constraints: the Epic's Constraints section. Limits: its Limits section.
+    - Opus leads, Haiku sidecars, Claude Code (2026-11-09). Effort: leads medium; the requirements lead high (the user,
+      2026-11-22); Haiku review sidecars high, read-only sweeps medium (the user, 2026-11-14); a small fix round's
+      re-review (a few files, no state owner's transition table) is a fresh Opus at low effort working from the
+      reviewer's record (the user, 2026-11-26). These override R30 and skill:policy-delegation's effort defaults.
+    - One lead at a time, building or reviewing (the user, 2026-11-16), unless the user starts another. A lead runs up
+      to eight Haiku sidecars and picks their jobs, never one per angle by default (the user, 2026-11-14 to 16). Reviews
+      run between builds; extra work waits for the slot. 5-hour window: above 80% only the current lead continues; above
+      90% it checkpoints and waits for the reset. Processes: the Constraints' serial-work line; vitest may use 8 workers
+      (the user, 2026-11-26).
+    - Settled with AGENTS.md (the user, 2026-11-22): the Epic's local commits stand and nothing is pushed.
+    - Haiku never writes or runs production code; it may experiment in scratch files outside the package (the user,
+      2026-11-10, 15). A lead reads every line a sidecar wrote (the user, 2026-11-08).
+    - Rotation: a lead works through three context compactions; near a fourth it commits, leaves a resume comment on the
+      slice parent with ordered next steps, and stops (the user, 2026-11-14).
+    - Who runs a slice (the user, 2026-11-23, 24): the requirements lead (high) writes the requirements and their fix
+      round; a fresh building lead (medium) builds and takes every later fix round, rotating as above; the lead that
+      reviews the requirements also runs the close review and every re-review, by message, unless the re-review is small
+      (above) or that lead is gone.
+    - Leads report once per stop, in at most 10 lines: verdict, commits, counts, what needs a decision (the
+      user, 2026-11-11).
 
-    **Building a Task**
+    **Slices and Tasks**
 
-    - Every brief carries the Constraints' code-style line (the user, 2026-11-09).
-    - A Task's "May change" is a guide, not a fence: a Task may add its planted faults to `tests/faults.ts` and touch
-      any file its acceptance needs, naming each extra file in a Task comment (2026-11-15).
-    - Slices (the user, 2026-11-22): a parent Task groups an execution slice. When a ready Task has a parent, the
-      orchestrator takes all of that parent's open children together as one slice, through one requirements phase with a
-      whole-slice state inventory, one requirements review, one build and one build review. The parent closes when every
-      child is accepted and the slice review has checked the seams between them. Tasks stay the unit of acceptance. A
-      Task with no parent is its own slice. Slices run in the order of the phase's Task order. The orchestrator may
-      regroup by moving `parent`, with the reason in a V3 log note. A slice is not split for size (the user, 2026-11-25;
-      was split past about 100 reds, 2026-11-24): a large slice keeps one requirements round, one requirements review,
-      one build and one build review; a lead near its fourth compaction commits, leaves a resume note, and a fresh lead
-      continues the same step. Tasks are merged into one slice when their scope is similar enough to share a state
-      inventory (the user, 2026-11-25).
-    - Slice commands (wk): `wk show @epic.V3 --tree` lists parents with their children (a child shows `Parent:`); `wk
-      show @task.V3.Tn --tree` lists one parent's children. `wk next` offers leaf Tasks only, since a parent is never
-      ready: when it offers a child, take that child's parent and all its open children. `wk brief` on a parent shows
-      only the phase card, so brief each child. Regroup with `wk edit @task.V3.Tn --set parent=@task.V3.Tm`; make a Task
-      its own slice with `wk edit @task.V3.Tn --clear parent`. A parent may not be `blocked_by` its own children (wk
-      refuses the cycle); it closes after them because it is never ready. A new slice parent is a Task titled "Slice:
-      <name>" whose acceptance is every child accepted and the seams checked by the slice review.
-    - Correctness (the user, 2026-11-22): every Task that builds or changes a v3 design says in its acceptance how its
-      correctness is established, as one "Correctness:" item. Each of these holds: a corresponding fixture app exists
-      that uses the feature (a whole app written the way a user would write it; see @convention.fixture-catalog for the
-      apps and how to build them); a Story tests that fixture's feature, plus the Spec's Story of the wrong ending; a
-      test runs the Story; its public types follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:"
-      item: each public word the Task adds or changes, its expected type, and a user snippet that types with no
-      annotation, pinned two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says
-      "Types: none", with why; each new runtime rule has a planted fault its own target tests catch (type and lint rules
-      have none; the user, 2026-11-22). See the existing tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how
-      things are done now. The item's last line names the Spec Requirements this Task's tests cover and the Invariants
-      they check after every step, with the Spec tests that check them, by @spec id. A new Task inherits this rule and
-      states it in the same item.
-    - Requirements first (the user, 2026-11-12), by skill:execute-task step 2. The requirements list is in the Task's
-      comments, each rule with its source, mapped one to one to the Task's acceptance. The lead may gather it with
-      read-only sidecars on named angles (the Specs and Plans; the code and prior art; open findings; an adversary). The
-      list maps every Requirement in the Task's Spec range, not only its Invariants: a rule no Invariant carries is
-      otherwise missed (the user, 2026-11-23). The requirements brief names @convention.fixtures' variety rule and the
-      extend-first rule below up front (the user, 2026-11-23).
-    - The whole Task at once (the user, 2026-11-20): skill:execute-task step 1, with Task boundaries by skill:to-task
-      step 1 and R48's phase-start review. The state's one owner function ships with its guard and its planted faults in
-      the same Task; an implicit state machine spread across separate checks is a blocking finding.
-    - A feature's benches are its fixture's `bench` entries, added with its Stories (the user, 2026-11-18).
-    - Fixtures first (the user, 2026-11-16): a Task that builds or changes a public feature, or lands a review finding,
-      meets @convention.fixtures as part of its requirements, before any code. The orchestrator owns it and checks it by
-      asking the lead for that page's proof, never by reading the tests itself; a gap returns to the lead before the
-      build, and the requirements review checks the proof, not the claim. Before posting the proof, the lead has
-      sidecars review its fixtures against every part of that page: scenarios, load and structural stress, edge values,
-      combinations, variety, real-shaped data, registration with every runner, and that each expected result is correct
-      for its cited rule; the lead verifies and logs each finding (the user, 2026-11-16). Every Task with fixture work
-      links the page in its acceptance, and every brief cites it too. What to build comes from
-      @convention.fixture-catalog (the user, 2026-11-17): each Task's fixtures line names its migration step and
-      fixtures; the lead builds those rows' scenarios from their cited sources, growing apps additively: a feature
-      extends an existing machine where a real app would, and a new machine is added only when none has a natural reason
-      to own it (the user, 2026-11-22). Fixture counts are set from the bench and recorded in each Story; a count may
-      change only by a recorded re-measurement (the user, 2026-11-17, Q8 A). The catalog is a task list: at the close
-      the lead marks every scenario item in those fixtures built (with its Story id) or left (with the later Task and
-      the feature it needs), never leaves one unmarked, and corrects any row the build proved wrong; only a scenario
-      needing a later Task's feature may be left, and the review checks each. The scenarios and their linked tests are
-      best-guess guidance: the lead targets proper coverage and may add, reshape or replace scenarios, writing each
-      change back as a catalog item.
-    - Coverage before fixes and reviews (the user, 2026-11-17): a Task's bug fixing and its review wait until the
-      fixtures its catalog step names are built, with every scenario written; a bug those Stories find lands as an
-      inverted test with its owner Task, and is fixed by that owner against the full coverage.
-    - A new runtime rule is shown red on a planted fault (the user, 2026-11-22, Q7 B): add the fault to
-      `tests/faults.ts`, and `nub run faults --only <names>` must catch it with its own target tests; a fault its
-      targets miss is re-aimed, never judged by the whole suite. Type and lint rules get no planted fault: their tests
-      are two-sided (`@ts-expect-error`, a rule's must-flag cases). A Task plants only its own faults, by name, never
-      the whole list. Plants go in a scratch copy, never the live tree. A rule goes without a fault only when it holds
-      by construction: the builder names the bound the claim rests on (a drain limit, a step boundary) and shows a probe
-      past that bound reaches no breach, and the reviewer re-runs the probe; "no single fault can show it" is never a
-      reason, since a fault may plant several edits. A plant that changes no line fails the faults runner (the user,
-      2026-11-24; the runner change is @task.V3.T97's).
-    - The builder's hand-over comment lists each close step with its evidence: each new test with the commit that made
-      it red first and its flip line, the sidecar review log, the stress and fresh-seed runs, the `faults --only` names,
-      and each `rg` gate; a missing step returns the Task to the builder before review (the user, 2026-11-24).
-    - Lint-driven refactors (the user, 2026-11-22): to find an old pattern to migrate or delete, plain search (`rg`) and
-      search-and-replace are the first choice and suit most cases: names, imports, strings, small changes. A temporary
-      lint rule is used only when the lead names why it is the right tool for this job: the pattern is structural (a
-      shape, not a name) that search can't match reliably, spans many sites, or must stay gone. Such a rule goes in
-      `tools/flow-state-lint/rules/` with its own test of the patterns it must and must not flag, so the hits are
-      trusted. It runs on demand, outside `nub run check`, as the mechanical pass beside any agent inventory. At zero
-      hits it is deleted, or promoted into `nub run check` when the pattern must never return. A sidecar may draft one
-      in the scratchpad as a finder; a committed rule is written by the lead. A migration or deletion of a public form
-      gets one agent inventory and one mechanical pass (`rg`, or a temporary lint rule), compared before its
-      requirements are written (the user, 2026-11-23).
-    - A known bug is one inverted test (`it.fails`), titled by the Spec rule it breaks; `it.todo` is not used. A gap a
-      review routes to a later Task lands as an inverted test, or as a comment on its owner Task when no fixture can
-      express it yet (the user, 2026-11-12).
-    - Which side is wrong (the user, 2026-11-12): before a red becomes a requirement or a fix, the lead replays it and
-      names the wrong side with evidence: the runtime breaks a cited rule, or the test, the fake or the tooling does. An
-      unknown is never given a default.
-    - Spec contradictions (the user, 2026-11-12): the lead writes one concrete case with both results and decides a
-      small or internal one itself, keeping the reading that loses no ending. Running code overrides a Spec, guarantees
-      included, once the change is weighed across the whole system (the user, 2026-11-15): two traces of the same Story,
-      every rule and reader that depends on it checked, and the next independent review confirms it was not shaped to
-      fit the code; the user reads it afterwards. The Spec is guidance and need not be kept in step with the code (the
-      user, 2026-11-22): the lead records each deviation, and each call where a Spec is silent, as a `[decided: agent
-      builder <date>]` tag with Why and Reverse in a Task comment, so it can be reversed; editing the Spec is optional.
-      A silent Spec is never filled with the code's current behaviour as if it were the design.
-    - A gap is never written into a Spec as a limit (the user, 2026-11-16): a lost, doubled or made-up ending the code
-      can't yet meet lands as an inverted test titled by its rule, with an owner Task, and the Spec keeps the rule.
-    - Lessons from the 2026-11-15 run (the user, 2026-11-16): comments are stamped only with `--now`, and every `.log`
-      entry only with `wk log add`, never a hand-written time (the user, 2026-11-22); a gate counts by its exit code,
-      never its summary line; a slice with its reviews costs about 5 to 10% of the weekly limit (slices T119 and T92
-      took about 8% each; the user, 2026-11-23).
-    - Plan changes found while building go to @plan.Pending as decisions, never into the Plans (the user, 2026-11-11),
-      with the same whole-system check (the user, 2026-11-15).
-    - Effect prior art (the user, 2026-11-11): each module's Spec skeleton lists the Effect features that cover its
-      needs and why each is used or skipped. Adapters use typed failures, defects apart.
-    - Speed (the user, 2026-11-14): batch independent tool calls in one message; launch a round's sidecars in one
-      message; the package's suite (without the stress runs) may run whenever useful, and `nub run check` and that suite
-      run before each checkpoint commit; a builder that needs a ruling states it and keeps doing independent work. Gates
-      run unpiped and count by their own exit code; the full suite and the stress run each run alone, with no other
-      suite, stress run or build in parallel (the user, 2026-11-24).
-    - Big test commands run at the end of a Task (the user, 2026-11-16): the stress runs (stress Stories, their reload
-      sweeps, generated stress seeds) sit behind a flag outside the default suite; they run once at a Task's close, in
-      its review, and at a phase's close, never mid-Task. The whole `nub run faults` runs only on the user's demand (the
-      user, 2026-11-22; was daily): no wake, Task, review or phase close starts it; a phase gate that names it asks the
-      user. When it runs, it runs in the background, timings taken meanwhile are marked as such, and each missed fault
-      is routed.
-    - Proof has a time budget (the user, 2026-11-18): any single verification step a lead or reviewer runs (a harness, a
-      sweep, a matrix) is capped at 10 minutes; past it, it stops, reports what it has, and the orchestrator decides
-      whether more is worth it. A review runs the suite once, alone, plus the stress runs only when the Task touched
-      stress Stories or the sweeps.
-    - At a Task's close the builder runs the stress runs and the generated Stories over fresh seeds; every new failure
-      lands as a fix or an inverted test before review.
-    - Earlier surfacing of what close reviews kept finding (the user, 2026-11-20):
-      - a design question found mid-build is validated before the build builds on it (the user, 2026-11-22): two traces
-        in a Task comment and one blind Haiku sidecar on that rule (skill:execute-task step 3), and the reds it touches
-        are reconciled and re-run;
-      - checks walk a structure the way the cited rule defines it, never the way the code traverses it, so a test cannot
-        share the code's blind spot (the user, 2026-11-23);
-      - a test oracle for a boundary is derived from the writer it judges (one codec or Schema used by the writer, the
-        reader and the oracle), never hand-written beside it (the user, 2026-11-23);
-      - when the host mirrors a fact the core owns (a timer, a lease, a subscription), the harness checks both sides at
-        every cut, not only the core's (the user, 2026-11-23);
-      - an acceptance item stated as an absence ("no `it.fails` left", "no caller of X") gets an `rg` in the builder's
-        close gates (the user, 2026-11-23);
-      - every requirements list names each real resource the Task touches (store, page, network, clock) and what its
-        fake does not yet do (close, refuse after close, hold, hide); a gap is hardened in the fake or checked for real;
-      - a Task touching a persisted shape shows restore after the definition is edited: a reorder, an add, a remove and
-        a rename.
+    - A parent Task is an execution slice (the user, 2026-11-22): its open children go together through one requirements
+      phase (one whole-slice state inventory), one requirements review, one build and one build review; Tasks stay the
+      unit of acceptance; the parent closes when every child is accepted and the slice review checked the seams. A Task
+      with no parent is its own slice. Slices run in the phase card's Order; regroup by moving `parent` (`wk edit
+      @task.V3.Tn --set parent=@task.V3.Tm`, or `--clear parent`) with a log note. `wk next` offers leaves only: take
+      the child's parent and all its open children; brief each child. A slice is never split for size; Tasks whose scope
+      is close enough to share a state inventory are merged (the user, 2026-11-25).
+    - Every brief carries the Constraints' code-style line (the user, 2026-11-09). "May change" is a guide: a Task may
+      touch any file its acceptance needs, naming extras in a comment (2026-11-15).
+    - Correctness (the user, 2026-11-22): every Task that builds or changes a v3 design has one "Correctness:" item: a
+      fixture app that uses the feature (@convention.fixture-catalog), a Story of it plus the Spec's Story of the wrong
+      ending, a test that runs it, a "Types:" item (each public word, its type and a no-annotation snippet, pinned
+      two-sided in `tests/types/` from the requirements commit, or "Types: none" with why; @convention.public-types
+      PT1-PT8), a planted fault per new runtime rule, and a last line naming the Spec Requirements and Invariants its
+      tests cover. New Tasks inherit it.
+    - Requirements first (the user, 2026-11-12, 23), by skill:execute-task step 2: a list in the Task's comments, each
+      rule with its source, one to one with the acceptance, covering every Requirement in the Spec range; the brief
+      names @convention.fixtures' variety and extend-first rules; committed as checks that fail today.
+    - The whole Task at once (the user, 2026-11-20): a state inventory, one owner per state shipping with its guard and
+      faults; an implicit state machine spread over checks is a blocking finding.
+    - Fixtures first (the user, 2026-11-16, 17, 22): before code, a Task meets @convention.fixtures; the orchestrator
+      asks the lead for that page's proof and never checks the tests itself; sidecars review the fixtures against every
+      part of the page first. What to build comes from @convention.fixture-catalog: extend an existing machine where a
+      real app would, a new one only when none has a reason to own it. Counts come from a recorded bench measurement (Q8
+      A). The catalog's scenarios are guidance the lead may add to or reshape, writing each change back; at the close
+      every scenario is marked built (Story id) or left (only for a later Task's feature, named), and the review checks
+      each. Every brief and every Task with fixture work cites the page; a gap returns to the lead before the build. A
+      feature's benches are its fixture's `bench` entries (the user, 2026-11-18). Bug fixing and review wait until the
+      catalog step's fixtures are built (the user, 2026-11-17).
+    - Planted faults (the user, 2026-11-22 Q7 B, 24): each new runtime rule gets a fault in `tests/faults.ts` caught by
+      its own targets with `nub run faults --only <names>`, planted by name in a scratch copy; type and lint rules get
+      two-sided tests instead. "Holds by construction" needs a named bound and a probe past it, re-run by the reviewer.
+      A plant that changes no line, or a catch that is only a timeout, fails the runner. The whole `nub run faults` runs
+      only on the user's demand, in the background, each miss routed (the user, 2026-11-22).
+    - Known bugs and routed gaps are inverted tests (`it.fails`) titled by the rule they break, or a comment on the
+      owner Task when no fixture can express them; no `it.todo` (the user, 2026-11-12). A gap is never written into a
+      Spec as a limit (the user, 2026-11-16).
+    - Which side is wrong (the user, 2026-11-12): before a red becomes a requirement or a fix, replay it and name the
+      wrong side with evidence; an unknown never gets a default.
+    - Specs are guides (the user, 2026-11-12, 15, 22): a contradiction gets one concrete case with both results, and a
+      small one is decided by the lead, keeping the reading that loses no ending. Running code may override a Spec after
+      a whole-system check (two traces, every dependent rule checked, the next review confirms). Each deviation or
+      silent-Spec call is a `[decided: agent builder <date>]` tag with Why and Reverse; a silent Spec is never filled
+      with the code's current behaviour. Plan changes go to @plan.Pending (the user, 2026-11-11, 15). Each module's Spec
+      skeleton lists the Effect features it uses or skips; adapters use typed failures (the user, 2026-11-11).
+    - Lint-driven refactors (the user, 2026-11-22, 23): `rg` and search-and-replace first; a temporary rule in
+      `tools/flow-state-lint/rules/` with its own must-flag and must-not-flag tests only for a structural pattern, run
+      on demand, deleted or promoted at zero. A migration gets one agent inventory and one mechanical pass, compared.
+    - Earlier surfacing (the user, 2026-11-20 to 23): a design question found mid-build gets two traces and one blind
+      Haiku sidecar before the build relies on it; checks walk structures as the rule defines them; a boundary's oracle
+      is derived from its writer's codec; a fact the host mirrors is checked on both sides at every cut; an absence item
+      gets an `rg` gate; the requirements name each real resource and what its fake does not yet do; a persisted shape
+      is shown restoring after a reorder, add, remove and rename.
+    - Speed (the user, 2026-11-14, 24; orchestrator, 2026-11-26): batch independent tool calls and launch a round's
+      sidecars in one message; a mid-build checkpoint runs `nub run check` and the tests the change affects; the full
+      default suite runs before the final checkpoint and at the close, alone, unpiped, counted by exit code and errors.
+      A builder needing a ruling states it and keeps doing independent work.
+    - Big runs (the user, 2026-11-16, 18): stress runs sit behind `FLOW_STRESS` and run at a Task's close (with
+      generated Stories over fresh seeds, each new failure fixed or inverted), in its review, and at a phase's close, in
+      per-fixture shards; any single verification step is capped at 10 minutes, past which it reports what it has.
+    - The hand-over comment lists each close step with evidence: each new test with the commit that made it red first
+      and its flip line, the sidecar log, stress and fresh-seed runs, the `faults --only` names, each `rg` gate; a
+      missing step returns the Task (the user, 2026-11-24).
 
     **Reviews and done**
 
-    - Root cause first (the user, 2026-11-22): every finding a reviewer raises, and every fix or ruling a builder or the
-      orchestrator makes, names where the behaviour originates, traced to its source (Flow's code, a fixture, the
-      tooling, or a dependency such as Effect, checked against the installed source), before a fix or a ruling is
-      proposed. A finding without its origin goes back for one. Example: `Duration.millis(NaN)` became 0 ms inside
-      Effect, which settled the call at once (follow Effect) and made Flow's guards needless.
-    - Reviews run on events, not on the clock (overrides R22): a Task's first commit, a Task's close, a Spec change, and
-      a change to the test tooling or the run rules. One review sidecar is blind to the Task's requirements list (the
-      user, 2026-11-12).
-    - A requirements review has five fixed sidecars (the user, 2026-11-20), covering
-      skill:check-task#at-the-requirements-review: blind A (requirements from the acceptance and Specs); blind B (from
-      the proposal, catalog and routed comments, as an adversary hunting edge cases); flip A (red for its stated
-      reason); flip B (the simplest wrong build); cohesion, which also lists the whole family up front (every export of
-      the touched entries, every sibling of a changed type or helper) and every state with more than one writer. The
-      lead checks the mapping and re-runs the cited reds itself; no suite re-run and no fixtures-proof re-check (the
-      close review reads the fixtures).
-    - A close review's one suite run is the coverage run (`nub run test:coverage`); one sidecar reads the uncovered
-      lines and branches in the files the Task changed and names, for each, the Story or edge value that would reach it,
-      dead code to delete, or a defect-only path (the user, 2026-11-20). No coverage percentage or baseline. Flip A
-      re-runs on the Task's final checks.
-    - A close review (R17) runs skill:check-task and reviews the Task's diff in the same pass.
-    - Stopping rule (the user, 2026-11-12): a finding blocks only when it is in the Task's range, has a check red on
-      current code, and is a lost, doubled, made-up or wrong ending, a hang, or a broken acceptance item; others are
-      routed or noted. A fix round is checked by the next review, with no separate re-check. A fix round carries the
-      blockers and the user's decisions; other routed items go to their owner Tasks, unless they change the same state
-      as a blocker (the user, 2026-11-23). A lost, doubled or made-up ending in the Task's range that the builder itself
-      finds goes into its fix round by default; only a user-level call (a guarantee, a public name, a Plan) waits (the
-      user, 2026-11-24).
-    - Every accepted finding names why the tests missed it, by R17; its class is covered per @convention.fixtures, and a
-      class that recurs across Tasks becomes a run rule or a fixture every later Task inherits (the user, 2026-11-16).
-    - Convergence follows skill:policy-convergence (the user, 2026-11-20, after T57; the threshold for a local cause is
-      2, the user, 2026-11-12; R35). Tests before convergence (the user, 2026-11-16): first every known behaviour of the
-      part gets its fixtures, Stories and tests, the class shown red; only then redesign. On running code the freedom is
-      taken away by structure (skill:policy-convergence#converging-live-code, the user, 2026-11-19, after T99). A third
-      blocking finding in one code area across a slice's review rounds stops the patching: the builder redesigns that
-      area once (its state inventory, one owner per state, two traces), and the next review checks the redesign (the
-      user, 2026-11-24).
-    - When a whole `nub run faults` misses a fault, it lands as a run rule or a Story test, owned by the Task in range.
-    - Every review checks the code it reads for outside imports, temporary names and what it re-creates of Effect; code
-      quality is otherwise left to lint (the user, 2026-11-14).
-    - Every requirements review and close review runs skill:check-task step 5 (cohesion) (the user, 2026-11-19), with
-      this project's house patterns: tokens not strings, `$match` or tag tables, branded ids, `X.use`, Schema-derived
-      types. One sidecar takes cohesion as its fixed angle.
-    - A ruling is asked as two traces of the same Story, not as prose. A ruling that changes how fixtures or user code
-      look comes with complete before/after code (AGENTS.md "Showing designs"). A decision the user doubts gets a fresh
-      spike, measured, before it is ruled on again (the user, 2026-11-23).
-    - Loop findings (the user, 2026-11-22): at each slice's close the orchestrator also adds to @proposal.loop-findings
-      what worked and what should change for future slices, only lessons that apply beyond that slice, each marked
-      proposed; the user confirms them, confirmed items are merged into the Epic or a convention and removed from
-      the record.
-    - At each slice's close the orchestrator writes the user's page. A second slice may not close on an unread page (the
-      user, 2026-11-12); that is in stops. On a close review's PASS the orchestrator still sets the Task `done`; only
-      the slice's close (its parent, and the page's loop findings) waits on the unread page (the user, 2026-11-23). The
-      user's page ends with a "Review the diff" section of `hunk diff <from> <to>` commands for the slice: the whole
-      slice, then its requirements commits, its build, and each fix round, then each Task's own changes (with a pathspec
-      where Tasks share commits) (the user, 2026-11-22).
-    - Benchmarks follow @convention.bench (the user, 2026-11-18): no agent sits blocked on a bench; `--dev` while
-      working, every longer run capped and in the background; a Task's close runs no bench by default, and a performance
-      Task records the quick tier once at its end, its review reading `--summary`. No full or tier-wide bench run, the
-      tooling bench included: only narrow `--only <ids>` cases a Task needs (the user, 2026-11-22; a full run takes
-      about 3 hours).
+    - Root cause first (the user, 2026-11-22): every finding, fix and ruling names where the behaviour originates (Flow,
+      a fixture, the tooling, or a dependency checked in its installed source).
+    - Reviews run on events (overrides R22): a Task's first commit, its close, a Spec change, a change to the test
+      tooling or run rules; one sidecar is blind to the requirements list (the user, 2026-11-12).
+    - A requirements review has five fixed sidecars (the user, 2026-11-20): blind A (from the acceptance and Specs),
+      blind B (adversary from the proposal, catalog and routed comments), flip A (red for its reason), flip B (simplest
+      wrong build), cohesion (the whole family, every multi-writer state, house patterns: tokens not strings, `$match`
+      or tag tables, branded ids, `X.use`, Schema-derived types). The lead checks the mapping and re-runs the cited
+      reds; no suite run (the user, 2026-11-19).
+    - A close review runs skill:check-task with the diff (R17); its one suite run is `nub run test:coverage`, with one
+      sidecar naming, for each uncovered line in changed files, the Story or edge value that reaches it, dead code, or a
+      defect-only path; flip A re-runs; the suite once, stress only when the Task touched stress Stories or sweeps (the
+      user, 2026-11-18, 20). Every review also checks outside imports, temporary names and re-created Effect features
+      (the user, 2026-11-14).
+    - Stopping rule (the user, 2026-11-12, 23, 24): a finding blocks only when it is in range, red on current code, and
+      a lost, doubled, made-up or wrong ending, a hang, or a broken acceptance item. A fix round carries the blockers,
+      the user's decisions, routed items that change the same state, and any such ending the builder itself finds.
+    - Every accepted finding names why the tests missed it; a class that recurs becomes a run rule or a fixture every
+      later Task inherits (the user, 2026-11-16). A whole-run fault miss lands as a run rule or Story in range.
+    - Convergence by skill:policy-convergence, threshold 2 (the user, 2026-11-12, 20); tests before redesign (the user,
+      2026-11-16); live code by #converging-live-code (the user, 2026-11-19); a third blocking finding in one area
+      across a slice's rounds means that area is redesigned once (the user, 2026-11-24).
+    - A ruling is asked as two traces of one Story; one that changes how user code looks comes with complete
+      before/after code; a doubted decision gets a fresh spike first (the user, 2026-11-23).
+    - At a slice's close the orchestrator writes the user's page in `wiki/plans/flow/references/pages/` (what an app
+      author notices, calls made, the user's decisions, then `hunk diff` commands for the slice, its rounds and each
+      Task) and adds lessons to @proposal.loop-findings as proposed. On PASS the Task is set `done`; a slice closes only
+      after the previous slice's page is read (the user, 2026-11-12, 22, 23).
+    - Benchmarks follow @convention.bench (the user, 2026-11-18): `--dev` while working, longer runs capped and in the
+      background, narrow `--only <ids>` only, never a full or tier-wide run (the user, 2026-11-22).
 
     **Records and commands**
 
-    - An Epic note is 1 to 3 lines; a Task comment is a verdict, the decisions that still matter and their reason (the
-      user, 2026-11-11). No progress comments, commit lists or test counts beyond the one revision verified.
-    - Command time limit: 5 minutes each (memory, 2026-11-04).
-    - Compressed outputs are a goal (the user, 2026-11-25): every agent reads command output compressed, a test run with
-      a minimal reporter and only its failures and summary, never full listings or passing names; sidecars report
-      findings only, in at most 20 lines; long Task records are read through `wk brief` and recent comments.
-    - No worktrees (the user, 2026-11-08): the builder works in the main checkout on `flow-rewrite`. Every agent commits
-      with `git commit -- <paths>`, never a plain `git commit`, since agents share the index (the user, 2026-11-24).
-    - No agent reads agent transcripts (the user, 2026-11-15).
+    - A note is 1 to 3 lines; a Task comment is a verdict and the decisions that still matter (the user, 2026-11-11).
+      Comments are stamped with `--now` and `.log` entries written only with `wk log add` (the user, 2026-11-16, 22).
+      Where wk has no command for a change (such as moving a Task between phases), edit the files by hand, then `wk
+      format --write` and `wk check` (the user, 2026-11-25).
+    - Commands take at most 5 minutes; output is read compressed (minimal reporter, failures and summary only); sidecars
+      report findings only in at most 20 lines (the user, 2026-11-25).
+    - No worktrees; every agent commits with `git commit -- <paths>` (the user, 2026-11-08, 24). No agent reads another
+      agent's transcript (the user, 2026-11-15).
+    - A slice with its reviews costs about 5 to 10% of the weekly limit (the user, 2026-11-23).
 cadence
     A wake every 60 minutes (the user, 2026-11-17; was 30) checks for a Task in review, a stalled lead, the usage
     reserve and the 5-hour window; no wake starts a bench (the user, 2026-11-22; was the tooling bench every three
