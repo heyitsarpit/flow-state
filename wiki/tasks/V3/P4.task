@@ -3029,7 +3029,7 @@ tasks
 
     T148
         title       Slice: Plan-to-types parity
-        status      review
+        status      in_progress
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -3324,10 +3324,49 @@ tasks
                faults (nested-placement-refused in schedule-faults.ts); StepOf<Ds> crossing in samples.ts
                (MOST_IN_TESTING=11 in derivation.test.ts), covariant Parts<Ds>.Tree in select.ts/steps.ts/inspect.ts,
                and Types.spec Q10/Q11 + specs.log R1 revision.
+        comment     2026-11-26T23:24:19Z
+            Close review (536a30003 / HEAD 52df05469): ISSUES (5 blockers, 4 nits; 0 code drift; hygiene clean). Checks:
+            `nub run check` 0 err / 7 large-file warn (`plan-coverage` 89/89); `vp test --typecheck` 42 files/243
+            passed; targeted runtime (20 files) 137 passed/1 skipped; `api-reference --check` ok; `manifests.test`
+            18/18. Plan outcomes: delivered `Unknown`/record/`MapperContext`/`Restored` (O3),
+            `WriteRow`/`ReadRow`/`O.x.get`/`readRowsOf`/single `lane.head` `lane-moves.ts` (O6), literal
+            `ScheduleMetadata.name`/nested schedules/`rechecked` (O5/Q10-11), `subscribe.each`/`placeholder`/
+            `optimistic`/`check`/`RefetchDropped`/`Definition.Encoded`/`StepOf`/`EvidenceIn`/Census; missed 5 items.
+            1. `T149` `Outcome.unknown` tag collision (Flow; `src/host/driver.ts:54-55`,
+               `src/core/serve.ts:78-114,134`): `driver` puts `tagOf(err)` in `reason`, so
+               `Outcome.unknown(Cancelled/Defect/StillUnknown...)` hijacks Flow `Unknown` variants (verified repro:
+               drops payload, emits `Cancelled`); also `serve.ts:90-102` `if`-chain & duplicate `UNKNOWN_TAGS`
+               (`operation-checks.ts:11-20`). Missed: no colliding tagged error test.
+            2. `T152` `check(snapshot, event)` bugs (Flow; `src/host/snapshot.ts:293-295,649-692`): foreign/internal
+               events return `Unhandled` instead of `InvalidEvent` (`NotPublic`, @plan.Machines.O4); resting (`record`)
+               & `kept` set `activations: []`/`instances: new Map()`, skipping state handlers (`from=0` -> verified
+               `Unhandled` at `READY`). Missed: type-only foreign pins; live-only runtime `check()`.
+            3. `T151`/`T150` `.each` schedule lane leak (Flow; `src/core/schedule-plan.ts:95-150`,
+               `schedules.ts:279-284`): `operationsOf` matches `slotPathOf` prefix without `.each` subject/owner, so
+               sibling copy `b` pauses on copy `a` write (`verified repro: b beats=0 Paused ["saving"]`). Missed:
+               `schedules.ts` used non-`.each` trait.
+            4. `T152` unfixed routed type parity & `ScheduleRecordsOf` (Flow):
+               `src/fragment-types.ts:173-175,305-309,425-429,484-493` still match `[Declared]` not `Parts`;
+               `derive.ts:41` lacks `Exactly` and `Empty`/`Exactly` remain duplicated (`tokens.ts:770-772`,
+               `fragment.ts:266`, `fragment-types.ts:49`, `contract-reads.ts:108`); `fragment-story.ts:185-192,211-215`
+               erases `FragmentStoryRun` to `AnyDefinition` & `Storied`; `select.ts:60-62` drops `SlotSchedulesOf` when
+               root declares schedules. Missed: no combined host+fragment schedule pin or `FragmentStoryRun`
+               `evidenceOf` pin.
+            5. `AGENTS.md` zero-warnings & manifest (Flow+tooling): 7 `no-large-production-file` warnings newly over 500
+               (`compiled.ts` 859, `contract.ts` 840, `tokens.ts` 802, `lane-moves.ts` 626, `snapshot.ts` 434->742,
+               `lanes.ts` 607, `excess-keys.test-d.ts` 550 via `tools/lint-bomb/src/shared/file-scope.ts:7-13` missing
+               `.test-d.ts`); `fixtures/command-palette/index.ts:22-34` omits `menuCheckStory`. Nits: sync
+               `Types.md:105,352` & `Operations.spec:23-26,258,687-688` (user decision for `Operations.plan:454`);
+               delegate `incarnations.ts:172-216` `owed`/lane moves; `snapshot.ts:168-194` concurrent nested `schedules`
+               map overwrite; `read-rows.ts:112` dot filter; `census.test-d.ts` finite object recursion &
+               `operations-endings.test-d.ts` `PlacedContext`/exclusion pins. Sidecars: Blind (`97139f42`) accepted
+               #4,#5,#7,#10-manifest, nit-downgraded #2,#8,#9, rejected #1 (`schedules-metadata.test-d.ts`), #3-main
+               (`placements-check.test-d.ts`), #6 (R4); Adversary (`74a30501`) accepted #2,#3,#4,#7,
+               nit-downgraded #1,#5,#6.
 
     T149
         title       Unknown endings by reason and the whole mapper context
-        status      review
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -3366,7 +3405,7 @@ tasks
               Requirements covered and the Invariants checked after every step.
     T150
         title       Write rows complete and typed, and a typed row lookup
-        status      review
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -3422,7 +3461,7 @@ tasks
             keeps one key per operation, so a keyed read's other rows may be lost.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
-        status      review
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -3462,7 +3501,7 @@ tasks
             code:packages/flow-state-v3/src/core/schedules.ts#rechecked passes only the root.
     T152
         title       Read placements typed and pinned, and the loose public types closed
-        status      review
+        status      in_progress
         priority    high
         parent      [@T148]
         description

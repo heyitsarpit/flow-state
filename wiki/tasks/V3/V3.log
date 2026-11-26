@@ -485,3 +485,12 @@ note 2026-11-26T21:06:30Z
 note 2026-11-26T21:08:03Z
     T148 requirements PASS at 5e2321f3 (req 53m, 6 review rounds 33m, 5 fix rounds 53m); starting fresh T148 building
     lead (pro).
+
+note 2026-11-26T23:10:02Z
+    T148 (T149-T152) handed over in review at 52df05469 (code 536a30003, 121 min; 243/243 typecheck,
+    27517/58-T154/0-unhandled, Chrome 52/52); sending SHA-verified targeted close review (pro + 2 flash sidecars).
+
+note 2026-11-26T23:25:16Z
+    T148 close review (536a30003, 15 min SHA-verified): ISSUES (5 blockers: Outcome.unknown tag collision, check()
+    InvalidEvent/resting activations, .each schedule lane leak, routed Fragment/Empty/Storied/ScheduleRecordsOf, 7
+    large-file warnings + menuCheckStory manifest). Routing fix round to T148 building lead.
