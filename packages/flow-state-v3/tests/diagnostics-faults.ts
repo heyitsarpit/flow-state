@@ -131,7 +131,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "interrupt-not-primary",
-    tests: ["src/host/runtime.test.ts"],
+    tests: ["tests/actors/run-promise.test.ts"],
     says: "an aborted run's own failure is classed by its whole Cause, so the cleanup's die hides the cancellation",
     rule: "Diagnostics O3",
     edits: [
