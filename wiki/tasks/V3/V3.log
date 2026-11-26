@@ -457,3 +457,12 @@ note 2026-11-26T16:39:53Z
 note 2026-11-26T16:56:37Z
     Amendment (2026-11-26, user): added structured Task-comment handoffs (Requirements->Builder, Builder->Close Reviewer
     with HEAD SHA & Reviewer focus, Reviewer->Builder) and SHA-verified targeted close review.
+
+note 2026-11-26T17:14:14Z
+    T111 fix round handed over in review at 33f41254 (code 92aca4f70; 34 min; Chrome 52/52, Safari 52/52, 5s pagehide
+    stall gone); sending SHA-verified targeted close re-review to T111 reviewing lead.
+
+note 2026-11-26T17:20:57Z
+    T111 close re-review (92aca4f70, 6 min SHA-verified): ISSUES (4 blockers: pagehide/ProviderGrace double-report,
+    bfcache/Settled ordering, react-pool early evict & Stopped double-report, useView cache/react-local wipe; 4 nits).
+    Threshold 2 reached on pagehide/react-pool -> converging in fix round 2.

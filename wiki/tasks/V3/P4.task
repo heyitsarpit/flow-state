@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      review
+        status      in_progress
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -2363,6 +2363,45 @@ tasks
               (preserving `disposal.ts` `I35` while settling already-killed fibers immediately), deferred
               `edge.listen()` in `ready()`, immediate `BootFailed` disposal + `joinClose()` report forwarding in
               `react-pool.ts`, and `stagePendingEmits` / `liveAttached` cleanup in `react*.ts`.
+        comment     2026-11-26T17:20:21Z
+            Close re-review (92aca4f70): ISSUES — 4 blockers, 4 nits; 0 rulings needed.
+            - Verified at 92aca4f70 (0 drift in packages/tools/scripts/vite.config.ts): nub run check pass (1197 fmt,
+              1184 lint, tsc 0, 89/89 plans), imports.test.ts pass, targeted slice tests 92/92 pass (4.2s), hygiene rg
+              gates clean. Plan outcomes: @plan.Inspection.O2 & @plan.Persistence.O4 delivered; @plan.React.O1 to
+              @plan.React.O4 still blocked.
+            - B1 (Flow, doubled report): owners.ts:293-297,354 & runtime.ts:224-228 & react-pool.ts:188-193. Pagehide
+              cleanup failure pushes to Owner.failures AND calls report.hearImmediate (#1); later ProviderGrace work.end
+              replays failures into joinClose() -> entry.internals.report (#2). Repro: pagehide failing cleanup under
+              <FlowProvider setup>, then unmount past freeGrace -> host.report called twice. Missed: bfcache test
+              disposes via runtime.dispose(), lifecycle grace test has no prior pagehide.
+            - B2 (Flow, bfcache hang / premature Settled): driver.ts:144-152,169-175,440,485 & runtime.ts:452. (a) On
+              pagehide+pageshow without later send/offer/dispose, driver.ts:174 keeps skipping Settled so cancelled op
+              stays InFlight forever (blocking Grace). (b) runtime.ts:452 flushes Settled(Interrupted) BEFORE
+              DisposeRuntime() & emits.clear() while still Open (emitting turns/emits during dispose, double-Settled if
+              uninterruptible/async cleanup finishes later, and stale Array.from loop ignores delete return). Repro:
+              pause/unblock op across pagehide->pageshow reading w2a.getSnapshot(), or uninterruptible op + pagehide ->
+              dispose(). Missed: bfcache test only asserts w2b after w2b.send().
+            - B3 (Flow, ScopeLock race / BootFailed double defect): react-pool.ts:101-103,168-177,188-193 &
+              browser.ts:76-82. pool.dropIfSame runs before BootFailed dispose() closes servicesScope, and Disposing
+              drops isAcquirable before joinClose() finishes; immediate remount of same (app.id, scope) races
+              navigator.locks and boots SecondTabNoPersistence. Also BootFailed dispose() returns Stopped driver.ended
+              defect so react-pool.ts:175 double-reports it to host.report. Repro: async ScopeLock finalizer +
+              ErrorBoundary reset on BootFailed, or Stopped boot step defect. Missed: tests never remount over async
+              closing ScopeLock or assert host.report on Stopped boot.
+            - B4 (Flow, stale useView & post-dispose useActor): react/index.ts:296-305 & react-local.ts:98-106.
+              Switching useView between two unattached external handles (both getSnapshot()===NONE) with same select
+              returns first actor's cached slice; react-local liveAttached() clears attached when rt.dispose() empties
+              incarnations instead of checking isEntryOpen, resetting getSnapshot() to initialSnapshot and buffering
+              post-dispose send/setProps instead of throwing RuntimeDisposed. Repro: switch actor prop between
+              unattached handles; dispose external runtime and send/read useActor handle. Missed: no multi-handle NONE
+              switch or post-dispose useActor test.
+            - Nits (4): (1) Host.spec:1022,1085 still say 'no task' contradicting Host.spec:241-246 Death revision, and
+              run.ts:1078 page.opened.settle() should settle cleanup fibers only; (2) react.ts:210 Defect path says
+              'useActor' inside useActorByRef; (3) react.ts:72 staged.commit() leaks if emit handler self-cancels during
+              ensureRef; (4) react.browser.test.ts:580 IDB deleteDatabase passes on onversionchange even if scope stays
+              open, plus remaining sleep/pauseMs test waits and fixtures-replay.browser.test.ts:824 outside act.
+            - Sidecars: Blind (226a0631) #1,#5->nits, #2,#3(cache),#4->accepted B2/B4/B3b; Adversary (5d5b0375)
+              #1,#2->B2, #3->B1, #4->B3a, #5->B4b, #6,#7->nits.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
