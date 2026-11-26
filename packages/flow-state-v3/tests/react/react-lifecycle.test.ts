@@ -1,13 +1,15 @@
-import { Cause, Context, Effect, Inspectable, Layer, Ref, Schema } from "effect";
+import { Cause, Context, Deferred, Effect, Inspectable, Layer, Option, Ref, Schema } from "effect";
 import { Window } from "happy-dom";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { OrgMachine } from "../../fixtures/session/machines/org.ts";
+import { Store } from "../../src/host/persistence.ts";
 import {
   app,
   definition,
   Flow,
+  FlowError,
   type LocalActor,
   machine,
   runtimeSetup,
@@ -316,6 +318,244 @@ describe("React binding lifecycle edge cases (React O1, O3)", () => {
       else Object.defineProperty(globalThis, "removeEventListener", hadRemove);
 
       win.close();
+    }
+  });
+
+  it("Actors R23; React O1: pagehide failing cleanup under FlowProvider setup reports to host.report once even after later ProviderGrace close", async () => {
+    const reported: Array<string> = [];
+    const hadReportError = Object.getOwnPropertyDescriptor(globalThis, "reportError");
+    Object.defineProperty(globalThis, "reportError", {
+      // FLOW_STATE_ALLOW_UNKNOWN: host reportError receives unknown failure values.
+      value: (err: unknown) => void reported.push(formatReportedError(err)),
+      configurable: true,
+    });
+
+    class PagehideSvc extends Context.Service<
+      PagehideSvc,
+      { readonly hold: () => Effect.Effect<void> }
+    >()("react/PagehideSvc") {}
+
+    const cleanupStarted = Deferred.makeUnsafe<void>();
+
+    const holdOp = transaction({
+      id: "React/PagehideHold",
+      input: {},
+      key: [],
+      concurrency: "reject",
+      services: [PagehideSvc],
+      commit: () => PagehideSvc.use((s) => s.hold()),
+    });
+
+    const M = definition({
+      id: "ReactPagehideSingle/M",
+      states: ["IDLE", "RUNNING"],
+      events: { Start: {}, Ping: {} },
+      internalEvents: { Done: {}, Unsure: Flow.uncertain({}) },
+      operations: ({ E }) => ({
+        op: holdOp.outcomes({ success: E.Done, failure: {}, unknown: E.Unsure }),
+      }),
+    });
+
+    const MMachine = machine(M, ({ S, O }) => ({
+      default: S.IDLE,
+      states: {
+        IDLE: {
+          on: { Start: { target: S.RUNNING, actions: [O.op.commit(() => ({}))] }, Ping: S.IDLE },
+        },
+        RUNNING: { on: { Ping: S.RUNNING } },
+      },
+    }));
+
+    const setup = runtimeSetup({
+      app: app({ id: "react-pagehide-single-report", machines: { m: MMachine } }),
+      services: Layer.succeed(
+        PagehideSvc,
+        PagehideSvc.of({
+          hold: () =>
+            Effect.acquireUseRelease(
+              Effect.void,
+              () => Effect.never,
+              () =>
+                Deferred.succeed(cleanupStarted, undefined).pipe(
+                  Effect.andThen(Effect.die(new Error("pagehide-once-in-provider"))),
+                ),
+            ),
+        }),
+      ),
+    });
+
+    let handle: LocalActor<typeof M> | undefined;
+
+    const Probe = () => {
+      handle = useActor(MMachine);
+
+      return React.createElement("span", { "data-ph-probe": "ready" }, "ready");
+    };
+
+    const mounted = await renderInDom(
+      React.createElement(FlowProvider, { setup }, React.createElement(Probe)),
+    );
+
+    try {
+      await waitUntil(() => mounted.container.querySelector("[data-ph-probe]") !== null);
+      await act(async () => {
+        handle?.send(M.E.Start());
+        await pauseMs(20);
+      });
+
+      const view = mounted.container.ownerDocument.defaultView;
+
+      if (view !== null) view.dispatchEvent(new view.Event("pagehide"));
+      await Effect.runPromise(Deferred.await(cleanupStarted).pipe(Effect.timeout("500 millis")));
+      await waitUntil(() => reported.length >= 1);
+      expect(reported).toHaveLength(1);
+
+      // Flush settled pagehide op via benign Ping, then unmount past freeGrace: must NOT double-report cleanup.
+      await act(async () => {
+        handle?.send(M.E.Ping());
+      });
+      await mounted.unmount();
+      await pauseMs(GRACE_WAIT_MS + 50);
+      expect(reported).toHaveLength(1);
+    } finally {
+      if (hadReportError === undefined) Reflect.deleteProperty(globalThis, "reportError");
+      else Object.defineProperty(globalThis, "reportError", hadReportError);
+    }
+  });
+
+  it("React O1: Stopped defect during setup boot surfaces through ErrorBoundary without double-reporting to host.report", async () => {
+    const reported: Array<string> = [];
+    const hadReportError = Object.getOwnPropertyDescriptor(globalThis, "reportError");
+    Object.defineProperty(globalThis, "reportError", {
+      // FLOW_STATE_ALLOW_UNKNOWN: host reportError receives unknown failure values.
+      value: (err: unknown) => void reported.push(formatReportedError(err)),
+      configurable: true,
+    });
+
+    const brokenRecords = new Map<string, string>([["actor/x", "{}"]]);
+    brokenRecords[Symbol.iterator] = () => {
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- simulates corrupt stored records throwing inside boot step
+      throw new Error("stopped-boot-step-defect");
+    };
+
+    const Bare = definition({ id: "ReactStoppedBoot/Bare", states: ["IDLE"], events: {} });
+    const BareMachine = machine(Bare, ({ S }) => ({ default: S.IDLE }));
+
+    const setup = runtimeSetup({
+      app: app({ id: "react-stopped-boot-report", machines: { bare: BareMachine } }),
+      scope: "s",
+      persistence: {},
+      services: Layer.succeed(
+        Store,
+        Store.of({
+          load: Effect.succeed(brokenRecords),
+          write: () => Effect.void,
+          clear: Effect.void,
+        }),
+      ),
+    });
+
+    const Child = () => {
+      useActor(BareMachine);
+
+      return React.createElement("span", null, "never");
+    };
+
+    const mounted = await renderInDom(
+      React.createElement(
+        Boundary,
+        null,
+        React.createElement(FlowProvider, { setup }, React.createElement(Child)),
+      ),
+    );
+
+    try {
+      await waitUntil(() => mounted.container.querySelector("[data-boundary]") !== null);
+      await pauseMs(50);
+      expect(reported).toEqual([]);
+    } finally {
+      await mounted.unmount();
+
+      if (hadReportError === undefined) Reflect.deleteProperty(globalThis, "reportError");
+      else Object.defineProperty(globalThis, "reportError", hadReportError);
+    }
+  });
+
+  it("React O1, O3: disposing an external Runtime keeps useActor final snapshot and throws RuntimeDisposed on later send/setProps", async () => {
+    const Draft = definition({
+      id: "ReactPostDispose/Draft",
+      states: ["READY"],
+      events: { Bump: {} },
+      props: {
+        label: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("default"))),
+      },
+      memory: { count: Flow.initial(Schema.Number, 0) },
+    });
+
+    const DraftMachine = machine(Draft, ({ S }) => ({
+      default: S.READY,
+      on: { Bump: { updateMemory: ({ memory }) => ({ count: memory.count + 1 }) } },
+    }));
+
+    const external = runtimeSetup({
+      app: app({ id: "react-post-dispose-useactor", machines: { draft: DraftMachine } }),
+    }).construct();
+
+    await Effect.runPromise(external.ready());
+    let actorHandle: LocalActor<typeof Draft> | undefined;
+
+    const Child = () => {
+      const actor = useActor(DraftMachine);
+      actorHandle = actor;
+      const view = useView(actor, (s) => `${s.props.label}:${String(s.memory.count)}`);
+
+      return React.createElement("span", { "data-post": view }, view);
+    };
+
+    const mounted = await renderInDom(
+      React.createElement(FlowProvider, { runtime: external }, React.createElement(Child)),
+    );
+
+    try {
+      await waitUntil(() => actorHandle !== undefined);
+      await act(async () => {
+        actorHandle?.setProps({ label: "kept" });
+        actorHandle?.send(Draft.E.Bump());
+      });
+      await waitUntil(
+        () => mounted.container.querySelector("[data-post]")?.textContent === "kept:1",
+      );
+
+      await act(async () => {
+        await Effect.runPromise(external.dispose());
+      });
+
+      const snap = actorHandle?.getSnapshot();
+      expect(
+        Option.map(
+          snap ?? Option.none(),
+          (s) => `${s.lifecycle}:${s.props.label}:${String(s.memory.count)}`,
+        ),
+      ).toEqual(Option.some("disposed:kept:1"));
+      expect(() => actorHandle?.send(Draft.E.Bump())).toThrow(FlowError);
+      expect(() => actorHandle?.setProps({ label: "late" })).toThrow(FlowError);
+
+      // Also verify an unattached handle rendered after external Runtime disposal throws RuntimeDisposed.
+      let postHandle: LocalActor<typeof Draft> | undefined;
+
+      const PostChild = () => {
+        postHandle = useActor(DraftMachine);
+
+        return React.createElement("span", null, "post");
+      };
+
+      await mounted.rerender(
+        React.createElement(FlowProvider, { runtime: external }, React.createElement(PostChild)),
+      );
+      expect(() => postHandle?.send(Draft.E.Bump())).toThrow(FlowError);
+      expect(() => postHandle?.setProps({ label: "after" })).toThrow(FlowError);
+    } finally {
+      await mounted.unmount();
     }
   });
 });

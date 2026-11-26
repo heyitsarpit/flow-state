@@ -485,7 +485,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
 
     try {
-      await waitFor(() => mounted.container.querySelector('[data-payment="IDLE"]') !== null);
+      await act(async () => {
+        await waitFor(() => mounted.container.querySelector('[data-payment="IDLE"]') !== null);
+      });
       expect(mounted.container.querySelector("[data-payment]")?.getAttribute("data-payment")).toBe(
         "IDLE",
       );
@@ -517,7 +519,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await act(async () => {
         beginButton?.click();
         addressButton?.click();
-        await sleep(40);
+        await waitFor(
+          () => mounted.container.querySelector("[data-line1]")?.textContent === "1 Main St",
+        );
       });
       expect(mounted.container.querySelector("[data-count]")?.textContent).toBe("1");
       expect(mounted.container.querySelector("[data-line1]")?.textContent).toBe("1 Main St");
@@ -532,7 +536,11 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
 
       await act(async () => {
         startButton?.click();
-        await sleep(60);
+        await waitFor(
+          () =>
+            mounted.container.querySelector("[data-payment]")?.getAttribute("data-payment") ===
+            "CARD",
+        );
       });
 
       expect(mounted.container.querySelector("[data-payment]")?.getAttribute("data-payment")).toBe(
@@ -598,7 +606,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
 
     try {
-      await sleep(30);
+      await act(async () => {
+        await waitFor(() => mounted.container.querySelector('input[name="product"]') !== null);
+      });
 
       const input = mounted.container.querySelector<HTMLInputElement>('input[name="product"]');
       expect(input).not.toBeNull();
@@ -616,7 +626,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         input!.value = "apples";
         form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
         recheckButton?.click();
-        await sleep(40);
+        await waitFor(() => mounted.container.querySelector('[data-product="apples"]') !== null);
       });
       expect(mounted.container.querySelector('[data-product="apples"]')).not.toBeNull();
 
@@ -628,7 +638,10 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await act(async () => {
         moreApples?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         moreApples?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-        await sleep(30);
+        await waitFor(
+          () =>
+            mounted.container.querySelector('[data-product="apples"] output')?.textContent === "1",
+        );
       });
       expect(mounted.container.querySelector('[data-product="apples"] output')?.textContent).toBe(
         "1",
@@ -637,7 +650,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await act(async () => {
         saveButton?.click();
         moreApples?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-        await sleep(20);
+        await waitFor(
+          () => mounted.container.querySelector("form")?.getAttribute("data-save") === "Pending",
+        );
       });
       expect(mounted.container.querySelector("form")?.getAttribute("data-save")).toBe("Pending");
 
@@ -697,7 +712,12 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       expect(mounted.container.querySelector('[data-steppers="mounted"]')).not.toBeNull();
       await act(async () => {
         pressMoreDuringFormHide?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-        await sleep(20);
+        await waitFor(
+          () =>
+            Number(
+              mounted.container.querySelector('[data-product="apples"] output')?.textContent ?? "0",
+            ) > Number(qtyBeforeFormHide),
+        );
       });
       expectedQty =
         mounted.container.querySelector('[data-product="apples"] output')?.textContent ?? "";
@@ -713,7 +733,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       );
       await act(async () => {
         Deferred.doneUnsafe(saveGate, Effect.void);
-        await sleep(40);
+        await waitFor(
+          () => mounted.container.querySelector("form")?.getAttribute("data-save") === "Idle",
+        );
       });
 
       const remountedForm = mounted.container.querySelector("form");
@@ -812,7 +834,11 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
 
       await act(async () => {
         renameTeam?.click();
-        await sleep(40);
+        await waitFor(
+          () =>
+            mounted.container.querySelector('[data-badge="main"]')?.getAttribute("data-team") ===
+            "Core",
+        );
       });
       expect(
         mounted.container.querySelector('[data-badge="main"]')?.getAttribute("data-team"),
@@ -821,7 +847,14 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await mounted.rerender(
         React.createElement(WorkspacePage, { setup: setupA, showBadge: true, ensureGuest: true }),
       );
-      await sleep(30);
+      await act(async () => {
+        await waitFor(
+          () =>
+            mounted.container
+              .querySelector("[data-guest-badge]")
+              ?.getAttribute("data-guest-badge") !== "none",
+        );
+      });
       expect(
         mounted.container.querySelector("[data-guest-badge]")?.getAttribute("data-guest-badge"),
       ).not.toBe("none");

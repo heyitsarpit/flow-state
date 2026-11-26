@@ -281,6 +281,7 @@ export function useView<D extends AnyDefinition, U>(
 
   const cacheRef = useRef<
     Option.Option<{
+      readonly actor: Actor<D>;
       readonly snap: Option.Option<Snapshot<D, "outside">>;
       readonly select: (snapshot: Snapshot<D, "outside">) => U;
       readonly value: U;
@@ -295,6 +296,7 @@ export function useView<D extends AnyDefinition, U>(
 
     if (
       Option.isSome(cached) &&
+      Object.is(actor, cached.value.actor) &&
       Object.is(snapOption, cached.value.snap) &&
       Object.is(select, cached.value.select)
     )
@@ -304,12 +306,17 @@ export function useView<D extends AnyDefinition, U>(
     const next = select(snapshot);
 
     if (Option.isSome(cached) && slicesEqual(next, cached.value.value)) {
-      cacheRef.current = Option.some({ snap: snapOption, select, value: cached.value.value });
+      cacheRef.current = Option.some({
+        actor,
+        snap: snapOption,
+        select,
+        value: cached.value.value,
+      });
 
       return cached.value.value;
     }
 
-    cacheRef.current = Option.some({ snap: snapOption, select, value: next });
+    cacheRef.current = Option.some({ actor, snap: snapOption, select, value: next });
 
     return next;
   };

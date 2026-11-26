@@ -15,7 +15,8 @@ import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import { actorRef, app, definition, Flow, machine, transaction } from "../index.ts";
-import { Host } from "./host.ts";
+import { Host, PageResume } from "./host.ts";
+import { attachInspector } from "./inspect.ts";
 import * as Internals from "./internals.ts";
 import { buildRuntime } from "./runtime.ts";
 import { tabClock } from "./testing/clock.ts";
@@ -63,6 +64,7 @@ const WorkerMachine = machine(Worker, ({ S, O }) => ({
 
 const makeTabHost = () => {
   const listeners = new Set<(why: "hidden" | "pagehide") => void>();
+  const resumeListeners = new Set<() => void>();
   const reports: Array<string> = [];
 
   const tab = tabClock(
@@ -85,12 +87,23 @@ const makeTabHost = () => {
     },
   );
 
+  const platform = Context.add(tab.platform, PageResume, (listener) => {
+    resumeListeners.add(listener);
+
+    return () => void resumeListeners.delete(listener);
+  });
+
   const fireHide = (why: "hidden" | "pagehide") => {
     for (const listener of Array.from(listeners)) listener(why);
     tab.settle();
   };
 
-  return { tab, fireHide, reports };
+  const fireShow = () => {
+    for (const listener of Array.from(resumeListeners)) listener();
+    tab.settle();
+  };
+
+  return { tab, platform, fireHide, fireShow, reports };
 };
 
 describe("Actors R23: post-pagehide dispose timing, single-report, and bfcache ops", () => {
@@ -200,8 +213,8 @@ describe("Actors R23: post-pagehide dispose timing, single-report, and bfcache o
     }
   });
 
-  it("Actors R23: post-pagehide bfcache resumption settles subsequent operations cleanly", () => {
-    const { tab, fireHide } = makeTabHost();
+  it("Actors R23: post-pagehide bfcache resumption settles both cancelled op on pageshow and subsequent operations cleanly", () => {
+    const { tab, platform, fireHide, fireShow } = makeTabHost();
     const resolveBf = Ref.makeUnsafe(false);
 
     const bfLayer = Layer.succeed(
@@ -217,7 +230,7 @@ describe("Actors R23: post-pagehide dispose timing, single-report, and bfcache o
         app: app({ id: "pagehide-bfcache-resumes", machines: { w: WorkerMachine } }),
         services: bfLayer,
       },
-      tab.platform,
+      platform,
       () => undefined,
       Option.none(),
     );
@@ -228,16 +241,101 @@ describe("Actors R23: post-pagehide dispose timing, single-report, and bfcache o
       const w2b = runtime.ensureActor(actorRef(WorkerMachine, "w2b"));
       w2a.send(Worker.E.Start());
       tab.settle();
+      expect(Option.exists(w2a.getSnapshot(), (s) => s.operations.has("run"))).toBe(true);
 
       fireHide("pagehide");
+      fireShow();
+      // pageshow alone (with no later send, offer, or dispose) must settle w2a out of InFlight.
+      expect(
+        Option.exists(w2a.getSnapshot(), (s) => {
+          const [row] = s.operations.get("run")?.values() ?? [];
 
-      // Return via bfcache: subsequent operation must not stay trapped by callsPagehid latch.
+          return (
+            s.state === "IDLE" &&
+            row !== undefined &&
+            !("_tag" in row) &&
+            !row.pending &&
+            row.uncertain
+          );
+        }),
+      ).toBe(true);
+
+      // Subsequent operation after bfcache settles normally.
       tab.perform(Ref.set(resolveBf, true));
       w2b.send(Worker.E.Start());
       tab.settle();
       expect(Option.map(w2b.getSnapshot(), (s) => s.state)).toEqual(Option.some("DONE"));
     } finally {
       tab.perform(runtime.dispose());
+    }
+  });
+
+  it("Actors R23: uninterruptible operation running across pagehide and dispose does not emit pre-dispose turns or double-settle", () => {
+    const { tab, fireHide } = makeTabHost();
+    const unblock = Deferred.makeUnsafe<void>();
+
+    const uninterruptibleLayer = Layer.succeed(
+      BfSvc,
+      BfSvc.of({
+        run: () => Effect.uninterruptible(Deferred.await(unblock)),
+      }),
+    );
+
+    const { runtime } = buildRuntime(
+      {
+        app: app({ id: "pagehide-uninterruptible-dispose", machines: { w: WorkerMachine } }),
+        services: uninterruptibleLayer,
+      },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    const evidenceTags: Array<string> = [];
+
+    const inspector = attachInspector(runtime, (item) => {
+      evidenceTags.push(item._tag);
+    });
+
+    try {
+      expect(Option.map(tab.perform(runtime.ready()), Exit.isSuccess)).toEqual(Option.some(true));
+      const w = runtime.ensureActor(actorRef(WorkerMachine, "u1"));
+      w.send(Worker.E.Start());
+      tab.settle();
+
+      const beforePagehide = evidenceTags.length;
+      fireHide("pagehide");
+
+      // While uninterruptible call is still live, dispose() must not forge Settled(Interrupted)
+      // while Open or trigger another Turn before the fiber actually exits.
+      const disposePending = tab.perform(
+        Effect.gen(function* () {
+          const fiber = yield* Effect.forkChild(runtime.dispose());
+          yield* Effect.yieldNow;
+          const polledBefore = fiber.pollUnsafe();
+          const turnsAfterStart = evidenceTags.slice(beforePagehide);
+          yield* Deferred.succeed(unblock, undefined);
+          const exit = yield* Fiber.await(fiber);
+
+          return {
+            settledEarly: polledBefore !== undefined,
+            hadOpenSettledTurn: turnsAfterStart.some((tag) => tag === "Turn"),
+            disposedOk: Exit.isSuccess(exit),
+          };
+        }),
+      );
+
+      expect(disposePending).toEqual(
+        Option.some(
+          Exit.succeed({
+            settledEarly: false,
+            hadOpenSettledTurn: false,
+            disposedOk: true,
+          }),
+        ),
+      );
+    } finally {
+      inspector.dispose();
     }
   });
 });

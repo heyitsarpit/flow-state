@@ -32,22 +32,34 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
     };
   });
 
-  const settle = () => {
-    for (let ran = 0; head < tasks.length;) {
+  let ran = 0;
+
+  const stepOne = () => {
+    while (head < tasks.length) {
       const task = tasks[head];
       head += 1;
-
-      if (task !== undefined && !task.cancelled) {
-        if (ran >= TASK_LIMIT) tooLong();
-        ran += 1;
-        task.run();
-      }
 
       if (head === tasks.length) {
         tasks.length = 0;
         head = 0;
       }
+
+      if (task !== undefined && !task.cancelled) {
+        if (ran >= TASK_LIMIT) tooLong();
+        ran += 1;
+        task.run();
+
+        return true;
+      }
     }
+
+    return false;
+  };
+
+  const settle = () => {
+    ran = 0;
+
+    while (stepOne()) {}
   };
 
   // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- a tab's clock lives as long as the tab; a dead tab is never closed, as a killed one is not
@@ -78,6 +90,7 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
   return {
     platform,
     settle,
+    stepOne,
     perform,
     now: () => clock.currentTimeMillisUnsafe(),
   };

@@ -203,6 +203,7 @@ describe("a store write interrupted at the close (Restore R10, Actors R23)", () 
       answered: (_, landed) => void answers.push(landed),
       lost: () => undefined,
       onPagehide: () => undefined,
+      onPageshow: () => undefined,
     });
 
     edge.write(
@@ -274,6 +275,7 @@ describe("a cancel by key (Actors R23; Restore R10)", () => {
       answered: (_, landed) => void answers.push(landed),
       lost: () => undefined,
       onPagehide: () => undefined,
+      onPageshow: () => undefined,
     });
 
     edge.accept(Due.Now(), []);

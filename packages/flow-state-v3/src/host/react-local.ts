@@ -2,7 +2,7 @@ import { Option } from "effect";
 import { compiledOf } from "../compiled-of.ts";
 import type { Values } from "../core/compiled.ts";
 import { inputFieldsOf } from "../core/identity.ts";
-import { actorLifecycleOf } from "../core/life.ts";
+import { actorLifecycleOf, Verdict } from "../core/life.ts";
 import { Input } from "../core/step.ts";
 import { type ActorId, actorKey } from "../core/world.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
@@ -10,7 +10,7 @@ import type { EventOf, Parts } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
 import { foreignActorRef } from "../error.ts";
 import { checkedProps, linkOf, type LocalActor, type PropsPatchOf } from "./actor-handle.ts";
-import type { ProviderEntry } from "./owners/react-pool.ts";
+import { isEntryOpen, type ProviderEntry } from "./owners/react-pool.ts";
 import {
   bridgeOwners,
   flushEmits,
@@ -97,7 +97,7 @@ export const createLocalBridge = <D extends AnyDefinition>(
 
   const liveAttached = () =>
     Option.filter(attached, ({ actor }) => {
-      if (driver.world().incarnations.has(actorKey(actor))) return true;
+      if (driver.world().incarnations.has(actorKey(actor)) || !isEntryOpen(entry)) return true;
 
       attached = Option.none();
       clearLiveSub();
@@ -110,6 +110,8 @@ export const createLocalBridge = <D extends AnyDefinition>(
       liveUnsub = Option.some(live.subscribe(notifyAll));
   };
 
+  const placeholderActor: ActorId = { machine: compiled.id, name: "" };
+
   const handle: LocalActor<D> = {
     machine,
     send: (event: EventOf<D>) => {
@@ -117,7 +119,11 @@ export const createLocalBridge = <D extends AnyDefinition>(
 
       Option.match(liveAttached(), {
         onNone: () => {
-          pendingSends.push(checked);
+          const verdict = driver.verdict(Input.Props({ actor: placeholderActor, patch: {} }));
+
+          if (Verdict.$is("Reject")(verdict) && verdict.code === "RuntimeDisposed")
+            driver.send(placeholderActor, checked.tag, checked.payload);
+          else pendingSends.push(checked);
         },
         onSome: ({ actor }) => {
           driver.send(actor, checked.tag, checked.payload);
@@ -126,14 +132,22 @@ export const createLocalBridge = <D extends AnyDefinition>(
     },
     setProps: (patch: PropsPatchOf<D>) => {
       const checked = checkedProps(compiled, patch, `setProps of ${compiled.id}`);
-      pendingProps = { ...pendingProps, ...checked };
 
       Option.match(liveAttached(), {
         onNone: () => {
-          notifyAll();
+          const nextProps = Input.Props({ actor: placeholderActor, patch: checked });
+          const verdict = driver.verdict(nextProps);
+
+          if (Verdict.$is("Reject")(verdict) && verdict.code === "RuntimeDisposed")
+            driver.offer(nextProps, `setProps of ${compiled.id}`);
+          else {
+            pendingProps = { ...pendingProps, ...checked };
+            notifyAll();
+          }
         },
         onSome: ({ handle: live }) => {
           live.setProps(patch);
+          pendingProps = { ...pendingProps, ...checked };
         },
       });
     },

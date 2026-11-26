@@ -69,7 +69,8 @@ const stagePendingEmits = <D extends AnyDefinition>(
         Option.match(item.stop, {
           onNone: () => undefined,
           onSome: (stop) => {
-            item.record.stop = Option.some(stop);
+            if (item.record.cancelled) stop();
+            else item.record.stop = Option.some(stop);
           },
         });
 
@@ -207,8 +208,8 @@ export const createSharedBridge = <D extends AnyDefinition>(
               [
                 {
                   code: "Defect",
-                  path: ["useActor"],
-                  details: { reason: "CallFailed", name: "useActor" },
+                  path: ["useActorByRef"],
+                  details: { reason: "CallFailed", name: "useActorByRef" },
                 },
               ],
               cause,
@@ -300,7 +301,7 @@ export const emptyFallbackSnapshot = <D extends AnyDefinition>(
       Option.some(
         initialSnapshot(
           compiledOf(actor.machine),
-          {},
+          isHandle(actor) ? inputOfName(compiledOf(actor.machine), linkOf(actor).actor.name) : {},
           {},
           actorLifecycleOf(entry.internals.driver.world().life),
         ),

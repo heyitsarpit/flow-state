@@ -544,6 +544,7 @@ export const makeRuntimeReport = (report: (cause: Cause.Cause<unknown>) => void)
   let hearing: Hearing = Hearing.Waiting({ failures: [] });
   // FLOW_STATE_ALLOW_UNKNOWN: host report Causes wrap any failure thrown by listeners or cleanups.
   const listeners = new Set<(cause: Cause.Cause<unknown>) => void>();
+  const immediateDelivered = new WeakSet<Heard>();
 
   // FLOW_STATE_ALLOW_UNKNOWN: host report Causes wrap any failure thrown by listeners or cleanups.
   const deliver = (cause: Cause.Cause<unknown>) => {
@@ -560,7 +561,11 @@ export const makeRuntimeReport = (report: (cause: Cause.Cause<unknown>) => void)
 
       return () => void listeners.delete(listener);
     },
-    hearImmediate: (heard: Heard) => deliver(heard.cause),
+    hearImmediate: (heard: Heard) => {
+      immediateDelivered.add(heard);
+      deliver(heard.cause);
+    },
+    wasDeliveredImmediate: (heard: Heard) => immediateDelivered.has(heard),
     hear: ((found) => {
       if (found.length === 0) return;
 

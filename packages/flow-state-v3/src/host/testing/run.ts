@@ -323,6 +323,7 @@ const openPage = (
     built,
     perform: clock.perform,
     settle: clock.settle,
+    stepOne: clock.stepOne,
     idle: () => {
       clock.settle();
 
@@ -1075,7 +1076,8 @@ export const startRun = <Names extends string>(
       dyingTabs.add(openKey);
 
       for (const listener of Array.from(page.listeners)) listener("pagehide");
-      page.opened.settle();
+
+      while (page.opened.built.driver.hasPagehideCleanups() && page.opened.stepOne());
       dyingTabs.delete(openKey);
     }
 

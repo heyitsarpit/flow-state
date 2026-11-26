@@ -528,8 +528,8 @@ export const hostWorldFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/platform/browser.ts",
-        find: "              .catch(() => {\n                if (!cancelled) resume(Effect.succeed({ owned: true, release: () => undefined }));\n              });",
-        replace: "              .catch(() => undefined);",
+        find: "                .catch(() => {\n                  if (!cancelled)\n                    resume(Effect.succeed({ owned: true, release: () => Effect.void }));\n                });",
+        replace: "                .catch(() => undefined);",
       },
     ],
   },

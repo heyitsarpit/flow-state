@@ -7,7 +7,7 @@ import { Operation, operationOf } from "../core/compiled.ts";
 import { defect } from "../core/defect.ts";
 import type { Values } from "../core/compiled.ts";
 import { type CleanupOf, Evidence } from "../core/evidence.ts";
-import { admit, endedBy, isDisposed, Verdict } from "../core/life.ts";
+import { admit, endedBy, isDisposed, isStopped, Verdict } from "../core/life.ts";
 import {
   CallResult,
   type Env,
@@ -89,6 +89,7 @@ export const makeDriver = (options: {
   readonly admit: (evidence: ReadonlyArray<Evidence>) => void;
   readonly publication: Publication;
   readonly onPagehide: () => void;
+  readonly onPageshow: () => void;
 }) => {
   const { machines } = options;
   const clock = Context.get(options.platform, Clock.Clock);
@@ -128,6 +129,7 @@ export const makeDriver = (options: {
       input(landed ? Input.Stored({ ticket }) : Input.Refused({ ticket })),
     lost: () => input(Input.StoreLost()),
     onPagehide: options.onPagehide,
+    onPageshow: options.onPageshow,
   });
 
   // A command names only operations its Compiled holds: a call that never settles would hang its
@@ -141,14 +143,15 @@ export const makeDriver = (options: {
   // lane, or a read's first holder; a failed cleanup's issue names it.
   const workOfTask = new Map<string, CleanupOf>();
   const activeCalls = new Map<string, CallId>();
-  const pagehideCancelled = new Set<CallId>();
+  const pagehideCalls = new Map<CallId, Option.Option<CallResult>>();
   const pagehidePendingCleanups = new Set<string>();
+  const isOpenLife = () => Verdict.$is("Run")(admit(world.life, Input.Run()));
 
-  const flushPagehideCancelled = () => {
-    for (const id of Array.from(pagehideCancelled)) {
-      pagehideCancelled.delete(id);
-      input(Input.Settled({ call: id, result: CallResult.Interrupted() }));
-    }
+  const drainPagehideCalls = (clearCancelling: boolean) => {
+    for (const [id, result] of Array.from(pagehideCalls))
+      if (Option.isSome(result)) {
+        if (pagehideCalls.delete(id)) input(Input.Settled({ call: id, result: result.value }));
+      } else if (clearCancelling) pagehideCalls.delete(id);
   };
 
   const call = (
@@ -170,9 +173,22 @@ export const makeDriver = (options: {
       activeCalls.delete(key);
       workOfTask.delete(key);
       pagehidePendingCleanups.delete(key);
+      const result = resultOf(kind)(ending);
+      const ph = pagehideCalls.get(id);
 
-      if (!pagehideCancelled.has(id))
-        input(Input.Settled({ call: id, result: resultOf(kind)(ending) }));
+      if (ph === undefined) {
+        input(Input.Settled({ call: id, result }));
+
+        return;
+      }
+
+      if (!isOpenLife()) {
+        if (pagehideCalls.delete(id)) input(Input.Settled({ call: id, result }));
+
+        return;
+      }
+
+      pagehideCalls.set(id, Option.some(result));
     });
   };
 
@@ -201,8 +217,16 @@ export const makeDriver = (options: {
           Write: () => defect(`${machine}.${operation} is not a read`),
         }),
       Interrupt: ({ call }) => {
-        if (pagehideCancelled.delete(call))
-          input(Input.Settled({ call, result: CallResult.Interrupted() }));
+        const ph = pagehideCalls.get(call);
+
+        if (ph === undefined) {
+          work.cancel(`call/${call}`);
+
+          return;
+        }
+
+        if (pagehideCalls.delete(call) && Option.isSome(ph))
+          input(Input.Settled({ call, result: ph.value }));
         else work.cancel(`call/${call}`);
       },
       // The one wake replaces the last: a deadline past the host timer's limit would fire at once,
@@ -272,6 +296,27 @@ export const makeDriver = (options: {
     pending.finished.push(...evidence.filter(Evidence.$is("Finished")).map((e) => e.actor));
   };
 
+  // Records a step's touched actors and scopes for the test tooling since its last take.
+  const recordTouched = (stepped: Touched) =>
+    Touched.$match(stepped, {
+      All: () => {
+        touched = Option.none();
+      },
+      Some: ({ actors, scopes }) => {
+        if (Option.isNone(touched)) return;
+
+        const since = touched.value;
+
+        for (const key of actors) since.actors.add(key);
+
+        for (const [key, s] of scopes) {
+          const was = since.scopes.get(key);
+
+          since.scopes.set(key, was === undefined ? s : joinScopes(was, s));
+        }
+      },
+    });
+
   // A slice that ends with mail owed publishes and captures nothing; its mail is served by a later
   // slice, after a yield to the host's tasks. One that owes none publishes, then runs the captures
   // asked meanwhile; an ended Runtime's last publication is final. Emits are delivered only while
@@ -312,79 +357,72 @@ export const makeDriver = (options: {
     return owed;
   };
 
-  // Runs each queued input's step and performs its work. A defect in the step, or a throw while
-  // its work is performed, stops the Runtime; a throw from the host's admit hook (or its work clock)
-  // stops it too and is returned, for the host that raised it.
+  // Runs one input through the pure step and admit hook, stopping the Runtime on defect or fault.
+  const stepAndAdmit = (current: Input) => {
+    const stepped = Result.try({
+      try: () => {
+        const started = Option.map(host.workClock, (now) => now());
+
+        const env: Env = {
+          now: clock.currentTimeMillisUnsafe(),
+          seed: host.sessionSeed,
+          admit: admitValue,
+          step: stepSchedule,
+        };
+
+        return { out: step(machines, world, current, env), started };
+      },
+      catch: (defect) => defect,
+    });
+
+    if (Result.isFailure(stepped)) {
+      stop(stepped.failure);
+
+      return { halted: true as const, fault: Option.none() };
+    }
+
+    const { out, started } = stepped.success;
+
+    const admitted = Result.try({
+      try: () => {
+        const evidence = Option.match(slowWork(current, started), {
+          onNone: () => out.evidence,
+          onSome: (slow) => [...out.evidence, slow],
+        });
+
+        options.admit(evidence);
+
+        return evidence;
+      },
+      catch: (fault) => fault,
+    });
+
+    if (Result.isFailure(admitted)) {
+      stop(admitted.failure);
+
+      return { halted: true as const, fault: Option.some({ fault: admitted.failure }) };
+    }
+
+    return { halted: false as const, out, evidence: admitted.success };
+  };
+
+  const closePagehideCallsIfLeavingOpen = (wasOpen: boolean) => {
+    if (wasOpen && !isOpenLife() && !isStopped(world.life)) drainPagehideCalls(true);
+  };
+
+  // Runs each queued input's step in order until the inbox is empty or a turn stops the Runtime.
   const drainInbox = () => {
     for (let next = inbox.shift(); next !== undefined; next = inbox.shift()) {
-      const current = next;
+      if (waits(next)) continue;
 
-      if (waits(current)) continue;
+      const evaluated = stepAndAdmit(next);
 
-      const stepped = Result.try({
-        try: () => {
-          const started = Option.map(host.workClock, (now) => now());
+      if (evaluated.halted) return evaluated.fault;
 
-          const env: Env = {
-            now: clock.currentTimeMillisUnsafe(),
-            seed: host.sessionSeed,
-            admit: admitValue,
-            step: stepSchedule,
-          };
-
-          return { out: step(machines, world, current, env), started };
-        },
-        catch: (defect) => defect,
-      });
-
-      if (Result.isFailure(stepped)) {
-        stop(stepped.failure);
-
-        return Option.none();
-      }
-
-      const { out, started } = stepped.success;
-
-      const admitted = Result.try({
-        try: () => {
-          const evidence = Option.match(slowWork(current, started), {
-            onNone: () => out.evidence,
-            onSome: (slow) => [...out.evidence, slow],
-          });
-
-          options.admit(evidence);
-
-          return evidence;
-        },
-        catch: (fault) => fault,
-      });
-
-      if (Result.isFailure(admitted)) {
-        stop(admitted.failure);
-
-        return Option.some({ fault: admitted.failure });
-      }
-
-      const evidence = admitted.success;
+      const { out, evidence } = evaluated;
+      const wasOpen = isOpenLife();
       world = out.world;
-      Touched.$match(out.touched, {
-        All: () => {
-          touched = Option.none();
-        },
-        Some: ({ actors, scopes }) => {
-          if (Option.isSome(touched)) {
-            const since = touched.value;
-
-            for (const key of actors) since.actors.add(key);
-
-            for (const [key, s] of scopes) {
-              const was = since.scopes.get(key);
-
-              since.scopes.set(key, was === undefined ? s : joinScopes(was, s));
-            }
-          }
-        },
-      });
+      recordTouched(out.touched);
 
       if (evidence.length > 0) options.sink(evidence);
       owe(out.touched, evidence);
@@ -403,6 +441,7 @@ export const makeDriver = (options: {
       }
 
       sliceEnd();
+      closePagehideCallsIfLeavingOpen(wasOpen);
 
       if (isDisposed(world.life)) Deferred.doneUnsafe(disposed, Exit.void);
     }
@@ -437,7 +476,7 @@ export const makeDriver = (options: {
   };
 
   const offer = (next: Input, what: string) => {
-    flushPagehideCancelled();
+    drainPagehideCalls(true);
     check(next, what);
     input(next);
   };
@@ -482,7 +521,7 @@ export const makeDriver = (options: {
           ? admitted(event.walk, event.names, payload)
           : Option.none<Values>();
 
-      flushPagehideCancelled();
+      drainPagehideCalls(true);
       check(Input.Send({ actor, tag, payload }), `send ${tag} to ${actor.name}`);
 
       // An internal, unknown or invalid event throws InvalidEvent and starts no turn.
@@ -503,15 +542,15 @@ export const makeDriver = (options: {
     workAt: (at: ReadonlyArray<string>) => Option.fromUndefinedOr(workOfTask.get(at.at(-1) ?? "")),
     // Interrupts currently active operation calls on pagehide so cleanups run best-effort before tab death.
     interruptCalls: () => {
-      const snapshot = Array.from(activeCalls);
-
-      for (const [key, id] of snapshot) {
-        pagehideCancelled.add(id);
+      for (const [key, id] of Array.from(activeCalls)) {
         pagehidePendingCleanups.add(key);
+
+        if (!pagehideCalls.has(id)) pagehideCalls.set(id, Option.none());
         work.cancel(key);
       }
     },
-    flushPagehideCancelled,
+    resumeAfterPagehide: () => drainPagehideCalls(true),
+    hasPagehideCleanups: () => pagehidePendingCleanups.size > 0,
     isPagehideCancel: (at: ReadonlyArray<string>) => pagehidePendingCleanups.has(at.at(-1) ?? ""),
   };
 };

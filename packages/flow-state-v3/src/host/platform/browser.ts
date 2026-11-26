@@ -1,6 +1,6 @@
 import { Cause, Context, Effect, Option, Predicate } from "effect";
 import { FlowError, flowErrorOf } from "../../error.ts";
-import { type Hiding, Host, ScopeLock, type ScopeClaims } from "../host.ts";
+import { type Hiding, Host, PageResume, ScopeLock, type ScopeClaims } from "../host.ts";
 
 // A fresh 128-bit seed per boot from the platform's entropy, as 32 hex digits, so no two boots
 // mint equal Attempt ids.
@@ -47,6 +47,20 @@ const onHidden = (listener: (why: Hiding) => void) =>
     },
   });
 
+const onPageshow = (listener: () => void) =>
+  Option.match(page(), {
+    onNone: () => () => undefined,
+    onSome: (document) =>
+      Option.match(pagehideTarget(document), {
+        onNone: () => () => undefined,
+        onSome: (target) => {
+          target.addEventListener("pageshow", listener);
+
+          return () => target.removeEventListener("pageshow", listener);
+        },
+      }),
+  });
+
 // An error reported as the page reports an uncaught one; a server with no `reportError` logs it
 // to the console's error stream instead, as a page with no listener shows one, so a report never
 // throws into the Runtime's loop.
@@ -69,29 +83,45 @@ const scopeLock: ScopeClaims = {
   claim: (name) =>
     Option.isSome(page()) && hasLocks()
       ? Effect.acquireRelease(
-          Effect.callback<{ readonly owned: boolean; readonly release: () => void }>((resume) => {
-            let cancelled = false;
-            let releaseLock: () => void = () => undefined;
+          Effect.callback<{ readonly owned: boolean; readonly release: () => Effect.Effect<void> }>(
+            (resume) => {
+              let cancelled = false;
+              let releaseLock: () => void = () => undefined;
 
-            globalThis.navigator.locks
-              .request(`flow-state/${name}`, { ifAvailable: true }, (lock) => {
-                if (cancelled) return Promise.resolve();
+              const lockDone = globalThis.navigator.locks
+                .request(`flow-state/${name}`, { ifAvailable: true }, (lock) => {
+                  if (cancelled) return Promise.resolve();
 
-                return new Promise<void>((release) => {
-                  releaseLock = () => release();
-                  resume(Effect.succeed({ owned: lock !== null, release: releaseLock }));
+                  return new Promise<void>((release) => {
+                    releaseLock = () => release();
+                    resume(
+                      Effect.succeed({
+                        owned: lock !== null,
+                        release: () => {
+                          release();
+
+                          return Effect.callback<void>((resume) => {
+                            void lockDone.finally(() => resume(Effect.void));
+
+                            return Effect.void;
+                          });
+                        },
+                      }),
+                    );
+                  });
+                })
+                .catch(() => {
+                  if (!cancelled)
+                    resume(Effect.succeed({ owned: true, release: () => Effect.void }));
                 });
-              })
-              .catch(() => {
-                if (!cancelled) resume(Effect.succeed({ owned: true, release: () => undefined }));
-              });
 
-            return Effect.sync(() => {
-              cancelled = true;
-              releaseLock();
-            });
-          }),
-          (held) => Effect.sync(() => held.release()),
+              return Effect.sync(() => {
+                cancelled = true;
+                releaseLock();
+              });
+            },
+          ),
+          (held) => held.release(),
         ).pipe(Effect.map((held) => (held.owned ? "Owner" : "Second")))
       : Effect.succeed("Owner"),
 };
@@ -101,7 +131,7 @@ const platformOf = (options: {
   readonly workClock: Host["Service"]["workClock"];
 }) =>
   Context.add(
-    Context.make(ScopeLock, scopeLock),
+    Context.add(Context.make(ScopeLock, scopeLock), PageResume, onPageshow),
     Host,
     Host.of({
       hidden: () => Option.exists(page(), (document) => document.visibilityState === "hidden"),

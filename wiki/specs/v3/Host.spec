@@ -1019,7 +1019,8 @@ algorithm
         -- host/testing/run.ts, death of a tab
         close(tab, inflight, hide = true):
             if hide: tab.life = Dying; for l of tab.listeners: l() -- drain, capture, issue; store calls invoked now
-            -- no clock settle: no task of this open runs after the listeners (a frozen page runs none)
+            -- cleanup settle only: settles interrupted calls' cleanup fibers (`@spec.Actors.R23`); no clock advance 
+                and no Serve, timer or answer task runs
             for b of store.batches(open of tab, status Held) in issue order: inflight == "land" ? store.land(b) : 
                 store.abort(b)
             fakes.unheard(open); tab.listeners.clear(); locks.release(open)
@@ -1082,7 +1083,8 @@ rules
     emit     Emits are delivered by `publish` step 5 and nowhere else; owed turns at stop are never delivered
     edge     One phase, one table, one keyed `wake`; no flag outside the phase; a ticket is answered only by the
              batch that carried it
-    death    One occasion, one fate word for every `Held` batch of the dead open; the Dying window runs no task
+    death    One occasion, one fate word for every `Held` batch of the dead open; the Dying window settles interrupted 
+             cleanup fibers only
     verdict  One function of the finished run; `run()` resolves only on `passed`; the unjudged runner is internal
     judged   Rules are judged only by `verdictOf`, over the finished evidence, in Story routes that start through
              `storyCompiled`; no Runtime, driver or `app()` reads a rule

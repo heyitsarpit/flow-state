@@ -352,16 +352,15 @@ export const makeClose = (
 
   const shared = detach(close, context);
 
-  return {
-    // Asks the close to forget the scope's records before it releases the services.
-    wantForget: () => {
-      wanted.forget = true;
-    },
-    // What the close ended with: one FlowError for the whole crossing, the forget's failure in its
-    // phase when one was wanted; a defect that stopped the Runtime leads it.
-    join: (forgetting: boolean) =>
-      Effect.flatMap(Fiber.join(shared), ({ ended, cleanups, overdue, forgotten }) => {
+  const closeJoin = {
+    with: (forgetting: boolean, unattended: Option.Option<() => boolean>) =>
+      Effect.flatMap(Fiber.join(shared), ({ ended, cleanups: raw, overdue, forgotten }) => {
+        const cleanups = Option.isSome(unattended)
+          ? raw.filter((heard) => !report.wasDeliveredImmediate(heard))
+          : raw;
+
         const forget = forgetting ? forgotten : [];
+        const includeEnded = Option.match(unattended, { onNone: () => true, onSome: (fn) => fn() });
 
         return Option.match(
           failureOf({
@@ -373,15 +372,31 @@ export const makeClose = (
             overdue,
           }),
           {
-            onNone: () => ended,
+            onNone: () => (includeEnded ? ended : Exit.void),
             onSome: (error) =>
-              // oxlint-disable-next-line flow-state/owners-only -- the core's own end, not a task's: a defect that stopped the Runtime leads its rejection
-              Exit.match(ended, {
-                onFailure: (defect) => Exit.failCause(Cause.combine(defect, Cause.die(error))),
-                onSuccess: () => Exit.fail(error),
-              }),
+              includeEnded
+                ? // oxlint-disable-next-line flow-state/owners-only -- the core's own end, not a task's: a defect that stopped the Runtime leads its rejection
+                  Exit.match(ended, {
+                    onFailure: (defect) => Exit.failCause(Cause.combine(defect, Cause.die(error))),
+                    onSuccess: () => Exit.fail(error),
+                  })
+                : Exit.fail(error),
           },
         );
       }),
+  };
+
+  return {
+    // Asks the close to forget the scope's records before it releases the services.
+    wantForget: () => {
+      wanted.forget = true;
+    },
+    // What the close ended with: one FlowError for the whole crossing, the forget's failure in its
+    // phase when one was wanted; a defect that stopped the Runtime leads it.
+    join: (forgetting: boolean) => closeJoin.with(forgetting, Option.none()),
+    // Unattended host close result: excludes cleanups already sent directly on pagehide and drops
+    // the core's Stopped defect when a boot failure already handed it to its caller.
+    joinUnattended: (includeEnded: () => boolean) =>
+      closeJoin.with(false, Option.some(includeEnded)),
   };
 };

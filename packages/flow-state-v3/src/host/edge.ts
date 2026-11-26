@@ -11,7 +11,7 @@ import {
 } from "../core/world.ts";
 import { EdgePhase, Occasion, roomBehind, transition, union, type Waiting } from "./edge-table.ts";
 import { Ending, type Owner, sleepUntil } from "./owners/owners.ts";
-import { BatchFacts, Host, type Platform, type Purpose } from "./host.ts";
+import { BatchFacts, Host, PageResume, type Platform, type Purpose } from "./host.ts";
 import { StorageFailure, type Store } from "./store.ts";
 
 export { EdgePhase, Occasion, transition } from "./edge-table.ts";
@@ -55,6 +55,7 @@ export const makeEdge = (
     readonly answered: (ticket: TicketId, landed: boolean) => void;
     readonly lost: () => void;
     readonly onPagehide: () => void;
+    readonly onPageshow: () => void;
   },
 ) => {
   const host = Context.get(platform, Host);
@@ -174,11 +175,11 @@ export const makeEdge = (
     listening = true;
     work.finalize(
       host.onHidden((why) => {
-        step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true);
-
         if (why === "pagehide") options.onPagehide();
+        step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true);
       }),
     );
+    work.finalize(Context.get(platform, PageResume)(options.onPageshow));
   };
 
   const answer = (ending: Ending<void>) =>

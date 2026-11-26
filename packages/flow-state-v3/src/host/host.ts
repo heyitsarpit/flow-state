@@ -82,6 +82,14 @@ export const ScopeLock = Context.Reference<ScopeClaims>("flow-state/ScopeLock", 
 });
 
 /**
+ * Subscription hook for a host page returning from back-forward cache (`pageshow`).
+ */
+export const PageResume = Context.Reference<(listener: () => void) => () => void>(
+  "flow-state/PageResume",
+  { defaultValue: () => () => () => undefined },
+);
+
+/**
  * What a Runtime runs over: the Host, with `Clock` and `Scheduler` where they are not Effect's
  * defaults.
  */

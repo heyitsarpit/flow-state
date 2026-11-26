@@ -81,7 +81,7 @@ type Internals = {
   // FLOW_STATE_ALLOW_UNKNOWN: host reports wrap any listener or cleanup failure Cause.
   readonly onReport: (listener: (cause: Cause.Cause<unknown>) => void) => () => void;
   readonly onBooted: (listener: () => void) => () => void;
-  readonly joinClose: () => Effect.Effect<void, FlowError>;
+  readonly joinClose: (includeEnded: () => boolean) => Effect.Effect<void, FlowError>;
   // FLOW_STATE_ALLOW_UNKNOWN: host reports wrap any listener or cleanup failure Cause.
   readonly report: (cause: Cause.Cause<unknown>) => void;
   readonly dispose: () => Effect.Effect<void, FlowError>;
@@ -267,6 +267,9 @@ export const buildRuntime = <R = never, A extends App = App>(
     onPagehide: () => {
       driver.interruptCalls();
     },
+    onPageshow: () => {
+      driver.resumeAfterPagehide();
+    },
     // A callback that throws detaches only itself; sinks never change a step.
     sink: (batch) => {
       for (const e of batch)
@@ -448,11 +451,9 @@ export const buildRuntime = <R = never, A extends App = App>(
         const forgetting = options?.forget === true;
 
         return Effect.suspend(() => {
-          driver.flushPagehideCancelled();
-
           if (forgetting) close.wantForget();
-          driver.input(Input.DisposeRuntime());
           emits.clear();
+          driver.input(Input.DisposeRuntime());
 
           return close.join(forgetting);
         });
@@ -475,7 +476,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
       return () => void bootListeners.delete(listener);
     },
-    joinClose: () => close.join(false),
+    joinClose: close.joinUnattended,
     report: report.deliver,
     dispose: () => runtime.dispose(),
     handles,

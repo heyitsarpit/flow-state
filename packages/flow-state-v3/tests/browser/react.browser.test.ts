@@ -192,7 +192,9 @@ describe("hidden tab resumes after IndexedDB restore (Persistence O4; Schedules 
       const writesBeforeArm = storeSpy.writes();
       await act(async () => {
         armHandle?.send(Waiter.E.Arm());
-        await sleep(30);
+        await waitFor(
+          () => v1?.container.querySelector("[data-waiter]")?.textContent === "WAITING",
+        );
       });
       expect(v1.container.querySelector("[data-waiter]")?.textContent).toBe("WAITING");
       // With captureMs=60s, no periodic capture happened after Arm().
@@ -377,7 +379,7 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
     default: S.IDLE,
     states: {
       IDLE: { on: { Start: { target: S.RUNNING, actions: [O.work.commit(() => ({}))] } } },
-      RUNNING: {},
+      RUNNING: { on: { Done: S.IDLE, Unsure: S.IDLE } },
     },
   }));
 
@@ -422,7 +424,7 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
       await Effect.runPromise(rt.ready());
       const worker = rt.ensureActor(actorRef(WorkerMachine, "w"));
       worker.send(Worker.E.Start());
-      await sleep(30);
+      await waitFor(() => Option.exists(worker.getSnapshot(), (s) => s.operations.has("work")));
 
       window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
       await Effect.runPromise(Deferred.await(cleanupStarted).pipe(Effect.timeout("500 millis")));
@@ -432,23 +434,51 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
       expect(reports[0] ?? "").toContain("pagehide-cleanup-boom");
       expect(globalErrors).toEqual([]);
 
-      // Subsequent post-pagehide operation on a fresh open page settles normally (no latched callsPagehid).
+      // Subsequent post-pagehide operation settles both cancelled op (on pageshow alone) and new ops.
+      const bfGate = Deferred.makeUnsafe<void>();
+      let bfCalls = 0;
+
       const bfRt = runtimeSetup({
         app: app({ id: "browser-r23-bfcache", machines: { worker: WorkerMachine } }),
-        services: Layer.succeed(BrokenService, BrokenService.of({ run: () => Effect.void })),
+        services: Layer.succeed(
+          BrokenService,
+          BrokenService.of({
+            run: () => {
+              bfCalls += 1;
+
+              return bfCalls === 1 ? Deferred.await(bfGate) : Effect.void;
+            },
+          }),
+        ),
       }).construct();
 
       try {
         await Effect.runPromise(bfRt.ready());
-        const bfWorker = bfRt.ensureActor(actorRef(WorkerMachine, "bf"));
-        bfWorker.send(Worker.E.Start());
-        await sleep(30);
+        const bfPaused = bfRt.ensureActor(actorRef(WorkerMachine, "bf-paused"));
+        const bfNext = bfRt.ensureActor(actorRef(WorkerMachine, "bf-next"));
+        bfPaused.send(Worker.E.Start());
+        await waitFor(() => Option.exists(bfPaused.getSnapshot(), (s) => s.operations.has("work")));
+
         window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
         await sleep(20);
-        bfWorker.send(Worker.E.Start());
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+        // Without any send/offer/dispose, pageshow alone must settle the interrupted op.
         await waitFor(() =>
-          Option.exists(bfWorker.getSnapshot(), (s) => !s.operations.has("work")),
+          Option.exists(bfPaused.getSnapshot(), (s) => {
+            const [row] = s.operations.get("work")?.values() ?? [];
+
+            return (
+              s.state === "IDLE" &&
+              row !== undefined &&
+              !("_tag" in row) &&
+              !row.pending &&
+              row.uncertain
+            );
+          }),
         );
+
+        bfNext.send(Worker.E.Start());
+        await waitFor(() => Option.exists(bfNext.getSnapshot(), (s) => !s.operations.has("work")));
       } finally {
         await Effect.runPromiseExit(bfRt.dispose());
       }
@@ -520,13 +550,15 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
 
     const dbName = `boot-fail-idb-${Date.now()}`;
     const needWorker = app({ id: "browser-boot-fail-idb", machines: { worker: WorkerMachine } });
+    const scopeClosed = Ref.makeUnsafe(false);
 
     const failSetup = runtimeSetup({
       app: needWorker,
       scope: "s",
       persistence: {},
-      services: Layer.merge(
+      services: Layer.mergeAll(
         layerIndexedDb({ database: dbName }),
+        Layer.effectDiscard(Effect.acquireRelease(Effect.void, () => Ref.set(scopeClosed, true))),
         Layer.effect(BrokenService, Effect.die(new Error("broken-boot"))),
       ),
     });
@@ -576,6 +608,12 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
       await act(async () => {
         await waitFor(() => mounted.container.querySelector("[data-err]") !== null);
       });
+
+      await waitFor(() => Effect.runSync(Ref.get(scopeClosed)));
+      expect(Effect.runSync(Ref.get(scopeClosed))).toBe(true);
+
+      const held = (await navigator.locks.query()).held ?? [];
+      expect(held.filter((lock) => lock.name === `flow-state/${needWorker.id}/s`)).toEqual([]);
 
       const deletedCleanly = await new Promise<string>((resolve) => {
         const req = indexedDB.deleteDatabase(dbName);
@@ -645,7 +683,7 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
 
       await act(async () => {
         handle?.send(Ping.E.Ping());
-        await sleep(30);
+        await waitFor(() => view.container.querySelector("output")?.textContent === "1");
       });
 
       expect(view.container.querySelector("output")?.textContent).toBe("1");
@@ -739,7 +777,9 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
     try {
       await act(async () => {
         handles.first?.send(CardSave.E.Save());
-        await sleep(30);
+        await waitFor(
+          () => view.container.querySelector('[data-slot="first"]')?.textContent === "Uncertain",
+        );
       });
 
       await view.rerender(
@@ -760,7 +800,7 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
       shouldLose = false;
       await act(async () => {
         handles.second?.send(CardSave.E.Retry());
-        await sleep(40);
+        await waitFor(() => seen.second.length === 1);
       });
       expect(seen.second).toEqual(["c1"]);
       expect(seen.third).toEqual([]);
