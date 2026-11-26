@@ -3903,6 +3903,13 @@ tasks
             (it.fails, titled by WriteLanes I34 and WriteLanes R9). Its six faults caught alone before (old file) and
             after (new file); production-lanes titles now spell each rule whole, as the seam-port citation check
             reads them.
+        comment     2026-11-26T00:21:09Z
+            Port (lead 4): close.test.ts is off the seam: tests/actors/close.test.ts. A Story fixture can give the
+            Runtime its own Store (verified: writes reach it, the fake store sees none), so the close's failing, dying
+            and never-ending cleanups are Stories with run.disposals on the Story clock; the boot cut by dispose and
+            runPromise during disposal use the public route, each bounded by a yield loop so a hang fails on its
+            assertion; the ref-cleanup rows were already public-route and moved as they were. Its 14 faults caught
+            before (old file) and after (new file), each alone.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done

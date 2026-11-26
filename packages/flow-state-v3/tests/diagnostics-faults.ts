@@ -105,7 +105,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "cleanup-failures-squashed",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "the cleanups that failed in a crossing are one CleanupFailed, not one each",
     rule: "Operations R9, I17",
     edits: [
@@ -118,7 +118,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "cleanup-phase-reordered",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "the services' failed cleanups come before the forget's failure",
     rule: "Operations R9, I17",
     edits: [
@@ -157,7 +157,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "boot-cut-hangs",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "a boot whose load a disposal interrupts never ends, so ready hangs",
     rule: "Runtime O6",
     edits: [
@@ -196,7 +196,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "forget-defect-dropped",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "a forget that dies is no CleanupFailed",
     rule: "Operations I17",
     edits: [
@@ -209,7 +209,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "services-failures-merged",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "the services' finalizers that failed are one CleanupFailed",
     rule: "Operations I17",
     edits: [
@@ -224,7 +224,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
 
   {
     name: "boot-cut-drops-failure",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "a boot dispose cut short fails ready RuntimeDisposed and drops what failed the boot",
     rule: "Runtime O6",
     edits: [
@@ -326,7 +326,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
 
   {
     name: "typed-cleanup-as-defect",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "a cleanup that fails with a typed error is classed a Defect",
     rule: "Diagnostics R6",
     edits: [

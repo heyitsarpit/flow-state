@@ -52,7 +52,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "overdue-reported-failed",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "a forget skipped because work outlived the disposal bound says the store failed",
     rule: "Diagnostics O2",
     edits: [
@@ -82,7 +82,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "refusal-reported-overdue",
-    tests: ["src/host/close.test.ts"],
+    tests: ["tests/actors/close.test.ts"],
     says: "a forget the store refused is reported as overdue, losing the store's own reason",
     rule: "Diagnostics O2",
     edits: [
@@ -96,7 +96,7 @@ export const forgetFaults: ReadonlyArray<Fault> = [
 
   {
     name: "forget-persistence-not-first",
-    tests: ["src/host/close.test.ts", "tests/restore/forget-scope.test.ts"],
+    tests: ["tests/actors/close.test.ts", "tests/restore/forget-scope.test.ts"],
     says: "a Runtime that saves nothing is refused a forget instead of having nothing to delete",
     rule: "Restore R10",
     edits: [

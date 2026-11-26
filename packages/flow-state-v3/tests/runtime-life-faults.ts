@@ -68,7 +68,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "cleanup-judged-for-calls-only",
     "Actors R23",
-    ["src/host/cleanups.test.ts", "src/host/close.test.ts"],
+    ["src/host/cleanups.test.ts", "tests/actors/close.test.ts"],
     "only a call's failing cleanup is judged; any other task's is lost at the close",
     "src/host/owners/owners.ts",
     "          for (const cause of Option.toArray(failure)) failedCleanup(cause);",
@@ -122,7 +122,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "run-promise-after-dispose-runs",
     "Actors R27",
-    ["src/host/runtime.test.ts", "src/host/close.test.ts"],
+    ["src/host/runtime.test.ts", "tests/actors/close.test.ts"],
     "runPromise admits an Effect before ready and once disposal starts, so it runs on unready or released services",
     "src/host/run-promise.ts",
     "    const verdict = driver.verdict(Input.Run());",
@@ -140,7 +140,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "forget-failure-discarded",
     "Actors R23",
-    ["src/host/close.test.ts"],
+    ["tests/actors/close.test.ts"],
     "dispose({ forget: true }) whose close fails CleanupFailed discards the forget's StorageFailure",
     "src/host/close.ts",
     "        const forget = forgetting ? forgotten : [];",
@@ -149,7 +149,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "close-waits-unbounded",
     "Actors R22",
-    ["src/host/close.test.ts", "src/host/cleanups.test.ts"],
+    ["tests/actors/close.test.ts", "src/host/cleanups.test.ts"],
     "the close waits for a cleanup that cannot be interrupted or never returns, so dispose never ends",
     "src/host/owners/owners.ts",
     "Fiber.await(fiber).pipe(Effect.timeoutOption(bound))",

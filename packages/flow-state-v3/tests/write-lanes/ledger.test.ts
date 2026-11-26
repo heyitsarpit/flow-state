@@ -855,7 +855,7 @@ describe("the owed ledger across a step's drain (Actors I41; WriteLanes I27, I29
     for (const _ of [1, 2, 3]) again.send(Chain.E.Poke());
     await quiet();
 
-    expect([...kinds].toSorted()).toEqual(["actor", "work"]);
+    expect([...kinds].toSorted((a = "", b = "") => a.localeCompare(b))).toEqual(["actor", "work"]);
     expect(
       turnsOf({ evidence: first.seen }, Chain.E.NotKnocked).length +
         turnsOf({ evidence: second.seen }, Chain.E.NotKnocked).length,
