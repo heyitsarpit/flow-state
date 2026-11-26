@@ -23,7 +23,5 @@ export const DocsFake = Layer.effect(
  */
 export const ImagesFake = Layer.effect(
   ImagesApi,
-  Effect.map(Images, (images) =>
-    ImagesApi.of({ put: (input) => images.put(input).pipe(Effect.asVoid) }),
-  ),
+  Effect.map(Images, (images) => ImagesApi.of({ put: (input) => images.put(input) })),
 );

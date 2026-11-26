@@ -260,4 +260,10 @@ describe("a probe listed again hears none of its predecessor's reads (Changes R5
     expect(await field(run.checkpoints["listed again"], "misses")).toEqual([["t1", 0]]);
     expect(await field(run.checkpoints["listed again"], "calibrations")).toEqual([["t1", 0]]);
   });
+  it("Changes Holders, a reload ends every life: a frozen probe's interrupted read is not saved, so after a reload the probe listed again hears nothing of it", async () => {
+    const run = await (await stories()).probeListedAgainReloaded.run();
+
+    expect(await field(run.checkpoints["listed again"], "misses")).toEqual([["t1", 0]]);
+    expect(await field(run.checkpoints["listed again"], "calibrations")).toEqual([["t1", 0]]);
+  });
 });

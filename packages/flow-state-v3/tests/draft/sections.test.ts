@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
 import { type Cut, generate, type StoryRun } from "../../src/host/testing/index.ts";
+import { uploadNotice } from "../../fixtures/draft/machines/image-upload.ts";
 import { breachesOf } from "../rules/rules.ts";
 import { playedFragments, sweptClean } from "../fragments.ts";
 
@@ -31,11 +32,11 @@ describe("two copies with one operation key (Changes R17; Operations O2)", () =>
     expect(
       (await docAt(run.checkpoints["both landed"]))?.memory.parts.map((p) => [
         p.key,
-        p.picture?.stored,
+        p.picture?.link,
       ]),
     ).toEqual([
-      ["goals", true],
-      ["risks", true],
+      ["goals", "/i/logo"],
+      ["risks", "/i/logo"],
     ]);
   });
 
@@ -95,7 +96,7 @@ describe("sections while the document is closed (Changes Instances, Holders)", (
     expect((await docAt(run.checkpoints["open again"]))?.memory.parts).toEqual(
       closed?.memory.parts.map((p) =>
         p.key === "risks" && p.picture !== undefined
-          ? { ...p, picture: { ...p.picture, notice: "not sure it uploaded" } }
+          ? { ...p, picture: { ...p.picture, notice: uploadNotice.unsure } }
           : p,
       ),
     );
@@ -148,6 +149,30 @@ describe("a copy's lane kept under its subject when its identity starts again (W
   });
 });
 
+const releasedBy = (run: StoryRun, checkpoint: string) => {
+  const at = run.trace.events.findIndex(
+    (e) =>
+      e.record._tag === "Step" &&
+      e.record.step._tag === "checkpoint" &&
+      e.record.step.name === checkpoint,
+  );
+
+  return run.trace.events
+    .slice(0, at)
+    .flatMap((e) =>
+      e.record._tag === "Runtime" &&
+      e.record.evidence._tag === "Lane" &&
+      e.record.evidence.kind === "Released"
+        ? Option.toArray(e.record.evidence.attempt)
+        : [],
+    );
+};
+
+const putIssues = async (cut: Cut) =>
+  (cut.read((await import("../../fixtures/draft/grown-app.ts")).sectioned)?.issues ?? []).filter(
+    (i) => i.path.join(" ").includes("putImage"),
+  );
+
 const noticeAt = async (cut: Cut, section: string) =>
   (await docAt(cut))?.memory.parts.find((p) => p.key === section)?.picture?.notice;
 
@@ -180,7 +205,7 @@ describe("a released put is heard by no section (WriteLanes R16, I15; Changes R1
     const run = await (await stories()).removedAfterReload.run();
 
     expect(putEndings(run)).toContain("unknown Restored");
-    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe("");
+    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe(uploadNotice.stored);
     expect(imageLane(run.checkpoints["added again"], "i2")).toEqual(["InFlight"]);
     expect(breachesOf(run)).toEqual([]);
   });
@@ -189,7 +214,7 @@ describe("a released put is heard by no section (WriteLanes R16, I15; Changes R1
     const run = await (await stories()).removedAfterLoss.run();
 
     expect(putEndings(run)).toContain("unknown NoResponse");
-    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe("");
+    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe(uploadNotice.stored);
     expect(imageLane(run.checkpoints["added again"], "i2")).toEqual(["InFlight"]);
     expect(breachesOf(run)).toEqual([]);
   });
@@ -198,8 +223,27 @@ describe("a released put is heard by no section (WriteLanes R16, I15; Changes R1
     const run = await (await stories()).reattached.run();
 
     expect(putEndings(run)).toContain("unknown Cancelled");
-    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe("");
+    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe(uploadNotice.stored);
     expect(imageLane(run.checkpoints["added again"], "i2")).toEqual(["InFlight"]);
+    expect(breachesOf(run)).toEqual([]);
+  });
+
+  it("WriteLanes R16, T11: detaching the image releases its put on the wire in that turn, as Released evidence the I15 rule judges", async () => {
+    const run = await (await stories()).reattached.run();
+
+    expect(releasedBy(run, "detached")).toEqual(putsMinted(run, 1).slice(0, 1));
+  });
+
+  it("WriteLanes R16, I13: a section's kept answer is let go when the section's removal releases its upload, and its issue with it", async () => {
+    const run = await (await stories()).keptThenRemoved.run();
+
+    expect(await putIssues(run.checkpoints.kept)).toHaveLength(1);
+    expect(await putIssues(run.checkpoints.removed)).toEqual([]);
+    expect(
+      run.evidence.flatMap((e) =>
+        e._tag === "Recorded" && e.operation === "parts.picture.putImage" ? [e.why] : [],
+      ),
+    ).toContain("letGo");
     expect(breachesOf(run)).toEqual([]);
   });
 
@@ -218,14 +262,17 @@ describe("a section's write heard by the section that owns it (Changes R3, Holde
   it("Changes Holders, Thaw: a closed section's put whose answer was lost waits for it and is heard when it thaws", async () => {
     const run = await (await stories()).lostWhileClosed.run();
 
-    expect(await noticeAt(run.checkpoints["open again"], "s1")).toBe("not sure it uploaded");
+    expect(await noticeAt(run.checkpoints["open again"], "s1")).toBe(uploadNotice.unsure);
     expect(breachesOf(run)).toEqual([]);
   });
 
   it("Changes R3, Restore R9: with nothing saved, a section's image put is declined NoPersistence, and that section hears it. Wrong ending: the document's root hears it", async () => {
     const run = await (await stories()).imageNotPersisted.run();
 
-    expect(await noticeAt(run.checkpoints["not sent"], "s1")).toBe("not sent: NoPersistence");
+    expect(putEndings(run)).toEqual(["notSent NoPersistence"]);
+    expect(await noticeAt(run.checkpoints["not sent"], "s1")).toBe(
+      uploadNotice.notSent("NoPersistence"),
+    );
     expect(breachesOf(run)).toEqual([]);
   });
 });

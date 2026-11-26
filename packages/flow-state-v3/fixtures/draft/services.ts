@@ -47,6 +47,11 @@ export class DocsApi extends Context.Service<
 >()("flow-state-v3/fixtures/draft/DocsApi") {}
 
 /**
+ * The images service's answer to a put: the link the image is served from.
+ */
+export const Stored = Schema.Struct({ link: Schema.String });
+
+/**
  * The images service a document's sections put their pictures to.
  */
 export class ImagesApi extends Context.Service<
@@ -55,6 +60,6 @@ export class ImagesApi extends Context.Service<
     readonly put: (input: {
       readonly image: string;
       readonly size: number;
-    }) => Effect.Effect<void, NoResponse>;
+    }) => Effect.Effect<typeof Stored.Type, NoResponse>;
   }
 >()("flow-state-v3/fixtures/draft/ImagesApi") {}

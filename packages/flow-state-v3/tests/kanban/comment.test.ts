@@ -1,7 +1,10 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { firstCard } from "../../fixtures/kanban/app.ts";
 import { Boards } from "../../fixtures/kanban/server/boards.ts";
+import { commentNotice } from "../../fixtures/kanban/machines/comment-box.ts";
 import { commentStories } from "../../fixtures/kanban/stories/comments.ts";
+import { breachesOf } from "../rules/rules.ts";
 import { played } from "../rules/played.ts";
 import { sweptClean } from "../fragments.ts";
 
@@ -45,6 +48,59 @@ describe("save and close (Changes R16, R17: the last will)", () => {
 
     expect(endings).toEqual(["unknown Cancelled", "success success"]);
     expect(run.checkpoints.released.read(Boards).comments).toContain("Shipped");
+  });
+
+  it("WriteLanes R16, T11: a discard releases the comments still out in that turn, the one on the wire as Released evidence the I15 rule judges", async () => {
+    const run = await commentStories.commentStaleReopened.run();
+
+    const discarded = run.trace.events.findIndex(
+      (e) =>
+        e.record._tag === "Step" &&
+        e.record.step._tag === "checkpoint" &&
+        e.record.step.name === "discarded",
+    );
+
+    const released = run.trace.events
+      .slice(0, discarded)
+      .flatMap((e) =>
+        e.record._tag === "Runtime" &&
+        e.record.evidence._tag === "Lane" &&
+        e.record.evidence.kind === "Released" &&
+        e.record.evidence.operation === "box.addComment"
+          ? Option.toArray(e.record.evidence.attempt)
+          : [],
+      );
+
+    const minted = run.evidence.flatMap((e) =>
+      e._tag === "Minted" && e.operation === "box.addComment" ? [e.attempt] : [],
+    );
+
+    expect(released).toEqual(minted.slice(0, 1));
+  });
+
+  it("WriteLanes R16, I15: the box opened again after a discard hears nothing of the released comments. Wrong ending: it shows the released comment's doubt", async () => {
+    const run = await commentStories.commentStaleReopened.run();
+
+    for (const cut of [run.checkpoints.reopened, run.checkpoints.released])
+      expect(cut.read(firstCard)?.memory.box).toEqual(
+        expect.objectContaining({ notice: commentNotice.posted, posted: 0 }),
+      );
+    expect(breachesOf(run)).toEqual([]);
+  });
+
+  it("Changes R3, R17: a comment that cannot be encoded, saved as its box closes, is never sent; the box is gone, so the ending waits for the next box, which hears why. Wrong ending: the panel hears it", async () => {
+    const run = await commentStories.commentBrokenSaveClose.run();
+
+    expect(
+      run.evidence.flatMap((e) =>
+        e._tag === "Ended" && e.operation === "box.addComment" ? [`${e.channel} ${e.reason}`] : [],
+      ),
+    ).toEqual(["notSent Unencodable"]);
+    expect(run.checkpoints.closed.read(firstCard)?.memory.box).toBeUndefined();
+    expect(run.checkpoints.reopened.read(firstCard)?.memory.box).toEqual(
+      expect.objectContaining({ notice: commentNotice.notSent("Unencodable") }),
+    );
+    expect(breachesOf(run)).toEqual([]);
   });
 
   it("Changes I14: a reload at every step of the comment Stories breaks no run rule", async () => {

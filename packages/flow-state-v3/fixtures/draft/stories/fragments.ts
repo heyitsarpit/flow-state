@@ -130,6 +130,7 @@ export const removedAfterLoss = addedAgain(
  */
 export const reattached = oneImage("draft/reattached")
   .send(sectioned, Document.E.DetachImage({ section: "s1" }))
+  .checkpoint("detached")
   .world(Images.put.hold())
   .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
   .checkpoint("added again");
@@ -177,11 +178,27 @@ export const lostWhileClosed = oneImage("draft/lost-while-closed")
   .checkpoint("open again");
 
 /**
+ * The images service answers a put with a garbled link, so reading it throws: the section's
+ * hearing is refused, tried once more and kept, with an issue. Removing the section releases its
+ * upload, which lets the kept answer go and its issue with it.
+ */
+export const keptThenRemoved = sectionsStory("draft/kept-then-removed")
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+  .world(Images.links({ working: false }))
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .checkpoint("kept")
+  .send(sectioned, Document.E.RemoveSection({ id: "s1" }))
+  .checkpoint("removed");
+
+/**
  * The sections Stories whose section, or image, is ended and placed again, closed and opened, or
  * whose put is never sent.
  */
 export const sectionsAgainStories = {
   removedAfterReload,
+  keptThenRemoved,
   lostWhileClosed,
   removedAfterLoss,
   reattached,

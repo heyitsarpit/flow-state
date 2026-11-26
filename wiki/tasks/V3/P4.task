@@ -3926,3 +3926,33 @@ tasks
             release evidence, so the I15 run rule misses it; kanban commentStale then reopen delivers the released
             comment's Unsure (breaches []). Add release evidence judged by I15 and a kanban red; seven advisories in
             the record.
+        comment     2026-11-26T05:45:03Z
+            Fix round for @review.endings-by-copy-review. B1: a release on leave must leave Released for each Attempt it
+            releases in the turn that ends the copy, so the I15 rule judges every fixture (decision in
+            @proposal.endings-by-copy); red rows: draft reattached (Released by the detach) and kanban
+            commentStaleReopened (Released by the discard; the reopened box shows nothing, before and after the
+            board answers).
+        comment     2026-11-26T05:45:05Z
+            Acceptance 2: Changes R17's "waits" wins over "dropped by the rule if the copy is gone" (dropping loses an
+            ending the app shows; tagged in @proposal.endings-by-copy); orchestrator, please amend to "reaches that
+            copy, or waits for the next copy of its subject if it is gone, never the root". Red row: kanban
+            commentBrokenSaveClose (an unencodable comment saved as its box closes; the next box shows why).
+        comment     2026-11-26T05:45:07Z
+            In range, added: the subject derivations in the design's section 2; restored-row-at-root (restore) in
+            COPY_ENDINGS, which now checks the rule, one src edit set and the target's citation; keptThenRemoved, red
+            (the kept answer's issue outlives the release; letGo expected); probeListedAgainReloaded, green, with the
+            design text corrected (a copy's Interrupted is not saved; the code was right); NotSent why typed as the six
+            reasons; notices in uploadNotice and commentNotice. Q2 stays a comment: no fixture has an unreleased write
+            in a copy with resetOn.
+        comment     2026-11-26T05:45:29Z
+            Fixture review of the fix round (Haiku, high): accepted the letGo evidence on keptThenRemoved, the kanban
+            Released count bounded to the discard, a link row (imageShared now reads /i/logo), stored dropped for link,
+            the wrong-ending wording, the reload guard's calibrations and decline-heard-at-root back on sections;
+            rejected deriving the notice from a stored outcome (the fixtures' documents store their notice text), one
+            shared reasons literal (fixtures cannot import the core; the contract's NotSentWhy types each mapping), and
+            the scope worry (Specs are revisable; the Released-at-End change is tagged).
+        comment     2026-11-26T05:51:12Z
+            Red count after the fix round: 87 of the full suite, 58 T154's and 29 here (17 rows, 12 in the generic
+            sweeps, which name only the two seed-25 Stories). Two of four full runs also printed unhandled "a listener
+            of subscribe threw" defects (120, then 31; none in a default-reporter run or in tests/host alone); not
+            traced to this change, which touches no listener.

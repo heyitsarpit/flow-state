@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { faults } from "./faults.ts";
 
@@ -60,22 +61,29 @@ describe("the harness rules routed to the host tests' port each have a planted f
     });
 });
 
-// The faults of an ending reaching the copy that started its work: each planted with the rule it
-// breaks and aimed at one target; `nub run faults` judges that the target catches it alone.
+// The faults of an ending reaching the copy that started its work, one per fix: each planted with
+// the rule it breaks, its edits in Flow's source, and one target whose test titles cite that rule;
+// `nub run faults` judges that the target catches it alone.
 const COPY_ENDINGS = [
   ["released-rows-kept", "WriteLanes I15", "tests/draft/sections.test.ts"],
-  ["released-ending-heard", "WriteLanes R16", "tests/draft/sections.test.ts"],
+  ["released-ending-heard", "WriteLanes R16", "tests/kanban/comment.test.ts"],
   ["decline-heard-at-root", "Changes R3", "tests/draft/sections.test.ts"],
   ["copy-read-heard-again", "Changes R17", "tests/home/probes.test.ts"],
+  ["restored-row-at-root", "Changes R3", "tests/draft/sections.test.ts"],
   ["displaced-subject-dropped", "WriteAhead I21", "tests/draft/sections.test.ts"],
 ] as const;
 
 describe("an ending reaches the copy that started its work: each fix has a planted fault", () => {
   for (const [name, rule, target] of COPY_ENDINGS)
-    it(`${rule}: ${name} is planted, its rule named, and its target is ${target}`, () => {
+    it(`${rule}: ${name} is planted in Flow's source and aimed at ${target}, whose titles cite it`, () => {
       const planted = named(name);
 
       expect(planted?.rule).toBe(rule);
       expect(planted?.tests).toEqual([target]);
+      expect(planted?.edits.length ?? 0).toBeGreaterThan(0);
+      expect(planted?.edits.every((e) => e.file.startsWith("src/")) ?? false).toBe(true);
+      expect(
+        readFileSync(new URL(`./${target.slice("tests/".length)}`, import.meta.url), "utf8"),
+      ).toContain(`${rule}`);
     });
 });

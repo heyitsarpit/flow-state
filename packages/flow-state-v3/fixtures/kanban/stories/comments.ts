@@ -59,6 +59,42 @@ export const commentStaleThenClose = commenting("kanban/comment-stale-then-close
   .checkpoint("released");
 
 /**
+ * Two comments out from earlier saves, then discarded, which releases both; the panel opens a box
+ * again, and the board then answers the one that was on the wire. The new box hears nothing of
+ * the released comments. Wrong ending: it shows the released comment's doubt.
+ */
+export const commentStaleReopened = commenting("kanban/comment-stale-reopened")
+  .world(Boards.comment.hold())
+  .send(firstCard, CardDetail.E.Save({ close: false }))
+  .send(firstCard, CardDetail.E.Type({ text: "One more thing" }))
+  .send(firstCard, CardDetail.E.Save({ close: false }))
+  .send(firstCard, CardDetail.E.Discard())
+  .checkpoint("discarded")
+  .send(firstCard, CardDetail.E.Comment())
+  .checkpoint("reopened")
+  .world(Boards.comment.release())
+  .checkpoint("released");
+
+/**
+ * A comment with a broken character (half of an emoji, cut when pasted) is saved and the box
+ * closed in one turn: the comment cannot be encoded, so it is never sent, and the box that ended
+ * with it is gone. The next box for the card hears why. Wrong ending: the next box shows
+ * nothing.
+ */
+export const commentBrokenSaveClose = commenting("kanban/comment-broken-save-close")
+  .send(firstCard, CardDetail.E.Type({ text: "Looks good \uD83D" }))
+  .send(firstCard, CardDetail.E.Save({ close: true }))
+  .checkpoint("closed")
+  .send(firstCard, CardDetail.E.Comment())
+  .checkpoint("reopened");
+
+/**
  * Every Story of the comment box, by name.
  */
-export const commentStories = { commentSaveClose, commentStale, commentStaleThenClose };
+export const commentStories = {
+  commentSaveClose,
+  commentStale,
+  commentStaleThenClose,
+  commentStaleReopened,
+  commentBrokenSaveClose,
+};

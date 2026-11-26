@@ -97,6 +97,26 @@ export const probeListedAgain = probesStory("home/probe-listed-again")
   .checkpoint("listed again");
 
 /**
+ * As above, with the page reloaded while the room is offline: the frozen probe's interrupted read
+ * is its life's and is not saved, and the probe listed again hears nothing of it.
+ */
+export const probeListedAgainReloaded = probesStory("home/probe-listed-again-reloaded")
+  .ensure(house)
+  .ensure(lounge)
+  .ensure(card("lounge"))
+  .send(lounge, Room.E.Connected())
+  .send(lounge, Room.E.AddSensor({ id: "t1", kind: "temperature" }))
+  .advance("31 seconds")
+  .world(Sensors.reading.hold())
+  .send(lounge, Room.E.Calibrate())
+  .send(lounge, Room.E.Disconnected())
+  .reload()
+  .send(lounge, Room.E.RemoveSensor({ id: "t1" }))
+  .send(lounge, Room.E.AddSensor({ id: "t1", kind: "temperature" }))
+  .send(lounge, Room.E.Connected())
+  .checkpoint("listed again");
+
+/**
  * The hub reports the motion sensor failed: its own probe counts the fault and hands it to the
  * room, which drops the sensor in the same turn, so that probe ends and its recheck is never
  * armed. The other probes heard the report and keep their rechecks held, being healthy.
@@ -307,6 +327,7 @@ export const probesStories = {
   probesMany,
   probeReturned,
   probeListedAgain,
+  probeListedAgainReloaded,
   probesBurst,
   probesRoomDisposed,
   probesChildFirst,
