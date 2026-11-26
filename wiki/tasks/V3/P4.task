@@ -3880,7 +3880,7 @@ tasks
 
     T166
         title       A lean default suite: sweeps, seeds and faults checks behind FLOW_STRESS
-        status      in_progress
+        status      review
         priority    high
         description
             The default test suite runs Stories, run rules, type tests and a small property tier only; deep and reload
@@ -3933,6 +3933,56 @@ tasks
             [decided: agent orchestrator 2026-11-26] One lead writes this Task's checks and builds it; no separate
             requirements review (R47 allows dropping it for a Task with no state of its own: this one only gates test
             files); the close review stands. Why: speed on a tooling Task. Reverse: the full requirements cycle.
+        comment     2026-11-26T08:17:08Z
+            Handed over for review (lead, 2026-11-26, commit 794e691bd): the default run is 52 s wall and 265 s of file
+            time, down from 148 s and 1,028 s, measured alone on this machine at 8 workers with vitest's JSON reporter.
+            Files: 345 to 335, tests: 28,545 to 27,472. The full default suite alone exits 1 with exactly T154's 58
+            reds. `nub run check` has 0 errors and 1 warning, which is already on HEAD (`src/core/lane-moves.ts` size).
+            `FLOW_STRESS=1` runs the 19 moved files and they pass (1,199 tests, 113 s). `tools/stress/select.test.ts`
+            passes: 86 stress files, 294 default.
+
+            Before and after, in seconds per file: profiles 117 to 0.8; sweep-0..7 375 to stress, replaced by
+            sweep-sampled-0/1 at 8.4 and 10.5; corrupt 34 to 1.4; corrupt-session 43 to stress; pairs-0..3 92 to stress;
+            sequences 27 to 1.8; rules/seeds 26 to 1.1; generated 13 to 2.2; checkout-fragments 29 to 3.7; kanban/board
+            15 to 2.2; home/probes 6 to 2.0; lifecycle (new) 1.1.
+
+            Moved behind `FLOW_STRESS`, with the default form each keeps:
+            - `rules/sweep-0..7` keep every position, three modes, and the double reloads. The default gets
+              `sweep-sampled-0/1`: every rest Story at 2 positions (its middle and its end), one mode per Story in turn.
+            - `rules/seeds` covers every Story under another world. The default runs the first rest Story of
+              each fixture.
+            - `generated/profiles` mixes and shapes move; the default keeps the seed-determinism check.
+            - `generated/pairs-0..3` are renamed `pairs-reach-*`; the default keeps no pair cells.
+            - `sequences` keeps every fixture's depth-2 row in `sequences.depth-two`; the default keeps transfers.
+            - `generated.test` runs every usual seed in `generated.usual`; the default runs seed 1.
+            - `restore/corrupt*` covers every fixture except draft; the default runs draft.
+            - The app tests' `sweptClean` now samples 2 positions. Pager and palette-menu Stories are in no manifest, so
+              `rules/sweep-apart` sweeps them at every position.
+            - Fault targets were repointed in context, record, sequence, tooling and admission faults.
+
+            Scripts: `test`, `test:stress`, `test:sweeps`, `test:pairs`, `test:seeds`, `test:fuzz`; each family script
+            is `FLOW_STRESS=1` plus a path filter.
+
+            Rules: of the 26 rules cited by moved files, 23 are still cited by a default test title. Changes C6 is still
+            cited in default source. Stress-only: WriteAhead R15 and WriteLanes I5, which only the pair sweep's
+            forbidden-cell table names.
+
+            Lifecycle Stories (`tests/rules/lifecycle.ts`): one test per fixture with saved records runs one fixed
+            sequence per name over its samples. The names are `refused forget of <actor>`, `dispose in flight` and `copy
+            around a reload`. They run with images, as the sequence sweep does, under every run rule; the dispose Story
+            also checks Actors I41 (every sent attempt ends). Local revert checks, all undone:
+            - forgotten-kept-mark-wins is caught on kanban, lanes and sign-in;
+            - refused-disposal-leaves-call is caught on 7 fixtures;
+            - the copy Story does not catch released-rows-kept, released-ending-heard or unsent-ending-loses-scope,
+              which the hand tests catch only by explicit assertions. It is proposed to follow up.
+
+            Sidecar review (Haiku, high): 14 findings.
+            - Accepted and fixed: stale comments (sequence-faults, select guard, profiles), "deep sweep" wording, the
+              firstSeed note, the seeds title.
+            - Accepted as intended: no default pair cells, position 0 dropped, the copy Story replaying the sends,
+              lifecycle kinds that apply only where a call exists.
+            - Rejected: Actors R9 and R19 left the default; reloads.test still cites them for every context Story.
+            - Left: the profiles assertion order nit.
 
     T167
         title       Lane follow-ups: one decoded subject, tagged flags, one phase table
