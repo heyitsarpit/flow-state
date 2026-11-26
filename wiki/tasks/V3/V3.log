@@ -354,3 +354,7 @@ note 2026-11-26T05:26:34Z
 
 note 2026-11-26T05:56:16Z
     T165 requirements PASS at fb64fb175; building lead (Opus, medium) started.
+
+note 2026-11-26T06:46:31Z
+    [decided: user 2026-11-26] "stick to narrow faults": no whole nub run faults; each Task runs its own faults by name.
+    Why: cost; Reverse: the user asks for a whole run.
