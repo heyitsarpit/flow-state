@@ -14,7 +14,9 @@ const DISPLACED = "att-000000000000000000006d61696e3a31-9";
 // names it.
 const garbledStore = (stored: ReadonlyMap<string, string>) =>
   [...stored].map(([key, text]) =>
-    key === WORK ? ([key, text.replaceAll(`"${SUBJECT}"`, `"${GARBLED}"`)] as const) : [key, text],
+    key === WORK
+      ? ([key, text.replaceAll(`"${SUBJECT}"`, `"${GARBLED}"`)] as const)
+      : ([key, text] as const),
   );
 
 // The app booted over a store, then the thread ensured.

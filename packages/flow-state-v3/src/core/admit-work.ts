@@ -1,19 +1,13 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
 import type { Owed } from "./ledger.ts";
-import { keyFieldsOf, namesOf, operationAt } from "./record-names.ts";
-import { addressKey, addressOf, type AddressKey, ROOT } from "./instances.ts";
+import { keyFieldsOf, namesOf, operationAt, subjectNamed } from "./record-names.ts";
+import { type Address, addressKey, type AddressKey } from "./instances.ts";
 
-// A saved subject as the lanes and rows under it name it: none for the root's, else an instance's
+// A decoded subject as the lanes under it name it: none for the root's, else an instance's
 // address.
-const subjectAt = (subject: string) =>
-  subject === ""
-    ? Option.none<AddressKey>()
-    : Option.map(addressOf(subject), (address) => addressKey(address));
-
-// The subject a read-back row is heard by: the instance whose address it was saved under, which
-// hears it once one is there, or the root.
-const scopeAt = (subject: Option.Option<AddressKey>) => Option.getOrElse(subject, () => ROOT);
+const laneSubject = (address: Address) =>
+  address.length === 0 ? Option.none<AddressKey>() : Option.some(addressKey(address));
 
 import type { SavedEnding, SavedHead, SavedLane, SavedRow, Work } from "./record-shape.ts";
 import { isUnencodableDecline } from "./record-work.ts";
@@ -86,8 +80,6 @@ const both = (a: Part, b: Part): Part => ({
 
 const carriedPart = (part: CarriedPart) => ({ ...none, carried: [part] }) satisfies Part;
 
-const root = "";
-
 // RETURN_TYPE: a type guard narrows a JSON value to its object form.
 const isJsonObject = (json: Json): json is Key => Predicate.isObject(json) && !Array.isArray(json);
 
@@ -114,6 +106,14 @@ const endingOf = (ending: SavedEnding) => ({
   reason: ending.reason,
   value: ending.value,
 });
+
+// Where a lane entry sits: its subject as saved and as decoded, its contract and its key text.
+type Where = {
+  readonly subject: string;
+  readonly address: Address;
+  readonly contract: string;
+  readonly text: string;
+};
 
 type Readable = {
   readonly queue: ReadonlyArray<Values>;
@@ -165,13 +165,13 @@ const readable = (operation: Operation, key: Key, text: string, lane: SavedLane)
 const restored = (
   actor: ActorId,
   operation: Operation,
-  where: { readonly contract: string; readonly text: string; readonly subject: string },
+  where: Where,
   lane: Readable,
 ): Part => {
   const { contract, text } = where;
-  const subject = subjectAt(where.subject);
+  const subject = laneSubject(where.address);
   const id = laneId(actor, operation.name, text, subject);
-  const ended = { actor, operation: operation.name, scope: scopeAt(subject), kept: false };
+  const ended = { actor, operation: operation.name, scope: addressKey(where.address), kept: false };
 
   const queued = lane.queue.map(
     (input) =>
@@ -190,7 +190,7 @@ const restored = (
     Option.match(d.input, {
       onNone: () =>
         carriedPart({
-          place: Place.Displaced({ subject: root, contract, keyText: text }),
+          place: Place.Displaced({ subject: where.subject, contract, keyText: text }),
           json: d.json,
           why: "Unread",
           held: Option.none(),
@@ -287,7 +287,7 @@ const resolveLane = (
   compiled: Compiled,
   actor: ActorId,
   operation: Operation,
-  where: { readonly contract: string; readonly text: string; readonly subject: string },
+  where: Where,
   lane: SavedLane,
 ) =>
   Option.match(
@@ -315,12 +315,24 @@ const resolveLane = (
 
 // A saved row against its machine: read whole, or none, so it is carried. A decline whose input
 // had no encoded form is read with no key.
-const resolveRow = (compiled: Compiled, actor: ActorId, row: SavedRow, stepped: boolean) => {
-  const operation = operationAt(compiled, row.subject, row.contract, stepped);
+const resolveRow = (compiled: Compiled, actor: ActorId, row: SavedRow, stepped: boolean) =>
+  Option.flatMap(Result.getSuccess(subjectNamed(compiled, row.subject)), (address) =>
+    resolveRowAt(compiled, actor, row, stepped, address),
+  );
+
+// A saved row under its decoded subject.
+const resolveRowAt = (
+  compiled: Compiled,
+  actor: ActorId,
+  row: SavedRow,
+  stepped: boolean,
+  address: Address,
+) => {
+  const operation = operationAt(compiled, address, row.contract, stepped);
 
   const common = {
     actor,
-    scope: scopeAt(subjectAt(row.subject)),
+    scope: addressKey(address),
     kept: row.kept,
     ...endingOf(row.ending),
   };
@@ -350,7 +362,7 @@ const resolveRow = (compiled: Compiled, actor: ActorId, row: SavedRow, stepped: 
           operation: op.name,
           attempt: Option.fromUndefinedOr(row.attempt),
           lane: Option.map(Option.fromUndefinedOr(row.attempt), () =>
-            laneId(actor, op.name, text, subjectAt(row.subject)),
+            laneId(actor, op.name, text, laneSubject(address)),
           ),
           input: Option.some(input),
         })),
@@ -365,12 +377,13 @@ const resolveSubject = (
   compiled: Compiled,
   actor: ActorId,
   subject: string,
+  address: Address,
   byContract: Work["lanes"][string],
   stepped: boolean,
 ) =>
   Object.entries(byContract)
     .map(([contract, byKey]) =>
-      Option.match(operationAt(compiled, subject, contract, stepped), {
+      Option.match(operationAt(compiled, address, contract, stepped), {
         onNone: () =>
           carriedPart({
             place: Place.Contract({ subject, contract }),
@@ -381,7 +394,7 @@ const resolveSubject = (
         onSome: (operation) =>
           Object.entries(byKey)
             .map(([text, lane]) =>
-              resolveLane(compiled, actor, operation, { contract, text, subject }, lane),
+              resolveLane(compiled, actor, operation, { contract, text, subject, address }, lane),
             )
             .reduce(both, none),
       }),
@@ -396,14 +409,17 @@ const resolveSubject = (
 export const resolveWork = (compiled: Compiled, actor: ActorId, body: Work, stepped: boolean) => {
   const lanes = Object.entries(body.lanes)
     .map(([subject, byContract]) =>
-      Option.isNone(namesOf(compiled).subject(subject))
-        ? carriedPart({
+      Result.match(subjectNamed(compiled, subject), {
+        onFailure: (why) =>
+          carriedPart({
             place: Place.Subject({ subject }),
             json: byContract,
-            why: "Retired",
+            why,
             held: Option.none(),
-          })
-        : resolveSubject(compiled, actor, subject, byContract, stepped),
+          }),
+        onSuccess: (address) =>
+          resolveSubject(compiled, actor, subject, address, byContract, stepped),
+      }),
     )
     .reduce(both, none);
 
