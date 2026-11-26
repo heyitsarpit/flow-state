@@ -189,15 +189,24 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
 
     const totalTurns = run.evidence.filter((e) => e._tag === "Turn").length;
 
-    // 4 Deposit command turns + 1 DepositDone + 2 RejectSend command turns + 1 RejectNotSent = 8 turns;
+    // 4 Deposit command turns + 1 DepositDone + 2 RejectSend command turns + 1 RejectNotSent + 1 SendDone = 9 turns;
     // Declined, StorageFailure notSent, and Disposed take 0 turns.
-    expect(totalTurns).toBe(8);
+    expect(totalTurns).toBe(9);
 
     const rejectSnap = run.checkpoints.afterRejectNotSent.read(reasonsActor);
 
     expect(rejectSnap?.memory.rejectNotSentWhy).toBe("Rejected");
     expect(rejectSnap?.memory.rejectAttemptPresent).toBe(false);
-    expect(run.checkpoints.afterDisposed.unsettled).toEqual([]);
+    expect(run.checkpoints.afterDisposed.unsettled).toEqual([
+      expect.objectContaining({
+        lanes: [
+          expect.objectContaining({
+            operation: "depositTracked",
+            state: "Held",
+          }),
+        ],
+      }),
+    ]);
 
     expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
     expect(

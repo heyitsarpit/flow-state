@@ -193,6 +193,9 @@ export const DepositReasonsMachine = machine(DepositReasons, ({ S, O }) => ({
         DepositUnsureOther: {
           updateMemory: ({ event }) => ({ lastLog: `other:${event.tag}` }),
         },
+        SendDone: {
+          updateMemory: ({ event }) => ({ sendLog: `done:${event.receipt}` }),
+        },
         SendUnsureOutcome: {
           updateMemory: ({ event }) => ({ sendLog: `unknown:${event.tag}` }),
         },
