@@ -362,3 +362,7 @@ note 2026-11-26T00:31:54Z
 note 2026-11-26T01:11:12Z
     Host B builder 4 handed over at a17d22852 (66 of 67 stress files green, 5 of 6 seam files ported); builder 5 started
     from the T136 resume note.
+
+note 2026-11-26T02:46:23Z
+    Host B at review (through 9add3134d; seam.ts gone; 67 of 67 stress files green); the decline routing bug and the I15
+    seed-25 breach go to the close review, the surface unhandled errors to @task.V3.T111.

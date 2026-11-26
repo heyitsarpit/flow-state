@@ -1830,6 +1830,11 @@ tasks
             [decided: user 2026-11-25] "will take recommendations" (R23): no ref quarantine (Actors R23 as revised); the
             gap it leaves goes here: a tab that dies without dispose() reports each cleanup failure, best effort, on
             pagehide through the host report, shown in a real browser and by a Story.
+        comment     2026-11-26T02:46:22Z
+            Routed from Host B's close (orchestrator, 2026-11-26): tests/surface/surface.test.ts listeners throw on
+            purpose and the report reaches globalThis.reportError, which nub rethrows, giving 31 to 120 unhandled errors
+            per suite run, so the run exits 1 with tests green. The host platform's report path is this Task's: make the
+            report observable without rethrowing in tests, red first.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
