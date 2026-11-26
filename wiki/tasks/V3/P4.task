@@ -3844,7 +3844,7 @@ tasks
 
     T165
         title       Endings reach the copy that started them, not its address
-        status      draft
+        status      in_progress
         priority    high
         description
             An owed ending reaches the fragment copy that started its work, never a later copy at the same address, and

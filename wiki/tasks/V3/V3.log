@@ -344,3 +344,6 @@ note 2026-11-26T04:30:16Z
 note 2026-11-26T04:30:41Z
     Host B PASS at 5eaf67ff6 (re-review 3cc080451): T97, T146, T136 done; page T136-host-b written; naive eviction run
     at the close. Next: @task.V3.T165.
+
+note 2026-11-26T04:31:21Z
+    @task.V3.T165 started: requirements lead (Opus, high), one design for endings that find their copy by address.
