@@ -14,17 +14,17 @@ description
     are rewritten with skill:to-epic and skill:to-task when the phase starts; until then they hold only the order, the
     Plan links and the blockers.
 
-    **Order:** @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T48, @task.V3.T115,
-    @task.V3.T28, @task.V3.T27, @task.V3.T49, @task.V3.T29, @task.V3.T30, @task.V3.T116, @task.V3.T108, @task.V3.T31:
-    the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its proposal), with T31 last since it ends on
-    the user's acceptance (re-plan section 8, the user, 2026-11-18). T98 (construction trust, moved here from P9 by
-    hand, the user, 2026-11-25; wk has no move) comes first: every feature builds on constructed values. Streams come
-    before the entity store, and lazy features (T48) before server data (T115); re-planned by the breakdown review, the
-    orchestrator, 2026-11-20. A `blocked_by` link is a real dependency only; where several Tasks are ready, take the
-    earliest in this order.
+    **Order:** @task.V3.T169, @task.V3.T98, @task.V3.T114, @task.V3.T106, @task.V3.T25, @task.V3.T24, @task.V3.T48,
+    @task.V3.T115, @task.V3.T28, @task.V3.T27, @task.V3.T49, @task.V3.T29, @task.V3.T30, @task.V3.T116, @task.V3.T108,
+    @task.V3.T31: the fixture catalog's steps 11 to 18 (T108, split from T30, waits on its proposal), with T31 last
+    since it ends on the user's acceptance (re-plan section 8, the user, 2026-11-18). T98 (construction trust, moved
+    here from P9 by hand, the user, 2026-11-25; wk has no move) comes first: every feature builds on constructed values.
+    Streams come before the entity store, and lazy features (T48) before server data (T115); re-planned by the breakdown
+    review, the orchestrator, 2026-11-20. A `blocked_by` link is a real dependency only; where several Tasks are ready,
+    take the earliest in this order.
 
-    **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec, with a planted
-    fault for each new rule; skill:check-runtime where users touch it; skill:check-task per Task.
+    **Verified by:** per feature, Story tests, run rules and compile-time tests written from its Spec;
+    skill:check-runtime where users touch it; skill:check-task per Task.
 
     **One iteration:** the next ready Task: its feature Spec, its requirements as failing checks, the code, an
     independent skill:check-task.
@@ -38,8 +38,8 @@ description
 
     **Caught by:** skill:check-runtime on the real interface.
 
-    **Gates:** `nub run faults`, which rejects the dead core and the named faults in
-    code:packages/flow-state-v3/tests/faults.ts; `nub run verify`.
+    **Gates:** `nub run check` and `nub run test` per slice (stress, sweeps and `nub run faults` stay out of the
+    per-Task loop until phase exit or user demand, the user, 2026-11-26); `nub run verify` at phase exit.
 
     **Failure limit:** none (the user, 2026-11-22): a repeated root cause is recorded on the slice's Tasks and the run
     goes on (@epic.V3, Limits).
@@ -68,7 +68,75 @@ comment 2026-11-25T09:33:42Z
     [deferred: user 2026-11-25] At P5's start, decide the multi-tab model before any persistence Task:
     @proposal.tab-takeover, section "Deferred decision: multi-tab scope" (options, nuances, records it changes), with
     @proposal.tab-takeover-review. Reopen if: P5 starts.
+comment 2026-11-26T10:55:00Z
+    [decided: user 2026-11-26] At P5's start: resolve @proposal.tab-takeover and @proposal.react-instrumentation-bippy,
+    and run a short design pass for the four explicit P5 holes (@task.V3.T25 Streams Spec, @task.V3.T24/@task.V3.T125/
+    @task.V3.T126 Entity Store H8 & H12, @task.V3.T48 Lazy Q7, @task.V3.T115 Hydrate merge H4) before building them.
+    Stale per-Task `nub run faults` and `stress` bullets stripped from P5 draft tasks to match the 2026-11-26 deferral.
 tasks
+    T169
+        title       CLI prettification and code-mode outputs: flat --format json, step-grouped text and traceView
+        status      draft
+        priority    high
+        satisfies   [@plan.CommandLine.O1, @plan.CommandLine.O2, @plan.CommandLine.O3]
+        description
+            Upgrade `flow check`, `flow story list`, `flow story run` and `flow trace` into a high-signal debugging
+            helper optimized for both code-mode JS scripts (`--format json` + `traceView(run)`) and direct reading
+            (`--format text`, step-grouped and compacted), per @proposal.cli-output-and-code-mode (accepted 2026-11-26,
+            Q1 A to Q5 A). Keeps `flow graph` and `flow explain` separate and deferred in @task.V3.T154.
+
+            **Why now:** placed at the front of P5 so agents use clean traces, real `story run` errors and flat JSON
+            throughout P5 instead of waiting for @task.V3.T29 and @task.V3.T31 at the end.
+
+            **Read first:** @proposal.cli-output-and-code-mode (full spec, JSON shapes and before/after examples),
+            @plan.CommandLine (O1-O3), @plan.Inspection (O5), code:packages/flow-state-v3/src/host/trace.ts,
+            code:packages/flow-state-v3/src/host/cli/main.ts,
+            code:packages/flow-state-v3/src/host/cli/check.ts, code:packages/flow-state-v3/src/core/evidence.ts.
+
+            **Approach:**
+            - Capture: add `now: number` and `step: number` to `TraceEvent`, copy `Batch.reason` and `Batch.removes`
+              into `TraceRecord.Write`, and carry `step`, `now` and partial `trace` on `StoryFailed`, `StoryTurnLimit`
+              and `FlowError` rejections.
+            - Sanitize: one shared sanitizer at the CLI/`traceView` boundary strips `Flow.private` memory fields (Q2 A,
+              with `{ includePrivate: true }` for internal tests), escapes `UNSAFE` control/bidi characters, and never
+              emits raw `Cause`, stacks or internal closure paths.
+            - Code-mode JSON & `traceView`: add `--format text|json` (default `text`) across `check`, `story list`,
+              `story run` and `trace` using `{ version: 1, command, status, data, diagnostics }` on stdout (and stderr
+              with `status: "failed"` on exit `2`). Flat plain-JS records (no `Option`/`TaggedEnum` wrappers),
+              precomputed `step`, `now`, `tab`, short attempt aliases (`pay#1`), `diff` by default (Q4 A; `--full` for
+              full memory), and `summary`/`steps`/`checkpoints` beside `events`. Export `traceView(run, options?)` from
+              `flow-state/testing` (Q3 A).
+            - Text defaults: make step-grouped, compacted output the default for both `flow trace` and `render(trace,
+              "text")` (Q1 A; add `render(trace, "raw")` and `render(trace, "json")`), hiding routine
+              `Task`/`Report`/`Write flush` noise unless `--all`, truncating large text `diff` values (strings > 80
+              chars, arrays > 3 items), printing dropped fields (`Issue.slot`, `Turn.steps`/`skipped`,
+              `Part.address`/`cause`/`emits`), and adding `--step`, `--actor`, `--issues`, `--all`, `--limit` (default
+              200 in text). Surface real errors + last ~10 trace lines + `next:` hint in `flow story run`; collapse
+              clean apps into one summary line in `flow check` and add `--app <id>` (matching `entry.app.id`) to `check`
+              and `story list`.
+
+            May change: `packages/flow-state-v3/src/host/trace.ts`, `src/host/cli/`, `src/host/testing/run.ts`,
+            `src/host/testing/steps.ts`, `src/host/testing/index.ts`, `tests/cli/`, `tests/transfers/trace.test.ts`,
+            `tests/tooling-faults.ts`. Evidence: this Task's comments.
+        acceptance
+            - `flow check`, `flow story list`, `flow story run` and `flow trace` all support `--format text|json` with
+              the unified `{ version: 1, command, status, data, diagnostics }` envelope on stdout (and stderr on exit
+              `2` failures), with zero mixed logs or ANSI.
+            - `flow trace --format json` and `traceView(run)` from `flow-state/testing` return identical flat plain-JS
+              structures (`summary`, `steps`, `checkpoints`, `events`) with no `Option`/`TaggedEnum` nesting, `diff` by
+              default (`--full` for full memory), `now`, `step`, short attempt aliases (`pay#1`), `Issue.slot`,
+              `Turn.steps`/`skipped`, and `Flow.private` stripped.
+            - `flow trace` and `render(trace, "text")` default to step-grouped, compacted text (`render(trace, "raw")`
+              keeps the flat format), hiding routine `Task`/`Write flush` noise (`--all` shows them), truncating large
+              text `diff` values, supporting `--step`, `--actor`, `--issues`, `--all` and `--limit` (default 200).
+            - `flow story run` prints the real failure (`step`, `now`, error summary, recent trace lines, `next:` hint)
+              on rejected runs and a checkpoint summary (`@now`, actor states, unsettled writes, denial/issue counts) on
+              passing runs; `flow check` collapses clean apps into one summary line and supports `--app <id>` (as does
+              `flow story list`, matching `entry.app.id`).
+            - `tests/transfers/lost-then-reload.trace.txt`, `tests/cli/` and `tests/tooling-faults.ts`
+              (`trace-own-path`) are updated; `nub run check` and `nub run test` pass.
+            - Types: `traceView` in `flow-state/testing` and `render(trace, "text" | "raw" | "json")` are pinned
+              two-sided in `tests/types/` under @convention.public-types.
     T25
         title       Streams
         status      draft
@@ -96,8 +164,8 @@ tasks
               `position: "seq"` types with no annotation, and `position: "sequence"` is a type error (Operations O4).
               Pinned two-sided under @convention.public-types (PT7).
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
-              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a planted fault per
-              new rule).
+              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
+              per new runtime rule).
     T24
         title       Entity store
         status      draft
@@ -128,8 +196,8 @@ tasks
               for `entity({ id: "Kanban/Card", fields: { id: Schema.String, title: Schema.String }, primaryKey: "id" })`
               (`Record` name open). Pinned two-sided under @convention.public-types (PT7).
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
-              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a planted fault per
-              new rule).
+              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
+              per new runtime rule).
     T27
         title       Multi-tab
         status      draft
@@ -162,7 +230,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R7,
               @spec.Host.I11, @spec.Host.I12; the Invariants its tests check after every step are @spec.Host.I11 and
               @spec.Host.I12 (tests T1, T2, T7–T9).
@@ -222,7 +290,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
               @spec.Records.R13, @spec.Records.R17, @spec.Records.I14, @spec.Records.I16, @spec.Changes.R26,
               @spec.Changes.I14; the Invariants its tests check after every step are @spec.Records.I3,
@@ -274,7 +342,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R20,
               @spec.Records.I3, @spec.Records.I5, @spec.Operations.R1, @spec.Operations.I16, @spec.Host.R5,
               @spec.Host.R6, @spec.Host.I8, @spec.Host.I9; the Invariants its tests check after every step are
@@ -329,7 +397,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R2,
               @spec.Host.I6, @spec.Operations.R8, @spec.Operations.I11; the Invariants its tests check after every step
               are @spec.Host.I2, @spec.Host.I3, @spec.Host.I6 (tests T1, T6, T8), @spec.Operations.I4,
@@ -391,7 +459,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R9,
               @spec.Host.R13, @spec.Host.I22, @spec.Host.I23; the Invariants its tests check after every step are
               @spec.Host.I17, @spec.Host.I22, @spec.Host.I23.
@@ -415,6 +483,9 @@ tasks
             [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q4, Q5 A and Q8: trace --view refusals;
             Evidence Denied.at and guard and a schedule Turn.cause now, Emitted.listeners later with the Host; machine
             and fragment Stories listed by story list and run with kind machine.
+        comment     2026-11-26T11:30:00Z
+            Builds on @task.V3.T169's shared JSON envelope, sanitizer, `traceView` and step-grouped trace renderer
+            (@proposal.cli-output-and-code-mode, accepted 2026-11-26); do not duplicate them here.
 
     T31
         title       CLI outputs designed for people
@@ -447,13 +518,17 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R4,
               @spec.Types.R5, @spec.Host.R13; the Invariants its tests check after every step are @spec.Types.I6,
               @spec.Types.I9 (tests T4, T6, T8, T9) and @spec.Host.I22.
         comment     2026-11-24T22:15:36Z
             Takes from the Errors and CLI slice (the user, 2026-11-25): the exact CLI output layouts of check, explain
             and graph, the name of check's silencing option and of its result document.
+        comment     2026-11-26T11:30:00Z
+            Builds on @task.V3.T169's shared JSON envelope, sanitizer and step-grouped text layouts for `check`, `story`
+            and `trace` (@proposal.cli-output-and-code-mode, accepted 2026-11-26); this Task tunes visual polish, mocks
+            and `graph`/`explain` layouts for user acceptance.
     T30
         title       React and Next.js bindings
         status      draft
@@ -507,7 +582,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R2,
               @spec.Host.R3, @spec.Host.R15, @spec.Host.I3, @spec.Host.I4, @spec.Host.I24, @spec.Changes.R19,
               @spec.Changes.R20; the Invariants its tests check after every step are @spec.Host.I2 to @spec.Host.I4,
@@ -613,7 +688,7 @@ tasks
             - @plan.Rules.V1 to @plan.Rules.V7 pass (V6: nothing judges outside a Story); V8 passes for host Stories and
               for `Story.fragment` (built by @task.V3.T109).
             - Rule cost on the suite is measured with rules on and off and recorded in a comment on this Task.
-            - `nub run check`, the suite and stress pass.
+            - `nub run check` and the suite pass.
             - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
               two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
@@ -622,7 +697,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R9,
               @spec.Types.I12, @spec.Types.I13, @spec.Types.Q19, @spec.Host.R8, @spec.Host.R11, @spec.Host.R12,
               @spec.Host.I14, @spec.Host.I15, @spec.Host.I25; the Invariants its tests check after every step are
@@ -677,8 +752,8 @@ tasks
               types, and `{ at: "payed" }` is a type error (Testing O9). Pinned two-sided under
               @convention.public-types (PT7).
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
-              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a planted fault per
-              new rule).
+              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
+              per new runtime rule).
 
     T114
         title       Run verdict: what fails a run
@@ -733,7 +808,6 @@ tasks
               (@spec.Host.R8, @spec.Host.R11, @spec.Host.R13), each shown by a Story test.
             - `storyCompiled` refuses `RulesDiffer` and proves terminals at Story start, and a throwing rule is
               `RuleThrew` (@spec.Host.I25, @spec.Host.I21), each shown by a Story test.
-            - Each new rule has a planted fault that `nub run faults --only` catches.
             - `nub run check` and the suite pass.
             - Types: `propertyTest` rejects with `PropertyTestFailed`, whose `result` carries the Story's definitions
               (not `AnyDefinition`); if `verdictOf` is exported it returns the closed verdict union (@plan.Testing.O6).
@@ -745,7 +819,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R8 to
               @spec.Host.R14, @spec.Host.I13 to @spec.Host.I17, @spec.Host.I21 to @spec.Host.I23; the Invariants its
               tests check after every step are @spec.Host.I13 to @spec.Host.I18, @spec.Host.I21 to @spec.Host.I23 (tests
@@ -823,7 +897,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
               @spec.Records.R17, @spec.Records.R18, @spec.Records.I19, @spec.Operations.R12, @spec.Operations.I24; the
               Invariants its tests check after every step are @spec.Records.I14, @spec.Records.I19 (tests T10),
@@ -851,8 +925,8 @@ tasks
               and navigation (@plan.ServerRendering.O7).
             - Each proof runs on the real host, and a fault planted in the hydrate path is caught there.
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
-              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a planted fault per
-              new rule).
+              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
+              per new runtime rule).
 
     T125
         title       Entity store: confirmed records
@@ -881,7 +955,6 @@ tasks
             runs skill:to-design first.
         acceptance
             - The entity record's reference table is total, shown by the type and by a mutation test over its alphabet.
-            - Each new rule has a planted fault that `nub run faults` catches.
             - Types: none. Both this Task and @task.V3.T126 build internal entity records; "shown by the type" here is
               an internal exhaustiveness pin, not a public word.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
@@ -890,7 +963,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R9,
               @spec.Records.R15, @spec.Records.R18, @spec.Records.I8, @spec.Records.I10; the Invariants its tests check
               after every step are @spec.Records.I8, @spec.Records.I10, @spec.Records.I16, @spec.Records.I18,
@@ -920,7 +993,6 @@ tasks
             open hole H8); this Task runs skill:to-design first.
         acceptance
             - A claim whose head is gone never leaves a field unconfirmed, shown by a reload sequence test.
-            - Each new rule has a planted fault that `nub run faults` catches.
             - Types: none. It builds internal entity records, as @task.V3.T125 does; no public word is added.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
@@ -928,7 +1000,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R16,
               @spec.Records.R18, @spec.Records.I6, @spec.Records.I7, @spec.Records.I11; the Invariants its tests check
               after every step are @spec.Records.I5 to @spec.Records.I7, @spec.Records.I11, @spec.Records.I19 (tests
@@ -967,7 +1039,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R10, @spec.Operations.R11, @spec.Operations.I19, @spec.Operations.I23, @spec.Types.R11,
               @spec.Types.R13, @spec.Types.I4, @spec.Types.I5; the Invariants its tests check after every step are
@@ -1104,7 +1176,7 @@ tasks
             - No `~owner`, `~flow` or `HandleId` remains in `src/`; a Flow-made value is recognised only by its
               `flow-state/Made` mark and the owner compare (@spec.Operations.R10).
             - No builder reads its arguments: each called with an all-traps-throw Proxy returns a value.
-            - `nub run check`, the suite and stress pass; `nub run faults --only` catches this Task's planted faults.
+            - `nub run check` and the suite pass.
             - Types: the typed surfaces this acceptance names above are held to @convention.public-types: an exact
               two-sided pin in `tests/types/` and a user snippet with no annotation for each.
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
@@ -1113,7 +1185,7 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new rule has a planted fault that `nub run faults` catches. See the existing tests
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R10, @spec.Operations.I19, @spec.Types.R13, @spec.Types.I4; the Invariants its tests
               check after every step are @spec.Operations.I19 (tests T5, T6), @spec.Types.I4 (tests T7, T9).

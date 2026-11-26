@@ -380,3 +380,13 @@ note 2026-11-26T08:33:26Z
 note 2026-11-26T08:58:24Z
     T167 PASS at 9c2042f8c (build 19 min, review 10 min): done; page written; nits to @task.V3.T164. Next: the browser
     slice @task.V3.T111.
+
+note 2026-11-26T10:57:20Z
+    Amendment (2026-11-26, user): feature slices use 2 sidecars (blind spec-checker + adversary) and defer the per-slice
+    coverage sidecar; @task.V3.T168 added in P9 for fast faults/sweeps; P5 stale faults/stress bullets stripped and P5
+    start checklist noted.
+
+note 2026-11-26T11:31:29Z
+    Accepted @proposal.cli-output-and-code-mode (Q1-Q5 A, 2026-11-26, user): created @task.V3.T169 at the front of P5
+    for flat code-mode --format json, step-grouped text and traceView; @task.V3.T29 and @task.V3.T31 build on it;
+    @task.V3.T154 stays deferred.
