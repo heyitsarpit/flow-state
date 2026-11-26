@@ -55,8 +55,8 @@ export const consolidationFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/incarnations.ts",
-        find: "    ledger.suspend(actor, forgetting);",
-        replace: "    if (!forgetting) ledger.suspend(actor, false);",
+        find: "    else ledger.suspend(actor, forgetting);",
+        replace: "    else if (!forgetting) ledger.suspend(actor, false);",
       },
     ],
   },
