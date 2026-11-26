@@ -3911,3 +3911,11 @@ tasks
             the generic sweeps (rules/sweep, sweep-5, sweep-6, seeds), which judge the two seed-25 Stories now
             registered in draft's manifest; those shards stay red, masking other Stories in them, until the release fix
             lands. Next: the user's Q1 and Q2, then the build.
+        comment     2026-11-26T05:12:19Z
+            [decided: agent orchestrator 2026-11-26] On the requirements lead's questions: (1) A: the acceptance narrows
+            to "a re-added copy hears none of its predecessor's read endings and none of a released Attempt's; an
+            unreleased write's ending reaches it" (Changes R3 and R17; kanban's comment answer); the orchestrator wrote
+            the old wording, and B would lose kanban's ending. (2) A: reset values join the subject only when a fixture
+            needs it; until then the gap lands as an inverted test titled by the subject rule if a fixture can express
+            it cheaply, else stays a comment here. Why: correctness first; no saved-format step without a case. Reverse:
+            B for each.
