@@ -2,7 +2,12 @@ import { eslintCompatPlugin } from "@oxlint/plugins";
 
 import { noAllocationInLoopRule } from "./rules/typescript/no-allocation-in-loop.ts";
 import { noAnonymousDefaultExportRule } from "./rules/typescript/no-anonymous-default-export.ts";
+import { noClockRule } from "./rules/typescript/no-clock.ts";
+import { noEntropyRule } from "./rules/typescript/no-entropy.ts";
+import { noIdTextRule } from "./rules/typescript/no-id-text.ts";
+import { noJsonStringifyRule } from "./rules/typescript/no-json-stringify.ts";
 import { noThrowInCoreRule } from "./rules/typescript/no-throw-in-core.ts";
+import { noTimersRule } from "./rules/typescript/no-timers.ts";
 import { noArrayFromThenMapRule } from "./rules/typescript/no-array-from-then-map.ts";
 import { noBivariantCallbackRule } from "./rules/typescript/no-bivariant-callback.ts";
 import { noChainedTypeAssertionsRule } from "./rules/typescript/no-chained-type-assertions.ts";
@@ -54,19 +59,25 @@ import { useExportTypeRule } from "./rules/typescript/use-export-type.ts";
 import { useImportTypeRule } from "./rules/typescript/use-import-type.ts";
 import { noConstantEffectFlatMapRule } from "./rules/effect/no-constant-effect-flatmap.ts";
 import { noContextTagRule } from "./rules/effect/no-context-tag.ts";
+import { noDiscardedEffectErrorRule } from "./rules/effect/no-discarded-effect-error.ts";
 import { noEagerStatefulEffectSucceedRule } from "./rules/effect/no-eager-stateful-effect-succeed.ts";
 import { noEffectPromiseRule } from "./rules/effect/no-effect-promise.ts";
 import { noEffectRefReadThenWriteRule } from "./rules/effect/no-effect-ref-read-then-write.ts";
 import { noEffectRunnerInDomainRule } from "./rules/effect/no-effect-runner-in-domain.ts";
 import { noEmptyContextMakeUnsafeRule } from "./rules/effect/no-empty-context-make-unsafe.ts";
+import { noHandOptionRule } from "./rules/effect/no-hand-option.ts";
+import { noHandTaggedLiteralRule } from "./rules/effect/no-hand-tagged-literal.ts";
 import { noImplicitEffectConcurrencyRule } from "./rules/effect/no-implicit-effect-concurrency.ts";
 import { noManualEffectErrorTagRule } from "./rules/effect/no-manual-effect-error-tag.ts";
-import { noHandTaggedLiteralRule } from "./rules/effect/no-hand-tagged-literal.ts";
-import { noTagLiteralComparisonRule } from "./rules/effect/no-tag-literal-comparison.ts";
 import { noManualTagComparisonRule } from "./rules/effect/no-manual-tag-comparison.ts";
+import { noMutableClosureStateInEffectRule } from "./rules/effect/no-mutable-closure-state-in-effect.ts";
 import { noNumericDurationRule } from "./rules/effect/no-numeric-duration.ts";
 import { noObjectIterationResultCastRule } from "./rules/effect/no-object-iteration-result-cast.ts";
+import { noOptionToArrayLoopRule } from "./rules/effect/no-option-to-array-loop.ts";
+import { noTagChainRule } from "./rules/effect/no-tag-chain.ts";
+import { noTagLiteralComparisonRule } from "./rules/effect/no-tag-literal-comparison.ts";
 import { preferEffectNativeTaggedTypesRule } from "./rules/effect/prefer-effect-native-tagged-types.ts";
+import { requireEffectCallbackCleanupRule } from "./rules/effect/require-effect-callback-cleanup.ts";
 import { noServiceShapeParameterExtractionRule } from "./rules/effect/no-service-shape-parameter-extraction.ts";
 import { noModuleLevelMutableStateRule } from "./rules/effect/no-module-level-mutable-state.ts";
 import { noStatefulEffectConstructionRule } from "./rules/effect/no-stateful-effect-construction.ts";
@@ -82,12 +93,18 @@ const lintBombPlugin = eslintCompatPlugin({
 	rules: {
 		"no-allocation-in-loop": noAllocationInLoopRule,
 		"no-array-from-then-map": noArrayFromThenMapRule,
+		"no-clock": noClockRule,
+		"no-entropy": noEntropyRule,
+		"no-id-text": noIdTextRule,
+		"no-json-stringify": noJsonStringifyRule,
 		"no-throw-in-core": noThrowInCoreRule,
+		"no-timers": noTimersRule,
 		"no-chained-type-assertions": noChainedTypeAssertionsRule,
 		"no-conditional-empty-object-spread": noConditionalEmptyObjectSpreadRule,
 		"no-conditional-array-spread": noConditionalArraySpreadRule,
 		"no-bivariant-callback": noBivariantCallbackRule,
 		"no-context-tag": noContextTagRule,
+		"no-discarded-effect-error": noDiscardedEffectErrorRule,
 		"no-effect-promise": noEffectPromiseRule,
 		"no-unjustified-effect-try-promise": noUnjustifiedEffectTryPromiseRule,
 		"no-effect-runner-in-domain": noEffectRunnerInDomainRule,
@@ -105,11 +122,16 @@ const lintBombPlugin = eslintCompatPlugin({
 		"no-expect-in-if": noExpectInIfRule,
 		"no-for-each": noForEachRule,
 		"no-inward-module-dependency": noInwardModuleDependencyRule,
+		"no-hand-option": noHandOptionRule,
+		"no-hand-tagged-literal": noHandTaggedLiteralRule,
 		"no-implicit-effect-concurrency": noImplicitEffectConcurrencyRule,
 		"no-manual-effect-error-tag": noManualEffectErrorTagRule,
 		"no-manual-tag-comparison": noManualTagComparisonRule,
-		"no-hand-tagged-literal": noHandTaggedLiteralRule,
+		"no-mutable-closure-state-in-effect": noMutableClosureStateInEffectRule,
+		"no-option-to-array-loop": noOptionToArrayLoopRule,
+		"no-tag-chain": noTagChainRule,
 		"no-tag-literal-comparison": noTagLiteralComparisonRule,
+		"require-effect-callback-cleanup": requireEffectCallbackCleanupRule,
 		"no-known-value-widening": noKnownValueWideningRule,
 		"no-inline-import-type-query": noInlineImportTypeQueryRule,
 		"no-local-definite-assignment": noLocalDefiniteAssignmentRule,

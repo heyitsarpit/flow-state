@@ -47,7 +47,7 @@ export const noHandTaggedLiteralRule = defineRule({
 		],
 		messages: {
 			handTagged:
-				"This object literal builds a tagged variant by hand. Use the union's constructor: a Data.taggedEnum constructor (`Shape.Circle({ r })`), a Schema.TaggedUnion constructor (`Union.cases.Name.make({ ... })`), or the domain's event constructor (`Machine.E.Name(...)`); if the type has no constructor yet, define it with Data.TaggedEnum + Data.taggedEnum. Hand-written `_tag` literals skip the constructor and drift from the union. Disable this line with the reason only for a constructor's own implementation, encoded wire/JSON data, or a test asserting raw/malformed input refusal.",
+				"This object literal builds a tagged variant by hand. Use the union's constructor: a Data.taggedEnum constructor (`Shape.Circle({ r })`), a Schema.TaggedUnion constructor (`Union.cases.Name.make({ ... })`), or the domain's constructor; if the type has no constructor yet, define it with Data.TaggedEnum + Data.taggedEnum. Hand-written `_tag` literals skip the constructor and drift from the union. Disable this line with the reason only for a constructor's own implementation, encoded wire/JSON data, or a test asserting raw/malformed input refusal.",
 		},
 	},
 	createOnce(context) {

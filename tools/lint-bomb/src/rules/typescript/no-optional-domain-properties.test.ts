@@ -22,6 +22,14 @@ tester.run("no-optional-domain-properties", noOptionalDomainPropertiesRule, {
 			code: "type Maybe<T> = T | undefined; namespace Wire { export type Maybe<T> = T; } interface Value { value: Wire.Maybe<string>; }",
 			filename: "/project/packages/flow-state-rewrite/src/runtime/value.ts",
 		},
+		{
+			code: 'interface Branded<A> { readonly "~brand"?: A; }',
+			filename: "/project/packages/flow-state/src/core/api/value.ts",
+		},
+		{
+			code: "type Outcome = { readonly ok: true; readonly error?: never } | { readonly ok: false; readonly error: string };",
+			filename: "/project/packages/flow-state/src/core/api/value.ts",
+		},
 	],
 	invalid: [
 		{
@@ -46,6 +54,11 @@ tester.run("no-optional-domain-properties", noOptionalDomainPropertiesRule, {
 		},
 		{
 			code: "interface Value { pair: [string, undefined]; }",
+			filename: "/project/packages/flow-state/src/core/api/value.ts",
+			errors: [{ messageId: "domainProperty" }],
+		},
+		{
+			code: "interface BadExclusion { readonly error?: string | never; }",
 			filename: "/project/packages/flow-state/src/core/api/value.ts",
 			errors: [{ messageId: "domainProperty" }],
 		},

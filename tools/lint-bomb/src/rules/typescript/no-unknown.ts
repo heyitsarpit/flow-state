@@ -86,6 +86,78 @@ function isSchemaBoundaryTypeArgument(
 	return false;
 }
 
+function effectTypeReference(
+	sourceCode: SourceCode,
+	typeName: ESTree.TSTypeName,
+): { readonly module: string; readonly name: string } | null {
+	const path = qualifiedNamePath(typeName);
+	if (path === null) return null;
+	const variable = resolveVariable(sourceCode, path.root);
+	if (variable === null) return null;
+	const [firstPart, secondPart] = path.parts;
+	for (const definition of variable.defs) {
+		if (definition.type !== "ImportBinding" || definition.parent?.type !== "ImportDeclaration") {
+			continue;
+		}
+		const source = definition.parent.source.value;
+		if (source !== "effect" && !source.startsWith("effect/")) continue;
+		const module =
+			source === "effect" ? null : source.slice("effect/".length).replace(/\.js$/, "");
+		if (module !== null && (module.length === 0 || module.includes("/"))) continue;
+		if (definition.node.type === "ImportSpecifier") {
+			const imported =
+				definition.node.imported.type === "Identifier"
+					? definition.node.imported.name
+					: definition.node.imported.value;
+			if (module === null && path.parts.length === 1 && firstPart !== undefined) {
+				return { module: imported, name: firstPart };
+			}
+			if (module !== null && path.parts.length === 0) {
+				return { module, name: imported };
+			}
+		}
+		if (definition.node.type === "ImportNamespaceSpecifier") {
+			if (
+				module === null &&
+				path.parts.length === 2 &&
+				firstPart !== undefined &&
+				secondPart !== undefined
+			) {
+				return { module: firstPart, name: secondPart };
+			}
+			if (module !== null && path.parts.length === 1 && firstPart !== undefined) {
+				return { module, name: firstPart };
+			}
+		}
+	}
+	return null;
+}
+
+function isAllowedEffectTypeArgument(
+	sourceCode: SourceCode,
+	node: ESTree.TSUnknownKeyword,
+): boolean {
+	let child: ESTree.Node = node;
+	while (child.parent?.type === "TSParenthesizedType") {
+		child = child.parent;
+	}
+	const instantiation = child.parent;
+	if (instantiation?.type !== "TSTypeParameterInstantiation") return false;
+	const reference = instantiation.parent;
+	if (reference?.type !== "TSTypeReference") return false;
+	const index = instantiation.params.indexOf(child as ESTree.TSType);
+	if (index === -1) return false;
+	const effectType = effectTypeReference(sourceCode, reference.typeName);
+	if (effectType === null) return false;
+	if (
+		effectType.module === "Schema" &&
+		(effectType.name === "Codec" || effectType.name === "Schema")
+	) {
+		return index === 1;
+	}
+	return effectType.module === "Cause" && effectType.name === "Cause" && index === 0;
+}
+
 function isConditionalCheckOrExtendsType(node: ESTree.TSUnknownKeyword): boolean {
 	let child: ESTree.Node = node;
 	let current: ESTree.Node | null = node.parent;
@@ -877,6 +949,7 @@ export const noUnknownRule = defineRule({
 					isTypeGuardParameter(context.sourceCode, node) ||
 					isDirectDecoderParameter(context.sourceCode, node) ||
 					isSchemaBoundaryTypeArgument(context.sourceCode, node) ||
+					isAllowedEffectTypeArgument(context.sourceCode, node) ||
 					hasUnknownWaiver(context.sourceCode, node) ||
 					isAllowedByConfiguration(
 						context.filename,

@@ -18,6 +18,13 @@ tester.run("no-unknown", noUnknownRule, {
 		'import { Schema } from "effect"; function parse(value: unknown) { return Schema.decodeUnknownSync(Schema.String)(value); }',
 		'import { Schema as S } from "effect"; const parse = (value: unknown) => S.decodeUnknownSync(S.String)(value);',
 		'import { Schema } from "effect"; type Domain = { id: string }; const DomainSchema = Schema.declareConstructor<Domain, unknown>()([], (value) => value);',
+		'import { Schema } from "effect"; type OutputSchema<A> = Schema.Codec<A, unknown>;',
+		'import { Schema as S } from "effect"; type OutputSchema<A> = S.Codec<A, unknown>;',
+		'import { Schema } from "effect"; type LegacySchema<A> = Schema.Schema<A, unknown>;',
+		'import * as Effect from "effect"; type OutputSchema<A> = Effect.Schema.Codec<A, unknown>;',
+		'import { Cause } from "effect"; type FailureReport = { readonly reason: Cause.Cause<unknown> };',
+		'import * as Cause from "effect/Cause"; type FailureList = ReadonlyArray<Cause.Cause<unknown>>;',
+		'import * as Effect from "effect"; type FailureReason = Effect.Cause.Cause<unknown>;',
 		"const isDomain = (value: unknown): value is { id: string } => typeof value === \"object\" && value !== null;",
 		"try { throw new Error(); } catch (error: unknown) { return error; }",
 		{
@@ -163,6 +170,18 @@ declare function isProfile(value: any): value is Profile;`,
 		{
 			code: 'import { Effect } from "effect"; type Bad = Effect.Effect<string, unknown, unknown>;',
 			errors: [{ messageId: "unknown" }, { messageId: "unknown" }],
+		},
+		{
+			code: 'import { Schema } from "effect"; type BadCodec = Schema.Codec<unknown, string>;',
+			errors: [{ messageId: "unknown" }],
+		},
+		{
+			code: 'import { Schema } from "effect"; type BadSchema = Schema.Schema<unknown>;',
+			errors: [{ messageId: "unknown" }],
+		},
+		{
+			code: 'import { Cause } from "./local-cause.ts"; type BadCause = Cause.Cause<unknown>;',
+			errors: [{ messageId: "unknown" }],
 		},
 		{ code: "const erased = 1 as unknown;", errors: [{ messageId: "unknown" }] },
 		{

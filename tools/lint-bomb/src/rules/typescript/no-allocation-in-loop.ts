@@ -44,17 +44,35 @@ function isFunction(node: ESTree.Node): boolean {
 	);
 }
 
+const nonCollectionNamespaces = new Set([
+	"Cause",
+	"Effect",
+	"Either",
+	"Exit",
+	"Layer",
+	"Match",
+	"Option",
+	"Result",
+	"Schema",
+]);
+
 function isIterationCallback(node: ESTree.Node): boolean {
 	const call = node.parent;
 	if (call?.type !== "CallExpression" || !call.arguments.some((argument) => argument === node)) {
 		return false;
 	}
 	const callee = call.callee;
-	return (
-		callee.type === "MemberExpression" &&
-		callee.property.type === "Identifier" &&
-		iterationMethods.has(callee.property.name)
-	);
+	if (
+		callee.type !== "MemberExpression" ||
+		callee.property.type !== "Identifier" ||
+		!iterationMethods.has(callee.property.name)
+	) {
+		return false;
+	}
+	if (callee.object.type === "Identifier" && nonCollectionNamespaces.has(callee.object.name)) {
+		return false;
+	}
+	return true;
 }
 
 // Repeats per element: inside a loop's body, or inside an iteration method's callback.

@@ -12,10 +12,10 @@ tester.run("no-hand-tagged-literal", noHandTaggedLiteralRule, {
 		'type Ready = { readonly _tag: "Ready" }; declare const value: Ready;',
 		"const record = { _tag: kind, name };",
 		"const record = { _tag: 1 };",
-		"const record = { tag: \"Ready\" };",
+		'const record = { tag: "Ready" };',
 		"const { _tag: tag } = value;",
 		"function read({ _tag: tag }: { _tag: string }) { return tag; }",
-		"const record = { [_tag]: \"Ready\" };",
+		'const record = { [_tag]: "Ready" };',
 		{
 			code: 'const wire = { _tag: "Ready", at: 1 };',
 			filename: "/project/tests/wire.test.ts",

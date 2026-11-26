@@ -12,6 +12,15 @@ tester.run("no-allocation-in-loop", noAllocationInLoopRule, {
 		"for (let i = 0, out = []; i < 3; i++) { use(i); }",
 		"const f = (xs: number[]) => { for (const x of xs) use(...xs); };",
 		"const once = { a: 1 }; const f = () => [once];",
+		"const f = (r: Result.Result<number, { tag: string }>) => Result.flatMap(r, (v) => Result.fail({ tag: String(v) }));",
+		"const f = (o: Option.Option<number>) => Option.map(o, (v) => ({ v }));",
+		"const f = (e: Effect.Effect<number>) => Effect.map(e, (v) => ({ v }));",
+		"const f = (x: Exit.Exit<number>) => Exit.map(x, (v) => ({ v }));",
+		"const f = (c: Cause.Cause<number>) => Cause.map(c, (v) => ({ v }));",
+		"const f = (l: Layer.Layer<number>) => Layer.map(l, (v) => ({ v }));",
+		"const f = (s: Schema.Schema<number>) => Schema.map(s, (v) => ({ v }));",
+		"const f = (m: Match.Matcher<number>) => Match.map(m, (v) => ({ v }));",
+		"const f = (e: Either.Either<number>) => Either.map(e, (v) => ({ v }));",
 		{
 			code: "const f = (xs: number[]) => { for (const x of xs) out.push({ x }); };",
 			options: [{ sourceRoots: ["elsewhere"] }],
@@ -27,7 +36,11 @@ tester.run("no-allocation-in-loop", noAllocationInLoopRule, {
 			errors: [{ messageId: "allocation" }],
 		},
 		{
-			code: "const f = (xs: number[]) => xs.map((x) => ({ x }));",
+			code: "const f = (items: number[]) => items.map((x) => ({ x }));",
+			errors: [{ messageId: "allocation" }],
+		},
+		{
+			code: "const f = (s: Stream.Stream<number>) => Stream.map(s, (x) => ({ x }));",
 			errors: [{ messageId: "allocation" }],
 		},
 		{

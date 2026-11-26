@@ -102,6 +102,27 @@ function propertyType(node: PropertyNode): ESTree.TSType | null {
 		: node.typeAnnotation.typeAnnotation;
 }
 
+function staticPropertyName(node: PropertyNode): string | null {
+	if (node.key.type === "Identifier" && !node.computed) return node.key.name;
+	if (node.key.type === "Literal" && typeof node.key.value === "string") return node.key.value;
+	if (
+		node.key.type === "TemplateLiteral" &&
+		node.key.expressions.length === 0 &&
+		node.key.quasis.length === 1
+	) {
+		return node.key.quasis[0]?.value.cooked ?? node.key.quasis[0]?.value.raw ?? null;
+	}
+	return null;
+}
+
+function isPhantomProperty(node: PropertyNode): boolean {
+	return staticPropertyName(node)?.startsWith("~") ?? false;
+}
+
+function isExclusiveExclusionProperty(node: PropertyNode, type: ESTree.TSType | null): boolean {
+	return node.optional === true && type !== null && unwrapType(type).type === "TSNeverKeyword";
+}
+
 /** Keep configured domain properties required; use Option for expected absence. */
 export const noOptionalDomainPropertiesRule = defineRule({
 	meta: {
@@ -129,11 +150,12 @@ export const noOptionalDomainPropertiesRule = defineRule({
 		let sourceFile = false;
 		let environment: TypeEnvironment | null = null;
 		const check = (node: PropertyNode) => {
+			if (!sourceFile || isPhantomProperty(node)) return;
 			const type = propertyType(node);
+			if (isExclusiveExclusionProperty(node, type)) return;
 			if (
-				sourceFile &&
-				(node.optional === true ||
-					(type !== null && environment !== null && containsNullishType(type, environment)))
+				node.optional === true ||
+				(type !== null && environment !== null && containsNullishType(type, environment))
 			) {
 				context.report({ node, messageId: "domainProperty" });
 			}

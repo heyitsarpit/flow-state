@@ -39,7 +39,17 @@ export const preferInferredReturnTypesRule = defineRule({
   },
   createOnce(context) {
     const check = (node: ESTree.ArrowFunctionExpression | ESTree.Function) => {
-      if (node.body === null || node.returnType === null || node.returnType === undefined) return;
+      if (
+        node.body === null ||
+        node.body === undefined ||
+        node.type === "TSDeclareFunction" ||
+        node.type === "TSEmptyBodyFunctionExpression" ||
+        node.returnType === null ||
+        node.returnType === undefined
+      ) {
+        return;
+      }
+      if (node.returnType.typeAnnotation.type === "TSTypePredicate") return;
       if (!hasReturnTypeReason(context.sourceCode, node)) context.report({ node: node.returnType, messageId: "infer" });
     };
     return { ArrowFunctionExpression: check, FunctionDeclaration: check, FunctionExpression: check };

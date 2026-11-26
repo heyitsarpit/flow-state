@@ -102,6 +102,27 @@ A single widening (`input as unknown`) stays allowed.
 
 This assertion chain replaces type evidence with assertions. Preserve the inferred type or generic relationship; for external input, derive the admitted type from its Schema and decode once at admission.
 
+## no-clock
+
+Opt-in determinism rule: off in lint-bomb's own config. Scope with `exceptPaths` (files or folders to skip, such as host/platform boundaries).
+
+### Prescription
+
+Read wall-clock or monotonic time through Effect's `Clock` or `DateTime`, or an injected clock, so
+deterministic cores and tests reproduce from their seed or test clock. Type positions such as
+`x: Date` are not reported.
+
+**Failing target**
+
+```ts
+const now = Date.now();
+const start = performance.now();
+```
+
+**Shipped message**
+
+`{{name}}` is banned here. Use Effect's Clock or DateTime, or an injected clock, so runs reproduce deterministically.
+
 ## no-conditional-array-spread
 
 ### Prescription
@@ -307,6 +328,26 @@ Context.makeUnsafe(new Map());
 
 Use Context.empty() for an empty context. Context.makeUnsafe retains the supplied Map as its base; do not mutate the map after construction. For populated contexts, prefer typed Context.make or Context.add; reserve Context.makeUnsafe for a documented adapter whose map contract is already established.
 
+## no-entropy
+
+Opt-in determinism rule: off in lint-bomb's own config. Scope with `exceptPaths` (files or folders to skip, such as host/platform boundaries).
+
+### Prescription
+
+Source randomness through Effect's `Random` service or an injected seeded generator rather than
+`Math.random()` or global `crypto`, so runs reproduce deterministically.
+
+**Failing target**
+
+```ts
+const value = Math.random();
+const id = crypto.randomUUID();
+```
+
+**Shipped message**
+
+`{{name}}` is banned here. Use Effect's Random service or an injected seeded generator so runs reproduce deterministically.
+
 ## no-escape-hatch-assertion
 
 ### Prescription
@@ -472,9 +513,30 @@ interface LargeService {
 
 `{{name}}` has {{members}} type members, including properties, methods, and signatures. Review whether this service-like contract groups one cohesive capability. Split independent authority or lifetimes into explicit contracts and compose Service Layers where appropriate; keep operations together when shared invariants require one owner. Member count alone does not justify a split.
 
+## no-hand-option
+
+Scope with `exceptPaths` (files or folders to skip).
+
+### Prescription
+
+Read and construct Effect `Option` values through the `Option` module (`Option.isSome`,
+`Option.isNone`, `Option.match`, `Option.some`, `Option.none`), rather than comparing `_tag`
+against `"Some"` / `"None"`, writing `{ _tag: "Some", value }`, or asserting `expect(x._tag).toBe("Some")`.
+
+**Failing target**
+
+```ts
+if (found._tag === "Some") return found.value;
+const built = { _tag: "None" };
+```
+
+**Shipped message**
+
+`_tag` against "Some" or "None" is a hand-written Option. Read it with `Option.isSome`, `Option.isNone` or `Option.match`; build it with `Option.some(value)` or `Option.none()`.
+
 ## no-hand-tagged-literal
 
-Opt-in: scope with `exceptPaths` (files or folders to skip). Syntactic: it has no type information.
+Opt-in: off in lint-bomb's own config. Scope with `exceptPaths` (files or folders to skip). Syntactic: it has no type information.
 
 ### Prescription
 
@@ -484,7 +546,8 @@ object literal with a string `_tag` skips the constructor and drifts when the un
 object literal with a string-literal `_tag` property is reported, because syntax cannot tell a
 variant from a plain record; objects whose `_tag` is not a string literal and type positions are
 not. Keep the literal, with a line disable naming the reason, for a constructor's own
-implementation or for encoded wire data; use `exceptPaths` for whole files of encoded fixtures.
+implementation, encoded wire data, or a test asserting raw/malformed input refusal; use
+`exceptPaths` for whole files of encoded fixtures.
 
 **Failing target**
 
@@ -494,7 +557,28 @@ movedAfter(memory, card, { _tag: "Refused", title, reason });
 
 **Shipped message**
 
-This object literal builds a tagged variant by hand. Use the variant's constructor: a Data.taggedEnum constructor (`Shape.Circle({ r })`) or, for a Schema.TaggedUnion, `Union.cases.Name.make({ ... })`. Hand-written `_tag` literals skip the constructor and drift from the union. If this is a constructor's own implementation or encoded wire data, disable this line with the reason.
+This object literal builds a tagged variant by hand. Use the union's constructor: a Data.taggedEnum constructor (`Shape.Circle({ r })`), a Schema.TaggedUnion constructor (`Union.cases.Name.make({ ... })`), or the domain's constructor; if the type has no constructor yet, define it with Data.TaggedEnum + Data.taggedEnum. Hand-written `_tag` literals skip the constructor and drift from the union. Disable this line with the reason only for a constructor's own implementation, encoded wire/JSON data, or a test asserting raw/malformed input refusal.
+
+## no-id-text
+
+Scope with `exceptPaths` (files or folders to skip).
+
+### Prescription
+
+Treat minted ids and keys as opaque tokens. Store typed facts beside the id when it is minted and
+read those fields instead of slicing, splitting, regex-testing, parsing numbers out of, or
+rebuilding an id's text.
+
+**Failing target**
+
+```ts
+const prefix = userId.split("|")[0];
+const numeric = Number(id);
+```
+
+**Shipped message**
+
+`{{what}}` reads a fact out of an id's or key's text. Store the fact beside the id when it is minted, typed, and read that field.
 
 ## no-implicit-effect-concurrency
 
@@ -556,6 +640,26 @@ void run;
 Configure explicit nonempty architecture boundaries for this rule; see its options.
 
 Core code must not import the configured boundary `{{root}}`. Depend on the required protocol or capability contract and select implementations at application composition. Use Layer wiring for Effect Services; keep pure transformations as plain functions.
+
+## no-json-stringify
+
+Opt-in determinism rule: off in lint-bomb's own config. Scope with `exceptPaths` (files or folders to skip).
+
+### Prescription
+
+Avoid `JSON.stringify` for equality, map keys, persistence, or display. Use the value's `Schema`
+codec (`Schema.fromJsonString` / `Schema.toCodecJson`), `Schema.toEquivalence`, or Effect's
+formatter instead so serialization is schema-checked and deterministic.
+
+**Failing target**
+
+```ts
+const key = JSON.stringify(value);
+```
+
+**Shipped message**
+
+`{{name}}` is banned here. Not for equality or keys, files or display: use the value's Schema codec, Schema.toEquivalence, or Effect's formatter.
 
 ## no-known-value-widening
 
@@ -1298,27 +1402,30 @@ await runtime.dispose().catch(() => undefined);
 
 This cleanup rejection is converted to success, so the test cannot detect failed cleanup. Await the Promise directly or use assert.rejects for an expected rejection; for Effect cleanup, inspect Effect.exit when the complete Cause matters.
 
-## no-ternary-iife
+## no-tag-chain
+
+Scope with `exceptPaths` (files or folders to skip).
 
 ### Prescription
 
-Express branch-local work through ordinary control flow or a meaningful named boundary. Keep branch
-evaluation lazy and preserve its result; avoid an immediately invoked wrapper whose only role is
-fitting statements into an expression.
+Decide a closed set of tags with `$match` or a total table `satisfies Record<Tag, ...>` so adding a
+variant causes a compile error wherever it must be handled. Chains of `$is` or `_tag` checks in
+`||`/`&&`, `if / else if`, ternaries, consecutive early returns, or `["A", "B"].includes(x._tag)`
+leave every other tag to a silent default.
 
 **Failing target**
 
 ```ts
-const value = enabled ? (() => buildValue())() : fallback;
+const active = Phase.$is("Pending")(phase) || Phase.$is("Running")(phase);
 ```
 
 **Shipped message**
 
-Remove a trivial immediately invoked wrapper; otherwise use explicit branches or a meaningful named function. Preserve lazy branch evaluation and the branch result.
+Two tests of `{{subject}}`'s tag in one chain leave every other tag to a default. Use `$match`, or a table `satisfies Record<Tag, …>`, so a new tag must be decided.
 
 ## no-tag-literal-comparison
 
-Opt-in: scope with `exceptPaths`. Syntactic: it has no type information, so it reports any value.
+Opt-in: off in lint-bomb's own config. Scope with `exceptPaths`. Syntactic: it has no type information, so it reports any value.
 Overlaps `no-manual-tag-comparison` on Effect values (both report).
 
 ### Prescription
@@ -1339,6 +1446,24 @@ if (archive._tag === "Refused") handle(archive);
 Test the variant with the union's guard: `$is("Name")` from Data.taggedEnum, or `.isAnyOf(["Name"])` from Schema.TaggedUnion. A `_tag` string comparison is not checked against the union's cases. If the value is unknown wire data or a foreign shape, disable this line with the reason.
 
 Dispatch with the union's `$match` from Data.taggedEnum or `.match` from Schema.TaggedUnion, which check that every case is handled. A `switch` on `_tag` does not.
+
+## no-ternary-iife
+
+### Prescription
+
+Express branch-local work through ordinary control flow or a meaningful named boundary. Keep branch
+evaluation lazy and preserve its result; avoid an immediately invoked wrapper whose only role is
+fitting statements into an expression.
+
+**Failing target**
+
+```ts
+const value = enabled ? (() => buildValue())() : fallback;
+```
+
+**Shipped message**
+
+Remove a trivial immediately invoked wrapper; otherwise use explicit branches or a meaningful named function. Preserve lazy branch evaluation and the branch result.
 
 ## no-throw-in-core
 
@@ -1386,6 +1511,27 @@ Effect.gen(function* () {
 **Shipped message**
 
 Yield Effect.fail with a tagged error for expected failure, or Effect.die for an invariant defect. Native throw bypasses the typed E channel, but does not inherently bypass Effect finalizers. Compose the Effect without starting a nested runtime.
+
+## no-timers
+
+Opt-in determinism rule: off in lint-bomb's own config. Scope with `exceptPaths` (files or folders to skip, such as host/platform boundaries).
+
+### Prescription
+
+Avoid ambient timers and microtask scheduling (`setTimeout`, `clearTimeout`, `setInterval`,
+`queueMicrotask`). Express delays and schedules through Effect's `Clock`, `Schedule`, or
+`Effect.sleep` so execution stays deterministic and testable with `TestClock`. Type positions such
+as `ReturnType<typeof setTimeout>` are not reported.
+
+**Failing target**
+
+```ts
+setTimeout(() => retry(), 100);
+```
+
+**Shipped message**
+
+`{{name}}` is banned here. Use Effect's Clock, Schedule, or Effect.sleep instead of ambient timers so runs stay deterministic and testable.
 
 ## no-unjustified-effect-try-promise
 
@@ -1712,3 +1858,89 @@ type Result = Value;
 **Shipped message**
 
 This import is used only as a type. Use top-level `import type { ... }` so runtime dependencies remain explicit. Preserve any required module side effects with a separate side-effect import.
+
+## no-discarded-effect-error
+
+### Prescription
+
+Accept and inspect, preserve, or wrap the upstream error or cause in Effect error handlers instead
+of passing a 0-argument callback that drops failure context.
+
+**Failing target**
+
+```ts
+import { Effect } from "effect";
+
+Effect.tryPromise({
+  try: () => fetch("/api"),
+  catch: () => new Error("failed"),
+});
+```
+
+**Shipped message**
+
+Error handler takes 0 parameters and silently discards the upstream error/cause. Accept the parameter (for example, `(error) => ...` or `(cause) => ...`) and inspect, preserve, or wrap it instead of dropping failure context.
+
+## no-mutable-closure-state-in-effect
+
+### Prescription
+
+Keep mutable state inside an Effect workflow in a `Ref` instead of reassigning outer `let`
+variables across runs or fibers.
+
+**Failing target**
+
+```ts
+import { Effect } from "effect";
+
+let count = 0;
+const inc = Effect.sync(() => {
+  count += 1;
+});
+```
+
+**Shipped message**
+
+Reassigning outer `let` variable `{{name}}` inside an Effect workflow shares mutable closure state across runs and fibers. Use `Ref.make` with `Ref.update` / `Ref.modify` instead.
+
+## no-option-to-array-loop
+
+### Prescription
+
+Branch on `Option` presence with `Option.isSome` or `Option.match` instead of allocating a
+0/1-element array via `Option.toArray(...)` just to iterate over it.
+
+**Failing target**
+
+```ts
+import { Option } from "effect";
+
+for (const value of Option.toArray(opt)) {
+  use(value);
+}
+```
+
+**Shipped message**
+
+Iterating over `Option.toArray(...)` allocates a 0/1-element array per iteration just to branch on presence. Use `if (Option.isSome(opt))` or `Option.match` instead.
+
+## require-effect-callback-cleanup
+
+### Prescription
+
+Return a cleanup Effect from every `Effect.callback` handler so fiber interruption releases
+listeners, timers, locks, or handles cleanly.
+
+**Failing target**
+
+```ts
+import { Effect } from "effect";
+
+Effect.callback((resume) => {
+  subscribe((value) => resume(Effect.succeed(value)));
+});
+```
+
+**Shipped message**
+
+Effect.callback callback must return a cleanup Effect (for example, `return Effect.sync(() => ...)` or `return Effect.void`) so fiber interruption releases listeners, timers, or handles.
