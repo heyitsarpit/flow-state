@@ -3029,7 +3029,7 @@ tasks
 
     T148
         title       Slice: Plan-to-types parity
-        status      in_progress
+        status      review
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -3303,10 +3303,31 @@ tasks
             `Declined -> StillUnknown` (`fake.ts:534-539`, `bank.ts:27-31`, `cells.ts:185-191`); `vp test
             pending/operations-endings.test.ts` 0/4 on unbuilt targets; hygiene clean (`0` Task IDs / outside reads).
             Sidecar (`93e45ba0`, blind): verified `drop({ at: "request" })` -> `StillUnknown` and clean hygiene.
+        comment     2026-11-26T23:09:19Z
+            Builder -> Close Reviewer handoff:
+            1. Code commit: 536a30003 (red->green pair: 5e2321f3b -> 536a30003 across T149-T152).
+            2. Checks at 536a30003: nub run check 0 errors (7 large-file warnings), check:toolchain ok, lint:rules ok,
+               build ok (16 apps), api-reference --check + docs:build ok; vp test --typecheck (tests/types/ +
+               derive.test-d.ts) 243/243 passed (0 delete-when-built left, ErasedIn Census green).
+            3. Default suite (unpiped nub run test): 27517 passed, 60 failed = 58 pre-existing T154 (catalog 5, cli 51,
+               construction-value 1, silent-drops 1) + 2 CPU timeouts (lanes.test.ts, cart-lines.test.ts) that passed
+               12/12 alone in 4.1s; 0 unhandled errors.
+            4. Browsers: Chrome 52/52 passed (31.1s, [hide-timing] 50=42.00us/actor / 2.10ms, strictIDB=3.20ms;
+               200=16.00us/actor / 3.20ms, strictIDB=6.80ms). Safari unattended: store 24/24 (1.0s) and react
+               [hide-timing] (50=20.00us/actor / 1.00ms, strictIDB=8.00ms; 200=20.00us/actor / 4.00ms,
+               strictIDB=28.00ms) + Persistence O4/bfcache/BootFailed passed; display-bound hide skipped and
+               backgrounded window stalled fixtures-replay/ProviderGrace timers.
+            5. Hygiene & promotion: 0 T148-T152 ids / 0 outside imports / 0 delete-when-built (rg); promoted all 7
+               pending fixtures & 4 pending tests (+ core/read-rows.test.ts); marked fixture-catalog.md check(s, event)
+               built; sidecar log: none (built directly by lead).
+            6. Reviewer focus: single lane.head owner in core/lane-moves.ts + union Row (zero Row casts) and updated
+               faults (nested-placement-refused in schedule-faults.ts); StepOf<Ds> crossing in samples.ts
+               (MOST_IN_TESTING=11 in derivation.test.ts), covariant Parts<Ds>.Tree in select.ts/steps.ts/inspect.ts,
+               and Types.spec Q10/Q11 + specs.log R1 revision.
 
     T149
         title       Unknown endings by reason and the whole mapper context
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3345,7 +3366,7 @@ tasks
               Requirements covered and the Invariants checked after every step.
     T150
         title       Write rows complete and typed, and a typed row lookup
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3401,7 +3422,7 @@ tasks
             keeps one key per operation, so a keyed read's other rows may be lost.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3441,7 +3462,7 @@ tasks
             code:packages/flow-state-v3/src/core/schedules.ts#rechecked passes only the root.
     T152
         title       Read placements typed and pinned, and the loose public types closed
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
         description
