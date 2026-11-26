@@ -41,6 +41,11 @@ proposed:
     the 10-minute cap, heats the laptop, and killing `vp` alone left `vitest` running.
 22. **Count reds per row at sizing, and expect builder rotation.** Host A ran about 285 reds through four builders;
     rotation worked because each left a resume comment with ordered next steps.
+23. **A deeper sweep pays for itself** (slice T136): crossing lifecycle steps to depth 5 found three real lost or
+    rolled-back saves no hand-written Story had; most of its other breaches were the run rules' own false alarms,
+    so a new sweep's first findings need a wrong-side replay before any fix.
+24. **Builders stop for every ruling** (slice T136): five builders and several mid-build stops each waited on a call
+    the orchestrator could make at once; a brief that lists the expected rulings up front would keep builds going.
 
 ## Already merged
 

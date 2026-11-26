@@ -98,11 +98,6 @@ tasks
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a planted fault per
               new rule).
-        comment     2026-11-23T04:21:27Z
-            [decided: agent orchestrator 2026-11-23] Owns subscribe.each placements only (@plan.Operations.O6,
-            @plan.Machines activities); .each needs @task.V3.T110. Plain O.x.subscribe placements stay with
-            @task.V3.T123 (its acceptance builds placements; corrected the same day). Why: production has no subscribe
-            or stream yet. Reverse: move to T21 once streams exist.
     T24
         title       Entity store
         status      draft
@@ -233,11 +228,6 @@ tasks
               @spec.Changes.I14; the Invariants its tests check after every step are @spec.Records.I3,
               @spec.Records.I11, @spec.Records.I14, @spec.Records.I16, @spec.Records.I19 (tests T1–T3, T9, T10, T13,
               T15) and @spec.Changes.I14 (tests T11).
-        comment     2026-11-23T04:02:14Z
-            Routed from slice T21's requirements and @task.V3.T124 (orchestrator, 2026-11-23): an entry already in
-            memory wins over a saved one at adoption (Operations Entry store, Install cell); its Story needs a lazy
-            entry adopted after the boot. Correction (10:48): this is this Task's adoption cell, not T124's; T124 ruled
-            it adoption, since install runs only at boot before any actor can hold an entry. T124 does not build it.
     T28
         title       Host adapters: IndexedDB and in-memory
         status      draft

@@ -1,39 +1,5 @@
 log V3
 
-note 2026-11-23T02:15:13Z
-    [decided: user 2026-11-23] "make the edit": Q1 to Q4 A (a wake reviews only a Task with no verdict; Task done on
-    PASS, only the slice close waits on the page; slice cost 5 to 10%; no new slice under 5% left; activity read from
-    transcript growth). Scope: whole run.
-
-note 2026-11-23T02:20:18Z
-    [decided: user 2026-11-23] "1 and 2 should be added": the requirements lead stops after its fix round, a fresh
-    medium builder builds, and a fix round's review returns to its reviewer. Scope: whole run.
-
-note 2026-11-23T02:27:48Z
-    [decided: user 2026-11-23] Pages read: page T142-typed-machine, page T119-turn-parts, page T92-records. Slices
-    T142's close stands; T119 and T92 close.
-
-note 2026-11-23T02:28:55Z
-    Amendment (2026-11-23, the user): who runs each slice step, Task done on PASS, slice cost 5 to 10%, no new slice
-    under 5% left, activity from transcript growth. Commit: 931f49b6.
-
-note 2026-11-23T02:38:12Z
-    [decided: user 2026-11-23] "make the edits": loop findings 1-3, 5-7, 9, 10, 12, 14, 16 merged into the Epic's
-    instructions; 4, 8, 15 deleted; 11 stays proposed until its fixture taste is written down.
-
-note 2026-11-23T02:41:00Z
-    [decided: user 2026-11-23] "do the conventions file update": fixture taste written as @convention.fixtures "How
-    fixture code reads" (no factories, inline bodies, plain helpers, one home per helper, no hand-typed callbacks);
-    finding 11 merged.
-
-note 2026-11-23T02:44:52Z
-    [decided: user 2026-11-23] "why not just remove this section": loop finding 3 (re-review only what changed) dropped,
-    not merged; it could narrow review and miss new bug classes.
-
-note 2026-11-23T02:46:59Z
-    Amendment (2026-11-23, the user): loop findings merged into the Epic's instructions and @convention.fixtures.
-    Commit: d8cc27a6.
-
 note 2026-11-23T06:40:02Z
     [decided: user 2026-11-23] "willing to relax now so we can focus on feature instead of performance now": the
     durability and laneBound stress limits are re-measured and raised. Scope: those two limits; T117 keeps the speed
@@ -370,3 +336,11 @@ note 2026-11-26T02:46:23Z
 note 2026-11-26T03:48:45Z
     Host B close review ISSUES at 4ec92216f (locks-rejection-hangs caught only by a hang); fix round sent to builder 5;
     the ending-by-address class filed as @task.V3.T165 before the browser slice.
+
+note 2026-11-26T04:30:16Z
+    Evicted 8 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
+    3cc080451 holds them.
+
+note 2026-11-26T04:30:41Z
+    Host B PASS at 5eaf67ff6 (re-review 3cc080451): T97, T146, T136 done; page T136-host-b written; naive eviction run
+    at the close. Next: @task.V3.T165.
