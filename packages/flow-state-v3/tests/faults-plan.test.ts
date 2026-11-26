@@ -59,3 +59,23 @@ describe("the harness rules routed to the host tests' port each have a planted f
       expect(planted?.tests.every((t) => t.startsWith(target)) ?? false).toBe(true);
     });
 });
+
+// The faults of an ending reaching the copy that started its work: each planted with the rule it
+// breaks and aimed at one target; `nub run faults` judges that the target catches it alone.
+const COPY_ENDINGS = [
+  ["released-rows-kept", "WriteLanes I15", "tests/draft/sections.test.ts"],
+  ["released-ending-heard", "WriteLanes R16", "tests/draft/sections.test.ts"],
+  ["decline-heard-at-root", "Changes R3", "tests/draft/sections.test.ts"],
+  ["copy-read-heard-again", "Changes R17", "tests/home/probes.test.ts"],
+  ["displaced-subject-dropped", "WriteAhead I21", "tests/draft/sections.test.ts"],
+] as const;
+
+describe("an ending reaches the copy that started its work: each fix has a planted fault", () => {
+  for (const [name, rule, target] of COPY_ENDINGS)
+    it(`${rule}: ${name} is planted, its rule named, and its target is ${target}`, () => {
+      const planted = named(name);
+
+      expect(planted?.rule).toBe(rule);
+      expect(planted?.tests).toEqual([target]);
+    });
+});

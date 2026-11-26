@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
-import { type Cut, generate } from "../../src/host/testing/index.ts";
+import { type Cut, generate, type StoryRun } from "../../src/host/testing/index.ts";
 import { breachesOf } from "../rules/rules.ts";
 import { playedFragments, sweptClean } from "../fragments.ts";
 
@@ -90,8 +90,14 @@ describe("sections while the document is closed (Changes Instances, Holders)", (
       "dates",
     ]);
     expect(imageLane(run.checkpoints.closed, "chart-1")).toEqual(["InFlight"]);
+    // The put on the wire across the reload is heard unknown Restored by its thawed section
+    // (WriteAhead I17); nothing else changed.
     expect((await docAt(run.checkpoints["open again"]))?.memory.parts).toEqual(
-      closed?.memory.parts,
+      closed?.memory.parts.map((p) =>
+        p.key === "risks" && p.picture !== undefined
+          ? { ...p, picture: { ...p.picture, notice: "not sure it uploaded" } }
+          : p,
+      ),
     );
   });
 
@@ -139,5 +145,98 @@ describe("a copy's lane kept under its subject when its identity starts again (W
       ),
     ).toEqual(["parts.picture.putImage unknown Restored"]);
     expect(breachesOf(run)).toEqual([]);
+  });
+});
+
+const noticeAt = async (cut: Cut, section: string) =>
+  (await docAt(cut))?.memory.parts.find((p) => p.key === section)?.picture?.notice;
+
+const putEndings = (run: StoryRun) =>
+  run.evidence.flatMap((e) =>
+    e._tag === "Ended" && e.operation === "parts.picture.putImage"
+      ? [`${e.channel} ${e.reason}`]
+      : [],
+  );
+
+const putsIn = (run: StoryRun, open: number) =>
+  run.trace.events.flatMap((e) =>
+    e.tab.open === open && e.record._tag === "Runtime" ? [e.record.evidence] : [],
+  );
+
+const putsMinted = (run: StoryRun, open: number) =>
+  putsIn(run, open).flatMap((e) =>
+    e._tag === "Minted" && e.operation === "parts.picture.putImage" ? [e.attempt] : [],
+  );
+
+const putsHeard = (run: StoryRun, open: number) =>
+  putsIn(run, open).flatMap((e) =>
+    e._tag === "Delivered" && e.operation === "parts.picture.putImage"
+      ? Option.toArray(e.attempt)
+      : [],
+  );
+
+describe("a released put is heard by no section (WriteLanes R16, I15; Changes R17)", () => {
+  it("WriteLanes R16, I15: a put restored unsure for a closed section is released by the section's removal; the section added again with the same image hears nothing of it", async () => {
+    const run = await (await stories()).removedAfterReload.run();
+
+    expect(putEndings(run)).toContain("unknown Restored");
+    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe("");
+    expect(imageLane(run.checkpoints["added again"], "i2")).toEqual(["InFlight"]);
+    expect(breachesOf(run)).toEqual([]);
+  });
+
+  it("WriteLanes R16, I15: a closed section's put whose answer was lost is released by the removal; the section added again hears nothing of it", async () => {
+    const run = await (await stories()).removedAfterLoss.run();
+
+    expect(putEndings(run)).toContain("unknown NoResponse");
+    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe("");
+    expect(imageLane(run.checkpoints["added again"], "i2")).toEqual(["InFlight"]);
+    expect(breachesOf(run)).toEqual([]);
+  });
+
+  it("WriteLanes R16: an image detached while its put is on the wire releases the put; its interrupted answer is never heard by the upload attached again", async () => {
+    const run = await (await stories()).reattached.run();
+
+    expect(putEndings(run)).toContain("unknown Cancelled");
+    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe("");
+    expect(imageLane(run.checkpoints["added again"], "i2")).toEqual(["InFlight"]);
+    expect(breachesOf(run)).toEqual([]);
+  });
+
+  it("WriteLanes R16: a put released before it was sent is not heard after a reload that landed its release; only the second put is, unsure", async () => {
+    const run = await (await stories()).reattachedUnacknowledged.run();
+
+    expect(putsHeard(run, 2)).toEqual(putsMinted(run, 1).slice(1));
+  });
+
+  it("WriteLanes I15: a reload at every step of the Stories that end and place a section or image again breaks no run rule", async () => {
+    await sweptClean(Object.values((await stories()).sectionsAgainStories));
+  });
+});
+
+describe("a section's write heard by the section that owns it (Changes R3, Holders)", () => {
+  it("Changes Holders, Thaw: a closed section's put whose answer was lost waits for it and is heard when it thaws", async () => {
+    const run = await (await stories()).lostWhileClosed.run();
+
+    expect(await noticeAt(run.checkpoints["open again"], "s1")).toBe("not sure it uploaded");
+    expect(breachesOf(run)).toEqual([]);
+  });
+
+  it("Changes R3, Restore R9: with nothing saved, a section's image put is declined NoPersistence, and that section hears it. Wrong ending: the document's root hears it", async () => {
+    const run = await (await stories()).imageNotPersisted.run();
+
+    expect(await noticeAt(run.checkpoints["not sent"], "s1")).toBe("not sent: NoPersistence");
+    expect(breachesOf(run)).toEqual([]);
+  });
+});
+
+describe("a section's put waiting beside its lane, saved under the section (WriteAhead I21)", () => {
+  it("WriteAhead I21: an image attached, detached and attached again under held storage; after the reload the document starts again with its section", async () => {
+    const run = await (await stories()).reattachedUnacknowledged.run();
+
+    expect(breachesOf(run)).toEqual([]);
+    expect(
+      (await docAt(run.checkpoints.reloaded))?.memory.parts.map((p: { key: string }) => p.key),
+    ).toEqual(["s1"]);
   });
 });

@@ -3880,3 +3880,34 @@ tasks
             - One routing identity serves save, restore and delivery; each fix has a planted fault caught alone.
             - Correctness: the fixture apps above (draft sections, chat composer, a fragment copy handling `notSent`);
               Types: none, no public word changes; covers @spec.Changes fragment rules and WriteLanes I15.
+        comment     2026-11-26T05:05:54Z
+            Design: @proposal.endings-by-copy. A write's ending is routed by its subject (saved), a copy's read's by its
+            life (closed at its End), a released Attempt's by nobody (recorded at the release); five members, not three.
+            Q1 (what a re-added copy hears) and Q2 (reset values in the subject) wait on the user.
+        comment     2026-11-26T05:05:56Z
+            Requirements, acceptance 1 (I15, re-added copy): code:packages/flow-state-v3/tests/draft/sections.test.ts "a
+            released put is heard by no section": removedAfterReload (seed 25), removedAfterLoss, reattached,
+            reattachedUnacknowledged (R16) and the reload sweep, red as the new section shows "not sure it uploaded" or
+            hears the released Attempt; code:packages/flow-state-v3/tests/home/probes.test.ts probeListedAgain, red with
+            misses 1.
+        comment     2026-11-26T05:05:59Z
+            Requirements, acceptance 2 (decline): imageNotPersisted in sections.test.ts, red as the section's notice
+            stays empty (the root hears the NoPersistence decline). Unsent and storage-failed endings keep Host B's
+            composer rows; draft's ImageUpload now maps notSent and shows a notice.
+        comment     2026-11-26T05:06:01Z
+            Requirements, acceptance 3 (one identity, faults): code:packages/flow-state-v3/tests/faults-plan.test.ts
+            COPY_ENDINGS, four rows red until released-rows-kept, released-ending-heard, decline-heard-at-root and
+            copy-read-heard-again are planted; displaced-subject-dropped is caught alone by reattachedUnacknowledged's
+            WriteAhead I21 row (faults --only). Types: none, no public word changes.
+        comment     2026-11-26T05:06:17Z
+            Fixture review (Haiku, high) before this proof: accepted the R16 and Restore R9 citations, the new put's
+            lane checks, the owed-ending preconditions, the R16 row on reattachedUnacknowledged, the lostWhileClosed
+            guard and the notice wording; rejected "reattached never delivers" (its trace delivers the unknown
+            Cancelled), the I17 citation change and the idempotency-key collision (no row reads the second put's
+            answer). Blind sidecar agreed on subject, life and release; its gaps are Q1, Q2 and the three
+            tagged decisions.
+        comment     2026-11-26T05:11:36Z
+            Red count at the requirements commit: 81 of the full suite, 58 T154's and 23 here: 11 rows above and 12 in
+            the generic sweeps (rules/sweep, sweep-5, sweep-6, seeds), which judge the two seed-25 Stories now
+            registered in draft's manifest; those shards stay red, masking other Stories in them, until the release fix
+            lands. Next: the user's Q1 and Q2, then the build.

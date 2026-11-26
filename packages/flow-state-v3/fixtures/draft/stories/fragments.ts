@@ -1,4 +1,4 @@
-import { Story } from "../../../src/host/testing/index.ts";
+import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { Images } from "../server/images.ts";
 import { DocsFake, ImagesFake } from "../server/layer.ts";
 import { sectioned, sectionsSetup } from "../grown-app.ts";
@@ -61,9 +61,6 @@ export const imageDocumentDisposed = withImage("draft/image-document-disposed")
   .checkpoint("disposed");
 
 /**
- * Every sections Story, by name.
- */
-/**
  * Two sections take one image at once: each section's upload is its own, so neither cancels the
  * other, and both land.
  */
@@ -80,10 +77,114 @@ export const imageShared = sectionsStory("draft/image-shared")
   .world(Images.put.release(), Images.put.release())
   .checkpoint("both landed");
 
+/**
+ * Every sections Story, by name.
+ */
 export const sectionsStories = {
   imageShared,
   imageReplaced,
   sectionDeleted,
   sectionsClosed,
   imageDocumentDisposed,
+};
+
+const oneImage = (id: string) =>
+  sectionsStory(id)
+    .ensure(sectioned)
+    .send(sectioned, Document.E.Open())
+    .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+    .world(Images.put.hold())
+    .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }));
+
+const addedAgain = (story: ReturnType<typeof oneImage>) =>
+  story
+    .send(sectioned, Document.E.RemoveSection({ id: "s1" }))
+    .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+    .send(sectioned, Document.E.Open())
+    .world(Images.put.hold())
+    .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+    .checkpoint("added again");
+
+/**
+ * The document is closed with the image on the wire and the page reloads, so the put waits unsure
+ * for its section; the section is removed, which releases the put, then added again with the same
+ * image. The new section's upload hears nothing of the released one. Wrong ending: the new section
+ * shows the first put's unsure.
+ */
+export const removedAfterReload = addedAgain(
+  oneImage("draft/removed-after-reload").send(sectioned, Document.E.Close()).reload(),
+);
+
+/**
+ * As above with no reload: the closed section's put loses its answer, so it waits unsure for its
+ * section, and the removal releases it.
+ */
+export const removedAfterLoss = addedAgain(
+  oneImage("draft/removed-after-loss").send(sectioned, Document.E.Close()).world(Images.put.lose()),
+);
+
+/**
+ * The image is detached while its put is on the wire, which releases the put, and attached again:
+ * the released put's interrupted answer is never heard, and the second put goes up. Wrong ending:
+ * the section shows the first put's unsure.
+ */
+export const reattached = oneImage("draft/reattached")
+  .send(sectioned, Document.E.DetachImage({ section: "s1" }))
+  .world(Images.put.hold())
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .checkpoint("added again");
+
+/**
+ * The store fails to load, so the page runs with nothing saved: a section's image put is never
+ * sent, and the section shows why. Wrong ending: the document's root hears it and the section
+ * shows nothing.
+ */
+export const imageNotPersisted = sectionsStory("draft/image-not-persisted")
+  .world(Fake.storage.refuseLoad())
+  .reload()
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .checkpoint("not sent");
+
+/**
+ * The image is attached while storage holds its acknowledgement, detached, which releases the put
+ * not yet sent, and attached again; the page reloads with the batches landing. The work record
+ * holds the section's puts under the section, so the document starts again, and the section hears
+ * only the second put, unsure across the reload. Wrong ending: it hears the released one.
+ */
+export const reattachedUnacknowledged = sectionsStory("draft/reattached-unacknowledged")
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+  .world(Fake.storage.hold())
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .send(sectioned, Document.E.DetachImage({ section: "s1" }))
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .reload({ inflight: "land" })
+  .ensure(sectioned)
+  .checkpoint("reloaded");
+
+/**
+ * The document is closed with the image on the wire and the put's answer is lost, so it waits
+ * unsure for its section; opening again thaws the section, which hears it.
+ */
+export const lostWhileClosed = oneImage("draft/lost-while-closed")
+  .send(sectioned, Document.E.Close())
+  .world(Images.put.lose())
+  .send(sectioned, Document.E.Open())
+  .checkpoint("open again");
+
+/**
+ * The sections Stories whose section, or image, is ended and placed again, closed and opened, or
+ * whose put is never sent.
+ */
+export const sectionsAgainStories = {
+  removedAfterReload,
+  lostWhileClosed,
+  removedAfterLoss,
+  reattached,
+  imageNotPersisted,
+  reattachedUnacknowledged,
 };

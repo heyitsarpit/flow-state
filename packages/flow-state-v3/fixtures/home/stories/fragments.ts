@@ -76,6 +76,27 @@ export const probeRemovedOffline = loungeProbed(probesStory("home/probe-removed-
   .checkpoint("online again");
 
 /**
+ * A calibration's read is on the wire when the room goes offline, so the frozen probe is owed its
+ * interrupted read; the sensor is removed while offline and listed again under the same id, and
+ * the room comes back. The new probe never asked, so it hears nothing of the old probe's read.
+ * Wrong ending: the new probe counts the old probe's miss.
+ */
+export const probeListedAgain = probesStory("home/probe-listed-again")
+  .ensure(house)
+  .ensure(lounge)
+  .ensure(card("lounge"))
+  .send(lounge, Room.E.Connected())
+  .send(lounge, Room.E.AddSensor({ id: "t1", kind: "temperature" }))
+  .advance("31 seconds")
+  .world(Sensors.reading.hold())
+  .send(lounge, Room.E.Calibrate())
+  .send(lounge, Room.E.Disconnected())
+  .send(lounge, Room.E.RemoveSensor({ id: "t1" }))
+  .send(lounge, Room.E.AddSensor({ id: "t1", kind: "temperature" }))
+  .send(lounge, Room.E.Connected())
+  .checkpoint("listed again");
+
+/**
  * The hub reports the motion sensor failed: its own probe counts the fault and hands it to the
  * room, which drops the sensor in the same turn, so that probe ends and its recheck is never
  * armed. The other probes heard the report and keep their rechecks held, being healthy.
@@ -285,6 +306,7 @@ export const probesStories = {
   probesNone,
   probesMany,
   probeReturned,
+  probeListedAgain,
   probesBurst,
   probesRoomDisposed,
   probesChildFirst,

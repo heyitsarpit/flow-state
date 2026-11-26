@@ -1,7 +1,7 @@
 import { benchTurn } from "../manifest.ts";
 import { sectionsApp, sectionsSetup } from "./grown-app.ts";
 import { sectionsSamples } from "./stories/fragment-samples.ts";
-import { sectionsClosed, sectionsStories } from "./stories/fragments.ts";
+import { sectionsAgainStories, sectionsClosed, sectionsStories } from "./stories/fragments.ts";
 
 /**
  * What draft's manifest takes once fragments load: the grown app and setup, which replace the
@@ -11,7 +11,7 @@ import { sectionsClosed, sectionsStories } from "./stories/fragments.ts";
 export const draftFragments = {
   setup: sectionsSetup,
   app: sectionsApp,
-  stories: sectionsStories,
+  stories: { ...sectionsStories, ...sectionsAgainStories },
   samples: [sectionsSamples],
   stressSamples: [sectionsSamples],
   pairs: [

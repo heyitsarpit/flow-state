@@ -252,3 +252,12 @@ describe("a frozen copy's placement (Operations Placements, the entry table; Cha
     expect(run.checkpoints["online again"].read(Sensors.reading)).toHaveLength(2);
   });
 });
+
+describe("a probe listed again hears none of its predecessor's reads (Changes R5, R17, I9)", () => {
+  it("Changes R17: the interrupted read of a probe removed while offline is not heard by the probe listed again under its id. Wrong ending: the new probe counts a miss", async () => {
+    const run = await (await stories()).probeListedAgain.run();
+
+    expect(await field(run.checkpoints["listed again"], "misses")).toEqual([["t1", 0]]);
+    expect(await field(run.checkpoints["listed again"], "calibrations")).toEqual([["t1", 0]]);
+  });
+});
