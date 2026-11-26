@@ -24,7 +24,7 @@ description
     **Exit criteria:**
 
     - every Task is done;
-    - the fixtures run in real Chrome and Safari, and a fault planted in the browser path is caught there;
+    - the fixtures run in real Chrome and Safari;
     - `nub run verify` passes and builds `packages/flow-state-v3`;
     - the suite's coverage record is updated, and an audit by a lead that did not build the suite has
       passed (skill:policy-testing#audit-a-suite);
@@ -32,12 +32,11 @@ description
 
     **False pass:** a browser run that passes on a fake store or a fake page.
 
-    **Caught by:** skill:check-runtime on the real interface, and a planted fault in the IndexedDB path.
+    **Caught by:** skill:check-runtime on the real interface, and Stories that reload against real IndexedDB.
 
     **Gates:**
 
-    - `nub run faults`, which rejects the dead core and the named faults in code:packages/flow-state-v3/tests/faults.ts;
-    - the browser run, which rejects its own planted fault (built by @task.V3.T58);
+    - the browser run of the fixtures' Stories (stress, sweeps and planted faults stay out, the user, 2026-11-26);
     - `nub run verify`.
 
     **Failure limit:** none (the user, 2026-11-22): a repeated root cause is recorded on the slice's Tasks and the run
@@ -1605,9 +1604,9 @@ tasks
             May change: `src/host/`, `src/react/` or the binding's folder, `fixtures/`, `tests/`, the browser-run
             folder. Evidence: this Task's comments.
 
-            False pass: a fixture rendered without its persistence or reload → caught by each Story's reload sweep run
-            in the browser and a planted fault in the binding. User's read: the binding's minimal surface, and the
-            hide-handler timings.
+            False pass: a fixture rendered without its persistence or reload → caught by the fixtures' Stories that
+            reload, run in the browser against real IndexedDB (no reload sweep or planted fault: the user, 2026-11-26).
+            User's read: the binding's minimal surface, and the hide-handler timings.
         acceptance
             - Fixtures first (@convention.fixtures): step 9 of @convention.fixture-catalog, every fixture run with no
               new feature in real Chrome and Safari, each alone; each scenario red before the build, and the step's
