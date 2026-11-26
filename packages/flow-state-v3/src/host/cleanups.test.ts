@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   Cause,
   Context,
+  Data,
   Deferred,
   Duration,
   Effect,
@@ -9,41 +10,264 @@ import {
   Fiber,
   Layer,
   Option,
-  Brand,
-  Scope,
+  Result,
+  Schema,
 } from "effect";
+import { TestClock } from "effect/testing";
 import { describe, it } from "vite-plus/test";
-import type { TicketId } from "../core/world.ts";
-import { makeEdge } from "./edge.ts";
-import { makeOwner, OwnerRecord } from "./owners/owners.ts";
-import { type FlowError, RuntimeDefaults } from "../index.ts";
-import { Host } from "./host.ts";
-import { Store, StorageFailure } from "./store.ts";
-import type { Runtime } from "./runtime.ts";
+import { Evidence } from "../core/evidence.ts";
 import {
-  died,
-  flowOf,
-  hung,
-  keeps,
+  actorRef,
+  app,
+  definition,
+  Flow,
+  FlowError,
+  machine,
+  resource,
+  RuntimeDefaults,
+  transaction,
+} from "../index.ts";
+import { Host, type Platform } from "./host.ts";
+import { Store, StorageFailure } from "./store.ts";
+import { buildRuntime, type Runtime } from "./runtime.ts";
+import { tabClock } from "./testing/clock.ts";
+
+// The cleanup tests' app: a phone whose holds and watches hang until interrupted, each then
+// running a cleanup the test chooses, and a note that persists.
+class LineDropped extends Data.TaggedError("LineDropped")<Record<string, never>> {}
+
+class Line extends Context.Service<
   Line,
-  type LineDropped,
-  lineDropped,
-  lineWith,
-  note,
-  phone,
-  quietLine,
-  readyObserved,
-  readyOver,
-  rejection,
-  reporting,
-  type Tab,
-  thrownBy,
-} from "./test/cleanups.ts";
-import { platformOver } from "./testing/seam.ts";
+  {
+    readonly hold: Effect.Effect<string, LineDropped>;
+    readonly watch: Effect.Effect<string, LineDropped>;
+  }
+>()("flow-state-v3/src/host/cleanups.test/Line") {}
+
+const hold = transaction({
+  id: "Cleanups/hold",
+  input: { line: Schema.String },
+  key: [],
+  concurrency: "reject",
+  services: [Line],
+  commit: () => Effect.flatMap(Effect.service(Line), (line) => line.hold),
+});
+
+const watch = resource({
+  id: "Cleanups/watch",
+  input: { line: Schema.String },
+  key: ["line"],
+  services: [Line],
+  staleTime: 0,
+  gcTime: 0,
+  lookup: () => Effect.flatMap(Effect.service(Line), (line) => line.watch),
+});
+
+const Phone = definition({
+  id: "Cleanups/Phone",
+  states: ["IDLE"],
+  events: { Dial: {}, Look: {} },
+  internalEvents: {
+    Held: {},
+    Dropped: {},
+    HoldUnsure: Flow.uncertain({}),
+    Seen: {},
+    Unseen: {},
+  },
+  operations: ({ E }) => ({
+    hold: hold.outcomes({
+      success: E.Held,
+      failure: { LineDropped: E.Dropped },
+      unknown: E.HoldUnsure,
+    }),
+    watch: watch.outcomes({
+      success: E.Seen,
+      failure: { LineDropped: E.Unseen, Defect: E.Unseen },
+    }),
+  }),
+});
+
+const PhoneMachine = machine(Phone, ({ S, O }) => ({
+  default: S.IDLE,
+  on: {
+    Dial: { actions: [O.hold.commit(() => ({ line: "one" }))] },
+    Look: { actions: [O.watch.lookup(() => ({ line: "one" }))] },
+    Held: {},
+    Dropped: {},
+    HoldUnsure: {},
+    Seen: {},
+    Unseen: {},
+  },
+}));
+
+const Note = definition({
+  id: "Cleanups/Note",
+  persist: true,
+  states: ["KEPT"],
+  events: { Write: { text: Schema.String } },
+  memory: { text: Flow.initial(Schema.String, "") },
+});
+
+const NoteMachine = machine(Note, ({ S }) => ({
+  default: S.KEPT,
+  on: { Write: { updateMemory: ({ event }) => ({ text: event.text }) } },
+}));
+
+const calls = app({ id: "cleanups", machines: { phone: PhoneMachine, note: NoteMachine } });
+
+const phone = actorRef(PhoneMachine, "home");
+
+const note = actorRef(NoteMachine, "today");
+
+// An Effect that never ends on its own; once interrupted it runs `cleanup`.
+const hung = <E>(cleanup: Effect.Effect<void, E>) =>
+  Effect.onInterrupt(Effect.never, () => cleanup);
+
+// A line whose holds and watches hang, each running `cleanup` once interrupted.
+const lineWith = (cleanup: Effect.Effect<void, LineDropped>) =>
+  Layer.succeed(Line, Line.of({ hold: hung(cleanup), watch: hung(cleanup) }));
+
+const quietLine = lineWith(Effect.void);
+
+type Tab = {
+  readonly platform: Platform;
+  readonly settle: () => void;
+  readonly advance: (ms: number) => void;
+};
+
+// A tab whose host collects each Cause reported to it after the close stopped waiting.
+const reporting = <T extends Tab>(tab: T) => {
+  // FLOW_STATE_ALLOW_UNKNOWN: a late cleanup fails with whatever it threw.
+  const reports: Array<Cause.Cause<unknown>> = [];
+  const host = Context.get(tab.platform, Host);
+
+  return {
+    ...tab,
+    reports,
+    platform: Context.add(
+      tab.platform,
+      Host,
+      Host.of({ ...host, report: (cause) => void reports.push(cause) }),
+    ),
+  };
+};
+
+// A Runtime of the app over a tab, ready.
+const readyOver = (tab: Tab, services: Layer.Layer<Line>) => {
+  const built = buildRuntime(
+    { app: calls, services, scope: "test", persistence: { captureMs: 0 } },
+    tab.platform,
+    () => undefined,
+    Option.none(),
+  );
+
+  Effect.runSync(built.runtime.ready());
+
+  return built.runtime;
+};
+
+// A Runtime of the app over a tab, ready, with every Issue code it reported.
+const readyObserved = (tab: Tab, services: Layer.Layer<Line>) => {
+  const issues: Array<string> = [];
+
+  const built = buildRuntime(
+    { app: calls, services, scope: "test", persistence: { captureMs: 0 } },
+    tab.platform,
+    (batch) => {
+      for (const e of batch) if (Evidence.$is("Issue")(e)) issues.push(e.code);
+    },
+    Option.none(),
+  );
+
+  Effect.runSync(built.runtime.ready());
+
+  return { runtime: built.runtime, issues };
+};
+
+// What a promise rejected with, or nothing when it resolved.
+// FLOW_STATE_ALLOW_UNKNOWN: whatever a promise rejected with.
+const rejection = (promise: Promise<unknown>) =>
+  promise.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+
+// What a call threw, or nothing when it returned.
+// FLOW_STATE_ALLOW_UNKNOWN: whatever a call threw.
+const thrownBy = (call: () => unknown) =>
+  Result.match(Result.try({ try: call, catch: (e: unknown) => e }), {
+    onSuccess: () => undefined,
+    onFailure: (e) => e,
+  });
+
+// A FlowError's code and the Cause it keeps, or none for anything else.
+// FLOW_STATE_ALLOW_UNKNOWN: whatever a call rejected or threw.
+const flowOf = (e: unknown) =>
+  e instanceof FlowError && Cause.isCause(e.cause)
+    ? Option.some({ code: e.code, cause: e.cause })
+    : Option.none();
+
+// Whether a Cause keeps a cleanup's own failure: its typed error or its defect, the same value.
+// FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it was given.
+const keeps = (cause: Cause.Cause<unknown>, failure: unknown) =>
+  cause.reasons.some(
+    (r) =>
+      (Cause.isFailReason(r) && r.error === failure) ||
+      (Cause.isDieReason(r) && r.defect === failure),
+  );
+
+const died = new Error("the cleanup died");
+
+const lineDropped = new LineDropped({});
+
+// A tab for one boot over the Stories' clock: fibers queue until `settle`, time moves only on
+// `advance`, every write lands at once in `store`, and the host keeps each Cause reported to it.
+const tabOver = (store: Map<string, string>) => {
+  // FLOW_STATE_ALLOW_UNKNOWN: a late cleanup fails with whatever it threw.
+  const reports: Array<Cause.Cause<unknown>> = [];
+
+  const host = Host.of({
+    hidden: () => false,
+    onHidden: () => () => undefined,
+    sessionSeed: "1".padStart(32, "0"),
+    freezeValues: true,
+    workClock: Option.none(),
+    report: (cause) => void reports.push(cause),
+  });
+
+  const tab = tabClock(host, 0, () => {
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a host test whose fibers never settle is a broken test
+    throw new Error("the boot did not settle within 100,000 tasks");
+  });
+
+  const platform = Context.add(
+    tab.platform,
+    Store,
+    Store.of({
+      load: Effect.sync(() => new Map(store)),
+      write: (writes) =>
+        Effect.sync(() => {
+          for (const w of writes)
+            Option.match(w.value, {
+              onNone: () => store.delete(w.key),
+              onSome: (value) => store.set(w.key, value),
+            });
+        }),
+      clear: Effect.sync(() => store.clear()),
+    }),
+  );
+
+  return {
+    platform,
+    reports,
+    settle: tab.settle,
+    advance: (ms: number) => void tab.perform(TestClock.adjust(ms)),
+  };
+};
 
 // A tab whose store writes never answer, each running `cleanup` once interrupted.
 const hungStoreTab = (cleanup: Effect.Effect<void, StorageFailure>) => {
-  const tab = platformOver(new Map(), 1);
+  const tab = tabOver(new Map());
 
   const store: Store["Service"] = {
     load: Effect.succeed(new Map<string, string>()),
@@ -100,7 +324,7 @@ const kinds: ReadonlyArray<{
     name: "a call",
     typed: true,
     start: (outcome) => {
-      const tab = reporting(platformOver(new Map(), 1));
+      const tab = reporting(tabOver(new Map()));
       const runtime = readyOver(tab, lineWith(outcome.cleanup(lineDropped)));
       runtime.ensureActor(phone).send({ _tag: "Dial" });
       tab.settle();
@@ -124,7 +348,7 @@ const kinds: ReadonlyArray<{
     name: "a read",
     typed: true,
     start: (outcome) => {
-      const tab = reporting(platformOver(new Map(), 1));
+      const tab = reporting(tabOver(new Map()));
       const runtime = readyOver(tab, lineWith(outcome.cleanup(lineDropped)));
       runtime.ensureActor(phone).send({ _tag: "Look" });
       tab.settle();
@@ -136,7 +360,7 @@ const kinds: ReadonlyArray<{
     name: "a runPromise Effect",
     typed: true,
     start: (outcome) => {
-      const tab = reporting(platformOver(new Map(), 1));
+      const tab = reporting(tabOver(new Map()));
       const runtime = readyOver(tab, quietLine);
       const ran = rejection(runtime.runPromise(hung(outcome.cleanup(lineDropped))));
       tab.settle();
@@ -148,7 +372,7 @@ const kinds: ReadonlyArray<{
     name: "a services finalizer",
     typed: false,
     start: (outcome) => {
-      const tab = reporting(platformOver(new Map(), 1));
+      const tab = reporting(tabOver(new Map()));
 
       const runtime = readyOver(
         tab,
@@ -268,7 +492,7 @@ describe("a read's interrupt cleanup at actor disposal (Actors R23; Operations, 
 describe("a runPromise Effect's interrupt cleanup when its signal aborts (Actors R27; Diagnostics R8)", () => {
   for (const outcome of outcomes)
     it(`Actors R27: an aborted runPromise whose cleanup ${outcome.name} rejects RunFailed with its whole Cause: the interrupt${Option.isSome(outcome.failure(lineDropped)) ? " and the cleanup's failure" : " alone"}`, async () => {
-      const tab = reporting(platformOver(new Map(), 1));
+      const tab = reporting(tabOver(new Map()));
       const runtime = readyOver(tab, quietLine);
       const abort = new AbortController();
 
@@ -348,7 +572,7 @@ describe("the Runtime's close still running at its bound (Actors R22, R23; Opera
 describe("an ended actor's cleanup that outlives the Runtime's close (Actors R23)", () => {
   it("Actors R23: a read whose cleanup fails only after dispose stopped waiting goes to the host's report, as no ensure can hear it", () => {
     const gate = Deferred.makeUnsafe<void>();
-    const tab = reporting(platformOver(new Map(), 1));
+    const tab = reporting(tabOver(new Map()));
 
     const runtime = readyOver(
       tab,
@@ -395,7 +619,7 @@ const handlers: ReadonlyArray<{
 // The CleanupFailed dispose rejects with once a read's actor was disposed, if it rejects with one:
 // the released read's cleanup failure is the Runtime's (Operations, Releases).
 const rejectedAfter = (read: Effect.Effect<string, LineDropped>) => {
-  const tab = platformOver(new Map(), 1);
+  const tab = tabOver(new Map());
   const runtime = readyOver(tab, Layer.succeed(Line, Line.of({ hold: Effect.never, watch: read })));
   runtime.ensureActor(phone).send({ _tag: "Look" });
   tab.settle();
@@ -447,7 +671,7 @@ describe("a cleanup failure in a life that records no Issue (Actors R23, R25)", 
       return "0".repeat(32);
     };
 
-    const tab = platformOver(new Map(), 1);
+    const tab = tabOver(new Map());
     const host = Context.get(tab.platform, Host);
 
     // SAFETY: the core reads a seed only as text, which calls toString.
@@ -501,7 +725,7 @@ describe("a cleanup failure in a life that records no Issue (Actors R23, R25)", 
 
 describe("a read cancelled while its actor lives (Actors R23)", () => {
   it("Operations OneWait, Releases: a second lookup of an open read's key joins it; its actor's end releases it, whose dying cleanup is one Issue CleanupFailed, the ref stays free and dispose rejects with it", () => {
-    const tab = platformOver(new Map(), 1);
+    const tab = tabOver(new Map());
     const { runtime, issues } = readyObserved(tab, lineWith(Effect.die(died)));
     const handle = runtime.ensureActor(phone);
     handle.send({ _tag: "Look" });
@@ -530,8 +754,6 @@ describe("a read cancelled while its actor lives (Actors R23)", () => {
   });
 });
 
-const ticket = Brand.nominal<TicketId>();
-
 // The CleanupFailed a dispose rejected with, keeping the cleanup's own failure, if it did.
 const disposeHeard = (runtime: Runtime, tab: Tab) => {
   const disposing = Effect.runFork(runtime.dispose());
@@ -546,7 +768,7 @@ const disposeHeard = (runtime: Runtime, tab: Tab) => {
 
 describe("a failed cleanup no ensure reports (Actors R23)", () => {
   it("Actors R23: an actor disposed while its read is out, whose cleanup dies, and never ensured again: dispose rejects CleanupFailed keeping its failure", () => {
-    const tab = platformOver(new Map(), 1);
+    const tab = tabOver(new Map());
     const runtime = readyOver(tab, lineWith(Effect.die(died)));
     runtime.ensureActor(phone).send({ _tag: "Look" });
     tab.settle();
@@ -566,7 +788,7 @@ describe("a failed cleanup no ensure reports (Actors R23)", () => {
   });
 
   it("Actors R23: after a failed cleanup, a second disposeActor and an ensure start the actor, and dispose's CleanupFailed keeps the failure", () => {
-    const tab = platformOver(new Map(), 1);
+    const tab = tabOver(new Map());
     const runtime = readyOver(tab, lineWith(Effect.die(died)));
     runtime.ensureActor(phone).send({ _tag: "Look" });
     tab.settle();
@@ -586,7 +808,7 @@ describe("a failed cleanup no ensure reports (Actors R23)", () => {
   });
 
   it("Operations, Releases: a released read's failed cleanup is no ensure's to report: the next ensure runs and dispose reports it once", () => {
-    const tab = platformOver(new Map(), 1);
+    const tab = tabOver(new Map());
     const runtime = readyOver(tab, lineWith(Effect.die(died)));
     runtime.ensureActor(phone).send({ _tag: "Look" });
     tab.settle();
@@ -664,7 +886,7 @@ const played = (order: ReadonlyArray<Move>) => {
     Effect.andThen(Deferred.await(gates[1]), Effect.die(secondDied)),
   ];
 
-  const tab = reporting(platformOver(new Map(), 1));
+  const tab = reporting(tabOver(new Map()));
   const watch = hung(Effect.suspend(() => cleanups.shift() ?? Effect.void));
   const runtime = readyOver(tab, Layer.succeed(Line, Line.of({ hold: Effect.never, watch })));
 
@@ -728,185 +950,10 @@ describe("two incarnations of one ref whose cleanups fail around an ensure (Acto
     });
 });
 
-describe("a store write interrupted at the close (Restore R10, Actors R23)", () => {
-  it("Actors R23: a store write whose interrupt cleanup dies is never answered as refused, so no lane hears that a write which may have landed was not sent", () => {
-    const tab = hungStoreTab(Effect.die(died));
-
-    // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the test owns the edge's Scope, which its Owner closes
-    const work = makeOwner(
-      Scope.makeUnsafe(),
-      () => tab.platform,
-      () => undefined,
-      "work",
-      Option.none(),
-    );
-
-    const answers: Array<boolean> = [];
-    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-    const heard: Array<Cause.Cause<unknown>> = [];
-
-    const edge = makeEdge(tab.platform, work, {
-      captureMs: 0,
-      store: () =>
-        Store.of({
-          load: Effect.succeed(new Map()),
-          write: () => hung(Effect.die(died)),
-          clear: Effect.void,
-        }),
-      capture: () => undefined,
-      answered: (_, landed) => void answers.push(landed),
-      lost: () => undefined,
-    });
-
-    edge.write(
-      [{ key: "k", record: Option.some("v") }],
-      new Map(),
-      [{ id: ticket("t1"), purpose: "flush" }],
-      [],
-    );
-    tab.settle();
-    work.stop((found) => void heard.push(...found.map((f) => f.cause)));
-    tab.settle();
-
-    assert.deepStrictEqual(answers, []);
-    assert.ok(
-      heard.length === 1 && heard.every((cause) => keeps(cause, died)),
-      "its closer heard the cleanup's failure",
-    );
-  });
-});
-
-describe("an Owner's own Scope (Actors R23, I47, I48)", () => {
-  it("Actors R23, I47, I48: an Owner whose own finalizer dies traces its Scope's release as one failed task, judges it once, and its closer hears it", () => {
-    const tab = platformOver(new Map(), 1);
-    const records: Array<OwnerRecord> = [];
-    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-    const judged: Array<Cause.Cause<unknown>> = [];
-    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-    const heard: Array<Cause.Cause<unknown>> = [];
-
-    // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the test owns the Owner's parent Scope, which the Owner's close releases from
-    const owner = makeOwner(
-      Scope.makeUnsafe(),
-      () => tab.platform,
-      (failure) => void judged.push(failure.cause),
-      "work",
-      Option.some((record) => void records.push(record)),
-    );
-
-    owner.finalize(() => {
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a finalizer that dies is what this test plants
-      throw died;
-    });
-    owner.stop((found) => void heard.push(...found.map((f) => f.cause)));
-    tab.settle();
-
-    const scopeTasks = records.filter((r) => OwnerRecord.$is("Task")(r) && r.key === "scope");
-
-    assert.deepStrictEqual(
-      scopeTasks.map((r) => (OwnerRecord.$is("Task")(r) ? [r.phase, r.failed] : [])),
-      [
-        ["started", false],
-        ["Died", true],
-      ],
-    );
-    assert.equal(judged.length, 1, "judged once");
-    assert.ok(
-      heard.length === 1 && heard.every((cause) => keeps(cause, died)),
-      "its closer heard it",
-    );
-    assert.deepStrictEqual(
-      records.flatMap((r) => (OwnerRecord.$is("Report")(r) ? [r.causes] : [])),
-      [1],
-      "its report counts it",
-    );
-  });
-});
-
-describe("an Owner whose own callbacks throw (Actors R23; Operations I17)", () => {
-  // An Owner over a tab with every failure it judged and every failure its closer heard.
-  const ownerOver = () => {
-    const tab = platformOver(new Map(), 1);
-    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-    const judged: Array<Cause.Cause<unknown>> = [];
-
-    // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the test owns the Owner's parent Scope, which the Owner's close releases from
-    const owner = makeOwner(
-      Scope.makeUnsafe(),
-      () => tab.platform,
-      (failure) => void judged.push(failure.cause),
-      "work",
-      Option.none(),
-    );
-
-    return { tab, owner, judged };
-  };
-
-  it("Operations I17: a nested Owner whose finalizer dies does not stop the close: the parent's own finalizer still runs, and its closer hears the failure", () => {
-    const { tab, owner } = ownerOver();
-    const ran: Array<string> = [];
-    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-    const heard: Array<Cause.Cause<unknown>> = [];
-
-    owner.finalize(() => void ran.push("parent"));
-    owner.child("reads").finalize(() => {
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a finalizer that dies is what this test plants
-      throw died;
-    });
-    owner.stop((found) => void heard.push(...found.map((f) => f.cause)));
-    tab.settle();
-
-    assert.deepStrictEqual(ran, ["parent"]);
-    assert.ok(
-      heard.length === 1 && heard.every((cause) => keeps(cause, died)),
-      "its closer heard the nested failure once",
-    );
-  });
-
-  it("Actors R23: a closer whose hearer throws still ends the close, so a later closer does not wait for ever", () => {
-    const { tab, owner } = ownerOver();
-
-    owner.stop(() => {
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a hearer that throws is what this test plants
-      throw died;
-    });
-    tab.settle();
-
-    const later = Effect.runFork(owner.end(() => undefined));
-    tab.settle();
-
-    assert.ok(Option.exists(Option.fromUndefinedOr(later.pollUnsafe()), Exit.isSuccess));
-  });
-
-  it("Actors R23: a task whose ending callback throws is judged as a failed cleanup, and the close still ends", () => {
-    const { tab, owner, judged } = ownerOver();
-    // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
-    const heard: Array<Cause.Cause<unknown>> = [];
-
-    owner.fork("task", Effect.never, () => {
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an ending callback that throws is what this test plants
-      throw died;
-    });
-    tab.settle();
-
-    const closing = Effect.runFork(
-      owner.end((found) => void heard.push(...found.map((f) => f.cause))),
-    );
-
-    tab.settle();
-
-    assert.ok(Option.exists(Option.fromUndefinedOr(closing.pollUnsafe()), Exit.isSuccess));
-    assert.ok(
-      heard.length === 1 && heard.every((cause) => keeps(cause, died)) && judged.length === 1,
-      "the throw is judged once and heard by the closer",
-    );
-  });
-});
-
 describe("dispose and forget (Actors R20, R22, R23)", () => {
   it("Actors R20: a dispose({ forget: true }) whose caller is interrupted mid-close still deletes the scope's records", async () => {
     const store = new Map<string, string>();
-    const tab = platformOver(store, 1);
+    const tab = tabOver(store);
     const runtime = readyOver(tab, quietLine);
     runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
     runtime.ensureActor(phone).send({ _tag: "Dial" });
@@ -931,7 +978,7 @@ describe("dispose and forget (Actors R20, R22, R23)", () => {
 
   it("Actors R20, R23: dispose() twice shares one result, and dispose() then dispose({ forget: true }) runs the forget", async () => {
     const store = new Map<string, string>();
-    const tab = platformOver(store, 1);
+    const tab = tabOver(store);
     const runtime = readyOver(tab, quietLine);
     runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
     tab.settle();
@@ -948,7 +995,7 @@ describe("dispose and forget (Actors R20, R22, R23)", () => {
   });
 
   it("Actors R22: disposeActor then dispose() releases the services only after the actor's reads have ended", () => {
-    const tab = platformOver(new Map(), 1);
+    const tab = tabOver(new Map());
     const order: Array<string> = [];
     const gate = Deferred.makeUnsafe<void>();
 

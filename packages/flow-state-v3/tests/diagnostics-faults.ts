@@ -312,7 +312,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
 
   {
     name: "owner-ending-throw-dropped",
-    tests: ["src/host/cleanups.test.ts"],
+    tests: ["src/host/owners/close-failures.test.ts"],
     says: "a task whose ending callback throws is dropped, judged by no one",
     rule: "Actors R23",
     edits: [

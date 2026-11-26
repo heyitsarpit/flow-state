@@ -23,8 +23,6 @@ export { Host, type Hiding } from "./host.ts";
 
 export { Store } from "./store.ts";
 
-export { platformOver, testing } from "./testing/seam.ts";
-
 export { pageMove, runFrom, type View } from "./testing/run.ts";
 
 export { digestOf } from "./testing/image.ts";

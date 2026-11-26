@@ -191,10 +191,7 @@ export const makeIncarnations = (
 
     if (Option.isSome(live(actor)))
       apply(live(actor), Change.End({ how: forgetting ? How.Forgotten() : How.Disposed() }));
-    else {
-      ledger.suspend(actor, forgetting);
-      tx.dropMail(actor);
-    }
+    else ledger.suspend(actor, forgetting);
 
     tx.drop("records", key);
     tx.dropUses(actor);

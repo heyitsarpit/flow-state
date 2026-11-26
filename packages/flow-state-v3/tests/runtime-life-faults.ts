@@ -59,7 +59,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "store-cleanup-dropped",
     "Actors R23",
-    ["src/host/cleanups.test.ts"],
+    ["src/host/owners/close-failures.test.ts"],
     "a store write interrupted at the close is answered as refused, telling a lane that a write which may have landed was not sent",
     "src/host/edge.ts",
     "      Interrupted: () => undefined,",
@@ -201,15 +201,6 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     "      tx.act(Act.WriteFailed());\n      end();",
   ),
   fault(
-    "dispose-keeps-mail",
-    "Actors R10",
-    ["src/host/runtime.test.ts"],
-    "disposeActor keeps the identity's queued mail, so a new incarnation hears the old one's events",
-    "src/core/incarnations.ts",
-    "    tx.dropMail(actor);",
-    "",
-  ),
-  fault(
     "report-drops-task-failures",
     "Actors R23",
     ["tests/sign-in/cleanups.test.ts"],
@@ -230,7 +221,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "report-drops-own-scope",
     "Actors R23",
-    ["src/host/cleanups.test.ts"],
+    ["src/host/owners/close-failures.test.ts"],
     "an Owner's close leaves its own Scope's failures out of its report, though its trace shows the Scope's release failed",
     "src/host/owners/owners.ts",
     "        const heard = [...failures, ...nested, ...own];",

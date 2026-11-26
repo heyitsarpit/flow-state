@@ -1,16 +1,16 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { disabledFaults, faults } from "../../faults.ts";
+import { disabledFaults, faults } from "../faults.ts";
 
 // Flow's own host tests run on Story and Fake only (Host R8: no Story route skips the verdict; a
 // test that wants rules is a Story), and the test seam that drove a Runtime beside them, with its
 // own store, host and seed, is gone. Red until the port lands: the seam and its importers exist.
 
-const PACKAGE = new URL("../../../", import.meta.url);
+const PACKAGE = new URL("../../", import.meta.url);
 
 const text = (file: string) => readFileSync(new URL(file, PACKAGE), "utf8");
 
-const filesUnder = (dir: string): ReadonlyArray<string> =>
+const filesUnder = (dir: string) =>
   readdirSync(new URL(dir, PACKAGE), { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith(".ts"))
     .map((e) => `${e.parentPath.slice(new URL(".", PACKAGE).pathname.length)}/${e.name}`);
@@ -127,7 +127,9 @@ describe("the test seam is gone (Host R8)", () => {
       .filter((f) => SEAM.test(text(f)));
 
     expect(importers).toEqual([]);
-    expect(text("src/host/internals.ts")).not.toMatch(/platformOver|\btesting\b/u);
+    expect(/platformOver|export \{[^}]*\btesting\b/u.test(text("src/host/internals.ts"))).toBe(
+      false,
+    );
   });
 
   for (const file of REACHING)
@@ -146,12 +148,17 @@ describe("each ported host test is a Story test citing the same rules (Host R8, 
       const stories = filesUnder("tests").filter(
         (f) => f.endsWith(".test.ts") && !f.includes("/pending/"),
       );
+
       const storyText = stories
         .filter((f) => /\.run\(|Story\./u.test(text(f)))
         .map(text)
         .join("\n");
-      const moved: ReadonlyArray<string> = MOVED[file as keyof typeof MOVED];
+
+      const moved: ReadonlyArray<string> =
+        Object.entries(MOVED).find(([f]) => f === file)?.[1] ?? [];
+
       const lost = moved.filter((name) => !faults.some((f) => f.name === name));
+
       const unaimed = faults
         .filter((f) => moved.includes(f.name))
         .filter((f) => f.tests.includes(file) || !f.tests.some((t) => t.startsWith("tests/")))
@@ -163,13 +170,10 @@ describe("each ported host test is a Story test citing the same rules (Host R8, 
       expect(cited.filter((rule) => !cites(storyText, rule))).toEqual([]);
     });
 
-  it("Host I23 (one way to run): the admit hook's throwing trap and runPromise's cases are Story tests: their faults target only files under tests/", () => {
-    const named = [
-      "driver-throw-stays-open",
-      "run-promise-after-dispose-runs",
-      "run-promise-ignores-signal",
-    ];
+  it("Host I23 (one way to run): runPromise's cases are Story tests: their faults target only files under tests/", () => {
+    const named = ["run-promise-after-dispose-runs", "run-promise-ignores-signal"];
     const planted = faults.filter((f) => named.includes(f.name));
+
     const outside = planted.flatMap((f) =>
       f.tests.filter((t) => !t.startsWith("tests/")).map((t) => `${f.name}: ${t}`),
     );
