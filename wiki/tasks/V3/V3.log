@@ -453,3 +453,11 @@ note 2026-11-26T20:38:13Z
     T148 requirements re-review 2 (e4963cd14, 6 min): ISSUES (3 small blockers: deposit-reasons Disposed/StorageFailure
     retry, cached-search multi-key readRowsOf unit test, 4 type-pin/7-overload Census gaps). Routing fix round 3 to T148
     requirements lead.
+
+note 2026-11-26T20:45:41Z
+    T148 requirements fix round 3 committed at ff072099d (7 min; 11 files, 109 red type pins + Census, 15 runtime reds);
+    sending fast re-review 3 to T148 reviewing lead.
+
+note 2026-11-26T20:52:53Z
+    T148 requirements re-review 3 (ff072099d, 7 min): ISSUES (1 blocker: Cut.evidence -> run.evidence in
+    operations-endings.test.ts:190-220). Routing 1-file fix to T148 requirements lead.

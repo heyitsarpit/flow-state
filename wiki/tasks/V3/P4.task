@@ -3251,6 +3251,22 @@ tasks
             3. State & Rulings: 5-writer lane.head table (lane-moves.ts, lanes.ts:396, admit-work.ts:254,
                incarnations.ts:217-220, ledger.ts:394-396; record-step.ts:236 v5 migration only) and delegated rulings
                R1-R6 (V3.log) stand.
+        comment     2026-11-26T20:52:24Z
+            Requirements re-review 3 (ff072099d): ISSUES (1 blocker, 3 nits;
+            storageFailure/readRowsOf/UploadRow/type-pins/hygiene clean). Checks: `nub run check` 0/0 (`plan-coverage`
+            89/89), `vp test --typecheck` 243/243, `tests/pending/ + one-builder` 6/15.
+            1. `T149` test (`fixture`): `operations-endings.test.ts:190-191,212-220` read `.evidence` on `Cut<Ds>`
+               (`afterIgnoredNotSent`, `afterDisposed`), which has no `.evidence` property
+               (`src/host/testing/run.ts:116-148,206,1274-1299`; hidden by `tsconfig.json:18` excluding
+               `tests/pending/**`). Both throw `TypeError` at runtime once constructed; assert on `run.evidence` (or
+               `turnsOf`/step-scoped `run.trace` / full-story `Turn` count 8) and `run.evidence` (+
+               `afterDisposed.unsettled`) for `Disposed`. Nits: `operations-rows.test.ts:160-199` match `contract:
+               "Search/results"` (`reads.ts:23`) and distinct `holder.subject` keys;
+               `placements-check.test-d.ts:341-345` + `definition.test-d.ts:236-238` optional negative pins beside exact
+               targets. Sidecar (`33b07925`, blind): accepted `afterDisposed.evidence` crash (plus same pattern at line
+               191), `storageFailureUnknownStory` soundness, `readRowsOf` red (`1` vs `2`), `Search/results` + type-pin
+               nits, and clean hygiene (`0` Task IDs / outside reads); rejected >8-overload note as non-blocking (Flow
+               exports <=8).
 
     T149
         title       Unknown endings by reason and the whole mapper context
