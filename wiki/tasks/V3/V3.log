@@ -437,3 +437,6 @@ note 2026-11-26T14:26:12Z
 
 note 2026-11-26T14:29:54Z
     T111 requirements PASS at fa2a18f57; starting fresh building lead (pro).
+
+note 2026-11-26T16:22:19Z
+    Amendment (2026-11-26, user): removed the unread user-page stop on slice close; Q1 and P5 start stops stay as is.

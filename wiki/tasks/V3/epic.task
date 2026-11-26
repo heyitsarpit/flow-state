@@ -326,8 +326,8 @@ instructions
       before/after code; a doubted decision gets a fresh spike first (the user, 2026-11-23).
     - At a slice's close the orchestrator writes the user's page in `wiki/plans/flow/references/pages/` (what an app
       author notices, calls made, the user's decisions, then `hunk diff` commands for the slice, its rounds and each
-      Task) and adds lessons to @proposal.loop-findings as proposed. On PASS the Task is set `done`; a slice closes only
-      after the previous slice's page is read (the user, 2026-11-12, 22, 23).
+      Task) and adds lessons to @proposal.loop-findings as proposed. On PASS the Task is set `done`; slices close
+      without waiting for the previous slice's page to be read (the user, 2026-11-26, removed 2026-11-12/22/23 stop).
     - Benchmarks follow @convention.bench (the user, 2026-11-18): `--dev` while working, longer runs capped and in the
       background, narrow `--only <ids>` only, never a full or tier-wide run (the user, 2026-11-22).
 
@@ -368,7 +368,6 @@ cadence
 stops
     - The user's decisions in the Authority section;
     - a guarantee that can't be met;
-    - a slice's close while the previous slice's user's page is unread, which holds only that close;
     - a change proposal whose judge is the user;
     - the user-judged decisions in P5, P6, P7 and P9 (their cards);
     - each ship stage in P10;
