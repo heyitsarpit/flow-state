@@ -351,3 +351,6 @@ note 2026-11-26T04:31:21Z
 note 2026-11-26T05:26:34Z
     T165 requirements review ISSUES at 584b7b2fe (release on leave invisible to the I15 rule); fix round sent to the
     requirements lead.
+
+note 2026-11-26T05:56:16Z
+    T165 requirements PASS at fb64fb175; building lead (Opus, medium) started.
