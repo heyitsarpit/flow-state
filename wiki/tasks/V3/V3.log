@@ -390,3 +390,6 @@ note 2026-11-26T11:31:29Z
     Accepted @proposal.cli-output-and-code-mode (Q1-Q5 A, 2026-11-26, user): created @task.V3.T169 at the front of P5
     for flat code-mode --format json, step-grouped text and traceView; @task.V3.T29 and @task.V3.T31 build on it;
     @task.V3.T154 stays deferred.
+
+note 2026-11-26T11:57:56Z
+    Amendment (2026-11-26, user): bumped @epic.V3 skill pin from workflow@0f65845 to workflow@f575693.

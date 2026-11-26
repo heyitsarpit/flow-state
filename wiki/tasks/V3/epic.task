@@ -167,7 +167,7 @@ description
     - Build-time choice: a block in a Task description giving two approaches, the reasoning for each and the test that
       decides; the builder runs that test, picks one and records a `[decided: agent <role> <date>]` tag with Why and
       Reverse (the user, 2026-11-22).
-skill        workflow@0f65845
+skill        workflow@f575693
 run
     To start: "run the loop in wiki/tasks/V3/epic.task". You are the orchestrator: you start, track and route agents;
     you never build.
@@ -194,13 +194,20 @@ instructions
 
     **Models and agents**
 
-    Pick models and effort upfront from the active harness's row (the user, 2026-11-26):
+    Pick models and effort upfront from the active harness's column (the user, 2026-11-26):
 
-    | Harness | Lead (build / review) | Lead (requirements / audit) | Small fix re-review | Review sidecar | Sweep sidecar | Harness notes |
-    | --- | --- | --- | --- | --- | --- | --- |
-    | Claude Code | Opus 5.5 (medium) | Opus 5.5 (high) | Fresh Opus 5.5 (low) | Haiku (high) | Haiku (medium) | Pass `effort` on every agent; exposes usage view |
-    | Antigravity | Gemini 4 Neon (Medium) | Gemini 4 Neon (High) | Fresh Gemini 4 Neon (Medium) | Gemini 4 Hydrogen | Gemini 4 Hydrogen | `invoke_subagent`: `pro` for leads (`EnableSubagentTools: true`), `flash` for review sidecars, `flash_lite` for sweeps (no per-call effort); `/swarm`: pin exact model and effort |
-    | Codex | Sol (medium) | Sol (high) | Fresh Sol (low) | Luna (high) | Luna (medium) | `fork_turns: none`; pass reasoning effort on every agent |
+    | Role | What it does | Claude Code | Antigravity | Codex |
+    | --- | --- | --- | --- | --- |
+    | **Building lead** | Designs, writes code, commits (never reviews own work) | Opus 5.5 (`medium`) | Gemini 4 Neon (Medium) (`pro`) | Sol (`medium`) |
+    | **Reviewing lead** | Independent review of requirements, close, and re-reviews | Opus 5.5 (`medium`) | Gemini 4 Neon (Medium) (`pro`) | Sol (`medium`) |
+    | **Requirements / audit lead** | Whole-slice requirements, state inventories, audits | Opus 5.5 (`high`) | Gemini 4 Neon (High) (`pro`) | Sol (`high`) |
+    | **Small fix re-review** | Fresh re-review of a small fix round | Opus 5.5 (`low`) | Gemini 4 Neon (Medium) (`pro`) | Sol (`low`) |
+    | **Review sidecar** | Read-only check of diffs/proposals (reports to lead) | Haiku (`high`) | Gemini 4 Hydrogen (`flash`) | Luna (`high`) |
+    | **Sweep sidecar** | Read-only locators, surveys, runners, research fan-out | Haiku (`medium`) | Gemini 4 Hydrogen (`flash_lite`) | Luna (`medium`) |
+
+    Harness mechanics: **Claude Code** (exposes usage view) and **Codex** (`fork_turns: none`) pass `effort` on every
+    agent; **Antigravity** `invoke_subagent` uses the tier in parentheses (`pro` with `EnableSubagentTools: true` for
+    leads, `flash` / `flash_lite` for sidecars; no per-call effort), while `/swarm` pins the exact model + effort name.
 
     - One lead at a time, building or reviewing (the user, 2026-11-16), unless the user starts another. A lead runs up
       to eight sidecars and picks their jobs, never one per angle by default (the user, 2026-11-14 to 16). Reviews run

@@ -160,15 +160,19 @@ Attended work follows skill:collaboration. The lines below add to it, override i
 
 ### Agents
 - You decide. Reviewer findings are advice, and you have the most context.
-- Pick models and effort upfront from the active harness's row (tell any lead that starts sidecars to use its row too):
+- Pick models and effort upfront from the active harness's column (tell any lead that starts sidecars to use its column too):
 
-  | Harness | Lead (build / review) | Lead (requirements / audit) | Mid-tier (simple coding) | Review sidecar | Sweep sidecar | Harness notes |
-  | --- | --- | --- | --- | --- | --- | --- |
-  | Claude Code | Opus 5.5 (medium) | Opus 5.5 (high) | Sonnet (medium) | Haiku (high) | Haiku (medium) | Pass `effort` on every agent |
-  | Antigravity | Gemini 4 Neon (Medium) | Gemini 4 Neon (High) | Gemini 4 Neon (Medium) | Gemini 4 Hydrogen | Gemini 4 Hydrogen | `invoke_subagent`: `pro` for leads (`EnableSubagentTools: true`), `flash` for review sidecars, `flash_lite` for sweeps (no per-call effort); `/swarm`: pin exact model and effort |
-  | Codex | Sol (medium) | Sol (high) | Sol (low) | Luna (high) | Luna (medium) | `fork_turns: none`; pass reasoning effort on every agent |
+  | Role | What it does | Claude Code | Antigravity | Codex |
+  | --- | --- | --- | --- | --- |
+  | **Building lead** | Designs, writes code, commits (never reviews own work) | Opus 5.5 (`medium`) | Gemini 4 Neon (Medium) (`pro`) | Sol (`medium`) |
+  | **Reviewing lead** | Independent review of requirements, diffs, proposals | Opus 5.5 (`medium`) | Gemini 4 Neon (Medium) (`pro`) | Sol (`medium`) |
+  | **Requirements / audit lead** | Whole-slice requirements, state inventories, audits | Opus 5.5 (`high`) | Gemini 4 Neon (High) (`pro`) | Sol (`high`) |
+  | **Small fix re-review** | Fresh re-review of a small fix round | Opus 5.5 (`low`) | Gemini 4 Neon (Medium) (`pro`) | Sol (`low`) |
+  | **Mid-tier** | Simple bounded coding (attended work, e.g. models) | Sonnet (`medium`) | Gemini 4 Hydrogen (`flash`) | Sol (`low`) |
+  | **Review sidecar** | Read-only check of diffs/proposals (reports to lead) | Haiku (`high`) | Gemini 4 Hydrogen (`flash`) | Luna (`high`) |
+  | **Sweep sidecar** | Read-only locators, surveys, runners, research fan-out | Haiku (`medium`) | Gemini 4 Hydrogen (`flash_lite`) | Luna (`medium`) |
 
-- Lead: design, proposals, from-scratch redesigns, and reviews (one lead covers correctness and real code against the proposal; flag hacks and faked features). Mid-tier: simple coding work, such as executable models. Sidecar: research fan-out and bounded checks only (review sidecars check diffs/proposals; sweep sidecars run locators, surveys, runners, and research fan-out).
+  Harness mechanics: **Claude Code** and **Codex** (`fork_turns: none`) pass `effort` on every agent; **Antigravity** `invoke_subagent` uses the tier in parentheses (`pro` with `EnableSubagentTools: true` for leads, `flash` / `flash_lite` for sidecars; no per-call effort), while `/swarm` pins the exact model + effort name.
 - Every review, research or survey task given to a lead launches with 4 sidecars at the same time, each
   attacking the same problem from a different named angle. Sidecars are read-only, run no gates or benchmarks, and
   return findings with file:line evidence, not verdicts. The owning lead starts its own sidecars, receives
