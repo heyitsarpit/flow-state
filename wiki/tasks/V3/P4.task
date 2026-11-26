@@ -3925,7 +3925,7 @@ tasks
 
     T167
         title       Lane follow-ups: one decoded subject, tagged flags, one phase table
-        status      draft
+        status      in_progress
         priority    medium
         description
             Close the follow-ups T165's close review left on lanes and endings: one decoded subject, tagged unions for
