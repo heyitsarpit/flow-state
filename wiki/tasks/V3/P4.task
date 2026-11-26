@@ -1185,6 +1185,14 @@ tasks
             drop and the fault. B: keep it planted and missed, named as a bound. C: list it in disabledFaults with this
             reason, which needs tests/pending/host/seam-port.test.ts's 'disables no fault' row to name it. Left planted
             until answered.
+        comment     2026-11-26T01:34:33Z
+            [decided: agent orchestrator 2026-11-26] dispose-keeps-mail: A, delete the dead drop and the fault (an
+            identity with no live incarnation never has mail, so the branch is dead code, which the close review deletes
+            anyway). Cleanups rows that check a late failure in the host report, and driver-throw-stays-open, go through
+            the public route with a hand-made Host.of({ report }), as src/host/runtime.test.ts does, not Stories (the
+            Runtime API rule, Q2); each keeps its cited rule and its faults caught alone. Why: no dead code kept for a
+            fault, and no Story word added for a host-only observation. Reverse: a Story word that expects a
+            late report.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
