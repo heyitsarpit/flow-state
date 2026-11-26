@@ -3272,6 +3272,18 @@ tasks
             Ended) + afterDisposed.unsettled instead of Cut.evidence; operations-rows.test.ts uses Search/results +
             distinct AddressKey subjects; definition.test-d.ts adds encodeTimedSnap negative pin. Checks: nub run check
             0/0, typecheck 243/243, tests/pending/ + one-builder 6 passed / 15 red.
+        comment     2026-11-26T20:57:33Z
+            Requirements re-review 4 (6d0001446): ISSUES (1 blocker in operations-endings.test.ts + deposit-reasons.ts;
+            readRowsOf + definition.test-d.ts clean). Checks: vp test pending endings+rows 0/10, definition.test-d 3/3.
+            1. `T149` test (`fixture`): `operations-endings.test.ts:200` asserts `afterDisposed.unsettled === []`, but
+               `Disposed` (`cells.ts:348`, `lane-moves.ts:367`) keeps `dep-disp` in `Phase.Held()`, so `unsettledOf`
+               (`close.ts:75-95`) returns 1 `Held` entry (assert `Held` state); `deposit-reasons.ts:300`
+               `Bank.transfer.release()` delivers `SendDone` with no handler in `DepositReasonsMachine` (`:143-220`),
+               emitting `Act.Unhandled` (`serve.ts:165-168`) and failing `operations-endings.test.ts:202` (add
+               `SendDone` handler and update line 194 `totalTurns` 8 -> 9). Sidecar (`fa159535`, blind): accepted
+               `afterDisposed.unsettled`, `SendDone` `Unhandled` (`totalTurns` 8 vs 9), `readRowsOf` red, and clean
+               hygiene; rejected `definition.test-d.ts` PT7/`Types O1` critique (valid red-limit pin format & delegated
+               Task-id hygiene).
 
     T149
         title       Unknown endings by reason and the whole mapper context

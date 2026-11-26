@@ -461,3 +461,11 @@ note 2026-11-26T20:45:41Z
 note 2026-11-26T20:52:53Z
     T148 requirements re-review 3 (ff072099d, 7 min): ISSUES (1 blocker: Cut.evidence -> run.evidence in
     operations-endings.test.ts:190-220). Routing 1-file fix to T148 requirements lead.
+
+note 2026-11-26T20:54:35Z
+    T148 requirements fix round 4 committed at 6d0001446 (2 min; 4 files); sending fast re-review 4 to T148 reviewing
+    lead.
+
+note 2026-11-26T20:57:59Z
+    T148 requirements re-review 4 (6d0001446, 3 min): ISSUES (1 tiny blocker: afterDisposed.unsettled Held + SendDone
+    handler -> totalTurns 9). Routing to T148 requirements lead.
