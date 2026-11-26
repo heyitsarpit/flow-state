@@ -98,7 +98,14 @@ def files_to_delete():
         ).stdout.strip()
         if not linked:
             gone.append(d)
-    pages = sorted(PAGES.glob("*.md"), key=lambda p: p.stat().st_mtime)
+    def created(page):
+        out = subprocess.run(
+            ["git", "log", "--diff-filter=A", "--format=%ct", "-1", "--", str(page)],
+            cwd=ROOT, capture_output=True, text=True,
+        ).stdout.strip()
+        return int(out) if out else int(now.timestamp())
+
+    pages = sorted(PAGES.glob("*.md"), key=created)
     gone.extend(pages[:-2])
     return gone
 
