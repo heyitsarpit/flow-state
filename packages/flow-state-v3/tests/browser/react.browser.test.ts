@@ -218,11 +218,14 @@ describe("hidden tab resumes after IndexedDB restore (Persistence O4; Schedules 
       await sleep(550);
 
       // Schedules R3, R6: clock runs while closed; rt2 restores overdue dueAt while still hidden and fires once.
-      rt2 = makeSetup(layerIndexedDb({ database })).construct();
+      const activeRt2 = makeSetup(layerIndexedDb({ database })).construct();
+      rt2 = activeRt2;
       v2 = await renderDom(
-        React.createElement(FlowProvider, { runtime: rt2 }, React.createElement(WaiterView)),
+        React.createElement(FlowProvider, { runtime: activeRt2 }, React.createElement(WaiterView)),
       );
-      await Effect.runPromise(rt2.ready());
+      await act(async () => {
+        await Effect.runPromise(activeRt2.ready());
+      });
       await waitFor(() => v2?.container.querySelector("[data-waiter]")?.textContent === "FIRED");
 
       expect(document.visibilityState).toBe("hidden");
@@ -425,16 +428,165 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
       await Effect.runPromise(Deferred.await(cleanupStarted).pipe(Effect.timeout("500 millis")));
       await waitFor(() => reports.length > 0);
 
-      expect(reports.length >= 1).toBe(true);
+      expect(reports).toHaveLength(1);
       expect(reports[0] ?? "").toContain("pagehide-cleanup-boom");
       expect(globalErrors).toEqual([]);
+
+      // Subsequent post-pagehide operation on a fresh open page settles normally (no latched callsPagehid).
+      const bfRt = runtimeSetup({
+        app: app({ id: "browser-r23-bfcache", machines: { worker: WorkerMachine } }),
+        services: Layer.succeed(BrokenService, BrokenService.of({ run: () => Effect.void })),
+      }).construct();
+
+      try {
+        await Effect.runPromise(bfRt.ready());
+        const bfWorker = bfRt.ensureActor(actorRef(WorkerMachine, "bf"));
+        bfWorker.send(Worker.E.Start());
+        await sleep(30);
+        window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+        await sleep(20);
+        bfWorker.send(Worker.E.Start());
+        await waitFor(() =>
+          Option.exists(bfWorker.getSnapshot(), (s) => !s.operations.has("work")),
+        );
+      } finally {
+        await Effect.runPromiseExit(bfRt.dispose());
+      }
     } finally {
       stopReports?.();
 
-      if (rt !== undefined) await Effect.runPromiseExit(rt.dispose());
+      if (rt !== undefined) {
+        const disposeStart = performance.now();
+        await Effect.runPromiseExit(rt.dispose());
+        expect(performance.now() - disposeStart < 1000).toBe(true);
+        expect(reports).toHaveLength(1);
+      }
 
       if (hadReportError === undefined) Reflect.deleteProperty(globalThis, "reportError");
       else Object.defineProperty(globalThis, "reportError", hadReportError);
+    }
+  });
+
+  it("React O1: construct() registers zero DOM listeners and BootFailed closes IndexedDB cleanly", async () => {
+    const added: Array<string> = [];
+    const hadDocAdd = Object.getOwnPropertyDescriptor(document, "addEventListener");
+    const hadWinAdd = Object.getOwnPropertyDescriptor(globalThis, "addEventListener");
+    const origDocAdd = document.addEventListener.bind(document);
+    const origWinAdd = globalThis.addEventListener.bind(globalThis);
+
+    Object.defineProperty(document, "addEventListener", {
+      value: (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options: boolean | AddEventListenerOptions = false,
+      ) => {
+        if (type === "visibilitychange" || type === "pagehide") added.push(`doc:${type}`);
+
+        return origDocAdd(type, listener, options);
+      },
+      configurable: true,
+    });
+
+    Object.defineProperty(globalThis, "addEventListener", {
+      value: (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options: boolean | AddEventListenerOptions = false,
+      ) => {
+        if (type === "visibilitychange" || type === "pagehide") added.push(`win:${type}`);
+
+        return origWinAdd(type, listener, options);
+      },
+      configurable: true,
+    });
+
+    const Bare = definition({ id: "Browser/BareIdle", states: ["IDLE"], events: {} });
+    const BareMachine = machine(Bare, ({ S }) => ({ default: S.IDLE }));
+
+    try {
+      const inertSetup = runtimeSetup({
+        app: app({ id: "browser-construct-inert", machines: { bare: BareMachine } }),
+      });
+
+      inertSetup.construct();
+      expect(added).toEqual([]);
+    } finally {
+      if (hadDocAdd === undefined) Reflect.deleteProperty(document, "addEventListener");
+      else Object.defineProperty(document, "addEventListener", hadDocAdd);
+
+      if (hadWinAdd === undefined) Reflect.deleteProperty(globalThis, "addEventListener");
+      else Object.defineProperty(globalThis, "addEventListener", hadWinAdd);
+    }
+
+    const dbName = `boot-fail-idb-${Date.now()}`;
+    const needWorker = app({ id: "browser-boot-fail-idb", machines: { worker: WorkerMachine } });
+
+    const failSetup = runtimeSetup({
+      app: needWorker,
+      scope: "s",
+      persistence: {},
+      services: Layer.merge(
+        layerIndexedDb({ database: dbName }),
+        Layer.effect(BrokenService, Effect.die(new Error("broken-boot"))),
+      ),
+    });
+
+    class ErrorBoundary extends React.Component<
+      { readonly children: React.ReactNode },
+      // FLOW_STATE_ALLOW_UNKNOWN: React ErrorBoundary captures whatever ready() failure was thrown.
+      { readonly error: unknown }
+    > {
+      // FLOW_STATE_ALLOW_UNKNOWN: React ErrorBoundary error field holds thrown value until failed.
+      override state: { readonly error: unknown } = { error: undefined };
+
+      // FLOW_STATE_ALLOW_UNKNOWN: React error boundary static lifecycle receives unknown thrown values.
+      static getDerivedStateFromError(error: unknown) {
+        return { error };
+      }
+
+      override render() {
+        if (this.state.error !== undefined)
+          return React.createElement(
+            "span",
+            { "data-err": "caught" },
+            this.state.error instanceof Error ? this.state.error.message : "caught",
+          );
+
+        return this.props.children;
+      }
+    }
+
+    const Child = () => {
+      useActor(WorkerMachine);
+
+      return React.createElement("span", null, "ok");
+    };
+
+    const mounted = await renderDom(
+      React.createElement(ErrorBoundary, {
+        children: React.createElement(
+          FlowProvider,
+          { setup: failSetup },
+          React.createElement(Child),
+        ),
+      }),
+    );
+
+    try {
+      await act(async () => {
+        await waitFor(() => mounted.container.querySelector("[data-err]") !== null);
+      });
+
+      const deletedCleanly = await new Promise<string>((resolve) => {
+        const req = indexedDB.deleteDatabase(dbName);
+        req.onsuccess = () => resolve("success");
+        req.onblocked = () => resolve("blocked");
+        req.onerror = () => resolve("error");
+      });
+
+      expect(deletedCleanly).toBe("success");
+    } finally {
+      await mounted.unmount();
     }
   });
 });

@@ -506,11 +506,13 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await act(async () => {
         addButton?.click();
       });
-      await waitFor(
-        () =>
-          mounted.container.querySelector("[data-count]")?.textContent === "1" &&
-          mounted.container.querySelector("section")?.getAttribute("data-add-op") === "Idle",
-      );
+      await act(async () => {
+        await waitFor(
+          () =>
+            mounted.container.querySelector("[data-count]")?.textContent === "1" &&
+            mounted.container.querySelector("section")?.getAttribute("data-add-op") === "Idle",
+        );
+      });
 
       await act(async () => {
         beginButton?.click();
@@ -548,7 +550,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
 
     try {
-      await waitFor(() => reloaded.container.querySelector("[data-count]")?.textContent === "1");
+      await act(async () => {
+        await waitFor(() => reloaded.container.querySelector("[data-count]")?.textContent === "1");
+      });
       expect(Effect.runSync(Ref.get(checkoutLoads))).toBe(2);
       expect(reloaded.container.querySelector("[data-count]")?.textContent).toBe("1");
       expect(reloaded.container.querySelector("[data-line1]")?.textContent).toBe("1 Main St");
@@ -753,7 +757,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
 
     try {
-      await waitFor(() => reloaded.container.querySelector('[data-product="apples"]') !== null);
+      await act(async () => {
+        await waitFor(() => reloaded.container.querySelector('[data-product="apples"]') !== null);
+      });
       expect(Effect.runSync(Ref.get(orderLoads))).toBe(2);
       const restoredForm = reloaded.container.querySelector("form");
       expect(restoredForm?.getAttribute("data-save")).toBe("Idle");
@@ -792,7 +798,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
 
     try {
-      await sleep(30);
+      await act(async () => {
+        await waitFor(() => Effect.runSync(Ref.get(loadsA)) >= 1);
+      });
       expect(Effect.runSync(Ref.get(loadsA))).toBe(1);
       expect(
         mounted.container.querySelector("[data-guest-badge]")?.getAttribute("data-guest-badge"),
@@ -840,7 +848,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await mounted.rerender(
         React.createElement(WorkspacePage, { setup: setupA, showBadge: true, ensureGuest: false }),
       );
-      await waitFor(() => Effect.runSync(Ref.get(loadsA)) >= 2);
+      await act(async () => {
+        await waitFor(() => Effect.runSync(Ref.get(loadsA)) >= 2);
+      });
       expect(Effect.runSync(Ref.get(loadsA))).toBe(2);
       expect(
         mounted.container.querySelector('[data-badge="main"]')?.getAttribute("data-team"),

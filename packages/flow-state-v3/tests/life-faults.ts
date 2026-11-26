@@ -147,8 +147,8 @@ export const lifeFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge.ts",
-        find: "  work.finalize(\n    host.onHidden(",
-        replace: "  Array.of(\n    host.onHidden(",
+        find: "    work.finalize(\n      host.onHidden(",
+        replace: "    Array.of(\n      host.onHidden(",
       },
     ],
   },

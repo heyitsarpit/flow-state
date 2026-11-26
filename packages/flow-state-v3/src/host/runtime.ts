@@ -81,6 +81,10 @@ type Internals = {
   // FLOW_STATE_ALLOW_UNKNOWN: host reports wrap any listener or cleanup failure Cause.
   readonly onReport: (listener: (cause: Cause.Cause<unknown>) => void) => () => void;
   readonly onBooted: (listener: () => void) => () => void;
+  readonly joinClose: () => Effect.Effect<void, FlowError>;
+  // FLOW_STATE_ALLOW_UNKNOWN: host reports wrap any listener or cleanup failure Cause.
+  readonly report: (cause: Cause.Cause<unknown>) => void;
+  readonly dispose: () => Effect.Effect<void, FlowError>;
   readonly handles: ReturnType<typeof makeHandles>;
   readonly admission: {
     readonly ensure: (actor: ActorId, overrides: Wiring) => Wiring;
@@ -212,7 +216,6 @@ export const buildRuntime = <R = never, A extends App = App>(
   const servicesScope = Scope.forkUnsafe(root);
   let services = Context.empty();
   const context = () => Context.merge(services, platform);
-  let pagehid = false;
 
   // Each failed cleanup is an Issue as it is judged; on pagehide it also reports to the host.
   const work = makeOwner(
@@ -221,7 +224,11 @@ export const buildRuntime = <R = never, A extends App = App>(
     (heard) => {
       driver.input(Input.CleanupFailed({ ending: driver.workAt(heard.at) }));
 
-      if (pagehid) report.hearImmediate(heard);
+      if (
+        driver.isPagehideCancel(heard.at) &&
+        Verdict.$is("Run")(driver.verdict(Input.DisposeRuntime()))
+      )
+        report.hearImmediate(heard);
     },
     "work",
     traced,
@@ -258,7 +265,6 @@ export const buildRuntime = <R = never, A extends App = App>(
     admit,
     publication: makePublication({ machines: compiledMachines, emits, report: report.deliver }),
     onPagehide: () => {
-      pagehid = true;
       driver.interruptCalls();
     },
     // A callback that throws detaches only itself; sinks never change a step.
@@ -382,6 +388,7 @@ export const buildRuntime = <R = never, A extends App = App>(
       Drop: () => Deferred.await(booted),
       Run: () => {
         driver.input(start);
+        driver.listen();
 
         return Effect.uninterruptible(boot()).pipe(
           Effect.exit,
@@ -441,6 +448,8 @@ export const buildRuntime = <R = never, A extends App = App>(
         const forgetting = options?.forget === true;
 
         return Effect.suspend(() => {
+          driver.flushPagehideCancelled();
+
           if (forgetting) close.wantForget();
           driver.input(Input.DisposeRuntime());
           emits.clear();
@@ -466,6 +475,9 @@ export const buildRuntime = <R = never, A extends App = App>(
 
       return () => void bootListeners.delete(listener);
     },
+    joinClose: () => close.join(false),
+    report: report.deliver,
+    dispose: () => runtime.dispose(),
     handles,
     admission,
   });

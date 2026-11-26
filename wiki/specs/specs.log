@@ -899,3 +899,7 @@ note 2026-11-26T08:40:18Z
 note 2026-11-26T08:40:50Z
     Records reference table: a saved subject that no address spells is carried Unread, one whose slot is gone Retired;
     a row's subject the same (@task.V3.T167).
+
+note 2026-11-26T16:56:00Z
+    Death model (@spec.Host `Death`): Dying window on `pagehide` settles interrupted cleanup fibers for best-effort
+    @spec.Actors.R23 reporting into `StoryRun.reports` without clock advance or later turns (@task.V3.T111).

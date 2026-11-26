@@ -140,8 +140,16 @@ export const makeDriver = (options: {
   // The work each call's task runs for, by its task key, named when the call starts: a write's
   // lane, or a read's first holder; a failed cleanup's issue names it.
   const workOfTask = new Map<string, CleanupOf>();
-  const activeCalls = new Set<string>();
-  let callsPagehid = false;
+  const activeCalls = new Map<string, CallId>();
+  const pagehideCancelled = new Set<CallId>();
+  const pagehidePendingCleanups = new Set<string>();
+
+  const flushPagehideCancelled = () => {
+    for (const id of Array.from(pagehideCancelled)) {
+      pagehideCancelled.delete(id);
+      input(Input.Settled({ call: id, result: CallResult.Interrupted() }));
+    }
+  };
 
   const call = (
     kind: "read" | "write",
@@ -151,7 +159,7 @@ export const makeDriver = (options: {
     effect: () => Effect.Effect<unknown, unknown, unknown>,
   ) => {
     const key = `call/${id}`;
-    activeCalls.add(key);
+    activeCalls.set(key, id);
 
     const work = workOfCall(world, id);
 
@@ -161,8 +169,10 @@ export const makeDriver = (options: {
     owner.fork(key, provided(Effect.suspend(effect)), (ending) => {
       activeCalls.delete(key);
       workOfTask.delete(key);
+      pagehidePendingCleanups.delete(key);
 
-      if (!callsPagehid) input(Input.Settled({ call: id, result: resultOf(kind)(ending) }));
+      if (!pagehideCancelled.has(id))
+        input(Input.Settled({ call: id, result: resultOf(kind)(ending) }));
     });
   };
 
@@ -190,7 +200,11 @@ export const makeDriver = (options: {
           Read: (op) => call("read", work, id, () => op.call.run(given)),
           Write: () => defect(`${machine}.${operation} is not a read`),
         }),
-      Interrupt: ({ call }) => work.cancel(`call/${call}`),
+      Interrupt: ({ call }) => {
+        if (pagehideCancelled.delete(call))
+          input(Input.Settled({ call, result: CallResult.Interrupted() }));
+        else work.cancel(`call/${call}`);
+      },
       // The one wake replaces the last: a deadline past the host timer's limit would fire at once,
       // and the core never sets one.
       Wake: ({ at }) =>
@@ -423,6 +437,7 @@ export const makeDriver = (options: {
   };
 
   const offer = (next: Input, what: string) => {
+    flushPagehideCancelled();
     check(next, what);
     input(next);
   };
@@ -430,6 +445,7 @@ export const makeDriver = (options: {
   return {
     input,
     offer,
+    listen: edge.listen,
     verdict: (next: Input) => admit(world.life, next),
     // The Runtime's failure, once its life is Stopped: the defect that stopped it.
     ended: Deferred.await(disposed),
@@ -466,6 +482,7 @@ export const makeDriver = (options: {
           ? admitted(event.walk, event.names, payload)
           : Option.none<Values>();
 
+      flushPagehideCancelled();
       check(Input.Send({ actor, tag, payload }), `send ${tag} to ${actor.name}`);
 
       // An internal, unknown or invalid event throws InvalidEvent and starts no turn.
@@ -484,12 +501,18 @@ export const makeDriver = (options: {
     },
     // The work a failed cleanup ran for, by where it ran: a call's actor and operation, or none.
     workAt: (at: ReadonlyArray<string>) => Option.fromUndefinedOr(workOfTask.get(at.at(-1) ?? "")),
-    // Interrupts live operation calls on pagehide so cleanups run best-effort before tab death.
+    // Interrupts currently active operation calls on pagehide so cleanups run best-effort before tab death.
     interruptCalls: () => {
-      callsPagehid = true;
+      const snapshot = Array.from(activeCalls);
 
-      for (const key of Array.from(activeCalls)) work.cancel(key);
+      for (const [key, id] of snapshot) {
+        pagehideCancelled.add(id);
+        pagehidePendingCleanups.add(key);
+        work.cancel(key);
+      }
     },
+    flushPagehideCancelled,
+    isPagehideCancel: (at: ReadonlyArray<string>) => pagehidePendingCleanups.has(at.at(-1) ?? ""),
   };
 };
 

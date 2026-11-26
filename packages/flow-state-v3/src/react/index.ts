@@ -22,7 +22,6 @@ import type { Actor, ActorRef, App, LocalActor, Machine, Runtime, RuntimeSetup }
 import {
   commitSetupEntry,
   entryForRuntime,
-  isEntryOpen,
   peekSetupEntry,
   type ProviderEntry,
   readyFailureOf,
@@ -30,13 +29,12 @@ import {
   setupKey,
   watchExternalBoot,
 } from "../host/owners/react-pool.ts";
+import { createLocalBridge, localInputKey } from "../host/react-local.ts";
 import {
   assertOwnActor,
-  createLocalBridge,
   createSharedBridge,
   createSharedLookup,
   emptyFallbackSnapshot,
-  localInputKey,
   missingProvider,
   slicesEqual,
   throwReadyFailure,
@@ -265,8 +263,6 @@ export function useActor<D extends AnyDefinition>(
   );
 
   useEffect(() => bridge.attach(), [bridge]);
-
-  void isEntryOpen(entry);
 
   return bridge.handle;
 }

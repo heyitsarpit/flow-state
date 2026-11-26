@@ -238,8 +238,12 @@ model
     Tab = a page of a Story with its own Runtime over the Story's one world (store, fake servers, time, locks);
         `TabLife = Shown | Hidden | Frozen | Dying | Gone`, with an open number.
 
-    Death = the one occasion on which a tab ends. Its Dying window is the synchronous run of the hide listeners and
-        nothing else: no clock settle, no `Serve`, timer or answer task runs after it, as a frozen page runs none.
+    Death = the one occasion on which a tab ends. Its Dying window is the synchronous run of the hide listeners plus
+        microtask settlement of any interrupted calls' cleanup fibers (`pagehide` best-effort reporting under
+        @spec.Actors.R23), with no clock advance and no later `Serve`, timer or answer task running, as a frozen page
+        runs none. [decided: agent build lead 2026-11-26] Why: async cleanups interrupted by `pagehide` report to
+        `host.report` before the tab goes `Gone` without opening the door to clock advances or new work. Reverse:
+        drop async `pagehide` cleanups in `die()`.
 
     Fate = the word a death gives every batch of that open still `Held`: `abort` (records unchanged, the page is
         never answered; the Safari measurement, `prototypes/safari/RESULTS.md` items 2 and 4: 0 of 12 and 0 of 6

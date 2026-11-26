@@ -721,11 +721,18 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
     }
   });
 
-  it("React O1 (Condition 3 — closed binding alphabet): src/react uses no DisposeActor/DisposeRuntime/Forget/FinalizationRegistry and only allowlisted Input.* calls", () => {
+  it("React O1 (Condition 3 — closed binding alphabet): src/react, host/react*, and owners/react-pool use no DisposeActor/DisposeRuntime/Forget/FinalizationRegistry and only allowlisted Input.* calls", () => {
     const reactDir = new URL("src/react/", PACKAGE);
     expect(existsSync(reactDir)).toBe(true);
 
-    const files = collectSourceFiles(reactDir);
+    const files = [
+      ...collectSourceFiles(reactDir),
+      new URL("src/host/react.ts", PACKAGE),
+      new URL("src/host/react-local.ts", PACKAGE),
+      new URL("src/host/react-bridge.ts", PACKAGE),
+      new URL("src/host/owners/react-pool.ts", PACKAGE),
+    ];
+
     expect(files.length > 0).toBe(true);
 
     const allowedInputs = new Set([
@@ -735,6 +742,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
       "Release",
       "ProviderAcquire",
       "ProviderRelease",
+      "Run",
     ]);
 
     for (const fileUrl of files) {

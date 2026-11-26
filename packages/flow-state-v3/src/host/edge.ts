@@ -165,14 +165,21 @@ export const makeEdge = (
     });
   };
 
-  // A hidden page captures at once whatever waits; a page going away issues every waiting mark.
-  work.finalize(
-    host.onHidden((why) => {
-      step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true);
+  let listening = false;
 
-      if (why === "pagehide") options.onPagehide();
-    }),
-  );
+  // A hidden page captures at once whatever waits; a page going away issues every waiting mark.
+  const listen = () => {
+    if (listening) return;
+
+    listening = true;
+    work.finalize(
+      host.onHidden((why) => {
+        step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true);
+
+        if (why === "pagehide") options.onPagehide();
+      }),
+    );
+  };
 
   const answer = (ending: Ending<void>) =>
     Ending.$match(ending, {
@@ -264,6 +271,11 @@ export const makeEdge = (
         answer,
       );
     },
+    /**
+     * Attaches the host visibility and pagehide listeners onto the Runtime's work Owner once boot
+     * begins.
+     */
+    listen,
     /**
      * The services end: every ticket waiting or in flight is answered false.
      */

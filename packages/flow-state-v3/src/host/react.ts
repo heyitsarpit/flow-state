@@ -1,30 +1,28 @@
-import { Option, Predicate } from "effect";
+import { Option, Result } from "effect";
 import { compiledOf } from "../compiled-of.ts";
-import { admitted } from "../core/boundary.ts";
-import type { Compiled, Values } from "../core/compiled.ts";
+import type { Values } from "../core/compiled.ts";
 import { defect } from "../core/defect.ts";
-import { inputFieldsOf, inputOfName } from "../core/identity.ts";
+import { inputOfName } from "../core/identity.ts";
 import { actorLifecycleOf } from "../core/life.ts";
 import { sameValue } from "../core/same.ts";
 import { Input } from "../core/step.ts";
 import { type ActorId, actorKey } from "../core/world.ts";
-import type { AnyDefinition, Machine } from "../definition.ts";
-import type { EventOf, Parts } from "../derive.ts";
+import type { AnyDefinition } from "../definition.ts";
+import type { EventOf } from "../derive.ts";
 import type { EmitHandlersOf } from "../emit-types.ts";
-import { flowError, foreignActorRef, raise } from "../error.ts";
+import { FlowError, flowError, flowErrorOf, raise } from "../error.ts";
+import { type Actor, isHandle, linkOf } from "./actor-handle.ts";
+import type { ProviderEntry, ReadyFailure } from "./owners/react-pool.ts";
 import {
-  type Actor,
-  checkedProps,
-  isHandle,
-  linkOf,
-  type LocalActor,
-  type PropsPatchOf,
-} from "./actor-handle.ts";
-import { isEntryOpen, type ProviderEntry, type ReadyFailure } from "./owners/react-pool.ts";
-import { actorIdOf, type ActorRef, refOf } from "./refs.ts";
+  bridgeOwners,
+  flushEmits,
+  mountBridgeAttach,
+  type QueuedEmit,
+  queueEmit,
+  sendForEvent,
+} from "./react-bridge.ts";
+import type { ActorRef } from "./refs.ts";
 import { initialSnapshot, project } from "./snapshot.ts";
-
-const bridgeOwners = new WeakMap<WeakKey, ProviderEntry>();
 
 /**
  * Throws `entry`'s ready failure inside render so React's ErrorBoundary receives it.
@@ -50,69 +48,37 @@ export const missingProvider = (hook: string): never =>
     ]),
   );
 
-// Validates and decodes an event against a machine's public event boundary, throwing InvalidEvent
-// before attach as driver.send does once attached.
-const decodePublicEvent = <D extends AnyDefinition>(
-  compiled: Compiled,
-  tag: string,
-  payload: Values,
-  event: EventOf<D>,
-) => {
-  const decl = compiled.events.get(tag);
-
-  const decoded =
-    decl !== undefined && decl.public
-      ? admitted(decl.walk, decl.names, payload)
-      : Option.none<Values>();
-
-  if (Option.isNone(decoded))
-    return raise(
-      flowError([
-        {
-          code: "InvalidEvent",
-          path: [compiled.id, tag === "" && Predicate.isString(event._tag) ? event._tag : tag],
-          details: { reason: "NotPublic", name: tag, other: compiled.id },
-        },
-      ]),
-    );
-
-  return { tag, payload: decoded.value };
-};
-
-const sendForEvent = <D extends AnyDefinition>(compiled: Compiled, event: EventOf<D>) => {
-  if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
-    return decodePublicEvent(compiled, "", {}, event);
-
-  const { _tag: tag, ...payload } = event;
-
-  return decodePublicEvent(compiled, tag, payload, event);
-};
-
-type QueuedEmit<D extends AnyDefinition> = {
-  readonly handlers: EmitHandlersOf<D>;
-  cancelled: boolean;
-  stop: Option.Option<() => void>;
-};
-
-const queueEmit = <D extends AnyDefinition>(
+const stagePendingEmits = <D extends AnyDefinition>(
   pending: Array<QueuedEmit<D>>,
-  handlers: EmitHandlersOf<D>,
+  preLive: Actor<D>,
 ) => {
-  const record: QueuedEmit<D> = { handlers, cancelled: false, stop: Option.none() };
-  pending.push(record);
+  const staged = pending.map((record) => ({
+    record,
+    stop: record.cancelled
+      ? Option.none<() => void>()
+      : Option.some(preLive.onEmit(record.handlers)),
+  }));
 
-  return () => {
-    record.cancelled = true;
-    Option.match(record.stop, { onNone: () => undefined, onSome: (stop) => stop() });
+  return {
+    rollback: () => {
+      for (const item of staged)
+        Option.match(item.stop, { onNone: () => undefined, onSome: (fn) => fn() });
+    },
+    commit: () => {
+      for (const item of staged) {
+        Option.match(item.stop, {
+          onNone: () => undefined,
+          onSome: (stop) => {
+            item.record.stop = Option.some(stop);
+          },
+        });
+
+        const index = pending.indexOf(item.record);
+
+        if (index >= 0) pending.splice(index, 1);
+      }
+    },
   };
-};
-
-const flushEmits = <D extends AnyDefinition>(
-  pending: Array<QueuedEmit<D>>,
-  attach: (handlers: EmitHandlersOf<D>) => () => void,
-) => {
-  for (const record of pending.splice(0))
-    if (!record.cancelled) record.stop = Option.some(attach(record.handlers));
 };
 
 /**
@@ -156,15 +122,26 @@ export const createSharedBridge = <D extends AnyDefinition>(
   const actor = entry.internals.admission.ownRef(ref);
   const compiled = compiledOf(ref.machine);
   const { admission, driver, handles } = entry.internals;
+  const actorInput = inputOfName(compiled, actor.name);
 
-  const fallback = Option.some(
-    initialSnapshot(
-      compiled,
-      inputOfName(compiled, actor.name),
-      {},
-      actorLifecycleOf(driver.world().life),
+  let fallbackCache = {
+    lifecycle: actorLifecycleOf(driver.world().life),
+    snap: Option.some(
+      initialSnapshot(compiled, actorInput, {}, actorLifecycleOf(driver.world().life)),
     ),
-  );
+  };
+
+  const fallbackSnapshot = () => {
+    const lifecycle = actorLifecycleOf(driver.world().life);
+
+    if (fallbackCache.lifecycle !== lifecycle)
+      fallbackCache = {
+        lifecycle,
+        snap: Option.some(initialSnapshot(compiled, actorInput, {}, lifecycle)),
+      };
+
+    return fallbackCache.snap;
+  };
 
   const state = { attached: false };
   const pendingSends: Array<{ readonly tag: string; readonly payload: Values }> = [];
@@ -193,7 +170,7 @@ export const createSharedBridge = <D extends AnyDefinition>(
     getSnapshot: () => {
       const published = driver.publication.read(actor);
 
-      return Option.isSome(published) ? project<D>(published) : project<D>(fallback);
+      return Option.isSome(published) ? project<D>(published) : project<D>(fallbackSnapshot());
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -218,231 +195,50 @@ export const createSharedBridge = <D extends AnyDefinition>(
   bridgeOwners.set(handle, entry);
 
   const runAttach = () => {
-    const live = handles.shared(ref.machine, actor);
+    const preLive = handles.shared(ref.machine, actor);
+    const staged = stagePendingEmits(pendingEmits, preLive);
+
+    const ensured = Result.try({
+      try: () => admission.ensureRef(ref, Option.some("component")),
+      catch: (cause) =>
+        cause instanceof FlowError
+          ? cause
+          : flowErrorOf(
+              [
+                {
+                  code: "Defect",
+                  path: ["useActor"],
+                  details: { reason: "CallFailed", name: "useActor" },
+                },
+              ],
+              cause,
+            ),
+    });
+
+    if (Result.isFailure(ensured)) {
+      staged.rollback();
+
+      return raise(ensured.failure);
+    }
+
+    const ensuredActor: ActorId = ensured.success;
+    const live = ensuredActor === actor ? preLive : handles.shared(ref.machine, ensuredActor);
+    staged.commit();
     liveHandle = Option.some(live);
+    state.attached = true;
     ensurePublicationSub();
     flushEmits(pendingEmits, (handlers) => live.onEmit(handlers));
 
-    const ensured = admission.ensureRef(ref, Option.some("component"));
-
-    if (ensured !== actor) liveHandle = Option.some(handles.shared(ref.machine, ensured));
-
-    state.attached = true;
-
-    for (const sent of pendingSends.splice(0)) driver.send(ensured, sent.tag, sent.payload);
+    for (const sent of pendingSends.splice(0)) driver.send(ensuredActor, sent.tag, sent.payload);
     notifyAll();
   };
 
-  const attach = () => {
-    const mount = { mounted: true, attached: false };
-    let stopWait: Option.Option<() => void> = Option.none();
-
-    const tryAttach = () => {
-      if (!mount.mounted || mount.attached || !isEntryOpen(entry)) return;
-
-      mount.attached = true;
-      Option.match(stopWait, { onNone: () => undefined, onSome: (stop) => stop() });
-      stopWait = Option.none();
-      runAttach();
-    };
-
-    tryAttach();
-
-    if (!mount.attached) stopWait = Option.some(entry.subscribeReady(tryAttach));
-
-    return () => {
-      mount.mounted = false;
-      Option.match(stopWait, { onNone: () => undefined, onSome: (stop) => stop() });
-      stopWait = Option.none();
-
-      if (mount.attached) {
-        state.attached = false;
-        driver.input(Input.Release({ actor, use: "component" }));
-      }
-    };
-  };
+  const attach = mountBridgeAttach(entry, runAttach, () => {
+    state.attached = false;
+    driver.input(Input.Release({ actor, use: "component" }));
+  });
 
   return { handle, attach };
-};
-
-/**
- * Computes the canonical identity key of a local actor's input after synchronous validation.
- */
-export const localInputKey = <D extends AnyDefinition>(
-  entry: ProviderEntry,
-  machine: Machine<D>,
-  input: Values,
-) => {
-  const compiled = compiledOf(machine);
-
-  if (!entry.internals.admission.ownsMachine(machine))
-    return foreignActorRef([compiled.id], compiled.id, "Runtime");
-
-  if (inputFieldsOf(compiled).length === 0) return "";
-
-  return actorIdOf(refOf(machine, input, {})).name;
-};
-
-/**
- * Builds a pre-attach local actor handle buffering `setProps`, `send`, and `onEmit`, minting
- * only on commit and re-attaching an existing live incarnation across React StrictMode.
- */
-export const createLocalBridge = <D extends AnyDefinition>(
-  entry: ProviderEntry,
-  machine: Machine<D>,
-  input: Parts<D>["Input"],
-  key: string,
-) => {
-  const compiled = compiledOf(machine);
-  const { admission, driver } = entry.internals;
-  let pendingProps: Values = {};
-  const pendingSends: Array<{ readonly tag: string; readonly payload: Values }> = [];
-  const pendingEmits: Array<QueuedEmit<D>> = [];
-  const listeners = new Set<() => void>();
-
-  let attached: Option.Option<{ readonly handle: LocalActor<D>; readonly actor: ActorId }> =
-    Option.none();
-
-  let liveUnsub: Option.Option<() => void> = Option.none();
-
-  let preSnap = Option.some(
-    initialSnapshot(compiled, input, pendingProps, actorLifecycleOf(driver.world().life)),
-  );
-
-  const notifyAll = () => {
-    for (const listener of Array.from(listeners)) listener();
-  };
-
-  const ensureLiveSub = (live: LocalActor<D>) => {
-    if (Option.isNone(liveUnsub) && listeners.size > 0)
-      liveUnsub = Option.some(live.subscribe(notifyAll));
-  };
-
-  const handle: LocalActor<D> = {
-    machine,
-    send: (event: EventOf<D>) => {
-      const checked = sendForEvent(compiled, event);
-
-      Option.match(attached, {
-        onNone: () => {
-          pendingSends.push(checked);
-        },
-        onSome: ({ actor }) => {
-          driver.send(actor, checked.tag, checked.payload);
-        },
-      });
-    },
-    setProps: (patch: PropsPatchOf<D>) => {
-      const checked = checkedProps(compiled, patch, `setProps of ${compiled.id}`);
-
-      Option.match(attached, {
-        onNone: () => {
-          pendingProps = { ...pendingProps, ...checked };
-          preSnap = Option.some(
-            initialSnapshot(compiled, input, pendingProps, actorLifecycleOf(driver.world().life)),
-          );
-          notifyAll();
-        },
-        onSome: ({ handle: live }) => {
-          live.setProps(patch);
-        },
-      });
-    },
-    getSnapshot: () =>
-      Option.match(attached, {
-        onNone: () => project<D>(preSnap),
-        onSome: ({ handle: live }) => live.getSnapshot(),
-      }),
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      Option.match(attached, {
-        onNone: () => undefined,
-        onSome: ({ handle: live }) => ensureLiveSub(live),
-      });
-
-      return () => {
-        listeners.delete(listener);
-
-        if (listeners.size === 0 && Option.isSome(liveUnsub)) {
-          liveUnsub.value();
-          liveUnsub = Option.none();
-        }
-      };
-    },
-    onEmit: (handlers: EmitHandlersOf<D>) =>
-      Option.match(attached, {
-        onNone: () => queueEmit(pendingEmits, handlers),
-        onSome: ({ handle: live }) => live.onEmit(handlers),
-      }),
-  };
-
-  bridgeOwners.set(handle, entry);
-
-  const runAttach = () => {
-    const previous = Option.filter(attached, ({ actor }) =>
-      driver.world().incarnations.has(actorKey(actor)),
-    );
-
-    const live = Option.match(previous, {
-      onNone: () => {
-        const created = admission.createLocal(machine, { input, props: pendingProps }, "component");
-        pendingProps = {};
-        const actor = linkOf(created).actor;
-        attached = Option.some({ handle: created, actor });
-
-        return created;
-      },
-      onSome: ({ handle: existing, actor }) => {
-        driver.input(
-          Input.Ensure({
-            actor,
-            use: Option.some("component"),
-            start: "wake",
-            wiring: Option.none(),
-          }),
-        );
-
-        return existing;
-      },
-    });
-
-    ensureLiveSub(live);
-    flushEmits(pendingEmits, (handlers) => live.onEmit(handlers));
-
-    const boundActor = linkOf(live).actor;
-
-    for (const sent of pendingSends.splice(0)) driver.send(boundActor, sent.tag, sent.payload);
-    notifyAll();
-  };
-
-  const attach = () => {
-    const mount = { mounted: true, attached: false };
-    let stopWait: Option.Option<() => void> = Option.none();
-
-    const tryAttach = () => {
-      if (!mount.mounted || mount.attached || !isEntryOpen(entry)) return;
-
-      mount.attached = true;
-      Option.match(stopWait, { onNone: () => undefined, onSome: (stop) => stop() });
-      stopWait = Option.none();
-      runAttach();
-    };
-
-    tryAttach();
-
-    if (!mount.attached) stopWait = Option.some(entry.subscribeReady(tryAttach));
-
-    return () => {
-      mount.mounted = false;
-      Option.match(stopWait, { onNone: () => undefined, onSome: (stop) => stop() });
-      stopWait = Option.none();
-
-      if (mount.attached && Option.isSome(attached))
-        driver.input(Input.Release({ actor: attached.value.actor, use: "component" }));
-    };
-  };
-
-  return { key, handle, attach };
 };
 
 /**

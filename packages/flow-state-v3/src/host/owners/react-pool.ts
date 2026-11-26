@@ -51,6 +51,7 @@ const makeRegistry = () => {
 
 const pool = makeRegistry();
 const externalEntries = new WeakMap<WeakKey, ProviderEntry>();
+const handledBootFailures = new WeakSet<ProviderEntry>();
 const freeGraceMs = Duration.toMillis(RuntimeDefaults.freeGrace);
 
 const makeEntry = (
@@ -167,8 +168,14 @@ const startSetupBoot = (entry: ProviderEntry) => {
     }
 
     pool.dropIfSame(entry.key, entry);
+    handledBootFailures.add(entry);
     state.failure = Option.some({ thrown: Cause.squash(exit.cause) });
-    entry.notifyReady();
+    // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- React provider lifecycle boundary closes acquired services/IDB after ready() failure
+    void Effect.runPromiseExit(entry.internals.dispose()).then((disposeExit) => {
+      if (Exit.isFailure(disposeExit)) entry.internals.report(disposeExit.cause);
+
+      entry.notifyReady();
+    });
   });
 };
 
@@ -182,9 +189,12 @@ export const commitSetupEntry = (candidate: ProviderEntry) => {
 
   if (pool.get(entry.key) !== entry) {
     pool.put(entry.key, entry);
-    // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- React provider pool awaits Runtime end promise to evict closed entries
-    void Effect.runPromiseExit(entry.internals.driver.ended).then(() => {
+    // oxlint-disable-next-line lint-bomb/no-effect-runner-in-domain -- React provider pool awaits Runtime close to evict and report ProviderGrace disposal failures
+    void Effect.runPromiseExit(entry.internals.joinClose()).then((exit) => {
       pool.dropIfSame(entry.key, entry);
+
+      if (Exit.isFailure(exit) && !handledBootFailures.has(entry))
+        entry.internals.report(exit.cause);
     });
   }
 
