@@ -2135,6 +2135,50 @@ tasks
               200=14.50us/actor 2.90ms strictIDB=4.90ms), 23 failed (25 total).
             - Safari 26.6 alone: 2 passed (hide-timing 50=20.00us/actor 1.00ms strictIDB=10.00ms, 200=15.00us/actor
               3.00ms strictIDB=20.00ms), 1 skipped (display-bound), 22 failed (25 total).
+        comment     2026-11-26T14:22:57Z
+            Requirements re-review 3 (ea2dfab45): ISSUES — 1 blocker (providerUses refcount test off-by-one in
+            react-binding.test.ts:269-327), prior 2 blockers resolved, 2 nits, 0 rulings needed.
+
+            Verification at ea2dfab45: `nub run check` pass (0 errors/warnings; 1183 formatted, 1158 linted/typechecked,
+            89/89 Plan outcomes); strict `effect-tsgo tsc` 0 errors across all 8 pending `.ts` files
+            (`react-browser/*.ts` & `fixtures/shared/pending/row-status.ts`), `react.test-d.ts` (28) and 3 TSX views
+            (17/20/28) fail only on missing `src/react/index.ts`; Node pending suite (5 files): 8 pass / 28 fail (36;
+            `react-binding.test.ts:1370` now fails non-vacuously on `actorKey(first)` still live). Browser tier
+            unchanged scope (not re-run at `ea2dfab45`). Hygiene: 0 temporary strings or outside imports.
+
+            Resolved cleanly since `43ede262`:
+            - Blocker #1 (`ActorKey` vs `ActorId` & `local-save.ts` strict `tsc`):
+              `react-binding.test.ts:1329-1331,1365-1373` now compares `actorKey(first)`/`actorKey(second)` and asserts
+              `Finished` evidence; `local-save.ts:27,41` (`SaveTruthValue`) and all 8 `.ts` pending files typecheck at
+              0 errors.
+            - Blocker #2 (`Inert`/`Booting` `ProviderGrace` deferred `dueAt` alignment with `alarmDrift`):
+              `P4.task:2101-2118` cleanly separates `world.provider = { uses, dueAt }` from `Alarm.ProviderGrace` until
+              `Boot -> Open`, matching `life.test.ts:76` (`Tick` dropped in `Inert`/`Booting`) and `alarmDrift`;
+              `react-binding.test.ts:201-267` verifies `Inert`/`Booting` pre-`Boot` `Tick` & `BootFailed`.
+
+            Remaining 1 blocking finding:
+            1. `providerUses` off-by-one bug in test (`tests/pending/react-browser/react-binding.test.ts:269-327`;
+               test): `L270-272` (`Acquire -> Release -> Acquire`) leaves `provider.uses = 1` on `booted` (`L281`, which
+               also omits stepping `Input.Tick()` claimed at `L269`), then `L284-289` calls `acquire!()` twice more so
+               `twoAcquires` has `uses = 3` instead of `2`. Consequently `firstReleased` (`L290`) has `uses = 2`,
+               `secondReleased` (`L295`) has `uses = 1` (contradicting
+               `expect(hasProviderGrace(secondReleased)).toBe(true)` at `L301`), and `releasedDefault` (`L310`) has
+               `uses = 1` (contradicting `Life.$is("Disposed")(atDeadline.life)` at `L325`). Fix: step `Tick` on
+               `booted` (verifying `Open` stays open), release `booted` (`uses: 1 -> 0` or acquire/release cleanly from
+               `uses = 0`) so `twoAcquires` truly tests `uses: 2 -> 1 -> 0`.
+
+            Non-blocking nits:
+            - `react-binding.test.ts:201-267`: call `expect(alarmDrift(...)).toEqual([])` directly where comments assert
+              zero `alarmDrift` (`src/core/alarm-drift.ts`).
+            - `react-browser.browser.test.ts:840-855`: fallback `ensuredActors.size === 0` only inspects `sends[0]`;
+              iterating all `sends` is safer for multi-actor samples without `ensure` steps.
+
+            Sidecar dispositions:
+            - Blind sidecar (`d9b32133`): Accepted #1 (call `alarmDrift` nit), #2 (blocking `providerUses` `uses=3`
+              off-by-one + missing `Tick` on `booted`), #3 (`ActorKey` assertions verified), #4 (`local-save.ts` clean),
+              #6 (`ensuredActors.size === 0` fallback nit), #8 (hygiene clean). Rejected #5 (`inert.test.ts:43-69`
+              already checks construct-many GC/timers) and #7 (`<250ms` threshold avoids browser CI flake while
+              `[hide-timing]` prints `syncUsPerActor`).
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
