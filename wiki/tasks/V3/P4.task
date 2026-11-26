@@ -2868,6 +2868,17 @@ tasks
             seam.ts, move the runPromise rows to tests/ (seam-port's Host I23 row), dispose-keeps-mail (no default test
             catches it: needs a non-live identity with queued mail disposed), palette's key count from its shard report,
             stress in shards (a full two-at-a-time run started at cfb73e872), faults one at a time, review, close.
+        comment     2026-11-26T01:09:42Z
+            Build resume (lead 4, stop) at accf8012d: triage fixed (one runtime bug, three rule false breaches, sweep
+            witness, probes; T146 comments); ports done: hidden, restore, lanes, ledger, close, runPromise rows to
+            tests/actors/run-promise.test.ts, each fault caught alone before and after. Stress at cfb73e872, two at a
+            time under the cap: 66 of 67 files green; chat-composer red on an open Records I20 (restore) finding (T146
+            comment: a fragment's row saved under the root's subject, wrong side needs the fragments owner). Suite at
+            accf8012d: 62 failed = 58 T154 + 4 seam-port pending. Left, in order: port cleanups.test.ts with
+            src/host/test/cleanups.ts (36 rows, 13 faults; a Story fixture can give its own Store, services and
+            finalizers, as tests/actors/close.test.ts does), the admit-hook throw (driver-throw-stays-open) as a test
+            under tests/, internals.ts's seam re-export, delete seam.ts, dispose-keeps-mail (no default test catches
+            it), palette's key count from a report, faults one at a time, sidecar review, close.
 
     T140
         title       Declared schedules: every user migrated, old form deleted
