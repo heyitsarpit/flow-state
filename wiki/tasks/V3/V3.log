@@ -369,3 +369,7 @@ note 2026-11-26T07:34:05Z
 note 2026-11-26T07:34:39Z
     T165 PASS at 847dcd92a: done; page T165-endings-by-copy written; follow-ups filed as @task.V3.T167 after T166;
     eviction run (page order fixed to first add).
+
+note 2026-11-26T07:36:57Z
+    Amendment (2026-11-26, user): stress, sweeps and faults stay out of P4's exit and gates and T111; Tasks with no
+    runtime state run as one builder and one close review. Commit: bb3755092.
