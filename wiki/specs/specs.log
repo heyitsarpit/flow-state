@@ -895,3 +895,7 @@ note 2026-11-26T08:40:18Z
     Restore R3, WriteLanes R10 and I15 no longer name a releasing lane: a head released on leave is unsaved and
     delivers nothing; one whose release did not land (crash or refused batch) is restored, by WriteAhead I21
     (@task.V3.T167).
+
+note 2026-11-26T08:40:50Z
+    Records reference table: a saved subject that no address spells is carried Unread, one whose slot is gone Retired;
+    a row's subject the same (@task.V3.T167).

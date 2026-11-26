@@ -678,13 +678,17 @@ algorithm
             as above / as above / Waits.
         `bookmarks` contract, key: Dropped / Dropped / Starts: none / Never.
         Work:
-        `lanes` subject: Never (an address is text) / Carried / Never / Waits.
+        `lanes` subject: Carried (`Unread`) / Carried (`Retired`) / Never / Waits. A subject is decoded once to its
+            address, and every lane, row and carried part under it is placed by that address, never at the root
+            [decided: agent builder 2026-11-26]. Why: a text that failed to parse was reported Retired, and an
+            unread displaced Attempt was written back under the root. Reverse: none wanted; a subject text is not an 
+                address.
         `lanes` contract: Never / Carried (`Retired`) / Never / Never.
         `lanes` key text: the lane entry Carried / Never / Never / Never.
         a head's, queued or displaced `rest`, merged with the key: the lane entry Carried / Never / a displaced `rest`
             absent: that entry stays in `displaced`, Carried / Never.
         a head's `unknown.ending`: the lane entry Carried / Never / Never / Never.
-        a row's subject, contract: Never / that row Carried / Never / Waits.
+        a row's subject, contract: that row Carried / that row Carried / Never / Waits.
         a row's key text, `rest`, `ending`: that row Carried / Never / `keyText` or `rest` absent: that row Carried /
             Never.
         `claims` entity, key, field, `basedOn`: that claim Dropped / Dropped / Never / Never.
