@@ -358,3 +358,7 @@ note 2026-11-26T05:56:16Z
 note 2026-11-26T06:46:31Z
     [decided: user 2026-11-26] "stick to narrow faults": no whole nub run faults; each Task runs its own faults by name.
     Why: cost; Reverse: the user asks for a whole run.
+
+note 2026-11-26T06:51:53Z
+    [decided: user 2026-11-26] Whole nub run faults started once, in the background, on a clean snapshot of b0498048f in
+    the scratchpad (T165's builder has uncommitted edits); misses get routed.
