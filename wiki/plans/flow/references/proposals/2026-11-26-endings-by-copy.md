@@ -1,6 +1,7 @@
 ---
 proposal endings-by-copy
-status proposed 2026-11-26
+status merged agent orchestrator 2026-11-26 [@task.V3.T165]
+    proposed 2026-11-26
 description One design for which fragment copy hears an owed ending (subject, life, release visible at the End), its requirements for @task.V3.T165; both questions answered.
 ---
 # Which copy hears an owed ending (proposed)
