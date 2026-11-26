@@ -86,7 +86,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "cancel-skips-reads",
     "Actors R23",
-    ["src/host/cleanups.test.ts"],
+    ["src/host/owners/close-failures.test.ts"],
     "a cancel reaches only the Runtime's own tasks, so a replaced read runs on in its incarnation's Owner",
     "src/host/owners/owners.ts",
     "      for (const child of children) child.cancel(key);\n",

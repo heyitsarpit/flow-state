@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { Brand, Cause, Effect, Exit, Option, Scope } from "effect";
+import { TestClock } from "effect/testing";
 import { describe, it } from "vite-plus/test";
-import type { TicketId } from "../../core/world.ts";
+import { Due, Mark, type TicketId } from "../../core/world.ts";
 import { makeEdge } from "../edge.ts";
 import { Host } from "../host.ts";
 import { Store } from "../store.ts";
@@ -218,5 +219,75 @@ describe("a store write interrupted at the close (Restore R10, Actors R23)", () 
       heard.length === 1 && heard.every((cause) => keeps(cause, died)),
       "its closer heard the cleanup's failure",
     );
+  });
+});
+
+describe("a cancel by key (Actors R23; Restore R10)", () => {
+  it("Actors R23: a cancel on an Owner interrupts the task under its key in a nested Owner, whose cleanup runs at once", () => {
+    const tab = tabOver();
+    const cleaned: Array<string> = [];
+
+    // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the test owns the Owner's parent Scope
+    const owner = makeOwner(
+      Scope.makeUnsafe(),
+      () => tab.platform,
+      () => undefined,
+      "work",
+      Option.none(),
+    );
+
+    const nested = owner.child("run 0");
+
+    nested.fork("call/c1", hung(Effect.sync(() => void cleaned.push("c1"))), () => undefined);
+    tab.settle();
+    owner.cancel("call/c1");
+    tab.settle();
+
+    assert.deepStrictEqual(cleaned, ["c1"]);
+  });
+
+  it("Restore R10: a store write interrupted while its edge still runs is unanswered, as a hung store is: it may have landed, so its batch stays in flight as captured and no ticket is told it was refused", () => {
+    const tab = tabOver();
+
+    // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the test owns the edge's Scope, which its Owner closes
+    const work = makeOwner(
+      Scope.makeUnsafe(),
+      () => tab.platform,
+      () => undefined,
+      "work",
+      Option.none(),
+    );
+
+    const answers: Array<boolean> = [];
+
+    const edge = makeEdge(tab.platform, work, {
+      captureMs: 0,
+      store: () =>
+        Store.of({
+          load: Effect.succeed(new Map()),
+          write: () => hung(Effect.void),
+          clear: Effect.void,
+        }),
+      capture: () => undefined,
+      answered: (_, landed) => void answers.push(landed),
+      lost: () => undefined,
+    });
+
+    edge.accept(Due.Now(), []);
+    tab.settle();
+    edge.write(
+      [{ key: "k", record: Option.some("v") }],
+      new Map([["k", Mark.Entry({ saved: Option.none() })]]),
+      [{ id: ticket("t1"), purpose: "flush" }],
+      [],
+    );
+    tab.settle();
+    const flying = edge.view().phase;
+    work.cancel("store#1");
+    tab.settle();
+    tab.perform(TestClock.adjust(60_000));
+
+    assert.deepStrictEqual(answers, []);
+    assert.deepStrictEqual(edge.view().phase, flying);
   });
 });

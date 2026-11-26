@@ -343,8 +343,8 @@ invariants
 composition
     flow
         Design note. A Story's run boots open 1 of its tab at time 0 and applies the steps in order. A step drives
-        the tab's Runtime through the production driver (`code:packages/flow-state-v3/src/host/testing/seam.ts#testing`
-        for ensure, until the Runtime has a public use), then the tab settles. The run, not a tab, owns the
+        the tab's Runtime through the production driver (`code:packages/flow-state-v3/src/host/testing/run.ts`), then
+        the tab settles. The run, not a tab, owns the
         registry, the call log and the store, so a reload keeps them and only the open is new. A dead tab is never
         closed, as a killed one is not; it is only never drained again.
 

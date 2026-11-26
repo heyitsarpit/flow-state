@@ -881,3 +881,7 @@ note 2026-11-25T17:33:34Z
     Records I20 added: the committed-prefix invariant the user accepted (consult Q1, on @task.V3.T136); its image,
     restore and forget clauses become run rules and sequence-sweep checks of @task.V3.T146; write-ahead stays WriteAhead
     I15.
+
+note 2026-11-26T01:54:05Z
+    Stories design note: a step drives the tab's Runtime through the run's driver (src/host/testing/run.ts); the test
+    seam it named is deleted at 3330b7039 (builder 5, Host B).
