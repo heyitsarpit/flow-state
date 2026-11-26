@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -1686,13 +1686,13 @@ tasks
         comment     2026-11-26T13:09:07Z
             Requirements (1-to-1 with acceptance, routed comments, and @spec.Host / @plan.React / @plan.Inspection
             / @plan.Persistence):
-            1. Fixtures first & 3 pending React views (@convention.fixtures):
-               code:packages/flow-state-v3/fixtures/shop/pending/checkout-view.tsx,
-               code:packages/flow-state-v3/fixtures/number-input/pending/order-view.tsx (temporary useEffect
-               setProps/onEmit bridges per user Q1 A until @task.V3.T30),
-               code:packages/flow-state-v3/fixtures/session/pending/workspace-view.tsx, plus all 16 fixture manifests
-               runnable each alone over FlowProvider + useActorByRef + useView + real IndexedDB in Chrome and
-               Safari (code:packages/flow-state-v3/tests/pending/react-browser/react-browser.browser.test.ts).
+            1. Fixtures first & 3 React views (@convention.fixtures):
+               code:packages/flow-state-v3/fixtures/shop/checkout-view.tsx,
+               code:packages/flow-state-v3/fixtures/number-input/order-view.tsx (temporary useEffect setProps/onEmit
+               bridges per user Q1 A until @task.V3.T30),
+               code:packages/flow-state-v3/fixtures/session/workspace-view.tsx, plus all 16 fixture manifests runnable
+               each alone over FlowProvider + useActorByRef + useView + real IndexedDB in Chrome and
+               Safari (code:packages/flow-state-v3/tests/browser/react.browser.test.ts).
             2. Minimal React binding & 4 conditions (Host R1, R2; React O1-O4; Package O1): getSnapshot referential
                stability until a turn publishes so useSyncExternalStore renders once per turn; inert construct/render
                (Condition 1); idempotent attach, local non-persisted IDs minted at commit (Condition 2); closed alphabet
@@ -1722,9 +1722,8 @@ tasks
             setup?: never }), useActorByRef, useActor<D extends AnyDefinition>(machine, options?: UseActorOptions<D>),
             UseActorOptions<D>, useView<D extends AnyDefinition, Selected>(actor: Actor<D>, select: (snapshot:
             Snapshot<D, "outside">) => Selected): Selected. Two-sided pins + zero-annotation snippet in
-            code:packages/flow-state-v3/tests/pending/types/react.test-d.ts (moves to tests/types/react.test-d.ts on
-            src/react/ build); useOnEmit, { props } on useActor, useNow, Hydrate stay in @task.V3.T30; devPlatform &
-            Internals.onReport stay internal.
+            code:packages/flow-state-v3/tests/types/react.test-d.ts; useOnEmit, { props } on useActor, useNow, Hydrate
+            stay in @task.V3.T30; devPlatform & Internals.onReport stay internal.
 
             Sidecar review & red baseline: folded both flash reviews (fixed Snapshot operations Map/Def.O.*.get/Row
             shape, Cart lineId after reload, controlled OrderEditor draft & atBound grid, Life.Open ProviderGrace &
@@ -1736,7 +1735,7 @@ tasks
             Types snippet (PT7, zero annotations): FlowProvider({ setup: orderSetup, children: null }); const form =
             useActorByRef(basket, {}); const stepper = useActor(StepperMachine); const count = useView(form, (s) =>
             lineCountOf(s.memory.lines)); const dir = useView(stepper, (s) => heldDirectionOf(s.memory.held)); pinned
-            in code:packages/flow-state-v3/tests/pending/types/react.test-d.ts.
+            in code:packages/flow-state-v3/tests/types/react.test-d.ts.
         comment     2026-11-26T13:24:44Z
             Requirements review (1cb87e7a6): ISSUES — 9 blockers, 4 nits, 1 ruling needed.
 
@@ -2210,6 +2209,45 @@ tasks
               parity, and `0` outside imports or temporary strings; accepted minor nits (`Disposing`/`Stopped`/underflow
               `Release` cases in `react-binding.test.ts`, helper extraction for `ensuredActors` `:828-855` + pre-tracked
               build-promotion checklist).
+        comment     2026-11-26T16:27:35Z
+            Build complete (`6f1e703b7`); handed over in review.
+
+            Red -> green tests (red commits `1cb87e7a6`, `cd01f3301`, `ac6177aa4`, `ea2dfab45`, `fa2a18f57` ->
+            green `6f1e703b7`):
+            - Types: code:packages/flow-state-v3/tests/types/react.test-d.ts (`1cb87e7a6`, `cd01f3301` -> `6f1e703b7`).
+            - React & adoption: code:packages/flow-state-v3/tests/react/inert.test.ts (`1cb87e7a6`),
+              code:packages/flow-state-v3/tests/react/react-binding.test.ts (`1cb87e7a6`..`fa2a18f57`),
+              code:packages/flow-state-v3/tests/react/react-adoption.test.ts (`1cb87e7a6`..`ac6177aa4`),
+              code:packages/flow-state-v3/src/core/provider-grace.test.ts (`1cb87e7a6`, `ea2dfab45`, `fa2a18f57`)
+              -> `6f1e703b7`.
+            - Host, edge, platform, surface: code:packages/flow-state-v3/tests/host/edge.test.ts
+              (`1cb87e7a6`..`ac6177aa4`), code:packages/flow-state-v3/tests/surface/surface-reports.test.ts
+              (`1cb87e7a6`, `cd01f3301`), code:packages/flow-state-v3/tests/surface/surface.test.ts,
+              code:packages/flow-state-v3/src/host/platform/dev-workclock.test.ts &
+              code:packages/flow-state-v3/tests/host/pagehide-reports.test.ts (`1cb87e7a6`..`ea2dfab45`) -> `6f1e703b7`.
+            - Browsers & views: code:packages/flow-state-v3/tests/browser/react.browser.test.ts,
+              code:packages/flow-state-v3/tests/browser/fixtures-replay.browser.test.ts,
+              code:packages/flow-state-v3/tests/browser/store.browser.test.ts, and promoted views in
+              code:packages/flow-state-v3/fixtures/shop/checkout-view.tsx,
+              code:packages/flow-state-v3/fixtures/number-input/order-view.tsx,
+              code:packages/flow-state-v3/fixtures/session/workspace-view.tsx (`1cb87e7a6`..`fa2a18f57` -> `6f1e703b7`).
+
+            Gates after final edit:
+            - `nub run check`: exit 0 (`1192` formatted, `1179` lint/type files clean, `effect-tsgo tsc` pass, `89` Plan
+              outcomes, `0` ref errors). `nub run build`: exit 0 (`5` routes built, `"use client"` preserved on
+              `dist/react/index.mjs`, packed consumer pass). `tools/flow-state-lint/imports.test.ts` pass.
+            - `nub run test` (alone, unpiped): `passed=27444 failed=58 skipped=16`, `0` unhandled errors (all `58` fails
+              are deferred @task.V3.T154: `catalog.test.ts` 5, `tests/cli/*` 51, `construction-value.test.ts` 1,
+              `silent-drops.test.ts` 1). Stress/fault runs out of loop.
+            - Browsers (each alone): Chrome 146 `51/51` (exit 0); Safari 26.6 `51/51` (exit 0).
+            - `[hide-timing]`: Chrome `50=48.00us/actor (2.40ms, strictIDB=2.60ms); 200=17.00us/actor (3.40ms,
+              strictIDB=5.70ms)`; Safari `50=40.00us/actor (2.00ms, strictIDB=4.00ms); 200=15.00us/actor (3.00ms,
+              strictIDB=6.00ms)`; Node `encodeCanonical` `200=3.22us/actor (0.64ms)`.
+            - `rg` gates: 0 matches for
+              `disposeActor|disposeRuntime|Forget|DisposeActor|DisposeRuntime|FinalizationRegistry|forget` in
+              `src/react/`; 0 `quarantin` in `src/host/close.ts` & `tests/shop/cleanups.test.ts`; 0 lines >120 in
+              `src/host/testing/samples.ts`; 0 outside imports or `@spec/@plan/@task` tags in `src/`.
+            - @convention.fixture-catalog step 9 marked built (no matrix cells per step 9 overview). Sidecars: none.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done

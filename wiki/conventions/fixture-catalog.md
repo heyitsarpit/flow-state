@@ -1986,6 +1986,9 @@ it starts, and writes its scenarios red first. The step numbers are the matrix c
 8. **Hosted UI primitives: @task.V3.T72** (toaster and menu in `kanban`) **and @task.V3.T73** (combobox in
    `kanban`, tree in `draft`, token input in `chat`).
 9. **Browser slice: @task.V3.T111 (after the store, @task.V3.T58).** Every fixture runs in real browsers; no new feature.
+   built: all 16 manifests and the three views (`fixtures/{shop/checkout-view,number-input/order-view,session/workspace-view}.tsx`)
+   in `tests/browser/fixtures-replay.browser.test.ts`, plus `react.browser.test.ts`, `hide.browser.test.ts`, and
+   `store.browser.test.ts` over Chrome 146 and Safari 26.6 (no matrix cell per Overview).
 10. **CLI: @task.V3.T22, then @task.V3.T23.** `flow check` runs clean over every fixture's app; no new feature.
 11. **Streams: @task.V3.T25.**
 12. **Entity store: @task.V3.T24.**
