@@ -1175,6 +1175,16 @@ tasks
             [decided: agent orchestrator 2026-11-26] dispose-keeps-mail (caught by no default test): owned here; the
             cleanups or close Stories this Task ports give it a target that fails on an assertion, shown by faults
             --only alone. Why: the port removed its old target. Reverse: route it to a Runtime life Task.
+        comment     2026-11-26T01:29:28Z
+            [open: 2026-11-26; recommend C] dispose-keeps-mail has no catching runtime: its plant removes the mail drop
+            of a disposeActor on an identity with no live incarnation
+            (code:packages/flow-state-v3/src/core/incarnations.ts#dispose), and no path leaves mail there: a grace end
+            starts only with an empty mailbox (incarnations.ts#graces), Disposed and Forgotten drop mail
+            (code:packages/flow-state-v3/src/core/change.ts#ENDS), every other enqueue is guarded by liveness, and a
+            stale Firing is served away in its own step (a Haiku locator, checked line by line). A: delete that dead
+            drop and the fault. B: keep it planted and missed, named as a bound. C: list it in disabledFaults with this
+            reason, which needs tests/pending/host/seam-port.test.ts's 'disables no fault' row to name it. Left planted
+            until answered.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -3495,6 +3505,25 @@ tasks
             a disposed host's fragment rows belong (@spec.Records, the fragment rules); whichever reading delivers the
             upload's ending after reload is built, red first with a fault, and the other side (save or restore check) is
             fixed. Why: an owed ending a boot cannot read is a lost ending. Reverse: the other reading, with the user.
+        comment     2026-11-26T01:29:01Z
+            [decided: agent builder 2026-11-26] chat-composer Records I20 (restore): the save was wrong; a copy's
+            never-sent, declined or storage-failed ending is now routed from its owner
+            (code:packages/flow-state-v3/src/core/lane-moves.ts#currentOf), so it is saved under the copy's subject, and
+            a row read back under a subject waits for the next instance there
+            (code:packages/flow-state-v3/src/core/admit-work.ts#routeAt). Why: two traces; saved under the root (today)
+            the boot carries it unread and the reattached copy never hears it (a lost ending, Changes R3, R17); saved
+            under composer/uploads[b] it waits Held and the reattached copy records it. A blind Haiku sidecar chose the
+            copy's subject (Changes R3, R17, I9; the actor's end, Disposed: subject-held rows wait), accepted. Red at
+            7620429f1 and 757a8ed3c (tests/chat/composer.test.ts 'expected [ ObligationCarried ] to not include'),
+            flipped at c0b205f7e; faults unsent-ending-loses-scope and read-back-ending-loses-scope caught alone;
+            sweep.ts unchanged; chat-composer shard green at depth 5 (383.6 s). Reverse: the root reading, with
+            restoredWrong loosened for carried rows.
+        comment     2026-11-26T01:30:12Z
+            Palette's key count (consult Q4), from a report run of its sweep at depth 5 (builder 5, at c0b205f7e):
+            'bounded to depth 5 over 26 words with 5 keys per operation' (Palette/run: dark, calendar, emoji, settings,
+            profile), summaries 48, 247, 1,190, 5,645 at depths 2 to 5, no findings, 34.8 s. So palette is swept at its
+            real count, 5 keys, under the cap, outside Q4's assumed two; at about 5x per depth, depth 6 (near 175 s)
+            also fits the cap, for the close's shard run.
 
     T148
         title       Slice: Plan-to-types parity
