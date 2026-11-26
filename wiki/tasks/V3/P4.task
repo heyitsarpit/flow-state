@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -2402,6 +2402,31 @@ tasks
               open, plus remaining sleep/pauseMs test waits and fixtures-replay.browser.test.ts:824 outside act.
             - Sidecars: Blind (226a0631) #1,#5->nits, #2,#3(cache),#4->accepted B2/B4/B3b; Adversary (5d5b0375)
               #1,#2->B2, #3->B1, #4->B3a, #5->B4b, #6,#7->nits.
+        comment     2026-11-26T18:14:18Z
+            Builder -> Close Reviewer handoff (`cf69f9140`, convergence round fixes B1-B4 + 4 nits):
+            - Clean tested code SHA: `cf69f914067d9fc3dcee15303b46378e808e1513` (`cf69f9140`), `git status` clean.
+            - `nub run check` pass (0 errors, 0 warnings across 1198 fmt / 1185 lint / `effect-tsgo` / 89 Plan
+              outcomes); `nub run build` exit 0 (5 routes, `"use client"` preserved).
+            - `nub run test` (alone, unpiped): `passed=27459 failed=58 skipped=16`, `0` unhandled errors (all 58 in 7
+              pre-existing @task.V3.T154 files: `catalog.test.ts`, `cli/{explain,graph,outputs,walk}.test.ts`,
+              `construction-value.test.ts`, `silent-drops.test.ts`). Targeted 14-file Node suite (incl.
+              `faults.test.ts`, `life.test.ts`): `72/72` passed.
+            - Chrome 146 (alone, `--attended`): `52/52` passed (`exit 0`, `[hide-timing]` `50=36.00us/actor (1.80ms,
+              strictIDB=2.50ms); 200=14.00us/actor (2.80ms, strictIDB=6.10ms)`).
+            - Safari 26.6 (partial -- display asleep/locked, `visibilityState === "hidden"` blocks `--attended` in
+              `shownAtStart` and WebKit suspends background `setTimeout`s past ~9s): `store.browser.test.ts` `24/24`,
+              `react.browser.test.ts` 1/3/4/5/6/7 (`[hide-timing]` `50=60.00us/actor (3.00ms, strictIDB=12.00ms);
+              200=245.00us/actor (49.00ms, strictIDB=78.00ms)`, `BootFailed`, `minimal React`), and `fixtures-replay`
+              (`cells`, `chat`, `checkout-view`, `order-view`, `workspace-view`) passed piecewise. Needs full attended
+              `52/52` Safari run on awake display.
+            - B1-B4 red->green: 6 cases verified red on `3c8653b30` (`tests/react/react-lifecycle.test.ts:417,469,554`,
+              `src/host/pagehide-bfcache.test.ts:299`, `src/host/owners/react-pool.test.ts:267`,
+              `src/host/react-view.test.ts:64`) -> green at `cf69f9140`. `rg` gates clean (`0` `B1..B4`/`T111` or
+              outside imports in `src/`, `tests/`, `fixtures/`). Sidecars: none.
+            - **Reviewer focus:** converged `pagehide`/`pageshow`/uninterruptible `Settled` across `driver.ts`,
+              `close.ts` (`joinUnattended`), `owners.ts`, `browser.ts` (`PageResume`, `scopeLock` `lockDone`), plus
+              serialized `react-pool.ts` `pendingClose`/`BootPhase.$is("Ready")` and full attended `52/52` Safari
+              verification on unlocked display.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
