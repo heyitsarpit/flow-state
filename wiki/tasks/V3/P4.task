@@ -1692,7 +1692,7 @@ tasks
                setProps/onEmit bridges per user Q1 A until @task.V3.T30),
                code:packages/flow-state-v3/fixtures/session/pending/workspace-view.tsx, plus all 16 fixture manifests
                runnable each alone over FlowProvider + useActorByRef + useView + real IndexedDB in Chrome and
-               Safari (code:packages/flow-state-v3/tests/pending/browser-slice/browser-slice.browser.test.ts).
+               Safari (code:packages/flow-state-v3/tests/pending/react-browser/react-browser.browser.test.ts).
             2. Minimal React binding & 4 conditions (Host R1, R2; React O1-O4; Package O1): getSnapshot referential
                stability until a turn publishes so useSyncExternalStore renders once per turn; inert construct/render
                (Condition 1); idempotent attach, local non-persisted IDs minted at commit (Condition 2); closed alphabet
@@ -1824,6 +1824,89 @@ tasks
             - Confirm package.json ./react subpath entry point and minimal export surface { FlowProvider, useActorByRef,
               useActor, useView } (deferring useOnEmit, useNow, Hydrate, and useActor({ props }) to @task.V3.T30, using
               actor.setProps/onEmit bridges in fixtures meanwhile) plus StoryRun.reports test API.
+        comment     2026-11-26T13:45:40Z
+            Requirements fix round complete (all 9 blockers + nits addressed; zero src/ changes).
+
+            Resolved rulings applied: ./react subpath exports { FlowProvider, useActorByRef, useActor, useView }
+            (deferring useOnEmit, useNow, Hydrate, useActor props to @task.V3.T30); StoryRun.reports carries Dying
+            pagehide host reports while late post-dispose cleanups stay scriptFault at run.ts:1614.
+
+            State inventory & transition tables (completing Blocker #4):
+            - ProviderAcquire / ProviderRelease -> Alarm.ProviderGrace (owner: world.alarms + providerHeld boolean in
+              World; zero host timers):
+              - Booting / Open: ProviderAcquire sets providerHeld=true and clears Alarm.ProviderGrace; ProviderRelease({
+                graceMs }) sets providerHeld=false and arms Alarm.ProviderGrace at now + graceMs (honours graceMs=0 via
+                Tick, Condition 4).
+              - Disposing / Failed / Disposed / Stopped: ProviderAcquire and ProviderRelease are no-ops;
+                Alarm.ProviderGrace never re-arms.
+              - Tick in Open (or Booting after Boot): Alarm.ProviderGrace fires when !providerHeld and now >= dueAt,
+                starting disposal. CLEARED_AT_DISPOSAL (disposal.ts) sets ProviderGrace: true alongside Schedule and
+                Grace; owed(world) (alarm-drift.ts) accounts for ProviderGrace iff (Booting | Open) and !providerHeld.
+            - Local identity (machine, input) & Held adoption (React.plan:158; removes wrong
+              Create-disposes-in-flight rule):
+              - isInFlight(lane) (!Phase.$is('Held')(head.phase)) clears Alarm.Grace (incarnations.ts:317-320): an
+                unmounted or sibling-joined local actor finishes its onWire call on its own incarnation without
+                premature disposal.
+              - On NoResponse / unknown settling a lane to Phase.Held (!isInFlight) with used=false and mail=empty,
+                Alarm.Grace fires at freeGrace (How.Grace), leaving unbound Held lanes keyed under (machine, input).
+              - On How.Grace (or Create), oldest live matching incarnation (by started ascending) adopts unbound Held
+                lanes; unequal inputs never adopt. Story of the wrong ending verifies oldest ~2 adopts Held on detach +
+                freeGrace while ~3 newest and ~4 other-input stay Idle (and Story local create attaches with 'story' use
+                / detach releases local use).
+            - Pre-attach handle state (src/react/ handle wrapper):
+              - Before attach: getSnapshot() returns synchronous compiled default snapshot; setProps(patch) writes a
+                single replaceable slot (pendingProps: Option<Values> — later pre-attach calls overwrite prior
+                unattached patch); send(event) buffers FIFO in pendingSends. On commit: Create consumes pendingProps
+                then drains pendingSends FIFO; post-attach setProps emits Input.Props.
+            - FlowProvider ready() & ErrorBoundary (@plan.React.O1):
+              - Pending ready(): renders children immediately without suspending (<React.Suspense> fallback unused);
+                fresh setup object sharing (app.id, scope) reuses active Runtime; runtime= prop never calls
+                ProviderRelease on unmount.
+              - Rejected/failed ready(): captured into Provider state and thrown on render for React ErrorBoundary;
+                useView validates handle ownership (ForeignActorRef). Condition 3 bans
+                DisposeActor/DisposeRuntime/Forget/FinalizationRegistry and limits Input.* in src/react/ to { Ensure,
+                Create, Props, Release, ProviderAcquire, ProviderRelease }.
+            - Actors R23 reporting vs late cleanups: Dying pagehide cleanup defects emit via Host.report ->
+              Internals.onReport -> StoryRun.reports (zero globalThis.reportError when observed; fallback to
+              globalThis.reportError when unobserved). Post-dispose late cleanups keep scriptFault at run.ts:880,1614.
+
+            Blocker fixes in pending files (no temporary folder/id strings in code):
+            - Moved pending tests to tests/pending/react-browser/ (edge, inert, react-binding, surface-reports,
+              dev-workclock-and-routed, react-browser.browser.test.ts, local-save.ts) and extracted
+              shared fixtures/shared/pending/row-status.ts.
+            - Blocker #1: All 16 fixtures replay multi-step persisted/non-persisted fixture scenarios + real IndexedDB
+              reload into fresh rt2 over FlowProvider + useActorByRef + useView (cells, chat, command-palette, draft,
+              home, kanban, lanes reloadedWithWork w/ GitApi NoResponse, number-input, shop sequential sends, session,
+              sign-in reloadedChoosing, transfers, wizard restore & assert non-trivial mutation; player roomReloaded,
+              sync pullFirstPause, search results restart cleanly); checkout-view & order-view assert post-reload
+              IndexedDB restoration. Note: promoting fixtures/*/*.tsx requires adding 'fixtures/**/*.tsx' to
+              packages/flow-state-v3/tsconfig.json include.
+            - Blocker #2: order-view.tsx decouples LineStepper & OrderSteppers (non-ensuring useActorByRef(basket)
+              lookup only) from OrderEditor so showForm=false drops basket's last React use; stepper-first test keeps
+              active pointerdown hold during unmount across freeGrace; asserts full restored DOM + reload. Removed
+              JSON.stringify and unknown casts from views.
+            - Blocker #3, #5, #6, #7, #8, #9: added Host A HeadRefused rest===0 (Backoff + Wake) test; non-vacuous
+              hidden-tab restore (captureMs=60s proving hidePage writes BEFORE dispose() + rt2 stays WAITING while
+              hidden until showPage()); unconditional [hide-timing] logs; negative unobserved globalThis.reportError
+              guard alongside Internals.onReport; FlowProvider/useView/pre-attach (PagerMachine)/sibling/Condition-3
+              tests + non-vacuous inspector isInFlight guard + Story of the wrong ending; removed react.test-d.ts
+              file-wide oxlint-disable, derived PropsPatchOf/LocalActor stepper.setProps, pinned Session.O.signIn exact
+              return type, added LocalActor & Actor negative setProps pins (react.test-d.ts remains in
+              tests/pending/types/ solely until src/react/index.ts exists to avoid TS2578, moving to tests/types/ per
+              PT8 in the first build commit).
+
+            Red verification after final edits:
+            - Node pending suite (react-browser/, excluding browser test): 8 passed (inert + unobserved
+              globalThis.reportError guard + Story local checks baseline), 25 failed strictly for unimplemented
+              slice targets.
+            - tsc on react.test-d.ts + 3 pending TSX views: only TS2307 (missing src/react/index.ts) + downstream
+              TS7006/TS2578 (typedStepper.setProps & typedSharedFlow.setProps negative pins pass today).
+            - Chrome 146.0.7680.76 alone: 2 passed (UTF-8 parity; [hide-timing] 50=74.00us/actor 3.70ms
+              strictIDB=2.40ms, 200=15.00us/actor 3.00ms strictIDB=4.60ms), 23 failed (missing src/react/index.ts
+              & Internals.onReport).
+            - Safari 26.6 alone: 2 passed (UTF-8 parity; [hide-timing] 50=0.00us/actor 0.00ms strictIDB=7.00ms,
+              200=15.00us/actor 3.00ms strictIDB=82.00ms), 1 skipped (display-bound), 22 failed (missing
+              src/react/index.ts & Internals.onReport).
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done

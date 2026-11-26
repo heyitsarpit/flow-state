@@ -1,32 +1,25 @@
-import { Option } from "effect";
 import { useState } from "react";
 import type { Actor, App, RuntimeSetup } from "../../../src/index.ts";
 import { FlowProvider, useActorByRef, useView } from "../../../src/react/index.ts";
+import { rowStatus } from "../../shared/pending/row-status.ts";
 import { Pay } from "../../services/shop/machines/pay.ts";
 import { checkout, mainBadge, mainCart, mainFlow, mainShopper } from "../app.ts";
 import { Cart, itemsIn } from "../machines/cart.ts";
 import { CheckoutFlow } from "../machines/checkout-flow.ts";
 import { Shopper } from "../machines/shopper.ts";
 
-const rowStatus = (
-  row: Option.Option<{
-    readonly pending: boolean;
-    readonly uncertain: boolean;
-    readonly waiting: boolean;
-  }>,
-) =>
-  Option.match(row, {
-    onNone: () => "Idle",
-    onSome: (r) =>
-      r.pending ? "Pending" : r.uncertain ? "Uncertain" : r.waiting ? "Waiting" : "Done",
-  });
-
-const nextLineIdOf = (lines: Readonly<Record<string, unknown>>) => {
+const nextLineIdOf = (lines: (typeof Cart.Memory.Type)["lines"]) => {
   let n = 1;
   while (`l${String(n)}` in lines) n += 1;
 
   return `l${String(n)}`;
 };
+
+const formatErrors = (errors: (typeof Cart.Memory.Type)["errors"]) =>
+  Object.entries(errors)
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(",");
 
 function PaymentBadge({ payment }: { readonly payment: Actor<typeof Pay> }) {
   const state = useView(payment, (s) => s.state);
@@ -126,7 +119,7 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
   const itemCount = useView(cart, (s) => itemsIn(s.memory.lines));
   const firstLineId = useView(cart, (s) => Object.keys(s.memory.lines)[0] ?? "");
   const cartNotice = useView(cart, (s) => s.memory.notice);
-  const cartErrors = useView(cart, (s) => JSON.stringify(s.memory.errors));
+  const cartErrors = useView(cart, (s) => formatErrors(s.memory.errors));
   const addStatus = useView(cart, (s) =>
     rowStatus(Cart.O.add.get(s.operations, { cartId: s.memory.owner })),
   );

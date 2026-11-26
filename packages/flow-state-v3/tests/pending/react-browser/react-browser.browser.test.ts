@@ -1,5 +1,5 @@
 import { commands } from "vite-plus/test/browser";
-import { Context, Deferred, Duration, Effect, Layer, Result, Schema } from "effect";
+import { Context, Deferred, Duration, Effect, Layer, Option, Result, Schema } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,7 +12,9 @@ import * as Internals from "../../../src/host/internals.ts";
 import { layerIndexedDb, Store } from "../../../src/host/persistence.ts";
 import { machineOf } from "../../../src/host/runtime.ts";
 import { Fake } from "../../../src/host/testing/index.ts";
+import type { Step } from "../../../src/host/testing/steps.ts";
 import {
+  type ActorRef,
   actorRef,
   app,
   definition,
@@ -22,6 +24,7 @@ import {
   runtimeSetup,
   transaction,
 } from "../../../src/index.ts";
+import { CardSave, CardSaveMachine, SaveApi, SaveNoResponse } from "./local-save.ts";
 
 declare module "vite-plus/test" {
   // oxlint-disable-next-line lint-bomb/use-consistent-type-definitions -- Vitest's provided values are declared by merging into its interface
@@ -48,10 +51,28 @@ const loadReact = async () =>
   // @vite-ignore
   await import(/* @vite-ignore */ REACT_ENTRY);
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const waitFor = async (ready: () => boolean, limitMs = 2000) => {
+  const start = performance.now();
+  while (!ready() && performance.now() - start < limitMs) await sleep(15);
+};
 
 const bytesHex = (text: string) =>
   Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, "0")).join("");
+
+const canonicalView = (s: {
+  readonly state: string;
+  readonly memory: unknown;
+  readonly operations: ReadonlyMap<string, ReadonlyMap<string, unknown>>;
+}) =>
+  Result.getOrThrow(
+    encodeCanonical({
+      state: s.state,
+      memory: s.memory,
+      ops: [...s.operations].map(([op, rows]) => [op, rows.size]),
+    }),
+  );
 
 const shownAtStart = (context: TestContext) => {
   if (document.visibilityState === "hidden" && !inject("flowBrowserAttended"))
@@ -150,18 +171,40 @@ describe("hidden tab resumes after IndexedDB restore (Persistence O4; Schedules 
     },
   }));
 
-  it("Persistence O4; Schedules R3, R6: hidden tab flushes armed schedule, restores after close past due, and fires once on resume", async (context) => {
+  const spiedStore = (database: string) => {
+    let writes = 0;
+    const layer = Layer.effect(
+      Store,
+      Effect.map(Effect.service(Store), (inner) =>
+        Store.of({
+          load: inner.load,
+          write: (batch) =>
+            Effect.andThen(
+              inner.write(batch),
+              Effect.sync(() => void (writes += 1)),
+            ),
+          clear: inner.clear,
+        }),
+      ),
+    ).pipe(Layer.provide(layerIndexedDb({ database })));
+
+    return { layer, writes: () => writes };
+  };
+
+  it("Persistence O4; Schedules R3, R6: non-zero captureMs keeps Arm uncaptured until hidePage flushes to IDB, rt2 restores hidden without firing, and showPage fires once", async (context) => {
     shownAtStart(context);
     const { FlowProvider, useActorByRef, useView } = await loadReact();
     const database = `hide-restore-${Date.now()}`;
     const waiterApp = app({ id: "browser-hide-restore", machines: { waiter: WaiterMachine } });
     const waiterRef = actorRef(WaiterMachine, "w1");
-    const makeSetup = () =>
+    const storeSpy = spiedStore(database);
+    const makeSetup = (storage: Layer.Layer<Store, never, never>) =>
       runtimeSetup({
         app: waiterApp,
         scope: "s",
-        persistence: { captureMs: 0 },
-        services: layerIndexedDb({ database }),
+        // Non-zero interval guarantees Arm stays uncaptured unless hidePage explicitly flushes.
+        persistence: { captureMs: 60_000 },
+        services: storage,
       });
 
     let fired = 0;
@@ -175,7 +218,7 @@ describe("hidden tab resumes after IndexedDB restore (Persistence O4; Schedules 
       return React.createElement("span", { "data-waiter": state }, state);
     };
 
-    const rt1 = makeSetup().construct();
+    const rt1 = makeSetup(storeSpy.layer).construct();
     let v1: Awaited<ReturnType<typeof renderDom>> | undefined;
     let rt2: ReturnType<ReturnType<typeof makeSetup>["construct"]> | undefined;
     let v2: Awaited<ReturnType<typeof renderDom>> | undefined;
@@ -185,31 +228,44 @@ describe("hidden tab resumes after IndexedDB restore (Persistence O4; Schedules 
       v1 = await renderDom(
         React.createElement(FlowProvider, { runtime: rt1 }, React.createElement(WaiterView)),
       );
+
+      const writesBeforeArm = storeSpy.writes();
       await act(async () => {
         armHandle?.send(Waiter.E.Arm());
         await sleep(30);
       });
       expect(v1.container.querySelector("[data-waiter]")?.textContent).toBe("WAITING");
+      // With captureMs=60s, no periodic capture happened after Arm().
+      expect(storeSpy.writes()).toBe(writesBeforeArm);
 
-      // Hide flushes state before closing; wait past 150ms due while closed/hidden, then restore and show.
+      // Hide must synchronously trigger persistence flush of WAITING + armed schedule BEFORE dispose.
       await commands.hidePage();
+      await waitFor(() => storeSpy.writes() > writesBeforeArm);
+      const writesAfterHide = storeSpy.writes();
+      expect(writesAfterHide).toBeGreaterThan(writesBeforeArm);
+
+      // Clean close of rt1 must add zero extra writes (everything was already flushed by hidePage).
       await v1.unmount();
       v1 = undefined;
       await Effect.runPromise(rt1.dispose());
+      expect(storeSpy.writes()).toBe(writesAfterHide);
+
+      // Wait past the 150ms schedule due time while page stays hidden and closed.
       await sleep(200);
 
-      rt2 = makeSetup().construct();
+      // Restore rt2 while STILL hidden: restores WAITING without firing Due until showPage.
+      rt2 = makeSetup(layerIndexedDb({ database })).construct();
       await Effect.runPromise(rt2.ready());
       v2 = await renderDom(
         React.createElement(FlowProvider, { runtime: rt2 }, React.createElement(WaiterView)),
       );
+      await sleep(80);
+      expect(document.visibilityState).toBe("hidden");
+      expect(v2.container.querySelector("[data-waiter]")?.textContent).toBe("WAITING");
+      expect(fired).toBe(0);
+
       await commands.showPage();
-      for (
-        let n = 0;
-        n < 30 && v2.container.querySelector("[data-waiter]")?.textContent !== "FIRED";
-        n++
-      )
-        await sleep(20);
+      await waitFor(() => v2?.container.querySelector("[data-waiter]")?.textContent === "FIRED");
 
       expect(v2.container.querySelector("[data-waiter]")?.textContent).toBe("FIRED");
       expect(fired).toBe(1);
@@ -287,7 +343,7 @@ describe("hide-handler timing and strict durability against Node (WriteAhead I12
         window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
         const syncMs = performance.now() - syncStart;
 
-        for (let n = 0; n < 40 && store.writesMs.length === 0; n++) await sleep(20);
+        await waitFor(() => store.writesMs.length > 0);
 
         return {
           syncMs,
@@ -302,14 +358,13 @@ describe("hide-handler timing and strict durability against Node (WriteAhead I12
     const batch50 = await measureCount(50);
     const batch200 = await measureCount(200);
 
-    expect(
-      batch50.strictWriteMs >= 0 && batch200.strictWriteMs >= 0,
-      `strict IDB writes failed: 50=${JSON.stringify(batch50)}, 200=${JSON.stringify(batch200)}`,
-    ).toBe(true);
-    expect(
-      batch200.syncMs < 250,
-      `200 dirty actors sync hide too slow (${batch200.syncUsPerActor.toFixed(2)} us/actor, ${batch200.syncMs.toFixed(2)} ms total, strictIDB=${batch200.strictWriteMs.toFixed(2)} ms; 50=${batch50.syncUsPerActor.toFixed(2)} us/actor)`,
-    ).toBe(true);
+    expect(batch50.strictWriteMs >= 0 && batch200.strictWriteMs >= 0).toBe(true);
+    expect(batch200.syncMs).toBeLessThan(250);
+
+    // Log measured Chrome/Safari timings unconditionally for strict-durability evaluation.
+    console.info(
+      `[hide-timing] 50=${batch50.syncUsPerActor.toFixed(2)}us/actor (${batch50.syncMs.toFixed(2)}ms, strictIDB=${batch50.strictWriteMs.toFixed(2)}ms); 200=${batch200.syncUsPerActor.toFixed(2)}us/actor (${batch200.syncMs.toFixed(2)}ms, strictIDB=${batch200.strictWriteMs.toFixed(2)}ms)`,
+    );
   });
 });
 
@@ -407,7 +462,7 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
 
       window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
       await Effect.runPromise(Deferred.await(cleanupStarted).pipe(Effect.timeout("500 millis")));
-      await sleep(50);
+      await waitFor(() => reports.length > 0);
 
       expect(reports.length).toBeGreaterThanOrEqual(1);
       expect(String(reports[0])).toContain("pagehide-cleanup-boom");
@@ -421,7 +476,7 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
   });
 });
 
-// ── 5. Minimal React binding + ProviderGrace + oldest-first in Chrome & Safari DOM (React O1–O4) ─
+// ── 5. Minimal React binding + ProviderGrace + inFlight/oldest-first in Chrome & Safari DOM ─
 describe("minimal React binding in real browser DOM (React O1–O4)", () => {
   it("React O1, O2, O4: getSnapshot identity stays stable per turn, useView renders once per published turn in StrictMode, and ProviderGrace preserves or disposes by grace window", async () => {
     const { FlowProvider, useActorByRef, useView } = await loadReact();
@@ -510,45 +565,44 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
     }
   });
 
-  it("React O2: oldest-first local identity lane adoption in real browser DOM", async () => {
+  it("React O2, O3: inFlight keeps unmounted predecessor alive past freeGrace, while Held (!isInFlight) ends via Grace and adopts oldest-first in browser DOM", async () => {
     const { FlowProvider, useActor, useView } = await loadReact();
-    const { CardMenu, CardMenuMachine } =
-      await import("../../../fixtures/kanban/machines/card-menu.ts");
-    const { WorkspaceApi } = await import("../../../fixtures/kanban/services.ts");
 
-    let heldResolve: (() => void) | undefined;
-    const gate = new Promise<void>((resolve) => {
-      heldResolve = resolve;
-    });
+    let shouldLose = true;
     const setup = runtimeSetup({
-      app: app({ id: "browser-kanban-local", machines: { cardMenu: CardMenuMachine } }),
+      app: app({ id: "browser-local-oldest", machines: { cardSave: CardSaveMachine } }),
       services: Layer.succeed(
-        WorkspaceApi,
-        WorkspaceApi.of({
-          boards: () => Effect.succeed([]),
-          archive: () => Effect.promise(() => gate),
-          restore: () => Effect.void,
+        SaveApi,
+        SaveApi.of({
+          save: () => (shouldLose ? Effect.fail(new SaveNoResponse()) : Effect.void),
         }),
       ),
     });
 
-    const shared = { card: "c1", board: "b1", workspace: "w1" } as const;
+    const shared = { card: "c1" } as const;
     const seen: Record<string, Array<string>> = { first: [], second: [], third: [] };
-    let firstHandle: { send: (e: unknown) => void } | undefined;
+    const handles: Record<string, { send: (e: unknown) => void } | undefined> = {};
 
     const Slot = ({ name }: { readonly name: "first" | "second" | "third" }) => {
-      const actor = useActor(CardMenuMachine, { input: shared });
-      if (name === "first") firstHandle = actor;
+      const actor = useActor(CardSaveMachine, { input: shared });
+      handles[name] = actor;
       React.useEffect(
         () =>
-          actor.onEmit({ Archived: ({ card }: { card: string }) => void seen[name]?.push(card) }),
+          actor.onEmit({
+            Saved: ({ card }: { card: string }) => void seen[name]?.push(card),
+          }),
         [actor, name],
       );
-      const state = useView(actor, (s: { state: string }) => s.state);
-      return React.createElement("span", { "data-slot": name }, state);
+      const op = useView(actor, (s) =>
+        Option.match(CardSave.O.save.get(s.operations, shared), {
+          onNone: () => "Idle",
+          onSome: (r) => (r.uncertain ? "Uncertain" : "Other"),
+        }),
+      );
+      return React.createElement("span", { "data-slot": name, "data-op": op }, op);
     };
 
-    const view = await renderDom(
+    const view = await renderInDomSafe(
       React.createElement(
         FlowProvider,
         { setup },
@@ -558,8 +612,10 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
     );
     try {
       await act(async () => {
-        firstHandle?.send(CardMenu.E.Shortcut({ item: "archive" }));
+        handles.first?.send(CardSave.E.Save());
+        await sleep(30);
       });
+
       await view.rerender(
         React.createElement(
           FlowProvider,
@@ -570,11 +626,16 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
       );
       await act(async () => {
         await sleep(GRACE_WAIT_MS);
-        heldResolve?.();
-        await gate;
-        await sleep(30);
       });
-      expect(seen.first).toEqual([]);
+
+      expect(view.container.querySelector('[data-slot="second"]')?.textContent).toBe("Uncertain");
+      expect(view.container.querySelector('[data-slot="third"]')?.textContent).toBe("Idle");
+
+      shouldLose = false;
+      await act(async () => {
+        handles.second?.send(CardSave.E.Retry());
+        await sleep(40);
+      });
       expect(seen.second).toEqual(["c1"]);
       expect(seen.third).toEqual([]);
     } finally {
@@ -583,31 +644,147 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
   });
 });
 
-// ── 6. Every fixture alone in real Chrome & Safari over React + IndexedDB (@convention.fixtures) ─
+const renderInDomSafe = renderDom;
+
+// ── 6. Every fixture alone in Chrome & Safari over React + IndexedDB (@convention.fixtures) ─
 describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB", () => {
-  const FIXTURE_LOADERS: ReadonlyArray<readonly [string, () => Promise<Manifest>]> = [
-    ["cells", async () => (await import("../../../fixtures/cells/index.ts")).cells],
-    ["chat", async () => (await import("../../../fixtures/chat/index.ts")).chat],
+  type LoadedFixture = {
+    readonly manifest: Manifest;
+    readonly steps: ReadonlyArray<Step>;
+    readonly expectPersisted: boolean;
+    readonly customFixtures?: ReadonlyArray<Layer.Layer<never, unknown, never>>;
+  };
+
+  const FIXTURE_LOADERS: ReadonlyArray<readonly [string, () => Promise<LoadedFixture>]> = [
+    [
+      "cells",
+      async () => {
+        const m = (await import("../../../fixtures/cells/index.ts")).cells;
+        return { manifest: m, steps: m.samples[0]!.steps, expectPersisted: true };
+      },
+    ],
+    [
+      "chat",
+      async () => {
+        const m = (await import("../../../fixtures/chat/index.ts")).chat;
+        return {
+          manifest: m,
+          steps: m.stories.newDeleteAfterReload!.steps,
+          expectPersisted: true,
+        };
+      },
+    ],
     [
       "command-palette",
-      async () => (await import("../../../fixtures/command-palette/index.ts")).commandPalette,
+      async () => {
+        const m = (await import("../../../fixtures/command-palette/index.ts")).commandPalette;
+        return { manifest: m, steps: m.stories.largeListSaved!.steps, expectPersisted: true };
+      },
     ],
-    ["draft", async () => (await import("../../../fixtures/draft/index.ts")).draft],
-    ["home", async () => (await import("../../../fixtures/home/index.ts")).home],
-    ["kanban", async () => (await import("../../../fixtures/kanban/index.ts")).kanban],
-    ["lanes", async () => (await import("../../../fixtures/lanes/index.ts")).lanes],
+    [
+      "draft",
+      async () => {
+        const m = (await import("../../../fixtures/draft/index.ts")).draft;
+        return { manifest: m, steps: m.stories.savedEntry!.steps, expectPersisted: true };
+      },
+    ],
+    [
+      "home",
+      async () => {
+        const m = (await import("../../../fixtures/home/index.ts")).home;
+        return { manifest: m, steps: m.stories.roomFirst!.steps, expectPersisted: true };
+      },
+    ],
+    [
+      "kanban",
+      async () => {
+        const m = (await import("../../../fixtures/kanban/index.ts")).kanban;
+        return { manifest: m, steps: m.stories.boardReloaded!.steps, expectPersisted: true };
+      },
+    ],
+    [
+      "lanes",
+      async () => {
+        const m = (await import("../../../fixtures/lanes/index.ts")).lanes;
+        const { GitApi, NoResponse } = await import("../../../fixtures/services/git/services.ts");
+        const lostSyncLayer = Layer.succeed(
+          GitApi,
+          GitApi.of({
+            sync: () => Effect.fail(new NoResponse()),
+            remoteHead: () => Effect.succeed({ head: "main" }),
+          }),
+        );
+        return {
+          manifest: m,
+          steps: m.stories.reloadedWithWork!.steps,
+          expectPersisted: true,
+          customFixtures: [lostSyncLayer as Layer.Layer<never, unknown, never>],
+        };
+      },
+    ],
     [
       "number-input",
-      async () => (await import("../../../fixtures/number-input/index.ts")).numberInput,
+      async () => {
+        const m = (await import("../../../fixtures/number-input/index.ts")).numberInput;
+        return { manifest: m, steps: m.stories.orderUsual!.steps, expectPersisted: true };
+      },
     ],
-    ["shop", async () => (await import("../../../fixtures/shop/index.ts")).shop],
-    ["player", async () => (await import("../../../fixtures/player/index.ts")).player],
-    ["search", async () => (await import("../../../fixtures/search/index.ts")).search],
-    ["session", async () => (await import("../../../fixtures/session/index.ts")).session],
-    ["sign-in", async () => (await import("../../../fixtures/sign-in/index.ts")).signIn],
-    ["sync", async () => (await import("../../../fixtures/sync/index.ts")).sync],
-    ["transfers", async () => (await import("../../../fixtures/transfers/index.ts")).transfers],
-    ["wizard", async () => (await import("../../../fixtures/wizard/index.ts")).wizard],
+    [
+      "shop",
+      async () => {
+        const m = (await import("../../../fixtures/shop/index.ts")).shop;
+        return { manifest: m, steps: m.stories.checkoutSteps!.steps, expectPersisted: true };
+      },
+    ],
+    [
+      "player",
+      async () => {
+        const m = (await import("../../../fixtures/player/index.ts")).player;
+        return { manifest: m, steps: m.stories.roomReloaded!.steps, expectPersisted: false };
+      },
+    ],
+    [
+      "search",
+      async () => {
+        const m = (await import("../../../fixtures/search/index.ts")).search;
+        return { manifest: m, steps: m.samples[1]!.steps, expectPersisted: false };
+      },
+    ],
+    [
+      "session",
+      async () => {
+        const m = (await import("../../../fixtures/session/index.ts")).session;
+        return { manifest: m, steps: m.stories.usual!.steps, expectPersisted: true };
+      },
+    ],
+    [
+      "sign-in",
+      async () => {
+        const m = (await import("../../../fixtures/sign-in/index.ts")).signIn;
+        return { manifest: m, steps: m.stories.reloadedChoosing!.steps, expectPersisted: true };
+      },
+    ],
+    [
+      "sync",
+      async () => {
+        const m = (await import("../../../fixtures/sync/index.ts")).sync;
+        return { manifest: m, steps: m.stories.pullFirstPause!.steps, expectPersisted: false };
+      },
+    ],
+    [
+      "transfers",
+      async () => {
+        const m = (await import("../../../fixtures/transfers/index.ts")).transfers;
+        return { manifest: m, steps: m.stories.usual!.steps, expectPersisted: true };
+      },
+    ],
+    [
+      "wizard",
+      async () => {
+        const m = (await import("../../../fixtures/wizard/index.ts")).wizard;
+        return { manifest: m, steps: m.stories.pricedNone!.steps, expectPersisted: true };
+      },
+    ],
   ];
 
   const servicesFor = (
@@ -619,33 +796,64 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     return persists ? Layer.merge(fakes, layerIndexedDb({ database })) : fakes;
   };
 
-  for (const [fixtureName, loadManifest] of FIXTURE_LOADERS) {
-    it(`${fixtureName} runs alone over FlowProvider + useActorByRef + useView + real IndexedDB`, async () => {
+  for (const [fixtureName, loadFixture] of FIXTURE_LOADERS) {
+    it(`${fixtureName} replays multi-step Story and verifies real IndexedDB reload behavior over FlowProvider + useActorByRef + useView`, async () => {
       const { FlowProvider, useActorByRef, useView } = await loadReact();
-      const manifest = await loadManifest();
+      const { manifest, steps, expectPersisted, customFixtures } = await loadFixture();
 
-      const sample = manifest.samples[0]!;
-      const subject = sample.story[Internals.SubjectId];
-      const firstSend = sample.steps.find((s) => s._tag === "send");
-      expect(firstSend).toBeDefined();
+      // Use story/sample subject aligned with the steps we selected.
+      const sourceStory =
+        fixtureName === "search"
+          ? manifest.samples[1]!.story
+          : (Object.values(manifest.stories).find((s) => s?.steps === steps) ??
+            manifest.samples[0]!.story);
+      const subject = sourceStory[Internals.SubjectId];
+      const reloadIdx = steps.findIndex((s) => s._tag === "reload");
+      const preReloadSteps = reloadIdx >= 0 ? steps.slice(0, reloadIdx) : steps;
 
-      const entry = Object.values(subject.config.app.machines).find(
-        (e) => compiledOf(machineOf(e)).id === firstSend!.actor.machine,
-      )!;
-      const mach = machineOf(entry);
-      const compiled = compiledOf(mach);
-      const key =
-        inputFieldsOf(compiled).length > 0
-          ? JSON.parse(firstSend!.actor.name)
-          : firstSend!.actor.name;
-      const ref = actorRef(mach, key as never);
+      const sends = preReloadSteps.filter(
+        (s): s is Extract<Step, { readonly _tag: "send" }> => s._tag === "send",
+      );
+      expect(sends.length).toBeGreaterThanOrEqual(1);
 
-      const persisted = compiled.persist || subject.config.persistence !== undefined;
-      const database = `fixture-alone-${manifest.name}-${Date.now()}`;
+      const ensuredActors = new Map<string, ActorRef>();
+      for (const s of preReloadSteps) {
+        if (s._tag === "ensure") {
+          const entry = Object.values(subject.config.app.machines).find(
+            (e) => compiledOf(machineOf(e)).id === s.actor.machine,
+          );
+          if (entry !== undefined) {
+            const mach = machineOf(entry);
+            const compiled = compiledOf(mach);
+            const key =
+              inputFieldsOf(compiled).length > 0 ? JSON.parse(s.actor.name) : s.actor.name;
+            ensuredActors.set(`${s.actor.machine}|${s.actor.name}`, actorRef(mach, key as never));
+          }
+        }
+      }
+      if (ensuredActors.size === 0) {
+        const firstSend = sends[0]!;
+        const entry = Object.values(subject.config.app.machines).find(
+          (e) => compiledOf(machineOf(e)).id === firstSend.actor.machine,
+        )!;
+        const mach = machineOf(entry);
+        const compiled = compiledOf(mach);
+        const key =
+          inputFieldsOf(compiled).length > 0
+            ? JSON.parse(firstSend.actor.name)
+            : firstSend.actor.name;
+        ensuredActors.set(
+          `${firstSend.actor.machine}|${firstSend.actor.name}`,
+          actorRef(mach, key as never),
+        );
+      }
+
+      const persisted = expectPersisted || subject.config.persistence !== undefined;
+      const database = `fixture-reload-${manifest.name}-${Date.now()}`;
       const makeSetup = () =>
         runtimeSetup({
           app: subject.config.app,
-          services: servicesFor(subject.fixtures as never, persisted, database),
+          services: servicesFor((customFixtures ?? subject.fixtures) as never, persisted, database),
           ...(persisted
             ? { scope: subject.config.scope ?? manifest.name, persistence: { captureMs: 0 } }
             : {}),
@@ -659,53 +867,80 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       try {
         await Effect.runPromise(rt1.ready());
 
-        let actorHandle: { send: (e: unknown) => void } | undefined;
-        let renders = 0;
-        const Probe = () => {
-          renders += 1;
-          const actor = useActorByRef(ref, {});
-          actorHandle = actor;
-          const viewJson = useView(
-            actor,
-            (s: {
-              state: string;
-              memory: unknown;
-              operations: ReadonlyMap<string, ReadonlyMap<string, unknown>>;
-            }) =>
-              JSON.stringify({
-                state: s.state,
-                memory: s.memory,
-                ops: [...s.operations].map(([op, rows]) => [op, rows.size]),
-              }),
+        const handles = new Map<string, { send: (e: unknown) => void }>();
+
+        const ActorRow = ({
+          actorKey,
+          target,
+        }: {
+          readonly actorKey: string;
+          readonly target: ActorRef;
+        }) => {
+          const actor = useActorByRef(target, {});
+          handles.set(actorKey, actor);
+          const encoded = useView(actor, canonicalView);
+          return React.createElement("pre", { "data-actor": actorKey }, encoded);
+        };
+
+        const FixtureRoot = () =>
+          React.createElement(
+            "div",
+            { "data-fixture": manifest.name },
+            ...[...ensuredActors.entries()].map(([actorKey, target]) =>
+              React.createElement(ActorRow, { key: actorKey, actorKey, target }),
+            ),
           );
-          return React.createElement("pre", { "data-fixture": manifest.name }, viewJson);
+
+        const readDomViews = (rootEl: Element) => {
+          const out: Record<string, string> = {};
+          for (const el of rootEl.querySelectorAll("pre[data-actor]")) {
+            const k = el.getAttribute("data-actor") ?? "";
+            out[k] = el.textContent ?? "";
+          }
+          return out;
         };
 
         v1 = await renderDom(
-          React.createElement(FlowProvider, { runtime: rt1 }, React.createElement(Probe)),
+          React.createElement(FlowProvider, { runtime: rt1 }, React.createElement(FixtureRoot)),
         );
-        const initialView = v1.container.querySelector("pre")?.textContent;
-        const rendersBefore = renders;
+        const initialViews = readDomViews(v1.container);
 
-        await act(async () => {
-          if (firstSend?._tag === "send") actorHandle?.send(firstSend.event);
-          await sleep(60);
-        });
+        for (const sendStep of sends.slice(0, 6)) {
+          await act(async () => {
+            const k = `${sendStep.actor.machine}|${sendStep.actor.name}`;
+            handles.get(k)?.send(sendStep.event);
+            await sleep(20);
+          });
+        }
+        await sleep(50);
 
-        const updatedView = v1.container.querySelector("pre")?.textContent;
-        expect(updatedView !== initialView || renders > rendersBefore).toBe(true);
+        const settledViews = readDomViews(v1.container);
+        // Guard against vacuous initial === initial passes.
+        expect(settledViews).not.toEqual(initialViews);
+
         await v1.unmount();
         v1 = undefined;
         await Effect.runPromise(rt1.dispose());
 
-        if (compiled.persist) {
-          rt2 = makeSetup().construct();
-          await Effect.runPromise(rt2.ready());
-          v2 = await renderDom(
-            React.createElement(FlowProvider, { runtime: rt2 }, React.createElement(Probe)),
-          );
-          const restoredView = v2.container.querySelector("pre")?.textContent;
-          expect(restoredView).toBe(updatedView);
+        // Reload into fresh rt2 over the same IndexedDB database.
+        rt2 = makeSetup().construct();
+        await Effect.runPromise(rt2.ready());
+        handles.clear();
+        v2 = await renderDom(
+          React.createElement(FlowProvider, { runtime: rt2 }, React.createElement(FixtureRoot)),
+        );
+        await sleep(50);
+
+        const restoredViews = readDomViews(v2.container);
+
+        if (expectPersisted) {
+          for (const [actorKey, target] of ensuredActors.entries()) {
+            if (compiledOf(target.machine).persist)
+              expect(restoredViews[actorKey]).toBe(settledViews[actorKey]);
+          }
+        } else {
+          // Non-persisting actors (player, sync, search SearchPage/Saved) restart cleanly without stale state.
+          expect(restoredViews).toEqual(initialViews);
         }
       } finally {
         await v1?.unmount().catch(() => undefined);
@@ -716,7 +951,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     });
   }
 
-  it("shop checkout-view mounts with payment lookup none, adds cart items, and starts Pay over IndexedDB", async () => {
+  it("shop checkout-view mounts with payment lookup none, adds cart items, starts Pay, and restores cart/flow state across IndexedDB reload", async () => {
     const { CheckoutPage } = await import(/* @vite-ignore */ CHECKOUT_VIEW);
     await loadReact();
     const { store } = await import("../../../fixtures/shop/app.ts");
@@ -724,16 +959,19 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     const { CartFake } = await import("../../../fixtures/shop/server/layer.ts");
 
     const database = `checkout-view-${Date.now()}`;
-    const fakes = Layer.provide(Layer.mergeAll(ShopFake, CartFake), Fake.world as never);
-    const setup = runtimeSetup({
-      app: store,
-      services: Layer.merge(fakes, layerIndexedDb({ database })),
-      scope: "shop",
-      persistence: { captureMs: 0 },
-    });
+    const makeSetup = () => {
+      const fakes = Layer.provide(Layer.mergeAll(ShopFake, CartFake), Fake.world as never);
+      return runtimeSetup({
+        app: store,
+        services: Layer.merge(fakes, layerIndexedDb({ database })),
+        scope: "shop",
+        persistence: { captureMs: 0 },
+      });
+    };
 
+    const setup1 = makeSetup();
     const mounted = await renderDom(
-      React.createElement(CheckoutPage, { setup, startPayment: false }),
+      React.createElement(CheckoutPage, { setup: setup1, startPayment: false }),
     );
     try {
       await sleep(30);
@@ -744,13 +982,34 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       const addButton = Array.from(mounted.container.querySelectorAll("button")).find(
         (b) => b.textContent === "Add item",
       );
+      const beginButton = Array.from(mounted.container.querySelectorAll("button")).find(
+        (b) => b.textContent === "Begin",
+      );
+      const addressButton = Array.from(mounted.container.querySelectorAll("button")).find(
+        (b) => b.textContent === "Use this address",
+      );
+
+      // Add item settles first so Begin passes Cart.count > 0 && !CartBusy.
       await act(async () => {
         addButton?.click();
+      });
+      await waitFor(
+        () =>
+          mounted.container.querySelector("[data-count]")?.textContent === "1" &&
+          mounted.container.querySelector("section")?.getAttribute("data-add-op") === "Idle",
+      );
+
+      await act(async () => {
+        beginButton?.click();
+        addressButton?.click();
         await sleep(40);
       });
       expect(mounted.container.querySelector("[data-count]")?.textContent).toBe("1");
+      expect(mounted.container.querySelector("[data-line1]")?.textContent).toBe("1 Main St");
 
-      await mounted.rerender(React.createElement(CheckoutPage, { setup, startPayment: true }));
+      await mounted.rerender(
+        React.createElement(CheckoutPage, { setup: setup1, startPayment: true }),
+      );
       const startButton = Array.from(mounted.container.querySelectorAll("button")).find(
         (b) => b.textContent === "Start payment",
       );
@@ -765,9 +1024,25 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     } finally {
       await mounted.unmount();
     }
+
+    // Wait past freeGrace so old Runtime disposes and fresh page mount restores from real IndexedDB.
+    await sleep(GRACE_WAIT_MS);
+    const reloaded = await renderDom(
+      React.createElement(CheckoutPage, { setup: makeSetup(), startPayment: true }),
+    );
+    try {
+      await waitFor(() => reloaded.container.querySelector("[data-count]")?.textContent === "1");
+      expect(reloaded.container.querySelector("[data-count]")?.textContent).toBe("1");
+      expect(reloaded.container.querySelector("[data-line1]")?.textContent).toBe("1 Main St");
+      expect(reloaded.container.querySelector("[data-payment]")?.getAttribute("data-payment")).toBe(
+        "CARD",
+      );
+    } finally {
+      await reloaded.unmount();
+    }
   });
 
-  it("number-input order-view covers S6 hide-past-grace stepper-first and form-first, Change->Quantity bridge, and StrictMode", async () => {
+  it("number-input order-view covers S6 with decoupled OrderSteppers (form-first & stepper-first with active hold), full remount assertions, StrictMode, and IndexedDB reload", async () => {
     const { OrderPage } = await import(/* @vite-ignore */ ORDER_VIEW);
     await loadReact();
     const { orderApp } = await import("../../../fixtures/number-input/order-app.ts");
@@ -787,13 +1062,16 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     );
 
     const database = `order-view-${Date.now()}`;
-    const setup = runtimeSetup({
-      app: orderApp,
-      services: Layer.merge(ordersLayer, layerIndexedDb({ database })),
-      scope: "orders",
-      persistence: { captureMs: 0 },
-    });
+    const makeSetup = () =>
+      runtimeSetup({
+        app: orderApp,
+        services: Layer.merge(ordersLayer, layerIndexedDb({ database })),
+        scope: "orders",
+        persistence: { captureMs: 0 },
+      });
 
+    const setup = makeSetup();
+    let expectedQty = "";
     const mounted = await renderDom(
       React.createElement(
         React.StrictMode,
@@ -807,6 +1085,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       const input = mounted.container.querySelector<HTMLInputElement>('input[name="product"]');
       expect(input).not.toBeNull();
       const form = mounted.container.querySelector("form");
+      const recheckButton = Array.from(mounted.container.querySelectorAll("button")).find(
+        (b) => b.textContent === "Recheck",
+      );
       const saveButton = Array.from(mounted.container.querySelectorAll("button")).find(
         (b) => b.textContent === "Save",
       );
@@ -814,11 +1095,12 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await act(async () => {
         input!.value = "apples";
         form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        recheckButton?.click();
         await sleep(40);
       });
       expect(mounted.container.querySelector('[data-product="apples"]')).not.toBeNull();
 
-      // Stepper + exercises Change -> Quantity useEffect bridge.
+      // Stepper + exercises Change -> Quantity useEffect bridge, plus active hold left down at unmount.
       const moreApples = mounted.container.querySelector<HTMLButtonElement>(
         '[aria-label="more apples"]',
       );
@@ -828,16 +1110,17 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         await sleep(30);
       });
       expect(mounted.container.querySelector('[data-product="apples"] output')?.textContent).toBe(
-        "2",
+        "1",
       );
 
       await act(async () => {
         saveButton?.click();
+        moreApples?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         await sleep(20);
       });
       expect(mounted.container.querySelector("form")?.getAttribute("data-save")).toBe("Pending");
 
-      // Stepper-first hide past freeGrace, then form-first hide past freeGrace while save is held.
+      // Stepper-first hide WITH active pointerdown hold (no pointerup before unmount) past freeGrace.
       await mounted.rerender(
         React.createElement(
           React.StrictMode,
@@ -848,16 +1131,38 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await act(async () => {
         await sleep(GRACE_WAIT_MS);
       });
+      const heldLinesAfterStepperGrace =
+        mounted.container.querySelector("form")?.getAttribute("data-lines") ?? "";
+      // Re-mount steppers briefly, record stable quantity, then test form-first unmount while held.
       await mounted.rerender(
         React.createElement(
           React.StrictMode,
           null,
-          React.createElement(OrderPage, { setup, showForm: false, showSteppers: false }),
+          React.createElement(OrderPage, { setup, showForm: true, showSteppers: true }),
+        ),
+      );
+      expectedQty =
+        mounted.container.querySelector('[data-product="apples"] output')?.textContent ?? "";
+      expect(heldLinesAfterStepperGrace).toBe(`apples:${expectedQty}`);
+
+      // Form-first hide (OrderEditor unmounts, dropping basket's last React `use`) while save is held.
+      await mounted.rerender(
+        React.createElement(
+          React.StrictMode,
+          null,
+          React.createElement(OrderPage, { setup, showForm: false, showSteppers: true }),
         ),
       );
       await act(async () => {
         await sleep(GRACE_WAIT_MS);
       });
+      // Because saveOrder is inFlight, OrderSteppers (non-ensuring lookup) still sees basket alive!
+      expect(mounted.container.querySelector('[data-steppers="mounted"]')).not.toBeNull();
+      expect(mounted.container.querySelector('[data-product="apples"] output')?.textContent).toBe(
+        expectedQty,
+      );
+
+      // Remount OrderEditor and let held save complete; assert FULL post-remount state.
       await mounted.rerender(
         React.createElement(
           React.StrictMode,
@@ -870,9 +1175,43 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         await saveGate;
         await sleep(40);
       });
-      expect(mounted.container.querySelector("form")?.getAttribute("data-save")).toBe("Idle");
+
+      const remountedForm = mounted.container.querySelector("form");
+      expect(remountedForm?.getAttribute("data-save")).toBe("Idle");
+      expect(remountedForm?.getAttribute("data-issues")).toBe("");
+      expect(remountedForm?.getAttribute("data-lines")).toBe(`apples:${expectedQty}`);
+      expect(mounted.container.querySelector('[data-product="apples"] output')?.textContent).toBe(
+        expectedQty,
+      );
+      expect(mounted.container.querySelector('[data-stock="apples"]')?.textContent).toBe("5");
     } finally {
       await mounted.unmount();
+    }
+
+    // Reload fresh OrderPage against same IndexedDB database and verify persisted state restored.
+    await sleep(GRACE_WAIT_MS);
+    const reloaded = await renderDom(
+      React.createElement(
+        React.StrictMode,
+        null,
+        React.createElement(OrderPage, {
+          setup: makeSetup(),
+          showForm: true,
+          showSteppers: true,
+        }),
+      ),
+    );
+    try {
+      await waitFor(() => reloaded.container.querySelector('[data-product="apples"]') !== null);
+      const restoredForm = reloaded.container.querySelector("form");
+      expect(restoredForm?.getAttribute("data-save")).toBe("Idle");
+      expect(restoredForm?.getAttribute("data-issues")).toBe("");
+      expect(reloaded.container.querySelector('[data-product="apples"] output')?.textContent).toBe(
+        expectedQty,
+      );
+      expect(reloaded.container.querySelector('[data-stock="apples"]')?.textContent).toBe("5");
+    } finally {
+      await reloaded.unmount();
     }
   });
 
@@ -965,7 +1304,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
       await mounted.rerender(
         React.createElement(WorkspacePage, { setup: setupA, showBadge: true, ensureGuest: false }),
       );
-      await sleep(40);
+      await waitFor(() => loadsA >= 2);
       expect(loadsA).toBe(2);
       expect(
         mounted.container.querySelector('[data-badge="main"]')?.getAttribute("data-team"),

@@ -1,36 +1,25 @@
 import { Option, Predicate } from "effect";
-import { useEffect, useState } from "react";
-import type { App, RuntimeSetup } from "../../../src/index.ts";
+import { useCallback, useEffect, useState } from "react";
+import type { Actor, App, RuntimeSetup } from "../../../src/index.ts";
 import { FlowProvider, useActor, useActorByRef, useView } from "../../../src/react/index.ts";
+import { rowStatus } from "../../shared/pending/row-status.ts";
 import { OrderForm } from "../machines/order-form.ts";
 import { Stepper, StepperMachine } from "../machines/stepper.ts";
 import { atBound } from "../machines/stepping.ts";
 import { basket } from "../order-app.ts";
 
-const rowStatus = (
-  row: Option.Option<{
-    readonly pending: boolean;
-    readonly uncertain: boolean;
-    readonly waiting: boolean;
-  }>,
-) =>
-  Option.match(row, {
-    onNone: () => "Idle",
-    onSome: (r) =>
-      r.pending ? "Pending" : r.uncertain ? "Uncertain" : r.waiting ? "Waiting" : "Done",
-  });
-
 /**
- * Renders one product line's numeric stepper and synchronizes quantity changes back to the order form.
+ * Renders one product line's numeric stepper and synchronizes quantity changes via {@link onChange}.
  *
  * **When to use**
  *
- * Rendered once per line item inside {@link OrderEditor}.
+ * Rendered once per line item inside {@link OrderSteppers}, holding only the local stepper actor so
+ * {@link OrderEditor} alone governs the shared form's `use` count.
  *
  * **Details**
  *
- * Passes the parent form's committed `quantity`, stock `left` ceiling, `step`, and `disabled` flags
- * as props, relays emitted `Change` deltas to {@link OrderForm}, and tracks local draft input while
+ * Passes the form's committed `quantity`, stock `left` ceiling, `step`, and `disabled` flags as
+ * props, relays emitted `Change` deltas through `onChange`, and tracks local draft input while
  * focused so external step updates never show stale text.
  */
 export function LineStepper({
@@ -39,14 +28,15 @@ export function LineStepper({
   left,
   step,
   disabled,
+  onChange,
 }: {
   readonly product: string;
   readonly quantity: number;
   readonly left: Option.Option<number>;
   readonly step: number;
   readonly disabled: boolean;
+  readonly onChange: (product: string, by: number) => void;
 }) {
-  const form = useActorByRef(basket, {});
   const stepper = useActor(StepperMachine);
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -59,9 +49,9 @@ export function LineStepper({
   useEffect(
     () =>
       stepper.onEmit({
-        Change: ({ by }) => form.send(OrderForm.E.Quantity({ product, by })),
+        Change: ({ by }) => onChange(product, by),
       }),
-    [stepper, form, product],
+    [stepper, product, onChange],
   );
 
   const atMin = useView(stepper, (s) => atBound(s.props, s.props.value, -1, "step"));
@@ -127,8 +117,62 @@ export function LineStepper({
   );
 }
 
+function OrderStepperRows({
+  form,
+  step,
+  disabled,
+}: {
+  readonly form: Actor<typeof OrderForm>;
+  readonly step: number;
+  readonly disabled: boolean;
+}) {
+  const lines = useView(form, (s) => s.memory.lines);
+  const left = useView(form, (s) => s.memory.left);
+  const handleQuantity = useCallback(
+    (product: string, by: number) => form.send(OrderForm.E.Quantity({ product, by })),
+    [form],
+  );
+
+  return (
+    <ul data-steppers="mounted">
+      {lines.map((line) => (
+        <LineStepper
+          key={line.product}
+          product={line.product}
+          quantity={line.quantity}
+          left={Option.fromUndefinedOr(left[line.product])}
+          step={step}
+          disabled={disabled}
+          onChange={handleQuantity}
+        />
+      ))}
+    </ul>
+  );
+}
+
 /**
- * Renders the persisted order form, live product stock ceilings, write status, and line steppers.
+ * Looks up the order form without ensuring it so hiding {@link OrderEditor} drops its last `use`.
+ *
+ * **When to use**
+ *
+ * Rendered beside {@link OrderEditor} inside {@link OrderPage}.
+ */
+export function OrderSteppers({
+  step,
+  disabled,
+}: {
+  readonly step: number;
+  readonly disabled: boolean;
+}) {
+  const form = useActorByRef(basket);
+
+  if (form === null) return <ul data-steppers="absent" />;
+
+  return <OrderStepperRows form={form} step={step} disabled={disabled} />;
+}
+
+/**
+ * Renders the persisted order form, live product stock ceilings, write status, and save controls.
  *
  * **When to use**
  *
@@ -137,17 +181,10 @@ export function LineStepper({
  * **Details**
  *
  * Reads order lines and stock readings through {@link useView}, inspects `saveOrder` write-lane
- * progress through `OrderForm.O.saveOrder.get`, and allows toggling steppers while saves are held.
+ * progress through `OrderForm.O.saveOrder.get`, and allows unmounting independently of
+ * {@link OrderSteppers} while saves are held.
  */
-export function OrderEditor({
-  showSteppers,
-  step,
-  disabled,
-}: {
-  readonly showSteppers: boolean;
-  readonly step: number;
-  readonly disabled: boolean;
-}) {
+export function OrderEditor() {
   const form = useActorByRef(basket, {});
   const lines = useView(form, (s) => s.memory.lines);
   const left = useView(form, (s) => s.memory.left);
@@ -155,31 +192,23 @@ export function OrderEditor({
     rowStatus(OrderForm.O.saveOrder.get(s.operations, { order: s.memory.order })),
   );
   const issues = useView(form, (s) => s.issues.map((i) => i.code).join(","));
+  const linesSummary = lines.map((l) => `${l.product}:${String(l.quantity)}`).join(",");
+  const leftSummary = lines
+    .map((l) => `${l.product}:${left[l.product] === undefined ? "" : String(left[l.product])}`)
+    .join(",");
 
   return (
     <form
       data-save={saveStatus}
       data-issues={issues}
+      data-lines={linesSummary}
+      data-left={leftSummary}
       onSubmit={(event) => {
         event.preventDefault();
         const product = new FormData(event.currentTarget).get("product");
         if (Predicate.isString(product) && product !== "") form.send(OrderForm.E.Add({ product }));
       }}
     >
-      {showSteppers && (
-        <ul>
-          {lines.map((line) => (
-            <LineStepper
-              key={line.product}
-              product={line.product}
-              quantity={line.quantity}
-              left={Option.fromUndefinedOr(left[line.product])}
-              step={step}
-              disabled={disabled}
-            />
-          ))}
-        </ul>
-      )}
       <input name="product" aria-label="product" />
       <button type="submit">Add</button>
       <button type="button" onClick={() => form.send(OrderForm.E.Recheck())}>
@@ -193,8 +222,8 @@ export function OrderEditor({
 }
 
 /**
- * Mounts the order form page under one {@link FlowProvider} so toggling visibility exercises form
- * and stepper lifecycle transitions cleanly.
+ * Mounts the order form and steppers as sibling subtrees under one {@link FlowProvider} so either
+ * subtree can unmount independently for lifecycle transitions cleanly.
  *
  * **When to use**
  *
@@ -211,7 +240,8 @@ export function OrderPage<R, A extends App>({
 }) {
   return (
     <FlowProvider setup={setup}>
-      {showForm ? <OrderEditor showSteppers={showSteppers} step={1} disabled={false} /> : null}
+      {showForm ? <OrderEditor /> : null}
+      {showSteppers ? <OrderSteppers step={1} disabled={false} /> : null}
     </FlowProvider>
   );
 }

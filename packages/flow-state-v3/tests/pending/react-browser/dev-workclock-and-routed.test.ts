@@ -128,7 +128,7 @@ describe("a dev host work clock fires SlowWork outside tests (Diagnostics R11, I
         app: app({ id: "dev-slow-capture", machines: { slow: SlowMachine } }),
         scope: "s",
         persistence: { captureMs: 0 },
-        services: Fake.storage.layer() as Layer.Layer<never, unknown, never>,
+        services: Fake.storage.layer(),
       },
       timedPlatform,
       () => undefined,
@@ -163,13 +163,11 @@ describe("a dying tab reports cleanup failures on pagehide through the host repo
       .run();
 
     const reports =
-      Predicate.hasProperty(run, "reports") && Array.isArray(run.reports)
-        ? (run.reports as ReadonlyArray<unknown>)
-        : undefined;
+      Predicate.hasProperty(run, "reports") && Array.isArray(run.reports) ? run.reports : undefined;
 
     expect(Array.isArray(reports)).toBe(true);
     expect(reports?.length).toBeGreaterThanOrEqual(1);
-    expect(JSON.stringify(reports)).toMatch(/CleanupFailed|cleanup/iu);
+    expect(reports?.map((r) => String(r)).join("\n")).toMatch(/CleanupFailed|cleanup/iu);
   });
 
   it("Actors R23: reload with pagehide (hide: true) reports a failing cleanup; a crash (hide: false) has no pagehide to report it", async () => {
@@ -193,11 +191,8 @@ describe("a dying tab reports cleanup failures on pagehide through the host repo
       .closeTab({ inflight: "abort", hide: false })
       .run();
 
-    const reported = (run: unknown) =>
-      Predicate.hasProperty(run, "reports") &&
-      Array.isArray((run as { readonly reports: ReadonlyArray<unknown> }).reports)
-        ? (run as { readonly reports: ReadonlyArray<unknown> }).reports
-        : undefined;
+    const reported = (run: object) =>
+      Predicate.hasProperty(run, "reports") && Array.isArray(run.reports) ? run.reports : undefined;
 
     expect(reported(withPagehide)?.length).toBeGreaterThanOrEqual(1);
     expect(reported(withoutPagehide)).toEqual([]);

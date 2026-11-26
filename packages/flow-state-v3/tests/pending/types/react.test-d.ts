@@ -1,4 +1,3 @@
-/* oxlint-disable flow-state/paired-refusals, lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- limit pins over the react entry: moves to tests/types/ when src/react/ lands */
 import type { ReactNode } from "react";
 import { Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
@@ -23,6 +22,7 @@ import {
   Flow,
   type LocalActor,
   machine,
+  type PropsPatchOf,
   type Runtime,
   type RuntimeSetup,
   type Snapshot,
@@ -61,6 +61,8 @@ const heldDirectionOf = (held: StepperMemory["held"]) => held.direction;
 
 declare const maybeFlowRef: typeof mainFlow | null;
 declare const runtime: Runtime<ShopApi>;
+declare const typedStepper: LocalActor<typeof Stepper>;
+declare const typedSharedFlow: Actor<typeof CheckoutFlow>;
 
 describe("FlowProvider (Package O1; React O1)", () => {
   it("accepts either setup or runtime with matching services and app, never both, neither, or mismatched props", () => {
@@ -112,6 +114,12 @@ describe("useActorByRef (React O2; PT1–PT7)", () => {
     expectTypeOf(nullableEnsure).toEqualTypeOf<Actor<typeof CheckoutFlow> | null>();
     expectTypeOf(nullableLookup).toEqualTypeOf<Actor<typeof CheckoutFlow> | null>();
 
+    // @ts-expect-error React O2: Actor has no setProps method
+    void typedSharedFlow.setProps;
+    // @ts-expect-error React O2: shared Actor from useActorByRef has no setProps
+    void ensured.setProps;
+    // @ts-expect-error React O2: nullable shared Actor has no setProps
+    void lookedUp?.setProps;
     // @ts-expect-error React O2: a shared actor takes no props
     void useActorByRef(mainFlow, { props: { max: 1 } });
     // @ts-expect-error React O2: unknown option key is refused
@@ -139,20 +147,21 @@ describe("useActor (React O2; PT1–PT7)", () => {
     expectTypeOf(stepperWithEmpty).toEqualTypeOf<LocalActor<typeof Stepper>>();
     expectTypeOf<LocalActor<typeof Stepper>>().toExtend<Actor>();
     expectTypeOf(cardMenu).toEqualTypeOf<LocalActor<typeof CardMenu>>();
-    expectTypeOf(stepper.setProps).toEqualTypeOf<
-      (patch: {
-        readonly value?: number | null | undefined;
-        readonly min?: number | null | undefined;
-        readonly max?: number | null | undefined;
-        readonly step?: number | undefined;
-        readonly smallStep?: number | null | undefined;
-        readonly largeStep?: number | null | undefined;
-        readonly percent?: boolean | undefined;
-        readonly fractionDigits?: number | null | undefined;
-        readonly disabled?: boolean | undefined;
-        readonly wheel?: boolean | undefined;
-      }) => void
+    expectTypeOf<PropsPatchOf<typeof Stepper>>().toEqualTypeOf<
+      Parameters<LocalActor<typeof Stepper>["setProps"]>[0]
     >();
+    expectTypeOf(stepper.setProps).toEqualTypeOf<(patch: PropsPatchOf<typeof Stepper>) => void>();
+    stepper.setProps({ value: 2 });
+    stepper.setProps({ max: null, disabled: true, wheel: false });
+
+    // @ts-expect-error PT2: unknown prop key is rejected on LocalActor.setProps
+    typedStepper.setProps({ bogus: 1 });
+    // @ts-expect-error PT2: wrong prop value type is rejected on LocalActor.setProps
+    typedStepper.setProps({ value: "not-a-number" });
+    // @ts-expect-error PT2: unknown prop key is rejected on useActor().setProps
+    stepper.setProps({ bogus: 1 });
+    // @ts-expect-error PT2: wrong prop value type is rejected on useActor().setProps
+    stepper.setProps({ value: "not-a-number" });
 
     // @ts-expect-error React O2: CardMenu declares required input fields
     void useActor(CardMenuMachine);
@@ -187,6 +196,7 @@ describe("useView (React O4; Types outside; PT1–PT7)", () => {
     const cartAddOp = useView(cart, (s) =>
       Cart.O.add.get(s.operations, { cartId: s.memory.owner }),
     );
+    const signInOp = useView(session, (s) => Session.O.signIn.get(s.operations, {}));
     const signInIssues = useView(session, (s) => s.issues.length);
     const stepperTimers = useView(stepper, (s) => s.schedules.delay);
     const shown = useView(secret, (s) => s.memory.shown);
@@ -197,6 +207,7 @@ describe("useView (React O4; Types outside; PT1–PT7)", () => {
     expectTypeOf(maxProp).toEqualTypeOf<number | null>();
     expectTypeOf(teamName).toEqualTypeOf<string | undefined>();
     expectTypeOf(cartAddOp).toEqualTypeOf<ReturnType<typeof Cart.O.add.get>>();
+    expectTypeOf(signInOp).toEqualTypeOf<ReturnType<typeof Session.O.signIn.get>>();
     expectTypeOf(signInIssues).toEqualTypeOf<number>();
     expectTypeOf(stepperTimers).toEqualTypeOf<
       Snapshot<typeof Stepper, "outside">["schedules"]["delay"]
@@ -209,7 +220,6 @@ describe("useView (React O4; Types outside; PT1–PT7)", () => {
       readonly shown: number;
       readonly token: string;
     }>();
-    expectTypeOf<typeof Session.O.signIn>().toBeObject();
     expectTypeOf<typeof Badge.Memory.Type>().toEqualTypeOf<{ readonly pings: number }>();
 
     // @ts-expect-error Types R7/O4: Flow.private fields are omitted from outside view snapshots

@@ -112,4 +112,20 @@ describe("a refused head that carried only tickets, with another in flight (Host
 
     expect(issued).toEqual([]);
   });
+
+  it("Host R6, I20 (rest === 0): when the sole batch is tickets-only and refused with nothing waiting, transition leaves Quiet rather than Backoff and Wake emits no empty batch", () => {
+    const singleTicketsOnly = EdgePhase.Out({
+      flying: [{ tickets: ["t1"], marks: [] }],
+      waiting: Option.none(),
+      at: Option.none(),
+      hiddenRetried: false,
+    });
+
+    const refused = transition(singleTicketsOnly, Occasion.HeadRefused({ reason: "quota" }), page);
+    const woke = transition(refused.phase, Occasion.Wake(), { ...page, now: 7000 });
+
+    expect(refused.answered).toEqual([["t1", false]]);
+    expect(EdgePhase.$is("Quiet")(refused.phase)).toBe(true);
+    expect([refused.issue, woke.issue].flatMap(Option.toArray)).toEqual([]);
+  });
 });

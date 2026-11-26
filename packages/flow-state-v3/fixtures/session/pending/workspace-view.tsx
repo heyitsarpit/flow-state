@@ -1,7 +1,7 @@
-import { Option } from "effect";
 import { useState } from "react";
 import type { Actor, App, RuntimeSetup } from "../../../src/index.ts";
 import { FlowProvider, useActorByRef, useView } from "../../../src/react/index.ts";
+import { rowStatus } from "../../shared/pending/row-status.ts";
 import {
   acme,
   badge,
@@ -16,19 +16,6 @@ import { Badge } from "../machines/badge.ts";
 import { Org } from "../machines/org.ts";
 import { Session } from "../machines/session.ts";
 import { Team } from "../machines/team.ts";
-
-const rowStatus = (
-  row: Option.Option<{
-    readonly pending: boolean;
-    readonly uncertain: boolean;
-    readonly waiting: boolean;
-  }>,
-) =>
-  Option.match(row, {
-    onNone: () => "Idle",
-    onSome: (r) =>
-      r.pending ? "Pending" : r.uncertain ? "Uncertain" : r.waiting ? "Waiting" : "Done",
-  });
 
 /**
  * Renders the main badge leaf in the four-layer organization-to-badge context tree.
