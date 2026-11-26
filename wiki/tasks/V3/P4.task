@@ -65,11 +65,11 @@ description
     (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A (@task.V3.T135:
     @task.V3.T112, @task.V3.T156), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T146; before the browser slice, the
     user, 2026-11-25), @task.V3.T165 alone (an ending finds its copy, routed from Host B's close, orchestrator
-    2026-11-26), the browser slice (@task.V3.T111 alone), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149,
-    @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22] Why: the algorithm designs put the typed
-    machine, the turn walk and the records first, and every slice after them. Reverse: the order of the breakdown review
-    (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only; where several Tasks are ready, take
-    the earliest in this order.
+    2026-11-26), @task.V3.T166 alone (a lean default suite, the user, 2026-11-26), the browser slice (@task.V3.T111
+    alone), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152).
+    [decided: user 2026-11-22] Why: the algorithm designs put the typed machine, the turn walk and the records first,
+    and every slice after them. Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A
+    `blocked_by` link is a real dependency only; where several Tasks are ready, take the earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
