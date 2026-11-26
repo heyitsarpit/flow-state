@@ -366,3 +366,7 @@ note 2026-11-26T01:11:12Z
 note 2026-11-26T02:46:23Z
     Host B at review (through 9add3134d; seam.ts gone; 67 of 67 stress files green); the decline routing bug and the I15
     seed-25 breach go to the close review, the surface unhandled errors to @task.V3.T111.
+
+note 2026-11-26T03:48:45Z
+    Host B close review ISSUES at 4ec92216f (locks-rejection-hangs caught only by a hang); fix round sent to builder 5;
+    the ending-by-address class filed as @task.V3.T165 before the browser slice.

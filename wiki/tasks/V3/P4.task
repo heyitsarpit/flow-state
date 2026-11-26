@@ -64,11 +64,12 @@ description
     (@task.V3.T72: @task.V3.T129, @task.V3.T130, @task.V3.T78), @task.V3.T117 alone, the Errors and CLI slice
     (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A (@task.V3.T135:
     @task.V3.T112, @task.V3.T156), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T146; before the browser slice, the
-    user, 2026-11-25), the browser slice (@task.V3.T111 alone), the Plan-to-types parity slice (@task.V3.T148:
-    @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22] Why: the algorithm designs
-    put the typed machine, the turn walk and the records first, and every slice after them. Reverse: the order of the
-    breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only; where several Tasks
-    are ready, take the earliest in this order.
+    user, 2026-11-25), @task.V3.T165 alone (an ending finds its copy, routed from Host B's close, orchestrator
+    2026-11-26), the browser slice (@task.V3.T111 alone), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149,
+    @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22] Why: the algorithm designs put the typed
+    machine, the turn walk and the records first, and every slice after them. Reverse: the order of the breakdown review
+    (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only; where several Tasks are ready, take
+    the earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
@@ -1223,6 +1224,9 @@ tasks
             unjudgeable, so nub run faults exits 1; give its row a bounded assertion, and any like it (a whole faults
             run, the user's call, finds them all). Port, seam deletion and 142 of 145 slice faults hold;
             displaced-subject-dropped missed before and after, routed. @review.host-b-requirements-review section 7.
+        comment     2026-11-26T03:48:33Z
+            Routed from the close review (4ec92216f): displaced-subject-dropped is missed alone before and after this
+            slice; owner the Fragments area, carried by @task.V3.T165 with the endings class.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -4408,3 +4412,42 @@ tasks
             - Evaluated by section 4's protocol (rules hidden, answer key out of reach, 5 frozen faults x 2 arms x 3
               runs, false root causes scored apart, transcripts read); the result table and verdict against the bar (the
               right commit at least as often, in 20% fewer tokens) in a Task comment; shipped only on a pass.
+
+    T165
+        title       Endings reach the copy that started them, not its address
+        status      draft
+        priority    high
+        description
+            An owed ending reaches the fragment copy that started its work, never a later copy at the same address, and
+            a released lane delivers nothing.
+
+            **Why now:** Host B's close review (4ec92216f) found one class in three places, each an ending that finds
+            its copy by address instead of by the copy itself: the chat-composer fix (endings saved and read at the
+            copy's place, landed in Host B), `decline` in `src/core/lanes.ts` sending a fragment copy's declined commit
+            to the root (no fixture handles `notSent` there yet, so nothing is lost today), and draft-sections stress
+            seed 25 breaking WriteLanes I15 (removing section s1 ends its picture copy and releases the lane, yet the
+            copy's restored ending stays parked and a new s1 copy receives it). The last predates Host B (it replays
+            with Host B's routing fix reverted).
+
+            **Read first:** the Host B close review record's addendum
+            (`wiki/plans/flow/references/proposals/2026-11-25-host-b-requirements-review.md`), @spec.Changes,
+            @spec.Records (fragment rows), WriteLanes I15 (@spec.Records or its companion),
+            code:packages/flow-state-v3/src/core/lanes.ts#decline, code:packages/flow-state-v3/src/core/lane-moves.ts.
+
+            **Approach:** one design for the class (skill:policy-convergence, a class across three parts): the identity
+            an ending is routed by, its saved form, and what a released lane does with a parked ending; two traces of
+            the seed-25 Story; then the fixes, each red first with a planted fault, plus a Story whose fragment copy
+            handles `notSent` and declines.
+
+            May change: `src/core/`, `src/host/`, `fixtures/`, `tests/`, `wiki/specs/`. Evidence: this Task's comments.
+
+            False pass: a fix keyed by a fresher address that still collides when a copy is re-added at the same key →
+            caught by the seed-25 Story and the sweep over re-added copies.
+        acceptance
+            - draft-sections stress seed 25 passes WriteLanes I15: a released lane delivers no parked ending, and a
+              re-added copy receives none of its predecessor's endings (red first).
+            - A fragment copy's declined, unsent or storage-failed commit ending reaches that copy, or is dropped by the
+              rule if the copy is gone, never the root (a Story whose copy handles `notSent` and declines; red first).
+            - One routing identity serves save, restore and delivery; each fix has a planted fault caught alone.
+            - Correctness: the fixture apps above (draft sections, chat composer, a fragment copy handling `notSent`);
+              Types: none, no public word changes; covers @spec.Changes fragment rules and WriteLanes I15.
