@@ -1,0 +1,2 @@
+date,slice,req_min,req_review_rounds,req_review_min,req_fix_min,build_min,close_review_rounds,close_review_min,close_fix_min,total_min,handoff_mode,notes
+2026-11-26,T111,60,4,28,52,118,4,25,98,381,sha-targeted-from-r2,"req from ef7ee4309; close reviews 11m(full)/6m/5m/3m(SHA-targeted)"
