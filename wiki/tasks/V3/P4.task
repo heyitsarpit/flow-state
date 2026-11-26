@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -2320,6 +2320,49 @@ tasks
             - Adversary (78d88d9b): #1 -> accepted Blocker 1; #2 -> accepted Blocker 2; #3 -> accepted Blocker 3; #4 ->
               accepted Blocker 4; #5, #6, #7 -> accepted nits; #8 (hygiene/core purity/edge-table/faults/trace/config
               clean) -> verified and accepted.
+        comment     2026-11-26T17:13:03Z
+            Fix-round handover complete. Tested clean code/spec HEAD: `92aca4f70`.
+
+            Builder -> Close Reviewer handoff:
+            - Tested HEAD: `92aca4f70b453cb1949ef1160ed2f8b20a208fcd` (subsequent commit touches
+              `wiki/tasks/V3/P4.task` only).
+            - Full gates at `92aca4f70`:
+              - `nub run check`: pass, exit 0 (0 warnings, 0 lint/type errors in 1184 files; `check:effect` 0,
+                `check:plans` 89/89, `check:references` 0).
+              - `nub run build`: pass, exit 0 (`packed consumer: 5 routes import, flow --help and flow check pass`).
+              - `nub run test` (alone, unpiped): 27451 passed, 59 failed, 16 skipped, 0 unhandled errors (58
+                pre-existing deferred @task.V3.T154 + 1 transient parallel-load 5s timeout in
+                `tests/shop/cart-lines.test.ts:32`, which passed 5/5 standalone in 3.7s).
+              - Chrome ALONE: exit 0, 4 files, 52/52 passed (28.01s); `react.browser.test.ts` 7/7 in 3395ms (no 5s
+                pagehide stall); `[hide-timing] 50=40.00us/actor (2.00ms, strictIDB=7.20ms); 200=16.00us/actor
+                (3.20ms, strictIDB=5.50ms)`.
+              - Safari ALONE: exit 0, 4 files, 52/52 passed (35.41s); `react.browser.test.ts` 7/7 in 3480ms (2041ms
+                construct+BootFailed IDB test, no 5s pagehide stall); `[hide-timing] 50=60.00us/actor (3.00ms,
+                strictIDB=7.00ms); 200=15.00us/actor (3.00ms, strictIDB=7.00ms)`.
+            - Red -> green (B1-B4, pre-fix red runs verified before implementing fixes, green at `92aca4f70`):
+              - B1 (`src/host/react-local.ts`): red on `<React.Activity mode="hidden">` past `freeGrace` (`kept:1` !=
+                `after-grace:1`) -> green in `tests/react/react-lifecycle.test.ts`.
+              - B2 (`src/host/driver.ts`, `src/host/runtime.ts`): red 5000ms timeouts on post-pagehide `dispose()` and
+                post-bfcache op + 5036ms/5039ms browser stall -> green in `src/host/pagehide-bfcache.test.ts`
+                (`tab.now() === 0`) and `tests/browser/react.browser.test.ts`.
+              - B3 (`src/host/owners/react-pool.ts`, `src/host/runtime.ts`): red (`expected false to be true` dropping
+                `ProviderGrace` service cleanup / `ReleaseOverdue`) -> green in `tests/react/react-lifecycle.test.ts`
+                and `src/host/owners/react-pool.test.ts`.
+              - B4 (`src/host/owners/react-pool.ts`, `src/host/edge.ts`, `src/host/driver.ts`, `src/host/runtime.ts`,
+                `tests/life-faults.ts`): red (`closed === false` on `BootFailed` `servicesScope`;
+                `["doc:visibilitychange", "win:pagehide"]` on `construct()`) -> green in
+                `tests/react/react-lifecycle.test.ts` and `tests/browser/react.browser.test.ts` (IDB delete unblocked).
+            - Review nits addressed: staged `pendingEmits` around `ensureRef` with rollback (`Result.try` in
+              `src/host/react.ts`) and reactive fallback snapshots; removed dead `isEntryOpen` in `src/react/index.ts`;
+              split `react.ts` / `react-local.ts` / `react-bridge.ts` (<500 lines) and expanded Condition 3 scan in
+              `tests/react/react-binding.test.ts`; aligned `wiki/specs/v3/Host.spec`, `Host.md`, and `specs.log` with
+              `die()` async pagehide drain (`O5` ErrorBoundary remains deferred to T30); `rg` gates 0 hits across
+              `src/react/`, `src/host/react*.ts`, `react-pool.ts`, `close.ts`/`shop/cleanups.test.ts`, and `samples.ts`.
+              Sidecar log: none used.
+            - Reviewer focus: `runtime.ts:dispose()` flushing `pagehideCancelled` before `Input.DisposeRuntime()`
+              (preserving `disposal.ts` `I35` while settling already-killed fibers immediately), deferred
+              `edge.listen()` in `ready()`, immediate `BootFailed` disposal + `joinClose()` report forwarding in
+              `react-pool.ts`, and `stagePendingEmits` / `liveAttached` cleanup in `react*.ts`.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
