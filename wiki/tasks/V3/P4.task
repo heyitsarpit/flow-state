@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      review
+        status      done
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -2477,6 +2477,26 @@ tasks
               `watchExternalBoot`; `owners.ts` filtering `immediateDelivered` in `Hearing.Late` while keeping `Waiting`,
               `driver.ts` clearing `pagehidePendingCleanups` on `pageshow`, `useView` `lifecycle` cache key, and
               `clock.ts`/`run.ts` `settleSince`.
+        comment     2026-11-26T18:34:13Z
+            Close re-review 3 (b40f05ad0): PASS — 0 blockers, 1 minor nit; 0 rulings needed.
+            - Verified at b40f05ad0 (0 code drift): nub run check pass (1198 fmt, 1185 lint, tsc 0, 89/89 plans),
+              imports.test.ts pass, targeted slice tests 114/114 pass (4.2s), hygiene rg clean (0 temporary strings,
+              outside imports, or Condition 3 escapes).
+            - Builder gates recorded at b40f05ad0: nub run build pass; nub run test 27463/58/16 (0 unhandled errors, 58
+              pre-existing deferred @task.V3.T154); Chrome 146 52/52 (exit 0, 0 act warnings, [hide-timing]
+              50=38.00us/actor, 200=13.50us/actor). Safari 26.6 note for user morning read: 52/52 passed at 92aca4f70 &
+              piecewise at cf69f9140; locked/asleep display deferred attended Safari 52/52 at b40f05ad0 until
+              awake display.
+            - Converged cleanly: B1 react-pool.ts factory rebuild across render->commit gap; B2 per-mount wake closures
+              in watchExternalBoot; B3 owners.ts Hearing.Late immediateDelivered filter & driver.ts pageshow clearing
+              pagehidePendingCleanups; Nit 1 react/index.ts entryLifecycle cache key; Nit 2 clock.ts/run.ts settleSince;
+              Nit 3 browser act() wraps.
+            - Plan outcomes delivered: @plan.Inspection.O2, @plan.Persistence.O4, and @plan.React.O1 to @plan.React.O4
+              (all 16 fixtures + 3 React views, Condition 1-4, ProviderGrace, oldest-first local adoption,
+              R23 pagehide/bfcache).
+            - Minor nit (non-blocking): owners.ts:572-578 nested deliverLate/deliverList wrappers around a single loop.
+            - Sidecar: Blind (e7f3292a) verified B1-B3, Nits 1-3, hygiene clean; surfaced owners.ts style
+              nit (accepted).
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done

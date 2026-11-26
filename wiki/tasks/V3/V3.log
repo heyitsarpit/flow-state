@@ -475,3 +475,12 @@ note 2026-11-26T18:20:19Z
     T111 close re-review 2 (cf69f9140, 5 min SHA-verified): ISSUES (3 blockers: react-pool peek dead E1 fallback, shared
     notifyReady in entryForRuntime, owners Hearing.Late & pageshow pagehidePendingCleanups; 3 nits). Routing fix round 3
     to T111 building lead.
+
+note 2026-11-26T18:31:27Z
+    T111 fix round 3 handed over in review at 92a5875b6 (code b40f05ad0; 11 min; Chrome 52/52 with 0 act warnings, Node
+    27463/58-T154/0-unhandled); sending SHA-verified targeted close re-review 3.
+
+note 2026-11-26T18:35:16Z
+    T111 PASS at b40f05ad0 (close re-review 3: 3 min SHA-verified; req 2h20m, build 1h58m, close+3 fixes 1h59m): done;
+    page T111-react-and-browsers written; Safari 52/52 awake re-run noted for morning. Next: slice @task.V3.T148
+    (T149-T152).
