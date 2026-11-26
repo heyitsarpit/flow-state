@@ -3983,6 +3983,11 @@ tasks
               lifecycle kinds that apply only where a call exists.
             - Rejected: Actors R9 and R19 left the default; reloads.test still cites them for every context Story.
             - Left: the profiles assertion order nit.
+        comment     2026-11-26T08:24:49Z
+            Copy Story checks what each copy hears (commit 9750f0a45): reverts of released-rows-kept and
+            unsent-ending-loses-scope are caught on draft and undone; released-ending-heard is not, since it needs a
+            released head with a commit queued behind it in one copy's lane, which no fixture's samples reach (kanban
+            gets there only through the comment box's Save and Discard).
 
     T167
         title       Lane follow-ups: one decoded subject, tagged flags, one phase table
