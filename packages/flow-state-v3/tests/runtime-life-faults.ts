@@ -122,7 +122,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "run-promise-after-dispose-runs",
     "Actors R27",
-    ["src/host/runtime.test.ts", "tests/actors/close.test.ts"],
+    ["tests/actors/run-promise.test.ts", "tests/actors/close.test.ts"],
     "runPromise admits an Effect before ready and once disposal starts, so it runs on unready or released services",
     "src/host/run-promise.ts",
     "    const verdict = driver.verdict(Input.Run());",
@@ -131,7 +131,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
   fault(
     "run-promise-ignores-signal",
     "Actors R27",
-    ["src/host/runtime.test.ts"],
+    ["tests/actors/run-promise.test.ts"],
     "runPromise never hears its AbortSignal, so an aborted Effect runs on",
     "src/host/run-promise.ts",
     '          else s.addEventListener("abort", end, { once: true });\n',

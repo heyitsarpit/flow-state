@@ -10849,6 +10849,15 @@ tasks
             the start; instance rules are not among the sweep's properties either. The fault stays caught by
             tests/wizard/addons.test.ts. Why: the routing allowed naming the bound. Reverse: a samples set that starts
             at the cover from saved records, with the instance rules in the sweep.
+        comment     2026-11-26T00:22:47Z
+            Open finding (lead 4), chat-composer shard red at cfb73e872, wrong side not yet named: Records I20 (restore)
+            breaks on hold, send Attach, dispose me (closing general first), release or refuseHeld, reload or crash.
+            Replayed: the upload's notSent Cancelled ending is saved as a work row of Chat/Thread with subject "" (the
+            root), though the operation is the composer/uploads[b] fragment's; the next boot cannot read it
+            (ObligationCarried: row after 0, Unread), carries it, and its image differs from the store. Either the row
+            is saved under the wrong subject (then the ending is never delivered: a lost ending, Actors I41) or a
+            carried row's image legitimately differs (then restoredWrong is too strict). Needs the fragments owner's
+            reading of where a disposed host's fragment rows belong before a fix.
 
     T148
         title       Slice: Plan-to-types parity
