@@ -447,14 +447,34 @@ describe("Stories T2: the words that erased the app carry it", () => {
 });
 
 describe("Types R1: RuntimeCut preserves typed fields", () => {
-  it("RuntimeCut lanes keyedBy preserves string field names rather than unknown[]", () => {
-    type KeyedBy = RuntimeCut["lanes"][number]["keyedBy"];
+  it("RuntimeCut lanes keyedBy preserves AttemptId or idempotency input values rather than unknown[] or field-name string[]", () => {
+    const billed = transaction({
+      id: "types/public/billed",
+      input: { cents: Schema.Number },
+      key: [],
+      idempotency: ["cents"],
+      concurrency: "reject",
+      services: [],
+      commit: () => Effect.succeed(1),
+    });
+
+    const Billing = definition({
+      id: "types/public/Billing",
+      states: ["READY"],
+      events: {},
+      internalEvents: { Billed: {}, Unsure: Flow.uncertain({}) },
+      operations: ({ E }) => ({
+        billed: billed.outcomes({ success: E.Billed, failure: {}, unknown: E.Unsure }),
+      }),
+    });
+
+    type BillingKeyedBy = RuntimeCut<typeof Billing>["lanes"][number]["keyedBy"];
 
     // FLOW_STATE_ALLOW_UNKNOWN: today's erased type pinned beside the target
-    expectTypeOf<KeyedBy>().toEqualTypeOf<ReadonlyArray<unknown>>();
-    // @ts-expect-error Types R1: RuntimeCut keyedBy is string[], never number[]
-    expectTypeOf<KeyedBy>().toEqualTypeOf<ReadonlyArray<number>>();
-    // @ts-expect-error Types R1: builds RuntimeCutKeyedBy; delete when built
-    expectTypeOf<KeyedBy>().toEqualTypeOf<ReadonlyArray<string>>();
+    expectTypeOf<BillingKeyedBy>().toEqualTypeOf<ReadonlyArray<unknown>>();
+    // @ts-expect-error Types R1: keyedBy holds input values (number), never boolean[]
+    expectTypeOf<BillingKeyedBy>().toEqualTypeOf<ReadonlyArray<boolean>>();
+    // @ts-expect-error Types R1: builds RuntimeCutKeyedBy (cents input value); delete when built
+    expectTypeOf<BillingKeyedBy>().toEqualTypeOf<ReadonlyArray<number>>();
   });
 });

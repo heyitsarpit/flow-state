@@ -14,7 +14,12 @@ import {
   transaction,
 } from "../../src/index.ts";
 import type { RuntimeCut } from "../../src/host/inspect.ts";
-import { Story, type StoryRun, type TabOpen as Tab } from "../../src/host/testing/index.ts";
+import {
+  type FragmentStory,
+  Story,
+  type StoryRun,
+  type TabOpen as Tab,
+} from "../../src/host/testing/index.ts";
 import { Shopper } from "../../fixtures/shop/machines/shopper.ts";
 import { Menu } from "../../fixtures/command-palette/machines/menu.ts";
 
@@ -194,7 +199,7 @@ describe("Operations R3, O2, O6: read placements subscribe, placeholder, and opt
                     }
                   | undefined;
 
-                // @ts-expect-error Operations O2: builds PlaceholderArg; delete when built
+                // @ts-expect-error Operations O2: builds exact PlaceholderArg (A without | undefined from ~value?); delete when built
                 expectTypeOf(previous).toEqualTypeOf<ExpectedPrev>();
 
                 return previous === undefined
@@ -204,6 +209,10 @@ describe("Operations R3, O2, O6: read placements subscribe, placeholder, and opt
             }),
             // @ts-expect-error Operations O2: select missing required filter field
             O.itemsRead.subscribe(() => ({})),
+            O.itemsRead.subscribe(({ memory }) => ({ filter: memory.filter }), {
+              // @ts-expect-error Operations O2: when guard must return boolean, never string
+              when: () => "yes",
+            }),
             // @ts-expect-error Operations O2: subscribe.each elements require filter
             O.itemsRead.subscribe.each(() => [{ wrong: 1 }]),
             // @ts-expect-error Operations O2: subscribe.each returns an array, not one input
@@ -261,6 +270,11 @@ describe("Machines O4: check(snapshot, event) evaluates guards from snapshot wit
     expectTypeOf(p.check(menuSnap, "Enter")).toEqualTypeOf<ExpectedGuardOutcome>();
     // @ts-expect-error Machines O4: refuses internal event
     expectTypeOf(p.check(hostSnap, listed)).toEqualTypeOf<ExpectedGuardOutcome>();
+    // @ts-expect-error Machines O4: refuses non-Snapshot value
+    expectTypeOf(p.check({}, enter)).toEqualTypeOf<ExpectedGuardOutcome>();
+
+    // @ts-expect-error Machines O4: zero-annotation check helper infers boolean; delete when built
+    expectTypeOf(p.check(menuSnap, enter)._tag === "Allowed").toEqualTypeOf<boolean>();
   });
 });
 
@@ -416,41 +430,53 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
       })).Memory.Type,
     ).toEqualTypeOf<Record<never, never>>();
 
-    const maxProps = { max: Schema.Number };
-
-    const nMem = { n: Flow.initial(Schema.Number, 0) };
-
-    const labelProps = { label: Schema.String };
+    const nMem = {
+      max: Flow.input(Schema.Number),
+      n: Flow.initial(Schema.Number, 0),
+    };
 
     const w = trait(
-      // @ts-expect-error Types R1, Machines PT5: builds FragmentProps; delete when built
-      { id: "t/W", props: maxProps, memory: nMem },
+      { id: "t/W", hostEvents: { Bump: { by: Schema.Number } }, memory: nMem },
       () => ({}),
     );
 
-    const sub = subroutine(
-      // @ts-expect-error Types R1, Machines PT5: builds FragmentProps; delete when built
-      { id: "t/S", states: ["OPEN"], exits: subExits, props: labelProps },
+    const sub = subroutine({ id: "t/S", states: ["OPEN"], exits: subExits }, ({ S }) => ({
+      default: S.OPEN,
+    }));
+
+    trait(
+      // @ts-expect-error Machines PT5, R2: fragments do not declare props
+      { id: "t/BadW", props: { max: Schema.Number } },
+      () => ({}),
+    );
+    subroutine(
+      // @ts-expect-error Machines PT5, R2: fragments do not declare props
+      { id: "t/BadS", states: ["OPEN"], exits: subExits, props: { label: Schema.String } },
       ({ S }) => ({ default: S.OPEN }),
     );
 
-    // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
-    expectTypeOf<typeof w.Props.Type>().toEqualTypeOf<{ readonly max: number }>();
-    // @ts-expect-error Types R1: Fragment Props holds { max: number }, never number
+    // @ts-expect-error Types R1, Machines PT5: Fragment shares Props face (Empty); delete when built
+    expectTypeOf<typeof w.Props.Type>().toEqualTypeOf<Record<never, never>>();
+    // @ts-expect-error Types R1: Fragment Props is Empty, never number
     expectTypeOf<typeof w.Props.Type>().toEqualTypeOf<number>();
     // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
     expectTypeOf<typeof BaseWidget.Props.Type>().toEqualTypeOf<Record<never, never>>();
     // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
     expectTypeOf<typeof w.Snapshot.Type>().toEqualTypeOf<{
-      readonly memory: { readonly n: number };
+      readonly state: never;
+      readonly memory: { readonly max: number; readonly n: number };
     }>();
     // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
-    expectTypeOf<typeof sub.Props.Type>().toEqualTypeOf<{ readonly label: string }>();
+    expectTypeOf<typeof sub.Props.Type>().toEqualTypeOf<Record<never, never>>();
     // @ts-expect-error Types R1: builds FragmentFaceParity; delete when built
     expectTypeOf<typeof sub.Snapshot.Type>().toEqualTypeOf<{
       readonly state: "OPEN";
       readonly memory: Record<never, never>;
     }>();
+
+    expectTypeOf(Story.fragment(BaseWidget, { id: "types/placements-check/ok" })).toEqualTypeOf<
+      FragmentStory<typeof BaseWidget>
+    >();
 
     const baseStory = Story.fragment(BaseWidget, {
       id: "types/placements-check/base-frag",
@@ -462,27 +488,32 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
       { readonly count: number } | undefined
     >();
 
-    const fragStory = Story.fragment(w, { id: "types/placements-check/frag" }).checkpoint("after");
+    const fragStory = Story.fragment(w, { id: "types/placements-check/frag" })
+      .enter({ max: 10 })
+      .send(w.E.Bump({ by: 2 }))
+      .checkpoint("after");
 
     type FragRun = Awaited<ReturnType<typeof fragStory.run>>;
 
     expectTypeOf<FragRun["checkpoints"]["after"]["memory"]>().toEqualTypeOf<
-      { readonly n: number } | undefined
+      { readonly max: number; readonly n: number } | undefined
     >();
-    // @ts-expect-error Types R1: builds StoriedTypes; delete when built
-    expectTypeOf<FragRun["checkpoints"]["after"]["props"]>().toEqualTypeOf<
-      { readonly max: number } | undefined
-    >();
-    // @ts-expect-error Types R1: Fragment checkpoint props holds { max: number }, never number
-    expectTypeOf<FragRun["checkpoints"]["after"]["props"]>().toEqualTypeOf<number | undefined>();
+    // @ts-expect-error Types R1: Fragment checkpoint memory never becomes number
+    expectTypeOf<FragRun["checkpoints"]["after"]["memory"]>().toEqualTypeOf<number | undefined>();
+    // @ts-expect-error Types R1: Story.fragment refuses wrong enter input shape
+    void Story.fragment(w, { id: "types/placements-check/bad-in" }).enter({ wrong: 1 });
+    void Story.fragment(
+      // @ts-expect-error Types R1: Storied refuses non-fragment plain objects without Branded<"fragment">
+      { id: "bad", Input: w.Input, Memory: w.Memory, Event: w.Event },
+      { id: "x" },
+    );
 
     const subStory = Story.fragment(sub, { id: "types/placements-check/sub" }).checkpoint("after");
 
     type SubRun = Awaited<ReturnType<typeof subStory.run>>;
 
-    // @ts-expect-error Types R1: builds StoriedTypes; delete when built
-    expectTypeOf<SubRun["checkpoints"]["after"]["props"]>().toEqualTypeOf<
-      { readonly label: string } | undefined
+    expectTypeOf<SubRun["checkpoints"]["after"]["memory"]>().toEqualTypeOf<
+      Record<never, never> | undefined
     >();
   });
 

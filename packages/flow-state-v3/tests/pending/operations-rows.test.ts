@@ -142,12 +142,15 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     const files = readdirSync(coreDir).filter(
       (name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && name !== "record-step.ts",
     );
-    const runtimeHeadWrite =
-      /\{[^}]*(?:\.{3}lane\b|queue\s*:[^}]*)\bhead\s*:|\bhead\s*:\s*\{\s*(?:\.{3}lane\.head|id\s*:)|\.(?:putLane|setLane)\([^,]+,\s*\{[^}]*\bhead\s*:/su;
+    const balancedObj = "(?:[^{}]|\\{[^{}]*\\})*";
+    const runtimeHeadWrite = new RegExp(
+      `\\{${balancedObj}(?:\\.{3}lane\\b|queue\\s*:${balancedObj})\\bhead\\s*(?::|[,}])|\\bhead\\s*:\\s*\\{\\s*(?:\\.{3}lane\\.head|id\\s*:)|\\.(?:putLane|setLane)\\([^,]+,\\s*\\{${balancedObj}\\bhead\\s*(?::|[,}])`,
+      "su",
+    );
     const writers = files.filter((file) =>
       runtimeHeadWrite.test(readFileSync(new URL(file, coreDir), "utf8")),
     );
 
-    expect(writers.length).toBe(1);
+    expect(writers).toEqual(["lane-moves.ts"]);
   });
 });

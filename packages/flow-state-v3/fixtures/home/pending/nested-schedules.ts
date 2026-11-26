@@ -1,6 +1,13 @@
-import { Schedule, Schema } from "effect";
+// @effect-diagnostics unstableApiUsage:off -- production adapters use HttpClient, matching home app setup
+import { Layer, Schedule, Schema } from "effect";
+import { FetchHttpClient } from "effect/http";
+import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
-import { definition, Flow, machine } from "../../../src/index.ts";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import { SensorsHttp } from "../adapters/sensors.ts";
+import { ThermostatHttp } from "../adapters/thermostat.ts";
+import { homeGrownApp } from "../app.ts";
+import { SensorsFake, ThermostatFake } from "../server/layer.ts";
 
 export const NestedRoom = definition({
   id: "home/NestedRoom",
@@ -80,24 +87,47 @@ export const NestedRoomMachine = machine(NestedRoom, ({ S, E }) => ({
   },
 }));
 
-export const nestedSchedulesStory = Story.machine(NestedRoomMachine, {
+export const nestedRoom = actorRef(NestedRoomMachine, "nested-room");
+
+export const homeNestedApp = app({
+  id: "home",
+  machines: {
+    ...homeGrownApp.machines,
+    nestedRoom: NestedRoomMachine,
+  },
+});
+
+const nestedSetup = runtimeSetup({
+  app: homeNestedApp,
+  services: Layer.mergeAll(
+    ThermostatHttp("https://thermostat.example").pipe(Layer.provide(FetchHttpClient.layer)),
+    SensorsHttp("https://sensors.example").pipe(Layer.provide(FetchHttpClient.layer)),
+    layerIndexedDb(),
+  ),
+  scope: "home",
+  persistence: { captureMs: 0 },
+});
+
+export const nestedSchedulesStory = Story.app(nestedSetup, {
   id: "home/nested-schedules",
+  fixtures: [ThermostatFake, SensorsFake],
 })
-  .send(NestedRoom.E.Connect())
-  .send(NestedRoom.E.Heat())
+  .ensure(nestedRoom)
+  .send(nestedRoom, NestedRoom.E.Connect())
+  .send(nestedRoom, NestedRoom.E.Heat())
   .advance("1.6 seconds")
   .checkpoint("afterInnerOnly")
   .advance("1 second")
   .checkpoint("afterBothFired")
-  .send(NestedRoom.E.StopInner())
+  .send(nestedRoom, NestedRoom.E.StopInner())
   .advance("2 seconds")
   .checkpoint("afterInnerStoppedOuterStillRunning")
-  .send(NestedRoom.E.Disconnect())
+  .send(nestedRoom, NestedRoom.E.Disconnect())
   .advance("3 seconds")
   .checkpoint("afterParentExit")
-  .send(NestedRoom.E.Connect())
-  .send(NestedRoom.E.Heat())
+  .send(nestedRoom, NestedRoom.E.Connect())
+  .send(nestedRoom, NestedRoom.E.Heat())
   .advance("600 millis")
-  .send(NestedRoom.E.Disconnect())
+  .send(nestedRoom, NestedRoom.E.Disconnect())
   .advance("2 seconds")
   .checkpoint("afterParentExitWithArmedInner");

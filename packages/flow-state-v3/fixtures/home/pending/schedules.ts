@@ -1,3 +1,4 @@
+// @effect-diagnostics unstableApiUsage:off -- production adapters use HttpClient, matching home app setup
 import { Layer, Option, Schedule, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
@@ -13,6 +14,7 @@ import {
 } from "../../../src/index.ts";
 import { SensorsHttp } from "../adapters/sensors.ts";
 import { ThermostatHttp } from "../adapters/thermostat.ts";
+import { homeGrownApp } from "../app.ts";
 import { setTarget } from "../operations/writes.ts";
 import { SensorsFake, ThermostatFake } from "../server/layer.ts";
 import { Thermostat } from "../server/thermostat.ts";
@@ -112,14 +114,22 @@ export const HostWithUnitMachine = machine(HostWithUnit, ({ S, E }) => ({
 
 export const kitchenUnit = actorRef(HostWithUnitMachine, "kitchen");
 
+export const homeScheduleApp = app({
+  id: "home",
+  machines: {
+    ...homeGrownApp.machines,
+    unitHost: HostWithUnitMachine,
+  },
+});
+
 const unitSetup = runtimeSetup({
-  app: app({ id: "home-unit", machines: { HostWithUnit: HostWithUnitMachine } }),
+  app: homeScheduleApp,
   services: Layer.mergeAll(
     ThermostatHttp("https://thermostat.example").pipe(Layer.provide(FetchHttpClient.layer)),
     SensorsHttp("https://sensors.example").pipe(Layer.provide(FetchHttpClient.layer)),
     layerIndexedDb(),
   ),
-  scope: "home-unit",
+  scope: "home",
   persistence: { captureMs: 0 },
 });
 

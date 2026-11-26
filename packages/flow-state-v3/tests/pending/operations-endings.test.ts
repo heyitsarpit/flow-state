@@ -8,7 +8,7 @@ import { card } from "../../fixtures/transfers/app.ts";
 import { readAfterWrite } from "../../fixtures/transfers/stories/balance.ts";
 
 describe("Operations O3: unknown: record form routes each Unknown reason tag and requires otherwise", () => {
-  it("Operations O3: routes Outcome with progress, Restored after reload, Cancelled -> ignore, StillUnknown, Defect, and StorageFailure", async () => {
+  it("Operations O3: routes Outcome with progress, Restored after reload, Cancelled -> ignore, Interrupted, StillUnknown, Defect, and StorageFailure", async () => {
     const { reasonsActor, unknownReasonsStory, storageFailureUnknownStory } =
       await import("../../fixtures/transfers/pending/deposit-reasons.ts");
 
@@ -36,13 +36,23 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
 
     expect(afterDefect?.memory.lastLog).toBe("defect:Defect");
 
+    const afterInterrupted = run.checkpoints.afterInterrupted.read(reasonsActor);
+
+    expect(afterInterrupted?.memory.lastLog).toBe("other:Interrupted");
+
     const afterStill = run.checkpoints.afterStillUnknown.read(reasonsActor);
 
     expect(afterStill?.memory.sendLog).toBe("still:StillUnknown");
 
+    const afterAckRefused = run.checkpoints.afterAckRefused.read(reasonsActor);
+
+    expect(afterAckRefused?.memory.storageNotSentWhy).toBe("StorageFailure");
+    expect(afterAckRefused?.memory.storageAttemptPresent).toBe(true);
+
     const afterRestored = run.checkpoints.afterQueueRestored.read(reasonsActor);
 
     expect(afterRestored?.memory.restoredWhy).toBe("Restored");
+    expect(afterRestored?.memory.restoredAttemptPresent).toBe(false);
 
     const storeRun = checked(await storageFailureUnknownStory.run());
 
@@ -51,7 +61,7 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     );
   });
 
-  it("Operations O3: Story of the wrong ending — missing otherwise and non-uncertain targets throw FlowError with diagnostics", () => {
+  it("Operations O3: Story of the wrong ending — missing otherwise and non-uncertain targets throw FlowError with exact diagnostics", () => {
     const BadDef = definition({
       id: "Bank/WrongEndingTargets",
       states: ["READY"],
@@ -113,6 +123,8 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
 
     expect(missingErr).toBeInstanceOf(FlowError);
     if (missingErr instanceof FlowError) {
+      expect(missingErr.diagnostics[0]?.code).toBe("InvalidConfiguration");
+      expect(missingErr.diagnostics[0]?.path).toEqual(["operations", "dep", "unknown"]);
       expect(missingErr.diagnostics[0]?.summary.toLowerCase()).toContain("otherwise");
     }
 
@@ -170,9 +182,20 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     expect(doneSnap?.memory.lastLog).toBe("done:dep-done");
     expect(doneSnap?.memory.lastAttemptId.length).toBeGreaterThan(0);
 
-    const turnsBeforeNotSent = run.evidence.filter((e) => e._tag === "Turn").length;
+    const afterIgnores = run.checkpoints.afterIgnoredNotSent;
+    const turnsThroughIgnores = afterIgnores.evidence.filter((e) => e._tag === "Turn").length;
 
-    expect(turnsBeforeNotSent).toBeGreaterThan(0);
+    // 3 Deposit command turns + 1 DepositDone delivery turn; Declined and StorageFailure notSent take 0 turns.
+    expect(turnsThroughIgnores).toBe(4);
+
+    const rejectSnap = run.checkpoints.afterRejectNotSent.read(reasonsActor);
+
+    expect(rejectSnap?.memory.rejectNotSentWhy).toBe("Rejected");
+    expect(rejectSnap?.memory.rejectAttemptPresent).toBe(false);
+
+    expect(run.checkpoints.afterDisposed.read(reasonsActor)?.memory.lastLog).toBe(
+      "disposed:Disposed",
+    );
     expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
     expect(
       run.evidence.some(

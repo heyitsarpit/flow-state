@@ -5,18 +5,32 @@ import { instanceRecheckedStory, kitchenUnit } from "../../fixtures/home/pending
 
 describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested placements, and instance rechecked", () => {
   it("Schedules R8, Machines O5: nested schedule placements construct with zero findings, pass metadata name/output, and disarm on parent exit", async () => {
-    const { NestedRoomMachine, nestedSchedulesStory } =
+    const { NestedRoomMachine, nestedRoom, nestedSchedulesStory } =
       await import("../../fixtures/home/pending/nested-schedules.ts");
 
     expect(findingsOf(NestedRoomMachine)).toEqual([]);
 
     const run = checked(await nestedSchedulesStory.run());
 
-    const afterInner = run.checkpoints.afterInnerOnly;
-    const afterBoth = run.checkpoints.afterBothFired;
-    const afterStopInner = run.checkpoints.afterInnerStoppedOuterStillRunning;
-    const afterExit = run.checkpoints.afterParentExit;
-    const afterArmedParentExit = run.checkpoints.afterParentExitWithArmedInner;
+    const afterInner = run.checkpoints.afterInnerOnly.read(nestedRoom);
+    const afterBoth = run.checkpoints.afterBothFired.read(nestedRoom);
+    const afterStopInner = run.checkpoints.afterInnerStoppedOuterStillRunning.read(nestedRoom);
+    const afterExit = run.checkpoints.afterParentExit.read(nestedRoom);
+    const afterArmedParentExit = run.checkpoints.afterParentExitWithArmedInner.read(nestedRoom);
+
+    expect(afterInner).toBeDefined();
+    expect(afterBoth).toBeDefined();
+    expect(afterStopInner).toBeDefined();
+    expect(afterExit).toBeDefined();
+    expect(afterArmedParentExit).toBeDefined();
+    if (
+      afterInner === undefined ||
+      afterBoth === undefined ||
+      afterStopInner === undefined ||
+      afterExit === undefined ||
+      afterArmedParentExit === undefined
+    )
+      return;
 
     expect(afterInner.memory.innerFires).toBe(3);
     expect(afterInner.memory.lastInnerName).toBe("check");
@@ -29,7 +43,7 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
     expect(afterStopInner.memory.innerFires).toBe(afterBoth.memory.innerFires);
     expect(afterExit.memory.outerFires).toBe(2);
     expect(afterArmedParentExit.memory.outerFires).toBe(2);
-    expect(afterArmedParentExit.memory.innerFires).toBe(afterInner.memory.innerFires + 1);
+    expect(afterArmedParentExit.memory.innerFires).toBe(afterStopInner.memory.innerFires + 1);
   });
 
   it("Schedules R7, Changes R23: rechecked visits instance schedules when a lane moves", async () => {

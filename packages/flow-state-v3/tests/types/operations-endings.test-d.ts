@@ -278,6 +278,40 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
       },
     });
 
+    submit.outcomes({
+      success: E.Saved.from((_v, { key }) => ({
+        orderId: key.orderId,
+        progress: 0,
+        attemptId: "a",
+      })),
+      // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
+      failure: { Declined: Flow.ignore },
+      // @ts-expect-error Operations O3: builds notSent attempt and narrows Attempt | undefined before reading id
+      notSent: E.NotSent.from((n, ctx) => ({ why: n.why, hasAttempt: ctx.attempt.id.length > 0 })),
+      unknown: {
+        // @ts-expect-error Operations O3: builds Flow.ignore on unknown key; delete when built
+        Restored: Flow.ignore,
+        // @ts-expect-error Operations O3: builds unknownRecord; delete when built
+        otherwise: E.UnsureOther.from((u, ctx) => ({ tag: `${u._tag}:${ctx.key.orderId}` })),
+      },
+    });
+
+    submit.outcomes({
+      success: E.Saved.from((_v, { key }) => ({
+        orderId: key.orderId,
+        progress: 0,
+        attemptId: "a",
+      })),
+      // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
+      failure: { Declined: Flow.ignore },
+      unknown: {
+        // @ts-expect-error Operations O3: builds unknownRecord; delete when built
+        Outcome: E.UnsureOutcome.from((u) => ({ errorTag: u._tag })),
+        // @ts-expect-error Operations O3: builds Flow.ignore on unknown otherwise; delete when built
+        otherwise: Flow.ignore,
+      },
+    });
+
     expectTypeOf(
       plainWrite.outcomes({
         success: E.PlainSaved.from((_v, { key }) => ({ orderId: key.orderId })),
@@ -297,6 +331,15 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
       unknown: E.UnsureStill,
     });
 
+    plainWrite.outcomes({
+      success: E.PlainSaved.from((_v, c) => ({
+        // @ts-expect-error Operations O3: plain write progress is undefined, never number
+        orderId: `${c.key.orderId}:${c.progress.toFixed()}`,
+      })),
+      failure: {},
+      unknown: E.UnsureStill,
+    });
+
     fetchOrder.outcomes({
       // @ts-expect-error Operations O3: builds MapperContext; delete when built
       success: E.Loaded.from((_v, { attempt, progress, key }) => {
@@ -312,6 +355,12 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
         // @ts-expect-error Operations O3: builds Flow.ignore; delete when built
         Interrupted: Flow.ignore,
       },
+    });
+
+    fetchOrder.outcomes({
+      // @ts-expect-error Operations O3: read MapperContext carries attempt: undefined, never Attempt
+      success: E.Loaded.from((_v, ctx) => ({ orderId: `${ctx.key.orderId}:${ctx.attempt.id}` })),
+      failure: { Missed: E.LoadFailed, Defect: E.LoadFailed, Interrupted: E.LoadFailed },
     });
   });
 

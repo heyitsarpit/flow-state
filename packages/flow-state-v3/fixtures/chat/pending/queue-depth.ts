@@ -12,9 +12,10 @@ import {
 } from "../../../src/index.ts";
 import { ChatLive } from "../adapters/chat.ts";
 import { UploadsLive } from "../adapters/uploads.ts";
+import { chatGrownApp } from "../app.ts";
 import { send, upload } from "../operations/writes.ts";
 import { Chat } from "../server/chat.ts";
-import { MessagesFake, UploadsFake } from "../server/layer.ts";
+import { AssistantFake, HistoryFake, MessagesFake, UploadsFake } from "../server/layer.ts";
 import { Uploads } from "../server/uploads.ts";
 import { UploadsApi } from "../services.ts";
 
@@ -77,19 +78,30 @@ export const ChatQueueMachine = machine(ChatQueue, ({ S, O }) => ({
 
 export const queueActor = actorRef(ChatQueueMachine, "general");
 
+export const chatQueueApp = app({
+  id: "chat",
+  machines: {
+    ...chatGrownApp.machines,
+    queue: ChatQueueMachine,
+  },
+});
+
 const queueSetup = runtimeSetup({
-  app: app({ id: "chat-queue", machines: { ChatQueue: ChatQueueMachine } }),
+  app: chatQueueApp,
   services: Layer.mergeAll(
     ChatLive("https://chat.example"),
     UploadsLive("https://uploads.chat.example"),
     layerIndexedDb(),
   ),
-  scope: "chat-queue",
+  scope: "chat",
   persistence: { captureMs: 0 },
 });
 
 const queueStory = (id: string) =>
-  Story.app(queueSetup, { id, fixtures: [MessagesFake, UploadsFake] }).ensure(queueActor);
+  Story.app(queueSetup, {
+    id,
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+  }).ensure(queueActor);
 
 export const serializedOutstandingStory = queueStory("chat/serialized-outstanding")
   .world(Chat.send.hold(), Chat.send.hold(), Chat.send.hold())

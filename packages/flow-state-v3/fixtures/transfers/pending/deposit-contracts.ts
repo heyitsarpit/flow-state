@@ -17,6 +17,10 @@ export const depositTracked = transaction({
         return yield* Effect.die(new Error("deposit sensor crashed"));
       }
 
+      if (input.depositId === "interrupt-dep") {
+        return yield* Effect.interrupt;
+      }
+
       if (input.cents > 1000) {
         return yield* Effect.fail(new Declined({ code: "limit" }));
       }
@@ -49,6 +53,18 @@ export const queuedTransfer = transaction({
   input: { transferId: Schema.String, cents: Schema.Number },
   key: ["transferId"],
   concurrency: "serialize",
+  services: [BankApi],
+  commit: (input, context) =>
+    BankApi.use((api) => api.transfer(input, { idempotencyKey: context.attempt.id })).pipe(
+      Effect.catchTag("NoResponse", (error) => Outcome.unknown(error)),
+    ),
+});
+
+export const rejectTransfer = transaction({
+  id: "transfers/reject-transfer",
+  input: { transferId: Schema.String, cents: Schema.Number },
+  key: ["transferId"],
+  concurrency: "reject",
   services: [BankApi],
   commit: (input, context) =>
     BankApi.use((api) => api.transfer(input, { idempotencyKey: context.attempt.id })).pipe(

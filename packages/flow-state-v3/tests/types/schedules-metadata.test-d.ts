@@ -84,6 +84,30 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
       })),
     ).toEqualTypeOf<Machine<typeof TimedClean>>();
 
+    const computedMeta = machine(TimedClean, ({ S, E }) => ({
+      default: S.OUTER,
+      states: {
+        OUTER: {
+          default: S.OUTER.IDLE,
+          schedules: {
+            spaced: {
+              schedule: () => Schedule.spaced("1 second"),
+              // @ts-expect-error Schedules R8: computed schedule carries ScheduleMetadata name & output; delete when built
+              send: E.Spaced.from(({ name, output, attempt }) => {
+                expectTypeOf(name).toEqualTypeOf<"spaced">();
+                // @ts-expect-error Schedules R8: computed schedule output types from Schedule; delete when built
+                expectTypeOf(output).toEqualTypeOf<number>();
+
+                return { name, count: attempt };
+              }),
+            },
+          },
+        },
+      },
+    }));
+
+    expectTypeOf(computedMeta).toEqualTypeOf<Machine<typeof TimedClean>>();
+
     machine(TimedClean, ({ S, E }) => ({
       default: S.OUTER,
       states: {
@@ -231,6 +255,24 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and typ
                 expectTypeOf(output.toUpperCase()).toEqualTypeOf<string>();
 
                 return { name: "spaced", count: attempt };
+              }),
+            },
+            backed: {
+              schedule: Schedule.exponential("500 millis"),
+              send: E.Backed.from(({ attempt, output }) => {
+                // @ts-expect-error Schedules R8: Schedule.exponential output is Duration, never number
+                expectTypeOf(output.toFixed()).toEqualTypeOf<string>();
+
+                return { name: "backed", wait: Duration.millis(attempt) };
+              }),
+            },
+            once: {
+              schedule: "1 second",
+              send: E.Once.from(({ output }) => {
+                // @ts-expect-error Schedules R8: one-shot duration schedule output is undefined, never string
+                expectTypeOf(output.toUpperCase()).toEqualTypeOf<string>();
+
+                return { name: "once" };
               }),
             },
           },

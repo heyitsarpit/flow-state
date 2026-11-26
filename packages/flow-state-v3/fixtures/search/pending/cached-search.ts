@@ -1,44 +1,17 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
-import {
-  actorRef,
-  app,
-  definition,
-  Flow,
-  machine,
-  runtimeSetup,
-  trait,
-} from "../../../src/index.ts";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { SearchLive } from "../adapters/search.ts";
+import { searchApp } from "../app.ts";
 import { results } from "../operations/reads.ts";
 import { saveSearch } from "../operations/writes.ts";
 import { Catalog } from "../server/catalog.ts";
 import { SearchFake } from "../server/layer.ts";
 
-export const AltSearch = trait(
-  {
-    id: "search/AltSearch",
-    internalEvents: {
-      Loaded: { q: Schema.String, total: Schema.Number },
-      ReadFailed: {},
-    },
-    memory: { altQ: Flow.initial(Schema.String, "sock") },
-    operations: ({ E }) => ({
-      results: results.outcomes({
-        value: E.Loaded.from((r, { key }) => ({ q: key.q, total: r.total })),
-        failure: { Defect: E.ReadFailed, Interrupted: E.ReadFailed },
-      }),
-    }),
-  },
-  ({ O }) => ({
-    activities: [O.results.subscribe(({ memory }) => ({ q: memory.altQ, page: 0 }))],
-  }),
-);
-
 export const CachedSearch = definition({
   id: "search/CachedSearch",
-  states: ["EMPTY", { OPEN: Flow.state(["VIEW"], { traits: { alt: AltSearch } }) }, "UNKEYED"],
+  states: ["EMPTY", "OPEN", "UNKEYED"],
   events: {
     Enter: { q: Schema.String },
     Leave: {},
@@ -92,15 +65,12 @@ export const CachedSearchMachine = machine(CachedSearch, ({ S, O }) => ({
       },
     },
     OPEN: {
-      default: S.OPEN.VIEW,
-      traits: { alt: {} },
       activities: [O.results.subscribe(({ memory }) => ({ q: memory.q, page: 0 }))],
       on: {
         Enter: { updateMemory: ({ event }) => ({ q: event.q }) },
         Leave: { target: S.EMPTY },
         RefetchNow: { actions: [O.results.refetch] },
       },
-      states: { VIEW: {} },
     },
     UNKEYED: {
       activities: [
@@ -114,18 +84,27 @@ export const CachedSearchMachine = machine(CachedSearch, ({ S, O }) => ({
 
 export const cachedSearchActor = actorRef(CachedSearchMachine, "search-cache");
 
-const searchSetup = runtimeSetup({
-  app: app({ id: "search", machines: { CachedSearch: CachedSearchMachine } }),
+export const cachedSearchApp = app({
+  id: "search",
+  machines: {
+    ...searchApp.machines,
+    cached: CachedSearchMachine,
+  },
+});
+
+const cachedSearchSetup = runtimeSetup({
+  app: cachedSearchApp,
   services: Layer.merge(SearchLive("https://search.example"), layerIndexedDb()),
   scope: "search",
   persistence: { captureMs: 0 },
 });
 
 const searchStory = (id: string) =>
-  Story.app(searchSetup, { id, fixtures: [SearchFake] }).ensure(cachedSearchActor);
+  Story.app(cachedSearchSetup, { id, fixtures: [SearchFake] }).ensure(cachedSearchActor);
 
 export const multiKeyReadsStory = searchStory("search/multi-key-rows")
   .send(cachedSearchActor, CachedSearch.E.Enter({ q: "shoe" }))
+  .send(cachedSearchActor, CachedSearch.E.Enter({ q: "boot" }))
   .checkpoint("withBothKeys");
 
 export const droppedRefetchStory = searchStory("search/dropped-refetch")

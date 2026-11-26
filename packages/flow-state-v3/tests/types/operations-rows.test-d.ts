@@ -1,4 +1,4 @@
-import { type Cause, Effect, Option, Predicate, Schema } from "effect";
+import { Effect, Option, Predicate, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
   type Attempt,
@@ -213,18 +213,29 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     type FailErr<R> =
       Extract<R, { readonly _tag: "Failure" }> extends { readonly error: infer E } ? E : never;
 
-    type DefectCause<R> =
-      Extract<R, { readonly _tag: "Defect" }> extends {
-        readonly cause: infer C;
-      }
-        ? C
-        : never;
+    type FailureData<R> =
+      Extract<R, { readonly _tag: "Failure" }> extends { readonly data: infer A } ? A : never;
+
+    type DefectData<R> =
+      Extract<R, { readonly _tag: "Defect" }> extends { readonly data: infer A } ? A : never;
+
+    type InterruptedData<R> =
+      Extract<R, { readonly _tag: "Interrupted" }> extends { readonly data: infer A } ? A : never;
 
     type AnyKey<R> = R extends { readonly key: infer RK } ? RK : never;
 
     expectTypeOf<
       Extract<ReadRow, { readonly _tag: "Ready" }>["predicted"]
     >().toEqualTypeOf<boolean>();
+
+    type UnparamDefect = Extract<ReadRow, { readonly _tag: "Defect" }>;
+
+    type DefectWithCause = "_tag" | "key" | "data" | "predicted" | "cause";
+
+    expectTypeOf<keyof UnparamDefect>().toEqualTypeOf<"_tag" | "key" | "data" | "predicted">();
+    // @ts-expect-error Operations O6: ReadRow.Defect carries data & key, never cause
+    expectTypeOf<keyof UnparamDefect>().toEqualTypeOf<DefectWithCause>();
+    expectTypeOf((r: UnparamDefect) => r.data).returns.toBeUnknown();
     // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<PendingData<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<D | undefined>();
     // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
@@ -234,7 +245,11 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<FailErr<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<FetchFailed>();
     // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
-    expectTypeOf<DefectCause<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<Cause.Cause<unknown>>();
+    expectTypeOf<FailureData<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<D | undefined>();
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
+    expectTypeOf<DefectData<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<D | undefined>();
+    // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
+    expectTypeOf<InterruptedData<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<D | undefined>();
     // @ts-expect-error Operations O6: parameterized ReadRow; delete when built
     expectTypeOf<AnyKey<ReadRow<D, FetchFailed, K>>>().toEqualTypeOf<K>();
     // @ts-expect-error Operations O6: ReadRow error is FetchFailed, never string
@@ -341,6 +356,32 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     expectTypeOf(readTitle).returns.not.toBeNever();
     // @ts-expect-error Operations O6: parameterized Ready ReadRow narrows data.title; delete when built
     expectTypeOf<TitleOfReady<ReadRow<ID, FetchFailed, IK>>>().toEqualTypeOf<string>();
+
+    const sendFlag = (m: typeof ops) =>
+      Option.map(o.send.get(m, { thread: "t1" }), (r) => r.pending);
+
+    expectTypeOf(sendFlag).returns.toEqualTypeOf<Opt<boolean>>();
+
+    const gItems = o.items;
+
+    type ItemDataOpt = Opt<ID | undefined>;
+
+    // @ts-expect-error Operations O6: ReadHandle.get user snippet infers data; delete when built
+    expectTypeOf(Option.map(gItems.get(ops, iKey), (r) => r.data)).toEqualTypeOf<ItemDataOpt>();
+
+    type ActualSendRow = Option.Option.Value<typeof currentSend>;
+
+    // @ts-expect-error Operations O6: SendRow without progress carries no progress; delete when built
+    expectTypeOf<"progress" extends keyof ActualSendRow ? true : false>().toEqualTypeOf<false>();
+    // @ts-expect-error Operations O6: serialize SendRow exposes outstanding; delete when built
+    expectTypeOf<"outstanding" extends keyof ActualSendRow ? true : false>().toEqualTypeOf<true>();
+
+    type ExpectedUploadRow = Option.Option.Value<UploadOpt>;
+
+    expectTypeOf<
+      "outstanding" extends keyof ExpectedUploadRow ? true : false
+    >().toEqualTypeOf<false>();
+    expectTypeOf<"progress" extends keyof ExpectedUploadRow ? true : false>().toEqualTypeOf<true>();
 
     // @ts-expect-error Operations O6: refuses snapshot from another machine
     expectTypeOf(() => o.items.get(bOps, iKey)).toBeFunction();

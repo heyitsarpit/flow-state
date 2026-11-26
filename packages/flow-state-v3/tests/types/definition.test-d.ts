@@ -152,15 +152,51 @@ describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snaps
 
     type ActualSnapEnc = typeof Timed.Snapshot.Encoded;
 
+    type BadEvEnc =
+      | { readonly _tag: "At"; readonly when: Duration.Duration }
+      | { readonly _tag: "Ping" };
+
+    type BadPropsEnc = {
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- negative Props.Encoded refusal
+      readonly timeout?: boolean;
+    };
+
+    // FLOW_STATE_ALLOW_UNKNOWN: current Schema.Codec Encoded type on Snapshot before Types O1 lands
+    type ErasedSnapEncoded = Readonly<Record<string, unknown>>;
+
     // @ts-expect-error Types O1: builds Input.Encoded; delete when built
     expectTypeOf<ActualInEnc>().toEqualTypeOf<TimedInEnc>();
+    // @ts-expect-error Types O1: Input.Encoded keeps string, never number
+    expectTypeOf<ActualInEnc>().toEqualTypeOf<{ readonly label: number }>();
     // @ts-expect-error Types O1: builds Memory.Encoded; delete when built
     expectTypeOf<ActualMemEnc>().toEqualTypeOf<TimedMemEnc>();
+    // @ts-expect-error Types O1: Memory.Encoded encodes Duration to number, never Duration
+    expectTypeOf<ActualMemEnc>().toEqualTypeOf<{
+      readonly created: Duration.Duration;
+      readonly label: string;
+      readonly secret: number;
+    }>();
     // @ts-expect-error Types O1: builds Event.Encoded; delete when built
     expectTypeOf<ActualEvEnc>().toEqualTypeOf<TimedEvEnc>();
+    // @ts-expect-error Types O1: Event.Encoded encodes At.when as number, never Duration
+    expectTypeOf<ActualEvEnc>().toEqualTypeOf<BadEvEnc>();
     expectTypeOf<ActualPropsEnc>().toEqualTypeOf<TimedPropsEnc>();
+    // @ts-expect-error Types O1: Props.Encoded encodes timeout? as number, never boolean
+    expectTypeOf<ActualPropsEnc>().toEqualTypeOf<BadPropsEnc>();
     expectTypeOf<ActualEmitsEnc>().toEqualTypeOf<TimedEmitsEnc>();
     // @ts-expect-error Types O1: builds Snapshot.Encoded; delete when built
     expectTypeOf<ActualSnapEnc>().toEqualTypeOf<TimedSnapEnc>();
+    // @ts-expect-error Types O1: Snapshot.Encoded omits Flow.private secret field
+    expectTypeOf<ActualSnapEnc>().toEqualTypeOf<{
+      readonly state: "READY";
+      readonly memory: TimedMemEnc;
+    }>();
+
+    const encodeTimedSnap = (snap: typeof Timed.Snapshot.Type) =>
+      Schema.encodeSync(Timed.Snapshot)(snap);
+
+    expectTypeOf(encodeTimedSnap).returns.toEqualTypeOf<ErasedSnapEncoded>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Snapshot) produces TimedSnapEnc; delete when built
+    expectTypeOf(encodeTimedSnap).returns.toEqualTypeOf<TimedSnapEnc>();
   });
 });

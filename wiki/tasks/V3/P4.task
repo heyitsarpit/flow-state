@@ -3064,16 +3064,16 @@ tasks
                  fragment-types.ts Parts + Fragment faces/props, flow.ts#PlacedState traits constraint,
                  handles.ts/tokens.ts GuardArg/WriteHandle Cx,
                  core/evidence.ts/testing/select.ts/testing/steps.ts/host/inspect.ts#RuntimeCut.lanes[].keyedBy,
-                 testing/fragment-story.ts#Storied, PT4 ErasedIn Census (tests/types/public.test-d.ts).
-            2. Starting files: src/contract.ts, src/flow.ts, src/compile-operations.ts, src/definition.ts,
-               src/derive.ts, src/fragment.ts, src/fragment-types.ts, src/handles.ts, src/tokens.ts, src/index.ts,
-               src/core/cells.ts, src/core/entries.ts, src/core/evidence.ts, src/core/lanes.ts, src/core/read-rows.ts,
-               src/core/rows.ts, src/core/schedules.ts, src/core/schedule-plan.ts, src/host/snapshot.ts,
-               src/host/inspect.ts, src/host/testing/select.ts,
+                 testing/fragment-story.ts#Storied, PT4 ErasedIn Census (tests/types/census.test-d.ts).
+            2. Starting files: src/contract.ts, src/contract-reads.ts, src/operation-checks.ts, src/flow.ts,
+               src/definition.ts, src/derive.ts, src/fragment.ts, src/fragment-types.ts, src/handles.ts, src/tokens.ts,
+               src/index.ts, src/core/cells.ts, src/core/entries.ts, src/core/evidence.ts, src/core/lanes.ts,
+               src/core/read-rows.ts, src/core/rows.ts, src/core/schedules.ts, src/core/schedule-plan.ts,
+               src/host/snapshot.ts, src/host/inspect.ts, src/host/testing/select.ts,
                src/host/testing/steps.ts, src/host/testing/fragment-story.ts.
             3. Promotion map: fixtures/transfers/pending/deposit-reasons.ts, fixtures/chat/pending/queue-depth.ts,
                fixtures/home/pending/schedules.ts, fixtures/home/pending/nested-schedules.ts,
-               fixtures/search/pending/menu-check.ts, fixtures/search/pending/cached-search.ts -> app folders;
+               fixtures/command-palette/pending/menu-check.ts, fixtures/search/pending/cached-search.ts -> app folders;
                tests/pending/operations-endings.test.ts, tests/pending/operations-rows.test.ts,
                tests/pending/schedules-runtime.test.ts, tests/pending/placements-and-check.test.ts -> app suites
                & tests/write-lanes/.
@@ -3123,8 +3123,8 @@ tasks
         comment     2026-11-26T20:06:08Z
             Requirements -> Builder (T148 fix round verified; zero src/ runtime edits, guidance not contract):
             1. State & 5-writer lane.head table (src/core/): @task.V3.T150 consolidates 5 runtime writers (lane-moves.ts
-               lifecycle moves; lanes.ts:396 progress; admit-work.ts:254 Held restore; incarnations.ts:217-223 putLane
-               owner; ledger.ts:394-400 setLane owner; record-step.ts:236 is format-5 JSON migration only) under one
+               lifecycle moves; lanes.ts:396 progress; admit-work.ts:254 Held restore; incarnations.ts:217-220 putLane
+               owner; ledger.ts:394-396 setLane owner; record-step.ts:236 is format-5 JSON migration only) under one
                lane.head owner alongside attempt, serialize outstanding, ReadRow<Data, Error, Key>, multi-key
                readRowsOf, and O.x.get -> Option<Row> (R3).
             2. Requirements map: @task.V3.T149 (Flow.ignore, unknown: record + otherwise, full MapperContext);
@@ -3141,10 +3141,10 @@ tasks
             4. Promotion map: fixtures/transfers/pending/deposit-contracts.ts &
                fixtures/transfers/pending/deposit-reasons.ts -> fixtures/transfers/;
                fixtures/chat/pending/queue-depth.ts -> fixtures/chat/; fixtures/home/pending/schedules.ts &
-               fixtures/home/pending/nested-schedules.ts -> fixtures/home/; fixtures/search/pending/menu-check.ts &
-               fixtures/search/pending/cached-search.ts -> fixtures/search/; tests/pending/operations-endings.test.ts,
-               operations-rows.test.ts, schedules-runtime.test.ts, placements-and-check.test.ts -> domain suites
-               & tests/write-lanes/.
+               fixtures/home/pending/nested-schedules.ts -> fixtures/home/;
+               fixtures/command-palette/pending/menu-check.ts & fixtures/search/pending/cached-search.ts ->
+               fixtures/search/; tests/pending/operations-endings.test.ts, operations-rows.test.ts,
+               schedules-runtime.test.ts, placements-and-check.test.ts -> domain suites & tests/write-lanes/.
             5. Traps & Hygiene: 0 Task IDs (T148-T152) anywhere in packages/flow-state-v3/; keep @ts-expect-error target
                lines <=95 chars for vp fmt; satisfy flow-state/paired-refusals & no-large-production-file (<500 code
                lines: Census split to tests/types/census.test-d.ts).
@@ -3189,6 +3189,25 @@ tasks
                (`lane-moves`, `lanes`, `admit-work`, `incarnations`, `ledger`) verified. Blind (`a3f482e1`) rejected
                false claim that `public.test-d.ts` still has `T150`/`T152` pins (updated to `Operations O6`/`Types R1`);
                Adversary (`d21fd41d`) accepted all.
+        comment     2026-11-26T20:31:10Z
+            Requirements -> Builder (all 4 re-review blockers + 3 nits resolved; zero src/ runtime edits, guidance
+            not contract):
+            1. Checks verified: nub run check 0/0 (plan-coverage 89/89), 0 Task IDs (T148-T152) in v3, vp test run
+               --typecheck tests/types/ + src/derive.test-d.ts 243/243 (206 slice / 539 total @ts-expect-error pins, 99
+               "; delete when built"), tests/pending/ + tests/write-lanes/one-builder.test.ts 6 passed / 15 red (every
+               failure hits its exact unbuilt parity target).
+            2. Blockers & nits fixed: T149 exercises unreleased StillUnknown, Interrupted, AckRefused (attemptPresent),
+               QueueRestored, RejectNotSent, Disposed, Recapturing StorageFailure, zero-turn Flow.ignore, and exact
+               diagnostic code/path; T150 tests multi-key results + typed ReadRow/ReadHandle.get + 5-writer lane.head
+               regex; T151 verifies afterStopInner + 1; T152 fixes highlighted null, Denied narrowing, Placement.Unkeyed
+               Defect guard, dropped refetch predicate, R2 Fragment parity without FragmentProps (state: never + Props:
+               Empty), ReadRow.Defect keys without cause, keyedBy input values, Census
+               union/overload/array/record/depth-3/PT4 reasons, and App-extending fixtures.
+            3. State & Rulings: 5 runtime lane.head writers (lane-moves.ts, lanes.ts:396, admit-work.ts:254,
+               incarnations.ts:217-220, ledger.ts:394-396; record-step.ts:236 v5 migration only) consolidate under one
+               owner; delegated rulings R1-R6 logged in V3.log stand unchanged.
+            4. Promotion map: fixtures/{transfers,chat,home,search,command-palette}/pending/ -> app folders;
+               tests/pending/* -> app suites & tests/write-lanes/.
 
     T149
         title       Unknown endings by reason and the whole mapper context

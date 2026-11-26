@@ -3,34 +3,25 @@ import { describe, expectTypeOf, it } from "vite-plus/test";
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
-// FLOW_STATE_ALLOW_UNKNOWN: type-level Values and unknown-list shapes tested by Census
+// FLOW_STATE_ALLOW_UNKNOWN: type-level Values shape tested by Census
 type ValuesLike = Record<string, unknown>;
 
-// FLOW_STATE_ALLOW_UNKNOWN: matches ReadonlyArray<unknown> and unknown[] return types
-type UnknownList = Array<unknown>;
-
-type HasValuesIndex<M> =
-  M extends ReadonlyArray<unknown>
-    ? false
-    : string extends keyof M
-      ? // FLOW_STATE_ALLOW_UNKNOWN: detects Values & { ... } intersections via unknown index value
-        unknown extends M[string]
-        ? true
-        : false
-      : false;
-
-type IsErasedElement<M> = [M] extends [never]
+type IsErasedElement<M, Depth extends ReadonlyArray<0> = [0, 0, 0]> = [M] extends [never]
   ? false
   : // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 Census specifically detects bare object / Container / unknown returns
     object extends M
     ? Equal<M, Record<never, never>> extends true
       ? false
       : true
-    : UnknownList extends M
+    : ValuesLike extends M
       ? true
-      : ValuesLike extends M
-        ? true
-        : HasValuesIndex<M>;
+      : Depth extends readonly [0, ...infer Next extends ReadonlyArray<0>]
+        ? M extends ReadonlyArray<infer Elem>
+          ? IsErasedElement<Elem, Next>
+          : string extends keyof M
+            ? IsErasedElement<M[string], Next>
+            : false
+        : false;
 
 type IsErasedReturn<R> = [R] extends [never]
   ? false
@@ -41,41 +32,61 @@ type IsErasedReturn<R> = [R] extends [never]
 
 type CensusSkipKey = "pipe" | "toJSON" | "toString" | "valueOf" | "asEffect";
 
-// Checks up to 4 call overloads so an erased earlier overload cannot hide behind a typed last one.
-// FLOW_STATE_ALLOW_UNKNOWN: evaluates each overload branch before descending into namespaces
-type IsErasedCallable<V> = V extends {
+// Checks up to 8 call overloads so an erased earlier overload cannot hide behind a typed last one.
+type AnyOverloadErased<V> = V extends {
   (...args: never): infer R1;
   (...args: never): infer R2;
   (...args: never): infer R3;
   (...args: never): infer R4;
+  (...args: never): infer R5;
+  (...args: never): infer R6;
+  (...args: never): infer R7;
+  (...args: never): infer R8;
 }
-  ? IsErasedReturn<R1> extends true
-    ? true
-    : IsErasedReturn<R2> extends true
-      ? true
-      : IsErasedReturn<R3> extends true
-        ? true
-        : IsErasedReturn<R4>
+  ? IsErasedReturn<R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8>
   : V extends {
         (...args: never): infer R1;
         (...args: never): infer R2;
         (...args: never): infer R3;
+        (...args: never): infer R4;
+        (...args: never): infer R5;
+        (...args: never): infer R6;
       }
-    ? IsErasedReturn<R1> extends true
-      ? true
-      : IsErasedReturn<R2> extends true
-        ? true
-        : IsErasedReturn<R3>
+    ? IsErasedReturn<R1 | R2 | R3 | R4 | R5 | R6>
     : V extends {
           (...args: never): infer R1;
           (...args: never): infer R2;
+          (...args: never): infer R3;
+          (...args: never): infer R4;
+          (...args: never): infer R5;
         }
-      ? IsErasedReturn<R1> extends true
-        ? true
-        : IsErasedReturn<R2>
-      : V extends (...args: never) => infer R
-        ? IsErasedReturn<R>
-        : false;
+      ? IsErasedReturn<R1 | R2 | R3 | R4 | R5>
+      : V extends {
+            (...args: never): infer R1;
+            (...args: never): infer R2;
+            (...args: never): infer R3;
+            (...args: never): infer R4;
+          }
+        ? IsErasedReturn<R1 | R2 | R3 | R4>
+        : V extends {
+              (...args: never): infer R1;
+              (...args: never): infer R2;
+              (...args: never): infer R3;
+            }
+          ? IsErasedReturn<R1 | R2 | R3>
+          : V extends {
+                (...args: never): infer R1;
+                (...args: never): infer R2;
+              }
+            ? IsErasedReturn<R1 | R2>
+            : V extends (...args: never) => infer R
+              ? IsErasedReturn<R>
+              : false;
+
+// Non-distributive check over callable unions (`(() => string) | (() => object)`).
+type IsErasedCallable<V> = true extends AnyOverloadErased<V> ? true : false;
+
+type IsAny<T> = 0 extends 1 & T ? true : false;
 
 type Depth0Erased<NS, Ignore extends string = never, Prefix extends string = ""> = {
   readonly [K in Exclude<keyof NS, CensusSkipKey>]: `${Prefix}${K & string}` extends Ignore
@@ -87,41 +98,72 @@ type Depth0Erased<NS, Ignore extends string = never, Prefix extends string = "">
 
 type Depth1Erased<NS, Ignore extends string = never, Prefix extends string = ""> = {
   // oxlint-disable-next-line lint-bomb/no-object-type -- guards primitive members before keyof namespace scan
-  readonly [K in Exclude<keyof NS, CensusSkipKey>]: NS[K] extends object
-    ? // FLOW_STATE_ALLOW_UNKNOWN: skips tuple/array constants while descending callable and plain namespaces
-      NS[K] extends ReadonlyArray<unknown>
-      ? never
-      : Depth0Erased<NS[K], Ignore, `${Prefix}${K & string}.`> extends infer S
-        ? [S] extends [never]
-          ? never
-          : `${K & string}.${S & string}`
-        : never
-    : never;
+  readonly [K in Exclude<keyof NS, CensusSkipKey>]: IsAny<NS[K]> extends true
+    ? never
+    : // oxlint-disable-next-line lint-bomb/no-object-type -- guards primitive members before keyof namespace scan
+      NS[K] extends object
+      ? // FLOW_STATE_ALLOW_UNKNOWN: skips tuple/array constants while descending callable and plain namespaces
+        NS[K] extends ReadonlyArray<unknown>
+        ? never
+        : Depth0Erased<NS[K], Ignore, `${Prefix}${K & string}.`> extends infer S
+          ? [S] extends [never]
+            ? never
+            : `${K & string}.${S & string}`
+          : never
+      : never;
 }[Exclude<keyof NS, CensusSkipKey>];
 
-type Depth2Erased<NS, Ignore extends string = never> = {
+type Depth2Erased<NS, Ignore extends string = never, Prefix extends string = ""> = {
   // oxlint-disable-next-line lint-bomb/no-object-type -- guards primitive members before keyof namespace scan
-  readonly [K in Exclude<keyof NS, CensusSkipKey>]: NS[K] extends object
-    ? // FLOW_STATE_ALLOW_UNKNOWN: skips tuple/array constants while descending two-level namespaces
-      NS[K] extends ReadonlyArray<unknown>
-      ? never
-      : Depth1Erased<NS[K], Ignore, `${K & string}.`> extends infer S
-        ? [S] extends [never]
-          ? never
-          : `${K & string}.${S & string}`
-        : never
-    : never;
+  readonly [K in Exclude<keyof NS, CensusSkipKey>]: IsAny<NS[K]> extends true
+    ? never
+    : // oxlint-disable-next-line lint-bomb/no-object-type -- guards primitive members before keyof namespace scan
+      NS[K] extends object
+      ? // FLOW_STATE_ALLOW_UNKNOWN: skips tuple/array constants while descending two-level namespaces
+        NS[K] extends ReadonlyArray<unknown>
+        ? never
+        : Depth1Erased<NS[K], Ignore, `${Prefix}${K & string}.`> extends infer S
+          ? [S] extends [never]
+            ? never
+            : `${K & string}.${S & string}`
+          : never
+      : never;
+}[Exclude<keyof NS, CensusSkipKey>];
+
+type Depth3Erased<NS, Ignore extends string = never> = {
+  // oxlint-disable-next-line lint-bomb/no-object-type -- guards primitive members before keyof namespace scan
+  readonly [K in Exclude<keyof NS, CensusSkipKey>]: IsAny<NS[K]> extends true
+    ? never
+    : // oxlint-disable-next-line lint-bomb/no-object-type -- guards primitive members before keyof namespace scan
+      NS[K] extends object
+      ? // FLOW_STATE_ALLOW_UNKNOWN: skips tuple/array constants while descending three-level namespaces (e.g. Fake.Lost.Rebuild)
+        NS[K] extends ReadonlyArray<unknown>
+        ? never
+        : Depth2Erased<NS[K], Ignore, `${K & string}.`> extends infer S
+          ? [S] extends [never]
+            ? never
+            : `${K & string}.${S & string}`
+          : never
+      : never;
 }[Exclude<keyof NS, CensusSkipKey>];
 
 type ErasedIn<NS, Ignore extends string = never> =
   | Depth0Erased<NS, Ignore>
   | Depth1Erased<NS, Ignore>
-  | Depth2Erased<NS, Ignore>;
+  | Depth2Erased<NS, Ignore>
+  | Depth3Erased<NS, Ignore>;
 
 type SafeNS = { readonly ok: () => string };
 
 type PipeableSafe = {
   readonly ok: (() => string) & {
+    readonly pipe: <A, B>(this: A, ab: (a: A) => B) => B;
+  };
+};
+
+type PipeableErasedPlant = {
+  // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted Pipeable function whose own return is object
+  readonly badPipeable: (() => object) & {
     readonly pipe: <A, B>(this: A, ab: (a: A) => B) => B;
   };
 };
@@ -145,11 +187,28 @@ type ValuesIntersectPlant = {
 // FLOW_STATE_ALLOW_UNKNOWN: planted unknown[] return tested by Census
 type UnknownListPlant = { readonly keyedBy: () => ReadonlyArray<unknown> };
 
-type OverloadPlant = {
-  readonly make: {
-    // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted overload whose first signature returns object
-    (id: string): object;
-    (id: number): { readonly id: string };
+// oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted ReadonlyArray<object> erasure test
+type ArrayObjectPlant = { readonly items: () => ReadonlyArray<object> };
+
+// FLOW_STATE_ALLOW_UNKNOWN: PT4 planted ReadonlyArray<Values> erasure test
+type ArrayValuesPlant = { readonly rows: () => ReadonlyArray<Readonly<Record<string, unknown>>> };
+
+// oxlint-disable-next-line lint-bomb/no-object-type, lint-bomb/no-unsafe-dictionary-type -- PT4 planted Record<string, object> erasure test
+type RecordObjectPlant = { readonly map: () => Readonly<Record<string, object>> };
+
+type CallableUnionPlant = {
+  // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted callable union erasure test
+  readonly unionFn: (() => string) | (() => object);
+};
+
+type FiveOverloadPlant = {
+  readonly poly: {
+    // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted >4-overload erasure test
+    (a: string): object;
+    (a: number): { readonly n: number };
+    (a: boolean): { readonly b: boolean };
+    (a: symbol): { readonly s: symbol };
+    (a: bigint): { readonly g: bigint };
   };
 };
 
@@ -163,17 +222,55 @@ type CallableNsPlant = {
 type DeepFakePlant = {
   readonly Fake: {
     readonly storage: {
-      // FLOW_STATE_ALLOW_UNKNOWN: PT4 planted depth-2 Fake.* Values return
+      // FLOW_STATE_ALLOW_UNKNOWN: PT4 planted depth-2 Fake.storage Values return
       readonly hold: () => Readonly<Record<string, unknown>>;
     };
   };
 };
 
+type FakeLocksPlant = {
+  readonly Fake: {
+    readonly locks: {
+      // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted depth-2 Fake.locks erasure test
+      readonly lose: () => object;
+    };
+  };
+};
+
+type FakeNetworkPlant = {
+  readonly Fake: {
+    readonly network: {
+      // FLOW_STATE_ALLOW_UNKNOWN: PT4 planted depth-2 Fake.network unknown[] erasure test
+      readonly offline: () => ReadonlyArray<unknown>;
+    };
+  };
+};
+
+type Depth3SchemaPlant = {
+  readonly Fake: {
+    readonly Lost: {
+      readonly Rebuild: {
+        // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted depth-3 Fake.Lost.Rebuild erasure test
+        readonly bad: () => object;
+      };
+    };
+  };
+};
+
+// PT4 reasons for third-party Effect library static members on exported Schema/Data/Effect.fn wrappers:
+// 1) Schema.TaggedError / Schema.Codec static codec & phantom keys (`DecodingServices`, `EncodingServices`,
+//    `Rebuild.*`, and `Schema.Top["~type.parameters"]`, typed as `any` on `Schema.Codec` for `Diagnostic`)
+//    are Effect Schema internals, not Flow runtime return values.
+// 2) `Step.$match` is Effect `Data.TaggedEnum`'s polymorphic matcher (`<R>(...) => R`), whose `R` is unknown when unapplied.
+// 3) `forkReloads` carries Effect `Effect.fn`'s pipeable trailing overloads; its actual return type is pinned safe below.
 type SchemaMethod =
+  | "~type.parameters"
   | "DecodingServices"
   | "EncodingServices"
+  | "Rebuild.~type.parameters"
   | "Rebuild.DecodingServices"
-  | "Rebuild.EncodingServices";
+  | "Rebuild.EncodingServices"
+  | "Rebuild.Rebuild.~type.parameters";
 
 type PublicSchemaMember = `Diagnostic.${SchemaMethod}`;
 
@@ -189,6 +286,10 @@ describe("Types PT1-PT8 Census: no public or testing export returns an erased ob
 
     expectTypeOf<ErasedIn<SafeNS>>().toEqualTypeOf<never>();
     expectTypeOf<ErasedIn<PipeableSafe>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<PipeableErasedPlant>>().toEqualTypeOf<"badPipeable">();
+    // @ts-expect-error PT4: Pipeable export whose call return is object is caught by Census
+    expectTypeOf<ErasedIn<PipeableErasedPlant>>().toEqualTypeOf<never>();
 
     expectTypeOf<ErasedIn<ObjectPlant>>().toEqualTypeOf<"trait">();
     // @ts-expect-error PT4: planted function returning bare object is caught by Census
@@ -210,17 +311,45 @@ describe("Types PT1-PT8 Census: no public or testing export returns an erased ob
     // @ts-expect-error PT4: planted function returning unknown[] is caught by Census
     expectTypeOf<ErasedIn<UnknownListPlant>>().toEqualTypeOf<never>();
 
-    expectTypeOf<ErasedIn<OverloadPlant>>().toEqualTypeOf<"make">();
-    // @ts-expect-error PT4: planted overloaded function with erased branch is caught by Census
-    expectTypeOf<ErasedIn<OverloadPlant>>().toEqualTypeOf<never>();
+    expectTypeOf<ErasedIn<ArrayObjectPlant>>().toEqualTypeOf<"items">();
+    // @ts-expect-error PT4: planted function returning ReadonlyArray<object> is caught by Census
+    expectTypeOf<ErasedIn<ArrayObjectPlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<ArrayValuesPlant>>().toEqualTypeOf<"rows">();
+    // @ts-expect-error PT4: planted function returning ReadonlyArray<Values> is caught by Census
+    expectTypeOf<ErasedIn<ArrayValuesPlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<RecordObjectPlant>>().toEqualTypeOf<"map">();
+    // @ts-expect-error PT4: planted function returning Record<string, object> is caught by Census
+    expectTypeOf<ErasedIn<RecordObjectPlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<CallableUnionPlant>>().toEqualTypeOf<"unionFn">();
+    // @ts-expect-error PT4: planted union with erased callable branch is caught by Census
+    expectTypeOf<ErasedIn<CallableUnionPlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<FiveOverloadPlant>>().toEqualTypeOf<"poly">();
+    // @ts-expect-error PT4: planted 5-overload function with erased branch is caught by Census
+    expectTypeOf<ErasedIn<FiveOverloadPlant>>().toEqualTypeOf<never>();
 
     expectTypeOf<ErasedIn<CallableNsPlant>>().toEqualTypeOf<"call.hold">();
     // @ts-expect-error PT4: planted property on callable namespace is caught by Census
     expectTypeOf<ErasedIn<CallableNsPlant>>().toEqualTypeOf<never>();
 
     expectTypeOf<ErasedIn<DeepFakePlant>>().toEqualTypeOf<"Fake.storage.hold">();
-    // @ts-expect-error PT4: planted two-level namespace member is caught by Census
+    // @ts-expect-error PT4: planted two-level Fake.storage member is caught by Census
     expectTypeOf<ErasedIn<DeepFakePlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<FakeLocksPlant>>().toEqualTypeOf<"Fake.locks.lose">();
+    // @ts-expect-error PT4: planted two-level Fake.locks member is caught by Census
+    expectTypeOf<ErasedIn<FakeLocksPlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<FakeNetworkPlant>>().toEqualTypeOf<"Fake.network.offline">();
+    // @ts-expect-error PT4: planted two-level Fake.network member is caught by Census
+    expectTypeOf<ErasedIn<FakeNetworkPlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<Depth3SchemaPlant>>().toEqualTypeOf<"Fake.Lost.Rebuild.bad">();
+    // @ts-expect-error PT4: planted depth-3 member is caught by Census
+    expectTypeOf<ErasedIn<Depth3SchemaPlant>>().toEqualTypeOf<never>();
 
     expectTypeOf<
       IsErasedReturn<ReturnType<typeof testingApi.forkReloads>>
