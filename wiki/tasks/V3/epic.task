@@ -286,6 +286,9 @@ instructions
       a fixture, the tooling, or a dependency checked in its installed source).
     - Reviews run on events (overrides R22): a Task's first commit, its close, a Spec change, a change to the test
       tooling or run rules; one sidecar is blind to the requirements list (the user, 2026-11-12).
+    - Sidecars scale with the work (the user, 2026-11-26: "small tasks may reduce the number of sidecars"): a small Task
+      or fix round uses one or two, picked by the lead for the risk at hand, always one blind; the five fixed angles
+      below are for a full slice's requirements review.
     - A requirements review has five fixed sidecars (the user, 2026-11-20): blind A (from the acceptance and Specs),
       blind B (adversary from the proposal, catalog and routed comments), flip A (red for its reason), flip B (simplest
       wrong build), cohesion (the whole family, every multi-writer state, house patterns: tokens not strings, `$match`
