@@ -3991,6 +3991,12 @@ tasks
             Sidecar log (2 Haiku, high): accepted displaced heads escaping release (fixed), composer length and
             work-record checks, wrong-ending titles, fault header wording; rejected Release closing root rows (I15
             intended), doc and line comments (file's own style). Open: @proposal.endings-by-copy still proposed.
+        comment     2026-11-26T07:32:35Z
+            Close review PASS (@review.endings-by-copy-review section 6): the eight flipped rows are right by WriteLanes
+            R16 and the ruling; the additions hold; flip A: 21 rows red on the pre-build core for their wrong endings.
+            Suite: 65 failures, none from this Task (5 load timeouts; catalog, cli and three more files fail at
+            d9128cd33 and 5eaf67ff6 too), routed. Advisories: stale Restore R3 Releasing text and the merged proposal
+            still cited, two subject shapes, string flags, closure doc comments, dead lane-phases arms.
 
     T166
         title       A lean default suite: sweeps, seeds and faults checks behind FLOW_STRESS

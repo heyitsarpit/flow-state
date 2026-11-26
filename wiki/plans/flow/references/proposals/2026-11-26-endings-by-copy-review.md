@@ -2,7 +2,7 @@
 review endings-by-copy-review
 status resolved 2026-11-26
     open 2026-11-26
-description Requirements review of @task.V3.T165: ISSUES at 0d09bec3c (a release on leave invisible to the I15 run rule); PASS at 6f457d3b4.
+description Requirements review of @task.V3.T165: ISSUES at 0d09bec3c (a release on leave invisible to the I15 run rule); PASS at 6f457d3b4; close review PASS at aa8f222a1.
 ---
 # Requirements review of endings by copy (@task.V3.T165)
 
@@ -108,3 +108,45 @@ stated assertion, the guards green; `faults --only` on the 13 faults aimed at th
 - Advisory for the build (no block): in (b) a new commit on the key can be sent before the released call exits, as
   `Replace` already allows; for a call that does not stop at once this is two calls on one key. State it beside the
   departure, and revise WriteLanes R16, its algorithm line ("OnWire goes Cancelling") and T11 in the build.
+
+## 6. Close review at aa8f222a1 (hand-over 9f19f40ba): PASS
+
+**PASS, close.** No finding in range is red on current code with a wrong ending. The eight flipped rows are right
+by WriteLanes R16 and the orchestrator's ruling, the additions hold, and the advisories below are clean-up.
+
+- **Flipped rows.** The six `["Held"]` to `[]` rows (composer 69, 97, 114 and 125; sections 56 and 70) were wrong
+  by R16 before this Task: it already said a head a later ending would leave Held is released, so the lane ends
+  Idle. The two rows where the next attachment heard a released upload (composer "stopped", and the disposed
+  thread's NotSent Cancelled owed to its place) now fall under the ruling: no copy hears a released Attempt. The
+  composer's `cancel` runs on disposal, so the disposal releases the upload; draft's `onDispose: false` keeps its put.
+- **Additions.** `stopped-then-removed`: a displaced head is earlier work, so a release on leave releases it.
+  Released displaced heads not saved: the release and its row closes land in one batch, and a crash before it
+  restores the copy and its head (WriteAhead I21). Draft's stop and put again are general fixture events. The
+  `draft-sections` reach no longer meets Withdrawing, which was reached before only by the old cancel path; the
+  chat and cells pairs still reach it.
+- **Flip A** (pre-build core, final tests): 21 rows fail, each for its title's wrong ending. Four rows pass there
+  by design (the declared guards). Composer's I14 sweep timed out once at 5 s under parallel load; it passes alone
+  (3.6 s).
+- **Suite** (`nub run test:coverage`, one run): 65 failures, none from this Task. Five are timeouts under coverage
+  and a parallel sidecar run, and each file passes alone. About 60 are in `src/catalog.test.ts`, `tests/cli/*`,
+  `construction-value`, `publication` and `silent-drops`, and the same files fail at d9128cd33 and at Host B's PASS
+  commit 5eaf67ff6, so they come from the environment or earlier work. Routed to the orchestrator.
+- **Rejected** (blind): an on-wire head released without interrupt (`waitOf` sends `Interrupt`); a retry in the
+  ending turn released (`headEarlier` excludes a re-cued Held head); a head this turn displaced released (it is
+  earlier work); queued ending-turn work dropped (kanban `commentStaleThenClose`). Rejected (cohesion): `route`
+  rewritten at `adopt` and `restore`, since that is lateness and the design says so.
+
+Advisories (no block):
+
+1. Specs: Restore R3 still says "A Releasing lane's Held head is released at the Start", citing an algorithm line
+   that no longer exists, and WriteLanes R10 and I15 still say "a releasing lane". The Spec's tag cites
+   @proposal.endings-by-copy, which is merged but not deleted; cite @task.V3.T165 and delete the proposal.
+2. One identity: the subject is kept as an `Option` (`world.ts#subjectOf`, used by `LaneId`) and as an
+   `AddressKey` (`instances.ts#subjectKeyOf`), with conversions in `admit-work.ts`. A saved subject that fails to
+   parse becomes the root (`admit-work.ts#subjectAt`); decode it at the boundary.
+3. House patterns: `Displaced.ending` (`"owed" | "recorded" | "released"`) and `Move.Replace.ended` are string flags
+   where a tagged union fits; `StepAside` and `leaveDisplaced` both release one Attempt (idempotent); doc comments
+   on non-exported closures in `lane-moves.ts`, `ledger.ts` and `lane-releases.ts`.
+4. Coverage: `lane-phases.ts#awaits` repeats `world.ts#waitOf`'s phase table, and its untaken arms cannot run;
+   `evidence-of.ts` line 316's empty branch cannot run; `onWire`'s Cancelling arm at the disposal bound has no
+   Story (cancel on the wire, then dispose before the call settles). No Story rolls back a release batch.
