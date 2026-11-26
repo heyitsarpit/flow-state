@@ -3988,6 +3988,11 @@ tasks
             unsent-ending-loses-scope are caught on draft and undone; released-ending-heard is not, since it needs a
             released head with a commit queued behind it in one copy's lane, which no fixture's samples reach (kanban
             gets there only through the comment box's Save and Discard).
+        comment     2026-11-26T08:25:38Z
+            [decided: agent orchestrator 2026-11-26] released-ending-heard stays covered by T165's hand Story, not the
+            copy lifecycle Story. Why: reaching it needs kanban's Save and Discard in its samples, which would change a
+            fixture and every sweep built on it for a case one Story already pins. Reverse: add the two sends to
+            kanban's samples.
 
     T167
         title       Lane follow-ups: one decoded subject, tagged flags, one phase table
