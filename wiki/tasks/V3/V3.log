@@ -1190,3 +1190,7 @@ note 2026-11-25T23:06:04Z
 
 note 2026-11-25T23:27:06Z
     [decided: user 2026-11-26] Records I20 judged in sweep runs only (on @task.V3.T146).
+
+note 2026-11-26T00:17:17Z
+    Amendment (2026-11-26, user): a re-review of a small fix round is a fresh Opus at low effort from the reviewer's
+    record. Commit: 385143c94.
