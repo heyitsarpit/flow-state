@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { print } from "../../src/host/testing/index.ts";
 import { breachesOf } from "./rules.ts";
-import { imaged, lifecyclesOf, persistedSamples, unended } from "./lifecycle.ts";
+import { copyHearings, imaged, lifecyclesOf, persistedSamples, unended } from "./lifecycle.ts";
 
-// The bug classes the stress sweeps found, as a few fixed Stories per fixture with saved records: a store
-// refusal with forget and ensure again (Records I20, I4), a dispose while a call is in flight with a
+// The bug classes the stress sweeps found, as a few fixed Stories per fixture with saved records: a
+// store refusal with forget and ensure again (Records I20, I4), a dispose while a call is in flight with a
 // store refusal (Actors I41, I43), and a copy removed and added again around a reload (WriteLanes
 // R16, I15; Changes R3, R17). Each breach prints its Story, to paste into the fixture.
 describe("lifecycle Stories over every fixture with saved records (Records I20, I4; Actors I41, I43; WriteLanes I15)", () => {
@@ -26,6 +26,7 @@ describe("lifecycle Stories over every fixture with saved records (Records I20, 
           const breaches = [
             ...breachesOf(run),
             ...(lifecycle.name === "dispose in flight" ? unended(run) : []),
+            ...(lifecycle.name === "copy around a reload" ? copyHearings(run) : []),
           ];
 
           if (breaches.length > 0)

@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { runFrom, SubjectId } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { manifests } from "../../fixtures/index.ts";
 import {
   Fake,
@@ -38,6 +39,17 @@ const onWire = (call: Pick<Wire, "server" | "endpoint">, word: "hold" | "release
     words: [{ _tag: "wire", ...call, word, at: "request", times: 1 }],
   });
 
+// Each piece of a run's evidence with the step that gave it.
+const steppedOf = (run: StoryRun) => {
+  let step = -1;
+
+  return run.trace.events.flatMap(({ record }) => {
+    if (TraceRecord.$is("Step")(record)) step = record.index;
+
+    return TraceRecord.$is("Runtime")(record) ? [{ step, evidence: record.evidence }] : [];
+  });
+};
+
 /** A named lifecycle Story: one fixed sequence of a fixture's samples, and the rule it crosses. */
 export type Lifecycle = {
   readonly name: string;
@@ -54,9 +66,10 @@ export type Lifecycle = {
  *   again before its refused removal is captured, and a reload brings every actor back;
  * - `dispose in flight`: the last call the sends make is held, the store refuses the next write,
  *   the Runtime is disposed, and the held call is released;
- * - `copy around a reload`, where the sends start a copy: the last call is held and a reload right
- *   after it restores the call unsure, the rest of the sends remove the copy, and the sends add it
- *   again before another reload.
+ * - `copy around a reload`, where the sends write from a copy: the copy's last call held with its
+ *   send given again behind it, and answered only after the copy is removed and added again; then held while the copy is frozen across a reload
+ *   and removed; then the copy added again with its write's acknowledgement refused. Each write's
+ *   ending must reach its own copy or a later one, and none a released one's.
  *
  * The Story's own run of its sends names the step and endpoint of its last call, whether it starts
  * a copy, and whether it saves any record; a samples set that saves none has no lifecycle Story.
@@ -125,23 +138,75 @@ export const lifecyclesOf = async (samples: Samples) => {
     ],
   }));
 
+  const stepped = steppedOf(plain);
+
+  // The first step after the held call that freezes a copy, as the host closing does.
+  const freezing = (from: number) =>
+    stepped.find(
+      ({ step, evidence }) =>
+        step > from && evidence._tag === "Turn" && evidence.steps.some((s) => s._tag === "Freeze"),
+    )?.step ?? -1;
+
+  // The steps whose turns minted a copy's write: an operation at a path below the root.
+  const copyWrites = new Set(
+    stepped.flatMap(({ step, evidence }) =>
+      evidence._tag === "Minted" && evidence.operation.includes(".") ? [step] : [],
+    ),
+  );
+
+  // The last call a copy's write makes, held from the step that makes it on.
+  const copyCall = Option.flatMap(
+    Option.fromUndefinedOr(plain.end.calls.findLast((c) => copyWrites.has(c.step))),
+    (call) =>
+      Option.map(
+        Option.fromUndefinedOr(samples.servers.find(({ server }) => server.name === call.server)),
+        ({ server }) => ({ server, endpoint: call.endpoint, step: call.step }),
+      ),
+  );
+
+  // The three passes of the copy Story over the sends, `at` the index of the copy's held call
+  // among them. Late: the copy's write is held, its send given again so a second write waits
+  // behind it, the copy removed and added again, and only then the held call answered. Frozen: the
+  // write is held, the first later send that freezes a copy runs, a reload restores the write
+  // unsure for the frozen copy, and the rest of the sends remove it. Refused: the copy is added
+  // again with its write's acknowledgement refused, so it is never sent.
+  const passes = (call: { readonly step: number } & Pick<Wire, "server" | "endpoint">) => {
+    const at = call.step - ensureAll.length;
+    const frozen = freezing(call.step) - ensureAll.length;
+
+    const held = [...sends.slice(0, at), onWire(call, "hold"), sends[at]].flatMap((s) =>
+      s === undefined ? [] : [s],
+    );
+
+    const late = [
+      ...held,
+      ...sends.slice(at, at + 1),
+      ...sends.slice(at + 1),
+      ...sends,
+      onWire(call, "release"),
+      settle,
+    ];
+
+    const thawed =
+      frozen < 0
+        ? [...sends.slice(at + 1), Step.reload(), ...ensureAll]
+        : [
+            ...sends.slice(frozen, frozen + 1),
+            Step.reload(),
+            ...ensureAll,
+            ...sends.slice(at + 1).filter((_, n) => n !== frozen - at - 1),
+          ];
+
+    const refused = [...sends.slice(0, at), refuse, ...sends.slice(at)];
+
+    return [...late, ...held, ...thawed, ...refused];
+  };
+
   const copyAroundReload = Option.filter(
-    Option.map(lastCall, (call) => ({
+    Option.map(copyCall, (call) => ({
       name: "copy around a reload",
       samples,
-      steps: [
-        ...opening.slice(0, call.step),
-        onWire(call, "hold"),
-        ...opening.slice(call.step, call.step + 1),
-        Step.reload(),
-        ...ensureAll,
-        ...opening.slice(call.step + 1),
-        ...sends,
-        settle,
-        Step.reload(),
-        ...ensureAll,
-        settle,
-      ],
+      steps: [...ensureAll, ...passes(call), settle, Step.reload(), ...ensureAll, settle],
     })),
     () => copies,
   );
@@ -203,4 +268,107 @@ export const unended = (run: StoryRun) => {
       ? [`Actors I41: ${e.operation} ${e.attempt} never ended`]
       : [],
   );
+};
+
+// A copy: an actor's scope at an address text ("" for the root), and how many times a copy was
+// started there before, so a copy added again is told from the one it replaces.
+type Copy = { readonly address: string; readonly start: number };
+
+// The path of an address text without its keys: `parts[s1]/picture` is `parts.picture`.
+const pathOf = (address: string) => address.replaceAll(/\[[^\]]*\]/gu, "").replaceAll("/", ".");
+
+const copyText = ({ address, start }: Copy) =>
+  address === "" ? "the root" : `${address} (copy ${String(start)})`;
+
+/**
+ * Where each write's ending was heard against the copy that started it: an ending is heard by that
+ * copy or, once it is gone, by a later copy of its subject, never by another scope (Changes R3,
+ * R17), and a later copy hears no ending of an Attempt released before it (WriteLanes R16, I15). A
+ * write's copy is the part of the turn that minted it at the operation's path (`parts.picture.put`
+ * at `parts[s1]/picture`), where one part alone is; its hearer is the source of the turn its
+ * delivery starts.
+ */
+export const copyHearings = (run: StoryRun) => {
+  const seen = hearingsOf(run.evidence);
+
+  return seen.heard.flatMap(([attempt, by]) =>
+    Option.toArray(Option.fromUndefinedOr(seen.started.get(attempt))).flatMap((from) =>
+      verdictOf(attempt, from, by, seen.released.has(attempt)),
+    ),
+  );
+};
+
+type Evidence = StoryRun["evidence"][number];
+
+// What a run's evidence tells of its copies: how many times a copy started at each address, the
+// copy each write was minted by, the Attempts released, and each delivery with the copy that heard
+// it.
+const hearingsOf = (evidence: ReadonlyArray<Evidence>) => {
+  const seen = {
+    starts: new Map<string, number>(),
+    started: new Map<string, Copy>(),
+    released: new Set<string>(),
+    heard: new Array<readonly [attempt: string, by: Copy]>(),
+    parts: new Array<string>(),
+    delivered: new Array<string>(),
+  };
+
+  for (const e of evidence) noteHearing(seen, e);
+
+  return seen;
+};
+
+type Seen = ReturnType<typeof hearingsOf>;
+
+const copyAt = (seen: Seen, address: string) => ({
+  address,
+  start: seen.starts.get(address) ?? 0,
+});
+
+// The one part of the minting turn at the operation's path, if one alone is.
+const minterOf = (seen: Seen, operation: string) => {
+  const path = operation.split(".").slice(0, -1).join(".");
+  const at = seen.parts.filter((address) => pathOf(address) === path);
+
+  return at.length === 1
+    ? Option.map(Option.fromUndefinedOr(at[0]), (address) => copyAt(seen, address))
+    : Option.none<Copy>();
+};
+
+// A turn: the copies it starts are counted, and a delivery just before it is heard by its source.
+const noteTurn = (seen: Seen, e: Extract<Evidence, { readonly _tag: "Turn" }>) => {
+  for (const step of e.steps)
+    if (step._tag === "Start")
+      seen.starts.set(step.address, (seen.starts.get(step.address) ?? 0) + 1);
+
+  const source = copyAt(seen, e.parts.find((p) => p.cause._tag === "Source")?.address ?? "");
+  seen.parts.splice(0, seen.parts.length, ...e.parts.map((p) => p.address));
+  seen.heard.push(...seen.delivered.map((attempt) => [attempt, source] as const));
+  seen.delivered.splice(0);
+};
+
+const noteMinted = (seen: Seen, e: Extract<Evidence, { readonly _tag: "Minted" }>) =>
+  Option.map(minterOf(seen, e.operation), (copy) => seen.started.set(e.attempt, copy));
+
+const noteLane = (seen: Seen, e: Extract<Evidence, { readonly _tag: "Lane" }>) =>
+  e.kind === "Released" && Option.map(e.attempt, (attempt) => seen.released.add(attempt));
+
+const noteDelivered = (seen: Seen, e: Extract<Evidence, { readonly _tag: "Delivered" }>) =>
+  seen.delivered.splice(0, seen.delivered.length, ...Option.toArray(e.attempt));
+
+const noteHearing = (seen: Seen, e: Evidence) => {
+  if (e._tag === "Turn") noteTurn(seen, e);
+  else if (e._tag === "Minted") noteMinted(seen, e);
+  else if (e._tag === "Lane") noteLane(seen, e);
+  else if (e._tag === "Delivered") noteDelivered(seen, e);
+};
+
+// One delivery's verdict: heard by another scope, or by a later copy though released.
+const verdictOf = (attempt: string, from: Copy, by: Copy, released: boolean) => {
+  if (from.address !== by.address)
+    return [`${attempt} started at ${copyText(from)} is heard at ${copyText(by)}`];
+
+  return from.start !== by.start && released
+    ? [`${attempt}, released, is heard by ${copyText(by)}, a later copy`]
+    : [];
 };
