@@ -256,7 +256,8 @@ instructions
       catalog step's fixtures are built (the user, 2026-11-17).
     - **Stress, sweeps and faults out of the loop** [deferred: user 2026-11-26] "let's move them out of the loop for
       now. We can come back to them later anyways": stress runs, deep and reload sweeps beyond the default suite, and
-      planted faults (`nub run faults`, whole or `--only`) run only on the user's demand; no Task, close or review
+      planted faults (`nub run faults`, whole or `--only`) run only on the user's demand or on a periodic async cadence
+      (e.g., overnight or every few slices, saving shrunk failures as regression Stories); no Task, close or review
       requires them, and a new runtime rule is shown by a Story of its wrong ending. Existing faults stay in
       `tests/faults.ts`, unrun. Reopen if: the user asks, or a phase's completion audit wants them.
     - Known bugs and routed gaps are inverted tests (`it.fails`) titled by the rule they break, or a comment on the
@@ -292,18 +293,20 @@ instructions
       a fixture, the tooling, or a dependency checked in its installed source).
     - Reviews run on events (overrides R22): a Task's first commit, its close, a Spec change, a change to the test
       tooling or run rules; one sidecar is blind to the requirements list (the user, 2026-11-12).
+    - **Lean feature-slice reviews** [decided: user 2026-11-26] Feature slices use 2 sidecars (1 blind spec-checker and
+      1 adversary) instead of 5 fixed angles, and the line-by-line coverage sidecar is deferred from per-slice close
+      reviews to a phase-exit hardening pass; fresh-builder and blind-reviewer separation stays. Why: higher P5 velocity
+      while keeping the independent blind catch rate. Reverse: restore the 5-sidecar requirements review and per-slice
+      coverage sidecar.
     - Sidecars scale with the work (the user, 2026-11-26: "small tasks may reduce the number of sidecars"): a small Task
-      or fix round uses one or two, picked by the lead for the risk at hand, always one blind; the five fixed angles
-      below are for a full slice's requirements review.
-    - A requirements review has five fixed sidecars (the user, 2026-11-20): blind A (from the acceptance and Specs),
-      blind B (adversary from the proposal, catalog and routed comments), flip A (red for its reason), flip B (simplest
-      wrong build), cohesion (the whole family, every multi-writer state, house patterns: tokens not strings, `$match`
-      or tag tables, branded ids, `X.use`, Schema-derived types). The lead checks the mapping and re-runs the cited
-      reds; no suite run (the user, 2026-11-19).
-    - A close review runs skill:check-task with the diff (R17); its one suite run is `nub run test:coverage`, with one
-      sidecar naming, for each uncovered line in changed files, the Story or edge value that reaches it, dead code, or a
-      defect-only path; flip A re-runs; the suite once (the user, 2026-11-18, 20). Every review also checks outside
-      imports, temporary names and re-created Effect features (the user, 2026-11-14).
+      or fix round uses one or two, picked by the lead for the risk at hand, always one blind.
+    - A requirements review runs with the 2 sidecars above (blind spec-checker from acceptance and Specs, and adversary
+      from proposals, catalog and routed comments; checks cohesion and house patterns: tokens not strings, `$match` or
+      tag tables, branded ids, `X.use`, Schema-derived types). The lead checks the mapping and re-runs the cited reds;
+      no suite run (the user, 2026-11-19).
+    - A close review runs skill:check-task with the diff (R17) and the default suite once (no per-slice coverage
+      sidecar, deferred above). Every review also checks outside imports, temporary names and re-created Effect features
+      (the user, 2026-11-14).
     - Stopping rule (the user, 2026-11-12, 23, 24): a finding blocks only when it is in range, red on current code, and
       a lost, doubled, made-up or wrong ending, a hang, or a broken acceptance item. A fix round carries the blockers,
       the user's decisions, routed items that change the same state, and any such ending the builder itself finds.

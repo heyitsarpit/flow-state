@@ -112,6 +112,41 @@ tasks
         acceptance
             The user's real-phone results are recorded and meet the budgets.
 
+    T168
+        title       Fast faults and sweeps: changed-file faults, cached reach prefixes and async stress
+        status      draft
+        priority    medium
+        description
+            Make planted-fault verification and stress sweeps fast enough to run routinely without slowing the inner
+            feature loop.
+
+            **Why now:** full `nub run faults` and `nub run test:stress` were deferred out of the per-Task loop on
+            2026-11-26 because cold per-fault subprocesses and full-matrix sweeps took minutes; speeding them up (under
+            ~60 s for local checks, plus async deep sweeps) restores continuous fault and fuzz signal.
+
+            **Read first:** code:tools/faults/run.ts, code:packages/flow-state-v3/src/host/testing/sweep.ts#reachOf,
+            @epic.V3 (2026-11-26 deferral).
+
+            **Approach:**
+            - Add `--changed` to `tools/faults/run.ts`: filter `allFaults` to faults whose `edits[].file` overlaps `git
+              diff --name-only`, skip the unchanged whole-suite and dead-core runs, and run target files with `--bail=1`
+              (~15-30 s for a typical slice).
+            - Cache shortest known phase-reach prefixes in `src/host/testing/sweep.ts` so `reachOf` does not re-drive
+              random seeds from scratch on every sweep, re-driving only when a cached prefix misses its phase.
+            - Add a 30-second rotating smoke-fuzz tier (1-2 seeds per fixture) and a background/overnight deep stress
+              runner that writes any shrunk failing Story into a permanent regression test file.
+
+            May change: `tools/faults/`, `packages/flow-state-v3/src/host/testing/sweep.ts`,
+            `packages/flow-state-v3/tests/generated/`, `package.json`. Evidence: this Task's comments.
+        acceptance
+            - `bun tools/faults/run.ts --changed` plants only faults touching modified files and finishes in under 60 s
+              on a typical 2-4 file diff, catching a real planted regression.
+            - `sweep.ts` reuses cached phase-reach prefixes and measurably cuts pair-sweep wall time without losing
+              reached cells.
+            - A rotating smoke-fuzz command finishes in under 30 s, and a background stress run emits a runnable
+              regression Story when given a planted failure.
+            - Types: none (test tooling only).
+
     T147
         title       Unknown endings narrowed to what the runtime can prove
         status      draft
