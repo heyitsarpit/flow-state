@@ -1,6 +1,7 @@
 ---
 proposal host-a-requirements
-status proposed 2026-11-25
+status merged user 2026-11-26 [@task.V3.T112, @task.V3.T156]
+    proposed 2026-11-25
 description Host A's requirements as failing checks (T112, T156): state inventory, tables, faults and questions.
 ---
 # Host A: requirements, state inventory and faults (proposed)

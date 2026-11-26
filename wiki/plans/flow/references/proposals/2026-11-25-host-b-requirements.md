@@ -1,6 +1,7 @@
 ---
 proposal host-b-requirements
-status proposed 2026-11-25
+status merged user 2026-11-26 [@task.V3.T97, @task.V3.T146]
+    proposed 2026-11-25
 description Host B's requirements as failing checks (T97, T146): state inventory, mapping, faults, fixtures, questions.
 ---
 # Host B: requirements, state inventory and faults (proposed)
