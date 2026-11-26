@@ -1047,6 +1047,11 @@ tasks
               still caught by `nub run faults --only` with their names.
             - Correctness: a refactor that adds no feature, so no fixture or Story is added; Types: none, no public
               word changes.
+        comment     2026-11-26T08:58:22Z
+            Routed from T167's close review (9c2042f8c), small: a row under a Retired subject is carried Unread while
+            specs.log says rows split alike (align the note or the code); lane-moves.ts has a local waitOf shadowing
+            world.ts's; comments in sweep-load.stress.test.ts and sweep.ts claim the default suite sweeps menuBusy;
+            loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
         status      draft

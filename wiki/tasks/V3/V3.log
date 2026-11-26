@@ -376,3 +376,7 @@ note 2026-11-26T08:33:07Z
 note 2026-11-26T08:33:26Z
     Amendment (2026-11-26, user): small Tasks and fix rounds use one or two sidecars, always one blind; five fixed
     angles only for a full slice's requirements review. Commit: f83c98ab4.
+
+note 2026-11-26T08:58:24Z
+    T167 PASS at 9c2042f8c (build 19 min, review 10 min): done; page written; nits to @task.V3.T164. Next: the browser
+    slice @task.V3.T111.

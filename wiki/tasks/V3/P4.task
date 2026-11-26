@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      draft
+        status      in_progress
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -3925,7 +3925,7 @@ tasks
 
     T167
         title       Lane follow-ups: one decoded subject, tagged flags, one phase table
-        status      review
+        status      done
         priority    medium
         description
             Close the follow-ups T165's close review left on lanes and endings: one decoded subject, tagged unions for
@@ -3951,33 +3951,3 @@ tasks
               release batch.
             - Restore R3 and WriteLanes R10 and I15 no longer name a releasing lane; logged in `specs.log`.
             - Correctness: the Stories above in existing fixtures; Types: none.
-        comment     2026-11-26T08:28:42Z
-            Routed from T166's close review (4a723a584): the 7 load Stories (ids with /load-) dropped from up to 24
-            reload positions to 2 with no stress file sweeping them deeper, and draft's corruption test runs only in the
-            default suite, not under FLOW_STRESS; add both to the stress families.
-        comment     2026-11-26T08:47:51Z
-            Handed over for review at 7296c6050. Subject: subjectNamed decodes a saved subject once
-            (code:packages/flow-state-v3/src/core/record-names.ts#subjectNamed); red first at 3d45dcf7a (an unread
-            displaced Attempt under a copy was written back under the root, the real root fallback) and f8b29603d (a
-            garbled subject reported Retired, now Unread); the subjectAt root fallback itself was unreachable. Records
-            reference table updated (c7f3662d3). Flags: DisplacedEnding and Replaced tagged unions; awaits and onWireAs
-            read waitOf; dead Leave branch gone; non-exported doc comments now line comments (253191ce5); StepAside and
-            Displace share one displace step (7296c6050). Stories, both guards (9050ea702):
-            lanes/cancelled-then-disposed (steadfast Git fake; mutating onWire's Cancelling arm fails it) and
-            draft/release-rolled-back (without the refusal the section is gone). Specs: Restore R3, WriteLanes R10, I15
-            (3ade978d1). Stress: tests/rules/sweep-load.stress.test.ts sweeps the 7 load Stories at 24 positions;
-            corrupt rest part takes draft (74f7085a1); neither run here, nor the planted faults whose find texts moved.
-            Suite: nub run test exit 1, 58 failed (the T154 set: cli 51, catalog 5, silent-drops, construction-value);
-            check at zero.
-        comment     2026-11-26T08:57:54Z
-            Close review at d132c2ba2: PASS. Both red Stories fail on 3cb850592 for their stated reasons (Retired for
-            Unread; a root lane key) and the final file still does; subjectNamed is the only saved-subject decode;
-            mutating onWire's Cancelling arm and dropping the storage refusal each fail their guard; the displace merge
-            is mechanical; GitFakeSteadfast models uninterruptible service code (cancel interrupts without waiting,
-            owners.ts#cancel); suite 58 failed, the T154 set (120 unhandled 'listener of subscribe threw' logs come from
-            untouched host code). Sidecar: accepted non-blocking: saved-subject.test.ts checks the displaced id by text,
-            not under lanes[SUBJECT]; a row under a Retired subject is carried Unread while specs.log 08:40:50Z says
-            rows split the same; lane-moves.ts keeps a local waitOf shadowing world's; sweep-load and sweep.ts claim
-            menuBusy is swept by default (it is not); I29 and R14 citations loose; trailing space at Records.spec:682.
-            Rejected: awaits/onWireAs widening (ids carry their kind, tx.ts#mint); admit-position instance keys (out of
-            scope); steadfast fake hiding a bug (the uninterruptible call is the scenario).
