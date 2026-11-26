@@ -103,12 +103,15 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
    * `Equal.equals`, from what it was last owed; an optimistic value never shows.
    */
   const show = (key: EntryKey, entry: Entry) => {
-    for (const data of Option.toArray(entry.data))
+    if (Option.isSome(entry.data)) {
+      const data = entry.data.value;
+
       for (const { h, placed } of placedOn(key))
         if (!Option.exists(placed.shown, (shown) => Equal.equals(shown, data.value))) {
           setPlacement(h, Option.some({ ...placed, shown: Option.some(data.value) }));
           owe(h, placed, entry, ReadEnding.Landed({ value: data.value }), Origin.Decided());
         }
+    }
   };
 
   // A placement's last key's input and data, for the next key's placeholder.
@@ -137,8 +140,11 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
 
     if (Option.isSome(entry.data)) return show(key, entry);
 
-    for (const slot of Option.toArray(placing.placeholder)) {
-      const given = callSlot(slot, { previous: Option.getOrUndefined(previous), input });
+    if (Option.isSome(placing.placeholder)) {
+      const given = callSlot(placing.placeholder.value, {
+        previous: Option.getOrUndefined(previous),
+        input,
+      });
 
       if (Result.isSuccess(given) && given.success !== undefined)
         owe(h, placed, entry, ReadEnding.Landed({ value: given.success }), Origin.Placeholder());
@@ -190,7 +196,7 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
 
     const previous = previousOf(current);
 
-    for (const p of Option.toArray(at)) hold(p.entry, h, false);
+    if (Option.isSome(at)) hold(at.value.entry, h, false);
 
     held(key, incarnation, operation, input.success);
 
@@ -217,9 +223,9 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
     if (Option.isNone(current) || Placement.$is("Left")(current.value)) return;
 
     const previous = previousOf(current);
+    const placed = Option.filter(current, Placement.$is("Placed"));
 
-    for (const p of Option.toArray(Option.filter(current, Placement.$is("Placed"))))
-      hold(p.entry, h, false);
+    if (Option.isSome(placed)) hold(placed.value.entry, h, false);
 
     setPlacement(h, Option.some(Placement.Left({ previous })));
   };

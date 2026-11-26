@@ -60,7 +60,7 @@ const scopeActive = (
 
   for (const { placings, owner } of levels)
     for (const placing of placings)
-      for (const own of Option.toArray(owner)) {
+      if (Option.isSome(owner)) {
         if (
           Option.exists(
             placing.when,
@@ -76,7 +76,7 @@ const scopeActive = (
         };
 
         // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one owner per placed read: the decision's record
-        active.set(holderName(holder), { holder, placing, owner: own, view });
+        active.set(holderName(holder), { holder, placing, owner: owner.value, view });
       }
 };
 
@@ -131,10 +131,11 @@ const instanceActive = (incarnation: Incarnation, key: AddressKey, active: Map<s
  */
 export const activeIn = (machines: Machines, incarnation: Incarnation, scopes: Scopes) => {
   const active = new Map<string, Active>();
+  const found = Option.fromUndefinedOr(machines.get(incarnation.actor.machine));
 
-  for (const compiled of Option.toArray(
-    Option.fromUndefinedOr(machines.get(incarnation.actor.machine)),
-  ))
+  if (Option.isSome(found)) {
+    const compiled = found.value;
+
     Scopes.$match(scopes, {
       All: () => {
         rootActive(compiled, incarnation, active);
@@ -147,6 +148,7 @@ export const activeIn = (machines: Machines, incarnation: Incarnation, scopes: S
           else instanceActive(incarnation, key, active);
       },
     });
+  }
 
   return active;
 };

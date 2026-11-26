@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
+import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Ref, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Story } from "../../src/host/testing/index.ts";
 import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
@@ -185,15 +185,11 @@ describe("Runtime life (Actors R2, R4, R22, I42)", () => {
   });
 
   it("Actors R2, R4: a failed bootstrap is shared by every later ready with no retry; ensureActor rejects RuntimeNotReady; dispose ends at once", async () => {
-    let tries = 0;
+    const tries = Ref.makeUnsafe(0);
 
     const broken = Layer.effect(
       Lamp,
-      Effect.suspend(() => {
-        tries += 1;
-
-        return Effect.fail("no power");
-      }),
+      Ref.update(tries, (n) => n + 1).pipe(Effect.andThen(Effect.fail("no power"))),
     );
 
     const { runtime, seen } = constructed(Layer.merge(broken, bellOf().layer));
@@ -201,7 +197,7 @@ describe("Runtime life (Actors R2, R4, R22, I42)", () => {
     const second = await Effect.runPromise(Effect.exit(runtime.ready()));
 
     expect(Exit.isFailure(first) && Exit.isFailure(second)).toBe(true);
-    expect(tries).toBe(1);
+    expect(Ref.getUnsafe(tries)).toBe(1);
     expect(codeOf(() => runtime.ensureActor(hall))).toBe("RuntimeNotReady");
 
     await Effect.runPromise(runtime.dispose());

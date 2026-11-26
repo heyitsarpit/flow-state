@@ -314,7 +314,7 @@ const build = (
               }),
             );
 
-          for (const cause of Option.toArray(failure)) failedCleanup(cause);
+          if (Option.isSome(failure)) failedCleanup(failure.value);
 
           return ending;
         }).pipe(
@@ -333,6 +333,8 @@ const build = (
 
     const done = Deferred.makeUnsafe<void>();
     phase = Phase.Closing({ done });
+    const task = numbered;
+    numbered += 1;
 
     run(
       Effect.gen(function* () {
@@ -340,9 +342,6 @@ const build = (
 
         for (const child of children)
           yield* Deferred.await(child.close((found) => void nested.push(...found), "parent"));
-
-        const task = numbered;
-        numbered += 1;
 
         const own = (yield* releaseTraced(scope, traced, name, task)).map((cause) => ({
           cause,
@@ -382,8 +381,10 @@ const build = (
     fork: (key, work, onEnding) => forkJudged(key, work, (ending) => onEnding(ending)),
     forkWhole: (key, work, onExit) => forkJudged(key, work, (_, exit) => onExit(exit)),
     cancel: (key) => {
+      const fiber = FiberMap.getUnsafe(tasks, key);
+
       // oxlint-disable-next-line lint-bomb/no-unsafe-fiber-methods -- a cancel interrupts at once; the task's own judgement settles it
-      for (const fiber of Option.toArray(FiberMap.getUnsafe(tasks, key))) fiber.interruptUnsafe();
+      if (Option.isSome(fiber)) fiber.value.interruptUnsafe();
 
       for (const child of children) child.cancel(key);
     },

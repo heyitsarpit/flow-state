@@ -214,7 +214,7 @@ const runAll = Effect.fn("runAll")(function* (
     }
   }
 
-  for (const o of Option.toArray(other)) o.remove();
+  if (Option.isSome(other)) other.value.remove();
 
   return { env, results, failures, refused: refused.any, capped: capped.any, spawned };
 });

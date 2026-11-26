@@ -236,8 +236,11 @@ export const deepShard = (fixture: string) => {
     expect(DEEP.filter(([id]) => id === fixture && pairOf(id) !== undefined)).toHaveLength(1);
   });
 
-  for (const [id, depth] of DEEP.filter(([d]) => d === fixture))
-    for (const { samples } of Option.toArray(Option.fromUndefinedOr(pairOf(id)))) {
+  for (const [id, depth] of DEEP.filter(([d]) => d === fixture)) {
+    const pair = pairOf(id);
+
+    if (pair !== undefined) {
+      const { samples } = pair;
       let memo = Option.none<Deep>();
 
       const deep = () =>
@@ -266,6 +269,7 @@ export const deepShard = (fixture: string) => {
           expect(deep().reached.matched.has(probe)).toBe(true);
         });
     }
+  }
 };
 
 /**

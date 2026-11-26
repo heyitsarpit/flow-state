@@ -88,11 +88,14 @@ export const makeEmits = (report: (cause: Cause.Cause<unknown>) => void) => {
 
   // One listener hears one emit, if its record names it; a throw is one report.
   const tell = (listener: Listener, e: EvidenceOf<"Emitted">) => {
-    for (const found of Option.toArray(handlerAt(listener.handlers, e.address, e.name))) {
-      const { handler } = found;
+    const found = handlerAt(listener.handlers, e.address, e.name);
+
+    if (Option.isSome(found)) {
+      const entry = found.value;
+      const { handler } = entry;
 
       const ran = Result.try(() =>
-        found.root ? handler(e.payload) : handler(e.payload, found.heard),
+        entry.root ? handler(e.payload) : handler(e.payload, entry.heard),
       );
 
       if (Result.isFailure(ran))

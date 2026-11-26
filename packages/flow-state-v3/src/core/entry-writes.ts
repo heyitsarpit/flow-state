@@ -45,12 +45,17 @@ export const makeEntryWrites = (
    * contract and key name. A change of an entry that does not exist applies nothing.
    */
   const layer = (attempt: AttemptId, writes: ReadonlyArray<ReadWrite>) => {
-    for (const w of writes)
-      for (const { key, entry } of Option.toArray(entryOf(w)))
+    for (const w of writes) {
+      const found = entryOf(w);
+
+      if (Option.isSome(found)) {
+        const { key, entry } = found.value;
         put(key, {
           ...entry,
           layers: [...entry.layers, { attempt, update: w.update, settled: Option.none() }],
         });
+      }
+    }
   };
 
   // An Attempt's updates marked settled now: each is kept until a read asked after it lands.
@@ -120,9 +125,15 @@ export const makeEntryWrites = (
   const byEntry = (writes: ReadonlyArray<ReadWrite>) => {
     const named = new Map<EntryKey, { at: { key: EntryKey; entry: Entry }; ws: ReadWrite[] }>();
 
-    for (const w of writes)
-      for (const at of Option.toArray(entryOf(w)))
-        named.set(at.key, { at, ws: [...(named.get(at.key)?.ws ?? []), w] });
+    for (const w of writes) {
+      const at = entryOf(w);
+
+      if (Option.isSome(at))
+        named.set(at.value.key, {
+          at: at.value,
+          ws: [...(named.get(at.value.key)?.ws ?? []), w],
+        });
+    }
 
     return [...named.values()];
   };
@@ -138,7 +149,9 @@ export const makeEntryWrites = (
   const succeeded = (actor: ActorId, operation: Operation, head: Head, value: unknown) => {
     if (!Operation.$is("Write")(operation)) return;
 
-    for (const slot of Option.toArray(operation.writes)) {
+    if (Option.isSome(operation.writes)) {
+      const slot = operation.writes.value;
+
       const writes = Result.getOrElse(
         Result.try(() => slot.run({ value, input: head.input })),
         () => undefined,

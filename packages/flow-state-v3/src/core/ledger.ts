@@ -497,7 +497,10 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
    * instance there thaws or starts.
    */
   const frozen = (id: OwedId, actor: ActorId) => {
-    for (const row of Option.toArray(find(actor, id))) {
+    const found = find(actor, id);
+
+    if (Option.isSome(found)) {
+      const row = found.value;
       replace(row, Option.some({ ...row, delivery: Delivery.Held() }));
       unreferenced(row);
       tx.act(Act.RowWaits({ row }));

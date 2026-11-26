@@ -27,9 +27,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));",
+        find: "        tx.act(\n          Act.Published({ actor: incarnation.actor, incarnation, why: why.value, shown, emits }),\n        );",
         replace:
-          '          if (!Change.$is("Turn")(change) || sendsOf(change.turn).length > 0)\n          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));',
+          '        if (!Change.$is("Turn")(change) || sendsOf(change.turn).length > 0)\n          tx.act(\n            Act.Published({ actor: incarnation.actor, incarnation, why: why.value, shown, emits }),\n          );',
       },
     ],
   },
@@ -160,8 +160,8 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/tx.ts",
-        find: '    for (const wait of Option.toArray(waitOf(lane))) draft("laneOfWait").set(wait, id);',
-        replace: "    void waitOf;",
+        find: '    if (Option.isSome(wait)) draft("laneOfWait").set(wait.value, id);',
+        replace: "    void wait;",
       },
     ],
   },

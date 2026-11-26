@@ -322,9 +322,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply-mail.ts",
-        find: "        if (context.owes(incarnation)) tx.owe(incarnation.actor);",
+        find: "        if (Option.isSome(after) && context.owes(after.value)) tx.owe(after.value.actor);",
         replace:
-          '        if (context.owes(incarnation) && incarnation.actor.name === "") tx.owe(incarnation.actor);',
+          '        if (Option.isSome(after) && context.owes(after.value) && after.value.actor.name === "")\n          tx.owe(after.value.actor);',
       },
     ],
   },
@@ -418,9 +418,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));",
+        find: "        tx.act(\n          Act.Published({ actor: incarnation.actor, incarnation, why: why.value, shown, emits }),\n        );",
         replace:
-          '          {\n            tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));\n            if (Change.$is("Inputs")(change) && Option.exists(before, (b) => b.issues !== incarnation.issues)) tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));\n          }',
+          '        {\n          tx.act(\n            Act.Published({ actor: incarnation.actor, incarnation, why: why.value, shown, emits }),\n          );\n          if (Change.$is("Inputs")(change) && Option.exists(before, (b) => b.issues !== incarnation.issues))\n            tx.act(\n              Act.Published({ actor: incarnation.actor, incarnation, why: why.value, shown, emits }),\n            );\n        }',
       },
     ],
   },

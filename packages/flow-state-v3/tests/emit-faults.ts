@@ -213,8 +213,8 @@ export const emitFaults: ReadonlyArray<Fault> = [
     "an instance's emit is told only while its instance is still live at the publication",
     "Changes Emits",
     "src/core/apply.ts",
-    "          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));",
-    '          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits: emits.filter((e) => e.address === "" || incarnation.instances.has(e.address)) }));',
+    "        tx.act(\n          Act.Published({ actor: incarnation.actor, incarnation, why: why.value, shown, emits }),\n        );",
+    '        tx.act(\n          Act.Published({\n            actor: incarnation.actor,\n            incarnation,\n            why: why.value,\n            shown,\n            emits: emits.filter((e) => e.address === "" || incarnation.instances.has(e.address)),\n          }),\n        );',
   ),
   one(
     "each-emits-insertion-order",
@@ -239,9 +239,9 @@ export const emitFaults: ReadonlyArray<Fault> = [
       },
       {
         file: "src/host/emits.ts",
-        find: "    for (const found of Option.toArray(handlerAt(listener.handlers, e.address, e.name))) {",
+        find: "    const found = handlerAt(listener.handlers, e.address, e.name);",
         replace:
-          "    const told = `${e.address}/${e.name}/${JSON.stringify(e.payload)}`;\n    if (seen.has(told)) return;\n    seen.add(told);\n    for (const found of Option.toArray(handlerAt(listener.handlers, e.address, e.name))) {",
+          "    const told = `${e.address}/${e.name}/${JSON.stringify(e.payload)}`;\n    if (seen.has(told)) return;\n    seen.add(told);\n    const found = handlerAt(listener.handlers, e.address, e.name);",
       },
     ],
   ),

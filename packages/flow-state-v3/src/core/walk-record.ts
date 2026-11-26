@@ -129,10 +129,21 @@ const movesOf = (walked: Walked) => {
   const moves = new Map<AddressKey, Move>();
 
   for (const [key, changer] of walked.changers)
-    for (const target of Option.toArray(changer.alternative.target))
-      for (const view of Option.toArray(walked.viewOf(key)))
-        if (!walked.ended.has(key))
-          moves.set(key, moveOf(view.compiled, view.state, changer.handler, target, view.history));
+    if (Option.isSome(changer.alternative.target)) {
+      const view = walked.viewOf(key);
+
+      if (Option.isSome(view) && !walked.ended.has(key))
+        moves.set(
+          key,
+          moveOf(
+            view.value.compiled,
+            view.value.state,
+            changer.handler,
+            changer.alternative.target.value,
+            view.value.history,
+          ),
+        );
+    }
 
   return moves;
 };

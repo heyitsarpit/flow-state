@@ -75,9 +75,11 @@ export const makeLanes = (
     if (Move.$is("Answer")(move)) {
       entries.attemptEnded(before, move.channel, move.reason);
 
-      if (move.channel === "success")
-        for (const op of Option.toArray(operationOf(at.actor, at.operation)))
-          entries.succeeded(at.actor, op, head, move.value);
+      if (move.channel === "success") {
+        const op = operationOf(at.actor, at.operation);
+
+        if (Option.isSome(op)) entries.succeeded(at.actor, op.value, head, move.value);
+      }
     } else if (Move.$is("Interrupt")(move) || tx.world().lanes.get(at.id)?.head.id !== before)
       entries.attemptEnded(before, "notSent", "Cancelled");
 
@@ -280,7 +282,7 @@ export const makeLanes = (
       (attempt) => !Option.contains(before, attempt),
     );
 
-    for (const attempt of Option.toArray(minted)) entries.layer(attempt, optimistic);
+    if (Option.isSome(minted)) entries.layer(minted.value, optimistic);
   };
 
   const retry = (
@@ -320,20 +322,20 @@ export const makeLanes = (
 
         // A cancel on an Idle lane lets its Kept rows go, and lets go of a carried lane on its
         // key: the step writes the work record without it.
-        for (const a of Option.toArray(at))
-          if (!tx.world().lanes.has(a.id)) {
-            ledger.letGoKept(incarnation.actor, a.id);
+        if (Option.isSome(at) && !tx.world().lanes.has(at.value.id)) {
+          ledger.letGoKept(incarnation.actor, at.value.id);
 
-            for (const text of Option.toArray(keyTextOf(operation, a.key)))
-              if (carriedOn(incarnation.actor, operation.name, text)) {
-                tx.put(
-                  "carried",
-                  actorKey(incarnation.actor),
-                  carriedOf(incarnation.actor).filter((c) => !holds(c, operation.name, text)),
-                );
-                persistence.saveWork(incarnation.actor);
-              }
+          const text = keyTextOf(operation, at.value.key);
+
+          if (Option.isSome(text) && carriedOn(incarnation.actor, operation.name, text.value)) {
+            tx.put(
+              "carried",
+              actorKey(incarnation.actor),
+              carriedOf(incarnation.actor).filter((c) => !holds(c, operation.name, text.value)),
+            );
+            persistence.saveWork(incarnation.actor);
           }
+        }
 
         applyNamed(operation, incarnation.actor, at, Cue.Cancel());
 
@@ -365,11 +367,16 @@ export const makeLanes = (
   ) => {
     if (applyDisplaced(call, Cue.Answered(settled))) return;
 
-    for (const [id, lane] of Option.toArray(tx.laneWaiting(call)))
+    const waiting = tx.laneWaiting(call);
+
+    if (Option.isSome(waiting)) {
+      const [id, lane] = waiting.value;
+
       if (onWireAs(lane, call)) {
         apply(atOf(id, lane), Cue.Answered(settled));
         sendPromoted(id);
       }
+    }
   };
 
   /**
@@ -378,12 +385,17 @@ export const makeLanes = (
    */
   // FLOW_STATE_ALLOW_UNKNOWN: a progress value has the type its contract's progress Schema decodes.
   const progressed = (call: CallId, value: unknown) => {
-    for (const [id, lane] of Option.toArray(tx.laneWaiting(call)))
+    const waiting = tx.laneWaiting(call);
+
+    if (Option.isSome(waiting)) {
+      const [id, lane] = waiting.value;
+
       if (onWireAs(lane, call))
         persistence.sendLane(id, {
           ...lane,
           head: { ...lane.head, progress: Option.some(value) },
         });
+    }
   };
 
   /**
@@ -395,11 +407,16 @@ export const makeLanes = (
 
     if (applyDisplaced(ticket, cue)) return;
 
-    for (const [id, lane] of Option.toArray(tx.laneWaiting(ticket)))
+    const waiting = tx.laneWaiting(ticket);
+
+    if (Option.isSome(waiting)) {
+      const [id, lane] = waiting.value;
+
       if (awaits(lane, ticket)) {
         apply(atOf(id, lane), cue);
         sendPromoted(id);
       }
+    }
   };
 
   /**

@@ -460,9 +460,9 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
       },
       {
         file: "src/core/apply.ts",
-        find: "          if (ending.drops) dropped(incarnation, ending);",
+        find: "        if (Option.isSome(before) && ending.drops) dropped(before.value, ending);",
         replace:
-          "          if (ending.drops) dropped(incarnation, ending);\n          else\n            for (const instance of incarnation.instances.values())\n              for (const operation of releasesOf(instance, true))\n                releaseOwned(incarnation, instance, operation, workBefore(incarnation.actor));",
+          "        if (Option.isSome(before)) {\n          if (ending.drops) dropped(before.value, ending);\n          else\n            for (const instance of before.value.instances.values())\n              for (const operation of releasesOf(instance, true))\n                releaseOwned(before.value, instance, operation, workBefore(before.value.actor));\n        }",
       },
     ],
   },

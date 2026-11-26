@@ -181,7 +181,8 @@ describe("one message table (Diagnostics O1, O2)", () => {
     expect(pairs.filter(({ diagnostic }) => Option.isNone(diagnostic))).toEqual([]);
 
     for (const { code, diagnostic } of pairs)
-      for (const d of Option.toArray(diagnostic)) {
+      if (Option.isSome(diagnostic)) {
+        const d = diagnostic.value;
         expect([code, d.summary.length > 0, d.help.length > 0]).toEqual([code, true, true]);
 
         for (const format of FORMATS) expect(render(d, format)).toContain(code);

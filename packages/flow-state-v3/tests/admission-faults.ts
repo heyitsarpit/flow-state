@@ -278,8 +278,8 @@ export const admissionFaults: ReadonlyArray<Fault> = [
     [SAVED],
     "a cancel on a carried lane's key leaves it carried",
     "src/core/lanes.ts",
-    "              if (carriedOn(incarnation.actor, operation.name, text)) {",
-    "              if (false) {",
+    "          if (Option.isSome(text) && carriedOn(incarnation.actor, operation.name, text.value)) {",
+    "          if (false) {",
   ),
   fault(
     "dispose-keeps-quarantine",

@@ -30,14 +30,15 @@ export const makePlacements = (tx: Tx, entries: EntrySteps) => {
 
     const operations = tx.machines.get(incarnation.actor.machine)?.operations;
 
-    for (const { holder, placing, owner, view } of active.values())
-      for (const read of Option.toArray(
-        Option.filter(
-          Option.fromUndefinedOr(operations?.get(holder.operation)),
-          Operation.$is("Read"),
-        ),
-      ))
-        entries.place(incarnation, read, placing, callSlot(placing.select, view), owner);
+    for (const { holder, placing, owner, view } of active.values()) {
+      const read = Option.filter(
+        Option.fromUndefinedOr(operations?.get(holder.operation)),
+        Operation.$is("Read"),
+      );
+
+      if (Option.isSome(read))
+        entries.place(incarnation, read.value, placing, callSlot(placing.select, view), owner);
+    }
   };
 
   /**
@@ -45,8 +46,7 @@ export const makePlacements = (tx: Tx, entries: EntrySteps) => {
    * touched follow it; any other change places nothing.
    */
   const decide = (change: Change, written: Option.Option<Incarnation>, scopes: Scopes) => {
-    if (PLACES[change._tag])
-      for (const incarnation of Option.toArray(written)) placeScopes(incarnation, scopes);
+    if (PLACES[change._tag] && Option.isSome(written)) placeScopes(written.value, scopes);
   };
 
   return { decide };

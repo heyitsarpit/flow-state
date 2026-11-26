@@ -104,7 +104,7 @@ const main = Effect.fn("worker")(function* (argv: ReadonlyArray<string>) {
     timeoutMs: Option.getOrElse(numbers.timeoutMs, () => Number.POSITIVE_INFINITY),
   };
 
-  for (const run of Option.toArray(numbers.run)) watchRun(run);
+  if (Option.isSome(numbers.run)) watchRun(numbers.run.value);
 
   const benches = yield* benchesFrom(Option.getOrElse(list, () => BENCHES));
 

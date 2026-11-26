@@ -54,16 +54,26 @@ const scopeLock: ScopeClaims = {
     Predicate.hasProperty(globalThis.navigator, "locks")
       ? Effect.acquireRelease(
           Effect.callback<{ readonly owned: boolean; readonly release: () => void }>((resume) => {
+            let cancelled = false;
+            let releaseLock: () => void = () => undefined;
+
             globalThis.navigator.locks
-              .request(
-                `flow-state/${name}`,
-                { ifAvailable: true },
-                (lock) =>
-                  new Promise<void>((release) =>
-                    resume(Effect.succeed({ owned: lock !== null, release: () => release() })),
-                  ),
-              )
-              .catch(() => resume(Effect.succeed({ owned: true, release: () => undefined })));
+              .request(`flow-state/${name}`, { ifAvailable: true }, (lock) => {
+                if (cancelled) return Promise.resolve();
+
+                return new Promise<void>((release) => {
+                  releaseLock = () => release();
+                  resume(Effect.succeed({ owned: lock !== null, release: releaseLock }));
+                });
+              })
+              .catch(() => {
+                if (!cancelled) resume(Effect.succeed({ owned: true, release: () => undefined }));
+              });
+
+            return Effect.sync(() => {
+              cancelled = true;
+              releaseLock();
+            });
           }),
           (held) => Effect.sync(() => held.release()),
         ).pipe(Effect.map((held) => (held.owned ? "Owner" : "Second")))

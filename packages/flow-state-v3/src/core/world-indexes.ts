@@ -15,7 +15,9 @@ const indexesOf = (world: World) => {
     const key = actorKey(lane.actor);
     lanesOfActor.set(key, (lanesOfActor.get(key) ?? new Set()).add(id));
 
-    for (const wait of Option.toArray(waitOf(lane))) laneOfWait.set(wait, id);
+    const wait = waitOf(lane);
+
+    if (Option.isSome(wait)) laneOfWait.set(wait.value, id);
   }
 
   for (const incarnation of world.incarnations.values())
@@ -37,11 +39,14 @@ const indexesOf = (world: World) => {
 const alarmsOfActorIn = (world: World) => {
   const alarmsOfActor = new Map<string, Set<string>>();
 
-  for (const [key, { alarm }] of world.alarms)
-    for (const actor of Option.toArray(alarmActor(alarm))) {
-      const holder = actorKey(actor);
+  for (const [key, { alarm }] of world.alarms) {
+    const actor = alarmActor(alarm);
+
+    if (Option.isSome(actor)) {
+      const holder = actorKey(actor.value);
       alarmsOfActor.set(holder, (alarmsOfActor.get(holder) ?? new Set()).add(key));
     }
+  }
 
   return alarmsOfActor;
 };

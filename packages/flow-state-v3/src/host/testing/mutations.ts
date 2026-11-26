@@ -85,9 +85,11 @@ const objectsIn = (root: Json) => {
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
     if (isList(next)) stack.push(...next.toReversed());
 
-    for (const object of Option.toArray(objectOf(next))) {
-      out.push(object);
-      stack.push(...Object.values(object).toReversed());
+    const object = objectOf(next);
+
+    if (Option.isSome(object)) {
+      out.push(object.value);
+      stack.push(...Object.values(object.value).toReversed());
     }
   }
 

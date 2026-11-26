@@ -87,9 +87,14 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
       Alarm.$match(alarm, {
         Bound: () => boundPassed(),
         Silent: ({ ticket }) => {
-          for (const [, lane] of Option.toArray(tx.laneWaiting(ticket)))
+          const waiting = tx.laneWaiting(ticket);
+
+          if (Option.isSome(waiting)) {
+            const [, lane] = waiting.value;
+
             if (awaits(lane, ticket))
               tx.act(Act.Silent({ operation: lane.operation, attempt: lane.head.id }));
+          }
         },
         Release: ({ call }) => {
           for (const actor of entries.releaseDue(call))

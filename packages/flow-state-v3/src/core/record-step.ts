@@ -307,9 +307,9 @@ export const workFromFive = (
 
       const entry = yield* laneOf(l.record, l.keyText, unknown);
 
-      for (const json of Option.toArray(entry)) {
+      if (Option.isSome(entry)) {
         const root = body.lanes[""] ?? {};
-        root[l.operation] = { ...root[l.operation], [l.keyText]: json };
+        root[l.operation] = { ...root[l.operation], [l.keyText]: entry.value };
         body.lanes[""] = root;
       }
     }

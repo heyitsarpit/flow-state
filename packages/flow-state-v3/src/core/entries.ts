@@ -379,12 +379,18 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
    */
   const refetch = (incarnation: Incarnation, operation: string, owner: OwnedBy) => {
     const h = { life: incarnation.id, operation, subject: subjectOf(owner) };
+    const slot = slotOf(h);
 
-    for (const slot of Option.toArray(slotOf(h)))
-      apply(slot.entry, Cue.Ask({ asker: Option.some({ h, slot }), refetch: true }));
+    if (Option.isSome(slot))
+      apply(
+        slot.value.entry,
+        Cue.Ask({ asker: Option.some({ h, slot: slot.value }), refetch: true }),
+      );
 
-    for (const placed of Option.toArray(Option.filter(placementOf(h), Placement.$is("Placed"))))
-      apply(placed.entry, Cue.Ask({ asker: Option.none(), refetch: true }));
+    const placed = Option.filter(placementOf(h), Placement.$is("Placed"));
+
+    if (Option.isSome(placed))
+      apply(placed.value.entry, Cue.Ask({ asker: Option.none(), refetch: true }));
   };
 
   // Every entry of a read's contract whose key holds a partial key's fields.

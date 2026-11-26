@@ -171,8 +171,8 @@ const firstUnknowns = (rows: ReadonlyArray<Owed>) => {
   const first = new Map<string, Owed>();
 
   for (const row of rows)
-    for (const attempt of Option.toArray(row.attempt))
-      if (row.channel === "unknown" && !first.has(attempt)) first.set(attempt, row);
+    if (Option.isSome(row.attempt) && row.channel === "unknown" && !first.has(row.attempt.value))
+      first.set(row.attempt.value, row);
 
   return first;
 };
@@ -203,7 +203,8 @@ const savedRows = (rows: ReadonlyArray<Owed>, heads: ReadonlySet<string>) => {
   const firstFinal = new Map<string, number>();
 
   for (const [at, row] of rows.entries())
-    for (const attempt of Option.toArray(row.attempt)) {
+    if (Option.isSome(row.attempt)) {
+      const attempt = row.attempt.value;
       last.set(attempt, at);
 
       if (row.channel !== "unknown" && !firstFinal.has(attempt)) firstFinal.set(attempt, at);

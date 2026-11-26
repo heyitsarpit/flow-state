@@ -31,7 +31,7 @@ describe("bench declarations", () => {
     const turnOf = (id: string) => `turn.${id.replace("/", ".")}.per-turn-ms`;
 
     for (const m of manifests) {
-      for (const story of Option.toArray(m.long)) expect(ids.has(turnOf(story.id))).toBe(true);
+      if (Option.isSome(m.long)) expect(ids.has(turnOf(m.long.value.id))).toBe(true);
 
       for (const b of m.bench.stories) {
         const id = Option.match(b.size, {
@@ -63,8 +63,10 @@ describe("bench tiers", () => {
     const series = new Map<string, Array<{ n: number; stress: boolean }>>();
 
     for (const b of benches)
-      for (const s of Option.toArray(b.series))
+      if (Option.isSome(b.series)) {
+        const s = b.series.value;
         series.set(s.name, [...(series.get(s.name) ?? []), { n: b.size.n, stress: b.stress }]);
+      }
 
     const quick = select("quick");
 

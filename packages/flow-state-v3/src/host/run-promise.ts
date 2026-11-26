@@ -1,4 +1,4 @@
-import { Effect, Exit, Option } from "effect";
+import { Effect, Exit, Option, Ref } from "effect";
 import { endedBy, Verdict } from "../core/life.ts";
 import { Input } from "../core/step.ts";
 import { flowError, lifeRejection } from "../error.ts";
@@ -13,7 +13,7 @@ import { type Driver, provided } from "./driver.ts";
  */
 export const makeRunPromise = <R>(driver: Driver) => {
   // Each call's Owner is numbered in the order calls are admitted.
-  let runs = 0;
+  const runs = Ref.makeUnsafe(0);
 
   const admitted = <A, E>(effect: Effect.Effect<A, E, R>, signal: Option.Option<AbortSignal>) =>
     Effect.gen(function* () {
@@ -27,21 +27,32 @@ export const makeRunPromise = <R>(driver: Driver) => {
         );
 
       const services = provided(effect);
-      const call = driver.work.child(`run ${runs}`);
-      runs += 1;
+      const runNumber = yield* Ref.getAndUpdate(runs, (n) => n + 1);
+      const call = driver.work.child(`run ${runNumber}`);
 
       // The one who ends this call hears its cleanup's failure; the whole Exit already keeps it.
       const end = () => call.stop(() => undefined);
 
       const exit = yield* Effect.callback<Exit.Exit<A, E>>((resume) => {
+        let cancelled = false;
+
         // A signal aborted already ends the call before its Effect starts.
-        for (const s of Option.toArray(signal))
-          if (s.aborted) end();
-          else s.addEventListener("abort", end, { once: true });
+        if (Option.isSome(signal)) {
+          if (signal.value.aborted) end();
+          else signal.value.addEventListener("abort", end, { once: true });
+        }
 
         call.forkWhole("run", services, (whole) => {
-          for (const s of Option.toArray(signal)) s.removeEventListener("abort", end);
-          resume(Effect.succeed(whole));
+          if (Option.isSome(signal)) signal.value.removeEventListener("abort", end);
+
+          if (!cancelled) resume(Effect.succeed(whole));
+          end();
+        });
+
+        return Effect.sync(() => {
+          cancelled = true;
+
+          if (Option.isSome(signal)) signal.value.removeEventListener("abort", end);
           end();
         });
       });

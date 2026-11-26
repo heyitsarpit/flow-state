@@ -48,21 +48,31 @@ export const makeEntryStore = (tx: Tx, persistence: Persistence) => {
   const changed = (before: Option.Option<Entry>, after: Entry) => {
     if (Option.exists(before, (b) => b.data === after.data)) return;
 
-    for (const { read, codec } of Option.toArray(savedReadOf(after)))
-      for (const key of Option.toArray(recordKeyOf(after, read)))
+    const saved = savedReadOf(after);
+
+    if (Option.isSome(saved)) {
+      const { read, codec } = saved.value;
+      const key = recordKeyOf(after, read);
+
+      if (Option.isSome(key))
         persistence.saveEntry(
-          key,
+          key.value,
           Option.flatMap(after.data, (d) => entryText(codec, d.value, d.at)),
         );
+    }
   };
 
   /**
    * An entry was removed by its last hold's collection: its saved entry goes with it.
    */
   const removed = (entry: Entry) => {
-    for (const { read } of Option.toArray(savedReadOf(entry)))
-      for (const key of Option.toArray(recordKeyOf(entry, read)))
-        persistence.saveEntry(key, Option.none());
+    const saved = savedReadOf(entry);
+
+    if (Option.isSome(saved)) {
+      const key = recordKeyOf(entry, saved.value.read);
+
+      if (Option.isSome(key)) persistence.saveEntry(key.value, Option.none());
+    }
   };
 
   // A saved entry's read: the one Read of its contract the build saves on the device.

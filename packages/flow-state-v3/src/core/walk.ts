@@ -212,8 +212,9 @@ const fill = (
     }),
     {
       Chosen: (chosen) => {
-        for (const index of Option.toArray(visit(w, host, chosen, cause, event, path)))
-          walkOut(w, index, host, path);
+        const index = visit(w, host, chosen, cause, event, path);
+
+        if (Option.isSome(index)) walkOut(w, index.value, host, path);
       },
       Defect: ({ slot }) => refuse(w, "GuardDefect", slot),
       Declined: () => refuse(w, "InvalidTurn", event.tag),
@@ -230,16 +231,19 @@ const reach = (
   event: { readonly payload: Values; readonly from: number },
   path: ReadonlyArray<string>,
 ) => {
-  for (const view of Option.toArray(viewOf(w, target.at))) {
+  const viewOpt = viewOf(w, target.at);
+
+  if (Option.isSome(viewOpt)) {
+    const view = viewOpt.value;
     const scoped = inputOf(w, w.input, view, event.payload, raise.event);
 
     Selected.$match(choose(scoped, levelsOf(scoped), { ...view, memory: view.before }), {
       Chosen: (chosen) => {
         const heard = { tag: raise.event, payload: event.payload };
         const cause = PartCause.Raise({ from: event.from });
+        const index = visit(w, view, chosen, cause, heard, path);
 
-        for (const index of Option.toArray(visit(w, view, chosen, cause, heard, path)))
-          walkOut(w, index, view, path);
+        if (Option.isSome(index)) walkOut(w, index.value, view, path);
       },
       Defect: ({ slot }) => refuse(w, "GuardDefect", slot),
       Declined: () => refuse(w, "InvalidTurn", raise.slot),
@@ -310,9 +314,9 @@ const raiseInto = (
 
   const from = w.parts.indexOf(visited);
 
-  for (const value of Option.toArray(payload))
+  if (Option.isSome(payload))
     for (const target of targets)
-      if (walkingOn(w)) reach(w, target, raise, { payload: value, from }, path);
+      if (walkingOn(w)) reach(w, target, raise, { payload: payload.value, from }, path);
 };
 
 // A port's payload into the host's filling, as a part in the host scope.
@@ -325,11 +329,19 @@ const hand = (
   event: { readonly tag: string; readonly payload: Option.Option<Values> },
   path: ReadonlyArray<string>,
 ) => {
-  for (const payload of Option.toArray(event.payload))
-    for (const [host, alternatives] of Option.toArray(
-      Option.all([viewOf(w, view.host), port.filling]),
-    ))
-      fill(w, host, { node: slot.at, alternatives }, cause, { tag: event.tag, payload }, path);
+  if (Option.isSome(event.payload)) {
+    const host = viewOf(w, view.host);
+
+    if (Option.isSome(host) && Option.isSome(port.filling))
+      fill(
+        w,
+        host.value,
+        { node: slot.at, alternatives: port.filling.value },
+        cause,
+        { tag: event.tag, payload: event.payload.value },
+        path,
+      );
+  }
 };
 
 // A callback the part's own instance notifies its host of (W11).
@@ -340,7 +352,8 @@ const notifyHost = (
   notify: Notify,
   path: ReadonlyArray<string>,
 ) => {
-  for (const slot of Option.toArray(view.slot)) {
+  if (Option.isSome(view.slot)) {
+    const slot = view.slot.value;
     const port = portOf(slot, "callbacks", notify.callback);
 
     const from = {
@@ -366,7 +379,8 @@ const exitHost = (
   exit: ExitTo,
   path: ReadonlyArray<string>,
 ) => {
-  for (const slot of Option.toArray(view.slot)) {
+  if (Option.isSome(view.slot)) {
+    const slot = view.slot.value;
     const port = portOf(slot, "exits", exit.exit);
 
     const from = {
@@ -402,8 +416,8 @@ function walkOut(w: Walking, from: number, view: View, path: ReadonlyArray<strin
   for (const notify of visited.alternative.notifies)
     if (walkingOn(w)) notifyHost(w, view, visited, notify, here);
 
-  for (const exit of Option.toArray(visited.alternative.exit))
-    if (walkingOn(w)) exitHost(w, view, visited, exit, here);
+  if (Option.isSome(visited.alternative.exit) && walkingOn(w))
+    exitHost(w, view, visited, visited.alternative.exit.value, here);
 }
 
 // One abandoned instance's callbacks, each into its host's filling with everything it notifies.
@@ -412,8 +426,11 @@ const tell = (w: Walking, instance: Instance) => {
     f.abandoned.flatMap((a) => (a._tag === "Notify" ? [a.notify] : [])),
   );
 
-  for (const notify of told)
-    for (const view of Option.toArray(endedViewOf(w, instance.at))) {
+  for (const notify of told) {
+    const viewOpt = endedViewOf(w, instance.at);
+
+    if (Option.isSome(viewOpt)) {
+      const view = viewOpt.value;
       const port = portOf(instance.slot, "callbacks", notify.callback);
       const cause = PartCause.Abandoned({ of: instance.at });
 
@@ -428,6 +445,7 @@ const tell = (w: Walking, instance: Instance) => {
 
       hand(w, view, instance.slot, port, cause, { tag: notify.callback, payload }, []);
     }
+  }
 };
 
 // The rounds after the walk: the abandoned instances' callbacks in step order, then a reconcile,
@@ -477,7 +495,7 @@ export const runTurn = (input: TurnInput): TurnResult => {
 
       settle(w, true, false, true);
 
-      for (const index of Option.toArray(first)) walkOut(w, index, view, []);
+      if (Option.isSome(first)) walkOut(w, first.value, view, []);
 
       rounds(w);
 

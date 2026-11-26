@@ -36,11 +36,12 @@ export const makeMail =
   ) =>
     Change.$match(change, {
       Begin: () => {
-        for (const incarnation of Option.toArray(after))
-          if (context.owes(incarnation)) tx.owe(incarnation.actor);
+        if (Option.isSome(after) && context.owes(after.value)) tx.owe(after.value.actor);
       },
       Turn: ({ turn }) => {
-        for (const incarnation of Option.toArray(after)) {
+        if (Option.isSome(after)) {
+          const incarnation = after.value;
+
           if (
             Option.exists(
               before,
@@ -60,7 +61,9 @@ export const makeMail =
       Refused: () => undefined,
       Unturned: () => undefined,
       Inputs: ({ read }) => {
-        for (const incarnation of Option.toArray(after))
+        if (Option.isSome(after)) {
+          const incarnation = after.value;
+
           tx.front(
             read.events.map((event) =>
               Mail.Event({
@@ -71,12 +74,15 @@ export const makeMail =
               }),
             ),
           );
+        }
       },
       Lanes: () => undefined,
       Settled: () => undefined,
       Shown: () => undefined,
       Use: () => {
-        for (const incarnation of Option.toArray(after))
+        if (Option.isSome(after)) {
+          const incarnation = after.value;
+
           for (const { tracked, run, scope } of overdue)
             tx.enqueue(
               Mail.Firing({
@@ -88,9 +94,12 @@ export const makeMail =
                 arming: run.arming,
               }),
             );
+        }
       },
       End: ({ how }) => {
-        for (const incarnation of Option.toArray(before)) {
+        if (Option.isSome(before)) {
+          const incarnation = before.value;
+
           if (ENDS[how._tag].releases) context.unbind(incarnation);
 
           // An event its mailbox held finds its actor gone: it is unhandled, never dropped unseen.

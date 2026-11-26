@@ -153,11 +153,10 @@ const abandonOf = (compile: Compile, element: Container, at: Path) => {
       ? Option.some(internalsOf<ActionInternals>("action", element).make(at.join(".")))
       : Option.none();
 
-  for (const cancel of Option.toArray(action))
-    if (cancel._tag === "Cancel")
-      return Option.some(
-        Abandon.Cancel({ operation: cancel.operation, onDispose: cancel.onDispose }),
-      );
+  if (Option.isSome(action) && action.value._tag === "Cancel")
+    return Option.some(
+      Abandon.Cancel({ operation: action.value.operation, onDispose: action.value.onDispose }),
+    );
 
   compile.findings.push(invalid(at, "WrongKind", { about: "abandoned" }));
 

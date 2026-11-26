@@ -100,8 +100,10 @@ export const seriesLines = (results: ReadonlyArray<Result>) => {
   const named = new Map<string, Array<Result>>();
 
   for (const r of results)
-    for (const s of Option.toArray(r.bench.series))
+    if (Option.isSome(r.bench.series)) {
+      const s = r.bench.series.value;
       named.set(s.name, [...(named.get(s.name) ?? []), r]);
+    }
 
   return [...named.entries()].flatMap(([name, members]) => {
     const points = members.map((m) => ({ n: m.bench.size.n, value: m.median }));

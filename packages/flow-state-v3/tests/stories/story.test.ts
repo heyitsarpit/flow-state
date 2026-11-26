@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Ref, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { stories as payStories } from "../../fixtures/shop/stories/usual.ts";
 import { account, bank, bankSetup } from "../../fixtures/transfers/app.ts";
@@ -46,25 +46,25 @@ const data = (cut: Cut) => ({ now: cut.now, inspection: cut.inspection, records:
 
 describe("Story", () => {
   it("is an inert chain: no Layer is built until run(), and a prefix is unchanged by its branches (Stories R1, R2, I1, I2)", async () => {
-    let built = 0;
-    const counted = Layer.merge(BankFake, Layer.effectDiscard(Effect.sync(() => void built++)));
+    const built = Ref.makeUnsafe(0);
+    const counted = Layer.merge(BankFake, Layer.effectDiscard(Ref.update(built, (n) => n + 1)));
     const prefix = Story.app(bankSetup, { id: "story/inert", fixtures: [counted] }).ensure(account);
     const one = prefix.send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }));
     const two = prefix.send(account, Transfers.E.Send({ transferId: "t2", cents: 600 })).reload();
 
-    expect(built).toBe(0);
+    expect(Ref.getUnsafe(built)).toBe(0);
     expect(prefix.steps.map((s) => s._tag)).toEqual(["ensure"]);
     expect(one.steps.map((s) => s._tag)).toEqual(["ensure", "send"]);
     expect(two.steps.map((s) => s._tag)).toEqual(["ensure", "send", "reload"]);
 
     const ran = checked(await one.run());
 
-    expect(built).toBe(1);
+    expect(Ref.getUnsafe(built)).toBe(1);
     expect(endings(ran.evidence)).toEqual(["success success"]);
 
     checked(await two.run());
 
-    expect(built).toBe(3);
+    expect(Ref.getUnsafe(built)).toBe(3);
   });
 
   it("runs its own steps given back as data like run() (Stories R2, I3)", async () => {
@@ -78,13 +78,13 @@ describe("Story", () => {
   });
 
   it("never builds the setup's own services, so a Story's tab runs on its fixtures (Stories R7, I19)", async () => {
-    let setupBuilt = 0;
+    const setupBuilt = Ref.makeUnsafe(0);
 
     const counting = runtimeSetup({
       app: bank,
       services: Layer.merge(
         Layer.merge(BankFake.pipe(Layer.provide(Fake.world)), layerIndexedDb()),
-        Layer.effectDiscard(Effect.sync(() => void setupBuilt++)),
+        Layer.effectDiscard(Ref.update(setupBuilt, (n) => n + 1)),
       ),
       scope: "bank",
       persistence: { captureMs: 0 },
@@ -98,7 +98,7 @@ describe("Story", () => {
         .run(),
     );
 
-    expect(setupBuilt).toBe(0);
+    expect(Ref.getUnsafe(setupBuilt)).toBe(0);
     expect(endings(run.evidence)).toEqual(["success success"]);
   });
 
@@ -240,7 +240,7 @@ describe("Story", () => {
   });
 
   it("Stories I7: the 10,001st turn of one instant rejects the run before it executes", async () => {
-    let commits = 0;
+    const commits = Ref.makeUnsafe(0);
 
     const ping = transaction({
       id: "Ping/ping",
@@ -248,7 +248,7 @@ describe("Story", () => {
       key: ["id"],
       concurrency: "reject",
       services: [],
-      commit: () => Effect.sync(() => void commits++).pipe(Effect.as({})),
+      commit: () => Ref.update(commits, (n) => n + 1).pipe(Effect.as({})),
     });
 
     const Pinger = definition({
@@ -289,7 +289,7 @@ describe("Story", () => {
     );
 
     expect(fault instanceof StoryTurnLimit).toBe(true);
-    expect(commits).toBe(10_000);
+    expect(Ref.getUnsafe(commits)).toBe(10_000);
   });
 
   it("rejects a step whose settle never ends with StoryTurnLimit Settle (Stories R6)", async () => {

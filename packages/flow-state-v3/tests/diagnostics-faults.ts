@@ -150,7 +150,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/driver.ts",
-        find: "    for (const work of Option.toArray(workOfCall(world, id))) workOfTask.set(key, work);",
+        find: "    const work = workOfCall(world, id);\n\n    if (Option.isSome(work)) workOfTask.set(key, work.value);",
         replace: "    void workOfCall;",
       },
     ],
@@ -176,7 +176,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/main.ts",
-        find: "    Effect.catchCause(() => refused(commandDied)),",
+        find: "    Effect.catchCause((_cause) => refused(commandDied)),",
         replace: "    Effect.catchCause((cause) => Effect.as(Console.error(String(cause)), 2)),",
       },
     ],

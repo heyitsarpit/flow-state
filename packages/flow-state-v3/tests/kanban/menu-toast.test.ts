@@ -34,6 +34,8 @@ const served = () => {
               archived.push(card);
               resume(Effect.void);
             });
+
+            return Effect.void;
           }),
         restore: ({ card }) => Effect.sync(() => void restored.push(card)),
       }),

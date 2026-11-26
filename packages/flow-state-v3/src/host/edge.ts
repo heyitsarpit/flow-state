@@ -88,8 +88,8 @@ export const makeEdge = (
 
     if (closed) options.lost();
 
-    for (const issued of Option.toArray(next.issue)) {
-      waitingCaptures.push(issued);
+    if (Option.isSome(next.issue)) {
+      waitingCaptures.push(next.issue.value);
 
       // A page hiding or going away captures inside its own listener call, as it may freeze
       // next, and a wake in its own task; an issue a step asked for captures in the next host

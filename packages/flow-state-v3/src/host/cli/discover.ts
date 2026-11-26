@@ -74,12 +74,12 @@ export const insideRoot = (path: Path.Path, root: string, file: string) => {
  */
 export const load = Effect.fn("load")(function* (file: string, what: string) {
   const path = yield* Path.Path;
-  const url = yield* Effect.mapError(path.toFileUrl(file), () => failed("NotLoaded", what));
+  const url = yield* Effect.mapError(path.toFileUrl(file), (_error) => failed("NotLoaded", what));
 
   // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: loading a project's own module is a dynamic import, a Promise.
   return yield* Effect.tryPromise<Module, FlowError>({
     try: () => import(url.href),
-    catch: () => failed("NotLoaded", what),
+    catch: (_error) => failed("NotLoaded", what),
   });
 });
 
@@ -87,7 +87,7 @@ const matches = Effect.fn("matches")(function* (root: string, pattern: string) {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
 
-  const files = yield* Effect.mapError(fs.glob(pattern, { root }), () =>
+  const files = yield* Effect.mapError(fs.glob(pattern, { root }), (_error) =>
     failed("GlobUnreadable", pattern),
   );
 
@@ -96,7 +96,7 @@ const matches = Effect.fn("matches")(function* (root: string, pattern: string) {
   // Where a path really is, its links followed: a link inside the root may lead out of it. One
   // that cannot be followed is named with the glob being matched.
   const real = (file: string) =>
-    Effect.mapError(fs.realPath(path.resolve(root, file)), () =>
+    Effect.mapError(fs.realPath(path.resolve(root, file)), (_error) =>
       failed("GlobUnreadable", file, Option.some(pattern)),
     );
 
@@ -151,9 +151,8 @@ export const configAt = Effect.fn("configAt")(function* (root: string) {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
 
-  const marked = yield* Effect.orElseSucceed(
-    fs.exists(path.join(root, "package.json")),
-    () => false,
+  const marked = yield* Effect.catch(fs.exists(path.join(root, "package.json")), (_error) =>
+    Effect.succeed(false),
   );
 
   if (!marked) return yield* failed("Missing", "package.json");

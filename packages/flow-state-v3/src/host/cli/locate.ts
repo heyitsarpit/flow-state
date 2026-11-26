@@ -265,9 +265,11 @@ const exportsFrom = Effect.fn("exportsFrom")(function* (root: string, entry: str
     if (!read.has(file)) {
       read.add(file);
 
-      for (const module of Option.toArray(yield* parsed(file))) {
-        pending.push(...importedBy(file, module.program));
-        found.push(...(yield* writtenIn(root, file, module)));
+      const module = yield* parsed(file);
+
+      if (Option.isSome(module)) {
+        pending.push(...importedBy(file, module.value.program));
+        found.push(...(yield* writtenIn(root, file, module.value)));
       }
     }
 
@@ -290,7 +292,9 @@ export const locator = Effect.fn("locator")(function* (root: string, entry: stri
   for (const found of (yield* exportsFrom(root, entry)).toReversed()) {
     written.set(found.value, found.written);
 
-    for (const id of Option.toArray(namedId(found.value))) byId.set(id, found.written);
+    const id = namedId(found.value);
+
+    if (Option.isSome(id)) byId.set(id.value, found.written);
   }
 
   const locationOf = (w: Written, at: ReadonlyArray<Segment>) =>

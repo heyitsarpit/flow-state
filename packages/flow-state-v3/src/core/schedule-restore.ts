@@ -358,9 +358,11 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
   const decodedIn = (scoped: Scoped, entries: ReadonlyArray<WakeEntry>) => {
     const decoded = new Map<string, Scheduled>();
 
-    for (const entry of entries)
-      for (const scheduled of Option.toArray(scheduledOf(scoped, entry)))
-        decoded.set(entry.schedule.name, scheduled);
+    for (const entry of entries) {
+      const scheduled = scheduledOf(scoped, entry);
+
+      if (Option.isSome(scheduled)) decoded.set(entry.schedule.name, scheduled.value);
+    }
 
     return decoded;
   };
@@ -481,12 +483,15 @@ export const wakeEntries = (
   const entries: Array<WakeEntry> = [];
 
   for (const path of machines.get(machine)?.states.get(state)?.chain ?? [])
-    for (const schedule of declared(path))
-      for (const entry of Option.toArray(Option.fromUndefinedOr(saved[path]?.[schedule.name])))
-        for (const kept of Option.toArray(
-          entryOf(Option.fromUndefinedOr(machines.get(machine)), schedule, entry),
-        ))
-          entries.push(kept);
+    for (const schedule of declared(path)) {
+      const entry = Option.fromUndefinedOr(saved[path]?.[schedule.name]);
+
+      if (Option.isSome(entry)) {
+        const kept = entryOf(Option.fromUndefinedOr(machines.get(machine)), schedule, entry.value);
+
+        if (Option.isSome(kept)) entries.push(kept.value);
+      }
+    }
 
   return entries;
 };

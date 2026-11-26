@@ -249,9 +249,9 @@ const slotsOf = (
 
     if (Result.isFailure(provider) || Result.isFailure(selection)) return [`slots.${slot}`];
 
-    for (const p of Option.toArray(provider.success)) into.context.set(slot, p);
+    if (Option.isSome(provider.success)) into.context.set(slot, provider.success.value);
 
-    for (const s of Option.toArray(selection.success)) into.seen.set(slot, s);
+    if (Option.isSome(selection.success)) into.seen.set(slot, selection.success.value);
 
     return baselinesOf(compiled, slot, declared, entry, into);
   });

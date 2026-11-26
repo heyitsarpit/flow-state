@@ -139,9 +139,9 @@ const spawnWorker = (
 
     const arm = () => {
       clearTimeout(timers.bench);
+      const next = ids[state.got.length];
 
-      for (const next of Option.toArray(Option.fromUndefinedOr(ids[state.got.length])))
-        timers.bench = setTimeout(() => kill("bench"), timeoutFor(next));
+      if (next !== undefined) timers.bench = setTimeout(() => kill("bench"), timeoutFor(next));
     };
 
     live.add(pid);
@@ -255,8 +255,8 @@ export const measure = Effect.fn("measure")(function* (
   const capped = { any: false };
 
   for (let n = 0; n < batch.workers && !capped.any; n += 1) {
-    for (const pkg of Option.toArray(other)) {
-      const run = yield* workerRun(pkg, batch, options, deadline, live);
+    if (Option.isSome(other)) {
+      const run = yield* workerRun(other.value, batch, options, deadline, live);
       theirs.push(...run.reports);
       spawned.push(...run.spawned);
       capped.any ||= run.capped;

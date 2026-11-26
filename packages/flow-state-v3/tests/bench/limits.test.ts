@@ -87,8 +87,10 @@ describe.skipIf(!switchedOn("FLOW_BENCH_LIMITS"))("bench limits", () => {
     const smallest = new Map<string, number>();
 
     for (const b of benches)
-      for (const s of Option.toArray(b.series))
+      if (Option.isSome(b.series)) {
+        const s = b.series.value;
         smallest.set(s.name, Math.min(smallest.get(s.name) ?? Number.POSITIVE_INFINITY, b.size.n));
+      }
 
     expect(
       dev.every((b) =>

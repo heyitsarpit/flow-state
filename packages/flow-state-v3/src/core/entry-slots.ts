@@ -89,17 +89,20 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
    * Serve: the asking slot is owed the data with each live update applied; no request.
    */
   const serve = (asker: Asker, entry: Entry) => {
-    for (const { h, slot } of Option.toArray(asker))
-      for (const data of Option.toArray(entry.data))
-        owe(h, slot, entry, ReadEnding.Landed({ value: viewOf(entry, data.value) }));
+    if (Option.isSome(asker) && Option.isSome(entry.data)) {
+      const { h, slot } = asker.value;
+      owe(h, slot, entry, ReadEnding.Landed({ value: viewOf(entry, entry.data.value.value) }));
+    }
   };
 
   /**
    * The asking slot waits for the entry's request.
    */
   const wait = (asker: Asker) => {
-    for (const { h, slot } of Option.toArray(asker))
+    if (Option.isSome(asker)) {
+      const { h, slot } = asker.value;
       setSlot(h, Option.some({ ...slot, waiting: true }));
+    }
   };
 
   /**
@@ -149,11 +152,12 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
 
     const key = entryKeyOf(operation.contract, text.value);
     const h = { life: incarnation.id, operation: operation.name, subject: subjectOf(owner) };
+    const existing = slotOf(h);
 
-    for (const slot of Option.toArray(slotOf(h))) {
-      if (slot.waiting) tx.act(Act.ReadReplaced({ operation: operation.name }));
+    if (Option.isSome(existing)) {
+      if (existing.value.waiting) tx.act(Act.ReadReplaced({ operation: operation.name }));
 
-      if (slot.entry !== key) hold(slot.entry, h, false);
+      if (existing.value.entry !== key) hold(existing.value.entry, h, false);
     }
 
     const slot = { entry: key, actor: incarnation.actor, owner, waiting: false };
@@ -168,9 +172,11 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
    * A read's cancel: its slot is dropped with no row.
    */
   const cancel = (h: Holder) => {
-    for (const slot of Option.toArray(slotOf(h))) {
+    const slot = slotOf(h);
+
+    if (Option.isSome(slot)) {
       setSlot(h, Option.none());
-      hold(slot.entry, h, false);
+      hold(slot.value.entry, h, false);
     }
   };
 

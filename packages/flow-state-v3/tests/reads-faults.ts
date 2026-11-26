@@ -161,8 +161,8 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/runtime.ts",
-        find: "    for (const error of Option.toArray(missingServices([...machines.values()], services)))",
-        replace: "    for (const error of Option.toArray(missingServices([], services)))",
+        find: "    const error = missingServices([...machines.values()], services);",
+        replace: "    const error = missingServices([], services);",
       },
     ],
   },

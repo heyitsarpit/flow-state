@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Predicate, Schema } from "effect";
+import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Predicate, Ref, Schema } from "effect";
 import { describe, it } from "vite-plus/test";
 import {
   actorRef,
@@ -275,11 +275,14 @@ describe("Runtime", () => {
   });
 
   it("ready() runs the bootstrap once; every caller shares it (Actors R2, I2, I3)", () => {
-    let built = 0;
+    const built = Ref.makeUnsafe(0);
 
     const counted = Layer.effect(
       Bell,
-      Effect.sync(() => ((built += 1), Bell.of({ ring: Effect.succeed }))),
+      Effect.as(
+        Ref.update(built, (n) => n + 1),
+        Bell.of({ ring: Effect.succeed }),
+      ),
     );
 
     const runtime = runtimeSetup({ app: doors, services: counted }).construct();
@@ -287,7 +290,7 @@ describe("Runtime", () => {
     Effect.runSync(runtime.ready());
     Effect.runSync(runtime.ready());
 
-    assert.strictEqual(built, 1);
+    assert.strictEqual(Ref.getUnsafe(built), 1);
   });
 
   it("a commit whose input cannot encode declines Unencodable and is never sent (WriteLanes R12)", () => {

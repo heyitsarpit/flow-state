@@ -727,10 +727,13 @@ const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, dept
   const witness = (summary: string, first: ReadonlyArray<Word>, seq: ReadonlyArray<Word>) => {
     seen.witnessedAt.add(summary);
 
-    for (const reload of Option.toArray(extension)) {
+    if (Option.isSome(extension)) {
+      const reload = extension.value;
       const [a, b] = [sequence([...first, reload]), sequence([...seq, reload])];
+      const both = Option.all([a, b]);
 
-      for (const [x, y] of Option.toArray(Option.all([a, b]))) {
+      if (Option.isSome(both)) {
+        const [x, y] = both.value;
         seen.witnessed.count += 1;
 
         for (const [path, ran] of [
@@ -770,7 +773,9 @@ const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, dept
     return first === undefined;
   };
 
-  for (const root of Option.toArray(sequence([]))) seen.visited.set(root.summary, []);
+  const root = sequence([]);
+
+  if (Option.isSome(root)) seen.visited.set(root.value.summary, []);
   const depths: Array<{ readonly depth: number; readonly summaries: number }> = [];
   let frontier: ReadonlyArray<ReadonlyArray<Word>> = seen.visited.size > 0 ? [[]] : [];
   let reached = 0;

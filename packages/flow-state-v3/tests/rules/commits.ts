@@ -173,8 +173,8 @@ const unreadBy = (run: StoryRun, places: ReturnType<typeof placesOf>) => {
   const unread = new Map<string, Set<number>>();
 
   for (const [at, e] of run.evidence.entries())
-    if (e._tag === "Reported" && UNREAD.has(e.code))
-      for (const key of Option.toArray(e.record)) addTo(unread, key, places[at]?.open ?? 0);
+    if (e._tag === "Reported" && UNREAD.has(e.code) && Option.isSome(e.record))
+      addTo(unread, e.record.value, places[at]?.open ?? 0);
 
   return unread;
 };

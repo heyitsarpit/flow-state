@@ -104,8 +104,12 @@ export const asksOf =
         Option.map(slot.fragment.fragment, (facts) => ({ slot, facts })),
       );
 
-      for (const { slot, facts } of Option.toArray(ports))
-        for (const host of Option.toArray(viewOf(w, view.host))) {
+      if (Option.isSome(ports)) {
+        const hostOpt = viewOf(w, view.host);
+
+        if (Option.isSome(hostOpt)) {
+          const { slot, facts } = ports.value;
+          const host = hostOpt.value;
           const filling = slot.guards.get(port);
           const entry = facts.guards.get(port);
 
@@ -130,8 +134,9 @@ export const asksOf =
             ),
           );
 
-          return Result.mapError(answer, (slot) => ({ slot }));
+          return Result.mapError(answer, (errSlot) => ({ slot: errSlot }));
         }
+      }
 
       return Result.succeed(true);
     };

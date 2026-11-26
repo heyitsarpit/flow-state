@@ -183,6 +183,10 @@ export default defineConfig({
       "lint-bomb/no-manual-effect-error-tag": "error",
       "lint-bomb/no-manual-tag-comparison": "error",
       "lint-bomb/no-hand-tagged-literal": "error",
+      "lint-bomb/require-effect-callback-cleanup": "error",
+      "lint-bomb/no-mutable-closure-state-in-effect": "error",
+      "lint-bomb/no-discarded-effect-error": "error",
+      "lint-bomb/no-option-to-array-loop": "error",
       // Off until the cleanup Task migrates `_tag` comparisons; run on demand.
       "lint-bomb/no-tag-literal-comparison": "off",
       "lint-bomb/no-module-level-mutable-state": ["error", { sourceRoots: productionCode }],

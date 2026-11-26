@@ -188,7 +188,7 @@ export const makeStore = (
     waiter: Option.Option<Deferred.Deferred<void, StorageFailure>>,
     exit: Exit.Exit<void, StorageFailure>,
   ) => {
-    for (const d of Option.toArray(waiter)) Deferred.doneUnsafe(d, exit);
+    if (Option.isSome(waiter)) Deferred.doneUnsafe(waiter.value, exit);
   };
 
   // Why a batch issued now is held, if it is: a hold word, its open's death, or a held batch

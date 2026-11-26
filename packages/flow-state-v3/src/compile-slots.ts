@@ -60,7 +60,9 @@ const unfilledPorts = (
   exits: ReadonlyMap<string, ReadonlyArray<Alternative>>,
   at: Path,
 ) => {
-  for (const facts of Option.toArray(fragment.fragment)) {
+  if (Option.isSome(fragment.fragment)) {
+    const facts = fragment.fragment.value;
+
     for (const [name, port] of facts.callbacks)
       if (!port.optional && !callbacks.has(name))
         compile.findings.push(unfilled([...at, "callbacks"], "callback", name));

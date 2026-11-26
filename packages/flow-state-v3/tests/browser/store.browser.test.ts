@@ -22,8 +22,16 @@ const storeOf = (layer: Layer.Layer<Store, never, StoreScope>, app: string, scop
 // An IndexedDB request's result, read straight from the page's own IndexedDB.
 const requested = <A>(request: IDBRequest<A>) =>
   Effect.callback<A, DOMException | null>((resume) => {
-    request.addEventListener("success", () => resume(Effect.succeed(request.result)));
-    request.addEventListener("error", () => resume(Effect.fail(request.error)));
+    const onSuccess = () => resume(Effect.succeed(request.result));
+    const onError = () => resume(Effect.fail(request.error));
+
+    request.addEventListener("success", onSuccess);
+    request.addEventListener("error", onError);
+
+    return Effect.sync(() => {
+      request.removeEventListener("success", onSuccess);
+      request.removeEventListener("error", onError);
+    });
   });
 
 const rawOpen = (name: string) => requested(indexedDB.open(name));
@@ -110,7 +118,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
         // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the page lists its databases only by a Promise.
         const names = yield* Effect.tryPromise({
           try: () => indexedDB.databases(),
-          catch: () => "the page could not list its databases",
+          catch: (cause) => `the page could not list its databases: ${String(cause)}`,
         });
 
         expect([...(yield* b.load)]).toEqual([]);
@@ -134,8 +142,16 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
 
         const outcome = yield* Effect.callback<string>((resume) => {
           const deleting = indexedDB.deleteDatabase("released");
-          deleting.addEventListener("success", () => resume(Effect.succeed("deleted")));
-          deleting.addEventListener("blocked", () => resume(Effect.succeed("blocked")));
+          const onSuccess = () => resume(Effect.succeed("deleted"));
+          const onBlocked = () => resume(Effect.succeed("blocked"));
+
+          deleting.addEventListener("success", onSuccess);
+          deleting.addEventListener("blocked", onBlocked);
+
+          return Effect.sync(() => {
+            deleting.removeEventListener("success", onSuccess);
+            deleting.removeEventListener("blocked", onBlocked);
+          });
         });
 
         expect(outcome).toBe("deleted");

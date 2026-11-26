@@ -182,8 +182,8 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       Unturned: () => before,
       Inputs: ({ read }) =>
         Option.map(before, (incarnation) => {
-          for (const props of Option.toArray(read.props))
-            tx.act(Act.PropsChanged({ actor: incarnation.actor, props }));
+          if (Option.isSome(read.props))
+            tx.act(Act.PropsChanged({ actor: incarnation.actor, props: read.props.value }));
 
           return install(
             {
@@ -203,8 +203,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       End: ({ how }) => {
         const ending = ENDS[how._tag];
 
-        for (const incarnation of Option.toArray(before))
-          if (ending.drops) dropped(incarnation, ending);
+        if (Option.isSome(before) && ending.drops) dropped(before.value, ending);
 
         return ending.drops ? Option.none<Incarnation>() : before;
       },
@@ -220,7 +219,8 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
   ) => {
     if (!Change.$is("Turn")(change)) return after;
 
-    for (const incarnation of Option.toArray(after)) {
+    if (Option.isSome(after)) {
+      const incarnation = after.value;
       const { turn, trigger } = change;
       const reports = tx.evidenceCount();
 
@@ -283,8 +283,10 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     Change.$match(change, {
       Begin: ({ actor: started }) => ledger.start(started),
       Turn: ({ trigger }) => {
-        for (const row of Option.toArray(routeOf(trigger).ending))
-          ledger.afterTry(row.id, row.actor, Heard.Heard());
+        const ending = routeOf(trigger).ending;
+
+        if (Option.isSome(ending))
+          ledger.afterTry(ending.value.id, ending.value.actor, Heard.Heard());
       },
       Refused: ({ failure, by }) => {
         if (Refusing.$is("Ending")(by))
@@ -301,7 +303,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
         if (rows === "kept") return;
 
-        for (const a of Option.toArray(actor)) ledger.suspend(a, rows === "close");
+        if (Option.isSome(actor)) ledger.suspend(actor.value, rows === "close");
       },
     });
 
@@ -404,9 +406,8 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       }),
     );
 
-    if (Change.$is("End")(change))
-      for (const incarnation of Option.toArray(before))
-        tx.clearAlarm(Alarm.Grace({ actor: incarnation.actor, incarnation: incarnation.id }));
+    if (Change.$is("End")(change) && Option.isSome(before))
+      tx.clearAlarm(Alarm.Grace({ actor: before.value.actor, incarnation: before.value.id }));
 
     if (!(Change.$is("Use")(change) && change.returned)) schedules.syncAlarms(before, next, scopes);
 
@@ -422,8 +423,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     after: Option.Option<Incarnation>,
   ) => {
     if (Change.$is("End")(change)) {
-      for (const incarnation of Option.toArray(before))
-        tx.act(Act.Finished({ actor: incarnation.actor }));
+      if (Option.isSome(before)) tx.act(Act.Finished({ actor: before.value.actor }));
 
       return;
     }
@@ -431,14 +431,20 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     const always = publishesAlways(change);
     const emits = Change.$is("Turn")(change) ? change.turn.parts.flatMap((p) => p.emits) : [];
 
-    for (const incarnation of Option.toArray(after)) {
+    if (Option.isSome(after)) {
+      const incarnation = after.value;
       // Every written incarnation's shown memory follows its predecessor's, published or not, so
       // an unchanged slot stays one object across publications.
       const shown = shownIn(tx.machines, incarnation, before);
+      const why = whyOf(change);
 
-      for (const why of Option.toArray(whyOf(change)))
-        if (always || Option.exists(before, (b) => differs(change, b, incarnation)))
-          tx.act(Act.Published({ actor: incarnation.actor, incarnation, why, shown, emits }));
+      if (
+        Option.isSome(why) &&
+        (always || Option.exists(before, (b) => differs(change, b, incarnation)))
+      )
+        tx.act(
+          Act.Published({ actor: incarnation.actor, incarnation, why: why.value, shown, emits }),
+        );
     }
   };
 
@@ -468,7 +474,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
     holders(change, actor);
 
-    for (const a of Option.toArray(actor)) tx.scopedBy(a, scopes);
+    if (Option.isSome(actor)) tx.scopedBy(actor.value, scopes);
 
     const { after, overdue } = scheduled(change, before, current, scopes);
     published(change, before, after);

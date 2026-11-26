@@ -111,13 +111,19 @@ export const instanceWithId = (incarnation: Incarnation, id: ActivationId) =>
 export const operationsOf = (world: World, machines: Machines, actor: ActorId) => {
   const rows = new Map<string, Map<string, Row>>();
 
-  for (const id of world.lanesOfActor.get(actorKey(actor)) ?? [])
-    for (const lane of Option.toArray(Option.fromUndefinedOr(world.lanes.get(id))))
-      for (const keyText of Option.toArray(laneKeyText(machines, lane))) {
+  for (const id of world.lanesOfActor.get(actorKey(actor)) ?? []) {
+    const lane = world.lanes.get(id);
+
+    if (lane !== undefined) {
+      const keyText = laneKeyText(machines, lane);
+
+      if (Option.isSome(keyText)) {
         const byKey = rows.get(lane.operation) ?? new Map<string, Row>();
-        byKey.set(keyText, rowOf(lane));
+        byKey.set(keyText.value, rowOf(lane));
         rows.set(lane.operation, byKey);
       }
+    }
+  }
 
   return rows;
 };

@@ -253,8 +253,9 @@ export const makeServe = (
 
     if (incarnation === undefined) return;
 
-    for (const read of Option.toArray(context.inputsOf(incarnation)))
-      apply(Option.some(incarnation), Change.Inputs({ read }));
+    const read = context.inputsOf(incarnation);
+
+    if (Option.isSome(read)) apply(Option.some(incarnation), Change.Inputs({ read: read.value }));
   };
 
   const serveOne = (mail: Mail) =>
@@ -272,15 +273,20 @@ export const makeServe = (
 
         if (incarnation === undefined) return;
 
-        for (const read of Option.toArray(context.propsOf(incarnation, patch)))
-          apply(Option.some(incarnation), Change.Inputs({ read }));
+        const read = context.propsOf(incarnation, patch);
+
+        if (Option.isSome(read))
+          apply(Option.some(incarnation), Change.Inputs({ read: read.value }));
       },
       Ending: ({ actor, id }) => {
         const incarnation = incarnationOf(actor);
 
         // A row is in the mailbox only while its identity can hear it; every end suspends it.
-        if (incarnation !== undefined)
-          for (const row of Option.toArray(ledger.tried(actor, id))) serveEnding(incarnation, row);
+        if (incarnation !== undefined) {
+          const row = ledger.tried(actor, id);
+
+          if (Option.isSome(row)) serveEnding(incarnation, row.value);
+        }
       },
     });
 

@@ -315,8 +315,9 @@ export const buildRuntime = <R = never, A extends App = App>(
         Effect.catch((cause) => failed(servicesFailed(cause))),
       );
 
-    for (const error of Option.toArray(missingServices([...machines.values()], services)))
-      return yield* failed(error);
+    const error = missingServices([...machines.values()], services);
+
+    if (Option.isSome(error)) return yield* failed(error.value);
 
     store = persistence
       ? yield* Effect.transposeOption(

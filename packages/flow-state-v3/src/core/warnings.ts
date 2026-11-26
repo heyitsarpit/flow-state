@@ -43,8 +43,8 @@ const reachableAlternatives = (compiled: Compiled) => {
     for (const alternative of [...alternatives].flat()) {
       taken.push(alternative);
 
-      for (const target of Option.toArray(alternative.target))
-        pending.push(...entered(compiled, target));
+      if (Option.isSome(alternative.target))
+        pending.push(...entered(compiled, alternative.target.value));
     }
   };
 

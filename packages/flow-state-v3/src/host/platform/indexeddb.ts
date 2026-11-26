@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Predicate, Result, Schema } from "effect";
+import { Effect, Layer, Option, Predicate, Ref, Result, Schema } from "effect";
 import { Store, StorageFailure, StoreScope, type StoreWrite } from "../store.ts";
 
 const RECORDS = "records";
@@ -266,7 +266,9 @@ export const loadAll = (db: Connection, place: Place) =>
           (loaded) => loaded.keys.length === loaded.values.length,
           () => new StorageFailure({ reason: "failed" }),
         ),
-        Effect.mapError(() => new StorageFailure({ reason: "failed" })),
+        Effect.mapError((error) =>
+          error instanceof StorageFailure ? error : new StorageFailure({ reason: "failed" }),
+        ),
         Effect.map((loaded) => ({
           claim: claim.taken,
           records: new Map(
@@ -346,7 +348,7 @@ export const layerIndexedDb = (
       );
 
       // The claim this build's load took; none before it loads.
-      let claimed = Option.none<number>();
+      const claimed = yield* Ref.make(Option.none<number>());
 
       const withConnection = <A>(use: (db: Connection) => Effect.Effect<A, StorageFailure>) =>
         Result.match(connection, { onFailure: Effect.fail, onSuccess: use });
@@ -355,8 +357,8 @@ export const layerIndexedDb = (
         use: (db: Connection, claim: number) => Effect.Effect<A, StorageFailure>,
       ) =>
         withConnection((db) =>
-          Effect.suspend(() =>
-            Option.match(claimed, {
+          Effect.flatMap(Ref.get(claimed), (current) =>
+            Option.match(current, {
               onNone: () => Effect.fail(new StorageFailure({ reason: "fenced" })),
               onSome: (claim) => use(db, claim),
             }),
@@ -365,11 +367,9 @@ export const layerIndexedDb = (
 
       return Store.of({
         load: withConnection((db) =>
-          Effect.map(loadAll(db, place), (loaded) => {
-            claimed = Option.some(loaded.claim);
-
-            return loaded.records;
-          }),
+          Effect.flatMap(loadAll(db, place), (loaded) =>
+            Effect.as(Ref.set(claimed, Option.some(loaded.claim)), loaded.records),
+          ),
         ),
         write: (batch) => claimedBy((db, claim) => writeBatch(db, place, claim, batch)),
         clear: claimedBy((db, claim) => clearAll(db, place, claim)),

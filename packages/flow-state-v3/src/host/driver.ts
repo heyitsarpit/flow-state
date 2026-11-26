@@ -148,7 +148,9 @@ export const makeDriver = (options: {
   ) => {
     const key = `call/${id}`;
 
-    for (const work of Option.toArray(workOfCall(world, id))) workOfTask.set(key, work);
+    const work = workOfCall(world, id);
+
+    if (Option.isSome(work)) workOfTask.set(key, work.value);
 
     // A task's failed cleanup is judged before its ending, so its work is named until then.
     owner.fork(key, provided(Effect.suspend(effect)), (ending) => {
@@ -349,7 +351,9 @@ export const makeDriver = (options: {
           touched = Option.none();
         },
         Some: ({ actors, scopes }) => {
-          for (const since of Option.toArray(touched)) {
+          if (Option.isSome(touched)) {
+            const since = touched.value;
+
             for (const key of actors) since.actors.add(key);
 
             for (const [key, s] of scopes) {

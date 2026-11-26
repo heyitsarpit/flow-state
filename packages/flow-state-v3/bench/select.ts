@@ -44,8 +44,10 @@ export const selectBenches = (all: ReadonlyArray<Bench>, selection: Selection) =
   const smallest = new Map<string, number>();
 
   for (const b of all)
-    for (const s of Option.toArray(b.series))
+    if (Option.isSome(b.series)) {
+      const s = b.series.value;
       smallest.set(s.name, Math.min(smallest.get(s.name) ?? Number.POSITIVE_INFINITY, b.size.n));
+    }
 
   const sized = (b: Bench) =>
     Option.match(b.series, {

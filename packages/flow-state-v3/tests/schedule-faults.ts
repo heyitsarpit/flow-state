@@ -373,8 +373,8 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     ["tests/kanban/toaster.test.ts"],
     "an alarm whose run left is cleared only when the incarnation after the change still has the run",
     "src/core/schedule-alarms.ts",
-    "      for (const due of runsOf(incarnation)) {",
-    "      for (const due of runsOf(Option.getOrElse(after, () => incarnation))) {",
+    "      for (const due of runsOf(before.value)) {",
+    "      for (const due of runsOf(Option.getOrElse(after, () => before.value))) {",
   ),
   fault(
     "touched-drops-actor",

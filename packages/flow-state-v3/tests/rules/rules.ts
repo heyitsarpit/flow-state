@@ -432,8 +432,8 @@ const noteRecorded = (
 
   if (evidence._tag === "Sent" && !disposing) out.add(evidence.attempt);
 
-  if (evidence._tag === "Ended")
-    for (const attempt of Option.toArray(evidence.attempt)) out.delete(attempt);
+  if (evidence._tag === "Ended" && Option.isSome(evidence.attempt))
+    out.delete(evidence.attempt.value);
 };
 
 /**

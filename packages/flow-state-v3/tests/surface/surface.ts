@@ -388,6 +388,8 @@ const settledMisuse = (returned: PromiseLike<Met>) =>
           ),
         ),
     );
+
+    return Effect.void;
   });
 
 // An Effect entry's Effect succeeds or fails with a FlowError, and never dies; a returned Promise

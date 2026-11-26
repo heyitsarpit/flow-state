@@ -50,7 +50,7 @@ const find = Effect.fn("find")(function* (root: string, id: string) {
 });
 
 const runOnce = Effect.fn("runOnce")(function* (story: Found) {
-  return yield* Effect.mapError(story.run, () => runRejected(story.id));
+  return yield* Effect.mapError(story.run, (_error) => runRejected(story.id));
 });
 
 const checkpointLines = (run: StoryRun<string>) =>
@@ -144,5 +144,5 @@ export const main = (argv: ReadonlyArray<string>) =>
     Effect.catchTag("ChecksFailed", () => Effect.succeed(1)),
     Effect.catchTag("FlowError", refused),
     Effect.catchTag("ShowHelp", (help) => Effect.succeed(help.errors.length === 0 ? 0 : 2)),
-    Effect.catchCause(() => refused(commandDied)),
+    Effect.catchCause((_cause) => refused(commandDied)),
   );

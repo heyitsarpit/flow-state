@@ -414,7 +414,7 @@ export const makeWorld = (
           onSuccess: (out) => {
             truths.set(server, out.truth);
 
-            for (const k of Option.toArray(key)) answers.push({ ...k, exit: out.exit });
+            if (Option.isSome(key)) answers.push({ ...key.value, exit: out.exit });
 
             return Option.some(out.exit);
           },

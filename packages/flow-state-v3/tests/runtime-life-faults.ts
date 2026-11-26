@@ -71,8 +71,8 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["src/host/cleanups.test.ts", "tests/actors/close.test.ts"],
     "only a call's failing cleanup is judged; any other task's is lost at the close",
     "src/host/owners/owners.ts",
-    "          for (const cause of Option.toArray(failure)) failedCleanup(cause);",
-    '          for (const cause of key.startsWith("call/") ? Option.toArray(failure) : []) failedCleanup(cause);',
+    "          if (Option.isSome(failure)) failedCleanup(failure.value);",
+    '          if (Option.isSome(failure) && key.startsWith("call/")) failedCleanup(failure.value);',
   ),
   fault(
     "issue-not-at-once",
@@ -134,7 +134,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["tests/actors/run-promise.test.ts"],
     "runPromise never hears its AbortSignal, so an aborted Effect runs on",
     "src/host/run-promise.ts",
-    '          else s.addEventListener("abort", end, { once: true });\n',
+    '          else signal.value.addEventListener("abort", end, { once: true });\n',
     "",
   ),
   fault(

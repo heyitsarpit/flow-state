@@ -315,8 +315,10 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
       .toSorted(byStart);
 
   const unwait = (id: LaneId, lane: Lane) => {
-    for (const wait of Option.toArray(waitOf(lane)))
-      if (world.laneOfWait.get(wait) === id) draft("laneOfWait").delete(wait);
+    const wait = waitOf(lane);
+
+    if (Option.isSome(wait) && world.laneOfWait.get(wait.value) === id)
+      draft("laneOfWait").delete(wait.value);
   };
 
   const putLane = (id: LaneId, lane: Lane) => {
@@ -329,7 +331,9 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     if (before === undefined) addTo("lanesOfActor", key, id);
     else unwait(id, before);
 
-    for (const wait of Option.toArray(waitOf(lane))) draft("laneOfWait").set(wait, id);
+    const wait = waitOf(lane);
+
+    if (Option.isSome(wait)) draft("laneOfWait").set(wait.value, id);
   };
 
   const dropLane = (id: LaneId) => {
@@ -389,18 +393,18 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
 
   const setAlarm = (alarm: Alarm, at: number) => {
     const key = alarmKey(alarm);
-
     const before = world.alarms.get(key);
 
     if (before?.at === at) return;
     alarmsMoved = true;
     draft("alarms").set(key, { alarm, at });
 
-    for (const actor of Option.toArray(alarmActor(alarm))) {
-      touched.add(actorKey(actor));
+    const actor = alarmActor(alarm);
 
-      if (before === undefined) addTo("alarmsOfActor", actorKey(actor), key);
-    }
+    if (Option.isNone(actor)) return;
+    touched.add(actorKey(actor.value));
+
+    if (before === undefined) addTo("alarmsOfActor", actorKey(actor.value), key);
   };
 
   const clearAlarm = (alarm: Alarm) => {
@@ -410,10 +414,11 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     alarmsMoved = true;
     draft("alarms").delete(key);
 
-    for (const actor of Option.toArray(alarmActor(alarm))) {
-      touched.add(actorKey(actor));
-      removeFrom("alarmsOfActor", actorKey(actor), key);
-    }
+    const actor = alarmActor(alarm);
+
+    if (Option.isNone(actor)) return;
+    touched.add(actorKey(actor.value));
+    removeFrom("alarmsOfActor", actorKey(actor.value), key);
 
     if (Alarm.$is("Grace")(alarm)) dirty.add(actorKey(alarm.actor));
   };

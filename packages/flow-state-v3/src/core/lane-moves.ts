@@ -465,8 +465,8 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
 
     Move.$match(move, {
       Answer: (answer) => {
-        for (const call of Option.toArray(answer.interrupt))
-          tx.command(Command.Interrupt({ call }));
+        if (Option.isSome(answer.interrupt))
+          tx.command(Command.Interrupt({ call: answer.interrupt.value }));
         owedOrRecorded(d, { channel: answer.channel, reason: answer.reason, value: answer.value });
       },
       EndUnsent: ({ why }) =>

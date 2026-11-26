@@ -172,9 +172,15 @@ const frameBaseline = (frame: typeof FrameThreeJson.Type, slot: string) => {
 const framesBySlot = (compiled: Compiled, frames: ReadonlyArray<typeof FrameThreeJson.Type>) => {
   const bySlot = new Map<string, Record<string, typeof BaselineJson.Type>>();
 
-  for (const [at, reaction] of compiled[InternalsId].reactions.entries())
-    for (const saved of Option.toArray(frameBaseline(frames[at] ?? null, reaction.slot)))
-      bySlot.set(reaction.slot, { ...bySlot.get(reaction.slot), [reaction.event.event]: saved });
+  for (const [at, reaction] of compiled[InternalsId].reactions.entries()) {
+    const saved = frameBaseline(frames[at] ?? null, reaction.slot);
+
+    if (Option.isSome(saved))
+      bySlot.set(reaction.slot, {
+        ...bySlot.get(reaction.slot),
+        [reaction.event.event]: saved.value,
+      });
+  }
 
   return Object.fromEntries(bySlot);
 };

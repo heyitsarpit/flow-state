@@ -560,10 +560,10 @@ it("WriteAhead R13: a ticket whose identity's actor record stops encoding before
     purpose: "acknowledge",
   });
 
-  for (const id of Option.toArray(ticket))
+  if (Option.isSome(ticket))
     first.persistence.setLane(laneOf("lane-1"), {
       ...lane,
-      head: { ...lane.head, phase: Phase.Acknowledging({ ticket: id }) },
+      head: { ...lane.head, phase: Phase.Acknowledging({ ticket: ticket.value }) },
     });
   first.persistence.close();
   const due = first.tx.out().commands.flatMap((c) => (Command.$is("Persist")(c) ? [c.due] : []));

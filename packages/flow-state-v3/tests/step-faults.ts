@@ -14,7 +14,7 @@ export const stepFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/tx.ts",
-        find: '    for (const wait of Option.toArray(waitOf(lane))) draft("laneOfWait").set(wait, id);',
+        find: '    if (Option.isSome(wait)) draft("laneOfWait").set(wait.value, id);',
         replace: "",
       },
     ],

@@ -53,8 +53,8 @@ export const makeScheduleAlarms = (tx: Tx) => {
 
     const kept = new Set(wanted.map(({ alarm }) => alarmKey(alarm)));
 
-    for (const incarnation of Option.toArray(before))
-      for (const due of runsOf(incarnation)) {
+    if (Option.isSome(before))
+      for (const due of runsOf(before.value)) {
         const alarm = alarmOf(due);
 
         if (!kept.has(alarmKey(alarm))) tx.clearAlarm(alarm);

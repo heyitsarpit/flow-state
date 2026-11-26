@@ -563,7 +563,7 @@ const makeChecks = (opened: Opened) => {
         sinceCut = Option.none();
       },
       Some: ({ actors }) => {
-        for (const since of Option.toArray(sinceCut)) for (const key of actors) since.add(key);
+        if (Option.isSome(sinceCut)) for (const key of actors) sinceCut.value.add(key);
       },
     });
 
@@ -1134,7 +1134,11 @@ export const startRun = <Names extends string>(
   // After step n, the committed cut of the quiescent open, noted when its World or the store moved
   // since the last and its image or records differ from the last noted.
   const imaged = (n: number) => {
-    for (const { page, world } of Option.toArray(options.images ? quiescent() : Option.none())) {
+    const ready = options.images ? quiescent() : Option.none();
+
+    if (Option.isSome(ready)) {
+      const { page, world } = ready.value;
+
       const at = {
         world,
         landed: store.batches().filter((b) => b.status === "landed").length,

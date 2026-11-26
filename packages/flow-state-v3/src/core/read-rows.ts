@@ -49,13 +49,19 @@ export const heldBy = (world: World, incarnation: Incarnation) => [
 export const readRowsOf = (world: World, machines: Machines, incarnation: Incarnation) => {
   const rows = new Map<string, ReadonlyMap<string, ReadRow>>();
 
-  for (const [operation, key] of heldBy(world, incarnation))
-    for (const entry of Option.toArray(Option.fromUndefinedOr(world.entries.get(key))))
-      for (const op of Option.toArray(
-        Option.fromUndefinedOr(machines.get(incarnation.actor.machine)?.operations.get(operation)),
-      ))
-        for (const text of Option.toArray(op.walk.keyText(pick(entry.key, op.keyFields))))
-          rows.set(operation, new Map([[text, rowOf(entry)]]));
+  for (const [operation, key] of heldBy(world, incarnation)) {
+    const entry = Option.fromUndefinedOr(world.entries.get(key));
+
+    const op = Option.fromUndefinedOr(
+      machines.get(incarnation.actor.machine)?.operations.get(operation),
+    );
+
+    if (Option.isSome(entry) && Option.isSome(op)) {
+      const text = op.value.walk.keyText(pick(entry.value.key, op.value.keyFields));
+
+      if (Option.isSome(text)) rows.set(operation, new Map([[text.value, rowOf(entry.value)]]));
+    }
+  }
 
   return rows;
 };

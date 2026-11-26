@@ -130,7 +130,9 @@ export const makePublication = (options: {
     );
 
   const tell = (key: string) => {
-    for (const told of Option.toArray(Option.fromUndefinedOr(listeners.get(key)))) {
+    const told = listeners.get(key);
+
+    if (told !== undefined) {
       for (const listener of Array.from(told.told)) {
         const ran = Result.try(listener);
 

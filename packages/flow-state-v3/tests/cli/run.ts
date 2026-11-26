@@ -48,9 +48,9 @@ export const cli = async (argv: ReadonlyArray<string>) => {
         }),
       exists: (file) =>
         // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness asks Node's promise API whether a file is there.
-        Effect.tryPromise({ try: () => access(file), catch: () => false }).pipe(
+        Effect.tryPromise({ try: () => access(file), catch: (cause) => String(cause) }).pipe(
           Effect.as(true),
-          Effect.orElseSucceed(() => false),
+          Effect.orElseSucceed((_cause) => false),
         ),
       realPath: (file) =>
         // FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: the harness resolves links with Node's promise API.

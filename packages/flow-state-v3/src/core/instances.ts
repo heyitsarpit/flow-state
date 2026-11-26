@@ -542,7 +542,7 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
         Freeze: () => Result.succeed(Option.map(before, freeze)),
         End: ({ cause }) => Result.succeed(Option.map(before, (i) => end(i, cause))),
         Restart: ({ cause }) => {
-          for (const instance of Option.toArray(before)) end(instance, cause);
+          if (Option.isSome(before)) end(before.value, cause);
 
           return starting();
         },
@@ -558,14 +558,13 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
       onSome: (each) => rowsOf(each, scope.memory),
     });
 
-    for (const each of Option.toArray(slot.each))
-      if (listed.dropped.length > 0)
-        repairs.push({
-          address: addressKey([...scope.address, { slot: slot.name, key: Option.none() }]),
-          host: addressKey(scope.address),
-          field: each.of,
-          keys: listed.dropped,
-        });
+    if (Option.isSome(slot.each) && listed.dropped.length > 0)
+      repairs.push({
+        address: addressKey([...scope.address, { slot: slot.name, key: Option.none() }]),
+        host: addressKey(scope.address),
+        field: slot.each.value.of,
+        keys: listed.dropped,
+      });
 
     for (const one of listed.rows) {
       reached.add(addressKey([...scope.address, { slot: slot.name, key: one.key }]));

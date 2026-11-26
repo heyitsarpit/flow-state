@@ -432,19 +432,22 @@ describe("every forked fiber's interrupt cleanup at Runtime disposal (Actors R23
 
         // A runPromise the close interrupted rejects RunFailed with its whole Cause, the
         // cleanup's failure included.
-        for (const ran of Option.toArray(started.ran)) {
-          const run = flowOf(await ran);
+        if (Option.isSome(started.ran)) {
+          const run = flowOf(await started.ran.value);
 
           assert.deepStrictEqual(
             Option.map(run, (r) => r.code),
             Option.some("RunFailed"),
           );
 
-          for (const failure of Option.toArray(started.failure))
+          if (Option.isSome(started.failure)) {
+            const failure = started.failure.value;
+
             assert.ok(
               Option.exists(run, (r) => keeps(r.cause, failure)),
               "RunFailed kept it",
             );
+          }
         }
       });
 });
@@ -609,11 +612,14 @@ const handlers: ReadonlyArray<{
     name: "catchTag",
     wrap: (read) => Effect.catchTag(read, "LineDropped", () => Effect.succeed("caught")),
   },
-  { name: "catch", wrap: (read) => Effect.catch(read, () => Effect.succeed("caught")) },
+  { name: "catch", wrap: (read) => Effect.catch(read, (_error) => Effect.succeed("caught")) },
   { name: "mapError", wrap: (read) => Effect.mapError(read, (e) => e) },
   { name: "tapError", wrap: (read) => Effect.tapError(read, () => Effect.void) },
   { name: "retry", wrap: (read) => Effect.retry(read, { times: 1 }) },
-  { name: "catchCause", wrap: (read) => Effect.catchCause(read, () => Effect.succeed("caught")) },
+  {
+    name: "catchCause",
+    wrap: (read) => Effect.catchCause(read, (_cause) => Effect.succeed("caught")),
+  },
 ];
 
 // The CleanupFailed dispose rejects with once a read's actor was disposed, if it rejects with one:
@@ -906,8 +912,9 @@ const played = (order: ReadonlyArray<Move>) => {
 
   const moves: Record<Move, () => void> = {
     ensure: () => {
-      for (const r of Option.toArray(flowOf(thrownBy(() => runtime.ensureActor(phone)))))
-        if (r.code === "CleanupFailed") ensured.push(r.cause);
+      const r = flowOf(thrownBy(() => runtime.ensureActor(phone)));
+
+      if (Option.isSome(r) && r.value.code === "CleanupFailed") ensured.push(r.value.cause);
     },
     "the second cleanup dies": () => Deferred.doneUnsafe(gates[1], Exit.void),
     disposeActor: () => runtime.disposeActor(phone),

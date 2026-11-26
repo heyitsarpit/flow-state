@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Result } from "effect";
+import { Effect, Layer, Option, Ref, Result } from "effect";
 import type { StorageReason } from "../../core/catalog.ts";
 import { Store, StorageFailure, StoreScope, type StoreWrite } from "../store.ts";
 
@@ -99,7 +99,7 @@ export const makeScope = (from: ScopeSaved = emptyScope) => {
  */
 export const layerMemory = () => {
   const scopes = new Map<string, ReturnType<typeof makeScope>>();
-  let builds = 0;
+  const builds = Ref.makeUnsafe(0);
 
   return Layer.effect(
     Store,
@@ -108,8 +108,7 @@ export const layerMemory = () => {
       const key = `${app}\u0000${scope}`;
       const records = scopes.get(key) ?? makeScope();
       scopes.set(key, records);
-      builds += 1;
-      const name = String(builds);
+      const name = String(yield* Ref.updateAndGet(builds, (n) => n + 1));
 
       yield* Effect.addFinalizer(() => Effect.sync(() => records.close(name)));
 

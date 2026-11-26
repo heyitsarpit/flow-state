@@ -247,12 +247,12 @@ export const begunInstances = (
   }));
 
   // A reset found at the boot runs no callback; each instance it resets is reported.
-  for (const r of Option.toArray(record))
+  if (Option.isSome(record))
     for (const step of reconciled.steps)
       if (InstanceStep.$is("End")(step) && step.cause === "Reset")
         report({
           code: "InstanceReset",
-          record: Option.some(keyText(RecordKey.Actor({ owner: r.actor }))),
+          record: Option.some(keyText(RecordKey.Actor({ owner: record.value.actor }))),
           reason: step.at,
         });
 
