@@ -161,7 +161,7 @@ describe("an ending that waits for its subject (Changes R17, I9 subject-held hal
 });
 
 describe("a disposed thread's upload ending across a reload (Changes R3, R17; the actor's end, Disposed)", () => {
-  it("Changes R3, R17: an upload that ends never sent as its thread is disposed is owed to its attachment's place; after a reload the attachment there hears it, and nothing is carried", async () => {
+  it("Changes R3, R17: an upload that ends never sent as its thread is disposed is owed to its attachment's place; after a reload it waits for an attachment there, which hears it, and nothing is carried", async () => {
     const run = await playedFragments((await stories()).uploadDisposedReattached);
 
     const owed = run.evidence.flatMap((e) =>
@@ -174,8 +174,13 @@ describe("a disposed thread's upload ending across a reload (Changes R3, R17; th
       e._tag === "Recorded" && Option.exists(e.attempt, (a) => owed.includes(a)) ? [e.why] : [],
     );
 
+    const waiting = run.checkpoints.booted.inspection.owed.map(
+      (r) => `${r.operation} ${r.reason} ${r.delivery}`,
+    );
+
     expect(owed).toHaveLength(1);
     expect(reportedCodes(run)).not.toContain("ObligationCarried");
+    expect(waiting).toEqual(["composer.uploads.upload Cancelled Held"]);
     expect(heard).toEqual(["evidence"]);
     expect([...run.checkpoints.reattached.records.stored.keys()]).not.toContain(
       'work/Chat/Thread/{"thread":"general"}',
