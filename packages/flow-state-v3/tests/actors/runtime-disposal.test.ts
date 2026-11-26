@@ -5,7 +5,10 @@ import { cellsStory } from "../../fixtures/cells/stories/usual.ts";
 import { serializeClient } from "../../fixtures/lanes/app.ts";
 import { Serialize } from "../../fixtures/lanes/machines/clients.ts";
 import { lanesStory } from "../../fixtures/lanes/stories/usual.ts";
-import { answeredWhileDisposing } from "../../fixtures/lanes/stories/structure.ts";
+import {
+  answeredWhileDisposing,
+  cancelledThenDisposed,
+} from "../../fixtures/lanes/stories/structure.ts";
 import { checkout } from "../../fixtures/shop/app.ts";
 import { Shop } from "../../fixtures/services/shop/server/shop.ts";
 import { shopStory } from "../../fixtures/shop/stories/usual.ts";
@@ -370,6 +373,22 @@ describe("a commit queued behind a head on the wire (Actors R22, I30)", () => {
     ]);
     expect(disposedSyncs(before(run, "disposed"))).toHaveLength(1);
     expect(run.checkpoints.disposed.read(Git.sync)).toHaveLength(1);
+    expect(disposals(before(run, "disposed"))).toBe(1);
+  });
+});
+
+describe("a cancelled head still on the wire at the disposal (Actors R22, I29)", () => {
+  it("Actors I29: a sync cancelled on the wire holds the disposal to its bound, then ends unknown Disposed, once", async () => {
+    const run = await played(cancelledThenDisposed);
+
+    expect(run.checkpoints.cancelling.inspection.lanes).toEqual([
+      expect.objectContaining({ phase: "Cancelling" }),
+    ]);
+    expect(endings(before(run, "within"), "sync")).toEqual([]);
+    expect(disposals(before(run, "within"))).toBe(0);
+    expect(endings(before(run, "disposed"), "sync")).toEqual([
+      { channel: "unknown", reason: "Disposed" },
+    ]);
     expect(disposals(before(run, "disposed"))).toBe(1);
   });
 });

@@ -204,6 +204,25 @@ export const lostWhileClosedReloaded = oneImage("draft/lost-while-closed-reloade
   .checkpoint("open again");
 
 /**
+ * As above, then the section is removed after the reload, which releases its put, and the store
+ * refuses that batch; the page reloads, so the boot rolls back to the last landed state: the
+ * document starts again with its section, which hears the put unsure. Wrong ending: the section
+ * is gone or hears nothing, as if the refused release had landed.
+ */
+export const releaseRolledBack = oneImage("draft/release-rolled-back")
+  .send(sectioned, Document.E.Close())
+  .world(Images.put.lose())
+  .reload()
+  .ensure(sectioned)
+  .world(Fake.storage.refuse())
+  .send(sectioned, Document.E.RemoveSection({ id: "s1" }))
+  .checkpoint("removed")
+  .reload()
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .checkpoint("open again");
+
+/**
  * The image's put is stopped while storage holds its acknowledgement and put again, so the stopped
  * put waits beside its lane, owed, under the section; the page reloads with the batches landing,
  * and the document starts again with its section, which hears the put unsure. Wrong ending: the

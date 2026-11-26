@@ -314,6 +314,23 @@ describe("a section's never-sent put heard by that section (Changes R3)", () => 
   });
 });
 
+describe("a release whose batch the store refuses (WriteAhead I21; WriteLanes R16)", () => {
+  it("WriteAhead I21: a section removed after the reload releases its put, the store refuses that batch, and the next boot restores the section, which hears the put unsure. Wrong ending: the refused release stands", async () => {
+    const run = await (await stories()).releaseRolledBack.run();
+
+    expect(breachesOf(run)).toEqual([]);
+    expect(
+      (await docAt(run.checkpoints.removed))?.memory.parts.map((p: { key: string }) => p.key),
+    ).toEqual([]);
+    expect(
+      (await docAt(run.checkpoints["open again"]))?.memory.parts.map(
+        (p: { key: string }) => p.key,
+      ),
+    ).toEqual(["s1"]);
+    expect(await noticeAt(run.checkpoints["open again"], "s1")).toBe(uploadNotice.unsure);
+  });
+});
+
 describe("a section's put waiting beside its lane, saved under the section (WriteAhead I21)", () => {
   it("WriteAhead I21: a section's put stopped under held storage and put again waits beside its lane under the section; after a reload the document starts again with its section, which hears it unsure", async () => {
     const run = await (await stories()).stoppedThenPutAgain.run();

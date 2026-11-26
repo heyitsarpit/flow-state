@@ -76,3 +76,14 @@ export const GitFakeCancelsAbandoned = Layer.effect(
     });
   }),
 );
+
+/**
+ * The port fake over a network that will not interrupt a sync: once sent, it runs to its answer
+ * even when its caller is interrupted.
+ */
+export const GitFakeSteadfast = Layer.effect(
+  GitApi,
+  Effect.map(gitApi, (api) =>
+    GitApi.of({ ...api, sync: (input, options) => Effect.uninterruptible(api.sync(input, options)) }),
+  ),
+);

@@ -2,7 +2,7 @@ import { Duration } from "effect";
 import { Story } from "../../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { Git } from "../../services/git/server/git.ts";
-import { GitFake } from "../../services/git/server/layer.ts";
+import { GitFake, GitFakeSteadfast } from "../../services/git/server/layer.ts";
 import { lanesGrownSetup, secondSerialize, serializeClient } from "../app.ts";
 import { Serialize } from "../machines/clients.ts";
 
@@ -71,3 +71,23 @@ export const answeredWhileDisposing = grownStory("lanes/answered-while-disposing
   .checkpoint("answered")
   .advance(Duration.millis(Duration.toMillis(RuntimeDefaults.disposalBound) - 1))
   .checkpoint("disposed");
+
+/**
+ * A sync on the wire over a network that will not interrupt it is cancelled, and the Runtime is
+ * disposed before the call settles: the head waits out the disposal's bound as it would on the wire.
+ */
+export const cancelledThenDisposed = Story.app(lanesGrownSetup, {
+  id: "lanes/cancelled-then-disposed",
+  fixtures: [GitFakeSteadfast],
+})
+  .ensure(serializeClient)
+  .world(Git.sync.hold())
+  .send(serializeClient, commit("flow"))
+  .send(serializeClient, Serialize.E.Cancel({ repo: "flow" }))
+  .checkpoint("cancelling")
+  .disposeRuntime()
+  .advance(Duration.millis(Duration.toMillis(RuntimeDefaults.disposalBound) - 1))
+  .checkpoint("within")
+  .advance("1 millis")
+  .checkpoint("disposed")
+  .world(Git.sync.release());

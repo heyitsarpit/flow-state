@@ -9,6 +9,7 @@ import { negativeZero, twoSpellings } from "./stories/edges.ts";
 import { crowd4, crowdOf, serializeDeepOf } from "./stories/load.ts";
 import {
   answeredWhileDisposing,
+  cancelledThenDisposed,
   disposedWithWork,
   oneKeyTwoActors,
   reloadedWithWork,
@@ -28,6 +29,7 @@ export const lanes = manifest({
     oneKeyTwoActors,
     disposedWithWork,
     answeredWhileDisposing,
+    cancelledThenDisposed,
     reloadedWithWork,
     twoSpellings,
     negativeZero,
