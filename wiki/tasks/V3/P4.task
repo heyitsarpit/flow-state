@@ -3844,7 +3844,7 @@ tasks
 
     T165
         title       Endings reach the copy that started them, not its address
-        status      in_progress
+        status      review
         priority    high
         description
             An owed ending reaches the fragment copy that started its work, never a later copy at the same address, and
@@ -3966,6 +3966,31 @@ tasks
             faults aimed at the changed targets: 13 of 13. The departure loses and invents no ending (two traces of
             reattached); for the build: a new commit on the key may go before the released call exits, and WriteLanes
             R16, its algorithm line and T11 are revised.
+        comment     2026-11-26T07:18:33Z
+            Build at aa8f222a1, red first at d9128cd33: one subject per row (save, restore, delivery), releases close
+            their rows and leave Released at the End, a copy's End closes its life rows, a decline is heard by its
+            subject. 17 rows and 12 sweep reds flip at aa8f222a1.
+        comment     2026-11-26T07:18:34Z
+            Changed rows, wrong side named: lanes released on leave pinned Held (2 sections, 4 composer) and two
+            composer rows where a released upload was heard by the next copy (WriteLanes R16, I15); red at d9128cd33 (16
+            red incl. the requirement rows), green at aa8f222a1.
+        comment     2026-11-26T07:18:35Z
+            New in the build: guards draft image-storage-refused, lost/stored-while-closed-reloaded,
+            stopped-then-put-again (green before, each catches its fault); stopped-then-removed (sidecar finding:
+            displaced heads escaped the release), red without its fix. Draft gains a stop and put again; draft-sections
+            no longer withdraws (pairs reach).
+        comment     2026-11-26T07:18:35Z
+            Faults: released-rows-kept, released-ending-heard, decline-heard-at-root, copy-read-heard-again,
+            restored-row-at-root, displaced-left-owed planted; each caught alone before the loop change, with
+            displaced-subject-dropped. 13 faults re-aimed at moved text; 9 missed ones miss at HEAD too.
+        comment     2026-11-26T07:18:36Z
+            Close: full suite alone 58 failed, all T154's (exit 1 by them only); 120 unhandled 'a listener of subscribe
+            threw' (T111). rg gates: no routing helpers, Yield or temporary names in the diff. Catalog marked.
+            WriteLanes R16, algorithm, T11, Q7 revised (specs.log). Stress and fresh seeds stopped per the loop change.
+        comment     2026-11-26T07:18:37Z
+            Sidecar log (2 Haiku, high): accepted displaced heads escaping release (fixed), composer length and
+            work-record checks, wrong-ending titles, fault header wording; rejected Release closing root rows (I15
+            intended), doc and line comments (file's own style). Open: @proposal.endings-by-copy still proposed.
 
     T166
         title       A lean default suite: sweeps, seeds and faults checks behind FLOW_STRESS
