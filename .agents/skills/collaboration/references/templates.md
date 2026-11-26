@@ -10,6 +10,7 @@ One per default kind. Replace every `<…>`; keep the shape. Syntax: skill:polic
 ---
 proposal <name>
 status draft <YYYY-MM-DD>
+description <one line: what this decides or asks>
 ---
 # <Title>
 

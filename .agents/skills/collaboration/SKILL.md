@@ -90,7 +90,8 @@ Put every decision that is the user's in a round.
    before-and-after example in the real format: code for an API, a record for a decision. Write
    definitions, use sites and fragments in full, with no `…`. Mark every name: **new**,
    **renamed**, existing, or user-defined. Say what is added, what is dropped and what it costs.
-   Start from where the data comes from.
+   Start from where the data comes from. For a behaviour, ask it as two traces of the same
+   scenario, one per option, each step with its result, never as prose.
 4. **Recommend.** Put your recommendation first among the options and say why.
 5. **Ask in chat and end the turn.** Do not act on a choice before the user answers it.
 6. **Record only what the user confirms,** as a `decided: user` tag in the record the decision
@@ -106,6 +107,13 @@ Put every decision that is the user's in a round.
 The user replies `Q1 A`. Settled questions that are worth keeping become `decided: user` tags; the
 rest are dropped with the round.
 
+Before a round, run `wk agenda --open` (`wk agenda @proposal.name` shows one record's items) and
+`wk list question --open`: an open question may already hold the answer or the recommendation.
+Agent decisions are not on the agenda unless asked for (`--decisions`); a close review reads them.
+Write each decision once, as a tag in its one home record
+(skill:policy-records#tags); everywhere else a pointer (`wk log add --decision @item`). Never
+write "Decision (the user, …)" prose.
+
 ## Proposals
 
 Write a proposal when a change needs the user's decision and more than a few lines to show: a new
@@ -115,8 +123,9 @@ single question goes in a round in chat instead.
 ### Write one
 
 - **A new file for each idea:** `wiki/proposals/YYYY-MM-DD-<slug>.md` by default (records are
-  found by name, so a project may use other folders), with frontmatter `proposal <name>` and
-  `status draft <date>` (skill:policy-records#markdown-records). Never overwrite another proposal.
+  found by name, so a project may use other folders), with frontmatter `proposal <name>`,
+  `status draft <date>` and a one-line `description` of what it decides or asks
+  (skill:policy-records#markdown-records). Never overwrite another proposal.
   A revision that replaces one is a new file with `supersedes @proposal.<old>`, and the old one
   stays as prior art until its successor is merged or rejected; a proposal that only extends
   another links it in its prose instead.
@@ -126,7 +135,8 @@ single question goes in a round in chat instead.
   user already settled, `[open: <date>; recommend A]` for a question still to ask.
 - **A "Considered and dropped" section** with each rejected option and why, and a short
   **Risks** section.
-- **Show it, and stop.** When it is ready, set `status proposed <date>`, give the user its path and
+- **Show it, and stop.** When it is ready, set `status proposed <date>`, check its
+  `description` still says what it decides or asks, give the user its path and
   what to check first, and wait. Proposals are not the place for unasked ideas: a new idea of
   your own goes in a new proposal, never into an accepted one.
 
@@ -148,18 +158,23 @@ file.
 
 On the user's ruling, retag every item: an accepted one `[decided: user <date>]`, a rejected one
 `[rejected: user <date>]`. Then write `status accepted user <date>`, `status partial user <date>`
-or `status rejected user <date>`, moving the old status down a line.
+or `status rejected user <date>`, moving the old status down a line. The status changes in the
+same commit as the ruling; a proposal left `proposed` after it is a defect (`wk lint` reports
+`STATUS_DRIFT` and `STATUS_ITEMS_MISMATCH`).
 
 ### Merge
 
 An accepted proposal is merged into the records it changes, each through its owning skill:
 decisions into the Plan (skill:to-plan), contracts into Specs (skill:to-spec, only for work
 starting soon), work into Tasks (skill:to-task) or an Epic (skill:to-epic). The acceptance covers
-every change the proposal names; anything it does not name is listed for the user first. Then set
-`status merged <date> [<links>]`, linking each record it landed in. A merged or rejected proposal
+every change the proposal names; anything it does not name is listed for the user first. Then, in
+the same commit as the merge, set `status merged <date> [<links>]`, linking each record it landed
+in (`wk edit @proposal.<name> --status merged --by user --into @spec.<NAME>`). A merged or
+rejected proposal
 is deleted once the records that absorbed it name the last commit holding it
 (skill:policy-records#deleting-absorbed-records). With the user present, deleting it is the
-user's call: list the files ready to delete and delete them on the user's yes.
+user's call: list the files ready to delete and delete them on the user's yes. Delete; never
+summarise a finished proposal in place of deleting it.
 
 ### Reviews and question lists
 
@@ -203,8 +218,10 @@ effort, how many agents at once). Tell the user about background agents once, wh
 
 ## Commits
 
-Commit only when asked, with explicit paths, in skill:policy-records#commits's format: a subject
-`<area>: <summary>` and a `Refs:` trailer listing the records the commit touches.
+Commit only when asked, with explicit paths (`git commit -- <paths>`: a plain `git commit` takes
+every staged path, other agents' work included), in skill:policy-records#commits's format: a
+subject `<area>: <summary>` and a `Refs:` trailer listing the records the commit touches; check
+the message with `wk check --commit FILE` first.
 
 ## Defaults and overrides
 

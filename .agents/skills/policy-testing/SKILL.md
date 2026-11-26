@@ -97,6 +97,11 @@ must stay compatible. An expected value copied from the implementation is not a 
   Exercise the real production path and assert observable behavior.
 - Reject tests that only check their own test doubles or setup data.
 - For a bug regression, show pre-fix failure for the intended reason and success after repair.
+- A known gap stays executable: one test that states the correct behaviour, marked
+  expected-to-fail, titled by the rule it breaks and owned by a Task; it turns red when the
+  gap is fixed. No pending placeholder. A gap routed to a later Task lands the same way, or as
+  a comment on that Task when no check can express it yet. Never write the gap into the Spec
+  as a limit: the Spec keeps the rule (skill:to-spec).
 - No flaky tests: control time and race order through clocks, checkpoints, or observable gates; do
   not synchronize with sleeps. Keep tests hermetic: each run owns its state and resources. Capture
   enough context to reproduce failures.

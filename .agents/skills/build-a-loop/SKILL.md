@@ -55,7 +55,7 @@ that they match.
   started it, never writing committed code (skill:policy-delegation). The **builder** is the
   building lead at work.
 - **Session cron:** a scheduled prompt that lives only in the agent session, such as Claude Code's
-  session cron, created with the harness's own scheduling tool.
+  session cron or Antigravity's schedule tool, created with the harness's own scheduling tool.
 - **Wake:** a moment the orchestrator acts: an agent finishes, a scheduled check fires, or the user
   returns.
 - **Checkpoint:** a commit the builder makes at a stable point, with its checks run and its records
@@ -74,7 +74,8 @@ that they match.
   allowance across all models, never a shorter window such as a 5-hour limit. The **usage
   reserve** is written as the weekly usage, in percent used, at which the run stops (for example
   "stop at 50 percent weekly"); reaching it stops the run. It is set in the Epic's Limits section,
-  and the user changes it as their planned work changes.
+  and the user changes it as their planned work changes. Where the harness has no readable usage
+  view, the run stops on quota errors or the user's pause.
 - **Note:** a timestamped, append-only entry in the Epic's `log.task`, beside its Epic file.
 - **Agent decision:** a decision an agent made under delegation, written in
   skill:policy-records's decision convention with its reason and how to reverse it. Work goes on,
@@ -306,12 +307,11 @@ short name.
 - **R30 Reviews go to a lead with its sidecars.** Every review, audit or research task goes to a
   lead with its sidecars, by skill:policy-delegation's Reviews table. Sidecars report only to their
   lead; the orchestrator receives one combined report. Every review also names the Plan outcomes
-  the change delivers and any it was meant to deliver but doesn't. Default effort, where the
-  harness offers effort levels (Claude Code's effort, Codex's reasoning effort): building leads
-  medium, and every
-  third building iteration high, for a periodic deeper pass at a fraction of the cost; reviewing
-  and auditing leads high, so reviews stay a fixed measure. Where it offers none, this default does
-  not apply.
+  the change delivers and any it was meant to deliver but doesn't. Models and effort levels come
+  from skill:policy-delegation#models (or the Epic's `instructions` table); a re-review of a small
+  fix round (a few files, no transition table of a state's owner touched) may go to a fresh
+  reviewer using the table's small fix re-review cell, working from the first reviewer's written
+  record.
 
 ### Decisions and authority
 
@@ -324,8 +324,9 @@ short name.
   only for what the user kept.
 - **R33 Complete decisions.** An agent decision goes in a note or in the record it governs, in
   skill:policy-records's decision convention, linking what it is about. Never credit the user with
-  an agent's decision. An independent check reviews the agent decisions at each stage exit, and a
-  decision that narrows one of the user's own comes first.
+  an agent's decision. An independent check reviews the agent decisions at each stage exit
+  (`wk agenda --decisions --since <stage start>` lists them), and a decision that narrows one of
+  the user's own comes first. The user's agenda stays free of them.
 - **R34 Declining a ruling.** A builder may decline a ruling that breaks a decided rule, with the
   evidence, such as a ruling that would make legal what the design forbids. The orchestrator, as
   judge of its own calls, then rules again.
@@ -379,12 +380,14 @@ These apply only when the Epic uses prototypes, to a phase whose card says "Prot
 - **R42 Deleting absorbed files.** Only when the Epic keeps proposals or other Markdown records
   outside itself, and its authority lists their deletion: delete them by
   skill:policy-records#deleting-absorbed-records, with a note naming the last commit that holds
-  each. Without that line in the authority, list the files in a note for the user instead.
+  each. Their status is set in the commit that merges or rejects them. Without that line in the
+  authority, list the files in a note for the user instead.
 
 ### Workspace and shell
 
 - **R43 Checkouts, by default.** Serial work uses no worktree: one builder works in the main
-  checkout on the run's branch and commits only with explicit paths. It never uses `git stash`,
+  checkout on the run's branch and commits only with explicit paths (`git commit -- <paths>`; a
+  plain `git commit` takes every staged path). It never uses `git stash`,
   because the stash is shared with the user's own work in that repository. Parallel slices that
   write each get their own checkout or disjoint write paths
   (skill:policy-delegation#parallel-slices). `instructions` may set another default.
