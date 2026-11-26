@@ -3284,6 +3284,18 @@ tasks
                `afterDisposed.unsettled`, `SendDone` `Unhandled` (`totalTurns` 8 vs 9), `readRowsOf` red, and clean
                hygiene; rejected `definition.test-d.ts` PT7/`Types O1` critique (valid red-limit pin format & delegated
                Task-id hygiene).
+        comment     2026-11-26T21:05:07Z
+            Requirements re-review 5 (d72ac9de): ISSUES (1 blocker in deposit-reasons.ts:277;
+            SendDone/totalTurns=9/afterDisposed.unsettled/hygiene clean). Checks: vp test
+            pending/operations-endings.test.ts 0/4; depositPartLost 1/1.
+            1. `T149` story (`fixture`): `deposit-reasons.ts:277` uses `Bank.transfer.drop({ at: "response" })`, caching
+               `Exit.succeed` for `attempt.id` in `fake.ts:417,535` & `bank.ts:27,39`, so `RetrySend` (`:280`) replays
+               success instead of hitting `Bank.limit({ cents: 50 })` -> `Declined -> StillUnknown` (fails
+               `operations-endings.test.ts:45`; use `Bank.transfer.drop({ at: "request" })`). Nits (promotion lint traps
+               bypassed by `vite.config.ts:26`): `operations-endings.test.ts:26,234` (`no-event-name-filter`) and
+               `:99-105` (`no-raw-try-catch` / `no-unknown`). Sidecar (`e55f7a6e`, blind): accepted `drop({ at:
+               "request" })`, `SendDone`/9/`Held` verification, and promotion lint nits; rejected
+               `Deposits.part.release(), lose()` crash claim (proven passing by `depositPartLost` in `reads.test.ts`).
 
     T149
         title       Unknown endings by reason and the whole mapper context

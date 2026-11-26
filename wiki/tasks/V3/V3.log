@@ -469,3 +469,11 @@ note 2026-11-26T20:54:35Z
 note 2026-11-26T20:57:59Z
     T148 requirements re-review 4 (6d0001446, 3 min): ISSUES (1 tiny blocker: afterDisposed.unsettled Held + SendDone
     handler -> totalTurns 9). Routing to T148 requirements lead.
+
+note 2026-11-26T20:59:23Z
+    T148 requirements fix round 5 committed at d72ac9de (1 min; 2 files); sending fast re-review 5 to T148 reviewing
+    lead.
+
+note 2026-11-26T21:05:27Z
+    T148 requirements re-review 5 (d72ac9de, 6 min): ISSUES (1-word blocker: drop({ at: 'response' }) -> 'request' in
+    deposit-reasons.ts:277). Routing to T148 requirements lead.
