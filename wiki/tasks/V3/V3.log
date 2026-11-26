@@ -426,3 +426,12 @@ note 2026-11-26T18:35:37Z
 note 2026-11-26T18:35:53Z
     Evicted 16 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
     c2b5e7c7a holds them.
+
+note 2026-11-26T19:30:13Z
+    T148 requirements committed at d73571205 (53 min; 24 requirements, 83 two-sided type pins + ErasedIn Census, 15
+    runtime reds); starting T148 requirements review (pro + 2 flash sidecars).
+
+note 2026-11-26T19:41:14Z
+    T148 requirements review (d73571205, 10 min): ISSUES (5 blockers). Delegated rulings (user's read): R1 T151
+    name/output; R2 Fragment shares Definition keys; R3 O.x.get keeps Option<Row>; R4 Spec placements ((life,op),
+    Unkeyed, empty set()); R5 StorageFailure; R6 Definition.Encoded safe.

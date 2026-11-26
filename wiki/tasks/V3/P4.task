@@ -3085,6 +3085,37 @@ tasks
                Option (codebase/T150) vs Plan O6 total idle row; (c) placement deviations (recommend keep
                (life,operation) key and Placement.Unkeyed, allow empty set() per Spec); (d) Definition.Encoded variance
                if AnyDefinition constrains it.
+        comment     2026-11-26T19:39:26Z
+            Requirements review (d73571205): ISSUES (5 blockers; fixture/test bugs, missing state table, 6 rulings).
+            Checks: `nub run check` 0/0, `vp test --typecheck` 243/243, `tests/pending/` 15/15 red
+            (partial wrong-reason).
+            1. `T149` runtime (`fixture`): `deposit-reasons.ts:31,222,235` uses `{ report }` & `.die()`;
+               `operations-endings.test.ts:60-125,148-152` calls bare `definition()` (throws pre-build), reads
+               `Finding.summary`, puts `@ts-expect-error` in `pending/` (PT8), casts `as unknown`, misses
+               `afterReload`/`StillUnknown`/`Defect`/ `StorageFailure`/`Disposed`/`reject`
+               `attempt`/runtime `Flow.ignore`.
+            2. `T151` runtime (`fixture`): `schedules-runtime.test.ts:10` filters `r.code === "DuplicateName"` (false
+               green: `InvalidConfiguration`); `nested-schedules.ts:50-76` `HEAT.Check` + `"ACTIVE.IDLE"` prevents
+               `outerFires` (`:25,32`).
+            3. `T152` runtime (`fixture`+Spec): `placements-and-check.test.ts:17,36-39` self-compares `highlighted`,
+               checks `"TurnStarted"` (`"Turn"`), misses key-less `Defect`; `cached-search.ts:70-71` collides 2
+               `subscribe` (`life, op`).
+            4. Type pins (`fixture`): `operations-endings.test-d.ts:172` omits `"Restored"` vs `:392`;
+               `operations-rows.test-d.ts` (`:179,277`) & `contract.test-d.ts:257` erase `ReadRow`, omit `attempt?`/neg
+               pins/`Read.get` snippet; `schedules-metadata.test-d.ts:157` misses wrong `name`;
+               `placements-check.test-d.ts` misses `subscribe.each` (`:112`) & neg pins; `definition.test-d.ts:126`
+               requires `timeout` where `withDecodingDefaultKey` makes `timeout?`.
+            5. Census/fixtures/state: `ErasedIn` (`public.test-d.ts:455-516`) lacks `Container` plant, `unknown` list,
+               positive keys, callable/2-lvl `Fake.*` NS, `Pipeable`, overloads, `Values & ...`;
+               `operations-rows.test.ts:150` regex misses `admit-work`/`putLane`; @convention.fixtures bans `make*App` &
+               toy demos; `T148` omits `lane.head` table (5 writers).
+            Nits: `operations-rows.test.ts:96` cast; `keyedBy` neg pin; `P4.task:3069` paths; `samples`/`S`/`L` at
+            promotion. Sidecars: Blind (`320ac69d`) rejected missing `O.send.get` (`:248`) & empty `set()` (`:52`);
+            Adversary (`d84744cb`) rejected `MachineStory.memory` (`Cut&Snapshot`) & `"Unhandled"` (`evidence.ts:179`);
+            rest verified & accepted. Rulings: User (R1) `T151` `name`/`output` vs @spec.Types Q10/Q11; (R2)
+            `FragmentProps` vs @plan.Machines:99; (R3) O6 idle row vs `Option`; (R4) placements slot-key, `Unkeyed`
+            Defect, empty `set()`. Clear: (R5) `StorageFailure` (Q8/D46); (R6) `Definition.Encoded` safe without
+            `AnyDefinition` constraint.
 
     T149
         title       Unknown endings by reason and the whole mapper context
