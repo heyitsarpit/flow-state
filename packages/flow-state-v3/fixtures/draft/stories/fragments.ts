@@ -301,6 +301,7 @@ export const sectionsAgainStories = {
   keptThenRemoved,
   lostWhileClosed,
   lostWhileClosedReloaded,
+  releaseRolledBack,
   storedWhileClosedReloaded,
   removedAfterLoss,
   reattached,

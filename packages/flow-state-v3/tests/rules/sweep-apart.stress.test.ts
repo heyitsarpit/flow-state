@@ -11,7 +11,10 @@ describe("the reload sweep of the Stories no manifest lists, at every position",
   it(
     "Changes I14: a reload at every step of the pager's and the palette menu's Stories breaks no run rule",
     async () => {
-      await sweptClean([...Object.values(pagerStories), ...Object.values(menuStories)], () => every);
+      await sweptClean(
+        [...Object.values(pagerStories), ...Object.values(menuStories)],
+        () => every,
+      );
     },
     LIMITS.reloadSweep,
   );

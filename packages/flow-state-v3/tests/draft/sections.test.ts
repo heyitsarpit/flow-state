@@ -323,9 +323,7 @@ describe("a release whose batch the store refuses (WriteAhead I21; WriteLanes R1
       (await docAt(run.checkpoints.removed))?.memory.parts.map((p: { key: string }) => p.key),
     ).toEqual([]);
     expect(
-      (await docAt(run.checkpoints["open again"]))?.memory.parts.map(
-        (p: { key: string }) => p.key,
-      ),
+      (await docAt(run.checkpoints["open again"]))?.memory.parts.map((p: { key: string }) => p.key),
     ).toEqual(["s1"]);
     expect(await noticeAt(run.checkpoints["open again"], "s1")).toBe(uploadNotice.unsure);
   });

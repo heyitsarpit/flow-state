@@ -28,8 +28,8 @@ export const copyEndingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/lane-moves.ts",
-        find: '          ending: "released" as const,',
-        replace: '          ending: "owed" as const,',
+        find: "        displace(at, lane, DisplacedEnding.Released());",
+        replace: "        displace(at, lane, DisplacedEnding.Owed());",
       },
     ],
   },
@@ -80,8 +80,9 @@ export const copyEndingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/admit-work.ts",
-        find: "  const ended = { actor, operation: operation.name, scope: scopeAt(subject), kept: false };",
-        replace: "  const ended = { actor, operation: operation.name, scope: ROOT, kept: false };",
+        find: "  const ended = { actor, operation: operation.name, scope: addressKey(where.address), kept: false };",
+        replace:
+          "  const ended = { actor, operation: operation.name, scope: addressKey([]), kept: false };",
       },
     ],
   },

@@ -242,6 +242,12 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       Held: () => defect("a Held head is released, never displaced"),
     });
 
+  // A lane's head set beside it, kept by the call or ticket it waits on, with its ending.
+  const displace = (at: At, lane: Lane, ending: DisplacedEnding) => {
+    const { key, head } = waitOf(lane);
+    tx.putDisplaced(key, { actor: at.actor, operation: at.operation, lane: at.id, head, ending });
+  };
+
   // The commit a cue brings: a declined commit's row keeps its input with its key and is heard in
   // its owner's scope. Only a commit is ever declined.
   const committed = (cue: Cue) => {
@@ -289,32 +295,12 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       // queued commit is the head.
       StepAside: () => {
         const lane = laneAt(at);
-        const { key, head } = waitOf(lane);
-
-        const displaced = {
-          actor: at.actor,
-          operation: at.operation,
-          lane: at.id,
-          head,
-          ending: DisplacedEnding.Released(),
-        };
-
-        tx.putDisplaced(key, displaced);
+        displace(at, lane, DisplacedEnding.Released());
         release(at, lane);
       },
       Displace: ({ input, owner, owed }) => {
         const lane = laneAt(at);
-        const { key, head } = waitOf(lane);
-
-        const displaced = {
-          actor: at.actor,
-          operation: at.operation,
-          lane: at.id,
-          head,
-          ending: owed ? DisplacedEnding.Owed() : DisplacedEnding.Recorded(),
-        };
-
-        tx.putDisplaced(key, displaced);
+        displace(at, lane, owed ? DisplacedEnding.Owed() : DisplacedEnding.Recorded());
         setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
       },
       // A declined commit has no Attempt and no lane; its ending is a row like any other.

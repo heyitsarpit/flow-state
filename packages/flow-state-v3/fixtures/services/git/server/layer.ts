@@ -84,6 +84,9 @@ export const GitFakeCancelsAbandoned = Layer.effect(
 export const GitFakeSteadfast = Layer.effect(
   GitApi,
   Effect.map(gitApi, (api) =>
-    GitApi.of({ ...api, sync: (input, options) => Effect.uninterruptible(api.sync(input, options)) }),
+    GitApi.of({
+      ...api,
+      sync: (input, options) => Effect.uninterruptible(api.sync(input, options)),
+    }),
   ),
 );

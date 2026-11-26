@@ -114,8 +114,8 @@ export const endingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/admit-work.ts",
-        find: "    scope: scopeAt(subjectAt(row.subject)),",
-        replace: "    scope: ROOT,",
+        find: "    scope: addressKey(address),",
+        replace: "    scope: addressKey([]),",
       },
     ],
   },

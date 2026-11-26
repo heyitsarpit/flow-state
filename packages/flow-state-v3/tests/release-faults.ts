@@ -197,7 +197,7 @@ export const releaseFaults: ReadonlyArray<Fault> = [
     ["tests/restore/restore.test.ts"],
     "a displaced Attempt with no cancel pending is left out of the work record, so a reload loses it",
     "src/core/work-drift.ts",
-    '    displaced: [...world.displaced.values()].filter(\n      (d) => d.ending !== "released" && actorKey(d.actor) === actorKey(actor),\n    ),',
-    '    displaced: [...world.displaced.values()].filter(\n      (d) => d.ending === "owed" && actorKey(d.actor) === actorKey(actor),\n    ),',
+    '    displaced: [...world.displaced.values()].filter(\n      (d) => !DisplacedEnding.$is("Released")(d.ending) && actorKey(d.actor) === actorKey(actor),\n    ),',
+    '    displaced: [...world.displaced.values()].filter(\n      (d) => DisplacedEnding.$is("Owed")(d.ending) && actorKey(d.actor) === actorKey(actor),\n    ),',
   ),
 ];

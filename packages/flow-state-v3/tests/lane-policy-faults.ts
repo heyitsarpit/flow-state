@@ -95,8 +95,8 @@ export const lanePolicyFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/lane-moves.ts",
-        find: '    if (d.ending === "owed") {',
-        replace: '    if (d.ending !== "owed") {',
+        find: '    if (DisplacedEnding.$is("Owed")(d.ending)) {',
+        replace: '    if (!DisplacedEnding.$is("Owed")(d.ending)) {',
       },
     ],
   },

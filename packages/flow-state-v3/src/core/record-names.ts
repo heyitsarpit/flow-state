@@ -144,6 +144,7 @@ export const actorNamed = (
  * longer declares. Every lane, row and carried part under the subject is placed by the address this
  * returns, so a text that fails to parse never falls back to the root.
  */
+// RETURN_TYPE: both refusals in one error channel, which each branch alone would narrow.
 export const subjectNamed = (
   compiled: Compiled,
   text: string,

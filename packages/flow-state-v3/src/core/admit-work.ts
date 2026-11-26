@@ -162,12 +162,7 @@ const readable = (operation: Operation, key: Key, text: string, lane: SavedLane)
 // one saved, or Restored for a head out at the capture); each queued commit NotSent Restored; each
 // displaced Attempt with its rest unknown Restored, and one with none carried.
 // RETURN_TYPE: a Part, so each share of the lane joins the others.
-const restored = (
-  actor: ActorId,
-  operation: Operation,
-  where: Where,
-  lane: Readable,
-): Part => {
+const restored = (actor: ActorId, operation: Operation, where: Where, lane: Readable): Part => {
   const { contract, text } = where;
   const subject = laneSubject(where.address);
   const id = laneId(actor, operation.name, text, subject);
