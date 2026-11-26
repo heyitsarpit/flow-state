@@ -1658,6 +1658,11 @@ tasks
             purpose and the report reaches globalThis.reportError, which nub rethrows, giving 31 to 120 unhandled errors
             per suite run, so the run exits 1 with tests green. The host platform's report path is this Task's: make the
             report observable without rethrowing in tests, red first.
+        comment     2026-11-26T09:34:53Z
+            Checkpoint (orchestrator, 2026-11-26): the requirements lead stopped at a usage limit mid-draft; its red
+            drafts are committed unreviewed: tests/pending/browser-slice/ (inert, edge, surface-reports) and
+            fixtures/{number-input,shop}/pending/ views over src/react, which doesn't exist yet. Resume: finish and
+            review the requirements, then build.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
