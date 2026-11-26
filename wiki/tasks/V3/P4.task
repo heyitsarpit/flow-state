@@ -2883,6 +2883,19 @@ tasks
             finalizers, as tests/actors/close.test.ts does), the admit-hook throw (driver-throw-stays-open) as a test
             under tests/, internals.ts's seam re-export, delete seam.ts, dispose-keeps-mail (no default test catches
             it), palette's key count from a report, faults one at a time, sidecar review, close.
+        comment     2026-11-26T01:10:36Z
+            Resume (lead 4, stop, context nearly spent) at 1070e27f2, with the coordinator's rulings folded in, in
+            order: (1) chat-composer Records I20 (restore): two traces (the upload's ending saved under the thread's
+            root as today; under composer/uploads[b]), one blind Haiku sidecar on where a disposed host's fragment rows
+            belong (@spec.Records, fragment rules), build the reading that delivers the ending after reload, red first
+            with a fault, fix the other side (the save or sweep.ts restoredWrong); replay: composerStory, ensure me and
+            general, Fake.storage.hold, send Thread.E.Attach({ ref: 'b', chunks: 3 }), dispose general and me,
+            Fake.storage.release, reload; the boot reports ObligationCarried (row after 0, Unread). (2)
+            dispose-keeps-mail: a target in the cleanups or close Stories failing on an assertion, caught alone. (3)
+            port cleanups.test.ts and src/host/test/cleanups.ts (Story fixtures give Store, services, finalizers as
+            tests/actors/close.test.ts does), driver-throw-stays-open under tests/, internals.ts re-export, delete
+            seam.ts. (4) palette's key count from a report run of its shard. (5) close: shards at up to 8 processes,
+            faults one at a time, sidecar review, name the tests/surface unhandled errors, hand-over on T97 and T146.
 
     T140
         title       Declared schedules: every user migrated, old form deleted
