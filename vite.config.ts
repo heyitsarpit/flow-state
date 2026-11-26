@@ -65,15 +65,17 @@ const sourceFromFixtures = {
   group: [
     "**/src/**",
     "!**/src/index.ts",
+    "!**/src/react/index.ts",
     "!**/src/host/testing/index.ts",
     "!**/src/host/persistence.ts",
   ],
-  message: "A fixture imports only the public entry, the persistence route and the test tooling.",
+  message: "A fixture imports only the public entry, the react binding, the persistence route and the test tooling.",
 };
 const sourceFromTests = {
   group: [
     "**/src/**",
     "!**/src/index.ts",
+    "!**/src/react/index.ts",
     "!**/src/host/testing/index.ts",
     "!**/src/host/inspect.ts",
     "!**/src/host/internals.ts",
@@ -279,6 +281,7 @@ export default defineConfig({
           `${productionSource}/error.ts`,
           `${productionSource}/host/runtime.ts`,
           `${productionSource}/host/setup.ts`,
+          `${productionSource}/react/index.ts`,
           `${production}/fixtures/shop/**/*.ts`,
           `${production}/fixtures/services/shop/**/*.ts`,
         ],
@@ -369,7 +372,7 @@ export default defineConfig({
         // The core is everything in src/ outside src/host/; src/index.ts is the public entry and
         // re-exports the host's Runtime.
         files: [`${productionSource}/**/*.{ts,tsx}`],
-        excludeFiles: [`${productionSource}/host/**`, `${productionSource}/index.ts`],
+        excludeFiles: [`${productionSource}/host/**`, `${productionSource}/index.ts`, `${productionSource}/react/**`],
         rules: {
           "no-restricted-imports": ["error", { patterns: [outsideSource, hostFromCore] }],
         },

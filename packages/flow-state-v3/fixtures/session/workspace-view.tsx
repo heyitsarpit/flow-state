@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { Actor, App, RuntimeSetup } from "../../../src/index.ts";
-import { FlowProvider, useActorByRef, useView } from "../../../src/react/index.ts";
-import { rowStatus } from "../../shared/pending/row-status.ts";
+import type { Actor, App, RuntimeSetup } from "../../src/index.ts";
+import { FlowProvider, useActorByRef, useView } from "../../src/react/index.ts";
+import { rowStatus } from "../services/shared/row-status.ts";
 import {
   acme,
   badge,
@@ -11,11 +11,11 @@ import {
   guestSession,
   guestTeam,
   mainSession,
-} from "../app.ts";
-import { Badge } from "../machines/badge.ts";
-import { Org } from "../machines/org.ts";
-import { Session } from "../machines/session.ts";
-import { Team } from "../machines/team.ts";
+} from "./app.ts";
+import { Badge } from "./machines/badge.ts";
+import { Org } from "./machines/org.ts";
+import { Session } from "./machines/session.ts";
+import { Team } from "./machines/team.ts";
 
 /**
  * Renders the main badge leaf in the four-layer organization-to-badge context tree.

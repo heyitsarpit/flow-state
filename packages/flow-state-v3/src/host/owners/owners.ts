@@ -11,6 +11,7 @@ import {
   Fiber,
   FiberMap,
   Option,
+  Result,
   Scheduler,
   Scope,
 } from "effect";
@@ -541,15 +542,32 @@ const Hearing = Data.taggedEnum<Hearing>();
 // FLOW_STATE_ALLOW_UNKNOWN: a cleanup fails with whatever it threw.
 export const makeRuntimeReport = (report: (cause: Cause.Cause<unknown>) => void) => {
   let hearing: Hearing = Hearing.Waiting({ failures: [] });
+  // FLOW_STATE_ALLOW_UNKNOWN: host report Causes wrap any failure thrown by listeners or cleanups.
+  const listeners = new Set<(cause: Cause.Cause<unknown>) => void>();
+
+  // FLOW_STATE_ALLOW_UNKNOWN: host report Causes wrap any failure thrown by listeners or cleanups.
+  const deliver = (cause: Cause.Cause<unknown>) => {
+    if (listeners.size === 0) return report(cause);
+
+    for (const listener of Array.from(listeners)) Result.try(() => listener(cause));
+  };
 
   return {
+    deliver,
+    // FLOW_STATE_ALLOW_UNKNOWN: host report listeners accept any Cause.
+    subscribe: (listener: (cause: Cause.Cause<unknown>) => void) => {
+      listeners.add(listener);
+
+      return () => void listeners.delete(listener);
+    },
+    hearImmediate: (heard: Heard) => deliver(heard.cause),
     hear: ((found) => {
       if (found.length === 0) return;
 
       hearing = Hearing.$match(hearing, {
         Waiting: ({ failures }) => Hearing.Waiting({ failures: [...failures, ...found] }),
         Late: (late) => {
-          for (const heard of found) report(heard.cause);
+          for (const heard of found) deliver(heard.cause);
 
           return late;
         },

@@ -346,6 +346,7 @@ const dueOf = (world: World, alarm: Alarm) =>
     Release: () => Option.none<Due>(),
     Collect: () => Option.none<Due>(),
     Grace: () => Option.none<Due>(),
+    ProviderGrace: () => Option.none<Due>(),
     Schedule: ({ actor, scope, schedule, track }) =>
       Option.flatMap(
         Option.fromUndefinedOr(world.incarnations.get(actorKey(actor))),

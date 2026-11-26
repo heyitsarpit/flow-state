@@ -47,6 +47,8 @@ const NONE: Option.Option<Snapshot> = Option.none();
 
 type Listeners = { readonly actor: ActorId; readonly told: Set<() => void> };
 
+type Presence = { wasLive: boolean; readonly told: Set<() => void> };
+
 // RETURN_TYPE: the snapshot an actor is shown with, its fields as the previous one's where equal.
 const reuse = (was: Option.Option<Shown>, next: Snapshot): Snapshot =>
   Option.match(was, {
@@ -81,6 +83,7 @@ export const makePublication = (options: {
   const { machines, emits } = options;
   const memo = new Map<string, Shown>();
   const listeners = new Map<string, Listeners>();
+  const presence = new Map<string, Presence>();
   let version = 0;
   let life: PublicationLife = PublicationLife.Open();
 
@@ -172,9 +175,22 @@ export const makePublication = (options: {
     }
   };
 
+  const notifyPresence = (world: Option.Option<World>) => {
+    for (const [key, entry] of Array.from(presence)) {
+      const nowLive = Option.exists(world, (w) => w.incarnations.has(key));
+
+      if (nowLive !== entry.wasLive) {
+        entry.wasLive = nowLive;
+
+        for (const listener of Array.from(entry.told)) Result.try(listener);
+      }
+    }
+  };
+
   const end = () => {
     life = PublicationLife.Final();
     listeners.clear();
+    presence.clear();
     emits.clear();
   };
 
@@ -187,6 +203,7 @@ export const makePublication = (options: {
       if (PublicationLife.$is("Final")(life)) return;
 
       write(compare(world, candidates(world, pending)));
+      notifyPresence(Option.some(world));
 
       if (deliver) emits.deliver(pending.emitted, pending.finished);
     },
@@ -225,6 +242,7 @@ export const makePublication = (options: {
             }),
         }),
       );
+      notifyPresence(Option.none());
       end();
     },
     /**
@@ -254,6 +272,26 @@ export const makePublication = (options: {
         held.told.delete(own);
 
         if (held.told.size === 0 && listeners.get(key) === held) listeners.delete(key);
+      };
+    },
+    /**
+     * Watches whether an identity currently has a live incarnation in the World, notifying once per
+     * presence transition at quiescent slice publication and once at the final publication.
+     */
+    watchLive: (actor: ActorId, listener: () => void, liveNow: boolean) => {
+      if (PublicationLife.$is("Final")(life)) return () => undefined;
+
+      const key = actorKey(actor);
+      const held = presence.get(key) ?? { wasLive: liveNow, told: new Set<() => void>() };
+      held.wasLive = liveNow;
+      presence.set(key, held);
+      const own = () => listener();
+      held.told.add(own);
+
+      return () => {
+        held.told.delete(own);
+
+        if (held.told.size === 0 && presence.get(key) === held) presence.delete(key);
       };
     },
     version: () => version,

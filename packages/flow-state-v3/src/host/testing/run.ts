@@ -209,6 +209,8 @@ export type StoryRun<
   readonly tabs: TabLives;
   readonly trace: Trace;
   readonly disposals: ReadonlyArray<Exit.Exit<void, FlowError>>;
+  // FLOW_STATE_ALLOW_UNKNOWN: host report Causes carry whatever failed in a dying tab's cleanup.
+  readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
 };
 
 type Noted =
@@ -320,6 +322,7 @@ const openPage = (
   return {
     built,
     perform: clock.perform,
+    settle: clock.settle,
     idle: () => {
       clock.settle();
 
@@ -414,6 +417,8 @@ export type Saved = {
   readonly locks: Locks;
   readonly disposals: ReadonlyArray<Option.Option<Exit.Exit<void, FlowError>>>;
   readonly images: ReadonlyArray<Image>;
+  // FLOW_STATE_ALLOW_UNKNOWN: host report Causes carry whatever failed in a dying tab's cleanup.
+  readonly reports: ReadonlyArray<Cause.Cause<unknown>>;
 };
 
 /**
@@ -440,6 +445,7 @@ const before: Saved = {
   locks: { absent: false, holder: Option.none() },
   disposals: [],
   images: [],
+  reports: [],
 };
 
 const sameOpen = (a: TabOpen, b: TabOpen) => a.name === b.name && a.open === b.open;
@@ -765,6 +771,10 @@ export const startRun = <Names extends string>(
   // Each cleanup that failed after a dispose stopped waiting for it, which breaks the run.
   // FLOW_STATE_ALLOW_UNKNOWN: a late cleanup fails with whatever it threw.
   const late: Array<Cause.Cause<unknown>> = [];
+  // Each host report emitted during a dying tab's pagehide window, exposed on StoryRun.reports.
+  // FLOW_STATE_ALLOW_UNKNOWN: host report Causes carry whatever failed in a dying tab's cleanup.
+  const reports: Array<Cause.Cause<unknown>> = [...saved.reports];
+  const dyingTabs = new Set<string>();
   const checkpoints = new Map(saved.checkpoints);
   const told = new Map(saved.told);
   // Each disposeRuntime step's answer, by its order: none while its dispose still runs.
@@ -877,7 +887,8 @@ export const startRun = <Names extends string>(
       sessionSeed: seedOf(opening, options.seed),
       freezeValues: true,
       workClock: Option.none(),
-      report: (cause) => void late.push(cause),
+      report: (cause) =>
+        void (dyingTabs.has(`${opening.name}:${opening.open}`) ? reports : late).push(cause),
     });
 
     // Each Owner's tasks and reports go into the trace, as this open's records.
@@ -1011,7 +1022,7 @@ export const startRun = <Names extends string>(
   // `~2`, as its Runtime numbers them.
   const createIn = (page: Page, machine: string, input: Values, props: Values) => {
     const made = machineNamed(machine);
-    page.opened.built.runtime.createActor(made, { input, props });
+    page.opened.built.admission.createLocal(made, { input, props }, "story");
 
     return { machine, name: `${LOCAL_PREFIX}${String(counted(page.tab.name))}` };
   };
@@ -1057,10 +1068,17 @@ export const startRun = <Names extends string>(
   // acknowledgements are undone, the lock is released, and the open is gone.
   const die = (page: Page, death: Pick<Reload, "inflight" | "hide" | "lostAcked">) => {
     const open = tabOf(page);
+    const openKey = `${open.name}:${open.open}`;
     store.dying(open);
 
-    if (page.life !== "Frozen" && death.hide)
+    if (page.life !== "Frozen" && death.hide) {
+      dyingTabs.add(openKey);
+
       for (const listener of Array.from(page.listeners)) listener("pagehide");
+      page.opened.settle();
+      dyingTabs.delete(openKey);
+    }
+
     store.fate(open, death.inflight);
 
     if (death.lostAcked !== undefined) store.lostAcked(open, death.lostAcked);
@@ -1602,6 +1620,7 @@ export const startRun = <Names extends string>(
       locks: { absent: locks.absent, holder: locks.holder },
       disposals: [...disposals],
       images: [...images],
+      reports: [...reports],
     };
   };
 
@@ -1669,6 +1688,7 @@ export const startRun = <Names extends string>(
         tabs: lives(),
         trace: { storyId: id, events },
         disposals: disposals.flatMap((exit) => Option.toArray(exit)),
+        reports,
       },
       unused: [...fakes.unusedAt(), ...store.unusedAt()],
     };

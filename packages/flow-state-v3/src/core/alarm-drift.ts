@@ -43,10 +43,16 @@ const owed = (world: World) => {
       : [],
   );
 
+  const providerGrace =
+    Life.$is("Open")(world.life) && world.provider.uses === 0 && Option.isSome(world.provider.dueAt)
+      ? [[alarmKey(Alarm.ProviderGrace()), Option.none<number>()] as const]
+      : [];
+
   return new Map([
     ...[...world.incarnations.values()].flatMap((incarnation) => owedBy(world, incarnation)),
     ...bound,
     ...collects,
+    ...providerGrace,
   ]);
 };
 
@@ -67,6 +73,7 @@ const ownedBy =
         ),
       Collect: () => wanted.has(key),
       Grace: () => wanted.has(key),
+      ProviderGrace: () => wanted.has(key),
       Schedule: () =>
         Option.exists(Option.flatten(Option.fromUndefinedOr(wanted.get(key))), (t) => t === at),
     });

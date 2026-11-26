@@ -16,6 +16,13 @@ export const rowStatus = (
 ) =>
   Option.match(row, {
     onNone: () => "Idle",
-    onSome: (r) =>
-      r.pending ? "Pending" : r.uncertain ? "Uncertain" : r.waiting ? "Waiting" : "Done",
+    onSome: (r) => {
+      if (r.pending) return "Pending";
+
+      if (r.uncertain) return "Uncertain";
+
+      if (r.waiting) return "Waiting";
+
+      return "Done";
+    },
   });

@@ -1,4 +1,5 @@
 import { Effect, Option, Predicate, Schema } from "effect";
+import * as Internals from "../../src/host/internals.ts";
 import { defineConfig } from "../../src/host/testing/index.ts";
 import { definition, Flow, FlowError, runtimeSetup, transaction } from "../../src/index.ts";
 import { describe, expect, it } from "vite-plus/test";
@@ -132,6 +133,7 @@ describe("the public surface (Diagnostics R1, R3; boundaries)", () => {
       const shared = surfaceOf(sharedRoots);
       const known = new Set([...shared.entries, ...shared.builders].map((r) => r.call));
       const live = await Effect.runPromise(booted(app));
+      const detachReports = Internals.onReport(live.runtime, () => undefined);
       const surface = surfaceOf(rootsOf(app, live));
 
       const reached = [...surface.entries, ...surface.builders]
@@ -140,6 +142,7 @@ describe("the public surface (Diagnostics R1, R3; boundaries)", () => {
 
       const found = await Effect.runPromise(Effect.forEach(reached, misusesOf, { concurrency: 1 }));
       await Effect.runPromiseExit(live.runtime.dispose());
+      detachReports();
 
       expect(found.flat()).toEqual([]);
     });

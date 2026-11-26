@@ -69,7 +69,7 @@ export const actorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/incarnations.ts",
-        find: '    addUse(actor, "host");',
+        find: "    addUse(actor, use);",
         replace: "    void addUse;",
       },
     ],
@@ -392,7 +392,7 @@ export const actorFaults: ReadonlyArray<Fault> = [
     rule: "Actors R24",
     edits: [
       {
-        file: "src/host/runtime.ts",
+        file: "src/host/wiring.ts",
         find: "    if (machines.get(compiledOf(ref.machine).id) === ref.machine) return actorIdOf(ref);",
         replace: "    if (ref.machine !== undefined) return actorIdOf(ref);",
       },
@@ -406,7 +406,7 @@ export const actorFaults: ReadonlyArray<Fault> = [
     rule: "Actors R24",
     edits: [
       {
-        file: "src/host/runtime.ts",
+        file: "src/host/wiring.ts",
         find: "    if (link.runtime === driver) return link.actor;",
         replace: "    return link.actor;",
       },

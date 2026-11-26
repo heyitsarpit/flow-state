@@ -1,8 +1,13 @@
+import { Option } from "effect";
 import type { Compiled } from "../core/compiled.ts";
-import { type ActorId, actorKey, type Wiring } from "../core/world.ts";
+import { Verdict } from "../core/life.ts";
+import { dependentsOf, Input } from "../core/step.ts";
+import { type ActorId, actorKey, sameActor, type Use, type Wiring } from "../core/world.ts";
 import type { Machine } from "../definition.ts";
-import { type Finding, flowError, raise } from "../error.ts";
-import { actorIdOf, type ActorRef } from "./runtime.ts";
+import { type Finding, flowError, foreignActorRef, raise } from "../error.ts";
+import { type Actor, isHandle, linkOf } from "./actor-handle.ts";
+import type { Driver } from "./driver.ts";
+import { actorIdOf, type ActorRef } from "./refs.ts";
 import { compiledOf } from "../compiled-of.ts";
 
 // A context graph admission refuses: thrown before any work.
@@ -136,4 +141,108 @@ export const makeWiring = (
   };
 
   return { wiringOf, overridesOf, refused };
+};
+
+/**
+ * Runtime admission checks for refs, handles, context graphs, and dependent guards shared across
+ * Runtime and React hooks.
+ */
+export const makeAdmission = (
+  machines: ReadonlyMap<string, Machine>,
+  defaults: ReadonlyMap<string, Readonly<Record<string, ActorRef>>>,
+  driver: Driver,
+) => {
+  const { wiringOf, overridesOf, refused } = makeWiring(machines, defaults);
+
+  const ownRef = (ref: ActorRef) => {
+    if (machines.get(compiledOf(ref.machine).id) === ref.machine) return actorIdOf(ref);
+
+    return foreignActorRef([compiledOf(ref.machine).id], compiledOf(ref.machine).id, "Runtime");
+  };
+
+  const identityOf = (target: Actor | ActorRef) => {
+    if (!isHandle(target)) return ownRef(target);
+
+    const link = linkOf(target);
+
+    if (link.runtime === driver) return link.actor;
+
+    return raise(
+      flowError([
+        {
+          code: "ForeignActorRef",
+          path: [link.actor.machine, link.actor.name],
+          details: { reason: "OtherRuntime" },
+        },
+      ]),
+    );
+  };
+
+  const ensure = (actor: ActorId, overrides: Wiring) => {
+    const graph = wiringOf(actor, overrides, [actorKey(actor)]);
+
+    const conflicting = [...graph].find(([key, wiring]) =>
+      Option.exists(
+        Option.fromUndefinedOr(driver.world().incarnations.get(key)),
+        ({ bound }) =>
+          bound.size !== wiring.size ||
+          [...wiring].some(([slot, p]) => !sameActor(p, bound.get(slot) ?? actor)),
+      ),
+    );
+
+    if (conflicting !== undefined) {
+      const live = driver.world().incarnations.get(conflicting[0])?.actor ?? actor;
+
+      return raise(
+        refused({
+          code: "ConflictingActorRef",
+          path: [live.machine, live.name],
+          details: { name: live.name },
+        }),
+      );
+    }
+
+    return graph;
+  };
+
+  const dispose = (actor: ActorId) => {
+    const dependents = dependentsOf(driver.world(), actor);
+
+    if (dependents.length > 0 && Verdict.$is("Run")(driver.verdict(Input.DisposeActor({ actor }))))
+      return raise(
+        refused({
+          code: "BlockedByDependents",
+          path: [actor.machine, actor.name, ...dependents.map(actorKey)],
+          details: { name: actor.name, other: dependents.map(actorKey).join(", ") },
+        }),
+      );
+  };
+
+  const ensureRef = (ref: ActorRef, use: Option.Option<Use>) => {
+    const actor = ownRef(ref);
+    const what = `ensureActor ${actor.name}`;
+
+    const probe = Input.Ensure({
+      actor,
+      use,
+      start: "create",
+      wiring: Option.none(),
+    });
+
+    if (!Verdict.$is("Run")(driver.verdict(probe))) driver.offer(probe, what);
+
+    const graph = ensure(actor, overridesOf(ref));
+    driver.offer(Input.Ensure({ ...probe, wiring: Option.some(graph) }), what);
+
+    return actor;
+  };
+
+  return {
+    ownRef,
+    identityOf,
+    ownsMachine: (machine: Machine) => machines.get(compiledOf(machine).id) === machine,
+    ensure,
+    dispose,
+    ensureRef,
+  };
 };

@@ -1,6 +1,6 @@
-import { Duration, Option, Schema } from "effect";
+import { Duration, Equal, Option, Schema } from "effect";
 import type { Values } from "./compiled.ts";
-import { inputOfName } from "./identity.ts";
+import { inputOfName, LOCAL_PREFIX } from "./identity.ts";
 import type { Start } from "./input.ts";
 import { makeContext } from "./context.ts";
 import { Alarm } from "./alarms.ts";
@@ -9,10 +9,11 @@ import { Change, How, Origin } from "./change.ts";
 import { makeSchedules } from "./schedules.ts";
 import { makeScheduleRestore } from "./schedule-restore.ts";
 import { Act } from "./evidence-of.ts";
+import { laneKeyText } from "./lane-moves.ts";
 import type { LaneSteps } from "./lanes.ts";
 import type { EntrySteps } from "./entries.ts";
 import { isEntryKey } from "./entry-store.ts";
-import type { LedgerSteps } from "./ledger.ts";
+import { type LedgerSteps, Route, rowsOf } from "./ledger.ts";
 import { admit } from "./admit.ts";
 import { dropOf, keepsBytes } from "./fate.ts";
 import { positionKey, workKey } from "./persist.ts";
@@ -24,9 +25,14 @@ import {
   actorKey,
   type ActorRecord,
   type CarriedPart,
+  laneId,
+  type LaneId,
   Mail,
+  OwnedBy,
+  Phase,
   Place,
   byStart,
+  subjectOf,
   type Use,
   type Wiring,
 } from "./world.ts";
@@ -150,13 +156,122 @@ export const makeIncarnations = (
     });
   };
 
-  // A local actor is always new and lives until disposed: the host's use is never released.
-  const createLocal = (actor: ActorId, input: Values, props: Values) => {
+  const retargetLaneRecords = (
+    oldActor: ActorId,
+    oldId: LaneId,
+    targetActor: ActorId,
+    newId: LaneId,
+  ) => {
+    const oldKey = actorKey(oldActor);
+    const targetKey = actorKey(targetActor);
+    const rows = rowsOf(tx.world().owed, oldActor);
+    const moving = rows.filter((r) => Option.contains(r.lane, oldId));
+
+    if (moving.length > 0) {
+      const staying = rows.filter((r) => !Option.contains(r.lane, oldId));
+
+      if (staying.length === 0) tx.drop("owed", oldKey);
+      else tx.put("owed", oldKey, staying);
+
+      tx.put("owed", targetKey, [
+        ...rowsOf(tx.world().owed, targetActor),
+        ...moving.map((row) => ({
+          ...row,
+          actor: targetActor,
+          life: Option.none(),
+          lane: Option.some(newId),
+          route: Route.$is("From")(row.route) ? Route.Current() : row.route,
+        })),
+      ]);
+    }
+
+    for (const [dKey, displaced] of tx.world().displaced)
+      if (actorKey(displaced.actor) === oldKey && displaced.lane === oldId)
+        tx.putDisplaced(dKey, { ...displaced, actor: targetActor, lane: newId });
+  };
+
+  const adoptOneLane = (
+    candidates: ReadonlyArray<
+      ReturnType<typeof tx.world>["incarnations"] extends ReadonlyMap<string, infer V> ? V : never
+    >,
+    oldKey: string,
+    oldId: LaneId,
+    machine: string,
+  ) => {
+    const lane = tx.world().lanes.get(oldId);
+
+    if (lane === undefined || lane.actor.machine !== machine || !Phase.$is("Held")(lane.head.phase))
+      return Option.none<string>();
+
+    const text = Option.getOrElse(laneKeyText(tx.machines, lane), () => "");
+    const subject = subjectOf(lane.head.owner);
+
+    const target = candidates.find(
+      (c) => !tx.world().lanes.has(laneId(c.actor, lane.operation, text, subject)),
+    );
+
+    if (target === undefined) return Option.none<string>();
+
+    const newId = laneId(target.actor, lane.operation, text, subject);
+    tx.dropLane(oldId);
+    tx.putLane(newId, {
+      ...lane,
+      actor: target.actor,
+      head: {
+        ...lane.head,
+        owner: OwnedBy.$is("Scope")(lane.head.owner) ? lane.head.owner : OwnedBy.Root(),
+      },
+    });
+    retargetLaneRecords(lane.actor, oldId, target.actor, newId);
+
+    if ((tx.world().lanesOfActor.get(oldKey)?.size ?? 0) === 0) tx.drop("localInputs", oldKey);
+
+    return Option.some(actorKey(target.actor));
+  };
+
+  // Moves unbound local Held lanes whose (machine, input) match to the oldest eligible live
+  // local incarnation (by start order), skipping any incarnation that already owns (op, key).
+  const adoptMatching = (machine: string, input: Values) => {
+    const candidates = [...tx.world().incarnations.values()]
+      .filter(
+        (i) =>
+          i.actor.name.startsWith(LOCAL_PREFIX) &&
+          i.actor.machine === machine &&
+          Equal.equals(i.input, input),
+      )
+      .toSorted(byStart);
+
+    if (candidates.length === 0) return;
+
+    const matchingKeys = [...tx.world().localInputs]
+      .filter(([, savedInput]) => Equal.equals(savedInput, input))
+      .map(([oldKey]) => oldKey);
+
+    const adopted = new Set(
+      matchingKeys.flatMap((oldKey) =>
+        [...(tx.world().lanesOfActor.get(oldKey) ?? [])].flatMap((oldId) =>
+          Option.toArray(adoptOneLane(candidates, oldKey, oldId, machine)),
+        ),
+      ),
+    );
+
+    for (const key of adopted) {
+      const target = tx.world().incarnations.get(key);
+
+      if (target !== undefined) apply(Option.some(target), Change.Lanes());
+    }
+  };
+
+  // A local actor is always new and holds its caller's use ("host", "story", or "component").
+  const createLocal = (actor: ActorId, input: Values, props: Values, use: Use) => {
     start(actor, Option.none(), input, Option.none(), props);
 
-    if (incarnationOf(actor) === undefined) return;
+    const created = incarnationOf(actor);
 
-    addUse(actor, "host");
+    if (created === undefined) return;
+
+    addUse(actor, use);
+    adoptMatching(actor.machine, created.input);
   };
 
   const release = (actor: ActorId, use: Use) => {
@@ -172,12 +287,22 @@ export const makeIncarnations = (
       apply(live(actor), Change.Use({ returned: false }));
   };
 
-  // A free actor's grace passed: it ends with its record kept. The end waits while the identity's
-  // actor record cannot encode: its grace starts again.
+  // A free actor's grace passed: it ends with its record kept, and any unbound local Held lanes
+  // move oldest-first to live local actors with equal (machine, input).
   const end = (actor: ActorId) => {
-    if (Option.isNone(live(actor)) || !persistence.encodes(actor)) return;
+    const existing = incarnationOf(actor);
 
-    apply(live(actor), Change.End({ how: How.Grace() }));
+    if (existing === undefined || !persistence.encodes(actor)) return;
+
+    const isLocalHeld =
+      actor.name.startsWith(LOCAL_PREFIX) &&
+      lanesOf(actor).some(([, lane]) => Phase.$is("Held")(lane.head.phase));
+
+    if (isLocalHeld) tx.put("localInputs", actorKey(actor), existing.input);
+
+    apply(Option.some(existing), Change.End({ how: How.Grace() }));
+
+    if (isLocalHeld) adoptMatching(actor.machine, existing.input);
   };
 
   /**
@@ -194,6 +319,7 @@ export const makeIncarnations = (
     else ledger.suspend(actor, forgetting);
 
     tx.drop("records", key);
+    tx.drop("localInputs", key);
     tx.dropUses(actor);
 
     if (

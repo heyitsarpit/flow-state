@@ -1,6 +1,6 @@
 import { Context, Effect, Exit, Layer, Schema } from "effect";
-import { Outcome, definition, Flow, machine, transaction } from "../../../src/index.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
+import { Outcome, definition, Flow, machine, transaction } from "../../src/index.ts";
+import { Fake } from "../../src/host/testing/index.ts";
 
 /**
  * Transport loss error for {@link SaveApi}, mapped into an unknown transaction outcome.
@@ -18,7 +18,7 @@ export class SaveApi extends Context.Service<
       options: { readonly idempotencyKey: string },
     ) => Effect.Effect<void, SaveNoResponse>;
   }
->()("react-browser/SaveApi") {}
+>()("react/SaveApi") {}
 
 const SaveTruth = Schema.Struct({
   saved: Schema.Array(Schema.String),

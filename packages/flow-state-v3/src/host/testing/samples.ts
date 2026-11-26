@@ -235,7 +235,9 @@ const printWord = (samples: Samples, word: WorldWord) =>
         times > 1 ? `times: ${times}` : "",
       ].filter((o) => o !== "");
 
-      return `${serverName(samples, server)}.${endpoint}.${kind}(${options.length === 0 ? "" : `{ ${options.join(", ")} }`})`;
+      const suffix = options.length === 0 ? "" : `{ ${options.join(", ")} }`;
+
+      return `${serverName(samples, server)}.${endpoint}.${kind}(${suffix})`;
     },
     late: ({ server, endpoint, after }) =>
       `${serverName(samples, server)}.${endpoint}.late(${durationText(after)})`,
@@ -259,12 +261,14 @@ const tabArgument = (tab: Tab) => (tab === DEFAULT_TAB ? "" : tabConstant(tab));
 const tabConstant = (tab: Tab) =>
   /^[A-Za-z_$][\w$]*$/u.test(tab.name) ? tab.name : `tab_${tab.name.replace(/\W/gu, "_")}`;
 
-// A death's options beyond the defaults.
-// oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- a dishonest death word: absent unless the Story writes it
-const deathOptions = (inflight: "abort" | "land", hide: boolean, lostAcked: number | undefined) => [
+const deathOptions = (
+  inflight: "abort" | "land",
+  hide: boolean,
+  lostAcked: Option.Option<number>,
+) => [
   inflight === "land" ? Option.some('inflight: "land"') : Option.none(),
   hide ? Option.none() : Option.some("hide: false"),
-  lostAcked === undefined ? Option.none() : Option.some(`lostAcked: ${lostAcked}`),
+  Option.map(lostAcked, (n) => `lostAcked: ${n}`),
 ];
 
 const durationText = (duration: Duration.Input) =>
@@ -304,10 +308,16 @@ const printStep = (samples: Samples, step: Step): string =>
       forget ? ".disposeRuntime({ forget: true })" : ".disposeRuntime()",
     world: ({ words }) => `.world(${words.map((w) => printWord(samples, w)).join(", ")})`,
     advance: ({ duration }) => `.advance(${durationText(duration)})`,
-    reload: ({ tab, reattach, inflight, hide, lostAcked }) =>
-      `.reload(${pageArguments(tab, [reattach ? Option.none() : Option.some("reattach: false"), ...deathOptions(inflight, hide, lostAcked)])})`,
+    reload: ({ tab, reattach, inflight, hide, lostAcked }) => {
+      const args = pageArguments(tab, [
+        reattach ? Option.none() : Option.some("reattach: false"),
+        ...deathOptions(inflight, hide, Option.fromUndefinedOr(lostAcked)),
+      ]);
+
+      return `.reload(${args})`;
+    },
     closeTab: ({ tab, inflight, hide, lostAcked }) =>
-      `.closeTab(${pageArguments(tab, deathOptions(inflight, hide, lostAcked))})`,
+      `.closeTab(${pageArguments(tab, deathOptions(inflight, hide, Option.fromUndefinedOr(lostAcked)))})`,
     openTab: ({ tab, steps }) =>
       `.openTab(${tabConstant(tab)}, (t) => t${steps.map((s) => printStep(samples, s)).join("")})`,
     inTab: ({ tab, steps }) =>
@@ -363,8 +373,11 @@ export const printMix = (
   mixed: Samples,
   id: string,
   steps: ReadonlyArray<Step>,
-) =>
-  [
-    `// ${Formatter.formatJson(id)}: one Runtime over ${parts.map((p) => `${p.setup} with [${p.fixtures.join(", ")}]`).join(", ")}`,
+) => {
+  const joined = parts.map((p) => `${p.setup} with [${p.fixtures.join(", ")}]`).join(", ");
+
+  return [
+    `// ${Formatter.formatJson(id)}: one Runtime over ${joined}`,
     ...steps.map((step) => `  ${printStep(mixed, step)}`),
   ].join("\n");
+};

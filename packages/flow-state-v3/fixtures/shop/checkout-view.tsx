@@ -1,15 +1,16 @@
 import { useState } from "react";
-import type { Actor, App, RuntimeSetup } from "../../../src/index.ts";
-import { FlowProvider, useActorByRef, useView } from "../../../src/react/index.ts";
-import { rowStatus } from "../../shared/pending/row-status.ts";
-import { Pay } from "../../services/shop/machines/pay.ts";
-import { checkout, mainBadge, mainCart, mainFlow, mainShopper } from "../app.ts";
-import { Cart, itemsIn } from "../machines/cart.ts";
-import { CheckoutFlow } from "../machines/checkout-flow.ts";
-import { Shopper } from "../machines/shopper.ts";
+import type { Actor, App, RuntimeSetup } from "../../src/index.ts";
+import { FlowProvider, useActorByRef, useView } from "../../src/react/index.ts";
+import { rowStatus } from "../services/shared/row-status.ts";
+import { Pay } from "../services/shop/machines/pay.ts";
+import { checkout, mainBadge, mainCart, mainFlow, mainShopper } from "./app.ts";
+import { Cart, itemsIn } from "./machines/cart.ts";
+import { CheckoutFlow } from "./machines/checkout-flow.ts";
+import { Shopper } from "./machines/shopper.ts";
 
 const nextLineIdOf = (lines: (typeof Cart.Memory.Type)["lines"]) => {
   let n = 1;
+
   while (`l${String(n)}` in lines) n += 1;
 
   return `l${String(n)}`;
@@ -25,9 +26,11 @@ function PaymentBadge({ payment }: { readonly payment: Actor<typeof Pay> }) {
   const state = useView(payment, (s) => s.state);
   const notice = useView(payment, (s) => s.memory.notice);
   const receipt = useView(payment, (s) => s.memory.receipt?.orderId ?? "");
+
   const payStatus = useView(payment, (s) =>
     rowStatus(Pay.O.pay.get(s.operations, { intentId: s.memory.intentId })),
   );
+
   const issues = useView(payment, (s) => s.issues.map((i) => i.code).join(","));
 
   return (
@@ -120,14 +123,17 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
   const firstLineId = useView(cart, (s) => Object.keys(s.memory.lines)[0] ?? "");
   const cartNotice = useView(cart, (s) => s.memory.notice);
   const cartErrors = useView(cart, (s) => formatErrors(s.memory.errors));
+
   const addStatus = useView(cart, (s) =>
     rowStatus(Cart.O.add.get(s.operations, { cartId: s.memory.owner })),
   );
+
   const setStatus = useView(cart, (s) =>
     firstLineId === ""
       ? "Idle"
       : rowStatus(Cart.O.set.get(s.operations, { cartId: s.memory.owner, lineId: firstLineId })),
   );
+
   const cartIssues = useView(cart, (s) => s.issues.map((i) => i.code).join(","));
   const badgeBumps = useView(badge, (s) => s.memory.bumps);
   const badgeIssues = useView(badge, (s) => s.issues.map((i) => i.code).join(","));
@@ -195,6 +201,7 @@ export function CheckoutStep({ startPayment }: { readonly startPayment: boolean 
         type="button"
         onClick={() => {
           const parsed = Number(qtyInput);
+
           if (firstLineId !== "" && Number.isFinite(parsed))
             cart.send(Cart.E.SetQuantity({ lineId: firstLineId, quantity: parsed }));
         }}

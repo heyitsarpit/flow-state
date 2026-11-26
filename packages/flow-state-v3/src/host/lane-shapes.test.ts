@@ -85,6 +85,8 @@ const exactRecords = [
     | "carried"
     | "legacy"
     | "ended"
+    | "localInputs"
+    | "provider"
     | "life"
     | "lanesOfActor"
     | "alarmsOfActor"

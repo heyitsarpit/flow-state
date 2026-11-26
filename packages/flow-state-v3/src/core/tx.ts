@@ -507,9 +507,8 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
       world.life = life;
       touchedAll = true;
     },
-    noPersistence: () => {
-      world.persistence = false;
-    },
+    setProvider: (provider: World["provider"]) => void (world.provider = provider),
+    noPersistence: () => void (world.persistence = false),
     act: (a: Act) => void evidence.push(...evidenceOf(a)),
     refuse: <I extends Pick<Issue, "code" | "slot">>(
       actor: ActorId,

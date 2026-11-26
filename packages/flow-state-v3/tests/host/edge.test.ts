@@ -1,11 +1,11 @@
 import { Duration, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { mainCustomer } from "../../../fixtures/transfers/app.ts";
-import { Customer } from "../../../fixtures/transfers/machines/customer.ts";
-import { quietStory } from "../../../fixtures/transfers/stories/visibility.ts";
-import { EdgePhase, Occasion, transition } from "../../../src/host/internals.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
-import { RuntimeDefaults } from "../../../src/index.ts";
+import { mainCustomer } from "../../fixtures/transfers/app.ts";
+import { Customer } from "../../fixtures/transfers/machines/customer.ts";
+import { quietStory } from "../../fixtures/transfers/stories/visibility.ts";
+import { EdgePhase, Occasion, transition } from "../../src/host/internals.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import { RuntimeDefaults } from "../../src/index.ts";
 
 // The edge's page-death cells a real page reaches (Host R16, R6; I20): the one batch a pagehide
 // issues past the bound (table guard + Story), and the empty write a refused tickets-only head

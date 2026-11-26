@@ -122,8 +122,8 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/incarnations.ts",
-        find: "    if (Option.isNone(live(actor)) || !persistence.encodes(actor)) return;",
-        replace: "    if (Option.isNone(live(actor))) return;",
+        find: "    if (existing === undefined || !persistence.encodes(actor)) return;",
+        replace: "    if (existing === undefined) return;",
       },
     ],
   },
@@ -190,8 +190,8 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/edge.ts",
-        find: '      step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true),',
-        replace: '      why === "pagehide" ? step(Occasion.Pagehide(), true) : undefined,',
+        find: '      step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true);',
+        replace: '      if (why === "pagehide") step(Occasion.Pagehide(), true);',
       },
     ],
   },

@@ -19,6 +19,7 @@ import type { EntrySteps } from "./entries.ts";
 const CLEARED_AT_DISPOSAL = {
   Schedule: true,
   Grace: true,
+  ProviderGrace: true,
   Collect: false,
   Release: false,
   Silent: false,
@@ -53,6 +54,8 @@ export const makeDisposal = (
 
   const end = () => {
     clearAlarm(Alarm.Bound());
+    clearAlarm(Alarm.ProviderGrace());
+    tx.setProvider({ uses: 0, dueAt: Option.none() });
 
     for (const actor of endOrder(tx.world()))
       apply(
@@ -60,11 +63,13 @@ export const makeDisposal = (
         Change.End({ how: How.RuntimeDisposed() }),
       );
     tx.setLife(Life.Disposed());
+    tx.replace("localInputs", new Map());
     tx.act(Act.RuntimeEnded());
   };
 
   const started = () => {
     tx.setLife(Life.Disposing({ awaiting: Option.none() }));
+    tx.setProvider({ uses: 0, dueAt: Option.none() });
 
     // An event still queued finds its actor no longer served: it is unhandled, never dropped
     // unseen, as at an actor's own disposal.

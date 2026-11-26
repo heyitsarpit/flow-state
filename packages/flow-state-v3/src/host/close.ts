@@ -242,10 +242,10 @@ export const heldUntilReleased = (given: Store["Service"], services: Scope.Scope
  * the close passed it. Once the core's life ends (within its own disposal bound), the Owner tree's
  * close is waited for at most one more bound, the forget's storage wait not counted; past it the
  * close keeps running, dispose rejects with a `ReleaseOverdue` diagnostic, and each later failure
- * goes to the host's report. Each failed cleanup the
- * close hears (a task's, a services finalizer's, a quarantine no ensure reported) fails it with
- * one CleanupFailed keeping every Cause; a defect that stopped the Runtime is its failure instead,
- * with every cleanup's Cause beside it. Each failure was an Issue when it was found.
+ * goes to the host's report. Each failed cleanup the close hears (a task's or a services
+ * finalizer's) fails it with one CleanupFailed keeping every Cause; a defect that stopped the
+ * Runtime is its failure instead, with every cleanup's Cause beside it. Each failure was an Issue
+ * when it was found.
  */
 export const makeClose = (
   driver: Driver,

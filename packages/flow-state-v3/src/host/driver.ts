@@ -88,6 +88,7 @@ export const makeDriver = (options: {
   readonly sink: (evidence: ReadonlyArray<Evidence>) => void;
   readonly admit: (evidence: ReadonlyArray<Evidence>) => void;
   readonly publication: Publication;
+  readonly onPagehide: () => void;
 }) => {
   const { machines } = options;
   const clock = Context.get(options.platform, Clock.Clock);
@@ -126,6 +127,7 @@ export const makeDriver = (options: {
     answered: (ticket, landed) =>
       input(landed ? Input.Stored({ ticket }) : Input.Refused({ ticket })),
     lost: () => input(Input.StoreLost()),
+    onPagehide: options.onPagehide,
   });
 
   // A command names only operations its Compiled holds: a call that never settles would hang its
@@ -138,6 +140,8 @@ export const makeDriver = (options: {
   // The work each call's task runs for, by its task key, named when the call starts: a write's
   // lane, or a read's first holder; a failed cleanup's issue names it.
   const workOfTask = new Map<string, CleanupOf>();
+  const activeCalls = new Set<string>();
+  let callsPagehid = false;
 
   const call = (
     kind: "read" | "write",
@@ -147,6 +151,7 @@ export const makeDriver = (options: {
     effect: () => Effect.Effect<unknown, unknown, unknown>,
   ) => {
     const key = `call/${id}`;
+    activeCalls.add(key);
 
     const work = workOfCall(world, id);
 
@@ -154,8 +159,10 @@ export const makeDriver = (options: {
 
     // A task's failed cleanup is judged before its ending, so its work is named until then.
     owner.fork(key, provided(Effect.suspend(effect)), (ending) => {
+      activeCalls.delete(key);
       workOfTask.delete(key);
-      input(Input.Settled({ call: id, result: resultOf(kind)(ending) }));
+
+      if (!callsPagehid) input(Input.Settled({ call: id, result: resultOf(kind)(ending) }));
     });
   };
 
@@ -477,6 +484,12 @@ export const makeDriver = (options: {
     },
     // The work a failed cleanup ran for, by where it ran: a call's actor and operation, or none.
     workAt: (at: ReadonlyArray<string>) => Option.fromUndefinedOr(workOfTask.get(at.at(-1) ?? "")),
+    // Interrupts live operation calls on pagehide so cleanups run best-effort before tab death.
+    interruptCalls: () => {
+      callsPagehid = true;
+
+      for (const key of Array.from(activeCalls)) work.cancel(key);
+    },
   };
 };
 

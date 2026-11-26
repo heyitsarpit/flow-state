@@ -139,8 +139,9 @@ export const typedCoreFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/incarnations.ts",
-        find: ".toSorted(byStart);",
-        replace: ".toSorted((a, b) => byStart(b, a));",
+        find: "      .flatMap((key) => Option.toArray(Option.fromUndefinedOr(tx.world().incarnations.get(key))))\n      .toSorted(byStart);",
+        replace:
+          "      .flatMap((key) => Option.toArray(Option.fromUndefinedOr(tx.world().incarnations.get(key))))\n      .toSorted((a, b) => byStart(b, a));",
       },
     ],
   },

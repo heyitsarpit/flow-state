@@ -1,43 +1,26 @@
 import { Cause, Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import type { Evidence } from "../core/evidence.ts";
-import { dependentsOf, Input, Stored } from "../core/step.ts";
+import { Input, Stored } from "../core/step.ts";
 import { endedBy, isStopped, Verdict } from "../core/life.ts";
-import { type ActorId, actorKey, sameActor, type Wiring } from "../core/world.ts";
+import type { ActorId, Use, Wiring } from "../core/world.ts";
 import { forgetFacts, heldUntilReleased, makeClose, type Unsettled, unsettledOf } from "./close.ts";
-import { inputFieldsOf, LOCAL_PREFIX } from "../core/identity.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
 import type { Parts } from "../derive.ts";
-import {
-  type FlowError,
-  flowError,
-  flowErrorOf,
-  foreignActorRef,
-  lifeRejection,
-  raise,
-  refuse,
-} from "../error.ts";
+import { type FlowError, flowError, flowErrorOf, lifeRejection, refuse } from "../error.ts";
 import { entry, entryEffect } from "../entry.ts";
 import { setupFindings } from "../config.ts";
 import { makeDriver, type Driver } from "./driver.ts";
-import { actorIdOf, type ActorRef, refOf } from "./refs.ts";
+import { actorIdOf, type ActorRef } from "./refs.ts";
 import { defect } from "../core/defect.ts";
 import { browserPlatform } from "./platform/browser.ts";
 import { Ending, makeOwner, makeRuntimeReport, type Traced, awaitTask } from "./owners/owners.ts";
 import { makeRunPromise } from "./run-promise.ts";
-import { makeWiring } from "./wiring.ts";
+import { makeAdmission } from "./wiring.ts";
 import { Host, type Platform, storedAtBoot } from "./host.ts";
 import { makeEmits } from "./emits.ts";
 import { makePublication } from "./publication.ts";
-import {
-  type Actor,
-  checkedProps,
-  isHandle,
-  type LocalActor,
-  linkOf,
-  makeHandles,
-  type PropsPatchOf,
-} from "./actor-handle.ts";
+import { type Actor, type LocalActor, makeHandles, type PropsPatchOf } from "./actor-handle.ts";
 import { Store, StoreScope } from "./store.ts";
 
 export {
@@ -83,6 +66,7 @@ export { actorIdOf, actorRef, type ActorRef, type RefName } from "./refs.ts";
 export { app } from "./app.ts";
 
 import { app } from "./app.ts";
+import type { Values } from "../core/compiled.ts";
 import { compiledOf, compiledOption } from "../compiled-of.ts";
 
 export type { Actor, LocalActor, PropsPatchOf } from "./actor-handle.ts";
@@ -94,6 +78,21 @@ export type { Actor, LocalActor, PropsPatchOf } from "./actor-handle.ts";
 type Internals = {
   readonly driver: Driver;
   readonly attach: (sink: (evidence: Evidence) => void) => () => void;
+  // FLOW_STATE_ALLOW_UNKNOWN: host reports wrap any listener or cleanup failure Cause.
+  readonly onReport: (listener: (cause: Cause.Cause<unknown>) => void) => () => void;
+  readonly onBooted: (listener: () => void) => () => void;
+  readonly handles: ReturnType<typeof makeHandles>;
+  readonly admission: {
+    readonly ensure: (actor: ActorId, overrides: Wiring) => Wiring;
+    readonly ensureRef: (ref: ActorRef, use: Option.Option<Use>) => ActorId;
+    readonly ownRef: (ref: ActorRef) => ActorId;
+    readonly ownsMachine: (machine: Machine) => boolean;
+    readonly createLocal: <D extends AnyDefinition>(
+      machine: Machine<D>,
+      options: { readonly input: Parts<D>["Input"]; readonly props: Values },
+      use: Use,
+    ) => LocalActor<D>;
+  };
 };
 
 const internals = new WeakMap<WeakKey, Internals>();
@@ -101,7 +100,7 @@ const internals = new WeakMap<WeakKey, Internals>();
 /**
  * A Runtime's driver and inspector hook. Only Flow's inspection reads them.
  */
-export const internalsOf = (runtime: Runtime) =>
+export const internalsOf = <R, A extends App>(runtime: Runtime<R, A>) =>
   internals.get(runtime) ?? defect("a Runtime this Flow did not construct");
 
 const setups = new WeakMap<WeakKey, RuntimeConfig>();
@@ -109,7 +108,7 @@ const setups = new WeakMap<WeakKey, RuntimeConfig>();
 /**
  * A setup's configuration, which a Story reads to boot the same setup in its own tab.
  */
-export const configOf = <R>(setup: RuntimeSetup<R>) =>
+export const configOf = <R, A extends App>(setup: RuntimeSetup<R, A>) =>
   setups.get(setup) ?? defect("a setup runtimeSetup did not make");
 
 /**
@@ -202,11 +201,10 @@ export const buildRuntime = <R = never, A extends App = App>(
     ]),
   );
 
-  const { wiringOf, overridesOf, refused: contextRefused } = makeWiring(machines, defaults);
-
   const sinks = new Set<(evidence: Evidence) => void>();
   const host = Context.get(platform, Host);
-  const emits = makeEmits(host.report);
+  const report = makeRuntimeReport(host.report);
+  const emits = makeEmits(report.deliver);
   // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- the Runtime owns one Scope for its whole life: its services and its work; dispose() closes it
   const root = Scope.makeUnsafe();
   // The services' Scope comes first and the work's second, so the root releases work first.
@@ -214,17 +212,22 @@ export const buildRuntime = <R = never, A extends App = App>(
   const servicesScope = Scope.forkUnsafe(root);
   let services = Context.empty();
   const context = () => Context.merge(services, platform);
+  let pagehid = false;
 
-  // Each failed cleanup is an Issue as it is judged.
+  // Each failed cleanup is an Issue as it is judged; on pagehide it also reports to the host.
   const work = makeOwner(
     root,
     context,
-    (heard) => driver.input(Input.CleanupFailed({ ending: driver.workAt(heard.at) })),
+    (heard) => {
+      driver.input(Input.CleanupFailed({ ending: driver.workAt(heard.at) }));
+
+      if (pagehid) report.hearImmediate(heard);
+    },
     "work",
     traced,
   );
 
-  const report = makeRuntimeReport(host.report);
+  const bootListeners = new Set<() => void>();
   const booted = Deferred.makeUnsafe<void, FlowError>();
 
   const persistence = config.persistence !== undefined && config.scope !== undefined;
@@ -253,7 +256,11 @@ export const buildRuntime = <R = never, A extends App = App>(
     store: () => Option.getOrElse(store, () => defect("a capture before the store was found")),
     captureMs: config.persistence?.captureMs ?? Duration.toMillis(RuntimeDefaults.captureInterval),
     admit,
-    publication: makePublication({ machines: compiledMachines, emits, report: host.report }),
+    publication: makePublication({ machines: compiledMachines, emits, report: report.deliver }),
+    onPagehide: () => {
+      pagehid = true;
+      driver.interruptCalls();
+    },
     // A callback that throws detaches only itself; sinks never change a step.
     sink: (batch) => {
       for (const e of batch)
@@ -360,6 +367,8 @@ export const buildRuntime = <R = never, A extends App = App>(
     if (isStopped(driver.world().life)) return yield* driver.ended;
 
     if (Verdict.$is("Reject")(verdict)) return yield* Effect.fail(rejected(verdict.code));
+
+    for (const listener of Array.from(bootListeners)) listener();
   });
 
   // The first call runs the bootstrap once; every caller shares its Exit. The bootstrap is
@@ -387,137 +396,37 @@ export const buildRuntime = <R = never, A extends App = App>(
 
   const close = makeClose(driver, root, report, facts, context, traced);
 
-  // Local actors are numbered by the Runtime that creates them; they never persist or outlive it.
-  let locals = 0;
-
   const handles = makeHandles(driver, emits);
+  const resolved = makeAdmission(machines, defaults, driver);
 
-  // A ref names an identity only of a machine this Runtime's app runs.
-  const ownRef = (ref: ActorRef) => {
-    if (machines.get(compiledOf(ref.machine).id) === ref.machine) return actorIdOf(ref);
-
-    return foreignActorRef([compiledOf(ref.machine).id], compiledOf(ref.machine).id, "Runtime");
-  };
-
-  // A handle names its own Runtime's identity; another Runtime's handle is refused.
-  const identityOf = (target: Actor | ActorRef) => {
-    if (!isHandle(target)) return ownRef(target);
-
-    const link = linkOf(target);
-
-    if (link.runtime === driver) return link.actor;
-
-    return raise(
-      flowError([
-        {
-          code: "ForeignActorRef",
-          path: [link.actor.machine, link.actor.name],
-          details: { reason: "OtherRuntime" },
-        },
-      ]),
-    );
-  };
-
-  // What admission checks before an ensure or a dispose does any work; a Story's words pass it too.
   const admission = {
-    // The providers an ensure's graph binds: each entry's wiring with the refs' overrides; an
-    // identity anywhere in the graph that is live and bound otherwise is refused.
-    ensure: (actor: ActorId, overrides: Wiring) => {
-      const graph = wiringOf(actor, overrides, [actorKey(actor)]);
-
-      const conflicting = [...graph].find(([key, wiring]) =>
-        Option.exists(
-          Option.fromUndefinedOr(driver.world().incarnations.get(key)),
-          ({ bound }) =>
-            bound.size !== wiring.size ||
-            [...wiring].some(([slot, p]) => !sameActor(p, bound.get(slot) ?? actor)),
-        ),
-      );
-
-      if (conflicting !== undefined) {
-        const live = driver.world().incarnations.get(conflicting[0])?.actor ?? actor;
-
-        return raise(
-          contextRefused({
-            code: "ConflictingActorRef",
-            path: [live.machine, live.name],
-            details: { name: live.name },
-          }),
-        );
-      }
-
-      return graph;
-    },
-    // A provider with bound consumers is not disposed: its consumers would lose their context.
-    dispose: (actor: ActorId) => {
-      const dependents = dependentsOf(driver.world(), actor);
-
-      if (
-        dependents.length > 0 &&
-        Verdict.$is("Run")(driver.verdict(Input.DisposeActor({ actor })))
-      )
-        return raise(
-          contextRefused({
-            code: "BlockedByDependents",
-            path: [actor.machine, actor.name, ...dependents.map(actorKey)],
-            details: { name: actor.name, other: dependents.map(actorKey).join(", ") },
-          }),
-        );
-    },
+    createLocal: handles.createLocal,
+    ensure: resolved.ensure,
+    ensureRef: resolved.ensureRef,
+    ownRef: resolved.ownRef,
+    ownsMachine: resolved.ownsMachine,
+    dispose: resolved.dispose,
   };
 
   const runtime: Runtime<R, A> = {
     ready: entryEffect("ready", ready),
     // Before ready succeeds, no handle exists: the core's life rejects the ensure.
-    ensureActor: entry("ensureActor", <D extends AnyDefinition>(ref: ActorRef<D>) => {
-      const actor = ownRef(ref);
-      const what = `ensureActor ${actor.name}`;
-
-      const probe = Input.Ensure({
-        actor,
-        use: Option.none(),
-        start: "create",
-        wiring: Option.none(),
-      });
-
-      // The life decides first; then the context graph is checked, before any work.
-      if (!Verdict.$is("Run")(driver.verdict(probe))) driver.offer(probe, what);
-
-      const graph = admission.ensure(actor, overridesOf(ref));
-      driver.offer(Input.Ensure({ ...probe, wiring: Option.some(graph) }), what);
-
-      return handles.shared(ref.machine, actor);
-    }),
+    ensureActor: entry("ensureActor", <D extends AnyDefinition>(ref: ActorRef<D>) =>
+      handles.shared(ref.machine, resolved.ensureRef(ref, Option.none())),
+    ),
     createActor: entry(
       "createActor",
       <D extends AnyDefinition>(
         machine: Machine<D>,
         options: { readonly input: Parts<D>["Input"]; readonly props?: PropsPatchOf<D> },
-      ) => {
-        const compiled = compiledOf(machine);
-        const what = `createActor ${compiled.id}`;
-
-        // The input is checked by its Schemas before any work, as a value ref's is.
-        if (inputFieldsOf(compiled).length > 0) actorIdOf(refOf(machine, options.input, {}));
-
-        const props = Object.fromEntries(
-          Object.entries(checkedProps(compiled, options.props ?? {}, what)).filter(
-            ([, value]) => value !== undefined,
-          ),
-        );
-
-        const actor = { machine: compiled.id, name: `${LOCAL_PREFIX}${locals + 1}` };
-        driver.offer(Input.Create({ actor, input: options.input, props }), what);
-        locals += 1;
-
-        return handles.local(machine, actor);
-      },
+      ) =>
+        handles.createLocal(machine, { input: options.input, props: options.props ?? {} }, "host"),
     ),
     disposeActor: entry(
       "disposeActor",
       <D extends AnyDefinition>(target: Actor<D> | ActorRef<D>) => {
-        const actor = identityOf(target);
-        admission.dispose(actor);
+        const actor = resolved.identityOf(target);
+        resolved.dispose(actor);
         driver.offer(Input.DisposeActor({ actor }), `disposeActor ${actor.name}`);
       },
     ),
@@ -551,6 +460,14 @@ export const buildRuntime = <R = never, A extends App = App>(
 
       return () => void sinks.delete(sink);
     },
+    onReport: report.subscribe,
+    onBooted: (listener) => {
+      bootListeners.add(listener);
+
+      return () => void bootListeners.delete(listener);
+    },
+    handles,
+    admission,
   });
 
   return { runtime, driver, admission };

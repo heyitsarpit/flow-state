@@ -105,8 +105,9 @@ export const stepFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/platform/browser.ts",
-        find: "      workClock: Option.none(),",
-        replace: "      workClock: Option.some(() => performance.now()),",
+        find: "export const browserPlatform = () => platformOf({ freezeValues: false, workClock: Option.none() });",
+        replace:
+          "export const browserPlatform = () => platformOf({ freezeValues: false, workClock: Option.some(() => performance.now()) });",
       },
     ],
   },

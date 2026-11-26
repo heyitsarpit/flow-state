@@ -54,6 +54,7 @@ export const makeEdge = (
     readonly capture: (tickets: ReadonlyArray<Ticket>, again: Marks, now: boolean) => void;
     readonly answered: (ticket: TicketId, landed: boolean) => void;
     readonly lost: () => void;
+    readonly onPagehide: () => void;
   },
 ) => {
   const host = Context.get(platform, Host);
@@ -166,9 +167,11 @@ export const makeEdge = (
 
   // A hidden page captures at once whatever waits; a page going away issues every waiting mark.
   work.finalize(
-    host.onHidden((why) =>
-      step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true),
-    ),
+    host.onHidden((why) => {
+      step(why === "pagehide" ? Occasion.Pagehide() : Occasion.Hidden(), true);
+
+      if (why === "pagehide") options.onPagehide();
+    }),
   );
 
   const answer = (ending: Ending<void>) =>

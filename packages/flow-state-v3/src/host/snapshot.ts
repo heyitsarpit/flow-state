@@ -1,5 +1,6 @@
 import type { ShownMemory } from "../fragment-types.ts";
-import { Option, Predicate } from "effect";
+import { Brand, Option, Predicate } from "effect";
+import { begunInstances } from "../core/instance-steps.ts";
 import { savedScheduleIssues } from "../core/schedule-issues.ts";
 import { issuesOf } from "../core/issues-of.ts";
 import { operationsOf } from "../core/schedule-plan.ts";
@@ -17,6 +18,7 @@ import type { DetailsOf } from "../core/catalog.ts";
 import type { IssueCode } from "../core/vocabulary.ts";
 import type { SavedSchedules, SavedTimer } from "../core/record-shape.ts";
 import {
+  type ActivationId,
   type ActorId,
   actorKey,
   byCodeUnits,
@@ -292,6 +294,44 @@ const shownAs = (operations: Operations, shows: Shows) =>
     issues: shows.issues ?? [],
     schedules: shows.schedules ?? NO_TIMERS,
   }) satisfies Snapshot;
+
+const UNMINTED = Brand.nominal<ActivationId>()(0);
+
+/**
+ * The outside snapshot of a fresh local or shared actor before its incarnation begins: its initial
+ * leaf state, memory from its input, defaults merged with initial props and its host lifecycle.
+ */
+export const initialSnapshot = (
+  compiled: Compiled,
+  input: Values,
+  props: Values,
+  lifecycle: Lifecycle,
+) => {
+  const memory = create(compiled, input);
+  const activations = (compiled.states.get(compiled.initial)?.chain ?? []).map(() => UNMINTED);
+
+  const instances = begunInstances(
+    () => UNMINTED,
+    { compiled, state: compiled.initial, activations },
+    memory,
+    Option.none(),
+    () => undefined,
+  );
+
+  const definedProps = Object.fromEntries(
+    Object.entries(props).filter(([, value]) => value !== undefined),
+  );
+
+  return outsideOf(
+    compiled,
+    shownAs(new Map(), {
+      state: shownState(compiled.initial, instances),
+      memory: shownMemory(compiled, memory, instances),
+      lifecycle,
+      props: { ...compiled.props.defaults, ...definedProps },
+    }),
+  );
+};
 
 // RETURN_TYPE: an Option of the snapshot: none when the identity has no incarnation and no record.
 export const snapshotIn = (

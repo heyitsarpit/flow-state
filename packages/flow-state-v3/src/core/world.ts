@@ -179,6 +179,7 @@ export type Incarnation = {
   readonly state: string;
   readonly activations: ReadonlyArray<ActivationId>;
   readonly history: ReadonlyMap<string, string>;
+  readonly input: Values;
   readonly memory: Values;
   // A local actor's props, as its creator last set them over their defaults; never saved.
   readonly props: Values;
@@ -552,6 +553,8 @@ export type World = {
   readonly carried: ReadonlyMap<string, Carried>;
   readonly legacy: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly ended: ReadonlyMap<string, Ended>;
+  readonly localInputs: ReadonlyMap<string, Values>;
+  readonly provider: { readonly uses: number; readonly dueAt: Option.Option<number> };
   readonly life: Life;
   readonly lanesOfActor: ReadonlyMap<string, ReadonlySet<LaneId>>;
   readonly alarmsOfActor: ReadonlyMap<string, ReadonlySet<string>>;
@@ -608,6 +611,8 @@ export const emptyWorld = (persistence: boolean): World => ({
   carried: new Map(),
   legacy: new Map(),
   ended: new Map(),
+  localInputs: new Map(),
+  provider: { uses: 0, dueAt: Option.none() },
   life: Life.Inert(),
   lanesOfActor: new Map(),
   alarmsOfActor: new Map(),

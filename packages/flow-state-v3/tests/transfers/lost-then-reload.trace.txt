@@ -30,24 +30,25 @@ story transfers/lost-then-reload
   29 main:1 step 3 checkpoint sending
   30 main:1 step 4 advance 5000 ms
   31 main:1 step 5 reload main
-  32 main:2 task work#0 load silent started
-  33 main:2 task work#1 load started
-  34 main:2 task work#1 load Done
-  35 main:2 task work#0 load silent Interrupted
-  36 main:2 ended transfer att-000000000000000000006d61696e3a31-1 unknown Restored for Bank/Transfers/acct-1
-  37 main:2 parked transfer att-000000000000000000006d61696e3a31-1
-  38 main:2 incarnated Bank/Transfers/acct-1
-  39 main:2 unparked transfer att-000000000000000000006d61696e3a31-1
-  40 main:2 published Bank/Transfers/acct-1 READY {"notice":""}
-  41 main:2 delivered transfer att-000000000000000000006d61696e3a31-1 as Unsure to Bank/Transfers/acct-1
-  42 main:2 turn Bank/Transfers/acct-1 Unsure READY -> READY parts [on.Unsure[0] root -> self]
-  43 main:2 published Bank/Transfers/acct-1 READY {"notice":"check your statement"}
-  44 main:2 task work#2 wake started
-  45 main:2 task work#3 alarm started
-  46 main:2 task work#2 wake Done
-  47 main:2 task work#4 store#1 started
-  48 main:2 write flush [actor/Bank/Transfers/acct-1, work/Bank/Transfers/acct-1] landed
-  49 main:2 task work#4 store#1 Done
-  50 main:2 task work#5 alarm started
-  51 main:2 task work#3 alarm Interrupted
-  52 main:2 step 6 checkpoint reloaded
+  32 main:1 task work#7 call/call-000000000000000000006d61696e3a31-6 Interrupted
+  33 main:2 task work#0 load silent started
+  34 main:2 task work#1 load started
+  35 main:2 task work#1 load Done
+  36 main:2 task work#0 load silent Interrupted
+  37 main:2 ended transfer att-000000000000000000006d61696e3a31-1 unknown Restored for Bank/Transfers/acct-1
+  38 main:2 parked transfer att-000000000000000000006d61696e3a31-1
+  39 main:2 incarnated Bank/Transfers/acct-1
+  40 main:2 unparked transfer att-000000000000000000006d61696e3a31-1
+  41 main:2 published Bank/Transfers/acct-1 READY {"notice":""}
+  42 main:2 delivered transfer att-000000000000000000006d61696e3a31-1 as Unsure to Bank/Transfers/acct-1
+  43 main:2 turn Bank/Transfers/acct-1 Unsure READY -> READY parts [on.Unsure[0] root -> self]
+  44 main:2 published Bank/Transfers/acct-1 READY {"notice":"check your statement"}
+  45 main:2 task work#2 wake started
+  46 main:2 task work#3 alarm started
+  47 main:2 task work#2 wake Done
+  48 main:2 task work#4 store#1 started
+  49 main:2 write flush [actor/Bank/Transfers/acct-1, work/Bank/Transfers/acct-1] landed
+  50 main:2 task work#4 store#1 Done
+  51 main:2 task work#5 alarm started
+  52 main:2 task work#3 alarm Interrupted
+  53 main:2 step 6 checkpoint reloaded

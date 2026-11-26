@@ -11,8 +11,9 @@ import { render } from "../../src/host/trace.ts";
 // The checkout's intent check whose abort hook throws (Actors R23; Operations R9, I17; Diagnostics
 // O2, O3): each failed cleanup is its own CleanupFailed, naming the actor and the operation whose
 // cleanup failed, in phase order, the services' last. A read is released when its actor ends, so
-// its failed cleanup quarantines no ref (Operations R8; the host test "a released read's failed
-// cleanup is no ensure's to report"): the checkout opens again, and the failure is reported once.
+// its failed cleanup does not block later ensures (Operations R8; the host test "a released read's
+// failed cleanup is no ensure's to report"): the checkout opens again, and the failure is reported
+// once.
 
 const cleanupsFailed = (records: ReadonlyArray<Evidence>) =>
   records.flatMap((e) => (e._tag === "Issue" && e.code === "CleanupFailed" ? [e] : []));

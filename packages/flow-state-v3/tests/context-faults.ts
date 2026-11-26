@@ -51,9 +51,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     rule: "Actors R5",
     edits: [
       {
-        file: "src/host/runtime.ts",
-        find: "      if (conflicting !== undefined) {",
-        replace: "      if (conflicting !== undefined && conflicting[0] === actorKey(actor)) {",
+        file: "src/host/wiring.ts",
+        find: "    if (conflicting !== undefined) {",
+        replace: "    if (conflicting !== undefined && conflicting[0] === actorKey(actor)) {",
       },
     ],
   },
@@ -176,9 +176,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     rule: "Actors R20",
     edits: [
       {
-        file: "src/host/runtime.ts",
-        find: "        dependents.length > 0 &&",
-        replace: "        dependents.length < 0 &&",
+        file: "src/host/wiring.ts",
+        find: "    if (dependents.length > 0 &&",
+        replace: "    if (dependents.length < 0 &&",
       },
     ],
   },
@@ -189,9 +189,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     rule: "Actors R5",
     edits: [
       {
-        file: "src/host/runtime.ts",
-        find: "      if (conflicting !== undefined) {",
-        replace: "      if (conflicting !== undefined && conflicting[0] !== actorKey(actor)) {",
+        file: "src/host/wiring.ts",
+        find: "    if (conflicting !== undefined) {",
+        replace: "    if (conflicting !== undefined && conflicting[0] !== actorKey(actor)) {",
       },
     ],
   },

@@ -19,6 +19,7 @@ export type Alarm = Data.TaggedEnum<{
   Release: { call: CallId };
   Collect: { entry: string };
   Grace: { actor: ActorId; incarnation: IncarnationId };
+  ProviderGrace: {};
   // `scope`: the instance whose timer it is, by its id; none for the root's.
   Schedule: {
     actor: ActorId;
@@ -50,6 +51,7 @@ export const alarmKey = (alarm: Alarm) =>
     Release: ({ call }) => `release ${call}`,
     Collect: ({ entry }) => `collect ${entry}`,
     Grace: ({ incarnation }) => `grace ${incarnation}`,
+    ProviderGrace: () => "provider grace",
     Schedule: ({ incarnation, arming }) => `schedule ${incarnation} ${String(arming)}`,
   });
 
@@ -63,6 +65,7 @@ export const alarmActor = (alarm: Alarm) =>
     Release: () => Option.none<ActorId>(),
     Collect: () => Option.none<ActorId>(),
     Grace: ({ actor }) => Option.some(actor),
+    ProviderGrace: () => Option.none<ActorId>(),
     Schedule: ({ actor }) => Option.some(actor),
   });
 
@@ -75,6 +78,7 @@ const KIND_ORDER = {
   Collect: 3,
   Grace: 4,
   Schedule: 5,
+  ProviderGrace: 6,
 } as const satisfies Record<Alarm["_tag"], number>;
 
 /**

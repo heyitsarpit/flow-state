@@ -6,6 +6,7 @@ import type { EntrySteps } from "./entries.ts";
 import { Act } from "./evidence-of.ts";
 import { begunInstances, releasesOf } from "./instance-steps.ts";
 import type { Instance } from "./instances.ts";
+import { inputOfName } from "./identity.ts";
 import type { Persistence } from "./persist.ts";
 import { shownMemory } from "./shown.ts";
 import { create } from "./tree.ts";
@@ -81,6 +82,12 @@ export const makeActorWrites = (
       activations,
       history: new Map(),
       instances,
+      input: tx.env.admit(
+        Origin.$match(origin, {
+          Fresh: ({ input }) => input,
+          Restored: () => inputOfName(compiled, actor.name),
+        }),
+      ),
       memory,
       props: tx.env.admit({
         ...compiled.props.defaults,

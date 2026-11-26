@@ -3,8 +3,8 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
 // The package's routes and bin (Package O1; FlowState O1): an explicit ESM exports map, no
-// wildcard or deep import, and the `flow` bin. The react and server routes join with the Tasks
-// that build them; the four whose modules exist are mapped now.
+// wildcard or deep import, and the `flow` bin. The server route joins with the Task that builds
+// it; the five whose modules exist are mapped now.
 
 const Targets = Schema.Record(Schema.String, Schema.String);
 
@@ -18,11 +18,11 @@ const pkg = Schema.decodeUnknownSync(PackageJson)(
 );
 
 describe("the package's routes (Package O1)", () => {
-  it("Package O1: exports maps the root, testing, inspect and persistence routes, each an ESM import, and nothing else", () => {
+  it("Package O1: exports maps the root, react, testing, inspect and persistence routes, each an ESM import, and nothing else", () => {
     const routes = pkg.exports ?? {};
 
     expect(Object.keys(routes).toSorted()).toEqual(
-      [".", "./inspect", "./persistence", "./testing"].toSorted(),
+      [".", "./inspect", "./persistence", "./react", "./testing"].toSorted(),
     );
 
     for (const target of Object.values(routes)) expect(Object.keys(target)).toContain("import");
@@ -34,6 +34,10 @@ describe("the package's routes (Package O1)", () => {
 
   it("Package O1: each route's import and types are the built module of its source", () => {
     expect(pkg.exports?.["."]).toEqual({ types: "./dist/index.d.mts", import: "./dist/index.mjs" });
+    expect(pkg.exports?.["./react"]).toEqual({
+      types: "./dist/react/index.d.mts",
+      import: "./dist/react/index.mjs",
+    });
     expect(pkg.exports?.["./testing"]).toEqual({
       types: "./dist/host/testing/index.d.mts",
       import: "./dist/host/testing/index.mjs",

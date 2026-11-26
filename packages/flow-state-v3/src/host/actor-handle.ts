@@ -1,6 +1,8 @@
 import { Option, Predicate } from "effect";
 import type { Compiled, Values } from "../core/compiled.ts";
+import { inputFieldsOf, LOCAL_PREFIX } from "../core/identity.ts";
 import { Input } from "../core/step.ts";
+import type { Use } from "../core/world.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { type Finding, flowError, raise } from "../error.ts";
 import { defect } from "../core/defect.ts";
@@ -11,7 +13,7 @@ import type { EmitHandlersOf } from "../emit-types.ts";
 import { entry } from "../entry.ts";
 import type { Driver } from "./driver.ts";
 import type { Emits } from "./emits.ts";
-import type { ActorRef } from "./refs.ts";
+import { actorIdOf, type ActorRef, refOf } from "./refs.ts";
 import { project, type Snapshot } from "./snapshot.ts";
 
 /**
@@ -103,6 +105,8 @@ export const linkOf = (handle: Actor) =>
  * local actor's also sets its props.
  */
 export const makeHandles = (driver: Driver, emits: Emits) => {
+  let locals = 0;
+
   const register = <H extends Actor>(handle: H, actor: ActorId) => {
     handles.set(handle, { runtime: driver, actor });
 
@@ -150,5 +154,28 @@ export const makeHandles = (driver: Driver, emits: Emits) => {
       actor,
     );
 
-  return { shared, local };
+  const createLocal = <D extends AnyDefinition>(
+    machine: Machine<D>,
+    options: { readonly input: Parts<D>["Input"]; readonly props: Values },
+    use: Use,
+  ) => {
+    const compiled = compiledOf(machine);
+    const what = `createActor ${compiled.id}`;
+
+    if (inputFieldsOf(compiled).length > 0) actorIdOf(refOf(machine, options.input, {}));
+
+    const props = Object.fromEntries(
+      Object.entries(checkedProps(compiled, options.props, what)).filter(
+        ([, value]) => value !== undefined,
+      ),
+    );
+
+    const actor = { machine: compiled.id, name: `${LOCAL_PREFIX}${locals + 1}` };
+    driver.offer(Input.Create({ actor, input: options.input, props, use }), what);
+    locals += 1;
+
+    return local(machine, actor);
+  };
+
+  return { shared, local, createLocal };
 };

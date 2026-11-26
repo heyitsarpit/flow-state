@@ -306,8 +306,8 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/incarnations.ts",
-        find: '    addUse(actor, "host");',
-        replace: '    tx.putUses(actor, ["host"]);',
+        find: "    addUse(actor, use);",
+        replace: "    tx.putUses(actor, [use]);",
       },
     ],
   },

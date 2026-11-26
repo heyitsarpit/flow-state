@@ -80,8 +80,9 @@ export const hostFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/publication.ts",
-        find: "      );\n      end();",
-        replace: "      );\n      for (const key of memo.keys()) tell(key);\n      end();",
+        find: "      );\n      notifyPresence(Option.none());\n      end();",
+        replace:
+          "      );\n      notifyPresence(Option.none());\n      for (const key of memo.keys()) tell(key);\n      end();",
       },
     ],
   },
@@ -251,8 +252,8 @@ export const hostFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/publication.ts",
-        find: "        held.told.delete(own);\n",
-        replace: "",
+        find: "        held.told.delete(own);\n\n        if (held.told.size === 0 && listeners.get(key) === held)",
+        replace: "        if (held.told.size === 0 && listeners.get(key) === held)",
       },
     ],
   },

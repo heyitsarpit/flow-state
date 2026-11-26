@@ -1,0 +1,322 @@
+"use client";
+
+import { Option } from "effect";
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { Values } from "../core/compiled.ts";
+import type { AnyDefinition } from "../definition.ts";
+import type { Parts } from "../derive.ts";
+import type { Snapshot } from "../host/snapshot.ts";
+import type { Actor, ActorRef, App, LocalActor, Machine, Runtime, RuntimeSetup } from "../index.ts";
+import {
+  commitSetupEntry,
+  entryForRuntime,
+  isEntryOpen,
+  peekSetupEntry,
+  type ProviderEntry,
+  readyFailureOf,
+  releaseProviderEntry,
+  setupKey,
+  watchExternalBoot,
+} from "../host/owners/react-pool.ts";
+import {
+  assertOwnActor,
+  createLocalBridge,
+  createSharedBridge,
+  createSharedLookup,
+  emptyFallbackSnapshot,
+  localInputKey,
+  missingProvider,
+  slicesEqual,
+  throwReadyFailure,
+} from "../host/react.ts";
+
+type EmptyOptions = Record<string, never>;
+
+/**
+ * Props of {@link FlowProvider}: either a managed {@link RuntimeSetup} or an externally constructed
+ * {@link Runtime}, never both and never neither.
+ */
+export type FlowProviderProps<R = never, A extends App = App> =
+  | {
+      readonly setup: RuntimeSetup<R, A>;
+      readonly runtime?: never;
+      readonly children?: ReactNode;
+    }
+  | {
+      readonly runtime: Runtime<R, A>;
+      readonly setup?: never;
+      readonly children?: ReactNode;
+    };
+
+/**
+ * Options accepted by {@link useActor}: `input` is required when the machine declares `Flow.input`
+ * fields and optional otherwise; props are updated via `LocalActor.setProps`.
+ */
+export type UseActorOptions<D extends AnyDefinition> = [keyof Parts<D>["Input"]] extends [never]
+  ? { readonly input?: Parts<D>["Input"] }
+  : { readonly input: Parts<D>["Input"] };
+
+const ProviderContext = createContext<ProviderEntry | null>(null);
+
+const useProviderEntry = (hook: string) => {
+  const entry = useContext(ProviderContext);
+
+  return entry ?? missingProvider(hook);
+};
+
+const entryForProps = <R, A extends App>(props: FlowProviderProps<R, A>) =>
+  props.runtime !== undefined ? entryForRuntime(props.runtime) : peekSetupEntry(props.setup);
+
+const sameActiveEntry = (committed: ProviderEntry, candidate: ProviderEntry) => {
+  if (committed.mode !== candidate.mode || committed.key !== candidate.key) return false;
+
+  return candidate.mode === "runtime"
+    ? committed.token === candidate.token
+    : committed === candidate;
+};
+
+/**
+ * Provides a Flow {@link Runtime} to its subtree, managing setup Runtimes by `(app.id, scope)`.
+ *
+ * **When to use**
+ *
+ * Wrap the React subtree that calls {@link useActorByRef}, {@link useActor}, or {@link useView}.
+ * Pass `setup` when React owns the Runtime's lifetime or `runtime` when the caller owns it.
+ *
+ * **Details**
+ *
+ * Setup providers construct inertly on render without side effects and acquire the Runtime at commit,
+ * sharing one live Runtime per `(app.id, scope)` across re-mounts and sibling providers within
+ * `freeGrace`. External `runtime` providers are never disposed on unmount. Ready failures throw in
+ * render to the nearest ErrorBoundary.
+ */
+// RETURN_TYPE: React component contract preserves ReactNode across failure and normal renders.
+export function FlowProvider<R = never, A extends App = App>(
+  props: FlowProviderProps<R, A>,
+): ReactNode {
+  const [committed, setCommitted] = useState<Option.Option<ProviderEntry>>(Option.none());
+  const [, setTick] = useState(0);
+
+  if (
+    props.runtime === undefined &&
+    Option.isSome(committed) &&
+    committed.value.mode === "setup" &&
+    committed.value.key === setupKey(props.setup)
+  ) {
+    const failed = readyFailureOf(committed.value);
+
+    if (Option.isSome(failed)) throwReadyFailure(failed.value);
+  }
+
+  const candidate = entryForProps(props);
+
+  const active =
+    Option.isSome(committed) && sameActiveEntry(committed.value, candidate)
+      ? committed.value
+      : candidate;
+
+  const failure = readyFailureOf(active);
+
+  if (Option.isSome(failure)) throwReadyFailure(failure.value);
+
+  useLayoutEffect(() => {
+    if (candidate.mode === "runtime") {
+      setCommitted((prev) =>
+        Option.isSome(prev) && prev.value === candidate ? prev : Option.some(candidate),
+      );
+
+      return watchExternalBoot(candidate, () => setTick((n) => n + 1));
+    }
+
+    const entry = commitSetupEntry(candidate);
+    setCommitted((prev) =>
+      Option.isSome(prev) && prev.value === entry ? prev : Option.some(entry),
+    );
+
+    if (Option.isSome(readyFailureOf(entry))) {
+      setTick((n) => n + 1);
+
+      return () => releaseProviderEntry(entry);
+    }
+
+    const unsubReady = entry.subscribeReady(() => {
+      if (Option.isSome(readyFailureOf(entry))) setTick((n) => n + 1);
+    });
+
+    return () => {
+      unsubReady();
+      releaseProviderEntry(entry);
+    };
+  }, [candidate]);
+
+  return createElement(ProviderContext.Provider, { value: active }, props.children);
+}
+
+/**
+ * Looks up or ensures a shared actor inside the nearest {@link FlowProvider}.
+ *
+ * **When to use**
+ *
+ * Pass `(ref, {})` when this component ensures the actor for its mounted lifetime; omit options
+ * (`useActorByRef(ref)`) to observe an actor only while a live incarnation exists, returning `null`
+ * otherwise. Pass `null` to skip lookup cleanly.
+ */
+/* oxlint-disable lint-bomb/no-nullish-function-contracts -- React public binding API returns null for null/absent lookup and allows omitting options when no input is declared */
+// RETURN_TYPE: overloaded between null, Actor<D>, and Actor<D> | null depending on arguments.
+export function useActorByRef(ref: null, options?: EmptyOptions): null;
+// RETURN_TYPE: overloaded between null, Actor<D>, and Actor<D> | null depending on arguments.
+export function useActorByRef<D extends AnyDefinition>(
+  ref: ActorRef<D>,
+  options: EmptyOptions,
+): Actor<D>;
+// RETURN_TYPE: overloaded between null, Actor<D>, and Actor<D> | null depending on arguments.
+export function useActorByRef<D extends AnyDefinition>(
+  ref: ActorRef<D> | null,
+  options?: EmptyOptions,
+): Actor<D> | null;
+// RETURN_TYPE: overloaded between null, Actor<D>, and Actor<D> | null depending on arguments.
+export function useActorByRef<D extends AnyDefinition>(
+  ref: ActorRef<D> | null,
+  options?: EmptyOptions,
+): Actor<D> | null {
+  const entry = useProviderEntry("useActorByRef");
+  const ensureMode = options !== undefined;
+  const target = ref === null ? null : entry.internals.admission.ownRef(ref);
+
+  const ensured = useMemo(
+    () => (ref !== null && ensureMode ? createSharedBridge(entry, ref) : null),
+    // Identity follows the provider entry, ref machine, and encoded actor name.
+    [entry, ensureMode, ref?.machine, target?.name],
+  );
+
+  const lookup = useMemo(
+    () => (ref !== null && !ensureMode ? createSharedLookup(entry, ref) : null),
+    [entry, ensureMode, ref?.machine, target?.name],
+  );
+
+  useEffect(() => {
+    if (ensured === null) return undefined;
+
+    return ensured.attach();
+  }, [ensured]);
+
+  const subscribeLookup = useCallback(
+    (listener: () => void) => (lookup === null ? () => undefined : lookup.subscribe(listener)),
+    [lookup],
+  );
+
+  const readLookup = useCallback(
+    () => (lookup === null ? null : Option.getOrNull(lookup.getSnapshot())),
+    [lookup],
+  );
+
+  const lookedUp = useSyncExternalStore(subscribeLookup, readLookup, readLookup);
+
+  if (ensured !== null) return ensured.handle;
+
+  return lookedUp;
+}
+
+/**
+ * Creates a component-scoped local actor inside the nearest {@link FlowProvider}.
+ *
+ * **When to use**
+ *
+ * Use for UI-local state machines owned by one component instance, optionally with `Flow.input`
+ * fields, updated via `setProps`.
+ *
+ * **Details**
+ *
+ * Pre-attach `getSnapshot()`, `setProps()`, `send()`, and `onEmit()` are buffered until the
+ * component commits and the Runtime is open; multiple pre-attach `setProps()` calls collapse into
+ * initial props with no extra props turn. Unmounting releases the component use cleanly.
+ */
+// RETURN_TYPE: conditional tuple overload preserves exact optional vs required options type.
+export function useActor<D extends AnyDefinition>(
+  machine: Machine<D>,
+  ...rest: [keyof Parts<D>["Input"]] extends [never]
+    ? [options?: UseActorOptions<D>]
+    : [options: UseActorOptions<D>]
+): LocalActor<D>;
+export function useActor<D extends AnyDefinition>(
+  machine: Machine<D>,
+  options?: { readonly input?: Values },
+) {
+  const entry = useProviderEntry("useActor");
+  const inputValue: Values = options?.input ?? {};
+  const key = localInputKey(entry, machine, inputValue);
+
+  const bridge = useMemo(
+    () => createLocalBridge(entry, machine, inputValue, key),
+    // Recreate local handle only when provider, machine identity, or canonical input changes.
+    [entry, machine, key],
+  );
+
+  useEffect(() => bridge.attach(), [bridge]);
+
+  void isEntryOpen(entry);
+
+  return bridge.handle;
+}
+/* oxlint-enable lint-bomb/no-nullish-function-contracts */
+
+/**
+ * Subscribes a component to a derived slice of an actor's outside snapshot via
+ * `useSyncExternalStore`, re-rendering only when the selected slice changes by Flow's deep equality.
+ */
+export function useView<D extends AnyDefinition, U>(
+  actor: Actor<D>,
+  select: (snapshot: Snapshot<D, "outside">) => U,
+) {
+  const entry = useProviderEntry("useView");
+  assertOwnActor(entry, actor);
+
+  const cacheRef = useRef<
+    Option.Option<{
+      readonly snap: Option.Option<Snapshot<D, "outside">>;
+      readonly select: (snapshot: Snapshot<D, "outside">) => U;
+      readonly value: U;
+    }>
+  >(Option.none());
+
+  const subscribe = useCallback((listener: () => void) => actor.subscribe(listener), [actor]);
+
+  const getSelected = () => {
+    const snapOption = actor.getSnapshot();
+    const cached = cacheRef.current;
+
+    if (
+      Option.isSome(cached) &&
+      Object.is(snapOption, cached.value.snap) &&
+      Object.is(select, cached.value.select)
+    )
+      return cached.value.value;
+
+    const snapshot = Option.getOrElse(snapOption, () => emptyFallbackSnapshot(entry, actor));
+    const next = select(snapshot);
+
+    if (Option.isSome(cached) && slicesEqual(next, cached.value.value)) {
+      cacheRef.current = Option.some({ snap: snapOption, select, value: cached.value.value });
+
+      return cached.value.value;
+    }
+
+    cacheRef.current = Option.some({ snap: snapOption, select, value: next });
+
+    return next;
+  };
+
+  return useSyncExternalStore(subscribe, getSelected, getSelected);
+}

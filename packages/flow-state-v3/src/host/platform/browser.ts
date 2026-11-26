@@ -15,6 +15,18 @@ const page = () =>
 
 // The hidden listener hears a visibilitychange to hidden, which fires first, and a pagehide, which
 // a page entering the bfcache or closing still fires; a visibilitychange to visible is not heard.
+const pagehideTarget = (document: Document) => {
+  if (
+    Predicate.hasProperty(globalThis, "addEventListener") &&
+    Predicate.isFunction(globalThis.addEventListener)
+  )
+    return Option.some(globalThis);
+
+  if (document.defaultView !== null) return Option.some(document.defaultView);
+
+  return Option.none();
+};
+
 const onHidden = (listener: (why: Hiding) => void) =>
   Option.match(page(), {
     onNone: () => () => undefined,
@@ -24,12 +36,13 @@ const onHidden = (listener: (why: Hiding) => void) =>
       };
 
       const left = () => listener("pagehide");
+      const target = pagehideTarget(document);
       document.addEventListener("visibilitychange", heard);
-      globalThis.addEventListener("pagehide", left);
+      Option.map(target, (hostTarget) => hostTarget.addEventListener("pagehide", left));
 
       return () => {
         document.removeEventListener("visibilitychange", heard);
-        globalThis.removeEventListener("pagehide", left);
+        Option.map(target, (hostTarget) => hostTarget.removeEventListener("pagehide", left));
       };
     },
   });
@@ -47,11 +60,14 @@ const unhandled = (error: unknown) =>
 // closes; with no `navigator.locks`, on a server where no page has tabs, or where the browser
 // rejects the request (an opaque origin, a document not fully active), every open owns, and the
 // store's fence decides.
+const hasLocks = () =>
+  Predicate.hasProperty(globalThis, "navigator") &&
+  Predicate.isObject(globalThis.navigator.locks) &&
+  Predicate.hasProperty(globalThis.navigator.locks, "request");
+
 const scopeLock: ScopeClaims = {
   claim: (name) =>
-    Option.isSome(page()) &&
-    Predicate.hasProperty(globalThis, "navigator") &&
-    Predicate.hasProperty(globalThis.navigator, "locks")
+    Option.isSome(page()) && hasLocks()
       ? Effect.acquireRelease(
           Effect.callback<{ readonly owned: boolean; readonly release: () => void }>((resume) => {
             let cancelled = false;
@@ -80,18 +96,10 @@ const scopeLock: ScopeClaims = {
       : Effect.succeed("Owner"),
 };
 
-/**
- * The real host's platform: with the IndexedDB adapter beside it, the only code that touches the
- * browser's own APIs.
- *
- * **Details**
- *
- * `Clock` and `Scheduler` are absent, so Effect's defaults apply (Date.now, a clamped timer,
- * MixedScheduler). Visibility is the page's: `hidden` reads `document.visibilityState`, and the
- * hidden listener hears a visibilitychange to hidden and a pagehide. On a server nothing hides.
- * The scope's lock is `navigator.locks`, where the browser has it.
- */
-export const browserPlatform = () =>
+const platformOf = (options: {
+  readonly freezeValues: boolean;
+  readonly workClock: Host["Service"]["workClock"];
+}) =>
   Context.add(
     Context.make(ScopeLock, scopeLock),
     Host,
@@ -99,8 +107,8 @@ export const browserPlatform = () =>
       hidden: () => Option.exists(page(), (document) => document.visibilityState === "hidden"),
       onHidden,
       sessionSeed: entropy(),
-      freezeValues: false,
-      workClock: Option.none(),
+      freezeValues: options.freezeValues,
+      workClock: options.workClock,
       // A failure no caller can be handed is reported as an unhandled error is: one Flow named
       // already as itself, a cleanup that failed after dispose stopped waiting as a FlowError
       // keeping its whole Cause.
@@ -121,3 +129,27 @@ export const browserPlatform = () =>
         ),
     }),
   );
+
+/**
+ * The real host's platform: with the IndexedDB adapter beside it, the only code that touches the
+ * browser's own APIs.
+ *
+ * **Details**
+ *
+ * `Clock` and `Scheduler` are absent, so Effect's defaults apply (Date.now, a clamped timer,
+ * MixedScheduler). Visibility is the page's: `hidden` reads `document.visibilityState`, and the
+ * hidden listener hears a visibilitychange to hidden and a pagehide. On a server nothing hides.
+ * The scope's lock is `navigator.locks`, where the browser has it.
+ */
+export const browserPlatform = () => platformOf({ freezeValues: false, workClock: Option.none() });
+
+/**
+ * The development browser platform: {@link browserPlatform} with immutable value freezing and a
+ * monotonic work clock so `SlowWork` diagnostics fire outside test harnesses.
+ *
+ * **When to use**
+ *
+ * When booting a browser Runtime in development to detect slow turns and captures.
+ */
+export const devPlatform = () =>
+  platformOf({ freezeValues: true, workClock: Option.some(() => performance.now()) });

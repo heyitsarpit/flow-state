@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = join(root, "packages", "flow-state-v3");
 const consumer = mkdtempSync(join(tmpdir(), "flow-packed-"));
-const LINKED = ["effect", "@effect/platform-node", "oxc-parser"];
+const LINKED = ["effect", "@effect/platform-node", "oxc-parser", "react"];
 
 const run = (what, command, args, options = {}, ok = [0]) => {
   const ran = spawnSync(command, args, { encoding: "utf8", timeout: 120_000, ...options });

@@ -1,12 +1,12 @@
 import { Option, Predicate } from "effect";
 import { useCallback, useEffect, useState } from "react";
-import type { Actor, App, RuntimeSetup } from "../../../src/index.ts";
-import { FlowProvider, useActor, useActorByRef, useView } from "../../../src/react/index.ts";
-import { rowStatus } from "../../shared/pending/row-status.ts";
-import { OrderForm } from "../machines/order-form.ts";
-import { Stepper, StepperMachine } from "../machines/stepper.ts";
-import { atBound } from "../machines/stepping.ts";
-import { basket } from "../order-app.ts";
+import type { Actor, App, RuntimeSetup } from "../../src/index.ts";
+import { FlowProvider, useActor, useActorByRef, useView } from "../../src/react/index.ts";
+import { rowStatus } from "../services/shared/row-status.ts";
+import { OrderForm } from "./machines/order-form.ts";
+import { Stepper, StepperMachine } from "./machines/stepper.ts";
+import { atBound } from "./machines/stepping.ts";
+import { basket } from "./order-app.ts";
 
 /**
  * Renders one product line's numeric stepper and synchronizes quantity changes via {@link onChange}.
@@ -130,6 +130,7 @@ function OrderStepperRows({
 }) {
   const lines = useView(form, (s) => s.memory.lines);
   const left = useView(form, (s) => s.memory.left);
+
   const handleQuantity = useCallback(
     (product: string, by: number) => form.send(OrderForm.E.Quantity({ product, by })),
     [form],
@@ -190,11 +191,14 @@ export function OrderEditor() {
   const form = useActorByRef(basket, {});
   const lines = useView(form, (s) => s.memory.lines);
   const left = useView(form, (s) => s.memory.left);
+
   const saveStatus = useView(form, (s) =>
     rowStatus(OrderForm.O.saveOrder.get(s.operations, { order: s.memory.order })),
   );
+
   const issues = useView(form, (s) => s.issues.map((i) => i.code).join(","));
   const linesSummary = lines.map((l) => `${l.product}:${String(l.quantity)}`).join(",");
+
   const leftSummary = lines
     .map((l) => `${l.product}:${left[l.product] === undefined ? "" : String(left[l.product])}`)
     .join(",");
@@ -208,6 +212,7 @@ export function OrderEditor() {
       onSubmit={(event) => {
         event.preventDefault();
         const product = new FormData(event.currentTarget).get("product");
+
         if (Predicate.isString(product) && product !== "") form.send(OrderForm.E.Add({ product }));
       }}
     >

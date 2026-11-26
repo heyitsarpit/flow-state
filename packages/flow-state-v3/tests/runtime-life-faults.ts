@@ -80,8 +80,8 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["src/host/cleanups.test.ts"],
     "a failed cleanup is no Issue when it is judged, so a read cancelled while its actor lives leaves no evidence",
     "src/host/runtime.ts",
-    "    (heard) => driver.input(Input.CleanupFailed({ ending: driver.workAt(heard.at) })),",
-    "    () => undefined,",
+    "      driver.input(Input.CleanupFailed({ ending: driver.workAt(heard.at) }));\n",
+    "",
   ),
   fault(
     "cancel-skips-reads",
@@ -98,7 +98,7 @@ export const runtimeLifeFaults: ReadonlyArray<Fault> = [
     ["src/host/cleanups.test.ts"],
     "a cleanup that fails after dispose stopped waiting is dropped instead of reaching the host's report",
     "src/host/owners/owners.ts",
-    "          for (const heard of found) report(heard.cause);\n",
+    "          for (const heard of found) deliver(heard.cause);\n",
     "",
   ),
   fault(

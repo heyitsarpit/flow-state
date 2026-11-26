@@ -1,16 +1,12 @@
 import { readFileSync } from "node:fs";
 import { Cause, Effect, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import * as Internals from "../../../src/host/internals.ts";
-import { app, actorRef, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
-import { loose } from "../../../src/test/loose.ts";
-import { hostile } from "../../surface/surface.ts";
+import * as Internals from "../../src/host/internals.ts";
+import { app, actorRef, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
+import { hostile } from "./surface.ts";
 
-// Surface-walk throwing listeners previously reached `globalThis.reportError` (which Vitest/Node
-// treats as unhandled errors and exits 1). Host reports must be observable by a test without
-// escaping to `globalThis.reportError` (Host R3, I5).
-
-const PACKAGE = new URL("../../../", import.meta.url);
+const PACKAGE = new URL("../../", import.meta.url);
 
 const Probe = definition({
   id: "SurfaceReports/Probe",
@@ -32,12 +28,11 @@ const ProbeMachine = machine(Probe, ({ S, emits }) => ({
 
 const probeRef = actorRef(ProbeMachine, "p");
 
-const readOnReport = () =>
-  Predicate.hasProperty(Internals, "onReport") && Predicate.isFunction(Internals.onReport)
-    ? Internals.onReport
-    : undefined;
-
-const withReportErrorSpy = async (onGlobal: (err: unknown) => void, body: () => Promise<void>) => {
+const withReportErrorSpy = async (
+  // FLOW_STATE_ALLOW_UNKNOWN: global reportError receives arbitrary failure payloads.
+  onGlobal: (err: unknown) => void,
+  body: () => Promise<void>,
+) => {
   const hadReportError = Object.getOwnPropertyDescriptor(globalThis, "reportError");
 
   Object.defineProperty(globalThis, "reportError", {
@@ -56,19 +51,18 @@ const withReportErrorSpy = async (onGlobal: (err: unknown) => void, body: () => 
 describe("a listener's throw in the surface walk is a report the test hears (Host R3)", () => {
   it("Host R3: surface.test.ts attaches Internals.onReport and hostile callbacks stay off globalThis.reportError", async () => {
     const surfaceTest = readFileSync(new URL("tests/surface/surface.test.ts", PACKAGE), "utf8");
-    const observe = readOnReport();
-    expect(typeof observe).toBe("function");
+    expect(Predicate.isFunction(Internals.onReport)).toBe(true);
 
     const setup = runtimeSetup({
       app: app({ id: "surface-hostile-probe", machines: { p: ProbeMachine } }),
     });
+
     const runtime = setup.construct();
+    // FLOW_STATE_ALLOW_UNKNOWN: host report Causes wrap arbitrary thrown values.
     const observed: Array<Cause.Cause<unknown>> = [];
+    // FLOW_STATE_ALLOW_UNKNOWN: globalThis.reportError receives unknown payloads.
     const globalReports: Array<unknown> = [];
-    const stopObserve = observe?.(
-      runtime,
-      (cause: Cause.Cause<unknown>) => void observed.push(cause),
-    );
+    const stopObserve = Internals.onReport(runtime, (cause) => void observed.push(cause));
 
     await withReportErrorSpy(
       (err) => void globalReports.push(err),
@@ -76,6 +70,7 @@ describe("a listener's throw in the surface walk is a report the test hears (Hos
         try {
           await Effect.runPromise(runtime.ready());
           const actor = runtime.ensureActor(probeRef);
+
           const listener =
             hostile.find(([name]) => name.includes("function"))?.[1]() ??
             (() => {
@@ -87,10 +82,10 @@ describe("a listener's throw in the surface walk is a report the test hears (Hos
             throw new Error("surface hostile throw");
           });
           actor.send(Probe.E.Ping());
-          await Effect.runPromise(Effect.sleep("20 millis"));
+          await Effect.runPromise(Effect.yieldNow);
         } finally {
-          stopObserve?.();
           await Effect.runPromise(runtime.dispose());
+          stopObserve();
         }
       },
     );
@@ -101,18 +96,16 @@ describe("a listener's throw in the surface walk is a report the test hears (Hos
   });
 
   it("Host R3, I5: an observed runtime routes listener throws to its report observer without triggering globalThis.reportError", async () => {
-    const observe = readOnReport();
-    expect(typeof observe).toBe("function");
+    expect(Predicate.isFunction(Internals.onReport)).toBe(true);
 
     const setup = runtimeSetup({
       app: app({ id: "surface-report-probe", machines: { p: ProbeMachine } }),
     });
+
     const runtime = setup.construct();
+    // FLOW_STATE_ALLOW_UNKNOWN: host report Causes wrap arbitrary thrown values.
     const observed: Array<Cause.Cause<unknown>> = [];
-    const stopObserve = observe?.(
-      runtime,
-      (cause: Cause.Cause<unknown>) => void observed.push(cause),
-    );
+    const stopObserve = Internals.onReport(runtime, (cause) => void observed.push(cause));
 
     let globalCalls = 0;
 
@@ -122,19 +115,24 @@ describe("a listener's throw in the surface walk is a report the test hears (Hos
         try {
           await Effect.runPromise(runtime.ready());
           const actor = runtime.ensureActor(probeRef);
-          actor.subscribe(() => {
+
+          const stopSub = actor.subscribe(() => {
             throw new Error("subscribe listener bug");
           });
-          actor.onEmit({
+
+          const stopEmit = actor.onEmit({
             Told: () => {
               throw new Error("emit listener bug");
             },
           });
+
           actor.send(Probe.E.Ping());
-          await Effect.runPromise(Effect.sleep("20 millis"));
+          await Effect.runPromise(Effect.yieldNow);
+          stopSub();
+          stopEmit();
         } finally {
-          stopObserve?.();
           await Effect.runPromise(runtime.dispose());
+          stopObserve();
         }
       },
     );
@@ -150,7 +148,9 @@ describe("a listener's throw in the surface walk is a report the test hears (Hos
     const setup = runtimeSetup({
       app: app({ id: "surface-unobserved-probe", machines: { p: ProbeMachine } }),
     });
+
     const runtime = setup.construct();
+    // FLOW_STATE_ALLOW_UNKNOWN: globalThis.reportError receives unknown payloads.
     const globalReports: Array<unknown> = [];
 
     await withReportErrorSpy(
@@ -163,7 +163,7 @@ describe("a listener's throw in the surface walk is a report the test hears (Hos
             throw new Error("unobserved listener bug");
           });
           actor.send(Probe.E.Ping());
-          await Effect.runPromise(Effect.sleep("20 millis"));
+          await Effect.runPromise(Effect.yieldNow);
         } finally {
           await Effect.runPromise(runtime.dispose());
         }

@@ -9,7 +9,9 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "tests/**/*.ts",
+    "tests/**/*.tsx",
     "fixtures/**/*.ts",
+    "fixtures/**/*.tsx",
     "bench/**/*.ts",
     "flow.config.ts"
   ],

@@ -47,6 +47,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
     run(
       Effect.gen(function* () {
         const store = yield* storeOf(layerIndexedDb(), "real-records", "s");
+        yield* store.load;
         yield* store.write([set("k", "v")]);
         const db = yield* rawOpen("flow-state/real-records");
 
@@ -67,6 +68,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
     run(
       Effect.gen(function* () {
         const store = yield* storeOf(layerIndexedDb(), "torn", "s");
+        yield* store.load;
         yield* store.write([set("r50", "old")]);
         // oxlint-disable-next-line typescript/unbound-method -- the original put, called back with its own this
         const put = IDBObjectStore.prototype.put;
@@ -92,6 +94,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
     run(
       Effect.gen(function* () {
         const store = yield* storeOf(layerIndexedDb({ database: "upgraded" }), "upgraded", "s");
+        yield* store.load;
         yield* store.write([set("a", "1")]);
         const newer = yield* rawUpgrade("upgraded", 2);
         newer.close();
@@ -112,6 +115,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
       Effect.gen(function* () {
         const a = yield* storeOf(layerIndexedDb({ database: "isolated-a" }), "isolated", "s");
         const b = yield* storeOf(layerIndexedDb({ database: "isolated-b" }), "isolated", "s");
+        yield* a.load;
         yield* a.write([set("k", "a")]);
         yield* storeOf(layerIndexedDb(), "named-by-app", "s");
 
@@ -137,6 +141,7 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
           "s",
         ).pipe(Scope.provide(scope));
 
+        yield* store.load;
         yield* store.write([set("k", "v")]);
         yield* Scope.close(scope, Exit.void);
 
@@ -182,8 +187,8 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
 
         yield* Effect.gen(function* () {
           const store = yield* storeOf(layerIndexedDb(), "committed", "s");
-          yield* store.write([set("k", "v")]);
           yield* store.load;
+          yield* store.write([set("k", "v")]);
         }).pipe(
           Effect.ensuring(
             Effect.sync(() => {
@@ -226,13 +231,28 @@ describe("a Runtime's disposal on real IndexedDB (Restore R10; Actors R22)", () 
 
         yield* runtime.ready();
         runtime.ensureActor(actorRef(MemoMachine, "m1")).send(Memo.E.Write({ text: "milk" }));
-        const check = yield* storeOf(layerIndexedDb({ database: "forget" }), "browser-forget", "s");
 
-        yield* check.load.pipe(
-          Effect.flatMap((saved) => (saved.size > 0 ? Effect.void : Effect.fail("not landed"))),
+        yield* Effect.gen(function* () {
+          const db = yield* rawOpen("forget");
+
+          const keys = yield* requested<Array<IDBValidKey>>(
+            db
+              .transaction("records", "readonly")
+              .objectStore("records")
+              .getAllKeys(
+                IDBKeyRange.bound(["browser-forget", "s", ""], ["browser-forget", "s", "\uffff"]),
+              ),
+          );
+
+          db.close();
+
+          return keys.length > 0 ? Effect.void : Effect.fail("not landed");
+        }).pipe(
+          Effect.flatten,
           Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 100 }),
         );
 
+        const check = yield* storeOf(layerIndexedDb({ database: "forget" }), "browser-forget", "s");
         const disposed = yield* Effect.exit(runtime.dispose({ forget: true }));
 
         expect(Exit.isSuccess(disposed)).toBe(true);

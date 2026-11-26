@@ -132,7 +132,14 @@ describe("Diagnostics R7, WriteLanes R10: the runtime cut's rows use Flow's clos
     expectTypeOf(cut.owed[0]?.channel).toEqualTypeOf<Channel | undefined>();
     expectTypeOf(cut.lanes[0]?.phase).toEqualTypeOf<PhaseTag | undefined>();
     expectTypeOf(cut.timers[0]?.kind).toEqualTypeOf<
-      "Schedule" | "Grace" | "Silent" | "Bound" | "Release" | "Collect" | undefined
+      | "Schedule"
+      | "Grace"
+      | "ProviderGrace"
+      | "Silent"
+      | "Bound"
+      | "Release"
+      | "Collect"
+      | undefined
     >();
     expectTypeOf<Channel>().toEqualTypeOf<"success" | "failure" | "unknown" | "notSent">();
 
@@ -169,6 +176,8 @@ describe("Diagnostics R7, WriteLanes R10: the runtime cut's rows use Flow's clos
       | "Ensure"
       | "Create"
       | "Props"
+      | "ProviderAcquire"
+      | "ProviderRelease"
       | "Serve"
       | "Release"
       | "Send"

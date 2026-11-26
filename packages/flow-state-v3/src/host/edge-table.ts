@@ -204,9 +204,14 @@ const headLanded = (out: Out, page: Page): Stepped => {
   return { ...next, answered: [...answered, ...next.answered] };
 };
 
+const emptyWaiting = (waiting: Waiting) =>
+  !waiting.marked && waiting.tickets.length === 0 && waiting.again.length === 0;
+
 // With no batch left in flight, what a refusal leaves waiting: a ticket goes at once, a hidden
 // page skips the backoff once, else it waits out the backoff.
 const afterRefusal = (out: Out, waiting: Waiting, page: Page) => {
+  if (emptyWaiting(waiting)) return stay(EdgePhase.Quiet());
+
   if (waiting.tickets.length > 0) return issue(waiting, [], out.hiddenRetried);
 
   if (page.hidden && !out.hiddenRetried) return issue(waiting, [], true);
@@ -238,7 +243,12 @@ const headRefused = (out: Out, reason: StorageReason, page: Page): Stepped => {
 
   if (rest.length > 0)
     return {
-      phase: EdgePhase.Out({ ...out, flying: rest, waiting: Option.some(waiting), at }),
+      phase: EdgePhase.Out({
+        ...out,
+        flying: rest,
+        waiting: emptyWaiting(waiting) ? Option.none() : Option.some(waiting),
+        at: emptyWaiting(waiting) ? Option.none() : at,
+      }),
       issue: Option.none(),
       answered,
     };

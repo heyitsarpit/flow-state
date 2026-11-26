@@ -1,14 +1,9 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { Effect, Schema } from "effect";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
-import { Story } from "../../../src/host/testing/index.ts";
-
-// The binding's first condition (React O1, O3): render is inert, the Runtime included. A Provider
-// may construct its Runtime in a render React discards, so `construct()` must start nothing a
-// dropped Runtime leaves running: no timer, no task, nothing reachable. These hold today (guards);
-// `react-binding.test.ts` and browser DOM suites build on them.
+import { describe, expect, it } from "vite-plus/test";
+import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
+import { Story } from "../../src/host/testing/index.ts";
 
 const Tally = definition({
   id: "Inert/Tally",
@@ -25,28 +20,70 @@ const TallyMachine = machine(Tally, ({ S }) => ({
 const tallies = app({ id: "inert", machines: { tally: TallyMachine } });
 const tally = actorRef(TallyMachine, "t");
 
-const scheduled = () => {
-  const spies = [
-    vi.spyOn(globalThis, "setTimeout"),
-    vi.spyOn(globalThis, "setInterval"),
-    vi.spyOn(globalThis, "setImmediate"),
-    vi.spyOn(globalThis, "queueMicrotask"),
-    vi.spyOn(MessagePort.prototype, "postMessage"),
-  ];
+const measureScheduling = (run: () => void) => {
+  /* oxlint-disable flow-state/no-timers -- temporarily wraps global scheduling hooks to prove construct() registers zero timers or tasks */
+  const orig = {
+    setTimeout: globalThis.setTimeout,
+    setInterval: globalThis.setInterval,
+    setImmediate: globalThis.setImmediate,
+    queueMicrotask: globalThis.queueMicrotask,
+    // oxlint-disable-next-line typescript/unbound-method -- captures prototype method to restore cleanly and forward with receiver
+    postMessage: MessagePort.prototype.postMessage,
+  };
 
-  return () => spies.reduce((n, spy) => n + spy.mock.calls.length, 0);
+  let calls = 0;
+
+  globalThis.setTimeout = Object.assign((...args: Parameters<typeof setTimeout>) => {
+    calls += 1;
+
+    return orig.setTimeout(...args);
+  }, orig.setTimeout);
+  globalThis.setInterval = Object.assign((...args: Parameters<typeof setInterval>) => {
+    calls += 1;
+
+    return orig.setInterval(...args);
+  }, orig.setInterval);
+  globalThis.setImmediate = Object.assign((...args: Parameters<typeof setImmediate>) => {
+    calls += 1;
+
+    return orig.setImmediate(...args);
+  }, orig.setImmediate);
+  globalThis.queueMicrotask = (fn: VoidFunction) => {
+    calls += 1;
+    orig.queueMicrotask(fn);
+  };
+
+  MessagePort.prototype.postMessage = new Proxy(orig.postMessage, {
+    apply: (target, thisArg, argArray) => {
+      calls += 1;
+
+      return target.call(thisArg, argArray[0], argArray[1]);
+    },
+  });
+
+  try {
+    run();
+  } finally {
+    globalThis.setTimeout = orig.setTimeout;
+    globalThis.setInterval = orig.setInterval;
+    globalThis.setImmediate = orig.setImmediate;
+    globalThis.queueMicrotask = orig.queueMicrotask;
+    MessagePort.prototype.postMessage = orig.postMessage;
+  }
+  /* oxlint-enable flow-state/no-timers */
+
+  return calls;
 };
-
-afterEach(() => void vi.restoreAllMocks());
 
 describe("a constructed Runtime starts nothing (React O1, binding condition 1)", () => {
   it("React O1: construct() schedules no timer, task or microtask, so a Runtime a discarded render built leaves nothing running", () => {
     const setup = runtimeSetup({ app: tallies });
-    const count = scheduled();
 
-    for (let n = 0; n < 100; n++) setup.construct();
+    const count = measureScheduling(() => {
+      for (let n = 0; n < 100; n++) setup.construct();
+    });
 
-    expect(count()).toBe(0);
+    expect(count).toBe(0);
   });
 
   it("React O1: a hundred constructed Runtimes, dropped unreadied, are all collected: nothing of theirs stays reachable", async () => {
@@ -62,7 +99,16 @@ describe("a constructed Runtime starts nothing (React O1, binding condition 1)",
 
     for (let round = 0; round < 10 && collected.count < 100; round++) {
       gc();
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise<void>((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          channel.port1.close();
+          channel.port2.close();
+          resolve();
+        };
+
+        channel.port2.postMessage(undefined);
+      });
     }
 
     expect(collected.count).toBe(100);
@@ -70,11 +116,14 @@ describe("a constructed Runtime starts nothing (React O1, binding condition 1)",
 
   it("React O1: a constructed Runtime never readied is disposed with nothing to close, and its dispose still ends", async () => {
     const runtime = runtimeSetup({ app: tallies }).construct();
-    const count = scheduled();
     const dropped = runtimeSetup({ app: tallies }).construct();
 
+    const count = measureScheduling(() => {
+      void dropped;
+    });
+
     try {
-      expect(count()).toBe(0);
+      expect(count).toBe(0);
       await Effect.runPromise(dropped.dispose());
       await Effect.runPromise(runtime.ready());
       runtime.ensureActor(tally).send(Tally.E.Bump());
@@ -98,7 +147,6 @@ describe("Strict Mode's effect, cleanup, effect is attach, detach, attach (React
       .checkpoint("after")
       .run();
 
-    // Not persisted: a new incarnation after an end would count from 0 again and emit another Incarnated.
     expect([...run.checkpoints.after.published.values()].map((s) => s.memory)).toEqual([
       { count: 1 },
     ]);

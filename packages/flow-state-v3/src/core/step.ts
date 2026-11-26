@@ -104,6 +104,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
         Grace: ({ actor, incarnation }) => {
           if (incarnationOf(actor)?.id === incarnation) end(actor);
         },
+        ProviderGrace: () => disposal.disposeRuntime(),
         Schedule: (s) =>
           enqueue(
             Mail.Firing({
@@ -140,14 +141,40 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
           );
         },
       });
+
+      const provider = tx.world().provider;
+
+      if (provider.uses === 0 && Option.isSome(provider.dueAt))
+        tx.setAlarm(Alarm.ProviderGrace(), provider.dueAt.value);
     },
-    BootFailed: () => setLife(Life.Failed()),
+    BootFailed: () => {
+      tx.clearAlarm(Alarm.ProviderGrace());
+      tx.setProvider({ uses: 0, dueAt: Option.none() });
+      setLife(Life.Failed());
+    },
     // Reported only: the boot waits on its load, since nothing bounds a wait on storage.
     LoadSilent: () =>
       tx.act(Act.Reported({ code: "StorageSilent", record: Option.none(), reason: "load" })),
     Ensure: ({ actor, use, start, wiring }) => incarnations.ensure(actor, use, start, wiring),
-    Create: ({ actor, input: given, props }) => incarnations.create(actor, given, props),
+    Create: ({ actor, input: given, props, use }) => incarnations.create(actor, given, props, use),
     Props: ({ actor, patch }) => incarnations.setProps(actor, patch),
+    ProviderAcquire: () => {
+      tx.setProvider({ uses: tx.world().provider.uses + 1, dueAt: Option.none() });
+      tx.clearAlarm(Alarm.ProviderGrace());
+    },
+    ProviderRelease: ({ graceMs }) => {
+      const { uses, dueAt } = tx.world().provider;
+      const next = Math.max(0, uses - 1);
+
+      if (uses > 0 && next === 0) {
+        const deadline = tx.env.now + graceMs;
+        tx.setProvider({ uses: 0, dueAt: Option.some(deadline) });
+
+        if (Life.$is("Open")(tx.world().life)) tx.setAlarm(Alarm.ProviderGrace(), deadline);
+      } else {
+        tx.setProvider({ uses: next, dueAt: next === 0 ? dueAt : Option.none() });
+      }
+    },
     Serve: () => undefined,
     Release: ({ actor, use }) => incarnations.release(actor, use),
     Send: ({ actor, tag, payload }) => incarnations.deliver(actor, { tag, payload }, Option.none()),

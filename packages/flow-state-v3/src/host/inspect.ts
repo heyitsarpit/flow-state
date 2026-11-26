@@ -155,6 +155,7 @@ const cutOf = (driver: Driver): RuntimeCut => {
       Bound: () => Option.none<ActorKey>(),
       Release: () => Option.none<ActorKey>(),
       Collect: () => Option.none<ActorKey>(),
+      ProviderGrace: () => Option.none<ActorKey>(),
     });
 
   return {
