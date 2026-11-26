@@ -2042,6 +2042,60 @@ tasks
               strictIDB=2.30ms, 200=14.50us/actor 2.90ms strictIDB=4.60ms), 23 failed.
             - Safari 26.6 alone: 2 passed (UTF-8 parity; [hide-timing] 50=80.00us/actor 4.00ms strictIDB=89.00ms,
               200=30.00us/actor 6.00ms strictIDB=222.00ms), 1 skipped (display-bound), 22 failed.
+        comment     2026-11-26T14:10:05Z
+            Requirements re-review 2 (ac6177aa4): ISSUES — 2 blockers (1 Story/types bug, 1 Inert alarmDrift mismatch),
+            4 prior blockers resolved, 4 nits, 0 rulings needed.
+
+            Red baseline verified at ac6177aa4: Node pending (react-browser/*.test.ts): 8 pass / 28 fail (36 across 5
+            files; inert.test.ts 4/4, edge R16 3/3, unobserved reportError 1/1 pass). effect-tsgo tsc: 28/17/20/28
+            errors across react.test-d.ts and the 3 views from missing src/react/index.ts, plus ActorKey.name errors at
+            react-binding.test.ts:1301,1304 and Fake.call truth typing at local-save.ts:34-56. Chrome 146: 2 pass / 23
+            fail (2.16s, hide-timing 200=15.00us/actor strictIDB=5.20ms). Safari 26.6: 2 pass / 22 fail / 1 skipped
+            display-bound (7.87s, hide-timing 200=25.00us/actor strictIDB=39.00ms). Hygiene: 0 temporary strings or
+            outside imports.
+
+            Resolved cleanly since e762bf1b: Booting Tick / BootFailed / providerUses refcount tests
+            (react-binding.test.ts:190-260,381-408), StoryRun.reports async pagehide drain + post-dispose late
+            scriptFault (dev-workclock-and-routed.test.ts:202-263), Edge HeadRefused rest===0 on hiddenPage
+            (edge.test.ts:131-150), and Step 9 all-16 full replay + persistedMutated + S6 decoupled holds/IDLE/absent +
+            Store.load spies (react-browser.browser.test.ts:670-1259, order-view.tsx:57-66).
+
+            Remaining blocking findings (small fixes):
+            1. Vacuous/broken ActorKey vs ActorId checks in adoption Stories & local-save.ts tsc error
+               (tests/pending/react-browser/react-binding.test.ts:1265-1266,1300-1305; local-save.ts:34-56;
+               src/host/inspect.ts:161-177; test): inspection.lanes[i].actor and inspection.actors[i].actor are branded
+               string ActorKey, NOT ActorId ({ machine, name }). At :1266 actor !== second; at :1301 l.actor.name ===
+               first.name evaluates undefined === '~1' (failed 0 !== 1 even when ~1 has an OnWire lane); at :1304
+               a.actor.name === first.name evaluates undefined === '~1' -> false vacuously EVEN IF ~1 leaked! Use
+               actorKey(first) / actorKey(second) (also assert Finished evidence in endedAfterSettle), and annotate
+               truth: typeof SaveTruth.Type in local-save.ts:39 (matching bank.ts:26) so Fake.call types cleanly under
+               strict tsc.
+            2. Inert ProviderRelease vs alarmDrift inventory mismatch (P4.task:1997,2004; core requirements):
+               P4.task:1997 specifies ProviderRelease arms Alarm.ProviderGrace in Inert | Booting | Open, while
+               P4.task:2004 specifies owed(world) expects ProviderGrace iff (Booting | Open) && uses===0 && released —
+               leaving Inert with an unowned ProviderGrace alarm that breaks alarmDrift (checked at
+               react-binding.test.ts:217). Either include Inert in owed(world) (with Start/Boot preserving it, clearing
+               on BootFailed/DisposalStarts) or defer arming until Start/Boot.
+
+            Non-blocking nits:
+            - react-binding.test.ts also has pre-existing pending tsc nits before leaving pending/: raise: [E.Hop()] /
+              emits: [emits.Fired()] calls (:554; react-browser.browser.test.ts:167), unused Stepper import (:9), Alarm
+              not exported from src/core/step.ts (:15), `Evidence.$is('SlowWork')` narrowing in
+              dev-workclock-and-routed.test.ts:84, and StoreScope layer typing in
+              react-browser.browser.test.ts:221,257,1295,1297 (plus vite.config.ts / tsconfig.json / lint items
+              already tracked).
+            - Add Inert -> Acquire -> Release(0) -> Tick check without re-acquire (react-binding.test.ts:222-235).
+            - Align react-browser.browser.test.ts:568 title (currently claims inFlight in browser DOM while 571-644
+              tests only Held; add a held-promise case or narrow title to Held adoption while Node covers inFlight).
+            - Note local-save.ts:21 ('react-browser/SaveApi') service tag may need renaming to a domain tag when
+              tests/pending/react-browser/ is promoted out of pending/.
+
+            Sidecar dispositions:
+            - Blind sidecar (37f55351): Accepted #1 (Inert -> Release -> Tick check as nit), #2 (missing Finished
+              evidence check & :568 browser title mismatch as nits; escalated Story's ActorKey vs ActorId bug after
+              verifying tsc & inspect.ts:161-177), #3 (StoryRun.reports verified), #4 (Edge hiddenPage verified).
+              Rejected #5 on order-view.tsx useActor({ props }) (deferred to @task.V3.T30 per delegated ruling) and #6
+              on runRules omission (pre-@task.V3.T114 / host-edge style).
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
