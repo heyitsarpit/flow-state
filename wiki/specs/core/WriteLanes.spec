@@ -320,7 +320,7 @@ requirements
                 A new commit on the key may go out before the released call exits, as Replace already
                 allows; for a call that does not stop at once this is two calls on one key.
                 **Released at the End** [decided: agent builder 2026-11-26]: not Releasing until the
-                answer (@proposal.endings-by-copy, "A release on leave is visible when it happens").
+                answer (@task.V3.T165, "A release on leave is visible when it happens").
                 Why: the I15 run rule sees the release point, and a re-added copy hears nothing of the
                 released work. Reverse: keep a Releasing mode until the answer and have I15 read it.
 

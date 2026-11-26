@@ -65,11 +65,12 @@ description
     (@task.V3.T134: @task.V3.T100, @task.V3.T22, @task.V3.T23), @task.V3.T155 alone, Host A (@task.V3.T135:
     @task.V3.T112, @task.V3.T156), Host B (@task.V3.T136: @task.V3.T97, @task.V3.T146; before the browser slice, the
     user, 2026-11-25), @task.V3.T165 alone (an ending finds its copy, routed from Host B's close, orchestrator
-    2026-11-26), @task.V3.T166 alone (a lean default suite, the user, 2026-11-26), the browser slice (@task.V3.T111
-    alone), the Plan-to-types parity slice (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152).
-    [decided: user 2026-11-22] Why: the algorithm designs put the typed machine, the turn walk and the records first,
-    and every slice after them. Reverse: the order of the breakdown review (the orchestrator, 2026-11-20). A
-    `blocked_by` link is a real dependency only; where several Tasks are ready, take the earliest in this order.
+    2026-11-26), @task.V3.T166 alone (a lean default suite, the user, 2026-11-26), @task.V3.T167 alone (T165's review
+    follow-ups, orchestrator 2026-11-26), the browser slice (@task.V3.T111 alone), the Plan-to-types parity slice
+    (@task.V3.T148: @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152). [decided: user 2026-11-22] Why: the
+    algorithm designs put the typed machine, the turn walk and the records first, and every slice after them. Reverse:
+    the order of the breakdown review (the orchestrator, 2026-11-20). A `blocked_by` link is a real dependency only;
+    where several Tasks are ready, take the earliest in this order.
 
     Every Task below is a draft. Before starting its lead, the orchestrator writes its full text with skill:to-task. The
     earlier text of each, in `wiki/tasks/V3/` at commit `6b9fe478`, was written for the conformance suite: it is
@@ -3844,7 +3845,7 @@ tasks
 
     T165
         title       Endings reach the copy that started them, not its address
-        status      review
+        status      done
         priority    high
         description
             An owed ending reaches the fragment copy that started its work, never a later copy at the same address, and
@@ -3882,121 +3883,6 @@ tasks
             - One routing identity serves save, restore and delivery; each fix has a planted fault caught alone.
             - Correctness: the fixture apps above (draft sections, chat composer, a fragment copy handling `notSent`);
               Types: none, no public word changes; covers @spec.Changes fragment rules and WriteLanes I15.
-        comment     2026-11-26T05:05:54Z
-            Design: @proposal.endings-by-copy. A write's ending is routed by its subject (saved), a copy's read's by its
-            life (closed at its End), a released Attempt's by nobody (recorded at the release); five members, not three.
-            Q1 (what a re-added copy hears) and Q2 (reset values in the subject) wait on the user.
-        comment     2026-11-26T05:05:56Z
-            Requirements, acceptance 1 (I15, re-added copy): code:packages/flow-state-v3/tests/draft/sections.test.ts "a
-            released put is heard by no section": removedAfterReload (seed 25), removedAfterLoss, reattached,
-            reattachedUnacknowledged (R16) and the reload sweep, red as the new section shows "not sure it uploaded" or
-            hears the released Attempt; code:packages/flow-state-v3/tests/home/probes.test.ts probeListedAgain, red with
-            misses 1.
-        comment     2026-11-26T05:05:59Z
-            Requirements, acceptance 2 (decline): imageNotPersisted in sections.test.ts, red as the section's notice
-            stays empty (the root hears the NoPersistence decline). Unsent and storage-failed endings keep Host B's
-            composer rows; draft's ImageUpload now maps notSent and shows a notice.
-        comment     2026-11-26T05:06:01Z
-            Requirements, acceptance 3 (one identity, faults): code:packages/flow-state-v3/tests/faults-plan.test.ts
-            COPY_ENDINGS, four rows red until released-rows-kept, released-ending-heard, decline-heard-at-root and
-            copy-read-heard-again are planted; displaced-subject-dropped is caught alone by reattachedUnacknowledged's
-            WriteAhead I21 row (faults --only). Types: none, no public word changes.
-        comment     2026-11-26T05:06:17Z
-            Fixture review (Haiku, high) before this proof: accepted the R16 and Restore R9 citations, the new put's
-            lane checks, the owed-ending preconditions, the R16 row on reattachedUnacknowledged, the lostWhileClosed
-            guard and the notice wording; rejected "reattached never delivers" (its trace delivers the unknown
-            Cancelled), the I17 citation change and the idempotency-key collision (no row reads the second put's
-            answer). Blind sidecar agreed on subject, life and release; its gaps are Q1, Q2 and the three
-            tagged decisions.
-        comment     2026-11-26T05:11:36Z
-            Red count at the requirements commit: 81 of the full suite, 58 T154's and 23 here: 11 rows above and 12 in
-            the generic sweeps (rules/sweep, sweep-5, sweep-6, seeds), which judge the two seed-25 Stories now
-            registered in draft's manifest; those shards stay red, masking other Stories in them, until the release fix
-            lands. Next: the user's Q1 and Q2, then the build.
-        comment     2026-11-26T05:12:19Z
-            [decided: agent orchestrator 2026-11-26] On the requirements lead's questions: (1) A: the acceptance narrows
-            to "a re-added copy hears none of its predecessor's read endings and none of a released Attempt's; an
-            unreleased write's ending reaches it" (Changes R3 and R17; kanban's comment answer); the orchestrator wrote
-            the old wording, and B would lose kanban's ending. (2) A: reset values join the subject only when a fixture
-            needs it; until then the gap lands as an inverted test titled by the subject rule if a fixture can express
-            it cheaply, else stays a comment here. Why: correctness first; no saved-format step without a case. Reverse:
-            B for each.
-        comment     2026-11-26T05:25:25Z
-            Requirements review ISSUES, revision 1 (@review.endings-by-copy-review): reds and guards confirmed, sweep
-            reds name only the two seed-25 Stories (acceptable in place). Blocker B1: a release on leave leaves no
-            release evidence, so the I15 run rule misses it; kanban commentStale then reopen delivers the released
-            comment's Unsure (breaches []). Add release evidence judged by I15 and a kanban red; seven advisories in
-            the record.
-        comment     2026-11-26T05:45:03Z
-            Fix round for @review.endings-by-copy-review. B1: a release on leave must leave Released for each Attempt it
-            releases in the turn that ends the copy, so the I15 rule judges every fixture (decision in
-            @proposal.endings-by-copy); red rows: draft reattached (Released by the detach) and kanban
-            commentStaleReopened (Released by the discard; the reopened box shows nothing, before and after the
-            board answers).
-        comment     2026-11-26T05:45:05Z
-            Acceptance 2: Changes R17's "waits" wins over "dropped by the rule if the copy is gone" (dropping loses an
-            ending the app shows; tagged in @proposal.endings-by-copy); orchestrator, please amend to "reaches that
-            copy, or waits for the next copy of its subject if it is gone, never the root". Red row: kanban
-            commentBrokenSaveClose (an unencodable comment saved as its box closes; the next box shows why).
-        comment     2026-11-26T05:45:07Z
-            In range, added: the subject derivations in the design's section 2; restored-row-at-root (restore) in
-            COPY_ENDINGS, which now checks the rule, one src edit set and the target's citation; keptThenRemoved, red
-            (the kept answer's issue outlives the release; letGo expected); probeListedAgainReloaded, green, with the
-            design text corrected (a copy's Interrupted is not saved; the code was right); NotSent why typed as the six
-            reasons; notices in uploadNotice and commentNotice. Q2 stays a comment: no fixture has an unreleased write
-            in a copy with resetOn.
-        comment     2026-11-26T05:45:29Z
-            Fixture review of the fix round (Haiku, high): accepted the letGo evidence on keptThenRemoved, the kanban
-            Released count bounded to the discard, a link row (imageShared now reads /i/logo), stored dropped for link,
-            the wrong-ending wording, the reload guard's calibrations and decline-heard-at-root back on sections;
-            rejected deriving the notice from a stored outcome (the fixtures' documents store their notice text), one
-            shared reasons literal (fixtures cannot import the core; the contract's NotSentWhy types each mapping), and
-            the scope worry (Specs are revisable; the Released-at-End change is tagged).
-        comment     2026-11-26T05:51:12Z
-            Red count after the fix round: 87 of the full suite, 58 T154's and 29 here (17 rows, 12 in the generic
-            sweeps, which name only the two seed-25 Stories). Two of four full runs also printed unhandled "a listener
-            of subscribe threw" defects (120, then 31; none in a default-reporter run or in tests/host alone); not
-            traced to this change, which touches no listener.
-        comment     2026-11-26T05:51:35Z
-            Acceptance 2 amended (orchestrator, 2026-11-26): a gone copy's ending waits for the next copy of its subject
-            (Changes R17), not dropped; dropping loses an ending the app shows.
-        comment     2026-11-26T05:55:38Z
-            Requirements re-review PASS, revision 2 (@review.endings-by-copy-review section 5): B1 and every advisory
-            resolved; 17 reds here and 12 in the sweeps red for their reasons, guards green; faults --only on the 13
-            faults aimed at the changed targets: 13 of 13. The departure loses and invents no ending (two traces of
-            reattached); for the build: a new commit on the key may go before the released call exits, and WriteLanes
-            R16, its algorithm line and T11 are revised.
-        comment     2026-11-26T07:18:33Z
-            Build at aa8f222a1, red first at d9128cd33: one subject per row (save, restore, delivery), releases close
-            their rows and leave Released at the End, a copy's End closes its life rows, a decline is heard by its
-            subject. 17 rows and 12 sweep reds flip at aa8f222a1.
-        comment     2026-11-26T07:18:34Z
-            Changed rows, wrong side named: lanes released on leave pinned Held (2 sections, 4 composer) and two
-            composer rows where a released upload was heard by the next copy (WriteLanes R16, I15); red at d9128cd33 (16
-            red incl. the requirement rows), green at aa8f222a1.
-        comment     2026-11-26T07:18:35Z
-            New in the build: guards draft image-storage-refused, lost/stored-while-closed-reloaded,
-            stopped-then-put-again (green before, each catches its fault); stopped-then-removed (sidecar finding:
-            displaced heads escaped the release), red without its fix. Draft gains a stop and put again; draft-sections
-            no longer withdraws (pairs reach).
-        comment     2026-11-26T07:18:35Z
-            Faults: released-rows-kept, released-ending-heard, decline-heard-at-root, copy-read-heard-again,
-            restored-row-at-root, displaced-left-owed planted; each caught alone before the loop change, with
-            displaced-subject-dropped. 13 faults re-aimed at moved text; 9 missed ones miss at HEAD too.
-        comment     2026-11-26T07:18:36Z
-            Close: full suite alone 58 failed, all T154's (exit 1 by them only); 120 unhandled 'a listener of subscribe
-            threw' (T111). rg gates: no routing helpers, Yield or temporary names in the diff. Catalog marked.
-            WriteLanes R16, algorithm, T11, Q7 revised (specs.log). Stress and fresh seeds stopped per the loop change.
-        comment     2026-11-26T07:18:37Z
-            Sidecar log (2 Haiku, high): accepted displaced heads escaping release (fixed), composer length and
-            work-record checks, wrong-ending titles, fault header wording; rejected Release closing root rows (I15
-            intended), doc and line comments (file's own style). Open: @proposal.endings-by-copy still proposed.
-        comment     2026-11-26T07:32:35Z
-            Close review PASS (@review.endings-by-copy-review section 6): the eight flipped rows are right by WriteLanes
-            R16 and the ruling; the additions hold; flip A: 21 rows red on the pre-build core for their wrong endings.
-            Suite: 65 failures, none from this Task (5 load timeouts; catalog, cli and three more files fail at
-            d9128cd33 and 5eaf67ff6 too), routed. Advisories: stale Restore R3 Releasing text and the merged proposal
-            still cited, two subject shapes, string flags, closure doc comments, dead lane-phases arms.
 
     T166
         title       A lean default suite: sweeps, seeds and faults checks behind FLOW_STRESS
@@ -4046,3 +3932,32 @@ tasks
             rules/sweep-0..7 about 1,200 s together (reload at every position), restore/corrupt and corrupt-session 209
             s, generated/pairs-0..3 about 150 s, generated/sequences 60 s, rules/seeds 46 s. Moving sweep-1..7,
             profiles, corrupt fuzzing and pairs behind FLOW_STRESS is about 60% of the CPU.
+
+    T167
+        title       Lane follow-ups: one decoded subject, tagged flags, one phase table
+        status      draft
+        priority    medium
+        description
+            Close the follow-ups T165's close review left on lanes and endings: one decoded subject, tagged unions for
+            flags, one phase table, and Spec text that matches the code.
+
+            **Why now:** the review (section 6 of the T165 review record, commit 847dcd92a) passed T165 but found a
+            saved subject that fails to parse silently becoming the root (an ending could reach the wrong copy), and
+            small duplications that will drift.
+
+            **Read first:** that section; code:packages/flow-state-v3/src/core/lane-moves.ts,
+            code:packages/flow-state-v3/src/core/lane-phases.ts, code:packages/flow-state-v3/src/core/evidence-of.ts,
+            code:packages/flow-state-v3/src/core/ledger.ts, code:packages/flow-state-v3/src/core/lane-releases.ts;
+            Restore R3, WriteLanes R10 and I15.
+
+            May change: `src/core/`, `tests/`, `wiki/specs/`. Evidence: this Task's comments.
+        acceptance
+            - A saved subject is decoded once at the boundary into one form; one that fails to parse is refused with a
+              diagnostic, never treated as the root (a Story, red first).
+            - `Displaced.ending` and `Move.Replace.ended` are tagged unions; `lane-phases.ts#awaits` derives from
+              `waitOf`'s table, not a copy; the dead branch in `evidence-of.ts` is gone; doc comments only on
+              exported API.
+            - Stories for cancelling a call on the wire then disposing before it settles, and for rolling back a
+              release batch.
+            - Restore R3 and WriteLanes R10 and I15 no longer name a releasing lane; logged in `specs.log`.
+            - Correctness: the Stories above in existing fixtures; Types: none.

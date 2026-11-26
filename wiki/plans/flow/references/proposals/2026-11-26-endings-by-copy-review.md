@@ -8,9 +8,9 @@ description Requirements review of @task.V3.T165: ISSUES at 0d09bec3c (a release
 
 **Verdict: ISSUES, revision 1.** The 11 rows red here and the 12 sweep reds fail for their stated reasons, and the
 guards are green; one blocker: the I15 run rule cannot see a release on leave, so member 3 of
-@proposal.endings-by-copy is judged by two bespoke rows only, and an existing kanban Story shows it live.
+@task.V3.T165 is judged by two bespoke rows only, and an existing kanban Story shows it live.
 
-**Read first:** @proposal.endings-by-copy, @task.V3.T165, code:packages/flow-state-v3/tests/rules/rules.ts.
+**Read first:** @task.V3.T165, @task.V3.T165, code:packages/flow-state-v3/tests/rules/rules.ts.
 
 ## 1. Re-runs (the lead)
 
@@ -140,7 +140,7 @@ Advisories (no block):
 
 1. Specs: Restore R3 still says "A Releasing lane's Held head is released at the Start", citing an algorithm line
    that no longer exists, and WriteLanes R10 and I15 still say "a releasing lane". The Spec's tag cites
-   @proposal.endings-by-copy, which is merged but not deleted; cite @task.V3.T165 and delete the proposal.
+   @task.V3.T165, which is merged but not deleted; cite @task.V3.T165 and delete the proposal.
 2. One identity: the subject is kept as an `Option` (`world.ts#subjectOf`, used by `LaneId`) and as an
    `AddressKey` (`instances.ts#subjectKeyOf`), with conversions in `admit-work.ts`. A saved subject that fails to
    parse becomes the root (`admit-work.ts#subjectAt`); decode it at the boundary.

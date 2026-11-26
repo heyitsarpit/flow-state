@@ -100,10 +100,10 @@ def files_to_delete():
             gone.append(d)
     def created(page):
         out = subprocess.run(
-            ["git", "log", "--diff-filter=A", "--format=%ct", "-1", "--", str(page)],
+            ["git", "log", "--diff-filter=A", "--format=%ct", "--", str(page)],
             cwd=ROOT, capture_output=True, text=True,
-        ).stdout.strip()
-        return int(out) if out else int(now.timestamp())
+        ).stdout.split()
+        return int(out[-1]) if out else int(now.timestamp())  # the first add, not a later restore
 
     pages = sorted(PAGES.glob("*.md"), key=created)
     gone.extend(pages[:-2])

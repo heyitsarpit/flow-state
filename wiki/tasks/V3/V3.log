@@ -1,10 +1,5 @@
 log V3
 
-note 2026-11-23T06:40:02Z
-    [decided: user 2026-11-23] "willing to relax now so we can focus on feature instead of performance now": the
-    durability and laneBound stress limits are re-measured and raised. Scope: those two limits; T117 keeps the speed
-    work.
-
 note 2026-11-23T08:11:45Z
     [decided: user 2026-11-23] "accepting": a read change is read.write(key, data) in a list, no undefined to decline,
     empty list does nothing, one shape for writes, optimistic and the action (@plan.Pending D41). The action's name is
@@ -366,3 +361,11 @@ note 2026-11-26T06:51:53Z
 note 2026-11-26T07:17:51Z
     Amendment (2026-11-26, user): stress, sweeps beyond the default suite and planted faults leave the loop, run only on
     demand; @task.V3.T166 slims the default suite. Commit: a20cf2cd6.
+
+note 2026-11-26T07:34:05Z
+    Evicted 1 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
+    847dcd92a holds them.
+
+note 2026-11-26T07:34:39Z
+    T165 PASS at 847dcd92a: done; page T165-endings-by-copy written; follow-ups filed as @task.V3.T167 after T166;
+    eviction run (page order fixed to first add).
