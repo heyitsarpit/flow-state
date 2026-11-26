@@ -3912,6 +3912,9 @@ tasks
               them unchanged.
             - A before-and-after time per file and in total is in a Task comment, from vitest's JSON reporter on the
               same machine.
+            - Each moved family has its own `package.json` script to run it on demand by name (for example
+              `test:sweeps`, `test:pairs`, `test:seeds`, `test:fuzz`), beside `test` and `test:stress` (the
+              user, 2026-11-26).
             - Every Spec rule a moved file cites is still cited by a default test, or is listed as stress-only.
             - For every fixture with saved records, a few named lifecycle Stories in the default suite cross the risky
               pairs the deep sweep found bugs in: a store refusal with forget and re-ensure, a dispose while a call is
