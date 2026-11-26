@@ -484,3 +484,7 @@ note 2026-11-26T18:35:16Z
     T111 PASS at b40f05ad0 (close re-review 3: 3 min SHA-verified; req 2h20m, build 1h58m, close+3 fixes 1h59m): done;
     page T111-react-and-browsers written; Safari 52/52 awake re-run noted for morning. Next: slice @task.V3.T148
     (T149-T152).
+
+note 2026-11-26T18:35:37Z
+    Slice @task.V3.T148 (Plan-to-types parity: T149-T152) opened; starting T148 requirements lead (pro, full process
+    with two-sided vitest type tests).

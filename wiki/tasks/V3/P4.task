@@ -3898,7 +3898,7 @@ tasks
 
     T148
         title       Slice: Plan-to-types parity
-        status      draft
+        status      in_progress
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -3918,7 +3918,7 @@ tasks
 
     T149
         title       Unknown endings by reason and the whole mapper context
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -3957,7 +3957,7 @@ tasks
               Requirements covered and the Invariants checked after every step.
     T150
         title       Write rows complete and typed, and a typed row lookup
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -4013,7 +4013,7 @@ tasks
             keeps one key per operation, so a keyed read's other rows may be lost.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -4053,7 +4053,7 @@ tasks
             code:packages/flow-state-v3/src/core/schedules.ts#rechecked passes only the root.
     T152
         title       Read placements typed and pinned, and the loose public types closed
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T148]
         description
