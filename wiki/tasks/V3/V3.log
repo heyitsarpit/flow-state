@@ -435,3 +435,12 @@ note 2026-11-26T19:41:14Z
     T148 requirements review (d73571205, 10 min): ISSUES (5 blockers). Delegated rulings (user's read): R1 T151
     name/output; R2 Fragment shares Definition keys; R3 O.x.get keeps Option<Row>; R4 Spec placements ((life,op),
     Unkeyed, empty set()); R5 StorageFailure; R6 Definition.Encoded safe.
+
+note 2026-11-26T20:06:59Z
+    T148 requirements fix round committed at 677c3c70d (25 min; 20 files, 0 Task-id hits, 88 red type pins + Census, 15
+    runtime reds); sending re-review to T148 reviewing lead.
+
+note 2026-11-26T20:13:10Z
+    T148 requirements re-review (677c3c70d, 6 min): ISSUES (4 blockers: deposit-reasons holds/Disposed/StorageFailure,
+    cached-search/schedules/check assertions, FragmentProps/ReadRow.Defect/keyedBy pins, Census
+    union/containers/standalone setups). Routing fix round 2 to T148 requirements lead.

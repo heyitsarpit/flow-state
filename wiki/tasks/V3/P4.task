@@ -3152,6 +3152,43 @@ tasks
                type error pins, 239/239 passing in vp test run --typecheck tests/types/); 15 red runtime checks in
                tests/pending/ (+1 passing Placement.Unkeyed Defect guard + 5/5 tests/write-lanes/one-builder.test.ts);
                nub run check 0 errors / 0 warnings (plan-coverage 89/89).
+        comment     2026-11-26T20:12:47Z
+            Requirements re-review (677c3c70d): ISSUES (4 blockers, 3 nits; hygiene & 5-writer lane.head verified
+            clean). Checks: `nub run check` 0/0, `vp test --typecheck` 243/243, `tests/pending/ + one-builder` 6 passed
+            / 15 failed.
+            1. `T149` runtime (`fixture`): `deposit-reasons.ts:217-222` keeps `Bank.transfer.hold()` unreleased so
+               `RetrySend` hits `OnWire` (`StillUnknown` never fires); `:238-241` `.dispose(reasonsActor)` keeps lanes
+               live (`Operations.plan:467-468` requires `disposeRuntime()`+bound for `Disposed`) and leaves
+               `Deposits.part.hold()` (`StoryFailed`); `:243-247` `Fake.storage.refuseHeld()` refuses `Acknowledging`
+               (`NotSent` at `cells.ts:310`), not `Recapturing` `unknown { StorageFailure }` (`cells.ts:313`); omits
+               `Interrupted`, `reject` `NotSent { Rejected }` (`attempt === undefined`), `SendNotSent.attemptPresent`
+               usage, zero-turn `Flow.ignore` check (`operations-endings.test.ts:173`), and exact `:116`
+               diagnostic check.
+            2. `T150`-`T152` runtime (`fixture`): `cached-search.ts:19-37` moves 2nd `subscribe` into `AltSearch` trait
+               (`"alt.results"`), keeping `"results"` size at `1` (`operations-rows.test.ts:135`);
+               `schedules-runtime.test.ts:32` compares `afterArmedParentExit` (`6`) to `afterInner + 1` (`4`) instead of
+               `afterStopInner + 1`; `placements-and-check.test.ts:31` checks `"paste"` (`disabled`) when `E.Listed`
+               clears `highlighted` to `null`, `:30` omits `_tag === "Denied"` narrowing, `:35-43` uses `garbledLink`
+               (`Placement.Placed`, `entry-placements.ts:160`), never triggering `Placement.Unkeyed` (`:161`).
+            3. Type pins & R2 (`fixture`+`Flow`): `placements-check.test-d.ts:425-486` keeps `FragmentProps`
+               (`trait`/`subroutine` `props:`) violating R2/@plan.Machines:99 and `:444` omits `state` on
+               `w.Snapshot.Type`; `:198` hits `"~value"?: A` (`A | undefined` in
+               `contract-reads.ts:80`/`tokens.ts:234`); `operations-rows.test-d.ts:237` expects nonexistent
+               `ReadRow.Defect.cause` (`rows.ts:31`) and lacks `Failure`/`Defect`/`Interrupted` `.data`,
+               `outstanding`/`progress` neg pins, & read-row `O.x.get` snippet; `public.test-d.ts:458` pins `keyedBy` to
+               `string[]` vs input values (`inspect.ts:93,142`); missing negative/computed/snippet pins in
+               `operations-endings`, `schedules-metadata`, `placements-check`, `definition`.
+            4. `PT4 ErasedIn` & fixtures: `census.test-d.ts:46-78` `IsErasedCallable` distributes over unions (`(() =>
+               string) | (() => object)` escapes); `:12-33` misses `ReadonlyArray<object|Values>`/`Record<string,
+               object>` & caps overloads at 4; `:178-183` excludes `"Step.$match"`/`"forkReloads"`/`DecodingServices`
+               without PT4 reasons (plus depth-3 `Fake.Lost.Rebuild.*`); lacks `Pipeable` erased/`Fake.{locks,network}`
+               plants; @convention.fixtures still flags standalone `runtimeSetup`s/`nested-schedules` (`App` extensions
+               owed at promotion). Nits: `operations-rows.test.ts:140` `node:fs` regex;
+               `placements-and-check.test.ts:48` `.includes("refetch")`; `P4.task:3069,3076,3127` stale paths. Hygiene &
+               sidecars: 0 `T148`-`T152` IDs, 0 outside imports/casts/raw strings; 5-writer `lane.head` table
+               (`lane-moves`, `lanes`, `admit-work`, `incarnations`, `ledger`) verified. Blind (`a3f482e1`) rejected
+               false claim that `public.test-d.ts` still has `T150`/`T152` pins (updated to `Operations O6`/`Types R1`);
+               Adversary (`d21fd41d`) accepted all.
 
     T149
         title       Unknown endings by reason and the whole mapper context
