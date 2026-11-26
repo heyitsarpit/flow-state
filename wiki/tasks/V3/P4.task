@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -2457,6 +2457,26 @@ tasks
               fixtures-replay.browser.test.ts:416,443 waitFor/sleep outside act.
             - Sidecars: Blind (0326df2f) #1->Nit2, #2->B3a, #3->Nit3, #4->verified; Adversary (6c3a3987) #1->B1, #2->B2,
               #3->B3b, #4->Nit2, #5->Nit1.
+        comment     2026-11-26T18:30:49Z
+            Builder -> Close Reviewer handoff (`b40f05ad`, final seam fix round B1-B3 + 3 nits):
+            - Clean tested code SHA: `b40f05ad0f36ae8479d23ea9a0becc108bc1a2a1` (`b40f05ad`), `git status` clean.
+            - `nub run check` pass (0 errors, 0 warnings across 1198 fmt / 1185 lint / `effect-tsgo` / 89 Plan
+              outcomes); `nub run build` exit 0 (5 routes, `"use client"` preserved).
+            - `nub run test` (alone, unpiped at `b40f05ad`): `passed=27463 failed=58 skipped=16`, `0` unhandled errors
+              (all 58 in 7 pre-existing @task.V3.T154 files). 12-file targeted suite (incl. `faults.test.ts`,
+              `life.test.ts`): `73/73`.
+            - Chrome 146 (alone, `--attended` at `b40f05ad`): `52/52` (`exit 0`, zero `act` warnings; `[hide-timing]`
+              `50=38.00us/actor (1.90ms, strictIDB=2.80ms); 200=13.50us/actor (2.70ms, strictIDB=6.10ms)`).
+            - Safari 26.6: display asleep/locked overnight (not re-run at `b40f05ad`; `52/52` at `92aca4f70` and
+              non-display-bound piecewise green at `cf69f9140`). Needs 1 attended `52/52` Safari run on awake display.
+            - B1-B3 + Nit 1 red->green: 5 cases verified red on `cf69f9140` (`react-pool.test.ts:473`,
+              `react-lifecycle.test.ts:646`, `pagehide-bfcache.test.ts:400,445`, `react-view.test.ts:111`) -> green at
+              `b40f05ad`. `rg` gates clean (`0` `B1..B4`/`T111` or external imports in `src/`/`tests/`/`fixtures/`).
+              Sidecars: none.
+            - **Reviewer focus:** `react-pool.ts` stale-candidate factory rebuild + per-mount `wake` closures in
+              `watchExternalBoot`; `owners.ts` filtering `immediateDelivered` in `Hearing.Late` while keeping `Waiting`,
+              `driver.ts` clearing `pagehidePendingCleanups` on `pageshow`, `useView` `lifecycle` cache key, and
+              `clock.ts`/`run.ts` `settleSince`.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
