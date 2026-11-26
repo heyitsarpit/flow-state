@@ -292,7 +292,8 @@ instructions
       A builder needing a ruling states it and keeps doing independent work.
     - Any single verification step is capped at 10 minutes, past which it reports what it has (the user, 2026-11-18).
     - **Structured Task-comment handoffs** [decided: user 2026-11-26] Handoffs live as stamped Task comments
-      (auto-evicted at slice close), never separate files, and carry productivity context for the next lead:
+      (auto-evicted at slice close), never separate files: **one compact handoff comment (~15 lines max) per round,
+      written only at round end**, carrying productivity context for the next lead:
       - *Requirements → Builder (guidance, not a contract):* starting files/symbols, pending-to-permanent promotion map,
         key seams/invariants, and non-blocking gotchas or lint traps.
       - *Builder → Close Reviewer:* exact `HEAD` SHA tested after the final edit, full gate results (`nub run check`,
