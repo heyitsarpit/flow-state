@@ -17,6 +17,8 @@ const browser = process.env["FLOW_BROWSER"] ?? "chrome";
 const expected = Number(process.env["FLOW_BROWSER_EXPECTED"] ?? "1");
 const plant = process.env["FLOW_BROWSER_PLANT"] ?? "";
 const attended = process.env["FLOW_BROWSER_ATTENDED"] === "1";
+const include =
+  process.env["FLOW_BROWSER_INCLUDE"] ?? "packages/flow-state-v3/tests/browser/**/*.browser.test.ts";
 const DISPLAY_BOUND = "display-bound:";
 
 const planted: Plugin = {
@@ -57,9 +59,19 @@ const counted: Reporter = {
 
 export default defineConfig({
   plugins: [planted],
+  optimizeDeps: {
+    include: [
+      "react",
+      "react/jsx-dev-runtime",
+      "react-dom",
+      "react-dom/client",
+      "effect",
+      "effect/http",
+    ],
+  },
   test: {
     root: new URL("../..", import.meta.url).pathname,
-    include: ["packages/flow-state-v3/tests/browser/**/*.browser.test.ts"],
+    include: [include],
     fileParallelism: false,
     testTimeout: 30_000,
     reporters: ["default", counted],

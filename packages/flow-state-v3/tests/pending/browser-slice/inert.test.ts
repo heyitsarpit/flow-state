@@ -7,8 +7,8 @@ import { Story } from "../../../src/host/testing/index.ts";
 
 // The binding's first condition (React O1, O3): render is inert, the Runtime included. A Provider
 // may construct its Runtime in a render React discards, so `construct()` must start nothing a
-// dropped Runtime leaves running: no timer, no task, nothing reachable. These hold today (guards):
-// the binding's own checks (tests/pending/react/) build on them.
+// dropped Runtime leaves running: no timer, no task, nothing reachable. These hold today (guards);
+// `react-binding.test.ts` and browser DOM suites build on them.
 
 const Tally = definition({
   id: "Inert/Tally",
@@ -25,7 +25,6 @@ const TallyMachine = machine(Tally, ({ S }) => ({
 const tallies = app({ id: "inert", machines: { tally: TallyMachine } });
 const tally = actorRef(TallyMachine, "t");
 
-// Every way a construct could schedule work on a page or in Node, counted while it runs.
 const scheduled = () => {
   const spies = [
     vi.spyOn(globalThis, "setTimeout"),
@@ -74,11 +73,14 @@ describe("a constructed Runtime starts nothing (React O1, binding condition 1)",
     const count = scheduled();
     const dropped = runtimeSetup({ app: tallies }).construct();
 
-    expect(count()).toBe(0);
-    await Effect.runPromise(dropped.dispose());
-    await Effect.runPromise(runtime.ready());
-    runtime.ensureActor(tally).send(Tally.E.Bump());
-    await Effect.runPromise(runtime.dispose());
+    try {
+      expect(count()).toBe(0);
+      await Effect.runPromise(dropped.dispose());
+      await Effect.runPromise(runtime.ready());
+      runtime.ensureActor(tally).send(Tally.E.Bump());
+    } finally {
+      await Effect.runPromise(runtime.dispose());
+    }
   });
 });
 
@@ -96,9 +98,11 @@ describe("Strict Mode's effect, cleanup, effect is attach, detach, attach (React
       .checkpoint("after")
       .run();
 
-    // Not persisted: a new incarnation after an end would count from 0 again.
+    // Not persisted: a new incarnation after an end would count from 0 again and emit another Incarnated.
     expect([...run.checkpoints.after.published.values()].map((s) => s.memory)).toEqual([
       { count: 1 },
     ]);
+    expect(run.evidence.filter((e) => e._tag === "Incarnated")).toHaveLength(1);
+    expect(run.evidence.filter((e) => e._tag === "Finished")).toEqual([]);
   });
 });

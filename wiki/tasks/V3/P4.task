@@ -1663,6 +1663,80 @@ tasks
             drafts are committed unreviewed: tests/pending/browser-slice/ (inert, edge, surface-reports) and
             fixtures/{number-input,shop}/pending/ views over src/react, which doesn't exist yet. Resume: finish and
             review the requirements, then build.
+        comment     2026-11-26T13:08:55Z
+            State inventory & transition tables (one owner per state):
+            - World.providerUses & Alarm.ProviderGrace (owner: src/core/step.ts): ProviderAcquire -> uses+=1 & clear
+              ProviderGrace; ProviderRelease(graceMs) -> uses-=1, if uses==0 arm ProviderGrace(now+graceMs); Tick at
+              dueAt -> disposeRuntime.
+            - Local identity (machine, input by Equal.equals) unbound lanes (owner: core incarnations/lanes): Release
+              ends idle grace or new Create disposes in-flight-only unused predecessor; live matching incarnations adopt
+              oldest-first (by admission order).
+            - React Provider & hook state (owner: src/react/): handle + pre-attach FIFO queue live in React state;
+              Render mints nothing; Commit attach mints deterministic local ActorId & sends
+              Ensure/Create/ProviderAcquire; closed
+              alphabet {Ensure,Create,Props,Release,ProviderAcquire,ProviderRelease}.
+            - EdgePhase.Out.waiting (owner: host/edge-table.ts): HeadRefused leaves Option.none() when refused head had
+              only tickets and no marks/again remain.
+            - Per-Runtime reportListeners (owner: host/driver.ts): Internals.onReport intercepts host.report
+              before globalThis.reportError.
+            - StoryRun.reports (owner: host/testing/run.ts): Dying window captures pagehide host.report into run.reports
+              instead of triggering scriptFault.
+            - devPlatform().workClock (owner: host/platform/browser.ts): Option.some(() => performance.now()) +
+              freezeValues:true; browserPlatform() keeps Option.none().
+        comment     2026-11-26T13:09:07Z
+            Requirements (1-to-1 with acceptance, routed comments, and @spec.Host / @plan.React / @plan.Inspection
+            / @plan.Persistence):
+            1. Fixtures first & 3 pending React views (@convention.fixtures):
+               code:packages/flow-state-v3/fixtures/shop/pending/checkout-view.tsx,
+               code:packages/flow-state-v3/fixtures/number-input/pending/order-view.tsx (temporary useEffect
+               setProps/onEmit bridges per user Q1 A until @task.V3.T30),
+               code:packages/flow-state-v3/fixtures/session/pending/workspace-view.tsx, plus all 16 fixture manifests
+               runnable each alone over FlowProvider + useActorByRef + useView + real IndexedDB in Chrome and
+               Safari (code:packages/flow-state-v3/tests/pending/browser-slice/browser-slice.browser.test.ts).
+            2. Minimal React binding & 4 conditions (Host R1, R2; React O1-O4; Package O1): getSnapshot referential
+               stability until a turn publishes so useSyncExternalStore renders once per turn; inert construct/render
+               (Condition 1); idempotent attach, local non-persisted IDs minted at commit (Condition 2); closed alphabet
+               without DisposeActor/Forget/FinalizationRegistry (Condition 3); Alarm.ProviderGrace firing only on Tick
+               at grace=0 and freeGrace plus oldest-first local identity (machine, input) lane adoption with
+               wrong-ending checks (Condition 4; React O2, O3)
+               in tests/pending/browser-slice/{inert,react-binding}.test.ts.
+            3. Codec byte parity (@plan.Inspection.O2; Package C1) and hidden tab overdue-schedule resume after
+               IndexedDB restore (@plan.Persistence.O4; Schedules R3, R6) in Chrome and Safari.
+            4. Hide-handler timing before idle pre-encoding (WriteAhead I12) & strict IDB latency (Q2): observed Chrome
+               146 14.50 us/actor @ 200 dirty actors (2.90 ms, strictIDB 5.90 ms), Safari 26.6 25.00 us/actor @ 200
+               actors (5.00 ms, strictIDB 69.00 ms), vs Node encodeCanonical 3.50 us/actor; devPlatform() workClock
+               emits SlowWork for slow turns and captures (Diagnostics R11, I11) in dev-workclock-and-routed.test.ts.
+            5. Routed Host A items: R16 closeTab 2-flying+1-waiting Story guards (3/3 pass) & R6/I20 HeadRefused
+               tickets-only empty-waiting fix (edge.test.ts); remove retired quarantine comments in host/close.ts &
+               shop/cleanups.test.ts and wrap >120-char lines in testing/samples.ts.
+            6. Actors R23 & Host B routed item: pagehide cleanup failures reported best-effort via Internals.onReport
+               and StoryRun.reports (zero globalThis.reportError in tests/surface/surface.test.ts & real browsers) in
+               dev-workclock-and-routed.test.ts, surface-reports.test.ts, browser-slice.browser.test.ts. Real resources
+               vs fakes: Chrome 146 & Safari 26.6 IndexedDB strict transactions, navigator.locks,
+               visibilitychange/pagehide, React 19 DOM, and real monotonic clocks vs Fake.storage (does not model Safari
+               close-abort timing or display-occluded scheduling), Fake.locks, Story hide/closeTab, and Happy-DOM.
+
+            Types (flow-state/react, @convention.public-types PT1-PT8): FlowProvider<R, A extends App>(props:
+            FlowProviderProps<R, A>), FlowProviderProps<R, A extends App> = { readonly children?: ReactNode } & ({
+            readonly setup: RuntimeSetup<R, A>; readonly runtime?: never } | { readonly runtime: Runtime<R, A>; readonly
+            setup?: never }), useActorByRef, useActor<D extends AnyDefinition>(machine, options?: UseActorOptions<D>),
+            UseActorOptions<D>, useView<D extends AnyDefinition, Selected>(actor: Actor<D>, select: (snapshot:
+            Snapshot<D, "outside">) => Selected): Selected. Two-sided pins + zero-annotation snippet in
+            code:packages/flow-state-v3/tests/pending/types/react.test-d.ts (moves to tests/types/react.test-d.ts on
+            src/react/ build); useOnEmit, { props } on useActor, useNow, Hydrate stay in @task.V3.T30; devPlatform &
+            Internals.onReport stay internal.
+
+            Sidecar review & red baseline: folded both flash reviews (fixed Snapshot operations Map/Def.O.*.get/Row
+            shape, Cart lineId after reload, controlled OrderEditor draft & atBound grid, Life.Open ProviderGrace &
+            freeGrace test, strict try/finally cleanups, lazy Safari fixture loading); verified reds pre-build: Node
+            pending 7 pass / 19 fail / 1 error ( surface.test.ts threw Defect ), tsc react.test-d.ts + 3 views only
+            missing src/react (23+12+20+28 errors), Chrome 2 pass / 23 fail (2.10s), Safari 2 pass / 22 fail / 1 skipped
+            display-bound (7.09s).
+        comment     2026-11-26T13:09:40Z
+            Types snippet (PT7, zero annotations): FlowProvider({ setup: orderSetup, children: null }); const form =
+            useActorByRef(basket, {}); const stepper = useActor(StepperMachine); const count = useView(form, (s) =>
+            lineCountOf(s.memory.lines)); const dir = useView(stepper, (s) => heldDirectionOf(s.memory.held)); pinned
+            in code:packages/flow-state-v3/tests/pending/types/react.test-d.ts.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done

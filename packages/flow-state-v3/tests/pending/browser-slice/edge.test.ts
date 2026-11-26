@@ -1,10 +1,15 @@
-import { Option } from "effect";
+import { Duration, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { mainCustomer } from "../../../fixtures/transfers/app.ts";
+import { Customer } from "../../../fixtures/transfers/machines/customer.ts";
+import { quietStory } from "../../../fixtures/transfers/stories/visibility.ts";
 import { EdgePhase, Occasion, transition } from "../../../src/host/internals.ts";
+import { Fake } from "../../../src/host/testing/index.ts";
+import { RuntimeDefaults } from "../../../src/index.ts";
 
 // The edge's page-death cells a real page reaches (Host R16, R6; I20): the one batch a pagehide
-// issues past the bound (a guard: built, never tested), and the empty write a refused tickets-only
-// head leaves behind (red).
+// issues past the bound (table guard + Story), and the empty write a refused tickets-only head
+// leaves behind (red).
 
 const page = { hidden: false, now: 1000, interval: 5000 };
 const hiddenPage = { ...page, hidden: true };
@@ -28,6 +33,58 @@ describe("a pagehide with two batches in flight and one waiting (Host R16)", () 
 
     expect(Option.isSome(next.issue)).toBe(true);
     expect(flyingOf(next.phase)).toBe(3);
+  });
+
+  const CAPTURE = Duration.toMillis(RuntimeDefaults.captureInterval);
+  const choose = (account: string) => Customer.E.Choose({ account });
+
+  const withTwoFlyingAndOneWaiting = (id: string) =>
+    quietStory(id)
+      .world(Fake.storage.hold())
+      .send(mainCustomer, choose("acct-1"))
+      .advance(Duration.millis(CAPTURE))
+      .world(Fake.storage.hold())
+      .send(mainCustomer, choose("acct-2"))
+      .advance(Duration.millis(CAPTURE))
+      .checkpoint("twoFlying")
+      .send(mainCustomer, choose("acct-3"))
+      .checkpoint("oneWaiting");
+
+  it('Host R16, R5: Story closeTab under inflight "land" issues the waiting 3rd batch beyond the 2-batch bound and lands it', async () => {
+    const run = await withTwoFlyingAndOneWaiting("edge/pagehide-two-flying-land")
+      .closeTab({ inflight: "land" })
+      .run();
+
+    // quietStory commits 1 initial batch before the 2 held inflight batches and 1 waiting batch.
+    expect(run.checkpoints.twoFlying.records.batches).toHaveLength(3);
+    expect(run.checkpoints.twoFlying.records.batches.map((b) => b.status)).toEqual([
+      "landed",
+      "held",
+      "held",
+    ]);
+    expect(run.checkpoints.oneWaiting.records.batches).toHaveLength(3);
+    expect(run.end.records.batches).toHaveLength(4);
+    expect(run.end.records.batches.map((b) => b.status)).toEqual([
+      "landed",
+      "landed",
+      "landed",
+      "landed",
+    ]);
+    expect(run.end.records.stored.get("actor/Bank/Customer/me")).toContain("acct-3");
+  });
+
+  it('Host R16, R5, I11: Story closeTab under inflight "abort" issues the waiting 3rd batch and aborts all 3 open batches', async () => {
+    const run = await withTwoFlyingAndOneWaiting("edge/pagehide-two-flying-abort")
+      .closeTab({ inflight: "abort" })
+      .run();
+
+    expect(run.end.records.batches).toHaveLength(4);
+    expect(run.end.records.batches.map((b) => b.status)).toEqual([
+      "landed",
+      "aborted",
+      "aborted",
+      "aborted",
+    ]);
   });
 });
 
@@ -53,8 +110,6 @@ describe("a refused head that carried only tickets, with another in flight (Host
     const woke = transition(landed.phase, Occasion.Wake(), { ...page, now: 7000 });
     const issued = [landed.issue, woke.issue].flatMap(Option.toArray);
 
-    expect(
-      issued.filter((w) => !w.marked && w.tickets.length === 0 && w.again.length === 0),
-    ).toEqual([]);
+    expect(issued).toEqual([]);
   });
 });
