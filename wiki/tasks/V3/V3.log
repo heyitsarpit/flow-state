@@ -1194,3 +1194,7 @@ note 2026-11-25T23:27:06Z
 note 2026-11-26T00:17:17Z
     Amendment (2026-11-26, user): a re-review of a small fix round is a fresh Opus at low effort from the reviewer's
     record. Commit: 385143c94.
+
+note 2026-11-26T00:22:18Z
+    Amendment (2026-11-26, user): instructions compacted, 8 vitest workers; dropped: the closed T134 slice's
+    six-compaction exception, the NaN example, three restatements of defaults. Commit: afa71ca31.
