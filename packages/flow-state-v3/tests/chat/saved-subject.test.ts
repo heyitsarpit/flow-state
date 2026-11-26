@@ -8,6 +8,7 @@ import { played } from "../rules/played.ts";
 const WORK = 'work/Chat/Thread/{"thread":"general"}';
 const SUBJECT = "composer/uploads[photo]";
 const GARBLED = "composer/uploads[photo";
+const DISPLACED = "att-000000000000000000006d61696e3a31-9";
 
 // The store the saved composer left, with its upload's subject garbled wherever the work record
 // names it.
@@ -53,5 +54,22 @@ describe("a saved subject that fails to parse (Restore R3; Records R11)", () => 
     ]);
     expect(uploadsHeard(run)).toEqual([]);
     expect(run.checkpoints.booted.records.stored.get(WORK)).toContain(`"${GARBLED}"`);
+  });
+
+  it("Records R11, R14: an unreadable displaced Attempt under an instance's subject is written back under that subject, never the root's", async () => {
+    const saved = await played(savedWriting);
+    const store = [...saved.checkpoints.saved.records.stored].map(([key, text]) =>
+      key === WORK
+        ? ([key, text.replace('"displaced":[]', `"displaced":[{"attempt":"${DISPLACED}"}]`)] as const)
+        : ([key, text] as const),
+    );
+
+    expect(store.some(([key, text]) => key === WORK && text.includes(DISPLACED))).toBe(true);
+
+    const run = await booted("chat/unread-displaced-subject", store);
+    const body = JSON.parse(run.checkpoints.booted.records.stored.get(WORK) ?? "{}").body;
+
+    expect(Object.keys(body.lanes)).toEqual([SUBJECT]);
+    expect(JSON.stringify(body.lanes[SUBJECT])).toContain(DISPLACED);
   });
 });
