@@ -3960,3 +3960,9 @@ tasks
         comment     2026-11-26T05:51:35Z
             Acceptance 2 amended (orchestrator, 2026-11-26): a gone copy's ending waits for the next copy of its subject
             (Changes R17), not dropped; dropping loses an ending the app shows.
+        comment     2026-11-26T05:55:38Z
+            Requirements re-review PASS, revision 2 (@review.endings-by-copy-review section 5): B1 and every advisory
+            resolved; 17 reds here and 12 in the sweeps red for their reasons, guards green; faults --only on the 13
+            faults aimed at the changed targets: 13 of 13. The departure loses and invents no ending (two traces of
+            reattached); for the build: a new commit on the key may go before the released call exits, and WriteLanes
+            R16, its algorithm line and T11 are revised.

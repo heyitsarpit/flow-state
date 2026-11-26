@@ -1,7 +1,8 @@
 ---
 review endings-by-copy-review
-status open 2026-11-26
-description Requirements review of @task.V3.T165 at 0d09bec3c: ISSUES, one blocker (a release on leave is invisible to the WriteLanes I15 run rule); seven advisories.
+status resolved 2026-11-26
+    open 2026-11-26
+description Requirements review of @task.V3.T165: ISSUES at 0d09bec3c (a release on leave invisible to the I15 run rule); PASS at 6f457d3b4.
 ---
 # Requirements review of endings by copy (@task.V3.T165)
 
@@ -89,3 +90,21 @@ it otherwise), and the I15 rule judges it, so the generic sweeps cover every fix
 | cohesion | outside imports, temporary names                                 | none found                                                      |
 
 Probes are kept outside the package; each is the Story named above with the step shown.
+
+## 5. Re-review at 6f457d3b4 and c5b30a59b: PASS
+
+**PASS, revision 2.** B1 and every advisory are resolved: 17 red rows here (12 more in the sweeps), each red at its
+stated assertion, the guards green; `faults --only` on the 13 faults aimed at the changed targets catches 13 of 13,
+`displaced-subject-dropped` included. The five new faults are not planted yet; their rows are red for that.
+
+- B1: `reattached` and kanban `commentStaleReopened` red as no `Released` precedes their checkpoints; the reopened box
+  shows `not sure it posted`. The R17 row `commentBrokenSaveClose` is red as the next box shows nothing.
+- `keptThenRemoved` red as the issue stays; `probeListedAgainReloaded` green; `why` typed as the six reasons in both
+  machines; each notice lives in its machine's `uploadNotice` or `commentNotice`.
+- The departure loses and invents no ending. Traces of `reattached`, WriteLanes' algorithm then the departure: (a)
+  detach, head Cancelling, the new put queued behind it, the old call's exit recorded, then the new put sent; (b)
+  detach, `Released` at once, the old head displaced and not owed, the new put sent, the old call's exit settling the
+  displaced head as evidence. Both record the old put and deliver only the new one; the store hears both answers.
+- Advisory for the build (no block): in (b) a new commit on the key can be sent before the released call exits, as
+  `Replace` already allows; for a call that does not stop at once this is two calls on one key. State it beside the
+  departure, and revise WriteLanes R16, its algorithm line ("OnWire goes Cancelling") and T11 in the build.
