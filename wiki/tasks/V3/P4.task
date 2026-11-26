@@ -2191,6 +2191,25 @@ tasks
               tests/pending/react-browser/*.ts & fixtures/shared/pending/*.ts; TS2307 + downstream only in
               react.test-d.ts & 3 TSX views), Node pending suite (8 pass / 28 fail, 36 cases), Chrome 146 alone (2 pass
               / 23 fail, 25 total), Safari 26.6 alone (2 pass / 1 skipped display-bound / 22 fail, 25 total).
+        comment     2026-11-26T14:29:19Z
+            Requirements re-review 4 (fa2a18f57): PASS — 0 blockers, all prior blockers resolved, 2 minor nits, 0
+            rulings needed.
+
+            Verified at fa2a18f57:
+            - `react-binding.test.ts:281-371`: `booted` steps `Input.Tick()` (`Open`), `releasedToZero` drops `uses` `1
+              -> 0` before `twoAcquires` so `uses: 2 -> 1 -> 0` matches `firstReleased` (`false`), `secondReleased`
+              (`true`), `reacquiredBeforeTick` (`false`), and `releasedDefault` (`Disposed` at `defaultMs`);
+              `alarmDrift(world) === []` is asserted across every `Inert`/`Booting`/`BootFailed`/`Open`/`Disposed` step.
+            - `react-browser.browser.test.ts:840-855`: fallback iterates all `sends` to collect unique non-ensured
+              actors cleanly.
+            - Checks: `react-binding.test.ts` fails 15/15 expected pre-build reds (`pkg.exports["./react"]`,
+              `ProviderAcquire`/`Release`/`ProviderGrace`, missing `src/react/index.ts`, Story wrong-ending `~2` emits
+              `[]`, Story `inFlight` `~1` still live pending `"story"` use); strict `effect-tsgo tsc` 0 errors on
+              `react-binding.test.ts` & `react-browser.browser.test.ts`.
+            - Sidecar (`b6f6b9bc`, blind): Verified refcount sequence exact (`0` off-by-one), `alarmDrift`/`life`
+              parity, and `0` outside imports or temporary strings; accepted minor nits (`Disposing`/`Stopped`/underflow
+              `Release` cases in `react-binding.test.ts`, helper extraction for `ensuredActors` `:828-855` + pre-tracked
+              build-promotion checklist).
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done

@@ -430,3 +430,10 @@ note 2026-11-26T14:20:36Z
 note 2026-11-26T14:23:22Z
     T111 requirements re-review 3 (ea2dfab45): ISSUES (1 blocker: providerUses off-by-one in
     react-binding.test.ts:269-327). Routing to T111 requirements lead.
+
+note 2026-11-26T14:26:12Z
+    T111 requirements fix round 4 committed at fa2a18f57 (3 files: providerUses off-by-one + 2 nits); sending fast
+    re-review 4 to T111 reviewing lead.
+
+note 2026-11-26T14:29:54Z
+    T111 requirements PASS at fa2a18f57; starting fresh building lead (pro).
