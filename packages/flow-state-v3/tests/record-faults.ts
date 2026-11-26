@@ -189,7 +189,7 @@ export const recordFaults: ReadonlyArray<Fault> = [
   fault(
     "lane-entry-unknown-stale",
     "Records Lanes and rows (a head's one unknown)",
-    ["tests/restore/corrupt.test.ts"],
+    ["tests/restore/corrupt.stress.test.ts"],
     "a lane's kept saved entry is reused after its head's unknown row changed",
     WORK,
     "    Option.getOrUndefined(known.unknown) === Option.getOrUndefined(unknown)\n",

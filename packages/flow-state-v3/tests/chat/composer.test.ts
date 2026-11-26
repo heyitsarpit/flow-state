@@ -145,7 +145,7 @@ describe("the composer across reloads (Changes R5, I14)", () => {
     });
   });
 
-  it("Changes I14: a reload at every step of the composer Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the composer Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).composerStories));
   });
 });

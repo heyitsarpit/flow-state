@@ -61,7 +61,7 @@ describe("the courier's longest line (Machines O1, O4)", () => {
     );
   });
 
-  it("Changes I14: a reload at every step of the courier Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the courier Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).courierStories));
   });
 });

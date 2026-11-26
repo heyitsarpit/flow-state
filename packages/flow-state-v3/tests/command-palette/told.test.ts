@@ -47,7 +47,7 @@ describe("the palette tells the page what ran (Changes R19, I5, I14)", () => {
     expect(run.evidence.filter((e) => e._tag === "Emitted")).toHaveLength(64);
   });
 
-  it("Changes I14: a reload at every step of the palette's and the menu's Stories breaks no run rule and tells nothing more", async () => {
+  it("Changes I14: a reload at sampled steps of the palette's and the menu's Stories breaks no run rule and tells nothing more", async () => {
     const { toldStories, menuStories } = await stories();
 
     await sweptClean([...Object.values(toldStories), ...Object.values(menuStories)]);

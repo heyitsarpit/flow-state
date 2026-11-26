@@ -37,7 +37,7 @@ describe("signing in again (Machines O2; Changes R16, I14)", () => {
     expect((await sessionAt(run.checkpoints["timed out"]))?.state).toBe("SIGNED_OUT");
   });
 
-  it("Changes I14: a reload at every step of the sign-in-again Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the sign-in-again Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).reauthStories));
   });
 });

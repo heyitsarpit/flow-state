@@ -1,30 +1,17 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { HOST_EVENTS, pairSweep, type StoryRun } from "../../src/host/testing/index.ts";
-import { LIMITS } from "../limits.ts";
 import { rules } from "../rules/rules.ts";
-import { depthsHold } from "./sequences.ts";
+import { depthsHold, depthTwoRows } from "./sequences.ts";
 import { persistedPairs, seeds } from "./sweep-probes.ts";
 
 // The pair sweep goes deeper (Records R13, I4, I20 across sequences): one sweep, whose depth 2 is
 // today's pairs, crossing lifecycle verbs breadth first from each fixture's start. The default tier
-// stays at depth 2 within the pair sweep's limit; the deeper rows are in sequences.stress.test.ts.
+// stays at depth 2 for one fixture; every fixture's rows are in the sequences.*.stress.test.ts files.
 
 describe("the pair sweep's depth 2 is its sequences' first depth (Records R13)", () => {
-  for (const { samples } of persistedPairs)
-    it(
-      `Records R13: ${samples.id}'s default sweep reports depth 2 with its distinct summaries`,
-      () => {
-        const result = pairSweep(samples, { properties: rules, seeds, stopAt: [], depth: 2 });
-
-        const depths: ReadonlyArray<{ readonly depth: number; readonly summaries: number }> =
-          result.sequences.depths;
-
-        expect(depths.map((d) => d.depth)).toEqual([2]);
-        expect(depths[0]?.summaries ?? 0).toBeGreaterThan(0);
-      },
-      LIMITS.pairSweep,
-    );
+  // One fixture's row; sequences.depth-two.stress.test.ts declares every persisted fixture's.
+  depthTwoRows(persistedPairs.filter((p) => p.samples.id === "transfers"));
 
   it("Records R13 (one host-event alphabet): every host word the sweep draws is a word of HOST_EVENTS, and every honest store, page and clock word of one tab is drawn", () => {
     const pair = persistedPairs.find((p) => p.samples.id === "transfers");

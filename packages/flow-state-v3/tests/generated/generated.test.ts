@@ -4,7 +4,7 @@ import { manifests } from "../../fixtures/index.ts";
 import { generate, propertyTest } from "../../src/host/testing/index.ts";
 import { rules } from "../rules/rules.ts";
 import { samples } from "./fixtures.ts";
-import { seededRuns } from "./seeded.ts";
+import { firstSeed, seededRuns } from "./seeded.ts";
 
 // Every fixture folder but the shared services.
 const fixtureDirs = readdirSync(new URL("../../fixtures", import.meta.url), { withFileTypes: true })
@@ -27,7 +27,8 @@ describe("generated Stories", () => {
       );
   });
 
-  seededRuns("usual");
+  // Every fixed seed runs in generated.usual.stress.test.ts.
+  seededRuns("usual", firstSeed);
 });
 
 // Once a known breach: the room's context update after its turn published in the turn's window,

@@ -1,4 +1,4 @@
 import { slices } from "./sweep.ts";
 import { underAnotherWorld } from "./worlds.ts";
 
-underAnotherWorld("every fixture Story but the stress ones", slices.rest);
+underAnotherWorld("the first Story of each fixture but the stress ones", slices.sampled);

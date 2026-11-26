@@ -211,7 +211,7 @@ export const admissionFaults: ReadonlyArray<Fault> = [
   fault(
     "boot-wakes-in-flight-only-swept",
     "Restore I1, Records rule wake",
-    [0, 1, 2, 3, 4, 5, 6, 7].map((n) => `tests/rules/sweep-${n}.test.ts`),
+    [0, 1, 2, 3, 4, 5, 6, 7].map((n) => `tests/rules/sweep-${n}.stress.test.ts`),
     "the same fault as boot-wakes-in-flight-only, shown to the reload sweep",
     "src/core/admit.ts",
     "    owing: read.rows.length > 0 && live ? [actor] : [],",

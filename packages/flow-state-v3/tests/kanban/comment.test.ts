@@ -103,7 +103,7 @@ describe("save and close (Changes R16, R17: the last will)", () => {
     expect(breachesOf(run)).toEqual([]);
   });
 
-  it("Changes I14: a reload at every step of the comment Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the comment Stories breaks no run rule", async () => {
     await sweptClean(Object.values(commentStories));
   });
 });

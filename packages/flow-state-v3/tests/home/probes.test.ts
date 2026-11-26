@@ -153,7 +153,7 @@ describe("probes across reloads (Changes I14, R26; Restore R1)", () => {
   });
 
   it(
-    "Changes I14: a reload at every step of the probes Stories breaks no run rule",
+    "Changes I14: a reload at sampled steps of the probes Stories breaks no run rule",
     async () => {
       await sweptClean(Object.values((await stories()).probesStories));
     },

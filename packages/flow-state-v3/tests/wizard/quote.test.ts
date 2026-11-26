@@ -87,7 +87,7 @@ describe("a subroutine across reloads (Changes R5, I14; S9 at the deepest)", () 
     });
   });
 
-  it("Changes I14: a reload at every step of the quote Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the quote Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).quoteStories));
   });
 });

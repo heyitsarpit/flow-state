@@ -102,7 +102,7 @@ describe("sections while the document is closed (Changes Instances, Holders)", (
     );
   });
 
-  it("Changes I14: a reload at every step of the sections Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the sections Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).sectionsStories));
   });
 });
@@ -261,7 +261,7 @@ describe("a released put is heard by no section (WriteLanes R16, I15; Changes R1
     expect(putsHeard(run, 2)).toEqual(putsMinted(run, 1).slice(1));
   });
 
-  it("WriteLanes I15: a reload at every step of the Stories that end and place a section or image again breaks no run rule", async () => {
+  it("WriteLanes I15: a reload at sampled steps of the Stories that end and place a section or image again breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).sectionsAgainStories));
   });
 });

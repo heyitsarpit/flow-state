@@ -32,6 +32,16 @@ export type SeededPart = {
 export const whole: SeededPart = { fixtures: () => true, fixtureShard: [0, 1], seedShard: [0, 1] };
 
 /**
+ * Every fixture at its first seed only: the default suite's sample of a profile's seeds. No index
+ * but the first is a multiple of an infinite shard count.
+ */
+export const firstSeed: SeededPart = {
+  fixtures: () => true,
+  fixtureShard: [0, 1],
+  seedShard: [0, Number.POSITIVE_INFINITY],
+};
+
+/**
  * Declares one test per fixture: its runs of a profile from the fixed seeds keep every run rule.
  */
 export const seededRuns = (profile: "usual" | "stress", part: SeededPart = whole) => {

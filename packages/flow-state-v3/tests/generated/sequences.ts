@@ -267,3 +267,24 @@ export const deepShard = (fixture: string) => {
         });
     }
 };
+
+/**
+ * Declares each pairs entry's depth-2 row: its sweep to depth 2 reports that depth with its
+ * distinct summaries (Records R13).
+ */
+export const depthTwoRows = (pairs: ReadonlyArray<{ readonly samples: Samples }>) => {
+  for (const { samples } of pairs)
+    it(
+      `Records R13: ${samples.id}'s default sweep reports depth 2 with its distinct summaries`,
+      () => {
+        const result = pairSweep(samples, { properties: rules, seeds, stopAt: [], depth: 2 });
+
+        const depths: ReadonlyArray<{ readonly depth: number; readonly summaries: number }> =
+          result.sequences.depths;
+
+        expect(depths.map((d) => d.depth)).toEqual([2]);
+        expect(depths[0]?.summaries ?? 0).toBeGreaterThan(0);
+      },
+      LIMITS.pairSweep,
+    );
+};

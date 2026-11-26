@@ -35,7 +35,7 @@ describe("checklist items tell the board's view (Changes R19; Testing O1)", () =
     expect(emitBreaches(run)).toEqual([]);
   });
 
-  it("Changes I14: a reload at every step of the Stories that tell breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the Stories that tell breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).toldStories));
   });
 });

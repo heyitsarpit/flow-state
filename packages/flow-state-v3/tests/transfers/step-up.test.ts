@@ -36,7 +36,7 @@ describe("the extra check (Machines O1, O2; Changes R16)", () => {
     expect((await formAt(run.checkpoints.reloaded))?.state).toBe("EDITING");
   });
 
-  it("Changes I14: a reload at every step of the extra-check Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the extra-check Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).stepUpStories));
   });
 });

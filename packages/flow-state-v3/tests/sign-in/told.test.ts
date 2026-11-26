@@ -98,7 +98,7 @@ describe("the screen and the session tell the page (Changes R19, I5; Host R3)", 
     expect(recorded).toBe(13);
   });
 
-  it("Changes I14: a reload at every step of the Stories that tell breaks no run rule and tells nothing more", async () => {
+  it("Changes I14: a reload at sampled steps of the Stories that tell breaks no run rule and tells nothing more", async () => {
     await sweptClean(Object.values(toldStories));
   });
 });

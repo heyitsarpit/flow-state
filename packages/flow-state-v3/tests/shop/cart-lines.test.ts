@@ -53,7 +53,7 @@ describe("cart lines (Changes R13, R15, W5; Machines O1)", () => {
     );
   });
 
-  it("Changes I14: a reload at every step of the checkout fragments Stories breaks no run rule (with the cart lines)", async () => {
+  it("Changes I14: a reload at sampled steps of the checkout fragments Stories breaks no run rule (with the cart lines)", async () => {
     const { clearCart, linesReloaded } = await stories();
 
     await sweptClean([clearCart, linesReloaded]);

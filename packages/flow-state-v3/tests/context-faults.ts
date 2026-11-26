@@ -276,7 +276,7 @@ export const contextFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "generator-disposes-providers",
-    tests: ["tests/generated/pairs-0.test.ts"],
+    tests: ["tests/generated/pairs-reach-0.stress.test.ts"],
     says: "the generator and the pair sweep dispose a provider whose consumers are live, which the Runtime refuses",
     rule: "Stories R3",
     edits: [

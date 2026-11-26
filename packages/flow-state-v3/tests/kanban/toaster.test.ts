@@ -480,7 +480,7 @@ describe("the toaster under load and at its edges (Schedules I5, I7, I15; Change
     expect(run.evidence.filter((e) => e._tag === "Issue")).toHaveLength(1);
   });
 
-  it("Changes I14: a reload at every step of the toaster's Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the toaster's Stories breaks no run rule", async () => {
     await sweptClean(Object.values(S).filter((story) => story !== S.toasterBurst));
   });
 });

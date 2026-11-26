@@ -1,5 +1,5 @@
 import { Effect, Formatter, Option } from "effect";
-import { expect, it } from "vite-plus/test";
+import { expect } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
 import {
   type Batch,
@@ -131,7 +131,8 @@ export const openFor = (story: Scripted<string>, reload: Reload) => {
 /** Which reload positions of a Story a sweep covers, by index. */
 export type Positions = (at: number) => boolean;
 
-const every: Positions = () => true;
+/** Every reload position of a Story. */
+export const every: Positions = () => true;
 
 /**
  * The reload positions of a Story a reload may make it skip: those inside a window from a hold to
@@ -460,7 +461,7 @@ export const sweep = async (
   stories: ReadonlyArray<Scripted<string>>,
   reattach: boolean,
   inflight: "abort" | "land" = "abort",
-  positions: Positions = every,
+  positionsFor: (story: Scripted<string>) => Positions = () => every,
 ) => {
   const reload = Step.reload({ reattach, inflight });
   const failed: Array<string> = [];
@@ -470,6 +471,7 @@ export const sweep = async (
   let skipped = 0;
 
   for (const story of stories) {
+    const positions = positionsFor(story);
     // oxlint-disable-next-line no-await-in-loop -- one Story at a time: each sweep is its own world
     const fork = await forked(story, reload, positions);
     // oxlint-disable-next-line no-await-in-loop -- one Story at a time: each sweep is its own world
@@ -513,110 +515,28 @@ export const swept = (result: Awaited<ReturnType<typeof sweep>>) => {
 // own app's reload test at sampled positions (`tests/fragments.ts#sweptClean`), never here.
 const sweepable = fixtureStories.filter((s) => !s.id.includes("/load-"));
 
-// The rest's Stories whose sweep alone outlasts a rest shard's limit: swept in the stress run, at
-// every position in all three modes, by a file of their own.
-const LONG = new Set(["player/group-replays"]);
+/**
+ * The rest's Stories whose sweep alone outlasts a rest shard's limit: swept in the stress run, at
+ * every position in all three modes, by a file of their own.
+ */
+export const LONG = new Set(["player/group-replays"]);
+
+const rest = sweepable.filter((s) => !s.id.includes("stress"));
 
 /**
  * The stress Stories, which are long enough to need a sweep of their own, and the rest; the load
  * Stories are left to their own apps' sweeps. `long` is the part of the rest whose reload sweep runs
  * in the stress run (`sweepShard("long", ...)`); every other check of the rest still runs it.
+ * `sampled` is the first of the rest of each fixture, which the default suite's checks over one
+ * Story per fixture run.
  */
 export const slices = {
   stress: sweepable.filter((s) => s.id.includes("stress")),
-  rest: sweepable.filter((s) => !s.id.includes("stress")),
+  rest,
   long: sweepable.filter((s) => LONG.has(s.id)),
-};
-
-/**
- * The items shard `shard` of `of` covers, so the shards take about the same work: the costliest
- * item first, each given to the shard with the least cost so far. Every item lands in exactly one
- * shard, and the choice is deterministic.
- */
-export const shardOf = <T>(
-  items: ReadonlyArray<T>,
-  cost: (item: T) => number,
-  shard: number,
-  of: number,
-) => {
-  const load = Array.from({ length: of }, () => 0);
-  const sized = items.map((item) => ({ item, cost: cost(item), owner: 0 }));
-
-  for (const entry of sized.toSorted((a, b) => b.cost - a.cost)) {
-    const least = load.indexOf(Math.min(...load));
-
-    entry.owner = least;
-    load[least] = (load[least] ?? 0) + entry.cost;
-  }
-
-  return sized.filter((entry) => entry.owner === shard).map((entry) => entry.item);
-};
-
-/** A Story's sweep cost: a run's work grows with its steps, and a sweep runs one at every position. */
-export const sweepCost = (story: Scripted<string>) => (story.steps.length + 1) ** 2;
-
-/** The three reload sweeps: a reload that restores held writes, lands them, or attaches nothing. */
-export type SweepMode = "abort" | "land" | "unattached";
-
-/**
- * One shard of the reload sweeps under the modes given, all three by default. The rest's shards
- * split its Stories by `sweepCost`. The stress shards each sweep every stress Story at every
- * `of`-th position, since one stress Story's sweep can outlast a shard's whole limit and its cost
- * by steps alone underrates it. Across the shards every Story runs at every position once per
- * mode.
- */
-export const sweepShard = (
-  scope: "rest" | "stress" | "long",
-  shard: number,
-  of: number,
-  ms: number,
-  modes: ReadonlyArray<SweepMode> = ["abort", "land", "unattached"],
-) => {
-  const mine = {
-    rest: () =>
-      shardOf(
-        slices.rest.filter((s) => !slices.long.includes(s)),
-        sweepCost,
-        shard,
-        of,
-      ),
-    stress: () => slices.stress,
-    long: () => slices.long,
-  }[scope]();
-
-  const positions: Positions = scope === "stress" ? (at) => at % of === shard : every;
-
-  const stories = {
-    rest: "every fixture Story but the stress and long ones",
-    stress: "every stress Story",
-    long: `the long Stories (${[...LONG].join(", ")})`,
-  }[scope];
-
-  const titles: Record<SweepMode, string> = {
-    abort: `a reload at every step of ${stories} breaks no rule`,
-    land: `a reload that lands every held write unheard, at every step of ${stories}, breaks no rule`,
-    unattached: `a reload that attaches nothing, at every step of ${stories}, breaks no rule`,
-  };
-
-  const runs: Record<SweepMode, () => ReturnType<typeof sweep>> = {
-    abort: () => sweep(mine, true, "abort", positions),
-    land: () => sweep(mine, true, "land", positions),
-    unattached: () => sweep(mine, false, "abort", positions),
-  };
-
-  for (const mode of modes)
-    it(
-      titles[mode],
-      async () => {
-        const result = await runs[mode]();
-        swept(result);
-
-        // A long Story is swept whole here: one variant at every position, each run or skipped.
-        if (scope === "long")
-          expect(result.variants).toBe(
-            slices.long.reduce((n, story) => n + story.steps.length + 1, 0),
-          );
-      },
-      ms,
-    );
+  sampled: manifests.flatMap((m) =>
+    Object.values(m.stories)
+      .filter((s) => rest.includes(s))
+      .slice(0, 1),
+  ),
 };

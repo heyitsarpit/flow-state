@@ -117,7 +117,7 @@ describe("the bank's check, a subroutine (Machines O1, O2; Changes R16, I8)", ()
   });
 
   it(
-    "Changes I14: a reload at every step of the checkout fragments Stories breaks no run rule",
+    "Changes I14: a reload at sampled steps of the checkout fragments Stories breaks no run rule",
     async () => {
       await sweptClean(Object.values((await stories()).checkedStories));
     },

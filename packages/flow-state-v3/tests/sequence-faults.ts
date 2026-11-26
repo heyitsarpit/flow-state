@@ -5,9 +5,9 @@ import { releaseFaults } from "./release-faults.ts";
 import { restoreFaults } from "./restore-faults.ts";
 import { writeAheadFaults } from "./write-ahead-faults.ts";
 
-// A default pair sweep shard whose fixtures' lifecycle words are crossed three deep: the twins'
+// A pair sweep shard whose fixtures' lifecycle words are crossed three deep: the twins'
 // only target, so the hand-written tests of their originals are left out.
-const SWEEP = "tests/generated/pairs-2.test.ts";
+const SWEEP = "tests/generated/pairs-reach-2.stress.test.ts";
 
 // RETURN_TYPE: a Fault, whose edits list the literals alone would narrow.
 const twin = (of: Fault, rule: string, tests: ReadonlyArray<string> = [SWEEP]): Fault => ({
@@ -36,8 +36,8 @@ export const sequenceFaults: ReadonlyArray<Fault> = [
     "tests/generated/sequences.auth-session.stress.test.ts",
   ]),
   twin(original(hostWorldFaults, "fate-out-of-order"), "Host I8", [
-    "tests/generated/pairs-0.test.ts",
-    "tests/generated/pairs-3.test.ts",
+    "tests/generated/pairs-reach-0.stress.test.ts",
+    "tests/generated/pairs-reach-3.stress.test.ts",
   ]),
   {
     name: "summary-drops-store",

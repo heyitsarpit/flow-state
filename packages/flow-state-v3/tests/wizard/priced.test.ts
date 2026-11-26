@@ -21,7 +21,7 @@ describe("add-ons tell the view their price (Changes R15, R19)", () => {
     expect(emitBreaches(run)).toEqual([]);
   });
 
-  it("Changes I14: a reload at every step of the priced Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the priced Stories breaks no run rule", async () => {
     await sweptClean(Object.values((await stories()).pricedStories));
   });
 });

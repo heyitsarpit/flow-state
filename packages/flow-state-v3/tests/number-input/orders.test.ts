@@ -69,7 +69,7 @@ describe("an order form fed by its steppers", () => {
     expect(run.checkpoints.closed.read(Orders.save).map((c) => c.status)).toEqual(["handled"]);
   });
 
-  it("Changes I14: a reload at every step of the order Stories breaks no run rule", async () => {
+  it("Changes I14: a reload at sampled steps of the order Stories breaks no run rule", async () => {
     await sweptClean([
       orderStories.orderUsual,
       orderStories.orderRestocked,

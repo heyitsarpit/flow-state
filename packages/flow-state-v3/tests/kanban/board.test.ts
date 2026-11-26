@@ -107,7 +107,7 @@ describe("the board across reloads (Changes I14, I2)", () => {
   });
 
   it(
-    "Changes I14: a reload at every step of the board Stories breaks no run rule",
+    "Changes I14: a reload at sampled steps of the board Stories breaks no run rule",
     async () => {
       await sweptClean(Object.values((await stories()).boardStories));
     },

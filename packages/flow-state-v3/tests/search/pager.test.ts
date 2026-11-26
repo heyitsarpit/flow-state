@@ -74,7 +74,7 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     expect(run.evidence.filter((e) => e._tag === "PropsChanged")).toHaveLength(95);
   });
 
-  it("Changes I14, Testing O1: a reload at every step of the pager Stories breaks no run rule; the pager comes back from the Story's props as last set", async () => {
+  it("Changes I14, Testing O1: a reload at sampled steps of the pager Stories breaks no run rule; the pager comes back from the Story's props as last set", async () => {
     await sweptClean(Object.values((await stories()).pagerStories));
   });
 

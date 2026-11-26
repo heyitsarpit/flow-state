@@ -460,13 +460,26 @@ const breachesOfFixture = async (m: Manifest) => {
 // the rest together.
 const ALONE = new Set(["session"]);
 
+// The fixture the default suite corrupts: small, with lanes, copies and a release's records.
+const SAMPLED = new Set(["draft"]);
+
+/** Which fixtures a file corrupts: the default suite's sample, the long ones alone, or the rest. */
+export type CorruptPart = "sampled" | "alone" | "rest";
+
+const inPart = (name: string, part: CorruptPart) =>
+  ({
+    sampled: SAMPLED.has(name),
+    alone: ALONE.has(name),
+    rest: !ALONE.has(name) && !SAMPLED.has(name),
+  })[part];
+
 /**
- * Declares the corruption tests of the fixtures with persisted records: those run alone
- * (`ALONE`), or every other one with the codecs' literal check.
+ * Declares the corruption tests of the fixtures with persisted records in one part, the default
+ * suite's sample with the codecs' literal check.
  */
-export const corruptFixtures = (alone: boolean) =>
+export const corruptFixtures = (part: CorruptPart) =>
   describe("one corrupt field of any saved record (Records R4, R5, R6, R11; I3, I4, I9)", () => {
-    if (!alone)
+    if (part === "sampled")
       it("Records R11: the codecs name the literal values a slot is swapped for", () => {
         expect([...LITERALS]).toEqual(
           expect.arrayContaining(["unknown", "success", "Held", "Out", "Idle"]),
@@ -474,7 +487,7 @@ export const corruptFixtures = (alone: boolean) =>
       });
 
     for (const m of manifests.filter(
-      (x) => x.pairs.some((p) => p.reach.persisted) && ALONE.has(x.name) === alone,
+      (x) => x.pairs.some((p) => p.reach.persisted) && inPart(x.name, part),
     ))
       it(
         `Records R5, R4, R11: every one-field corruption of ${m.name}'s saved records boots, reports no other record, starts no identity the store does not name, keeps an unread record's bytes, and invents no ending`,
