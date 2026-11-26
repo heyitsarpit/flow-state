@@ -1227,6 +1227,14 @@ tasks
         comment     2026-11-26T03:48:33Z
             Routed from the close review (4ec92216f): displaced-subject-dropped is missed alone before and after this
             slice; owner the Fragments area, carried by @task.V3.T165 with the endings class.
+        comment     2026-11-26T04:27:40Z
+            Review fix round (builder 5) at 66b292050: the blocker: src/host/platform/browser.test.ts's Persistence O7
+            row waits at most a hundred tasks for the claim (an acquire is uninterruptible, so the old timeoutOption
+            never fired) and fails on its assertion; locks-rejection-hangs caught alone ('caught (1 failed | 1 passed
+            (3))', NOT JUDGED before). Other rows bounded by a time limit: the three files with timeoutOption or timeout
+            (tests/host/publication.test.ts, tests/actors/life.test.ts, tests/write-lanes/timeout.test.ts) wrap
+            interruptible Effects; their 13 faults run alone are each caught on an assertion. A whole nub run faults,
+            which would find any other, is the user's call. Section 7's items are on T146.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
