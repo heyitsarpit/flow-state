@@ -13,6 +13,7 @@ import { RuntimeDefaults } from "../../../src/core/defaults.ts";
 import { Input, Stored } from "../../../src/core/input.ts";
 import { Life } from "../../../src/core/life.ts";
 import { Alarm } from "../../../src/core/alarms.ts";
+import { alarmDrift } from "../../../src/core/alarm-drift.ts";
 import { type Env, step } from "../../../src/core/step.ts";
 import { actorKey, emptyWorld } from "../../../src/core/world.ts";
 import { attachInspector, type Evidence } from "../../../src/host/inspect.ts";
@@ -201,13 +202,16 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
     // Inert: ProviderAcquire -> ProviderRelease(0ms) -> Tick leaves Inert clean (dueAt deferred until Boot, zero alarmDrift).
     // Then Start -> Boot (with no re-acquire!) arms ProviderGrace at dueAt, and Tick disposes to Disposed.
     const inertAcquired = step(machines, emptyWorld(false), acquire!(), envAt(400)).world;
+    expect(alarmDrift(inertAcquired)).toEqual([]);
     const inertReleased = step(machines, inertAcquired, release!({ graceMs: 0 }), envAt(400)).world;
     expect(hasProviderGrace(inertReleased)).toBe(false);
     expect(Option.isNone(inertReleased.wake)).toBe(true);
+    expect(alarmDrift(inertReleased)).toEqual([]);
     const inertAfterTick = step(machines, inertReleased, Input.Tick(), envAt(400)).world;
     expect(Life.$is("Inert")(inertAfterTick.life)).toBe(true);
     expect(hasProviderGrace(inertAfterTick)).toBe(false);
     expect(Option.isNone(inertAfterTick.wake)).toBe(true);
+    expect(alarmDrift(inertAfterTick)).toEqual([]);
     const inertBooting = step(machines, inertAfterTick, Input.Start(), envAt(400)).world;
     const inertBooted = step(
       machines,
@@ -216,10 +220,12 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       envAt(400),
     ).world;
     expect(hasProviderGrace(inertBooted)).toBe(true);
+    expect(alarmDrift(inertBooted)).toEqual([]);
     const inertBootedDisposed = step(machines, inertBooted, Input.Tick(), envAt(400)).world;
     expect(Life.$is("Disposed")(inertBootedDisposed.life)).toBe(true);
     expect(hasProviderGrace(inertBootedDisposed)).toBe(false);
     expect(Option.isNone(inertBootedDisposed.wake)).toBe(true);
+    expect(alarmDrift(inertBootedDisposed)).toEqual([]);
 
     // Booting: pre-Boot Tick is dropped without alarmDrift, and Boot (without re-acquire) arms deferred ProviderGrace so Tick disposes.
     const bootingPreTick = step(machines, emptyWorld(false), Input.Start(), envAt(500)).world;
@@ -232,9 +238,11 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
     ).world;
     expect(hasProviderGrace(bootRelPreTick)).toBe(false);
     expect(Option.isNone(bootRelPreTick.wake)).toBe(true);
+    expect(alarmDrift(bootRelPreTick)).toEqual([]);
     const bootPreTickDropped = step(machines, bootRelPreTick, Input.Tick(), envAt(500)).world;
     expect(Life.$is("Booting")(bootPreTickDropped.life)).toBe(true);
     expect(hasProviderGrace(bootPreTickDropped)).toBe(false);
+    expect(alarmDrift(bootPreTickDropped)).toEqual([]);
     const bootOpenFromDeferred = step(
       machines,
       bootPreTickDropped,
@@ -242,6 +250,7 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       envAt(500),
     ).world;
     expect(hasProviderGrace(bootOpenFromDeferred)).toBe(true);
+    expect(alarmDrift(bootOpenFromDeferred)).toEqual([]);
     const bootPreTickDisposed = step(
       machines,
       bootOpenFromDeferred,
@@ -251,6 +260,7 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
     expect(Life.$is("Disposed")(bootPreTickDisposed.life)).toBe(true);
     expect(hasProviderGrace(bootPreTickDisposed)).toBe(false);
     expect(Option.isNone(bootPreTickDisposed.wake)).toBe(true);
+    expect(alarmDrift(bootPreTickDisposed)).toEqual([]);
 
     // BootFailed clears any deferred dueAt so alarmDrift remains clean.
     const bootingForFail = step(machines, emptyWorld(false), Input.Start(), envAt(500)).world;
@@ -261,16 +271,19 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       envAt(500),
     ).world;
     expect(hasProviderGrace(bootRelBeforeFail)).toBe(false);
+    expect(alarmDrift(bootRelBeforeFail)).toEqual([]);
     const bootFailed = step(machines, bootRelBeforeFail, Input.BootFailed(), envAt(600)).world;
     expect(Life.$is("Failed")(bootFailed.life)).toBe(true);
     expect(hasProviderGrace(bootFailed)).toBe(false);
     expect(Option.isNone(bootFailed.wake)).toBe(true);
+    expect(alarmDrift(bootFailed)).toEqual([]);
 
     // Inert -> Acquire -> Release(0ms) -> Acquire keeps open across Start -> Boot -> Tick.
     const inertAcqKeep = step(machines, emptyWorld(false), acquire!(), envAt(400)).world;
     const inertRelKeep = step(machines, inertAcqKeep, release!({ graceMs: 0 }), envAt(400)).world;
     const inertReacquired = step(machines, inertRelKeep, acquire!(), envAt(400)).world;
     expect(hasProviderGrace(inertReacquired)).toBe(false);
+    expect(alarmDrift(inertReacquired)).toEqual([]);
     const started = step(machines, inertReacquired, Input.Start(), envAt(500)).world;
     const booted = step(
       machines,
@@ -279,18 +292,31 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       envAt(1000),
     ).world;
     expect(Life.$is("Open")(booted.life)).toBe(true);
+    const bootedTick = step(machines, booted, Input.Tick(), envAt(1000)).world;
+    expect(Life.$is("Open")(bootedTick.life)).toBe(true);
+    expect(hasProviderGrace(bootedTick)).toBe(false);
+    expect(alarmDrift(bootedTick)).toEqual([]);
+
+    // Drop provider.uses from 1 -> 0 before acquiring twice to exercise providerUses: 2 -> 1 -> 0 cleanly.
+    const releasedToZero = step(machines, bootedTick, release!({ graceMs: 0 }), envAt(1000)).world;
+    expect(hasProviderGrace(releasedToZero)).toBe(true);
+    expect(alarmDrift(releasedToZero)).toEqual([]);
 
     // Two Providers sharing one Runtime (providerUses: 2 -> 1 -> 0): first Release keeps Open; second arms ProviderGrace.
     const twoAcquires = step(
       machines,
-      step(machines, booted, acquire!(), envAt(1000)).world,
+      step(machines, releasedToZero, acquire!(), envAt(1000)).world,
       acquire!(),
       envAt(1000),
     ).world;
+    expect(hasProviderGrace(twoAcquires)).toBe(false);
+    expect(alarmDrift(twoAcquires)).toEqual([]);
     const firstReleased = step(machines, twoAcquires, release!({ graceMs: 0 }), envAt(1000)).world;
     expect(hasProviderGrace(firstReleased)).toBe(false);
+    expect(alarmDrift(firstReleased)).toEqual([]);
     const stillOpenPastZero = step(machines, firstReleased, Input.Tick(), envAt(1001)).world;
     expect(Life.$is("Open")(stillOpenPastZero.life)).toBe(true);
+    expect(alarmDrift(stillOpenPastZero)).toEqual([]);
 
     const secondReleased = step(
       machines,
@@ -299,12 +325,15 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       envAt(1001),
     ).world;
     expect(hasProviderGrace(secondReleased)).toBe(true);
+    expect(alarmDrift(secondReleased)).toEqual([]);
 
     const reacquiredBeforeTick = step(machines, secondReleased, acquire!(), envAt(1001)).world;
     expect(hasProviderGrace(reacquiredBeforeTick)).toBe(false);
+    expect(alarmDrift(reacquiredBeforeTick)).toEqual([]);
 
     const afterTickKept = step(machines, reacquiredBeforeTick, Input.Tick(), envAt(1002)).world;
     expect(Life.$is("Open")(afterTickKept.life)).toBe(true);
+    expect(alarmDrift(afterTickKept)).toEqual([]);
 
     // Open: grace=freeGrace keeps Open before deadline and Disposes at deadline.
     const releasedDefault = step(
@@ -313,6 +342,8 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       release!({ graceMs: defaultMs }),
       envAt(1002),
     ).world;
+    expect(hasProviderGrace(releasedDefault)).toBe(true);
+    expect(alarmDrift(releasedDefault)).toEqual([]);
     const beforeDeadline = step(
       machines,
       releasedDefault,
@@ -320,10 +351,13 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       envAt(1002 + Math.max(0, defaultMs - 1)),
     ).world;
     expect(Life.$is("Open")(beforeDeadline.life)).toBe(true);
+    expect(alarmDrift(beforeDeadline)).toEqual([]);
 
     const atDeadline = step(machines, beforeDeadline, Input.Tick(), envAt(1002 + defaultMs)).world;
     expect(Life.$is("Disposed")(atDeadline.life)).toBe(true);
     expect(hasProviderGrace(atDeadline)).toBe(false);
+    expect(Option.isNone(atDeadline.wake)).toBe(true);
+    expect(alarmDrift(atDeadline)).toEqual([]);
 
     // Disposed: ProviderRelease does not re-arm ProviderGrace.
     const afterDisposedRelease = step(
@@ -333,6 +367,7 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       envAt(1003 + defaultMs),
     ).world;
     expect(Life.$is("Disposed")(afterDisposedRelease.life)).toBe(true);
+    expect(alarmDrift(afterDisposedRelease)).toEqual([]);
     expect(hasProviderGrace(afterDisposedRelease)).toBe(false);
   });
 

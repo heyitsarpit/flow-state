@@ -838,20 +838,20 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         }
       }
       if (ensuredActors.size === 0) {
-        const firstSend = sends[0]!;
-        const entry = Object.values(subject.config.app.machines).find(
-          (e) => compiledOf(machineOf(e)).id === firstSend.actor.machine,
-        )!;
-        const mach = machineOf(entry);
-        const compiled = compiledOf(mach);
-        const key =
-          inputFieldsOf(compiled).length > 0
-            ? JSON.parse(firstSend.actor.name)
-            : firstSend.actor.name;
-        ensuredActors.set(
-          `${firstSend.actor.machine}|${firstSend.actor.name}`,
-          actorRef(mach, key as never),
-        );
+        for (const s of sends) {
+          const id = `${s.actor.machine}|${s.actor.name}`;
+          if (ensuredActors.has(id)) continue;
+          const entry = Object.values(subject.config.app.machines).find(
+            (e) => compiledOf(machineOf(e)).id === s.actor.machine,
+          );
+          if (entry !== undefined) {
+            const mach = machineOf(entry);
+            const compiled = compiledOf(mach);
+            const key =
+              inputFieldsOf(compiled).length > 0 ? JSON.parse(s.actor.name) : s.actor.name;
+            ensuredActors.set(id, actorRef(mach, key as never));
+          }
+        }
       }
 
       const persisted = expectPersisted || subject.config.persistence !== undefined;

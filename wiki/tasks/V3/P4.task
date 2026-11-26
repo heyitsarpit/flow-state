@@ -2179,6 +2179,18 @@ tasks
               #6 (`ensuredActors.size === 0` fallback nit), #8 (hygiene clean). Rejected #5 (`inert.test.ts:43-69`
               already checks construct-many GC/timers) and #7 (`<250ms` threshold avoids browser CI flake while
               `[hide-timing]` prints `syncUsPerActor`).
+        comment     2026-11-26T14:25:22Z
+            Requirements re-review 3 blocker and both nits resolved (zero src/ changes).
+
+            - react-binding.test.ts: stepped Input.Tick() on booted and dropped provider.uses 1 -> 0 before twoAcquires
+              (exercising uses: 2 -> 1 -> 0 cleanly so secondReleased & releasedDefault dispose at deadline), and
+              asserted alarmDrift(world) === [] directly across Inert/Booting/BootFailed/Open/Disposed transitions.
+            - react-browser.browser.test.ts: fallback ensuredActors.size === 0 now collects all unique actors
+              across sends.
+            - Re-verified: nub run check (pass, 0 errors/warnings), strict tsc (0 errors in
+              tests/pending/react-browser/*.ts & fixtures/shared/pending/*.ts; TS2307 + downstream only in
+              react.test-d.ts & 3 TSX views), Node pending suite (8 pass / 28 fail, 36 cases), Chrome 146 alone (2 pass
+              / 23 fail, 25 total), Safari 26.6 alone (2 pass / 1 skipped display-bound / 22 fail, 25 total).
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
