@@ -347,3 +347,7 @@ note 2026-11-26T04:30:41Z
 
 note 2026-11-26T04:31:21Z
     @task.V3.T165 started: requirements lead (Opus, high), one design for endings that find their copy by address.
+
+note 2026-11-26T05:26:34Z
+    T165 requirements review ISSUES at 584b7b2fe (release on leave invisible to the I15 rule); fix round sent to the
+    requirements lead.
