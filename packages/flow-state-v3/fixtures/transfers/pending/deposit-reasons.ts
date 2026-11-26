@@ -274,7 +274,7 @@ export const unknownReasonsStory = reasonStory("transfers/unknown-reasons")
     DepositReasons.E.Deposit({ depositId: "interrupt-dep", cents: 100, parts: 1 }),
   )
   .checkpoint("afterInterrupted")
-  .world(Bank.transfer.drop({ at: "response" }))
+  .world(Bank.transfer.drop({ at: "request" }))
   .send(reasonsActor, DepositReasons.E.QueueSend({ transferId: "tx-1", cents: 200 }))
   .world(Bank.limit({ cents: 50 }))
   .send(reasonsActor, DepositReasons.E.RetrySend({ transferId: "tx-1" }))
