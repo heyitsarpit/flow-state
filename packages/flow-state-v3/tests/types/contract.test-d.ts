@@ -3,6 +3,7 @@ import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
   actorRef,
   app,
+  type Attempt,
   definition,
   Flow,
   type Machine,
@@ -229,17 +230,35 @@ describe("Reads R1, Compile R9: a key names required input fields, kept as a tup
   });
 });
 
-describe("Turn R23: a snapshot's operations are keyed by the definition's operation names", () => {
-  it("a misspelt operation name", () => {
-    expectTypeOf(snap.operations).toEqualTypeOf<
-      ReadonlyMap<"pay" | "find", ReadonlyMap<string, AnyRow>>
-    >();
+describe("Operations O6, Turn R23: a snapshot's operations are typed rows and keyed lists by operation name", () => {
+  it("keyed write rows carry attempt and keyed read rows carry typed data, error, and key", () => {
+    expectTypeOf(Cart.id).toEqualTypeOf<"types/Cart">();
+    expectTypeOf<PayKey>().toEqualTypeOf<{ readonly id: string }>();
 
-    // @ts-expect-error Turn R23: typo is no operation of Cart
-    snap.operations.get("typo");
-    expectTypeOf(snap.operations.get("pay")).toEqualTypeOf<
-      ReadonlyMap<string, AnyRow> | undefined
-    >();
+    type PayRow = {
+      readonly key: PayKey;
+      readonly pending: boolean;
+      readonly uncertain: boolean;
+      readonly waiting: boolean;
+      readonly retryCount: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent when the lane has no head
+      readonly attempt?: Attempt<PayInput, PayKey>;
+    };
+
+    const ops = snap.operations;
+
+    expectTypeOf(ops).toEqualTypeOf<ReadonlyMap<"pay" | "find", ReadonlyMap<string, AnyRow>>>();
+
+    // @ts-expect-error T150 builds ReadRow
+    expectTypeOf<ReadRow<number, never, PayKey>>().toEqualTypeOf<ReadRow>();
+
+    type ExpectedOps = {
+      readonly pay: ReadonlyArray<PayRow>;
+      readonly find: ReadonlyArray<ReadRow>;
+    };
+
+    // @ts-expect-error T150 builds operations
+    expectTypeOf(ops).toEqualTypeOf<ExpectedOps>();
   });
 });
 

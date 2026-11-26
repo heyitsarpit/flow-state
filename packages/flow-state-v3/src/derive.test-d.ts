@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import type * as Contract from "./contract.ts";
 import { transaction, type BoundInput, type BoundKey } from "./contract.ts";
+import type { Attempt } from "./index.ts";
 import type { AnyBody } from "./compile-body.ts";
 import type { Compiled, Node } from "./core/compiled.ts";
 import type { AnyDefinition } from "./definition.ts";
@@ -23,15 +24,32 @@ const send = transaction({
 type Bound = ReturnType<typeof send.outcomes>;
 
 describe("the mapper context row (Types R10, MapperTypes)", () => {
-  it("Types R10: a bound contract's mapper context is its input and its picked key record", () => {
+  it("Types R10: a bound contract's mapper context is input, attempt, progress, and picked key", () => {
     expectTypeOf<BoundKey<Bound>>().toEqualTypeOf<{ readonly account: string }>();
 
-    expectTypeOf<Contract.MapperContext<BoundInput<Bound>, BoundKey<Bound>>>().toEqualTypeOf<{
+    type FullContext = {
+      readonly input: { readonly account: string; readonly cents: number };
+      readonly attempt: Attempt<
+        { readonly account: string; readonly cents: number },
+        { readonly account: string }
+      >;
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- undeclared progress is undefined on MapperContext
+      readonly progress: undefined;
+      readonly key: { readonly account: string };
+    };
+
+    type ActualContext = Contract.MapperContext<BoundInput<Bound>, BoundKey<Bound>>;
+
+    expectTypeOf<ActualContext>().toEqualTypeOf<{
       readonly input: { readonly account: string; readonly cents: number };
       readonly key: { readonly account: string };
     }>();
+
+    // @ts-expect-error T149 builds MapperContext
+    expectTypeOf<ActualContext>().toEqualTypeOf<FullContext>();
+
     // @ts-expect-error Types R10: the key is the picked record, not the whole input
-    expectTypeOf<Contract.MapperContext<BoundInput<Bound>, BoundKey<Bound>>>().toEqualTypeOf<{
+    expectTypeOf<ActualContext>().toEqualTypeOf<{
       readonly input: { readonly account: string; readonly cents: number };
       readonly key: { readonly account: string; readonly cents: number };
     }>();

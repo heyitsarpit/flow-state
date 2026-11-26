@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vite-plus/test";
-import { Context, Schema, SchemaGetter } from "effect";
+import { Context, Duration, Effect, Schema, SchemaGetter } from "effect";
 import { type BodyTokens, definition, Flow } from "../../src/index.ts";
 
 class Rates extends Context.Service<Rates, { readonly factor: number }>()("types/Rates") {}
@@ -96,5 +96,61 @@ describe("Compile R5: Flow.initial takes a constant only", () => {
     expectTypeOf(Flow.initial(Schema.String, "").schema.Type).toEqualTypeOf<string>();
     // @ts-expect-error Compile R5: a computed start
     void Flow.initial(Schema.String, (fields: { readonly email: string }) => fields.email);
+  });
+});
+
+describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snapshot Schemas keep their declared Encoded shapes", () => {
+  it("Duration fields keep number Encoded shapes on Input, Memory, Event, Emits, Props, and Snapshot", () => {
+    const Timed = definition({
+      id: "types/Timed",
+      states: ["READY"],
+      events: { At: { when: Schema.DurationFromMillis }, Ping: {} },
+      emits: { Sent: { took: Schema.DurationFromMillis } },
+      props: {
+        timeout: Schema.DurationFromMillis.pipe(Schema.withDecodingDefaultKey(Effect.succeed(100))),
+      },
+      memory: {
+        created: Flow.initial(Schema.DurationFromMillis, Duration.zero),
+        label: Flow.input(Schema.String),
+      },
+    });
+
+    expectTypeOf<typeof Timed.Input.Type>().toEqualTypeOf<{ readonly label: string }>();
+
+    type TimedInEnc = { readonly label: string };
+
+    type TimedMemEnc = { readonly created: number; readonly label: string };
+
+    type TimedEvEnc = { readonly _tag: "At"; readonly when: number } | { readonly _tag: "Ping" };
+
+    type TimedPropsEnc = { readonly timeout: number };
+
+    type TimedEmitsEnc = { readonly took: number };
+
+    type TimedSnapEnc = { readonly state: "READY"; readonly memory: TimedMemEnc };
+
+    type ActualInEnc = typeof Timed.Input.Encoded;
+
+    type ActualMemEnc = typeof Timed.Memory.Encoded;
+
+    type ActualEvEnc = typeof Timed.Event.Encoded;
+
+    type ActualPropsEnc = typeof Timed.Props.Encoded;
+
+    type ActualEmitsEnc = typeof Timed.Emits.Sent.Encoded;
+
+    type ActualSnapEnc = typeof Timed.Snapshot.Encoded;
+
+    // @ts-expect-error T152 builds encodedSchemas
+    expectTypeOf<ActualInEnc>().toEqualTypeOf<TimedInEnc>();
+    // @ts-expect-error T152 builds encodedSchemas
+    expectTypeOf<ActualMemEnc>().toEqualTypeOf<TimedMemEnc>();
+    // @ts-expect-error T152 builds encodedSchemas
+    expectTypeOf<ActualEvEnc>().toEqualTypeOf<TimedEvEnc>();
+    // @ts-expect-error T152 builds encodedSchemas
+    expectTypeOf<ActualPropsEnc>().toEqualTypeOf<TimedPropsEnc>();
+    expectTypeOf<ActualEmitsEnc>().toEqualTypeOf<TimedEmitsEnc>();
+    // @ts-expect-error T152 builds encodedSchemas
+    expectTypeOf<ActualSnapEnc>().toEqualTypeOf<TimedSnapEnc>();
   });
 });

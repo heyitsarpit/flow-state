@@ -3046,6 +3046,45 @@ tasks
             1 to 7 (with 8 and 9 as review items) become this slice, after Errors and CLI and before Host A. Gap 6
             (nested schedule placements refused) reverses the orchestrator's own tag. Loop checks and the pending type
             measures are not part of this ruling.
+        comment     2026-11-26T19:29:20Z
+            Requirements -> Builder (guidance, not a contract):
+            1. State inventory & owners across @task.V3.T149, @task.V3.T150, @task.V3.T151, @task.V3.T152:
+               - Endings (@task.V3.T149): Flow.Unknown (8 tags), Flow.ignore on failure/notSent/unknown, unknown:
+                 record + required otherwise (contract.ts, flow.ts, compile-operations.ts), MapperContext { input,
+                 attempt, progress, key }, Restored on core/cells.ts#NotSentWhy.
+               - Rows & lanes (@task.V3.T150): core/rows.ts WriteRow/ReadRow<A,E,K>, serialize outstanding +
+                 attempt/progress, keyed-list operations, tokens.ts O.x.get(operations, k?), core/read-rows.ts multi-key
+                 fix, single lane.head owner across admit-work.ts, incarnations.ts, lane-moves.ts, lanes.ts,
+                 ledger.ts, record-work-body.ts.
+               - Schedules (@task.V3.T151): tokens.ts/compile-schedules.ts literal ScheduleMetadata.name & Schedule
+                 output, remove DuplicateName nested refusal in core/schedule-plan.ts, core/schedules.ts#rechecked
+                 visiting incarnation.instances.
+               - Placements, check & closed types (@task.V3.T152): index.ts#check(s, e) via snapshot readsOf, dropped
+                 refetch record (core/entries.ts:394), definition.ts Encoded schemas, derive.ts single Empty/Exactly,
+                 fragment-types.ts Parts + Fragment faces/props, flow.ts#PlacedState traits constraint,
+                 handles.ts/tokens.ts GuardArg/WriteHandle Cx,
+                 core/evidence.ts/testing/select.ts/testing/steps.ts/host/inspect.ts#RuntimeCut.lanes[].keyedBy,
+                 testing/fragment-story.ts#Storied, PT4 ErasedIn Census (tests/types/public.test-d.ts).
+            2. Starting files:
+               src/{contract,flow,compile-operations,definition,derive,fragment,fragment-types,handles,tokens,index}.ts,
+               src/core/{cells,entries,evidence,lanes,read-rows,rows,schedules,schedule-plan}.ts,
+               src/host/{snapshot,inspect,testing/select,testing/steps,testing/fragment-story}.ts.
+            3. Promotion map:
+               fixtures/*/pending/{deposit-reasons,queue-depth,schedules,nested-schedules,menu-check,cached-search}.ts
+               -> app folders;
+               tests/pending/{operations-endings,operations-rows,schedules-runtime,placements-and-check}.test.ts -> app
+               suites & tests/write-lanes/.
+            4. Pre-existing pins that invert on build: tests/types/{mapper-context,contract-endings}.test-d.ts,
+               tests/turn/nested-placement.test.ts, tests/shop/pay.test.ts, tests/transfers/transfers.test.ts.
+            5. Traps: keep @ts-expect-error target lines <=95 chars so vp fmt does not wrap; flow-state/paired-refusals
+               needs non-refused same-subject .toEqualTypeOf in each test; use checked(await story.run()).
+            6. Verified counts: 24 requirements across T149-T152; 83 @ts-expect-error T149..T152 pins + PT4 ErasedIn
+               Census (vp test --typecheck 239/239, nub run check 0/0); 15 runtime reds in tests/pending/ (+ 5/5
+               one-builder green).
+            7. Rulings needed: (a) StorageFailure (vocabulary.ts Q8) vs Plan prose StorageRefused; (b) O.x.get returning
+               Option (codebase/T150) vs Plan O6 total idle row; (c) placement deviations (recommend keep
+               (life,operation) key and Placement.Unkeyed, allow empty set() per Spec); (d) Definition.Encoded variance
+               if AnyDefinition constrains it.
 
     T149
         title       Unknown endings by reason and the whole mapper context

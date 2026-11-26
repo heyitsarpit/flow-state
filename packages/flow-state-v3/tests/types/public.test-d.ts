@@ -30,6 +30,7 @@ import type { TraceRecord } from "../../src/host/trace.ts";
 import {
   actorRef,
   app,
+  type Attempt,
   definition,
   Flow,
   machine,
@@ -92,14 +93,12 @@ declare const request: Extract<TraceRecord, { readonly _tag: "Request" }>;
 declare const paySnapshot: Snapshot<typeof Pay>;
 declare const shipSnapshot: Snapshot<typeof Ship>;
 
-// A row as a snapshot's operations hold it: a write lane's, or a read's, which is tagged.
-type AnyRow =
-  Snapshot<typeof Pay>["operations"] extends ReadonlyMap<string, ReadonlyMap<string, infer R>>
+type CurrentRow =
+  Parameters<typeof Pay.O.charge.get>[0] extends ReadonlyMap<string, ReadonlyMap<string, infer R>>
     ? R
     : never;
 
-// A write lane's row.
-type Row = Exclude<AnyRow, { readonly _tag: string }>;
+type AnyOperationsMap = ReadonlyMap<"charge", ReadonlyMap<string, CurrentRow>>;
 
 describe("Stories R16: a selector's rows name the actor's machine and the turn's alternatives", () => {
   it("a turn's actor names its definition", () => {
@@ -299,14 +298,33 @@ describe("Stories T2: forks and generated runs keep the Story's app", () => {
   });
 });
 
-describe("Turn R23: a write handle's row read takes its own definition's snapshot", () => {
-  it("another definition's operations are refused", () => {
-    expectTypeOf(Pay.O.charge.get(paySnapshot.operations, { orderId: "o1" })).toEqualTypeOf<
-      Option.Option<Row>
-    >();
-    expectTypeOf(Pay.O.charge.get)
-      .parameter(0)
-      .toEqualTypeOf<ReadonlyMap<"charge", ReadonlyMap<string, AnyRow>>>();
+describe("Turn R23, Operations O6: a write handle's row read takes its own definition's snapshot", () => {
+  it("another definition's operations are refused, and the parameter matches Plan operations", () => {
+    type ChargeRowOption = Option.Option<{
+      readonly pending: boolean;
+      readonly uncertain: boolean;
+      readonly waiting: boolean;
+      readonly retryCount: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent when the lane has no head
+      readonly attempt?: Attempt<{ readonly orderId: string }, { readonly orderId: string }>;
+    }>;
+
+    // FLOW_STATE_ALLOW_UNKNOWN: current erased progress row until parity replaces it with Attempt
+    type CurrentChargeRow = Option.Option<{
+      readonly pending: boolean;
+      readonly uncertain: boolean;
+      readonly waiting: boolean;
+      readonly retryCount: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- absent until commit reports progress
+      readonly progress?: unknown;
+    }>;
+
+    const gotCharge = Pay.O.charge.get(paySnapshot.operations, { orderId: "o1" });
+
+    expectTypeOf(gotCharge).toEqualTypeOf<CurrentChargeRow>();
+    // @ts-expect-error T150 builds operations
+    expectTypeOf(gotCharge).toEqualTypeOf<ChargeRowOption>();
+    expectTypeOf(Pay.O.charge.get).parameter(0).toEqualTypeOf<AnyOperationsMap>();
     // @ts-expect-error Turn R23: Ship's operations hold no charge rows
     void Pay.O.charge.get(shipSnapshot.operations, { orderId: "o1" });
   });
@@ -425,5 +443,84 @@ describe("Stories T2: the words that erased the app carry it", () => {
     void pairSweep(samples, { properties: [any], seeds: [1], stopAt: [] });
     // @ts-expect-error Stories T2: a property of another app
     void pairSweep(samples, { properties: [foreign], seeds: [1], stopAt: [] });
+  });
+});
+
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+// FLOW_STATE_ALLOW_UNKNOWN: type-level Values shape tested by Census
+type ValuesLike = Record<string, unknown>;
+
+type IsErasedReturn<R> = [R] extends [never]
+  ? false
+  : Equal<R, Record<never, never>> extends true
+    ? false
+    : // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 Census specifically detects bare object return
+      object extends R
+      ? true
+      : ValuesLike extends R
+        ? true
+        : false;
+
+type Erased<NS> = {
+  readonly [K in keyof NS]: NS[K] extends (...args: never) => infer R
+    ? IsErasedReturn<R> extends true
+      ? K
+      : never
+    : never;
+}[keyof NS];
+
+type SubErased<NS> = {
+  // FLOW_STATE_ALLOW_UNKNOWN: skips callable functions and tuple/array constants before checking namespaces
+  readonly [K in keyof NS]: NS[K] extends (...args: never) => unknown
+    ? never
+    : NS[K] extends ReadonlyArray<unknown>
+      ? never
+      : Erased<NS[K]> extends infer S
+        ? [S] extends [never]
+          ? never
+          : `${K & string}.${S & string}`
+        : never;
+}[keyof NS];
+
+type ErasedIn<NS> = Erased<NS> | SubErased<NS>;
+
+type SafeNS = { readonly ok: () => string };
+
+// oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted bare object erasure test
+type ObjectPlant = { readonly trait: () => object };
+
+// FLOW_STATE_ALLOW_UNKNOWN: planted Values return tested by Census
+type ValuesPlant = { readonly erase: () => Readonly<Record<string, unknown>> };
+
+// oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted namespace-level erasure test
+type SubPlant = { readonly Flow: { readonly bad: () => object } };
+
+describe("Types PT1-PT8 Census: no public or testing export returns an erased object or Values", () => {
+  it("neither src/index nor src/host/testing/index nor their namespaces return object or Values", async () => {
+    const publicApi = await import("../../src/index.ts");
+    const testingApi = await import("../../src/host/testing/index.ts");
+
+    expectTypeOf<ErasedIn<SafeNS>>().toEqualTypeOf<never>();
+    // @ts-expect-error T152 builds ErasedIn
+    expectTypeOf<ErasedIn<typeof publicApi>>().toEqualTypeOf<never>();
+    // @ts-expect-error T152 builds ErasedIn
+    expectTypeOf<ErasedIn<typeof testingApi>>().toEqualTypeOf<never>();
+    // @ts-expect-error PT4: planted function returning bare object is caught by Census
+    expectTypeOf<ErasedIn<ObjectPlant>>().toEqualTypeOf<never>();
+    // @ts-expect-error PT4: planted function returning Values (Readonly<Record<string, unknown>>) is caught by Census
+    expectTypeOf<ErasedIn<ValuesPlant>>().toEqualTypeOf<never>();
+    // @ts-expect-error PT4: planted namespace function returning bare object is caught by Census
+    expectTypeOf<ErasedIn<SubPlant>>().toEqualTypeOf<never>();
+  });
+
+  it("RuntimeCut lanes keyedBy preserves string field names rather than unknown[]", () => {
+    type KeyedBy = RuntimeCut["lanes"][number]["keyedBy"];
+
+    // FLOW_STATE_ALLOW_UNKNOWN: today's erased type pinned beside the target
+    expectTypeOf<KeyedBy>().toEqualTypeOf<ReadonlyArray<unknown>>();
+    // @ts-expect-error T152 builds RuntimeCutKeyedBy
+    expectTypeOf<KeyedBy>().toEqualTypeOf<ReadonlyArray<string>>();
   });
 });

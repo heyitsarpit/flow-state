@@ -28,11 +28,15 @@ describe("Stories read(target), evidence by token", () => {
     // @ts-expect-error a state the definition does not declare
     void (order?.state === "PAUSD");
 
+    type StandingOrderId = (typeof StandingOrder)["id"] | undefined;
+
+    const pausedMachine = turnsOf(run, StandingOrder.E.Pause)[0]?.actor.machine;
+
     // Evidence is selected by token: a misspelt token, a name string, and with `actor` another
-    // definition's token fail to compile.
-    expectTypeOf(turnsOf(run, StandingOrder.E.Pause)[0]?.actor.machine).toEqualTypeOf<
-      string | undefined
-    >();
+    // definition's token fail to compile. Even on an erased `StoryRun`, the token's literal id stays.
+    // @ts-expect-error T152 builds literalMachineId
+    expectTypeOf(pausedMachine).toEqualTypeOf<StandingOrderId>();
+    expectTypeOf(pausedMachine).toEqualTypeOf<string | undefined>();
     expectTypeOf(
       turnsOf(run, StandingOrder.E.Pause, { actor: rent })[0]?.actor.machine,
     ).toEqualTypeOf<(typeof StandingOrder)["id"] | undefined>();
