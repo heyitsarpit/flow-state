@@ -1,18 +1,5 @@
 log V3
 
-note 2026-11-23T08:11:45Z
-    [decided: user 2026-11-23] "accepting": a read change is read.write(key, data) in a list, no undefined to decline,
-    empty list does nothing, one shape for writes, optimistic and the action (@plan.Pending D41). The action's name is
-    still open. Fix round goes to the T123/T124 builder.
-
-note 2026-11-23T08:16:53Z
-    [decided: user 2026-11-23] "i will take your recommendation": O.x.setData is cut with no replacement action;
-    fixtures write through writes (@plan.Pending D41, deferral with Reopen if).
-
-note 2026-11-23T08:19:32Z
-    [decided: user 2026-11-23] "yes looks good": read changes are read.set(key, value) and read.update(key, f),
-    replacing read.write; InvalidWrite becomes InvalidUpdate; the writes option keeps its name (@plan.Pending D41).
-
 note 2026-11-23T09:28:50Z
     [decided: user 2026-11-23] "we do need to delete things and run compaction … all those outdated files should be
     updated or deleted. use sonnets for execution and reviews": records cleanup and wk output filters run as two Sonnet
@@ -373,3 +360,11 @@ note 2026-11-26T07:34:39Z
 note 2026-11-26T07:36:57Z
     Amendment (2026-11-26, user): stress, sweeps and faults stay out of P4's exit and gates and T111; Tasks with no
     runtime state run as one builder and one close review. Commit: bb3755092.
+
+note 2026-11-26T08:28:43Z
+    Evicted 3 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
+    4a723a584 holds them.
+
+note 2026-11-26T08:28:57Z
+    T166 PASS at 4a723a584 (build 13:05-13:47, review done 13:58): default suite 148 s to 53 s; done; page
+    T166-lean-suite; eviction keeps pages from the last 3 days.

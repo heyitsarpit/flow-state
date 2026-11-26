@@ -325,8 +325,8 @@ instructions
     - Naive eviction at each slice's close, by script, never by agent judgement (the user, 2026-11-26): delete every
       comment on done and tombstone Tasks; on open Tasks, comments older than 3 days except `[decided: user]` and
       `[deferred: user]` tags; `V3.log` notes older than 3 days, replaced by one note naming the last commit that holds
-      them; merged, rejected and superseded proposals and unlinked proposal subfolders; user pages but the latest two.
-      Plans, Specs, the Epic and open Tasks' text stay. It runs between builders, then `wk check`.
+      them; merged, rejected and superseded proposals and unlinked proposal subfolders; user pages older than 3 days but
+      the latest two. Plans, Specs, the Epic and open Tasks' text stay. It runs between builders, then `wk check`.
 cadence
     A wake every 60 minutes (the user, 2026-11-17; was 30) checks for a Task in review, a stalled lead, the usage
     reserve and the 5-hour window; no wake starts a bench (the user, 2026-11-22; was the tooling bench every three

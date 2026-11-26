@@ -3880,7 +3880,7 @@ tasks
 
     T166
         title       A lean default suite: sweeps, seeds and faults checks behind FLOW_STRESS
-        status      review
+        status      done
         priority    high
         description
             The default test suite runs Stories, run rules, type tests and a small property tier only; deep and reload
@@ -3922,88 +3922,6 @@ tasks
               sequence, and together they stay fast (the user, 2026-11-26: "regular simple stories should be able to
               capture some deep sweep cases without being too slow").
             - Correctness: test gating only, so no fixture or Story is added; Types: none.
-        comment     2026-11-26T07:27:30Z
-            Baseline (Sonnet, 2026-11-26, at 8 workers): the default run is 345 files, 28,545 tests, about 326 s wall
-            and 2,410 s of CPU; no stress file or stress Story runs in it (vite.config.ts:412-419;
-            tests/rules/sweep.ts:525-528 keeps the stress slice out). Slowest: generated/profiles 289 s,
-            rules/sweep-0..7 about 1,200 s together (reload at every position), restore/corrupt and corrupt-session 209
-            s, generated/pairs-0..3 about 150 s, generated/sequences 60 s, rules/seeds 46 s. Moving sweep-1..7,
-            profiles, corrupt fuzzing and pairs behind FLOW_STRESS is about 60% of the CPU.
-        comment     2026-11-26T07:34:51Z
-            [decided: agent orchestrator 2026-11-26] One lead writes this Task's checks and builds it; no separate
-            requirements review (R47 allows dropping it for a Task with no state of its own: this one only gates test
-            files); the close review stands. Why: speed on a tooling Task. Reverse: the full requirements cycle.
-        comment     2026-11-26T08:17:08Z
-            Handed over for review (lead, 2026-11-26, commit 794e691bd): the default run is 52 s wall and 265 s of file
-            time, down from 148 s and 1,028 s, measured alone on this machine at 8 workers with vitest's JSON reporter.
-            Files: 345 to 335, tests: 28,545 to 27,472. The full default suite alone exits 1 with exactly T154's 58
-            reds. `nub run check` has 0 errors and 1 warning, which is already on HEAD (`src/core/lane-moves.ts` size).
-            `FLOW_STRESS=1` runs the 19 moved files and they pass (1,199 tests, 113 s). `tools/stress/select.test.ts`
-            passes: 86 stress files, 294 default.
-
-            Before and after, in seconds per file: profiles 117 to 0.8; sweep-0..7 375 to stress, replaced by
-            sweep-sampled-0/1 at 8.4 and 10.5; corrupt 34 to 1.4; corrupt-session 43 to stress; pairs-0..3 92 to stress;
-            sequences 27 to 1.8; rules/seeds 26 to 1.1; generated 13 to 2.2; checkout-fragments 29 to 3.7; kanban/board
-            15 to 2.2; home/probes 6 to 2.0; lifecycle (new) 1.1.
-
-            Moved behind `FLOW_STRESS`, with the default form each keeps:
-            - `rules/sweep-0..7` keep every position, three modes, and the double reloads. The default gets
-              `sweep-sampled-0/1`: every rest Story at 2 positions (its middle and its end), one mode per Story in turn.
-            - `rules/seeds` covers every Story under another world. The default runs the first rest Story of
-              each fixture.
-            - `generated/profiles` mixes and shapes move; the default keeps the seed-determinism check.
-            - `generated/pairs-0..3` are renamed `pairs-reach-*`; the default keeps no pair cells.
-            - `sequences` keeps every fixture's depth-2 row in `sequences.depth-two`; the default keeps transfers.
-            - `generated.test` runs every usual seed in `generated.usual`; the default runs seed 1.
-            - `restore/corrupt*` covers every fixture except draft; the default runs draft.
-            - The app tests' `sweptClean` now samples 2 positions. Pager and palette-menu Stories are in no manifest, so
-              `rules/sweep-apart` sweeps them at every position.
-            - Fault targets were repointed in context, record, sequence, tooling and admission faults.
-
-            Scripts: `test`, `test:stress`, `test:sweeps`, `test:pairs`, `test:seeds`, `test:fuzz`; each family script
-            is `FLOW_STRESS=1` plus a path filter.
-
-            Rules: of the 26 rules cited by moved files, 23 are still cited by a default test title. Changes C6 is still
-            cited in default source. Stress-only: WriteAhead R15 and WriteLanes I5, which only the pair sweep's
-            forbidden-cell table names.
-
-            Lifecycle Stories (`tests/rules/lifecycle.ts`): one test per fixture with saved records runs one fixed
-            sequence per name over its samples. The names are `refused forget of <actor>`, `dispose in flight` and `copy
-            around a reload`. They run with images, as the sequence sweep does, under every run rule; the dispose Story
-            also checks Actors I41 (every sent attempt ends). Local revert checks, all undone:
-            - forgotten-kept-mark-wins is caught on kanban, lanes and sign-in;
-            - refused-disposal-leaves-call is caught on 7 fixtures;
-            - the copy Story does not catch released-rows-kept, released-ending-heard or unsent-ending-loses-scope,
-              which the hand tests catch only by explicit assertions. It is proposed to follow up.
-
-            Sidecar review (Haiku, high): 14 findings.
-            - Accepted and fixed: stale comments (sequence-faults, select guard, profiles), "deep sweep" wording, the
-              firstSeed note, the seeds title.
-            - Accepted as intended: no default pair cells, position 0 dropped, the copy Story replaying the sends,
-              lifecycle kinds that apply only where a call exists.
-            - Rejected: Actors R9 and R19 left the default; reloads.test still cites them for every context Story.
-            - Left: the profiles assertion order nit.
-        comment     2026-11-26T08:24:49Z
-            Copy Story checks what each copy hears (commit 9750f0a45): reverts of released-rows-kept and
-            unsent-ending-loses-scope are caught on draft and undone; released-ending-heard is not, since it needs a
-            released head with a commit queued behind it in one copy's lane, which no fixture's samples reach (kanban
-            gets there only through the comment box's Save and Discard).
-        comment     2026-11-26T08:25:38Z
-            [decided: agent orchestrator 2026-11-26] released-ending-heard stays covered by T165's hand Story, not the
-            copy lifecycle Story. Why: reaching it needs kanban's Save and Discard in its samples, which would change a
-            fixture and every sweep built on it for a case one Story already pins. Reverse: add the two sends to
-            kanban's samples.
-        comment     2026-11-26T08:28:15Z
-            Close review (Opus reviewer, 2026-11-26, at 4ba701763): PASS. Default run alone at 8 workers: exit 1, 53 s
-            wall, 335 files, 27,472 tests, 58 failed, all T154's (tests/cli 51, catalog 5, construction-value 1,
-            silent-drops 1); no stress file runs, and select.test passes (86 stress, 294 default). Each family script
-            lists only its own stress files. Spot-checked Records R11, R5, Actors I43, Stories R16, Probe R1: each still
-            has a default test; WriteAhead R15 and WriteLanes I5 appear only in tests/generated/pairs.ts. lifecycle.test
-            passes on 14 fixtures (refused forget on 13, dispose on 12, copy on chat, draft, kanban); the copy Story
-            matches the released-ending-heard ruling. Sampled sweeps run the same sweep and swept checks; moved files
-            changed only name and gating; no outside imports or temporary names. Non-blocking, proposed follow-up: the 7
-            load Stories (ids with /load-) drop from up to 24 reload positions to 2 and no stress file sweeps them
-            deeper; draft's corruption runs only in the default, not under FLOW_STRESS.
 
     T167
         title       Lane follow-ups: one decoded subject, tagged flags, one phase table
@@ -4033,3 +3951,7 @@ tasks
               release batch.
             - Restore R3 and WriteLanes R10 and I15 no longer name a releasing lane; logged in `specs.log`.
             - Correctness: the Stories above in existing fixtures; Types: none.
+        comment     2026-11-26T08:28:42Z
+            Routed from T166's close review (4a723a584): the 7 load Stories (ids with /load-) dropped from up to 24
+            reload positions to 2 with no stress file sweeping them deeper, and draft's corruption test runs only in the
+            default suite, not under FLOW_STRESS; add both to the stress families.

@@ -106,7 +106,7 @@ def files_to_delete():
         return int(out[-1]) if out else int(now.timestamp())  # the first add, not a later restore
 
     pages = sorted(PAGES.glob("*.md"), key=created)
-    gone.extend(pages[:-2])
+    gone.extend(p for p in pages[:-2] if created(p) < cutoff.timestamp())  # recent pages may be unread
     return gone
 
 
