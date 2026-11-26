@@ -1235,6 +1235,10 @@ tasks
             (tests/host/publication.test.ts, tests/actors/life.test.ts, tests/write-lanes/timeout.test.ts) wrap
             interruptible Effects; their 13 faults run alone are each caught on an assertion. A whole nub run faults,
             which would find any other, is the user's call. Section 7's items are on T146.
+        comment     2026-11-26T04:29:28Z
+            Fix round re-review: PASS at 5eaf67ff6. locks-rejection-hangs caught alone in 6 s, unchanged run included,
+            so on the O7 row's assertion, not a time limit; publish-ignores-owed-mail and ensure-while-disposing-runs
+            also caught alone in 6 s each.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -3657,6 +3661,10 @@ tasks
             writer (perform's return is discarded, onExit fills the slot). Faults alone after: the seven sequence twins,
             summary-drops-store, step-left-unsettled. Suite alone at 66b292050: exit 1, 58 failed, all T154's. Routed to
             @task.V3.T165: decline, seed 25, displaced-subject-dropped.
+        comment     2026-11-26T04:29:28Z
+            Fix round re-review: PASS at 5eaf67ff6. depthsHold is stricter than the old three expects and has its own
+            row; restoredWrong now skips only on a batch landed at or before the first cut; queued and the verb fallback
+            are gone (fault re-aimed); Image and Clear pinned. No check weakened.
 
     T148
         title       Slice: Plan-to-types parity
