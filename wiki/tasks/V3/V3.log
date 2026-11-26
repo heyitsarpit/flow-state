@@ -393,3 +393,16 @@ note 2026-11-26T11:31:29Z
 
 note 2026-11-26T11:57:56Z
     Amendment (2026-11-26, user): bumped @epic.V3 skill pin from workflow@0f65845 to workflow@f575693.
+
+note 2026-11-26T12:09:33Z
+    Run resumed at 609ef9ac2 on @task.V3.T111 (requirements checkpoint ef7ee4309); 0 live agents. Started caffeinate,
+    hourly cron, and T111 requirements lead (pro).
+
+note 2026-11-26T13:10:49Z
+    T111 requirements committed at 1cb87e7a6 (51 pending tests, 53 type pins, 3 views); starting requirements review
+    (pro + 2 flash sidecars).
+
+note 2026-11-26T13:25:59Z
+    T111 requirements review (1cb87e7a6): ISSUES (9 blockers, 4 nits). Delegated ruling: ./react & 4-export minimal
+    surface match @plan.React/@plan.Package/T30 split; StoryRun.reports added as small test-API field (user's read).
+    Routing to T111 requirements lead.

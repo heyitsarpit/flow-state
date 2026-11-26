@@ -1737,6 +1737,93 @@ tasks
             useActorByRef(basket, {}); const stepper = useActor(StepperMachine); const count = useView(form, (s) =>
             lineCountOf(s.memory.lines)); const dir = useView(stepper, (s) => heldDirectionOf(s.memory.held)); pinned
             in code:packages/flow-state-v3/tests/pending/types/react.test-d.ts.
+        comment     2026-11-26T13:24:44Z
+            Requirements review (1cb87e7a6): ISSUES — 9 blockers, 4 nits, 1 ruling needed.
+
+            Red baseline verified at 1cb87e7a6: Node pending 7 pass / 19 fail (26 across 5 files; inert.test.ts 4/4 and
+            edge.test.ts R16 3/3 pass as guards), effect-tsgo tsc fails on missing src/react/index.ts (23/12/20/28
+            errors across react.test-d.ts and the 3 pending .tsx views), Chrome 146 2 pass / 23 fail (1.82s), Safari
+            26.6 2 pass / 22 fail / 1 skipped display-bound (7.28s). Hygiene: zero temporary record names or outside
+            imports in T111 pending files.
+
+            Blocking findings:
+            1. False pass / Step 9 (tests/pending/browser-slice/browser-slice.browser.test.ts:622-768, 770-877;
+               fixture/test): FIXTURE_LOADERS fires only 1 firstSend of samples[0], skips rt2 restore on
+               player/search/sign-in/sync where samples[0] target is unpersisted (sign-in has persisted samples[1..8] +
+               reload stories), runs zero fixture reload Stories against real IndexedDB (T111 explicit False pass), and
+               checkout-view/order-view never reload.
+            2. number-input S6 untestable (fixtures/number-input/pending/order-view.tsx:49,169-182;
+               browser-slice.browser.test.ts:822-875; fixture/test): OrderEditor wraps LineStepper under showSteppers so
+               showForm=false unmounts both (cannot hide form first while stepper stays mounted), LineStepper also
+               ensures basket directly, pointerup fires immediately before unmount (no active hold), and post-remount
+               asserts only data-save=Idle.
+            3. Contradictory local-identity adoption rule & missing Story (P4.task:1671-1673;
+               react-binding.test.ts:403-563; browser-slice.browser.test.ts:513-583; Flow core/test): invented 'Create
+               disposes in-flight-only unused predecessor' directly contradicts React O3 (React.plan:158) and
+               incarnations.ts:317-320 (isInFlight clears Grace). Waiting GRACE_WAIT_MS (or zero wait) while gate holds
+               archiveCard on the wire wrongly expects second/remounted to receive Archived while first still owns the
+               in-flight lane; also missing required Story of the wrong ending for oldest-first adoption
+               (@proposal.host-foundations-consult Q5).
+            4. Incomplete state inventory (P4.task:1668-1670,1682-1683; src/core/life.ts, alarm-drift.ts,
+               disposal.ts:19-26; src/host/testing/run.ts:880,1614; Flow core/testing): ProviderAcquire/ProviderRelease
+               transitions across Life states (Booting during mount before ready(), Disposing, Failed, Disposed,
+               Stopped) and Alarm.ProviderGrace updates in alarm-drift.ts / disposal.ts are unspecified;
+               StoryRun.reports conflates pagehide reports with run.ts:880 late cleanups, which must keep scriptFault at
+               run.ts:1614 when post-dispose.
+            5. Untested Backoff empty-waiting branch (src/host/edge-table.ts:230-247;
+               tests/pending/browser-slice/edge.test.ts:91-115; Flow edge/test): HeadRefused with only tickets builds
+               empty Waiting in both Out (rest>0) and Backoff (rest=0); edge.test.ts covers only rest>0, missing
+               Backoff + Wake empty write.
+            6. Vacuous hidden-tab restore proof (browser-slice.browser.test.ts:153-223; test): captureMs: 0 +
+               sleep(30) + rt1.dispose() flushes without needing hidePage, and rt2.ready()/render runs before
+               showPage(), failing to prove hide-flush on uncaptured state or resume-only-after-show semantics.
+            7. Missing React O1-O4 / Host R2 & Condition-3 guards (react-binding.test.ts:238-388; test/tooling): lacks
+               unrelated sibling non-rerender check (Host R2/I2), discarded-render zero-trace check, same-scope new
+               setup object reuse + runtime= prop non-dispose + non-suspending render while ready() pends + ready()
+               failure -> ErrorBoundary (React O1), useView ForeignActorRef rejection, pre-attach snapshot & FIFO send
+               buffering (React O2/O3); Condition-3 regex misses DisposeRuntime and non-allowlisted Input.* calls.
+            8. Dangerous Host.report test without observer (tests/pending/browser-slice/surface-reports.test.ts:36-74;
+               test): asserts globalReports === [] without attaching Internals.onReport, which would silently swallow
+               uncaught production errors if implemented; attach Internals.onReport and add negative guard that
+               unattached runtime still reaches globalThis.reportError.
+            9. Public types PT2/PT7/PT8 gaps (tests/pending/types/react.test-d.ts:1,132-168,212; tooling/types): staged
+               in tests/pending/types/ against PT8 with whole-file oxlint-disable at :1, hardcodes expanded
+               stepper.setProps shape instead of derived props patch (PT2), :212 toBeObject() is non-exact (PT7), and
+               lacks negative pins on LocalActor.setProps and useActorByRef(...).setProps. Note moving to tests/types/
+               requires src/react/ boundary so negative pins do not hit TS2578 on any imports.
+
+            Non-blocking nits:
+            - Pending lint traps before leaving pending/: JSON.stringify (dev-workclock-and-routed.test.ts:172,
+              browser-slice.browser.test.ts:675, checkout-view.tsx:129), Effect.sleep
+              (dev-workclock-and-routed.test.ts:76,97,141; surface-reports.test.ts:65,115), setTimeout outside
+              tests/browser/ (react-binding.test.ts, inert.test.ts:65), as never / as unknown as casts, _tag string
+              compares, hand-typed callbacks, unknown in checkout-view.tsx:24, duplicate rowStatus across all 3 .tsx
+              views, temporary browser-slice/ folder name, and fixtures/*.tsx missing from tsconfig.json include.
+            - Hide-handler timing (browser-slice.browser.test.ts:265-313): <250ms threshold hides measured
+              syncUsPerActor and strictWriteMs on green runs; log them unconditionally for the user read at close.
+            - React state inventory: add pre-attach setProps single replaceable slot and ready() ErrorBoundary flow
+              before build.
+
+            Sidecar dispositions:
+            - Sidecar 1 (blind spec-checker): Accepted #1 (PT8/oxlint-disable), #3 (Step 9 false pass), #4 (S6
+              order-view), #5 (broken oldest-first + missing Story), #6 (vacuous hidden-tab), #8 (Condition-3 regex), #9
+              (lint nits), #10 (reds). Changed #2 (accepted :212 non-exact, PT2 setProps echo, missing
+              LocalActor/useActorByRef setProps negative pins; rejected Package O1 helper-type complaint and :140 which
+              is PT4 widening beside :138). Changed #7 (accepted missing React O1-O4/Host R2/pre-attach/discarded-render
+              checks; rejected drainYield & standalone onEmit already covered by @task.V3.T156 / deferred
+              to @task.V3.T30).
+            - Sidecar 2 (adversary): Accepted #1 (ProviderGrace Life/alarm-drift/disposal), #2 (local-identity
+              adoption), #3 partly (accepted StoryRun.reports vs late scriptFault blocker; pre-attach setProps as nit),
+              #4 (HeadRefused Backoff rest=0 gap), #5 (PT8/PT2), #7 (duplicate rowStatus/unknown), #9 partly (accepted
+              R23 pagehide cleanup check + surfaced unattached globalReports bug in surface-reports.test.ts:36-74), #10
+              partly (print hide timings as nit; bfcache/locks belong in @task.V3.T27), #11 (Authority stop on ./react
+              exports). Changed #6 (accepted lint nits; rejected Host.of in tests as legitimate). Changed #8 (accepted
+              Host A item 3 tracking + browser-slice/ rename nit; rejected R23 Spec-id tag rejection per AGENTS.md).
+
+            Ruling needed (@epic.V3 Authority / User's read):
+            - Confirm package.json ./react subpath entry point and minimal export surface { FlowProvider, useActorByRef,
+              useActor, useView } (deferring useOnEmit, useNow, Hydrate, and useActor({ props }) to @task.V3.T30, using
+              actor.setProps/onEmit bridges in fixtures meanwhile) plus StoryRun.reports test API.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done
