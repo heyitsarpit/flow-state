@@ -4027,4 +4027,9 @@ tasks
             - A before-and-after time per file and in total is in a Task comment, from vitest's JSON reporter on the
               same machine.
             - Every Spec rule a moved file cites is still cited by a default test, or is listed as stress-only.
+            - For every fixture with saved records, a few named lifecycle Stories in the default suite cross the risky
+              pairs the deep sweep found bugs in: a store refusal with forget and re-ensure, a dispose while a call is
+              in flight with a store refusal, and a copy removed and re-added around a reload; each is one recorded
+              sequence, and together they stay fast (the user, 2026-11-26: "regular simple stories should be able to
+              capture some deep sweep cases without being too slow").
             - Correctness: test gating only, so no fixture or Story is added; Types: none.
