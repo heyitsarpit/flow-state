@@ -14,7 +14,8 @@ import {
 } from "./sweep-probes.ts";
 
 // The stress tier's depth per fixture, each fixture its own shard under the 10-minute proof cap:
-// depth 5 where it fits; where it does not, depth 4, the depth its shard reached under the cap (a
+// depth 5 where it fits, palette 6 (34.8 s at depth 5, about 5x a depth); where it does not, depth
+// 4, the depth its shard reached under the cap (a
 // stress run with four shards at once took 688 to 1,479 s at depth 5 for these; session is held
 // at depth 3, 58.6 s alone at depth 3).
 export const DEEP: ReadonlyArray<readonly [id: string, depth: number]> = [
@@ -39,7 +40,7 @@ export const DEEP: ReadonlyArray<readonly [id: string, depth: number]> = [
   ["chat-composer", 5],
   ["shop", 5],
   ["shop-store", 4],
-  ["palette", 5],
+  ["palette", 6],
   ["home-hub", 5],
   ["bank-orders", 5],
   ["transfers-step-up", 5],

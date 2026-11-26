@@ -379,8 +379,8 @@ Stripe's 3-D Secure flow (<https://docs.stripe.com/payments/3d-secure>, not chec
       checkout and its read (Actors R23; Operations R8, R9; corrected 2026-11-25: the row said quarantined, which
       @task.V3.T123's release rule replaced). No source. red: `shop/status-check-cleanup-dies`
       (`tests/shop/cleanups.test.ts`), owner @task.V3.T100.
-    - [ ] `runPromise` from a host (Actors R27). Built as host tests (`src/host/runtime.test.ts`); left: a Story
-      step that calls it, owner @task.V3.T97 (host tests on Story and Fake).
+    - [x] `runPromise` from a host (Actors R27). built: `tests/actors/run-promise.test.ts`, over the public route
+      (the Runtime API rule, @task.V3.T97 Q2): no Story word calls it.
     - [ ] CleanupFailed under load: L1 × 16 unsure checkouts, each check's abort hook dying or failing, then the
       session's close: one CleanupFailed per cleanup, the services' last. red: `shop/stress-many-checks-cleanups-fail`
       (`tests/shop/cleanups.test.ts`). Step samples offering `disposeRuntime` over the failing port fakes, as a new
@@ -743,10 +743,11 @@ kamp.us for rows restored after a failure.
     - [x] L5, S6 child-first and forget-with-hold: a burst of five lost transfers, the form then the customer
       disposed, the account forgotten with its holds and two boots. built: `transfers/forget-with-holds`
       (`tests/actors/runtime-life.test.ts`). Step samples offering hold, drop and release words for
-      `unsettledWrites`: left: proposed for @task.V3.T146 (lifecycle sequences in the generated tests).
+      `unsettledWrites`: built: the sequence sweep's hold, release and lose words (`tests/generated/sequences.ts`,
+      the transfers probes 'forget with a hold out' and 'sends while held'), @task.V3.T146.
     - [ ] CleanupFailed under load: the rule is shown on shop's L1 Story; transfers' own case waits on the deadline
       race fix (`transfers/interrupt-cleanup-fails`), then joins at L1. left: owner @task.V3.T100. HoldForgotten
-      under load: left: proposed for @task.V3.T146, the generator's lifecycle sequences.
+      under load: built: the transfers shard's 'forget with a hold out' probe (`tests/generated/sequences.ts`).
 
   - **Tabs, the lock and the store (@task.V3.T112, @task.V3.T156; Host R5, R7, R16, R17, I11, I12, I27):**
     - [x] A frozen tab that lost its lock resumes and sends: refused fenced (D50). built: `transfers/zombie-tab`.
@@ -1096,7 +1097,8 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
     - [x] Load: L5, 64 runs in a row under held answers, each told once in order. built: `palette/load-told-burst`. L5,
       200 props patches in a row while the palette's run is held, served in order. built: the host test in
       `menu.test.ts`.
-    - [ ] Samples with E codes for props patches: left: @task.V3.T97, needs a generator word that sends props.
+    - [x] Samples with E codes for props patches: built: `samplesOf` over a machine Story
+      (`tests/generated/samples-edges.test.ts`, Palette/Menu), @task.V3.T97.
   - [x] **Usual:** open, search, run (have). Pages are the items of their command. Copies
     [command.test.ts:193][ui-command] "pages are the items of the command with that value". built: `palette/usual`,
     `tests/command-palette/palette.test.ts` (PALETTE-PAGE-1).
@@ -1552,8 +1554,9 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     - [x] Reasons and preferences: built: `kanban/toaster-kind-changed`, `-hidden-hovered`, `-preferences-live`.
     - [x] Load, structure, edges: built: `kanban/load-toaster-burst` (L5, S8), `-full` (E4, S2), `-edges` (E1, E5),
       `-far-length` (a refused start's issue raised once); samples `kanban-toaster`.
-  - **Card menu (@task.V3.T130; `tests/kanban/menu.test.ts`):** local, by `Story.machine`; machine Stories join no
-    manifest, so samples and the bench entry are left: @task.V3.T97 (a step-level `props` word for the generator).
+  - **Card menu (@task.V3.T130; `tests/kanban/menu.test.ts`):** local, by `Story.machine`; its props samples are
+    built by `samplesOf` over a machine Story (`tests/generated/samples-edges.test.ts`, Kanban/CardMenu); the bench
+    entry is left: machine Stories join no manifest.
     Sources: the `menu-*.test.ts` files of [ui-menu-pending][ui-menu-pending] and [ui-menu-unmount][ui-menu-unmount]
     and their siblings (mapping on @task.V3.T130).
     - [x] Usual: built: `kanban/menu-usual`, `-read-only`, `-priority`.

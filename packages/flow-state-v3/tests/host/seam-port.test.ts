@@ -4,7 +4,7 @@ import { disabledFaults, faults } from "../faults.ts";
 
 // Flow's own host tests run on Story and Fake only (Host R8: no Story route skips the verdict; a
 // test that wants rules is a Story), and the test seam that drove a Runtime beside them, with its
-// own store, host and seed, is gone. Red until the port lands: the seam and its importers exist.
+// own store, host and seed, is gone.
 
 const PACKAGE = new URL("../../", import.meta.url);
 
@@ -154,8 +154,9 @@ describe("each ported host test is a Story test citing the same rules (Host R8, 
         .map(text)
         .join("\n");
 
-      const moved: ReadonlyArray<string> =
-        Object.entries(MOVED).find(([f]) => f === file)?.[1] ?? [];
+      const moved: ReadonlyArray<string> = Object.entries(MOVED).find(([f]) => f === file)?.[1] ?? [
+        `${file} is missing from MOVED`,
+      ];
 
       const lost = moved.filter((name) => !faults.some((f) => f.name === name));
 

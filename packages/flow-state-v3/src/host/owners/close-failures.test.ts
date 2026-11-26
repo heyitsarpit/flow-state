@@ -259,13 +259,14 @@ describe("a cancel by key (Actors R23; Restore R10)", () => {
     );
 
     const answers: Array<boolean> = [];
+    const interrupted: Array<string> = [];
 
     const edge = makeEdge(tab.platform, work, {
       captureMs: 0,
       store: () =>
         Store.of({
           load: Effect.succeed(new Map()),
-          write: () => hung(Effect.void),
+          write: () => hung(Effect.sync(() => void interrupted.push("k"))),
           clear: Effect.void,
         }),
       capture: () => undefined,
@@ -287,6 +288,7 @@ describe("a cancel by key (Actors R23; Restore R10)", () => {
     tab.settle();
     tab.perform(TestClock.adjust(60_000));
 
+    assert.deepStrictEqual(interrupted, ["k"]);
     assert.deepStrictEqual(answers, []);
     assert.deepStrictEqual(edge.view().phase, flying);
   });

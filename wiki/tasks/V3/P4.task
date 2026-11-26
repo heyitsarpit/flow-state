@@ -3560,6 +3560,12 @@ tasks
             profile), summaries 48, 247, 1,190, 5,645 at depths 2 to 5, no findings, 34.8 s. So palette is swept at its
             real count, 5 keys, under the cap, outside Q4's assumed two; at about 5x per depth, depth 6 (near 175 s)
             also fits the cap, for the close's shard run.
+        comment     2026-11-26T02:05:08Z
+            Finding for routing (builder 5, close review sidecar, checked): the declines before a lane's table
+            (code:packages/flow-state-v3/src/core/lanes.ts#decline: Unencodable, NoPersistence, StorageFailure,
+            Rejected) are routed Route.Current() with no lane, so a fragment copy's declined commit is owed under the
+            root's scope, the class fixed in lane-moves.ts at c0b205f7e; commit already holds the owner. No row shows it
+            yet; owner: Changes (fragments), routed to the orchestrator, not fixed in this slice.
 
     T148
         title       Slice: Plan-to-types parity
