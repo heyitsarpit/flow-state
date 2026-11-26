@@ -34,49 +34,10 @@ note 2026-11-23T02:46:59Z
     Amendment (2026-11-23, the user): loop findings merged into the Epic's instructions and @convention.fixtures.
     Commit: d8cc27a6.
 
-note 2026-11-23T02:49:10Z
-    Run resumed at workflow@4f316bf: tree clean at 47556c2f, no live agents, cron 7 * * * * and caffeinate set, weekly
-    usage 0%. Current: slice T21 (T121 to T124). First action: one requirements lead (Opus, high) over all four.
-
-note 2026-11-23T04:20:26Z
-    T21 requirements done (f8422ce8, bf811de7; review ISSUES folded in). Routed by orchestrator: T122/T123 freeze items
-    and fault guard-reads-other-subject to T109, T124 adoption to T48. Catalog rows still unwritten go back to the
-    requirements lead before the build.
-
-note 2026-11-23T04:21:28Z
-    Owners for T21's unowned step-4 features: progress, idempotency, late endings to T121; optimistic to T122;
-    placeholder to T123; subscribe.each to T25. Requirements lead told to add them.
-
-note 2026-11-23T04:35:06Z
-    T21 requirements closed at 0e0e5c03. Build runs as two leads in turn (T121+T122, then T123+T124), each writing its
-    Tasks' remaining catalog rows red first; see T21's comment.
-
-note 2026-11-23T04:35:49Z
-    Build lead started on T121 and T122 (Opus, medium); T123 and T124 follow with a fresh lead.
-
-note 2026-11-23T06:32:28Z
-    T121 and T122 in review (build 4dc210eb). Close review started before the T123/T124 build. Two stress timeouts
-    routed to T117; their limits stay unless the user relaxes them.
-
 note 2026-11-23T06:40:02Z
     [decided: user 2026-11-23] "willing to relax now so we can focus on feature instead of performance now": the
     durability and laneBound stress limits are re-measured and raised. Scope: those two limits; T117 keeps the speed
     work.
-
-note 2026-11-23T06:55:52Z
-    T121 done (close review PASS at 4dc210eb). T122 ISSUES, three blockers; fix round goes to its builder, B1 runs a
-    read's request under the Runtime. Five items routed (T56, T97, T123, T124, specs.log).
-
-note 2026-11-23T07:49:52Z
-    T122 fix round done (456e1264), back in review; the review returns to its reviewer. Builder's API call
-    resource.write(key, data) for optimistic and writes is for the user's read.
-
-note 2026-11-23T07:58:57Z
-    T122 done (close review 2 PASS at 456e1264). resource.write(key, data) goes to the user as a Plan O3/O5 change; T123
-    and T124 build next with a fresh lead.
-
-note 2026-11-23T07:59:32Z
-    Build lead started on T123 and T124 (Opus, medium).
 
 note 2026-11-23T08:11:45Z
     [decided: user 2026-11-23] "accepting": a read change is read.write(key, data) in a list, no undefined to decline,
@@ -91,30 +52,10 @@ note 2026-11-23T08:19:32Z
     [decided: user 2026-11-23] "yes looks good": read changes are read.set(key, value) and read.update(key, f),
     replacing read.write; InvalidWrite becomes InvalidUpdate; the writes option keeps its name (@plan.Pending D41).
 
-note 2026-11-23T09:09:32Z
-    T123 and T124 in review (1c4bf6b5); close review returns to the slice's reviewer. Ruled: the three reds reading
-    optimistic values through value are test-side wrong (T123 comment).
-
 note 2026-11-23T09:28:50Z
     [decided: user 2026-11-23] "we do need to delete things and run compaction … all those outdated files should be
     updated or deleted. use sonnets for execution and reviews": records cleanup and wk output filters run as two Sonnet
     leads beside the V3 run.
-
-note 2026-11-23T09:35:32Z
-    T123 and T124 close review 1: ISSUES (1c4bf6b5). Fix round to their builder with the seam bug (optimistic holds its
-    entry) and the O6 entry row; a bad writes target rejects the batch per Plan O5. Freeze placement to T109.
-
-note 2026-11-23T09:37:26Z
-    T123/T124 builder rotated out near its context limit (resume note 89679d5a); a fresh build lead took the fix round.
-
-note 2026-11-23T09:52:34Z
-    AGENTS.md points agents at the narrowed wk read commands (wk agenda @id, --open, --limit); --full and --all only
-    when every row is needed.
-
-note 2026-11-23T09:59:48Z
-    Records cleanup (the user, 2026-11-23): deleted 6 absorbed files; last commits 3a84b878 (invariant-audit,
-    fixture-catalog-check, rules-cohesion), c3fd18e6 (conventions), 9fda6b6d (review-specs), 37e70116 (review-tasks).
-    Verdicts and the user's list: @review.records-cleanup.
 
 note 2026-11-23T10:09:40Z
     [decided: user 2026-11-23] "proposal frontmatter should get a description field which the wk cli uses": records get
@@ -129,32 +70,13 @@ note 2026-11-23T10:37:09Z
     [decided: user 2026-11-23] "we need to mention a line in AGENTS.md to make sure this doesn't happen again": a
     proposal's status changes in the commit that accepts, merges or rejects it (AGENTS.md, Workflow).
 
-note 2026-11-23T10:37:35Z
-    T123 and T124 back in review at 7ce526a3 after their fix round; close review 2 returns to the slice's reviewer. nub
-    run check's check:plans fails on a wk bug (wk list rejects frontmatter description); fix under way in spec-lang.
-
 note 2026-11-23T10:44:07Z
     [decided: user 2026-11-23] "do not commit the skills, i need to read the diff": skill edits are applied uncommitted
     for the user's read; the Epic's skill pin stays at 4f316bf until the user commits.
 
-note 2026-11-23T10:48:45Z
-    T123 and T124 done (close review 2 PASS at 7ce526a3, seams across T121 to T124 hold). Page
-    page T21-reads-and-operations written; slice T21 waits on the user's read before its close. Loop findings 1-5
-    proposed.
-
-note 2026-11-23T11:22:08Z
-    Run paused (2026-11-23, the user): records compacted (9936f1bc), cron removed, caffeinate stopped. Resume: the user
-    reads page T21-reads-and-operations, then close slice T21 and start the next P4 slice; skills proposal waits on the
-    user's Q1-Q3.
-
 note 2026-11-23T12:22:14Z
     [decided: user 2026-11-23] Commit 6b7288e in the 2026-11-15T10:02:30Z note is the skills library's (workflow/skills,
     2026-11-14), pinned by 66d49f38.
-
-note 2026-11-23T12:42:16Z
-    Run resumed at a1ed87f0 (orchestrator, 2026-11-23): next slice @task.V3.T56 by P4's Order (the 2026-11-22 Order
-    supersedes the 2026-11-19 hold on T56); requirements lead starting. Slice T21's close still waits on the user's read
-    of page T21-reads-and-operations; skills Q1-Q3 still open. Cron 7 * * * *, caffeinate on.
 
 note 2026-11-23T12:51:25Z
     [decided: user 2026-11-23] "i have read T21-reads-and-operations.md": slice T21 closed. Its loop findings 1-5 in
@@ -164,33 +86,13 @@ note 2026-11-23T12:51:29Z
     Skills update merged (the user, 2026-11-23): applied in the skills library at 0f65845, which the Epic pins;
     the workflow-skills-update proposal deleted (full text at a1ed87f0).
 
-note 2026-11-23T13:18:54Z
-    T56 requirements in at 5d62f215 (14 reds); fixtures-proof gaps sent back to the requirements lead before the
-    requirements review. Open for the user: changed key Schema, Plan's OldVersion hold vs Spec's carried lane (T56
-    comment 13:17:27Z).
-
 note 2026-11-23T13:26:43Z
     [decided: user 2026-11-23] Q1 B: a changed key's lane is carried and other keys send; Plan change in @plan.Pending
     D42, decision on @task.V3.T56.
 
-note 2026-11-23T13:29:08Z
-    T56 fixtures gaps closed at eb4e8da6 (D42 folded in); requirements review started (Opus lead, five Haiku sidecars).
-
-note 2026-11-23T13:36:40Z
-    T56 requirements review ISSUES at e908a7d6 (dispose clears the kept mark; two old tests to flip; Records Fates
-    text); fix round back to the requirements lead.
-
-note 2026-11-23T13:41:10Z
-    T56 requirements fix round in at b8c5a989 (the close review checks it); building lead started.
-
 note 2026-11-23T14:05:29Z
     [decided: user 2026-11-23] Lifecycle sequences 3 to 5 steps deep in the generated tests: new @task.V3.T146 under
     slice Host B (@task.V3.T136).
-
-note 2026-11-23T14:37:50Z
-    T56 in review at 1846ae9f (codecSig A); close review sent to the requirements reviewer. Open for the user: Records
-    I12, whether a row parked at Runtime disposal is saved (three inverted tests). unsettledWrites step samples moved to
-    @task.V3.T146.
 
 note 2026-11-23T14:48:19Z
     [decided: user 2026-11-23] Q2: a known never-sent Attempt ends NotSent after a reload, even when parked at Runtime
@@ -200,28 +102,6 @@ note 2026-11-23T14:52:59Z
     [decided: user 2026-11-23] Narrow unknown endings to what the runtime can prove, later: new draft @task.V3.T147 in
     P9.
 
-note 2026-11-23T15:00:26Z
-    T56 close review ISSUES at 0da868be (uncaught dispose fault, kept records' report code, Q2 NotSent); fix round back
-    to the builder.
-
-note 2026-11-23T15:30:55Z
-    T56 fix round 1 in at fe367732; fix round 2 sent before the close review (displaced Attempt saved, held-store case
-    unknown Restored, I15 fault).
-
-note 2026-11-23T15:42:30Z
-    T56 back in review at dda149fa after fix round 2; close review returns to its reviewer.
-
-note 2026-11-23T15:49:11Z
-    T56 done (close review 2 PASS at e4d41686). Page page T56-release-versions written; loop findings 6-9 proposed.
-    Next slice: Fragments (@task.V3.T133).
-
-note 2026-11-23T15:49:27Z
-    Slice Fragments (@task.V3.T133: T109, T110) started; requirements lead at high effort.
-
-note 2026-11-23T16:47:56Z
-    Fragments requirements in at e1be8df8 (64 reds); fixtures gaps sent back to the requirements lead. Open for the
-    user: reset at boot and whenAbandoned; actor disposal vs Changes R16; resetOn's Schema shape.
-
 note 2026-11-23T17:04:57Z
     [decided: user 2026-11-23] Q3 B+report and Q4 R16 default with a per-cancel dispose option, on @task.V3.T109.
 
@@ -230,21 +110,9 @@ note 2026-11-23T17:09:47Z
     dropped with its owner, kept work moves to an owner that outlives it, and manual escape hatches are rare and
     explicit. Applied first to @task.V3.T109's Q4.
 
-note 2026-11-23T17:14:33Z
-    Fragments requirements complete at 205b98bf (108 reds, Q3 and Q4 folded in); requirements review started. Open for
-    the user: Q5 resetOn's Schema site, Q6 an exit as a guarded alternative, Q7 Story.fragment names.
-
 note 2026-11-23T17:30:36Z
     [decided: user 2026-11-23] Flow.exit, Flow.callback, Flow.guard lowercase; @plan.Pending D43; rename under way in
     the fixtures and reference apps.
-
-note 2026-11-23T17:32:29Z
-    Fragments requirements review ISSUES (Changes Invariants unchecked per step, frozen-copy raise, R17 life-held, weak
-    checks, three Spec cases); fix round to the requirements lead after its rename.
-
-note 2026-11-23T17:42:38Z
-    Fragments requirements fix round in at 698a07a3 (the close review checks it); rename at 7225f9d7; building lead
-    started in a fresh 5-hour window.
 
 note 2026-11-23T17:42:44Z
     [decided: user 2026-11-23] "T56-release-versions.md has been read": slice T56's page is read, so the Fragments slice
@@ -258,75 +126,12 @@ note 2026-11-23T20:07:38Z
     [decided: user 2026-11-24] Plan-to-types parity slice @task.V3.T148 (T149 to T152) added to P4 before the host
     slices, from the 2026-11-24 type audit.
 
-note 2026-11-23T23:38:34Z
-    Fragments T109 and T110 at review (builder through 97f8d628); slice close review sent to the requirements reviewer.
-    For the user: two stress limits raised by the builder (fragment copy cost), held as a decision.
-
-note 2026-11-24T00:18:39Z
-    Fragments close review ISSUES at c07d0961 (copies restarted on add, raise order after reorder, .each without by
-    drops entries, 10 faults missing, Unhandled evidence, sweeps without instance rules); fix round to the builder. For
-    the user: raised limits and the thinner load sweep (copy checks and whole-record re-encode per turn).
-
-note 2026-11-24T00:19:53Z
-    Fragments builder rotated out at its fourth compaction before the fix round (resume note on @task.V3.T109); a fresh
-    building lead takes the fix round.
-
-note 2026-11-24T01:07:22Z
-    Fragments fix round in at f3419911 by a fresh builder; T109 and T110 back at review; re-review sent to the close
-    reviewer.
-
-note 2026-11-24T01:18:15Z
-    Fragments re-review ISSUES at 173eef6a (alarm handed to a reset trait's successor; memory field and slot name clash
-    accepted; X3 and disposal faults plantable together); fix round 2 to the builder. T110 acceptance wording amended
-    (Turn record skipped, list order).
-
-note 2026-11-24T01:36:35Z
-    Fragments fix round 2 in at 1324c36b; re-review sent.
-
-note 2026-11-24T01:47:07Z
-    Fragments re-review 2 ISSUES at db7baeed: a commit issued in the turn that ends its copy is dropped (lost write);
-    fix round 3 to the builder.
-
-note 2026-11-24T02:01:49Z
-    Fragments fix round 3 in at 988d4372 (ending-turn commands kept); re-review sent.
-
-note 2026-11-24T02:12:16Z
-    Fragments T109 and T110 done (close review PASS at f6dd7bb9). Page page T133-fragments written; loop findings 10-13
-    proposed. Slice T133 closes when the user reads the page and rules on the raised limits and the thin load sweep.
-    Next slice: Channels (@task.V3.T77).
-
-note 2026-11-24T02:12:27Z
-    Slice Channels (@task.V3.T77: T127, T76, T128) started; requirements lead at high effort.
-
-note 2026-11-24T03:00:52Z
-    Channels requirements written (@task.V3.T77): 52 runtime reds in tests/pending, the slice's type reds in
-    tests/types/channels.test-d.ts; five questions for the user in the lead's report. Next: the requirements review.
-
-note 2026-11-24T03:04:34Z
-    Channels requirements in at fbd1933e (52 runtime reds, 7 type reds in tests/types); gaps round and rulings Q2, Q4,
-    Q5 sent to the requirements lead. For the user: Q1 the Plan's onProps text (Pending), Q3 the new public names (P,
-    emits, Props, Emits, Emitted, PropsChanged, InvalidProps, guards).
-
 note 2026-11-24T03:11:02Z
     [decided: user 2026-11-24] Channels Q1 (@plan.Pending D44) and Q3 names accepted; Fragments' raised limits and
     thinner load sweep accepted, @task.V3.T117 wins them back.
 
 note 2026-11-24T03:17:48Z
     [decided: user 2026-11-24] Last-will rule for ending-turn commands: new @task.V3.T153 in the Channels slice.
-
-note 2026-11-24T03:29:54Z
-    Channels requirements complete at 7a47a5f5 (61 runtime reds, 7 type blocks, T153 folded in); requirements review
-    waits for the 5-hour reset (79% used, resets 03:40Z).
-
-note 2026-11-24T03:43:31Z
-    Channels requirements review started after the window reset (Opus lead, five Haiku sidecars).
-
-note 2026-11-24T03:58:04Z
-    Channels requirements review ISSUES at b0e543fa (emit check untested, onEmit types, host report observable, T153
-    edges); fix round to the requirements lead with the ending-turn retry ruling.
-
-note 2026-11-24T04:08:24Z
-    Channels requirements fix round in at 432bb684 (the close review checks it); building lead starting.
 
 note 2026-11-24T06:15:47Z
     [decided: user 2026-11-24] "i have read the fragments page": slice T133 closed; loop findings 10-13 stay proposed
@@ -341,33 +146,9 @@ note 2026-11-24T06:24:10Z
     @task.V3.T152 (guards' context, evidence, steps, keyedBy); about 280 markers are behind the face; ActorRef.value
     stays with @task.V3.T29.
 
-note 2026-11-24T06:50:05Z
-    Channels T127, T76, T128 and T153 at review (builder through 27b495db); slice close review sent to the requirements
-    reviewer. For the user, pending its verdict: new public names LocalActor and PropsPatchOf; two more load Stories
-    skipping app-wide sweeps.
-
-note 2026-11-24T07:20:02Z
-    Channels close review ISSUES at 2624cb9e (14 rules without faults, two tests miss their rule, types not two-sided,
-    emits dropped after reloads); fix round to the builder. Four user decisions held.
-
 note 2026-11-24T07:29:26Z
     [decided: user 2026-11-24] Channels decisions all as recommended (names, load Stories, discovery, group-replays tier
     with @task.V3.T117); on @task.V3.T77.
-
-note 2026-11-24T07:57:43Z
-    Channels fix round in at 8d175cb5; re-review sent (5 faults unplanted as unreachable, full suite not yet green
-    alone).
-
-note 2026-11-24T08:10:54Z
-    Channels re-review ISSUES at 2e094f1e: the five unplanted props faults are reachable past the 100-item mail drain;
-    fix round 2 to the builder. Full suite green alone.
-
-note 2026-11-24T08:24:37Z
-    Channels fix round 2 in at da623e50 (five faults planted against a 350-item backlog host test); re-review sent.
-
-note 2026-11-24T08:34:49Z
-    Channels T127, T76, T128, T153 done (close review PASS at e069de66). Page page T77-channels written; loop findings
-    14-17 proposed. Next slice: UI (@task.V3.T72).
 
 note 2026-11-24T08:34:59Z
     Regrouped (orchestrator, 2026-11-24): @task.V3.T73 (combobox, tree, token input) leaves the UI slice to run as its
@@ -383,62 +164,22 @@ note 2026-11-24T09:14:03Z
     past a probed bound, hand-over evidence, unpiped and solo gates, lost endings fixed by default, redesign at a third
     finding, git commit -- paths. Commit: 62ff869d.
 
-note 2026-11-24T09:37:37Z
-    UI requirements complete at 4ac688b4 (gaps round: release restore, lost archive, failed load, reload mid-archive,
-    archive toast); requirements review started. Q1 (stepper value) with the user.
-
 note 2026-11-24T09:46:57Z
     [decided: user 2026-11-24] Q1 B on @task.V3.T78: the stepper's value is a prop and Change { by } is emitted per
     step.
 
-note 2026-11-24T09:51:12Z
-    UI requirements review ISSUES at 0979b177 (toast undo can never close, failed boards load passes stuck loading); fix
-    round to the requirements lead with a preferences-change ruling.
-
-note 2026-11-24T09:59:30Z
-    UI requirements fix round in at ba7a6e00 (Undoing pause reason, failed load asserts listed-empty, routed items as
-    Stories); the close review checks it; building lead starting.
-
 note 2026-11-24T11:00:14Z
     [deferred: user 2026-11-24] @task.V3.T73 (combobox, tree, token input) deferred and out of P4's Order; the popup and
     listbox families are its reopen shape. Reopen if: a feature needs them or the user asks.
-
-note 2026-11-24T11:30:44Z
-    UI T129, T130, T78 at review (builder through 0a3ac3d6; two runtime fixes; stress sweep shards time out under the
-    full stress run); slice close review sent to the requirements reviewer.
-
-note 2026-11-24T12:05:55Z
-    UI close review ISSUES at c45efee6 (close-all past 50, archive lost on Update, doubled Undo, shortcut archive
-    refusal untold); fix round to the builder; order-many becomes a load Story.
-
-note 2026-11-24T12:23:02Z
-    UI fix round in at a251a24a; re-review sent.
 
 note 2026-11-24T12:44:20Z
     Regrouped (orchestrator, 2026-11-24): @task.V3.T117 leaves Host B and runs as its own slice right after the UI
     slice, because the stress shards now fail their limits on run-to-run variance (about 145 s alone against a 73.9 s
     basis) and every slice's close gate needs a working stress run. Reverse: parent it to @task.V3.T136 again.
 
-note 2026-11-24T12:58:41Z
-    UI re-review 2 ISSUES at f27d0b48: a third finding on card toast words (a new id for the same card leaves a toast
-    that never closes); convergence rule applied, the builder redesigns the area once (one toast per card, words derived
-    from its archive).
-
-note 2026-11-24T13:14:26Z
-    UI T129, T130, T78 done (PASS at 048eaf57 after a convergence redesign of card toasts). Page page T72-ui-primitives
-    written. Next slice: @task.V3.T117 (fast tests) alone.
-
-note 2026-11-24T14:04:19Z
-    T117 requirements in at ee63c29e (runtime is about 85% of every slow row; four incremental-state changes proposed);
-    requirements review started. Three questions for the user.
-
 note 2026-11-24T14:14:49Z
     [decided: user 2026-11-24] T117's questions accepted; T117 runs as a 90-minute hill-climb with Haiku sidecars, code
     quality kept.
-
-note 2026-11-24T14:16:04Z
-    T117 requirements review ISSUES at 8de72249 (four caches lack invalidation rules and per-step drift checks); its
-    blockers become the hill-climb's guard rails. Hill-climb lead started 19:45 IST, 90-minute box, stop at 21:15.
 
 note 2026-11-24T14:17:28Z
     [decided: user 2026-11-24] T117 hill-climb redirected to algorithm design (change sets from each owner), sidecars
@@ -451,14 +192,6 @@ note 2026-11-24T14:39:38Z
 note 2026-11-24T14:46:07Z
     [decided: user 2026-11-24] T117 timebox removed: designs A-F built one at a time with a review each; a 45-minute
     sidecar hunt for more (to 21:00).
-
-note 2026-11-24T15:54:59Z
-    Orchestrator resume note (2026-11-24): slice @task.V3.T117 (no timebox); its second lead builds A0, A1-A6, G1, C, B,
-    D, E, F; each kept design gets a short review by message to the T117 reviewer.
-
-note 2026-11-24T15:55:00Z
-    Waiting on the user: page T72-ui-primitives unread (slice T72's close), the empty fixture-body marker question.
-    After T117: T134 (T100, T22, T23), T148, T135, T136 (T97, T146), then P4's close; T73 deferred.
 
 note 2026-11-24T17:35:35Z
     [decided: user 2026-11-24] Slice T72 closed (page read). T117 reordered: test speed first, then G1, A, C, B; D and E
@@ -476,10 +209,6 @@ note 2026-11-24T20:39:13Z
     until the weekly limit is used up; at 100% the lead finishes its step, commits and leaves a resume note (Limits
     edited).
 
-note 2026-11-24T21:15:46Z
-    T117 at review (through 97a091d16); close review sent. Suite alone 148 s after the per-step record-text check (121 s
-    before it); the review judges that cost.
-
 note 2026-11-24T21:24:16Z
     [decided: user 2026-11-25] Revert T117's C1, C2 and their record-text drift check (suite 121 to 148 s for small
     gains); kept on local branch t117-record-text-caches; a revert run is under way, then a fresh close review.
@@ -489,17 +218,6 @@ note 2026-11-24T21:25:56Z
     close review; slice Errors and the CLI (@task.V3.T134: T100, T22, T23) starts now, its requirements lead told the
     revert is running.
 
-note 2026-11-24T21:44:49Z
-    T117 done (revert at 0cccc66e7, suite alone 120 s). Next: the Errors and CLI requirements lead is running.
-
-note 2026-11-24T21:54:54Z
-    Orchestrator resume note (2026-11-25 03:25 IST): T117 done; slice @task.V3.T134 requirements lead running (T100,
-    T22, T23). Reserve dropped: run to 100% weekly. Then T148, T135, T136 (T97, T146), P4 close; T73 deferred.
-
-note 2026-11-24T22:10:14Z
-    Errors and CLI requirements in at 467da6b10 (43 reds, 9 type pins); requirements review started. Six questions for
-    the user.
-
 note 2026-11-24T22:15:37Z
     [decided: user 2026-11-25] Errors and CLI questions 1-6 accepted as recommended; @plan.Pending D45; evidence to
     @task.V3.T114, layouts to @task.V3.T31.
@@ -507,25 +225,6 @@ note 2026-11-24T22:15:37Z
 note 2026-11-24T22:19:40Z
     T22 split: graph and explain to @task.V3.T154 (own slice after T134); Errors and CLI requirements fix round to the
     lead. One code question for the user.
-
-note 2026-11-24T22:28:12Z
-    Errors and CLI requirements fix round in at 2839b08fc (the close review checks it); building lead started.
-
-note 2026-11-24T22:55:01Z
-    Orchestrator resume note (2026-11-25 04:25 IST): @task.V3.T134 building (T100, T22 check, T23); then @task.V3.T154,
-    T148, T135, T136.
-
-note 2026-11-24T22:55:01Z
-    Open for the user: whether RecordNotPersisted, ObligationCarried and InstanceReset join the Plan's code list
-    (recommended yes).
-
-note 2026-11-24T23:42:48Z
-    Errors and CLI builder rotated after T100's core (e00873c3d..2c3257131); second builder runs from the T134 resume
-    note. For the user: A2.10, Flow owning a commit's deadline (a new contract option).
-
-note 2026-11-25T00:30:18Z
-    Errors and CLI second builder stopped for context after T100's rulings and T22 step 1 (construction as a value);
-    third builder runs from the T134 resume note.
 
 note 2026-11-25T01:08:40Z
     [decided: user 2026-11-25] "compressed outputs is a goal": agents read command output compressed (minimal reporter,
@@ -541,13 +240,6 @@ note 2026-11-25T01:27:04Z
     audit the orchestrator may drop or merge redundant rules and route clear additions to T22, T154 or T106; new public
     codes or concepts wait for the user.
 
-note 2026-11-25T01:27:06Z
-    Resume (2026-11-25 06:55 IST): T134 third builder finishing T23 and close (six compactions allowed); check-rules
-    audit (Sonnet) running. User pending: three report codes; Flow-owned commit deadline (P5?).
-
-note 2026-11-25T01:29:21Z
-    Errors and CLI T100, T22, T23 at review (through ec9306b3a); slice close review sent to its requirements reviewer.
-
 note 2026-11-25T01:33:40Z
     Check-rules audit in (847ea76a): dead rows and data dropped and CHECKS rows added via @task.V3.T154; new codes
     (UnhandledEvent, StateUnreachable, EventNeverProduced), app() as a value, D19 withdrawal wait for the user.
@@ -556,19 +248,6 @@ note 2026-11-25T01:39:33Z
     [decided: user 2026-11-25] Check-rules audit accepted (new codes, app() as a value, D19 withdrawn); built in
     @task.V3.T154. Audits of explain, graph, story and trace started.
 
-note 2026-11-25T01:45:13Z
-    CLI commands audit calls (tagged on the Tasks): Q1 to T29, Q6 and Q7 to T154. Q2-Q5 and Q8-Q10 (Plan
-    edits, new flags and evidence fields) wait for the user.
-
-note 2026-11-25T03:32:10Z
-    Errors and CLI slice (@task.V3.T134) passed its fourth review at 47c95ede9; T100, T22 and T23 done; page
-    T134-errors-and-cli written; T134 closes when the user reads it. Next: the reporter redesign, then @task.V3.T154.
-
-note 2026-11-25T04:49:52Z
-    Resume (2026-11-25 10:20 IST): T154 requirements fixed (6f86c7c05, 58 reds) after review 57f6a0ffc; build waits on
-    the user's nine answers in the graph-explain requirements record. Weekly 99%: start the building lead (medium) once
-    answered and usage allows.
-
 note 2026-11-25T06:21:57Z
     T154's nine answers accepted (on T154); T154 builds after Host A and Host B, which come next. Hourly wake cancelled
     by the user.
@@ -576,10 +255,6 @@ note 2026-11-25T06:21:57Z
 note 2026-11-25T06:41:07Z
     Host foundations consult (Fable) accepted by the user, Q1-Q10 as recommended; recorded on @task.V3.T135 and
     @task.V3.T136, Plan change queued as @plan.Pending D50. Read the consult before Host A.
-
-note 2026-11-25T06:43:45Z
-    Run resumed at c48255061, weekly 0%: Host A (@task.V3.T135: T112, T111) next by the P4 Order; no live agents. First
-    action: requirements lead (Opus, high) sizes the slice, then writes requirements.
 
 note 2026-11-25T06:48:46Z
     [decided: user 2026-11-25] Host A split in three slices (on @task.V3.T135): A1 T135/T112, A2 @task.V3.T156, A3 T111;
@@ -601,14 +276,6 @@ note 2026-11-25T07:53:38Z
     [decided: user 2026-11-25] Tab words end in Tab with the tab first; inTab added; Fake.http per server; server words
     with a times option (on @task.V3.T112).
 
-note 2026-11-25T08:03:23Z
-    Host A requirements review ISSUES at 7df2df980 (three blockers); fix round sent to the requirements lead with the
-    user's tab and server decisions.
-
-note 2026-11-25T08:14:11Z
-    Host A requirements fix round in (f09e199a3); re-review sent to its reviewer. Tab-word naming (Playwright-style
-    scope?) pending the user.
-
 note 2026-11-25T08:17:43Z
     [decided: user 2026-11-25] Final tab design (on @task.V3.T112): Tab values, optional tab on plain verbs,
     openTab/inTab/closeTab kept.
@@ -621,17 +288,9 @@ note 2026-11-25T08:31:49Z
     [decided: user 2026-11-25] "launch an opus and do it now": @proposal.tab-takeover's design lead runs beside the Host
     A requirements lead (a second lead, user's call).
 
-note 2026-11-25T08:36:25Z
-    Host A requirements done (726985b97, 402b90e9a; 283 reds); fresh building lead (Opus, medium) started on T112 and
-    T156.
-
 note 2026-11-25T09:33:56Z
     [deferred: user 2026-11-25] The multi-tab model (keep O7's exclusion and revise takeover, or one owner serving every
     tab) is decided at P5's start; see @proposal.tab-takeover. Reopen if: P5 starts.
-
-note 2026-11-25T10:31:34Z
-    Host A builder 1 rotated at 94c4e8819 (283 reds down to 41); builder 2 started from T135's resume note. Two user
-    questions open.
 
 note 2026-11-25T10:34:17Z
     [decided: user 2026-11-25] SecondTabNoPersistence joins the code list; a fake-server name clash gets its own message
@@ -645,18 +304,6 @@ note 2026-11-25T11:05:12Z
     [decided: user 2026-11-25] The agent debugger (`flow debug`) is the next slice after Host A; its design lead starts
     after the 5-hour reset (proposal agent-debugger).
 
-note 2026-11-25T11:19:41Z
-    Host A builder 2 stopped at 98fa45220 (slice reds 10, stress-Story reprint blocked on generator and printer);
-    builder 3 starts after the 5-hour reset. Builder 2 ran one pkill -f vitest, against the exact-pid rule.
-
-note 2026-11-25T11:23:06Z
-    Interim review of Host A's built decisions started on the user's word (2026-11-25), beside builder 3 and the
-    debugger design lead.
-
-note 2026-11-25T11:24:53Z
-    Interim review stopped at once (the user meant keep building); Host A builder 3 started with vitest capped at 4
-    workers.
-
 note 2026-11-25T11:53:47Z
     [decided: user 2026-11-25] @proposal.agent-debugger-r2 accepted (Q6-Q11 as recommended; small first, expand on
     proof); the debugger is the slice after Host A, rung 1 first.
@@ -669,36 +316,13 @@ note 2026-11-25T12:54:53Z
     Tagged-variant lint rules built and validated, left off; on-demand nub run lint:tagged; cleanup filed as
     @task.V3.T164 in P5 (the user, 2026-11-25).
 
-note 2026-11-25T13:53:25Z
-    Host A builder 3 stopped at 0ad7a9c73 (slice reds 0 in the suite; stress I15/I17 breaches open); builder 4 starts
-    with the per-batch refusal draw ruled (on @task.V3.T112).
-
-note 2026-11-25T15:03:13Z
-    Host A at review (build through d5c6c7761); close review sent to its requirements reviewer. Two calls with the user:
-    profiles floor, unbounded batches behind a hung one.
-
 note 2026-11-25T15:11:03Z
     [decided: user 2026-11-25] Host A fix round takes coalesced batches behind a hung one and the profiles floor over
     answered batches (on @task.V3.T156, @task.V3.T112); per-machine multi-tab opt-out noted in @proposal.tab-takeover.
 
-note 2026-11-25T15:30:04Z
-    Host A close review ISSUES at f95dbb810 (lock rejection hangs boot; an escaping listener error fails the run); fix
-    round with the user's two decisions sent to builder 4.
-
-note 2026-11-25T16:31:18Z
-    Host A fix round in (afa91f7d2, 3c0dc543e); T156 at review, T112 back in progress for bank-records seed 20
-    (WriteLanes I6), sent to builder 4.
-
-note 2026-11-25T17:03:57Z
-    Host A PASS at e58d431d9: T112 and T156 done; page T135-host-a written; T135 closes when the user reads the T134 and
-    T135 pages. Next: debugger rung 1 (@task.V3.T157).
-
 note 2026-11-25T17:14:16Z
     [deferred: user 2026-11-25] Debugger ladder T157-T163 paused before its evaluation and taken out of the P4 Order (on
     @task.V3.T157). Reopen if: the user asks. Host B runs next, before the browser slice.
-
-note 2026-11-25T17:14:44Z
-    Host B (@task.V3.T136: T97, T146) started: requirements lead (Opus, high).
 
 note 2026-11-25T17:17:21Z
     [deferred: user 2026-11-25] T154 (CLI graph and explain) stays deferred with the debugger (@task.V3.T154).
@@ -712,30 +336,9 @@ note 2026-11-25T17:31:32Z
     [decided: user 2026-11-25] R23 as recommended (no ref quarantine; pagehide cleanup report in @task.V3.T111). Pages
     read: slices T134 (Errors and CLI) and T135 (Host A) closed.
 
-note 2026-11-25T17:41:56Z
-    Host B requirements in (a7b3e9823; T146 58 rows, T97 106 rows); three calls made on T97 and T146; requirements
-    review started.
-
 note 2026-11-25T18:04:31Z
     Host B requirements review ISSUES at cd800d81b: the faults runner counts a timeout under load as a catch (earlier
     parallel verdicts may hold made-up catches); fix round sent; T146 acceptance amended.
-
-note 2026-11-25T18:26:06Z
-    Host B requirements PASS at b175c8036; building lead (Opus, medium) started.
-
-note 2026-11-25T19:49:55Z
-    Host B builder 1 stopped at 2ec5c352c (about half built: runner, tooling, I4/I20 rules, sequence sweep); rulings on
-    images, depth and I4 on T146; builder 2 starts.
-
-note 2026-11-25T21:05:24Z
-    Host B builder 2 stopped at 35bfcf0ce; rulings on T146 and T97 (depth per fixture shard, lost ending fixed here,
-    landing-order rule, Stories for clock rows, edge values in samplesOf); I20-every-run waits for the user; builder 3
-    starts.
-
-note 2026-11-25T23:06:04Z
-    Host B builder 3 stopped at 2d6ae4973: lost ending fixed; 15 of 32 stress shards pass; the deep sweep found I20
-    progress breaches (store back to an earlier cut) in 3 fixtures, Actors I30 in chat, summary merges in 3; builder 4
-    triages them first.
 
 note 2026-11-25T23:27:06Z
     [decided: user 2026-11-26] Records I20 judged in sweep runs only (on @task.V3.T146).
