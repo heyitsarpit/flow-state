@@ -24,6 +24,8 @@ const SaveTruth = Schema.Struct({
   saved: Schema.Array(Schema.String),
 });
 
+type SaveTruthValue = typeof SaveTruth.Type;
+
 /**
  * Fake server backing {@link SaveApi} in Story runs of local-identity lane adoption.
  */
@@ -36,7 +38,7 @@ export const SaveServer = Fake.server("SaveServer", {
       request: { card: Schema.String, key: Schema.String },
       success: Schema.Void,
       failure: Schema.Never,
-      handle: (truth, { card }) => ({
+      handle: (truth: SaveTruthValue, { card }) => ({
         truth: { ...truth, saved: [...truth.saved, card] },
         exit: Exit.succeed(undefined),
       }),

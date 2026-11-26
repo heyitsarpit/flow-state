@@ -2096,6 +2096,45 @@ tasks
               verifying tsc & inspect.ts:161-177), #3 (StoryRun.reports verified), #4 (Edge hiddenPage verified).
               Rejected #5 on order-view.tsx useActor({ props }) (deferred to @task.V3.T30 per delegated ruling) and #6
               on runRules omission (pre-@task.V3.T114 / host-edge style).
+        comment     2026-11-26T14:19:12Z
+            Requirements re-review 2 blockers (#1-#2) and nits resolved (zero src/ changes).
+
+            1. Aligned ProviderAcquire / ProviderRelease & deferred dueAt inventory across all 7 Life states (preserving
+               life.test.ts:76 Tick drops in Inert/Booting):
+               - world.provider = { uses: number; dueAt: Option.Option<number> } (initial { uses: 0, dueAt:
+                 Option.none() }).
+               - Inert | Booting: ProviderAcquire increments uses and sets dueAt = Option.none(); ProviderRelease({
+                 graceMs }) decrements uses (`Math.max(0, uses - 1)`) and when uses drops >0 -> 0 stores `dueAt =
+                 Option.some(now + graceMs)` without arming Alarm.ProviderGrace yet (zero alarmDrift in Inert/Booting;
+                 Tick stays dropped per life.test.ts:76 with no stale world.wake).
+               - Boot (Booting -> Open): if uses === 0 && Option.isSome(dueAt), arm Alarm.ProviderGrace at dueAt +
+                 tx.wake() so Tick disposes without requiring re-acquire.
+               - Open: ProviderAcquire increments uses, clears dueAt and Alarm.ProviderGrace(); ProviderRelease reaching
+                 0 sets dueAt and arms Alarm.ProviderGrace() + tx.wake().
+               - BootFailed (step.ts:144) & DisposalStarts (disposal.ts): clear Alarm.ProviderGrace() and reset provider
+                 = { uses: 0, dueAt: Option.none() }. Failed | Disposing | Disposed | Stopped: no-op.
+               - owed(world) (alarm-drift.ts:34-51) expects Alarm.ProviderGrace iff Life.$is("Open")(world.life) &&
+                 world.provider.uses === 0 && Option.isSome(world.provider.dueAt).
+            2. Fixed ActorKey vs ActorId comparison & tsc blockers (react-binding.test.ts, local-save.ts,
+               dev-workclock-and-routed.test.ts, react-browser.browser.test.ts):
+               - Added Inert -> Acquire -> Release(0) -> Tick (zero ProviderGrace/wake, stays Inert) -> Start -> Boot ->
+                 Tick -> Disposed (without re-acquire), plus Booting pre-Boot Tick drop -> Boot -> Tick -> Disposed.
+               - Switched oldest-first Held & inFlight Story assertions to branded actorKey(first)/actorKey(second) plus
+                 Finished evidence verification on ~1; typed SaveServer save input with SaveTruthValue; typed Chain
+                 HopSub subroutine, persistence setups, Store.clear Effect.void, attachInspector.dispose(),
+                 Snapshot/LocalActor annotations, and Evidence SlowWork filter guard so all
+                 tests/pending/react-browser/*.ts & shared/pending/*.ts compile with 0 tsc errors.
+
+            Post-edit red verification:
+            - nub run check: pass (0 warnings, 0 errors; 1183 formatted, 1158 checked, 89/89 Plan outcomes, package
+              tsc pass).
+            - strict tsc (tests/pending/react-browser/*.ts + fixtures/shared/pending/*.ts): 0 errors. react.test-d.ts +
+              3 TSX views: only TS2307 (missing src/react/index.ts) + downstream TS2578/TS7006/TS7031.
+            - Node pending suite (react-browser/, 5 files): 8 passed, 28 failed (36 cases).
+            - Chrome 146.0.7680.76 alone: 2 passed (UTF-8 parity; hide-timing 50=76.00us/actor 3.80ms strictIDB=2.40ms,
+              200=14.50us/actor 2.90ms strictIDB=4.90ms), 23 failed (25 total).
+            - Safari 26.6 alone: 2 passed (hide-timing 50=20.00us/actor 1.00ms strictIDB=10.00ms, 200=15.00us/actor
+              3.00ms strictIDB=20.00ms), 1 skipped (display-bound), 22 failed (25 total).
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done

@@ -9,9 +9,9 @@ import { compiledOf } from "../../../src/compiled-of.ts";
 import { encodeCanonical } from "../../../src/core/codec.ts";
 import { inputFieldsOf } from "../../../src/core/identity.ts";
 import * as Internals from "../../../src/host/internals.ts";
-import { layerIndexedDb, Store } from "../../../src/host/persistence.ts";
+import { layerIndexedDb, Store, type StoreScope } from "../../../src/host/persistence.ts";
 import { machineOf } from "../../../src/host/runtime.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
+import { Fake, type Fixture } from "../../../src/host/testing/index.ts";
 import type { Step } from "../../../src/host/testing/steps.ts";
 import {
   type ActorRef,
@@ -22,6 +22,7 @@ import {
   machine,
   RuntimeDefaults,
   runtimeSetup,
+  type Snapshot,
   transaction,
 } from "../../../src/index.ts";
 import { CardSave, CardSaveMachine, SaveApi, SaveNoResponse } from "./local-save.ts";
@@ -164,7 +165,7 @@ describe("hidden tab resumes after IndexedDB restore (Persistence O4; Schedules 
           due: { schedule: "150 millis", send: E.Due, armOn: [Flow.entry] },
         },
         on: {
-          Due: { target: S.FIRED, emit: [emits.Fired] },
+          Due: { target: S.FIRED, emit: [emits.Fired()] },
         },
       },
       FIRED: {},
@@ -198,7 +199,7 @@ describe("hidden tab resumes after IndexedDB restore (Persistence O4; Schedules 
     const waiterApp = app({ id: "browser-hide-restore", machines: { waiter: WaiterMachine } });
     const waiterRef = actorRef(WaiterMachine, "w1");
     const storeSpy = spiedStore(database);
-    const makeSetup = (storage: Layer.Layer<Store, never, never>) =>
+    const makeSetup = (storage: Layer.Layer<Store, never, StoreScope>) =>
       runtimeSetup({
         app: waiterApp,
         scope: "s",
@@ -565,7 +566,7 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
     }
   });
 
-  it("React O2, O3: inFlight keeps unmounted predecessor alive past freeGrace, while Held (!isInFlight) ends via Grace and adopts oldest-first in browser DOM", async () => {
+  it("React O2, O3: Held local identity lane ends via Grace and adopts oldest-first in browser DOM", async () => {
     const { FlowProvider, useActor, useView } = await loadReact();
 
     let shouldLose = true;
@@ -593,7 +594,7 @@ describe("minimal React binding in real browser DOM (React O1–O4)", () => {
           }),
         [actor, name],
       );
-      const op = useView(actor, (s) =>
+      const op = useView(actor, (s: Snapshot<typeof CardSave, "outside">) =>
         Option.match(CardSave.O.save.get(s.operations, shared), {
           onNone: () => "Idle",
           onSome: (r) => (r.uncertain ? "Uncertain" : "Other"),
@@ -797,14 +798,11 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     ],
   ];
 
-  const servicesFor = (
-    fixtures: ReadonlyArray<Layer.Layer<never, unknown, never>>,
-    persists: boolean,
-    database: string,
-  ) => {
-    const fakes = Layer.provide(Layer.mergeAll(Layer.empty, ...fixtures), Fake.world as never);
-    return persists ? Layer.merge(fakes, layerIndexedDb({ database })) : fakes;
-  };
+  const provideFixtures = (fixtures: ReadonlyArray<Fixture>) =>
+    fixtures.reduce<Layer.Layer<never, unknown, never>>(
+      (acc, layer) => Layer.merge(acc, Layer.provide(layer, Fake.world)),
+      Layer.empty,
+    );
 
   for (const [fixtureName, loadFixture] of FIXTURE_LOADERS) {
     it(`${fixtureName} replays multi-step Story and verifies real IndexedDB reload behavior over FlowProvider + useActorByRef + useView`, async () => {
@@ -858,14 +856,19 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
 
       const persisted = expectPersisted || subject.config.persistence !== undefined;
       const database = `fixture-reload-${manifest.name}-${Date.now()}`;
+      const fakes = provideFixtures(customFixtures ?? subject.fixtures);
       const makeSetup = () =>
-        runtimeSetup({
-          app: subject.config.app,
-          services: servicesFor((customFixtures ?? subject.fixtures) as never, persisted, database),
-          ...(persisted
-            ? { scope: subject.config.scope ?? manifest.name, persistence: { captureMs: 0 } }
-            : {}),
-        });
+        persisted
+          ? runtimeSetup({
+              app: subject.config.app,
+              scope: subject.config.scope ?? manifest.name,
+              persistence: { captureMs: 0 },
+              services: Layer.merge(fakes, layerIndexedDb({ database })),
+            })
+          : runtimeSetup({
+              app: subject.config.app,
+              services: fakes,
+            });
 
       const rt1 = makeSetup().construct();
       let v1: Awaited<ReturnType<typeof renderDom>> | undefined;
@@ -977,7 +980,7 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
     const database = `checkout-view-${Date.now()}`;
     let checkoutLoads = 0;
     const makeSetup = () => {
-      const fakes = Layer.provide(Layer.mergeAll(ShopFake, CartFake), Fake.world as never);
+      const fakes = Layer.provide(Layer.mergeAll(ShopFake, CartFake), Fake.world);
       return runtimeSetup({
         app: store,
         services: Layer.merge(
@@ -1278,11 +1281,11 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
 
     let loadsA = 0;
 
-    const makeSetup = (scope: string, db: Layer.Layer<Store, never, never>) =>
+    const makeSetup = (scope: string, db: Layer.Layer<Store, never, StoreScope>) =>
       runtimeSetup({
         app: workspace,
         services: Layer.merge(
-          Layer.provide(Layer.mergeAll(IdentityFake, WorkspaceFake), Fake.world as never),
+          Layer.provide(Layer.mergeAll(IdentityFake, WorkspaceFake), Fake.world),
           db,
         ),
         scope,

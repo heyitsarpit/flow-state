@@ -79,9 +79,11 @@ describe("a dev host work clock fires SlowWork outside tests (Diagnostics R11, I
       await Effect.runPromise(devRuntime.dispose());
     }
 
-    const slowTurn = devSeen.filter((e) => e._tag === "SlowWork" && e.work === "turn");
+    const slowTurn = devSeen
+      .filter((e): e is Extract<Evidence, { readonly _tag: "SlowWork" }> => e._tag === "SlowWork")
+      .filter((e) => e.work === "turn");
     expect(slowTurn.length).toBeGreaterThanOrEqual(1);
-    expect(slowTurn[0] && slowTurn[0].ms > slowTurn[0].budgetMs).toBe(true);
+    expect(slowTurn[0] !== undefined && slowTurn[0].ms > slowTurn[0].budgetMs).toBe(true);
 
     // Negative guard: browserPlatform emits zero SlowWork for the identical slow turn.
     const prodSeen: Array<Evidence> = [];

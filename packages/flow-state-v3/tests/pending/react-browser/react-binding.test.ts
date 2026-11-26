@@ -6,19 +6,30 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vite-plus/test";
 import { compiledOf } from "../../../src/compiled-of.ts";
-import { Stepper, StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
+import { StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
 import { Pager, PagerMachine } from "../../../fixtures/search/machines/pager.ts";
 import { Org, OrgMachine } from "../../../fixtures/session/machines/org.ts";
 import { RuntimeDefaults } from "../../../src/core/defaults.ts";
 import { Input, Stored } from "../../../src/core/input.ts";
 import { Life } from "../../../src/core/life.ts";
-import { Alarm, type Env, step } from "../../../src/core/step.ts";
-import { emptyWorld } from "../../../src/core/world.ts";
+import { Alarm } from "../../../src/core/alarms.ts";
+import { type Env, step } from "../../../src/core/step.ts";
+import { actorKey, emptyWorld } from "../../../src/core/world.ts";
 import { attachInspector, type Evidence } from "../../../src/host/inspect.ts";
 import { Store } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { StepData } from "../../../src/host/testing/steps.ts";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  type LocalActor,
+  machine,
+  runtimeSetup,
+  type Snapshot,
+  subroutine,
+} from "../../../src/index.ts";
 import {
   CardSave,
   CardSaveMachine,
@@ -84,8 +95,8 @@ const renderInDom = async (element: React.ReactElement) => {
 
   Object.assign(globalThis, { window: win, document: win.document, navigator: win.navigator });
 
-  const container = win.document.createElement("div");
-  win.document.body.appendChild(container);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
   let root: ReturnType<typeof createRoot> | undefined;
 
   await act(async () => {
@@ -187,7 +198,30 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       step: () => Option.none(),
     });
 
-    // Booting: pre-Boot Tick runs due ProviderGrace without stale world.wake hang or leak.
+    // Inert: ProviderAcquire -> ProviderRelease(0ms) -> Tick leaves Inert clean (dueAt deferred until Boot, zero alarmDrift).
+    // Then Start -> Boot (with no re-acquire!) arms ProviderGrace at dueAt, and Tick disposes to Disposed.
+    const inertAcquired = step(machines, emptyWorld(false), acquire!(), envAt(400)).world;
+    const inertReleased = step(machines, inertAcquired, release!({ graceMs: 0 }), envAt(400)).world;
+    expect(hasProviderGrace(inertReleased)).toBe(false);
+    expect(Option.isNone(inertReleased.wake)).toBe(true);
+    const inertAfterTick = step(machines, inertReleased, Input.Tick(), envAt(400)).world;
+    expect(Life.$is("Inert")(inertAfterTick.life)).toBe(true);
+    expect(hasProviderGrace(inertAfterTick)).toBe(false);
+    expect(Option.isNone(inertAfterTick.wake)).toBe(true);
+    const inertBooting = step(machines, inertAfterTick, Input.Start(), envAt(400)).world;
+    const inertBooted = step(
+      machines,
+      inertBooting,
+      Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }),
+      envAt(400),
+    ).world;
+    expect(hasProviderGrace(inertBooted)).toBe(true);
+    const inertBootedDisposed = step(machines, inertBooted, Input.Tick(), envAt(400)).world;
+    expect(Life.$is("Disposed")(inertBootedDisposed.life)).toBe(true);
+    expect(hasProviderGrace(inertBootedDisposed)).toBe(false);
+    expect(Option.isNone(inertBootedDisposed.wake)).toBe(true);
+
+    // Booting: pre-Boot Tick is dropped without alarmDrift, and Boot (without re-acquire) arms deferred ProviderGrace so Tick disposes.
     const bootingPreTick = step(machines, emptyWorld(false), Input.Start(), envAt(500)).world;
     expect(Life.$is("Booting")(bootingPreTick.life)).toBe(true);
     const bootRelPreTick = step(
@@ -196,16 +230,29 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       release!({ graceMs: 0 }),
       envAt(500),
     ).world;
-    expect(hasProviderGrace(bootRelPreTick)).toBe(true);
-    const bootPreTickDisposed = step(machines, bootRelPreTick, Input.Tick(), envAt(500)).world;
-    expect(
-      Life.$is("Disposing")(bootPreTickDisposed.life) ||
-        Life.$is("Disposed")(bootPreTickDisposed.life),
-    ).toBe(true);
+    expect(hasProviderGrace(bootRelPreTick)).toBe(false);
+    expect(Option.isNone(bootRelPreTick.wake)).toBe(true);
+    const bootPreTickDropped = step(machines, bootRelPreTick, Input.Tick(), envAt(500)).world;
+    expect(Life.$is("Booting")(bootPreTickDropped.life)).toBe(true);
+    expect(hasProviderGrace(bootPreTickDropped)).toBe(false);
+    const bootOpenFromDeferred = step(
+      machines,
+      bootPreTickDropped,
+      Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }),
+      envAt(500),
+    ).world;
+    expect(hasProviderGrace(bootOpenFromDeferred)).toBe(true);
+    const bootPreTickDisposed = step(
+      machines,
+      bootOpenFromDeferred,
+      Input.Tick(),
+      envAt(500),
+    ).world;
+    expect(Life.$is("Disposed")(bootPreTickDisposed.life)).toBe(true);
     expect(hasProviderGrace(bootPreTickDisposed)).toBe(false);
     expect(Option.isNone(bootPreTickDisposed.wake)).toBe(true);
 
-    // BootFailed clears any armed ProviderGrace so alarmDrift remains clean.
+    // BootFailed clears any deferred dueAt so alarmDrift remains clean.
     const bootingForFail = step(machines, emptyWorld(false), Input.Start(), envAt(500)).world;
     const bootRelBeforeFail = step(
       machines,
@@ -213,16 +260,16 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       release!({ graceMs: 5000 }),
       envAt(500),
     ).world;
-    expect(hasProviderGrace(bootRelBeforeFail)).toBe(true);
+    expect(hasProviderGrace(bootRelBeforeFail)).toBe(false);
     const bootFailed = step(machines, bootRelBeforeFail, Input.BootFailed(), envAt(600)).world;
     expect(Life.$is("Failed")(bootFailed.life)).toBe(true);
     expect(hasProviderGrace(bootFailed)).toBe(false);
     expect(Option.isNone(bootFailed.wake)).toBe(true);
 
     // Inert -> Acquire -> Release(0ms) -> Acquire keeps open across Start -> Boot -> Tick.
-    const inertAcquired = step(machines, emptyWorld(false), acquire!(), envAt(400)).world;
-    const inertReleased = step(machines, inertAcquired, release!({ graceMs: 0 }), envAt(400)).world;
-    const inertReacquired = step(machines, inertReleased, acquire!(), envAt(400)).world;
+    const inertAcqKeep = step(machines, emptyWorld(false), acquire!(), envAt(400)).world;
+    const inertRelKeep = step(machines, inertAcqKeep, release!({ graceMs: 0 }), envAt(400)).world;
+    const inertReacquired = step(machines, inertRelKeep, acquire!(), envAt(400)).world;
     expect(hasProviderGrace(inertReacquired)).toBe(false);
     const started = step(machines, inertReacquired, Input.Start(), envAt(500)).world;
     const booted = step(
@@ -468,6 +515,7 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
     const slowSetup = runtimeSetup({
       app: app({ id: "react-pending-ready", machines: { org: OrgMachine } }),
       scope: "slow",
+      persistence: {},
       services: slowStore,
     });
 
@@ -498,12 +546,13 @@ describe("Provider grace as a core alarm & FlowProvider lifecycle (React O1; Bin
       Store.of({
         load: Effect.die(new Error("boot-storage-boom")),
         write: () => Effect.void,
-        clear: () => Effect.void,
+        clear: Effect.void,
       }),
     );
     const failSetup = runtimeSetup({
       app: app({ id: "react-fail-ready", machines: { org: OrgMachine } }),
       scope: "fail",
+      persistence: {},
       services: failingStore,
     });
 
@@ -530,10 +579,23 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
   it("Host R2; React O2, O4: getSnapshot returns identical object until turn publishes, useView renders once per turn, and unrelated siblings do not re-render", async () => {
     const { FlowProvider, useActorByRef, useView } = await loadReactBinding();
 
+    const HopSub = subroutine(
+      {
+        id: "ReactSnap/HopSub",
+        states: ["RUNNING"],
+        default: "RUNNING",
+        hostEvents: { Hop: {} },
+        exits: { Done: Flow.exit({}) },
+      },
+      ({ exits }) => ({
+        on: { Hop: exits.Done },
+      }),
+    );
+
     const Chain = definition({
       id: "ReactSnap/Chain",
-      states: ["IDLE", "STEP", "DONE"],
-      events: { Go: {}, Hop: {}, Side: {} },
+      states: ["IDLE", { STEP: HopSub }, "DONE"],
+      events: { Go: {}, Side: {} },
       memory: {
         hops: Flow.initial(Schema.Number, 0),
         side: Flow.initial(Schema.Number, 0),
@@ -551,13 +613,13 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
             Go: {
               target: S.STEP,
               updateMemory: ({ memory }) => ({ hops: memory.hops + 1 }),
-              raise: [E.Hop],
+              raise: [E.STEP.Hop],
             },
           },
         },
         STEP: {
-          on: {
-            Hop: {
+          exits: {
+            Done: {
               target: S.DONE,
               updateMemory: ({ memory }) => ({ hops: memory.hops + 1 }),
             },
@@ -655,6 +717,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
     const discardSetup = runtimeSetup({
       app: app({ id: "react-discard-trace", machines: { org: OrgMachine } }),
       scope: "discard",
+      persistence: {},
       services: loadSpy,
     });
     const Thrower = () => {
@@ -710,7 +773,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
       await pauseMs(20);
       expect(discardTrace).toEqual([]);
     } finally {
-      stopDiscardInspect();
+      stopDiscardInspect.dispose();
       await discardedWithInspect.unmount();
       await Effect.runPromise(traceRt.dispose());
     }
@@ -762,6 +825,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
         machines: { ordered: OrderedMachine, pager: PagerMachine },
       }),
       scope: "pre",
+      persistence: {},
       services: Layer.effect(
         Store,
         Effect.map(Effect.service(Store), (inner) =>
@@ -784,7 +848,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
 
     const PreAttachProbe = () => {
       const ordered = useActorByRef(orderedRef, {});
-      const pager = useActor(PagerMachine);
+      const pager: LocalActor<typeof Pager> = useActor(PagerMachine);
       if (preSnapTotal === undefined)
         preSnapTotal = Option.getOrUndefined(pager.getSnapshot())?.props.total;
 
@@ -825,7 +889,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
       expect(el?.getAttribute("data-props")).toBe("2/5");
       expect(shrunkTurns).toBe(0);
     } finally {
-      inspector();
+      inspector.dispose();
       await preView.unmount();
       await Effect.runPromise(rt.dispose());
     }
@@ -955,7 +1019,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
         [actor, slot],
       );
 
-      const uncertain = useView(actor, (s) =>
+      const uncertain = useView(actor, (s: Snapshot<typeof CardSave, "outside">) =>
         Option.exists(CardSave.O.save.get(s.operations, sharedInput), (r) => r.uncertain),
       );
       return React.createElement("span", {
@@ -1020,7 +1084,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
       );
       expect(finishedAfterSettle).toHaveLength(1);
     } finally {
-      detachInspector();
+      detachInspector.dispose();
       await mounted.unmount();
       await Effect.runPromise(rt.dispose());
     }
@@ -1057,7 +1121,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
         [actor, slot],
       );
 
-      const op = useView(actor, (s) =>
+      const op = useView(actor, (s: Snapshot<typeof CardSave, "outside">) =>
         Option.match(CardSave.O.save.get(s.operations, sharedInput), {
           onNone: () => "Idle",
           onSome: (r) => (r.uncertain ? "Uncertain" : r.pending ? "Pending" : "Done"),
@@ -1140,7 +1204,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
       bucket,
     }: {
       readonly phase: string;
-      readonly cardInput: typeof sameInput;
+      readonly cardInput: typeof CardSave.Input.Type;
       readonly bucket: "first" | "remounted" | "other";
     }) => {
       const actor = useActor(CardSaveMachine, { input: cardInput });
@@ -1156,7 +1220,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
         [actor, bucket],
       );
 
-      const op = useView(actor, (s) =>
+      const op = useView(actor, (s: Snapshot<typeof CardSave, "outside">) =>
         Option.match(CardSave.O.save.get(s.operations, cardInput), {
           onNone: () => "Idle",
           onSome: (r) => (r.uncertain ? "Uncertain" : "Other"),
@@ -1262,8 +1326,9 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
     ];
 
     const run = await baseStory.run({ steps });
-    const heldLanes = run.checkpoints.adopted.inspection.lanes.filter((l) => l.state === "Held");
-    expect(heldLanes.map((l) => l.actor)).toEqual([second]);
+    const heldLanes =
+      run.checkpoints.adopted?.inspection.lanes.filter((l) => l.state === "Held") ?? [];
+    expect(heldLanes.map((l) => l.actor)).toEqual([actorKey(second)]);
   });
 
   it("React O2, O3 (Story): inFlight clears Alarm.Grace across freeGrace and finishes on first without stealing", async () => {
@@ -1298,10 +1363,13 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
 
     const run = await baseStory.run({ steps });
     expect(
-      run.checkpoints.stillInFlight.inspection.lanes.filter((l) => l.actor.name === first.name),
+      run.checkpoints.stillInFlight?.inspection.lanes.filter((l) => l.actor === actorKey(first)),
     ).toHaveLength(1);
     expect(
-      run.checkpoints.endedAfterSettle.inspection.actors.some((a) => a.actor.name === first.name),
+      run.checkpoints.endedAfterSettle?.inspection.actors.some((a) => a.actor === actorKey(first)),
     ).toBe(false);
+    expect(
+      run.evidence.some((e) => e._tag === "Finished" && actorKey(e.actor) === actorKey(first)),
+    ).toBe(true);
   });
 });
