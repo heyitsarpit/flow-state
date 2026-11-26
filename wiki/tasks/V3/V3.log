@@ -358,3 +358,7 @@ note 2026-11-26T00:24:34Z
 note 2026-11-26T00:31:54Z
     Evicted 104 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
     accf8012d holds them.
+
+note 2026-11-26T01:11:12Z
+    Host B builder 4 handed over at a17d22852 (66 of 67 stress files green, 5 of 6 seam files ported); builder 5 started
+    from the T136 resume note.
