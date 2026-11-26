@@ -477,3 +477,11 @@ note 2026-11-26T20:59:23Z
 note 2026-11-26T21:05:27Z
     T148 requirements re-review 5 (d72ac9de, 6 min): ISSUES (1-word blocker: drop({ at: 'response' }) -> 'request' in
     deposit-reasons.ts:277). Routing to T148 requirements lead.
+
+note 2026-11-26T21:06:30Z
+    T148 requirements fix round 6 committed at 5e2321f3 (1 min; 1-line drop({ at: 'request' })); sending final PASS
+    check to T148 reviewing lead.
+
+note 2026-11-26T21:08:03Z
+    T148 requirements PASS at 5e2321f3 (req 53m, 6 review rounds 33m, 5 fix rounds 53m); starting fresh T148 building
+    lead (pro).

@@ -3296,6 +3296,13 @@ tasks
                `:99-105` (`no-raw-try-catch` / `no-unknown`). Sidecar (`e55f7a6e`, blind): accepted `drop({ at:
                "request" })`, `SendDone`/9/`Held` verification, and promotion lint nits; rejected
                `Deposits.part.release(), lose()` crash claim (proven passing by `depositPartLost` in `reads.test.ts`).
+        comment     2026-11-26T21:07:36Z
+            Requirements re-review 6 (5e2321f3): PASS (0 blockers; promotion-lint nits in
+            operations-endings.test.ts:26,99-105,234 bypassed while in pending/). Verified `deposit-reasons.ts:277` now
+            uses `Bank.transfer.drop({ at: "request" })`, so `tx-1` `RetrySend` hits `Bank.limit({ cents: 50 })` ->
+            `Declined -> StillUnknown` (`fake.ts:534-539`, `bank.ts:27-31`, `cells.ts:185-191`); `vp test
+            pending/operations-endings.test.ts` 0/4 on unbuilt targets; hygiene clean (`0` Task IDs / outside reads).
+            Sidecar (`93e45ba0`, blind): verified `drop({ at: "request" })` -> `StillUnknown` and clean hygiene.
 
     T149
         title       Unknown endings by reason and the whole mapper context
