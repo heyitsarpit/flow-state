@@ -3208,6 +3208,35 @@ tasks
                owner; delegated rulings R1-R6 logged in V3.log stand unchanged.
             4. Promotion map: fixtures/{transfers,chat,home,search,command-palette}/pending/ -> app folders;
                tests/pending/* -> app suites & tests/write-lanes/.
+        comment     2026-11-26T20:37:23Z
+            Requirements re-review 2 (e4963cd14): ISSUES (3 blockers, 4 nits; R2/schedules/Unkeyed/Census/hygiene
+            clean). Checks: `nub run check` 0/0 (`plan-coverage` 89/89), `vp test --typecheck` 243/243,
+            `tests/pending/ + one-builder` 6/15.
+            1. `T149` runtime (`fixture`): `deposit-reasons.ts:297-301` + `operations-endings.test.ts:196` assert
+               `afterDisposed.read(reasonsActor)?.memory.lastLog === "disposed:Disposed"`, impossible because
+               `disposal.ts:102-107` queues `Disposed` while `!open()` and calls `end()` (`reasonsActor` ends with 0
+               turns; assert `Ended` evidence); `deposit-reasons.ts:303-308` (`storageFailureUnknownStory`) never calls
+               `O.depositTracked.retry`, so `Deposits.part.lose()` goes to `Held` (`lane-moves.ts:367`), never entering
+               `Phase.Recapturing` (`cells.ts:273,292,313`) to trigger `HoldRefused` `unknown { StorageFailure }`
+               (`lastLog` stays `"unknown:Outcome"`).
+            2. `T150` runtime (`fixture`): `cached-search.ts:67-70,105-108` + `operations-rows.test.ts:105-138`
+               `Enter("boot")` unholds `"shoe"` (`entry-placements.ts:199`) on the single `OPEN` `subscribe`, so
+               `heldBy` (`read-rows.ts:36`) keeps only `"boot"` (size 1, not 2; `"shoe"` lookup & `count === 2` fail for
+               wrong reason — test multi-key `readRowsOf` in a `src/core/` unit test over `heldBy`, and check `"boot"`
+               in `operations-rows.test.ts:112`).
+            3. Type pins & Census (`fixture`): `operations-rows.test-d.ts:379-384` checks `"outstanding"`/`"progress"`
+               on local `ExpectedUploadRow` alias instead of actual `o.upload.get(ops, { uploadId: "u-1" })` return;
+               `operations-endings.test-d.ts:85,90,124,130` never pins `unknown: E.X.from((u, ctx) => ...)` inference;
+               `placements-check.test-d.ts:56-83,341-392` omits `Flow.input` / `StepOf.create.input`;
+               `census.test-d.ts:47-55` `AnyOverloadErased` jumps 8 -> 6, skipping 7-overload types. Nits:
+               `placements-and-check.test.ts:25` assert `highlightedSnap.memory.highlighted === "copy"`;
+               `operations-endings.test.ts:124-171` check `err.code` & `diagnostics[0]?.path` on
+               `badTargetErr`/`badOtherwiseErr`; `definition.test-d.ts:186` add neg `Emits.Encoded` & per-schema
+               `encodeSync` snippets; `public.test-d.ts:449-479` add `idempotency: "attempt"` `keyedBy` pin. Sidecar
+               (`fbae9832`): verified & accepted all findings (`afterDisposed`, missing `retry` in
+               `storageFailureUnknownStory`, `multiKeyReadsStory` unhold, `ExpectedUploadRow` alias, 7-overload gap,
+               missing `create.input`/single-event `unknown` pins, and nits); 0 `T148`-`T152` IDs / outside
+               reads confirmed.
 
     T149
         title       Unknown endings by reason and the whole mapper context

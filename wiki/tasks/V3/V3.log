@@ -444,3 +444,12 @@ note 2026-11-26T20:13:10Z
     T148 requirements re-review (677c3c70d, 6 min): ISSUES (4 blockers: deposit-reasons holds/Disposed/StorageFailure,
     cached-search/schedules/check assertions, FragmentProps/ReadRow.Defect/keyedBy pins, Census
     union/containers/standalone setups). Routing fix round 2 to T148 requirements lead.
+
+note 2026-11-26T20:31:48Z
+    T148 requirements fix round 2 committed at e4963cd14 (18 min; 18 files, 99 red type pins + Census, 15 runtime reds);
+    sending re-review 2 to T148 reviewing lead.
+
+note 2026-11-26T20:38:13Z
+    T148 requirements re-review 2 (e4963cd14, 6 min): ISSUES (3 small blockers: deposit-reasons Disposed/StorageFailure
+    retry, cached-search multi-key readRowsOf unit test, 4 type-pin/7-overload Census gaps). Routing fix round 3 to T148
+    requirements lead.
