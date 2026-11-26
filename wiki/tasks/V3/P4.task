@@ -1576,7 +1576,7 @@ tasks
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
-        status      review
+        status      in_progress
         priority    high
         blocked_by  [@T58, @T112, @T156]
         satisfies   [@plan.Inspection.O2, @plan.Persistence.O4]
@@ -2248,6 +2248,78 @@ tasks
               `src/react/`; 0 `quarantin` in `src/host/close.ts` & `tests/shop/cleanups.test.ts`; 0 lines >120 in
               `src/host/testing/samples.ts`; 0 outside imports or `@spec/@plan/@task` tags in `src/`.
             - @convention.fixture-catalog step 9 marked built (no matrix cells per step 9 overview). Sidecars: none.
+        comment     2026-11-26T16:39:13Z
+            Close review (8f59af98a): ISSUES — 4 blockers, 6 nits; 0 rulings needed.
+
+            Verified gates & Plan outcomes:
+            - Plan outcomes: @plan.Inspection.O2 & @plan.Persistence.O4 delivered (all 16 fixtures + 3 views replay over
+              React + real IndexedDB, byte parity, hidden-tab overdue resume); @plan.React.O1 to @plan.React.O4
+              partially delivered (blocked by the 4 findings below).
+            - Checks observed cleanly on 8f59af98a: nub run check exit 0 (1192 fmt, 1179 lint, effect-tsgo tsc pass, 89
+              Plan outcomes, 0 ref errors); imports.test.ts pass; nub run build exit 0 (packed consumer 5 routes +
+              dist/react/index.mjs starts with "use client"); nub run test passed=27443 failed=59 skipped=16 (58
+              deferred @task.V3.T154 CLI/catalog/static failures + 1 CPU-load timeout in shop/cart-lines.test.ts passing
+              93/93 standalone in 4.2s); Chrome 146 51/51 (exit 0; [hide-timing] 50=46.00us/actor, 200=18.50us/actor);
+              Safari 26.6 51/51 (exit 0; [hide-timing] 50=40.00us/actor, 200=15.00us/actor). Hygiene rg gates clean
+              across src/, fixtures/, promoted tests, 14 refreshed *-faults.ts, lost-then-reload.trace.txt, and
+              epic.task (41d267eca).
+
+            Blockers:
+            1. Lost updates on local bridge post-Grace re-attach (src/host/react.ts:306,316-319,354,381-395,409;
+               @plan.React.O3). Root cause: Flow (react.ts splits attached from liveUnsub). When useActor bridge
+               detaches past freeGrace (React 19.2 <Activity mode="hidden"> / delayed attach) and remounts, ~1 has ended
+               so runAttach creates ~2, but liveUnsub stays Some(~1) so ensureLiveSub skips subscribing to ~2 (useView
+               freezes forever), attached stays Some(ended) between unmount and remount, and pendingProps was wiped on
+               first attach. Why tests missed it: tests unmount whole component or remount within freeGrace, never
+               detach-advance-reattach across freeGrace.
+            2. Permanent pagehide latch hangs bfcache ops & delays post-pagehide dispose by 5s with double report
+               (src/host/driver.ts:144,165,488-492; src/host/runtime.ts:215,224,260-263; Actors R23). Root cause: Flow
+               (runtime/driver latch permanent booleans callsPagehid/pagehid). EdgePhase stays open across
+               Occasion.Pagehide (bfcache per browser.ts:307), yet callsPagehid drops Settled for all future calls after
+               pagehide (hanging new ops in OnWire forever) and blocks Interrupted during rt.dispose() (already making
+               react.browser.test.ts:381 wait 5036ms in Chrome and 5039ms in Safari), while pagehid doubles failed work
+               cleanups onto host.report + dispose Rejection. Why tests missed it: tests never run ops after pagehide or
+               assert non-5s/single-report post-pagehide dispose().
+            3. ProviderGrace silently drops disposal cleanup failures and ReleaseOverdue
+               (src/host/owners/react-pool.ts:185-188; src/host/close.ts:279-385; @plan.React.O1). Root cause: Flow
+               (react-pool awaits driver.ended instead of close.join(false)). When ProviderGrace ends a setup Runtime,
+               makeClose drains failed work/services cleanups into shared's return value (report.late) with no caller
+               joining or forwarding failures to host.report. Why tests missed it: ProviderGrace tests use non-failing
+               cleanups and stores.
+            4. BootFailed scope leak in FlowProvider & construct() browser DOM listener leak
+               (src/host/owners/react-pool.ts:128-137,169-172; src/host/runtime.ts:319-340; src/host/edge.ts:169;
+               @plan.React.O1 Condition 1). Root cause: Flow (react-pool drops failed entries without dispose(), and
+               makeEdge attaches host.onHidden in construct() before ready()). A ready() failure after services build
+               (missingServices/noStore/load defect) leaves servicesScope (open IDB connections) and work unclosed
+               because ProviderRelease drops in Failed; discarded FlowProvider renders in real browsers register
+               document/globalThis visibilitychange/pagehide listeners via makeEdge at construct(). Why tests missed it:
+               failSetup does not assert IDB/scope cleanup, and inert.test.ts checks GC only in Node where document
+               is absent.
+
+            Nits (non-blocking):
+            - src/host/react.ts:224-226,160-167: flush pendingEmits only after admission.ensureRef succeeds; keep
+              fallback snapshot lifecycle reactive; capture commit admission errors for render ErrorBoundary in
+              @task.V3.T30 (@plan.React.O5).
+            - src/react/index.ts:269: remove dead void isEntryOpen(entry) in useActor.
+            - src/react/index.ts:286-321: selector exception caching belongs to @plan.React.O5 (@task.V3.T30).
+            - src/host/testing/run.ts:1078 & Host.spec:241-242 / Host.md:92: die() page.opened.settle() drifts from
+              Death spec (no Serve/timer settle); align spec wording or scope drain strictly to interrupted
+              cleanup fibers.
+            - tests/react/react-binding.test.ts:724: include src/host/react.ts & src/host/owners/react-pool.ts in
+              Condition 3 scan.
+            - tests/browser/{fixtures-replay,react}.browser.test.ts & tests/react/react-binding.test.ts: replace
+              remaining sleep/pauseMs waits with waitFor/waitUntil and wrap post-mutation async updates in act(...) to
+              eliminate React stderr warnings.
+
+            Sidecar dispositions:
+            - Blind spec-checker (acd2386b): #1 -> accepted Blocker 1; #2 (useView error cache) -> changed to nit/T30
+              (@plan.React.O5); #3 (ensureRef ErrorBoundary) -> changed to nit/T30; #4 (die() settle vs Host.spec) ->
+              changed to nit/Spec alignment (async R23 drain required by P4.task); #5 (devPlatform unexported) ->
+              rejected (P4.task:1726 keeps devPlatform internal, verified in dev-workclock.test.ts); #6 (BootFailed
+              scope leak) -> accepted Blocker 4; #7 -> changed to nit on Condition 3 test scan scope.
+            - Adversary (78d88d9b): #1 -> accepted Blocker 1; #2 -> accepted Blocker 2; #3 -> accepted Blocker 3; #4 ->
+              accepted Blocker 4; #5, #6, #7 -> accepted nits; #8 (hygiene/core purity/edge-table/faults/trace/config
+              clean) -> verified and accepted.
     T112
         title       Fakes as hostile as the real thing: store, page and servers
         status      done

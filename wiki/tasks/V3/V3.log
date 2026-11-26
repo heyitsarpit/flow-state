@@ -449,3 +449,7 @@ note 2026-11-26T16:34:47Z
     [decided: user 2026-11-26] Slice execution modes: T148 full process with two-sided vitest type tests; T169
     no-runtime-state (1 builder + 1 close review, then add CLI debug docs to AGENTS.md & epic.task); T98 checklist-only
     build + thorough multi-flash (4 sidecars) close review; T137 & T25 full cycle.
+
+note 2026-11-26T16:39:53Z
+    T111 close review (8f59af98a): ISSUES (4 Flow blockers: local bridge Grace re-attach, pagehide latch/5s hang,
+    react-pool close.join, BootFailed IDB leak & construct DOM listeners; 6 nits). Routing to T111 building lead.
