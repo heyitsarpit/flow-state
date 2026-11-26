@@ -1,8 +1,9 @@
 ---
 review host-b-requirements-review
-status resolved 2026-11-25
+status open 2026-11-26
+    resolved 2026-11-25
     open 2026-11-25
-description Requirements review of Host B (T97, T146): ISSUES at a7b3e9823; PASS at a3e0aa200 with three build notes.
+description Requirements review of Host B (T97, T146): PASS at a3e0aa200; close review ISSUES at 9add3134d, one blocker (hang faults unjudged).
 ---
 # Requirements review of Host B (@task.V3.T136)
 
@@ -149,3 +150,78 @@ Notes for the build:
    the build's first commit.
 3. The two-witness row still passes on `witnessed: 1, mismatches: []`; its wrong ending is `summary-drops-store`
    through the runner, which blocker 1's fix now makes trustworthy. Run it alone at the close.
+
+## 7. Close review of the build (`eb90ecd7e` to `9add3134d`, records `9f70cd701`)
+
+**Verdict: ISSUES, one blocker.** The port, the sequence sweep, the Records I4 and I20 rules and the three runtime
+fixes hold. The faults runner's timeout fix leaves a fault whose symptom is a hang never judged.
+
+**Blocking.**
+
+1. **A hang fault can no longer be caught.** `locks-rejection-hangs` (Persistence O7, target
+   `src/host/platform/browser.test.ts`) planted alone is `NOT JUDGED (only time limits failed: 1)`: its target
+   catches it only by timing out, which `tools/faults/verdict.ts` now refuses (`:63-68`), so `nub run faults` exits
+   1 and T97's "the same faults caught before and after" breaks. Origin: the tooling (this slice's verdict change).
+   Missed because `timeout.test.ts` covers a load-induced timeout only, and the close ran the slice's own 97 faults,
+   not this one. Fix: its row waits a bounded time and fails on an assertion, as `run-promise-ignores-signal`'s
+   `settlesSoon` does; any other fault caught only by a time limit needs the same, and only a whole `nub run faults`
+   (the user's call) finds them all.
+
+**Open items.**
+
+- (a) `src/core/lanes.ts#decline` (`:161-172`) routes a copy's declined commit `Route.Current()` with no lane, so
+  `scopeOf` (`ledger.ts:276`) owes it at the root: the class fixed in `lane-moves.ts#currentOf`. Not blocking: no
+  fixture's fragment operation maps `notSent` (no trait file declares it), so the row is unmapped evidence wherever it
+  goes and no ending is lost today; no row is red. Route to Changes (fragments) with a Story whose copy maps `notSent`
+  and declines (a lone surrogate for Unencodable). `ledger.ts#adopt` (`:225`) rewrites every adopted row to
+  `Route.Current()` too: check it in the same Story.
+- (b) draft-sections stress seed 25 (`FLOW_SEEDS=10`), WriteLanes I15: **the runtime is the wrong side.** Replayed:
+  `parts[s1]/picture`'s putImage is restored `unknown Restored` and parked (evidence 275-280); `RemoveSection s1` ends
+  the copy (`HostEnded`) and releases its lane (286); `Loaded` starts a new `parts[s1]` (296), the parked row is
+  unparked (299) and delivered `Unsure` to the new copy (301). A releasing lane delivers nothing
+  (`WriteLanes.spec:468-476`), and the rule reads it so. The same replay with `c0b205f7e`'s two files reverted gives
+  the same breach, so it is not this slice's change. Owner: Write lanes (a released lane's parked rows are recorded,
+  not kept) with Changes (a copy's ending names its copy, not its address); not blocking here.
+- (a), (b) and the composer fix are one class: an ending finds its copy by address. Three findings in one area:
+  route them together for one design of which copy an ending belongs to.
+
+**Not blocking (for the build owner or routed).**
+
+2. `displaced-subject-dropped` (WriteAhead I21, `tests/draft/sections.test.ts`) is MISSED alone, at `eb90ecd7e^` as
+   now: a whole-run miss from before this slice; route to Fragments for a row that fails on it.
+3. The deep row (`tests/generated/sequences.ts:238-241`) passes on no depths at all (a root that never runs saturates
+   at 0) and would fail falsely at a saturating depth, whose frontier of 0 is pushed (`sweep.ts:775`).
+4. The restore check is skipped when any batch lands at or after the reload (`sweep.ts:654-658`), and the
+   two-witness check extends only by a reload (`:714`), narrower than the consult's one step. `summary-drops-store`
+   and the twins still catch.
+5. The sweep and the generator still judge without `noteSteps` (`sweep.ts:639`, `generate.ts:1130`): unnoted steps
+   make more issues refusals, so the error is stricter, not a false pass; the cache keeps call order relevant.
+6. Dead code: `sweep.ts:746` (`?? VERB.host`), `clock.ts:82` (`queued`); `lane-moves.ts:245-247` are exhaustiveness
+   arms. `persist.ts:130-134` (a live mark over Gone) is covered by lines but not by the branch that overwrites Gone.
+7. `Image` and `Clear` are exported with no type pin; `tooling-words.test-d.ts:44` still says the pin "flips with this
+   build"; `run.disposals` fills `Option` slots from `onExit` (`run.ts:1506`) beside the Exit `perform` gives.
+
+**Checked and kept.**
+
+- Port: `seam.ts`, `src/host/test/cleanups.ts` and the re-export are gone; Story-visible rules are Stories; the
+  cleanups and late-report rows use `buildRuntime` over `Host.of({ report })`, the route `runtimeSetup` takes with the
+  browser platform (`runtime.ts:581`), per the ruling. `driver-throw-stays-open` left the I23 row by the same ruling.
+- Faults: of the 145 added, re-aimed or aimed at a changed file since `687b2ec0f`, 142 caught in one run; alone,
+  `forgotten-kept-mark-wins-swept` is caught (auth-session shard), the other two are above. The unchanged run's 5 reds
+  are T154's catalog rows.
+- Coverage run: 28,391 passed, 58 failed, all T154's requirement reds (CLI, catalog, silent-drops,
+  construction-value); lines 95.8%. Uncovered changed lines are dead, defect-only or need a Story (sidecar); none in
+  the routing or disposal fixes.
+- Stress: 67 of 67 files green in per-file shards at 8 processes; chat-composer and home-hub hit the 600 s cap at 8
+  and pass two at a time (404 s, 423 s).
+- Records I4's two readings match `Records.spec:405-407` (until a forget; legacy keys removed by the work write); the
+  current build never writes `lane/` or `owed/` keys (`record-key.ts:60-70` parses them only). I20 is judged in sweep
+  runs by the user's decision.
+- No outside imports; the test titles' T ids are Spec test ids; no temporary names in code.
+
+**Sidecar log.** Flip A: accepted 3 and 4 (deep row, restore check); rejected the I23 row (ruling), the re-export
+regex (the importer scan still catches a seam import), the I4 forget window (a forgotten identity's next write is
+not kept), the key bound (transfers mints). Blind: accepted (a) and the I15 path, which the replay confirmed; the mail
+drop's removal stays (a Grace end starts with an empty mailbox). Cohesion: accepted 5, 6, 7 and `adopt`; rejected the
+Gone question as a defect (no ending path found). Coverage: accepted 6 and the uncovered fork reload with `hide:
+false` (`run.ts:1178-1194`), noted.

@@ -1217,6 +1217,12 @@ tasks
             public-route ruling); left the moved rows' weak asserts in cleanups.test.ts (dispose twice, disposeHeard
             pending) for the build review. Stress, fresh seeds, faults pass, suite, unhandled errors, rg gates and
             catalog: see the T146 hand-over (one close for the slice).
+        comment     2026-11-26T03:47:44Z
+            Close review (independent reviewer, 2026-11-26): ISSUES at 9add3134d, one blocker. locks-rejection-hangs
+            planted alone is NOT JUDGED (only time limits failed): the timeout fix leaves a fault caught only by a hang
+            unjudgeable, so nub run faults exits 1; give its row a bounded assertion, and any like it (a whole faults
+            run, the user's call, finds them all). Port, seam deletion and 142 of 145 slice faults hold;
+            displaced-subject-dropped missed before and after, routed. @review.host-b-requirements-review section 7.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -3615,6 +3621,13 @@ tasks
             platform's report (Diagnostics), routed to the orchestrator. Palette: real 5 keys, outside Q4's two, swept
             at depth 6. rg gates: seam.ts and src/host/test/cleanups.ts gone, no importer; tests/pending holds only
             types/fragment-rules.test-d.ts (Fragments slice). Catalog: the T146 rows marked built (ac3955273).
+        comment     2026-11-26T03:47:45Z
+            Close review (independent reviewer, 2026-11-26): ISSUES for the slice at 9add3134d (the blocker is T97's
+            hang-fault verdict); T146's own parts hold: 67 of 67 stress files green, I4 readings match Records I4, I20
+            in sweep runs. Open items: (a) lanes.ts decline routes a copy's decline to the root, no lost ending in any
+            fixture today, routed to Changes; (b) draft-sections seed 25 WriteLanes I15: the runtime delivers a released
+            lane's parked Restored ending to a new copy at the same address, pre-existing, routed to Write lanes and
+            Changes as one class with (a). @review.host-b-requirements-review section 7.
 
     T148
         title       Slice: Plan-to-types parity
