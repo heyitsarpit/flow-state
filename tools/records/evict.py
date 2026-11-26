@@ -81,7 +81,7 @@ def evict_log(path):
             f"    Evicted {dropped} notes older than {cutoff.date()} (naive eviction, the user, 2026-11-26); commit\n"
             f"    {head} holds them.\n\n"
         )
-        path.write_text(preamble + pointer + "".join(keep))
+        path.write_text(preamble + "".join(keep).rstrip("\n") + "\n\n" + pointer.rstrip("\n") + "\n")
     return dropped, len(keep)
 
 
@@ -114,5 +114,5 @@ if "--files" in sys.argv:
     for p in files_to_delete():
         print("delete", p.relative_to(ROOT))
         if write:
-            subprocess.run(["git", "-C", str(ROOT), "rm", "-rq", "--", str(p)], check=True)
+            subprocess.run(["git", "-C", str(ROOT), "rm", "-rqf", "--", str(p)], check=True)
 print("written" if write else "dry run")

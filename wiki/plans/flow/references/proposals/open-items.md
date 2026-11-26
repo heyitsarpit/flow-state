@@ -56,7 +56,7 @@ The user wants a word that means downward. Considered and not liked: `tell`, `se
 **`raise` stays for now** [deferred: agent 2026-10-29]. Not blocking. Reopen if: a better word turns up.
 
 
-## 3. `.history` versus interrupts [answered: agent orchestrator 2026-11-21; closed 2026-10-30, .history stays and restores control only; confirmed in @proposal.fragment-lifetimes item 3]
+## 3. `.history` versus interrupts [answered: agent orchestrator 2026-11-21; closed 2026-10-30, .history stays and restores control only; confirmed in proposal fragment-lifetimes (deleted; text at accf8012d) item 3]
 
 **The need.** An interruption should come back to where the user was: "Discard changes?" → No →
 the same wizard page; re-authenticate → the same page; a help overlay → back.
@@ -121,7 +121,7 @@ Still open (second reader, 2026-11-23): renaming the outcome `unknown` to `uncer
 (removed). The notes below are the record of what was flagged.
 `unknown` was kept as the name. What it leaves open is in its section 8.
 
-Partly answered (2026-11-21): where `timeout` and `retry` live is settled by @proposal.machine-calls (none in Flow, the
+Partly answered (2026-11-21): where `timeout` and `retry` live is settled by proposal machine-calls (deleted; text at accf8012d) (none in Flow, the
 contract's Effect owns one send); the outcome-key rename and the `abandoned` double run stay open.
 
 The network discussion is split: decisions outside the machine (operations, adapters, errors, the

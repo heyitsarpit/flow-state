@@ -25,7 +25,7 @@ Q11 (SC-1) and Q14's premise (UH-2).
 ## Conventions
 
 - Abbreviations as @review.spec-cohesion-r2: TM, FR, SR, RO, DL, BC, TT, ET, SC, UH, TP; SI is
-  @proposal.schedule-issues; R2 is @review.spec-cohesion-r2; BCS is @proposal.body-capture-settled.
+  proposal schedule-issues (deleted; text at accf8012d); R2 is @review.spec-cohesion-r2; BCS is proposal body-capture-settled (deleted; text at accf8012d).
 - `X:n` is line n of design X. Code paths are under `packages/flow-state-v3/src/` unless they start with `tests/`
   (under `packages/flow-state-v3/`) or `tools/`.
 - Severity: **blocks Spec** (the Spec cannot state one rule), **blocks build** (the rule is stateable, the

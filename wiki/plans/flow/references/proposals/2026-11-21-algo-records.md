@@ -15,9 +15,9 @@ spans records. Boot, lazy adoption and hydrate call the same `admit`. Everything
 contradictions and validity was the reader's list of checks (@review.case-studies section 2.3). Problems 12 and 13
 of @review.algorithm-review and its section 2.5 holes are this cluster's.
 
-**Read first:** @proposal.algorithm-round (principles, deliverable); @proposal.spec-saved-records (SR) and
-@proposal.spec-data-layer (DL), which this design fills or departs from (section 15 lists each departure);
-@proposal.algo-schedules (AS) sections 6.5 and 6.6; @proposal.algo-turn (AT) sections 4, 6.3, 6.5 and 14.
+**Read first:** proposal algorithm-round (deleted; text at accf8012d) (principles, deliverable); proposal spec-saved-records (deleted; text at accf8012d) (SR) and
+proposal spec-data-layer (deleted; text at accf8012d) (DL), which this design fills or departs from (section 15 lists each departure);
+proposal algo-schedules (deleted; text at accf8012d) (AS) sections 6.5 and 6.6; @proposal.algo-turn (AT) sections 4, 6.3, 6.5 and 14.
 
 **Risk:** the executable model found four failing invariants in the first draft. The fixes are in this text, and
 two re-runs followed (section 17). The last run found two more holes; their fixes are in this text and were not

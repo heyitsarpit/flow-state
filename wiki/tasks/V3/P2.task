@@ -121,9 +121,9 @@ comment 2026-11-16T02:04:13Z
     Audit PASS at eff65a6b (2026-11-16): no P2 Task satisfies a Plan outcome whole; first slices of Testing O1 to O4 and
     O6 and Inspection O1 and O4 are delivered, the rest stays with @task.V3.T29 and @task.V3.T49. For the user: `nub run
     verify` no longer runs stress files. Coverage record (proposed as a verification entry of @plan.Runtime, the user's
-    yes pending; its counts are superseded by code:wiki/tasks/V3/P3-coverage.md) and the close-out findings are in git
-    at 3a84b878. Excluded from it: real browsers and storage (P4), reads (@task.V3.T21), the rest of Story and
-    Fake (@task.V3.T29).
+    yes pending; its counts are superseded by P3-coverage.md (deleted; text at accf8012d)) and the close-out findings
+    are in git at 3a84b878. Excluded from it: real browsers and storage (P4), reads (@task.V3.T21), the rest of Story
+    and Fake (@task.V3.T29).
 comment 2026-11-16T02:04:15Z
     Deferrals from the close-out audit, each handed an owner (unverified at compaction; D5 may be stale, since
     tools/faults/run.ts now excuses by the `mayStayGreen` file patterns): D1 every `it.fails` passes on any failure, so
@@ -179,8 +179,8 @@ tasks
               is no `answer` word and no cast. The fake store has `hold`, `refuse` and `release` (`Fake.storage`).
             - A checkpoint holds the time, `inspect(runtime)` (the public runtime cut, @plan.Inspection.O1), what each
               fake received and its truth, and the store; tests read them only through the Plan's reads: `read(ref)`,
-              `read(server)` (truth), `read(endpoint)` (the calls it received, with status; @plan.Pending.D8),
-              `records`, `inspection`, `now`, and `run.evidence` for endings.
+              `read(server)` (truth), `read(endpoint)` (the calls it received, with status; Pending D8 (merged; text at
+              accf8012d)), `records`, `inspection`, `now`, and `run.evidence` for endings.
             - A dead page's released call or write never completes its waiter: evidence, store records and `inspection`
               are equal before and after the release (the handler may run and truth change, @spec.Stories.R13).
               `disposeRuntime` runs the public Runtime's dispose.
@@ -283,13 +283,9 @@ tasks
             - The reload sweep runs every fixture story's `Story.Step` array with a reload inserted at each position
               (`run({ steps })`) and applies the rules. A variant fails only for a rule breach, never for a script
               reason; script faults a reload can cause (a release with nothing held, an unused hold) are skipped and
-              counted. A second variant inserts `reload({ reattach: false })` (@plan.Pending.D10), so a boot that fails
-              to wake owed identities shows.
+              counted. A second variant inserts `reload({ reattach: false })` (Pending D10 (merged; text at accf8012d)),
+              so a boot that fails to wake owed identities shows.
             - `nub run faults` catches every named fault, the 23 there today included.
-        comment     2026-11-15T18:15:39Z
-            Turn I14 (a refusal publishes no issue-only snapshot) and Turn I9 (serve.ts publishes only on change) were
-            kept as `it.fails` with the runtime as the wrong side, routed to @task.V3.T17 (done). Trap: the sweep
-            asserted no skip count, so a dead core passed it with most rows skipped (since bounded: T70 G1).
     T65
         title       A run prints as a text trace
         status      done
@@ -306,10 +302,6 @@ tasks
             - Two runs of one Story print the same trace. Each trace event carries a run-wide sequence number, stamped
               by the host's evidence sink (the core stays unchanged); T65 owns it.
             - A text snapshot of that trace is kept as a change detector only.
-        comment     2026-11-15T18:26:53Z
-            Delivered @plan.Inspection.O4's first slice. WriteAhead R5 kept as `it.fails` with the runtime wrong (a
-            restored head that turns Held is never re-saved), routed to @task.V3.T20 (done). Trace header, checkpoints
-            and a Runtime-global sequence went to @task.V3.T49.
     T66
         title       The bench times the long stories
         status      done
@@ -323,8 +315,6 @@ tasks
             - A test shows the benched Story does the same turns as a tested run of it: equal turn evidence, in order,
               from both runs.
             - Nothing gates on a timing.
-        comment     2026-11-15T18:35:20Z
-            Routed to @task.V3.T35: the per-turn label includes inspector and trace work.
     T67
         title       The hand cases run as Story tests and the bridge is gone
         status      done
@@ -348,9 +338,6 @@ tasks
             - The suite's coverage record (Covers, Suite, Rerun, Mutants, Audit, Matched at, Scope, as
               skill:policy-verification gives them) is a comment on this phase, proposed to the user as a verification
               entry of @plan.Runtime. The audit it names runs at the phase's close, after @task.V3.T70.
-        comment     2026-11-15T20:17:29Z
-            Review compared all 216 old assertions: no value lost beyond the listed drops (list in git at 3a84b878).
-            Three rule bugs were kept as `it.fails`.
     T68
         title       Compile-time tests for the type promises production keeps
         status      done
@@ -410,10 +397,6 @@ tasks
             Pinned for @task.V3.T57: `tests/types/schedule-send.test.ts` holds an `it.fails` (Compile T11). machine()
             should refuse a schedule `send` carrying another definition's event token, but it is accepted. It compiles
             because `ScheduleConfig.send` takes `EventToken | Ending`.
-        comment     2026-11-15T20:44:35Z
-            The unbuilt @plan.Operations.V1 forms and the select and key routing are owned by @task.V3.T21; the foreign
-            send token (Compile T11) was an `it.fails`, since converted
-            to code:packages/flow-state-v3/tests/types/schedule-send.test-d.ts.
     T69
         title       flow story and flow trace
         status      done
@@ -442,15 +425,6 @@ tasks
               no `exports` or `bin`.
             - R6 (Task risk): tests may import `src/host/cli/main.ts` and no other `src/host/cli/` file, planted
               in `tools/flow-state-lint/imports.test.ts`.
-        comment     2026-11-15T21:32:51Z
-            [decided: agent builder 2026-11-15] The CLI uses `effect/cli` through `Command.runWith`; `main(argv)`
-            returns its exit code as a value so the bin and tests share one path; Stories are found by a brand on
-            `Story`; one output channel, Console. Why: prior art in Effect and the Plan's O6 ("branded Stories").
-            Reverse: a hand-written argv parser. Traps: CLI tests stay green under the dead core (both sides run the
-            same core), so `tools/faults/run.ts` excuses `tests/cli/` (its `mayStayGreen`) and the CLI's own faults
-            catch it; `effect/cli`, `Stdio` and `Path` are unstable in effect 4.0.5, so the CLI files turn off
-            `unstableApiUsage` with a reason. Routed (unverified at compaction): usage help on stdout where
-            @plan.CommandLine.O3 asks one document on stderr, and O6 config checks, to @task.V3.T22 and @task.V3.T29.
     T70
         title       Generated Stories
         status      done
@@ -520,25 +494,6 @@ tasks
             - G5 (T67): Stories I7 states the bound as built (a crossing batch is rejected whole), with a test.
             - G6 (T67, T69): `nub run faults` counts over-1 MB output, a timeout or a missing summary as not caught, and
               plants into the whole package's tests, `src/` included.
-        comment     2026-11-16T01:19:55Z
-            [decided: agent builder 2026-11-15] The pair sweep drives with `DRIVE` (the usual profile plus lost answers
-            and storage holds and refusals), generation and shrinking use Effect's `Arbitrary`, and generated runs keep
-            the Story's own load order and session seeds. Why: Held, Recapturing and Withdrawing open only after a loss
-            or a held write; `effect/testing/FastCheck` is not installed. Reverse: drive with `usual` alone and name
-            those phases unreachable.
-        comment     2026-11-16T01:19:57Z
-            [decided: agent coordinator 2026-11-15] NUMBER-10: a hold that reaches the bound stops repeating (state
-            `HOLD_STOPPED`) and commits only on release, as upstream does; this departs from the proposal's table. Why:
-            matches upstream behaviour. Reverse: commit on the stopping tick.
-        comment     2026-11-16T01:19:58Z
-            [decided: agent builder 2026-11-15] WriteLanes I3, I15 and I16 now say a crash before a delivery or release
-            was saved forgets it (WriteAhead R14), and the rules read "saved" as a landed batch carrying the actor's
-            records. Why: generated runs found the rules too wide across a crash, not runtime bugs. Reverse: the Spec
-            edits' own notes.
-        comment     2026-11-16T01:19:59Z
-            Still open (unverified at compaction, owner @task.V3.T29): only an endpoint's first call in a step gets a
-            drawn answer; Stories I7's crossing batch has Spec text but no test; a batch carries only identities with no
-            batch out, against WriteAhead I23's "every record dirty when it is issued".
 
     T71
         title       UI primitives, first wave: command palette and number input fixtures
@@ -574,14 +529,6 @@ tasks
               wiring line it costs is logged here.
             - R7 (constraint "test the spec"): expected values come from the upstream case or our Spec; where upstream
               or the proposal sketch looks wrong, the case and the pinned behaviour are logged here.
-        comment     2026-11-15T22:11:23Z
-            8 of the 37 upstream cases were dropped with reasons (mapping in git at 3a84b878). [decided: agent
-            coordinator 2026-11-15] The palette persists and the number input does not. Why: coordinator's ruling.
-            Reverse: flip the setup's persistence. Also pinned against upstream: the palette keeps one error per
-            command; leaving the field clamps and snaps the typed text ("70" in 1..10 commits 10); commits are
-            `lastCommit { seq, value }`; a hold steps at 400 ms. Routed to @task.V3.T70 and done there (R9):
-            `shortcutsOf` skips disabled commands, one frame stack. Still open: `lastCommit.seq` is a counter of the
-            kind a later `emit` replaces (unverified at compaction).
 
     T75
         title       Fast test commands: stress behind a flag, faults in parallel
@@ -601,6 +548,3 @@ tasks
             - `nub run faults` finishes in under 3 minutes at today's fault count, and the fast suite in under 60
               seconds, on this machine.
             - `nub run check` and `nub run lint:rules` pass.
-        comment     2026-11-16T02:03:57Z
-            Timings (acceptance 1): fast suite 18.5 s to 10.5 s, faults 206 s to 25 s, same 52 of 52 caught. Trap: a
-            target load error is NOT JUDGED and falls back to the whole suite.

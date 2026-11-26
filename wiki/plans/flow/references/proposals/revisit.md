@@ -131,7 +131,7 @@ Deferred items.
   lookup. Worth it only with a Turn change that touches the chain (Turn R20, R21); alone it moves risk without a
   failing case.
 
-- **A prover module offered by Flow** (2026-11-17, the user; @proposal.prover-ideas).
+- **A prover module offered by Flow** (2026-11-17, the user; proposal prover-ideas (deleted; text at accf8012d)).
   Properties in `*.props.ts` files, proved or refuted over machines and apps; ideas only, not in scope now.
 - **Owed rows' ending kind as a tagged union** [deferred: agent orchestrator 2026-11-17] (2026-11-17, orchestrator; deferred). Review 1's 2b of
   @review.code-quality-review: a type refactor across nine row-making sites, not Capture work; T85 left rows
@@ -178,7 +178,7 @@ Deferred items.
   code:packages/flow-state-v3/src/host/edge.ts keeps `marked`, `tickets`, `again` and `out` as loose fields beside its `Wake` union, so "a batch out" and "marks
   waiting" are combined by hand in `pump` and `onHidden`. Reopen if: the edge is next changed (T28's adapters, T58).
 - **The faults runner's leftovers** [deferred: agent 2026-11-19] (2026-11-19, P3's close fix round; review items A17, A107 to A110 in
-  code:wiki/tasks/V3/P3-routing.md). In code:tools/faults/run.ts and code:tools/faults/group.ts: a spawn error (vp
+  P3-routing.md (deleted; text at accf8012d)). In code:tools/faults/run.ts and code:tools/faults/group.ts: a spawn error (vp
   or cwd missing) leaves `runGrouped` pending forever under bun; `String(chunk)` can split a UTF-8 character
   (use `setEncoding`); `unchangedWhole` counts a run with no summary as finished; group.test's timeout case never
   asserts the sleepers' pids; the unchanged run's red names can be dropped from what it prints. Reopen if: the

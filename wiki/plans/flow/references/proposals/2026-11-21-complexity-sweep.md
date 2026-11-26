@@ -10,7 +10,7 @@ map it touches (`core/tx.ts:165-170`), so an event costs O(actors) instead of O(
 re-sorts every timer in the world; owed rows, reads and mailboxes are scanned app-wide. No cubic loop runs on a hot
 path. Construction has quadratic walks that grow with state, sibling and reaction counts. Test tooling has the
 steepest costs (O(S²) per generated or swept run), which matches the coverage timeouts. Each family below names the
-cluster of @proposal.algorithm-round that owns its design.
+cluster of proposal algorithm-round (deleted; text at accf8012d) that owns its design.
 
 Source: four read-only Haiku sweeps (effort medium), one per area. The orchestrator re-read every hot-path finding
 in the code; one was rejected (`schedule-decision.ts:272-274` is not quadratic: `restartOn` is an `Option`). Nothing

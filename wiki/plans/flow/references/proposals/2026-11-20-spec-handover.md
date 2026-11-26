@@ -16,16 +16,16 @@ the code.
 **Read first:**
 - @review.spec-cohesion (17 mismatches, unowned seams, build order
   for the first five designs);
-- @proposal.body-capture-settled (the typing verdict: C6);
+- proposal body-capture-settled (deleted; text at accf8012d) (the typing verdict: C6);
 - `wiki/tasks/V3/epic.task` `instructions` ("The whole Task at once", Task boundaries by state, convergence);
 - `wk log show V3 --last 40` (today's decisions with dates).
 
 ## The designs (all proposed)
 
-The concept designs: @proposal.spec-typed-machine, @proposal.spec-fragments, @proposal.spec-saved-records,
-@proposal.spec-reads-operations, @proposal.spec-data-layer, @proposal.spec-boundary-channels,
-@proposal.spec-test-tooling, @proposal.spec-errors-trust, @proposal.spec-static-rules, @proposal.spec-ui-host,
-@proposal.spec-turn-parts; adopted @proposal.schedule-issues
+The concept designs: proposal spec-typed-machine (deleted; text at accf8012d), proposal spec-fragments (deleted; text at accf8012d), proposal spec-saved-records (deleted; text at accf8012d),
+proposal spec-reads-operations (deleted; text at accf8012d), proposal spec-data-layer (deleted; text at accf8012d), proposal spec-boundary-channels (deleted; text at accf8012d),
+@proposal.spec-test-tooling, proposal spec-errors-trust (deleted; text at accf8012d), proposal spec-static-rules (deleted; text at accf8012d), proposal spec-ui-host (deleted; text at accf8012d),
+proposal spec-turn-parts (deleted; text at accf8012d); adopted proposal schedule-issues (deleted; text at accf8012d)
 (@task.V3.T118); prior art to weigh, not decided: `advisor-consult-2026-11-20/` (the user's evening consult; its
 README lists three conflicts).
 
@@ -39,7 +39,7 @@ README lists three conflicts).
 - **Derived issues** [decided: user 2026-11-20]: issues are derived from state everywhere, never stored.
 - **Task changes** [decided: user 2026-11-20]: T21 into four, a turn-parts Task before @task.V3.T109, a
   Declared-schedules Task, T24 split in P5.
-- **Schedule issues** [decided: user 2026-11-20]: @proposal.schedule-issues with its R25 text, P1 and P2, built by
+- **Schedule issues** [decided: user 2026-11-20]: proposal schedule-issues (deleted; text at accf8012d) with its R25 text, P1 and P2, built by
   @task.V3.T118.
 - **No Firefox** [decided: user 2026-11-20]: Firefox is not a target.
 - **Code over old Specs** [decided: user 2026-11-20]: the old core Specs are superseded by running code.

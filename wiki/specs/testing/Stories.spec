@@ -4,8 +4,7 @@ basis         A guide for the test tooling, written with skill:to-spec and skill
               building shows it wrong, each change logged in wiki/specs/specs.log.
 location      packages/flow-state-v3/src/host/testing
 derives_from  [@plan.Testing.O1, @plan.Testing.O2, @plan.Testing.O3, @plan.Testing.O4, @plan.Inspection.O1,
-              @plan.Inspection.O4, @plan.Pending.D5, @plan.Pending.D6, @plan.Pending.D7, @plan.Pending.D8,
-              @plan.Pending.D12]
+              @plan.Inspection.O4, @plan.Pending.D7]
 provides      Story, Story.Step, Fake.server, Fake.call, Fake.control, Fake.world, Fake.Lost, Fake.storage,
               Fake.network, the run,
               checkpoints, the runtime cut inspect(runtime), the trace run.trace and render(trace, "text"),
@@ -20,14 +19,14 @@ requirements
                 or a fixture starts no Runtime, fiber, tab or fake and builds no Layer. `id` is a nonempty string.
 
     R2  Story.Step is the chain's data form
-        source  @plan.Testing.O1; @plan.Pending.D5.
+        source  @plan.Testing.O1; Pending D5 (merged; text at accf8012d).
         must    `story.steps` is the Story's ordered array of `Story.Step` values, one per chained step, each tagged
                 with its step word's name and holding that word's arguments as data. `run({ steps })` runs the
                 Story's setup, fixtures and `world` over the given array in place of the Story's own steps;
                 `run()` is `run({ steps: story.steps })`.
 
     R3  The step words
-        source  @plan.Testing.O1; @plan.Runtime.O3; @plan.Runtime.O6; @plan.Pending.D6.
+        source  @plan.Testing.O1; @plan.Runtime.O3; @plan.Runtime.O6; Pending D6 (merged; text at accf8012d).
         must    `ensure(ref)` attaches one use of the actor, creating or restoring it; `detach(ref)` ends one use;
                 `send(ref, event)` sends a public event, restoring the actor from its record but never creating one;
                 `dispose(ref)` is `disposeActor`, and `dispose(ref, { how: "forget" })` is forget, which forgets the
@@ -37,7 +36,8 @@ requirements
                 `advance(duration)`
                 moves time (R5); `reload()` abandons the tab's open and boots its next (R13), and `reload({ reattach: 
                 false })`
-                does so without ensuring the Story's actors again (@plan.Pending.D10); `checkpoint(name)` records a
+                does so without ensuring the Story's actors again (Pending D10 (merged; text at accf8012d)); 
+                `checkpoint(name)` records a
                 cut (R12). Each Runtime word does what the public Runtime does for the same input
                 (@spec.Actors.R20, @spec.Actors.R21, @spec.Actors.R22), through the production driver
                 and the same admission: an ensure or dispose the public call refuses (MissingContextProvider,
@@ -146,7 +146,7 @@ requirements
                 aborted.
 
     R12  A checkpoint is a cut
-        source  @plan.Testing.O4; @plan.Inspection.O1; @plan.Pending.D8.
+        source  @plan.Testing.O4; @plan.Inspection.O1; Pending D8 (merged; text at accf8012d).
         must    A checkpoint, and `end`, hold the tab's time (`now`), `inspection`, the result of
                 `inspect(runtime)` at the step's end, every call each endpoint has logged with its status, each
                 server's truth, and the store's records and write batches, as values captured then. Tests read a
@@ -175,7 +175,8 @@ requirements
                 disposeActor; a `disposeRuntime` forgets no use). `reload({ reattach: false })` ensures none of them,
                 so only what the boot itself wakes is live. A store write still held at the reload is aborted then,
                 as the Plan's "aborted on close" says, and leaves the held list, so a later release reaches only the
-                live tab's writes; `reload({ heldWrites: "land" })` (@plan.Pending.D11) lands every held write of the
+                live tab's writes; `reload({ heldWrites: "land" })` (Pending D11 (merged; text at accf8012d)) lands 
+                every held write of the
                 dying open at the reload instant instead. Either way its waiter is never completed. Nothing from a
                 dead tab writes to the store or is answered afterwards. Releasing a dead tab's held call runs the 
                 handler if it has not run, so truth and the call's log
@@ -211,7 +212,7 @@ requirements
                 (control, verdict, cleanup) are Q1's.
 
     R17  The network words
-        source  @plan.Testing.O3; @plan.Pending.D12.
+        source  @plan.Testing.O3; Pending D12 (merged; text at accf8012d).
         must    `Fake.network.offline()` takes the whole network down until `Fake.network.online()`. While offline,
                 every call of every endpoint is lost at request: the caller fails with its server's lost error at
                 once, the

@@ -28,7 +28,7 @@ note 2026-11-15T18:55:41Z
     I7.
 
 note 2026-11-15T18:55:41Z
-    @spec.Stories: R13 gains reload({ heldWrites: "land" }) (@plan.Pending.D11, the orchestrator's call): held writes
+    @spec.Stories: R13 gains reload({ heldWrites: "land" }) (Pending D11, the orchestrator's call): held writes
     land unheard at the reload instant; default abort. Reverse: drop the option.
 
 note 2026-11-15T19:39:52Z
@@ -42,7 +42,7 @@ note 2026-11-16T00:18:08Z
     T70's generated runs. Reverse: each item's note.
 
 note 2026-11-16T00:32:57Z
-    @spec.Stories: R17, I22 and T15 add the network words Fake.network.offline() and online() (@plan.Pending.D12, the
+    @spec.Stories: R17, I22 and T15 add the network words Fake.network.offline() and online() (Pending D12, the
     orchestrator's call): offline, every call is lost at request; wire words wait. Reverse: drop R17.
 
 note 2026-11-16T01:45:10Z
@@ -173,7 +173,7 @@ note 2026-11-16T15:22:55Z
 note 2026-11-16T19:51:55Z
     Codec R4, R5, I7; WriteAhead R13, R14, realization: no send waits on a record that may not encode (lane records
     sized at their largest, owed rows in parts, an unsavable value as unknown { Restored }, refused tickets). Why:
-    T20's convergence, @plan.Pending.D23 and @plan.Pending.D24. Reverse: restore these texts from commit `47c900b8`.
+    T20's convergence, Pending D23 and Pending D24. Reverse: restore these texts from commit `47c900b8`.
 
 note 2026-11-16T23:25:25Z
     @spec.Actors R9, R18: a start from a record publishes current context once; its owed wave re-runs reactions only;
@@ -194,7 +194,7 @@ note 2026-11-16T23:54:24Z
 
 note 2026-11-17T01:14:30Z
     @spec.Actors R9, R18, R19; @spec.Turn R22; @spec.Restore R2: a slot's selection passes once through its declared
-    Schema's JSON form (proposed, @plan.Pending.D20) and records save baseline inputs, so no value kind is unknown and
+    Schema's JSON form (proposed, Pending D20) and records save baseline inputs, so no value kind is unknown and
     a kept baseline survives a reload. Why: T9 convergence (two reviews, one class). Reverse: 4850ba6d's parent.
 
 note 2026-11-17T01:14:30Z
@@ -209,7 +209,7 @@ note 2026-11-17T02:22:30Z
 
 note 2026-11-17T04:34:17Z
     @spec.Codec R1, R4, R5, I2, I7, T1; @spec.WriteAhead R4, T13: the codec has no size bounds; only malformed values
-    fail. Owed rows are one record; a commit is checked by its input's canonical form. Why: @plan.Pending.D23 (the
+    fail. Owed rows are one record; a commit is checked by its input's canonical form. Why: Pending D23 (the
     user). Reverse: restore these texts from 59574431.
 
 note 2026-11-17T04:34:18Z
@@ -227,7 +227,7 @@ note 2026-11-17T05:22:42Z
     then withheld whole; records carry the current format. Why: T9 review wording. Reverse: d2ab6f9b.
 
 note 2026-11-17T16:30:00Z
-    @spec.Codec R1, R4, T1 (@plan.Pending.D27): no depth bound; Flow.maxDepth is gone and D26's limit lifted. Why:
+    @spec.Codec R1, R4, T1 (Pending D27): no depth bound; Flow.maxDepth is gone and D26's limit lifted. Why:
     every value path holds at 100,000 deep (tests/session/deep.test.ts, tests/restore/deep-inputs.test.ts). Reverse:
     restore R1's limit from 5cb2824c.
 
@@ -237,7 +237,7 @@ note 2026-11-17T16:30:01Z
     Why: the bench (T9 comment); Effect's Equal and equivalence throw past ~1,500 levels. Reverse: Schema equivalence.
 
 note 2026-11-17T17:40:00Z
-    @spec.Codec R6 (@plan.Pending.D29): memory, selections, payloads and commit inputs are deep-frozen at admission when
+    @spec.Codec R6 (Pending D29): memory, selections, payloads and commit inputs are deep-frozen at admission when
     the Host sets freezeValues (Story and test hosts on, the browser off); a mutating update is its turn's Defect.
     Why: the text memo and reference-first equality rest on it. Reverse: drop freezeValues (8509e570).
 
@@ -247,7 +247,7 @@ note 2026-11-17T19:30:00Z
     Reverse: 1d8fd436's wording.
 
 note 2026-11-17T19:30:01Z
-    @spec.Turn R24 (@plan.Pending.D29): admitted values are immutable; dev and test hosts deep-freeze them, Maps, Sets,
+    @spec.Turn R24 (Pending D29): admitted values are immutable; dev and test hosts deep-freeze them, Maps, Sets,
     Dates and class instances included, so a write throws as its turn's Defect. Why: the text memo keys on them.
     Reverse: drop the paragraph (1d8fd436).
 
@@ -262,7 +262,7 @@ note 2026-11-17T22:00:00Z
     host flag beside Life broke I42 (T79 review). Reverse: drop the row and rethrow the defect (7b104f91).
 
 note 2026-11-17T22:30:00Z
-    @spec.WriteAhead R10, R12, R13, I20, I21, I23, Records, realization (@plan.Pending.D30): steps mark keys, one
+    @spec.WriteAhead R10, R12, R13, I20, I21, I23, Records, realization (Pending D30): steps mark keys, one
     Capture encodes them per batch, a key stays marked until landed; a ticket whose record stops encoding first ends
     NotSent StorageRefused. Why: the user's Q13 A; bytes identical on 152 Stories. Reverse: 9c46f647's text.
 
@@ -272,31 +272,31 @@ note 2026-11-17T22:30:01Z
     Capture runs while Open and Disposing. Why: T79's review. Reverse: 9c46f647's table.
 
 note 2026-11-17T23:00:00Z
-    @spec.Actors R13, R14, R16, I20, I22, I23, T10, Q2, Q4 (@plan.Pending.D24): no mailbox cap, no
+    @spec.Actors R13, R14, R16, I20, I22, I23, T10, Q2, Q4 (Pending D24): no mailbox cap, no
     AdmissionOverloaded; the loop guard is `RuntimeDefaults.loopGuard` (5,000, built with the send action), the drain
     a fairness yield, `drainYield` (100), both from the T84 bench. Why: the user's D24. Reverse: eb7cbaa1's text.
 
 note 2026-11-17T23:00:01Z
-    @spec.WriteLanes R7, R13, Q3, I8, T3, algorithm, realization (@plan.Pending.D24): serialize queues any number
+    @spec.WriteLanes R7, R13, Q3, I8, T3, algorithm, realization (Pending D24): serialize queues any number
     of commits and NotSent has no Overloaded tag. Why: the user's D24; no ending is lost past the old 64.
     Reverse: eb7cbaa1's text.
 
 note 2026-11-17T23:00:02Z
-    @spec.WriteAhead R11, I13, Q2, T9 (@plan.Pending.D24): a scope has no record count or size bound; storage
+    @spec.WriteAhead R11, I13, Q2, T9 (Pending D24): a scope has no record count or size bound; storage
     quota ends as a refusal. R10, R12, I12, Q3, T5 and the realization cite `RuntimeDefaults` (D25). Why: the
     user's D24 and D25. Reverse: eb7cbaa1's text.
 
 note 2026-11-17T23:00:03Z
-    @spec.Compile R12, @spec.Reads R3, I4, Q2 (@plan.Pending.D24): names and keys have no length, depth or shape
+    @spec.Compile R12, @spec.Reads R3, I4, Q2 (Pending D24): names and keys have no length, depth or shape
     bound; InvalidKey stays for a key with no canonical form. Why: the user's D24. Reverse: eb7cbaa1's text.
 
 note 2026-11-17T23:00:04Z
-    @spec.Actors R8, R22, R23, I35, I43, T16, T25, @spec.Turn R14 (@plan.Pending.D25): the grace, the disposal
+    @spec.Actors R8, R22, R23, I35, I43, T16, T25, @spec.Turn R14 (Pending D25): the grace, the disposal
     bound and the timer limit are cited by name (`RuntimeDefaults`, `TIMER_LIMIT_MS`), each defined once in
     `src/core/defaults.ts`. Why: the user's D25. Reverse: eb7cbaa1's literals.
 
 note 2026-11-17T23:00:05Z
-    @spec.Diagnostics R11, I11, T7 (@plan.Pending.D24): SlowWork, dev only, timed by the host's `workClock` against
+    @spec.Diagnostics R11, I11, T7 (Pending D24): SlowWork, dev only, timed by the host's `workClock` against
     `RuntimeDefaults.slowWorkBudget` (16 ms); production and test hosts time nothing. Decision (agent: the T84
     lead): a runtime test, not a Story, since a Story cannot hold real time deterministically. Reverse: drop R11.
 
@@ -501,7 +501,7 @@ note 2026-11-20T06:35:38Z
     and storage read and validated (@task.V3.T58 close review). Reverse: 'no app service before load'.
 
 note 2026-11-20T10:30:00Z
-    @spec.Turn.R17: a restored series continues at its saved attempt (@plan.Pending.D40, user-accepted); a saved hold
+    @spec.Turn.R17: a restored series continues at its saved attempt (Pending D40, user-accepted); a saved hold
     whose reasons are false resumes from left; a schedule the record lacks starts only if entry arms it; a host step
     past 2^31 - 1 ms commits its firing, then ends the schedule with one issue (@task.V3.T57, B1, B3, B5, B7).
 

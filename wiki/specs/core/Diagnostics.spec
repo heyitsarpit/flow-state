@@ -111,7 +111,7 @@ requirements
                 Cause, and never invents a file, line or column.
 
     R11  SlowWork
-        source  @plan.Diagnostics.O1 (SlowWork); @plan.Pending.D24.
+        source  @plan.Diagnostics.O1 (SlowWork); Pending D24 (merged; text at accf8012d).
         must    On a host that times work (dev only: its Host gives a `workClock`), each step is
                 timed, and one slower than `RuntimeDefaults.slowWorkBudget` is reported as SlowWork
                 evidence after the step's own: whether it was a turn or a capture, the input that

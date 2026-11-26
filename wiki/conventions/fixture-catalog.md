@@ -417,7 +417,7 @@ A one-click checkout: a client-side cell over pay's body. Kept as it is. Source:
   - [x] S6 reloaded under L3: a charge on the wire at a reload ends unknown Restored. built: `cells/reloaded-on-wire`.
   - [x] E1: an empty cart and intent id. built: `cells/empty-ids`.
   - [x] E3: an intent id (the key of `pay`) as a long key round-trips, timed on the bench (no key size bound,
-    @plan.Pending.D24). built: `cells/long-key` (100,000 characters).
+    Pending D24 (merged; text at accf8012d)). built: `cells/long-key` (100,000 characters).
 
 ### lanes
 
@@ -991,7 +991,7 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
       user. built: `session/signed-out-reloaded` (the undefined user is saved, so the reload hears nothing),
       `session/signed-out-undefined`.
     - [x] Consumers well past the old scale, each heard: a context update never counts toward the loop guard
-      (@plan.Pending.D13). built: `session/wall`, `session/avatar-wall`, `session/stress-wall`.
+      (Pending D13 (merged; text at accf8012d)). built: `session/wall`, `session/avatar-wall`, `session/stress-wall`.
     - [x] E7: a corrupt saved record, quarantined. Copies [snapshot.test.ts:108][kp-snap] "returns null on a corrupt
       (non-JSON) payload, no throw". built: `session/corrupt-record`.
     - [x] E2, E5: every value kind a slot's select returns (a Date or undefined, NaN, -0, Map, Set, class instance,
@@ -1001,7 +1001,7 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
       and keeps the slot's baseline across a reload (Actors R18, R19; Turn R22). built: `session/digest-heard`,
       `session/thread-heard`,
       `session/digest-quiet`; the inbox samples set in the generator.
-    - [x] E3 corrected (@plan.Pending.D23, no codec bounds): 5,000 calendar days selected by a saved and an unsaved
+    - [x] E3 corrected (Pending D23 (merged; text at accf8012d), no codec bounds): 5,000 calendar days selected by a saved and an unsaved
       consumer, saved and restored with nothing made up or lost; a 3,001-row log under three reactions whose `when`
       reads memory;
       a step the store refuses restores a consistent world. built: `session/stress-agenda-long`,
@@ -1011,7 +1011,7 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
     - [x] Context edge values (@plan.Pending.D22): each value kind (undefined, Option, Date, NaN, -0, Map, Set, class
       instance) across repeated reloads, hearing nothing made up (Actors R9, R19). built: `session/digest-heard`,
       `session/digest-quiet`. A cyclic selection never crashes the run. built: `session/thread-heard`. A value at and
-      past the measured depth limit (@plan.Pending.D26). built: `session/lists-at-depth`, `session/folders-at-depth`,
+      past the measured depth limit (Pending D26 (merged; text at accf8012d)). built: `session/lists-at-depth`, `session/folders-at-depth`,
       `session/maps-at-depth`. A source that fails then recovers (Turn R25). built: `session/unread-recovers`.
     - [ ] Stress and mix reach of the inbox: 64 and more digests on one inbox under L5, and the inbox samples in the
       mix and the pair sweep. left: no owner Task (routed to the orchestrator); the mix and the pair sweep take one
@@ -1028,7 +1028,7 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
       live state and saves the newest later (Restore R9). built: `session/refused-load-keeps-data`,
       `session/refused-write-retries`.
     - [ ] A failed storage read with a sign-in queued. left: @task.V3.T28, needs a send before ready, which only a
-      slow store read allows; no handle exists before ready today (@plan.Pending.D17).
+      slow store read allows; no handle exists before ready today (Pending D17 (merged; text at accf8012d)).
     - [ ] Quota, a slow read and a non-durable store. left: @task.V3.T28, needs store adapters.
   - [x] **Variety:** singleton providers here, a keyed provider in `pay` (`Cart`, named by its owner). built:
     `session/usual`, `shop/browse`.
@@ -1038,7 +1038,7 @@ A workspace shell. Today's four machines stay; billing and reads are added. Sour
       settle hydrates NO authed snapshot (anon owns none)". built: `session/new-account-runtime` ("next").
     - [ ] A boot with no host page degrades without throwing. Copies [boot.test.ts:24][kp-flags] "returns undefined when
       there is no window (outage fallback / flag off) — no throw". left: @task.V3.T30, needs server rendering.
-    - [x] A context update never counts toward the loop guard, so it never waits (@plan.Pending.D13). built:
+    - [x] A context update never counts toward the loop guard, so it never waits (Pending D13 (merged; text at accf8012d)). built:
       `session/avatar-wall`.
 
   - **Tabs (@task.V3.T112; Persistence O7, Host R16):**
@@ -1105,7 +1105,7 @@ An editor's command palette, grown with a workbench around it. Source: ui-sdk's 
     `palette/typing-under-held-store`.
   - [x] **Load** corrected: one keystroke over 10,000 entries. Copies [command.test.ts:155][ui-command] "10,000 items: a
     fuzzy keystroke stays well under a frame". Ranking speed is the fixture's own code, and no test times it; with no
-    codec bounds (@plan.Pending.D23) a 10,000-entry list is a bench case for a later Task.
+    codec bounds (Pending D23 (merged; text at accf8012d)) a 10,000-entry list is a bench case for a later Task.
   - [x] **Structure:** S1: frames 1, 8 and 64 deep with Back and Escape, S9 at the deepest: 1 (PALETTE-9, PALETTE-10
     with Escape), 8 with a reload at the deepest, 64 saved and restored whole. built: `palette/frames-8`, the
     `framesSixtyFour` builder. S3: two palettes. built: `palette/two-palettes`.
@@ -1398,7 +1398,7 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
     feeding the house (a cycle) and a room with no zone.
   - [ ] **Edges:** E1: no rooms; E5: −1, 0, 2^31 − 1, and 2^31 refused; pause reasons stacked and removed in turn; a key
     leaving and returning.
-  - [ ] **Combinations:** `left` against `dueAt` across a reload (see @plan.Pending.D18); the stream (step 11).
+  - [ ] **Combinations:** `left` against `dueAt` across a reload (see Pending D18 (merged; text at accf8012d)); the stream (step 11).
   - **Room's device pings (@task.V3.T118),** no source (Schedules R1, R3, R5, R11, R14 are the rules):
     - [x] Usual: pings on each interval, held while away, restarted by a new major version, ended by unpairing.
       built: `home/hub-usual`.
@@ -1730,7 +1730,7 @@ checked here).
     - [ ] The retry budget counts connects, not errors. Copies [liveRetry.unit.test.ts:99][kp-retry] "charges the budget
       per connect, not per error — N views do not drain it faster".
     - [ ] L2: queued sends and typing events well past the old 64 and 1,024, none refused, no ending lost, timed;
-      flapping connections ending `Flapping` (see @plan.Pending.D14).
+      flapping connections ending `Flapping` (see Pending D14 (merged; text at accf8012d)).
   - **Structure:**
     - [ ] S1: account → hub → thread → composer → attachment, with S9 at an attachment; S4: `Hub`.
     - [ ] S2: one connection fanned out to 100 threads under L5. Many views reconnect once. Copies
@@ -1750,7 +1750,7 @@ checked here).
       comes back settled on undo".
     - [ ] A token that fails to load. Copies [token-input.test.ts:48][ui-token] "a token that fails to load leaves a
       supplied token with the id it would have generated".
-    - [ ] Closed at once; a reconnect with no bookmark; a long bookmark, timed, with no size bound (@plan.Pending.D24);
+    - [ ] Closed at once; a reconnect with no bookmark; a long bookmark, timed, with no size bound (Pending D24 (merged; text at accf8012d));
       E7: a position
       that fails to decode; `missed` as `Unproven`, `Lost` and `Reset`.
   - **Combinations:**
@@ -1899,7 +1899,7 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     - [ ] Old records migrate. Copies [TLSyncRoom.test.ts:287][tl-room] "[RC3] migrates the snapshot if it is dealing
       with old data" and [upgradeDowngrade.test.ts:349][tl-mig] "[MG1] clients will receive updates from a snapshot
       migration upon connection".
-    - [ ] Two saves in a row: the first one's optimistic value goes (see @plan.Pending.D16).
+    - [ ] Two saves in a row: the first one's optimistic value goes (see Pending D16 (merged; text at accf8012d)).
   - [ ] **Variety:** one document and many; autosave on a timer and on blur; release 2 adds and drops a field with a
     save held, built: `draft/release-tagged`, `draft/release-tagged-out`; a key change, built:
     `draft/release-by-revision`; a retyped field resets its position, reported RecordShapeChanged (codecSig A), built
@@ -2025,7 +2025,7 @@ Found at step 1 (@task.V3.T82), each the user's call:
 - Every app grown at step 1 keeps its old `App` value for its old Stories beside a grown one of the same id and
   scope, so no old Story's setup or saved seed changes.
 
-Plan gaps that block red scenarios are proposed decisions @plan.Pending.D14 to @plan.Pending.D19: `Flapping` in
+Plan gaps that block red scenarios are proposed decisions Pending D14 (merged; text at accf8012d) to Pending D19 (merged; text at accf8012d): `Flapping` in
 chat, queued writes after a reload in transfers, a superseded optimistic value in draft, a pre-boot storage failure
 in session, `dueAt` across sleep in sign-in and home, and the two wire cancels in lanes. `cancelAll` is retired
 (@spec.WriteLanes R15) and has no row.

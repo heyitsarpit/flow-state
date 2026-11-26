@@ -13,7 +13,7 @@ because its word or rule is not built yet, as its title says, except `mirror.tes
 today (a capture taken with mail owed: 99 avatars, then 51). The fix round of @review.host-a-requirements-review is in
 sections 2, 5 and 8; the user answered section 7.
 
-**Read first:** @proposal.host-foundations-consult, @proposal.host-a1-split (measurements and seams),
+**Read first:** @proposal.host-foundations-consult, proposal host-a1-split (deleted; text at accf8012d) (measurements and seams),
 @spec.Host (Tabs, the edge table, the publication table), @convention.fixtures.
 
 ## 1. State inventory, one owner each
@@ -182,7 +182,7 @@ exists.
 ## 6. Reds a hostile default makes, wrong side named
 
 Measured in a scratch copy with `pagehide` first at a reload and generated runs drawing `hide`, `show` and a store
-`close` (@proposal.host-a1-split, section 1), stress included. None is the runtime's:
+`close` (proposal host-a1-split (deleted; text at accf8012d), section 1), stress included. None is the runtime's:
 
 - `tests/session/values.test.ts` (a refused step, then a reload): the test relied on a crash; it writes
   `reload({ hide: false })`.

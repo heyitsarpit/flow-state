@@ -18,17 +18,17 @@ Everything here is proposed. The advisor consult counts as proposals on equal fo
 "accepted" marks are not user decisions (the user, 2026-11-21). The only user decisions are those in
 @proposal.spec-handover "Decided by the user" and in the V3 log.
 
-Source: a read-only pass over the eleven designs, @proposal.schedule-issues, @proposal.body-capture-settled, the
+Source: a read-only pass over the eleven designs, proposal schedule-issues (deleted; text at accf8012d), proposal body-capture-settled (deleted; text at accf8012d), the
 consult folder and the code. Four Haiku sidecars ran (log at the end).
 
 ## Abbreviations
 
-- **First wave:** TM @proposal.spec-typed-machine, FR @proposal.spec-fragments, SR @proposal.spec-saved-records,
-  RO @proposal.spec-reads-operations, DL @proposal.spec-data-layer.
-- **Second wave:** BC @proposal.spec-boundary-channels, TT @proposal.spec-test-tooling, ET
-  @proposal.spec-errors-trust, SC @proposal.spec-static-rules, UH @proposal.spec-ui-host, TP
-  @proposal.spec-turn-parts.
-- **Other records:** SI @proposal.schedule-issues, BCS @proposal.body-capture-settled, CO @review.spec-cohesion, HO
+- **First wave:** TM proposal spec-typed-machine (deleted; text at accf8012d), FR proposal spec-fragments (deleted; text at accf8012d), SR proposal spec-saved-records (deleted; text at accf8012d),
+  RO proposal spec-reads-operations (deleted; text at accf8012d), DL proposal spec-data-layer (deleted; text at accf8012d).
+- **Second wave:** BC proposal spec-boundary-channels (deleted; text at accf8012d), TT @proposal.spec-test-tooling, ET
+  proposal spec-errors-trust (deleted; text at accf8012d), SC proposal spec-static-rules (deleted; text at accf8012d), UH proposal spec-ui-host (deleted; text at accf8012d), TP
+  proposal spec-turn-parts (deleted; text at accf8012d).
+- **Other records:** SI proposal schedule-issues (deleted; text at accf8012d), BCS proposal body-capture-settled (deleted; text at accf8012d), CO @review.spec-cohesion, HO
   @proposal.spec-handover.
 - **Consult files**, in `advisor-consult-2026-11-20/`: holes (`2026-11-20-advisor-holes.md`), raw (`raw-throws`),
   life (`fragment-lifetimes`), calls (`machine-calls`), csr (`saved-records`), body (`body-types`).

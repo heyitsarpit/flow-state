@@ -16,7 +16,7 @@ frames and redaction are deferred to the Tasks that already own them, each with 
 Tasks are new (T119 to T132). Nothing here is decided by the user: every item is proposed until the user accepts
 it.
 
-Short names, as the review uses them: S = @proposal.algo-schedules, T = @proposal.algo-turn,
+Short names, as the review uses them: S = proposal algo-schedules (deleted; text at accf8012d), T = @proposal.algo-turn,
 R = @proposal.algo-records, O = @proposal.algo-operations, Y = @proposal.algo-types, H = @proposal.algo-host.
 `S:292` is a line of that file. "Replace" gives the exact text a Spec writer copies in place of the cited text.
 
@@ -249,7 +249,7 @@ reads "holds only for the findings H8's walk shows leave every token in place; a
 hand out tokens keeps raising at `definition()`, as a wrong-kind argument does". Both spikes become the first
 acceptance rows of @task.V3.T113 and @task.V3.T22. Open hole 2.
 
-**H2. One input for an invariant's `check`: the user's decided list.** @proposal.rules ("What a rule reads")
+**H2. One input for an invariant's `check`: the user's decided list.** proposal rules (deleted; text at accf8012d) ("What a rule reads")
 decided it: what a guard reads, `state`, `memory`, `props`, `operations` and `schedules`; only a turns rule also
 reads `context`. Both designs depart from it without a question, so both change. Y 4 (Y:138), replace the row
 with: "an invariant's `check` | `{ state, memory, props, operations, schedules }` of one publication | the
@@ -315,7 +315,7 @@ life = Final; ...". The signatures at H:180 and H:269 take `q: Quiescent` too. T
 **H Expects.** H 6.6 gains: "An Expect matches every break of its rule that fits its `step`, `actor` and
 `where`. The Story passes only when each Expect matches at least one break and each break of an expected rule is
 matched by at least one Expect. A bare rule keeps the decided meaning: it breaks at least once." This keeps
-@proposal.rules ("The switch on a Story") and answers the model's two questions: a rule that breaks twice passes
+proposal rules (deleted; text at accf8012d) ("The switch on a Story") and answers the model's two questions: a rule that breaks twice passes
 a bare Expect, and two Expects may match the same break. The review's "a match consumes one" is not adopted: it
 would fail the decided bare form on a rule that breaks twice. Not re-run in the model.
 
@@ -324,7 +324,7 @@ synchronous structures beside Effect's `Queue` and `Schedule`, because a slice r
 (6.1)".
 
 **H words.** H 4.3 (H:208-224): `Breach` becomes `Broken` and `breaches` becomes `broken`, the decided words
-(@proposal.rules, "Words").
+(proposal rules (deleted; text at accf8012d), "Words").
 
 **H1's family.** The three cells are one family, "a waiting batch with no way out"; its one point is the
 invariant above, and the cells are what it forces. The round's rule against fixing instances is met by checking
@@ -425,7 +425,7 @@ Nothing below is decided. `Q1 A` accepts a recommendation.
   // A: Save fires about every 30 s while hidden (as the browser allows)     B: no Save while hidden, one at show
   ```
 - **U3 (B7; Y Q5 with H Q2). A machine's rules have no `enabled`; the run rules are one list in one module.**
-  Recommend A. This overturns a decision, openly: @proposal.rules ("Inline, opted into outside tests") gives each
+  Recommend A. This overturns a decision, openly: proposal rules (deleted; text at accf8012d) ("Inline, opted into outside tests") gives each
   rule an `enabled` flag read at module load. Trace: `enabled: import.meta.env.DEV` under the plain CLI, where
   `import.meta.env` is undefined: the body throws and the machine is refused. Rules stay inline in `machine()`.
   The run rules stay named once (TT D1); the list moves out of `flow.config.ts` into a module the config imports,
@@ -496,7 +496,7 @@ Nothing below is decided. `Q1 A` accepts a recommendation.
   // after:  the same line is a type error: `Hidden` is missing
   ```
 - **Y Q6. Terminals are proved by `flow check` only.** Recommend A. It keeps the decided "proved, not judged by
-  runs" and renames the decided `RuleBroken` for a terminal's edge to a `TerminalLeft` finding (@proposal.rules).
+  runs" and renames the decided `RuleBroken` for a terminal's edge to a `TerminalLeft` finding (proposal rules (deleted; text at accf8012d)).
 
   ```ts
   // before: a run rule also reports RuleBroken for a left terminal
@@ -606,7 +606,7 @@ Nothing below is decided. `Q1 A` accepts a recommendation.
   ```
 - **H Q9. UH PD4 and PD5 stand.** Accept.
 - **H Q12. An `expectBroken` entry may narrow to a step, an actor or a predicate.** Recommend A. It extends the
-  decided `.rules({ expectBroken, off })` (@proposal.rules); a bare rule keeps its decided meaning (1.6).
+  decided `.rules({ expectBroken, off })` (proposal rules (deleted; text at accf8012d)); a bare rule keeps its decided meaning (1.6).
 
   ```ts
   // decided (not built): story.rules({ expectBroken: [Pay.rules.NoLostWrite] })              // breaks at least once
@@ -777,7 +777,7 @@ user's answer to S question 6.
 10. **The Expect rule of 1.6 and the alarm kind order of 1.2 were not run in a model. Minor.** Both are stated
     rules with no trace against them; the Expect rule follows the user's decided meaning.
 11. **Not checked against the user's decisions:** whether a hydration's `Begin` counts as a turn for a turns rule
-    (@proposal.rules, "Reloads"), and the seam "the mint restarting at 0" (@proposal.spec-handover item 5).
+    (proposal rules (deleted; text at accf8012d), "Reloads"), and the seam "the mint restarting at 0" (@proposal.spec-handover item 5).
 
 ## 8. Process notes
 
@@ -806,7 +806,7 @@ user's answer to S question 6.
   instance's entry arms are decided after commit, a part's in row 7), "S:595 contradicts `Broken`" (a planted
   fault states the wrong behaviour on purpose).
 - User-decision check (one sidecar, every tagged item in the records this touches). Accepted and fixed: an
-  invariant's inputs follow @proposal.rules, not either design; "broken" replaces "breach"; a bare `expectBroken`
+  invariant's inputs follow proposal rules (deleted; text at accf8012d), not either design; "broken" replaces "breach"; a bare `expectBroken`
   keeps "at least once", so the review's "a match consumes one" was dropped; U3 names the decision it overturns;
   Y Q2, Y Q6, O Q11, O Q17 and H Q12 cite the decided item they touch; the decided Task moves (T97 to T117 and
   T112, T111 and T30, T92 and T56) are in the map and on the Tasks; emit timing and the `persist` row became

@@ -11,9 +11,9 @@ row moves before the publish; every issue is a view over its owner's state throu
 crosses cleanup is one total function over Exits; and everything public goes through one door. The write lane's
 table (`core/cells.ts`) is not changed.
 
-Everything here is **proposed**. Cluster 4 of @proposal.algorithm-round. It designs past
-@proposal.spec-reads-operations (RO) and @proposal.spec-errors-trust (ET); each departure is a question in
-section 14. Paths are under `packages/flow-state-v3/`. AS, AT and AR are @proposal.algo-schedules,
+Everything here is **proposed**. Cluster 4 of proposal algorithm-round (deleted; text at accf8012d). It designs past
+proposal spec-reads-operations (deleted; text at accf8012d) (RO) and proposal spec-errors-trust (deleted; text at accf8012d) (ET); each departure is a question in
+section 14. Paths are under `packages/flow-state-v3/`. AS, AT and AR are proposal algo-schedules (deleted; text at accf8012d),
 @proposal.algo-turn and @proposal.algo-records; R2 is @review.spec-cohesion-r2. This was the lead's only run;
 section 17 lists what it left open.
 

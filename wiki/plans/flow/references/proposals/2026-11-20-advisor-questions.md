@@ -65,7 +65,7 @@ failures (now @task.V3.T92) and the repeated raw-throw fixes (now @task.V3.T98).
 
 ## Needed soon (P4)
 
-### 1. Machine-body types that hold at any depth [answered: user 2026-11-20; the body as one const type parameter checked with Exact, @proposal.body-types]
+### 1. Machine-body types that hold at any depth [answered: user 2026-11-20; the body as one const type parameter checked with Exact, proposal body-types (deleted; text at accf8012d)]
 
 Unblocks @task.V3.T57's leftovers, then @task.V3.T109, @task.V3.T76, @task.V3.T77.
 
@@ -81,7 +81,7 @@ Unblocks @task.V3.T57's leftovers, then @task.V3.T109, @task.V3.T76, @task.V3.T7
 - **Read:** `src/machine.ts`, `src/compile-body.ts`, `tests/types/` (especially `excess-keys.test-d.ts`),
   `wiki/plans/flow/references/pages/T104-type-seams.md`.
 
-### 2. Fragments: placement, admission and release [answered: user 2026-11-20; one address per incarnation, two holders, @proposal.fragment-lifetimes]
+### 2. Fragments: placement, admission and release [answered: user 2026-11-20; one address per incarnation, two holders, proposal fragment-lifetimes (deleted; text at accf8012d)]
 
 Unblocks @task.V3.T109 and @task.V3.T110.
 
@@ -96,7 +96,7 @@ Unblocks @task.V3.T109 and @task.V3.T110.
 - **Read:** @plan.Machines.O1, @plan.Runtime.O6, @spec.Turn.R30, `ui-primitives-decisions` (§9; full text: git show 3a84b878:wiki/plans/flow/references/proposals/2026-11-16-ui-primitives-decisions.md),
   the fixture catalog's step 2 rows.
 
-### 3. Emits and props as one boundary [answered: agent orchestrator 2026-11-21; two declared channels, emits recorded once and never replayed, props one owner; @proposal.spec-boundary-channels (still proposed)]
+### 3. Emits and props as one boundary [answered: agent orchestrator 2026-11-21; two declared channels, emits recorded once and never replayed, props one owner; proposal spec-boundary-channels (deleted; text at accf8012d) (still proposed)]
 
 Unblocks @task.V3.T77 and @task.V3.T76, and the React binding after them.
 
@@ -107,7 +107,7 @@ Unblocks @task.V3.T77 and @task.V3.T76, and the React binding after them.
 - **Read:** @plan.Machines.O2, @spec.Turn.R29, `wiki/conventions/view-commands.md`,
   @proposal.context-slots (the accepted context design).
 
-### 4. Saved records as one design (trust-boundaries consult) [answered: user 2026-11-20; record Schemas built from Compiled, @proposal.saved-records]
+### 4. Saved records as one design (trust-boundaries consult) [answered: user 2026-11-20; record Schemas built from Compiled, proposal saved-records (deleted; text at accf8012d)]
 
 Unblocks @task.V3.T92 (deferred by the user) and @task.V3.T56.
 
@@ -124,7 +124,7 @@ Unblocks @task.V3.T92 (deferred by the user) and @task.V3.T56.
 
 ## Needed before P5 features
 
-### 5. Reads and operations, the in-machine half [answered: user 2026-11-20; no timing or retry option in Flow, every call input decoded once at admission, @proposal.machine-calls]
+### 5. Reads and operations, the in-machine half [answered: user 2026-11-20; no timing or retry option in Flow, every call input decoded once at admission, proposal machine-calls (deleted; text at accf8012d)]
 
 Unblocks @task.V3.T21.
 
@@ -134,12 +134,12 @@ Unblocks @task.V3.T21.
   waits before invocation, what survives a reload, and where its input is decoded.
 - **Read:** @plan.Operations, @spec.Reads, @spec.WriteLanes.
 
-### 6. Rules on definitions [answered: user 2026-11-20; accepted as @plan.Rules, @proposal.rules]
+### 6. Rules on definitions [answered: user 2026-11-20; accepted as @plan.Rules, proposal rules (deleted; text at accf8012d)]
 
-Accepted: @proposal.rules, now @plan.Rules (invariants, turns and terminals,
+Accepted: proposal rules (deleted; text at accf8012d), now @plan.Rules (invariants, turns and terminals,
 with rule coverage); @task.V3.T106 builds it. Kept here for the record; no advisor needed.
 
-### 7. One answer for raw throws (trust-boundaries consult) [answered: user 2026-11-20; one gated constructor with a Made brand, @proposal.raw-throws]
+### 7. One answer for raw throws (trust-boundaries consult) [answered: user 2026-11-20; one gated constructor with a Made brand, proposal raw-throws (deleted; text at accf8012d)]
 
 Unblocks @task.V3.T98.
 
@@ -155,14 +155,14 @@ Unblocks @task.V3.T98.
 
 Unblocks @task.V3.T30 and @task.V3.T108.
 
-Partly answered (2026-11-21): @proposal.spec-ui-host designs the publication, hooks, emit delivery and hydration; how
+Partly answered (2026-11-21): proposal spec-ui-host (deleted; text at accf8012d) designs the publication, hooks, emit delivery and hydration; how
 presentation fits with bippy waits on the user's answer to @proposal.react-instrumentation-bippy.
 
 - **Ask:** the binding's shape over `useSyncExternalStore` (one snapshot per published turn), emits delivered to views,
   hydration and dehydration while writes are in flight, and how presentation fits with the instrumentation proposal.
 - **Read:** @plan.React, @plan.ServerRendering, @proposal.react-instrumentation-bippy, `codebases/ui-sdk`.
 
-### 9. The entity store as the sync seam [answered: agent orchestrator 2026-11-21; one judge for every confirmed source plus claims; @proposal.spec-data-layer (still proposed)]
+### 9. The entity store as the sync seam [answered: agent orchestrator 2026-11-21; one judge for every confirmed source plus claims; proposal spec-data-layer (deleted; text at accf8012d) (still proposed)]
 
 Unblocks @task.V3.T24 and @task.V3.T25.
 

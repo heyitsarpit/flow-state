@@ -64,9 +64,6 @@ tasks
             - **Gates:** P8's slowed builds.
         acceptance
             Every agent-reachable budget met on its device in a checked comparison; the phone rows are @task.V3.T38's.
-        comment     2026-11-20T13:02:17Z
-            Breakdown review (orchestrator, 2026-11-20, R48): covers the agent-reachable budgets only; T38 owns the
-            phone rows named in T35's targets.
         comment     2026-11-24T20:54:59Z
             T117 handed over its unbuilt designs: B, schedule-key walkers, selectedOf, D and E, with profile shares in
             @task.V3.T117's hand-over comment and designs in @proposal.core-incremental-algorithms.
@@ -94,9 +91,6 @@ tasks
             - **User's read:** each disposition.
         acceptance
             Every finding has a disposition; `nub run verify` passes.
-        comment     2026-11-20T13:02:16Z
-            Breakdown review (orchestrator, 2026-11-20, R48): blocked_by adds T98 (kept in P9, now first in P5), T36
-            and T38.
     T38
         title       Quota and disk durability on a real phone
         status      draft
@@ -117,9 +111,6 @@ tasks
             - **User's read:** the results.
         acceptance
             The user's real-phone results are recorded and meet the budgets.
-        comment     2026-11-20T13:02:19Z
-            Breakdown review (orchestrator, 2026-11-20, R48): owns the phone rows named in T35's targets; T36 covers the
-            agent-reachable budgets only.
 
     T147
         title       Unknown endings narrowed to what the runtime can prove

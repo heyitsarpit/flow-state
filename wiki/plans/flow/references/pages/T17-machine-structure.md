@@ -83,4 +83,4 @@ one shows as an issue.
 - Three error codes sit outside Diagnostics' closed list: `ServiceFailed`, `InvalidTurn` (also used for a bad
   delay at creation) and `CallbackDefect`. Accept them as new codes, or have them replaced.
 - Turn R14's change to `armOn` (the implicit handler yields to any ancestor's) is queued for the Machines Plan
-  as @plan.Pending.D13.
+  as Pending D13 (merged; text at accf8012d).

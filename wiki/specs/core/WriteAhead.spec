@@ -163,7 +163,8 @@ requirements
                 it lands. A Capture serves no mail and starts nothing (R7). A row leaves the owed record
                 in the batch that carries the turn that heard it. Decision (agent: the orchestrator,
                 2026-11-12): consult round 3, Part 2; capture on issue (the user, 2026-11-17, Q13 A,
-                @plan.Pending.D30). Why: records derived from the world cannot drift from it, and a key
+                Pending D30 (merged; text at accf8012d)). Why: records derived from the world cannot drift from it, and 
+                a key
                 changed by many steps is encoded once per batch. Reverse: project each step's changes at
                 its end, as at commit `9c46f647`.
 
@@ -175,7 +176,7 @@ requirements
     R11  No scope bounds
         source  @plan.Persistence.O3.
         must    A scope holds any number of records of any size, dormant records included, and no
-                record is dropped for the scope's size (@plan.Pending.D24). Storage quota is the
+                record is dropped for the scope's size (Pending D24 (merged; text at accf8012d)). Storage quota is the
                 real limit: a batch the store refuses is a refusal (R12), ending StorageRefused
                 where a send waits on it. An encoding failure keeps the last good capture.
 
@@ -343,7 +344,7 @@ invariants
 
 owner Records
     lifetime  one Runtime. Design, agreed by the user, 2026-11-12 (consult round 3, Part 2); I21 moved here from
-              `invariants`, id kept; capture on issue, the user, 2026-11-17 (@plan.Pending.D30).
+              `invariants`, id kept; capture on issue, the user, 2026-11-17 (Pending D30 (merged; text at accf8012d)).
     state     the World's marked keys and withheld identities, and the keys of the batch out
 
     invariants

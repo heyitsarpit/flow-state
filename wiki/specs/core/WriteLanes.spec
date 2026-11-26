@@ -166,7 +166,7 @@ requirements
                 - latest queues one commit, ending a previous queued commit or a never-invoked head
                 Superseded (evidence), except a head with a cancel pending on it (Withdrawing),
                 which stays (R14);
-                - serialize appends to W, however many commits wait (@plan.Pending.D24);
+                - serialize appends to W, however many commits wait (Pending D24 (merged; text at accf8012d));
                 - cancel interrupts the previous Attempt, whose ending is evidence unless a cancel
                 is pending on it (R14). Decision (agent, 2026-11-11): ruling CQ9. Why: R14's "a
                 pending cancel is never lost" is the author's explicit request. Reverse: make the

@@ -48,7 +48,8 @@ requirements
                 Undefined record properties are absent; undefined array items, cycles, accessors,
                 non-plain objects, lone surrogates and unsupported values reject without running
                 getters or coercion. Mutating input later cannot change an admitted key. A key has no size or
-                shape bound (@plan.Pending.D24); InvalidKey is written when built, for a key with no
+                shape bound (Pending D24 (merged; text at accf8012d)); InvalidKey is written when built, for a key with 
+                no
                 canonical form.
 
     R5  Shared entries

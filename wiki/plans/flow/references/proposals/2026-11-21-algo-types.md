@@ -13,11 +13,11 @@ or `Blocked`, so `flow check` reports every machine of an app. `Compiled` gains 
 built by one pass. The schedule declaration, the rule names, the mapper context and the contract rules compiled
 against the real package; section 17 lists what did not or was not run.
 
-Everything here is **proposed**. Cluster 5a of @proposal.algorithm-round. It designs past
-@proposal.spec-typed-machine (TM) and @proposal.spec-static-rules (SC); each departure is a question in section
-14. Paths are under `packages/flow-state-v3/`. AS, AT, AR and AO are @proposal.algo-schedules,
+Everything here is **proposed**. Cluster 5a of proposal algorithm-round (deleted; text at accf8012d). It designs past
+proposal spec-typed-machine (deleted; text at accf8012d) (TM) and proposal spec-static-rules (deleted; text at accf8012d) (SC); each departure is a question in section
+14. Paths are under `packages/flow-state-v3/`. AS, AT, AR and AO are proposal algo-schedules (deleted; text at accf8012d),
 @proposal.algo-turn, @proposal.algo-records and @proposal.algo-operations; CS is @review.case-studies; R2 is
-@review.spec-cohesion-r2; BCS is @proposal.body-capture-settled. This was the lead's only run.
+@review.spec-cohesion-r2; BCS is proposal body-capture-settled (deleted; text at accf8012d). This was the lead's only run.
 
 ## 1. Walkthrough: a keyed toaster with no type annotations
 

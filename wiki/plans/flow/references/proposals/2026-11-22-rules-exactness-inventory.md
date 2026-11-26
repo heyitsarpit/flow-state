@@ -70,7 +70,7 @@ needs the user's approval first (AGENTS: no Plan edit before the user accepts th
 - `Rules.plan:176-188` O6 [O] | "Rules stay inline in `machine()`, so every Story, sweep and tool finds them with the
   machine and nothing needs registering on the app. A rule has no `enabled` flag" and the closing "wrap the block in
   a build-time constant (`rules: import.meta.env.DEV ? {...} : undefined`)" | superseded: sets are registered (the
-  2026-11-20 inline-rules ruling in @proposal.rules is reversed); `enabled` sentence stays (already decided
+  2026-11-20 inline-rules ruling in proposal rules (deleted; text at accf8012d) is reversed); `enabled` sentence stays (already decided
   2026-11-22); the build-time constant is dropped: registered sets ship as closures under `"off"` (proposal section 3)
 - `Rules.plan:190-202` O7 [O] | "A `trait` or `subroutine` body holds the same `rules` block ... Placing the fragment
   brings its rules, and a host can never remove or weaken one"; `(Upload.rules.CancelSticks)` | `rules(Upload, ...)`;
@@ -398,7 +398,7 @@ Each is a sentence that records an old decision; per AGENTS write `a superseded 
 without the user, and name the commit that holds the old text.
 
 1. `Rules.plan:176-188` O6 | "Rules stay inline ... nothing needs registering" and the `import.meta.env.DEV` constant;
-   inline was decided 2026-11-20 (@proposal.rules, "Inline, opted into outside tests")
+   inline was decided 2026-11-20 (proposal rules (deleted; text at accf8012d), "Inline, opted into outside tests")
 2. `Rules.plan:23-25` O1 | rules in the `machine()` callback
 3. `Rules.plan:112-121` O3 | `machine.rules.<Name>`, second type parameter of `machine()`, default of `Machine`
 4. `Rules.plan:190-191, :201` O7 | "A `trait` or `subroutine` body holds the same `rules` block",
@@ -421,7 +421,7 @@ without the user, and name the commit that holds the old text.
 20. `P5.task:617-728` T106 and `P4.task:2588-2608` T113 | body-capture wording (T113's comment of 2026-11-21 21:23
     already
     supersedes "typed by the body" for schedules; add the rule half)
-21. @proposal.rules (2026-11-20), @proposal.body-capture-settled, @questions.advisor-questions question 1 | merged
+21. proposal rules (deleted; text at accf8012d) (2026-11-20), proposal body-capture-settled (deleted; text at accf8012d), @questions.advisor-questions question 1 | merged
     or
     superseded; delete each after its absorbing record names the commit (AGENTS), not summarise
 

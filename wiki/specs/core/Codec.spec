@@ -13,7 +13,7 @@ derives_from   [@plan.Inspection.O2, @plan.Inspection.V3, @plan.Package.C1]
 
 requirements
     R1  One codec, no size or depth bounds
-        source  @plan.Inspection.O2; @plan.Pending.D23; @plan.Pending.D27.
+        source  @plan.Inspection.O2; Pending D23 (merged; text at accf8012d); Pending D27 (merged; text at accf8012d).
         must    One codec carries every value that crosses a process or storage boundary: persisted
                 records, server-rendering payloads, trace artifacts and Model bytes. It accepts
                 JSON values produced by the owning Schema, of any size: how big a value may be is
@@ -90,7 +90,7 @@ requirements
                 record, `owed/<identity>`, in owed order.
 
     R6  One value boundary
-        source  @plan.Inspection.O2; @plan.Pending.D27.
+        source  @plan.Inspection.O2; Pending D27 (merged; text at accf8012d).
         must    Every value that crosses into Flow passes through walkers compiled once per Schema
                 from Effect's Schema AST and kept on Compiled: memory at capture and restore, context
                 selections, event payloads (E.X and send), commit inputs and lane keys, actor names,

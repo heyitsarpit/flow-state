@@ -200,7 +200,7 @@ requirements
     R14  No mailbox cap
         source  @plan.Runtime.O4.
         must    A mailbox has no cap: an external send to a live actor is admitted however many
-                events wait, and none is refused for the mailbox's size (@plan.Pending.D24). An
+                events wait, and none is refused for the mailbox's size (Pending D24 (merged; text at accf8012d)). An
                 internal, unknown or invalid event throws InvalidEvent and starts no turn. A send
                 admits a payload its Schema's type side accepts, narrowed to the payload's declared
                 fields: a key the Schema does not declare is dropped, so a handler reads only
@@ -261,7 +261,8 @@ requirements
         source  @plan.Runtime.O5.
         must    A slot is `Flow.context(X.M.field)` or `Flow.context(Schema, { reads, select })` and reads
                 its one provider's public memory fields, `X.S.STATE` or `X.state` (the Schema is proposed,
-                @plan.Pending.D20; a pass-through takes the field's). A turn that changes none of a slot's
+                Pending D20 (merged; text at accf8012d); a pass-through takes the field's). A turn that changes none of 
+                a slot's
                 reads skips the slot: no select, no comparison, unless its last select failed (only a read again
                 clears its issue); a reaction's `.change` compares the slot's
                 value. Each selection passes once through the Schema's JSON
@@ -494,7 +495,7 @@ open
         Case: a listener that sends one event on every snapshot.
         outcome  Either a send past the loop guard in that chain is dropped with TurnStorm, or every send runs
                  and TurnStorm only reports. The first loses an event the caller sent; decide with the user, then
-                 fix R13. With no queue caps (@plan.Pending.D24), every send runs today.
+                 fix R13. With no queue caps (Pending D24 (merged; text at accf8012d)), every send runs today.
 
 model
     Use = an attached consumer, a live snapshots subscription, a bound context consumer, or a

@@ -125,7 +125,7 @@ requirements
                 names "self", "__proto__", "~path" and "~flow" are reserved (ReservedStateName); a state name holds no
                 dot, since dots join state paths (InvalidConfiguration, details.reason InvalidName). Authored names and 
                 ids are nonempty, of any
-                length and at any depth (@plan.Pending.D24), contain no C0 control, DEL or lone
+                length and at any depth (Pending D24 (merged; text at accf8012d)), contain no C0 control, DEL or lone
                 surrogate, and compare by exact spelling.
 
     R13  Static errors named by the plan

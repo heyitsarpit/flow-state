@@ -5,7 +5,7 @@ description Review of the schedules algorithm finds it sound in shape but not Sp
 ---
 # Review: the schedules algorithm design, cluster 1 (2026-11-21)
 
-**Verdict: ISSUES.** @proposal.algo-schedules is sound in shape: one value per scope, one pure `decide`, the arming
+**Verdict: ISSUES.** proposal algo-schedules (deleted; text at accf8012d) is sound in shape: one value per scope, one pure `decide`, the arming
 id in `Firing`, and the six tables survive a blind derivation (20 rows, no table ambiguity found). It is not yet
 Spec-ready. Four findings block the Spec: a restored series that cannot resume is restarted silently, not
 `Refused`; the reload invariant I6 fails on the design's own retry rule; thaw swallows a selection change; and
@@ -13,7 +13,7 @@ user callbacks read `now`, which the inventory, the input gate and I6 ignore. Th
 red on correct code, two planted faults cannot be caught, and section 11 keeps functions that read removed fields.
 Each fix is local; no family needs a redesign. The brief should change in seven places (section 3).
 
-Conventions: AS is @proposal.algo-schedules, AR is @proposal.algorithm-round, SI is @proposal.schedule-issues,
+Conventions: AS is proposal algo-schedules (deleted; text at accf8012d), AR is proposal algorithm-round (deleted; text at accf8012d), SI is proposal schedule-issues (deleted; text at accf8012d),
 CS is @review.case-studies, FR, TP and SR as AS defines them. `AS:n` is a line of AS. Code paths are under
 `packages/flow-state-v3/src/core/` unless they start with `src/` or `tests/`. Every finding was re-traced by the
 reviewer against the tables and the code; sidecar origin is in section 4.

@@ -165,7 +165,7 @@ No Plan covers a measured value, an animation end or a caret entering a machine.
 
 Sources: [tvirtual], [ra-virt], [baseui-combobox], [ttable-resize], [excalidraw-app], [tldraw-editor].
 
-Flow side: @plan.Pending.D23 says an app with 5,000 rows "virtualises them or holds pointers". Per-turn cost at 5,000
+Flow side: Pending D23 (merged; text at accf8012d) says an app with 5,000 rows "virtualises them or holds pointers". Per-turn cost at 5,000
 saved identities is 0.14 ms (`bench/history/scale.csv`); nothing larger is measured, so 100k rows is unconfirmed.
 Paging exists (`pagedBy`, `more`: catalog `chat` step 12, EntityDomains O1). Client-built query results and arbitrary
 predicates are excluded (EntityDomains.plan:356), so a grid that sorts, filters or groups locally is not Flow's job.

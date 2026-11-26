@@ -176,13 +176,13 @@ replayed against the code, which was not done; this pass dropped only notes a la
 
 ## For the user (not done here)
 
-| Record                              | Edit                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------ |
-| Machines.plan:694, Pending.plan:135 | replace @proposal.context-slots by a commit pointer, then delete it            |
-| Pending.plan:280                    | same for @proposal.runtime-lifetimes (and `P4.task:2441`)                      |
-| Rules.plan (6), Runtime.plan:53     | when external-rules merges: point at @spec.Types and @spec.Host                |
-| 10 Plans citing core Specs          | repoint to the v3 Specs, then delete `wiki/specs/core/`                        |
-| algo-host, -records, -turn, -types  | answer the 42 tags as recommended, set merged, then delete with the pinned set |
+| Record                              | Edit                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------- |
+| Machines.plan:694, Pending.plan:135 | replace @proposal.context-slots by a commit pointer, then delete it                   |
+| Pending.plan:280                    | same for proposal runtime-lifetimes (deleted; text at accf8012d) (and `P4.task:2441`) |
+| Rules.plan (6), Runtime.plan:53     | when external-rules merges: point at @spec.Types and @spec.Host                       |
+| 10 Plans citing core Specs          | repoint to the v3 Specs, then delete `wiki/specs/core/`                               |
+| algo-host, -records, -turn, -types  | answer the 42 tags as recommended, set merged, then delete with the pinned set        |
 
 ## Reviewer findings
 

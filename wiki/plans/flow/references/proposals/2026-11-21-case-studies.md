@@ -20,7 +20,7 @@ one way: T104's carrier-by-carrier fix converged (four blocking findings, four, 
 carries (the body's schedules, the snapshot, hand copies) is still open: 7 gaps (3.4).
 
 Everything here is a finding or a proposal; nothing is decided. It is written for the leads of
-@proposal.algorithm-round (section 4's process notes).
+proposal algorithm-round (deleted; text at accf8012d) (section 4's process notes).
 
 ## Conventions
 
@@ -61,7 +61,7 @@ line predicted the trap: "a schedule tested only with one key or one pause reaso
 
 The freedom: a lasting condition (this timer is unarmed, this check is failing) was stored as the residue of the
 event that began it, in `Incarnation.issues` beside the timers. Every later occasion then had to rebuild, from that
-occasion alone, whether each old residue still stood (`issuesAfter`). @proposal.schedule-issues section 1 names it
+occasion alone, whether each old residue still stood (`issuesAfter`). proposal schedule-issues (deleted; text at accf8012d) section 1 names it
 "one rule implemented twice" on top of "several writers to one state". A second freedom fed it: facts a later
 decision reads were not saved (idle `pausedBy` until `53a6ce47`; the `restartOn` baseline still), so a reload
 rebuilt them from nothing.
@@ -73,7 +73,7 @@ occasions and reloads, found seven red classes in one run (`c7635b2a`).
 
 ### 1.4 What finally changed, and what is open
 
-The user accepted Fable's redesign (@proposal.schedule-issues, adopted at `12646df8`): no stored schedule issue;
+The user accepted Fable's redesign (proposal schedule-issues (deleted; text at accf8012d), adopted at `12646df8`): no stored schedule issue;
 each timer holds its checks' last outcomes (`Checked`) and an explicit `Arming` union with `Refused`; issues are read
 from them. @task.V3.T118 carries it. The sequence test and T57's B1 and B2 are landed inverted; the build has not
 started. Open, from @review.algorithm-review section 1.6: S-1 (the saved baseline has no codec or restore rule),
@@ -272,10 +272,10 @@ Each line is a Task, review or spike: found; changed; why it did or did not hold
    `const B`, `NoInfer` on the return, a conditional return and curried `machine(D)(body)` were rejected. Routed as
    `today` pins to T109 (`c8006277`), then to T113 (`c675cf46`, `14c308ee`). `Flow.keyed` was dropped by the user at
    16:57Z. Did not hold: the typing was owed by three Tasks in one day.
-9. **Typed-machine design, @proposal.spec-typed-machine (2026-11-20).** Eight `machine()` shapes tried; verdict "the
+9. **Typed-machine design, proposal spec-typed-machine (deleted; text at accf8012d) (2026-11-20).** Eight `machine()` shapes tried; verdict "the
    body is checked, never read back", so schedule names, keys and pause reasons are declared on the definition (Ask
    1, answered A by the user 2026-11-21). Did not hold in its premise (next line); the declaration part stands.
-10. **Body-capture spike, @proposal.body-capture-settled (2026-11-20).** `B & Exact<B, MachineBody<D>>` behind
+10. **Body-capture spike, proposal body-capture-settled (deleted; text at accf8012d) (2026-11-20).** `B & Exact<B, MachineBody<D>>` behind
     today's conditional refuses 13 of 13 spike bodies on the real package, keeps all 269 `@ts-expect-error` lines and
     costs 28% more check time (0.92 s to 1.18 s). The design's "TypeScript limit" was a property of the shapes tried.
     Tagged decided in @review.spec-cohesion-r2 section 6a (Q1); not built.
@@ -371,7 +371,7 @@ Open (counts from `rg` and `git grep` at HEAD `dcf8f2b2`):
 
 1. **The body type is not captured** (`src/machine.ts:271`; `src/derive.ts` does not exist). Four `wrong` lines still
    compile (`tests/types/excess-keys.test-d.ts:69,93,99,104`); `gaurd` in an alternative and `pausd` in an unkeyed
-   schedule compile too (@proposal.spec-typed-machine section 1, item 5; no pin found). C6 is tagged decided; unbuilt.
+   schedule compile too (proposal spec-typed-machine (deleted; text at accf8012d) section 1, item 5; no pin found). C6 is tagged decided; unbuilt.
 2. **A snapshot's schedules are `Timers` and `pausedBy` is `ReadonlyArray<string>`** (`src/host/snapshot.ts:66,75`;
    inverted pin `tests/types/schedules.test-d.ts:297`). Declared schedules (Ask 1 A) would close it; unbuilt.
 3. **A send mapper reads `key` as `ScheduleKey`**, an unkeyed one too, though the runtime passes `undefined`, so
@@ -468,7 +468,7 @@ Effect type limit), `src/machine.ts` 4, `src/core/tx.ts` 3, `src/host/testing/fa
 
 ### 4.2 Clusters at risk
 
-Clusters are those of @proposal.algorithm-round section 5.
+Clusters are those of proposal algorithm-round (deleted; text at accf8012d) section 5.
 
 | Cluster                  | Schedules case               | Record-trust case            | Type-safety case            |
 | ------------------------ | ---------------------------- | ---------------------------- | --------------------------- |

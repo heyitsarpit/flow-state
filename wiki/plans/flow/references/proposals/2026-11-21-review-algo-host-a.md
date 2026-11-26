@@ -12,7 +12,7 @@ that in every Story, the hide-with-a-write-out cell loses marks under both fates
 weakness at rule granularity. Eight more block the build, mostly oracles that cannot fail and "removed" families that
 are one point. No family needs a redesign.
 
-Conventions: AH is @proposal.algo-host; AR is @proposal.algorithm-round; CS is @review.case-studies. `AH:n` is a line
+Conventions: AH is @proposal.algo-host; AR is proposal algorithm-round (deleted; text at accf8012d); CS is @review.case-studies. `AH:n` is a line
 of AH. Code is under `packages/flow-state-v3/src/`. Every trace below I derived from the tables and checked against
 `host/driver.ts`, `host/edge.ts`, `host/snapshot.ts`, `core/life.ts` and `core/serve.ts`. No sidecars; I did not run
 the lead's model (my traces are on cells the model's summary says it did not cover: death, locks, hide cells).

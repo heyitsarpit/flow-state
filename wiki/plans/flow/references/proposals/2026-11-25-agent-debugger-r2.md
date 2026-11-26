@@ -14,18 +14,18 @@ the clock, the seed and the schedule answers the core cannot re-derive, plus the
 replay in Node re-derives the rest. Rung 1 is about 2,500 production lines and 800 test lines; the six rungs together
 about 6,100. Everything below is proposed except the tagged decisions; the questions for the user are Q6-Q11.
 
-**Why now:** @proposal.agent-debugger-review found the first design right in direction, short on size (no Input codec,
+**Why now:** proposal agent-debugger-review (deleted; text at accf8012d) found the first design right in direction, short on size (no Input codec,
 a digest that is no state check, replay needing its own loop) and overbuilt for v1, with an evaluation that handed the
 debugger arm the answer. Host A (@task.V3.T135) is being built; the debugger is the slice after it.
 
-**Read first:** @proposal.agent-debugger (prior art; its decisions bind this revision),
-@proposal.agent-debugger-review, code:packages/flow-state-v3/src/host/driver.ts#drainInbox,
+**Read first:** proposal agent-debugger (deleted; text at accf8012d) (prior art; its decisions bind this revision),
+proposal agent-debugger-review (deleted; text at accf8012d), code:packages/flow-state-v3/src/host/driver.ts#drainInbox,
 code:packages/flow-state-v3/src/core/tx.ts#Env, code:packages/flow-state-v3/src/core/input.ts#Input,
 code:packages/flow-state-v3/tests/faults.ts#Fault.
 
 ## Decisions this revision keeps and adds
 
-Kept from @proposal.agent-debugger, where their tags live: `flow debug` is its own command; it is built after Host A;
+Kept from proposal agent-debugger (deleted; text at accf8012d), where their tags live: `flow debug` is its own command; it is built after Host A;
 narrow, never dump; the runtime is the intake, any run can be recorded on demand, scratch scenarios included (its Q5).
 
 - **Serial ladder** [decided: user 2026-11-25] "design these features to be built serially where the early commands

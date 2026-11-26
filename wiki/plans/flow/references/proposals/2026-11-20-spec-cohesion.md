@@ -13,12 +13,12 @@ proposed resolutions are marked; the user's decisions are listed last.
 
 ## The documents
 
-- @proposal.spec-typed-machine (TM)
-- @proposal.spec-fragments (FR)
-- @proposal.spec-saved-records (SR)
-- @proposal.spec-reads-operations (RO)
-- @proposal.spec-data-layer (DL)
-- @proposal.schedule-issues (SI, adopted)
+- proposal spec-typed-machine (deleted; text at accf8012d) (TM)
+- proposal spec-fragments (deleted; text at accf8012d) (FR)
+- proposal spec-saved-records (deleted; text at accf8012d) (SR)
+- proposal spec-reads-operations (deleted; text at accf8012d) (RO)
+- proposal spec-data-layer (deleted; text at accf8012d) (DL)
+- proposal schedule-issues (deleted; text at accf8012d) (SI, adopted)
 
 ## Mismatches and proposed resolutions
 
