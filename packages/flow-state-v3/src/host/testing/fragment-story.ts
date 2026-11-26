@@ -226,6 +226,18 @@ type Erased = {
   readonly run: () => Promise<StoryRun<string>>;
 };
 
+// An event token on the stand-in host, recognised before it is called.
+// FLOW_STATE_ALLOW_UNKNOWN: the stand-in host's `E` is erased `Values`.
+// RETURN_TYPE: a type guard states the event constructor it narrows to.
+const isEventToken = (x: unknown): x is (payload: Values) => { readonly _tag: string } & Values =>
+  Predicate.isFunction(x);
+
+const eventOf = (E: Values, tag: string, payload: Values) => {
+  const token = E[tag];
+
+  return isEventToken(token) ? token(payload) : defect(`the stand-in host has no event ${tag}`);
+};
+
 // RETURN_TYPE: each word returns the erased fragment Story.
 const fragmentStoryOf = (
   empty: Story,
@@ -235,18 +247,20 @@ const fragmentStoryOf = (
   const next = (...words: ReadonlyArray<(story: Story) => Story>) =>
     fragmentStoryOf(empty, [...steps, ...words.flatMap((word) => word(empty).steps)], ref);
 
+  const E = ref.machine.definition.E;
+
   return {
     enter: (input) =>
       next(
         (s) => s.ensure(ref),
-        (s) => s.send(ref, { _tag: "Enter", ...input }),
+        (s) => s.send(ref, eventOf(E, "Enter", input)),
       ),
     send: (event) => next((s) => s.send(ref, event)),
-    leave: () => next((s) => s.send(ref, { _tag: "Leave" })),
+    leave: () => next((s) => s.send(ref, eventOf(E, "Leave", {}))),
     guards: (answers) =>
       next(
         (s) => s.ensure(ref),
-        (s) => s.send(ref, { _tag: "Answer", answers }),
+        (s) => s.send(ref, eventOf(E, "Answer", { answers })),
       ),
     advance: (duration) => next((s) => s.advance(duration)),
     checkpoint: (name) => fragmentStoryOf(empty, [...steps, StepData.checkpoint({ name })], ref),

@@ -125,8 +125,11 @@ describe("device payloads a send refuses (fixtures.md E2, E7)", () => {
     const handle = runtime.ensureActor(laptop);
 
     const refused = [
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- test sends unconstructed malformed event via loose() to assert InvalidEvent refusal
       ...[null, undefined, "2027-01-15T09:30:00.000Z"].map((until) => ({ _tag: "Trust", until })),
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- test sends unconstructed malformed event via loose() to assert InvalidEvent refusal
       { _tag: "Seen", at: undefined },
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- test sends unconstructed malformed event via loose() to assert InvalidEvent refusal
       { _tag: "Seen" },
     ];
 

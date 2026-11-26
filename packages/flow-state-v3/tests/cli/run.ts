@@ -39,6 +39,7 @@ export const cli = async (argv: ReadonlyArray<string>) => {
           try: () => readFile(file, "utf8"),
           catch: (cause) =>
             PlatformError.systemError({
+              // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- foreign library PlatformError.systemError takes a SystemErrorKind object literal
               _tag: "NotFound",
               module: "FileSystem",
               method: "readFileString",
@@ -57,6 +58,7 @@ export const cli = async (argv: ReadonlyArray<string>) => {
           try: () => realpath(file),
           catch: (cause) =>
             PlatformError.systemError({
+              // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- foreign library PlatformError.systemError takes a SystemErrorKind object literal
               _tag: "NotFound",
               module: "FileSystem",
               method: "realPath",
@@ -67,6 +69,7 @@ export const cli = async (argv: ReadonlyArray<string>) => {
         Stream.runCollect(
           Stream.fromAsyncIterable(glob(pattern, { cwd: options?.root ?? "." }), (cause) =>
             PlatformError.systemError({
+              // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- foreign library PlatformError.systemError takes a SystemErrorKind object literal
               _tag: "Unknown",
               module: "FileSystem",
               method: "glob",

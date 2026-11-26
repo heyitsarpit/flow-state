@@ -326,7 +326,7 @@ const kinds: ReadonlyArray<{
     start: (outcome) => {
       const tab = reporting(tabOver(new Map()));
       const runtime = readyOver(tab, lineWith(outcome.cleanup(lineDropped)));
-      runtime.ensureActor(phone).send({ _tag: "Dial" });
+      runtime.ensureActor(phone).send(Phone.E.Dial());
       tab.settle();
 
       return { tab, runtime, ran: Option.none(), failure: outcome.failure(lineDropped) };
@@ -338,7 +338,7 @@ const kinds: ReadonlyArray<{
     start: (outcome) => {
       const tab = hungStoreTab(outcome.cleanup(storeRefused));
       const runtime = readyOver(tab, quietLine);
-      runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
+      runtime.ensureActor(note).send(Note.E.Write({ text: "milk" }));
       tab.settle();
 
       return { tab, runtime, ran: Option.none(), failure: outcome.failure(storeRefused) };
@@ -350,7 +350,7 @@ const kinds: ReadonlyArray<{
     start: (outcome) => {
       const tab = reporting(tabOver(new Map()));
       const runtime = readyOver(tab, lineWith(outcome.cleanup(lineDropped)));
-      runtime.ensureActor(phone).send({ _tag: "Look" });
+      runtime.ensureActor(phone).send(Phone.E.Look());
       tab.settle();
 
       return { tab, runtime, ran: Option.none(), failure: outcome.failure(lineDropped) };
@@ -579,7 +579,7 @@ describe("an ended actor's cleanup that outlives the Runtime's close (Actors R23
       lineWith(Effect.andThen(Deferred.await(gate), Effect.die(late))),
     );
 
-    runtime.ensureActor(phone).send({ _tag: "Look" });
+    runtime.ensureActor(phone).send(Phone.E.Look());
     tab.settle();
     runtime.disposeActor(phone);
     const disposing = Effect.runFork(runtime.dispose());
@@ -621,7 +621,7 @@ const handlers: ReadonlyArray<{
 const rejectedAfter = (read: Effect.Effect<string, LineDropped>) => {
   const tab = tabOver(new Map());
   const runtime = readyOver(tab, Layer.succeed(Line, Line.of({ hold: Effect.never, watch: read })));
-  runtime.ensureActor(phone).send({ _tag: "Look" });
+  runtime.ensureActor(phone).send(Phone.E.Look());
   tab.settle();
   runtime.disposeActor(phone);
   tab.settle();
@@ -684,7 +684,7 @@ describe("a cleanup failure in a life that records no Issue (Actors R23, R25)", 
     };
 
     const { runtime, issues } = readyObserved(trapped, lineWith(Effect.die(died)));
-    runtime.ensureActor(phone).send({ _tag: "Look" });
+    runtime.ensureActor(phone).send(Phone.E.Look());
     tab.settle();
     trap.armed = true;
     thrownBy(() => runtime.ensureActor(note));
@@ -728,9 +728,9 @@ describe("a read cancelled while its actor lives (Actors R23)", () => {
     const tab = tabOver(new Map());
     const { runtime, issues } = readyObserved(tab, lineWith(Effect.die(died)));
     const handle = runtime.ensureActor(phone);
-    handle.send({ _tag: "Look" });
+    handle.send(Phone.E.Look());
     tab.settle();
-    handle.send({ _tag: "Look" });
+    handle.send(Phone.E.Look());
     tab.settle();
 
     assert.deepStrictEqual(issues, []);
@@ -770,7 +770,7 @@ describe("a failed cleanup no ensure reports (Actors R23)", () => {
   it("Actors R23: an actor disposed while its read is out, whose cleanup dies, and never ensured again: dispose rejects CleanupFailed keeping its failure", () => {
     const tab = tabOver(new Map());
     const runtime = readyOver(tab, lineWith(Effect.die(died)));
-    runtime.ensureActor(phone).send({ _tag: "Look" });
+    runtime.ensureActor(phone).send(Phone.E.Look());
     tab.settle();
     runtime.disposeActor(phone);
     tab.settle();
@@ -790,7 +790,7 @@ describe("a failed cleanup no ensure reports (Actors R23)", () => {
   it("Actors R23: after a failed cleanup, a second disposeActor and an ensure start the actor, and dispose's CleanupFailed keeps the failure", () => {
     const tab = tabOver(new Map());
     const runtime = readyOver(tab, lineWith(Effect.die(died)));
-    runtime.ensureActor(phone).send({ _tag: "Look" });
+    runtime.ensureActor(phone).send(Phone.E.Look());
     tab.settle();
     runtime.disposeActor(phone);
     tab.settle();
@@ -810,7 +810,7 @@ describe("a failed cleanup no ensure reports (Actors R23)", () => {
   it("Operations, Releases: a released read's failed cleanup is no ensure's to report: the next ensure runs and dispose reports it once", () => {
     const tab = tabOver(new Map());
     const runtime = readyOver(tab, lineWith(Effect.die(died)));
-    runtime.ensureActor(phone).send({ _tag: "Look" });
+    runtime.ensureActor(phone).send(Phone.E.Look());
     tab.settle();
     runtime.disposeActor(phone);
     tab.settle();
@@ -891,7 +891,7 @@ const played = (order: ReadonlyArray<Move>) => {
   const runtime = readyOver(tab, Layer.succeed(Line, Line.of({ hold: Effect.never, watch })));
 
   for (const _ of gates) {
-    runtime.ensureActor(phone).send({ _tag: "Look" });
+    runtime.ensureActor(phone).send(Phone.E.Look());
     tab.settle();
     runtime.disposeActor(phone);
     tab.settle();
@@ -955,8 +955,8 @@ describe("dispose and forget (Actors R20, R22, R23)", () => {
     const store = new Map<string, string>();
     const tab = tabOver(store);
     const runtime = readyOver(tab, quietLine);
-    runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
-    runtime.ensureActor(phone).send({ _tag: "Dial" });
+    runtime.ensureActor(note).send(Note.E.Write({ text: "milk" }));
+    runtime.ensureActor(phone).send(Phone.E.Dial());
     tab.settle();
 
     assert.ok(store.size > 0, "the note landed");
@@ -980,7 +980,7 @@ describe("dispose and forget (Actors R20, R22, R23)", () => {
     const store = new Map<string, string>();
     const tab = tabOver(store);
     const runtime = readyOver(tab, quietLine);
-    runtime.ensureActor(note).send({ _tag: "Write", text: "milk" });
+    runtime.ensureActor(note).send(Note.E.Write({ text: "milk" }));
     tab.settle();
 
     const first = Effect.runFork(runtime.dispose());
@@ -1014,7 +1014,7 @@ describe("dispose and forget (Actors R20, R22, R23)", () => {
       ),
     );
 
-    runtime.ensureActor(phone).send({ _tag: "Look" });
+    runtime.ensureActor(phone).send(Phone.E.Look());
     tab.settle();
     runtime.disposeActor(phone);
     const disposing = Effect.runFork(runtime.dispose());

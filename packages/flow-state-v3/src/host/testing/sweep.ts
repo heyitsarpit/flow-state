@@ -50,6 +50,22 @@ export const FAULTS = [
  */
 export type Fault = (typeof FAULTS)[number];
 
+type CellOutcome = Data.TaggedEnum<{
+  Reached: { breaches: ReadonlyArray<string>; story: string };
+  Unreached: {
+    why: "the fault did not fire" | "the drive did not replay to the phase";
+    story: string;
+  };
+}>;
+
+const CellOutcome = Data.taggedEnum<CellOutcome>();
+
+type UnreachedPhaseOutcome = Data.TaggedEnum<{
+  Unreached: { why: "no write in the phase" };
+}>;
+
+const UnreachedPhaseOutcome = Data.taggedEnum<UnreachedPhaseOutcome>();
+
 /**
  * One cell of the pair sweep: a phase and a fault. Reached, it holds the rules' breaches and the
  * run printed as a Story; unreached, why: no drive put a write in the phase, the drive replayed did
@@ -58,14 +74,7 @@ export type Fault = (typeof FAULTS)[number];
 export type Cell = {
   readonly phase: Phase["_tag"];
   readonly fault: Fault;
-  readonly outcome:
-    | { readonly _tag: "Reached"; readonly breaches: ReadonlyArray<string>; readonly story: string }
-    | { readonly _tag: "Unreached"; readonly why: "no write in the phase" }
-    | {
-        readonly _tag: "Unreached";
-        readonly why: "the fault did not fire" | "the drive did not replay to the phase";
-        readonly story: string;
-      };
+  readonly outcome: CellOutcome | UnreachedPhaseOutcome;
 };
 
 type Reach = { readonly prefix: ReadonlyArray<Step>; readonly actor: ActorId };
@@ -344,23 +353,21 @@ const cellOf = (
       onSome: (reached) => ({
         phase,
         fault,
-        outcome: {
-          _tag: "Reached",
+        outcome: CellOutcome.Reached({
           breaches: [
             ...properties.flatMap((p) => p.breaches(reached)),
             ...inconclusiveOf(reached, pending).flatMap((v) => v.breaches),
           ],
           story: print(samples, id, steps),
-        },
+        }),
       }),
       onNone: () => ({
         phase,
         fault,
-        outcome: {
-          _tag: "Unreached",
+        outcome: CellOutcome.Unreached({
           why: replayed ? "the fault did not fire" : "the drive did not replay to the phase",
           story: print(samples, id, steps),
-        },
+        }),
       }),
     },
   );
@@ -860,7 +867,7 @@ export const pairSweep = entry(
           ? ({
               phase,
               fault,
-              outcome: { _tag: "Unreached", why: "no write in the phase" },
+              outcome: UnreachedPhaseOutcome.Unreached({ why: "no write in the phase" }),
             } satisfies Cell)
           : cellOf(samples, phase, fault, reach, properties);
       }),

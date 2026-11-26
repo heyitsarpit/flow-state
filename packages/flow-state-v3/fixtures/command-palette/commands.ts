@@ -62,6 +62,7 @@ export const command = (
   more: Partial<Omit<Command, "_tag" | "value" | "label">> = {},
 ) =>
   ({
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- constructor's own implementation for recursive Command schema
     _tag: "Command",
     value,
     label,

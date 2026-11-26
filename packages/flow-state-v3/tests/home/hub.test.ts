@@ -203,8 +203,11 @@ describe("a room saved by a format-5 build (Schedules R14, its decode table; Rec
       saved: {
         format: 7,
         poll: [
+          // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
           { key: { id: "m1" }, selection: '"motion"', arming: { _tag: "Due", dueAt: 10_000 } },
+          // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
           { key: { id: "m2" }, selection: '"motion"', arming: { _tag: "Due", dueAt: 10_000 } },
+          // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
           { key: { id: "t1" }, selection: '"temperature"', arming: { _tag: "Due", dueAt: 55_000 } },
         ],
       },

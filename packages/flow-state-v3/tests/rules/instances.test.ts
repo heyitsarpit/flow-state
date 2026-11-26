@@ -1,4 +1,4 @@
-import { Brand } from "effect";
+import { Brand, Data } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import type { EvidenceOf } from "../../src/host/inspect.ts";
 import { Evidence } from "../../src/host/internals.ts";
@@ -43,7 +43,11 @@ const published = (
 
 type Step = EvidenceOf<"Turn">["steps"][number];
 
+const StepEnum = Data.taggedEnum<Step>();
+
 type Cause = EvidenceOf<"Turn">["parts"][number]["cause"];
+
+const CauseEnum = Data.taggedEnum<Cause>();
 
 const addressOf = Brand.nominal<Extract<Cause, { readonly _tag: "Abandoned" }>["of"]>();
 
@@ -66,17 +70,14 @@ const turn = (steps: ReadonlyArray<Step>, abandoned: ReadonlyArray<string>) =>
     skipped: [],
     members: [],
     parts: [
-      part({ _tag: "Source" }),
-      ...abandoned.map((of) => part({ _tag: "Abandoned", of: addressOf(of) })),
+      part(CauseEnum.Source()),
+      ...abandoned.map((of) => part(CauseEnum.Abandoned({ of: addressOf(of) }))),
     ],
   });
 
 // RETURN_TYPE: a step of any kind, as a turn's steps list holds it.
-const end = (address: string, cause: Extract<Step, { readonly _tag: "End" }>["cause"]): Step => ({
-  _tag: "End",
-  address,
-  cause,
-});
+const end = (address: string, cause: Extract<Step, { readonly _tag: "End" }>["cause"]): Step =>
+  StepEnum.End({ address, cause });
 
 describe("the instance rules catch the Spec's faults (Changes T4, T13)", () => {
   it("a key that leaves, told once, passes", () => {
@@ -108,7 +109,7 @@ describe("the instance rules catch the Spec's faults (Changes T4, T13)", () => {
     expect(
       breaches([
         published("OPEN", ["a"], ["1"]),
-        turn([end("items[a]", "Reset"), { _tag: "Start", address: "items[a]" }], ["items[a]"]),
+        turn([end("items[a]", "Reset"), StepEnum.Start({ address: "items[a]" })], ["items[a]"]),
         published("OPEN", ["a"], ["1"]),
       ]),
     ).not.toEqual([]);

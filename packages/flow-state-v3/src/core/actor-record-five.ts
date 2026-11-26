@@ -24,10 +24,13 @@ const armingFromFive = (
   armedAt: number,
   attempt: number,
 ): SavedTimer["arming"] => {
+  // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- encoded SavedTimer["arming"] wire data migrated from format 5
   if (timer.left !== undefined) return { _tag: "Held", armedAt, attempt, left: timer.left };
 
+  // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- encoded SavedTimer["arming"] wire data migrated from format 5
   if (timer.dueAt !== undefined) return { _tag: "Due", armedAt, attempt, dueAt: timer.dueAt };
 
+  // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- encoded SavedTimer["arming"] wire data migrated from format 5
   return { _tag: "Idle" };
 };
 

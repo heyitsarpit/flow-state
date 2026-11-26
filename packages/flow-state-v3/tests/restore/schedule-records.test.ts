@@ -245,10 +245,12 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
     expect(savedAt(run, "saved")).toMatchObject({
       format: 7,
       t: [
+        // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
         { key: { id: "far" }, selection: "0", arming: { _tag: "Refused", slot: SLOTS.arming } },
         {
           key: { id: "k" },
           selection: "0",
+          // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
           arming: { _tag: "Idle" },
           firing: { slot: SLOTS.send },
         },
@@ -278,15 +280,19 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
       series: { s: { dueAt: 180_000 } },
       saved: {
         format: 7,
+        // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
         s: { arming: { _tag: "Due", armedAt: 0, attempt: 2, dueAt: 180_000 } },
         t: [
           {
             key: { id: "j" },
             selection: "0",
             reasons: ["A"],
+            // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
             arming: { _tag: "Held", left: 30_000 },
           },
+          // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
           { key: { id: "k" }, selection: "0", arming: { _tag: "Due", dueAt: 60_000 } },
+          // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
           { key: { id: "m" }, selection: "0", arming: { _tag: "Idle" } },
         ],
       },

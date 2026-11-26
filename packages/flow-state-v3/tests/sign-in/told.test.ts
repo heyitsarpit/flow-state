@@ -1,6 +1,6 @@
-import { Effect, Layer, Option } from "effect";
+import { Data, Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector } from "../../src/host/inspect.ts";
+import { attachInspector, type EvidenceOf } from "../../src/host/inspect.ts";
 import type { Scripted } from "../../src/host/testing/index.ts";
 import { type FlowError, runtimeSetup } from "../../src/index.ts";
 import { DEVICES, toldStories } from "../../fixtures/sign-in/stories/told.ts";
@@ -109,11 +109,12 @@ describe("signing in again tells the page (Changes Emits: a fragment emit holds 
     const passed = run.evidence.findIndex((e) => e._tag === "Emitted" && e.name === "Passed");
     const turn = run.evidence.slice(0, passed).findLast((e) => e._tag === "Turn");
 
-    expect(turn?._tag === "Turn" ? turn.steps : []).toContainEqual({
-      _tag: "End",
-      address: "REAUTH",
-      cause: "Exit",
-    });
+    expect(turn?._tag === "Turn" ? turn.steps : []).toContainEqual(
+      Data.taggedEnum<EvidenceOf<"Turn">["steps"][number]>().End({
+        address: "REAUTH",
+        cause: "Exit",
+      }),
+    );
   });
 
   it("Changes I14, R19: a reload at the retry screen says nothing; the next refusal asks again; the step's own timer signs out, said as idle", async () => {

@@ -8,6 +8,7 @@ import { CallResult } from "./input.ts";
 
 describe("a read's ending by its kind, not its reason's text (Operations, Issue view)", () => {
   it("Operations, Issue view (Entry): a contract's failure tagged Defect is a failure, not Flow's Defect", () => {
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- raw foreign contract error shape in test
     const ending = endingOf(CallResult.Failure({ reason: "Defect", error: { _tag: "Defect" } }));
 
     expect(ReadEnding.$is("Defect")(ending)).toBe(false);

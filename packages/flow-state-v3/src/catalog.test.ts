@@ -84,6 +84,7 @@ const madeOf = (
   path: ReadonlyArray<string>,
 ) =>
   Schema.decodeUnknownOption(Diagnostic)({
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- encoded wire input passed to Schema.decodeUnknownOption
     _tag: "Diagnostic",
     classification: "Failure",
     code,

@@ -4,7 +4,7 @@ import type { Step } from "./schedule-plan.ts";
 import type { ActivationId, ArmingId } from "./world.ts";
 import {
   Arming,
-  type Checked,
+  type Checked as CheckedType,
   Cursor,
   type Failure,
   Outcome,
@@ -16,6 +16,40 @@ import {
   type Tracked,
   valueOf,
 } from "./timers.ts";
+
+interface CheckedDef extends Data.TaggedEnum.WithGenerics<1> {
+  readonly taggedEnum: CheckedType<this["A"]>;
+}
+
+/**
+ * A check's last outcome when it keeps a value, as {@link CheckedType}.
+ */
+export type Checked<A> = CheckedType<A>;
+
+/**
+ * Constructors and matchers for {@link Checked}.
+ */
+export const Checked = Data.taggedEnum<CheckedDef>();
+
+type ScheduledState = Data.TaggedEnum<{
+  Single: { timer: Tracked };
+  Keyed: { keys: Outcome; timers: ReadonlyMap<string, Tracked> };
+}>;
+
+const ScheduledState = Data.taggedEnum<ScheduledState>();
+
+/**
+ * A schedule's shape as a restore decodes it, before its scope's wake decides it.
+ */
+export type SavedSchedule = Data.TaggedEnum<{
+  Single: { timer: Tracked };
+  Keyed: { timers: ReadonlyMap<string, Tracked> };
+}>;
+
+/**
+ * Constructors and matchers for {@link SavedSchedule}.
+ */
+export const SavedSchedule = Data.taggedEnum<SavedSchedule>();
 
 /**
  * What a timer's firing does next, read before its send: nothing more (a Duration, or a series
@@ -127,9 +161,9 @@ const raise = (pass: Pass, kind: Kind, failure: Raised) => {
   pass.raised.set(kind, list);
 };
 
-const READ_NOTHING: Checked<ReadonlyArray<string>> = { _tag: "Read", value: [] };
+const READ_NOTHING: Checked<ReadonlyArray<string>> = Checked.Read({ value: [] });
 
-const UNSELECTED: Checked<Selection> = { _tag: "Read", value: Selection.Unselected() };
+const UNSELECTED: Checked<Selection> = Checked.Read({ value: Selection.Unselected() });
 
 const IDLE = Arming.Idle();
 
@@ -185,7 +219,7 @@ const selected = (pass: Pass, timer: Tracked) => {
     raise(pass, "restartOn", { key: timer.key, code: "Defect", slot: read.failure });
 
     return {
-      selection: { _tag: "Failed", failure: { code: "Defect", slot: read.failure }, last: p },
+      selection: Checked.Failed({ failure: { code: "Defect", slot: read.failure }, last: p }),
       restart: false,
     } as const;
   }
@@ -199,7 +233,9 @@ const selected = (pass: Pass, timer: Tracked) => {
     Occasion.$is("Context")(pass.occasion) || Option.exists(turn, (t) => !t.disarmed);
 
   return {
-    selection: { _tag: "Read", value: unchanged ? p : Selection.Selected({ text: read.success }) },
+    selection: Checked.Read({
+      value: unchanged ? p : Selection.Selected({ text: read.success }),
+    }),
     restart: restarts && Selection.$is("Selected")(p) && !unchanged,
   } as const;
 };
@@ -349,14 +385,14 @@ const reasoned = (pass: Pass, timer: Tracked) => {
 
     raise(pass, "reasons", { key: timer.key, ...failure });
 
-    return { _tag: "Failed", failure, last } as const;
+    return Checked.Failed({ failure, last });
   }
 
   const same = sameList(last, read.success);
 
   if (same && timer.reasons._tag === "Read") return timer.reasons;
 
-  return { _tag: "Read", value: same ? last : read.success } as const;
+  return Checked.Read({ value: same ? last : read.success });
 };
 
 // Table Timing, for every armed timer, last: the only place a run moves between held and due. A
@@ -516,7 +552,7 @@ export const decide = (
     const scheduled =
       Option.isSome(before) && before.value._tag === "Single" && before.value.timer === after
         ? before.value
-        : scheduledOf({ _tag: "Single", timer: after });
+        : scheduledOf(ScheduledState.Single({ timer: after }));
 
     return { after: scheduled, raised: raised(), seen: pass.seen };
   }
@@ -526,11 +562,12 @@ export const decide = (
 
   const scheduled = sameKeyed(before, keys, decidedTimers)
     ? Option.getOrThrow(before)
-    : scheduledOf({
-        _tag: "Keyed",
-        keys,
-        timers: new Map(decidedTimers.map((t) => [textOf(t.key), t])),
-      });
+    : scheduledOf(
+        ScheduledState.Keyed({
+          keys,
+          timers: new Map(decidedTimers.map((t) => [textOf(t.key), t])),
+        }),
+      );
 
   return { after: scheduled, raised: raised(), seen: pass.seen };
 };
@@ -544,8 +581,10 @@ export const savedTimer = timerOf;
 /**
  * A schedule's state as a restore decodes it, before its scope's wake decides it.
  */
-export const savedSchedule = (
-  shape:
-    | { readonly _tag: "Single"; readonly timer: Tracked }
-    | { readonly _tag: "Keyed"; readonly timers: ReadonlyMap<string, Tracked> },
-) => scheduledOf(shape._tag === "Single" ? shape : { ...shape, keys: CLEAN });
+export const savedSchedule = (shape: SavedSchedule) =>
+  scheduledOf(
+    SavedSchedule.$match(shape, {
+      Single: ({ timer }) => ScheduledState.Single({ timer }),
+      Keyed: ({ timers }) => ScheduledState.Keyed({ keys: CLEAN, timers }),
+    }),
+  );

@@ -1,3 +1,4 @@
+import { Data } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { LIMITS } from "../limits.ts";
 import { Step, type Scripted } from "../../src/host/testing/index.ts";
@@ -7,13 +8,12 @@ import { openFor } from "./sweep.ts";
 
 type Ensure = Extract<Step, { readonly _tag: "ensure" }>;
 
+const StepEnum = Data.taggedEnum<Step>();
+
 // A rule over every app's Stories has refs of none, so it writes an ensure step as data.
 // RETURN_TYPE: an ensure step, as a Story holds it.
-const ensureOf = (actor: Ensure["actor"], context: Ensure["context"]): Step => ({
-  _tag: "ensure",
-  actor,
-  context,
-});
+const ensureOf = (actor: Ensure["actor"], context: Ensure["context"]): Step =>
+  StepEnum.ensure({ actor, context });
 
 /**
  * Declares the tests that run each of the given Stories under another world: another seed, and

@@ -115,7 +115,7 @@ describe("Story", () => {
     // @ts-expect-error a widened checkpoint name
     usual.checkpoint(widened);
     // @ts-expect-error an event the definition does not declare
-    usual.send(account, { _tag: "Bogus" }); // oxlint-disable-line flow-state/no-raw-event -- the type error is the test
+    usual.send(account, { _tag: "Bogus" }); // oxlint-disable-line flow-state/no-raw-event, lint-bomb/no-hand-tagged-literal -- the type error is the test
 
     const run = checked(await usual.run());
 

@@ -1,6 +1,6 @@
 import { Option } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
-import { newTimer } from "./schedule-decision.ts";
+import { Checked, newTimer } from "./schedule-decision.ts";
 import { Arming, Outcome, Selection, type Scheduled, type Tracked } from "./timers.ts";
 import type { Incarnation, IssueSource, StoredSource } from "./world.ts";
 
@@ -19,8 +19,8 @@ describe("a schedule's state has one builder and its issues no store (Schedules 
     const fields = {
       name: "t",
       key: Option.none(),
-      selection: { _tag: "Read", value: Selection.Unselected() } as const,
-      reasons: { _tag: "Read", value: [] } as const,
+      selection: Checked.Read({ value: Selection.Unselected() }),
+      reasons: Checked.Read<ReadonlyArray<string>>({ value: [] }),
       arming: Arming.Idle(),
       firing: Outcome.Clean(),
     };

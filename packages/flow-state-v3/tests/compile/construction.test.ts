@@ -416,7 +416,9 @@ describe("the machine adds nothing (Compile R1, R3, R4, T1, T11)", () => {
 
 describe("Schemas and event constructors (Compile R14)", () => {
   it("E.X checks its payload on every call and throws InvalidEvent; a payload-free constructor takes no argument", () => {
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts event constructor's own output shape
     expect(Lamp.E.Flip()).toEqual({ _tag: "Flip" });
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts event constructor's own output shape
     expect(Lamp.E.Dim({ level: 2 })).toEqual({ _tag: "Dim", level: 2 });
     expect(refusal(() => Lamp.E.Dim(loose({ level: "high" })))).toEqual([
       ["InvalidEvent", "PayloadRefused", "E.Dim.level"],
@@ -427,7 +429,9 @@ describe("Schemas and event constructors (Compile R14)", () => {
     const event = Schema.decodeUnknownOption(Lamp.Event);
     const state = Schema.decodeUnknownOption(Lamp.State);
 
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- raw encoded event input passed to Schema.decodeUnknownOption
     expect(Option.isSome(event({ _tag: "Dim", level: 1 }))).toBe(true);
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- raw encoded internal event input passed to Schema.decodeUnknownOption
     expect(Option.isNone(event({ _tag: "Saved" }))).toBe(true);
     expect(Option.isSome(state("ON.DIM"))).toBe(true);
     expect(Option.isNone(state("ON"))).toBe(true);

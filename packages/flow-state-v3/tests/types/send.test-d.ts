@@ -84,7 +84,7 @@ describe("Actors R16: a send's target and event", () => {
               Other.E.Credit.from(({ event }) => ({ cents: event.payee })),
             ),
             // @ts-expect-error -- a callback must return one of Account's public events
-            send(payee, () => ({ _tag: "Settled" })), // oxlint-disable-line flow-state/no-raw-event -- the type error is the test
+            send(payee, () => ({ _tag: "Settled" })), // oxlint-disable-line flow-state/no-raw-event, lint-bomb/no-hand-tagged-literal -- the type error is the test
           ],
         },
       },

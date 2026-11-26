@@ -7,7 +7,7 @@ import {
   useView,
 } from "../../../src/react/index.ts";
 import { OrderForm } from "../machines/order-form.ts";
-import { StepperMachine } from "../machines/stepper.ts";
+import { Stepper, StepperMachine } from "../machines/stepper.ts";
 import { basket } from "../order-app.ts";
 
 /**
@@ -40,8 +40,8 @@ export function LineStepper({
       <button
         type="button"
         aria-label={`fewer ${product}`}
-        onPointerDown={() => stepper.send({ _tag: "Press", direction: -1, size: "step" })}
-        onPointerUp={() => stepper.send({ _tag: "Release" })}
+        onPointerDown={() => stepper.send(Stepper.E.Press({ direction: -1, size: "step" }))}
+        onPointerUp={() => stepper.send(Stepper.E.Release())}
       >
         −
       </button>
@@ -50,8 +50,8 @@ export function LineStepper({
         type="button"
         aria-label={`more ${product}`}
         disabled={atMax}
-        onPointerDown={() => stepper.send({ _tag: "Press", direction: 1, size: "step" })}
-        onPointerUp={() => stepper.send({ _tag: "Release" })}
+        onPointerDown={() => stepper.send(Stepper.E.Press({ direction: 1, size: "step" }))}
+        onPointerUp={() => stepper.send(Stepper.E.Release())}
       >
         +
       </button>

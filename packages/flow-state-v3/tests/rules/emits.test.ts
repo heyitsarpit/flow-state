@@ -1,4 +1,7 @@
+import { Data } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import type { EvidenceOf } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { emitBreaches } from "./emits.ts";
 
 // The emit run rule's own wrong endings (Changes R19, I5), on hand-written evidence: it must pass
@@ -8,26 +11,45 @@ const palette = { machine: "Palette/Palette", name: "p" };
 
 const menu = { machine: "Palette/Menu", name: "m" };
 
-const turn = (actor: typeof palette, ...emits: ReadonlyArray<readonly [string, string]>) => ({
-  _tag: "Turn",
-  actor,
-  parts: [
-    { address: "", emits: emits.filter(([a]) => a === "").map(([, n]) => n) },
-    ...[...new Set(emits.map(([a]) => a).filter((a) => a !== ""))].map((address) => ({
-      address,
-      emits: emits.filter(([a]) => a === address).map(([, n]) => n),
-    })),
-  ],
-});
+const PartCauseEnum = Data.taggedEnum<EvidenceOf<"Turn">["parts"][number]["cause"]>();
 
-const published = (actor: typeof palette, why = "Turn") => ({ _tag: "Published", actor, why });
-
-const told = (actor: typeof palette, name: string, address = "") => ({
-  _tag: "Emitted",
-  actor,
+const part = (address: string, emits: ReadonlyArray<string>) => ({
+  at: "",
+  node: "root",
+  target: "self",
   address,
-  name,
+  cause: PartCauseEnum.Source(),
+  emits,
 });
+
+const turn = (actor: typeof palette, ...emits: ReadonlyArray<readonly [string, string]>) =>
+  Evidence.Turn({
+    actor,
+    event: "Go",
+    from: "OPEN",
+    to: "OPEN",
+    parts: [
+      part(
+        "",
+        emits.filter(([a]) => a === "").map(([, n]) => n),
+      ),
+      ...[...new Set(emits.map(([a]) => a).filter((a) => a !== ""))].map((address) =>
+        part(
+          address,
+          emits.filter(([a]) => a === address).map(([, n]) => n),
+        ),
+      ),
+    ],
+    steps: [],
+    skipped: [],
+    members: [],
+  });
+
+const published = (actor: typeof palette, why: EvidenceOf<"Published">["why"] = "Turn") =>
+  Evidence.Published({ actor, incarnation: "i1", why, state: "OPEN", memory: {}, instances: [] });
+
+const told = (actor: typeof palette, name: string, address = "") =>
+  Evidence.Emitted({ actor, address, name, payload: {} });
 
 describe("the emit run rule (Changes R19, I5)", () => {
   it("passes each turn's emits recorded after its publication, in walk order, actor by actor", () => {

@@ -183,7 +183,7 @@ describe("listeners (Host R3, I4; Runtime O3)", () => {
 
     attachInspector(broken, (e) => void evidence.push(e));
     menu.onEmit({ Chose: (payload) => void calls.push(payload) });
-    menu.send(loose({ _tag: "Enter" }));
+    menu.send(Broken.E.Enter());
 
     expect(calls).toEqual([]);
     expect(evidence.filter((e) => e._tag === "Turn" || e._tag === "Emitted")).toEqual([]);

@@ -132,8 +132,10 @@ describe("Runtime", () => {
     const door = ready().ensureActor(front);
 
     // @ts-expect-error -- a caller without types may send a payload its Schema refuses
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- negative boundary test asserting InvalidEvent on malformed raw event
     assert.throws(() => door.send({ _tag: "Name", label: 3 }), flowError("InvalidEvent"));
     // @ts-expect-error -- a caller without types may send an internal event
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- negative boundary test asserting InvalidEvent on raw internal event
     assert.throws(() => door.send({ _tag: "Rang" }), flowError("InvalidEvent"));
     assert.deepStrictEqual(stateOf(door), Option.some("SHUT"));
   });
@@ -193,6 +195,7 @@ describe("Runtime", () => {
     const actor = runtime.ensureActor(actorRef(box, "b"));
 
     // @ts-expect-error -- a caller without types may send keys the payload Schema does not declare
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- negative boundary test asserting excess keys on raw event are dropped
     actor.send({ _tag: "Put", n: 1, extra: "x" });
 
     assert.deepStrictEqual(seen, { n: 1 });
@@ -636,13 +639,13 @@ describe("a Runtime a defect stopped (Actors R25)", () => {
     const store = new Map<string, string>();
     const first = tallyOver(store, "0".repeat(32));
     await Effect.runPromise(first.ready());
-    first.ensureActor(tally).send({ _tag: "Bump", by: 1 });
+    first.ensureActor(tally).send(Tally.E.Bump({ by: 1 }));
     await Effect.runPromise(first.dispose());
 
     const trapped = trappedSeed();
     const second = tallyOver(store, trapped.seed);
     await Effect.runPromise(second.ready());
-    second.ensureActor(tally).send({ _tag: "Bump", by: 10 });
+    second.ensureActor(tally).send(Tally.E.Bump({ by: 10 }));
     trapped.arm();
     second.ensureActor(other);
     await Effect.runPromiseExit(second.dispose());
@@ -700,7 +703,7 @@ describe("a throw from the admit hook or from a step's work (Actors R25)", () =>
     trap.admit = true;
 
     assert.throws(
-      () => counter.send({ _tag: "Bump", by: 1 }),
+      () => counter.send(Tally.E.Bump({ by: 1 })),
       (e: Error) =>
         e instanceof FlowError &&
         e.code === "Defect" &&
@@ -721,7 +724,7 @@ describe("a throw from the admit hook or from a step's work (Actors R25)", () =>
     const counter = runtime.ensureActor(tally);
     trap.hidden = true;
 
-    counter.send({ _tag: "Bump", by: 1 });
+    counter.send(Tally.E.Bump({ by: 1 }));
 
     assert.equal(inspect(runtime).lifecycle, "Stopped");
     assert.throws(() => runtime.ensureActor(tally), flowError("RuntimeDisposed"));
@@ -761,7 +764,7 @@ describe("mail at disposeActor (Actors R10, R20)", () => {
 
     Effect.runSync(runtime.ready());
     const first = runtime.ensureActor(tally);
-    runtime.ensureActor(actorRef(FanMachine, "f")).send({ _tag: "Burst" });
+    runtime.ensureActor(actorRef(FanMachine, "f")).send(Fan.E.Burst());
     const served = countOf(first);
     runtime.disposeActor(tally);
     const fresh = runtime.ensureActor(tally);

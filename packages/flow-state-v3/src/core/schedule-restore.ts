@@ -1,5 +1,5 @@
 import { readsOf } from "./reads.ts";
-import { Array as Arr, Option, Predicate, Result, Schema } from "effect";
+import { Array as Arr, Data, Option, Predicate, Result, Schema } from "effect";
 import {
   callSlot,
   type Compiled,
@@ -10,7 +10,7 @@ import {
   type Series,
   type Values,
 } from "./compiled.ts";
-import { savedSchedule, savedTimer } from "./schedule-decision.ts";
+import { Checked, SavedSchedule, savedSchedule, savedTimer } from "./schedule-decision.ts";
 import {
   declaredIn,
   instanceScoped,
@@ -25,7 +25,6 @@ import type { SavedSchedules, SavedTimer, ScheduleMap } from "./record-shape.ts"
 import { type Incarnation, trackOf } from "./world.ts";
 import {
   Arming,
-  type Checked,
   Cursor,
   type Failure,
   Outcome,
@@ -50,13 +49,17 @@ const keyJson = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Json));
 
 const savedArmingOf = (tracked: Tracked) =>
   Arming.$match(tracked.arming, {
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- encoded SavedTimer["arming"] wire record shape
     Idle: () => ({ _tag: "Idle" }) as const,
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- encoded SavedTimer["arming"] wire record shape
     Refused: ({ failure }) => ({ _tag: "Refused", ...failureOf(failure) }) as const,
     Armed: ({ run }) =>
       Timing.$match(run.timing, {
         Due: ({ dueAt }) =>
+          // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- encoded SavedTimer["arming"] wire record shape
           ({ _tag: "Due", armedAt: run.armedAt, attempt: run.attempt, dueAt }) as const,
         Held: ({ left }) =>
+          // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- encoded SavedTimer["arming"] wire record shape
           ({ _tag: "Held", armedAt: run.armedAt, attempt: run.attempt, left }) as const,
       }),
   });
@@ -192,8 +195,8 @@ const savedSelection = (
       : selectionRead(codecs, saved.selection);
 
   return saved.selectionFailed === undefined
-    ? { _tag: "Read", value }
-    : { _tag: "Failed", failure: saved.selectionFailed, last: value };
+    ? Checked.Read({ value })
+    : Checked.Failed({ failure: saved.selectionFailed, last: value });
 };
 
 /**
@@ -307,7 +310,7 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
       name: schedule.name,
       key,
       selection: savedSelection(schedule, codecs, saved),
-      reasons: { _tag: "Read", value: (saved.reasons ?? []).filter((r) => declared.has(r)) },
+      reasons: Checked.Read({ value: (saved.reasons ?? []).filter((r) => declared.has(r)) }),
       arming: savedArming(scoped, schedule, key, saved.arming),
       firing:
         saved.firing === undefined
@@ -318,37 +321,38 @@ export const makeScheduleRestore = (tx: Tx, schedules: ScheduleSteps) => {
 
   // One schedule's entry, as the wake keeps it: none when its keying changed.
   // RETURN_TYPE: an Option of the decided state, whichever branch builds it.
-  const scheduledOf = (scoped: Scoped, entry: WakeEntry): Option.Option<Scheduled> => {
-    const { schedule } = entry;
-
-    if (entry._tag === "Single")
-      return Option.some(
-        savedSchedule({
-          _tag: "Single",
-          timer: timerOf(scoped, schedule, Option.none(), entry.saved),
-        }),
-      );
-
-    return Option.some(
-      savedSchedule({
-        _tag: "Keyed",
-        timers: new Map(
-          entry.timers.map(
-            ({ key, saved }) =>
-              [
-                key.text,
-                timerOf(
-                  scoped,
-                  schedule,
-                  Option.some({ text: key.text, value: tx.env.admit(key.value) }),
-                  saved,
-                ),
-              ] as const,
+  const scheduledOf = (scoped: Scoped, entry: WakeEntry): Option.Option<Scheduled> =>
+    WakeEntry.$match(entry, {
+      Single: ({ schedule, saved }) =>
+        Option.some(
+          savedSchedule(
+            SavedSchedule.Single({
+              timer: timerOf(scoped, schedule, Option.none(), saved),
+            }),
           ),
         ),
-      }),
-    );
-  };
+      Keyed: ({ schedule, timers }) =>
+        Option.some(
+          savedSchedule(
+            SavedSchedule.Keyed({
+              timers: new Map(
+                timers.map(
+                  ({ key, saved }) =>
+                    [
+                      key.text,
+                      timerOf(
+                        scoped,
+                        schedule,
+                        Option.some({ text: key.text, value: tx.env.admit(key.value) }),
+                        saved,
+                      ),
+                    ] as const,
+                ),
+              ),
+            }),
+          ),
+        ),
+    });
 
   // A scope's saved entries decoded, by schedule name.
   const decodedIn = (scoped: Scoped, entries: ReadonlyArray<WakeEntry>) => {
@@ -401,16 +405,21 @@ const isOneTimer = (entry: unknown): entry is SavedTimer =>
  * One saved schedule entry as a wake keeps it: an unkeyed schedule's timer, or a keyed one's
  * timers whose keys the declared key codec still reads, in key-text order.
  */
-export type WakeEntry =
-  | { readonly _tag: "Single"; readonly schedule: Schedule; readonly saved: SavedTimer }
-  | {
-      readonly _tag: "Keyed";
-      readonly schedule: Schedule;
-      readonly timers: ReadonlyArray<{
-        readonly key: { readonly text: string; readonly value: Values };
-        readonly saved: SavedTimer;
-      }>;
-    };
+export type WakeEntry = Data.TaggedEnum<{
+  Single: { schedule: Schedule; saved: SavedTimer };
+  Keyed: {
+    schedule: Schedule;
+    timers: ReadonlyArray<{
+      readonly key: { readonly text: string; readonly value: Values };
+      readonly saved: SavedTimer;
+    }>;
+  };
+}>;
+
+/**
+ * Constructors and matchers for {@link WakeEntry}.
+ */
+export const WakeEntry = Data.taggedEnum<WakeEntry>();
 
 // A saved key read by the declared key codec: its text again and its value, or none when the
 // codec no longer reads it.
@@ -437,7 +446,7 @@ const entryOf = (
 ): Option.Option<WakeEntry> => {
   if (Option.isNone(schedule.keys))
     return isOneTimer(entry)
-      ? Option.some({ _tag: "Single", schedule, saved: entry })
+      ? Option.some(WakeEntry.Single({ schedule, saved: entry }))
       : Option.none();
 
   if (isOneTimer(entry)) return Option.none();
@@ -453,7 +462,7 @@ const entryOf = (
     )
     .toSorted((a, b) => (a.key.text < b.key.text ? -1 : Number(a.key.text > b.key.text)));
 
-  return Option.some({ _tag: "Keyed", schedule, timers });
+  return Option.some(WakeEntry.Keyed({ schedule, timers }));
 };
 
 /**

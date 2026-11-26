@@ -133,6 +133,7 @@ describe("transfer values at their edges (fixtures.md E2, E3, E6)", () => {
 
     for (const transferId of [null, undefined])
       try {
+        // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- test sends unconstructed malformed event via loose() to assert InvalidEvent refusal
         handle.send(loose({ _tag: "Send", transferId, cents: 1 }));
         assert.fail("the send was not refused");
       } catch (error) {

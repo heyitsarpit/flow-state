@@ -90,7 +90,7 @@ describe("a write's timeout (Operations R2, TimeoutIsUnknown)", () => {
     const run = await storyOf(setup, { id: "test/post-timeout", fixtures: [MessagesFake] })
       .ensure(poster)
       .world(Chat.send.hold())
-      // oxlint-disable-next-line flow-state/no-raw-event -- the poster is built as plain JavaScript builds it, so no typed token exists to build its event
+      // oxlint-disable-next-line flow-state/no-raw-event, lint-bomb/no-hand-tagged-literal -- the poster is built as plain JavaScript builds it, so no typed token exists to build its event
       .send(poster, { _tag: "Post" })
       .advance("4999 millis")
       .checkpoint("waiting")

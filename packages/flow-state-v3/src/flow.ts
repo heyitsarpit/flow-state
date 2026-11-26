@@ -376,7 +376,9 @@ export const Flow = {
 export const deny = builder(
   "deny",
   // RETURN_TYPE: a denial is plain data, storable in memory.
-  (code: string): Denial => ({ _tag: "Flow/Denial", code }),
+  (code: string): Denial =>
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- Denial's own constructor implementation
+    ({ _tag: "Flow/Denial", code }),
 );
 
 /**

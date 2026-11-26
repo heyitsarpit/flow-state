@@ -223,8 +223,8 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     [HOME],
     "a schedule's check defect stays an issue after its checks succeed again",
     DECISION,
-    '  return { _tag: "Read", value: same ? last : read.success } as const;',
-    '  return timer.reasons._tag === "Failed"\n    ? timer.reasons\n    : ({ _tag: "Read", value: same ? last : read.success } as const);',
+    "  return Checked.Read({ value: same ? last : read.success });",
+    '  return timer.reasons._tag === "Failed"\n    ? timer.reasons\n    : Checked.Read({ value: same ? last : read.success });',
   ),
   fault(
     "check-defect-stops-timer",
@@ -306,8 +306,8 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     [TABLE],
     "a restore drops a saved timer's pause reasons, so one a reason kept while idle runs when armed",
     "src/core/schedule-restore.ts",
-    '      reasons: { _tag: "Read", value: (saved.reasons ?? []).filter((r) => declared.has(r)) },',
-    '      reasons: { _tag: "Read", value: [] },',
+    "      reasons: Checked.Read({ value: (saved.reasons ?? []).filter((r) => declared.has(r)) }),",
+    "      reasons: Checked.Read({ value: [] }),",
   ),
   fault(
     "firing-clears-every-key",

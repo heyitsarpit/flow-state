@@ -63,6 +63,7 @@ describe("a sleep timer set by a Duration (Compile R14, Actors R14, Turn R14)", 
     const handle = runtime.ensureActor(loungeTimer);
 
     for (const value of [null, undefined, 1_800_000])
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- test sends unconstructed malformed event via loose() to assert InvalidEvent refusal
       assert.throws(() => handle.send(loose({ _tag: "Set", after: value })), invalidEvent);
   });
 });

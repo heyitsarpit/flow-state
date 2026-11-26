@@ -1,4 +1,4 @@
-import { Context, Deferred, Effect, Exit, Layer, Option, Predicate, Schema } from "effect";
+import { Context, Data, Deferred, Effect, Exit, Layer, Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
 import { layerIndexedDb, Store } from "../../src/host/persistence.ts";
@@ -81,6 +81,8 @@ type Over = ReturnType<typeof bellOver>;
 
 const BellNever = Layer.succeed(Bell, Bell.of({ ring: () => Effect.never }));
 
+class Declined extends Data.TaggedError("Declined") {}
+
 // A persisted keyed write whose outcome mappers each call `tried`.
 const tollOver = (over: Over, concurrency: "reject" | "cancel" = "reject") => {
   const toll = transaction({
@@ -93,7 +95,7 @@ const tollOver = (over: Over, concurrency: "reject" | "cancel" = "reject") => {
       Effect.flatMap(Effect.service(Bell), (bell) => bell.ring(input)).pipe(
         Effect.catchIf(
           (e) => e === "declined",
-          () => Outcome.failure({ _tag: "Declined" as const }),
+          () => Outcome.failure(new Declined()),
         ),
         Effect.catchIf(Predicate.isString, (e) => Outcome.unknown(e)),
       ),

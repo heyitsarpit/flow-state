@@ -93,6 +93,7 @@ describe("Canonical encoding (Codec R2)", () => {
     ["a bigint", 1n, "notPlain"],
   ] as const)
     it(`${what} is malformed: ${reason}`, () => {
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- partial toMatchObject assertion for malformed codec failure
       expect(failureOf(encodeCanonical({ v: value }))).toMatchObject({ _tag: "Malformed", reason });
     });
 
@@ -125,6 +126,7 @@ describe("Strict decoding (Codec R3, I1, I4)", () => {
     ["1e0", '{"a":1e0}', "nonCanonical"],
   ] as const)
     it(`${what} is rejected: ${reason}`, () => {
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- partial toMatchObject assertion for malformed codec failure
       expect(failureOf(decodeCanonical(text))).toMatchObject({ _tag: "Malformed", reason });
     });
 });

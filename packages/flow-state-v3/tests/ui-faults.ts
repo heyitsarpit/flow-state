@@ -205,9 +205,9 @@ export const uiFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: TOASTER_MACHINE,
-        find: '          ({ memory, event }) => !hasToast(memory, event.card) || deny("CardShown"),\n        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+        find: '          ({ memory, event }) => !hasToast(memory, event.card) || deny("CardShown"),\n        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(\n            memory,\n            event.id,\n            event.card,\n            Archive.cases.Archived.make({ title: event.title }),\n          ),',
         replace:
-          '        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+          "        ],\n        updateMemory: ({ memory, event }) =>\n          aboutAfter(\n            memory,\n            event.id,\n            event.card,\n            Archive.cases.Archived.make({ title: event.title }),\n          ),",
       },
     ],
   },
@@ -219,9 +219,9 @@ export const uiFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: TOASTER_MACHINE,
-        find: '        guard: [({ memory, event }) => hasToast(memory, event.card) || deny("AboutACard")],\n        updateMemory: ({ memory, event }) =>\n          movedAfter(memory, event.card, { _tag: "Archived", title: event.title }),',
+        find: '        guard: [({ memory, event }) => hasToast(memory, event.card) || deny("AboutACard")],\n        updateMemory: ({ memory, event }) =>\n          movedAfter(memory, event.card, Archive.cases.Archived.make({ title: event.title })),',
         replace:
-          '        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),',
+          "        updateMemory: ({ memory, event }) =>\n          aboutAfter(memory, event.id, event.card, Archive.cases.Archived.make({ title: event.title })),",
       },
     ],
   },

@@ -1,6 +1,6 @@
 import type { AnyDefinition } from "../../definition.ts";
 // @effect-diagnostics unstableApiUsage:off -- generation and shrinking are Effect's Arbitrary, which Effect marks unstable; chosen over a generator of our own.
-import { Arbitrary, Duration, Effect, Match, Option, Result, Schema } from "effect";
+import { Arbitrary, Data, Duration, Effect, Match, Option, Result, Schema } from "effect";
 import { compiledOf } from "../../compiled-of.ts";
 import { checkedProps } from "../actor-handle.ts";
 import { machineOf } from "../runtime.ts";
@@ -488,13 +488,15 @@ const delayOf = (answer: Answer, at: number) => {
 // What ends a held answer or write: its delay passing (an answer released, or lost on its way back
 // when it was drawn heldThenLost; with no endpoint, the store's oldest held write released), or,
 // for a reordered answer, its endpoint taking a later call.
-type Timer =
-  | {
-      readonly _tag: "Due";
-      readonly due: number;
-      readonly answer: Option.Option<{ readonly at: Endpoint; readonly drawn: Answer }>;
-    }
-  | { readonly _tag: "AfterCalls"; readonly at: Endpoint; readonly calls: number };
+type Timer = Data.TaggedEnum<{
+  Due: {
+    due: number;
+    answer: Option.Option<{ readonly at: Endpoint; readonly drawn: Answer }>;
+  };
+  AfterCalls: { at: Endpoint; calls: number };
+}>;
+
+const Timer = Data.taggedEnum<Timer>();
 
 /**
  * What is still pending when a run stops: held calls and writes, and lanes in flight.
@@ -580,13 +582,14 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
       const delay = delayOf(before.answer, digit(DELAY));
 
       if (Option.isSome(delay))
-        timers.push({
-          _tag: "Due",
-          due: now + delay.value,
-          answer: Option.some({ at, drawn: before.answer }),
-        });
+        timers.push(
+          Timer.Due({
+            due: now + delay.value,
+            answer: Option.some({ at, drawn: before.answer }),
+          }),
+        );
 
-      if (before.answer === "reordered") timers.push({ _tag: "AfterCalls", at, calls: calls + 1 });
+      if (before.answer === "reordered") timers.push(Timer.AfterCalls({ at, calls: calls + 1 }));
     }
 
     const offlineAnswer: Answer = digit(ANSWER) % 2 === 0 ? "lost" : "never";
@@ -620,11 +623,12 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
     const salt = WRITE_SALT + count - (pools.mixed ? drawOf.firstWrite : 0);
 
     if (Option.exists(writes, (w) => w.write === "slow"))
-      timers.push({
-        _tag: "Due",
-        due: now + span(50, 800, mix(digits[2], salt)),
-        answer: Option.none(),
-      });
+      timers.push(
+        Timer.Due({
+          due: now + span(50, 800, mix(digits[2], salt)),
+          answer: Option.none(),
+        }),
+      );
 
     landOnReload = landOnReload || Option.exists(writes, (w) => w.write === "land");
 
@@ -642,7 +646,7 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
   const fire = (view: View) => {
     const due = timers.findIndex((t) =>
-      t._tag === "Due" ? t.due <= now : view.calls(t.at.server, t.at.endpoint) >= t.calls,
+      Timer.$is("Due")(t) ? t.due <= now : view.calls(t.at.server, t.at.endpoint) >= t.calls,
     );
 
     const timer = timers[due];
@@ -652,16 +656,19 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
     const held = (at: Endpoint) => view.held.some((h) => keyOf(h) === keyOf(at));
 
-    if (timer._tag === "AfterCalls")
-      return held(timer.at) ? Option.some(control(wordsOf(timer.at).release())) : Option.none();
+    return Timer.$match(timer, {
+      AfterCalls: ({ at }) =>
+        held(at) ? Option.some(control(wordsOf(at).release())) : Option.none(),
+      Due: ({ answer }) =>
+        Option.match(answer, {
+          onNone: () =>
+            view.inflight.length > 0 ? Option.some(storage("release")) : Option.none(),
+          onSome: ({ at, drawn }) => {
+            const end = drawn === "heldThenLost" ? wordsOf(at).lose() : wordsOf(at).release();
 
-    return Option.match(timer.answer, {
-      onNone: () => (view.inflight.length > 0 ? Option.some(storage("release")) : Option.none()),
-      onSome: ({ at, drawn }) => {
-        const end = drawn === "heldThenLost" ? wordsOf(at).lose() : wordsOf(at).release();
-
-        return held(at) ? Option.some(control(end)) : Option.none();
-      },
+            return held(at) ? Option.some(control(end)) : Option.none();
+          },
+        }),
     });
   };
 
@@ -841,7 +848,7 @@ const sourceOf = (pools: Pools, drawing: Drawing, draws: ReadonlyArray<Draw>, se
 
   // Moves time on by what is left of a think time or gap, stopping at the next timer.
   const waited = () => {
-    const dues = timers.flatMap((t) => (t._tag === "Due" ? [t.due - now] : []));
+    const dues = timers.flatMap((t) => (Timer.$is("Due")(t) ? [t.due - now] : []));
     const step = Math.max(0, Math.min(rest, ...dues));
     rest -= step;
 

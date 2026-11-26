@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Data, Option } from "effect";
 import { runFrom, SubjectId } from "../../src/host/internals.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { manifests } from "../../fixtures/index.ts";
@@ -14,16 +14,17 @@ type Ensure = Extract<Step, { readonly _tag: "ensure" }>;
 
 type Actor = Ensure["actor"];
 
+const StepEnum = Data.taggedEnum<Step>();
+
+const WorldWordEnum = Data.taggedEnum<WorldWord>();
+
 // A rule over every fixture's samples has refs of none, so it writes ensure and forget steps as data.
 // RETURN_TYPE: a step, as a Story holds it.
-const ensureOf = (actor: Actor, context: Ensure["context"]): Step => ({
-  _tag: "ensure",
-  actor,
-  context,
-});
+const ensureOf = (actor: Actor, context: Ensure["context"]): Step =>
+  StepEnum.ensure({ actor, context });
 
 // RETURN_TYPE: a step, as a Story holds it.
-const forgetOf = (actor: Actor): Step => ({ _tag: "dispose", actor, how: "forget" });
+const forgetOf = (actor: Actor): Step => StepEnum.dispose({ actor, how: "forget" });
 
 const refuse = Step.world({ words: [Fake.storage.refuse()] });
 
@@ -36,7 +37,7 @@ type Wire = Extract<WorldWord, { readonly _tag: "wire" }>;
 // RETURN_TYPE: a world step, as a Story holds it.
 const onWire = (call: Pick<Wire, "server" | "endpoint">, word: "hold" | "release"): Step =>
   Step.world({
-    words: [{ _tag: "wire", ...call, word, at: "request", times: 1 }],
+    words: [WorldWordEnum.wire({ ...call, word, at: "request", times: 1 })],
   });
 
 // Each piece of a run's evidence with the step that gave it.

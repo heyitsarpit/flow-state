@@ -94,6 +94,7 @@ describe("values of any depth (Codec R1, R4, R6; Actors R18, R19)", () => {
           Effect.runSync(runtime.ready());
           runtime
             .ensureActor(mainNests)
+            // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- test sends unconstructed malformed event via loose() to assert InvalidEvent refusal
             .send(loose({ _tag: "Import", folder: brokenFolder(DEEP) }));
         },
       ])

@@ -31,13 +31,13 @@ export const Entry = Schema.Struct({
  * Where a card's archive stands, as the toaster tells it: going out, done, refused with the
  * service's reason, its answer lost, or undone; each with the card's title.
  */
-export const Archive = Schema.Union([
-  Schema.TaggedStruct("Archiving", { title: Schema.String }),
-  Schema.TaggedStruct("Archived", { title: Schema.String }),
-  Schema.TaggedStruct("Refused", { title: Schema.String, reason: Schema.String }),
-  Schema.TaggedStruct("Unsure", { title: Schema.String }),
-  Schema.TaggedStruct("Restored", { title: Schema.String }),
-]);
+export const Archive = Schema.TaggedUnion({
+  Archiving: { title: Schema.String },
+  Archived: { title: Schema.String },
+  Refused: { title: Schema.String, reason: Schema.String },
+  Unsure: { title: Schema.String },
+  Restored: { title: Schema.String },
+});
 
 const Id = { id: Schema.String };
 
@@ -293,14 +293,19 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
           ({ memory, event }) => !hasToast(memory, event.card) || deny("CardShown"),
         ],
         updateMemory: ({ memory, event }) =>
-          aboutAfter(memory, event.id, event.card, { _tag: "Archiving", title: event.title }),
+          aboutAfter(
+            memory,
+            event.id,
+            event.card,
+            Archive.cases.Archiving.make({ title: event.title }),
+          ),
         emit: [emits.Shown.from(({ event }) => ({ id: event.id, priority: "polite" }))],
         actions: [O.archiveCard.commit(({ event }) => ({ card: event.card }))],
       },
       {
         guard: [({ memory, event }) => hasToast(memory, event.card) || deny("AboutACard")],
         updateMemory: ({ memory, event }) =>
-          movedAfter(memory, event.card, { _tag: "Archiving", title: event.title }),
+          movedAfter(memory, event.card, Archive.cases.Archiving.make({ title: event.title })),
         actions: [O.archiveCard.commit(({ event }) => ({ card: event.card }))],
       },
     ],
@@ -311,23 +316,29 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
           ({ memory, event }) => !hasToast(memory, event.card) || deny("CardShown"),
         ],
         updateMemory: ({ memory, event }) =>
-          aboutAfter(memory, event.id, event.card, { _tag: "Archived", title: event.title }),
+          aboutAfter(
+            memory,
+            event.id,
+            event.card,
+            Archive.cases.Archived.make({ title: event.title }),
+          ),
         emit: [emits.Shown.from(({ event }) => ({ id: event.id, priority: "polite" }))],
       },
       {
         guard: [({ memory, event }) => hasToast(memory, event.card) || deny("AboutACard")],
         updateMemory: ({ memory, event }) =>
-          movedAfter(memory, event.card, { _tag: "Archived", title: event.title }),
+          movedAfter(memory, event.card, Archive.cases.Archived.make({ title: event.title })),
       },
     ],
     ArchiveDone: [
       {
         guard: [({ memory, event }) => stands(memory, event.card, "Archiving") || deny("NotOut")],
         updateMemory: ({ memory, event }) =>
-          movedAfter(memory, event.card, {
-            _tag: "Archived",
-            title: titleOf(memory, event.card),
-          }),
+          movedAfter(
+            memory,
+            event.card,
+            Archive.cases.Archived.make({ title: titleOf(memory, event.card) }),
+          ),
       },
       {},
     ],
@@ -335,11 +346,14 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
       {
         guard: [({ memory, event }) => stands(memory, event.card, "Archiving") || deny("NotOut")],
         updateMemory: ({ memory, event }) =>
-          movedAfter(memory, event.card, {
-            _tag: "Refused",
-            title: titleOf(memory, event.card),
-            reason: event.reason,
-          }),
+          movedAfter(
+            memory,
+            event.card,
+            Archive.cases.Refused.make({
+              title: titleOf(memory, event.card),
+              reason: event.reason,
+            }),
+          ),
       },
       {},
     ],
@@ -347,7 +361,11 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
       {
         guard: [({ memory, event }) => stands(memory, event.card, "Archiving") || deny("NotOut")],
         updateMemory: ({ memory, event }) =>
-          movedAfter(memory, event.card, { _tag: "Unsure", title: titleOf(memory, event.card) }),
+          movedAfter(
+            memory,
+            event.card,
+            Archive.cases.Unsure.make({ title: titleOf(memory, event.card) }),
+          ),
       },
       {},
     ],
@@ -370,7 +388,11 @@ export const ToasterMachine = machine(Toaster, ({ S, E, O, emits }) => ({
       {
         guard: [({ memory, event }) => stands(memory, event.card, "Archived") || deny("Gone")],
         updateMemory: ({ memory, event }) =>
-          movedAfter(memory, event.card, { _tag: "Restored", title: titleOf(memory, event.card) }),
+          movedAfter(
+            memory,
+            event.card,
+            Archive.cases.Restored.make({ title: titleOf(memory, event.card) }),
+          ),
         raise: [
           E.stack.UndoDone.from(({ memory, event }) => ({
             id: Option.getOrThrow(aboutCard(memory, event.card)).id,

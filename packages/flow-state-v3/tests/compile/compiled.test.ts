@@ -147,6 +147,7 @@ describe("Compiled and its data view (Compile R16, R17, T8, T9)", () => {
 
 describe("Diagnostic (Diagnostics R2, I2, T1)", () => {
   const valid = {
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- raw encoded Diagnostic wire fixture passed to Schema.decodeUnknownOption
     _tag: "Diagnostic",
     classification: "Failure",
     code: "InvalidConfiguration",
@@ -169,6 +170,7 @@ describe("Diagnostic (Diagnostics R2, I2, T1)", () => {
     expect(Option.isNone(decode({ ...valid, path: [Number.POSITIVE_INFINITY] }))).toBe(true);
     expect(Option.isNone(decode({ ...valid, details: { reason: Number.NaN } }))).toBe(true);
     expect(Option.isNone(decode({ ...valid, details: { refused: "Nope" } }))).toBe(true);
+    // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- raw malformed input with wrong _tag passed to Schema.decodeUnknownOption
     expect(Option.isNone(decode({ ...valid, _tag: "Other" }))).toBe(true);
     expect(Option.isNone(decode({ ...valid, path: undefined }))).toBe(true);
   });

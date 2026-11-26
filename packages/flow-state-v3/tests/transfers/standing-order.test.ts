@@ -162,6 +162,7 @@ describe("standing-order payloads a send refuses (fixtures.md E2, E7)", () => {
     const handle = runtime.ensureActor(rent);
 
     for (const first of [null, undefined, "2026-12-01T00:00:00.000Z"])
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- test sends unconstructed malformed event via loose() to assert InvalidEvent refusal
       assert.throws(() => handle.send(loose({ _tag: "Plan", first, cents: 1 })), invalidEvent);
   });
 });

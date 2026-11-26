@@ -99,8 +99,8 @@ export const scheduleStateFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/schedule-restore.ts",
-        find: '      reasons: { _tag: "Read", value: (saved.reasons ?? []).filter((r) => declared.has(r)) },',
-        replace: '      reasons: { _tag: "Read", value: saved.reasons ?? [] },',
+        find: "      reasons: Checked.Read({ value: (saved.reasons ?? []).filter((r) => declared.has(r)) }),",
+        replace: "      reasons: Checked.Read({ value: saved.reasons ?? [] }),",
       },
     ],
   },

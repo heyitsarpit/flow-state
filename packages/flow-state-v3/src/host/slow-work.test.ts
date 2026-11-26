@@ -86,7 +86,7 @@ describe("SlowWork (Diagnostics; RuntimeDefaults.slowWorkBudget)", () => {
     await Effect.runPromise(runtime.ready());
     const handle = runtime.ensureActor(tally);
     cost.ms = BUDGET + 1;
-    handle.send({ _tag: "Bump", by: 1 });
+    handle.send(Tally.E.Bump({ by: 1 }));
     await Effect.runPromise(Effect.yieldNow);
 
     assert.deepStrictEqual(slow(seen), [
@@ -99,7 +99,7 @@ describe("SlowWork (Diagnostics; RuntimeDefaults.slowWorkBudget)", () => {
   it("a step that takes exactly the budget is not reported", async () => {
     const { runtime, seen } = timed(Option.some({ ms: BUDGET }));
     await Effect.runPromise(runtime.ready());
-    runtime.ensureActor(tally).send({ _tag: "Bump", by: 1 });
+    runtime.ensureActor(tally).send(Tally.E.Bump({ by: 1 }));
     await Effect.runPromise(Effect.yieldNow);
 
     assert.deepStrictEqual(slow(seen), []);
@@ -109,7 +109,7 @@ describe("SlowWork (Diagnostics; RuntimeDefaults.slowWorkBudget)", () => {
   it("a host with no work clock, as production is, times nothing and reports nothing", async () => {
     const { runtime, seen } = timed(Option.none());
     await Effect.runPromise(runtime.ready());
-    runtime.ensureActor(tally).send({ _tag: "Bump", by: 1 });
+    runtime.ensureActor(tally).send(Tally.E.Bump({ by: 1 }));
     await Effect.runPromise(Effect.yieldNow);
 
     assert.deepStrictEqual(slow(seen), []);
