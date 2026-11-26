@@ -3993,6 +3993,17 @@ tasks
             copy lifecycle Story. Why: reaching it needs kanban's Save and Discard in its samples, which would change a
             fixture and every sweep built on it for a case one Story already pins. Reverse: add the two sends to
             kanban's samples.
+        comment     2026-11-26T08:28:15Z
+            Close review (Opus reviewer, 2026-11-26, at 4ba701763): PASS. Default run alone at 8 workers: exit 1, 53 s
+            wall, 335 files, 27,472 tests, 58 failed, all T154's (tests/cli 51, catalog 5, construction-value 1,
+            silent-drops 1); no stress file runs, and select.test passes (86 stress, 294 default). Each family script
+            lists only its own stress files. Spot-checked Records R11, R5, Actors I43, Stories R16, Probe R1: each still
+            has a default test; WriteAhead R15 and WriteLanes I5 appear only in tests/generated/pairs.ts. lifecycle.test
+            passes on 14 fixtures (refused forget on 13, dispose on 12, copy on chat, draft, kanban); the copy Story
+            matches the released-ending-heard ruling. Sampled sweeps run the same sweep and swept checks; moved files
+            changed only name and gating; no outside imports or temporary names. Non-blocking, proposed follow-up: the 7
+            load Stories (ids with /load-) drop from up to 24 reload positions to 2 and no stress file sweeps them
+            deeper; draft's corruption runs only in the default, not under FLOW_STRESS.
 
     T167
         title       Lane follow-ups: one decoded subject, tagged flags, one phase table
