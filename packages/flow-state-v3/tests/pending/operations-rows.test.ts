@@ -13,6 +13,7 @@ import {
 import { makeFreezer } from "../../src/core/frozen.ts";
 import { Input } from "../../src/core/input.ts";
 import { Life } from "../../src/core/life.ts";
+import { addressKey } from "../../src/core/instances.ts";
 import { readRowsOf } from "../../src/core/read-rows.ts";
 import { step } from "../../src/core/step.ts";
 import { actorKey, emptyWorld, OwnedBy } from "../../src/core/world.ts";
@@ -157,10 +158,10 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     expect(inc).toBeDefined();
     if (inc === undefined) return;
 
-    const shoeKey = entryKeyOf("search/results", '{"page":0,"q":"shoe"}');
-    const bootKey = entryKeyOf("search/results", '{"page":0,"q":"boot"}');
+    const shoeKey = entryKeyOf("Search/results", '{"page":0,"q":"shoe"}');
+    const bootKey = entryKeyOf("Search/results", '{"page":0,"q":"boot"}');
     const makeEntry = (q: string, rows: ReadonlyArray<string>, total: number): Entry => ({
-      contract: "search/results",
+      contract: "Search/results",
       key: { q, page: 0 },
       read: { machine: CachedSearch.id, operation: "results" },
       data: Option.some({ value: { rows, total }, at: 1, asked: Option.some(1) }),
@@ -170,12 +171,21 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
       unheldSince: Option.none(),
       layers: [],
     });
-    const holder = { life: inc.id, operation: "results", subject: Option.none() };
+    const shoeHolder = {
+      life: inc.id,
+      operation: "results",
+      subject: Option.some(addressKey([{ slot: "tab", key: Option.some("shoe") }])),
+    };
+    const bootHolder = {
+      life: inc.id,
+      operation: "results",
+      subject: Option.some(addressKey([{ slot: "tab", key: Option.some("boot") }])),
+    };
     const slotMap = new Map<string, Held<ReadSlot>>([
       [
         "slot-shoe",
         {
-          holder,
+          holder: shoeHolder,
           value: {
             entry: shoeKey,
             actor,
@@ -187,7 +197,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
       [
         "slot-boot",
         {
-          holder,
+          holder: bootHolder,
           value: {
             entry: bootKey,
             actor,

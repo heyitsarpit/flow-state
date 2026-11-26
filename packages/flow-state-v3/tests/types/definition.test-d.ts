@@ -236,5 +236,10 @@ describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snaps
     expectTypeOf(encodeTimedSnap).returns.toEqualTypeOf<ErasedSnapEncoded>();
     // @ts-expect-error Types O1: Schema.encodeSync(Timed.Snapshot) produces TimedSnapEnc; delete when built
     expectTypeOf(encodeTimedSnap).returns.toEqualTypeOf<TimedSnapEnc>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Snapshot) omits Flow.private secret field
+    expectTypeOf(encodeTimedSnap).returns.toEqualTypeOf<{
+      readonly state: "READY";
+      readonly memory: TimedMemEnc;
+    }>();
   });
 });

@@ -187,16 +187,17 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     expect(doneSnap?.memory.lastLog).toBe("done:dep-done");
     expect(doneSnap?.memory.lastAttemptId.length).toBeGreaterThan(0);
 
-    const afterIgnores = run.checkpoints.afterIgnoredNotSent;
-    const turnsThroughIgnores = afterIgnores.evidence.filter((e) => e._tag === "Turn").length;
+    const totalTurns = run.evidence.filter((e) => e._tag === "Turn").length;
 
-    // 3 Deposit command turns + 1 DepositDone delivery turn; Declined and StorageFailure notSent take 0 turns.
-    expect(turnsThroughIgnores).toBe(4);
+    // 4 Deposit command turns + 1 DepositDone + 2 RejectSend command turns + 1 RejectNotSent = 8 turns;
+    // Declined, StorageFailure notSent, and Disposed take 0 turns.
+    expect(totalTurns).toBe(8);
 
     const rejectSnap = run.checkpoints.afterRejectNotSent.read(reasonsActor);
 
     expect(rejectSnap?.memory.rejectNotSentWhy).toBe("Rejected");
     expect(rejectSnap?.memory.rejectAttemptPresent).toBe(false);
+    expect(run.checkpoints.afterDisposed.unsettled).toEqual([]);
 
     expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
     expect(
@@ -210,7 +211,7 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
       ),
     ).toBe(true);
     expect(
-      run.checkpoints.afterDisposed.evidence.some(
+      run.evidence.some(
         (e) =>
           e._tag === "Ended" &&
           e.operation === "depositTracked" &&

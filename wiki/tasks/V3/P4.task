@@ -3267,6 +3267,11 @@ tasks
                191), `storageFailureUnknownStory` soundness, `readRowsOf` red (`1` vs `2`), `Search/results` + type-pin
                nits, and clean hygiene (`0` Task IDs / outside reads); rejected >8-overload note as non-blocking (Flow
                exports <=8).
+        comment     2026-11-26T20:54:12Z
+            Re-review 3 fix verified: operations-endings.test.ts reads run.evidence (total Turn count 8, Disposed
+            Ended) + afterDisposed.unsettled instead of Cut.evidence; operations-rows.test.ts uses Search/results +
+            distinct AddressKey subjects; definition.test-d.ts adds encodeTimedSnap negative pin. Checks: nub run check
+            0/0, typecheck 243/243, tests/pending/ + one-builder 6 passed / 15 red.
 
     T149
         title       Unknown endings by reason and the whole mapper context
