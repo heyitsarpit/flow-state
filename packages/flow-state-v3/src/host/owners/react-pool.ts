@@ -35,9 +35,7 @@ export type ProviderEntry = {
   readonly internals: ReturnType<typeof internalsOf>;
   readonly freeGraceMs: number;
   readonly listeners: Set<() => void>;
-  readonly bootListeners: Set<() => void>;
   readonly notifyReady: () => void;
-  readonly subscribeBoot: (listener: () => void) => () => void;
   readonly subscribeReady: (listener: () => void) => () => void;
 };
 
@@ -91,6 +89,7 @@ const isAcquirable = (entry: ProviderEntry) =>
 
 const makePoolRegistry = () => {
   const slots = new Map<string, PoolSlot>();
+  const factories = new WeakMap<ProviderEntry, () => ProviderEntry>();
 
   const slotOf = (key: string) =>
     slots.get(key) ?? {
@@ -103,12 +102,27 @@ const makePoolRegistry = () => {
     else slots.set(key, next);
   };
 
+  const rememberFactory = (entry: ProviderEntry, build: () => ProviderEntry) => {
+    factories.set(entry, build);
+
+    return entry;
+  };
+
+  const liveCandidate = (candidate: ProviderEntry) => {
+    if (isAcquirable(candidate)) return candidate;
+
+    const rebuild = factories.get(candidate);
+
+    return rebuild === undefined ? candidate : rememberFactory(rebuild(), rebuild);
+  };
+
   return {
     peekActive: (key: string) => slots.get(key)?.active ?? Option.none<ProviderEntry>(),
+    rememberFactory,
     acquireOrRegister: (candidate: ProviderEntry) => {
       const current = slotOf(candidate.key);
       const existing = Option.filter(current.active, isAcquirable);
-      const entry = Option.getOrElse(existing, () => candidate);
+      const entry = Option.getOrElse(existing, () => liveCandidate(candidate));
 
       const waitBeforeBoot = Option.isSome(existing)
         ? Option.none<Promise<void>>()
@@ -157,7 +171,6 @@ const makeEntry = (
   internals: ReturnType<typeof internalsOf>,
 ) => {
   const listeners = new Set<() => void>();
-  const bootListeners = new Set<() => void>();
 
   const entry: ProviderEntry = {
     mode,
@@ -167,18 +180,8 @@ const makeEntry = (
     internals,
     freeGraceMs,
     listeners,
-    bootListeners,
     notifyReady: () => {
       for (const listener of Array.from(listeners)) listener();
-
-      for (const listener of Array.from(bootListeners)) listener();
-    },
-    subscribeBoot: (listener) => {
-      bootListeners.add(listener);
-
-      return () => {
-        bootListeners.delete(listener);
-      };
     },
     subscribeReady: (listener) => {
       listeners.add(listener);
@@ -228,9 +231,13 @@ export const peekSetupEntry = <R, A extends App>(setup: RuntimeSetup<R, A>) => {
 
   if (Option.isSome(existing) && isAcquirable(existing.value)) return existing.value;
 
-  const constructed = setup.construct();
+  const build = () => {
+    const constructed = setup.construct();
 
-  return makeEntry("setup", key, constructed, constructed.ready, internalsOf(constructed));
+    return makeEntry("setup", key, constructed, constructed.ready, internalsOf(constructed));
+  };
+
+  return pool.rememberFactory(build(), build);
 };
 
 /**
@@ -333,11 +340,19 @@ export const releaseProviderEntry = (entry: ProviderEntry) => {
 export const watchExternalBoot = (entry: ProviderEntry, listener: () => void) => {
   if (isEntryOpen(entry)) return () => undefined;
 
-  const stopNotify = entry.subscribeBoot(listener);
-  const stopBooted = entry.internals.onBooted(entry.notifyReady);
-
-  return () => {
-    stopNotify();
-    stopBooted();
+  const wake = () => {
+    entry.notifyReady();
+    listener();
   };
+
+  const stop = entry.internals.onBooted(wake);
+
+  if (isEntryOpen(entry)) {
+    stop();
+    wake();
+
+    return () => undefined;
+  }
+
+  return stop;
 };

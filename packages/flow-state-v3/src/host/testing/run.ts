@@ -323,7 +323,8 @@ const openPage = (
     built,
     perform: clock.perform,
     settle: clock.settle,
-    stepOne: clock.stepOne,
+    mark: clock.mark,
+    settleSince: clock.settleSince,
     idle: () => {
       clock.settle();
 
@@ -1074,10 +1075,11 @@ export const startRun = <Names extends string>(
 
     if (page.life !== "Frozen" && death.hide) {
       dyingTabs.add(openKey);
+      const preHide = page.opened.mark();
 
       for (const listener of Array.from(page.listeners)) listener("pagehide");
 
-      while (page.opened.built.driver.hasPagehideCleanups() && page.opened.stepOne());
+      page.opened.settleSince(preHide, () => page.opened.built.driver.hasPagehideCleanups());
       dyingTabs.delete(openKey);
     }
 

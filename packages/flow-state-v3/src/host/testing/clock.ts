@@ -62,6 +62,23 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
     while (stepOne()) {}
   };
 
+  const mark = () => tasks.length;
+
+  const settleSince = (since: number, keepGoing: () => boolean) => {
+    ran = 0;
+
+    for (let i = Math.max(head, since); keepGoing() && i < tasks.length; i += 1) {
+      const task = tasks[i];
+
+      if (task !== undefined && !task.cancelled) {
+        if (ran >= TASK_LIMIT) tooLong();
+        task.cancelled = true;
+        ran += 1;
+        task.run();
+      }
+    }
+  };
+
   // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- a tab's clock lives as long as the tab; a dead tab is never closed, as a killed one is not
   const scope = Scope.makeUnsafe();
 
@@ -90,7 +107,8 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
   return {
     platform,
     settle,
-    stepOne,
+    mark,
+    settleSince,
     perform,
     now: () => clock.currentTimeMillisUnsafe(),
   };

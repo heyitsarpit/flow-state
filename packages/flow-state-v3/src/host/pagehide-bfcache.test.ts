@@ -338,4 +338,114 @@ describe("Actors R23: post-pagehide dispose timing, single-report, and bfcache o
       inspector.dispose();
     }
   });
+
+  it("Actors R23: Hearing.Late past disposalBound does not re-deliver pagehide immediate cleanup to host.report", () => {
+    const { tab, fireHide, reports } = makeTabHost();
+    const slowUnblock = Deferred.makeUnsafe<void>();
+    let calls = 0;
+
+    const mixedLayer = Layer.succeed(
+      BfSvc,
+      BfSvc.of({
+        run: () => {
+          calls += 1;
+
+          return calls === 1
+            ? Effect.acquireUseRelease(
+                Effect.void,
+                () => Effect.never,
+                () => Effect.die(new Error("pagehide-already-reported-once")),
+              )
+            : Effect.uninterruptible(Deferred.await(slowUnblock));
+        },
+      }),
+    );
+
+    const { runtime } = buildRuntime(
+      {
+        app: app({ id: "pagehide-late-no-double", machines: { w: WorkerMachine } }),
+        services: mixedLayer,
+      },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    try {
+      expect(Option.map(tab.perform(runtime.ready()), Exit.isSuccess)).toEqual(Option.some(true));
+      const wFast = runtime.ensureActor(actorRef(WorkerMachine, "fast-hide"));
+      const wSlow = runtime.ensureActor(actorRef(WorkerMachine, "slow-dispose"));
+
+      wFast.send(Worker.E.Start());
+      tab.settle();
+      fireHide("pagehide");
+      expect(reports).toHaveLength(1);
+
+      wSlow.send(Worker.E.Start());
+      tab.settle();
+
+      tab.perform(
+        Effect.gen(function* () {
+          const fiber = yield* Effect.forkChild(Effect.exit(runtime.dispose()));
+          yield* Effect.yieldNow;
+          yield* TestClock.adjust(Duration.sum(RuntimeDefaults.disposalBound, Duration.millis(50)));
+          yield* Effect.yieldNow;
+          yield* TestClock.adjust(Duration.sum(RuntimeDefaults.disposalBound, Duration.millis(50)));
+          yield* Deferred.succeed(slowUnblock, undefined);
+
+          return yield* Fiber.join(fiber);
+        }),
+      );
+
+      expect(reports).toHaveLength(1);
+    } finally {
+      tab.perform(Deferred.succeed(slowUnblock, undefined));
+      tab.perform(runtime.dispose());
+    }
+  });
+
+  it("Actors R23: pageshow clears pending pagehide cleanup markers so post-pageshow Open cleanup does not report to host.report", () => {
+    const { tab, platform, fireHide, fireShow, reports } = makeTabHost();
+    const holdDuringHide = Deferred.makeUnsafe<void>();
+
+    const postShowLayer = Layer.succeed(
+      BfSvc,
+      BfSvc.of({
+        run: () =>
+          Effect.acquireUseRelease(
+            Effect.void,
+            () => Effect.uninterruptible(Deferred.await(holdDuringHide)),
+            () => Effect.die(new Error("post-pageshow-open-boom")),
+          ),
+      }),
+    );
+
+    const { runtime } = buildRuntime(
+      {
+        app: app({ id: "pagehide-clears-pending-on-pageshow", machines: { w: WorkerMachine } }),
+        services: postShowLayer,
+      },
+      platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    try {
+      expect(Option.map(tab.perform(runtime.ready()), Exit.isSuccess)).toEqual(Option.some(true));
+      const w = runtime.ensureActor(actorRef(WorkerMachine, "u-show"));
+      w.send(Worker.E.Start());
+      tab.settle();
+
+      fireHide("pagehide");
+      fireShow();
+
+      // Now back Open after pageshow; unblocking cleanup failure must NOT trigger pagehide hearImmediate.
+      tab.perform(Deferred.succeed(holdDuringHide, undefined));
+      tab.settle();
+      expect(reports).toEqual([]);
+    } finally {
+      tab.perform(Deferred.succeed(holdDuringHide, undefined));
+      tab.perform(runtime.dispose());
+    }
+  });
 });

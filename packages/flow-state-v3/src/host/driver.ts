@@ -148,6 +148,8 @@ export const makeDriver = (options: {
   const isOpenLife = () => Verdict.$is("Run")(admit(world.life, Input.Run()));
 
   const drainPagehideCalls = (clearCancelling: boolean) => {
+    if (clearCancelling) pagehidePendingCleanups.clear();
+
     for (const [id, result] of Array.from(pagehideCalls))
       if (Option.isSome(result)) {
         if (pagehideCalls.delete(id)) input(Input.Settled({ call: id, result: result.value }));

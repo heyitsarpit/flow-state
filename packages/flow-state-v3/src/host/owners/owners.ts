@@ -569,10 +569,18 @@ export const makeRuntimeReport = (report: (cause: Cause.Cause<unknown>) => void)
     hear: ((found) => {
       if (found.length === 0) return;
 
+      const deliverLate = (unheard: ReadonlyArray<Heard>) => {
+        const deliverList = (found: ReadonlyArray<Heard>) => {
+          for (const heard of found) deliver(heard.cause);
+        };
+
+        deliverList(unheard);
+      };
+
       hearing = Hearing.$match(hearing, {
         Waiting: ({ failures }) => Hearing.Waiting({ failures: [...failures, ...found] }),
         Late: (late) => {
-          for (const heard of found) deliver(heard.cause);
+          deliverLate(found.filter((heard) => !immediateDelivered.has(heard)));
 
           return late;
         },

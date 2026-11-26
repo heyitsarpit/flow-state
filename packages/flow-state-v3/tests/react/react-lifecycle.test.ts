@@ -1,4 +1,15 @@
-import { Cause, Context, Deferred, Effect, Inspectable, Layer, Option, Ref, Schema } from "effect";
+import {
+  Cause,
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  Inspectable,
+  Layer,
+  Option,
+  Ref,
+  Schema,
+} from "effect";
 import { Window } from "happy-dom";
 import * as React from "react";
 import { act } from "react";
@@ -6,6 +17,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { OrgMachine } from "../../fixtures/session/machines/org.ts";
 import { Store } from "../../src/host/persistence.ts";
 import {
+  actorRef,
   app,
   definition,
   Flow,
@@ -15,7 +27,7 @@ import {
   runtimeSetup,
   transaction,
 } from "../../src/index.ts";
-import { FlowProvider, useActor, useView } from "../../src/react/index.ts";
+import { FlowProvider, useActor, useActorByRef, useView } from "../../src/react/index.ts";
 import { Boundary, GRACE_WAIT_MS, pauseMs, renderInDom, waitUntil } from "./dom.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: globalThis.reportError receives whatever Failure/Cause reached it.
@@ -556,6 +568,94 @@ describe("React binding lifecycle edge cases (React O1, O3)", () => {
       expect(() => postHandle?.setProps({ label: "after" })).toThrow(FlowError);
     } finally {
       await mounted.unmount();
+    }
+  });
+
+  it("React O1: unmounting one sibling FlowProvider runtime during async ready keeps surviving sibling live", async () => {
+    class BootSvc extends Context.Service<BootSvc, { readonly ok: boolean }>()(
+      "react/BootSiblingSvc",
+    ) {}
+
+    const bootGate = Deferred.makeUnsafe<void>();
+
+    const PeerDef = definition({
+      id: "ReactBootSibling/PeerDef",
+      states: ["READY"],
+      events: { Bump: {} },
+      memory: { count: Flow.initial(Schema.Number, 0) },
+    });
+
+    const PeerMachine = machine(PeerDef, ({ S }) => ({
+      default: S.READY,
+      on: { Bump: { updateMemory: ({ memory }) => ({ count: memory.count + 1 }) } },
+    }));
+
+    const refA = actorRef(PeerMachine, "a");
+    const refB = actorRef(PeerMachine, "b");
+
+    const ext = runtimeSetup({
+      app: app({ id: "react-sibling-external-boot", machines: { peer: PeerMachine } }),
+      services: Layer.effect(BootSvc, Deferred.await(bootGate).pipe(Effect.as({ ok: true }))),
+    }).construct();
+
+    void Effect.runFork(ext.ready());
+
+    const Sibling = ({ id, target }: { readonly id: string; readonly target: typeof refA }) => {
+      const actor = useActorByRef(target, {});
+      React.useEffect(() => {
+        if (id === "b") actor.send(PeerDef.E.Bump());
+      }, [actor, id]);
+      const count = useView(actor, (s) => `${s.state}:${String(s.memory.count)}`);
+
+      return React.createElement("span", { "data-sibling": id }, count);
+    };
+
+    const mounted = await renderInDom(
+      React.createElement(
+        "div",
+        null,
+        React.createElement(
+          FlowProvider,
+          { key: "a", runtime: ext },
+          React.createElement(Sibling, { id: "a", target: refA }),
+        ),
+        React.createElement(
+          FlowProvider,
+          { key: "b", runtime: ext },
+          React.createElement(Sibling, { id: "b", target: refB }),
+        ),
+      ),
+    );
+
+    try {
+      expect(mounted.container.querySelector('[data-sibling="a"]')?.textContent).toBe("READY:0");
+      expect(mounted.container.querySelector('[data-sibling="b"]')?.textContent).toBe("READY:0");
+
+      // Unmount first sibling while external runtime ready() is still pending.
+      await mounted.rerender(
+        React.createElement(
+          "div",
+          null,
+          React.createElement(
+            FlowProvider,
+            { key: "b", runtime: ext },
+            React.createElement(Sibling, { id: "b", target: refB }),
+          ),
+        ),
+      );
+
+      await act(async () => {
+        Deferred.doneUnsafe(bootGate, Exit.void);
+        await pauseMs(20);
+      });
+
+      await waitUntil(
+        () => mounted.container.querySelector('[data-sibling="b"]')?.textContent === "READY:1",
+      );
+      expect(mounted.container.querySelector('[data-sibling="b"]')?.textContent).toBe("READY:1");
+    } finally {
+      await mounted.unmount();
+      await Effect.runPromiseExit(ext.dispose());
     }
   });
 });

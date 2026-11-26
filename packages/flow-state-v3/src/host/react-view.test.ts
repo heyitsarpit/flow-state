@@ -87,6 +87,35 @@ describe("useView with unattached external handles (React O3)", () => {
       });
 
       expect(container.querySelector("[data-viewed]")?.textContent).toBe("beta");
+
+      const LifeViewer = ({ actor }: { readonly actor: typeof a1 }) => {
+        const value = useView(actor, (s) => `${s.memory.id}:${s.lifecycle}`);
+
+        return React.createElement("span", { "data-life": value }, value);
+      };
+
+      await act(async () => {
+        root?.render(
+          React.createElement(
+            FlowProvider,
+            { runtime: rt },
+            React.createElement(LifeViewer, { actor: a1 }),
+          ),
+        );
+      });
+      expect(container.querySelector("[data-life]")?.textContent).toBe("alpha:active");
+
+      await act(async () => {
+        await Effect.runPromiseExit(rt.dispose());
+        root?.render(
+          React.createElement(
+            FlowProvider,
+            { runtime: rt },
+            React.createElement(LifeViewer, { actor: a1 }),
+          ),
+        );
+      });
+      expect(container.querySelector("[data-life]")?.textContent).toBe("alpha:disposed");
     } finally {
       await act(async () => {
         root?.unmount();

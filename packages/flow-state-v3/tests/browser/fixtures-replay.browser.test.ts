@@ -413,7 +413,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
           });
         }
 
-        await sleep(50);
+        await act(async () => {
+          await sleep(50);
+        });
 
         const settledViews = readDomViews(v1.container);
         // Guard against vacuous initial === initial passes.
@@ -440,7 +442,9 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         v2 = await renderDom(
           React.createElement(FlowProvider, { runtime: rt2 }, React.createElement(FixtureRoot)),
         );
-        await sleep(50);
+        await act(async () => {
+          await sleep(50);
+        });
 
         const restoredViews = readDomViews(v2.container);
 

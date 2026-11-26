@@ -35,6 +35,7 @@ import {
   createSharedBridge,
   createSharedLookup,
   emptyFallbackSnapshot,
+  entryLifecycle,
   missingProvider,
   slicesEqual,
   throwReadyFailure,
@@ -282,6 +283,7 @@ export function useView<D extends AnyDefinition, U>(
   const cacheRef = useRef<
     Option.Option<{
       readonly actor: Actor<D>;
+      readonly lifecycle: ReturnType<typeof entryLifecycle>;
       readonly snap: Option.Option<Snapshot<D, "outside">>;
       readonly select: (snapshot: Snapshot<D, "outside">) => U;
       readonly value: U;
@@ -292,11 +294,13 @@ export function useView<D extends AnyDefinition, U>(
 
   const getSelected = () => {
     const snapOption = actor.getSnapshot();
+    const lifecycle = entryLifecycle(entry);
     const cached = cacheRef.current;
 
     if (
       Option.isSome(cached) &&
       Object.is(actor, cached.value.actor) &&
+      Object.is(lifecycle, cached.value.lifecycle) &&
       Object.is(snapOption, cached.value.snap) &&
       Object.is(select, cached.value.select)
     )
@@ -308,6 +312,7 @@ export function useView<D extends AnyDefinition, U>(
     if (Option.isSome(cached) && slicesEqual(next, cached.value.value)) {
       cacheRef.current = Option.some({
         actor,
+        lifecycle,
         snap: snapOption,
         select,
         value: cached.value.value,
@@ -316,7 +321,7 @@ export function useView<D extends AnyDefinition, U>(
       return cached.value.value;
     }
 
-    cacheRef.current = Option.some({ actor, snap: snapOption, select, value: next });
+    cacheRef.current = Option.some({ actor, lifecycle, snap: snapOption, select, value: next });
 
     return next;
   };

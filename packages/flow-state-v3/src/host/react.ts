@@ -289,6 +289,13 @@ export const assertOwnActor = <D extends AnyDefinition>(entry: ProviderEntry, ac
 export const slicesEqual = sameValue;
 
 /**
+ * Current actor lifecycle of `entry`'s Runtime (`active` or `disposed`), so views reading an
+ * unattached handle invalidate their fallback cache when the Runtime disposes.
+ */
+export const entryLifecycle = (entry: ProviderEntry) =>
+  actorLifecycleOf(entry.internals.driver.world().life);
+
+/**
  * Computes a fallback outside snapshot when a view subscribes to an unattached external handle
  * whose snapshot is still empty.
  */

@@ -227,8 +227,8 @@ describe("hidden tab resumes after IndexedDB restore (Persistence O4; Schedules 
       );
       await act(async () => {
         await Effect.runPromise(activeRt2.ready());
+        await waitFor(() => v2?.container.querySelector("[data-waiter]")?.textContent === "FIRED");
       });
-      await waitFor(() => v2?.container.querySelector("[data-waiter]")?.textContent === "FIRED");
 
       expect(document.visibilityState).toBe("hidden");
       expect(v2.container.querySelector("[data-waiter]")?.textContent).toBe("FIRED");

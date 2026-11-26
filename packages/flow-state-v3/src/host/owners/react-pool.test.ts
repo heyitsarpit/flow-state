@@ -2,13 +2,15 @@ import { Cause, Context, Deferred, Duration, Effect, Exit, Layer, Option, Ref } 
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { RuntimeDefaults } from "../../core/defaults.ts";
-import { app, definition, Flow, machine, transaction } from "../../index.ts";
+import { app, definition, Flow, machine, runtimeSetup, transaction } from "../../index.ts";
 import { Host, type Ownership, ScopeLock } from "../host.ts";
 import { buildRuntime, internalsOf } from "../runtime.ts";
 import { Store } from "../store.ts";
 import { tabClock } from "../testing/clock.ts";
 import {
   commitSetupEntry,
+  isEntryOpen,
+  peekSetupEntry,
   type ProviderEntry,
   readyFailureOf,
   releaseProviderEntry,
@@ -78,7 +80,6 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
     );
 
     const listeners = new Set<() => void>();
-    const bootListeners = new Set<() => void>();
 
     const entry: ProviderEntry = {
       mode: "setup",
@@ -88,16 +89,8 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
       internals: internalsOf(built.runtime),
       freeGraceMs: 0,
       listeners,
-      bootListeners,
       notifyReady: () => {
         for (const l of Array.from(listeners)) l();
-
-        for (const l of Array.from(bootListeners)) l();
-      },
-      subscribeBoot: (l) => {
-        bootListeners.add(l);
-
-        return () => void bootListeners.delete(l);
       },
       subscribeReady: (l) => {
         listeners.add(l);
@@ -203,7 +196,6 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
       );
 
       const listeners = new Set<() => void>();
-      const bootListeners = new Set<() => void>();
 
       const entry: ProviderEntry = {
         mode: "setup",
@@ -213,16 +205,8 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
         internals: internalsOf(built.runtime),
         freeGraceMs: 0,
         listeners,
-        bootListeners,
         notifyReady: () => {
           for (const l of Array.from(listeners)) l();
-
-          for (const l of Array.from(bootListeners)) l();
-        },
-        subscribeBoot: (l) => {
-          bootListeners.add(l);
-
-          return () => void bootListeners.delete(l);
         },
         subscribeReady: (l) => {
           listeners.add(l);
@@ -396,7 +380,6 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
       );
 
       const listeners = new Set<() => void>();
-      const bootListeners = new Set<() => void>();
 
       const entry: ProviderEntry = {
         mode: "setup",
@@ -406,16 +389,8 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
         internals: internalsOf(built.runtime),
         freeGraceMs: 0,
         listeners,
-        bootListeners,
         notifyReady: () => {
           for (const l of Array.from(listeners)) l();
-
-          for (const l of Array.from(bootListeners)) l();
-        },
-        subscribeBoot: (l) => {
-          bootListeners.add(l);
-
-          return () => void bootListeners.delete(l);
         },
         subscribeReady: (l) => {
           listeners.add(l);
@@ -455,5 +430,34 @@ describe("react-pool ProviderGrace cleanup and ReleaseOverdue reporting (React O
 
     releaseProviderEntry(second);
     await Effect.runPromiseExit(second.internals.joinClose(() => true));
+  });
+
+  it("React O1: commitSetupEntry never re-registers a non-acquirable peekSetupEntry candidate", async () => {
+    const M = definition({ id: "PoolStaleCandidate/M", states: ["IDLE"], events: {} });
+    const MMachine = machine(M, ({ S }) => ({ default: S.IDLE }));
+
+    const staleSetup = runtimeSetup({
+      app: app({ id: "pool-stale-candidate", machines: { m: MMachine } }),
+    });
+
+    const staleCandidate = peekSetupEntry(staleSetup);
+    await Effect.runPromiseExit(staleCandidate.internals.dispose());
+
+    const committed = commitSetupEntry(staleCandidate);
+    expect(committed).not.toBe(staleCandidate);
+
+    const readyDone = Deferred.makeUnsafe<void>();
+
+    const stopReady = committed.subscribeReady(
+      () => void Deferred.doneUnsafe(readyDone, Exit.void),
+    );
+
+    if (!isEntryOpen(committed))
+      await Effect.runPromise(Deferred.await(readyDone).pipe(Effect.timeout("500 millis")));
+
+    stopReady();
+    expect(isEntryOpen(committed)).toBe(true);
+    releaseProviderEntry(committed);
+    await Effect.runPromiseExit(committed.internals.dispose());
   });
 });
