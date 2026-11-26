@@ -4033,3 +4033,10 @@ tasks
               sequence, and together they stay fast (the user, 2026-11-26: "regular simple stories should be able to
               capture some deep sweep cases without being too slow").
             - Correctness: test gating only, so no fixture or Story is added; Types: none.
+        comment     2026-11-26T07:27:30Z
+            Baseline (Sonnet, 2026-11-26, at 8 workers): the default run is 345 files, 28,545 tests, about 326 s wall
+            and 2,410 s of CPU; no stress file or stress Story runs in it (vite.config.ts:412-419;
+            tests/rules/sweep.ts:525-528 keeps the stress slice out). Slowest: generated/profiles 289 s,
+            rules/sweep-0..7 about 1,200 s together (reload at every position), restore/corrupt and corrupt-session 209
+            s, generated/pairs-0..3 about 150 s, generated/sequences 60 s, rules/seeds 46 s. Moving sweep-1..7,
+            profiles, corrupt fuzzing and pairs behind FLOW_STRESS is about 60% of the CPU.
