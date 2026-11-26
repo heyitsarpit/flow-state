@@ -293,8 +293,8 @@ instructions
     - Any single verification step is capped at 10 minutes, past which it reports what it has (the user, 2026-11-18).
     - **Structured Task-comment handoffs** [decided: user 2026-11-26] Handoffs live as stamped Task comments
       (auto-evicted at slice close), never separate files, and carry productivity context for the next lead:
-      - *Requirements → Builder:* exact files/symbols to touch, pending-to-permanent promotion map, key
-        seams/invariants, and non-blocking gotchas or lint traps.
+      - *Requirements → Builder (guidance, not a contract):* starting files/symbols, pending-to-permanent promotion map,
+        key seams/invariants, and non-blocking gotchas or lint traps.
       - *Builder → Close Reviewer:* exact `HEAD` SHA tested after the final edit, full gate results (`nub run check`,
         `nub run build`, unpiped `nub run test` exit code/counts, browser runs/timings), each new test's red→green
         commit pair, `rg` gates, sidecar log, plus a brief "Reviewer focus" note (riskiest seams, subtle choices,
