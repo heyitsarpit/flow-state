@@ -1171,6 +1171,10 @@ tasks
             runPromise during disposal use the public route, each bounded by a yield loop so a hang fails on its
             assertion; the ref-cleanup rows were already public-route and moved as they were. Its 14 faults caught
             before (old file) and after (new file), each alone.
+        comment     2026-11-26T01:10:20Z
+            [decided: agent orchestrator 2026-11-26] dispose-keeps-mail (caught by no default test): owned here; the
+            cleanups or close Stories this Task ports give it a target that fails on an assertion, shown by faults
+            --only alone. Why: the port removed its old target. Reverse: route it to a Runtime life Task.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -3470,6 +3474,14 @@ tasks
             is saved under the wrong subject (then the ending is never delivered: a lost ending, Actors I41) or a
             carried row's image legitimately differs (then restoredWrong is too strict). Needs the fragments owner's
             reading of where a disposed host's fragment rows belong before a fix.
+        comment     2026-11-26T01:10:20Z
+            [decided: agent orchestrator 2026-11-26] chat-composer Records I20 restore finding (an upload's ending saved
+            under the thread's root, not its fragment, so the next boot cannot read it): settled by the
+            Spec-contradiction rule, keeping the reading that loses no ending: the builder writes two traces (save as
+            today, restore reads; save under the fragment path, restore reads) and runs one blind Haiku sidecar on where
+            a disposed host's fragment rows belong (@spec.Records, the fragment rules); whichever reading delivers the
+            upload's ending after reload is built, red first with a fault, and the other side (save or restore check) is
+            fixed. Why: an owed ending a boot cannot read is a lost ending. Reverse: the other reading, with the user.
 
     T148
         title       Slice: Plan-to-types parity
