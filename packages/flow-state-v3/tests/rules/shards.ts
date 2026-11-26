@@ -33,16 +33,28 @@ export const sweepCost = (story: Scripted<string>) => (story.steps.length + 1) *
 // stress run sweeps every position.
 const SAMPLED = 2;
 
+// How many reload positions the stress run sweeps in a load Story, whose hundreds of steps are too
+// many to sweep at every one.
+const DEEP = 24;
+
+// RETURN_TYPE: the Positions contract a sweep reads, which a bare predicate would widen.
+const spaced = (count: number, length: number): Positions => {
+  const stride = Math.max(1, Math.ceil(length / count));
+
+  return (at) => at > 0 && (at % stride === 0 || at === length);
+};
+
 /**
  * The reload positions a sampled sweep of a Story of `length` steps forks at: {@link SAMPLED}
  * evenly spaced positions after its start, its last included.
  */
-// RETURN_TYPE: the Positions contract a sweep reads, which a bare predicate would widen.
-export const sampledPositions = (length: number): Positions => {
-  const stride = Math.max(1, Math.ceil(length / SAMPLED));
+export const sampledPositions = (length: number) => spaced(SAMPLED, length);
 
-  return (at) => at > 0 && (at % stride === 0 || at === length);
-};
+/**
+ * The reload positions a deep sweep of a load Story of `length` steps forks at: {@link DEEP}
+ * evenly spaced positions after its start, its last included.
+ */
+export const deepPositions = (length: number) => spaced(DEEP, length);
 
 /** The three reload sweeps: a reload that restores held writes, lands them, or attaches nothing. */
 export type SweepMode = "abort" | "land" | "unattached";

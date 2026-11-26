@@ -463,14 +463,17 @@ const ALONE = new Set(["session"]);
 // The fixture the default suite corrupts: small, with lanes, copies and a release's records.
 const SAMPLED = new Set(["draft"]);
 
-/** Which fixtures a file corrupts: the default suite's sample, the long ones alone, or the rest. */
+/**
+ * Which fixtures a file corrupts: the default suite's sample, the long ones alone, or the rest, which
+ * takes the sample again so the stress run corrupts it too.
+ */
 export type CorruptPart = "sampled" | "alone" | "rest";
 
 const inPart = (name: string, part: CorruptPart) =>
   ({
     sampled: SAMPLED.has(name),
     alone: ALONE.has(name),
-    rest: !ALONE.has(name) && !SAMPLED.has(name),
+    rest: !ALONE.has(name),
   })[part];
 
 /**

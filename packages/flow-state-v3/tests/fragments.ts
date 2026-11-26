@@ -2,7 +2,7 @@ import { expect } from "vite-plus/test";
 import { Step, type Scripted, type StoryRun } from "../src/host/testing/index.ts";
 import { played } from "./rules/played.ts";
 import { sampledPositions } from "./rules/shards.ts";
-import { forked } from "./rules/sweep.ts";
+import { forked, type Positions } from "./rules/sweep.ts";
 
 export { LIMITS } from "./limits.ts";
 
@@ -33,15 +33,18 @@ export const playedFragments = async <Names extends string>(
 };
 
 /**
- * Each Story run with a reload at its sampled positions ({@link sampledPositions}), or at every
- * position when `every` is set, each forked from the world saved there: its own run completes, and
- * no variant breaks a run rule.
+ * Each Story run with a reload at the positions `positionsOf` gives for its length, its sampled
+ * ones ({@link sampledPositions}) by default, each forked from the world saved there: its own run
+ * completes, and no variant breaks a run rule.
  */
-export const sweptClean = async (stories: ReadonlyArray<Scripted<string>>, every = false) => {
+export const sweptClean = async (
+  stories: ReadonlyArray<Scripted<string>>,
+  positionsOf: (length: number) => Positions = sampledPositions,
+) => {
   const reload = Step.reload({ reattach: true, inflight: "abort" });
 
   for (const story of stories) {
-    const positions = every ? () => true : sampledPositions(story.steps.length);
+    const positions = positionsOf(story.steps.length);
     // oxlint-disable-next-line no-await-in-loop -- one sweep at a time: each is its own world
     const swept = await forked(story, reload, positions);
 

@@ -512,7 +512,8 @@ export const swept = (result: Awaited<ReturnType<typeof sweep>>) => {
 };
 
 // A load Story (`<app>/load-...`): hundreds of fragment copies over hundreds of steps, swept by its
-// own app's reload test at sampled positions (`tests/fragments.ts#sweptClean`), never here.
+// own app's reload test at sampled positions (`tests/fragments.ts#sweptClean`) and by the stress
+// run's load sweep at more, never here.
 const sweepable = fixtureStories.filter((s) => !s.id.includes("/load-"));
 
 /**

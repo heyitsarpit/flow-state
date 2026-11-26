@@ -19,8 +19,9 @@ const skipped = new Set(["node_modules", "prototypes"]);
 // or every pair of mutation kinds (Records T2), whose single kinds are the default tier's. It also
 // reads what the default tier samples or leaves out: the reload sweeps at every position (the
 // rest's shards, the double reloads after each Story's holds, and the Stories no manifest lists),
-// every Story under another world, the profiles over many seeds, every fixture's corrupt records,
-// the pair sweeps' cells, every fixture's depth-2 sequence row, and every usual seed.
+// the load Stories at more positions, every Story under another world, the profiles over many seeds,
+// every fixture's corrupt records, the pair sweeps' cells, every fixture's depth-2 sequence row, and
+// every usual seed.
 const stressMaterial = [
   /import \{[^}]*\bstress\b[^}]*\} from "[^"]*fixtures\//u,
   /import \{[^}]*\bstress[A-Z]\w*\b[^}]*\} from "[^"]*fixtures\//u,
@@ -35,7 +36,7 @@ const stressMaterial = [
   /\bdescribe\("pairs of mutations\b/u,
   /\bsweepShard\("rest"/u,
   /\bonceShard\(/u,
-  /\bsweptClean\([^;]*,\s*true\)/su,
+  /\bsweptClean\([^;]*,\s*(\(\) => every|deepPositions)\)/su,
   /\bunderAnotherWorld\([^;]*\bslices\.rest\b/su,
   /\brunsOf\("(usual|stress)"\)/u,
   /\bcorruptFixtures\("(rest|alone)"\)/u,
