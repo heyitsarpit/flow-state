@@ -26,6 +26,7 @@ export const DepositReasons = definition({
   events: {
     Deposit: { depositId: Schema.String, cents: Schema.Number, parts: Schema.Number },
     CancelDeposit: { depositId: Schema.String },
+    RetryDeposit: { depositId: Schema.String },
     QueueSend: { transferId: Schema.String, cents: Schema.Number },
     RetrySend: { transferId: Schema.String },
     CancelSend: { transferId: Schema.String },
@@ -143,6 +144,9 @@ export const DepositReasonsMachine = machine(DepositReasons, ({ S, O }) => ({
         Deposit: { actions: [O.depositTracked.commit(({ event }) => event)] },
         CancelDeposit: {
           actions: [O.depositTracked.cancel(({ event }) => ({ depositId: event.depositId }))],
+        },
+        RetryDeposit: {
+          actions: [O.depositTracked.retry(({ event }) => ({ depositId: event.depositId }))],
         },
         QueueSend: { actions: [O.queuedTransfer.commit(({ event }) => event)] },
         RetrySend: {
@@ -303,6 +307,8 @@ export const ignoredAndLifecycleReasonsStory = reasonStory("transfers/ignored-li
 export const storageFailureUnknownStory = reasonStory("transfers/storage-failure-unknown")
   .world(Deposits.part.hold())
   .send(reasonsActor, DepositReasons.E.Deposit({ depositId: "dep-store", cents: 100, parts: 1 }))
-  .world(Fake.storage.hold(), Deposits.part.lose())
+  .world(Deposits.part.lose())
+  .world(Fake.storage.hold())
+  .send(reasonsActor, DepositReasons.E.RetryDeposit({ depositId: "dep-store" }))
   .world(Fake.storage.refuseHeld())
   .checkpoint("afterStorageFailure");

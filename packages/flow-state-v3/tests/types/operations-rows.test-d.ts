@@ -376,12 +376,14 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     // @ts-expect-error Operations O6: serialize SendRow exposes outstanding; delete when built
     expectTypeOf<"outstanding" extends keyof ActualSendRow ? true : false>().toEqualTypeOf<true>();
 
-    type ExpectedUploadRow = Option.Option.Value<UploadOpt>;
+    const currentUpload = o.upload.get(ops, { uploadId: "u-1" });
+
+    type ActualUploadRow = Option.Option.Value<typeof currentUpload>;
 
     expectTypeOf<
-      "outstanding" extends keyof ExpectedUploadRow ? true : false
+      "outstanding" extends keyof ActualUploadRow ? true : false
     >().toEqualTypeOf<false>();
-    expectTypeOf<"progress" extends keyof ExpectedUploadRow ? true : false>().toEqualTypeOf<true>();
+    expectTypeOf<"progress" extends keyof ActualUploadRow ? true : false>().toEqualTypeOf<true>();
 
     // @ts-expect-error Operations O6: refuses snapshot from another machine
     expectTypeOf(() => o.items.get(bOps, iKey)).toBeFunction();

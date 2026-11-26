@@ -64,6 +64,7 @@ const HostDef = definition({
     SaveUnsure: Flow.uncertain({}),
   },
   memory: {
+    topic: Flow.input(Schema.String),
     filter: Flow.initial(Schema.String, "all"),
     filters: Flow.initial(Schema.Array(Schema.String), ["all"]),
   },
@@ -301,7 +302,13 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
 
     expectTypeOf(published[0]?.memory).toEqualTypeOf<ValuesOpt>();
 
-    type ExpMem = { readonly filter: string; readonly filters: ReadonlyArray<string> } | undefined;
+    type ExpMem =
+      | {
+          readonly topic: string;
+          readonly filter: string;
+          readonly filters: ReadonlyArray<string>;
+        }
+      | undefined;
 
     type ExpEmit = { readonly message: string } | undefined;
 
@@ -355,6 +362,8 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
 
     expectTypeOf(patched[0]?.patch).toEqualTypeOf<ValuesOpt>();
 
+    type ExpectedCreateInput = { readonly topic: string } | undefined;
+
     type ExpectedPatch =
       | {
           // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- partial props patch omits defaults
@@ -368,11 +377,17 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
       | { readonly _tag: "Save"; readonly label: string }
       | { readonly _tag: "Ping" };
 
+    const createdInput = created[0]?.input;
     const createdProps = created[0]?.props;
     const patchedProps = patched[0]?.patch;
     const emitPayload = emittedSteps[0]?.emits[0]?.payload;
     const sentEv = sentSteps[0]?.event;
 
+    expectTypeOf(createdInput).toEqualTypeOf<ValuesOpt>();
+    // @ts-expect-error Types R1: builds StepDataTypes (create.input preserves Flow.input); delete when built
+    expectTypeOf(createdInput).toEqualTypeOf<ExpectedCreateInput>();
+    // @ts-expect-error Types R1: create step input holds topic string, never number
+    expectTypeOf(createdInput).toEqualTypeOf<number | undefined>();
     // @ts-expect-error Types R1: builds StepDataTypes; delete when built
     expectTypeOf(createdProps).toEqualTypeOf<ExpectedPatch>();
     // @ts-expect-error Types R1: create step props holds limit, never string

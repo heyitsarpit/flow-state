@@ -22,6 +22,7 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
     const highlightedSnap = run.checkpoints.afterMoveSecond;
     const shrunkSnap = run.checkpoints.afterPropsShrinkOutOfRange;
 
+    expect(highlightedSnap.memory.highlighted).toBe("copy");
     expect(Public.check(highlightedSnap, Menu.E.Enter())._tag).toBe("Allowed");
 
     const denied = Public.check(shrunkSnap, Menu.E.Enter());

@@ -2,6 +2,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
+import { compiledOf } from "../../src/compiled-of.ts";
+import {
+  type Entry,
+  entryKeyOf,
+  type Held,
+  type ReadSlot,
+  Request,
+} from "../../src/core/entry-view.ts";
+import { makeFreezer } from "../../src/core/frozen.ts";
+import { Input } from "../../src/core/input.ts";
+import { Life } from "../../src/core/life.ts";
+import { readRowsOf } from "../../src/core/read-rows.ts";
+import { step } from "../../src/core/step.ts";
+import { actorKey, emptyWorld, OwnedBy } from "../../src/core/world.ts";
 import { ReadRow } from "../../src/index.ts";
 import {
   ChatQueue,
@@ -12,6 +26,7 @@ import {
 } from "../../fixtures/chat/pending/queue-depth.ts";
 import {
   CachedSearch,
+  CachedSearchMachine,
   cachedSearchActor,
   multiKeyReadsStory,
 } from "../../fixtures/search/pending/cached-search.ts";
@@ -109,32 +124,91 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
     expect(snap).toBeDefined();
     if (snap === undefined) return;
 
-    const alphaOpt = CachedSearch.O.results.get(snap.operations, { q: "shoe", page: 0 });
+    const bootOpt = CachedSearch.O.results.get(snap.operations, { q: "boot", page: 0 });
 
-    expect(Option.isSome(alphaOpt)).toBe(true);
-    if (Option.isSome(alphaOpt)) {
-      expect(ReadRow.$is("Ready")(alphaOpt.value)).toBe(true);
-      if (ReadRow.$is("Ready")(alphaOpt.value)) {
-        expect(alphaOpt.value.key).toEqual({ q: "shoe", page: 0 });
-        expect(alphaOpt.value.data).toEqual({
-          rows: ["shoe rack", "shoes, running"],
-          total: 3,
-        });
+    expect(Option.isSome(bootOpt)).toBe(true);
+    if (Option.isSome(bootOpt)) {
+      expect(ReadRow.$is("Ready")(bootOpt.value)).toBe(true);
+      if (ReadRow.$is("Ready")(bootOpt.value)) {
+        expect(bootOpt.value.key).toEqual({ q: "boot", page: 0 });
+        expect(bootOpt.value.data).toEqual({ rows: [], total: 0 });
       }
     }
   });
 
-  it("Operations R14, I25: readRowsOf retains all keys of a keyed read instead of overwriting earlier keys", async () => {
-    const run = checked(await multiKeyReadsStory.run());
-    const snap = run.checkpoints.withBothKeys.read(cachedSearchActor);
+  it("Operations R14, I25: readRowsOf retains all keys of a keyed read instead of overwriting earlier keys", () => {
+    const actor = { machine: CachedSearch.id, name: "search-cache" };
+    const machines = new Map([
+      [CachedSearch.id, { ...compiledOf(CachedSearchMachine), wiring: new Map() }],
+    ]);
+    const started = step(
+      machines,
+      { ...emptyWorld(false), life: Life.Open() },
+      Input.Ensure({
+        actor,
+        use: Option.some("story"),
+        start: "create",
+        wiring: Option.none(),
+      }),
+      { now: 0, seed: "0", admit: makeFreezer(), step: () => Option.none() },
+    ).world;
+    const inc = started.incarnations.get(actorKey(actor));
 
-    expect(snap).toBeDefined();
-    if (snap === undefined) return;
+    expect(inc).toBeDefined();
+    if (inc === undefined) return;
 
-    const ops = snap.operations;
-    const count = ops instanceof Map ? (ops.get("results")?.size ?? 0) : ops.results.length;
+    const shoeKey = entryKeyOf("search/results", '{"page":0,"q":"shoe"}');
+    const bootKey = entryKeyOf("search/results", '{"page":0,"q":"boot"}');
+    const makeEntry = (q: string, rows: ReadonlyArray<string>, total: number): Entry => ({
+      contract: "search/results",
+      key: { q, page: 0 },
+      read: { machine: CachedSearch.id, operation: "results" },
+      data: Option.some({ value: { rows, total }, at: 1, asked: Option.some(1) }),
+      staleAt: 1000,
+      request: Request.Idle(),
+      last: Option.none(),
+      unheldSince: Option.none(),
+      layers: [],
+    });
+    const holder = { life: inc.id, operation: "results", subject: Option.none() };
+    const slotMap = new Map<string, Held<ReadSlot>>([
+      [
+        "slot-shoe",
+        {
+          holder,
+          value: {
+            entry: shoeKey,
+            actor,
+            owner: OwnedBy.Root(),
+            waiting: false,
+          },
+        },
+      ],
+      [
+        "slot-boot",
+        {
+          holder,
+          value: {
+            entry: bootKey,
+            actor,
+            owner: OwnedBy.Root(),
+            waiting: false,
+          },
+        },
+      ],
+    ]);
+    const worldWithTwoKeys = {
+      ...started,
+      entries: new Map<string, Entry>([
+        [shoeKey, makeEntry("shoe", ["shoe rack"], 3)],
+        [bootKey, makeEntry("boot", [], 0)],
+      ]),
+      slots: new Map([[inc.id, slotMap]]),
+    };
 
-    expect(count).toBe(2);
+    const rows = readRowsOf(worldWithTwoKeys, machines, inc);
+
+    expect(rows.get("results")?.size).toBe(2);
   });
 
   it("Operations WriteLanes: only one core module writes runtime lane.head transitions", () => {

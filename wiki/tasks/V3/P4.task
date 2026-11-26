@@ -3237,6 +3237,20 @@ tasks
                `storageFailureUnknownStory`, `multiKeyReadsStory` unhold, `ExpectedUploadRow` alias, 7-overload gap,
                missing `create.input`/single-event `unknown` pins, and nits); 0 `T148`-`T152` IDs / outside
                reads confirmed.
+        comment     2026-11-26T20:44:54Z
+            Requirements -> Builder (re-review 2 blockers 1-3 + 4 nits resolved; zero src/ runtime edits, guidance
+            not contract):
+            1. Checks: nub run check 0/0 (plan-coverage 89/89), 0 Task IDs in v3, vp test run --typecheck tests/types/
+               src/derive.test-d.ts 243/243 (559 total @ts-expect-error, 109 "; delete when built"), tests/pending/ +
+               one-builder 6 passed / 15 red on exact unbuilt targets.
+            2. Fixes: T149 Disposed asserts afterDisposed Ended evidence (0-turn end) & StorageFailure adds RetryDeposit
+               to enter Recapturing -> HoldRefused; T150 O.results.get checks held "boot" key + direct readRowsOf core
+               test (promote to src/core/read-rows.test.ts); UploadRow tested directly via o.upload.get; single-event
+               unknown E.X.from, create.input Flow.input, 7-overload Census, highlighted="copy", err.code+path,
+               Emits/encodeSync, and idempotency="attempt" keyedBy added.
+            3. State & Rulings: 5-writer lane.head table (lane-moves.ts, lanes.ts:396, admit-work.ts:254,
+               incarnations.ts:217-220, ledger.ts:394-396; record-step.ts:236 v5 migration only) and delegated rulings
+               R1-R6 (V3.log) stand.
 
     T149
         title       Unknown endings by reason and the whole mapper context

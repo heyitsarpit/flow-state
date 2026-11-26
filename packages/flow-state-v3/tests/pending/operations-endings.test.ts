@@ -123,6 +123,7 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
 
     expect(missingErr).toBeInstanceOf(FlowError);
     if (missingErr instanceof FlowError) {
+      expect(missingErr.code).toBe("InvalidConfiguration");
       expect(missingErr.diagnostics[0]?.code).toBe("InvalidConfiguration");
       expect(missingErr.diagnostics[0]?.path).toEqual(["operations", "dep", "unknown"]);
       expect(missingErr.diagnostics[0]?.summary.toLowerCase()).toContain("otherwise");
@@ -146,7 +147,9 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
 
     expect(badTargetErr).toBeInstanceOf(FlowError);
     if (badTargetErr instanceof FlowError) {
+      expect(badTargetErr.code).toBe("UnknownNotUncertain");
       expect(badTargetErr.diagnostics[0]?.code).toBe("UnknownNotUncertain");
+      expect(badTargetErr.diagnostics[0]?.path).toEqual(["operations", "dep", "unknown"]);
     }
 
     const badOtherwiseErr = readFlowError(() =>
@@ -167,7 +170,9 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
 
     expect(badOtherwiseErr).toBeInstanceOf(FlowError);
     if (badOtherwiseErr instanceof FlowError) {
+      expect(badOtherwiseErr.code).toBe("UnknownNotUncertain");
       expect(badOtherwiseErr.diagnostics[0]?.code).toBe("UnknownNotUncertain");
+      expect(badOtherwiseErr.diagnostics[0]?.path).toEqual(["operations", "dep", "unknown"]);
     }
   });
 
@@ -193,9 +198,6 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     expect(rejectSnap?.memory.rejectNotSentWhy).toBe("Rejected");
     expect(rejectSnap?.memory.rejectAttemptPresent).toBe(false);
 
-    expect(run.checkpoints.afterDisposed.read(reasonsActor)?.memory.lastLog).toBe(
-      "disposed:Disposed",
-    );
     expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
     expect(
       run.evidence.some(
@@ -208,8 +210,12 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
       ),
     ).toBe(true);
     expect(
-      run.evidence.some(
-        (e) => e._tag === "Ended" && e.operation === "depositTracked" && e.reason === "Disposed",
+      run.checkpoints.afterDisposed.evidence.some(
+        (e) =>
+          e._tag === "Ended" &&
+          e.operation === "depositTracked" &&
+          e.channel === "unknown" &&
+          e.reason === "Disposed",
       ),
     ).toBe(true);
     expect(

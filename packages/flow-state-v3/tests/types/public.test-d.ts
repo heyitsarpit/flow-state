@@ -476,5 +476,34 @@ describe("Types R1: RuntimeCut preserves typed fields", () => {
     expectTypeOf<BillingKeyedBy>().toEqualTypeOf<ReadonlyArray<boolean>>();
     // @ts-expect-error Types R1: builds RuntimeCutKeyedBy (cents input value); delete when built
     expectTypeOf<BillingKeyedBy>().toEqualTypeOf<ReadonlyArray<number>>();
+
+    const attemptBilled = transaction({
+      id: "types/public/attemptBilled",
+      input: { cents: Schema.Number },
+      key: [],
+      idempotency: "attempt",
+      concurrency: "reject",
+      services: [],
+      commit: () => Effect.succeed(1),
+    });
+
+    const AttemptBilling = definition({
+      id: "types/public/AttemptBilling",
+      states: ["READY"],
+      events: {},
+      internalEvents: { Billed: {}, Unsure: Flow.uncertain({}) },
+      operations: ({ E }) => ({
+        billed: attemptBilled.outcomes({ success: E.Billed, failure: {}, unknown: E.Unsure }),
+      }),
+    });
+
+    type AttemptKeyedBy = RuntimeCut<typeof AttemptBilling>["lanes"][number]["keyedBy"];
+
+    // FLOW_STATE_ALLOW_UNKNOWN: today's erased type pinned beside the target
+    expectTypeOf<AttemptKeyedBy>().toEqualTypeOf<ReadonlyArray<unknown>>();
+    // @ts-expect-error Types R1: idempotency "attempt" keyedBy holds AttemptId strings, never boolean[]
+    expectTypeOf<AttemptKeyedBy>().toEqualTypeOf<ReadonlyArray<boolean>>();
+    // @ts-expect-error Types R1: builds RuntimeCutKeyedBy (AttemptId); delete when built
+    expectTypeOf<AttemptKeyedBy>().toEqualTypeOf<ReadonlyArray<Attempt["id"]>>();
   });
 });

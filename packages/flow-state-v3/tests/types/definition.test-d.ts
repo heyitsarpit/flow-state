@@ -161,6 +161,8 @@ describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snaps
       readonly timeout?: boolean;
     };
 
+    type BadEmitsEnc = { readonly took: Duration.Duration };
+
     // FLOW_STATE_ALLOW_UNKNOWN: current Schema.Codec Encoded type on Snapshot before Types O1 lands
     type ErasedSnapEncoded = Readonly<Record<string, unknown>>;
 
@@ -184,6 +186,8 @@ describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snaps
     // @ts-expect-error Types O1: Props.Encoded encodes timeout? as number, never boolean
     expectTypeOf<ActualPropsEnc>().toEqualTypeOf<BadPropsEnc>();
     expectTypeOf<ActualEmitsEnc>().toEqualTypeOf<TimedEmitsEnc>();
+    // @ts-expect-error Types O1: Emits.Sent.Encoded encodes took as number, never Duration
+    expectTypeOf<ActualEmitsEnc>().toEqualTypeOf<BadEmitsEnc>();
     // @ts-expect-error Types O1: builds Snapshot.Encoded; delete when built
     expectTypeOf<ActualSnapEnc>().toEqualTypeOf<TimedSnapEnc>();
     // @ts-expect-error Types O1: Snapshot.Encoded omits Flow.private secret field
@@ -192,9 +196,43 @@ describe("Types O1: a definition's Input, Memory, Event, Emits, Props, and Snaps
       readonly memory: TimedMemEnc;
     }>();
 
+    const encodeTimedInput = (input: typeof Timed.Input.Type) =>
+      Schema.encodeSync(Timed.Input)(input);
+
+    const encodeTimedMem = (mem: typeof Timed.Memory.Type) => Schema.encodeSync(Timed.Memory)(mem);
+
+    const encodeTimedEv = (ev: typeof Timed.Event.Type) => Schema.encodeSync(Timed.Event)(ev);
+
+    const encodeTimedProps = (props: typeof Timed.Props.Type) =>
+      Schema.encodeSync(Timed.Props)(props);
+
+    const encodeTimedEmits = (emits: typeof Timed.Emits.Sent.Type) =>
+      Schema.encodeSync(Timed.Emits.Sent)(emits);
+
     const encodeTimedSnap = (snap: typeof Timed.Snapshot.Type) =>
       Schema.encodeSync(Timed.Snapshot)(snap);
 
+    expectTypeOf(encodeTimedInput).returns.toEqualTypeOf<ErasedSnapEncoded>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Input) returns TimedInEnc; delete when built
+    expectTypeOf(encodeTimedInput).returns.toEqualTypeOf<TimedInEnc>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Input) preserves label string, never number
+    expectTypeOf(encodeTimedInput).returns.toEqualTypeOf<{ readonly label: number }>();
+    expectTypeOf(encodeTimedMem).returns.toEqualTypeOf<ErasedSnapEncoded>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Memory) returns TimedMemEnc; delete when built
+    expectTypeOf(encodeTimedMem).returns.toEqualTypeOf<TimedMemEnc>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Memory) encodes Duration, never boolean
+    expectTypeOf(encodeTimedMem).returns.toEqualTypeOf<{ readonly created: boolean }>();
+    expectTypeOf(encodeTimedEv).returns.toEqualTypeOf<ErasedSnapEncoded>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Event) returns TimedEvEnc; delete when built
+    expectTypeOf(encodeTimedEv).returns.toEqualTypeOf<TimedEvEnc>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Event) encodes At.when as number, never Duration
+    expectTypeOf(encodeTimedEv).returns.toEqualTypeOf<BadEvEnc>();
+    expectTypeOf(encodeTimedProps).returns.toEqualTypeOf<TimedPropsEnc>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Props) encodes timeout? as number, never boolean
+    expectTypeOf(encodeTimedProps).returns.toEqualTypeOf<BadPropsEnc>();
+    expectTypeOf(encodeTimedEmits).returns.toEqualTypeOf<TimedEmitsEnc>();
+    // @ts-expect-error Types O1: Schema.encodeSync(Timed.Emits.Sent) encodes took as number, never Duration
+    expectTypeOf(encodeTimedEmits).returns.toEqualTypeOf<BadEmitsEnc>();
     expectTypeOf(encodeTimedSnap).returns.toEqualTypeOf<ErasedSnapEncoded>();
     // @ts-expect-error Types O1: Schema.encodeSync(Timed.Snapshot) produces TimedSnapEnc; delete when built
     expectTypeOf(encodeTimedSnap).returns.toEqualTypeOf<TimedSnapEnc>();

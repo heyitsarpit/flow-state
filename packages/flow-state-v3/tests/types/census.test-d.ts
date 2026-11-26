@@ -51,37 +51,47 @@ type AnyOverloadErased<V> = V extends {
         (...args: never): infer R4;
         (...args: never): infer R5;
         (...args: never): infer R6;
+        (...args: never): infer R7;
       }
-    ? IsErasedReturn<R1 | R2 | R3 | R4 | R5 | R6>
+    ? IsErasedReturn<R1 | R2 | R3 | R4 | R5 | R6 | R7>
     : V extends {
           (...args: never): infer R1;
           (...args: never): infer R2;
           (...args: never): infer R3;
           (...args: never): infer R4;
           (...args: never): infer R5;
+          (...args: never): infer R6;
         }
-      ? IsErasedReturn<R1 | R2 | R3 | R4 | R5>
+      ? IsErasedReturn<R1 | R2 | R3 | R4 | R5 | R6>
       : V extends {
             (...args: never): infer R1;
             (...args: never): infer R2;
             (...args: never): infer R3;
             (...args: never): infer R4;
+            (...args: never): infer R5;
           }
-        ? IsErasedReturn<R1 | R2 | R3 | R4>
+        ? IsErasedReturn<R1 | R2 | R3 | R4 | R5>
         : V extends {
               (...args: never): infer R1;
               (...args: never): infer R2;
               (...args: never): infer R3;
+              (...args: never): infer R4;
             }
-          ? IsErasedReturn<R1 | R2 | R3>
+          ? IsErasedReturn<R1 | R2 | R3 | R4>
           : V extends {
                 (...args: never): infer R1;
                 (...args: never): infer R2;
+                (...args: never): infer R3;
               }
-            ? IsErasedReturn<R1 | R2>
-            : V extends (...args: never) => infer R
-              ? IsErasedReturn<R>
-              : false;
+            ? IsErasedReturn<R1 | R2 | R3>
+            : V extends {
+                  (...args: never): infer R1;
+                  (...args: never): infer R2;
+                }
+              ? IsErasedReturn<R1 | R2>
+              : V extends (...args: never) => infer R
+                ? IsErasedReturn<R>
+                : false;
 
 // Non-distributive check over callable unions (`(() => string) | (() => object)`).
 type IsErasedCallable<V> = true extends AnyOverloadErased<V> ? true : false;
@@ -212,6 +222,19 @@ type FiveOverloadPlant = {
   };
 };
 
+type SevenOverloadPlant = {
+  readonly poly7: {
+    (a: string): { readonly s: string };
+    (a: number): { readonly n: number };
+    (a: boolean): { readonly b: boolean };
+    (a: symbol): { readonly sym: symbol };
+    (a: bigint): { readonly g: bigint };
+    (a: "extra"): { readonly e: string };
+    // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted 7-overload erasure test
+    (a: "last"): object;
+  };
+};
+
 type CallableNsPlant = {
   readonly call: ((id: string) => string) & {
     // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted property on a callable namespace
@@ -330,6 +353,10 @@ describe("Types PT1-PT8 Census: no public or testing export returns an erased ob
     expectTypeOf<ErasedIn<FiveOverloadPlant>>().toEqualTypeOf<"poly">();
     // @ts-expect-error PT4: planted 5-overload function with erased branch is caught by Census
     expectTypeOf<ErasedIn<FiveOverloadPlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<SevenOverloadPlant>>().toEqualTypeOf<"poly7">();
+    // @ts-expect-error PT4: planted 7-overload function with erased branch is caught by Census
+    expectTypeOf<ErasedIn<SevenOverloadPlant>>().toEqualTypeOf<never>();
 
     expectTypeOf<ErasedIn<CallableNsPlant>>().toEqualTypeOf<"call.hold">();
     // @ts-expect-error PT4: planted property on callable namespace is caught by Census

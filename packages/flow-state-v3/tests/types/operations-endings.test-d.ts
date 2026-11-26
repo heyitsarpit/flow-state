@@ -1,4 +1,4 @@
-import { type Cause, Effect, Schema } from "effect";
+import { type Cause, Data, Effect, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
   type Attempt,
@@ -107,6 +107,20 @@ type SubmitInput = typeof OrderFlow.E.Submit.Type extends {
 
 type SubmitKey = { readonly orderId: SubmitInput["orderId"] };
 
+type ExpectedUnknown = Data.TaggedEnum<{
+  // FLOW_STATE_ALLOW_UNKNOWN: Outcome.unknown error payload unless narrowed in contract
+  Outcome: { error: unknown };
+  // FLOW_STATE_ALLOW_UNKNOWN: StillUnknown definite failure
+  StillUnknown: { failure: unknown };
+  // FLOW_STATE_ALLOW_UNKNOWN: Defect holds Cause<unknown>
+  Defect: { cause: Cause.Cause<unknown> };
+  Cancelled: {};
+  Restored: {};
+  Interrupted: {};
+  StorageFailure: {};
+  Disposed: {};
+}>;
+
 const buildOrderMachine = ({ S, O }: BodyTokens<typeof OrderFlow>) =>
   machine(OrderFlow, () => ({
     default: S.IDLE,
@@ -143,31 +157,6 @@ const baseFetchSub = fetchOrder.outcomes({
 describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.ignore", () => {
   it("Flow.Unknown carries all eight tags with typed payloads and BodyTokens builds machine with zero annotations", () => {
     expectTypeOf(buildOrderMachine).returns.toEqualTypeOf<Machine<typeof OrderFlow>>();
-
-    type ExpectedUnknown =
-      | {
-          // FLOW_STATE_ALLOW_UNKNOWN: Outcome.unknown error payload unless narrowed in contract
-          readonly _tag: "Outcome";
-          // FLOW_STATE_ALLOW_UNKNOWN: Outcome.unknown payload
-          readonly error: unknown;
-        }
-      | {
-          // FLOW_STATE_ALLOW_UNKNOWN: StillUnknown definite failure
-          readonly _tag: "StillUnknown";
-          // FLOW_STATE_ALLOW_UNKNOWN: StillUnknown definite failure
-          readonly failure: unknown;
-        }
-      | {
-          // FLOW_STATE_ALLOW_UNKNOWN: Defect holds Cause<unknown>
-          readonly _tag: "Defect";
-          // FLOW_STATE_ALLOW_UNKNOWN: Defect holds Cause<unknown>
-          readonly cause: Cause.Cause<unknown>;
-        }
-      | { readonly _tag: "Cancelled" }
-      | { readonly _tag: "Restored" }
-      | { readonly _tag: "Interrupted" }
-      | { readonly _tag: "StorageFailure" }
-      | { readonly _tag: "Disposed" };
 
     type ExpectedNotSentWhy =
       | "Rejected"
@@ -362,6 +351,76 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
       success: E.Loaded.from((_v, ctx) => ({ orderId: `${ctx.key.orderId}:${ctx.attempt.id}` })),
       failure: { Missed: E.LoadFailed, Defect: E.LoadFailed, Interrupted: E.LoadFailed },
     });
+
+    expectTypeOf(
+      submit.outcomes({
+        success: E.Saved.from((_v, { key }) => ({
+          orderId: key.orderId,
+          progress: 0,
+          attemptId: "a",
+        })),
+        failure: { Declined: E.Denied.from((e) => ({ code: e.code })) },
+        // @ts-expect-error Operations O3: builds MapperContext on single-event unknown; delete when built
+        unknown: E.UnsureOther.from((u, { input, attempt, progress, key }) => {
+          // FLOW_STATE_ALLOW_UNKNOWN: current single-event unknown callback parameter before Flow.Unknown wiring
+          expectTypeOf(u).toEqualTypeOf<unknown>();
+          // @ts-expect-error Operations O3: builds Flow.Unknown on single-event unknown; delete when built
+          expectTypeOf(u).toEqualTypeOf<ExpectedUnknown>();
+          expectTypeOf(input).toEqualTypeOf<SubmitInput>();
+          expectTypeOf(attempt).toEqualTypeOf<Attempt<SubmitInput, SubmitKey>>();
+          expectTypeOf(progress).toEqualTypeOf<number | undefined>();
+          expectTypeOf(key).toEqualTypeOf<SubmitKey>();
+
+          return { tag: `${String(u)}:${key.orderId}` };
+        }),
+      }),
+    ).toEqualTypeOf<typeof baseSubmit>();
+
+    expectTypeOf(
+      submit.outcomes({
+        success: E.Saved.from((_v, { key }) => ({
+          orderId: key.orderId,
+          progress: 0,
+          attemptId: "a",
+        })),
+        failure: { Declined: E.Denied.from((e) => ({ code: e.code })) },
+        unknown: E.UnsureOther.from((u, ctx) => ({
+          // @ts-expect-error Operations O3: single-event unknown mapper receives Flow.Unknown._tag; delete when built
+          tag: `${u._tag}:${ctx.key.orderId}`,
+        })),
+      }),
+    ).toEqualTypeOf<typeof baseSubmit>();
+
+    submit.outcomes({
+      success: E.Saved.from((_v, { key }) => ({
+        orderId: key.orderId,
+        progress: 0,
+        attemptId: "a",
+      })),
+      failure: { Declined: E.Denied.from((e) => ({ code: e.code })) },
+      unknown: E.UnsureOther.from((u) => ({
+        // @ts-expect-error Operations O3: single-event unknown mapper u has no bogusProp
+        tag: u.bogusProp,
+      })),
+    });
+
+    expectTypeOf(
+      plainWrite.outcomes({
+        success: E.PlainSaved.from((_v, { key }) => ({ orderId: key.orderId })),
+        failure: {},
+        // @ts-expect-error Operations O3: single-event plain unknown MapperContext; delete when built
+        unknown: E.UnsureOther.from((u, { attempt, progress, key }) => {
+          // FLOW_STATE_ALLOW_UNKNOWN: current single-event plain unknown parameter before Flow.Unknown wiring
+          expectTypeOf(u).toEqualTypeOf<unknown>();
+          // @ts-expect-error Operations O3: single-event plain unknown receives Flow.Unknown; delete when built
+          expectTypeOf(u).toEqualTypeOf<ExpectedUnknown>();
+          expectTypeOf(attempt).toEqualTypeOf<Attempt<SubmitKey, SubmitKey>>();
+          expectTypeOf(progress).toEqualTypeOf<undefined>();
+
+          return { tag: `${String(u)}:${key.orderId}` };
+        }),
+      }),
+    ).toEqualTypeOf<typeof basePlain>();
   });
 
   it("refuses unknown: record without otherwise, non-Flow.Unknown key, non-uncertain target, and Flow.ignore on success or value", () => {
