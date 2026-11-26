@@ -3920,3 +3920,9 @@ tasks
             needs it; until then the gap lands as an inverted test titled by the subject rule if a fixture can express
             it cheaply, else stays a comment here. Why: correctness first; no saved-format step without a case. Reverse:
             B for each.
+        comment     2026-11-26T05:25:25Z
+            Requirements review ISSUES, revision 1 (@review.endings-by-copy-review): reds and guards confirmed, sweep
+            reds name only the two seed-25 Stories (acceptable in place). Blocker B1: a release on leave leaves no
+            release evidence, so the I15 run rule misses it; kanban commentStale then reopen delivers the released
+            comment's Unsure (breaches []). Add release evidence judged by I15 and a kanban red; seven advisories in
+            the record.
