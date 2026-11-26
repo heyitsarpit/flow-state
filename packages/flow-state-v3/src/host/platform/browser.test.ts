@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Cause, Context, Effect, Option, Predicate } from "effect";
+import { Cause, Context, Effect, Exit, Option, Predicate } from "effect";
 import { describe, it } from "vite-plus/test";
 import { Host, ScopeLock } from "../host.ts";
 import { browserPlatform } from "./browser.ts";
@@ -49,14 +49,24 @@ const withRejectingLocks = async <A>(run: () => Promise<A>) => {
   }
 };
 
+// What an Effect succeeds with within a hundred tasks, or none: a claim that never answers is
+// uninterruptible while it acquires, so the row bounds its wait and fails on its assertion, not
+// its time limit.
+const settledSoon = async <A, E>(effect: Effect.Effect<A, E>) => {
+  const fiber = Effect.runFork(effect);
+
+  for (let n = 0; n < 100 && fiber.pollUnsafe() === undefined; n += 1)
+    await Effect.runPromise(Effect.yieldNow);
+
+  return Option.flatMap(Option.fromUndefinedOr(fiber.pollUnsafe()), (exit) =>
+    Exit.isSuccess(exit) ? Option.some(exit.value) : Option.none(),
+  );
+};
+
 describe("a browser that refuses the scope's lock (Persistence O7)", () => {
   it("Persistence O7: a rejected navigator.locks.request claims as with no locks: the open owns and the store's fence decides", async () => {
     const claimed = await withRejectingLocks(() =>
-      Effect.runPromise(
-        Effect.scoped(Context.get(browserPlatform(), ScopeLock).claim("test")).pipe(
-          Effect.timeoutOption("1 second"),
-        ),
-      ),
+      settledSoon(Effect.scoped(Context.get(browserPlatform(), ScopeLock).claim("test"))),
     );
 
     assert.deepStrictEqual(claimed, Option.some("Owner"));

@@ -651,11 +651,17 @@ const restoredWrong = (sequenced: Sequenced, label: string) => {
   const reloaded = run.steps.findLastIndex((s) => s._tag === "reload");
   const first = run.end.records.images.find((i) => i.step > reloaded);
 
+  if (first === undefined) return [];
+
   const landedFirst = run.end.records.batches.some(
-    (b) => b.status === "landed" && b.step >= reloaded && Option.isSome(b.answered),
+    (b) =>
+      b.status === "landed" &&
+      b.step >= reloaded &&
+      b.step <= first.step &&
+      Option.isSome(b.answered),
   );
 
-  return first !== undefined && !landedFirst && first.image !== first.stored
+  return !landedFirst && first.image !== first.stored
     ? [`${label}: the boot after the reload restored no committed cut at step ${first.step}`]
     : [];
 };
@@ -741,14 +747,14 @@ const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, dept
   };
 
   // A sequence run: its findings noted, and whether its summary is new.
-  const visit = (seq: ReadonlyArray<Word>, ran: Sequenced) => {
-    const last = seq.at(-1);
-    seen.verbs.add(last?.verb ?? VERB.host);
+  const visit = (prefix: ReadonlyArray<Word>, last: Word, ran: Sequenced) => {
+    const seq = [...prefix, last];
+    seen.verbs.add(last.verb);
     keysOf(seen.minted, ran.run);
 
     noteFailure(seq, ran);
 
-    if (last?.verb === VERB.reload) seen.restores.push(...restoredWrong(ran, idOf(seq)));
+    if (last.verb === VERB.reload) seen.restores.push(...restoredWrong(ran, idOf(seq)));
     const first = seen.visited.get(ran.summary);
 
     if (first === undefined) seen.visited.set(ran.summary, seq);
@@ -767,7 +773,7 @@ const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, dept
     frontier = frontier.flatMap((prefix) =>
       words.flatMap((word) =>
         Option.toArray(sequence([...prefix, word])).flatMap((ran) =>
-          visit([...prefix, word], ran) ? [[...prefix, word]] : [],
+          visit(prefix, word, ran) ? [[...prefix, word]] : [],
         ),
       ),
     );

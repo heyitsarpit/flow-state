@@ -1,7 +1,9 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { HOST_EVENTS, pairSweep, type StoryRun } from "../../src/host/testing/index.ts";
 import { LIMITS } from "../limits.ts";
 import { rules } from "../rules/rules.ts";
+import { depthsHold } from "./sequences.ts";
 import { persistedPairs, seeds } from "./sweep-probes.ts";
 
 // The pair sweep goes deeper (Records R13, I4, I20 across sequences): one sweep, whose depth 2 is
@@ -71,5 +73,56 @@ describe("the pair sweep's depth 2 is its sequences' first depth (Records R13)",
 
     expect(failures.some((f) => f.verbs.length === 1 && f.verbs[0] === "dispose")).toBe(true);
     expect(runs.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the stress tier's depth row (Records R13)", () => {
+  const at = (depths: ReadonlyArray<readonly [number, number]>) =>
+    depths.map(([depth, summaries]) => ({ depth, summaries }));
+
+  it("Records R13: a sweep that ran nothing, or skipped a depth, breaks the depth row; one that saturates at its last depth, or runs to its depth, keeps it", () => {
+    expect(depthsHold({ depths: [], saturated: Option.some(0), bounded: 0 }, 5)).toBe(false);
+    expect(depthsHold({ depths: at([[3, 4]]), saturated: Option.none(), bounded: 5 }, 5)).toBe(
+      false,
+    );
+    expect(
+      depthsHold(
+        {
+          depths: at([
+            [2, 9],
+            [3, 0],
+          ]),
+          saturated: Option.some(3),
+          bounded: 3,
+        },
+        5,
+      ),
+    ).toBe(true);
+    expect(
+      depthsHold(
+        {
+          depths: at([
+            [2, 9],
+            [3, 4],
+          ]),
+          saturated: Option.none(),
+          bounded: 3,
+        },
+        3,
+      ),
+    ).toBe(true);
+    expect(
+      depthsHold(
+        {
+          depths: at([
+            [2, 9],
+            [3, 4],
+          ]),
+          saturated: Option.none(),
+          bounded: 3,
+        },
+        5,
+      ),
+    ).toBe(false);
   });
 });

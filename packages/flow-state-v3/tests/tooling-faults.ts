@@ -130,7 +130,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "      clock.settle();\n\n      return !clock.queued() && !built.driver.pending();",
+        find: "      clock.settle();\n\n      return !built.driver.pending();",
         replace: "      return true;",
       },
     ],

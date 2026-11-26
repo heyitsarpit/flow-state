@@ -1,15 +1,18 @@
 /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive is its own line, which the build makes compile */
-import type { Exit } from "effect";
+import type { Exit, Option } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import { Pager, PagerMachine } from "../../fixtures/search/machines/pager.ts";
 import {
   type Cell,
+  type Clear,
+  type Image,
   type MachineStory,
   pairSweep,
   type Samples,
   samplesOf,
   Story,
   type StoryRun,
+  type TabOpen,
 } from "../../src/host/testing/index.ts";
 import type { FlowError } from "../../src/index.ts";
 
@@ -42,7 +45,6 @@ describe("a props patch is a sample (Stories R3, Types R15)", () => {
 declare const samples: Samples;
 
 describe("the pair sweep reports its sequences (Records R13)", () => {
-  // Today's exact pin, tests/types/public.test-d.ts (`Array<Cell>`), flips with this build.
   it("pairSweep takes a least depth and returns the cells beside the sequences' report, with no annotation", () => {
     const result = pairSweep(samples, {
       properties: [],
@@ -70,5 +72,23 @@ describe("a Story keeps its Runtime disposals' Exits (Stories R5)", () => {
     expectTypeOf(run.disposals).toEqualTypeOf<ReadonlyArray<Exit.Exit<void, FlowError>>>();
     // @ts-expect-error Types R15: a checkpoint's cut carries no disposal
     void run.end.disposals;
+  });
+});
+
+describe("a run's committed cuts and clears (Records I20)", () => {
+  it("an Image names its step, its tab's open and the two digests; a Clear its step, its open and when it was answered", () => {
+    expectTypeOf<Image>().toEqualTypeOf<{
+      readonly step: number;
+      readonly tab: TabOpen;
+      readonly image: string;
+      readonly stored: string;
+    }>();
+    expectTypeOf<Clear>().toEqualTypeOf<{
+      readonly tab: TabOpen;
+      readonly step: number;
+      readonly answered: Option.Option<number>;
+    }>();
+    // @ts-expect-error Records I20: an image's digests are text, not a store
+    expectTypeOf<Image["stored"]>().toEqualTypeOf<ReadonlyMap<string, string>>();
   });
 });

@@ -79,7 +79,6 @@ export const tabClock = (host: Host["Service"], now: number, tooLong: () => neve
     platform,
     settle,
     perform,
-    queued: () => tasks.slice(head).some((task) => !task.cancelled),
     now: () => clock.currentTimeMillisUnsafe(),
   };
 };

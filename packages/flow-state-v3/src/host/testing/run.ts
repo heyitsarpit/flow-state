@@ -323,7 +323,7 @@ const openPage = (
     idle: () => {
       clock.settle();
 
-      return !clock.queued() && !built.driver.pending();
+      return !built.driver.pending();
     },
     now: clock.now,
   };

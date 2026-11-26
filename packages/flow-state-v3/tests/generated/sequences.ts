@@ -96,6 +96,25 @@ const reaching = (samples: Samples) => {
   return { property, reached };
 };
 
+/**
+ * Whether a sweep's depths are whole: it reached depth 2 at least, reports every depth from 2 in
+ * turn, each with new summaries, and either saturated (its last depth found none) or ran to `depth`.
+ */
+export const depthsHold = (
+  sequences: Pick<Deep["sequences"], "depths" | "saturated" | "bounded">,
+  depth: number,
+) => {
+  const reached = sequences.depths.map((d) => d.depth);
+  const last = sequences.depths.at(-1)?.summaries ?? 0;
+
+  return (
+    reached.length > 0 &&
+    reached.every((d, n) => d === n + 2) &&
+    sequences.depths.slice(0, -1).every((d) => d.summaries > 0) &&
+    (Option.isSome(sequences.saturated) ? last === 0 : sequences.bounded === depth && last > 0)
+  );
+};
+
 // The deep sweep of one fixture, run once for every row of its shard.
 const deepOf = (samples: Samples, depth: number) => {
   const { property, reached } = reaching(samples);
@@ -233,11 +252,8 @@ export const deepShard = (fixture: string) => {
         `Records R13, I4, I20: ${id}'s sweep reports each depth from 2 to ${String(depth)} with its distinct summaries, saturates or is bounded to depth ${String(depth)}, and no sequence breaks a rule`,
         () => {
           const { sequences } = deep();
-          const reached = sequences.depths.map((d) => d.depth);
 
-          expect(reached).toEqual(Array.from({ length: reached.length }, (_, n) => n + 2));
-          expect(sequences.depths.every((d) => d.summaries > 0)).toBe(true);
-          expect(Option.isSome(sequences.saturated) || sequences.bounded === depth).toBe(true);
+          expect(depthsHold(sequences, depth)).toBe(true);
           expect(sequenceFindings(sequences)).toEqual([]);
         },
         LIMITS.sequenceCap,
