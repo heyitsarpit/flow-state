@@ -3895,6 +3895,14 @@ tasks
             caught alone after: resend-new-id, boot-wakes-no-one (the owed re-send row reloads unattached so only the
             boot wakes), disposal-writes-once; boot-after-dispose-runs re-aimed at tests/actors/life.test.ts, whose
             Actors T24 row catches it (the bootstrap row here does not).
+        comment     2026-11-26T00:14:12Z
+            Port (lead 4): ledger.test.ts is off the seam: tests/write-lanes/ledger.test.ts. Its rows are Stories over a
+            bell port fake whose jam control turns the throwing mappers off at a step of its own; the five whose two
+            calls land in one host task (a send and a disposeActor, an answer and a send), which no Story step can do,
+            run over the public route on one memory store with a yield loop for quiet. The two known bugs stay inverted
+            (it.fails, titled by WriteLanes I34 and WriteLanes R9). Its six faults caught alone before (old file) and
+            after (new file); production-lanes titles now spell each rule whole, as the seam-port citation check
+            reads them.
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -9870,6 +9878,13 @@ tasks
             under nub's reportError polyfill, also at 291b66b46. Next, in order: the stress findings on T146's comment,
             the marks twin and started-host Story, then T97's seam port (5 files), faults one at a time, sidecar
             review, close.
+        comment     2026-11-26T00:03:41Z
+            Build resume (lead 4): triage done at 722b07103 (findings and rulings on T146); ports at a5dcf80d0 (hidden,
+            restore) and cfb73e872 (lanes). Left, in order: port ledger, close, cleanups with src/host/test/cleanups.ts
+            (Stories over a port fake, public route for the Runtime API), then internals.ts's seam re-export, delete
+            seam.ts, move the runPromise rows to tests/ (seam-port's Host I23 row), dispose-keeps-mail (no default test
+            catches it: needs a non-live identity with queued mail disposed), palette's key count from its shard report,
+            stress in shards (a full two-at-a-time run started at cfb73e872), faults one at a time, review, close.
 
     T140
         title       Declared schedules: every user migrated, old form deleted

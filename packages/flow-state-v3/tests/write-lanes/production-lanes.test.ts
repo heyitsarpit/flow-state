@@ -502,7 +502,7 @@ describe("write lanes on the production runtime", () => {
     expect(sentIn(run, 1)).toEqual([attempt, attempt]);
   });
 
-  it("WriteLanes R9, R14: a key-less cancel on an unkeyed operation, outside an ending's handler, releases its one lane", async () => {
+  it("WriteLanes R9, WriteLanes R14: a key-less cancel on an unkeyed operation, outside an ending's handler, releases its one lane", async () => {
     const run = await story("lanes/key-less-cancel")
       .ensure(side)
       .world(Bells.ring.hold())
@@ -582,7 +582,7 @@ describe("write lanes on the production runtime", () => {
     expect(seen).toEqual(["Seen", "InvalidTurn", "Seen", "InvalidTurn"]);
   });
 
-  it("WriteLanes R14, I20: a call a cancel interrupted ends unknown Cancelled with no value, even when it succeeds", async () => {
+  it("WriteLanes R14, WriteLanes I20: a call a cancel interrupted ends unknown Cancelled with no value, even when it succeeds", async () => {
     heard.values = [];
 
     const run = await story("lanes/cancelled-success")
@@ -599,7 +599,7 @@ describe("write lanes on the production runtime", () => {
     expect(heard.values).toEqual([undefined]);
   });
 
-  it("WriteLanes R8, I26, Records R16: a restored unknown admitted after a retry owes its re-send leaves that re-send standing", async () => {
+  it("WriteLanes R8, WriteLanes I26, Records R16: a restored unknown admitted after a retry owes its re-send leaves that re-send standing", async () => {
     const run = await story("lanes/owed-resend")
       .ensure(pair)
       .world(Bells.ring.hold(), Bells.ring.hold())

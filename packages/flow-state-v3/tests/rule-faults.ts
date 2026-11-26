@@ -18,7 +18,7 @@ export const ruleFaults: ReadonlyArray<Fault> = [
   fault(
     "dispose-forgets-owed-rows",
     "Actors I29",
-    ["src/host/ledger.test.ts"],
+    ["tests/write-lanes/ledger.test.ts"],
     "a disposal closes every owed row as evidence, as forget does, so the next incarnation hears none",
     "src/core/ledger.ts",
     "(forget ? forgotten : suspended)(row);",

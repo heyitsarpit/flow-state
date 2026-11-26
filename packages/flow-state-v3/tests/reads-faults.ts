@@ -115,7 +115,7 @@ export const readsFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "second-unknown-row",
-    tests: ["src/core/ledger.test.ts", "src/host/ledger.test.ts"],
+    tests: ["src/core/ledger.test.ts", "tests/write-lanes/ledger.test.ts"],
     says: "a second unknown of one Attempt adds a row beside its unheard first",
     rule: "Operations I15; Records R16",
     edits: [

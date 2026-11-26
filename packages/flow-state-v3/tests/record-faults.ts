@@ -129,7 +129,7 @@ export const recordFaults: ReadonlyArray<Fault> = [
   fault(
     "held-lane-in-flight",
     "WriteAhead I24",
-    ["src/host/ledger.test.ts", "tests/write-lanes/write-ahead-records.test.ts"],
+    ["tests/write-lanes/ledger.test.ts", "tests/write-lanes/write-ahead-records.test.ts"],
     "a Held head is saved out, so every reload tells it unknown Restored again",
     WORK,
     '      hold: Phase.$is("Held")(lane.head.phase) ? "Held" : "Out",',

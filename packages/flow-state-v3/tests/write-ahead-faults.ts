@@ -280,7 +280,7 @@ export const writeAheadFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "refused-batch-forgotten",
-    tests: ["tests/write-lanes/write-ahead-records.test.ts", "src/host/ledger.test.ts"],
+    tests: ["tests/write-lanes/write-ahead-records.test.ts", "tests/write-lanes/ledger.test.ts"],
     says: "a refused batch's keys are not captured again, so its records wait for their next change",
     rule: "WriteAhead I21",
     edits: [

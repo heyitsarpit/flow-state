@@ -115,7 +115,7 @@ export const lanePolicyFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "kept-blocks-cancel-policy",
-    tests: ["src/host/ledger.test.ts"],
+    tests: ["tests/write-lanes/ledger.test.ts"],
     says: "a cancel-policy commit on a key with a Kept row declines Rejected instead of letting it go",
     rule: "WriteLanes R6",
     edits: [

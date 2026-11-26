@@ -168,7 +168,7 @@ export const actorFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "drain-backlog-waits-for-input",
-    tests: ["src/host/ledger.test.ts"],
+    tests: ["tests/write-lanes/ledger.test.ts"],
     says: "mail a step's drain left waits for the next input instead of a later step",
     rule: "WriteAhead R10",
     edits: [
