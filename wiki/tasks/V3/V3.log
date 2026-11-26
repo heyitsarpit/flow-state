@@ -1,71 +1,5 @@
 log V3
 
-note 2026-11-23T09:28:50Z
-    [decided: user 2026-11-23] "we do need to delete things and run compaction … all those outdated files should be
-    updated or deleted. use sonnets for execution and reviews": records cleanup and wk output filters run as two Sonnet
-    leads beside the V3 run.
-
-note 2026-11-23T10:09:40Z
-    [decided: user 2026-11-23] "proposal frontmatter should get a description field which the wk cli uses": records get
-    a one-line description in frontmatter; wk prints it; existing proposals are backfilled once wk supports it.
-
-note 2026-11-23T10:29:41Z
-    Trap (orchestrator, 2026-11-23): a plain git commit takes every staged path in the shared index, so 3317e15a swept
-    the T123 builder's staged pending/ moves. Commit with git commit -- <paths> when another agent works in the
-    checkout.
-
-note 2026-11-23T10:37:09Z
-    [decided: user 2026-11-23] "we need to mention a line in AGENTS.md to make sure this doesn't happen again": a
-    proposal's status changes in the commit that accepts, merges or rejects it (AGENTS.md, Workflow).
-
-note 2026-11-23T10:44:07Z
-    [decided: user 2026-11-23] "do not commit the skills, i need to read the diff": skill edits are applied uncommitted
-    for the user's read; the Epic's skill pin stays at 4f316bf until the user commits.
-
-note 2026-11-23T12:22:14Z
-    [decided: user 2026-11-23] Commit 6b7288e in the 2026-11-15T10:02:30Z note is the skills library's (workflow/skills,
-    2026-11-14), pinned by 66d49f38.
-
-note 2026-11-23T12:51:25Z
-    [decided: user 2026-11-23] "i have read T21-reads-and-operations.md": slice T21 closed. Its loop findings 1-5 in
-    @proposal.loop-findings stay proposed until the user confirms them.
-
-note 2026-11-23T12:51:29Z
-    Skills update merged (the user, 2026-11-23): applied in the skills library at 0f65845, which the Epic pins;
-    the workflow-skills-update proposal deleted (full text at a1ed87f0).
-
-note 2026-11-23T13:26:43Z
-    [decided: user 2026-11-23] Q1 B: a changed key's lane is carried and other keys send; Plan change in @plan.Pending
-    D42, decision on @task.V3.T56.
-
-note 2026-11-23T14:05:29Z
-    [decided: user 2026-11-23] Lifecycle sequences 3 to 5 steps deep in the generated tests: new @task.V3.T146 under
-    slice Host B (@task.V3.T136).
-
-note 2026-11-23T14:48:19Z
-    [decided: user 2026-11-23] Q2: a known never-sent Attempt ends NotSent after a reload, even when parked at Runtime
-    disposal; Records I12 gains the exception; on @task.V3.T56.
-
-note 2026-11-23T14:52:59Z
-    [decided: user 2026-11-23] Narrow unknown endings to what the runtime can prove, later: new draft @task.V3.T147 in
-    P9.
-
-note 2026-11-23T17:04:57Z
-    [decided: user 2026-11-23] Q3 B+report and Q4 R16 default with a per-cancel dispose option, on @task.V3.T109.
-
-note 2026-11-23T17:09:47Z
-    [decided: user 2026-11-23] "we are rust no zig": ownership with automatic release is the default everywhere; work is
-    dropped with its owner, kept work moves to an owner that outlives it, and manual escape hatches are rare and
-    explicit. Applied first to @task.V3.T109's Q4.
-
-note 2026-11-23T17:30:36Z
-    [decided: user 2026-11-23] Flow.exit, Flow.callback, Flow.guard lowercase; @plan.Pending D43; rename under way in
-    the fixtures and reference apps.
-
-note 2026-11-23T17:42:44Z
-    [decided: user 2026-11-23] "T56-release-versions.md has been read": slice T56's page is read, so the Fragments slice
-    may close on its own page; loop findings 6-9 stay proposed until the user confirms them.
-
 note 2026-11-23T19:37:40Z
     T109 acceptance amended (the user, 2026-11-23): fragments get a typed face like a definition. Builder paused
     mid-slice at a8eaf814 (98 of 118 checks green); resumed with rulings on its five decisions.
@@ -488,3 +422,7 @@ note 2026-11-26T18:35:16Z
 note 2026-11-26T18:35:37Z
     Slice @task.V3.T148 (Plan-to-types parity: T149-T152) opened; starting T148 requirements lead (pro, full process
     with two-sided vitest type tests).
+
+note 2026-11-26T18:35:53Z
+    Evicted 16 notes older than 2026-11-23 (naive eviction, the user, 2026-11-26); commit
+    c2b5e7c7a holds them.
