@@ -331,12 +331,12 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Records.R6 to @spec.Records.R8, @spec.Records.R12, @spec.Records.R13, @spec.Records.R19 and
-              @spec.Schedules.R14; the Invariants its tests check after every step are @spec.Records.I3,
-              @spec.Records.I4, @spec.Records.I11 to @spec.Records.I13, @spec.Records.I15, @spec.Records.I17 (tests
-              T1–T3, T8–T10, T12–T15) and @spec.Schedules.I11 (tests T2).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R6
+              to @spec.Records.R8, @spec.Records.R12, @spec.Records.R13, @spec.Records.R19 and @spec.Schedules.R14; the
+              Invariants its tests check after every step are @spec.Records.I3, @spec.Records.I4, @spec.Records.I11 to
+              @spec.Records.I13, @spec.Records.I15, @spec.Records.I17 (tests T1–T3, T8–T10, T12–T15) and
+              @spec.Schedules.I11 (tests T2).
     T22
         title       CLI check, explain and graph
         status      done
@@ -404,10 +404,10 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Types.R4 to @spec.Types.R6 and @spec.Host.R13; the Invariants its tests check after every step are
-              @spec.Types.I6, @spec.Types.I8, @spec.Types.I9, @spec.Types.I14 (tests T4, T6, T8, T9) and @spec.Host.I22.
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R4 to
+              @spec.Types.R6 and @spec.Host.R13; the Invariants its tests check after every step are @spec.Types.I6,
+              @spec.Types.I8, @spec.Types.I9, @spec.Types.I14 (tests T4, T6, T8, T9) and @spec.Host.I22.
     T23
         title       `nub run verify` builds and checks v3
         status      done
@@ -502,8 +502,8 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R3 to @spec.Operations.R5, @spec.Schedules.R8 and @spec.Changes.R19; the Invariants its
               tests check after every step are @spec.Operations.I7, @spec.Operations.I9, @spec.Operations.I10 (tests T1,
               T2), @spec.Schedules.I7 (tests T1, T2) and @spec.Changes.I5.
@@ -631,10 +631,9 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Changes.R8 and @spec.Changes.R20; the Invariants its tests check after every step
-              are @spec.Changes.I16.
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Changes.R8
+              and @spec.Changes.R20; the Invariants its tests check after every step are @spec.Changes.I16.
 
     T77
         title        Declared emits, heard by actor.onEmit and in Stories
@@ -730,10 +729,10 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Changes.R19 and @spec.Changes.R20; the Invariants its tests check after every step are
-              @spec.Changes.I5, @spec.Changes.I14 and @spec.Changes.I16.
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Changes.R19
+              and @spec.Changes.R20; the Invariants its tests check after every step are @spec.Changes.I5,
+              @spec.Changes.I14 and @spec.Changes.I16.
     T89
         title       Slice: Foundations
         status      done
@@ -862,11 +861,11 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Records.R4 with R5, R9–R11, R14, R15, R17, R20, R21, I1–I3, I5, I8–I10, I14 of the same Spec; the
-              Invariants its tests check after every step are @spec.Records.I1 with I2, I3, I5, I6, I8–I10, I14, I16,
-              I18, I19 (tests T1–T3, T5–T10, T15).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Records.R4
+              with R5, R9–R11, R14, R15, R17, R20, R21, I1–I3, I5, I8–I10, I14 of the same Spec; the Invariants its
+              tests check after every step are @spec.Records.I1 with I2, I3, I5, I6, I8–I10, I14, I16, I18, I19 (tests
+              T1–T3, T5–T10, T15).
     T95
         title           Callback results checked before they enter a turn
         status          tombstone
@@ -1038,10 +1037,10 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Host.R8, @spec.Host.I23 and @spec.Types.R15; the Invariants its tests check after every step are
-              @spec.Host.I13, @spec.Host.I15, @spec.Host.I23 (tests T1, T2, T5, T8) and @spec.Types.I3 (tests T2).
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R8,
+              @spec.Host.I23 and @spec.Types.R15; the Invariants its tests check after every step are @spec.Host.I13,
+              @spec.Host.I15, @spec.Host.I23 (tests T1, T2, T5, T8) and @spec.Types.I3 (tests T2).
     T99
         title       Runtime life completed: unsettledWrites, cleanup failures, forgotten holds and disposal order
         status      done
@@ -1168,8 +1167,8 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R9 and @spec.Operations.R13; the Invariants its tests check after every step are
               @spec.Operations.I17 and @spec.Operations.I18 (tests T3, T5, T6).
     T102
@@ -1529,10 +1528,10 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Changes.R12 with R13, R16, I1, I2, I8, I10, I11 of the same Spec; the Invariants its tests check
-              after every step are @spec.Changes.I1 with I2, I8, I10, I11 (tests T1, T6, T10).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Changes.R12
+              with R13, R16, I1, I2, I8, I10, I11 of the same Spec; the Invariants its tests check after every step are
+              @spec.Changes.I1 with I2, I8, I10, I11 (tests T1, T6, T10).
     T110
         title       Fan-out into .each copies and FanOutNeverHandled (slice 3d)
         status      done
@@ -1571,10 +1570,9 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Changes.R15 with I6 of the same Spec; the Invariants its tests check after every step
-              are @spec.Changes.I6.
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Changes.R15
+              with I6 of the same Spec; the Invariants its tests check after every step are @spec.Changes.I6.
 
     T111
         title       Fixtures in real browsers: minimal React, Chrome and Safari
@@ -1625,9 +1623,9 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover the four
-              React conditions with the Provider grace as a core alarm (@proposal.host-foundations-consult Q5) and
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover the four React
+              conditions with the Provider grace as a core alarm (@proposal.host-foundations-consult Q5) and
               @spec.Host's rules the binding and the browser runs rely on, named by this Task's requirements lead;
               @task.V3.T156 owns the publication and edge rules.
         comment     2026-11-24T03:12:28Z
@@ -1724,10 +1722,10 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Host.R5 with R7, I11, I12 of the same Spec; the Invariants its tests check after every step are
-              @spec.Host.I9 with I11, I12 (tests T1, T2, T7–T9).
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R5 with
+              R7, I11, I12 of the same Spec; the Invariants its tests check after every step are @spec.Host.I9 with I11,
+              I12 (tests T1, T2, T7–T9).
     T113
         title       The typed machine (a): the face, derived types and no config echo
         status      done
@@ -1838,8 +1836,8 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types
               (R1–R3, R8's type side, R10, R15, I1–I3); the Invariants its tests check after every step are @spec.Types
               (I1–I3; tests T1–T3).
     T117
@@ -1882,10 +1880,10 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Host.R10, @spec.Host.I18, @spec.Schedules.R17, @spec.Schedules.I18; the Invariants its tests check
-              after every step are @spec.Host.I18 (tests T3) and @spec.Schedules.I18 (tests T8).
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R10,
+              @spec.Host.I18, @spec.Schedules.R17, @spec.Schedules.I18; the Invariants its tests check after every step
+              are @spec.Host.I18 (tests T3) and @spec.Schedules.I18 (tests T8).
     T118
         title       Schedule issues derived from timer state, proven by sequence tests
         status      done
@@ -1991,10 +1989,10 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Schedules.R1 to @spec.Schedules.R17 and @spec.Schedules.I1 to @spec.Schedules.I18; the Invariants
-              its tests check after every step are @spec.Schedules.I1 to @spec.Schedules.I18 (tests T1–T8).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Schedules.R1
+              to @spec.Schedules.R17 and @spec.Schedules.I1 to @spec.Schedules.I18; the Invariants its tests check after
+              every step are @spec.Schedules.I1 to @spec.Schedules.I18 (tests T1–T8).
 
     T119
         title       Turn parts: the walk, the applier, alarms and mail
@@ -2105,10 +2103,10 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover every rule
-              and invariant of the Spec line above; the Invariants its tests check after every step are @spec.Changes.I1
-              to @spec.Changes.I17 (tests T2 to T8, T10 to T14).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover every rule and
+              invariant of the Spec line above; the Invariants its tests check after every step are @spec.Changes.I1 to
+              @spec.Changes.I17 (tests T2 to T8, T10 to T14).
 
     T120
         title       Declared schedules: the runtime half
@@ -2149,9 +2147,9 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover every rule
-              and invariant of the Spec line above; the Invariants its tests check after every step are @spec.Types.I8,
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover every rule and
+              invariant of the Spec line above; the Invariants its tests check after every step are @spec.Types.I8,
               @spec.Types.I11, @spec.Types.I13, @spec.Types.I14 (tests T1, T2, T4, T5, T9) and @spec.Schedules.I11,
               @spec.Schedules.I14 (tests T2, T7).
     T121
@@ -2224,13 +2222,13 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover every rule
-              and invariant of the Spec line above; the Invariants its tests check after every step are
-              @spec.Operations.I8, @spec.Operations.I11, @spec.Operations.I13 to @spec.Operations.I16,
-              @spec.Operations.I18, @spec.Operations.I20, @spec.Operations.I21, @spec.Operations.I23 (tests T1 to T6)
-              and @spec.Records.I1, @spec.Records.I4 to @spec.Records.I7, @spec.Records.I11, @spec.Records.I16,
-              @spec.Records.I18 (tests T1 to T6, T9 to T15).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover every rule and
+              invariant of the Spec line above; the Invariants its tests check after every step are @spec.Operations.I8,
+              @spec.Operations.I11, @spec.Operations.I13 to @spec.Operations.I16, @spec.Operations.I18,
+              @spec.Operations.I20, @spec.Operations.I21, @spec.Operations.I23 (tests T1 to T6) and @spec.Records.I1,
+              @spec.Records.I4 to @spec.Records.I7, @spec.Records.I11, @spec.Records.I16, @spec.Records.I18 (tests T1 to
+              T6, T9 to T15).
     T122
         title       Read entries and read slots
         status      done
@@ -2297,11 +2295,11 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover every rule
-              and invariant of the Spec line above; the Invariants its tests check after every step are
-              @spec.Operations.I1 to @spec.Operations.I10, @spec.Operations.I12, @spec.Operations.I22,
-              @spec.Operations.I24, @spec.Operations.I25 (tests T1, T2, T4, T5, T7).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover every rule and
+              invariant of the Spec line above; the Invariants its tests check after every step are @spec.Operations.I1
+              to @spec.Operations.I10, @spec.Operations.I12, @spec.Operations.I22, @spec.Operations.I24,
+              @spec.Operations.I25 (tests T1, T2, T4, T5, T7).
     T123
         title       Placements and release
         status      done
@@ -2356,8 +2354,8 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R8, @spec.Operations.I4, @spec.Operations.I11, @spec.Operations.I22; the Invariants its
               tests check after every step are @spec.Operations.I4, @spec.Operations.I11 and @spec.Operations.I22 (tests
               T1, T2, T4, T5).
@@ -2411,8 +2409,8 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R12, @spec.Operations.I24, @spec.Records.R8, @spec.Records.R18, @spec.Records.I12,
               @spec.Records.I19; the Invariants its tests check after every step are @spec.Operations.I24 (tests T4),
               @spec.Records.I12 and @spec.Records.I19 (tests T8, T14, T15).
@@ -2459,10 +2457,10 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Changes.R19, @spec.Changes.I5, @spec.Host.R3, @spec.Host.I4; the Invariants its tests check after
-              every step are @spec.Changes.I5, @spec.Changes.I14 and @spec.Host.I4 (tests T1, T8).
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Changes.R19,
+              @spec.Changes.I5, @spec.Host.R3, @spec.Host.I4; the Invariants its tests check after every step are
+              @spec.Changes.I5, @spec.Changes.I14 and @spec.Host.I4 (tests T1, T8).
     T128
         title       Fragment emits
         status      done
@@ -2501,10 +2499,9 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Changes.R19; the Invariants its tests check after every step are @spec.Changes.I5
-              and @spec.Changes.I14.
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Changes.R19;
+              the Invariants its tests check after every step are @spec.Changes.I5 and @spec.Changes.I14.
     T129
         title       UI primitives wave 2: toaster
         status      done
@@ -2538,8 +2535,8 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Schedules.R8, @spec.Schedules.R11, @spec.Schedules.R12, @spec.Changes.R19; the Invariants its tests
               check after every step are @spec.Schedules.I5, @spec.Schedules.I7, @spec.Schedules.I15 (tests T1, T3–T6),
               @spec.Changes.I5 and @spec.Changes.I14.
@@ -2576,10 +2573,10 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Changes.R12, @spec.Changes.R13; the Invariants its tests check after every step are
-              @spec.Changes.I1, @spec.Changes.I2 and @spec.Changes.I11 (tests T1, T6).
+              none", with why; each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Changes.R12,
+              @spec.Changes.R13; the Invariants its tests check after every step are @spec.Changes.I1, @spec.Changes.I2
+              and @spec.Changes.I11 (tests T1, T6).
     T131
         title       Construction trust: the doors
         status      done
@@ -2626,8 +2623,8 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R10, @spec.Operations.I19, @spec.Types.R11, @spec.Types.I4, @spec.Types.I5; the
               Invariants its tests check after every step are @spec.Operations.I19 (tests T5, T6) and @spec.Types.I4,
               @spec.Types.I5, @spec.Types.I7, @spec.Types.I14 (tests T4, T7–T9).
@@ -2735,10 +2732,9 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Types.R8, @spec.Types.I13, @spec.Schedules.R14 and @spec.Schedules.R16 across every
-              migrated fixture.
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R8,
+              @spec.Types.I13, @spec.Schedules.R14 and @spec.Schedules.R16 across every migrated fixture.
 
     T141
         title       Bench loads again: the testing entry imports no test runner
@@ -2890,10 +2886,10 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Types.R7, @spec.Types.R13, @spec.Types.R14, @spec.Types.I4, @spec.Types.I10; the Invariants its
-              tests check after every step are @spec.Types.I4 and @spec.Types.I10 (tests T5, T7, T9, T10).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R7,
+              @spec.Types.R13, @spec.Types.R14, @spec.Types.I4, @spec.Types.I10; the Invariants its tests check after
+              every step are @spec.Types.I4 and @spec.Types.I10 (tests T5, T7, T9, T10).
     T144
         title       The typed machine (c): every hand-typed site swept, and a lint rule keeps them gone
         status      done
@@ -2971,10 +2967,9 @@ tasks
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; type tests show the
               feature is typed fully and correctly, the way a user would expect (two-sided pins, no annotations needed
-              in user code); each new runtime rule has a planted fault its own target tests catch. See the existing
-              tests (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
-              @spec.Types.R1 and @spec.Types.I1; the Invariants its tests check after every step are @spec.Types.I1
-              (tests T1, T3).
+              in user code); each new runtime rule has a Story of its wrong ending. See the existing tests
+              (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Types.R1 and
+              @spec.Types.I1; the Invariants its tests check after every step are @spec.Types.I1 (tests T1, T3).
 
     T145
         title       Planted faults: runtime rules only, judged by their targets
@@ -3119,8 +3114,8 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. The last line names
-              the Spec Requirements covered and the Invariants checked after every step.
+              none", with why; each new runtime rule has a Story of its wrong ending. The last line names the Spec
+              Requirements covered and the Invariants checked after every step.
     T150
         title       Write rows complete and typed, and a typed row lookup
         status      draft
@@ -3157,8 +3152,8 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. The last line names
-              the Spec Requirements covered and the Invariants checked after every step.
+              none", with why; each new runtime rule has a Story of its wrong ending. The last line names the Spec
+              Requirements covered and the Invariants checked after every step.
         comment     2026-11-24T06:24:09Z
             Routed from the erased-type sweep (orchestrator, 2026-11-24): ReadRow has data: unknown, key: Values, error:
             unknown (core/rows.ts:25-34), the element of Snapshot.operations and Cut.inspection; Row.progress is unknown
@@ -3211,8 +3206,8 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. The last line names
-              the Spec Requirements covered and the Invariants checked after every step.
+              none", with why; each new runtime rule has a Story of its wrong ending. The last line names the Spec
+              Requirements covered and the Invariants checked after every step.
         comment     2026-11-24T14:36:41Z
             Suspected defect, to verify first as an inverted test titled by its rule (orchestrator, 2026-11-24, from
             @proposal.core-incremental-algorithms Q6): instance schedules never hear a lane move, because
@@ -3263,8 +3258,8 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. The last line names
-              the Spec Requirements covered and the Invariants checked after every step.
+              none", with why; each new runtime rule has a Story of its wrong ending. The last line names the Spec
+              Requirements covered and the Invariants checked after every step.
         comment     2026-11-24T02:11:32Z
             Routed from the Fragments close review (orchestrator, 2026-11-24): a dropped refetch leaves no record,
             though the Operations Spec says it should; add it with the read placement items.
@@ -3356,8 +3351,8 @@ tasks
               follow @convention.public-types (PT1 to PT8), stated in the Task's "Types:" item: each public word the
               Task adds or changes, its expected type, and a user snippet that types with no annotation, pinned
               two-sided in `tests/types/` from the requirements commit; a Task that adds no public word says "Types:
-              none", with why; each new runtime rule has a planted fault its own target tests catch. Covers
-              @spec.Changes.R16 and its End table.
+              none", with why; each new runtime rule has a Story of its wrong ending. Covers @spec.Changes.R16 and its
+              End table.
 
     T154
         title       CLI graph and explain
@@ -3386,8 +3381,8 @@ tasks
             - Correctness: a corresponding fixture app exists that uses the feature (a whole app written the way a user
               would write it; see @convention.fixture-catalog for the apps and how to build them); a Story tests that
               fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its public types
-              follow the public types convention (@convention.public-types); each new runtime rule has a planted fault
-              its own target tests catch.
+              follow the public types convention (@convention.public-types); each new runtime rule has a Story of its
+              wrong ending.
         comment     2026-11-25T01:33:45Z
             [decided: agent orchestrator 2026-11-25] From @proposal.check-rules-audit: drop the six check rows that can
             never fire (MissingEvents, BareFunction, MissingService, PropsOnSharedActor, NameNeedsInput, WrongProvider)
@@ -3594,10 +3589,10 @@ tasks
               the requirements commit; or "Types: none", with why.
             - Correctness: a corresponding fixture app exists that uses the feature (see @convention.fixture-catalog); a
               Story tests that fixture's feature, plus the Spec's Story of the wrong ending; a test runs the Story; its
-              public types follow @convention.public-types (PT1 to PT8); each new runtime rule has a planted fault its
-              own target tests catch. Tests cover @spec.Host.R1 with R2–R4, R6, I1–I10, I19, I20, I24 of the same Spec,
-              and @spec.Types.R13 with I4; the Invariants its tests check after every step are @spec.Host.I1 with
-              I2–I10, I19, I20, I24 (tests T1, T2, T4–T9).
+              public types follow @convention.public-types (PT1 to PT8); each new runtime rule has a Story of its wrong
+              ending. Tests cover @spec.Host.R1 with R2–R4, R6, I1–I10, I19, I20, I24 of the same Spec, and
+              @spec.Types.R13 with I4; the Invariants its tests check after every step are @spec.Host.I1 with I2–I10,
+              I19, I20, I24 (tests T1, T2, T4–T9).
 
     T157
         title       Debugger rung 1 prototype, proven on an agent evaluation
