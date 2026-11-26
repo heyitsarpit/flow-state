@@ -11,6 +11,14 @@ const subjectAt = (subject: string) =>
     ? Option.none<AddressKey>()
     : Option.map(addressOf(subject), (address) => addressKey(address));
 
+// Where a read-back ending is routed from: the active leaf, or the instance whose subject it was
+// saved under, whose scope hears it once one is there.
+const routeAt = (subject: Option.Option<AddressKey>) =>
+  Option.match(subject, {
+    onNone: () => Route.Current(),
+    onSome: (at) => Route.From({ owner: OwnedBy.Scope({ at }) }),
+  });
+
 import type { SavedEnding, SavedHead, SavedLane, SavedRow, Work } from "./record-shape.ts";
 import { isUnencodableDecline } from "./record-work.ts";
 import { Decline } from "./vocabulary.ts";
@@ -167,7 +175,7 @@ const restored = (
   const { contract, text } = where;
   const subject = subjectAt(where.subject);
   const id = laneId(actor, operation.name, text, subject);
-  const ended = { actor, operation: operation.name, route: Route.Current(), kept: false };
+  const ended = { actor, operation: operation.name, route: routeAt(subject), kept: false };
 
   const queued = lane.queue.map(
     (input) =>
@@ -314,7 +322,12 @@ const resolveLane = (
 const resolveRow = (compiled: Compiled, actor: ActorId, row: SavedRow, stepped: boolean) => {
   const operation = operationAt(compiled, row.subject, row.contract, stepped);
 
-  const common = { actor, route: Route.Current(), kept: row.kept, ...endingOf(row.ending) };
+  const common = {
+    actor,
+    route: routeAt(subjectAt(row.subject)),
+    kept: row.kept,
+    ...endingOf(row.ending),
+  };
 
   if (row.keyText === undefined || row.rest === undefined)
     return Option.filter(

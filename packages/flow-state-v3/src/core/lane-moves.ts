@@ -17,7 +17,7 @@ import {
   type Lane,
   type LaneId,
   type Queued,
-  type OwnedBy,
+  OwnedBy,
   Phase,
   sentBefore,
 } from "./world.ts";
@@ -65,9 +65,14 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     input: Option.some(input),
   });
 
+  // Where an ending the active leaf hears is routed from: an instance's work from its instance,
+  // whose scope hears it after its lane is gone.
+  const currentOf = (owner: OwnedBy) =>
+    OwnedBy.$is("Scope")(owner) ? Route.From({ owner }) : Route.Current();
+
   // Where an ending of work an activation owns is routed from: that activation while the Runtime
   // is open, the active leaf once it is disposing.
-  const fromOwner = (owner: OwnedBy) => (open() ? Route.From({ owner }) : Route.Current());
+  const fromOwner = (owner: OwnedBy) => (open() ? Route.From({ owner }) : currentOf(owner));
 
   const operationOf = (actor: ActorId, name: string) => lookup(tx.machines, actor.machine, name);
 
@@ -121,7 +126,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       channel: "notSent",
       reason: why,
       value: { why },
-      route: Route.Current(),
+      route: currentOf(head.owner),
     });
 
   const invoke = (at: At, lane: Lane, retryCount: number) => {
@@ -230,16 +235,16 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       Held: () => defect("a Held head is released, never displaced"),
     });
 
-  // The input of the commit a cue brings: a declined commit's row keeps it with its key. Only a
-  // commit is ever declined.
+  // The commit a cue brings: a declined commit's row keeps its input with its key and is heard in
+  // its owner's scope. Only a commit is ever declined.
   const committed = (cue: Cue) => {
     const notACommit = () => defect(`the lane's table declines only a commit, not ${cue._tag}`);
 
     return Cue.$match(cue, {
-      CommitReject: ({ input }) => input,
-      CommitLatest: ({ input }) => input,
-      CommitSerialize: ({ input }) => input,
-      CommitCancel: ({ input }) => input,
+      CommitReject: (commit) => commit,
+      CommitLatest: (commit) => commit,
+      CommitSerialize: (commit) => commit,
+      CommitCancel: (commit) => commit,
       Retry: notACommit,
       Cancel: notACommit,
       TurnEnded: notACommit,
@@ -295,15 +300,18 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
       },
       // A declined commit has no Attempt and no lane; its ending is a row like any other.
-      Decline: ({ why }) =>
-        void ledger.owe({
-          ...oweOf(at, Option.none(), committed(cue)),
+      Decline: ({ why }) => {
+        const { input, owner } = committed(cue);
+
+        ledger.owe({
+          ...oweOf(at, Option.none(), input),
           lane: Option.none(),
           channel: "notSent",
           reason: why,
           value: { why },
-          route: Route.Current(),
-        }),
+          route: currentOf(owner),
+        });
+      },
       // A head the disposal holds is saved Held, so the next boot wakes no one for it.
       Become: ({ phase }) => {
         const lane = laneAt(at);
@@ -343,7 +351,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
           channel: "unknown",
           reason: "StorageFailure",
           value: { why: "StorageFailure" },
-          route: Route.Current(),
+          route: currentOf(lane.head.owner),
         });
       },
       // Every hold writes the Held head's record, not in flight.
@@ -398,7 +406,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         ...oweOf(at, attempt, d.head.input),
         lane: Option.some(d.lane),
         ...ending,
-        route: ending.channel === "notSent" ? Route.Current() : fromOwner(d.head.owner),
+        route: ending.channel === "notSent" ? currentOf(d.head.owner) : fromOwner(d.head.owner),
       });
 
       return;
@@ -481,7 +489,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         channel: "notSent",
         reason: why,
         value: { why },
-        route: Route.Current(),
+        route: currentOf(queued.owner),
       });
   };
 

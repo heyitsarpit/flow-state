@@ -5,8 +5,8 @@ const ENDING = "tests/turn/ending-turn-commands.test.ts";
 const COMMENTS = "tests/kanban/comment.test.ts";
 
 /**
- * The last will's planted faults: what an instance's end releases of the work on its lanes, and
- * the turns that would issue work into an instance they end.
+ * The last will's planted faults: what an instance's end releases of the work on its lanes, the
+ * turns that would issue work into an instance they end, and the place its owed endings are heard.
  */
 export const endingFaults: ReadonlyArray<Fault> = [
   {
@@ -90,6 +90,32 @@ export const endingFaults: ReadonlyArray<Fault> = [
         file: "src/compile-slots.ts",
         find: "        leaves(alternative.target, s.at)",
         replace: "        leaves(Option.none(), s.at)",
+      },
+    ],
+  },
+  {
+    name: "unsent-ending-loses-scope",
+    tests: ["tests/chat/composer.test.ts"],
+    says: "a copy's never-sent ending is routed from the active leaf, so once its lane is gone it is saved under the root and no later copy at its place hears it",
+    rule: "Changes R3, R17",
+    edits: [
+      {
+        file: "src/core/lane-moves.ts",
+        find: '    OwnedBy.$is("Scope")(owner) ? Route.From({ owner }) : Route.Current();',
+        replace: "    Route.Current();",
+      },
+    ],
+  },
+  {
+    name: "read-back-ending-loses-scope",
+    tests: ["tests/chat/composer.test.ts"],
+    says: "an ending read back under a copy's subject is routed from the active leaf, so the root hears it at the boot instead of the next copy at its place",
+    rule: "Changes R3, R17",
+    edits: [
+      {
+        file: "src/core/admit-work.ts",
+        find: "    onSome: (at) => Route.From({ owner: OwnedBy.Scope({ at }) }),",
+        replace: "    onSome: () => Route.Current(),",
       },
     ],
   },
