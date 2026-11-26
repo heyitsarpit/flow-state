@@ -440,3 +440,12 @@ note 2026-11-26T14:29:54Z
 
 note 2026-11-26T16:22:19Z
     Amendment (2026-11-26, user): removed the unread user-page stop on slice close; Q1 and P5 start stops stay as is.
+
+note 2026-11-26T16:28:59Z
+    T111 handed over in review at 8f59af98a (code 6f1e703b7; Chrome 51/51, Safari 51/51, 0 unhandled errors); sending
+    close review to T111 reviewing lead.
+
+note 2026-11-26T16:34:47Z
+    [decided: user 2026-11-26] Slice execution modes: T148 full process with two-sided vitest type tests; T169
+    no-runtime-state (1 builder + 1 close review, then add CLI debug docs to AGENTS.md & epic.task); T98 checklist-only
+    build + thorough multi-flash (4 sidecars) close review; T137 & T25 full cycle.
