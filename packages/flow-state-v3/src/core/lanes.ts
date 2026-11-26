@@ -3,11 +3,12 @@ import { Cue, LaneState, Move } from "./cells.ts";
 import { type Concurrency, Operation, type ReadWrite, type Values } from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";
 import { type Member, MemberTarget } from "./evidence.ts";
-import { type At, keyTextOf, makeMoves, cueMoves, onWireAs, awaits } from "./lane-moves.ts";
+import { type At, keyTextOf, makeMoves } from "./lane-moves.ts";
+import { awaits, cueMoves, onWireAs } from "./lane-phases.ts";
 import { keptOn, type LedgerSteps, Route } from "./ledger.ts";
 import { LaneView, Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
-import { type AddressKey, addressOf, slotPathOf } from "./instances.ts";
+import { type AddressKey, addressOf, slotPathOf, subjectKeyOf } from "./instances.ts";
 import { operationAt } from "./instance-steps.ts";
 
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
@@ -56,7 +57,9 @@ export const makeLanes = (
   const { lanesOf } = tx;
 
   const moves = makeMoves(tx, persistence, ledger);
-  const { operationOf, atOf, report, applyDisplaced, endQueue, dropQueued } = moves;
+
+  const { operationOf, atOf, report, applyDisplaced, endQueue, releaseQueued, leaveDisplaced } =
+    moves;
 
   // A cue on a lane. The head's Attempt moves its optimistic updates as it goes: by its answer's
   // channel and reason, or removed when a cancel interrupts it, or it is displaced, replaced or
@@ -157,8 +160,15 @@ export const makeLanes = (
       onSome: (a) => void apply(a, cue),
     });
 
-  // A commit declined before its lane's table: no Attempt, no lane, one owed row.
-  const decline = (actor: ActorId, operation: string, why: Decline, input: Values) =>
+  // A commit declined before its lane's table: no Attempt, no lane, one owed row, heard by the
+  // subject of the commit's owner.
+  const decline = (
+    actor: ActorId,
+    operation: string,
+    why: Decline,
+    input: Values,
+    owner: OwnedBy,
+  ) =>
     void ledger.owe({
       actor,
       life: Option.none(),
@@ -170,6 +180,7 @@ export const makeLanes = (
       reason: why,
       value: { why },
       route: Route.Current(),
+      scope: subjectKeyOf(owner),
     });
 
   const carriedOf = (actor: ActorId) => tx.world().carried.get(actorKey(actor)) ?? [];
@@ -207,14 +218,14 @@ export const makeLanes = (
     // An input or key with no encoded form, or a persisted identity in a Runtime without
     // persistence, declines before the lane's table: nothing is sent or saved.
     if (Option.isNone(text) || !encodes) {
-      decline(incarnation.actor, operation.name, "Unencodable", input);
+      decline(incarnation.actor, operation.name, "Unencodable", input, owner);
 
       return member;
     }
 
     // A local actor never persists, so it has nothing to decline for.
     if (tx.declaresPersist(incarnation.actor) && !tx.world().persistence) {
-      decline(incarnation.actor, operation.name, "NoPersistence", input);
+      decline(incarnation.actor, operation.name, "NoPersistence", input, owner);
 
       return member;
     }
@@ -223,14 +234,14 @@ export const makeLanes = (
 
     // A work record the boot kept unread cannot be written, so nothing new is acknowledged on it.
     if (workKept(tx.world(), incarnation.actor)) {
-      decline(incarnation.actor, operation.name, "StorageFailure", input);
+      decline(incarnation.actor, operation.name, "StorageFailure", input, owner);
 
       return member;
     }
 
     // A carried lane, which the boot could not read, still holds its key until a cancel clears it.
     if (carriedOn(incarnation.actor, operation.name, text.value)) {
-      decline(incarnation.actor, operation.name, "Rejected", input);
+      decline(incarnation.actor, operation.name, "Rejected", input, owner);
 
       return member;
     }
@@ -239,7 +250,7 @@ export const makeLanes = (
     // cancel policy the newer commit wins, so the lane's Kept rows are let go instead.
     if (keptOn(tx.world().owed, incarnation.actor, id)) {
       if (policyOf(operation) !== "cancel") {
-        decline(incarnation.actor, operation.name, "Rejected", input);
+        decline(incarnation.actor, operation.name, "Rejected", input, owner);
 
         return member;
       }
@@ -519,9 +530,11 @@ export const makeLanes = (
   return {
     membersOf,
     atOf,
-    dropQueued,
-    // A head an ended instance cancelled steps aside for the ending turn's queued work.
-    stepAside: (at: At) => void apply(at, Cue.Yield()),
+    releaseQueued,
+    leaveDisplaced,
+    // A head an ended instance releases on leave: on the wire it steps aside for the ending turn's
+    // queued work, else it is released.
+    leave: (at: At) => void apply(at, Cue.Leave()),
     commit,
     retry,
     cancel,

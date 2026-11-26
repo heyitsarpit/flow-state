@@ -1,8 +1,8 @@
-import { Option } from "effect";
 import type { Instance } from "./instances.ts";
 import { slotPathOf } from "./instances.ts";
 import type { LaneSteps } from "./lanes.ts";
-import { pick, type Tx } from "./tx.ts";
+import type { LedgerSteps } from "./ledger.ts";
+import type { Tx } from "./tx.ts";
 import {
   type ActorId,
   type Head,
@@ -12,6 +12,7 @@ import {
   OwnedBy,
   Phase,
   type Queued,
+  sameActor,
 } from "./world.ts";
 
 /**
@@ -32,7 +33,7 @@ export const NO_WORK: EarlierWork = { heads: new Map(), queued: new Set() };
  * What an ended instance's listed cancels release: only the work on its lanes commanded before the
  * turn that ended it. One owner decides that scope, for a turn's ends and an actor's end alike.
  */
-export const makeReleases = (tx: Tx, lanes: LaneSteps) => {
+export const makeReleases = (tx: Tx, lanes: LaneSteps, ledger: LedgerSteps) => {
   /**
    * The work on an identity's lanes now: taken before a turn's members run, it is what the turn's
    * ends may release; taken at an actor's end, it is all of it.
@@ -58,42 +59,24 @@ export const makeReleases = (tx: Tx, lanes: LaneSteps) => {
     );
   };
 
-  // One lane's release: its earlier queued commits end NotSent Cancelled, and an earlier head is
-  // cancelled by its cell; a head left awaiting its interrupted call steps aside for the work the
-  // ending turn queued behind it.
-  const release = (
-    incarnation: Incarnation,
-    instance: Instance,
-    id: LaneId,
-    lane: Lane,
-    earlier: EarlierWork,
-  ) => {
+  // One lane's release, recorded in the turn that ends the instance: its earlier queued commits
+  // end as evidence, and an earlier head is released, one on the wire stepping aside for the work
+  // the ending turn queued behind it.
+  const release = (id: LaneId, lane: Lane, earlier: EarlierWork) => {
     const at = lanes.atOf(id, lane);
 
-    lanes.dropQueued(at, (queued) => earlier.queued.has(queued), "Cancelled");
+    lanes.releaseQueued(at, (queued) => earlier.queued.has(queued));
 
     if (!headEarlier(id, lane, earlier)) return;
 
-    for (const op of Option.toArray(
-      Option.fromUndefinedOr(
-        tx.machines.get(incarnation.actor.machine)?.operations.get(lane.operation),
-      ),
-    ))
-      lanes.cancel(
-        incarnation,
-        op,
-        Option.some(pick(lane.head.input, op.keyFields)),
-        Option.none(),
-        Option.some(instance.at),
-      );
-
-    if ((tx.world().lanes.get(id)?.queue.length ?? 0) > 0) lanes.stepAside(at);
+    lanes.leave(at);
   };
 
   /**
    * Applies a cancel an ended instance's `whenAbandoned` lists to every lane of the operation that
-   * the instance owns, each at its own key, releasing only the work in `earlier`. Work the ending
-   * turn commanded, a commit or a retry, goes out.
+   * the instance owns, each at its own key, releasing only the work in `earlier`, with every head
+   * of it a commit displaced, and lets the operation's Kept rows at the instance's address go. Work
+   * the ending turn commanded, a commit or a retry, goes out.
    */
   const releaseOwned = (
     incarnation: Incarnation,
@@ -103,13 +86,19 @@ export const makeReleases = (tx: Tx, lanes: LaneSteps) => {
   ) => {
     const name = `${slotPathOf(instance)}.${operation}`;
 
+    // A head of the operation the instance owns, on its lane or displaced from it.
+    const owned = (work: { readonly operation: string; readonly head: Head }) =>
+      work.operation === name &&
+      OwnedBy.$is("Scope")(work.head.owner) &&
+      work.head.owner.at === instance.at;
+
     for (const [id, lane] of tx.lanesOf(incarnation.actor))
-      if (
-        lane.operation === name &&
-        OwnedBy.$is("Scope")(lane.head.owner) &&
-        lane.head.owner.at === instance.at
-      )
-        release(incarnation, instance, id, lane, earlier);
+      if (owned(lane)) release(id, lane, earlier);
+
+    for (const [key, d] of Array.from(tx.world().displaced))
+      if (sameActor(d.actor, incarnation.actor) && owned(d)) lanes.leaveDisplaced(key);
+
+    ledger.letGoKeptAt(incarnation.actor, name, instance.at);
   };
 
   /**

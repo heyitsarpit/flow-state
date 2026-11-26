@@ -36,7 +36,7 @@ const FORBIDDEN: ReadonlyArray<readonly [(c: Cell) => boolean, string]> = [
   ],
   [
     ({ r, phase }) => phase === "Withdrawing" && !r.cancelsAcknowledging,
-    "no cancel reaches a head while it is Acknowledging (the fixture's machine)",
+    "no cancel withdraws a head while it is Acknowledging (the fixture's machine; a release on leave lets it go, WriteLanes R16)",
   ],
   [
     ({ r, phase }) => phase === "Recapturing" && !r.resends,

@@ -30,7 +30,8 @@ import {
 import { makeEntryWrites } from "./entry-writes.ts";
 import { Act } from "./evidence-of.ts";
 import { CallResult } from "./input.ts";
-import { type LedgerSteps, Origin, Route } from "./ledger.ts";
+import { type LedgerSteps, Origin, routeFrom } from "./ledger.ts";
+import { subjectKeyOf } from "./instances.ts";
 import { readKeyOf } from "./placings.ts";
 import type { Tx } from "./tx.ts";
 import {
@@ -117,7 +118,8 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
         attempt: Option.none(),
         lane: Option.none(),
         ...rowEnding(ending),
-        route: Route.From({ owner: to.owner }),
+        route: routeFrom(to.owner),
+        scope: subjectKeyOf(to.owner),
       },
       origin,
     );

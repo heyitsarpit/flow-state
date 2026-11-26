@@ -20,7 +20,7 @@ export const draftFragments = {
       reach: {
         writes: true,
         persisted: true,
-        cancelsAcknowledging: true,
+        cancelsAcknowledging: false,
         retainsUnknown: true,
         storesBeside: false,
         resends: false,

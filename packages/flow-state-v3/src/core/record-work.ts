@@ -16,9 +16,9 @@ import {
   laneOperation,
   Phase,
   type Queued,
-  OwnedBy,
   subjectOf,
 } from "./world.ts";
+import { subjectKeyOf } from "./instances.ts";
 
 type Json = Schema.Json;
 
@@ -94,9 +94,6 @@ export type Entry = {
   readonly lane: LaneJson;
 };
 
-// The subject a lane's work is saved under: its owner instance's address, "" for the root's.
-const subjectOfOwner = (owner: OwnedBy) => (OwnedBy.$is("Scope")(owner) ? owner.at : "");
-
 // Each queued input's saved rest and its written form, by its operation. A Queued is immutable and
 // its rest reads only its input, so a lane that moves its queue encodes only the inputs queued
 // since its last write.
@@ -162,7 +159,7 @@ const laneEntry = (operation: Operation, lane: Lane, unknown: Option.Option<Owed
     };
 
     return {
-      subject: subjectOfOwner(lane.head.owner),
+      subject: subjectKeyOf(lane.head.owner),
       contract: operation.contract,
       keyText: text,
       lane: { head: Option.some(head), queue, displaced: [] },
@@ -191,7 +188,7 @@ const displacedEntry = (operation: Operation, d: Displaced) =>
       onNone: () => Result.fail("displaced"),
       onSome: ({ text, rest }) =>
         Result.succeed({
-          subject: subjectOfOwner(d.head.owner),
+          subject: subjectKeyOf(d.head.owner),
           contract: operation.contract,
           keyText: text,
           lane: { head: Option.none(), queue: [], displaced: [{ attempt: d.head.id, rest }] },

@@ -10,7 +10,7 @@ import { readsOf } from "./reads.ts";
 import { writeCanonical } from "./codec.ts";
 import { create } from "./tree.ts";
 import type { Scheduled } from "./timers.ts";
-import type { ActivationId } from "./world.ts";
+import { type ActivationId, OwnedBy } from "./world.ts";
 
 /**
  * One step of an instance's address: the slot it sits in, and its key under `.each`.
@@ -104,6 +104,12 @@ export const addressOf = (text: string) => {
  * The root's address text.
  */
 export const ROOT: AddressKey = addressKey([]);
+
+/**
+ * The subject an owner's work is kept, saved and heard under: an instance's address for an
+ * instance's work, the root's otherwise. Every lane, row and saved record of the work names it.
+ */
+export const subjectKeyOf = (owner: OwnedBy) => (OwnedBy.$is("Scope")(owner) ? owner.at : ROOT);
 
 /**
  * Whether an instance is live or frozen.

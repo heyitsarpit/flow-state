@@ -1,8 +1,8 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
-import { Route, type Owed } from "./ledger.ts";
+import type { Owed } from "./ledger.ts";
 import { keyFieldsOf, namesOf, operationAt } from "./record-names.ts";
-import { addressKey, addressOf, type AddressKey } from "./instances.ts";
+import { addressKey, addressOf, type AddressKey, ROOT } from "./instances.ts";
 
 // A saved subject as the lanes and rows under it name it: none for the root's, else an instance's
 // address.
@@ -11,13 +11,9 @@ const subjectAt = (subject: string) =>
     ? Option.none<AddressKey>()
     : Option.map(addressOf(subject), (address) => addressKey(address));
 
-// Where a read-back ending is routed from: the active leaf, or the instance whose subject it was
-// saved under, whose scope hears it once one is there.
-const routeAt = (subject: Option.Option<AddressKey>) =>
-  Option.match(subject, {
-    onNone: () => Route.Current(),
-    onSome: (at) => Route.From({ owner: OwnedBy.Scope({ at }) }),
-  });
+// The subject a read-back row is heard by: the instance whose address it was saved under, which
+// hears it once one is there, or the root.
+const scopeAt = (subject: Option.Option<AddressKey>) => Option.getOrElse(subject, () => ROOT);
 
 import type { SavedEnding, SavedHead, SavedLane, SavedRow, Work } from "./record-shape.ts";
 import { isUnencodableDecline } from "./record-work.ts";
@@ -44,7 +40,7 @@ type Key = { readonly [field: string]: Json };
  */
 export type RestoredRow = Omit<
   Owed,
-  "id" | "delivery" | "life" | "origin" | "refusal" | "scope"
+  "id" | "delivery" | "life" | "origin" | "refusal" | "route"
 > & {
   readonly kept: boolean;
 };
@@ -175,7 +171,7 @@ const restored = (
   const { contract, text } = where;
   const subject = subjectAt(where.subject);
   const id = laneId(actor, operation.name, text, subject);
-  const ended = { actor, operation: operation.name, route: routeAt(subject), kept: false };
+  const ended = { actor, operation: operation.name, scope: scopeAt(subject), kept: false };
 
   const queued = lane.queue.map(
     (input) =>
@@ -324,7 +320,7 @@ const resolveRow = (compiled: Compiled, actor: ActorId, row: SavedRow, stepped: 
 
   const common = {
     actor,
-    route: routeAt(subjectAt(row.subject)),
+    scope: scopeAt(subjectAt(row.subject)),
     kept: row.kept,
     ...endingOf(row.ending),
   };

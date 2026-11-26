@@ -15,10 +15,10 @@ import {
   withOne,
 } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
-import { type LedgerSteps, Route } from "./ledger.ts";
+import { type LedgerSteps, routeFrom } from "./ledger.ts";
 import type { Tx } from "./tx.ts";
 import { type ActorId, type Incarnation, type OwnedBy, subjectOf } from "./world.ts";
-import type { AddressKey } from "./instances.ts";
+import { type AddressKey, subjectKeyOf } from "./instances.ts";
 
 /**
  * What the slots need of the entry table: its holds and holders, an entry made for a new hold, a
@@ -125,7 +125,8 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
       channel: "failure",
       reason: "Defect",
       value: undefined,
-      route: Route.From({ owner }),
+      route: routeFrom(owner),
+      scope: subjectKeyOf(owner),
     });
   };
 

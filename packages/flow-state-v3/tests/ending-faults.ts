@@ -62,8 +62,8 @@ export const endingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/cells.ts",
-        find: "    Cancelling: () => Move.StepAside(),",
-        replace: "    Cancelling: stay,",
+        find: "    OnWire: stepAside,",
+        replace: "    OnWire: (head) => Move.Interrupt({ call: head.phase.call }),",
       },
     ],
   },
@@ -95,27 +95,27 @@ export const endingFaults: ReadonlyArray<Fault> = [
   },
   {
     name: "unsent-ending-loses-scope",
-    tests: ["tests/chat/composer.test.ts"],
-    says: "a copy's never-sent ending is routed from the active leaf, so once its lane is gone it is saved under the root and no later copy at its place hears it",
+    tests: ["tests/draft/sections.test.ts"],
+    says: "a copy's never-sent ending is owed to the root, so the copy that started the work never hears it",
     rule: "Changes R3, R17",
     edits: [
       {
         file: "src/core/lane-moves.ts",
-        find: '    OwnedBy.$is("Scope")(owner) ? Route.From({ owner }) : Route.Current();',
-        replace: "    Route.Current();",
+        find: "      ...oweOf(at, Option.some(head.id), head.input, head.owner),",
+        replace: "      ...oweOf(at, Option.some(head.id), head.input, OwnedBy.Root()),",
       },
     ],
   },
   {
     name: "read-back-ending-loses-scope",
-    tests: ["tests/chat/composer.test.ts"],
-    says: "an ending read back under a copy's subject is routed from the active leaf, so the root hears it at the boot instead of the next copy at its place",
+    tests: ["tests/draft/sections.test.ts"],
+    says: "a row read back under a copy's subject is heard by the root, so the root hears it at the boot instead of the copy at its place",
     rule: "Changes R3, R17",
     edits: [
       {
         file: "src/core/admit-work.ts",
-        find: "    onSome: (at) => Route.From({ owner: OwnedBy.Scope({ at }) }),",
-        replace: "    onSome: () => Route.Current(),",
+        find: "    scope: scopeAt(subjectAt(row.subject)),",
+        replace: "    scope: ROOT,",
       },
     ],
   },

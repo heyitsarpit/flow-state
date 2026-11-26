@@ -1,4 +1,5 @@
 import { fragmentFaults } from "./fragment-faults.ts";
+import { copyEndingFaults } from "./copy-ending-faults.ts";
 import { actorFaults } from "./actor-faults.ts";
 import { boundaryFaults } from "./boundary-faults.ts";
 import { consolidationFaults } from "./consolidation-faults.ts";
@@ -167,9 +168,9 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/lane-moves.ts",
-        find: "      Release: () => vacate(at, laneAt(at)),",
+        find: "      Release: () => release(at, laneAt(at)),",
         replace:
-          '      Release: () => {\n        const lane = laneAt(at);\n        vacate(at, lane);\n        ledger.owe({ ...oweOf(at, Option.some(lane.head.id)), lane: Option.none(), channel: "unknown", reason: "Released", value: undefined, route: Route.Current() });\n      },',
+          '      Release: () => {\n        const lane = laneAt(at);\n        release(at, lane);\n        ledger.owe({ ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner), lane: Option.none(), channel: "unknown", reason: "Released", value: undefined, route: Route.Current() });\n      },',
       },
     ],
   },
@@ -283,6 +284,7 @@ const planted: ReadonlyArray<Fault> = [
   ...admissionFaults,
   ...ruleFaults,
   ...fragmentFaults,
+  ...copyEndingFaults,
   ...structureFaults,
   ...constructionFaults,
   ...mixFaults,
@@ -326,9 +328,9 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/lane-moves.ts",
-        find: '      channel: "notSent",\n      reason: why,\n      value: { why },\n      route: currentOf(head.owner),\n    });\n\n  const invoke',
+        find: '      channel: "notSent",\n      reason: why,\n      value: { why },\n      route: Route.Current(),\n    });\n\n  const invoke',
         replace:
-          '      channel: "failure",\n      reason: why,\n      value: { why },\n      route: currentOf(head.owner),\n    });\n\n  const invoke',
+          '      channel: "failure",\n      reason: why,\n      value: { why },\n      route: Route.Current(),\n    });\n\n  const invoke',
       },
     ],
   },

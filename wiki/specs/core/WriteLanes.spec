@@ -306,14 +306,23 @@ requirements
 
     R16  Release on leave
         source  @plan.Operations.O7.
-        must    A key-less O.x.cancel in whenAbandoned marks every lane of that operation for the
-                ending incarnation's subject path releasing, and finishes each: an Attempt on the
-                wire is interrupted, a Held head is released (evidence Released), a never-sent head
-                ends as evidence (as cancel's NotSent, never delivered), a head waiting to re-send
-                returns to Held and is released, and queued commits end as evidence. Later endings
-                apply to the lane and store without being delivered, and a head one of them would
-                leave Held is released. This is the only case where cancel drops a queued commit
+        must    A key-less O.x.cancel in whenAbandoned releases every lane of that operation for the
+                ending incarnation's subject path in the turn that ends it, each earlier head
+                recorded Released there: an Attempt on the wire, cancelled or not, leaves the lane
+                at once, its call interrupted and its answer recorded as evidence; a Held head, a
+                never-sent head and a head waiting to re-send leave the lane as evidence; a head a
+                commit displaced from the lane is released as well, its ending recorded; queued
+                commits end as evidence. Each released Attempt's open rows close as evidence and the
+                operation's Kept rows at that subject are let go, so no copy hears a released
+                Attempt, and a work record that landed the release keeps none of it. Work the ending
+                turn commanded goes out. This is the only case where cancel drops a queued commit
                 without an ending.
+                A new commit on the key may go out before the released call exits, as Replace already
+                allows; for a call that does not stop at once this is two calls on one key.
+                **Released at the End** [decided: agent builder 2026-11-26]: not Releasing until the
+                answer (@proposal.endings-by-copy, "A release on leave is visible when it happens").
+                Why: the I15 run rule sees the release point, and a re-added copy hears nothing of the
+                released work. Reverse: keep a Releasing mode until the answer and have I15 read it.
 
     R17  Cleanup
         source  @plan.Operations.O7.
@@ -354,10 +363,15 @@ open
         outcome  Resolved [decided: agent orchestrator 2026-11-23]: every displaced Attempt is saved in its lane's
                  `displaced` list, owed or not, and the boot turns each into a row unknown Restored (Records, Lanes
                  and rows); tests/restore/restore.test.ts "each displaced Attempt still out at the reload".
+                 **Released, not saved** [decided: agent builder 2026-11-26]: a displaced Attempt a release on leave 
+                 let go is not
+                 saved (R16). Why: its release is recorded, so a reload owes it nothing. Reverse: save it and
+                 restore it as evidence.
 
 model
-    Lane = (identity with version, contract id, key) -> { phase, W, displaced, mode }. mode is Delivering, or
-        Releasing after R16's release. A lane in phase Idle is not stored. A lane's id is the text after `lane/`
+    Lane = (identity with version, contract id, key) -> { phase, W, displaced }. A released lane has no mode: R16
+        releases it in the turn that ends its instance. A lane in phase Idle is not stored. A lane's id is the text 
+            after `lane/`
         in its record key (@spec.Codec.R5), so lane-id order and record-key order are one order.
 
     State = Idle | InFlight | Held (R6). InFlight is every Phase from Acknowledging to Cancelling. A lane
@@ -621,11 +635,13 @@ algorithm
             R14).
         - the turn of a not-retained unknown ends (R4): Held is released (evidence Released) and promotes; nothing
             elsewhere.
-        - release on leave (R16): mode goes Releasing; W's commits end as evidence; Acknowledging, Unsent and
-            Withdrawing end as evidence (never sent, not delivered); Recapturing and Resending go Held and are
-            released (evidence Released); Held is released (evidence Released); OnWire goes Cancelling; Cancelling
-            stays. In a Releasing lane every later ending applies to the lane and store as evidence, and a head it
-            would leave Held is released (evidence Released), so the lane ends Idle.
+        - release on leave (R16), in the turn that ends the instance: W's earlier commits end as evidence; an
+            earlier head is released (evidence Released), its open rows closed as evidence: OnWire and Cancelling
+            step aside, displaced and released, to await the interrupted call, whose answer is recorded as
+            evidence and is never saved; Acknowledging, Unsent, Withdrawing, Recapturing, Resending and Held leave
+            the lane; a displaced head of the operation is released too. The oldest queued commit, the ending
+            turn's own, is promoted, or the lane ends Idle. The
+            operation's Kept rows at the subject are let go.
         - Runtime disposal starts (@spec.Actors.R22): Acknowledging, Unsent and Withdrawing end NotSent { Disposed
             }; Recapturing and Resending go Held; W's commits end NotSent { Disposed }; OnWire, Cancelling, Held
             and Idle stay.
@@ -645,9 +661,8 @@ algorithm
         - start, the one delivery point of every Start (@spec.Actors `model`, @spec.Actors.R10): Waiting goes
             Queued and Kept goes Retrying, in the order the rows were owed; then, lane by lane in lane-id order
             (`model`, Lane: the record-key order), each Held head with no row for its Attempt is owed unknown {
-            Restored }, a row like any other from then on, saved with the owed record (@spec.WriteAhead.R5); a
-            Releasing lane's Held head is released instead (evidence Released), since a releasing lane delivers
-            nothing (I15). A boot rebuilds every acknowledged head as Held (@spec.Restore.R3). Once a queue is
+            Restored }, a row like any other from then on, saved with the owed record (@spec.WriteAhead.R5). A boot 
+                rebuilds every acknowledged head as Held (@spec.Restore.R3). Once a queue is
             saved, a lane's queued commits are owed NotSent { Restored } before its head's row.
         - close: the only removal, Delivered or Recorded (as evidence, or letGo for a Kept row).
 
@@ -755,12 +770,13 @@ tests
     T9  cancel by history: on the wire, waiting never sent, a waiting re-send, Held, Idle. Planted fault: treats the 
         wire as never sent. [@I12, @I20]
     T10  Retired with R15 and I21 (`cancelAll` is deferred; revisit.md); not written. [@I21]
-    T11  Release on leave: the wire is interrupted and nothing delivered; a Held head, a never-sent head and a waiting 
-         re-send are each released, a Cancelling head that answers is released, and the lane ends Idle; a reload of a
-             releasing lane delivers nothing and leaves no hold. Planted faults: a
-             moved lane saved as released; Released reported where nothing was released; a Held head that stays Held 
-                 after the
-             release. [@I12, @I15]
+    T11  Release on leave: in the turn that ends the copy each earlier head is recorded Released and leaves its lane; 
+         the wire is interrupted and its answer recorded, never delivered; a Held head, a never-sent head and a
+             waiting re-send are each released with their open rows, a Kept row is let go, and the lane ends Idle
+             unless the ending turn queued work; a copy placed again at the subject hears nothing of a released
+             Attempt; a reload that landed the release delivers nothing and leaves no hold. Planted faults:
+             released-rows-kept, released-ending-heard; a moved lane saved as released; Released reported where
+             nothing was released; a Held head that stays Held after the release. [@I12, @I15]
     T12  Store effects before the ending: a domain write's store effects are visible in the cut before its ending's 
          turn, whether the ending routes current or late. Planted fault: queues
              the ending first. [@I19]

@@ -114,7 +114,7 @@ type Rows =
   | "Answered"
   | "DisposalStarts"
   | "BoundPassed"
-  | "Yield";
+  | "Leave";
 
 type RowsTotal = { readonly [R in Rows]: Equal<keyof Table[R], StateTag> };
 

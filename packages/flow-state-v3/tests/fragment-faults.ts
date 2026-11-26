@@ -184,8 +184,8 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/apply.ts",
-        find: "          End: ({ at }) => parts.entries.endScope(incarnation, at),",
-        replace: "          End: () => undefined,",
+        find: "            parts.entries.endScope(incarnation, at);\n",
+        replace: "",
       },
     ],
   },
@@ -450,7 +450,7 @@ export const fragmentFaults: ReadonlyArray<Fault> = [
         file: "src/core/disposal.ts",
         find: "    lanes.everyLane(Cue.DisposalStarts());",
         replace:
-          "    for (const incarnation of tx.world().incarnations.values())\n      for (const instance of incarnation.instances.values())\n        for (const operation of releasesOf(instance, true))\n          makeReleases(tx, lanes).releaseOwned(incarnation, instance, operation, makeReleases(tx, lanes).workBefore(incarnation.actor));\n\n    lanes.everyLane(Cue.DisposalStarts());",
+          "    for (const incarnation of tx.world().incarnations.values())\n      for (const instance of incarnation.instances.values())\n        for (const operation of releasesOf(instance, true))\n          makeReleases(tx, lanes, ledger).releaseOwned(incarnation, instance, operation, makeReleases(tx, lanes, ledger).workBefore(incarnation.actor));\n\n    lanes.everyLane(Cue.DisposalStarts());",
       },
       {
         file: "src/core/apply.ts",

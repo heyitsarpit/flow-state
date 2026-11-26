@@ -5,7 +5,7 @@ import { Act } from "./evidence-of.ts";
 import { CallResult } from "./input.ts";
 import type { Tx } from "./tx.ts";
 import type { CallId, TicketId } from "./world.ts";
-import { onWireAs } from "./lane-moves.ts";
+import { onWireAs } from "./lane-phases.ts";
 import type { LaneSteps } from "./lanes.ts";
 import type { EntrySteps } from "./entries.ts";
 

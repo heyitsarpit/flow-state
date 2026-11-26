@@ -4,7 +4,7 @@ import { Input, Stored } from "./input.ts";
 import { makeAnswers } from "./answers.ts";
 import { makeDisposal } from "./disposal.ts";
 import { makeIncarnations } from "./incarnations.ts";
-import { awaits } from "./lane-moves.ts";
+import { awaits } from "./lane-phases.ts";
 import { makeLanes } from "./lanes.ts";
 import { makeEntries } from "./entries.ts";
 import { makeLedger } from "./ledger.ts";

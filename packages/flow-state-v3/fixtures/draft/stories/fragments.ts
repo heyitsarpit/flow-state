@@ -150,6 +150,19 @@ export const imageNotPersisted = sectionsStory("draft/image-not-persisted")
   .checkpoint("not sent");
 
 /**
+ * The store refuses the batch that would acknowledge a section's image put, so the put is never
+ * sent, and the section shows why. Wrong ending: the document's root hears it and the section
+ * shows nothing.
+ */
+export const imageStorageRefused = sectionsStory("draft/image-storage-refused")
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+  .world(Fake.storage.refuse())
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .checkpoint("not sent");
+
+/**
  * The image is attached while storage holds its acknowledgement, detached, which releases the put
  * not yet sent, and attached again; the page reloads with the batches landing. The work record
  * holds the section's puts under the section, so the document starts again, and the section hears
@@ -178,6 +191,74 @@ export const lostWhileClosed = oneImage("draft/lost-while-closed")
   .checkpoint("open again");
 
 /**
+ * As above, with a reload while the document is closed: the lost answer's row is saved under the
+ * section and read back there, so the section hears it when it opens again. Wrong ending: the
+ * document's root hears it at the boot and the section shows nothing.
+ */
+export const lostWhileClosedReloaded = oneImage("draft/lost-while-closed-reloaded")
+  .send(sectioned, Document.E.Close())
+  .world(Images.put.lose())
+  .reload()
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .checkpoint("open again");
+
+/**
+ * The image's put is stopped while storage holds its acknowledgement and put again, so the stopped
+ * put waits beside its lane, owed, under the section; the page reloads with the batches landing,
+ * and the document starts again with its section, which hears the put unsure. Wrong ending: the
+ * waiting put is saved with no subject, so the document is withheld.
+ */
+export const stoppedThenPutAgain = sectionsStory("draft/stopped-then-put-again")
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+  .world(Fake.storage.hold())
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .send(sectioned, Document.E.StopImage({ section: "s1" }))
+  .send(sectioned, Document.E.ReuploadImage({ section: "s1" }))
+  .reload({ inflight: "land" })
+  .ensure(sectioned)
+  .checkpoint("reloaded");
+
+/**
+ * As above, then the section is removed and added again before the reload: the removal releases
+ * the stopped put waiting beside the lane with the second, so the section added again, with the
+ * same image after the reload, hears nothing of either. Wrong ending: the stopped put is still owed to the section's place, and the
+ * new section shows it unsure.
+ */
+export const stoppedThenRemoved = sectionsStory("draft/stopped-then-removed")
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+  .world(Fake.storage.hold())
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .send(sectioned, Document.E.StopImage({ section: "s1" }))
+  .send(sectioned, Document.E.ReuploadImage({ section: "s1" }))
+  .send(sectioned, Document.E.RemoveSection({ id: "s1" }))
+  .send(sectioned, Document.E.AddSection({ id: "s1", heading: "Goals" }))
+  .reload({ inflight: "land" })
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .world(Images.put.hold())
+  .send(sectioned, Document.E.AttachImage({ section: "s1", image: "i2", size: 1 }))
+  .checkpoint("added again");
+
+/**
+ * The document is closed with the image on the wire, the put lands, and the page reloads: the
+ * stored answer, with no lane left, is saved under the section and read back there, so the section
+ * hears it when it opens again. Wrong ending: the document's root hears it at the boot and the
+ * section has no link.
+ */
+export const storedWhileClosedReloaded = oneImage("draft/stored-while-closed-reloaded")
+  .send(sectioned, Document.E.Close())
+  .world(Images.put.release())
+  .reload()
+  .ensure(sectioned)
+  .send(sectioned, Document.E.Open())
+  .checkpoint("open again");
+
+/**
  * The images service answers a put with a garbled link, so reading it throws: the section's
  * hearing is refused, tried once more and kept, with an issue. Removing the section releases its
  * upload, which lets the kept answer go and its issue with it.
@@ -200,8 +281,13 @@ export const sectionsAgainStories = {
   removedAfterReload,
   keptThenRemoved,
   lostWhileClosed,
+  lostWhileClosedReloaded,
+  storedWhileClosedReloaded,
   removedAfterLoss,
   reattached,
   imageNotPersisted,
+  imageStorageRefused,
   reattachedUnacknowledged,
+  stoppedThenPutAgain,
+  stoppedThenRemoved,
 };

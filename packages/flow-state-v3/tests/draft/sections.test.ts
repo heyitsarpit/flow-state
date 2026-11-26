@@ -247,6 +247,14 @@ describe("a released put is heard by no section (WriteLanes R16, I15; Changes R1
     expect(breachesOf(run)).toEqual([]);
   });
 
+  it("WriteLanes R16, I15: a section's removal releases its stopped put waiting beside the lane as well as the lane's; the section added again hears nothing of either across a reload. Wrong ending: the stopped put stays owed to the section's place, and the new section shows it unsure", async () => {
+    const run = await (await stories()).stoppedThenRemoved.run();
+
+    expect(await noticeAt(run.checkpoints["added again"], "s1")).toBe(uploadNotice.stored);
+    expect(imageLane(run.checkpoints["added again"], "i2")).toEqual(["InFlight"]);
+    expect(breachesOf(run)).toEqual([]);
+  });
+
   it("WriteLanes R16: a put released before it was sent is not heard after a reload that landed its release; only the second put is, unsure", async () => {
     const run = await (await stories()).reattachedUnacknowledged.run();
 
@@ -266,6 +274,23 @@ describe("a section's write heard by the section that owns it (Changes R3, Holde
     expect(breachesOf(run)).toEqual([]);
   });
 
+  it("Changes R3, R17: a closed section's put whose answer was lost is saved under the section and read back there across a reload, so the section hears it when it opens again. Wrong ending: the document's root hears it at the boot", async () => {
+    const run = await (await stories()).lostWhileClosedReloaded.run();
+
+    expect(await noticeAt(run.checkpoints["open again"], "s1")).toBe(uploadNotice.unsure);
+    expect(breachesOf(run)).toEqual([]);
+  });
+
+  it("Changes R3, R17: a closed section's put that landed is saved under the section with no lane left and read back there across a reload, so the section hears it when it opens again. Wrong ending: the document's root hears it at the boot", async () => {
+    const run = await (await stories()).storedWhileClosedReloaded.run();
+
+    expect(
+      (await docAt(run.checkpoints["open again"]))?.memory.parts.find((p) => p.key === "s1")
+        ?.picture?.link,
+    ).toBe("/i/i2");
+    expect(breachesOf(run)).toEqual([]);
+  });
+
   it("Changes R3, Restore R9: with nothing saved, a section's image put is declined NoPersistence, and that section hears it. Wrong ending: the document's root hears it", async () => {
     const run = await (await stories()).imageNotPersisted.run();
 
@@ -277,7 +302,29 @@ describe("a section's write heard by the section that owns it (Changes R3, Holde
   });
 });
 
+describe("a section's never-sent put heard by that section (Changes R3)", () => {
+  it("Changes R3: a section's image put whose acknowledgement the store refuses is never sent, and that section hears why. Wrong ending: the document's root hears it", async () => {
+    const run = await (await stories()).imageStorageRefused.run();
+
+    expect(putEndings(run)).toEqual(["notSent StorageFailure"]);
+    expect(await noticeAt(run.checkpoints["not sent"], "s1")).toBe(
+      uploadNotice.notSent("StorageFailure"),
+    );
+    expect(breachesOf(run)).toEqual([]);
+  });
+});
+
 describe("a section's put waiting beside its lane, saved under the section (WriteAhead I21)", () => {
+  it("WriteAhead I21: a section's put stopped under held storage and put again waits beside its lane under the section; after a reload the document starts again with its section, which hears it unsure", async () => {
+    const run = await (await stories()).stoppedThenPutAgain.run();
+
+    expect(breachesOf(run)).toEqual([]);
+    expect(
+      (await docAt(run.checkpoints.reloaded))?.memory.parts.map((p: { key: string }) => p.key),
+    ).toEqual(["s1"]);
+    expect(await noticeAt(run.checkpoints.reloaded, "s1")).toBe(uploadNotice.unsure);
+  });
+
   it("WriteAhead I21: an image attached, detached and attached again under held storage; after the reload the document starts again with its section", async () => {
     const run = await (await stories()).reattachedUnacknowledged.run();
 

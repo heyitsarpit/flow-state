@@ -227,15 +227,10 @@ export const makeServe = (
     // An ending is late when the activation it was routed from has been left.
     const late = Route.$match(ending.route, {
       Current: () => Option.none<ActivationId>(),
-      From: ({ owner }) =>
-        OwnedBy.$match(owner, {
-          Root: () => Option.none<ActivationId>(),
-          State: ({ activation }) =>
-            incarnation.activations.includes(activation)
-              ? Option.none<ActivationId>()
-              : Option.some(activation),
-          Scope: () => Option.none<ActivationId>(),
-        }),
+      From: ({ activation }) =>
+        incarnation.activations.includes(activation)
+          ? Option.none<ActivationId>()
+          : Option.some(activation),
     });
 
     const trigger = Trigger.Ending({ row: ending, late });

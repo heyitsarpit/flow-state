@@ -354,21 +354,24 @@ export type Lane = {
 };
 
 /**
- * An earlier head a cancel-policy commit replaced while it waited for storage or was on the wire.
+ * An earlier head that left its lane while it waited for storage or was on the wire: replaced by a
+ * cancel-policy commit, or released on leave.
  *
  * **Details**
  *
  * It is kept by the call or ticket it waits on, apart from any lane, since its lane may end first.
- * `owed` says a cancel was pending on it, so its ending is delivered; otherwise it is evidence. Every
- * displaced head is saved in its identity's work record, so one still out at a reload ends unknown
- * Restored there.
+ * `ending` says what its ending is: `owed`, delivered, when a cancel was pending on it;
+ * `recorded`, evidence, when a commit replaced it; `released`, evidence, when a release on leave
+ * let it go. A displaced head that is not released is saved in its identity's work record, so one
+ * still out at a reload ends unknown Restored there; a released one is not, so a reload that
+ * landed its release hears nothing of it.
  */
 export type Displaced = {
   readonly actor: ActorId;
   readonly operation: string;
   readonly lane: LaneId;
   readonly head: Head;
-  readonly owed: boolean;
+  readonly ending: "owed" | "recorded" | "released";
 };
 
 /**

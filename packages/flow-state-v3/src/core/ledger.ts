@@ -6,8 +6,9 @@ import type { Tx } from "./tx.ts";
 import type { Channel, IssueCode } from "./vocabulary.ts";
 import { Life } from "./life.ts";
 import type { Values } from "./compiled.ts";
-import { type AddressKey, ROOT } from "./instances.ts";
+import type { AddressKey } from "./instances.ts";
 import {
+  type ActivationId,
   type ActorId,
   actorKey,
   type AttemptId,
@@ -48,15 +49,27 @@ export const Delivery = Data.taggedEnum<Delivery>();
 export type OwedId = string & Brand.Brand<"flow-state/OwedId">;
 
 /**
- * Where an owed ending's turn is routed from: the active leaf (current), or the activation that
- * owns the work, so the ending arrives late when that activation has been left.
+ * Where an owed ending's turn is routed from: the active leaf (current), or the state activation
+ * that owns the work, so the ending arrives late when that activation has been left. Which scope
+ * hears it is the row's subject, not its route.
  */
-export type Route = Data.TaggedEnum<{ Current: {}; From: { owner: OwnedBy } }>;
+export type Route = Data.TaggedEnum<{ Current: {}; From: { activation: ActivationId } }>;
 
 /**
  * Constructors and matchers for {@link Route}.
  */
 export const Route = Data.taggedEnum<Route>();
+
+/**
+ * The route of an ending of work an owner commanded: from its state activation, so it is late
+ * once that state is left; current for the root's work and an instance's.
+ */
+export const routeFrom = (owner: OwnedBy) =>
+  OwnedBy.$match(owner, {
+    Root: () => Route.Current(),
+    State: ({ activation }) => Route.From({ activation }),
+    Scope: () => Route.Current(),
+  });
 
 /**
  * Who made an owed row: an ending a call or a lane decided, a row a boot read back or derived
@@ -102,14 +115,15 @@ export type Owed = {
   // The input of the call it ends, which its mapper reads and its saved row keeps with its key.
   readonly input: Option.Option<Values>;
   readonly refusal: Option.Option<Refusal>;
-  // The scope that hears it: an instance's address when its owner is an instance, else the root.
+  // The subject that hears it, written once when it is owed or read back: the address of the
+  // instance whose work it ends, else the root. It is saved as the row's subject.
   readonly scope: AddressKey;
 };
 
 /**
  * What a new row carries: everything but what the ledger writes itself.
  */
-export type Ending = Omit<Owed, "id" | "delivery" | "origin" | "refusal" | "scope">;
+export type Ending = Omit<Owed, "id" | "delivery" | "origin" | "refusal">;
 
 /**
  * How a row closes: heard by a turn, or recorded as evidence or let go.
@@ -272,23 +286,6 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
     saved(row, Delivery.Waiting());
   };
 
-  // The scope an ending's row is heard in: its owner's, by its route or else its lane's head.
-  const scopeOf = (ending: Ending) => {
-    const owner = Route.$match(ending.route, {
-      Current: () =>
-        Option.map(
-          Option.flatMap(ending.lane, (id) => Option.fromUndefinedOr(tx.world().lanes.get(id))),
-          (lane) => lane.head.owner,
-        ),
-      From: ({ owner: o }) => Option.some(o),
-    });
-
-    return Option.getOrElse(
-      Option.flatMap(owner, (o) => (OwnedBy.$is("Scope")(o) ? Option.some(o.at) : Option.none())),
-      () => ROOT,
-    );
-  };
-
   const added = (ending: Ending, origin: Origin) => {
     const row: Owed = {
       ...ending,
@@ -296,7 +293,6 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       origin,
       delivery: Delivery.Queued(),
       refusal: Option.none(),
-      scope: scopeOf(ending),
     };
 
     setRows(row.actor, [...rowsOf(tx.world().owed, row.actor), row]);
@@ -425,6 +421,11 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       });
   };
 
+  // Closes the rows `picks` names: a Kept row is let go, any other recorded as evidence.
+  const closeEach = (actor: ActorId, picks: (row: Owed) => boolean) => {
+    for (const row of rowsOf(tx.world().owed, actor).filter(picks)) forgotten(row);
+  };
+
   /**
    * Lets a lane's Kept rows go, as a cancel on its Idle lane does.
    */
@@ -434,13 +435,41 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
         close(row, Closed.Recorded({ why: "letGo" }));
   };
 
+  // A row whose try is running: in the mailbox's state, its reference taken by the turn hearing it.
+  const hearing = (row: Owed) => IN_MAILBOX[row.delivery._tag] && !tx.references(row.actor, row.id);
+
+  /**
+   * A release let an Attempt go: each of its open rows closes, so no instance hears it. A row the
+   * releasing turn is hearing was heard before the release, and its try closes it.
+   */
+  const released = (actor: ActorId, attempt: AttemptId) =>
+    closeEach(actor, (row) => Option.contains(row.attempt, attempt) && !hearing(row));
+
+  /**
+   * A release on leave let an instance's operation go: its Kept rows at that subject are let go,
+   * as a cancel on an Idle lane lets them go.
+   */
+  const letGoKeptAt = (actor: ActorId, operation: string, at: AddressKey) =>
+    closeEach(
+      actor,
+      (row) =>
+        Delivery.$is("Kept")(row.delivery) && row.operation === operation && row.scope === at,
+    );
+
+  /**
+   * An instance ended: the rows owed to its life close as evidence, so no later instance at its
+   * address hears its reads. Its writes' rows wait for the next instance there.
+   */
+  const ended = (actor: ActorId, at: AddressKey) =>
+    closeEach(actor, (row) => Option.isSome(row.life) && row.scope === at && !hearing(row));
+
   /**
    * Rows a boot decoded or derived, owed to their identity: Waiting, or Kept, with no report; their
    * start delivers them. A derived row is an ending owed now, so it is recorded Ended, and waiting.
    */
   const restore = (
     rows: ReadonlyArray<{
-      readonly row: Omit<Ending, "life"> & { readonly kept: boolean };
+      readonly row: Omit<Ending, "life" | "route"> & { readonly kept: boolean };
       readonly derived: boolean;
     }>,
   ) => {
@@ -451,11 +480,11 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       const row: Owed = {
         ...ending,
         life: Option.none(),
+        route: Route.Current(),
         id: tx.mint("owed"),
         origin: Origin.ReadBack(),
         delivery: kept ? Delivery.Kept() : Delivery.Waiting(),
         refusal: Option.none(),
-        scope: scopeOf({ ...ending, life: Option.none() }),
       };
 
       setRows(row.actor, [...rowsOf(tx.world().owed, row.actor), row]);
@@ -492,7 +521,20 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       }
   };
 
-  return { owe, tried, afterTry, suspend, start, letGoKept, restore, frozen, thawed };
+  return {
+    owe,
+    tried,
+    afterTry,
+    suspend,
+    start,
+    letGoKept,
+    released,
+    letGoKeptAt,
+    ended,
+    restore,
+    frozen,
+    thawed,
+  };
 };
 
 /**

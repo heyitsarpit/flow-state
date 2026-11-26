@@ -13,14 +13,16 @@ export const uploadNotice = {
 } as const;
 
 /**
- * A section's image on its way to the images service: put as soon as it is placed, and stored once
- * it has a link, kept as its path; a link the service garbled throws, as `URL` does. An image replaced or
+ * A section's image on its way to the images service: put as soon as it is placed, stopped or put
+ * again on request, a put again stopping one still out; stored once it has a link, kept as its
+ * path; a link the service garbled throws, as `URL` does. An image replaced or
  * a section deleted is worth nothing, so its upload is released; the document's actor ending (the
  * editor closed in the app) keeps it going, as the image is still the document's.
  */
 export const ImageUpload = trait(
   {
     id: "Draft/ImageUpload",
+    hostEvents: { Stop: {}, Again: {} },
     internalEvents: {
       Begin: {},
       Stored: { link: Schema.String },
@@ -56,6 +58,10 @@ export const ImageUpload = trait(
     schedules: { begin: { schedule: "0 millis", send: E.Begin, armOn: [Flow.entry] } },
     on: {
       Begin: {
+        actions: [O.putImage.commit(({ memory }) => ({ image: memory.image, size: memory.size }))],
+      },
+      Stop: { actions: [O.putImage.cancel(({ memory }) => ({ image: memory.image }))] },
+      Again: {
         actions: [O.putImage.commit(({ memory }) => ({ image: memory.image, size: memory.size }))],
       },
       Stored: {

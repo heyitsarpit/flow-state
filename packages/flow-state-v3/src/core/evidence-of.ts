@@ -148,7 +148,7 @@ const COMMITS = {
   Answered: false,
   DisposalStarts: false,
   BoundPassed: false,
-  Yield: false,
+  Leave: false,
 } as const satisfies Record<Cue["_tag"], boolean>;
 
 const queuedOf = (state: LaneState) =>
@@ -312,6 +312,8 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
             ? [Evidence.Lane({ kind: "Released", operation, attempt })]
             : [],
         Refused: () => [Evidence.Lane({ kind: "StorageFailure", operation, attempt })],
+        Leave: () =>
+          Option.isSome(was) ? [Evidence.Lane({ kind: "Released", operation, attempt })] : [],
         CommitReject: none,
         CommitLatest: none,
         CommitSerialize: none,
@@ -321,7 +323,6 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
         Answered: none,
         DisposalStarts: none,
         BoundPassed: none,
-        Yield: none,
       });
 
       return [...ended, ...dropped, ...minted, ...told, ...sent];

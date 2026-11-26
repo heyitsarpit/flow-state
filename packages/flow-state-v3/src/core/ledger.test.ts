@@ -34,7 +34,6 @@ import {
   byCodeUnits,
   emptyWorld,
   Mail,
-  OwnedBy,
   type IncarnationId,
   Place,
   type World,
@@ -136,7 +135,8 @@ const ending = (
   channel: "unknown" as const,
   reason: "Lost",
   value: undefined,
-  route: Route.From({ owner: OwnedBy.State({ activation: activation(7) }) }),
+  route: Route.From({ activation: activation(7) }),
+  scope: ROOT,
 });
 
 const deliveries = (rows: ReadonlyArray<Owed>) => rows.map((r) => r.delivery._tag);

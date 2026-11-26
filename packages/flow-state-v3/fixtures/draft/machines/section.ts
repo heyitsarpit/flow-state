@@ -14,6 +14,8 @@ export const Section = trait(
     hostEvents: {
       Attach: { section: Schema.String, ...Picked.fields },
       Detach: { section: Schema.String },
+      StopUpload: { section: Schema.String },
+      Reupload: { section: Schema.String },
     },
     memory: {
       id: Flow.input(Schema.String),
@@ -22,7 +24,7 @@ export const Section = trait(
     },
     traits: { picture: ImageUpload.resetOn(Schema.NullOr(Schema.String)) },
   },
-  () => ({
+  ({ E }) => ({
     traits: {
       picture: {
         input: ({ memory }) => ({
@@ -44,6 +46,20 @@ export const Section = trait(
         {
           guard: [({ event, memory }) => event.section === memory.id || deny("OtherSection")],
           updateMemory: () => ({ picked: null }),
+        },
+        {},
+      ],
+      StopUpload: [
+        {
+          guard: [({ event, memory }) => event.section === memory.id || deny("OtherSection")],
+          raise: [E.picture.Stop],
+        },
+        {},
+      ],
+      Reupload: [
+        {
+          guard: [({ event, memory }) => event.section === memory.id || deny("OtherSection")],
+          raise: [E.picture.Again],
         },
         {},
       ],

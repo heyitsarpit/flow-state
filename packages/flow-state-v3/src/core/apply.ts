@@ -79,7 +79,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
   const { incarnationOf } = tx;
   const mailed = makeMail(tx, context, parts.deliver, (actor) => context.wave(actor));
   const { decide } = makePlacements(tx, parts.entries);
-  const { workBefore, workFor, releaseOwned } = makeReleases(tx, lanes);
+  const { workBefore, workFor, releaseOwned } = makeReleases(tx, lanes, ledger);
 
   // An incarnation written, with its record marked when the change touches what it saves.
   const install = (next: Incarnation, save: boolean) => {
@@ -225,12 +225,15 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       const reports = tx.evidenceCount();
 
       // The turn's instance steps first, so the rows they queue follow its record: an end drops
-      // its instance's reads, a freeze owes its waiting lookups, a start or thaw queues the rows
-      // held for its address.
+      // its instance's reads and closes the rows owed to its life, a freeze owes its waiting
+      // lookups, a start or thaw queues the rows held for its address.
       for (const step of turn.steps)
         InstanceStep.$match(step, {
           Start: ({ at }) => ledger.thawed(incarnation.actor, at),
-          End: ({ at }) => parts.entries.endScope(incarnation, at),
+          End: ({ at }) => {
+            parts.entries.endScope(incarnation, at);
+            ledger.ended(incarnation.actor, at);
+          },
           Freeze: ({ at }) => parts.entries.freeze(incarnation, at),
           Thaw: ({ at }) => ledger.thawed(incarnation.actor, at),
         });

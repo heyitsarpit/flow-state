@@ -1,10 +1,12 @@
 import { Option } from "effect";
+import { headState } from "./lane-phases.ts";
 import { Cue, cell, LaneState, Move, type NotSentWhy } from "./cells.ts";
 import { type Operation, operationOf as lookup, type Values } from "./compiled.ts";
 import { defect } from "./defect.ts";
 import { Act } from "./evidence-of.ts";
 import { Life } from "./life.ts";
-import { type LedgerSteps, Route } from "./ledger.ts";
+import { type LedgerSteps, Route, routeFrom } from "./ledger.ts";
+import { subjectKeyOf } from "./instances.ts";
 import { type Machines, pick, type Tx } from "./tx.ts";
 import type { Channel } from "./vocabulary.ts";
 import {
@@ -57,22 +59,19 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
 
   const open = () => Life.$is("Open")(tx.world().life);
 
-  const oweOf = (at: At, attempt: Option.Option<AttemptId>, input: Values) => ({
+  // A write's row: owed to the identity and heard by its owner's subject, whatever is at its lane.
+  const oweOf = (at: At, attempt: Option.Option<AttemptId>, input: Values, owner: OwnedBy) => ({
     actor: at.actor,
     life: Option.none<IncarnationId>(),
     operation: at.operation,
     attempt,
     input: Option.some(input),
+    scope: subjectKeyOf(owner),
   });
-
-  // Where an ending the active leaf hears is routed from: an instance's work from its instance,
-  // whose scope hears it after its lane is gone.
-  const currentOf = (owner: OwnedBy) =>
-    OwnedBy.$is("Scope")(owner) ? Route.From({ owner }) : Route.Current();
 
   // Where an ending of work an activation owns is routed from: that activation while the Runtime
   // is open, the active leaf once it is disposing.
-  const fromOwner = (owner: OwnedBy) => (open() ? Route.From({ owner }) : currentOf(owner));
+  const fromOwner = (owner: OwnedBy) => (open() ? routeFrom(owner) : Route.Current());
 
   const operationOf = (actor: ActorId, name: string) => lookup(tx.machines, actor.machine, name);
 
@@ -121,12 +120,12 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
   // A never-sent Attempt's NotSent keeps its lane: when Kept, it blocks that key.
   const notSent = (at: At, why: NotSentWhy, head: Head) =>
     void ledger.owe({
-      ...oweOf(at, Option.some(head.id), head.input),
+      ...oweOf(at, Option.some(head.id), head.input, head.owner),
       lane: Option.some(at.id),
       channel: "notSent",
       reason: why,
       value: { why },
-      route: currentOf(head.owner),
+      route: Route.Current(),
     });
 
   const invoke = (at: At, lane: Lane, retryCount: number) => {
@@ -205,6 +204,13 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     started: Option.some(tx.mintPosition()),
   });
 
+  // A release let the head's Attempt go: it leaves the lane, and its open rows close, so no
+  // instance hears it.
+  const release = (at: At, lane: Lane) => {
+    vacate(at, lane);
+    ledger.released(at.actor, lane.head.id);
+  };
+
   // The head is gone: the oldest queued commit is promoted to a new head, or the lane drops.
   const vacate = (at: At, lane: Lane) => {
     const [next, ...rest] = lane.queue;
@@ -253,7 +259,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
       Answered: notACommit,
       DisposalStarts: notACommit,
       BoundPassed: notACommit,
-      Yield: notACommit,
+      Leave: notACommit,
     });
   };
 
@@ -272,11 +278,14 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         const queued = { input, owner };
         setLane(at.id, { ...lane, queue: latest ? [queued] : [...lane.queue, queued] });
       },
-      Replace: ({ input, owner }) => {
+      Replace: ({ input, owner, ended }) => {
         const lane = laneAt(at);
         setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
+
+        if (ended === "Released") ledger.released(at.actor, lane.head.id);
       },
-      // The head leaves to await its call, its ending owed; the oldest queued commit is the head.
+      // The released head leaves to await its call, its ending recorded, never owed; the oldest
+      // queued commit is the head.
       StepAside: () => {
         const lane = laneAt(at);
         const { key, head } = waitOf(lane);
@@ -286,16 +295,24 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
           operation: at.operation,
           lane: at.id,
           head,
-          owed: true,
+          ending: "released" as const,
         };
 
         tx.putDisplaced(key, displaced);
-        vacate(at, lane);
+        release(at, lane);
       },
       Displace: ({ input, owner, owed }) => {
         const lane = laneAt(at);
         const { key, head } = waitOf(lane);
-        const displaced = { actor: at.actor, operation: at.operation, lane: at.id, head, owed };
+
+        const displaced = {
+          actor: at.actor,
+          operation: at.operation,
+          lane: at.id,
+          head,
+          ending: owed ? ("owed" as const) : ("recorded" as const),
+        };
+
         tx.putDisplaced(key, displaced);
         setLane(at.id, { ...lane, head: headFor(input, owner), queue: [] });
       },
@@ -304,12 +321,12 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         const { input, owner } = committed(cue);
 
         ledger.owe({
-          ...oweOf(at, Option.none(), input),
+          ...oweOf(at, Option.none(), input, owner),
           lane: Option.none(),
           channel: "notSent",
           reason: why,
           value: { why },
-          route: currentOf(owner),
+          route: Route.Current(),
         });
       },
       // A head the disposal holds is saved Held, so the next boot wakes no one for it.
@@ -331,7 +348,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         vacate(at, lane);
         notSent(at, why, lane.head);
       },
-      Release: () => vacate(at, laneAt(at)),
+      Release: () => release(at, laneAt(at)),
       Interrupt: ({ call }) => {
         const lane = laneAt(at);
         tx.command(Command.Interrupt({ call }));
@@ -346,12 +363,12 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         // Owed with no lane as before: giving it its lane lets a key-less retry in its handler name
         // it, which changes retry behaviour, owed elsewhere.
         ledger.owe({
-          ...oweOf(at, Option.some(lane.head.id), lane.head.input),
+          ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner),
           lane: Option.none(),
           channel: "unknown",
           reason: "StorageFailure",
           value: { why: "StorageFailure" },
-          route: currentOf(lane.head.owner),
+          route: Route.Current(),
         });
       },
       // Every hold writes the Held head's record, not in flight.
@@ -364,7 +381,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         else vacate(at, lane);
 
         ledger.owe({
-          ...oweOf(at, Option.some(lane.head.id), lane.head.input),
+          ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner),
           lane: Option.some(at.id),
           channel,
           reason,
@@ -401,12 +418,12 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     const at = atOf(d.lane, { actor: d.actor, operation: d.operation, head: d.head, queue: [] });
     const attempt = Option.some(d.head.id);
 
-    if (d.owed) {
+    if (d.ending === "owed") {
       ledger.owe({
-        ...oweOf(at, attempt, d.head.input),
+        ...oweOf(at, attempt, d.head.input, d.head.owner),
         lane: Option.some(d.lane),
         ...ending,
-        route: ending.channel === "notSent" ? currentOf(d.head.owner) : fromOwner(d.head.owner),
+        route: ending.channel === "notSent" ? Route.Current() : fromOwner(d.head.owner),
       });
 
       return;
@@ -415,6 +432,29 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     const row = { operation: d.operation, attempt };
     tx.act(Act.Ended({ actor: d.actor, ending: { ...row, ...ending } }));
     tx.act(Act.RowRecorded({ row, why: "evidence" }));
+  };
+
+  /**
+   * Releases on leave the displaced head that waits on a call or ticket: its ending is recorded,
+   * never owed, and never saved, and its open rows close.
+   */
+  const leaveDisplaced = (key: string) => {
+    const d = tx.world().displaced.get(key);
+
+    if (d === undefined || d.ending === "released") return;
+    const from = tx.commandCount();
+    const at = atOf(d.lane, { actor: d.actor, operation: d.operation, head: d.head, queue: [] });
+
+    tx.putDisplaced(key, { ...d, ending: "released" });
+    saveWork(d.actor);
+    ledger.released(d.actor, d.head.id);
+    report(
+      { ...at, key: Option.some(at.key) },
+      LaneState.Head({ head: d.head, queued: 0 }),
+      Cue.Leave(),
+      from,
+      LaneState.Idle(),
+    );
   };
 
   /**
@@ -484,71 +524,46 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
 
     for (const queued of lane.queue.filter(drops))
       ledger.owe({
-        ...oweOf(at, Option.none(), queued.input),
+        ...oweOf(at, Option.none(), queued.input, queued.owner),
         lane: Option.none(),
         channel: "notSent",
         reason: why,
         value: { why },
-        route: currentOf(queued.owner),
+        route: Route.Current(),
       });
   };
 
+  /**
+   * Releases the commits queued on a lane that `drops` picks, keeping the others in order: a
+   * released commit ends NotSent Cancelled as evidence, never owed.
+   */
+  const releaseQueued = (at: At, drops: (queued: Queued) => boolean) => {
+    const lane = laneAt(at);
+
+    if (!lane.queue.some(drops)) return;
+    setLane(at.id, { ...lane, queue: lane.queue.filter((queued) => !drops(queued)) });
+
+    const row = { operation: at.operation, attempt: Option.none<AttemptId>() };
+    const ending = { ...row, channel: "notSent" as const, reason: "Cancelled" };
+
+    for (const act of lane.queue
+      .filter(drops)
+      .flatMap(() => [
+        Act.Ended({ actor: at.actor, ending }),
+        Act.RowRecorded({ row, why: "evidence" }),
+      ]))
+      tx.act(act);
+  };
+
   // ── members.
-  return { operationOf, atOf, report, apply, applyDisplaced, endQueue, dropQueued };
+  return {
+    operationOf,
+    atOf,
+    report,
+    apply,
+    applyDisplaced,
+    leaveDisplaced,
+    endQueue,
+    releaseQueued,
+  };
 };
-
-/**
- * Whether a lane's head is on the wire as a call, cancelled or not.
- */
-/**
- * A lane's state as the table reads it: its head and how many inputs wait behind it.
- */
-export const headState = (lane: Lane) =>
-  LaneState.Head({ head: lane.head, queued: lane.queue.length });
-
-/**
- * Whether a cue moves a lane: a cell other than `Stay`, read from the one table.
- */
-export const cueMoves = (lane: Lane, cue: Cue) => !Move.$is("Stay")(cell(headState(lane), cue));
-
-export const onWireAs = (lane: Lane, call: string) =>
-  Phase.$match(lane.head.phase, {
-    Acknowledging: () => false,
-    Unsent: () => false,
-    Withdrawing: () => false,
-    Recapturing: () => false,
-    Resending: () => false,
-    OnWire: (p) => p.call === call,
-    Cancelling: (p) => p.call === call,
-    Held: () => false,
-  });
-
-/**
- * Whether a lane's head is on the wire.
- */
-export const onWire = (lane: Lane) =>
-  Phase.$match(lane.head.phase, {
-    Acknowledging: () => false,
-    Unsent: () => false,
-    Withdrawing: () => false,
-    Recapturing: () => false,
-    Resending: () => false,
-    OnWire: () => true,
-    Cancelling: () => true,
-    Held: () => false,
-  });
-
-/**
- * Whether a lane's head awaits a store ticket's answer.
- */
-export const awaits = (lane: Lane, ticket: string) =>
-  Phase.$match(lane.head.phase, {
-    Acknowledging: (p) => p.ticket === ticket,
-    Unsent: () => false,
-    Withdrawing: (p) => p.ticket === ticket,
-    Recapturing: (p) => p.ticket === ticket,
-    Resending: () => false,
-    OnWire: () => false,
-    Cancelling: () => false,
-    Held: () => false,
-  });

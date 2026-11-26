@@ -11,7 +11,8 @@ import { type CallId, type Head, type OwnedBy, Phase, sentBefore, type TicketId 
  *
  * `CommitReject`, `CommitLatest`, `CommitSerialize` and `CommitCancel` are a commit under each
  * concurrency policy. `Answered` is a call's classified result, applied to its lane in the step the
- * call settles; from then on the ending is an owed row.
+ * call settles; from then on the ending is an owed row. `Leave` is a release on leave: the head is
+ * released in the turn that ends its instance, whatever its phase.
  */
 export type Cue = Data.TaggedEnum<{
   CommitReject: { input: Values; owner: OwnedBy };
@@ -27,8 +28,8 @@ export type Cue = Data.TaggedEnum<{
   Answered: { channel: Channel; reason: string; value: unknown };
   DisposalStarts: {};
   BoundPassed: {};
-  // An ended instance's release of a head it cancelled earlier, so the ending turn's queued work goes.
-  Yield: {};
+  // An ended instance's release on leave of a head commanded before the turn that ended it.
+  Leave: {};
 }>;
 
 /**
@@ -70,12 +71,13 @@ export type NotSentWhy = typeof NotSentWhy.Type;
  * - `Owe`: a retry owes the head's re-send.
  * - `Withdraw`: a cancel waits for the acknowledgement's storage.
  * - `EndUnsent`: the never-sent head ends `NotSent` and the next queued commit is promoted.
- * - `Release`: the head is let go, as evidence, and the next queued commit is promoted.
+ * - `Release`: the head is let go, as evidence, its open rows closed, and the next queued commit
+ *   is promoted.
  * - `Interrupt`: the call is interrupted; the head is `Cancelling`.
  * - `Flush`: the turn ended; the head is acknowledged or captured, or invoked when nothing persists.
  * - `Send`, `Resend`: the head is invoked, a re-send counting one more.
- * - `StepAside`: a cancelled head leaves the lane to await its call, its ending owed, and the
- *   oldest queued commit is promoted.
+ * - `StepAside`: a released head on the wire leaves the lane to await its interrupted call, its
+ *   ending recorded as evidence, and the oldest queued commit is promoted.
  * - `HoldRefused`: a refused capture holds the head and ends it unknown `StorageFailure`.
  * - `Answer`: the call's ending, as its Attempt delivers it, is owed; an unknown holds the head,
  *   any other ending promotes the next queued commit. A promoted commit mints a new head, and a
@@ -146,6 +148,8 @@ const stay = () => Move.Stay();
 const decline = Move.Decline({ why: "Rejected" });
 
 const declineBeside = () => decline;
+const release = () => Move.Release();
+const stepAside = () => Move.StepAside();
 
 type Commit = { readonly input: Values; readonly owner: OwnedBy };
 
@@ -335,16 +339,16 @@ export const table = {
     Cancelling: disposedOnWire,
     Held: stay,
   },
-  Yield: {
+  Leave: {
     Idle: stay,
-    Acknowledging: stay,
-    Unsent: stay,
-    Withdrawing: stay,
-    Recapturing: stay,
-    Resending: stay,
-    OnWire: stay,
-    Cancelling: () => Move.StepAside(),
-    Held: stay,
+    Acknowledging: release,
+    Unsent: release,
+    Withdrawing: release,
+    Recapturing: release,
+    Resending: release,
+    OnWire: stepAside,
+    Cancelling: stepAside,
+    Held: release,
   },
 } as const satisfies Table;
 
@@ -391,5 +395,5 @@ export const cell = (state: LaneState, cue: Cue) =>
     Answered: (c) => at(table.Answered, state, c),
     DisposalStarts: (c) => at(table.DisposalStarts, state, c),
     BoundPassed: (c) => at(table.BoundPassed, state, c),
-    Yield: (c) => at(table.Yield, state, c),
+    Leave: (c) => at(table.Leave, state, c),
   });

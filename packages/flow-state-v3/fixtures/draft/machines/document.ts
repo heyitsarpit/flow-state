@@ -29,6 +29,8 @@ export const Document = definition({
     RemoveSection: { id: Schema.String },
     AttachImage: { section: Schema.String, image: Schema.String, size: Schema.Number },
     DetachImage: { section: Schema.String },
+    StopImage: { section: Schema.String },
+    ReuploadImage: { section: Schema.String },
   },
   internalEvents: {
     Loaded: { title: Schema.String, body: Schema.String, revision: Schema.Number },
@@ -124,6 +126,12 @@ export const DocumentMachine = machine(Document, ({ S, E, O }) => ({
         },
         DetachImage: {
           raise: [E.parts.Detach.from(({ event }) => ({ section: event.section }))],
+        },
+        StopImage: {
+          raise: [E.parts.StopUpload.from(({ event }) => ({ section: event.section }))],
+        },
+        ReuploadImage: {
+          raise: [E.parts.Reupload.from(({ event }) => ({ section: event.section }))],
         },
         Edit: {
           updateMemory: ({ event }) => ({ body: event.body }),

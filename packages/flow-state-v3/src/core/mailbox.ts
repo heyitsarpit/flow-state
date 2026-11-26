@@ -117,11 +117,16 @@ export const makeMailbox = (access: MailAccess) => {
     return first;
   };
 
+  // Whether an actor's mailbox holds a reference to an owed row.
+  const references = (actor: ActorId, id: string) =>
+    (access.world().mail.get(actorKey(actor)) ?? []).some(
+      (m) => Mail.$is("Ending")(m) && m.id === id,
+    );
+
   const unreference = (actor: ActorId, id: string) => {
     const key = actorKey(actor);
-    const held = access.world().mail.get(key);
 
-    if (held === undefined || !held.some((m) => Mail.$is("Ending")(m) && m.id === id)) return;
+    if (!references(actor, id)) return;
 
     const left = box(key).filter((m) => !(Mail.$is("Ending")(m) && m.id === id));
 
@@ -167,6 +172,7 @@ export const makeMailbox = (access: MailAccess) => {
     peek,
     rotate,
     takeOldest,
+    references,
     unreference,
     clearMail,
     dropMail,

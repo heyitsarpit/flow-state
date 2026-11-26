@@ -1844,6 +1844,14 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     and owning the new T `putImage` (`concurrency: "cancel"`), released when abandoned: `draft/image-replaced`,
     `draft/section-deleted`, `draft/sections-closed`, `draft/image-document-disposed` (its cancel listed with
     `onDispose: false`). Samples `draft-sections`.
+  - [x] **Endings by copy (@task.V3.T165, built):** a released put is heard by no section placed again
+    (`draft/removed-after-reload`, `removed-after-loss`, `reattached`, `reattached-unacknowledged`), a kept
+    answer is let go by the release (`kept-then-removed`), and a copy's declined put is heard by that section
+    (`image-not-persisted`); kanban `comment-stale-reopened`, `comment-broken-save-close` and home
+    `probe-listed-again`. built: each red at the requirements commits. Guards, green before the build and
+    each catching its fault: `draft/image-storage-refused`, `lost-while-closed-reloaded`,
+    `stored-while-closed-reloaded` and `stopped-then-put-again`, which adds the image's stop and put again.
+    Found in the build, red without its fix (fault `displaced-left-owed`): `draft/stopped-then-removed`.
   - **Slice T21 (written red at requirements, checked at the build's close):** `Library` and `Document` (with a
     `Retry` of an unsure save), both registered; R `document` and `outline` (`persist: true` with `output`), T
     `save` (`latest`).

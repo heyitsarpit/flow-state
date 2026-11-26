@@ -21,13 +21,13 @@ was released.
 
 ## 1. The five members
 
-| #   | Where                                                                                                                    | Today                                                                                                                                                                | Rule                |
-| --- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| 1   | code:packages/flow-state-v3/src/core/lanes.ts#decline                                                                    | a copy's declined commit is owed at the root                                                                                                                         | Changes R3          |
-| 2   | code:packages/flow-state-v3/src/core/lane-moves.ts#vacate (`Release`)                                                    | a released Attempt's parked row stays owed and a new copy at the address hears it                                                                                    | WriteLanes R16, I15 |
-| 3   | code:packages/flow-state-v3/src/core/lane-releases.ts#release                                                            | release on leave is a plain cancel: it records no release, lets no Kept row go, and the interrupted Attempt's later ending is owed to the subject (draft and kanban) | WriteLanes R16, I13 |
-| 4   | code:packages/flow-state-v3/src/core/apply.ts#members (`End`)                                                            | a copy's End drops its read slots, not its read rows; a frozen copy's Interrupted row reaches the next copy at its key                                               | Changes R5, R17, I9 |
-| 5   | code:packages/flow-state-v3/src/core/admit-work.ts#routeAt, code:packages/flow-state-v3/src/core/lane-moves.ts#currentOf | fixed in Host B; the scope is computed in three places (`scopeOf`, `currentOf`, `routeAt`) and stored twice (`route` and `scope`)                                    | Changes R3          |
+| #   | Where                                                                                                  | Today                                                                                                                                                                | Rule                |
+| --- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 1   | code:packages/flow-state-v3/src/core/lanes.ts#decline                                                  | a copy's declined commit is owed at the root                                                                                                                         | Changes R3          |
+| 2   | code:packages/flow-state-v3/src/core/lane-moves.ts#vacate (`Release`)                                  | a released Attempt's parked row stays owed and a new copy at the address hears it                                                                                    | WriteLanes R16, I15 |
+| 3   | code:packages/flow-state-v3/src/core/lane-releases.ts#release                                          | release on leave is a plain cancel: it records no release, lets no Kept row go, and the interrupted Attempt's later ending is owed to the subject (draft and kanban) | WriteLanes R16, I13 |
+| 4   | code:packages/flow-state-v3/src/core/apply.ts#members (`End`)                                          | a copy's End drops its read slots, not its read rows; a frozen copy's Interrupted row reaches the next copy at its key                                               | Changes R5, R17, I9 |
+| 5   | code:packages/flow-state-v3/src/core/admit-work.ts, code:packages/flow-state-v3/src/core/lane-moves.ts | fixed in Host B; the scope is computed in three places (`scopeOf`, `currentOf`, `routeAt`) and stored twice (`route` and `scope`)                                    | Changes R3          |
 
 Member 2 is draft-sections stress seed 25; it needs no reload (`removedAfterLoss`). Member 3 also breaks a put
 released before it was sent: the displaced head is saved owed and heard after the reload (`reattachedUnacknowledged`).
@@ -49,7 +49,7 @@ box opened again after a discard shows the released comment's doubt with no brea
 (code:packages/flow-state-v3/src/core/ledger.ts#adopt) then rewrites only lateness, which is what it means.
 
 The subject is derived today in more places than the row: code:packages/flow-state-v3/src/core/world.ts#subjectOf
-(an owner's, as an `AddressKey`), code:packages/flow-state-v3/src/core/record-work.ts#subjectOfOwner (the same, as
+(an owner's, as an `AddressKey`), code:packages/flow-state-v3/src/core/record-work.ts (the same, as
 saved text), code:packages/flow-state-v3/src/core/admit-work.ts#subjectAt (saved text read back), the subject inside
 each `LaneId` (code:packages/flow-state-v3/src/core/world.ts#laneId) and a read slot's `Holder.subject`
 (code:packages/flow-state-v3/src/core/entry-view.ts#Holder); `subjectOf` in `record-work-body.ts` is a different

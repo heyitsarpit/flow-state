@@ -77,7 +77,7 @@ const restoredFrom = (
         operation: "write",
         lane: id,
         head: { ...lane.head, id: attempt(d) },
-        owed: true,
+        ending: "owed",
       })),
       rows: [],
       carried: [],

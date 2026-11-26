@@ -1,3 +1,4 @@
+import { ROOT } from "./instances.ts";
 import { Alarm, alarmKey } from "./alarms.ts";
 import { makeFreezer } from "./frozen.ts";
 import { Effect, Option, Schema } from "effect";
@@ -140,6 +141,7 @@ it("WriteAhead I20: a row owed to the identity and still Queued at a step's end 
     reason: "success",
     value: { receipt: "r1" },
     route: Route.Current(),
+    scope: ROOT,
   });
   persistence.close();
 
@@ -171,6 +173,7 @@ const owing = (receipts: ReadonlyArray<string>, from = stepOver()) => {
       reason: "success",
       value: { receipt },
       route: Route.Current(),
+      scope: ROOT,
     });
   from.persistence.close();
 
@@ -264,6 +267,7 @@ it("Codec R4: a Flow-made row with no value saves none and is never reported", (
     reason: "Restored",
     value: undefined,
     route: Route.Current(),
+    scope: ROOT,
   });
   from.persistence.close();
   const capture = captured(from.tx.out().world);
@@ -338,6 +342,7 @@ const success = {
   reason: "success",
   value: {},
   route: Route.Current(),
+  scope: ROOT,
 };
 
 it("WriteAhead I11: an identity whose actor record cannot encode at a capture writes none of its records, and writes them all once it can", () => {

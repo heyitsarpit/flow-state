@@ -255,13 +255,18 @@ const rows: ReadonlyArray<{
       Cancelling: "Answer unknown Disposed interrupt",
     },
   },
-  // an ended instance's release yields: a head it left Cancelling steps aside for the ending
-  // turn's queued work (Changes R16); nothing elsewhere.
+  // release on leave (WriteLanes R16): a head on the wire, cancelled or not, steps aside to await
+  // its interrupted call, recorded; every other head is released; Idle stays.
   {
-    cue: "yield",
+    cue: "leave",
     sent: false,
-    of: Cue.Yield(),
-    expected: { ...allOf("Stay"), Cancelling: "StepAside" },
+    of: Cue.Leave(),
+    expected: {
+      ...allOf("Release"),
+      Idle: "Stay",
+      OnWire: "StepAside",
+      Cancelling: "StepAside",
+    },
   },
 ];
 
