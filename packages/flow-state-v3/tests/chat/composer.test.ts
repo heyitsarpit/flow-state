@@ -8,6 +8,7 @@ import {
   repairsOf,
   sweptClean,
 } from "../fragments.ts";
+import { breachesOf } from "../rules/rules.ts";
 
 // Fragments in the chat fixture: `Composer`, a root trait on `Thread` reset by the message it
 // replies to, whose `Upload` copies (`.each({ of: "attachments", by: "ref", max: 10 })`) own the
@@ -60,12 +61,12 @@ describe("the composer and its uploads (Changes R13, I1, I2; Machines O1, O8)", 
     });
   });
 
-  it("Operations O7, Changes R16: a removed copy's `whenAbandoned` cancel stops its own upload on the wire and no other copy's", async () => {
+  it("Operations O7, Changes R16, WriteLanes R16: a removed copy's `whenAbandoned` cancel releases its own upload on the wire, whose lane ends Idle, and no other copy's. Wrong ending: the released upload's lane stays Held", async () => {
     const run = await playedFragments((await stories()).composerUsual);
 
     expect(await uploadKeys(run.checkpoints.detached)).toEqual(["photo"]);
     expect(laneOf(run.checkpoints.attached, "menu")).toEqual(["InFlight"]);
-    expect(laneOf(run.checkpoints.detached, "menu")).toEqual(["Held"]);
+    expect(laneOf(run.checkpoints.detached, "menu")).toEqual([]);
     expect(laneOf(run.checkpoints.detached, "photo")).toEqual(["InFlight"]);
     expect((await composerAt(run.checkpoints.sent))?.uploads).toMatchObject([
       { key: "photo", sent: true },
@@ -87,13 +88,13 @@ describe("the composer and its uploads (Changes R13, I1, I2; Machines O1, O8)", 
 });
 
 describe("what an ended composer runs, by cause (Changes R16, I8; the End table)", () => {
-  it("Changes R16: a composer reset by its reply value hands its text back once, inside the turn; its uploads end with their host and are stopped, with no callback of their own", async () => {
+  it("Changes R16, WriteLanes R16: a composer reset by its reply value hands its text back once, inside the turn; its uploads end with their host and are released, their lanes Idle, with no callback of their own. Wrong ending: the released upload's lane stays Held", async () => {
     const run = await playedFragments((await stories()).composerReplied);
     const replying = await threadAt(run.checkpoints.replying);
 
     expect(replying?.memory.drafts).toEqual({ "": "Lunch at noon?" });
     expect(replying?.memory.composer).toMatchObject({ replyTo: "m-7", text: "", uploads: [] });
-    expect(laneOf(run.checkpoints.replying, "photo")).toEqual(["Held"]);
+    expect(laneOf(run.checkpoints.replying, "photo")).toEqual([]);
   });
 
   it("Changes R13: a reset value that returns starts a new composer, whose input reads the draft its predecessor handed back", async () => {
@@ -104,24 +105,24 @@ describe("what an ended composer runs, by cause (Changes R16, I8; the End table)
     expect(back?.memory.drafts).toEqual({ "": "Lunch at noon?", "m-7": "Yes, see you" });
   });
 
-  it("Changes I8: a composer that stays hands nothing back when its attachments are dropped; each dropped copy stops its own upload", async () => {
+  it("Changes I8, WriteLanes R16: a composer that stays hands nothing back when its attachments are dropped; each dropped copy releases its own upload, whose lane ends Idle. Wrong ending: the released uploads' lanes stay Held", async () => {
     const run = await playedFragments((await stories()).composerDiscarded);
     const discarded = await threadAt(run.checkpoints.discarded);
 
     expect(discarded?.memory.drafts).toEqual({});
     expect(discarded?.memory.composer).toMatchObject({ text: "", uploads: [] });
-    expect(laneOf(run.checkpoints.discarded, "photo")).toEqual(["Held"]);
-    expect(laneOf(run.checkpoints.discarded, "menu")).toEqual(["Held"]);
+    expect(laneOf(run.checkpoints.discarded, "photo")).toEqual([]);
+    expect(laneOf(run.checkpoints.discarded, "menu")).toEqual([]);
   });
 
-  it("Changes R16: an actor's disposal runs no callback, and each upload's listed cancel stops it on the wire (ActorEnded)", async () => {
+  it("Changes R16, WriteLanes R16: an actor's disposal runs no callback, and each upload's listed cancel releases it on the wire, its lane Idle (ActorEnded). Wrong ending: the released upload's lane stays Held", async () => {
     const run = await playedFragments((await stories()).composerDisposed);
 
     expect(await threadAt(run.checkpoints.disposed)).toMatchObject({
       lifecycle: "disposed",
       memory: { drafts: {} },
     });
-    expect(laneOf(run.checkpoints.disposed, "photo")).toEqual(["Held"]);
+    expect(laneOf(run.checkpoints.disposed, "photo")).toEqual([]);
   });
 });
 
@@ -149,42 +150,50 @@ describe("the composer across reloads (Changes R5, I14)", () => {
   });
 });
 
-describe("an ending that waits for its subject (Changes R17, I9 subject-held half)", () => {
-  it("Changes R17: a stopped upload's ending, owed to an attachment that left, is heard by the next attachment at the same place", async () => {
+describe("a released upload is heard by no later attachment (WriteLanes R16, I15)", () => {
+  it("WriteLanes R16, I15: an upload released by its attachment's removal is heard by no attachment placed again at the same place. Wrong ending: the next attachment shows the released upload stopped", async () => {
     const run = await playedFragments((await stories()).photoReattached);
 
     expect(await uploadKeys(run.checkpoints.detached)).toEqual([]);
     expect((await composerAt(run.checkpoints.reattached))?.uploads).toMatchObject([
-      { key: "photo", stopped: true },
+      { key: "photo", stopped: false },
     ]);
+    expect(breachesOf(run)).toEqual([]);
   });
 });
 
-describe("a disposed thread's upload ending across a reload (Changes R3, R17; the actor's end, Disposed)", () => {
-  it("Changes R3, R17: an upload that ends never sent as its thread is disposed is owed to its attachment's place; after a reload it waits for an attachment there, which hears it, and nothing is carried", async () => {
+describe("a disposed thread's released upload across a reload (WriteLanes R16, I15; the actor's end)", () => {
+  it("WriteLanes R16, I15: an upload not yet acknowledged when its thread is disposed is released as evidence in that turn; after a reload nothing waits for its place and nothing is carried, and the attachment placed there again hears nothing of it. Wrong ending: the released upload is owed NotSent Cancelled and the new attachment shows it stopped", async () => {
     const run = await playedFragments((await stories()).uploadDisposedReattached);
 
-    const owed = run.evidence.flatMap((e) =>
-      e._tag === "Ended" && e.channel === "notSent" && e.operation.endsWith("upload")
+    const minted = run.evidence.flatMap((e) =>
+      e._tag === "Minted" && e.operation.endsWith("upload") ? [e.attempt] : [],
+    );
+
+    const released = run.evidence.flatMap((e) =>
+      e._tag === "Lane" && e.kind === "Released" && e.operation.endsWith("upload")
         ? Option.toArray(e.attempt)
         : [],
     );
 
-    const heard = run.evidence.flatMap((e) =>
-      e._tag === "Recorded" && Option.exists(e.attempt, (a) => owed.includes(a)) ? [e.why] : [],
+    const unsent = run.evidence.flatMap((e) =>
+      e._tag === "Ended" && e.channel === "notSent" && e.operation.endsWith("upload")
+        ? [e.reason]
+        : [],
     );
 
-    const waiting = run.checkpoints.booted.inspection.owed.map(
-      (r) => `${r.operation} ${r.reason} ${r.delivery}`,
-    );
-
-    expect(owed).toHaveLength(1);
+    expect(released).toHaveLength(1);
+    expect(released).toEqual(minted.slice(0, 1));
+    expect(unsent).toEqual([]);
     expect(reportedCodes(run)).not.toContain("ObligationCarried");
-    expect(waiting).toEqual(["composer.uploads.upload Cancelled Held"]);
-    expect(heard).toEqual(["evidence"]);
+    expect(run.checkpoints.booted.inspection.owed).toEqual([]);
+    expect((await composerAt(run.checkpoints.reattached))?.uploads).toMatchObject([
+      { key: "b", stopped: false },
+    ]);
     expect([...run.checkpoints.reattached.records.stored.keys()]).not.toContain(
       'work/Chat/Thread/{"thread":"general"}',
     );
+    expect(breachesOf(run)).toEqual([]);
   });
 });
 

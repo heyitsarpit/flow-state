@@ -49,11 +49,11 @@ describe("two copies with one operation key (Changes R17; Operations O2)", () =>
 });
 
 describe("a section's image (Changes R16; Operations O7)", () => {
-  it("Changes R16: an image replaced resets its upload, whose `whenAbandoned` cancel stops the first put on the wire; the second goes up", async () => {
+  it("Changes R16, WriteLanes R16, T11: an image replaced resets its upload, whose `whenAbandoned` cancel releases the first put on the wire, so its lane ends Idle; the second goes up. Wrong ending: the released put's lane stays Held", async () => {
     const run = await playedFragments((await stories()).imageReplaced);
 
     expect(imageLane(run.checkpoints.uploading, "chart-1")).toEqual(["InFlight"]);
-    expect(imageLane(run.checkpoints.replaced, "chart-1")).toEqual(["Held"]);
+    expect(imageLane(run.checkpoints.replaced, "chart-1")).toEqual([]);
     expect(imageLane(run.checkpoints.replaced, "chart-2")).toEqual(["InFlight"]);
     expect((await docAt(run.checkpoints.replaced))?.memory.parts[1]).toMatchObject({
       key: "risks",
@@ -61,13 +61,13 @@ describe("a section's image (Changes R16; Operations O7)", () => {
     });
   });
 
-  it("Changes End table, HostEnded: a deleted section ends its image's upload with it, released, with no callback", async () => {
+  it("Changes End table, HostEnded, WriteLanes R16: a deleted section ends its image's upload with it, released, with no callback, and its lane ends Idle. Wrong ending: the released put's lane stays Held", async () => {
     const run = await playedFragments((await stories()).sectionDeleted);
 
     expect(
       (await docAt(run.checkpoints.deleted))?.memory.parts.map((p: { key: string }) => p.key),
     ).toEqual(["goals", "dates"]);
-    expect(imageLane(run.checkpoints.deleted, "chart-1")).toEqual(["Held"]);
+    expect(imageLane(run.checkpoints.deleted, "chart-1")).toEqual([]);
   });
 });
 
