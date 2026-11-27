@@ -1016,7 +1016,7 @@ tasks
               T1–T6, T13, T15).
     T132
         title       Construction trust: intake
-        status      in_progress
+        status      review
         priority    high
 
 
@@ -1137,7 +1137,7 @@ tasks
             loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@task.V3.T131, @T132]
         satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
@@ -1263,3 +1263,29 @@ tasks
                accepted, 1 -> nit (sparse OOM); S3 (10) 6 accepted, 4 changed (React/IDB/inspect routed, marks/lint ->
                ruling/nit); S4 (5+hygiene) 3 accepted, 2 -> nit (`parserOf`, `faults` `tsc`). Plan outcomes
                (@plan.Diagnostics.O1, @plan.Runtime.O1): Partial (blocked by 1-4 above).
+        comment     2026-11-27T07:01:51Z
+            Builder -> Close Reviewer (`65ea92835`, fixes close-review blockers after `6c74e7ab`):
+            - Gates at `65ea92835`: `nub run check` (0 errors, 0 warnings, 1228 files), `lint:rules`, `vp test run
+              --typecheck tests/types/` (244 passed, 0 failed), `nub run build`, `api-reference --check` + `nub run
+              docs:build`, full unpiped `nub run test` (27582 passed, 54 pre-existing T154 CLI/catalog/value + 2
+              contention timeouts in `lanes.test.ts` & `cart-lines.test.ts` which passed 12/12 alone).
+            - B1 (single-read): closed double-reads in `fragment.ts`, `contract.ts`, `host/testing/config.ts`,
+              `host/app.ts`, `host/runtime.ts`, `host/actor-handle.ts`, `definition.ts`; 1-shot throwing getter tests
+              pass (`authoring-gaps.test.ts`).
+            - B2 (unread builders & `.from`): deferred `each`, `marker`/`contextSlot`, `sealed` (`made.ts`) with 0-trap
+              Proxy tests; validated `.from(map)` via `checkCallbackArg` across `compile-ports.ts`, `compile-body.ts`,
+              `compile-schedules.ts`, `change-spec.ts`, `operation-checks.ts`.
+            - B3 (trust/lift holes): `madeOf` guards `isCard` in `Result.try` & `frozen` handles pre-frozen `Map`/`Set`
+              (`made.test.ts`); `lift.ts` validates `Schema.Class` proto chains, avoids hostile `has`/`ownKeys`, uses
+              `Object.keys` for sparse arrays (`intake.test.ts`); `intake.ts` safely probes markers & rejects
+              `Map`/`Set` in `readShallowFields`; `parserOf` WeakMap-cached.
+            - B4 (surface/hang/types) + nits: `surface.ts` walks `builder` & `Data.taggedEnum`; `host/check.ts` wraps
+              `GuardOutcome` & `ReadRow`; `driver.ts`/`runtime.ts` fix `stop()` hang & lift `admit`/`sink` throws; PT7
+              `doors.test-d.ts` pins pass; `bans.test.ts` tests bracket reads; fault definitions updated
+              (`faults.test.ts` passes).
+            - `rg` gates: 0 non-test-brand `~owner`/`~flow`/`HandleId` (only `~flow-state/{Story,Subject,Config}`), 0
+              Task IDs, 0 outside imports in `src/`.
+            - Reviewer focus: `src/host/check.ts` (`GuardOutcome`/`ReadRow` door wrappers), `src/core/lift.ts`
+              (`hasSafeSchemaChain` + sparse arrays), single-read intake in
+              `src/contract.ts`/`src/fragment-ports.ts`/`src/definition.ts`, and
+              `src/host/driver.ts`+`src/host/runtime.ts` stop/boot defect paths.
