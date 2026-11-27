@@ -583,6 +583,10 @@ tasks
                 lookup pins). Adversary: 2 accepted (both blockers); 5 rejected: a hung cleanup waiting is I2 plus
                 `ReleaseOverdue`; `Scope.close` is uninterruptible; a fenced `StreamEnded` settles through releasing; I8
                 halts without ack; the disposal finding repeats the blind one.
+        comment     2026-11-27T22:59:43Z
+            T7 planted stream faults are out of T25's close: the user deferred faults out of the loop on 2026-11-26
+            (@epic.V3 instructions, stress, sweeps and faults); new rules are shown by Stories of their wrong endings.
+            Orchestrator, 2026-11-28.
     T24
         title       Entity store
         status      draft

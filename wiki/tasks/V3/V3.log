@@ -645,3 +645,7 @@ note 2026-11-27T21:16:48Z
 note 2026-11-27T22:45:26Z
     @task.V3.T25 handed over at 29d4ca0cb (check 0/0, types 261/261, suite 53 fails all in @task.V3.T154 files).
     Close review started: fresh Opus reviewing lead, 2 Haiku sidecars (one blind); hide.browser run by the reviewer.
+
+note 2026-11-27T22:59:33Z
+    @task.V3.T25 close review ISSUES (80ea1ccb7): bfcache drain drops parked streams; catch-up restart never waits. Both
+    verified in code; fix round sent to the building lead. T7 faults covered by the 2026-11-26 deferral (T25 comment).
