@@ -507,3 +507,8 @@ note 2026-11-27T01:00:50Z
 note 2026-11-27T01:01:07Z
     Evicted 2 notes older than 2026-11-24 (naive eviction, the user, 2026-11-26); commit
     1aa54b30a holds them.
+
+note 2026-11-27T01:12:04Z
+    Phase P4 done: completion audit PASS WITH NOTES at 274355b27 (61/61 Order tasks done, R11/R33 PASS). Stopped at P5
+    start (R21) for user decisions (@proposal.tab-takeover, @proposal.react-instrumentation-bippy) and awake Safari
+    52/52 check.

@@ -127,6 +127,31 @@ comment 2026-11-22T03:50:19Z
 comment 2026-11-22T04:00:20Z
     [answered: user 2026-11-22] R48 fix 13: the new Order supersedes the 2026-11-19 deferral of T92 (T56's own deferral
     is likewise ordered by the Order).
+comment 2026-11-27T01:11:07Z
+    P4 completion audit (HEAD d37f0db4 / code 274355b27): PASS WITH NOTES
+
+    - `nub run verify`: exited 1 at `nub run test` (27535 passed, 60 failed: 58 @task.V3.T154, `cart-lines.test.ts:32`
+      timeout, `publication.test.ts:121` load race with 100ms `freeGrace`). Standalone `nub run test`: exited 1 (27536
+      passed, 59 failed: 58 @task.V3.T154 + `cart-lines.test.ts:32`, passed 17/17 in 3058ms isolated).
+      `check:toolchain`, `lint:rules`, `check` (0 err/0 warn, 89/89 Plan outcomes), `build`, `api-reference --check`,
+      `docs:build` exit 0. `test:stress` & `faults` deferred 2026-11-26. Chrome 52/52 at `274355b27`; Safari 52/52 at
+      `92aca4f70` (skipped screen-locked `shownAtStart` at `b40f05ad0`).
+    - Plan outcomes (32 in P4): 25 delivered; 7 split/cut (@plan.Runtime.O1, @plan.Diagnostics.O1 -> @task.V3.T98;
+      @plan.Runtime.O2 boot queue & @plan.Persistence.O4, @plan.Persistence.O5, @plan.Persistence.O6 -> @task.V3.T28,
+      @task.V3.T27; @plan.Runtime.O5 cut @task.V3.T95; @plan.CommandLine.O1, @plan.CommandLine.O3 `graph`/`explain`/JSON
+      -> @task.V3.T154 & @task.V3.T29, @task.V3.T31, @task.V3.T49; @plan.Testing.O1 `frames`/`together`
+      -> @task.V3.T29).
+    - 9 draft P4 Tasks (@task.V3.T73, @task.V3.T154, @task.V3.T157 to @task.V3.T163): all user-deferred (2026-11-24/25)
+      and outside P4 Order with 0 external dependents; all 61 Order/built P4 Tasks are `done` (@task.V3.T95 tombstone).
+    - R11 & hygiene: PASS — single `made`/`entry`/`boundary`, `CATALOG`/`Diagnostic`/`render`, `RuntimeDefaults`,
+      `Store`/`edge`/`codec`, `step`/`serve`; @task.V3.T98 owns remaining trust gaps; 0 outside reads/imports, 0 temp
+      ids, 0 Effect/async in `src/core/`. R33: 0 agent decisions narrow a user decision; minor doc nits only.
+    - Notes: (1) P4 coverage record (@task.V3.T67 browser entry) not yet written and @convention.fixture-catalog keeps 6
+      stale `red:` blocks + `left:` items on done Tasks; (2) @task.V3.T154 (58 reds) & Safari awake re-run at
+      `274355b27` remain open; (3) `cart-lines.test.ts:32` tight 5s timeout & `publication.test.ts:121` load race.
+    - Sidecars: S1 accepted 25/7 Plan split, stale catalog markers, missing P4 coverage record, `open_by` in
+      @spec.Records & @spec.Host; S2 accepted R11 `shift()` nits, R33 `Host.spec:760`/`Records.spec:720`
+      (`Operations.spec:183` stale ref), and hygiene 0-hits; rejected S2 @spec.Types#refused-with-these-findings claim.
 tasks
     T58
         title       Store in real browsers: the Store port, storeContract and a minimal IndexedDB adapter

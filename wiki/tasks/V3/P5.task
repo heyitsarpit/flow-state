@@ -710,10 +710,6 @@ tasks
             Rewritten as the build of @proposal.external-rules [decided: user 2026-11-22]: `.rules(build)`, Story-only
             judging, no Runtime switch or `RuleBroken`. Supersedes the `rules` block in `machine()` and the setup
             `rules` option. Why: see @plan.Rules O6. Reverse: the earlier description (git history).
-        comment     2026-11-23T21:32:15Z
-            Takes T109's A8 (orchestrator, 2026-11-24): .rules(build) on a trait and a subroutine typed (a trait's
-            builder has E and turn, no S, terminals or in; a subroutine's has its own S and E with hostEvents; app Story
-            rule tokens include placed fragments' at depth two); pins in tests/pending/types/fragment-rules.test-d.ts.
         comment     2026-11-24T03:12:26Z
             Routed from @task.V3.T76 (orchestrator's ruling Q4, 2026-11-24): `runRules` on Story.machine, Story.app and
             Story.fragment together, with their judging of a machine's `.rules(...)`. Pins owed, two-sided in
