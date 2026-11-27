@@ -587,6 +587,31 @@ tasks
             T7 planted stream faults are out of T25's close: the user deferred faults out of the loop on 2026-11-26
             (@epic.V3 instructions, stress, sweeps and faults); new rules are shown by Stories of their wrong endings.
             Orchestrator, 2026-11-28.
+        comment     2026-11-27T23:16:22Z
+            Builder to Close Reviewer, fix round: both blockers fixed at HEAD f0d197a9c (tested after the last edit).
+            - Gates: nub run check 0 errors and 0 warnings; tests/types 261/261; docs:build exit 0; wk check valid. nub
+              run test is unpiped and exits 1: 27675 passed, 54 failed, all in @task.V3.T154's 8 files (catalog 5, cli
+              47, silent-drops 1, construction-value 1). walk's 'every fixture app checks clean' goes red and green
+              between runs; it is a T154 red.
+            - Blocker 1 (R7, I4), fc1e4200d: send and offer now resume the pagehide park as pageshow does
+              (pagehide-calls resume), so a parked stream reopens once and never settles Interrupted. Ruling tag in
+              @spec.Streams R7. I took 'resume' over the coordinator's 'settle and keep streams parked', because a page
+              that runs a send may never fire pageshow. Story: tests/streams/hidden-page.test.ts (send then pageshow;
+              send with no pageshow), red on the old driver. Missed because no Story sent a public input while hidden.
+            - Blocker 2 (I2), fd842471f: Repairing's catch-up is one slot, Running or Restarting, written only by
+              stream-session.ts (runCatchUp, startRepairing, catchUpReleased, releaseCatchUp); the dead
+              restartingCatchUp path is gone. Ruling tag in @spec.Streams I2. Story:
+              tests/streams/catch-up-restart.test.ts counts starts (1 while releasing, 2 after), red on the old core.
+              Missed because no test counted catch-up starts or sent a second head in Repairing.
+            - Nits on the same state, f0d197a9c: Feed.multiplex holds its connection in RcRef (idleTimeToLive is linger;
+              failed connection invalidated once; 111 lines fewer); PageResume keeps restoredRetryUsed (I9); Feed.ping
+              arms the plain idle time (Q2). Disposal still waits on Stream releases only: waiting on all releases broke
+              Actors R23's read case, so the Spec now says so (tag). Skipped: the specs.log stamp and the catalog's S8
+              Task name (other state).
+            - Sidecar log: none this round (the coordinator verified both findings against the code).
+            - Reviewer focus: host/owners/multiplex.ts RcRef rewrite (failed-connection replace, fresh flag);
+              stream-session.ts catchUpReleased with nextCursor; resume-on-public-call against Host's T111
+              pagehide rows.
     T24
         title       Entity store
         status      draft
