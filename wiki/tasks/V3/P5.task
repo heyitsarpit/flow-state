@@ -259,6 +259,24 @@ tasks
               `speaker-stream.ts`/`chat-streams.ts` (`12` `expectTypeOf` = `11` calls + import). **Rulings:** (1) add
               `Fake.stream.release` to `R14` or switch to `ignoreAbort`; (2) confirm `home/liveReadings` `"latest"` +
               `Feed.multiplex` per catalog; (3) test `bfcache` via `Host.onHidden("pagehide")` + `PageResume`.
+        comment     2026-11-27T17:30:31Z
+            Review-1 blockers resolved in commit a38cc33a (0 src edits; all red checks & fixtures verified):
+            - Rulings applied: `ignoreAbort`/`close` + `Deferred`-gated ports instead of `fake.release`,
+              `home/liveReadings` `"latest"` + `Feed.multiplex` + `dropAt` + companion `"every"` `roomAlerts`,
+              `happy-dom` `Window` `pagehide`/`PageResume` `bfcache`, and settled @spec.Streams Q1-Q6 (Q5 A, Q6 B).
+            - Blocker fixes: real `Evidence.Issue` & `CATALOG.codes`, canonical `"actor/"` `Fake.storage.put` keys,
+              `FakeWorld` wired across all Stories + reloads, `StoreListen`/`DeliveryDenied`/FSM-model/Waiting/
+              `ReleaseOverdue`/SSE EOF proofs, full step-11 catalog parity (7 apps + `UnplacedStream`), `0`-lint
+              `PT7` pins.
+            - Builder hand-over: implement stream contracts, pure core FSM, host runtime/adapters, `Fake.stream`,
+              `FORMAT = 8` bookmarks, post-`publish()` `AckStreamPull`, and `internals.{isWriteRow, openStoreListen}`.
+            - After runtime works, update `code:packages/flow-state-v3/tests/types/streams.test-d.ts`: flip `Inverted`
+              `O.x.get`/`bookmark` lines to `@ts-expect-error`, remove `T25 builds` lines; promote `pending/` & drop
+              `pending` ignores in `code:vite.config.ts` and `code:packages/flow-state-v3/tsconfig.json`.
+            - Baseline: `30` red tests (`FLOW_PENDING=1` across 6 files), `11` fixture files (7 apps), `75`
+              `@ts-expect-error` + `9` `expectTypeOf` + `8` `Inverted` pins (`260/260` `tests/types/`), `0` non-TS lint
+              issues on 17 pending files, `nub run check` `0/0`, `nub run test` `27,640` pass / `53` baseline
+              @task.V3.T154 fails.
     T24
         title       Entity store
         status      draft
