@@ -636,3 +636,8 @@ note 2026-11-27T18:51:19Z
 note 2026-11-27T21:14:12Z
     T25 build wrapped cleanly before 02:51 hard stop: code 6f76f1300 (27/30 stream tests, 261/261 types), Claude handoff
     on P5.task 17955b07c.
+
+note 2026-11-27T21:16:48Z
+    Run resumed at workflow@f575693 on @task.V3.T25 from handoff 17955b07c (27/30 stream tests at 6f76f1300); no live
+    agents. First action: fresh Opus building lead finishes the 3 reds, Spec sync and hand-over gates. Usage weekly 0%,
+    5h 1%.
