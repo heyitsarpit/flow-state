@@ -1016,7 +1016,7 @@ tasks
               T1–T6, T13, T15).
     T132
         title       Construction trust: intake
-        status      review
+        status      in_progress
         priority    high
 
 
@@ -1137,7 +1137,7 @@ tasks
             loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
-        status      review
+        status      in_progress
         priority    high
         blocked_by  [@task.V3.T131, @T132]
         satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
@@ -1220,3 +1220,46 @@ tasks
             2) Check `doors.test.ts` & `surface.test.ts` testing/inert-data sweep, deferred
                `TokenBuild`/`ChangeInternals` in `handles.ts`/`compile-body.ts`, and `driver.ts#run()` catch-all
                vs `runtime.test.ts`.
+        comment     2026-11-27T06:05:43Z
+            Close review (6c74e7ab): ISSUES. Checks clean (`nub run check` 0/0, `types` 243/243, `lint:rules` 12/12, 264
+            targeted runtime tests pass; no code drift `6c74e7ab..HEAD`). Blockers (all Flow bugs, red in
+            scratch repros):
+            1) Single-read bypassed (@spec.Operations.R10, @spec.Types.I4): `src/fragment.ts:206-207` dead `? raw : raw`
+               discards `lift` (plus `trait(null)` throws `CallFailed`);
+               `src/contract.ts:275-280,317-331,402-407,445-458`, `src/host/testing/config.ts:98-103`,
+               `src/host/runtime.ts:519,525,530`, `src/host/app.ts:101-107` (also vacuous `machinesForType` Schema
+               cast), and `src/host/actor-handle.ts:202,211` re-read raw `config`/`options` after `intake` (1-shot
+               flipping/throwing getters bypass `PlainFn` or throw `CallFailed` instead of `ReadThrew`). Missed:
+               `intake`/`doors` tests only check read-1 throws.
+            2) Unread-builder & compile-time gaps (T98 #4, @spec.Operations.I19): `src/placement.ts:67-82,97-101` `each`
+               calls `eachOf(spec)` eagerly and swallows Proxy throws into `UnknownField`;
+               `src/flow.ts:135,181-192,353-398` + `src/made.ts:156,213` call `seal(root, false)` at builder time
+               (`Flow.initial` double-reads 1-shot getters and `src/construction.ts:292` drops `thrown`); `.from(map)`
+               builders (`src/compile-body.ts:199-210`, `src/compile-ports.ts:26`, `src/compile-schedules.ts:129-132`,
+               `src/fragment.ts:118`) skip `isPlainCallback`, so `E.X.from(123)` builds and crashes `InvalidTurn`.
+               Missed: `doors.test.ts` omitted `F.each`/`subscribe.each` and counted no traps; `authoring-gaps.test.ts`
+               omitted `.from`.
+            3) `madeOf`/`made`/`lift`/`intake` holes (T98, T132, @spec.Operations.R10/`R11`): `src/made.ts:302-314`
+               `isCard` outside `Result.try` throws raw on trapped `[InternalsId]`; `src/made.ts:128-135` `sealOne`
+               leaves pre-frozen `Map`/`Set` mutable; `src/core/lift.ts:92-95,143-144,155-170` keeps `class` prototypes
+               (`class Bad` throws on `safe._tag`) and `madeFunction`, trusts spoofed `MadeTypeId`+`InternalsId`, and
+               `readField`/`readShallowFields` (`src/core/intake.ts:326-344`) invoke extra `has` traps (`has:()=>false`
+               drops keys) and accept `Map`/`Set`; `safeIsMadeAny` (`intake.ts:33-47`) lets `Proxy(E.X,{has:throw})`
+               pass `isPlainCallback`. Missed: tests used plain/`{}` targets only.
+            4) Surface, root throws, hang & types (T98 #2/Types): `tests/surface/surface.ts:89-96,114` stops at
+               `builder` (misses `subscribe.each`) and `Object.keys` misses `Data.taggedEnum`
+               (`GuardOutcome.$match(null,{})` on root `src/index.ts:57` throws raw `TypeError`);
+               `src/host/driver.ts:264-265,456-472` `stop()` calls `publication.final` before `Deferred.doneUnsafe`
+               (hangs `driver.ended` if `final` throws, and `run()` rethrows raw inside `ready()` Effect as `Die`);
+               `tests/types/doors.test-d.ts:26-34` lacks PT7 `toEqualTypeOf`, `@ts-expect-error`, and unannotated
+               snippet. Missed: no root `Data.taggedEnum` hostile call, no `final` throw test, `tsc` skipped PT7
+               structure. Nits & routing: `src/core/intake.ts:178` uncached `parserOf`; `src/core/lift.ts:227-245`
+               sparse-array OOM; `tests/construction-faults.ts:36-40` `never` failure under `tsc`; stale `no-mark-probe`
+               check at `doors.test.ts:466-472` (`Types.spec:989` removed it); outside-root routes (`react/index.ts`,
+               `react-bridge.ts:52`, `layerIndexedDb(null)`, `attachInspector.dispose`) noted for T49/T28/T169 unless
+               pulled into T98. Needs ruling: `~flow-state/{Story,Subject,Config}` in `src/host/testing/`
+               (`story.ts:81,87`, `config.ts:12`, used by `cli/discover.ts` & `tests/cli/projects/brand-only`) vs
+               literal T98 acceptance. Sidecars (4 flash): S1 (6) 4 accepted, 2 changed (nits/ruling); S2 (13) 12
+               accepted, 1 -> nit (sparse OOM); S3 (10) 6 accepted, 4 changed (React/IDB/inspect routed, marks/lint ->
+               ruling/nit); S4 (5+hygiene) 3 accepted, 2 -> nit (`parserOf`, `faults` `tsc`). Plan outcomes
+               (@plan.Diagnostics.O1, @plan.Runtime.O1): Partial (blocked by 1-4 above).

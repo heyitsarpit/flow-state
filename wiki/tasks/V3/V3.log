@@ -538,3 +538,12 @@ note 2026-11-27T04:40:41Z
 note 2026-11-27T04:40:43Z
     Opened @task.V3.T98 + @task.V3.T132 (construction trust, checklist-only build + 4-flash close review per user Q3 A &
     R48 Q1 A); starting T98 building lead (pro).
+
+note 2026-11-27T05:55:50Z
+    T98 + T132 handed over in review at 35407886b (code 6c74e7ab, 74 min; 0 err/0 warn, 243/243 typecheck,
+    27572/54-T154/0-unhandled, 4/4 Diagnostics R1 it.fails green); starting SHA-verified 4-flash close review.
+
+note 2026-11-27T06:06:38Z
+    T98 + T132 close review (6c74e7ab, 10 min, 4 flash sidecars): ISSUES (4 Flow blockers: single-read bypasses, eager
+    builder reads/.from(map), lift/intake/made trust holes, surface/GuardOutcome/driver.ended/doors.test-d). Ruling:
+    keep ~flow-state/{Story,Subject,Config} CLI discovery brands. Routing fix round.
