@@ -2,6 +2,7 @@ import {
   Context,
   Duration,
   Effect,
+  type Layer,
   Option,
   Predicate,
   Schema,
@@ -9,26 +10,21 @@ import {
   Stream,
 } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import {
-  actorKey,
-  CATALOG,
-  compiledOf,
-  Evidence,
-  findingsOf,
-} from "../../../src/host/internals.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorKey, CATALOG, compiledOf, Evidence, findingsOf } from "../../src/host/internals.ts";
+import { Fake, type FakeWorld, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
   definition,
   Flow,
   FlowError,
+  type Machine,
   machine,
   runtimeSetup,
-} from "../../../src/index.ts";
-import { loose } from "../../../src/test/loose.ts";
+} from "../../src/index.ts";
+import { loose } from "../../src/test/loose.ts";
 
 class DummyService extends Context.Service<DummyService, { readonly ping: Effect.Effect<void> }>()(
   "test/Streams/Intake/DummyService",
@@ -59,7 +55,7 @@ const failIntake = (run: () => unknown) => {
 
 describe("Streams R1, R15, T6: stream() contract synchronous intake and SchemaSpec rules", () => {
   it("Streams R1, T6: stream rejects invalid position, catchUp without position, position on latest, and missing idleTime pairing", async () => {
-    const v3 = await import("../../../src/index.ts");
+    const v3 = await import("../../src/index.ts");
 
     const badPos = failIntake(() =>
       v3.stream(
@@ -138,15 +134,15 @@ describe("Streams R1, R15, T6: stream() contract synchronous intake and SchemaSp
       ),
     );
 
-    expect(badPos).toBeInstanceOf(FlowError);
-    expect(catchUpNoPos).toBeInstanceOf(FlowError);
-    expect(latestWithPos).toBeInstanceOf(FlowError);
-    expect(reconnectOnly).toBeInstanceOf(FlowError);
-    expect(idleOnly).toBeInstanceOf(FlowError);
+    expect(badPos instanceof FlowError).toBe(true);
+    expect(catchUpNoPos instanceof FlowError).toBe(true);
+    expect(latestWithPos instanceof FlowError).toBe(true);
+    expect(reconnectOnly instanceof FlowError).toBe(true);
+    expect(idleOnly instanceof FlowError).toBe(true);
   });
 
   it("Streams R1, R15, T6: stream rejects optional key fields, missing key fields, and serviceful Schema.Codec on input or output", async () => {
-    const v3 = await import("../../../src/index.ts");
+    const v3 = await import("../../src/index.ts");
 
     const optionalKeyErr = failIntake(() =>
       v3.stream(
@@ -212,16 +208,16 @@ describe("Streams R1, R15, T6: stream() contract synchronous intake and SchemaSp
       ),
     );
 
-    expect(optionalKeyErr).toBeInstanceOf(FlowError);
-    expect(missingKeyErr).toBeInstanceOf(FlowError);
-    expect(servicefulInputErr).toBeInstanceOf(FlowError);
-    expect(servicefulOutputErr).toBeInstanceOf(FlowError);
+    expect(optionalKeyErr instanceof FlowError).toBe(true);
+    expect(missingKeyErr instanceof FlowError).toBe(true);
+    expect(servicefulInputErr instanceof FlowError).toBe(true);
+    expect(servicefulOutputErr instanceof FlowError).toBe(true);
   });
 });
 
 describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect, and static CHECKS vs CATALOG", () => {
   it("Streams R2, T6: every stream rejects omitted FeedFailure tags, missing missed tags, Flow.ignore, and pages without catchUp", async () => {
-    const v3 = await import("../../../src/index.ts");
+    const v3 = await import("../../src/index.ts");
 
     const feed = v3.stream({
       id: "Outcomes/Feed",
@@ -280,9 +276,9 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
       ),
     );
 
-    expect(missingSilent).toBeInstanceOf(FlowError);
-    expect(pagesNoCatchUp).toBeInstanceOf(FlowError);
-    expect(ignoreOnEvery).toBeInstanceOf(FlowError);
+    expect(missingSilent instanceof FlowError).toBe(true);
+    expect(pagesNoCatchUp instanceof FlowError).toBe(true);
+    expect(ignoreOnEvery instanceof FlowError).toBe(true);
 
     const latestFeed = v3.stream({
       id: "Outcomes/LatestFeed",
@@ -308,12 +304,12 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
       },
     });
 
-    expect(latestWithMissed).toBeInstanceOf(FlowError);
+    expect(latestWithMissed instanceof FlowError).toBe(true);
     expect(latestWithIgnore.kind).toBe("stream");
   });
 
   it("Streams R2, T6: definition/operationFindings rejects fills naming a string field, while accepting array/record/number/false", async () => {
-    const v3 = await import("../../../src/index.ts");
+    const v3 = await import("../../src/index.ts");
 
     const feed = v3.stream({
       id: "Outcomes/FillsCheck",
@@ -332,22 +328,22 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
       events: {},
       internalEvents: { Got: {}, Gap: {}, Err: {} },
       memory: { badText: Flow.initial(Schema.String, "") },
-      operations: ({ E }) => ({
+      operations: loose(({ E }: { readonly E: Record<string, unknown> }) => ({
         items: feed.outcomes(
           loose({
             fills: "badText",
-            value: E.Got,
-            missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+            value: E["Got"],
+            missed: { Unproven: E["Gap"], Lost: E["Gap"], Reset: E["Gap"] },
             failure: {
-              Closed: E.Err,
-              Silent: E.Err,
-              Flapping: E.Err,
-              Defect: E.Err,
-              Interrupted: E.Err,
+              Closed: E["Err"],
+              Silent: E["Err"],
+              Flapping: E["Err"],
+              Defect: E["Err"],
+              Interrupted: E["Err"],
             },
           }),
         ),
-      }),
+      })),
     });
 
     const findings = findingsOf(badDef);
@@ -380,7 +376,7 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
   });
 
   it("Streams R5, T6: throwing select or malformed .each key/array emits IssueCode Defect via Placement without new IssueCode", async () => {
-    const v3 = await import("../../../src/index.ts");
+    const v3 = await import("../../src/index.ts");
 
     const feed = v3.stream({
       id: "Placement/Feed",
@@ -489,7 +485,7 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
   });
 
   it("Streams R6, R11, T6: DuplicateSession passes admission, and persisted signature/stamp changes when stream delivers/position/output changes", async () => {
-    const v3 = await import("../../../src/index.ts");
+    const v3 = await import("../../src/index.ts");
 
     const f1 = v3.stream({
       id: "Stamp/Feed",
@@ -629,43 +625,55 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
       on: { Got: {}, Err: {} },
     }));
 
-    const recordDigestFor = async (
-      m: typeof M1 | typeof M2 | typeof M3 | typeof MPosSeq | typeof MPosRev,
-      s: typeof f1 | typeof f2 | typeof f3 | typeof fPosSeq | typeof fPosRev,
-    ) => {
-      const ref = actorRef(m, "id1");
-      const fake = Fake.stream(s);
+    const recordDigest = (id: string, stored: ReadonlyMap<string, string>, name: string) => {
+      const value = stored.get(`actor/${actorKey({ machine: id, name })}`);
 
-      const run = await Story.app(
+      expect(value).toBeDefined();
+
+      return decodeEnvelope(value!).shape;
+    };
+
+    const runStamp = async <D extends Machine["definition"]>(
+      m: Machine<D>,
+      layer: Layer.Layer<never, never, FakeWorld>,
+      label: string,
+    ) => {
+      const done = await Story.app(
         runtimeSetup({
-          app: app({ id: "stamp-probe", machines: { h: m } }),
+          app: app(loose({ id: "stamp-probe", machines: { h: m } })),
           services: layerIndexedDb(),
           scope: "stamp-probe",
           persistence: { captureMs: 0 },
         }),
         {
-          id: `streams/stamp-probe/${s.delivers}/${s.position ?? "none"}`,
-          fixtures: [fake.layer()],
+          id: `streams/stamp-probe/${label}`,
+          fixtures: [layer],
           runRules,
         },
       )
-        .ensure(ref)
+        .ensure(actorRef(m, "id1"))
         .run();
 
-      const stored = run.end.records.stored.get(
-        `actor/${actorKey({ machine: compiledOf(m).id, name: "id1" })}`,
-      );
-
-      expect(stored).toBeDefined();
-
-      return decodeEnvelope(stored!).shape;
+      return recordDigest(compiledOf(m).id, done.end.records.stored, "id1");
     };
 
-    const digest1 = await recordDigestFor(M1, f1);
-    const digest2 = await recordDigestFor(M2, f2);
-    const digest3 = await recordDigestFor(M3, f3);
-    const digestPosSeq = await recordDigestFor(MPosSeq, fPosSeq);
-    const digestPosRev = await recordDigestFor(MPosRev, fPosRev);
+    const digest1 = await runStamp(M1, Fake.stream(f1).layer(), `${f1.delivers}/none-1`);
+
+    const digest2 = await runStamp(M2, Fake.stream(f2).layer(), `${f2.delivers}/none-2`);
+
+    const digest3 = await runStamp(M3, Fake.stream(f3).layer(), `${f3.delivers}/none-3`);
+
+    const digestPosSeq = await runStamp(
+      MPosSeq,
+      Fake.stream(fPosSeq).layer(),
+      `${fPosSeq.delivers}/seq`,
+    );
+
+    const digestPosRev = await runStamp(
+      MPosRev,
+      Fake.stream(fPosRev).layer(),
+      `${fPosRev.delivers}/rev`,
+    );
 
     expect(digest1).toBeDefined();
     expect(digest1).not.toBe(digest2);

@@ -1,4 +1,4 @@
-import { Option, Result, type Schema } from "effect";
+import { Option, Predicate, Result, type Schema } from "effect";
 import { decodeCanonical, encodeCanonical, reasonOf } from "./codec.ts";
 import { InternalsId, type Compiled, Operation, Source, type Values } from "./compiled.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
@@ -137,7 +137,11 @@ const encodeAtBookmark = (
 ) => {
   if (Option.isNone(leaf.at)) return Option.none<Schema.Json>();
 
-  if (op.delivers !== "every" || Option.isNone(op.positionCodec)) {
+  if (
+    op.delivers !== "every" ||
+    Option.isNone(op.positionCodec) ||
+    (Predicate.isNumber(leaf.at.value) && !Number.isFinite(leaf.at.value))
+  ) {
     omitted.push(`${leafPath}.at`);
 
     return Option.none<Schema.Json>();
@@ -185,18 +189,21 @@ const encodeBookmarkLeaf = (
 
   if (Option.isSome(atJson)) encoded["at"] = atJson.value;
 
-  if (leaf.filled) encoded["filled"] = true;
-
   const lastJson = encodeLastBookmark(op, leaf, leafPath, omitted);
 
   if (Option.isSome(lastJson)) encoded["last"] = lastJson.value;
 
   if (leaf.resetPending && op.delivers === "every") encoded["resetPending"] = true;
 
-  if (Option.isSome(leaf.dropAt) && Number.isFinite(leaf.dropAt.value))
-    encoded["dropAt"] = leaf.dropAt.value;
+  Option.map(Option.filter(leaf.dropAt, Number.isFinite), (at) => {
+    encoded["dropAt"] = at;
+  });
 
   if (leaf.heard) encoded["heard"] = true;
+
+  if (op.delivers === "every" && (leaf.filled || Object.keys(encoded).length > 0))
+    encoded["filled"] = leaf.filled;
+  else if (leaf.filled) encoded["filled"] = true;
 
   return encoded;
 };

@@ -88,63 +88,65 @@ export class PresenceStreamApi extends Context.Service<
 export const ChatStreamsLive = Layer.merge(
   Layer.effect(
     ChatMessagesStreamApi,
-    Feed.multiplex({
-      key: ThreadKey,
-      linger: 0,
-      connect: ({ activeKeys, add, remove, emit, signal }) =>
-        Effect.gen(function* () {
-          const ws = yield* Effect.acquireRelease(
-            Effect.sync(() => new WebSocket("wss://chat.example/ws")),
-            (sock) =>
-              Effect.sync(() => {
-                sock.onopen = null;
-                sock.onmessage = null;
-                sock.onclose = null;
-                sock.close(1000);
-              }),
-          );
+    Feed.multiplex<typeof ThreadKey.Type, typeof StreamedChatMessage.Type, ChatStreamError, number>(
+      {
+        key: ThreadKey,
+        linger: 0,
+        connect: ({ activeKeys, add, remove, emit, signal }) =>
+          Effect.gen(function* () {
+            const ws = yield* Effect.acquireRelease(
+              Effect.sync(() => new WebSocket("wss://chat.example/ws")),
+              (sock) =>
+                Effect.sync(() => {
+                  sock.onopen = null;
+                  sock.onmessage = null;
+                  sock.onclose = null;
+                  sock.close(1000);
+                }),
+            );
 
-          ws.onopen = () => {
-            if (signal.aborted) return;
+            ws.onopen = () => {
+              if (signal.aborted) return;
 
-            for (const k of activeKeys()) ws.send(encodeMsgCtrl({ op: "sub", thread: k.thread }));
+              for (const k of activeKeys()) ws.send(encodeMsgCtrl({ op: "sub", thread: k.thread }));
 
-            emit.live({ head: 0 });
-          };
+              emit.live({ head: 0 });
+            };
 
-          ws.onmessage = (ev) => {
-            if (signal.aborted) return;
+            ws.onmessage = (ev) => {
+              if (signal.aborted) return;
 
-            const decoded = decodeMsgWire(String(ev.data));
+              const decoded = decodeMsgWire(String(ev.data));
 
-            if (Result.isFailure(decoded)) return;
+              if (Result.isFailure(decoded)) return;
 
-            const msg = decoded.success;
+              const msg = decoded.success;
 
-            if (msg.op === "live") emit.live({ head: msg.head }, { thread: msg.thread });
-            else
-              emit.to(
-                { thread: msg.thread },
-                { seq: msg.seq, id: msg.id, author: msg.author, text: msg.text },
-              );
-          };
+              if (msg.op === "live") emit.live({ head: msg.head }, { thread: msg.thread });
+              else
+                emit.to(
+                  { thread: msg.thread },
+                  { seq: msg.seq, id: msg.id, author: msg.author, text: msg.text },
+                );
+            };
 
-          ws.onclose = () => {
-            if (!signal.aborted)
-              emit.fail(new ChatStreamError({ reason: "network", message: "ws-closed" }));
-          };
+            ws.onclose = () => {
+              if (!signal.aborted)
+                emit.fail(new ChatStreamError({ reason: "network", message: "ws-closed" }));
+            };
 
-          add((k) => {
-            if (ws.readyState === WebSocket.OPEN)
-              ws.send(encodeMsgCtrl({ op: "sub", thread: k.thread }));
-          });
+            add((k) => {
+              if (ws.readyState === WebSocket.OPEN)
+                ws.send(encodeMsgCtrl({ op: "sub", thread: k.thread }));
+            });
 
-          remove((k) => {
-            if (ws.readyState === WebSocket.OPEN)
-              ws.send(encodeMsgCtrl({ op: "unsub", thread: k.thread }));
-          });
-        }),
-    }).pipe(
+            remove((k) => {
+              if (ws.readyState === WebSocket.OPEN)
+                ws.send(encodeMsgCtrl({ op: "unsub", thread: k.thread }));
+            });
+          }),
+      },
+    ).pipe(
       Effect.map((hub) => ({
         subscribe: ({ thread }) => hub.stream({ thread }),
         catchUp: ({ from }) =>
@@ -208,11 +210,6 @@ export const chatMessagesStream = stream({
   services: [ChatMessagesStreamApi],
   delivers: "every",
   position: "seq",
-  reconnect: {
-    while: (err) => err.reason !== "ai-error",
-    schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(2), attempts: 2 },
-  },
-  idleTime: Duration.seconds(10),
   subscribe: (input, { from }) =>
     Stream.unwrap(
       Effect.map(ChatMessagesStreamApi, (api) =>
@@ -227,6 +224,11 @@ export const chatMessagesStream = stream({
         next: Option.fromUndefinedOr(next),
       }),
     ),
+  reconnect: {
+    while: (err) => err.reason !== "ai-error",
+    schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(2), attempts: 2 },
+  },
+  idleTime: Duration.seconds(10),
 });
 
 /**

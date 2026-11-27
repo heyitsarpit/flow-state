@@ -51,11 +51,20 @@ export const ChatPresenceTrait = trait(
  */
 export const HubWithStreams = definition({
   id: "Chat/HubWithStreams",
-  states: ["IDLE", "OPEN"],
+  states: [
+    "IDLE",
+    {
+      OPEN: Flow.state(
+        {},
+        {
+          traits: { presence: ChatPresenceTrait },
+        },
+      ),
+    },
+  ],
   events: { Open: { thread: Schema.String }, Close: {} },
   memory: { thread: Flow.initial(Schema.String, "") },
   context: { who: Flow.context(Account.M.who) },
-  traits: { presence: ChatPresenceTrait },
 });
 
 /**
@@ -63,12 +72,12 @@ export const HubWithStreams = definition({
  */
 export const HubWithStreamsMachine = machine(HubWithStreams, ({ S }) => ({
   default: S.IDLE,
-  traits: { presence: { input: ({ memory }) => ({ thread: memory.thread }) } },
   states: {
     IDLE: {
       on: { Open: { target: S.OPEN, updateMemory: ({ event }) => ({ thread: event.thread }) } },
     },
     OPEN: {
+      traits: { presence: { input: ({ memory }) => ({ thread: memory.thread }) } },
       on: {
         Open: { updateMemory: ({ event }) => ({ thread: event.thread }) },
         Close: { target: S.IDLE, updateMemory: () => ({ thread: "" }) },

@@ -141,17 +141,17 @@ export const boardEvents = stream({
   services: [BoardSocket],
   delivers: "every",
   position: "seq",
-  reconnect: {
-    while: (e) => e.code !== 4403,
-    schedule: { base: Duration.millis(150), factor: 2, max: Duration.seconds(2), attempts: 2 },
-  },
-  idleTime: Duration.seconds(20),
   subscribe: (input) =>
     Stream.service(BoardSocket).pipe(Stream.flatMap((hub) => hub.stream({ board: input.board }))),
   catchUp: (_input, { from }) =>
     Effect.succeed(
       Feed.done({ items: [], proof: `catchup:${String(from ?? 0)}`, through: from ?? 0 }),
     ),
+  reconnect: {
+    while: (e) => e.code !== 4403,
+    schedule: { base: Duration.millis(150), factor: 2, max: Duration.seconds(2), attempts: 2 },
+  },
+  idleTime: Duration.seconds(20),
 });
 
 /**

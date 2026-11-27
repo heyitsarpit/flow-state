@@ -223,6 +223,7 @@ export const makeStreamRepair = (
   ) => {
     const liveSession: StreamSession = {
       ...workingSession,
+      drop: Option.none(),
       failure: Option.none(),
       phase: StreamPhase.Live({ call, proof }),
     };
@@ -231,6 +232,7 @@ export const makeStreamRepair = (
       ...b,
       filled: true,
       resetPending: false,
+      dropAt: Option.none(),
     }));
     tx.putStream(liveSession);
 

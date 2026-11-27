@@ -59,7 +59,7 @@ export type MultiplexKeySchema<K> =
 
 type MultiplexConnectFn<K, A, E, Pos, R> = (
   context: MultiplexConnectContext<K, A, E, Pos>,
-) => Effect.Effect<ErasedEffectValue, ErasedEffectValue, R>;
+) => Effect.Effect<ErasedEffectValue, ErasedEffectValue, R | ScopeNs.Scope>;
 
 /**
  * Configuration passed to `Feed.multiplex`.
@@ -280,7 +280,7 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
           ),
         );
 
-        return Effect.forkIn(connectEffect, nextScope).pipe(
+        return Effect.forkIn(connectEffect, nextScope, { startImmediately: true }).pipe(
           Effect.provideContext(hubContext),
           Effect.asVoid,
         );
@@ -319,14 +319,13 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
       keyText: string,
       queue: Queue.Queue<A | FeedSignal<Pos>, E | Cause.Done>,
     ) => {
-      const wasEmpty = subscribers.size === 0;
       const existing = subscribers.get(keyText);
       const wasFirstForKey = existing === undefined;
 
       if (existing === undefined) subscribers.set(keyText, { key, queues: new Set([queue]) });
       else existing.queues.add(queue);
 
-      return { wasEmpty, wasFirstForKey };
+      return { wasFirstForKey };
     };
 
     const unregisterSubscriber = (
@@ -353,11 +352,15 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
         Stream.callback<A | FeedSignal<Pos>, E>((queue) =>
           Effect.gen(function* () {
             const keyText = encodeKey(key);
-            const { wasEmpty, wasFirstForKey } = registerSubscriber(key, keyText, queue);
+            const { wasFirstForKey } = registerSubscriber(key, keyText, queue);
 
             yield* cancelLinger();
 
-            if (wasEmpty || Option.isNone(state.epochScope)) yield* startEpoch();
+            const isStaleEpoch = state.failedInEpoch || Option.isNone(state.epochScope);
+
+            if (state.failedInEpoch && Option.isSome(state.epochScope)) yield* closeEpoch;
+
+            if (isStaleEpoch) yield* startEpoch();
             else if (wasFirstForKey) for (const listener of addListeners) listener(key);
 
             yield* Effect.addFinalizer(() =>

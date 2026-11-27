@@ -62,7 +62,10 @@ export const SyncPushLive = (baseUrl: string) =>
             const es = new EventSource(`${baseUrl}/repos/${repo}/head`);
 
             es.onopen = () => {
-              if (active) Queue.offerUnsafe(queue, Feed.live({ proof: "connected" }));
+              if (!active) return;
+
+              const liveSignal: Feed.Signal = Feed.live({ proof: "connected" });
+              Queue.offerUnsafe(queue, liveSignal);
             };
 
             es.onmessage = (ev) => {
@@ -295,6 +298,7 @@ export const headPushesLiveUpdateStory = Story.app(syncPushSetup, {
   .advance("250 millis")
   .world(fakeHeadPushes.down({ repo: "main" }, "socket-drop"))
   .checkpoint("dropped")
+  .advance("150 millis")
   .world(fakeHeadPushes.live({ repo: "main" }, { proof: "s2" }))
   .checkpoint("reconnected");
 

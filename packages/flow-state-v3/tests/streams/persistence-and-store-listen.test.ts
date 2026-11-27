@@ -1,19 +1,31 @@
-import { Deferred, Effect, Exit, Layer, Option, Predicate, Queue, Result, Schema } from "effect";
+import {
+  type Cause,
+  Deferred,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Predicate,
+  Queue,
+  Result,
+  Schema,
+} from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { attachInspector } from "../../../src/host/inspect.ts";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorKey, encodeCanonical, Store } from "../../../src/host/internals.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { actorKey, encodeCanonical, Store } from "../../src/host/internals.ts";
+import { Fake, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
   definition,
+  Feed,
   Flow,
   machine,
   runtimeSetup,
   transaction,
-} from "../../../src/index.ts";
+} from "../../src/index.ts";
 
 const Item = Schema.Struct({ seq: Schema.Number, value: Schema.String });
 const LatestItem = Schema.Struct({ v: Schema.String });
@@ -36,12 +48,11 @@ const recordOf = (value: unknown) => {
   return empty;
 };
 
-const actorStorageKey = (machine: string, name: string) =>
-  `actor/${actorKey({ machine, name })}`;
+const actorStorageKey = (machine: string, name: string) => `actor/${actorKey({ machine, name })}`;
 
 describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark, UnencodableValue, and latest heard", () => {
   it("Streams R11, I7: keys bookmarks by [operation][keyText], suppresses unchanged post-reload latest via heard while delivering changed values, isolates CorruptBookmark on every only, and emits UnencodableValue without withholding actor", async () => {
-    const { Feed, stream } = await import("../../../src/index.ts");
+    const { stream } = await import("../../src/index.ts");
 
     const feed = stream({
       id: "Persist/Feed",
@@ -200,11 +211,11 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
       .checkpoint("changed-delivered")
       .run();
 
-    expect(run1.checkpoints["unchanged-suppressed"]!.read(ref)?.memory.latestSeen).toBe(1);
-    expect(run1.checkpoints["changed-delivered"]!.read(ref)?.memory.latestSeen).toBe(2);
-    expect(run1.checkpoints["changed-delivered"]!.read(ref)?.memory.latestValue).toBe("changed");
+    expect(run1.checkpoints["unchanged-suppressed"].read(ref)?.memory.latestSeen).toBe(1);
+    expect(run1.checkpoints["changed-delivered"].read(ref)?.memory.latestSeen).toBe(2);
+    expect(run1.checkpoints["changed-delivered"].read(ref)?.memory.latestValue).toBe("changed");
 
-    const storedText = run1.checkpoints["before-reload"]!.records.stored.get(
+    const storedText = run1.checkpoints["before-reload"].records.stored.get(
       actorStorageKey(Def.id, "a"),
     );
 
@@ -252,6 +263,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
       runRules,
     })
       .world(Fake.storage.put(actorStorageKey(Def.id, "a"), corruptedPayload))
+      .reload({ reattach: false })
       .ensure(ref)
       .world(fakeEvery.live({ streamId: "shared-key" }, { proof: "ok" }))
       .checkpoint("after-corrupt-boot")
@@ -263,13 +275,13 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
     expect(run2.evidence.some((e) => e._tag === "Reported" && e.code === "CorruptBookmark")).toBe(
       true,
     );
-    expect(run2.checkpoints["after-corrupt-boot"]!.read(ref)?.memory.gapsA).toContain("Reset");
-    expect(run2.checkpoints["after-corrupt-boot"]!.read(ref)?.memory.gapsB).toEqual([]);
+    expect(run2.checkpoints["after-corrupt-boot"].read(ref)?.memory.gapsA).toContain("Reset");
+    expect(run2.checkpoints["after-corrupt-boot"].read(ref)?.memory.gapsB).toEqual([]);
     expect(run2.evidence.some((e) => e._tag === "Reported" && e.code === "UnencodableValue")).toBe(
       true,
     );
 
-    const afterNanStored = run2.checkpoints["after-unencodable-nan"]!.records.stored.get(
+    const afterNanStored = run2.checkpoints["after-unencodable-nan"].records.stored.get(
       actorStorageKey(Def.id, "a"),
     );
 
@@ -296,7 +308,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
   });
 
   it("Streams R11, I7: format 7 stored records without bookmarks load cleanly on FORMAT = 8 boot and upgrade on persist", async () => {
-    const { stream } = await import("../../../src/index.ts");
+    const { stream } = await import("../../src/index.ts");
 
     const feed = stream({
       id: "Persist/LegacyFormatFeed",
@@ -370,7 +382,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
       .checkpoint("after")
       .run();
 
-    expect(run.checkpoints["after"]!.read(ref)?.memory.label).toBe("upgraded");
+    expect(run.checkpoints["after"].read(ref)?.memory.label).toBe("upgraded");
     expect(run.end.read(ref)?.memory.label).toBe("upgraded");
     const endRaw = run.end.records.stored.get(actorStorageKey(Def.id, "legacy"));
 
@@ -381,7 +393,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
 
 describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreListen gap/batch seam", () => {
   it("Streams R13, I11: stream rows are excluded from write handles and unsettled writes while sharing the same key", async () => {
-    const { stream } = await import("../../../src/index.ts");
+    const { stream } = await import("../../src/index.ts");
 
     const opStream = stream({
       id: "Rows/StreamOp",
@@ -401,7 +413,7 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
       key: ["id"],
       concurrency: "reject",
       services: [],
-      commit: () => Effect.void,
+      commit: () => Effect.never,
     });
 
     const Def = definition({
@@ -457,21 +469,21 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
       .send(ref, Def.E.FireWrite())
       .run();
 
-    const streamOnlySnap = run.checkpoints["stream-only"]!.read(ref)!;
+    const streamOnlySnap = run.checkpoints["stream-only"].read(ref)!;
 
     expect(Option.isSome(Def.O.opStream.get(streamOnlySnap.operations, { id: "shared" }))).toBe(
       true,
     );
     expect(Def.O.opWrite.get(streamOnlySnap.operations, { id: "shared" })).toEqual(Option.none());
-    expect(run.checkpoints["stream-only"]!.unsettled).toEqual([]);
+    expect(run.checkpoints["stream-only"].unsettled).toEqual([]);
     expect(Option.isSome(Def.O.opWrite.get(run.end.read(ref)!.operations, { id: "shared" }))).toBe(
       true,
     );
   });
 
   it("Streams R16, I11: StoreListen uses StreamTarget.StoreListen, persists NO bookmark, delivers tagged Entity.delta/row frames to onBatch, drops missing-version deltas with Evidence.InvalidUpdate, and calls onGap on Unproven and release", async () => {
-    const { Feed, stream } = await import("../../../src/index.ts");
-    const Internals = await import("../../../src/host/internals.ts");
+    const { stream } = await import("../../src/index.ts");
+    const Internals = await import("../../src/host/internals.ts");
 
     const EntityDelta = Schema.TaggedStruct("Entity.delta", {
       entityId: Schema.String,
@@ -494,7 +506,7 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
 
     type Frame = typeof StoreListenFrame.Type;
 
-    const queueReady = Deferred.makeUnsafe<Queue.Queue<Frame | Feed.Signal<number>>>();
+    const queueReady = Deferred.makeUnsafe<Queue.Queue<Frame | Feed.Signal, Cause.Done>>();
 
     const deltaStream = stream({
       id: "Entity/Deltas",
@@ -504,7 +516,7 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
       services: [],
       delivers: "every",
       subscribe: () =>
-        Feed.callback<Frame | Feed.Signal<number>>((q) => {
+        Feed.callback<Frame | Feed.Signal>((q) => {
           Deferred.doneUnsafe(queueReady, Exit.succeed(q));
 
           return Effect.void;
@@ -594,7 +606,7 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
       Queue.offerUnsafe(activeQueue, EntityDelete.make({ entityId: "e1", version: 2 }));
       await Effect.runPromise(Deferred.await(secondBatchArrived));
 
-      Queue.offerUnsafe(activeQueue, Feed.live({ restartAt: 0 }));
+      Queue.offerUnsafe(activeQueue, Feed.live({}));
       await Effect.runPromise(Effect.yieldNow);
 
       expect(deliveredBatches.length).toBeGreaterThanOrEqual(2);

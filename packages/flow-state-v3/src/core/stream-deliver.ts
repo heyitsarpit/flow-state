@@ -94,7 +94,8 @@ export const makeStreamDelivery = (
 
     const actor = session.target.actor;
 
-    if (Option.isNone(mapping.from)) return deliverTurn(actor, mapping.event, {});
+    if (Option.isNone(mapping.from))
+      return deliverTurn(actor, session.target.subject, mapping.event, {});
 
     const mapped = callSlot(mapping.from.value, value, {
       input: session.input,
@@ -114,7 +115,7 @@ export const makeStreamDelivery = (
       return "Refused" as const;
     }
 
-    return deliverTurn(actor, mapping.event, mapped.success);
+    return deliverTurn(actor, session.target.subject, mapping.event, mapped.success);
   };
 
   const emitGap = (
@@ -205,6 +206,7 @@ export const makeStreamDelivery = (
         idleDueAt: Option.none(),
         idleGraceApplied: false,
         latestValue: Option.none(),
+        currentValue: Option.none(),
         reconnectAttempt: session.reconnectAttempt + 1,
         reconnectSeries: delayOpt.value.series,
         reconnectCause: Option.some(cause),
@@ -230,6 +232,7 @@ export const makeStreamDelivery = (
       idleDueAt: Option.none(),
       idleGraceApplied: false,
       latestValue: Option.none(),
+      currentValue: Option.none(),
       reconnectCause: Option.some(cause),
       failure: Option.some(failureFromCause(flapCause)),
       drop: Option.some({ at: tx.env.now }),
@@ -263,6 +266,7 @@ export const makeStreamDelivery = (
       idleDueAt: Option.none(),
       idleGraceApplied: false,
       latestValue: Option.none(),
+      currentValue: Option.none(),
       failure: Option.some(rowFailure),
       drop: Option.some({ at: tx.env.now }),
       phase: StreamPhase.Down({ cause: causePayload }),
@@ -460,9 +464,15 @@ export const makeStreamDelivery = (
     wasResetPending: boolean,
     deliverTurn: StreamTurnDeliver,
   ) => {
+    writeBookmark(session.target, session.operation, session.keyText, (b) => ({
+      ...b,
+      dropAt: Option.none(),
+    }));
+
     const next: StreamSession = {
       ...session,
       idleDueAt,
+      drop: Option.none(),
       failure: Option.none(),
       phase: StreamPhase.Live({ call, proof: Option.none() }),
     };
@@ -486,20 +496,20 @@ export const makeStreamDelivery = (
     call: CallId,
     idleDueAt: Option.Option<number>,
     wasResetPending: boolean,
-    filled: boolean,
     proof: Option.Option<string>,
     deliverTurn: StreamTurnDeliver,
   ) => {
-    if (wasResetPending || !filled)
-      writeBookmark(session.target, session.operation, session.keyText, (b) => ({
-        ...b,
-        filled: true,
-        resetPending: false,
-      }));
+    writeBookmark(session.target, session.operation, session.keyText, (b) => ({
+      ...b,
+      filled: true,
+      resetPending: false,
+      dropAt: Option.none(),
+    }));
 
     const next: StreamSession = {
       ...session,
       idleDueAt,
+      drop: Option.none(),
       failure: Option.none(),
       phase: StreamPhase.Live({ call, proof }),
     };
@@ -552,7 +562,6 @@ export const makeStreamDelivery = (
         call,
         idleDueAt,
         bookmark.resetPending,
-        bookmark.filled,
         sig.proof,
         deliverTurn,
       );

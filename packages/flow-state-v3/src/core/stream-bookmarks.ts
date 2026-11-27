@@ -23,6 +23,7 @@ export type StreamOp = Extract<Operation, { readonly _tag: "Stream" }>;
  */
 export type StreamTurnDeliver = (
   actor: ActorId,
+  subject: Option.Option<AddressKey>,
   event: string,
   payload: Values,
 ) => "Accepted" | "Unhandled" | "Denied" | "Refused" | "Stopped";

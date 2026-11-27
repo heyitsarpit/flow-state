@@ -207,12 +207,6 @@ export const notifications = stream({
   services: [NoticesApi],
   delivers: "every",
   position: "seq",
-  reconnect: {
-    while: (err) =>
-      err.reason === "connection-lost" || (err.status !== undefined && err.status >= 500),
-    schedule: { base: Duration.millis(250), factor: 2, max: Duration.seconds(5), attempts: 3 },
-  },
-  idleTime: Duration.seconds(15),
   subscribe: (input, { from }) =>
     Stream.unwrap(
       Effect.map(NoticesApi, (api) =>
@@ -227,6 +221,12 @@ export const notifications = stream({
         next: Option.fromUndefinedOr(next),
       }),
     ),
+  reconnect: {
+    while: (err) =>
+      err.reason === "connection-lost" || (err.status !== undefined && err.status >= 500),
+    schedule: { base: Duration.millis(250), factor: 2, max: Duration.seconds(5), attempts: 3 },
+  },
+  idleTime: Duration.seconds(15),
 });
 
 /**
@@ -305,7 +305,7 @@ export const NotifiedCustomerMachine = machine(NotifiedCustomer, ({ S, O }) => (
       updateMemory: ({ memory, event }) => ({ notices: [...memory.notices, event.item] }),
     },
     HistoryLost: { target: S.LOST, updateMemory: ({ event }) => ({ status: event.why }) },
-    Offline: { target: S.LOST, updateMemory: ({ event }) => ({ status: event.why }) },
+    Offline: { updateMemory: ({ event }) => ({ status: event.why }) },
   },
 }));
 

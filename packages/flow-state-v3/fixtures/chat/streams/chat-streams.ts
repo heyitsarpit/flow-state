@@ -1,6 +1,14 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  Feed,
+  Flow,
+  machine,
+  runtimeSetup,
+} from "../../../src/index.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { ChatLive } from "../adapters/chat.ts";
@@ -17,6 +25,7 @@ import { ChatStreamError } from "./errors.ts";
 import {
   ChatMessagesStreamApi,
   chatMessagesStream,
+  chatPresenceStream,
   ChatStreamsLive,
   PresenceStreamApi,
   StreamedChatMessage,
@@ -152,14 +161,18 @@ export const ThreadWithStreams = definition({
     auditMessages: chatMessagesStream.outcomes({
       fills: false,
       value: E.LiveMessageArrived.from((msg) => ({ msg })),
-      missed: { Unproven: Flow.ignore, Lost: Flow.ignore, Reset: Flow.ignore },
+      missed: {
+        Unproven: E.MessagesGap.from(() => ({ kind: "audit-Unproven" })),
+        Lost: E.MessagesGap.from(() => ({ kind: "audit-Lost" })),
+        Reset: E.MessagesGap.from(() => ({ kind: "audit-Reset" })),
+      },
       failure: {
-        ChatStreamError: Flow.ignore,
-        Closed: Flow.ignore,
-        Silent: Flow.ignore,
-        Flapping: Flow.ignore,
-        Defect: Flow.ignore,
-        Interrupted: Flow.ignore,
+        ChatStreamError: E.MessagesFailed.from((e) => ({ why: `audit:${e.message}` })),
+        Closed: E.MessagesFailed.from(() => ({ why: "audit-Closed" })),
+        Silent: E.MessagesFailed.from(() => ({ why: "audit-Silent" })),
+        Flapping: E.MessagesFailed.from(() => ({ why: "audit-Flapping" })),
+        Defect: E.MessagesFailed.from(() => ({ why: "audit-Defect" })),
+        Interrupted: E.MessagesFailed.from(() => ({ why: "audit-Interrupted" })),
       },
     }),
     reply: chatReplyStream.outcomes({

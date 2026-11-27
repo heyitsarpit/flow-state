@@ -15,24 +15,23 @@ import {
 } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { Fake, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
   definition,
+  Feed,
   Flow,
   machine,
   runtimeSetup,
   RuntimeDefaults,
-} from "../../../src/index.ts";
+} from "../../src/index.ts";
 
 describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SDK, Feed.multiplex, and AckStreamPull backpressure", () => {
   it("Streams R3, R9, T2: EventSource emits Feed.live({ head }), coerces non-empty lastEventId while ignoring empty, closes on malformed JSON and onerror -> FeedDownError, and maps HTTP 200/410 -> Feed.more/done/gone", async () => {
-    const { Feed } = await import("../../../src/index.ts");
-
     const { FeedDownError, NoticeItem, NoticesApi, NoticesEventSourceLive } =
-      await import("../../../fixtures/transfers/pending/notifications.ts");
+      await import("../../fixtures/transfers/streams/notifications.ts");
 
     const encodeCatchUpWire = Schema.encodeSync(
       Schema.fromJsonString(
@@ -200,12 +199,10 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
   });
 
   it("Streams R9, T2: ReadableStream AI SDK adapter joins multi-line data: blocks, flushes trailing EOF frame without blank line, emits error -> ai-error, and cancels fetch via Effect.abortSignal", async () => {
-    const { Feed } = await import("../../../src/index.ts");
-
-    const { ChatStreamError } = await import("../../../fixtures/chat/pending/errors.ts");
+    const { ChatStreamError } = await import("../../fixtures/chat/streams/errors.ts");
 
     const { ReplyStreamApi, ReplyStreamHttpLive } =
-      await import("../../../fixtures/chat/pending/reply-stream.ts");
+      await import("../../fixtures/chat/streams/reply-stream.ts");
 
     const encoder = new TextEncoder();
     const prevFetch = globalThis.fetch;
@@ -318,10 +315,8 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
   });
 
   it("Streams R9, T2: scoped Feed.multiplex isolates Runtimes, defaults linger: 0, delivers per-key emit.to + emit.live({ head }, key), bypasses linger on emit.fail, and fences stale epoch callbacks", async () => {
-    const { Feed } = await import("../../../src/index.ts");
-
     const { BoardSocket, BoardSocketLive } =
-      await import("../../../fixtures/kanban/pending/board-events.ts");
+      await import("../../fixtures/kanban/streams/board-events.ts");
 
     class MockWebSocket {
       static readonly OPEN = 1;
@@ -537,7 +532,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
   });
 
   it("Streams R4, R9, R10, I1, I5, T3: 1,050-chunk burst delivers once per shared holder behind AckStreamPull backpressure and coalesces synchronous latest pulls into one turn", async () => {
-    const { Feed, stream } = await import("../../../src/index.ts");
+    const { stream } = await import("../../src/index.ts");
 
     const pulls = { count: 0 };
     const gateTwo = Deferred.makeUnsafe<void>();
@@ -778,7 +773,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
     )
       .ensure(ref)
       .world(fake.live({ room: "shared" }, { proof: "ok" }))
-      .world(fake.emit({ room: "shared" }, ...items))
+      .world(fake.emit({ room: "shared" }, items[0]!, ...items.slice(1)))
       .run();
 
     expect(RuntimeDefaults.streamBatchYield).toBe(64);

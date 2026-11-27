@@ -191,7 +191,8 @@ export const PureFeed = {
   more: <A = never, Pos = never>(result: {
     readonly items: ReadonlyArray<A>;
     readonly next: string;
-    readonly through?: Pos;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public optional cursor watermark accepts undefined
+    readonly through?: Pos | undefined;
   }) =>
     markCatchUp(
       result.through === undefined
@@ -207,8 +208,10 @@ export const PureFeed = {
    */
   done: <A = never, Pos = never>(result: {
     readonly items: ReadonlyArray<A>;
-    readonly proof?: string;
-    readonly through?: Pos;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public optional proof accepts undefined
+    readonly proof?: string | undefined;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public optional cursor watermark accepts undefined
+    readonly through?: Pos | undefined;
   }) => {
     const body: DoneDraft<A, Pos> = { items: result.items };
 
@@ -224,8 +227,10 @@ export const PureFeed = {
    */
   gone: <A = never, Pos = never>(result: {
     readonly reason: string;
-    readonly items?: ReadonlyArray<A>;
-    readonly through?: Pos;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public optional trailing items accept undefined
+    readonly items?: ReadonlyArray<A> | undefined;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public optional cursor watermark accepts undefined
+    readonly through?: Pos | undefined;
   }) => {
     const body: GoneDraft<A, Pos> = { reason: result.reason };
 

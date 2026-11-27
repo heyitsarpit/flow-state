@@ -110,11 +110,11 @@ export const RoomWithReadings = definition({
       },
       failure: {
         ReadingsDown: E.StreamFailure.from((e) => ({ kind: e.why })),
-        Closed: Flow.ignore,
-        Silent: Flow.ignore,
-        Flapping: Flow.ignore,
-        Defect: Flow.ignore,
-        Interrupted: Flow.ignore,
+        Closed: E.StreamFailure.from(() => ({ kind: "alerts-Closed" })),
+        Silent: E.StreamFailure.from(() => ({ kind: "alerts-Silent" })),
+        Flapping: E.StreamFailure.from(() => ({ kind: "alerts-Flapping" })),
+        Defect: E.StreamFailure.from(() => ({ kind: "alerts-Defect" })),
+        Interrupted: E.StreamFailure.from(() => ({ kind: "alerts-Interrupted" })),
       },
     }),
   }),
@@ -128,6 +128,7 @@ export const RoomWithReadingsMachine = machine(RoomWithReadings, ({ S, O }) => (
   states: {
     OFFLINE: { on: { Connected: S.ONLINE.IDLE } },
     ONLINE: {
+      default: S.ONLINE.IDLE,
       traits: {
         probes: {
           input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
@@ -265,7 +266,7 @@ export const homeStreamFixtures = [
   ThermostatFake,
   fakeLiveReadings.layer(HomeReadingsSocket),
   fakeRoomAlerts.layer(RoomAlertsApi),
-];
+] as const;
 
 const baseHomeFixtures = homeStreamFixtures;
 

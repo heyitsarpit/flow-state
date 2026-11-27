@@ -13,11 +13,11 @@ import {
 } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { attachInspector } from "../../../src/host/inspect.ts";
-import { Evidence } from "../../../src/host/internals.ts";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
+import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { Fake, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -27,18 +27,26 @@ import {
   machine,
   RuntimeDefaults,
   runtimeSetup,
-} from "../../../src/index.ts";
+} from "../../src/index.ts";
 
 const RowItem = Schema.Struct({ seq: Schema.Number, text: Schema.String });
 
-const buildFeed = async (
-  config: {
-    readonly withCatchUp: boolean;
-    readonly idleSeconds: number;
-    readonly reconnect: boolean;
-  } = { withCatchUp: false, idleSeconds: 5, reconnect: true },
-) => {
-  const { Feed, stream } = await import("../../../src/index.ts");
+const buildCatchUpFeed = async (idleSeconds: number, reconnect: boolean) => {
+  const { Feed, stream } = await import("../../src/index.ts");
+
+  const reconnectPair = reconnect
+    ? {
+        reconnect: {
+          schedule: {
+            base: Duration.millis(100),
+            factor: 2,
+            max: Duration.seconds(1),
+            attempts: 2,
+          },
+        },
+        idleTime: Duration.seconds(idleSeconds),
+      }
+    : {};
 
   return {
     Feed,
@@ -50,36 +58,62 @@ const buildFeed = async (
       services: [],
       delivers: "every",
       position: "seq",
-      reconnect: config.reconnect
-        ? {
-            schedule: {
-              base: Duration.millis(100),
-              factor: 2,
-              max: Duration.seconds(1),
-              attempts: 2,
-            },
-          }
-        : undefined,
-      idleTime: config.reconnect ? Duration.seconds(config.idleSeconds) : undefined,
+      ...reconnectPair,
       subscribe: () => {
         throw new Error("Story uses Fake.stream");
       },
-      catchUp: config.withCatchUp
-        ? () => {
-            throw new Error("Story uses Fake.stream");
-          }
-        : undefined,
+      catchUp: () => {
+        throw new Error("Story uses Fake.stream");
+      },
+    }),
+  };
+};
+
+const buildFeed = async (
+  config: {
+    readonly id: string;
+    readonly withCatchUp: false;
+    readonly idleSeconds: number;
+    readonly reconnect: boolean;
+  } = { id: "Fsm/Feed", withCatchUp: false, idleSeconds: 5, reconnect: true },
+) => {
+  const { Feed, stream } = await import("../../src/index.ts");
+
+  const reconnectPair = config.reconnect
+    ? {
+        reconnect: {
+          schedule: {
+            base: Duration.millis(100),
+            factor: 2,
+            max: Duration.seconds(1),
+            attempts: 2,
+          },
+        },
+        idleTime: Duration.seconds(config.idleSeconds),
+      }
+    : {};
+
+  return {
+    Feed,
+    contract: stream({
+      id: config.id,
+      input: { room: Schema.String },
+      output: RowItem,
+      key: ["room"],
+      services: [],
+      delivers: "every",
+      position: "seq",
+      ...reconnectPair,
+      subscribe: () => {
+        throw new Error("Story uses Fake.stream");
+      },
     }),
   };
 };
 
 describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiting and bounded-depth FSM oracle", () => {
   it("Streams R3, I6: Repairing buffers live items while catchUp runs More -> Done, delivers through watermark, then drains buffered items > through", async () => {
-    const { Feed, contract } = await buildFeed({
-      withCatchUp: true,
-      idleSeconds: 5,
-      reconnect: true,
-    });
+    const { Feed, contract } = await buildCatchUpFeed(5, true);
 
     const fake = Fake.stream(contract);
 
@@ -180,15 +214,15 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
       .run();
 
     expect(
-      Def.O.feed.get(run.checkpoints["during-repair"]!.read(ref)!.operations, { room: "r1" }),
+      Def.O.feed.get(run.checkpoints["during-repair"].read(ref)!.operations, { room: "r1" }),
     ).toEqual(Option.some(expect.objectContaining({ connection: "Repairing", catchingUp: true })));
     expect(run.end.read(ref)?.memory.log).toEqual([1, 2, 3, 4, 5]);
     expect(run.end.read(ref)?.memory.gaps).toEqual([]);
   });
 
   it("Streams R3, R6, I2: Waiting waits until ALL predecessor releasingCalls settle across Reconnect and preserves reconnectAttempt into Connecting -> Flapping", async () => {
-    const { Feed, stream } = await import("../../../src/index.ts");
-    const { buildRuntime, Host, tabClock } = await import("../../../src/host/internals.ts");
+    const { Feed, stream } = await import("../../src/index.ts");
+    const { buildRuntime, Host, tabClock } = await import("../../src/host/internals.ts");
 
     class WaitingErr extends Schema.TaggedError<WaitingErr>()("WaitingErr", {}) {}
 
@@ -218,7 +252,7 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
       },
       idleTime: Duration.seconds(10),
       subscribe: (_input, { attempt }) =>
-        Stream.unwrap(Effect.map(WaitingPort, (p) => p.open(attempt ?? 0))),
+        Stream.unwrap(Effect.map(WaitingPort, (p) => p.open(attempt))),
       catchUp: () => WaitingPort.use((p) => p.catchUp()),
     });
 
@@ -297,11 +331,11 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
         Effect.uninterruptibleMask((restore) =>
           Effect.gen(function* () {
             Deferred.doneUnsafe(catchUp1Started, Exit.void);
-            yield* restore(Effect.never).pipe(
-              Effect.onInterrupt(() => Deferred.await(catchUp1ReleaseGate)),
-            );
 
-            return Feed.done({ items: [], proof: "ok", through: 0 });
+            return yield* restore(Effect.never).pipe(
+              Effect.onInterrupt(() => Deferred.await(catchUp1ReleaseGate)),
+              Effect.as(Feed.done({ items: [], proof: "ok", through: 0 })),
+            );
           }),
         ),
     });
@@ -378,11 +412,7 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
   });
 
   it("Streams R3, I6: Feed.ping keeps Connecting, Feed.live({ restartAt }) resets cursor + emits Unproven, and Repairing Feed.gone recovers to Live with missed.Lost", async () => {
-    const { Feed, contract } = await buildFeed({
-      withCatchUp: true,
-      idleSeconds: 5,
-      reconnect: false,
-    });
+    const { Feed, contract } = await buildCatchUpFeed(5, false);
 
     const fake = Fake.stream(contract);
 
@@ -447,7 +477,7 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
       .run();
 
     expect(
-      Def.O.feed.get(run.checkpoints["after-ping-still-connecting"]!.read(ref)!.operations, {
+      Def.O.feed.get(run.checkpoints["after-ping-still-connecting"].read(ref)!.operations, {
         room: "pg",
       }),
     ).toEqual(Option.some(expect.objectContaining({ connection: "Connecting" })));
@@ -459,12 +489,14 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
 describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, ReleaseOverdue, and Refused", () => {
   it("Streams R8, I9: idleTime triggers silent Reconnecting first; zero-data Live exhausts to Silent with zero alarms in Flapping; network online reopens Flapping via ConnectionRestored; Feed.down w/o reconnect -> Closed", async () => {
     const { contract: reconn } = await buildFeed({
+      id: "Fsm/FeedReconn",
       withCatchUp: false,
       idleSeconds: 5,
       reconnect: true,
     });
 
     const { contract: noReconn } = await buildFeed({
+      id: "Fsm/FeedNoR",
       withCatchUp: false,
       idleSeconds: 5,
       reconnect: false,
@@ -557,22 +589,23 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
       .world(fakeReconn.emit({ room: "sil" }, { seq: 1, text: "back-online" }))
       .run();
 
-    expect(run.checkpoints["first-silent-retry"]!.read(ref)?.memory.failures).toEqual(["Closed2"]);
-    expect(run.checkpoints["silent-exhausted"]!.read(ref)?.memory.failures).toContain("Silent");
-    expect(run.checkpoints["silent-exhausted"]!.read(ref)?.memory.failures).not.toContain(
+    expect(run.checkpoints["first-silent-retry"].read(ref)?.memory.failures).toEqual(["Closed2"]);
+    expect(run.checkpoints["silent-exhausted"].read(ref)?.memory.failures).toContain("Silent");
+    expect(run.checkpoints["silent-exhausted"].read(ref)?.memory.failures).not.toContain(
       "Flapping",
     );
-    expect(run.checkpoints["silent-exhausted"]!.alarms.some((a) => a.includes("Stream"))).toBe(
+    expect(run.checkpoints["silent-exhausted"].alarms.some((a) => a.includes("Stream"))).toBe(
       false,
     );
     expect(
-      Def.O.sil.get(run.checkpoints["after-online"]!.read(ref)!.operations, { room: "sil" }),
+      Def.O.sil.get(run.checkpoints["after-online"].read(ref)!.operations, { room: "sil" }),
     ).toEqual(Option.some(expect.objectContaining({ connection: "Connecting" })));
     expect(run.end.read(ref)?.memory.received).toEqual(["back-online"]);
   });
 
   it("Streams R9, R12, I3, I4, I8: mid-batch unplace emits DiscardedOnRelease, zero-holder ReleaseOverdue surfaces in callIssues + blocks disposalEnds past 5s until released", async () => {
     const { Feed, contract } = await buildFeed({
+      id: "Fsm/FeedBatch",
       withCatchUp: false,
       idleSeconds: 5,
       reconnect: false,
@@ -648,15 +681,17 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
     expect(
       run.evidence.filter((e) => e._tag === "DiscardedOnRelease").length,
     ).toBeGreaterThanOrEqual(1);
-    expect(run.evidence.some((e) => e._tag === "ReleaseOverdue")).toBe(true);
+    expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "ReleaseOverdue")).toBe(true);
     expect(
-      run.checkpoints["overdue"]!.read(ref)?.issues.some(
-        (i) =>
-          i.code === "ReleaseOverdue" &&
-          i.path.some((p) => Predicate.isString(p) && p.startsWith("call feed")),
-      ),
+      run.checkpoints["overdue"]
+        .read(ref)
+        ?.issues.some(
+          (i) =>
+            i.code === "ReleaseOverdue" &&
+            i.path.some((p) => Predicate.isString(p) && p.startsWith("call feed")),
+        ),
     ).toBe(true);
-    expect(run.checkpoints["settled"]!.read(ref)?.issues).toEqual([]);
+    expect(run.checkpoints["settled"].read(ref)?.issues).toEqual([]);
 
     const releaseGate = Deferred.makeUnsafe<void>();
 
@@ -669,7 +704,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
       }
     >()("test/Streams/SteadfastDispose") {}
 
-    const steadfastStream = (await import("../../../src/index.ts")).stream({
+    const steadfastStream = (await import("../../src/index.ts")).stream({
       id: "Fsm/SteadfastDispose",
       input: { room: Schema.String },
       output: RowItem,
@@ -718,7 +753,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
         ),
     });
 
-    const { buildRuntime, Host, tabClock } = await import("../../../src/host/internals.ts");
+    const { buildRuntime, Host, tabClock } = await import("../../src/host/internals.ts");
 
     const tab = tabClock(
       Host.of({
@@ -746,7 +781,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
     const disposalInspects: Array<boolean> = [];
 
     const inspector = attachInspector(dispRt, (ev) => {
-      if (ev._tag === "ReleaseOverdue") disposalInspects.push(true);
+      if (ev._tag === "Issue" && ev.code === "ReleaseOverdue") disposalInspects.push(true);
     });
 
     try {
@@ -785,7 +820,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
   });
 
   it("Streams R12, I8: DeliveryDenied emits Act.DeliveryDenied (no IssueCode) and advances bookmark.at across reload", async () => {
-    const { Feed, stream } = await import("../../../src/index.ts");
+    const { Feed, stream } = await import("../../src/index.ts");
     const observedFroms: Array<Option.Option<number>> = [];
 
     class DeniedPort extends Context.Service<
@@ -870,7 +905,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
     const run = await Story.app(
       runtimeSetup({
         app: app({ id: "delivery-denied", machines: { m: M } }),
-        services: layerIndexedDb(),
+        services: Layer.mergeAll(layerIndexedDb(), portFixture),
         scope: "delivery-denied",
         persistence: { captureMs: 0 },
       }),
@@ -882,7 +917,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
       .run();
 
     expect(observedFroms).toEqual([Option.none(), Option.some(2)]);
-    expect(run.checkpoints["before-reload"]!.read(ref)?.memory.accepted).toEqual([1]);
+    expect(run.checkpoints["before-reload"].read(ref)?.memory.accepted).toEqual([1]);
     expect(run.end.read(ref)?.memory.accepted).toEqual([1, 3]);
     expect(run.evidence.some((e) => e._tag === "DeliveryDenied")).toBe(true);
     expect(run.evidence.filter((e) => e._tag === "Issue")).toEqual([]);

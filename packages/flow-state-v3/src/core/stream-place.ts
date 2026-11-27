@@ -1,4 +1,4 @@
-import { Equal, Option, Result } from "effect";
+import { Equal, Option, Predicate, Result } from "effect";
 import { callSlot, Operation, type Values } from "./compiled.ts";
 import { holderName } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
@@ -616,13 +616,16 @@ export const makeStreamPlacements = (
     selected: Values,
   ) => {
     const subject = subjectOf(owner);
-    const kt = readKeyOf(operation, selected);
+    const rawKey = Object.hasOwn(selected, "key") ? tx.env.admit(selected["key"]) : selected;
+    const isRecordKey = (v: unknown): v is Values => Predicate.isObject(v) && !Array.isArray(v);
+    const keyCandidate = isRecordKey(rawKey) ? rawKey : selected;
+    const kt = readKeyOf(operation, keyCandidate);
 
     if (Option.isNone(kt)) return;
 
-    const atVal = Option.isSome(operation.position)
-      ? readPositionCursor(operation, tx.env.admit(selected))
-      : readPositionCursor(operation, selected);
+    const atVal = Object.hasOwn(selected, "at")
+      ? Option.map(Option.fromUndefinedOr(selected["at"]), (v) => tx.env.admit(v))
+      : readPositionCursor(operation, tx.env.admit(selected));
 
     const target = StreamTarget.ActorHolder({
       actor: incarnation.actor,

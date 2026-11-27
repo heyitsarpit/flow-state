@@ -1,9 +1,9 @@
 import { Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { actorKey } from "../../../src/host/internals.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
-import { actorRef, app, definition, machine, runtimeSetup } from "../../../src/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { actorKey } from "../../src/host/internals.ts";
+import { Fake, Story } from "../../src/host/testing/index.ts";
+import { actorRef, app, definition, machine, runtimeSetup } from "../../src/index.ts";
 
 const EnvelopeBody = Schema.fromJsonString(
   Schema.Struct({
@@ -16,17 +16,17 @@ const decodeEnvelope = Schema.decodeUnknownSync(EnvelopeBody);
 
 describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStream", () => {
   it("Streams R4, R16, T4: sync/headPushes updates RepoWithPush, drops on disconnect keeping last, clears drop on reconnect, and exercises headPushesVsPollStory", async () => {
-    const syncFix = await import("../../../fixtures/sync/pending/head-pushes.ts");
+    const syncFix = await import("../../fixtures/sync/streams/head-pushes.ts");
     const liveRun = await syncFix.headPushesLiveUpdateStory.run();
     const vsPollRun = await syncFix.headPushesVsPollStory.run();
 
     const droppedRow = syncFix.RepoWithPush.O.headPushes.get(
-      liveRun.checkpoints["dropped"]!.read(syncFix.mainRepoWithPush)!.operations,
+      liveRun.checkpoints["dropped"].read(syncFix.mainRepoWithPush)!.operations,
       { repo: "main" },
     );
 
     const reconnectedRow = syncFix.RepoWithPush.O.headPushes.get(
-      liveRun.checkpoints["reconnected"]!.read(syncFix.mainRepoWithPush)!.operations,
+      liveRun.checkpoints["reconnected"].read(syncFix.mainRepoWithPush)!.operations,
       { repo: "main" },
     );
 
@@ -41,7 +41,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
   });
 
   it("Streams R3, R8, R11, R16, T4: transfers/notifications survives reload, catches up, restores on online, and handles bookmark rewind", async () => {
-    const txFix = await import("../../../fixtures/transfers/pending/notifications.ts");
+    const txFix = await import("../../fixtures/transfers/streams/notifications.ts");
     const run = await txFix.notificationsReconnectStory.run();
     const rewindRun = await txFix.notificationsBookmarkRewindStory.run();
 
@@ -54,7 +54,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
   });
 
   it("Streams R5, R7, I1, I3, R16, T4: player/speakerState delivers once for shared holders, sets drop.at on down, and settles ReleaseOverdue past 5s via close", async () => {
-    const playerFix = await import("../../../fixtures/player/pending/speaker-stream.ts");
+    const playerFix = await import("../../fixtures/player/streams/speaker-stream.ts");
     const sharedRun = await playerFix.speakerSharedDeliveryStory.run();
     const overdueRun = await playerFix.speakerReleaseOverdueStory.run();
     const ignoreAbortRun = await playerFix.speakerIgnoreAbortDisposeStory.run();
@@ -62,7 +62,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(sharedRun.end.read(playerFix.loungeSpeakerMonitor)?.memory.seenCount).toBe(2);
     expect(
       playerFix.SpeakerMonitor.O.speakerState.get(
-        sharedRun.checkpoints["dropped"]!.read(playerFix.loungeSpeakerMonitor)!.operations,
+        sharedRun.checkpoints["dropped"].read(playerFix.loungeSpeakerMonitor)!.operations,
         { room: "lounge" },
       ),
     ).toEqual(
@@ -75,27 +75,27 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
       ),
     );
     expect(
-      overdueRun.checkpoints["overdue"]!.read(playerFix.loungeSpeaker)?.issues.some(
-        (i) => i.code === "ReleaseOverdue",
-      ),
+      overdueRun.checkpoints["overdue"]
+        .read(playerFix.loungeSpeaker)
+        ?.issues.some((i) => i.code === "ReleaseOverdue"),
     ).toBe(true);
-    expect(overdueRun.checkpoints["settled"]!.read(playerFix.loungeSpeaker)?.issues).toEqual([]);
-    expect(overdueRun.evidence.some((e) => e._tag === "ReleaseOverdue")).toBe(true);
+    expect(overdueRun.checkpoints["settled"].read(playerFix.loungeSpeaker)?.issues).toEqual([]);
+    expect(overdueRun.evidence.some((e) => e._tag === "Issue" && e.code === "ReleaseOverdue")).toBe(
+      true,
+    );
     expect(
-      ignoreAbortRun.checkpoints["still-overdue"]!.read(playerFix.loungeSpeaker)?.issues.some(
-        (i) => i.code === "ReleaseOverdue",
-      ),
+      ignoreAbortRun.checkpoints["still-overdue"]
+        .read(playerFix.loungeSpeaker)
+        ?.issues.some((i) => i.code === "ReleaseOverdue"),
     ).toBe(true);
-    expect(ignoreAbortRun.checkpoints["disposed"]!.read(playerFix.loungeSpeaker)?.issues).toEqual(
+    expect(ignoreAbortRun.checkpoints["disposed"].read(playerFix.loungeSpeaker)?.issues).toEqual(
       expect.arrayContaining([expect.objectContaining({ code: "ReleaseOverdue" })]),
     );
-    expect(ignoreAbortRun.checkpoints["settled"]!.read(playerFix.loungeSpeaker)?.issues).toEqual(
-      [],
-    );
+    expect(ignoreAbortRun.checkpoints["settled"].read(playerFix.loungeSpeaker)?.issues).toEqual([]);
   });
 
   it("Streams R6, R8, R10, R16, T3, T4: home/liveReadings (latest + Feed.multiplex + dropAt + 256 rooms + >1,024 burst + UnplacedStream + ReleaseOverdue) and roomAlerts (Feed.live proof + missed)", async () => {
-    const homeFix = await import("../../../fixtures/home/pending/live-readings.ts");
+    const homeFix = await import("../../fixtures/home/streams/live-readings.ts");
     const dupRun = await homeFix.liveReadingsDuplicateSessionStory.run();
     const silentRun = await homeFix.liveReadingsSilentStory.run();
     const overdueRun = await homeFix.liveReadingsReleaseOverdueStory.run();
@@ -106,7 +106,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(dupRun.end.read(homeFix.kitchenReadingsRoom)?.memory.lastCelsius).toBe(22.5);
     expect(
       homeFix.RoomWithReadings.O.liveReadings.get(
-        dupRun.checkpoints["dropped"]!.read(homeFix.kitchenReadingsRoom)!.operations,
+        dupRun.checkpoints["dropped"].read(homeFix.kitchenReadingsRoom)!.operations,
         { room: "kitchen" },
       ),
     ).toEqual(
@@ -119,13 +119,13 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     );
     expect(silentRun.end.read(homeFix.kitchenReadingsRoom)?.memory.streamFailure).toBe("Silent");
     expect(
-      overdueRun.checkpoints["overdue"]!.read(homeFix.kitchenReadingsRoom)?.issues.some(
-        (i) => i.code === "ReleaseOverdue",
-      ),
+      overdueRun.checkpoints["overdue"]
+        .read(homeFix.kitchenReadingsRoom)
+        ?.issues.some((i) => i.code === "ReleaseOverdue"),
     ).toBe(true);
     expect(
       homeFix.RoomWithReadings.O.liveReadings.get(
-        overdueRun.checkpoints["settled"]!.read(homeFix.kitchenReadingsRoom)!.operations,
+        overdueRun.checkpoints["settled"].read(homeFix.kitchenReadingsRoom)!.operations,
         { room: "kitchen" },
       ),
     ).toEqual(Option.none());
@@ -146,7 +146,13 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
       .ensure(homeFix.multiRoomMonitor)
       .send(homeFix.multiRoomMonitor, homeFix.MultiRoomMonitor.E.SetRooms({ rooms: rooms256 }))
       .world(homeFix.fakeLiveReadings.live({ room: "room-0" }, { proof: "ok" }))
-      .world(homeFix.fakeLiveReadings.emit({ room: "room-0" }, ...readings1100))
+      .world(
+        homeFix.fakeLiveReadings.emit(
+          { room: "room-0" },
+          readings1100[0]!,
+          ...readings1100.slice(1),
+        ),
+      )
       .run();
 
     expect(scaleRun.end.read(homeFix.multiRoomMonitor)!.operations.liveReadings.length).toBe(256);
@@ -179,7 +185,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
   });
 
   it("Streams R5, R9, R16, T4: kanban/boardEvents multiplexes boards cleanly, supports DuplicateSession, and leaves boardEvents UnplacedStream in TABLE", async () => {
-    const kanbanFix = await import("../../../fixtures/kanban/pending/board-events.ts");
+    const kanbanFix = await import("../../fixtures/kanban/streams/board-events.ts");
     const mRun = await kanbanFix.boardMultiplexAndMoveStory.run();
     const uRun = await kanbanFix.boardUnplacedInTableStory.run();
     const dRun = await kanbanFix.boardDuplicateSessionStory.run();
@@ -190,14 +196,14 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(mRun.end.read(kanbanFix.eventsBoard("bugs"))?.memory.cardLocations["b1"]).toBe("triage");
     expect(
       kanbanFix.BoardWithEvents.O.boardEvents.get(
-        uRun.checkpoints["in-table"]!.read(kanbanFix.eventsBoard("roadmap"))!.operations,
+        uRun.checkpoints["in-table"].read(kanbanFix.eventsBoard("roadmap"))!.operations,
         { board: "roadmap" },
       ),
     ).toEqual(Option.none());
     expect(
       Option.isSome(
         kanbanFix.BoardWithEvents.O.boardEvents.get(
-          uRun.checkpoints["back-in-board"]!.read(kanbanFix.eventsBoard("roadmap"))!.operations,
+          uRun.checkpoints["back-in-board"].read(kanbanFix.eventsBoard("roadmap"))!.operations,
           { board: "roadmap" },
         ),
       ),
@@ -209,7 +215,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
   });
 
   it("Streams R8, R12, I8, R16, T4: chat streams recover Flapping on online, halt poison pill on Refused, host Presence under Hub with drop.at, verify T ask + S reply reload, and cover catchUp/missed/ReleaseOverdue", async () => {
-    const chatFix = await import("../../../fixtures/chat/pending/chat-streams.ts");
+    const chatFix = await import("../../fixtures/chat/streams/chat-streams.ts");
     const flapRun = await chatFix.chatMessagesFlappingStory.run();
     const poisonRun = await chatFix.chatPoisonPillRefusedStory.run();
     const fullRun = await chatFix.chatPresenceAndReplyStory.run();
@@ -221,16 +227,16 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(
       poisonRun.end.read(chatFix.generalStreamThread)?.memory.messages.map((m) => m.id),
     ).toEqual(["m-1"]);
-    expect(poisonRun.evidence.some((e) => e._tag === "Refused")).toBe(true);
+    expect(poisonRun.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
     expect(
-      fullRun.checkpoints["presence-live"]!.read(chatFix.chatStreamsHub)?.memory.presence,
+      fullRun.checkpoints["presence-live"].read(chatFix.chatStreamsHub)?.memory.presence,
     ).toEqual(expect.objectContaining({ typing: ["ada"] }));
     expect(
-      fullRun.checkpoints["presence-dropped"]!.read(chatFix.chatStreamsHub)?.memory.presence,
+      fullRun.checkpoints["presence-dropped"].read(chatFix.chatStreamsHub)?.memory.presence,
     ).toEqual(expect.objectContaining({ typing: [], notice: "Closed" }));
     expect(
       chatFix.PresenceMonitor.O.presence.get(
-        fullRun.checkpoints["presence-dropped"]!.read(chatFix.dmPresenceMonitor)!.operations,
+        fullRun.checkpoints["presence-dropped"].read(chatFix.dmPresenceMonitor)!.operations,
         { thread: "dm-1" },
       ),
     ).toEqual(
@@ -251,7 +257,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.answer).toBe("Hi there");
     expect(
       chatFix.ThreadWithStreams.O.messages.get(
-        fullRun.checkpoints["unplaced-after-leave"]!.read(chatFix.generalStreamThread)!.operations,
+        fullRun.checkpoints["unplaced-after-leave"].read(chatFix.generalStreamThread)!.operations,
         { thread: "general" },
       ),
     ).toEqual(Option.none());
@@ -260,22 +266,22 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
       "Unproven",
     ]);
     expect(
-      catchUpOverdueRun.checkpoints["overdue"]!.read(chatFix.generalStreamThread)?.issues.some(
-        (i) => i.code === "ReleaseOverdue",
-      ),
+      catchUpOverdueRun.checkpoints["overdue"]
+        .read(chatFix.generalStreamThread)
+        ?.issues.some((i) => i.code === "ReleaseOverdue"),
     ).toBe(true);
     expect(
-      catchUpOverdueRun.checkpoints["settled"]!.read(chatFix.generalStreamThread)?.issues,
+      catchUpOverdueRun.checkpoints["settled"].read(chatFix.generalStreamThread)?.issues,
     ).toEqual([]);
   });
 
   it("Streams R2, R16, T4: draft/ops runs Collaborators inside Document racing Docs.save, emits FillsOtherKey, and distinguishes cleared-in-place (filled: true) vs wiped-on-release (filled: false)", async () => {
-    const draftFix = await import("../../../fixtures/draft/pending/ops-stream.ts");
+    const draftFix = await import("../../fixtures/draft/streams/ops-stream.ts");
     const collabRun = await draftFix.draftCollaborateAndSaveStory.run();
     const fillsRun = await draftFix.draftFillsOtherKeyStory.run();
     const wipeRun = await draftFix.draftWipeVsClearStory.run();
 
-    const whileSavingSnap = collabRun.checkpoints["collab-while-saving"]!.read(
+    const whileSavingSnap = collabRun.checkpoints["collab-while-saving"].read(
       draftFix.planWithOps,
     )!;
 
@@ -300,10 +306,9 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
       name: '{"id":"doc-1"}',
     })}`;
 
-    const clearedStored =
-      wipeRun.checkpoints["cleared-in-place"]!.records.stored.get(docStorageKey);
+    const clearedStored = wipeRun.checkpoints["cleared-in-place"].records.stored.get(docStorageKey);
 
-    const wipedStored = wipeRun.checkpoints["wiped-on-release"]!.records.stored.get(docStorageKey);
+    const wipedStored = wipeRun.checkpoints["wiped-on-release"].records.stored.get(docStorageKey);
 
     expect(clearedStored).toBeDefined();
     expect(wipedStored).toBeDefined();
@@ -320,7 +325,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
       return Predicate.isObject(entry) ? entry : undefined;
     };
 
-    expect(wipeRun.checkpoints["cleared-in-place"]!.read(draftFix.planWithOps)?.memory.ops).toEqual(
+    expect(wipeRun.checkpoints["cleared-in-place"].read(draftFix.planWithOps)?.memory.ops).toEqual(
       [],
     );
     expect(readOpsBookmark(clearedStored!)?.["filled"]).toBe(true);
@@ -329,7 +334,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
   });
 
   it("Streams R5, R13, T4: dedicated UnplacedStream Story confirms O.x.get returns Option.none() and upstream never opens", async () => {
-    const { stream } = await import("../../../src/index.ts");
+    const { stream } = await import("../../src/index.ts");
 
     const neverPlaced = stream({
       id: "Unplaced/Feed",

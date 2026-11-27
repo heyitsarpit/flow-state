@@ -100,7 +100,7 @@ const drainUiSseBody = async (
   const seqState = { count: 0 };
   let buffer = "";
 
-  while (true) {
+  for (;;) {
     const next = await reader.read();
 
     if (next.done) break;

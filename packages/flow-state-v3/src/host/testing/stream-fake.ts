@@ -255,7 +255,7 @@ type ActiveFakeStream = {
  */
 export const makeStreamFakeWorld = (makeLost: () => unknown) => {
   const registered = new Map<string, ReadonlyArray<string>>();
-  const activeCalls = new Map<string, ActiveFakeStream>();
+  const activeCalls = new Map<string, Set<ActiveFakeStream>>();
   const armedHoldAbort = new Set<string>();
   const releasingGates = new Map<string, Array<Deferred.Deferred<void>>>();
   // FLOW_STATE_ALLOW_UNKNOWN: pending catchUp deferred waiters resolved by Fake.stream.catchUpPage.
@@ -300,11 +300,19 @@ export const makeStreamFakeWorld = (makeLost: () => unknown) => {
           }
 
           const entry: ActiveFakeStream = { queue };
-          activeCalls.set(sKey, entry);
+          const set = activeCalls.get(sKey) ?? new Set<ActiveFakeStream>();
+          set.add(entry);
+          activeCalls.set(sKey, set);
 
           yield* Effect.addFinalizer(() =>
             Effect.gen(function* () {
-              if (activeCalls.get(sKey) === entry) activeCalls.delete(sKey);
+              const current = activeCalls.get(sKey);
+
+              if (current !== undefined) {
+                current.delete(entry);
+
+                if (current.size === 0) activeCalls.delete(sKey);
+              }
 
               if (!armedHoldAbort.has(sKey)) return;
 
@@ -372,21 +380,22 @@ export const makeStreamFakeWorld = (makeLost: () => unknown) => {
 
         if (active === undefined || payload === undefined || payload.kind !== "emit") return;
 
-        for (const item of payload.items) Queue.offerUnsafe(active.queue, item);
+        for (const call of active)
+          for (const item of payload.items) Queue.offerUnsafe(call.queue, item);
       },
       streamLive: () => {
         const active = activeCalls.get(sKey);
 
         if (active === undefined || payload === undefined || payload.kind !== "live") return;
 
-        Queue.offerUnsafe(active.queue, payload.signal);
+        for (const call of active) Queue.offerUnsafe(call.queue, payload.signal);
       },
       streamPing: () => {
         const active = activeCalls.get(sKey);
 
         if (active === undefined) return;
 
-        Queue.offerUnsafe(active.queue, PureFeed.ping);
+        for (const call of active) Queue.offerUnsafe(call.queue, PureFeed.ping);
       },
       streamDown: () => {
         const active = activeCalls.get(sKey);
@@ -396,13 +405,12 @@ export const makeStreamFakeWorld = (makeLost: () => unknown) => {
         const reason =
           payload !== undefined && payload.kind === "down" ? payload.reason : Option.none();
 
-        Queue.offerUnsafe(
-          active.queue,
-          Option.match(reason, {
-            onNone: () => PureFeed.down(),
-            onSome: (r) => PureFeed.down(r),
-          }),
-        );
+        const sig = Option.match(reason, {
+          onNone: () => PureFeed.down(),
+          onSome: (r) => PureFeed.down(r),
+        });
+
+        for (const call of active) Queue.offerUnsafe(call.queue, sig);
       },
       streamFail: () => {
         const active = activeCalls.get(sKey);
@@ -410,7 +418,8 @@ export const makeStreamFakeWorld = (makeLost: () => unknown) => {
         if (active === undefined || payload === undefined || payload.kind !== "fail") return;
 
         activeCalls.delete(sKey);
-        Queue.failCauseUnsafe(active.queue, Cause.fail(payload.error));
+
+        for (const call of active) Queue.failCauseUnsafe(call.queue, Cause.fail(payload.error));
       },
       streamClose: () => {
         armedHoldAbort.delete(sKey);
@@ -458,7 +467,8 @@ export const makeStreamFakeWorld = (makeLost: () => unknown) => {
 
       for (const [sKey, active] of Array.from(activeCalls)) {
         activeCalls.delete(sKey);
-        Queue.failCauseUnsafe(active.queue, Cause.fail(makeLost()));
+
+        for (const call of active) Queue.failCauseUnsafe(call.queue, Cause.fail(makeLost()));
       }
 
       for (const sKey of Array.from(pendingCatchUps.keys())) failPendingCatchUps(sKey);

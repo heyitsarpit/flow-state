@@ -649,13 +649,8 @@ export const makeDriver = (options: {
       }
     },
     resumeAfterPagehide: () => {
-      const resumed: Array<CallId> = [];
-
-      for (const id of Array.from(pagehideStreamCalls)) {
-        pagehideStreamCalls.delete(id);
-        pagehideCalls.delete(id);
-        resumed.push(id);
-      }
+      const resumed = Array.from(pagehideStreamCalls);
+      pagehideStreamCalls.clear();
 
       if (resumed.length > 0) input(Input.PageResumed({ calls: resumed }));
       drainPagehideCalls(true);

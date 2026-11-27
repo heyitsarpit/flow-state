@@ -4,7 +4,7 @@ import { Act } from "./evidence-of.ts";
 import { SYSTEM_UNKNOWN_TAGS, Unknown } from "./vocabulary.ts";
 import { runTurn } from "./walk.ts";
 import { TurnResult, NO_ASKS } from "./walk-types.ts";
-import { ROOT } from "./instances.ts";
+import { type AddressKey, ROOT } from "./instances.ts";
 import { instanceWithId } from "./schedule-plan.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import { Change, refusalOf } from "./change.ts";
@@ -170,7 +170,13 @@ export const makeServe = (
    * One turn of an incarnation: its trigger's walk, then the change it decided, applied. Returns
    * how an ending's row was heard.
    */
-  const turn = (incarnation: Incarnation, tag: string, payload: Values, trigger: Trigger) => {
+  const turnAt = (
+    incarnation: Incarnation,
+    tag: string,
+    payload: Values,
+    trigger: Trigger,
+    at: AddressKey,
+  ) => {
     const compiled = tx.machines.get(incarnation.actor.machine);
 
     if (compiled === undefined) return;
@@ -194,7 +200,7 @@ export const makeServe = (
       activations: incarnation.activations,
       history: incarnation.history,
       instances: incarnation.instances,
-      at: scopeOfTrigger(incarnation, trigger),
+      at,
       tag,
       payload: tx.env.admit(payload),
       asks: NO_ASKS,
@@ -244,6 +250,9 @@ export const makeServe = (
       },
     });
   };
+
+  const turn = (incarnation: Incarnation, tag: string, payload: Values, trigger: Trigger) =>
+    turnAt(incarnation, tag, payload, trigger, scopeOfTrigger(incarnation, trigger));
 
   // One try of an owed row: its mapped event's turn, whose applier moves the row. An unmapped row
   // closes as evidence; a mapper that throws refuses the turn.
@@ -458,12 +467,13 @@ export const makeServe = (
     return count;
   };
 
-  const deliverStreamTurn: StreamTurnDeliver = (actor, tag, payload) => {
+  const deliverStreamTurn: StreamTurnDeliver = (actor, subject, tag, payload) => {
     const beforeRefused = refusedDuringServe;
 
     type VerdictBox = { value: ReturnType<StreamTurnDeliver> };
 
     const outcome: VerdictBox = { value: "Accepted" };
+    const at = Option.getOrElse(subject, () => ROOT);
 
     const runDirect = (mail: Mail) => {
       if (!Mail.$is("Event")(mail)) return;
@@ -477,11 +487,12 @@ export const makeServe = (
       }
 
       outcome.value =
-        turn(
+        turnAt(
           incarnation,
           mail.tag,
           mail.payload,
           Trigger.Event({ tag: mail.tag, resendable: false }),
+          at,
         ) ?? "Stopped";
 
       for (let front = tx.takeFront(); front.length > 0; front = tx.takeFront())

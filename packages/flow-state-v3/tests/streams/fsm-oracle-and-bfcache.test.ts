@@ -1,8 +1,8 @@
 import { Context, Duration, Effect, Layer, Option, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
-import { runRules } from "../../../fixtures/rules.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { Fake, Story, type WorldWord } from "../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -11,7 +11,7 @@ import {
   machine,
   RuntimeDefaults,
   runtimeSetup,
-} from "../../../src/index.ts";
+} from "../../src/index.ts";
 
 const RowItem = Schema.Struct({ seq: Schema.Number, text: Schema.String });
 
@@ -246,7 +246,7 @@ const exploreDepth4Traces = () => {
 };
 
 const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
-  const { Feed, stream } = await import("../../../src/index.ts");
+  const { Feed, stream } = await import("../../src/index.ts");
 
   const contract = stream({
     id: "Fsm/T1OracleFeed",
@@ -257,9 +257,9 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
     delivers: "every",
     position: "seq",
     reconnect: {
-      schedule: { base: Duration.seconds(20), factor: 1, max: Duration.seconds(20), attempts: 1 },
+      schedule: { base: Duration.seconds(5), factor: 1, max: Duration.seconds(5), attempts: 1 },
     },
-    idleTime: Duration.seconds(5),
+    idleTime: Duration.seconds(10),
     subscribe: () => {
       throw new Error("Story uses Fake.stream");
     },
@@ -314,8 +314,11 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
   type OracleWord = ReturnType<typeof fake.ignoreAbort>;
 
   type StepOp =
-    | { readonly kind: "send"; readonly event: ReturnType<typeof TraceDef.E.Go> | ReturnType<typeof TraceDef.E.Stop> }
-    | { readonly kind: "world"; readonly word: OracleWord }
+    | {
+        readonly kind: "send";
+        readonly event: ReturnType<typeof TraceDef.E.Go> | ReturnType<typeof TraceDef.E.Stop>;
+      }
+    | { readonly kind: "world"; readonly word: OracleWord | WorldWord }
     | { readonly kind: "advance"; readonly duration: Duration.Input };
 
   const stepOps: Record<ModelAction, (seqNo: number) => StepOp> = {
@@ -329,10 +332,13 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
       kind: "world",
       word: fake.catchUpPage({ room: "t1" }, Feed.done({ items: [], proof: "ok", through: seqNo })),
     }),
-    Data: (seqNo) => ({ kind: "world", word: fake.emit({ room: "t1" }, { seq: seqNo, text: "d" }) }),
+    Data: (seqNo) => ({
+      kind: "world",
+      word: fake.emit({ room: "t1" }, { seq: seqNo, text: "d" }),
+    }),
     DownErr: () => ({ kind: "world", word: fake.down({ room: "t1" }, "drop") }),
-    IdleTimeout: () => ({ kind: "advance", duration: "6 seconds" }),
-    ReconnectDue: () => ({ kind: "advance", duration: "25 seconds" }),
+    IdleTimeout: () => ({ kind: "advance", duration: "11 seconds" }),
+    ReconnectDue: () => ({ kind: "advance", duration: "6 seconds" }),
     Online: () => ({ kind: "world", word: Fake.network.online() }),
   };
 
@@ -366,10 +372,21 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
       return built;
     });
 
+    const runBuilt = async <Names extends string, RuleIds extends string>(
+      chain: Story<Names, typeof TraceDef, RuleIds>,
+    ) => {
+      const closed =
+        trace.state.releasing > 0 || trace.state.holdOnClose
+          ? chain.world(fake.close({ room: "t1" }))
+          : chain;
+
+      return await closed.run();
+    };
+
     const c0 = applyOp(base, ops[0]!).checkpoint("s0");
 
     if (ops.length === 1) {
-      const r = await c0.run();
+      const r = await runBuilt(c0);
 
       return [r.checkpoints.s0.read(t1Ref)!];
     }
@@ -377,7 +394,7 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
     const c1 = applyOp(c0, ops[1]!).checkpoint("s1");
 
     if (ops.length === 2) {
-      const r = await c1.run();
+      const r = await runBuilt(c1);
 
       return [r.checkpoints.s0.read(t1Ref)!, r.checkpoints.s1.read(t1Ref)!];
     }
@@ -385,7 +402,7 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
     const c2 = applyOp(c1, ops[2]!).checkpoint("s2");
 
     if (ops.length === 3) {
-      const r = await c2.run();
+      const r = await runBuilt(c2);
 
       return [
         r.checkpoints.s0.read(t1Ref)!,
@@ -395,7 +412,7 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
     }
 
     const c3 = applyOp(c2, ops[3]!).checkpoint("s3");
-    const r = await c3.run();
+    const r = await runBuilt(c3);
 
     return [
       r.checkpoints.s0.read(t1Ref)!,
@@ -439,10 +456,10 @@ describe("Streams T1, R7, R8, I4: Level-0 FSM oracle depth-4 runtime equivalence
   });
 
   it("Streams R7, R8, I4: Host.onHidden(pagehide) + PageResume(pageshow) restores stream cleanly without Interrupted and re-arms Alarm.StreamIdle by RuntimeDefaults.streamIdleGrace", async () => {
-    const { Feed, stream } = await import("../../../src/index.ts");
+    const { Feed, stream } = await import("../../src/index.ts");
 
     const { buildRuntime, Host, PageResume, tabClock } =
-      await import("../../../src/host/internals.ts");
+      await import("../../src/host/internals.ts");
 
     class BfStreamPort extends Context.Service<
       BfStreamPort,

@@ -254,15 +254,15 @@ export const liveReadings = stream({
   key: ["room"],
   services: [HomeReadingsSocket],
   delivers: "latest",
+  subscribe: (input) =>
+    Stream.service(HomeReadingsSocket).pipe(
+      Stream.flatMap((hub) => hub.stream({ room: input.room })),
+    ),
   reconnect: {
     while: (err) => err.why !== "forbidden",
     schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(1), attempts: 2 },
   },
   idleTime: Duration.seconds(5),
-  subscribe: (input) =>
-    Stream.service(HomeReadingsSocket).pipe(
-      Stream.flatMap((hub) => hub.stream({ room: input.room })),
-    ),
 });
 
 /**
@@ -276,11 +276,6 @@ export const roomAlerts = stream({
   services: [RoomAlertsApi],
   delivers: "every",
   position: "seq",
-  reconnect: {
-    while: (err) => err.why !== "forbidden",
-    schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(1), attempts: 2 },
-  },
-  idleTime: Duration.seconds(5),
   subscribe: (input, { from }) =>
     Stream.unwrap(
       Effect.map(RoomAlertsApi, (api) =>
@@ -295,4 +290,9 @@ export const roomAlerts = stream({
         next: Option.fromUndefinedOr(next),
       }),
     ),
+  reconnect: {
+    while: (err) => err.why !== "forbidden",
+    schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(1), attempts: 2 },
+  },
+  idleTime: Duration.seconds(5),
 });

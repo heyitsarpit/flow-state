@@ -1452,7 +1452,11 @@ export const startRun = <Names extends string>(
     saved.servers,
   );
 
-  const streamFakes = makeStreamFakeWorld(() => new FakeLost());
+  const streamFakes = makeStreamFakeWorld(() => {
+    const err = new FakeLost();
+
+    return Object.assign(err, { reason: "connection-lost" as const });
+  });
 
   const store = makeStore(
     (index) => note({ kind: "batch", step: stepAt, now: clockNow, index }),

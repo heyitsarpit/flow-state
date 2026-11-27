@@ -136,6 +136,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
         idleDueAt: Option.none(),
         idleGraceApplied: useGrace || session.idleGraceApplied,
         latestValue: Option.none(),
+        currentValue: Option.none(),
         phase: StreamPhase.Waiting({ releasingCalls: waitingCalls, reopenReason }),
       };
 
@@ -166,6 +167,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
       idleDueAt,
       idleGraceApplied: applyGrace,
       latestValue: Option.none(),
+      currentValue: Option.none(),
       phase: StreamPhase.Connecting({ call, awaitingSignal: true }),
     };
 
