@@ -1,7 +1,16 @@
 // @effect-diagnostics unstableApiUsage:off -- mirrors home/app.ts HttpClient setup
-import { Layer, Schema } from "effect";
+import { Layer, Option, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  FeedFailure,
+  Flow,
+  machine,
+  runtimeSetup,
+  type Snapshot,
+} from "../../../src/index.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
@@ -244,6 +253,23 @@ export const homeLiveReadingsSetup = runtimeSetup({
 /**
  * Kitchen room actor ref.
  */
+/**
+ * What a room's card says about its feed: `quiet` once the sensors went silent past every retry,
+ * `down` for any other failure, `live` otherwise.
+ */
+export const feedNoteOf = (
+  room: Snapshot<typeof RoomWithReadings>,
+  key: { readonly room: string },
+) =>
+  Option.match(RoomWithReadings.O.liveReadings.get(room.operations, key), {
+    onNone: () => "live" as const,
+    onSome: (row) => {
+      if (row.failure === undefined) return "live" as const;
+
+      return FeedFailure.$is("Silent")(row.failure) ? ("quiet" as const) : ("down" as const);
+    },
+  });
+
 export const kitchenReadingsRoom = actorRef(RoomWithReadingsMachine, { room: "kitchen" });
 
 /**

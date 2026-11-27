@@ -119,6 +119,12 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     );
     expect(silentRun.end.read(homeFix.kitchenReadingsRoom)?.memory.streamFailure).toBe("Silent");
     expect(
+      homeFix.feedNoteOf(silentRun.end.read(homeFix.kitchenReadingsRoom)!, { room: "kitchen" }),
+    ).toBe("quiet");
+    expect(
+      homeFix.feedNoteOf(dupRun.end.read(homeFix.kitchenReadingsRoom)!, { room: "kitchen" }),
+    ).toBe("down");
+    expect(
       overdueRun.checkpoints["overdue"]
         .read(homeFix.kitchenReadingsRoom)
         ?.issues.some((i) => i.code === "ReleaseOverdue"),
