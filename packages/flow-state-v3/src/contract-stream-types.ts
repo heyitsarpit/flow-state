@@ -15,7 +15,6 @@ import type {
 } from "./contract-types.ts";
 import type { Ignore } from "./flow.ts";
 import type { CatchUpResult, FeedSignal } from "./feed.ts";
-import { stream } from "./contract-streams.ts";
 
 /**
  * Exponential backoff descriptor accepted by stream `reconnect.schedule`.
