@@ -1,14 +1,22 @@
 import { Exit, Option, Predicate, Result, Schema, SchemaAST } from "effect";
-import { inDeclarationOrder, isUncertain } from "./config.ts";
+import { inDeclarationOrder } from "./config.ts";
 import { lift } from "./core/intake.ts";
 import { invalid } from "./error.ts";
-import { type Container, isMade } from "./made.ts";
+import { type Container, internalsOf, isMade, madeOf } from "./made.ts";
 import type { Bound, Fields } from "./contract.ts";
+import { eventFindings, publicAndInternal } from "./construction-events.ts";
 import { operationFindings } from "./operation-checks.ts";
+
+export { resolveEvents } from "./construction-events.ts";
+
 import type { ContextConfig, EventFields, MemoryConfig, StateTree } from "./definition.ts";
 import type { Finding } from "./error.ts";
-import type { Field, Initial, Input, Private } from "./flow.ts";
+import type { Field, Initial, Input, OptionalField, Private } from "./flow.ts";
+import type { Plain } from "./flow.ts";
 import type { ScheduleDecls } from "./tokens.ts";
+
+// FLOW_STATE_ALLOW_UNKNOWN: thrown runtime defect cause kept whole beside its finding.
+type CauseValue = unknown;
 
 /**
  * One node of a declared tree, by path, in declaration order.
@@ -69,10 +77,32 @@ const emptyCompound = (at: ReadonlyArray<string | number>) => invalid(at, "Empty
 const NOTHING_PLACED: ReadonlyArray<readonly [string, Container]> = [];
 
 // The slots a `Flow.state` marker places: its traits by name, each a made value.
-// FLOW_STATE_ALLOW_UNKNOWN: an authored marker, read by its fields.
-const traitsOf = (marker: unknown) => {
-  const options = Predicate.hasProperty(marker, "options") ? marker.options : {};
-  const traits = Predicate.hasProperty(options, "traits") ? options.traits : {};
+// FLOW_STATE_ALLOW_UNKNOWN: raw placed options lifted once at compile time.
+const traitsOf = (
+  rawOptions: unknown,
+  at: ReadonlyArray<string | number>,
+  findings: Array<Finding>,
+  causes: Array<unknown>,
+) => {
+  const lifted = lift(rawOptions, [...at, "traits"]);
+
+  if (Result.isFailure(lifted)) {
+    findings.push(lifted.failure.finding);
+    causes.push(lifted.failure.thrown);
+
+    return NOTHING_PLACED;
+  }
+
+  if (lifted.success.cycles.length > 0) {
+    findings.push(invalid([...at, "traits"], "WrongKind", { about: "states" }));
+
+    return NOTHING_PLACED;
+  }
+
+  const options = lifted.success.value;
+
+  const traits =
+    Predicate.isObject(options) && Predicate.hasProperty(options, "traits") ? options.traits : {};
 
   return Predicate.isObject(traits)
     ? Object.entries(traits).flatMap(([slot, p]) =>
@@ -82,33 +112,103 @@ const traitsOf = (marker: unknown) => {
 };
 
 // A compound's value as its child list and what sits on the state: a list, a `Flow.state` marker
-// (its children, none for a leaf, and its traits), or a subroutine, a leaf whose slice is named by
-// the state.
-// FLOW_STATE_ALLOW_UNKNOWN: an authored compound value, told apart by its kind.
-const valueOf = (name: string, value: unknown) => {
-  if (isMade("fragment")(value) && Predicate.isObject(value))
-    return { kids: Option.none<StateTree>(), placed: [[name, value] as const] };
+// FLOW_STATE_ALLOW_UNKNOWN: authored children arrays hold mixed state names, compounds, and markers.
+const ChildrenArray = Schema.Array(Schema.Unknown);
 
-  if (isMade("placed")(value) && Predicate.hasProperty(value, "children")) {
-    const children: StateTree = Array.isArray(value.children) ? value.children : [];
+const emptyChildren: ReadonlyArray<CauseValue> = [];
+
+const liftPlacedChildren = (
+  // FLOW_STATE_ALLOW_UNKNOWN: raw children captured unread by Flow.state.
+  rawChildren: unknown,
+  at: ReadonlyArray<string | number>,
+  findings: Array<Finding>,
+  causes: Array<CauseValue>,
+) => {
+  const liftedKids = lift(rawChildren, at);
+
+  if (Result.isFailure(liftedKids)) {
+    findings.push(liftedKids.failure.finding);
+    causes.push(liftedKids.failure.thrown);
+
+    return emptyChildren;
+  }
+
+  if (liftedKids.success.cycles.length > 0) {
+    findings.push(invalid(at, "WrongKind", { about: "states" }));
+
+    return emptyChildren;
+  }
+
+  return Option.getOrElse(
+    Schema.decodeUnknownOption(ChildrenArray)(liftedKids.success.value),
+    () => emptyChildren,
+  );
+};
+
+// A state list's element as its children (none for a leaf) and its traits, or a subroutine.
+// FLOW_STATE_ALLOW_UNKNOWN: an authored compound value, told apart by its kind.
+const valueOf = (
+  name: string,
+  value: unknown,
+  at: ReadonlyArray<string | number>,
+  findings: Array<Finding>,
+  causes: Array<CauseValue>,
+) => {
+  if (isMade("fragment")(value) && Predicate.isObject(value))
+    return { kids: Option.none<ReadonlyArray<CauseValue>>(), placed: [[name, value] as const] };
+
+  // FLOW_STATE_ALLOW_UNKNOWN: children and options are captured unread until definition walks the tree.
+  const placedCard = madeOf<{ readonly children: unknown; readonly options: unknown }>("placed")(
+    value,
+    at,
+  );
+
+  if (Result.isSuccess(placedCard)) {
+    const children = liftPlacedChildren(
+      placedCard.success.internals.children,
+      at,
+      findings,
+      causes,
+    );
 
     return {
-      kids: children.length === 0 ? Option.none<StateTree>() : Option.some(children),
-      placed: traitsOf(value),
+      kids:
+        children.length === 0 ? Option.none<ReadonlyArray<CauseValue>>() : Option.some(children),
+      placed: traitsOf(placedCard.success.internals.options, at, findings, causes),
     };
   }
 
+  const arrayKids = Option.getOrElse(
+    Schema.decodeUnknownOption(ChildrenArray)(value),
+    () => emptyChildren,
+  );
+
   return {
-    kids: Option.some<StateTree>(Array.isArray(value) ? value : []),
+    kids: Option.some<ReadonlyArray<CauseValue>>(arrayKids),
     placed: NOTHING_PLACED,
   };
 };
 
 // A state list's element as its name, child list and slots: a leaf, or a compound's one key.
-const entriesOf = (element: StateTree[number]) =>
-  Predicate.isString(element)
-    ? [{ name: element, kids: Option.none<StateTree>(), placed: NOTHING_PLACED }]
-    : Object.entries(element).map(([name, value]) => ({ name, ...valueOf(name, value) }));
+const entriesOf = (
+  element: CauseValue,
+  at: ReadonlyArray<string | number>,
+  findings: Array<Finding>,
+  causes: Array<CauseValue>,
+) => {
+  if (Predicate.isString(element))
+    return [
+      { name: element, kids: Option.none<ReadonlyArray<CauseValue>>(), placed: NOTHING_PLACED },
+    ];
+
+  if (Predicate.isObject(element))
+    return Object.entries(element).map(([name, value]) => ({
+      name,
+      ...valueOf(name, value, [...at, name], findings, causes),
+    }));
+
+  return [];
+};
 
 /**
  * A decoded tree's nodes in declaration order, and the findings of its rules: names, reserved
@@ -117,11 +217,12 @@ const entriesOf = (element: StateTree[number]) =>
 export const treeOf = (states: StateTree, fragment = false) => {
   const nodes: Array<TreeNode> = [];
   const findings: Array<Finding> = [];
+  const causes: Array<CauseValue> = [];
   const seen = new Set<WeakKey>();
 
   // RETURN_TYPE: recursive: the paths of a list's children, in declaration order.
   const walk = (
-    list: StateTree,
+    list: ReadonlyArray<CauseValue>,
     parent: Option.Option<string>,
     at: ReadonlyArray<string | number>,
   ): ReadonlyArray<string> => {
@@ -136,30 +237,32 @@ export const treeOf = (states: StateTree, fragment = false) => {
     seen.add(list);
     const names = new Set<string>();
 
-    const out = list.flatMap(entriesOf).map(({ name, kids, placed }) => {
-      const path = Option.match(parent, { onNone: () => name, onSome: (p) => `${p}.${name}` });
-      const here = [...at, name];
+    const out = list
+      .flatMap((element) => entriesOf(element, at, findings, causes))
+      .map(({ name, kids, placed }) => {
+        const path = Option.match(parent, { onNone: () => name, onSome: (p) => `${p}.${name}` });
+        const here = [...at, name];
 
-      findings.push(...nameFindings(name, Option.isNone(parent), here));
+        findings.push(...nameFindings(name, Option.isNone(parent), here));
 
-      if (names.has(name))
-        findings.push(invalid(here, "DuplicateName", { about: "stateName", name }));
-      names.add(name);
+        if (names.has(name))
+          findings.push(invalid(here, "DuplicateName", { about: "stateName", name }));
+        names.add(name);
 
-      const slot = nodes.length;
-      nodes.push({ path, name, parent, children: [], placed });
+        const slot = nodes.length;
+        nodes.push({ path, name, parent, children: [], placed });
 
-      if (Option.isSome(kids))
-        nodes[slot] = {
-          path,
-          name,
-          parent,
-          children: walk(kids.value, Option.some(path), here),
-          placed,
-        };
+        if (Option.isSome(kids))
+          nodes[slot] = {
+            path,
+            name,
+            parent,
+            children: walk(kids.value, Option.some(path), here),
+            placed,
+          };
 
-      return path;
-    });
+        return path;
+      });
 
     seen.delete(list);
 
@@ -168,7 +271,7 @@ export const treeOf = (states: StateTree, fragment = false) => {
 
   const top = walk(states, Option.none(), ["states"]);
 
-  return { nodes, top, findings };
+  return { nodes, top, findings, causes };
 };
 
 /**
@@ -194,9 +297,25 @@ const isMarker = (x: Field): x is Initial | Input | Private =>
   isInitial(x) || isInput(x) || isPrivate(x);
 
 /**
+ * The internals of an initial field marker (`schema`, `value`).
+ */
+export const initialInternals = (field: Initial) =>
+  // FLOW_STATE_ALLOW_UNKNOWN: Flow.initial holds the constant default until constantFinding checks it against the Schema.
+  internalsOf<{ readonly schema: Plain; readonly value: unknown }>("initial", field);
+
+/**
+ * The Schema inside an input field marker (`Flow.input`).
+ */
+export const inputSchemaOf = (field: Input) =>
+  internalsOf<{ readonly schema: Plain }>("input", field).schema;
+
+/**
  * A memory field without its `Flow.private` wrapper.
  */
-export const unwrapPrivate = (raw: Field) => (isPrivate(raw) ? raw.field : raw);
+export const unwrapPrivate = (raw: Field) =>
+  isPrivate(raw)
+    ? internalsOf<{ readonly field: Initial | OptionalField }>("private", raw).field
+    : raw;
 
 /**
  * A memory field's own Schema, through its `Flow.private` and source markers.
@@ -204,7 +323,11 @@ export const unwrapPrivate = (raw: Field) => (isPrivate(raw) ? raw.field : raw);
 export const schemaOfField = (raw: Field) => {
   const field = unwrapPrivate(raw);
 
-  return isMarker(field) ? field.schema : field;
+  if (isInitial(field)) return initialInternals(field).schema;
+
+  if (isInput(field)) return inputSchemaOf(field);
+
+  return field;
 };
 
 const hasConstructorDefault = (ast: SchemaAST.AST) => ast.context?.constructorDefault !== undefined;
@@ -248,17 +371,23 @@ const sourceFinding = (name: string, raw: Field): Option.Option<Finding> => {
   const at = ["memory", name];
   const field = unwrapPrivate(raw);
 
-  if (isInitial(field))
+  if (isInitial(field)) {
+    const { schema } = initialInternals(field);
+
     return Option.liftPredicate(
       { code: "TwoDefaults", path: at, details: { name } } satisfies Finding,
-      () => hasConstructorDefault(field.schema.ast) || hasDecodingDefault(field.schema.ast),
+      () => hasConstructorDefault(schema.ast) || hasDecodingDefault(schema.ast),
     );
+  }
 
-  if (isMarker(field))
+  if (isMarker(field)) {
+    const schema = schemaOfField(field);
+
     return Option.liftPredicate(
       { code: "IdentityFieldOptional", path: at, details: { name } } satisfies Finding,
-      () => !isIdentity(field.schema.ast),
+      () => !isIdentity(schema.ast),
     );
+  }
 
   if (!isMarker(field) && SchemaAST.isOptional(field.ast))
     return Option.liftPredicate(
@@ -271,65 +400,72 @@ const sourceFinding = (name: string, raw: Field): Option.Option<Finding> => {
 
 const RESERVED_FIELD = "_tag";
 
-const reservedField = (at: ReadonlyArray<string | number>, owner: string) =>
+/**
+ * Marks a field using Flow's reserved `_tag` property name.
+ */
+export const reservedField = (at: ReadonlyArray<string | number>, owner: string) =>
   invalid(at, "ReservedField", { name: owner });
+
+type InitialDefect = {
+  readonly finding: Finding;
+  readonly thrown: Option.Option<CauseValue>;
+};
 
 // A start given as a function, never run, or a constant its field's Schema refuses, checked by
 // the Schema's type side.
 // RETURN_TYPE: one Finding type for every rule's literal.
-const constantFinding = (name: string, raw: Field): Option.Option<Finding> => {
+const constantFinding = (name: string, raw: Field): Option.Option<InitialDefect> => {
   const field = unwrapPrivate(raw);
 
   if (!isInitial(field)) return Option.none();
 
-  const { schema, value } = field;
+  const { schema, value } = initialInternals(field);
 
   if (Predicate.isFunction(value))
-    return Option.some(invalid(["memory", name], "ComputedStart", { name }));
+    return Option.some({
+      finding: invalid(["memory", name], "ComputedStart", { name }),
+      thrown: Option.none(),
+    });
 
   const lifted = lift(value, ["memory", name]);
 
-  if (Result.isFailure(lifted)) return Option.some(lifted.failure.finding);
+  if (Result.isFailure(lifted))
+    return Option.some({
+      finding: lifted.failure.finding,
+      thrown: Option.some(lifted.failure.thrown),
+    });
 
   if (lifted.success.cycles.length > 0)
-    return Option.some(invalid(["memory", name], "WrongKind", { about: "initial", name }));
+    return Option.some({
+      finding: invalid(["memory", name], "WrongKind", { about: "initial", name }),
+      thrown: Option.none(),
+    });
 
   return Option.liftPredicate(
-    invalid(["memory", name], "WrongKind", { about: "initial", name }),
+    {
+      finding: invalid(["memory", name], "WrongKind", { about: "initial", name }),
+      thrown: Option.none(),
+    },
     () => !Schema.is(schema)(lifted.success.value),
   );
 };
 
-const memoryFindings = (memory: MemoryConfig) =>
-  Object.entries(memory).flatMap(([name, raw]) => [
-    ...checkName(name, ["memory", name]),
-    ...[name]
-      .filter((n) => n === RESERVED_FIELD)
-      .map((n) => reservedField(["memory", n], "memory")),
-    ...Option.toArray(sourceFinding(name, raw)),
-    ...Option.toArray(constantFinding(name, raw)),
-  ]);
+const memoryFindings = (memory: MemoryConfig, causes: Array<CauseValue>) =>
+  Object.entries(memory).flatMap(([name, raw]) => {
+    const constant = constantFinding(name, raw);
 
-const eventFindings = (
-  events: Readonly<Record<string, EventFields>>,
-  key: "events" | "internalEvents",
-) =>
-  Object.entries(events).flatMap(([name, fields]) => [
-    ...checkName(name, [key, name]),
-    ...Object.keys(isUncertain(fields) ? fields.fields : fields)
-      .filter((field) => field === RESERVED_FIELD)
-      .map((field) => reservedField([key, name, field], `${name}'s payload`)),
-  ]);
+    if (Option.isSome(constant) && Option.isSome(constant.value.thrown))
+      causes.push(constant.value.thrown.value);
 
-const publicAndInternal = (
-  events: Readonly<Record<string, EventFields>>,
-  internal: Readonly<Record<string, EventFields>>,
-) =>
-  Object.keys(internal)
-    .filter((name) => Object.hasOwn(events, name))
-    .map((name) =>
-      invalid(["internalEvents", name], "DuplicateName", { about: "publicEvent", name }),
-    );
+    return [
+      ...checkName(name, ["memory", name]),
+      ...[name]
+        .filter((n) => n === RESERVED_FIELD)
+        .map((n) => reservedField(["memory", n], "memory")),
+      ...Option.toArray(sourceFinding(name, raw)),
+      ...Option.toArray(Option.map(constant, (entry) => entry.finding)),
+    ];
+  });
 
 // The findings of the declared schedules' names: each schedule's and each pause reason's name, and
 // a reason named twice in one schedule.
@@ -368,16 +504,20 @@ export const definitionFindings = (
   tree: ReadonlyArray<Finding>,
   operations: Readonly<Record<string, Bound>>,
   keys: ReadonlyArray<string>,
+  causes: Array<CauseValue> = [],
+  precomputedEventFindings: Option.Option<ReadonlyArray<Finding>> = Option.none(),
 ) =>
   inDeclarationOrder(keys, [
     ...checkName(config.id, ["id"]),
     ...tree,
-    ...eventFindings(config.events, "events"),
-    ...eventFindings(config.internalEvents, "internalEvents"),
+    ...Option.getOrElse(precomputedEventFindings, () => [
+      ...eventFindings(config.events, "events", causes),
+      ...eventFindings(config.internalEvents, "internalEvents", causes),
+    ]),
     ...publicAndInternal(config.events, config.internalEvents),
-    ...memoryFindings(config.memory),
+    ...memoryFindings(config.memory, causes),
     ...Object.keys(config.context).flatMap((slot) => checkName(slot, ["context", slot])),
-    ...operationFindings(operations, config.internalEvents),
+    ...operationFindings(operations, config.internalEvents, causes),
     ...scheduleDeclFindings(config.schedules),
   ]);
 

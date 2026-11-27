@@ -28,23 +28,35 @@ type Findings = Arr.NonEmptyReadonlyArray<Finding>;
 const STRICT: SchemaAST.ParseOptions = { onExcessProperty: "error", errors: "all" };
 
 /**
+ * Probes Flow's mark symbol inside Result.try, keeping any thrown trap failure instead of false.
+ */
+// RETURN_TYPE: explicit Result so callers can distinguish false from a throwing Proxy trap.
+export const probeMade = (value: Value): Result.Result<boolean, Value> =>
+  Result.try({
+    try: () =>
+      (Predicate.isObjectOrArray(value) || Predicate.isFunction(value)) && MadeTypeId in value,
+    catch: (thrown) => thrown,
+  });
+
+/**
  * Probes Flow's mark symbol inside Result.try so Proxy traps throwing on `in` never escape.
  */
-export const safeIsMadeAny = (value: Value) =>
-  Result.getOrElse(
-    Result.try(
-      () =>
-        (Predicate.isObjectOrArray(value) || Predicate.isFunction(value)) && MadeTypeId in value,
-    ),
-    () => false,
-  );
+export const safeIsMadeAny = (value: Value) => Result.getOrElse(probeMade(value), () => false);
 
 /**
  * Type guard narrowing to a non-made user callback function, catching Proxy traps on `in`.
  */
 // RETURN_TYPE: a type guard narrowing to a non-made callback function.
-export const isPlainCallback = (value: Value): value is (...args: ReadonlyArray<never>) => Value =>
-  Predicate.isFunction(value) && !safeIsMadeAny(value);
+// RETURN_TYPE: a type guard narrowing an untrusted value to a plain callable.
+export const isPlainCallback = (
+  value: Value,
+): value is (...args: ReadonlyArray<never>) => Value => {
+  if (!Predicate.isFunction(value)) return false;
+
+  const probed = probeMade(value);
+
+  return Result.isSuccess(probed) && !probed.success;
+};
 
 /**
  * Schema accepting only non-made callback functions.
@@ -323,7 +335,13 @@ export const readShallowFields = (
   ReadonlyMap<string, Value>,
   { readonly finding: Finding; readonly thrown: Option.Option<Value> }
 > => {
-  if (given === null || !Predicate.isObject(given) || Array.isArray(given))
+  if (
+    given === null ||
+    !Predicate.isObject(given) ||
+    Array.isArray(given) ||
+    given instanceof Map ||
+    given instanceof Set
+  )
     return Result.fail({
       finding: invalid(at, "WrongKind", { about: "configuration" }),
       thrown: Option.none(),
@@ -339,19 +357,19 @@ export const readShallowFields = (
 
   const entries = new Map<string, Value>();
 
-  for (const key of keys.success) {
+  for (const field of keys.success) {
     const read = Result.try({
-      try: () => (Predicate.hasProperty(given, key) ? given[key] : undefined),
+      try: () => given[field],
       catch: (thrown) => thrown,
     });
 
     if (Result.isFailure(read))
       return Result.fail({
-        finding: { code: "Defect", path: [...at, key], details: { reason: "ReadThrew" } },
+        finding: { code: "Defect", path: [...at, field], details: { reason: "ReadThrew" } },
         thrown: Option.some(read.failure),
       });
 
-    entries.set(key, read.success);
+    entries.set(field, read.success);
   }
 
   return Result.succeed(entries);

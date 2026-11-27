@@ -20,9 +20,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/definition.ts",
-        find: "const declare = (raw: ErasedConfig, fragment: boolean) => {\n  const config = admitConfig(raw);",
+        find: "const declare = (raw: unknown, fragment: boolean) => {\n  const config = admitConfig(raw);",
         replace:
-          "const declare = (raw: ErasedConfig, fragment: boolean) => {\n  void Object.keys(raw);\n  const config = admitConfig(raw);",
+          "const declare = (raw: unknown, fragment: boolean) => {\n  void Object.keys(raw as object);\n  const config = admitConfig(raw);",
       },
     ],
   },
@@ -34,9 +34,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/config.ts",
-        find: "  const opsParsed = operationsIntake(called.success);",
+        find: "  const opsParsed = operationsIntake(called.success);\n\n  if (Result.isFailure(opsParsed) && Option.isSome(opsParsed.failure.thrown))\n    return refuseWithCause(opsParsed.failure.findings, opsParsed.failure.thrown);\n\n  return Result.match(opsParsed, {\n    onFailure: ({ findings }) => ({ operations: none, malformed: findings }),\n    onSuccess: ({ value }) => ({ operations: value, malformed: noMalformed }),\n  });",
         replace:
-          "  const opsParsed = Result.succeed({ value: called.success as unknown as typeof none, lifted: called.success });",
+          "  return { operations: called.success as unknown as typeof none, malformed: noMalformed };",
       },
     ],
   },

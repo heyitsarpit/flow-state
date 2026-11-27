@@ -1,11 +1,11 @@
-import { Option, Result, Schema } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
 import type { Bound, BoundInternals, Fields } from "./contract.ts";
-import { fieldsOf, tokensOf } from "./events.ts";
+import { tokensOf } from "./events.ts";
 import { readHandle, writeHandle } from "./handles.ts";
 import { admitConfig, inDeclarationOrder, operationsOfConfig } from "./config.ts";
 import type { CheckReason } from "./core/checks.ts";
-import { refuse } from "./error.ts";
+import { refuseWithCause } from "./error.ts";
 import { door } from "./entry.ts";
 import type {
   Declaration,
@@ -27,9 +27,11 @@ import type {
 import { type Branded, type Container, freezeData, frozen, internalsOf, made } from "./made.ts";
 import {
   definitionFindings,
+  inputSchemaOf,
   isInput,
   isPrivate,
   propsFindings,
+  resolveEvents,
   schemaOfField,
   treeOf,
   unwrapPrivate,
@@ -327,22 +329,6 @@ export const erasedDefinition = door<
   >
 >("definition", (config: ErasedConfig) => declare(config, false));
 
-/**
- * A fragment's own definition: its declaration built as a definition's, its states list possibly
- * empty.
- */
-export const fragmentDefinition = door<
-  (
-    config: ErasedConfig,
-  ) => Definition<
-    StateTree,
-    Readonly<Record<string, EventFields>>,
-    Readonly<Record<string, EventFields>>,
-    MemoryConfig,
-    Record<never, never>
-  >
->("definition", (config: ErasedConfig) => declare(config, true));
-
 // The definition findings that leave every token in place: a machine of the definition is
 // Blocked, and the findings are reported with every other machine's.
 const KEPT: ReadonlySet<string> = new Set<CheckReason>([
@@ -352,10 +338,31 @@ const KEPT: ReadonlySet<string> = new Set<CheckReason>([
 ]);
 
 /**
+ * Compiles a fragment's erased configuration safely through `declare`.
+ */
+export const declareFragment = door<
+  (
+    // FLOW_STATE_ALLOW_UNKNOWN: lifted fragment configuration passed through declare.
+    raw: unknown,
+  ) => Definition<
+    StateTree,
+    Readonly<Record<string, EventFields>>,
+    Readonly<Record<string, EventFields>>,
+    MemoryConfig,
+    Record<never, never>
+  >
+>(
+  "definition",
+  // FLOW_STATE_ALLOW_UNKNOWN: lifted fragment configuration validated inside declare via admitConfig.
+  (raw: unknown) => declare(raw, true),
+);
+
+/**
  * A definition's construction, for `definition` and for a fragment's own declaration: a fragment's
  * states list may be empty, since a trait has one level.
  */
-const declare = (raw: ErasedConfig, fragment: boolean) => {
+// FLOW_STATE_ALLOW_UNKNOWN: external input validated once inside admitConfig.
+const declare = (raw: unknown, fragment: boolean) => {
   const config = admitConfig(raw);
   const keys = Object.keys(config);
 
@@ -367,15 +374,25 @@ const declare = (raw: ErasedConfig, fragment: boolean) => {
   const schedules = config.schedules ?? {};
   const emits = config.emits ?? {};
   const props = config.props ?? {};
-  const events = tokensOf(config.id, owner, { ...config.events, ...internal });
+
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defect causes captured across tree, traits, events and context reads.
+  const causes: Array<unknown> = [];
+  const publicEvents = resolveEvents(config.events, "events", causes);
+  const internalEvents = resolveEvents(internal, "internalEvents", causes);
+
+  const events = tokensOf(config.id, owner, { ...publicEvents.safe, ...internalEvents.safe });
 
   const { operations, malformed } = operationsOfConfig(
     config.operations,
-    pick(events, Object.keys(internal)),
+    pick(events, Object.keys(internalEvents.safe)),
   );
 
   const tree = treeOf(config.states, fragment);
-  const slots = declaredSlotsOf(config.traits ?? {}, tree.nodes);
+  causes.push(...tree.causes);
+
+  const declaredSlots = declaredSlotsOf(config.traits ?? {}, tree.nodes);
+  causes.push(...declaredSlots.causes);
+  const slots = declaredSlots.slots;
 
   const E = {
     ...events,
@@ -384,13 +401,24 @@ const declare = (raw: ErasedConfig, fragment: boolean) => {
     ),
   };
 
+  const slotChecks = Object.entries(context).flatMap(([name, slot]) =>
+    Result.match(slotReadsOf(name, slot), {
+      onFailure: ({ findings, thrown }) => {
+        if (Option.isSome(thrown)) causes.push(thrown.value);
+
+        return findings;
+      },
+      onSuccess: () => [],
+    }),
+  );
+
   const found = inDeclarationOrder(keys, [
     ...malformed,
     ...definitionFindings(
       {
         id: config.id,
-        events: config.events,
-        internalEvents: internal,
+        events: publicEvents.resolved,
+        internalEvents: internalEvents.resolved,
         memory,
         context,
         schedules,
@@ -398,10 +426,11 @@ const declare = (raw: ErasedConfig, fragment: boolean) => {
       tree.findings,
       operations,
       keys,
+      causes,
+      Option.some([...publicEvents.findings, ...internalEvents.findings]),
     ).filter((f) => !fragment || f.code !== "IdentityFieldOptional"),
-    ...Object.entries(context).flatMap(([name, slot]) =>
-      Result.match(slotReadsOf(name, slot), { onFailure: (f) => f, onSuccess: () => [] }),
-    ),
+    ...declaredSlots.findings,
+    ...slotChecks,
     ...slotNameFindings(slots, new Set(Object.keys(memory))),
     ...propsFindings(
       props,
@@ -426,7 +455,10 @@ const declare = (raw: ErasedConfig, fragment: boolean) => {
     (f) => f.code === "InvalidConfiguration" && KEPT.has(f.details.reason ?? ""),
   );
 
-  if (!kept) refuse(found);
+  const [firstFinding, ...moreFindings] = found;
+
+  if (!kept && firstFinding !== undefined)
+    refuseWithCause([firstFinding, ...moreFindings], Option.fromUndefinedOr(causes[0]));
 
   const handles = Object.fromEntries(
     Object.entries(operations).map(([name, bound]) => {
@@ -443,22 +475,22 @@ const declare = (raw: ErasedConfig, fragment: boolean) => {
 
   const leaves = tree.nodes.filter((n) => n.children.length === 0).map((n) => n.path);
 
-  const envelopes = Object.entries(config.events).map(([tag, fields]) =>
-    Schema.Struct({ ...fieldsOf(fields), _tag: Schema.Literal(tag) }),
+  const envelopes = Object.entries(publicEvents.safe).map(([tag, fields]) =>
+    Schema.Struct({ ...fields, _tag: Schema.Literal(tag) }),
   );
 
   const inputs = Object.fromEntries(
     Object.entries(memory).flatMap(([name, raw]) => {
       const field = unwrapPrivate(raw);
 
-      return isInput(field) ? [[name, field.schema]] : [];
+      return isInput(field) ? [[name, inputSchemaOf(field)]] : [];
     }),
   );
 
   const declaration = frozen({
     states: config.states,
-    events: config.events,
-    internalEvents: internal,
+    events: publicEvents.resolved,
+    internalEvents: internalEvents.resolved,
     memory,
     context,
     operations,
@@ -467,7 +499,7 @@ const declare = (raw: ErasedConfig, fragment: boolean) => {
     props,
   } satisfies Declaration);
 
-  freezeData(raw);
+  if (Predicate.isObject(raw)) freezeData(raw);
 
   const { S, tokens, histories } = tokenTree(tree.nodes, tree.top, origin);
 

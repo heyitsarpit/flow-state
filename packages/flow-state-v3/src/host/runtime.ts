@@ -1,6 +1,18 @@
-import { Cause, Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
+import {
+  Cause,
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Result,
+  Scope,
+} from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import type { Evidence } from "../core/evidence.ts";
+import { lift } from "../core/intake.ts";
 import { Input, Stored } from "../core/step.ts";
 import { endedBy, isStopped, Verdict } from "../core/life.ts";
 import type { ActorId, Use, Wiring } from "../core/world.ts";
@@ -14,7 +26,7 @@ import {
   lifeRejection,
   refuseWithCause,
 } from "../error.ts";
-import { entry, entryEffect } from "../entry.ts";
+import { door, entry, entryEffect } from "../entry.ts";
 import { setupIntake } from "../config.ts";
 import { makeDriver, type Driver } from "./driver.ts";
 import { actorIdOf, type ActorRef } from "./refs.ts";
@@ -59,12 +71,14 @@ export {
 
 import {
   type App,
+  callFailure,
   type DefsOf,
   machineOf,
   constructionFindings,
   missingServices,
   noStore,
   type RuntimeConfig,
+  runtimeConfigOf,
   type ServicesOf,
   servicesFailed,
   type SetupConfig,
@@ -74,7 +88,7 @@ export { actorIdOf, actorRef, type ActorRef, type RefName } from "./refs.ts";
 
 export { app } from "./app.ts";
 
-import { app } from "./app.ts";
+import { admitApp } from "./app.ts";
 import type { Values } from "../core/compiled.ts";
 import { compiledOf, compiledOption } from "../compiled-of.ts";
 
@@ -294,10 +308,16 @@ export const buildRuntime = <R = never, A extends App = App>(
   // What the core's life says of a boot that read nothing: the verdict a failed boot reports.
   const unreadBoot = () => driver.verdict(Input.Boot({ stored: Stored.Refused() }));
 
+  const tryInput = (name: string, next: Input) =>
+    Result.match(
+      Result.try({ try: () => driver.input(next), catch: (cause) => callFailure(name, cause) }),
+      { onSuccess: () => Effect.void, onFailure: (error) => Effect.fail(error) },
+    );
+
   // A boot a disposal cut short: ready fails as the life says, with the cut task's whole Cause.
   const cutShort = (cause: Cause.Cause<never>) =>
-    Effect.suspend(() => {
-      driver.input(Input.BootFailed());
+    Effect.gen(function* () {
+      yield* tryInput("ready", Input.BootFailed());
       const verdict = unreadBoot();
       const code = Verdict.$is("Reject")(verdict) ? verdict.code : "RuntimeDisposed";
 
@@ -306,7 +326,7 @@ export const buildRuntime = <R = never, A extends App = App>(
         cause,
       );
 
-      return Effect.failCause(Cause.combine(Cause.fail(error), cause));
+      return yield* Effect.failCause(Cause.combine(Cause.fail(error), cause));
     });
 
   // The services, the Store among them, are acquired whole, since one Layer cannot be split; then
@@ -314,7 +334,7 @@ export const buildRuntime = <R = never, A extends App = App>(
   // it reads still opens the Runtime.
   const boot = Effect.fn("Runtime.boot")(function* () {
     const failed = (error: FlowError) =>
-      Effect.sync(() => driver.input(Input.BootFailed())).pipe(
+      tryInput("ready", Input.BootFailed()).pipe(
         // A bootstrap the disposal cancelled fails as the life says, keeping what failed it.
         Effect.andThen(
           Option.match(Option.liftPredicate(unreadBoot(), Verdict.$is("Reject")), {
@@ -379,7 +399,7 @@ export const buildRuntime = <R = never, A extends App = App>(
 
     const opened = Input.Boot({ stored });
     const verdict = driver.verdict(opened);
-    driver.input(opened);
+    yield* tryInput("ready", opened);
 
     // A boot step that failed with a defect stopped the Runtime: ready fails with that defect.
     if (isStopped(driver.world().life)) return yield* driver.ended;
@@ -398,16 +418,27 @@ export const buildRuntime = <R = never, A extends App = App>(
     return yield* Verdict.$match(driver.verdict(start), {
       Reject: ({ code }) => Effect.fail(rejected(code)),
       Drop: () => Deferred.await(booted),
-      Run: () => {
-        driver.input(start);
-        driver.listen();
+      Run: () =>
+        Effect.gen(function* () {
+          const started = Result.try({
+            try: () => driver.input(start),
+            catch: (cause) => callFailure("ready", cause),
+          });
 
-        return Effect.uninterruptible(boot()).pipe(
-          Effect.exit,
-          Effect.flatMap((exit) => Deferred.done(booted, exit)),
-          Effect.andThen(Deferred.await(booted)),
-        );
-      },
+          if (Result.isFailure(started)) {
+            yield* Deferred.fail(booted, started.failure);
+
+            return yield* Effect.fail(started.failure);
+          }
+
+          driver.listen();
+
+          return yield* Effect.uninterruptible(boot()).pipe(
+            Effect.exit,
+            Effect.flatMap((exit) => Deferred.done(booted, exit)),
+            Effect.andThen(Deferred.await(booted)),
+          );
+        }),
     });
   });
 
@@ -438,8 +469,7 @@ export const buildRuntime = <R = never, A extends App = App>(
       <D extends AnyDefinition>(
         machine: Machine<D>,
         options: { readonly input: Parts<D>["Input"]; readonly props?: PropsPatchOf<D> },
-      ) =>
-        handles.createLocal(machine, { input: options.input, props: options.props ?? {} }, "host"),
+      ) => handles.createFromUnknown(machine, options, "host"),
     ),
     disposeActor: entry(
       "disposeActor",
@@ -456,17 +486,27 @@ export const buildRuntime = <R = never, A extends App = App>(
     dispose: entryEffect(
       "dispose",
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public option: an omitted option keeps saved data
-      (options?: { readonly forget?: boolean }) => {
-        const forgetting = options?.forget === true;
+      (options?: { readonly forget?: boolean }) =>
+        Effect.gen(function* () {
+          const forgetting = yield* Effect.suspend(() => {
+            if (options === undefined) return Effect.succeed(false);
 
-        return Effect.suspend(() => {
+            const lifted = lift(options, ["dispose"]);
+
+            if (Result.isFailure(lifted))
+              return Effect.fail(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+            const safe = lifted.success.value;
+
+            return Effect.succeed(Predicate.hasProperty(safe, "forget") && safe.forget === true);
+          });
+
           if (forgetting) close.wantForget();
           emits.clear();
-          driver.input(Input.DisposeRuntime());
+          yield* tryInput("dispose", Input.DisposeRuntime());
 
-          return close.join(forgetting);
-        });
-      },
+          return yield* close.join(forgetting);
+        }),
     ),
     unsettledWrites: entry("unsettledWrites", <Ds extends DefsOf<A>>() => unsettledOf<Ds>(driver)),
     runPromise: entry("runPromise", makeRunPromise<R>(driver)),
@@ -507,27 +547,29 @@ export const buildRuntime = <R = never, A extends App = App>(
  * - A setup with an unknown or wrong-kind field, or an app `app` refuses, throws one
  *   {@link FlowError} naming each field.
  */
-export const runtimeSetup = entry(
-  "runtimeSetup",
+export const runtimeSetup = door<
   // RETURN_TYPE: the exported RuntimeSetup contract keeps the services the app requires.
-  <A extends App>(config: SetupConfig<A>): RuntimeSetup<ServicesOf<A>, A> => {
+  <A extends App>(config: SetupConfig<A>) => RuntimeSetup<ServicesOf<A>, A>
+>(
+  "runtimeSetup",
+  // FLOW_STATE_ALLOW_UNKNOWN: configuration validated once through setupIntake.
+  (config: unknown) => {
     const parsed = setupIntake(config);
 
     if (Result.isFailure(parsed))
       return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
 
-    app(config.app);
+    const safe = parsed.success.value;
+    const safeConfig = runtimeConfigOf(admitApp(safe.app), safe);
 
-    const setup: RuntimeSetup<ServicesOf<A>, A> = {
+    const setup = {
       construct: entry(
         "construct",
-        () =>
-          buildRuntime<ServicesOf<A>, A>(config, browserPlatform(), () => undefined, Option.none())
-            .runtime,
+        () => buildRuntime(safeConfig, browserPlatform(), () => undefined, Option.none()).runtime,
       ),
     };
 
-    setups.set(setup, config);
+    setups.set(setup, safeConfig);
 
     return setup;
   },

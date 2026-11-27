@@ -26,6 +26,7 @@ import { scheduleOf } from "./compile-schedules.ts";
 import {
   type ActionInternals,
   type ActivityInternals,
+  checkCallbackArg,
   type GuardInternals,
   slot,
 } from "./handles.ts";
@@ -201,7 +202,21 @@ const sendEventOf = (
   if (Option.isSome(mapped)) {
     const { event: tag, from } = mapped.value;
 
-    return Option.map(from, (map) => (input: SelectInput) => {
+    if (Option.isNone(from)) return Option.none();
+
+    const checked = checkCallbackArg(from.value, at, "sendEvent");
+
+    if (Result.isFailure(checked)) {
+      compile.findings.push(...checked.failure.findings);
+
+      if (Option.isSome(checked.failure.thrown)) compile.causes.push(checked.failure.thrown.value);
+
+      return Option.none();
+    }
+
+    const map = from.value;
+
+    return Option.some((input: SelectInput) => {
       const payload = map(input, {});
 
       // A mapper that returns no record sends no event: the target's check refuses it.

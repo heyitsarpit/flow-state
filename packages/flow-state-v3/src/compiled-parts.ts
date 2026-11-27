@@ -26,6 +26,7 @@ import { internalsOf, isMade } from "./made.ts";
 import { defect } from "./core/defect.ts";
 import { isUncertain } from "./config.ts";
 import {
+  initialInternals,
   isInitial,
   isInput,
   isPrivate,
@@ -165,7 +166,9 @@ export const operationOf = (name: string, bound: Bound) => {
 const sourceOf = (marked: FieldMarker): Source => {
   if (isInput(marked)) return Source.Input();
 
-  return isInitial(marked) ? Source.Constant({ value: marked.value }) : Source.Optional();
+  return isInitial(marked)
+    ? Source.Constant({ value: initialInternals(marked).value })
+    : Source.Optional();
 };
 
 // RETURN_TYPE: the Compiled shape this part builds.

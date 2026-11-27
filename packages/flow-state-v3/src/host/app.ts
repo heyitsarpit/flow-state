@@ -1,8 +1,7 @@
-import { Option, Predicate, Result, Schema } from "effect";
-import { defect } from "../core/defect.ts";
+import { Option, Result, Schema } from "effect";
 import { intakeWithCause } from "../core/intake.ts";
 import { appFindings } from "../core/well-formed.ts";
-import { entry } from "../entry.ts";
+import { door } from "../entry.ts";
 import { type Finding, refuse, refuseWithCause } from "../error.ts";
 import { isMade, made } from "../made.ts";
 import type { ActorRef, Machine } from "../definition.ts";
@@ -38,6 +37,57 @@ const isUnknownField = (finding: Finding) =>
   finding.code === "InvalidConfiguration" && finding.details.reason === "UnknownField";
 
 /**
+ * Validates and constructs an {@link App} from an untrusted configuration object.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: validated via intakeWithCause before reading fields.
+export const admitApp = (config: unknown) => {
+  const parsed = intakeWithCause(AppConfigSchema, config, [], "appFields");
+
+  if (Result.isFailure(parsed)) {
+    if (Option.isSome(parsed.failure.thrown) || !parsed.failure.findings.every(isUnknownField))
+      return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
+    const safe = Option.match(parsed.failure.lifted, {
+      onNone: () => Result.fail<void>(undefined),
+      onSome: (lifted) =>
+        Result.mapBoth(
+          intakeWithCause(AppConfigSchema, lifted, [], "appFields", {
+            onExcessProperty: "ignore",
+            errors: "all",
+          }),
+          { onSuccess: ({ value }) => value, onFailure: () => undefined },
+        ),
+    });
+
+    if (Result.isSuccess(safe))
+      refuse([
+        ...parsed.failure.findings,
+        ...appFindings({
+          id: safe.success.id,
+          machines: Object.fromEntries(
+            Object.entries(safe.success.machines).map(([key, item]) => [key, machineOf(item)]),
+          ),
+        }),
+      ]);
+
+    return refuseWithCause(parsed.failure.findings, Option.none());
+  }
+
+  const decoded = parsed.success.value;
+
+  refuse(
+    appFindings({
+      id: decoded.id,
+      machines: Object.fromEntries(
+        Object.entries(decoded.machines).map(([key, item]) => [key, machineOf(item)]),
+      ),
+    }),
+  );
+
+  return made("app", APPS, { id: decoded.id, machines: decoded.machines }, {});
+};
+
+/**
  * Declares an app: the closed list of machines a Runtime may run.
  *
  * **When to use**
@@ -49,66 +99,12 @@ const isUnknownField = (finding: Finding) =>
  * - Unknown fields, two machines with one id, one machine under two keys, or two contracts with
  *   one id throw one {@link FlowError} naming every entry.
  */
-export const app = entry(
-  "app",
+export const app = door<
   // RETURN_TYPE: the App contract runtimeSetup takes, keeping its machines' types.
   <const M extends Readonly<Record<string, AppEntry>>>(
     config: App<M> & { readonly machines: CheckedEntries<NoInfer<M>> },
-  ): App<M> => {
-    const parsed = intakeWithCause(AppConfigSchema, config, [], "appFields");
-
-    if (Result.isFailure(parsed)) {
-      if (Option.isSome(parsed.failure.thrown) || !parsed.failure.findings.every(isUnknownField))
-        return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
-
-      const safe = Option.match(parsed.failure.lifted, {
-        onNone: () => Result.fail<void>(undefined),
-        onSome: (lifted) =>
-          Result.mapBoth(
-            intakeWithCause(AppConfigSchema, lifted, [], "appFields", {
-              onExcessProperty: "ignore",
-              errors: "all",
-            }),
-            { onSuccess: ({ value }) => value, onFailure: () => undefined },
-          ),
-      });
-
-      if (Result.isSuccess(safe))
-        refuse([
-          ...parsed.failure.findings,
-          ...appFindings({
-            id: safe.success.id,
-            machines: Object.fromEntries(
-              Object.entries(safe.success.machines).map(([key, item]) => [key, machineOf(item)]),
-            ),
-          }),
-        ]);
-
-      return refuseWithCause(parsed.failure.findings, Option.none());
-    }
-
-    const decoded = parsed.success.value;
-
-    refuse(
-      appFindings({
-        id: decoded.id,
-        machines: Object.fromEntries(
-          Object.entries(decoded.machines).map(([key, item]) => [key, machineOf(item)]),
-        ),
-      }),
-    );
-
-    const machinesForType = <R extends M>(_expected: M) =>
-      Schema.declare((x: unknown): x is R => Predicate.isObject(x));
-
-    const typedMachines = Option.getOrElse(
-      Schema.decodeUnknownOption(machinesForType<M>(config.machines))(decoded.machines),
-      () => defect("validated app machines"),
-    );
-
-    return made("app", APPS, { id: decoded.id, machines: typedMachines }, {});
-  },
-);
+  ) => App<M>
+>("app", admitApp);
 
 // The owner of every app: an app is compared by identity, never by owner.
 const APPS = Symbol("flow-state/app");

@@ -16,8 +16,8 @@ export const boundaryFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/app.ts",
-        find: "export const app = entry(",
-        replace: "export const app = ((_name, run) => run)(",
+        find: "export const app = door<",
+        replace: "export const app = (<T>(_name: string, run: T): T => run)<",
       },
     ],
   },

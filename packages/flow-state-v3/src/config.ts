@@ -35,7 +35,7 @@ import type { Denial, Values } from "./core/compiled.ts";
 import { type Finding, flowErrorOf, raise, refuseWithCause } from "./error.ts";
 import type { Entry, Field, Initial, Input, OptionalField, Private, Uncertain } from "./flow.ts";
 import type { Placed } from "./fragment-types.ts";
-import { type Branded, type Container, isMade, type Kind } from "./made.ts";
+import { type Branded, type Container, isMade, type Kind, madeOf } from "./made.ts";
 import type { SendToken as SendTokenOf } from "./send.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: an untrusted config value checked at runtime before narrowing.
@@ -115,18 +115,28 @@ const States: Schema.Codec<StateTree> = Schema.Array(
 ).annotate({ about: "states" });
 
 // RETURN_TYPE: a type guard narrowing to Initial.
-const isInitialOf = (x: Value): x is Initial =>
-  isMade("initial")(x) && Predicate.hasProperty(x, "schema") && safeIsSchema(x.schema);
+const isInitialOf = (x: Value): x is Initial => {
+  const card = madeOf<{ readonly schema: Value }>("initial")(x, []);
+
+  return Result.isSuccess(card) && safeIsSchema(card.success.internals.schema);
+};
 
 // RETURN_TYPE: a type guard narrowing to Input.
-const isInputOf = (x: Value): x is Input =>
-  isMade("input")(x) && Predicate.hasProperty(x, "schema") && safeIsSchema(x.schema);
+const isInputOf = (x: Value): x is Input => {
+  const card = madeOf<{ readonly schema: Value }>("input")(x, []);
+
+  return Result.isSuccess(card) && safeIsSchema(card.success.internals.schema);
+};
 
 // RETURN_TYPE: a type guard narrowing to Private.
-const isPrivateOf = (x: Value): x is Private =>
-  isMade("private")(x) &&
-  Predicate.hasProperty(x, "field") &&
-  (isInitialOf(x.field) || safeIsSchema(x.field));
+const isPrivateOf = (x: Value): x is Private => {
+  const card = madeOf<{ readonly field: Value }>("private")(x, []);
+
+  return (
+    Result.isSuccess(card) &&
+    (isInitialOf(card.success.internals.field) || safeIsSchema(card.success.internals.field))
+  );
+};
 
 const MemoryField: Schema.Codec<Field> = Schema.Union([
   Schema.declare(isInitialOf).annotate({ ...WHOLE, about: "initial" }),
@@ -406,7 +416,7 @@ const kindIs = <T>(kind: Kind) => {
 /**
  * Lifts, decodes, and orders findings for a definition configuration cleanly once.
  */
-export const admitConfig = (raw: ErasedConfig) => {
+export const admitConfig = (raw: Value) => {
   const parsed = configIntake(raw);
 
   if (Result.isFailure(parsed)) {

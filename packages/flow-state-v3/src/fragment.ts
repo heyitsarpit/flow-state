@@ -1,24 +1,16 @@
 import { Option, Predicate, Result } from "effect";
-import {
-  Abandon,
-  type Compiled,
-  type EventEntry,
-  Guard,
-  type PayloadInput,
-  type Values,
-} from "./core/compiled.ts";
+import { Abandon, type Compiled, Guard, type PayloadInput, type Values } from "./core/compiled.ts";
 import { lift } from "./core/intake.ts";
 import type { AnyBody, BodyFunction } from "./compile-body.ts";
 import type { PortInternals } from "./compile-ports.ts";
 import { notifyOf } from "./compile-ports.ts";
 import type { Compile, Path } from "./compile-names.ts";
-import type { Bound, Fields } from "./contract.ts";
+import type { Bound } from "./contract.ts";
 import {
   type AnyDefinition,
   type Definition,
   type ErasedConfig,
   type EventFields,
-  fragmentDefinition,
   type MemoryConfig,
   type NamesOf,
   type ScheduleDecls,
@@ -29,12 +21,13 @@ import type { BodyTokens, Empty, FragmentBody, Parts } from "./derive.ts";
 import type { Tokens } from "./event-tokens.ts";
 import type { GuardTokens, Placed, PortTokens, Subroutine, Trait } from "./fragment-types.ts";
 import type { EmitsConfig } from "./declaration-of.ts";
+import { declareFragment } from "./definition.ts";
 import { is } from "./config.ts";
 import { builder, door } from "./entry.ts";
-import { invalid, refuseWithCause } from "./error.ts";
-import { payloadOf } from "./events.ts";
+import { type Finding, invalid, refuseWithCause } from "./error.ts";
 import type { Callback, Exit, GuardPort, OptionalCallback, OptionalGuard } from "./flow.ts";
-import { type ActionInternals, type GuardInternals, slot } from "./handles.ts";
+import { decodeFragmentRecord, portEntriesOf } from "./fragment-ports.ts";
+import { type ActionInternals, checkCallbackArg, type GuardInternals, slot } from "./handles.ts";
 import { compiledFrom, type Exact, type FragmentExtras } from "./machine.ts";
 import { builtOrRaise } from "./compiled-of.ts";
 import { type Container, made, madeCallable, madeOf, ownerOf } from "./made.ts";
@@ -110,15 +103,21 @@ const guardTokensOf = (owner: symbol, names: ReadonlyArray<string>) =>
     names.map((name) => {
       const asked = (payload: Option.Option<(input: PayloadInput) => Values>) =>
         made("guard", owner, { operation: `guards.${name}` }, {
-          make: (at) =>
-            Result.succeed(
+          make: (at, path) => {
+            if (Option.isNone(payload))
+              return Result.succeed(Guard.Port({ port: name, payload: Option.none() }));
+
+            const checked = checkCallbackArg(payload.value, path, "guard");
+
+            if (Result.isFailure(checked)) return Result.fail(checked.failure);
+
+            return Result.succeed(
               Guard.Port({
                 port: name,
-                payload: Option.map(payload, (run) =>
-                  slot<(input: PayloadInput) => Values>(at, run),
-                ),
+                payload: Option.some(slot<(input: PayloadInput) => Values>(at, payload.value)),
               }),
-            ),
+            );
+          },
         } satisfies GuardInternals);
 
       return [
@@ -139,13 +138,6 @@ const guardTokensOf = (owner: symbol, names: ReadonlyArray<string>) =>
       ];
     }),
   );
-
-// RETURN_TYPE: the Compiled event entry of a port's payload.
-const entryOf = (fields: Fields): EventEntry => ({
-  ...payloadOf(fields),
-  public: false,
-  uncertain: false,
-});
 
 // What one `whenAbandoned` element does: a callback port notified, or an operation's lanes
 // cancelled; none, with its finding, for anything else.
@@ -188,9 +180,12 @@ const abandonedOf = (compile: Compile, body: AnyBody) =>
     Option.toArray(abandonOf(compile, element, ["whenAbandoned", i])),
   );
 
+const FRAGMENT_ONLY_KEYS = new Set(["exits", "callbacks", "guards", "default", "hostEvents"]);
+
 // A fragment of either kind: its own definition, its body compiled once with its ports' tokens,
 // and the face its hosts place it by.
-const fragmentOf = (kind: "trait" | "subroutine", raw: FragmentConfig, body: BodyFunction) => {
+// FLOW_STATE_ALLOW_UNKNOWN: external fragment declaration validated once via lift.
+const fragmentOf = (kind: "trait" | "subroutine", raw: unknown, body: BodyFunction) => {
   const lifted = lift(raw);
 
   if (Result.isFailure(lifted))
@@ -202,33 +197,91 @@ const fragmentOf = (kind: "trait" | "subroutine", raw: FragmentConfig, body: Bod
 
   if (firstCycle !== undefined) return refuseWithCause([firstCycle, ...moreCycles], Option.none());
 
-  // Use the single safely lifted copy if it is an object, else pass as-is to fragmentDefinition to refuse.
-  const config =
-    Predicate.isObject(lifted.success.value) && !Array.isArray(lifted.success.value) ? raw : raw;
+  const record = decodeFragmentRecord(lifted.success.value);
 
-  const exits = config.exits ?? {};
-  const callbacks = config.callbacks ?? {};
-  const hosted = { ...config.hostEvents, ...config.events };
+  if (Result.isFailure(record))
+    return refuseWithCause([invalid([], "WrongKind", { about: "fragment" })], Option.none());
 
-  const definition = fragmentDefinition({
-    id: config.id,
-    states: config.states ?? [],
+  const config = record.success;
+  const portFindings: Array<Finding> = [];
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown causes captured when reading port marker fields.
+  const portCauses: Array<unknown> = [];
+
+  if (config.default !== undefined && !Predicate.isString(config.default))
+    portFindings.push(invalid(["default"], "WrongKind", { about: "fragment" }));
+
+  const hostEvents =
+    config.hostEvents === undefined ? Result.succeed({}) : decodeFragmentRecord(config.hostEvents);
+
+  if (Result.isFailure(hostEvents))
+    portFindings.push(invalid(["hostEvents"], "WrongKind", { about: "events" }));
+
+  const ownEvents =
+    config.events === undefined ? Result.succeed({}) : decodeFragmentRecord(config.events);
+
+  if (Result.isFailure(ownEvents))
+    portFindings.push(invalid(["events"], "WrongKind", { about: "events" }));
+
+  const exits = portEntriesOf(config.exits, "exits", "exit", false, portFindings, portCauses);
+
+  const callbacks = portEntriesOf(
+    config.callbacks,
+    "callbacks",
+    "callback",
+    true,
+    portFindings,
+    portCauses,
+  );
+
+  const guards = portEntriesOf(
+    config.guards,
+    "guards",
+    "guardPort",
+    true,
+    portFindings,
+    portCauses,
+  );
+
+  const [firstPortFinding, ...morePortFindings] = portFindings;
+
+  if (firstPortFinding !== undefined)
+    return refuseWithCause(
+      [firstPortFinding, ...morePortFindings],
+      Option.fromUndefinedOr(portCauses[0]),
+    );
+
+  const hosted = {
+    ...(Result.isSuccess(hostEvents) ? hostEvents.success : {}),
+    ...(Result.isSuccess(ownEvents) ? ownEvents.success : {}),
+  };
+
+  const definitionFields = Object.fromEntries(
+    Object.entries(config).filter(([key]) => !FRAGMENT_ONLY_KEYS.has(key)),
+  );
+
+  const defaults = {
+    states: [],
+    internalEvents: {},
+    memory: {},
+    schedules: {},
+    traits: {},
+    operations: noOperations,
+    emits: {},
+  } as const;
+
+  const definition = declareFragment({
+    ...defaults,
+    ...definitionFields,
     events: hosted,
-    internalEvents: config.internalEvents ?? {},
-    memory: config.memory ?? {},
-    schedules: config.schedules ?? {},
-    traits: config.traits ?? {},
-    operations: config.operations ?? noOperations,
-    emits: config.emits ?? {},
   });
 
   const owner = ownerOf("definition", definition);
-  const guards = config.guards ?? {};
+  const defaultState = Predicate.isString(config.default) ? config.default : undefined;
 
   const tokens = {
-    exits: portsOf("exitTo", { owner, fragment: config.id }, Object.keys(exits)),
-    callbacks: portsOf("notify", { owner, fragment: config.id }, Object.keys(callbacks)),
-    guards: guardTokensOf(owner, Object.keys(guards)),
+    exits: portsOf("exitTo", { owner, fragment: definition.id }, [...exits.keys()]),
+    callbacks: portsOf("notify", { owner, fragment: definition.id }, [...callbacks.keys()]),
+    guards: guardTokensOf(owner, [...guards.keys()]),
   };
 
   // RETURN_TYPE: the written body with its declared default, as the compiler reads every body.
@@ -236,7 +289,7 @@ const fragmentOf = (kind: "trait" | "subroutine", raw: FragmentConfig, body: Bod
     const written = body(handed);
 
     const start = Option.filter(
-      Option.flatMap(Option.fromUndefinedOr(config.default), (name) =>
+      Option.flatMap(Option.fromUndefinedOr(defaultState), (name) =>
         Option.fromUndefinedOr(handed.S[name]),
       ),
       is.state,
@@ -247,27 +300,15 @@ const fragmentOf = (kind: "trait" | "subroutine", raw: FragmentConfig, body: Bod
       : written;
   };
 
+  const exitEntries = new Map([...exits].map(([name, entry]) => [name, entry.entry]));
+
   const extras: FragmentExtras = {
     tokens,
     facts: (compile, written) => ({
       kind,
-      exits: new Map(Object.entries(exits).map(([name, exit]) => [name, entryOf(exit.fields)])),
-      callbacks: new Map(
-        Object.entries(callbacks).map(([name, port]) => [
-          name,
-          "of" in port
-            ? { entry: entryOf(port.of.fields), optional: true }
-            : { entry: entryOf(port.fields), optional: false },
-        ]),
-      ),
-      guards: new Map(
-        Object.entries(guards).map(([name, port]) => [
-          name,
-          "of" in port
-            ? { entry: entryOf(port.of.fields), optional: true }
-            : { entry: entryOf(port.fields), optional: false },
-        ]),
-      ),
+      exits: exitEntries,
+      callbacks,
+      guards,
       abandoned: abandonedOf(compile, written),
     }),
   };

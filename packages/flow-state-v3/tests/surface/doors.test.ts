@@ -362,9 +362,12 @@ describe("the testing route's doors (Operations R10, I19)", () => {
     ).toEqual([]);
   });
 
-  it("Operations R10, I19: every builder across both routes captures its arguments unread and returns without throwing on a trapped Proxy", () => {
+  it("Operations R10, I19: every builder across both routes captures its arguments unread (0 trap invocations) and returns without throwing on a trapped Proxy", () => {
+    let traps = 0;
+
     const trapped = () => {
       const fail = () => {
+        traps += 1;
         // oxlint-disable-next-line lint-bomb/no-throw-in-core -- hostile Proxy for builder argument capture
         throw new Error("trapped");
       };
@@ -384,6 +387,7 @@ describe("the testing route's doors (Operations R10, I19)", () => {
     const collected = surfaceOf([
       ["flow", Flow],
       ["Lamp", Lamp],
+      ["Frag", probeFrag],
       ["testing", Testing],
       ["server", probeServer],
     ]);
@@ -407,7 +411,9 @@ describe("the testing route's doors (Operations R10, I19)", () => {
     }
 
     expect(collected.builders.length).toBeGreaterThan(10);
+    expect(collected.builders.some((b) => b.path.endsWith(".each"))).toBe(true);
     expect(threw).toEqual([]);
+    expect(traps).toBe(0);
   });
 
   it("Operations R10: the testing route's defineConfig, Story.app, samplesOf, print and pairSweep given null each refuse with a FlowError, never a return", () => {
@@ -431,6 +437,33 @@ describe("the testing route's doors (Operations R10, I19)", () => {
 
     expect(endings.filter(([, ending]) => ending !== "FlowError")).toEqual([]);
   });
+
+  it("Operations R10, Types I4: defineConfig reads its input once and root Data.taggedEnum matchers refuse null with FlowError", () => {
+    let appsReads = 0;
+    const secondRead = new Error("defineConfig read apps twice");
+
+    const oneShotConfig = Object.defineProperty({}, "apps", {
+      enumerable: true,
+      get: () => {
+        appsReads += 1;
+
+        if (appsReads > 1) throw secondRead;
+
+        return [];
+      },
+    });
+
+    const configured = Testing.defineConfig(loose(oneShotConfig));
+
+    expect(appsReads).toBe(1);
+    expect(configured.apps).toEqual([]);
+
+    for (const run of [
+      () => Flow.GuardOutcome.$match(loose(null), loose({})),
+      () => Flow.ReadRow.$match(loose(null), loose({})),
+    ])
+      expect(() => run()).toThrow(Flow.FlowError);
+  });
 });
 
 describe("a door refuses a wrong kind with every finding (Types R4, R11; Operations R10)", () => {
@@ -452,22 +485,24 @@ const sources = () =>
     }));
 
 describe("the marks are gone (Operations R10)", () => {
+  const MARK_PATTERN = /(["'`])~(flow|token|owner|path|payload|walk|names)\1|\bHandleId\b/u;
+
   it("Operations R10: no source outside the testing route writes or reads a ~flow, ~token, ~owner, ~path, ~payload, ~walk, ~names, or HandleId mark", () => {
     const marked = sources()
       .filter(({ path }) => !path.startsWith("host/testing/"))
-      .filter(({ text }) =>
-        /(["'`])~(flow|token|owner|path|payload|walk|names)\1|\bHandleId\b/u.test(text),
-      )
+      .filter(({ text }) => MARK_PATTERN.test(text))
       .map(({ path }) => path);
 
     expect(marked).toEqual([]);
   });
 
-  it("Operations R10: no source disables flow-state/no-mark-probe", () => {
+  it("Operations R10: the mark gate catches bracket and template mark probes while permitting cross-realm CLI brands", () => {
     expect(
-      sources()
-        .filter(({ text }) => text.includes("flow-state/no-mark-probe"))
-        .map(({ path }) => path),
-    ).toEqual([]);
+      ['obj["~owner"]', "obj['~flow']", "obj[`~names`]", "HandleId"].every((sample) =>
+        MARK_PATTERN.test(sample),
+      ),
+    ).toBe(true);
+
+    expect(MARK_PATTERN.test('"~flow-state/Config"')).toBe(false);
   });
 });

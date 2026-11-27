@@ -1,9 +1,10 @@
 import { Option, Result } from "effect";
+import type { Subject } from "./core/checks.ts";
 import type { EmitPort, ExitTo, Notify, PayloadInput, Raise, Values } from "./core/compiled.ts";
 import type { EmitInternals } from "./emit-tokens.ts";
 import { type Compile, foreign, type Path, slotOf } from "./compile-names.ts";
 import { invalid } from "./error.ts";
-import { slot } from "./handles.ts";
+import { checkCallbackArg, slot } from "./handles.ts";
 import { type Branded, type Container, madeOf } from "./made.ts";
 import { raiseOf } from "./placement.ts";
 
@@ -22,8 +23,26 @@ export type PortInternals = {
 };
 
 // A port's payload as Compiled holds it, at its place.
-const payloadOf = (from: Option.Option<(input: never) => Values>, at: Path) =>
-  Option.map(from, (run) => slot<(input: PayloadInput) => Values>(slotOf(at), run));
+const payloadOf = (
+  compile: Compile,
+  from: Option.Option<(input: never) => Values>,
+  at: Path,
+  about: Subject,
+) => {
+  if (Option.isNone(from)) return Option.none();
+
+  const checked = checkCallbackArg(from.value, at, about);
+
+  if (Result.isFailure(checked)) {
+    compile.findings.push(...checked.failure.findings);
+
+    if (Option.isSome(checked.failure.thrown)) compile.causes.push(checked.failure.thrown.value);
+
+    return Option.none();
+  }
+
+  return Option.some(slot<(input: PayloadInput) => Values>(slotOf(at), from.value));
+};
 
 /**
  * The raises an alternative writes, each checked to be one of this definition's slot tokens.
@@ -43,7 +62,7 @@ export const raisesOf = (compile: Compile, given: ReadonlyArray<Container>, at: 
           {
             slot: raise.slot,
             event: raise.event,
-            payload: payloadOf(raise.from, [...at, i]),
+            payload: payloadOf(compile, raise.from, [...at, i], "raise"),
           } satisfies Raise,
         ];
       },
@@ -64,7 +83,7 @@ export const notifiesOf = (compile: Compile, given: ReadonlyArray<Container>, at
       onSuccess: ({ internals }) => [
         {
           callback: internals.name,
-          payload: payloadOf(internals.from, [...at, i]),
+          payload: payloadOf(compile, internals.from, [...at, i], "notify"),
         } satisfies Notify,
       ],
     }),
@@ -84,7 +103,7 @@ export const emitsOf = (compile: Compile, given: ReadonlyArray<Container>, at: P
       onSuccess: ({ internals }) => [
         {
           name: internals.name,
-          payload: payloadOf(internals.from, [...at, i]),
+          payload: payloadOf(compile, internals.from, [...at, i], "emit"),
         } satisfies EmitPort,
       ],
     }),
@@ -98,7 +117,10 @@ export const notifyOf = (compile: Compile, element: unknown, at: Path) =>
   Option.map(
     Result.getSuccess(madeOf<PortInternals>("notify", Option.some(compile.owner))(element, at)),
     ({ internals }) =>
-      ({ callback: internals.name, payload: payloadOf(internals.from, at) }) satisfies Notify,
+      ({
+        callback: internals.name,
+        payload: payloadOf(compile, internals.from, at, "notify"),
+      }) satisfies Notify,
   );
 
 /**
@@ -113,6 +135,6 @@ export const exitOf = (compile: Compile, target: unknown, at: Path) =>
     ({ internals }) =>
       ({
         exit: internals.name,
-        payload: payloadOf(internals.from, [...at, "target"]),
+        payload: payloadOf(compile, internals.from, [...at, "target"], "exitTo"),
       }) satisfies ExitTo,
   );

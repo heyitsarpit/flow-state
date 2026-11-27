@@ -1,9 +1,9 @@
 import { Data, Effect, Option, Predicate, Result, Schema } from "effect";
-import { lift } from "./core/intake.ts";
+import { lift, safeIsSchema } from "./core/intake.ts";
 import type { Denial, Read, Values } from "./core/compiled.ts";
 import type { Unknown as CoreUnknown } from "./core/vocabulary.ts";
 import { builder, door } from "./entry.ts";
-import { type Branded, made, madeOf, type Container } from "./made.ts";
+import { type Branded, madeMarker, madeOf, type Container } from "./made.ts";
 import { type Finding, invalid } from "./error.ts";
 import type { ContextOfTokens } from "./tokens.ts";
 import type { Fields } from "./contract.ts";
@@ -114,7 +114,7 @@ export type Entry = Branded<"entry">;
 // The owner of the markers no definition owns: none is ever compared by owner.
 const FREE = Symbol("flow-state/free");
 
-// A marker: a made value of its kind holding what it was given, owned by no definition.
+// A marker: a made value holding what it was given off its face in internals, owned by no definition.
 const marker = <
   K extends
     | "initial"
@@ -131,8 +131,8 @@ const marker = <
   A extends Container,
 >(
   kind: K,
-  face: A,
-) => made(kind, FREE, face, {});
+  internals: A,
+) => madeMarker(kind, FREE, internals);
 
 const entry: Entry = marker("entry", {});
 
@@ -175,32 +175,24 @@ export const readerOf = (token: unknown) =>
     ),
   );
 
-// A slot as written, read only when its definition reads it: a pass-through's token, or a
-// Schema and a derived slot's spec.
+type ContextInternals = {
+  // FLOW_STATE_ALLOW_UNKNOWN: captured unread by Flow.context; validated when definition reads the slot.
+  readonly first: unknown;
+  // FLOW_STATE_ALLOW_UNKNOWN: derived slot spec captured unread until definition compiles.
+  readonly spec: ReadonlyArray<unknown>;
+};
+
+// A slot as written, captured completely unread until its definition reads it.
 // FLOW_STATE_ALLOW_UNKNOWN: an authored token or Schema, and a derived slot's spec.
 const contextSlot = (first: unknown, ...spec: ReadonlyArray<unknown>) =>
-  spec.length === 0
-    ? made(
-        "context",
-        FREE,
-        {
-          schema: Option.match(readerOf(first), { onNone: () => first, onSome: (r) => r.schema }),
-          form: "pass",
-        },
-        { spec: first },
-      )
-    : made("context", FREE, { schema: first, form: "derived" }, { spec: spec[0] });
+  madeMarker("context", FREE, { first, spec } satisfies ContextInternals);
 
 /**
- * A context slot's spec, as `Flow.context` captured it: a pass-through's token, or a derived
- * slot's reads and select.
+ * A context slot's spec, as `Flow.context` captured it: its first argument and any derived spec.
  */
 // FLOW_STATE_ALLOW_UNKNOWN: a slot as written; its spec is read when its definition reads it.
 export const specOf = (slot: unknown) =>
-  Result.map(
-    madeOf<{ readonly spec: unknown }>("context")(slot, []),
-    (card) => card.internals.spec,
-  );
+  Result.map(madeOf<ContextInternals>("context")(slot, []), (card) => card.internals);
 
 // A derived slot's reads and select, or undefined for a part its spec lacks or hides.
 // FLOW_STATE_ALLOW_UNKNOWN: an authored spec, read by its fields.
@@ -213,30 +205,48 @@ const partsOf = (spec: unknown) =>
     () => ({ reads: undefined, select: undefined }),
   );
 
+type SlotFailure = {
+  readonly findings: ReadonlyArray<Finding>;
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defect cause captured from context slot reads.
+  readonly thrown: Option.Option<unknown>;
+};
+
 /**
  * A slot as its definition reads it: its one provider and each read by name (a pass-through's
  * one read is named by its slot), with its select; or the findings that refuse it.
  */
-export const slotReadsOf = (
-  name: string,
-  slot: {
-    // FLOW_STATE_ALLOW_UNKNOWN: an authored slot's Schema, checked here before it is trusted.
-    readonly schema: unknown;
-    readonly form: "pass" | "derived";
-  },
-) => {
+// FLOW_STATE_ALLOW_UNKNOWN: a context slot marker validated here at compile time.
+export const slotReadsOf = (name: string, slot: unknown) => {
   const at = ["context", name];
-  const spec = Result.getOrUndefined(specOf(slot));
+  const card = madeOf<ContextInternals>("context")(slot, at);
 
-  const validSchema = Result.try({
-    try: () => Schema.isSchema(slot.schema),
-    catch: (cause) => cause,
-  });
+  if (Result.isFailure(card))
+    return Result.fail<SlotFailure>({ findings: [card.failure], thrown: Option.none() });
 
-  if (Result.isFailure(validSchema) || !validSchema.success)
-    return Result.fail([invalid([...at, "schema"], "WrongKind", { about: "contextSchema", name })]);
+  const { first, spec } = card.success.internals;
 
-  return slot.form === "pass" ? passOf(name, spec) : derivedOf(name, spec);
+  if (spec.length === 0) {
+    const reader = readerOf(first);
+
+    if (Option.isSome(reader) && !safeIsSchema(reader.value.schema))
+      return Result.fail<SlotFailure>({
+        findings: [invalid([...at, "schema"], "WrongKind", { about: "contextSchema", name })],
+        thrown: Option.none(),
+      });
+
+    return Result.mapError(passOf(name, first), (findings) => ({
+      findings,
+      thrown: Option.none(),
+    }));
+  }
+
+  if (!safeIsSchema(first))
+    return Result.fail<SlotFailure>({
+      findings: [invalid([...at, "schema"], "WrongKind", { about: "contextSchema", name })],
+      thrown: Option.none(),
+    });
+
+  return Result.map(derivedOf(name, spec[0]), (derived) => ({ ...derived, schema: first }));
 };
 
 // A pass-through's one read, named by its slot; refused at the slot when it is not a Flow token.
@@ -251,6 +261,7 @@ const passOf = (name: string, token: unknown) => {
         provider: reader,
         reads: [{ name, reader }],
         select: (values: Values) => values[name],
+        schema: reader.schema,
       }),
   });
 };
@@ -262,10 +273,17 @@ const derivedOf = (name: string, spec: unknown) => {
   const at = ["context", name];
   const lifted = lift(spec, at);
 
-  if (Result.isFailure(lifted)) return Result.fail([lifted.failure.finding]);
+  if (Result.isFailure(lifted))
+    return Result.fail<SlotFailure>({
+      findings: [lifted.failure.finding],
+      thrown: Option.some(lifted.failure.thrown),
+    });
 
   if (lifted.success.cycles.length > 0)
-    return Result.fail([invalid(at, "WrongKind", { about: "contextReads", name })]);
+    return Result.fail<SlotFailure>({
+      findings: [invalid(at, "WrongKind", { about: "contextReads", name })],
+      thrown: Option.none(),
+    });
 
   const parts = partsOf(lifted.success.value);
   const select = parts.select;
@@ -287,7 +305,7 @@ const derivedOf = (name: string, spec: unknown) => {
   const first = known[0];
 
   return first === undefined || findings.length > 0 || !isSelect(select)
-    ? Result.fail(findings)
+    ? Result.fail<SlotFailure>({ findings, thrown: Option.none() })
     : Result.succeed({ provider: first.reader, reads: known, select });
 };
 

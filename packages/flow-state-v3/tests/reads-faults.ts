@@ -53,8 +53,8 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/contract.ts",
-        find: "    if (safe.persist === true && !Predicate.isNotUndefined(safe.output))",
-        replace: '    if (safe.persist === true && safe.id === "")',
+        find: "  if (safe.persist === true && !Predicate.isNotUndefined(safe.output))",
+        replace: '  if (safe.persist === true && safe.id === "")',
       },
     ],
   },
@@ -187,8 +187,8 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/contract.ts",
-        find: '        services: config.services,\n        idempotency: config.idempotency ?? "attempt",',
-        replace: '        services: config.services,\n        idempotency: "attempt",',
+        find: '      services: safe.services,\n      idempotency: safe.idempotency ?? "attempt",',
+        replace: '      services: safe.services,\n      idempotency: "attempt",',
       },
     ],
   },

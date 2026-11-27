@@ -134,6 +134,58 @@ const sealOne = (value: Container) => {
   Object.freeze(value);
 };
 
+const unsealedCollection = (value: Held) => {
+  if (!(Predicate.isObject(value) && !Object.isExtensible(value))) return Option.none<Container>();
+
+  const sealed = SEALED.find(([proto]) => Object.getPrototypeOf(value) === proto);
+
+  if (sealed === undefined || Object.getPrototypeOf(value) === sealed[1])
+    return Option.none<Container>();
+
+  if (value instanceof Map) {
+    const copy = new Map(value.entries());
+    withPrototype(copy, sealed[1]);
+
+    return Option.some(copy);
+  }
+
+  if (value instanceof Set) {
+    const copy = new Set(value.values());
+    withPrototype(copy, sealed[1]);
+
+    return Option.some(copy);
+  }
+
+  return Option.none<Container>();
+};
+
+const hardenOneProp = (at: Readable, prop: PropertyKey, dataOnly: boolean) => {
+  if (prop === InternalsId) return;
+
+  const desc = Object.getOwnPropertyDescriptor(at, prop);
+
+  if (desc === undefined || desc.writable !== true || (dataOnly && !("value" in desc))) return;
+
+  const cloned = unsealedCollection(desc.value);
+
+  if (Option.isSome(cloned)) Reflect.set(at, prop, cloned.value);
+};
+
+const hardenWritableCollections = (at: Readable, dataOnly: boolean) => {
+  if (Array.isArray(at)) {
+    for (let i = 0; i < at.length; i += 1) {
+      const cloned = unsealedCollection(at[i]);
+      const desc = Object.getOwnPropertyDescriptor(at, i);
+
+      if (Option.isSome(cloned) && desc?.writable === true) Reflect.set(at, i, cloned.value);
+    }
+
+    return;
+  }
+
+  for (const prop of Reflect.ownKeys(at)) hardenOneProp(at, prop, dataOnly);
+};
+
 // What one container of a face holds, once it is frozen; nothing for Effect's own values and for
 // a made value other than the root, which froze itself.
 // RETURN_TYPE: every branch is a list of what the container holds.
@@ -146,6 +198,7 @@ const heldBy = (root: Container, at: Readable, dataOnly: boolean): ReadonlyArray
 
   if (at instanceof Set) entries.push(...at);
 
+  hardenWritableCollections(at, dataOnly);
   sealOne(at);
 
   return [
@@ -243,6 +296,14 @@ export const made = <K extends Kind, A extends Container, I>(
     internals,
   );
 
+// RETURN_TYPE: the marker's type carries its kind brand and internal record.
+export const madeMarker = <K extends Kind, A extends Container>(
+  kind: K,
+  owner: symbol,
+  internals: A,
+): A & Branded<K> =>
+  describe<A & Branded<K>, A>(withPrototype({}, madeObject), kind, owner, internals);
+
 /**
  * `made` for a callable value: the door `call`, given the shared function prototype, with the
  * face's fields beside it.
@@ -299,16 +360,24 @@ export const madeOf =
   <I>(kind: Kind, owner: Option.Option<symbol> = Option.none()) =>
   // RETURN_TYPE: the value's card, or the one finding that refuses it.
   (value: Held, path: ReadonlyArray<string | number>): Result.Result<Card<I>, Finding> => {
-    const read = Result.try(() =>
-      isContainer(value) && MadeTypeId in value ? cardOf(value) : undefined,
-    );
+    const read = Result.try(() => {
+      if (!(isContainer(value) && MadeTypeId in value)) return Option.none<Card<Held>>();
+
+      const card = cardOf(value);
+
+      return isCard(card) && Predicate.isString(card.kind) && Predicate.isSymbol(card.owner)
+        ? Option.some(card)
+        : Option.none<Card<Held>>();
+    });
 
     if (Result.isFailure(read)) return Result.fail(defectAt(path));
 
-    const card = read.success;
-
-    if (!isCard(card) || card.kind !== kind)
+    if (Option.isNone(read.success))
       return Result.fail(invalid(path, "WrongKind", { about: kind }));
+
+    const card = read.success.value;
+
+    if (card.kind !== kind) return Result.fail(invalid(path, "WrongKind", { about: kind }));
 
     if (Option.exists(owner, (own) => card.owner !== own))
       return Result.fail(invalid(path, "ForeignToken"));

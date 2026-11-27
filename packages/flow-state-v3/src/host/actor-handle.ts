@@ -1,4 +1,4 @@
-import { Option, Predicate, Result } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 import type { Compiled, Values } from "../core/compiled.ts";
 import { inputFieldsOf, LOCAL_PREFIX } from "../core/identity.ts";
 import { lift } from "../core/intake.ts";
@@ -191,28 +191,92 @@ export const makeHandles = (driver: Driver, emits: Emits) => {
       actor,
     );
 
-  const createLocal = <D extends AnyDefinition>(
+  const createFromUnknown = <D extends AnyDefinition>(
     machine: Machine<D>,
-    options: { readonly input: Parts<D>["Input"]; readonly props: Values },
+    // FLOW_STATE_ALLOW_UNKNOWN: caller options read once through lift before ref/props validation.
+    options: unknown,
     use: Use,
   ) => {
     const compiled = compiledOf(machine);
     const what = `createActor ${compiled.id}`;
 
-    if (inputFieldsOf(compiled).length > 0) actorIdOf(refOf(machine, options.input, {}));
+    const lifted = lift(options, [compiled.id, "createActor"]);
+
+    if (Result.isFailure(lifted))
+      return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+    if (lifted.success.cycles.length > 0)
+      return raise(flowError([invalid([compiled.id], "WrongKind", { about: "configuration" })]));
+
+    const rawOptions = lifted.success.value;
+
+    if (
+      !Predicate.isObject(rawOptions) ||
+      Array.isArray(rawOptions) ||
+      Predicate.isFunction(rawOptions)
+    )
+      return raise(flowError([invalid([compiled.id], "WrongKind", { about: "configuration" })]));
+
+    const rawInput = Predicate.hasProperty(rawOptions, "input") ? rawOptions.input : undefined;
+
+    const rawProps =
+      Predicate.hasProperty(rawOptions, "props") && rawOptions.props !== undefined
+        ? rawOptions.props
+        : {};
+
+    if (inputFieldsOf(compiled).length > 0) actorIdOf(refOf(machine, rawInput, {}));
+
+    // FLOW_STATE_ALLOW_UNKNOWN: decoded input/props fields checked cleanly via Schema.Unknown.
+    const UnknownRecord = Schema.Record(Schema.String, Schema.Unknown);
+    const inputRecord = Schema.decodeUnknownResult(UnknownRecord)(rawInput);
+
+    const safeInput = Result.match(inputRecord, {
+      onSuccess: (record) => record,
+      onFailure: () =>
+        rawInput === undefined
+          ? {}
+          : raise(
+              flowError([
+                {
+                  code: "SchemaValidation",
+                  path: [compiled.id],
+                  details: { reason: "InputUnencodable", name: compiled.id },
+                },
+              ]),
+            ),
+    });
+
+    const propsRecord = Schema.decodeUnknownResult(UnknownRecord)(rawProps);
+
+    if (Result.isFailure(propsRecord))
+      return raise(
+        flowError([
+          {
+            code: "SchemaValidation",
+            path: [compiled.id, "props"],
+            details: { reason: "PropsRefused", name: "props", other: what },
+          },
+        ]),
+      );
 
     const props = Object.fromEntries(
-      Object.entries(checkedProps(compiled, options.props, what)).filter(
+      Object.entries(checkedProps(compiled, propsRecord.success, what)).filter(
         ([, value]) => value !== undefined,
       ),
     );
 
     const actor = { machine: compiled.id, name: `${LOCAL_PREFIX}${locals + 1}` };
-    driver.offer(Input.Create({ actor, input: options.input, props, use }), what);
+    driver.offer(Input.Create({ actor, input: safeInput, props, use }), what);
     locals += 1;
 
     return local(machine, actor);
   };
 
-  return { shared, local, createLocal };
+  const createLocal = <D extends AnyDefinition>(
+    machine: Machine<D>,
+    options: { readonly input: Parts<D>["Input"]; readonly props: Values },
+    use: Use,
+  ) => createFromUnknown(machine, options, use);
+
+  return { shared, local, createLocal, createFromUnknown };
 };

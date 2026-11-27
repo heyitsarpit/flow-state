@@ -1,0 +1,158 @@
+import { Predicate, Result } from "effect";
+import { isUncertain } from "./config.ts";
+import { lift, safeIsSchema } from "./core/intake.ts";
+import type { Fields } from "./contract.ts";
+import type { EventFields } from "./definition.ts";
+import { type Finding, invalid } from "./error.ts";
+import { internalsOf, madeMarker } from "./made.ts";
+import { checkName, reservedField } from "./construction.ts";
+
+// FLOW_STATE_ALLOW_UNKNOWN: thrown runtime defect cause kept whole beside its finding.
+type CauseValue = unknown;
+
+const RESERVED_FIELD = "_tag";
+
+const FREE_UNCERTAIN = Symbol("flow-state/uncertain");
+
+type ResolvedEventEntry = {
+  readonly safe: Fields;
+  readonly resolved: EventFields;
+  readonly findings: ReadonlyArray<Finding>;
+};
+
+const eventFieldsOf = (
+  fields: EventFields,
+  at: ReadonlyArray<string | number>,
+  causes: Array<CauseValue>,
+) => {
+  if (!isUncertain(fields)) return Result.succeed(fields);
+
+  // FLOW_STATE_ALLOW_UNKNOWN: Flow.uncertain stores its raw fields record until definition resolves it.
+  const raw = internalsOf<{ readonly fields: unknown }>("uncertain", fields).fields;
+  const lifted = lift(raw, at);
+
+  if (Result.isFailure(lifted)) {
+    causes.push(lifted.failure.thrown);
+
+    return Result.fail(lifted.failure.finding);
+  }
+
+  if (
+    lifted.success.cycles.length > 0 ||
+    !Predicate.isObject(lifted.success.value) ||
+    Array.isArray(lifted.success.value) ||
+    Predicate.isFunction(lifted.success.value)
+  )
+    return Result.fail(invalid(at, "WrongKind", { about: "events" }));
+
+  return Result.succeed(lifted.success.value);
+};
+
+const eventFieldFindings = (
+  resolved: Readonly<Record<string, CauseValue>>,
+  key: "events" | "internalEvents",
+  name: string,
+) =>
+  Object.entries(resolved).flatMap(([field, schema]) => {
+    const found: Array<Finding> = [];
+
+    if (field === RESERVED_FIELD)
+      found.push(reservedField([key, name, field], `${name}'s payload`));
+
+    if (!safeIsSchema(schema))
+      found.push(invalid([key, name, field], "WrongKind", { about: "events" }));
+
+    return found;
+  });
+
+// RETURN_TYPE: explicit entry shape unifies plain and uncertain branches without widening.
+const resolveEventEntry = (
+  name: string,
+  fields: EventFields,
+  key: "events" | "internalEvents",
+  causes: Array<CauseValue>,
+): ResolvedEventEntry => {
+  const nameChecks = checkName(name, [key, name]);
+
+  if (!isUncertain(fields)) {
+    const entryFindings = eventFieldFindings(fields, key, name);
+    const safe: Fields = entryFindings.length === 0 ? fields : {};
+    const resolved: EventFields = fields;
+
+    return { safe, resolved, findings: [...nameChecks, ...entryFindings] };
+  }
+
+  const parsed = eventFieldsOf(fields, [key, name], causes);
+
+  if (Result.isFailure(parsed)) {
+    const safe: Fields = {};
+
+    const resolved: EventFields = madeMarker<"uncertain", { readonly fields: Fields }>(
+      "uncertain",
+      FREE_UNCERTAIN,
+      { fields: {} },
+    );
+
+    return { safe, resolved, findings: [...nameChecks, parsed.failure] };
+  }
+
+  const entryFindings = eventFieldFindings(parsed.success, key, name);
+
+  const validFields: Fields =
+    entryFindings.length === 0
+      ? Object.fromEntries(
+          Object.entries(parsed.success).flatMap(([field, schema]) =>
+            safeIsSchema(schema) ? [[field, schema]] : [],
+          ),
+        )
+      : {};
+
+  const resolved: EventFields = madeMarker<"uncertain", { readonly fields: Fields }>(
+    "uncertain",
+    FREE_UNCERTAIN,
+    { fields: validFields },
+  );
+
+  return { safe: validFields, resolved, findings: [...nameChecks, ...entryFindings] };
+};
+
+/**
+ * Validates and resolves every `Flow.uncertain` event entry once cleanly before tokens or envelopes are built.
+ */
+export const resolveEvents = (
+  events: Readonly<Record<string, EventFields>>,
+  key: "events" | "internalEvents",
+  causes: Array<CauseValue>,
+) => {
+  const resolvedPairs = Object.entries(events).map(
+    ([name, fields]) => [name, resolveEventEntry(name, fields, key, causes)] as const,
+  );
+
+  return {
+    resolved: Object.fromEntries(resolvedPairs.map(([name, entry]) => [name, entry.resolved])),
+    safe: Object.fromEntries(resolvedPairs.map(([name, entry]) => [name, entry.safe])),
+    findings: resolvedPairs.flatMap(([, entry]) => entry.findings),
+  };
+};
+
+/**
+ * Collects event declaration findings across `events` or `internalEvents`.
+ */
+export const eventFindings = (
+  events: Readonly<Record<string, EventFields>>,
+  key: "events" | "internalEvents",
+  causes: Array<CauseValue>,
+) => resolveEvents(events, key, causes).findings;
+
+/**
+ * Flags internal events that duplicate a public event name.
+ */
+export const publicAndInternal = (
+  events: Readonly<Record<string, EventFields>>,
+  internal: Readonly<Record<string, EventFields>>,
+) =>
+  Object.keys(internal)
+    .filter((name) => Object.hasOwn(events, name))
+    .map((name) =>
+      invalid(["internalEvents", name], "DuplicateName", { about: "publicEvent", name }),
+    );

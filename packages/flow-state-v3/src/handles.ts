@@ -12,6 +12,7 @@ import {
   type Values,
 } from "./core/compiled.ts";
 import { intakeWithCause, isPlainCallback, lift, PlainFn } from "./core/intake.ts";
+import type { Subject } from "./core/checks.ts";
 import type { ActionToken, GuardToken, Operations } from "./definition.ts";
 import { type Finding, invalid } from "./error.ts";
 import { isWriteRow } from "./core/rows.ts";
@@ -113,7 +114,7 @@ const SubscribeOptionsSchema = Schema.Struct({
   when: Schema.optionalKey(PlainFn),
 });
 
-const wrongToken = (path: ReadonlyArray<string | number>, about: "action" | "guard" | "activity") =>
+const wrongToken = (path: ReadonlyArray<string | number>, about: Subject) =>
   Result.fail({
     findings: [invalid(path, "WrongKind", { about })] as const,
     thrown: Option.none(),
@@ -131,11 +132,14 @@ const intakeToken = <S extends Schema.Constraint>(
     thrown,
   }));
 
-const checkCallbackArg = (
+/**
+ * Checks a builder callback argument captured unread, preserving thrown getter causes.
+ */
+export const checkCallbackArg = (
   // FLOW_STATE_ALLOW_UNKNOWN: a callback argument captured unread by a builder.
   input: unknown,
   path: ReadonlyArray<string | number>,
-  about: "action" | "guard" | "activity",
+  about: Subject,
 ) => {
   if (isPlainCallback(input)) return Result.succeed(input);
 

@@ -1,8 +1,16 @@
-import { type Array as Arr, Option, Result, Schema } from "effect";
+import { type Array as Arr, Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import type { Finding } from "../error.ts";
 import { walkerOf } from "./boundary.ts";
-import { admitAt, admitted, intake, intakeWithCause, lift } from "./intake.ts";
+import {
+  admitAt,
+  admitted,
+  intake,
+  intakeWithCause,
+  isPlainCallback,
+  lift,
+  readShallowFields,
+} from "./intake.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: an untrusted value passed through intake.
 type Untrusted = unknown;
@@ -211,6 +219,99 @@ describe("intake (Operations R11; Diagnostics R1, R3, R6)", () => {
       expect(Option.map(at.failure.defect, (d) => d.finding.path)).toEqual(
         Option.some(["event", "count"]),
       );
+    }
+  });
+
+  it("Operations R10, R11: isPlainCallback refuses Proxy functions whose has trap throws, never classifying them as callbacks", () => {
+    const trap = new Error("has trap");
+
+    const poisonedFn = new Proxy(() => undefined, {
+      has: () => {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- hostile Proxy trap on function
+        throw trap;
+      },
+    });
+
+    expect(isPlainCallback(poisonedFn)).toBe(false);
+  });
+
+  it("Operations R11: readShallowFields refuses Map and Set as WrongKind and never drops keys behind a has:false Proxy", () => {
+    expect(Result.isFailure(readShallowFields(new Map()))).toBe(true);
+    expect(Result.isFailure(readShallowFields(new Set()))).toBe(true);
+
+    const hiddenHas = new Proxy({ a: 1, b: 2 }, { has: () => false });
+    const shallow = readShallowFields(hiddenHas);
+
+    expect(Result.isSuccess(shallow)).toBe(true);
+
+    if (Result.isSuccess(shallow)) {
+      expect(shallow.success.get("a")).toBe(1);
+      expect(shallow.success.get("b")).toBe(2);
+    }
+
+    const lifted = lift(hiddenHas);
+
+    expect(Result.isSuccess(lifted)).toBe(true);
+
+    if (Result.isSuccess(lifted)) expect(lifted.success.value).toEqual({ a: 1, b: 2 });
+  });
+
+  it("Operations R10, R11: lift drops non-Schema class prototypes, catches spoofed Made+Internals objects, and lifts sparse arrays without OOM", () => {
+    class Bad {
+      get _tag() {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- class getter that must not survive lift
+        throw new Error("proto _tag boom");
+      }
+    }
+
+    const badCopy = lift(new Bad());
+
+    expect(Result.isSuccess(badCopy)).toBe(true);
+
+    if (Result.isSuccess(badCopy)) {
+      const value = badCopy.success.value;
+
+      expect(Predicate.isObject(value) && "_tag" in value ? value._tag : undefined).toBe(undefined);
+    }
+
+    const boom = new Error("spoofed made getter");
+
+    const spoofed = Object.defineProperty(
+      {
+        [Symbol.for("flow-state/Made")]: true,
+        [Symbol.for("flow-state/Internals")]: {},
+      },
+      "evil",
+      {
+        enumerable: true,
+        get: () => {
+          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- hostile getter on spoofed Made object
+          throw boom;
+        },
+      },
+    );
+
+    const liftedSpoof = lift(spoofed);
+
+    expect(Result.isFailure(liftedSpoof)).toBe(true);
+
+    if (Result.isFailure(liftedSpoof)) expect(liftedSpoof.failure.thrown).toBe(boom);
+
+    const sparse: Array<Untrusted> = [];
+    sparse[100_000_000] = "end";
+    const liftedSparse = lift(sparse);
+
+    expect(Result.isSuccess(liftedSparse)).toBe(true);
+
+    if (Result.isSuccess(liftedSparse)) {
+      const out = liftedSparse.success.value;
+
+      expect(Array.isArray(out)).toBe(true);
+
+      if (Array.isArray(out)) {
+        expect(out.length).toBe(100_000_001);
+        expect(out[100_000_000]).toBe("end");
+      }
     }
   });
 });

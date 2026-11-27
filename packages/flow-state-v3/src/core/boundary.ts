@@ -442,6 +442,24 @@ const typedOf = <T>(parsed: Parsed): Result.Result<T, Cause.Cause<SchemaIssue.Is
       )
     : Result.fail(parsed.cause);
 
+const parserStrictCache = new WeakMap<SchemaAST.AST, (input: Value) => Parsed>();
+const parserIgnoreCache = new WeakMap<SchemaAST.AST, (input: Value) => Parsed>();
+
+const cachedDecoder = (ast: SchemaAST.AST, parseOptions: SchemaAST.ParseOptions) => {
+  if (parseOptions.errors !== undefined && parseOptions.errors !== "all")
+    return compile(ast, parseOptions);
+
+  const cache = parseOptions.onExcessProperty === "ignore" ? parserIgnoreCache : parserStrictCache;
+  const hit = cache.get(ast);
+
+  if (hit !== undefined) return hit;
+
+  const built = compile(ast, parseOptions);
+  cache.set(ast, built);
+
+  return built;
+};
+
 /**
  * Compiles a non-throwing explicit-stack Schema decoder returning its raw failure Cause so
  * boundaries can preserve Schema issues and paths.
@@ -450,7 +468,7 @@ export const parserOf = <S extends Schema.Constraint>(
   schema: S,
   parseOptions: SchemaAST.ParseOptions = { onExcessProperty: "error", errors: "all" },
 ) => {
-  const decoder = compile(schema.ast, parseOptions);
+  const decoder = cachedDecoder(schema.ast, parseOptions);
 
   return (value: Value) => typedOf<S["Type"]>(decoder(value));
 };

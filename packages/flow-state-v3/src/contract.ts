@@ -1,10 +1,10 @@
 import { Context, Duration, type Effect, Option, Predicate, Result, Schema, Struct } from "effect";
 import { type Walker, walkerOf } from "./core/boundary.ts";
-import { DurationObject, FieldSchema, intakeWithCause, PlainFn } from "./core/intake.ts";
+import { DurationObject, FieldSchema, intakeWithCause, isPlainCallback } from "./core/intake.ts";
 import { writeJson } from "./core/codec.ts";
-import type { Attempt, Concurrency, ReadWrite, SavedCodec, Values } from "./core/compiled.ts";
-import type { PersistOptions, ReadEndings } from "./contract-reads.ts";
-import { entry } from "./entry.ts";
+import type { Concurrency, ReadWrite, SavedCodec, Values } from "./core/compiled.ts";
+import type { PersistOptions } from "./contract-reads.ts";
+import { door, entry } from "./entry.ts";
 import { endingOf, jsonStructOf } from "./events.ts";
 import { flowError, invalid, raise, refuseWithCause } from "./error.ts";
 import { slot } from "./handles.ts";
@@ -17,18 +17,13 @@ import type {
   ErasedUnknown,
   Fields,
   Idempotency,
-  KeyedByOf,
   KeyFields,
-  KeyRecord,
-  MapperContext,
   ProgressSchema,
   Resource,
   ServiceIds,
   Services,
   StructType,
   Transaction,
-  WriteEndings,
-  WriteOptions,
 } from "./contract-types.ts";
 
 export type {
@@ -191,6 +186,27 @@ const isNonNegativeDuration = (x: AnyValue): x is Duration.Input => {
 
 const NonNegativeDuration = Schema.declare(isNonNegativeDuration);
 
+// FLOW_STATE_ALLOW_UNKNOWN: ending targets validated at compile time; checked via intakeWithCause first.
+const ErasedEndingSchema = Schema.declare((_x: AnyValue): _x is ErasedEnding => true);
+
+// FLOW_STATE_ALLOW_UNKNOWN: failure ending map validated against internal events by operationFindings.
+const FailureEndingsSchema = Schema.Record(Schema.String, Schema.Unknown);
+
+// FLOW_STATE_ALLOW_UNKNOWN: commit/lookup/writes callback contracts validated as plain callables.
+const CommitFnSchema = Schema.declare((x: AnyValue): x is BoundInternals["call"] =>
+  isPlainCallback(x),
+);
+
+const WritesFnSchema = Schema.declare(
+  (
+    x: AnyValue,
+  ): x is Extract<BoundInternals, { readonly kind: "write" }>["writes"] extends Option.Option<
+    infer W
+  >
+    ? W
+    : never => isPlainCallback(x),
+);
+
 const TransactionConfigSchema = Schema.Struct({
   id: Schema.String,
   input: Schema.Record(Schema.String, FieldSchema),
@@ -201,7 +217,7 @@ const TransactionConfigSchema = Schema.Struct({
     Schema.UndefinedOr(Schema.Union([Schema.Literal("attempt"), Schema.Array(Schema.String)])),
   ),
   progress: Schema.optionalKey(Schema.UndefinedOr(FieldSchema)),
-  commit: PlainFn,
+  commit: CommitFnSchema,
 });
 
 const ResourceConfigSchema = Schema.Struct({
@@ -211,10 +227,58 @@ const ResourceConfigSchema = Schema.Struct({
   services: Schema.Array(ServiceKeySchema),
   staleTime: NonNegativeDuration,
   gcTime: NonNegativeDuration,
-  lookup: PlainFn,
+  lookup: CommitFnSchema,
   persist: Schema.optionalKey(Schema.UndefinedOr(Schema.Boolean)),
   output: Schema.optionalKey(Schema.UndefinedOr(FieldSchema)),
 });
+
+const WriteEndingsSchema = Schema.Struct({
+  success: ErasedEndingSchema,
+  failure: FailureEndingsSchema,
+  notSent: Schema.optionalKey(ErasedEndingSchema),
+  // FLOW_STATE_ALLOW_UNKNOWN: unknown route can be an ending, ignore marker, or tag-map record.
+  unknown: Schema.Unknown,
+});
+
+const WriteOptionsSchema = Schema.Struct({
+  writes: Schema.optionalKey(Schema.UndefinedOr(WritesFnSchema)),
+});
+
+const ReadEndingsSchema = Schema.Union([
+  Schema.Struct({
+    success: ErasedEndingSchema,
+    failure: FailureEndingsSchema,
+  }),
+  Schema.Struct({
+    value: ErasedEndingSchema,
+    failure: FailureEndingsSchema,
+  }),
+]);
+
+type WriteContractConfig = {
+  readonly id: string;
+  readonly input: Fields;
+  readonly key: ReadonlyArray<string>;
+  readonly concurrency: Concurrency;
+  readonly services: ReadonlyArray<Context.Key<never, AnyValue>>;
+  readonly idempotency?: "attempt" | ReadonlyArray<string> | undefined;
+  // FLOW_STATE_ALLOW_UNKNOWN: progress FieldSchema holds an erased user schema decoded against FieldSchema.
+  readonly progress?: Schema.Codec<unknown, unknown> | undefined;
+  readonly commit: (...args: ReadonlyArray<never>) => AnyValue;
+};
+
+type ReadContractConfig = {
+  readonly id: string;
+  readonly input: Fields;
+  readonly key: ReadonlyArray<string>;
+  readonly services: ReadonlyArray<Context.Key<never, AnyValue>>;
+  readonly staleTime: Duration.Input;
+  readonly gcTime: Duration.Input;
+  readonly lookup: (...args: ReadonlyArray<never>) => AnyValue;
+  readonly persist?: boolean | undefined;
+  // FLOW_STATE_ALLOW_UNKNOWN: output FieldSchema holds an erased user schema decoded against FieldSchema.
+  readonly output?: Schema.Codec<unknown, unknown> | undefined;
+};
 
 /**
  * Declares a transaction: a server write with its key, concurrency and commit.
@@ -229,8 +293,7 @@ const ResourceConfigSchema = Schema.Struct({
  * The commit puts `attempt.id` on the wire as the idempotency key; every send of one Attempt
  * carries the same id and input.
  */
-export const transaction = entry(
-  "transaction",
+export const transaction = door<
   // RETURN_TYPE: the exported Transaction contract keeps F, A, E and R for outcomes, handles and the setup's services.
   <
     const F extends Fields,
@@ -256,88 +319,76 @@ export const transaction = entry(
       input: StructType<F>,
       context: CommitContextOf<F, Key, P>,
     ) => Effect.Effect<A, E, R>;
-  }): Transaction<F, A, E, R, Key, P, C, Idem> => {
-    const parsed = intakeWithCause(TransactionConfigSchema, config, [], "contract");
+  }) => Transaction<F, A, E, R, Key, P, C, Idem>
+>("transaction", (config: WriteContractConfig) => {
+  const parsed = intakeWithCause(TransactionConfigSchema, config, [], "contract");
 
-    if (Result.isFailure(parsed))
-      return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+  if (Result.isFailure(parsed))
+    return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
 
-    const safe = parsed.success.value;
-    const identity = Symbol(safe.id);
-    const codecs = codecsOf(safe.input, safe.key);
+  const safe = parsed.success.value;
+  const identity = Symbol(safe.id);
+  const codecs = codecsOf(safe.input, safe.key);
 
-    const contract: Transaction<F, A, E, R, Key, P, C, Idem> = made(
-      "contract",
-      identity,
-      {
-        kind: "transaction",
-        id: safe.id,
-        input: Schema.Struct(config.input),
-        key: config.key,
-        concurrency: config.concurrency,
-        services: config.services,
-        idempotency: config.idempotency ?? "attempt",
-        commit: entry(`${safe.id}.commit`, config.commit),
-        outcomes: entry(
-          `${safe.id}.outcomes`,
-          // RETURN_TYPE: the bound contract carries its declarer's phantom types.
-          <Id extends string>(
-            endings: WriteEndings<
-              E,
-              A,
-              Id,
-              MapperContext<
-                StructType<F>,
-                KeyRecord<F, Key>,
-                Attempt<StructType<F>, KeyRecord<F, Key>>,
-                P
-              >
-            >,
-            options: WriteOptions<A, StructType<F>> = {},
-          ): Bound<
-            "write",
-            R,
-            StructType<F>,
-            KeyRecord<F, Key>,
-            Id,
-            P,
-            C,
-            never,
-            never,
-            KeyedByOf<F, Idem>
-          > =>
-            made(
-              "bound",
+  return made(
+    "contract",
+    identity,
+    {
+      kind: "transaction",
+      id: safe.id,
+      input: Schema.Struct(safe.input),
+      key: safe.key,
+      concurrency: safe.concurrency,
+      services: safe.services,
+      idempotency: safe.idempotency ?? "attempt",
+      commit: entry(`${safe.id}.commit`, safe.commit),
+      outcomes: entry(
+        `${safe.id}.outcomes`,
+        // FLOW_STATE_ALLOW_UNKNOWN: endings and options passed once, validated via intakeWithCause.
+        (endings: unknown, options: unknown = {}) => {
+          const safeEndings = intakeWithCause(WriteEndingsSchema, endings, ["outcomes"], "ending");
+
+          if (Result.isFailure(safeEndings))
+            return refuseWithCause(safeEndings.failure.findings, safeEndings.failure.thrown);
+
+          const safeOptions = intakeWithCause(WriteOptionsSchema, options, ["outcomes"], "ending");
+
+          if (Result.isFailure(safeOptions))
+            return refuseWithCause(safeOptions.failure.findings, safeOptions.failure.thrown);
+
+          const parsedEndings = safeEndings.success.value;
+          const parsedOptions = safeOptions.success.value;
+
+          return made(
+            "bound",
+            identity,
+            {
+              kind: "write",
+              contract: safe.id,
               identity,
-              {
-                kind: "write",
-                contract: safe.id,
-                identity,
-                ...codecs.face,
-                key: config.key,
-                concurrency: config.concurrency,
-                success: endings.success,
-                failure: endings.failure,
-                notSent: Option.fromUndefinedOr(endings.notSent),
-                unknown: endings.unknown,
-              },
-              {
-                kind: "write",
-                call: config.commit,
-                idempotency: config.idempotency ?? "attempt",
-                writes: Option.fromUndefinedOr(options.writes),
-                textOfKey: codecs.textOfKey,
-                services: config.services,
-              } satisfies BoundInternals,
-            ),
-        ),
-      },
-      {},
-    );
-
-    return contract;
-  },
-);
+              ...codecs.face,
+              key: safe.key,
+              concurrency: safe.concurrency,
+              success: parsedEndings.success,
+              failure: parsedEndings.failure,
+              notSent: Option.fromUndefinedOr(parsedEndings.notSent),
+              unknown: parsedEndings.unknown,
+            },
+            {
+              kind: "write",
+              call: safe.commit,
+              idempotency: safe.idempotency ?? "attempt",
+              writes: Option.fromUndefinedOr(parsedOptions.writes),
+              textOfKey: codecs.textOfKey,
+              services: safe.services,
+            } satisfies BoundInternals,
+          );
+        },
+      ),
+    },
+    {},
+  );
+});
 
 /**
  * Declares a resource: a server read with its key and lookup.
@@ -347,8 +398,7 @@ export const transaction = entry(
  * In a `*.contracts.ts` file, once per server read; a definition maps its endings with
  * `operations`.
  */
-export const resource = entry(
-  "resource",
+export const resource = door<
   // RETURN_TYPE: the exported Resource contract keeps F, A, E and R for outcomes, handles and the setup's services.
   <
     const F extends Fields,
@@ -367,101 +417,97 @@ export const resource = entry(
       readonly gcTime: Duration.Input;
       readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
     } & PersistOptions<A>,
-  ): Resource<F, A, E, R, Key> => {
-    const parsed = intakeWithCause(ResourceConfigSchema, config, [], "contract");
+  ) => Resource<F, A, E, R, Key>
+>("resource", (config: ReadContractConfig) => {
+  const parsed = intakeWithCause(ResourceConfigSchema, config, [], "contract");
 
-    if (Result.isFailure(parsed))
-      return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+  if (Result.isFailure(parsed))
+    return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
 
-    const safe = parsed.success.value;
-    const identity = Symbol(safe.id);
-    const codecs = codecsOf(safe.input, safe.key);
+  const safe = parsed.success.value;
+  const identity = Symbol(safe.id);
+  const codecs = codecsOf(safe.input, safe.key);
 
-    // The types refuse it; an untyped caller is refused here, at construction.
-    if (safe.persist === true && !Predicate.isNotUndefined(safe.output))
-      raise(flowError([invalid([safe.id, "output"], "PersistWithoutOutput", { name: safe.id })]));
+  // The types refuse it; an untyped caller is refused here, at construction.
+  if (safe.persist === true && !Predicate.isNotUndefined(safe.output))
+    raise(flowError([invalid([safe.id, "output"], "PersistWithoutOutput", { name: safe.id })]));
 
-    const saved = Option.map(
-      Option.filter(Option.fromUndefinedOr(safe.output), () => safe.persist === true),
-      (output) => {
-        const json = Schema.toCodecJson(output);
+  const saved = Option.map(
+    Option.filter(Option.fromUndefinedOr(safe.output), () => safe.persist === true),
+    (output) => {
+      const json = Schema.toCodecJson(output);
 
-        return {
-          encode: (data) => Schema.encodeUnknownResult(json)(data),
-          decode: (value) => Schema.decodeUnknownResult(json)(value),
-        } satisfies SavedCodec;
-      },
-    );
+      return {
+        encode: (data) => Schema.encodeUnknownResult(json)(data),
+        decode: (value) => Schema.decodeUnknownResult(json)(value),
+      } satisfies SavedCodec;
+    },
+  );
 
-    const contract: Resource<F, A, E, R, Key> = made(
-      "contract",
-      identity,
-      {
-        kind: "resource",
-        id: safe.id,
-        input: Schema.Struct(config.input),
-        key: config.key,
-        services: config.services,
-        staleTime: config.staleTime,
-        gcTime: config.gcTime,
-        lookup: entry(`${safe.id}.lookup`, config.lookup),
-        set: entry(`${safe.id}.set`, (key: KeyRecord<F, Key>, value: A) => ({
-          contract: safe.id,
-          key,
-          keyText: codecs.textOfKey(key),
-          update: () => value,
-          replaces: true,
-        })),
-        update: entry(
-          `${safe.id}.update`,
-          (key: KeyRecord<F, Key>, update: (current: Readonly<A>) => A) => ({
-            contract: safe.id,
-            key,
-            keyText: codecs.textOfKey(key),
-            update: slot<ReadWrite["update"]>(`${safe.id}.update`, update).run,
-            replaces: false,
-          }),
-        ),
-        outcomes: entry(
-          `${safe.id}.outcomes`,
-          // RETURN_TYPE: the bound contract carries its declarer's phantom types.
-          <Id extends string>(
-            // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- reads have no Attempt; attempt on MapperContext is undefined
-            endings: ReadEndings<
-              E,
-              A,
-              Id,
-              MapperContext<StructType<F>, KeyRecord<F, Key>, undefined>
-            >,
-          ): Bound<"read", R, StructType<F>, KeyRecord<F, Key>, Id, never, Concurrency, A, E> =>
-            made(
-              "bound",
+  return made(
+    "contract",
+    identity,
+    {
+      kind: "resource",
+      id: safe.id,
+      input: Schema.Struct(safe.input),
+      key: safe.key,
+      services: safe.services,
+      staleTime: safe.staleTime,
+      gcTime: safe.gcTime,
+      lookup: entry(`${safe.id}.lookup`, safe.lookup),
+      // FLOW_STATE_ALLOW_UNKNOWN: key and value validated by the contract's Schema.
+      set: entry(`${safe.id}.set`, (key: Values, value: unknown) => ({
+        contract: safe.id,
+        key,
+        keyText: codecs.textOfKey(key),
+        update: () => value,
+        replaces: true,
+      })),
+      update: entry(`${safe.id}.update`, (key: Values, update: (current: Values) => Values) => ({
+        contract: safe.id,
+        key,
+        keyText: codecs.textOfKey(key),
+        update: slot<ReadWrite["update"]>(`${safe.id}.update`, update).run,
+        replaces: false,
+      })),
+      outcomes: entry(
+        `${safe.id}.outcomes`,
+        // FLOW_STATE_ALLOW_UNKNOWN: endings passed once, validated via intakeWithCause.
+        (endings: unknown) => {
+          const safeEndings = intakeWithCause(ReadEndingsSchema, endings, ["outcomes"], "ending");
+
+          if (Result.isFailure(safeEndings))
+            return refuseWithCause(safeEndings.failure.findings, safeEndings.failure.thrown);
+
+          const parsedEndings = safeEndings.success.value;
+
+          return made(
+            "bound",
+            identity,
+            {
+              kind: "read",
+              contract: safe.id,
               identity,
-              {
-                kind: "read",
-                contract: safe.id,
-                identity,
-                ...codecs.face,
-                key: config.key,
-                concurrency: "reject",
-                ...dataOf(endings),
-                failure: endings.failure,
-              },
-              {
-                kind: "read",
-                call: config.lookup,
-                staleTime: Duration.toMillis(config.staleTime),
-                gcTime: Duration.toMillis(config.gcTime),
-                saved,
-                textOfKey: codecs.textOfKey,
-                services: config.services,
-              } satisfies BoundInternals,
-            ),
-        ),
-      },
-      {},
-    );
-
-    return contract;
-  },
-);
+              ...codecs.face,
+              key: safe.key,
+              concurrency: "reject",
+              ...dataOf(parsedEndings),
+              failure: parsedEndings.failure,
+            },
+            {
+              kind: "read",
+              call: safe.lookup,
+              staleTime: Duration.toMillis(safe.staleTime),
+              gcTime: Duration.toMillis(safe.gcTime),
+              saved,
+              textOfKey: codecs.textOfKey,
+              services: safe.services,
+            } satisfies BoundInternals,
+          );
+        },
+      ),
+    },
+    {},
+  );
+});

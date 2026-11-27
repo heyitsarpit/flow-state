@@ -7,12 +7,13 @@ import type { Fields } from "./contract.ts";
 import type { AnyDefinition, EventFields } from "./definition.ts";
 import { flowError, flowErrorOf, raise } from "./error.ts";
 import { builder, entry } from "./entry.ts";
-import { type Container, made, madeCallable, madeOf } from "./made.ts";
+import { type Container, internalsOf, made, madeCallable, madeOf } from "./made.ts";
 
 /**
  * An event's field Schemas, through its `Flow.uncertain` marker.
  */
-export const fieldsOf = (x: EventFields) => (isUncertain(x) ? x.fields : x);
+export const fieldsOf = (x: EventFields) =>
+  isUncertain(x) ? internalsOf<{ readonly fields: Fields }>("uncertain", x).fields : x;
 
 /**
  * A record's codec over a runtime record of field Schemas, as Compiled holds it: a definition's

@@ -205,7 +205,7 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/construction.ts",
-        find: "() => !isIdentity(field.schema.ast),",
+        find: "() => !isIdentity(schema.ast),",
         replace: "() => false,",
       },
     ],
@@ -312,8 +312,8 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/operation-checks.ts",
-        find: "        Object.hasOwn(internal, event)\n          ? []",
-        replace: "        true\n          ? []",
+        find: "        return Object.hasOwn(internal, event)\n          ? []",
+        replace: "        return true\n          ? []",
       },
     ],
   },

@@ -1,9 +1,9 @@
-import { Array as Arr, Context, type Layer, Option, Predicate } from "effect";
+import { Array as Arr, Context, Layer, Option, Predicate, Schema } from "effect";
 import type { Compiled } from "../core/compiled.ts";
 import * as Construction from "../compiled-of.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { malformedOf } from "../core/well-formed.ts";
-import { type Finding, flowError, flowErrorOf } from "../error.ts";
+import { FlowError, type Finding, flowError, flowErrorOf } from "../error.ts";
 import type { Machine } from "../definition.ts";
 import type { RequirementsOfDefinition } from "../fragment-types.ts";
 import type { ActorRef } from "./refs.ts";
@@ -180,3 +180,50 @@ export const constructionFindings = (machines: ReadonlyArray<Machine>) =>
       onSome: (compiled) => Option.toArray(verdictOf(compiled)),
     }),
   );
+
+/**
+ * Wraps an unexpected driver or boundary throw into a `FlowError` at `name`.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: thrown defect cause kept whole as FlowError cause.
+export const callFailure = (name: string, cause: unknown) =>
+  cause instanceof FlowError
+    ? cause
+    : flowErrorOf(
+        [{ code: "Defect", path: [name], details: { reason: "CallFailed", name } }],
+        cause,
+      );
+
+const ServicesLayerSchema = Schema.declare(
+  (x: unknown): x is NonNullable<RuntimeConfig["services"]> => Layer.isLayer(x),
+);
+
+/**
+ * Assembles a validated {@link RuntimeConfig} from an admitted setup value and validated app.
+ */
+export const runtimeConfigOf = (
+  validatedApp: App,
+  safe: {
+    // FLOW_STATE_ALLOW_UNKNOWN: layer verified cleanly via ServicesLayerSchema.
+    readonly services?: Layer.Layer<unknown, unknown, unknown> | undefined;
+    readonly scope?: string | undefined;
+    readonly persistence?: { readonly captureMs?: number | undefined } | undefined;
+  },
+) => {
+  const safeConfig: { -readonly [K in keyof RuntimeConfig]: RuntimeConfig[K] } = {
+    app: validatedApp,
+  };
+
+  if (safe.services !== undefined) {
+    const checkedServices = Schema.decodeUnknownOption(ServicesLayerSchema)(safe.services);
+
+    if (Option.isSome(checkedServices)) safeConfig.services = checkedServices.value;
+  }
+
+  if (safe.scope !== undefined) safeConfig.scope = safe.scope;
+
+  if (safe.persistence !== undefined)
+    safeConfig.persistence =
+      safe.persistence.captureMs === undefined ? {} : { captureMs: safe.persistence.captureMs };
+
+  return safeConfig;
+};

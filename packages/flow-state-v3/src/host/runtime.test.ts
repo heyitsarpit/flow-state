@@ -932,4 +932,100 @@ describe("driver run() catch-all releases running and stops the Runtime", () => 
     assert.ok(Exit.isFailure(ended) && Cause.pretty(ended.cause).includes("sink exploded"));
     await Effect.runPromise(Scope.close(root, Exit.void));
   });
+
+  it("driver stop() settles driver.ended even when publication.final throws", async () => {
+    // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- closed by test assertions
+    const root = Scope.makeUnsafe();
+    const platform = browserPlatform();
+
+    const store = Store.of({
+      load: Effect.succeed(new Map()),
+      write: () => Effect.void,
+      clear: Effect.void,
+    });
+
+    const machines = new Map([["Test/Door", compiledOf(DoorMachine)]]);
+
+    const work = makeOwner(
+      root,
+      () => platform,
+      () => undefined,
+      "work",
+      Option.none(),
+    );
+
+    const emits = makeEmits(() => undefined);
+    const pub = makePublication({ machines, emits, report: () => undefined });
+    const sinkBoom = new Error("sink boom");
+    const finalBoom = new Error("final boom");
+
+    const throwingPub: typeof pub = {
+      ...pub,
+      final: () => {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- simulates a publication.final throw during stop()
+        throw finalBoom;
+      },
+    };
+
+    const driver = makeDriver({
+      machines,
+      platform,
+      work,
+      persistence: false,
+      store: () => store,
+      captureMs: 60_000,
+      publication: throwingPub,
+      onPagehide: () => undefined,
+      onPageshow: () => undefined,
+      admit: () => undefined,
+      sink: () => {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- triggers stop() from run()
+        throw sinkBoom;
+      },
+    });
+
+    driver.input(Input.Start());
+    driver.input(Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }));
+
+    assert.throws(
+      () =>
+        driver.offer(
+          Input.Ensure({
+            actor: actorIdOf(actorRef(DoorMachine, "front")),
+            use: Option.none(),
+            start: "create",
+            wiring: Option.none(),
+          }),
+          "ensure",
+        ),
+      (err) => err === sinkBoom,
+    );
+
+    assert.equal(isStopped(driver.world().life), true);
+
+    const ended = await Effect.runPromiseExit(driver.ended);
+
+    assert.ok(Exit.isFailure(ended) && Cause.pretty(ended.cause).includes("sink boom"));
+    await Effect.runPromise(Scope.close(root, Exit.void));
+  });
+
+  it("runtime.ready() fails cleanly with FlowError in E channel when boot admit throws", async () => {
+    const bootBoom = new Error("boot admit boom");
+
+    const { runtime } = buildRuntime(
+      { app: app({ id: "ready-die", machines: { door: DoorMachine } }) },
+      browserPlatform(),
+      () => {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- simulates an admit failure during Input.Boot inside ready()
+        throw bootBoom;
+      },
+      Option.none(),
+    );
+
+    const readyExit = await Effect.runPromiseExit(runtime.ready());
+
+    assert.ok(Exit.isFailure(readyExit));
+    const typedErr = Cause.findErrorOption(readyExit.cause);
+    assert.ok(Option.isSome(typedErr) && typedErr.value instanceof FlowError);
+  });
 });

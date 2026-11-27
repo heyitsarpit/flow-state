@@ -92,7 +92,7 @@ export const surfaceOf = (roots: ReadonlyArray<readonly [string, Met]>) => {
           registered: known,
         });
 
-        return known.kind !== "builder";
+        return true;
       },
     });
 
@@ -109,9 +109,14 @@ export const surfaceOf = (roots: ReadonlyArray<readonly [string, Met]>) => {
     return [];
   };
 
+  const taggedEnumKeys = (value: Met) =>
+    Predicate.isReadonlyObject(value) && "$is" in value && "$match" in value
+      ? ["$is", "$match"]
+      : [];
+
   const propertyEntries = (value: Met, path: string) =>
     Predicate.isObjectOrArray(value) || Predicate.isFunction(value)
-      ? Object.keys(value).map(
+      ? [...new Set([...Object.keys(value), ...taggedEnumKeys(value)])].map(
           (key) =>
             [Predicate.hasProperty(value, key) ? value[key] : undefined, `${path}.${key}`] as const,
         )

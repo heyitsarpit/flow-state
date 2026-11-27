@@ -1,4 +1,4 @@
-import { Option, SchemaAST } from "effect";
+import { Option, Result, SchemaAST } from "effect";
 import { endingOf } from "./events.ts";
 import { isUncertain } from "./config.ts";
 import { invalid } from "./error.ts";
@@ -7,6 +7,7 @@ import { type Bound, endingsOf, isUnknownRecord } from "./contract.ts";
 import type { EventFields } from "./definition.ts";
 import type { Finding } from "./error.ts";
 import { UNKNOWN_TAGS } from "./core/vocabulary.ts";
+import { checkCallbackArg } from "./handles.ts";
 import { isMade } from "./made.ts";
 
 const unknownFindings = (
@@ -55,23 +56,38 @@ const unknownFindings = (
   return found;
 };
 
+// FLOW_STATE_ALLOW_UNKNOWN: thrown defect cause kept whole beside its finding.
+type CauseValue = unknown;
+
 const endingFindings = (
   name: string,
   bound: Bound,
   internal: Readonly<Record<string, EventFields>>,
+  causes: Array<CauseValue>,
 ) =>
   endingsOf(bound).flatMap(([place, e]) =>
     Option.match(endingOf(e), {
       onNone: () => [invalid(["operations", name, ...place], "WrongKind", { about: "ending" })],
-      onSome: ({ event }) =>
-        Object.hasOwn(internal, event)
+      onSome: ({ event, from }) => {
+        if (Option.isSome(from)) {
+          const checked = checkCallbackArg(from.value, ["operations", name, ...place], "ending");
+
+          if (Result.isFailure(checked)) {
+            if (Option.isSome(checked.failure.thrown)) causes.push(checked.failure.thrown.value);
+
+            return checked.failure.findings;
+          }
+        }
+
+        return Object.hasOwn(internal, event)
           ? []
           : [
               invalid(["operations", name, ...place], "UnknownEvent", {
                 about: "internalEvent",
                 name: event,
               }),
-            ],
+            ];
+      },
     }),
   );
 
@@ -106,6 +122,7 @@ const keyOptional = (name: string, field: string): Finding => ({
 export const operationFindings = (
   operations: Readonly<Record<string, Bound>>,
   internal: Readonly<Record<string, EventFields>>,
+  causes: Array<CauseValue> = [],
 ): Array<Finding> => {
   const writes = new Map<string, string>();
 
@@ -113,7 +130,7 @@ export const operationFindings = (
     const at = ["operations", name];
     const found: Array<Finding> = [...checkName(name, at)];
 
-    found.push(...keyFieldFindings(name, bound), ...endingFindings(name, bound, internal));
+    found.push(...keyFieldFindings(name, bound), ...endingFindings(name, bound, internal, causes));
 
     if (bound.kind === "write") {
       found.push(...unknownFindings(name, bound.unknown, internal, at));

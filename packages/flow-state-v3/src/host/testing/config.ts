@@ -95,11 +95,13 @@ export const defineConfig = entry(
     if (Result.isFailure(parsed))
       return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
 
+    const safe = parsed.success.value;
+
     return {
       [ConfigId]: ConfigId,
-      apps: config.apps,
-      stories: config.stories ?? [],
-      silence: config.silence ?? {},
+      apps: safe.apps,
+      stories: safe.stories ?? [],
+      silence: safe.silence ?? {},
     };
   },
 );

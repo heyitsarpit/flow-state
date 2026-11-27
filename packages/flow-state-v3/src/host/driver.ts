@@ -261,7 +261,7 @@ export const makeDriver = (options: {
     touched = Option.none();
     inbox.length = 0;
     asked.length = 0;
-    publication.final(Option.none(), world.life);
+    Result.try(() => publication.final(Option.none(), world.life));
     Deferred.doneUnsafe(disposed, Exit.die(defect));
   };
 

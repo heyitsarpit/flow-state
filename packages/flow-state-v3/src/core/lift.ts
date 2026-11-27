@@ -26,6 +26,9 @@ type PathNode =
 
 type MapBox = { key: Value; val: Value };
 
+// oxlint-disable-next-line lint-bomb/no-object-type -- internal lift target for both objects and arrays
+type TargetContainer = object;
+
 type Task =
   | { readonly kind: "leave"; readonly node: WeakKey }
   | {
@@ -39,14 +42,7 @@ type Task =
       readonly source: WeakKey;
       readonly key: string;
       readonly at: PathNode;
-      readonly target: Record<string, Value>;
-    }
-  | {
-      readonly kind: "index";
-      readonly source: ReadonlyArray<Value>;
-      readonly index: number;
-      readonly at: PathNode;
-      readonly target: Array<Value>;
+      readonly target: TargetContainer;
     }
   | { readonly kind: "commitMap"; readonly target: Map<Value, Value>; readonly box: MapBox };
 
@@ -89,10 +85,31 @@ const isJsOpaque = (value: WeakKey) =>
   ArrayBuffer.isView(value) ||
   value instanceof ArrayBuffer;
 
+type RuntimeRecord = Readonly<Record<PropertyKey, Value>>;
+
+const isTrustedMade = (value: RuntimeRecord) => {
+  if (Object.hasOwn(value, MadeTypeId) || !(MadeTypeId in value) || !Object.isFrozen(value))
+    return false;
+
+  const desc = Object.getOwnPropertyDescriptor(value, InternalsId);
+
+  if (desc === undefined || !("value" in desc)) return false;
+
+  const card: Value = desc.value;
+
+  return (
+    Predicate.isObject(card) &&
+    Object.isFrozen(card) &&
+    Predicate.hasProperty(card, "kind") &&
+    Predicate.isString(card.kind) &&
+    Predicate.hasProperty(card, "owner") &&
+    Predicate.isSymbol(card.owner) &&
+    Predicate.hasProperty(card, "internals")
+  );
+};
+
 const isOpaqueObject = (value: WeakKey) =>
-  (Predicate.isObject(value) && MadeTypeId in value && Object.hasOwn(value, InternalsId)) ||
-  isEffectOpaque(value) ||
-  isJsOpaque(value);
+  (Predicate.isObject(value) && isTrustedMade(value)) || isEffectOpaque(value) || isJsOpaque(value);
 
 const classify = (value: Value) => {
   if (value === null || (!Predicate.isObjectOrArray(value) && !Predicate.isFunction(value)))
@@ -140,16 +157,62 @@ const readDefect = (at: PathNode, thrown: Value) => ({
   thrown,
 });
 
-const readField = (source: WeakKey, key: string) =>
-  Predicate.hasProperty(source, key) ? source[key] : undefined;
+const isUnknownArray = (x: Value): x is ReadonlyArray<Value> => Array.isArray(x);
 
-const defineOwn = (target: Record<string, Value>, key: string, value: Value) => {
+const readField = (source: Value, prop: string) => {
+  if (Predicate.isReadonlyObject(source)) return source[prop];
+
+  if (isUnknownArray(source)) {
+    const index = +prop;
+
+    if (Number.isInteger(index) && index >= 0 && String(index) === prop) return source[index];
+  }
+
+  return undefined;
+};
+
+const defineOwn = (target: TargetContainer, key: string, value: Value) => {
   Object.defineProperty(target, key, {
     value,
     enumerable: true,
     writable: true,
     configurable: true,
   });
+};
+
+const EFFECT_CLASS_BRAND_PREFIX = "~effect/Schema/Class/";
+
+const isSafeProtoProp = (proto: RuntimeRecord, prop: PropertyKey) => {
+  if (Predicate.isString(prop) && prop.startsWith(EFFECT_CLASS_BRAND_PREFIX)) return true;
+
+  const desc = Object.getOwnPropertyDescriptor(proto, prop);
+
+  return desc === undefined || (desc.get === undefined && desc.set === undefined);
+};
+
+const hasSafeSchemaChain = (proto: RuntimeRecord) => {
+  let cur: RuntimeRecord = proto;
+
+  for (let steps = 0; steps < 32; steps += 1) {
+    if (!Reflect.ownKeys(cur).every((prop) => isSafeProtoProp(cur, prop))) return false;
+
+    const next = Reflect.getPrototypeOf(cur);
+
+    if (next === null || next === Object.prototype) return true;
+
+    if (!Predicate.isReadonlyObject(next)) return false;
+
+    cur = next;
+  }
+
+  return false;
+};
+
+const isSchemaClassProto = (proto: RuntimeRecord) => {
+  const ctorDesc = Object.getOwnPropertyDescriptor(proto, "constructor");
+  const ctor: Value = ctorDesc !== undefined && "value" in ctorDesc ? ctorDesc.value : undefined;
+
+  return Predicate.isFunction(ctor) && Schema.isSchema(ctor) && hasSafeSchemaChain(proto);
 };
 
 const emptyRecordFor = (value: WeakKey) => {
@@ -162,7 +225,8 @@ const emptyRecordFor = (value: WeakKey) => {
   if (
     proto !== null &&
     proto !== Object.prototype &&
-    !(Predicate.isObject(proto) && MadeTypeId in proto)
+    Predicate.isReadonlyObject(proto) &&
+    isSchemaClassProto(proto)
   )
     Object.setPrototypeOf(target, proto);
 
@@ -233,15 +297,24 @@ const enqueueArray = (
   stack: Array<Task>,
 ) => {
   const len = value.length;
+  const keys = Object.keys(value);
   const target: Array<Value> = [];
+  target.length = len;
 
   memo.set(value, target);
   ancestors.add(value);
   assign(target);
   stack.push({ kind: "leave", node: value });
 
-  for (let i = len - 1; i >= 0; i -= 1)
-    stack.push({ kind: "index", source: value, index: i, at: childNode(at, i), target });
+  for (let i = keys.length - 1; i >= 0; i -= 1) {
+    const prop = keys[i];
+
+    if (prop !== undefined) {
+      const index = +prop;
+      const seg = Number.isInteger(index) && index >= 0 && String(index) === prop ? index : prop;
+      stack.push({ kind: "key", source: value, key: prop, at: childNode(at, seg), target });
+    }
+  }
 };
 
 const enqueueObject = (
@@ -370,22 +443,6 @@ const stepTask = (
         readField(task.source, key),
         task.at,
         (lifted) => defineOwn(target, key, lifted),
-        ancestors,
-        memo,
-        cycles,
-        stack,
-      );
-
-      return;
-    }
-
-    case "index": {
-      setNode(task.at);
-      const { target, index } = task;
-      stepEnter(
-        task.source[index],
-        task.at,
-        (lifted) => void Reflect.set(target, index, lifted),
         ancestors,
         memo,
         cycles,

@@ -6,7 +6,12 @@ import { plantRules } from "./test-support.ts";
 
 plantRules({
   "no-json-stringify": {
-    fires: ["JSON.stringify(1);", "globalThis.JSON.stringify(1);", "global.JSON.stringify(1);"],
+    fires: [
+      "JSON.stringify(1);",
+      'JSON["stringify"](1);',
+      "globalThis.JSON.stringify(1);",
+      "global.JSON.stringify(1);",
+    ],
     quiet: ["JSON.parse('1');", "const stringify = 1;"],
     silent: [],
   },
@@ -57,6 +62,7 @@ plantRules({
     fires: [
       "Effect.gen(function* () {});",
       "Effect.runSync(Effect.void);",
+      'Effect["runSync"](Effect.void);',
       "Effect.runPromise(Effect.void);",
       "Effect.runFork(Effect.void);",
       "Effect.try(() => 1);",

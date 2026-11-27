@@ -1,4 +1,4 @@
-import { Duration, Option, Predicate, Schema } from "effect";
+import { Duration, Option, Predicate, Result, Schema } from "effect";
 import { endingOf } from "./events.ts";
 import { TIMER_LIMIT_MS } from "./core/defaults.ts";
 import { defect } from "./core/defect.ts";
@@ -20,7 +20,7 @@ import type { ErasedPlacement, ScheduleDecl, ScheduleDecls } from "./tokens.ts";
 import type { Fields } from "./contract.ts";
 import type { Plain } from "./flow.ts";
 import { type Compile, foreign, type Path, slotOf } from "./compile-names.ts";
-import { slot as handed } from "./handles.ts";
+import { checkCallbackArg, slot as handed } from "./handles.ts";
 
 /**
  * Compiling a state's schedules.
@@ -116,7 +116,24 @@ export const scheduleOf = (
   const { arming, disarming } = armingOf(compile, name, config, keyed, at);
 
   const slot = slotOf([...at, "schedule"]);
-  const from = Option.flatMap(send, (ending) => ending.from);
+
+  const from = Option.flatMap(send, (ending) =>
+    Option.flatMap(ending.from, (map) => {
+      const checked = checkCallbackArg(map, [...at, "send"], "schedule");
+
+      if (Result.isFailure(checked)) {
+        compile.findings.push(...checked.failure.findings);
+
+        if (Option.isSome(checked.failure.thrown))
+          compile.causes.push(checked.failure.thrown.value);
+
+        return Option.none();
+      }
+
+      return Option.some(map);
+    }),
+  );
+
   const paused = config.paused ?? {};
 
   return {

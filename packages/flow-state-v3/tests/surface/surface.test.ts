@@ -1,5 +1,6 @@
 import { Effect, Exit, Option, Predicate, Schema } from "effect";
 import * as Internals from "../../src/host/internals.ts";
+import * as Root from "../../src/index.ts";
 import * as Testing from "../../src/host/testing/index.ts";
 import { defineConfig } from "../../src/host/testing/index.ts";
 import {
@@ -271,8 +272,24 @@ describe("functions handed out inside inert data and the testing route (Diagnost
     ]);
 
     expect(testingSurface.stray).toEqual([]);
+    expect(testingSurface.entries.some((e) => e.path.endsWith(".GuardOutcome.$match"))).toBe(false);
 
-    const reached = [...testingSurface.entries, ...testingSurface.builders];
+    const rootSurface = surfaceOf([["root", Root]]);
+
+    expect(rootSurface.entries.some((e) => e.path === "root.GuardOutcome.$match")).toBe(true);
+    expect(rootSurface.entries.some((e) => e.path === "root.ReadRow.$match")).toBe(true);
+    expect(rootSurface.stray).toEqual([]);
+
+    const taggedOutcomeEntries = rootSurface.entries.filter(
+      (e) => e.path.startsWith("root.GuardOutcome.") || e.path.startsWith("root.ReadRow."),
+    );
+
+    const reached = [
+      ...testingSurface.entries,
+      ...testingSurface.builders,
+      ...taggedOutcomeEntries,
+    ];
+
     const found = await Effect.runPromise(Effect.forEach(reached, misusesOf, { concurrency: 1 }));
 
     expect(found.flat()).toEqual([]);

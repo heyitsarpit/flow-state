@@ -1,12 +1,13 @@
-import { Option, Predicate, Result, SchemaAST } from "effect";
+import { Option, Result, Schema, SchemaAST } from "effect";
 import type { Compiled, Values } from "./core/compiled.ts";
+import { intakeWithCause, safeIsSchema } from "./core/intake.ts";
 import type { EventFields } from "./definition.ts";
 import { builder, entry } from "./entry.ts";
 import type { Plain } from "./flow.ts";
 import { type Container, made, madeCallable, madeOf } from "./made.ts";
 import type { TreeNode } from "./construction.ts";
 import type { DeclaredSlot } from "./declaration-of.ts";
-import { invalid } from "./error.ts";
+import { type Finding, invalid } from "./error.ts";
 
 /**
  * How copies of a fragment are placed: one per entry of the host's memory field `of`, keyed by the
@@ -20,13 +21,15 @@ export type Each = {
 
 /**
  * What a placement keeps for the compile: its fragment, the events a host may raise into it, how
- * its copies are placed (none for one instance), whether a left node freezes it, and the Schema its
- * reset value is encoded by.
+ * its copies are placed (none for one instance), any raw `.each` spec awaiting compile-time intake,
+ * whether a left node freezes it, and the Schema its reset value is encoded by.
  */
 export type PlacementInternals = {
   readonly fragment: Compiled;
   readonly events: Readonly<Record<string, EventFields>>;
   readonly each: Option.Option<Each>;
+  // FLOW_STATE_ALLOW_UNKNOWN: raw `.each` spec captured unread in the builder and decoded once at compile time.
+  readonly eachSpec: Option.Option<unknown>;
   readonly resumable: boolean;
   readonly reset: Option.Option<Plain>;
 };
@@ -46,7 +49,7 @@ const placementOf = (internals: PlacementInternals): Container => {
   const resumable = builder("resumable", () => placementOf({ ...internals, resumable: true }));
   const owner = Symbol("flow-state/placement");
 
-  return Option.isSome(internals.each)
+  return Option.isSome(internals.eachSpec) || Option.isSome(internals.each)
     ? made("placement", owner, { resumable }, internals)
     : made(
         "placement",
@@ -61,25 +64,11 @@ const placementOf = (internals: PlacementInternals): Container => {
       );
 };
 
-// An `.each` spec as written, read once: a field that is no string, or a max that is no count, is
-// left for the host's compile to refuse.
-// FLOW_STATE_ALLOW_UNKNOWN: an authored spec, read by its fields.
-const eachOf = (spec: unknown) => {
-  const read = (name: string) =>
-    Result.getOrUndefined(
-      Result.try(() => (Predicate.hasProperty(spec, name) ? spec[name] : undefined)),
-    );
-
-  const of = read("of");
-  const by = read("by");
-  const max = read("max");
-
-  return {
-    of: Predicate.isString(of) ? of : "",
-    by: Predicate.isString(by) ? Option.some(by) : Option.none<string>(),
-    max: Predicate.isNumber(max) ? max : 0,
-  } satisfies Each;
-};
+const EachSpecSchema = Schema.Struct({
+  of: Schema.String,
+  by: Schema.optionalKey(Schema.String),
+  max: Schema.Number,
+});
 
 /**
  * The placement options a fragment's face carries: `.each`, `.resumable()` and `.resetOn(Schema)`,
@@ -89,6 +78,7 @@ export const placementsOf = (placeable: Placeable) => {
   const plain: PlacementInternals = {
     ...placeable,
     each: Option.none(),
+    eachSpec: Option.none(),
     resumable: false,
     reset: Option.none(),
   };
@@ -96,8 +86,9 @@ export const placementsOf = (placeable: Placeable) => {
   return {
     each: builder(
       "each",
+      // FLOW_STATE_ALLOW_UNKNOWN: raw spec captured unread in the builder and decoded at compile time.
       (spec: { readonly of: string; readonly by?: string; readonly max: number }) =>
-        placementOf({ ...plain, each: Option.some(eachOf(spec)) }),
+        placementOf({ ...plain, eachSpec: Option.some(spec) }),
     ),
     resumable: builder("resumable", () => placementOf({ ...plain, resumable: true })),
     resetOn: builder("resetOn", (schema: Plain) =>
@@ -185,6 +176,45 @@ export const raiseOf = (value: unknown) =>
     owner: card.owner,
   }));
 
+const decodedPlacementOf = (
+  raw: PlacementInternals,
+  name: string,
+  at: string,
+  findings: Array<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defect values captured from malformed .each builders.
+  causes: Array<unknown>,
+) => {
+  let placement = raw;
+
+  if (Option.isSome(placement.reset) && !safeIsSchema(placement.reset.value))
+    findings.push(invalid([...slotPath(name, at), "resetOn"], "WrongKind", { about: "placement" }));
+
+  if (Option.isNone(placement.eachSpec)) return placement;
+
+  const parsed = intakeWithCause(
+    EachSpecSchema,
+    placement.eachSpec.value,
+    [...slotPath(name, at), "each"],
+    "placement",
+  );
+
+  if (Result.isFailure(parsed)) {
+    findings.push(...parsed.failure.findings);
+
+    if (Option.isSome(parsed.failure.thrown)) causes.push(parsed.failure.thrown.value);
+
+    return { ...placement, each: Option.none(), eachSpec: Option.none() };
+  }
+
+  const safe = parsed.success.value;
+
+  return {
+    ...placement,
+    each: Option.some({ of: safe.of, by: Option.fromUndefinedOr(safe.by), max: safe.max }),
+    eachSpec: Option.none(),
+  };
+};
+
 /**
  * Every slot of a definition, by name: its root traits, then each state's, in declaration order,
  * a subroutine slice under its state's name.
@@ -193,18 +223,39 @@ export const raiseOf = (value: unknown) =>
 export const declaredSlotsOf = (
   traits: Readonly<Record<string, Container>>,
   nodes: ReadonlyArray<TreeNode>,
-): ReadonlyArray<DeclaredSlot> =>
-  [
+): {
+  readonly slots: ReadonlyArray<DeclaredSlot>;
+  readonly findings: ReadonlyArray<Finding>;
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defect values captured from malformed .each builders.
+  readonly causes: ReadonlyArray<unknown>;
+} => {
+  const findings: Array<Finding> = [];
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defect values captured from malformed .each builders.
+  const causes: Array<unknown> = [];
+
+  const rawEntries = [
     ...Object.entries(traits).map(([name, value]) => ({ name, at: "", value })),
     ...nodes.flatMap((node) =>
       node.placed.map(([name, value]) => ({ name, at: node.path, value })),
     ),
-  ].flatMap(({ name, at, value }) =>
-    Option.match(placedBy(value), {
-      onNone: () => [],
-      onSome: (placement) => [{ name, at, placement }],
-    }),
-  );
+  ];
+
+  const slots: Array<DeclaredSlot> = [];
+
+  for (const { name, at, value } of rawEntries) {
+    const rawPlacement = placedBy(value);
+
+    if (Option.isNone(rawPlacement)) continue;
+
+    slots.push({
+      name,
+      at,
+      placement: decodedPlacementOf(rawPlacement.value, name, at, findings, causes),
+    });
+  }
+
+  return { slots, findings, causes };
+};
 
 // A slot's place in its definition's config, as findings name it.
 const slotPath = (name: string, at: string) =>

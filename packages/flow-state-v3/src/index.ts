@@ -58,7 +58,7 @@ export { actorRef, app, check, GuardOutcome, runtimeSetup } from "./host/runtime
 
 export { RuntimeDefaults } from "./core/defaults.ts";
 
-export { ReadRow } from "./core/rows.ts";
+export { ReadRow } from "./host/check.ts";
 
 export type { WriteRow } from "./core/rows.ts";
 

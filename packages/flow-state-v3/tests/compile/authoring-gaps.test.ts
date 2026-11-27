@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  actorRef,
   app,
   definition,
   Flow,
   FlowError,
   machine,
   resource,
+  runtimeSetup,
   send,
   subroutine,
+  trait,
   transaction,
 } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
@@ -329,5 +332,428 @@ describe("construction trust across operations, builders, fragments, and app ent
 
     expect(codes.length).toBeGreaterThan(0);
     expect(codes).not.toContain("Defect");
+  });
+
+  it("Operations R10, Types I4: every entry door reads its input once (1-shot getters) and trait(null) refuses WrongKind", () => {
+    expect(refusal(() => trait(loose(null), () => loose({})))).toEqual([
+      ["InvalidConfiguration", "WrongKind", ""],
+    ]);
+
+    const secondRead = new Error("second read");
+
+    const oneShot = <T>(value: T) => {
+      let reads = 0;
+
+      return () => {
+        reads += 1;
+
+        if (reads > 1) throw secondRead;
+
+        return value;
+      };
+    };
+
+    const tx = transaction(
+      loose({
+        id: "Gaps/OneShotTx",
+        get input() {
+          return oneShot({ id: Schema.String })();
+        },
+        key: ["id"],
+        concurrency: "reject",
+        services: [],
+        get commit() {
+          return oneShot(() => Effect.void)();
+        },
+      }),
+    );
+
+    const res = resource(
+      loose({
+        id: "Gaps/OneShotRes",
+        get input() {
+          return oneShot({ id: Schema.String })();
+        },
+        key: ["id"],
+        services: [],
+        staleTime: "1 second",
+        gcTime: "10 seconds",
+        get lookup() {
+          return oneShot(() => Effect.succeed("ok"))();
+        },
+      }),
+    );
+
+    expect(tx.id).toBe("Gaps/OneShotTx");
+    expect(res.id).toBe("Gaps/OneShotRes");
+
+    const writesBoom = new Error("writes getter boom");
+
+    const writesBad = Object.defineProperty({}, "writes", {
+      enumerable: true,
+      get: () => {
+        throw writesBoom;
+      },
+    });
+
+    assert.throws(
+      () =>
+        tx.outcomes(
+          { success: Lamp.E.Saved, failure: {}, unknown: Lamp.E.Unsure },
+          loose(writesBad),
+        ),
+      (err) => err instanceof FlowError && err.code === "Defect" && err.cause === writesBoom,
+    );
+
+    let fragReads = 0;
+
+    const singleFrag = subroutine(
+      {
+        id: "Gaps/OneShotSub",
+        states: ["IDLE"],
+        get exits() {
+          fragReads += 1;
+
+          if (fragReads > 1) throw secondRead;
+
+          return { Done: Flow.exit({}) };
+        },
+      },
+      ({ S }) => ({ default: S.IDLE }),
+    );
+
+    expect(fragReads).toBe(1);
+    expect(singleFrag.id).toBe("Gaps/OneShotSub");
+
+    const onceApp = app(
+      loose({
+        id: "Gaps/OneShotApp",
+        get machines() {
+          return oneShot({ counter: machine(Counter, ({ S }) => ({ default: S.ON })) })();
+        },
+      }),
+    );
+
+    const onceSetup = runtimeSetup(
+      loose({
+        get app() {
+          return oneShot(onceApp)();
+        },
+      }),
+    );
+
+    const runtime = onceSetup.construct();
+    Effect.runSync(runtime.ready());
+
+    const inputBoom = new Error("createActor input getter");
+
+    const badCreate = Object.defineProperty({ props: {} }, "input", {
+      enumerable: true,
+      get: () => {
+        throw inputBoom;
+      },
+    });
+
+    const NeedsInput = definition({
+      id: "Gaps/NeedsInput",
+      states: ["ON"],
+      events: {},
+      memory: { n: Flow.input(Schema.String) },
+    });
+
+    const NeedsInputM = machine(NeedsInput, ({ S }) => ({ default: S.ON }));
+
+    const inputApp = runtimeSetup({
+      app: app({ id: "Gaps/CreateApp", machines: { m: NeedsInputM } }),
+    }).construct();
+
+    Effect.runSync(inputApp.ready());
+
+    assert.throws(
+      () => inputApp.createActor(NeedsInputM, loose(badCreate)),
+      (err) => err instanceof FlowError && err.code === "Defect" && err.cause === inputBoom,
+    );
+
+    let inputReads = 0;
+
+    const flippingCreate = Object.defineProperty({ props: {} }, "input", {
+      enumerable: true,
+      get: () => {
+        inputReads += 1;
+
+        if (inputReads > 1) throw secondRead;
+
+        return { n: "ok" };
+      },
+    });
+
+    const created = inputApp.createActor(NeedsInputM, loose(flippingCreate));
+
+    expect(inputReads).toBe(1);
+    expect(
+      Option.match(created.getSnapshot(), { onNone: () => "", onSome: (s) => s.memory.n }),
+    ).toBe("ok");
+
+    // Silence unused import lint while keeping actorRef available.
+    expect(
+      actorRef(
+        machine(Counter, ({ S }) => ({ default: S.ON })),
+        "c",
+      ).value,
+    ).toBe("c");
+  });
+
+  it("Operations R10, I19, Diagnostics R6: Flow.* and Frag.each capture unread (0 traps) and preserve thrown getter causes", () => {
+    let traps = 0;
+    const trap = new Error("eager builder trap");
+
+    const counted = () =>
+      new Proxy(
+        {},
+        {
+          get: () => {
+            traps += 1;
+            throw trap;
+          },
+          has: () => {
+            traps += 1;
+            throw trap;
+          },
+          ownKeys: () => {
+            traps += 1;
+            throw trap;
+          },
+          getOwnPropertyDescriptor: () => {
+            traps += 1;
+            throw trap;
+          },
+          getPrototypeOf: () => {
+            traps += 1;
+            throw trap;
+          },
+        },
+      );
+
+    const sub = subroutine({ id: "Gaps/CountedFrag", states: ["IDLE"] }, ({ S }) => ({
+      default: S.IDLE,
+    }));
+
+    const tokens = [
+      sub.each(loose(counted())),
+      Flow.initial(Schema.Struct({ a: Schema.Number }), loose(counted())),
+      Flow.input(loose(counted())),
+      Flow.private(loose(counted())),
+      Flow.uncertain(loose(counted())),
+      Flow.state(loose(counted()), loose(counted())),
+      Flow.exit(loose(counted())),
+      Flow.callback(loose(counted())),
+      Flow.guard(loose(counted())),
+      Flow.optional(loose(counted())),
+      Flow.context(loose(counted())),
+      Flow.context(loose(counted()), loose(counted())),
+    ];
+
+    expect(tokens.length).toBe(12);
+    expect(traps).toBe(0);
+
+    const initBoom = new Error("initial value boom");
+
+    const initBad = Object.defineProperty({}, "a", {
+      enumerable: true,
+      get: () => {
+        throw initBoom;
+      },
+    });
+
+    assert.throws(
+      () =>
+        definition(
+          loose({
+            id: "Gaps/BadInitialCause",
+            states: ["ON"],
+            events: {},
+            memory: { v: Flow.initial(Schema.Struct({ a: Schema.Number }), loose(initBad)) },
+          }),
+        ),
+      (err) => err instanceof FlowError && err.code === "Defect" && err.cause === initBoom,
+    );
+  });
+
+  it("Diagnostics R1, Operations R10: all .from(map) builders refuse non-callback maps at compile time, never crashing InvalidTurn", () => {
+    const TargetDef = definition({
+      id: "Gaps/TargetDef",
+      states: ["ON"],
+      events: { Ping: { x: Schema.Number } },
+    });
+
+    const TargetM = machine(TargetDef, ({ S }) => ({ default: S.ON }));
+    const targetRef = actorRef(TargetM, "t");
+
+    // E.X.from(123) in send and schedule
+    const schedSendRefusal = refusal(() =>
+      machine(
+        definition({
+          id: "Gaps/BadFromSend",
+          states: ["ON"],
+          events: { Ping: { x: Schema.Number } },
+          schedules: { tick: {} },
+        }),
+        ({ S, E }) =>
+          loose({
+            default: S.ON,
+            states: {
+              ON: {
+                schedules: { tick: { schedule: 10, send: E.Ping.from(loose(123)) } },
+              },
+            },
+          }),
+      ),
+    );
+
+    expect(
+      schedSendRefusal.some(
+        ([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind",
+      ),
+    ).toBe(true);
+
+    const actionSendRefusal = refusal(() =>
+      machine(Lamp, ({ S }) =>
+        loose({
+          default: S.OFF,
+          on: {
+            Flip: {
+              actions: [send(() => targetRef, TargetDef.E.Ping.from(loose(123)))],
+            },
+          },
+          states: { ON: { default: S.ON.DIM } },
+        }),
+      ),
+    );
+
+    expect(
+      actionSendRefusal.some(
+        ([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind",
+      ),
+    ).toBe(true);
+
+    // exits, callbacks, guards, emits .from(123)
+    const exitFromRefusal = refusal(() =>
+      subroutine(
+        {
+          id: "Gaps/BadExitFrom",
+          states: ["IDLE"],
+          hostEvents: { Leave: {} },
+          exits: { Done: Flow.exit({ n: Schema.Number }) },
+        },
+        ({ S, exits }) =>
+          loose({
+            default: S.IDLE,
+            on: { Leave: { target: exits.Done.from(loose(123)) } },
+          }),
+      ),
+    );
+
+    expect(
+      exitFromRefusal.some(
+        ([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind",
+      ),
+    ).toBe(true);
+
+    const guardFromRefusal = refusal(() =>
+      subroutine(
+        {
+          id: "Gaps/BadGuardFrom",
+          states: ["IDLE", "DONE"],
+          hostEvents: { Go: {} },
+          guards: { Can: Flow.guard({ n: Schema.Number }) },
+        },
+        ({ S, guards }) =>
+          loose({
+            default: S.IDLE,
+            states: {
+              IDLE: { on: { Go: { target: S.DONE, guard: [guards.Can.from(loose(123))] } } },
+            },
+          }),
+      ),
+    );
+
+    expect(
+      guardFromRefusal.some(
+        ([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind",
+      ),
+    ).toBe(true);
+
+    const cbFromRefusal = refusal(() =>
+      subroutine(
+        {
+          id: "Gaps/BadCbFrom",
+          states: ["IDLE"],
+          callbacks: { Asked: Flow.callback({ n: Schema.Number }) },
+        },
+        ({ S, callbacks }) =>
+          loose({
+            default: S.IDLE,
+            whenAbandoned: [callbacks.Asked.from(loose(123))],
+          }),
+      ),
+    );
+
+    expect(
+      cbFromRefusal.some(
+        ([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind",
+      ),
+    ).toBe(true);
+
+    const emitFromRefusal = refusal(() =>
+      machine(
+        definition({
+          id: "Gaps/BadEmitFrom",
+          states: ["ON"],
+          events: { Go: {} },
+          emits: { Out: { n: Schema.Number } },
+        }),
+        ({ S, emits }) =>
+          loose({
+            default: S.ON,
+            on: { Go: { emit: [emits.Out.from(loose(123))] } },
+          }),
+      ),
+    );
+
+    expect(
+      emitFromRefusal.some(
+        ([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind",
+      ),
+    ).toBe(true);
+
+    const hosted = trait(
+      {
+        id: "Gaps/HostedSub",
+        hostEvents: { Knock: { n: Schema.Number } },
+      },
+      () => ({}),
+    );
+
+    const raiseFromRefusal = refusal(() =>
+      machine(
+        definition({
+          id: "Gaps/BadRaiseFrom",
+          states: ["ON"],
+          events: { Trigger: {} },
+          traits: { hosted },
+        }),
+        ({ S, E }) =>
+          loose({
+            default: S.ON,
+            on: { Trigger: { raise: [E.hosted.Knock.from(loose(123))] } },
+          }),
+      ),
+    );
+
+    expect(
+      raiseFromRefusal.some(
+        ([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind",
+      ),
+    ).toBe(true);
   });
 });
