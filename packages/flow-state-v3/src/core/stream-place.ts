@@ -1,4 +1,4 @@
-import { Equal, Option, Predicate, Result } from "effect";
+import { Equal, Option, Result } from "effect";
 import { callSlot, Operation, type Values } from "./compiled.ts";
 import { holderName } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
@@ -7,24 +7,15 @@ import { type Active, asOptionalSingleInput, readKeyOf } from "./placings.ts";
 import { Scopes } from "./scopes.ts";
 import {
   holderEntryKey,
-  localOpName,
-  readPositionCursor,
   type StreamBookmarks,
   streamSessionKey,
   type StreamOp,
 } from "./stream-bookmarks.ts";
+import { resolvePlacementInput } from "./stream-place-input.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import { pick, type Tx } from "./tx.ts";
+import { actorKey, type Incarnation, type Issue, subjectOf } from "./world.ts";
 import {
-  actorKey,
-  type Incarnation,
-  type Issue,
-  IssueSource,
-  type OwnedBy,
-  subjectOf,
-} from "./world.ts";
-import {
-  EMPTY_BOOKMARK,
   type StreamHolder,
   StreamPhase,
   type StreamSession,
@@ -38,32 +29,12 @@ const holderInTouchedScope = (holder: StreamHolder, scopes: Scopes) =>
       touchedScopes.has(Option.getOrElse(holder.subject, () => ROOT)),
   });
 
-const recordPlacementDefect = (
-  tx: Tx,
-  incarnation: Incarnation,
-  operation: string,
-  slot: string,
-  hName: string,
-  nextPlacementIssues: Map<string, Issue>,
-) => {
-  nextPlacementIssues.set(hName, {
-    source: IssueSource.Placement({ operation }),
-    code: "Defect",
-    slot: Option.some(slot),
-  });
-  tx.refuse(
-    incarnation.actor,
-    { code: "Defect", slot: Option.some(slot) },
-    Option.some({ operation, attempt: Option.none() }),
-  );
-};
-
 export const makeStreamPlacements = (
   tx: Tx,
   bookmarks: StreamBookmarks,
   sessions: StreamSessions,
 ) => {
-  const { opOfTarget, writeBookmark, scopeMemoryOf } = bookmarks;
+  const { writeBookmark, scopeMemoryOf } = bookmarks;
   const { clearSessionAlarms, releasePhaseCalls, openSession } = sessions;
 
   const holderStillMatches = (
@@ -280,62 +251,6 @@ export const makeStreamPlacements = (
     );
   };
 
-  const resolveStreamPlacementInput = (
-    incarnation: Incarnation,
-    op: StreamOp,
-    entry: Active,
-    hName: string,
-    nextPlacementIssues: Map<string, Issue>,
-  ) => {
-    const rawResult = Option.match(entry.input, {
-      onNone: () =>
-        asOptionalSingleInput(
-          entry.placing.select.slot,
-          callSlot(entry.placing.select, entry.view),
-        ),
-      onSome: (inputRes) => Result.map(inputRes, Option.some),
-    });
-
-    if (Result.isFailure(rawResult)) {
-      recordPlacementDefect(
-        tx,
-        incarnation,
-        entry.holder.operation,
-        rawResult.failure,
-        hName,
-        nextPlacementIssues,
-      );
-
-      return Option.none();
-    }
-
-    if (Option.isNone(rawResult.success)) {
-      nextPlacementIssues.delete(hName);
-
-      return Option.none();
-    }
-
-    const admitted = tx.env.admit(rawResult.success.value);
-    const kt = readKeyOf(op, admitted);
-
-    if (Option.isNone(kt)) {
-      recordPlacementDefect(
-        tx,
-        incarnation,
-        entry.holder.operation,
-        entry.placing.select.slot,
-        hName,
-        nextPlacementIssues,
-      );
-
-      return Option.none();
-    }
-
-    nextPlacementIssues.delete(hName);
-
-    return Option.some({ keyText: kt.value, input: admitted });
-  };
-
   const placeEntry = (
     incarnation: Incarnation,
     op: StreamOp,
@@ -344,7 +259,7 @@ export const makeStreamPlacements = (
     unplacedKeyTextsByOp: ReadonlyMap<string, string>,
   ) => {
     const hName = holderName(entry.holder);
-    const resolved = resolveStreamPlacementInput(incarnation, op, entry, hName, nextIssues);
+    const resolved = resolvePlacementInput(tx, incarnation, op, entry, hName, nextIssues);
 
     if (Option.isNone(resolved)) return;
 
@@ -510,133 +425,5 @@ export const makeStreamPlacements = (
   const freezeScope = (incarnation: Incarnation, at: AddressKey) =>
     releaseAllMatching((_, h) => h.life === incarnation.id && Option.contains(h.subject, at));
 
-  const clearRefetchBookmarks = (
-    incarnation: Incarnation,
-    operation: StreamOp,
-    subject: Option.Option<AddressKey>,
-    keyTextFilter: Option.Option<string>,
-  ) => {
-    const target = StreamTarget.ActorHolder({
-      actor: incarnation.actor,
-      subject,
-      operation: operation.name,
-    });
-
-    if (Option.isSome(keyTextFilter)) {
-      writeBookmark(target, operation.name, keyTextFilter.value, () => EMPTY_BOOKMARK);
-
-      return;
-    }
-
-    const localOp = localOpName(incarnation, subject, operation.name);
-
-    if (Option.isNone(subject)) {
-      for (const kt of incarnation.bookmarks.get(localOp)?.keys() ?? [])
-        writeBookmark(target, operation.name, kt, () => EMPTY_BOOKMARK);
-
-      return;
-    }
-
-    const inst = incarnation.instances.get(subject.value);
-
-    if (inst !== undefined)
-      for (const kt of inst.bookmarks.get(localOp)?.keys() ?? [])
-        writeBookmark(target, operation.name, kt, () => EMPTY_BOOKMARK);
-  };
-
-  const matchesRefetchSession = (
-    session: StreamSession,
-    operationName: string,
-    subject: Option.Option<AddressKey>,
-    keyTextFilter: Option.Option<string>,
-  ) => {
-    if (
-      !StreamTarget.$is("ActorHolder")(session.target) ||
-      session.operation !== operationName ||
-      !Equal.equals(session.target.subject, subject)
-    )
-      return false;
-
-    return Option.isNone(keyTextFilter) || session.keyText === keyTextFilter.value;
-  };
-
-  const refetch = (
-    incarnation: Incarnation,
-    operation: StreamOp,
-    owner: OwnedBy,
-    key: Option.Option<Values>,
-  ) => {
-    const subject = subjectOf(owner);
-
-    const keyTextFilter = Option.flatMap(key, (k) =>
-      operation.walk.keyText(pick(k, operation.keyFields)),
-    );
-
-    if (Option.isSome(keyTextFilter) || Option.isNone(key))
-      clearRefetchBookmarks(incarnation, operation, subject, keyTextFilter);
-
-    const actorSessionIds = [...(tx.world().streamsOfActor.get(actorKey(incarnation.actor)) ?? [])];
-
-    for (const sid of actorSessionIds) {
-      const session = tx.world().streams.get(sid);
-
-      if (
-        session === undefined ||
-        !matchesRefetchSession(session, operation.name, subject, keyTextFilter)
-      )
-        continue;
-
-      const freshOp = opOfTarget(session.target, session.operation);
-
-      if (Option.isNone(freshOp)) continue;
-
-      clearSessionAlarms(session);
-      releasePhaseCalls(session);
-      openSession(
-        {
-          ...session,
-          reconnectAttempt: 0,
-          reconnectSeries: Option.none(),
-          reconnectCause: Option.none(),
-          restoredRetryUsed: false,
-          idleGraceApplied: false,
-          failure: Option.none(),
-          latestValue: Option.none(),
-          currentValue: Option.none(),
-        },
-        freshOp.value,
-        "Refetch",
-        false,
-      );
-    }
-  };
-
-  const setBookmark = (
-    incarnation: Incarnation,
-    operation: StreamOp,
-    owner: OwnedBy,
-    selected: Values,
-  ) => {
-    const subject = subjectOf(owner);
-    const rawKey = Object.hasOwn(selected, "key") ? tx.env.admit(selected["key"]) : selected;
-    const isRecordKey = (v: unknown): v is Values => Predicate.isObject(v) && !Array.isArray(v);
-    const keyCandidate = isRecordKey(rawKey) ? rawKey : selected;
-    const kt = readKeyOf(operation, keyCandidate);
-
-    if (Option.isNone(kt)) return;
-
-    const atVal = Object.hasOwn(selected, "at")
-      ? Option.map(Option.fromUndefinedOr(selected["at"]), (v) => tx.env.admit(v))
-      : readPositionCursor(operation, tx.env.admit(selected));
-
-    const target = StreamTarget.ActorHolder({
-      actor: incarnation.actor,
-      subject,
-      operation: operation.name,
-    });
-
-    writeBookmark(target, operation.name, kt.value, (b) => ({ ...b, at: atVal }));
-  };
-
-  return { placeScopes, end, endScope, freezeScope, refetch, setBookmark };
+  return { placeScopes, end, endScope, freezeScope };
 };

@@ -18,6 +18,7 @@ import {
 import { makeStreamBatches, sessionAcceptsCall } from "./stream-batch.ts";
 import { makeStreamDelivery } from "./stream-deliver.ts";
 import { makeStreamPlacements } from "./stream-place.ts";
+import { makeStreamRefetch } from "./stream-refetch.ts";
 import { makeStreamRepair } from "./stream-repair.ts";
 import { makeStreamSessions } from "./stream-session.ts";
 import { makeStreamSignals } from "./stream-signals.ts";
@@ -49,6 +50,7 @@ export const makeStreams = (
   const delivery = makeStreamDelivery(tx, bookmarks, sessions);
   const repair = makeStreamRepair(tx, bookmarks, sessions, delivery);
   const placements = makeStreamPlacements(tx, bookmarks, sessions);
+  const refetches = makeStreamRefetch(tx, bookmarks, sessions);
   const signals = makeStreamSignals(tx, bookmarks, sessions, delivery);
   const { stepStreamBatch } = makeStreamBatches(tx, bookmarks, sessions, delivery, signals);
 
@@ -482,6 +484,7 @@ export const makeStreams = (
 
   return {
     ...placements,
+    ...refetches,
     runtimeEnds,
     stepStreamBatch,
     ownsCall,
