@@ -1078,6 +1078,43 @@ tasks
             - **Promote & proof:** fold `fixtures/*/pending/*` & `tests/pending/rules-verdict/*` (`25/25` red) into
               permanent fixtures/tests; drop `; delete this line when it types` (`26` + `49` red pins; `4` + `16`
               permanent refusals; `256/256` type tests).
+        comment     2026-11-27T08:46:24Z
+            Requirements review (80662b5c): ISSUES (5 blockers, 5 nits; 0/0 check, 256/256 typecheck, 25/25 red).
+            - **B1 (CLI false-red):** `verdict-and-cleanup.test.ts:548-575` shares `verdict.stories.ts` across 2 apps;
+              `discover.ts:134` rejects all 7 runs as `ForeignStory` (exit 2). Split story files; add `--format json`
+              `status` & `flow check --format json`.
+            - **B2 (Break order):** `@spec.Host:837` sorts `(step, rule)` alphabetically (`FirstTurn` < `SecondInv`),
+              contradicting `@plan.Rules:146` & `rules-judging-and-coverage.test.ts:177` (invariants first, declaration
+              order). Amend `@spec.Host:837`.
+            - **B3 (Type pins, PT7):** `rules.test-d.ts:116` lacks double-`.rules()` refusal; `:87,178-185,298` miss
+              `Machine` widening, bare `.rules`, exact `rules(Machine,...)`, `.each`/`.resumable`/`.resetOn`.
+              `verdict.test-d.ts:54,145` mark permanent refusals removable; `:199` omits `runRules` masking `props`;
+              `:215-226` uses `unknown` without omission pins; `:103,234-248` widens `Horizon` to `string` & omits
+              `expected`/`off` in `ruleCoverage`; pin async `propertyTest` (`Rule.broken`).
+            - **B4 (@convention.fixtures):** `room-rules.ts:39-136` & `order-checkout-rules.ts:68-365` redefine
+              `Home/Room`/`Shop/CheckoutFlow` under toy apps (`home-ruled`, `shop-ruled`, `shop-broken-card`); planted
+              faults (`BrokenStepperMachine`, `BrokenCardForm`, `TerminalLeftDepositMachine`) belong in `tests/`,
+              `deposit-rules.ts:22-63` is unused, and external `.rules()` triggers `RulesBypassed`.
+            - **B5 (Coverage gaps):** Missing @spec.Host.I17 replay, `Inconclusive` `PropertyTestFailed`, `RuleThrew`
+              (turns & project rules), `RulesDiffer` (2 builds + `Story.machine`/`forkReloads`/`pairSweep`), `pairSweep`
+              judging, `Published(Other)`/`Turn`-without-`Published` (`SecretMachine` lacks ops), copy exit & frozen
+              `.resumable()` skip, `ruleCoverage` placement sum (`at Home/Room/probes`) + unseen `UnplacedSlot`,
+              reachable-state `RuleSubjectUnreachable`, `no-bare-export` (`trait`/`subroutine`/`export { X }`),
+              within-kind `RuleNameTwice`, `InvalidName("rules")`.
+            - **Nits & Sidecars:** `@spec.Host:529` `storyCompiled` return vs `TerminalLeft` (`:834`); `RuleToken` needs
+              `Branded<"rule">` (`src/made.ts`); drop `Pending*` IDs on promotion; `setup.ts:162` internal `verdictOf`;
+              verify `rules.test-d.ts:139` post-build. S1 (16): 14 accepted, 1 changed (`PublicationDrift` in
+              `run.ts:740`), 1 rejected (`I18`/`T3` in T97); S2 (18+6): 17 accepted, 1 changed (`Pending*` / B4).
+            - **Align 1-6 & seams:** (1) `@spec.Host:918` -> `PropertyTestFailed { result }` (@plan.Testing.O6) with `{
+              seed, completedRuns, failures, evidence }` typed from `Ds`. (2) `@spec.Host:272,421,863` ->
+              `"UnusedWireRule"`. (3) `@spec.Host:369,377` `Broken.tab` -> `TabOpen`. (4) `Broken`/`Rule`/`Verdict` use
+              string rule IDs `R`; Story `.rules({ expectBroken, off })` takes `RuleToken` & unwraps `["~rule"]`. (5)
+              `this: Machine<D, never>` fails double-`.rules()` guard; use `Machine<D, N = never, Bare = false>`
+              (`machine()` `Bare=true`, `.rules()` `Bare=false`, `Machine<D>` `Bare=false`) & unannotate
+              `rules.test-d.ts:42`. (6) Move pure `runRules` to `fixtures/rules.ts` (or exempt `!**/tests/rules/list.ts`
+              in `vite.config.ts:60`). Build seam: extend `Evidence` for
+              `props`/`schedules`/`ops`/`before.context`/private mem/payloads (@spec.Host.Q13); defer `compiledOf` in
+              `machineStory`/`Story.create`/`samplesOf` to `storyCompiled`.
 
     T138
         title       Slice: Lazy features and hydrate

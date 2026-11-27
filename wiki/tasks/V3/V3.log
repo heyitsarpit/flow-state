@@ -564,3 +564,12 @@ note 2026-11-27T07:54:56Z
 note 2026-11-27T07:54:58Z
     Opened slice @task.V3.T137 (@task.V3.T114 run verdict + @task.V3.T106 .rules(build)); starting T137 requirements
     lead (pro, full cycle per user Q4 A).
+
+note 2026-11-27T08:35:03Z
+    T137 (T114 + T106) requirements committed at 80662b5c (39 min; 11 files, 25 red runtime tests, 75 red type pins + 20
+    permanent refusals, 0/0 check); starting T137 requirements review (pro + 2 flash sidecars).
+
+note 2026-11-27T08:47:38Z
+    T137 requirements review (80662b5c, 12 min): ISSUES (5 blockers). Delegated Spec rulings (user's read): R1
+    PropertyTestFailed<Ds> result.evidence; R2 UnusedWireRule; R3 Broken.tab TabOpen; R4 RuleToken/string R +
+    invariants-first break order; R5 Machine<D,N=never,Bare=false>; R6 pure runRules in fixtures/. Routing fix round.
