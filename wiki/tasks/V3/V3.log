@@ -1,12 +1,5 @@
 log V3
 
-note 2026-11-24T03:11:02Z
-    [decided: user 2026-11-24] Channels Q1 (@plan.Pending D44) and Q3 names accepted; Fragments' raised limits and
-    thinner load sweep accepted, @task.V3.T117 wins them back.
-
-note 2026-11-24T03:17:48Z
-    [decided: user 2026-11-24] Last-will rule for ending-turn commands: new @task.V3.T153 in the Channels slice.
-
 note 2026-11-24T06:15:47Z
     [decided: user 2026-11-24] "i have read the fragments page": slice T133 closed; loop findings 10-13 stay proposed
     until confirmed.
@@ -537,3 +530,11 @@ note 2026-11-27T04:30:22Z
 note 2026-11-27T04:40:41Z
     T169 PASS at c4461d337 (1-shot: 65m build + 9m close review = 74m; logged in velocity.csv): done; page
     T169-cli-code-mode written; added CLI debugging instructions to AGENTS.md and epic.task (user, 2026-11-26).
+
+note 2026-11-27T04:40:41Z
+    Evicted 2 notes older than 2026-11-24 (naive eviction, the user, 2026-11-26); commit
+    9c9cb6c19 holds them.
+
+note 2026-11-27T04:40:43Z
+    Opened @task.V3.T98 + @task.V3.T132 (construction trust, checklist-only build + 4-flash close review per user Q3 A &
+    R48 Q1 A); starting T98 building lead (pro).

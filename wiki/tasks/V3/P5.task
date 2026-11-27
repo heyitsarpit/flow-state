@@ -157,45 +157,6 @@ tasks
               (`trace-own-path`) are updated; `nub run check` and `nub run test` pass.
             - Types: `traceView` in `flow-state/testing` and `render(trace, "text" | "raw" | "json")` are pinned
               two-sided in `tests/types/` under @convention.public-types.
-        comment     2026-11-27T04:29:39Z
-            Builder -> Close Reviewer handoff (`HEAD` c4461d337, tested after final edit).
-            - Gates @ c4461d337: `nub run check:fix` + `nub run check` 0 errors/0 warnings (1221 files, `effect-tsgo`,
-              89/89 `plan-coverage`, `check:references`); `nub run build` + `generate-api-reference.mjs --check` + `nub
-              run docs:build` exit 0.
-            - Tests @ c4461d337: `tests/types/` 243/243 passed (`--typecheck`); `nub run test` 27555 passed, 55 failed
-              (53 pre-existing deferred @task.V3.T154 failures in `catalog`, `construction-value`, `walk`, `explain`,
-              `graph`, `outputs`; 2 full-suite CPU-load timeouts on `lanes.test.ts:28` & `cart-lines.test.ts:32`
-              re-verified 12/12 passed in 4.1s), 0 unhandled errors.
-            - Added: `tests/cli/prettification.test.ts` (11 tests covering `step`/`now`/`Write.removes`/`Write.reason`,
-              `StoryTurnLimit`/`StoryFailed`/`FlowError` partial traces, `Flow.private` + `includePrivate`, `Redacted` +
-              `UNSAFE` escaping, `Issue.slot` closure stripping, `Turn.steps`/`Part`, compact truncation/`--limit`,
-              `traceView` == `flow trace --format json` parity, exit-2 JSON stderr envelopes, `story run`
-              failures/`next:` hints, `--app` & pluralization) and `tests/types/trace.test-d.ts` (two-sided pins
-              for `traceView`/`render`).
-            - Updated `tests/transfers/trace.test.ts` (`render(..., "raw")`, `"json"`, snapshot),
-              `tests/cli/cli.test.ts`, `tests/cli/check.test.ts`, `tests/tooling-faults.ts`, `tests/check-faults.ts`,
-              `tests/diagnostics-faults.ts`, `tests/rules/*.test.ts`.
-            - Hygiene (`rg`): 0 `src/core/` edits, 0 outside imports/reads, 0 `T169`/proposal strings,
-              constraint-only comments.
-            - Reviewer focus: inspect `src/host/trace-sanitize.ts` (iterative equality/truncation, `Redacted` +
-              `Flow.private` redaction, closure-suffix stripping) and `src/host/trace-view.ts` (`door` generic boundary,
-              plain-JS event parity with `src/host/cli/main.ts` exit-2 JSON envelopes).
-        comment     2026-11-27T04:39:15Z
-            Close review (c4461d337): PASS. 0 blockers; `c4461d337..HEAD` has 0 code/docs/tools drift.
-            - Verified: `nub run check` 0 errors/0 warnings; `tests/types/` 243/243; targeted CLI/trace/routes 127/127;
-              `bin.mjs` JSON/text spot-checks ok (`tests/cli/` 45 failures are pre-existing deferred @task.V3.T154 /
-              @task.V3.T49 checks).
-            - Outcomes: @plan.CommandLine.O1, @plan.CommandLine.O2, @plan.CommandLine.O3 share delivered (shared JSON
-              envelope, `traceView`==`trace --format json`, `Flow.private`/UNSAFE sanitizer, step-grouped text, `story
-              run` errors, `--app`).
-            - Sidecar (1 blind `flash`, 5 findings -> 0 blockers):
-              - Accepted as nits (local/test): `InvalidInvocation` drops extra errors & `envelope.ts` argv pre-scan
-                edges; `cli.test.ts:63` omits `~1`->`#1` normalization (unexercised by current `every` fixtures).
-              - Changed to nits: `Published.instances` omitted per proposal §2.2 (local scope); `INTERNAL_KEY` `[A-Z]`
-                mirrors `output.ts` (local regex); `trace.test-d.ts` passes PT7 on inputs/formats & `Equal`, missing
-                return negatives.
-            - Other nits: `isIssueEvent` uses `Set` vs `Match.discriminatorsExhaustive`; duplicate `plural`; `~1`
-              test gap.
     T25
         title       Streams
         status      draft
@@ -769,13 +730,6 @@ tasks
             Rewritten as the build of @proposal.external-rules [decided: user 2026-11-22]: `.rules(build)`, Story-only
             judging, no Runtime switch or `RuleBroken`. Supersedes the `rules` block in `machine()` and the setup
             `rules` option. Why: see @plan.Rules O6. Reverse: the earlier description (git history).
-        comment     2026-11-24T03:12:26Z
-            Routed from @task.V3.T76 (orchestrator's ruling Q4, 2026-11-24): `runRules` on Story.machine, Story.app and
-            Story.fragment together, with their judging of a machine's `.rules(...)`. Pins owed, two-sided in
-            `tests/types/`: each constructor's options take `runRules` (a run rules list) and refuse a misspelt option;
-            Story.machine(PagerMachine, { id, props, runRules }) still types its `props` step. The slice's machine
-            Stories (`palette/menu-*`, `search/pager-*`) take none until then. Why here: no constructor takes run rules
-            today, so the word lands on all three at once.
     T108
         title       Story presentation: StoryPlayer and definePresentation
         status      draft
@@ -1062,7 +1016,7 @@ tasks
               T1–T6, T13, T15).
     T132
         title       Construction trust: intake
-        status      draft
+        status      in_progress
         priority    high
 
 
@@ -1183,7 +1137,7 @@ tasks
             loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
-        status      draft
+        status      in_progress
         priority    high
         blocked_by  [@task.V3.T131, @T132]
         satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
