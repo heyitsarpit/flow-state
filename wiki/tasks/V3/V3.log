@@ -525,3 +525,7 @@ note 2026-11-27T03:16:42Z
 note 2026-11-27T03:25:19Z
     P5 R48 review done (8 min): un-parented T132/T27/T30, tombstoned T139. Opened @task.V3.T169 (no-runtime-state per Q2
     A); starting T169 building lead (pro).
+
+note 2026-11-27T03:26:52Z
+    [decided: user 2026-11-27] P5 R48 rulings: Q1 A fold @task.V3.T132 into checklist-only @task.V3.T98 at #2 (4-flash
+    close review); Q2 A @proposal.react-instrumentation-bippy holds @task.V3.T30, @task.V3.T49, and @task.V3.T108.
