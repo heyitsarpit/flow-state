@@ -1386,6 +1386,29 @@ tasks
               `rules-check.ts` (`proveSubroutineExitsForTerminal`
               + `canAbandonSlotInTerminal`), `compile-rules-decode.ts` (`readPlainCallback`/`INVALID_TURN_SPECS`), and
                 `coverage.ts` `syntheticHosts`.
+        comment     2026-11-27T16:06:51Z
+            **Close re-review 2 (`dcadbfcbb`, SHA-verified `0` drift): PASS (`0` blockers)**
+            - **B7–B8 verified resolved & green:** `proveSubroutineExitsForTerminal` (`src/core/rules-check.ts:169-184`)
+              checks `altCanFireFromLeaf` + `altLeavesTerminal` per leaf (caught nested subroutine `exits.OuterExit`
+              leaving `DONE`, `[S.WORK]` guard excludes it). `slotEffectiveNotifies`
+              (`src/core/reachability.ts:294-319`) merges `Abandon.Notify` on abandonable slots
+              (`each`/`resetOn`/non-resumable `Left`), catching `.each` abandonment `TerminalLeft` in `DONE` with `0`
+              false `RuleSubjectUnreachable` on `whenAbandoned` paths.
+            - **Nits & Spec sync verified:** `coverage.ts` `syntheticHosts` `WeakSet` + disjoint `off`/`unseen`,
+              `rules.ts`/`compile-rules*` shared `toRawBuildFn` + trapped callable `Proxy` (`ReadThrew`) +
+              `INVALID_TURN_SPECS` + retained `MissingDefault`/`fragment` findings, `explain.ts` escaping,
+              `no-bare-export`/`rules-argument` (`{}`/`.resumable()`/`swVar`), `Types.spec`/`Host.spec` synced.
+            - **Gates (`dcadbfcbb`):** `nub run check` `0/0` (`1,262` fmt, `1,250` lint/type, `effect-tsgo`, `100/100`
+              Plan), `lint:rules` `14/14`, `tests/types/{rules,verdict,census}.test-d.ts` `14/14`,
+              `tests/rules/`+`tests/rules-verdict/` `1,066/1,066`, `89/89` fault `find` strings intact
+              (`checkFaults`/`ruleFaults`/`toolingFaults`), hygiene clean (`0` Task IDs, `0` outside reads).
+            - **Outcomes delivered:** @plan.Testing.O6, @plan.Testing.O8,
+              @plan.CommandLine.O3, @plan.Rules.O1–@plan.Rules.O8.
+            - **Sidecar dispositions (verified):** Blind (`7fdad921`) & Spec/Edge (`d850f46e`): B7/B8/Spec/faults
+              verified clean; `5` non-blocking nits noted for optional cleanup (`proveSubroutineExitsForTerminal`
+              unfiltered dead exits, `canAbandonSlotInTerminal` ancestor `slot.at !== terminal` vs `!atOrBelow`, bare
+              `turn` fn sentinel in untyped JS, `explain.ts:25-28` `"Arguments"` vs `"UnknownMachine"`, `export
+              default Bare.resumable()`).
 
     T138
         title       Slice: Lazy features and hydrate
