@@ -109,18 +109,25 @@ const traitsOf = (
 
   const options = lifted.success.value;
 
-  if (!Predicate.hasProperty(options, "traits") || options.traits === undefined)
-    return NOTHING_PLACED;
+  for (const extraKey of Object.keys(options))
+    if (extraKey !== "traits")
+      findings.push(
+        invalid([...at, extraKey], "UnknownField", { name: extraKey, about: "states" }),
+      );
 
-  if (!isPlainRecord(options.traits)) {
+  if (!Predicate.hasProperty(options, "traits") || !isPlainRecord(options.traits)) {
     findings.push(invalid([...at, "traits"], "WrongKind", { about: "states" }));
 
     return NOTHING_PLACED;
   }
 
-  return Object.entries(options.traits).flatMap(([slot, p]) =>
-    Predicate.isObject(p) ? [[slot, p] as const] : [],
-  );
+  return Object.entries(options.traits).flatMap(([slot, p]) => {
+    if (Predicate.isObject(p)) return [[slot, p] as const];
+
+    findings.push(invalid([...at, "traits", slot], "WrongKind", { about: "placement" }));
+
+    return [];
+  });
 };
 
 // A compound's value as its child list and what sits on the state: a list, a `Flow.state` marker

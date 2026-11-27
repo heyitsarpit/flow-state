@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { Cause, Context, Effect, Exit, Layer, Option, Ref, Schema } from "effect";
 import { describe, it } from "vite-plus/test";
-import { actorRef, app, definition, FlowError, machine, runtimeSetup } from "../index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  FlowError,
+  machine,
+  ReadRow,
+  runtimeSetup,
+} from "../index.ts";
 import { loose } from "../test/loose.ts";
 import { Host } from "./host.ts";
 import { inspect } from "./inspect.ts";
@@ -161,5 +170,102 @@ describe("runtime trust across onEmit, step defects, dispose forget, and ensureA
     const disposedExit = await Effect.runPromiseExit(disposeAdmitRt.dispose({ forget: true }));
     assert.ok(Exit.isFailure(disposedExit));
     assert.equal(Ref.getUnsafe(clearedRef), 1);
+  });
+
+  it("actorRef checks machine first, reads 1-shot input & options once, rejects bad onEmit/dispose args, and preserves URL in ReadRow", async () => {
+    // B2: invalid machine refuses WrongKind (not InvariantViolation)
+    assert.throws(
+      () => actorRef(loose({}), "a"),
+      (err) =>
+        err instanceof FlowError &&
+        err.diagnostics[0].code === "InvalidConfiguration" &&
+        err.diagnostics[0].details["reason"] === "WrongKind",
+    );
+
+    const Keyed = definition({
+      id: "Test/KeyedTrust",
+      states: ["READY"],
+      events: {},
+      memory: { id: Flow.input(Schema.String) },
+    });
+
+    const KeyedM = machine(Keyed, ({ S }) => ({ default: S.READY }));
+
+    const rt = runtimeSetup({
+      app: app({ id: "keyed-trust", machines: { keyed: KeyedM } }),
+    }).construct();
+
+    await Effect.runPromise(rt.ready());
+
+    // B2: 1-shot getter on input survives actorRef -> ensureActor without double read
+    let idReads = 0;
+    const oneShotErr = new Error("read input twice");
+
+    const keyedRef = actorRef(
+      KeyedM,
+      loose({
+        get id() {
+          idReads += 1;
+
+          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- tests 1-shot getter single read
+          if (idReads > 1) throw oneShotErr;
+
+          return "doc-1";
+        },
+      }),
+    );
+
+    const ensured = rt.ensureActor(keyedRef);
+    assert.equal(idReads, 1);
+    assert.equal(
+      Option.match(ensured.getSnapshot(), { onNone: () => "", onSome: (s) => s.memory.id }),
+      "doc-1",
+    );
+
+    // B2: bad options.context string / typo refuses FlowError; 1-shot options.context reads once
+    assert.throws(() => actorRef(DoorMachine, "d", loose({ context: "abc" })), FlowError);
+    assert.throws(() => actorRef(DoorMachine, "d", loose({ typo: 1 })), FlowError);
+
+    let ctxReads = 0;
+
+    const optRef = actorRef(
+      DoorMachine,
+      "d",
+      loose({
+        get context() {
+          ctxReads += 1;
+
+          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- tests 1-shot getter single read
+          if (ctxReads > 1) throw oneShotErr;
+
+          return {};
+        },
+      }),
+    );
+
+    assert.equal(ctxReads, 1);
+    assert.ok(optRef.machine === DoorMachine);
+
+    // Nit: onEmit nested path keeps slot keys; dispose(null|{typo:1}) rejects FlowError; ReadRow keeps URL
+    const doorActor = rt.ensureActor(actorRef(KeyedM, { id: "emit-check" }));
+
+    assert.throws(
+      () => doorActor.onEmit(loose({ slot: { bad: 123 } })),
+      (err) => err instanceof FlowError && err.diagnostics[0].path.join(".").includes("slot.bad"),
+    );
+
+    const nullDispose = await Effect.runPromiseExit(rt.dispose(loose(null)));
+    assert.ok(Exit.isFailure(nullDispose));
+    const typoDispose = await Effect.runPromiseExit(rt.dispose(loose({ typo: 1 })));
+    assert.ok(Exit.isFailure(typoDispose));
+
+    const urlRow = ReadRow.Ready({
+      data: new URL("https://example.com"),
+      key: [],
+      predicted: false,
+    });
+
+    assert.ok(ReadRow.$is("Ready")(urlRow) && urlRow.data instanceof URL);
+    await Effect.runPromise(rt.dispose());
   });
 });

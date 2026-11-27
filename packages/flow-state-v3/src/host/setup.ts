@@ -1,9 +1,10 @@
-import { Array as Arr, Context, Layer, Option, Predicate, Schema } from "effect";
+import { Array as Arr, Context, Effect, Layer, Option, Predicate, Result, Schema } from "effect";
 import type { Compiled } from "../core/compiled.ts";
+import { intakeWithCause } from "../core/intake.ts";
 import * as Construction from "../compiled-of.ts";
 import { compiledOf } from "../compiled-of.ts";
 import { malformedOf } from "../core/well-formed.ts";
-import { FlowError, type Finding, flowError, flowErrorOf } from "../error.ts";
+import { FlowError, type Finding, flowError, flowErrorOf, invalid } from "../error.ts";
 import type { Machine } from "../definition.ts";
 import type { RequirementsOfDefinition } from "../fragment-types.ts";
 import type { ActorRef } from "./refs.ts";
@@ -226,4 +227,30 @@ export const runtimeConfigOf = (
       safe.persistence.captureMs === undefined ? {} : { captureMs: safe.persistence.captureMs };
 
   return safeConfig;
+};
+
+const DisposeOptionsSchema = Schema.Struct({
+  forget: Schema.optionalKey(Schema.UndefinedOr(Schema.Boolean)),
+});
+
+/**
+ * Admits `runtime.dispose(options)` once safely, returning whether saved data should be forgotten.
+ */
+export const admitDisposeForget = (
+  // FLOW_STATE_ALLOW_UNKNOWN: external runtime.dispose(options) argument validated once before close.
+  options: unknown,
+) => {
+  if (options === undefined) return Effect.succeed(false);
+
+  const parsed = intakeWithCause(DisposeOptionsSchema, options, ["dispose"], "configuration");
+
+  if (Result.isFailure(parsed))
+    return Effect.fail(flowErrorOf(parsed.failure.findings, parsed.failure.thrown));
+
+  const liftedValue = parsed.success.lifted;
+
+  if (liftedValue instanceof Map || liftedValue instanceof Set || Array.isArray(liftedValue))
+    return Effect.fail(flowError([invalid(["dispose"], "WrongKind", { about: "configuration" })]));
+
+  return Effect.succeed(parsed.success.value.forget === true);
 };

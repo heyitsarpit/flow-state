@@ -1,13 +1,14 @@
-import { Option, Result } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 import { inputFieldsOf, LOCAL_PREFIX, refName } from "../core/identity.ts";
+import { lift } from "../core/intake.ts";
 import type { ActorId } from "../core/world.ts";
 import type { ActorRef, AnyDefinition, Machine } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import type { ContextRefs } from "./context-refs.ts";
 import { entry } from "../entry.ts";
-import { flowError, raise } from "../error.ts";
+import { flowError, flowErrorOf, invalid, raise } from "../error.ts";
 import { made, madeOf } from "../made.ts";
-import { compiledOf } from "../compiled-of.ts";
+import { compiledOf, type MachineInternals } from "../compiled-of.ts";
 
 export type { ActorRef } from "../definition.ts";
 
@@ -24,6 +25,62 @@ export type RefName<D extends AnyDefinition, N> = [keyof Parts<D>["Input"]] exte
         : N
     : never
   : Parts<D>["Input"];
+
+// FLOW_STATE_ALLOW_UNKNOWN: external record fields checked safely at actorRef boundaries.
+type UntrustedField = unknown;
+
+const isPlainRecord = (value: UntrustedField): value is Readonly<Record<string, UntrustedField>> =>
+  Predicate.isObject(value) &&
+  !Array.isArray(value) &&
+  !Predicate.isFunction(value) &&
+  !(
+    value instanceof Map ||
+    value instanceof Set ||
+    Predicate.isDate(value) ||
+    Predicate.isRegExp(value)
+  );
+
+const ContextRefMapSchema = Schema.Record(
+  Schema.String,
+  Schema.declare((candidate: UntrustedField): candidate is ActorRef => {
+    void candidate;
+
+    return true;
+  }),
+);
+
+const refContextOf = (rawOptions: UntrustedField) => {
+  if (rawOptions === undefined) return {};
+
+  const lifted = lift(rawOptions, ["actorRef", "options"]);
+
+  if (Result.isFailure(lifted))
+    return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+  const safeOpts = lifted.success.value;
+
+  if (lifted.success.cycles.length > 0 || !isPlainRecord(safeOpts))
+    return raise(flowError([invalid(["actorRef", "options"], "WrongKind", { about: "ref" })]));
+
+  for (const extraKey of Object.keys(safeOpts))
+    if (extraKey !== "context")
+      return raise(
+        flowError([
+          invalid(["actorRef", extraKey], "UnknownField", { name: extraKey, about: "ref" }),
+        ]),
+      );
+
+  const rawContext = Object.hasOwn(safeOpts, "context") ? safeOpts["context"] : undefined;
+
+  if (rawContext === undefined) return {};
+
+  if (!isPlainRecord(rawContext))
+    return raise(flowError([invalid(["actorRef", "context"], "WrongKind", { about: "ref" })]));
+
+  return Result.getOrElse(Schema.decodeUnknownResult(ContextRefMapSchema)(rawContext), () =>
+    raise(flowError([invalid(["actorRef", "context"], "WrongKind", { about: "ref" })])),
+  );
+};
 
 /**
  * Names a shared actor. Inert.
@@ -49,6 +106,10 @@ export const actorRef = entry(
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: a ref with no context uses its machine entry's wiring
     options?: { readonly context: ContextRefs<Parts<D>["Slots"]> },
   ): ActorRef<D> => {
+    const machineCard = madeOf<MachineInternals>("machine")(machine, ["machine"]);
+
+    if (Result.isFailure(machineCard)) return raise(flowError([machineCard.failure]));
+
     // A machine that declares props has only local actors: no ref names a shared one.
     if (compiledOf(machine).props.checks.size > 0)
       raise(
@@ -61,12 +122,7 @@ export const actorRef = entry(
         ]),
       );
 
-    return refOf(
-      machine,
-      nameOrValue,
-      // An untyped caller's options may lack `context`: such a ref uses its entry's wiring too.
-      options?.context === undefined ? {} : slotRefs(options.context),
-    );
+    return refOf(machine, nameOrValue, refContextOf(options));
   },
 );
 
@@ -99,11 +155,20 @@ export const refOf = <D extends AnyDefinition>(
   value: unknown,
   context: Readonly<Record<string, ActorRef>>,
 ): ActorRef<D> => {
+  const lifted = lift(value, ["actorRef", "value"]);
+
+  if (Result.isFailure(lifted))
+    return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+  if (lifted.success.cycles.length > 0)
+    return raise(flowError([invalid(["actorRef", "value"], "WrongKind", { about: "ref" })]));
+
+  const safeValue = lifted.success.value;
   const copiedContext = { ...context };
 
-  return made("ref", REFS, { machine, value, context: copiedContext }, {
+  return made("ref", REFS, { machine, value: safeValue, context: copiedContext }, {
     machine,
-    value,
+    value: safeValue,
     context: copiedContext,
   } satisfies RefInternals<D>);
 };
@@ -116,13 +181,6 @@ export const refInternalsOf = <D extends AnyDefinition>(ref: ActorRef<D>): RefIn
   Result.getOrElse(madeOf<RefInternals<D>>("ref")(ref, ["ref"]), (finding) =>
     raise(flowError([finding])),
   ).internals;
-
-// A ref's context refs as the runtime reads them: a ref by slot name. The typed form checks each
-// ref's provider.
-const slotRefs = <Cx>(refs: ContextRefs<Cx>) =>
-  // SAFETY: ContextRefs<Cx> is a record of refs keyed by slot name, so it is the wide record.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a mapped type over a generic key set does not assign to its record (a TypeScript limit)
-  refs as Readonly<Record<string, ActorRef>>;
 
 /**
  * The identity a ref names, checked: a value's input fields by their Schemas, a literal name by

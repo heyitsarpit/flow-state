@@ -86,7 +86,13 @@ export const makeWiring = (
   // the slot declares; with the overrides the default's ref gives.
   const slotProvider = (compiled: Compiled, own: ReadonlyMap<string, ActorId>, slot: string) => {
     const declared = compiled.context.get(slot)?.provider;
-    const ref = defaults.get(compiled.id)?.[slot];
+    const slotDefaults = defaults.get(compiled.id);
+
+    const ref =
+      slotDefaults !== undefined && Object.hasOwn(slotDefaults, slot)
+        ? slotDefaults[slot]
+        : undefined;
+
     const given = own.get(slot);
 
     const provider = given ?? (ref === undefined ? undefined : providerOf(compiled.id, slot, ref));

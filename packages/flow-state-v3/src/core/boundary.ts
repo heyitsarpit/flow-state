@@ -451,20 +451,28 @@ const parserCaches = {
   error: makePair(),
   ignore: makePair(),
   preserve: makePair(),
+  unset: makePair(),
 };
 
+const groupFor = (rawExcess: Value) => {
+  if (rawExcess === undefined) return parserCaches.unset;
+
+  if (rawExcess === "error") return parserCaches.error;
+
+  if (rawExcess === "ignore") return parserCaches.ignore;
+
+  if (rawExcess === "preserve") return parserCaches.preserve;
+
+  return undefined;
+};
+
+const hasOnlyKnownParseKeys = (parseOptions: SchemaAST.ParseOptions) =>
+  Object.keys(parseOptions).every((optKey) => optKey === "onExcessProperty" || optKey === "errors");
+
 const cacheFor = (parseOptions: SchemaAST.ParseOptions) => {
-  const rawExcess: Value = parseOptions.onExcessProperty;
+  if (!hasOnlyKnownParseKeys(parseOptions)) return undefined;
 
-  const group = (() => {
-    if (rawExcess === undefined || rawExcess === "error") return parserCaches.error;
-
-    if (rawExcess === "ignore") return parserCaches.ignore;
-
-    if (rawExcess === "preserve") return parserCaches.preserve;
-
-    return undefined;
-  })();
+  const group = groupFor(parseOptions.onExcessProperty);
 
   if (group === undefined) return undefined;
 

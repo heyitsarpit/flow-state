@@ -47,17 +47,22 @@ const decodeHandlerRecord = (
     raise,
   );
 
-const validateHandlerTree = (root: EmitHandlers, path: ReadonlyArray<string | number>) => {
-  const stack: Array<EmitHandlers> = [root];
+const validateHandlerTree = (root: EmitHandlers, basePath: ReadonlyArray<string | number>) => {
+  const stack: Array<{
+    readonly node: EmitHandlers;
+    readonly path: ReadonlyArray<string | number>;
+  }> = [{ node: root, path: basePath }];
 
   for (let current = stack.pop(); current !== undefined; current = stack.pop())
-    for (const [slotKey, entryValue] of Object.entries(current)) {
+    for (const [slotKey, entryValue] of Object.entries(current.node)) {
       if (entryValue === undefined || Predicate.isFunction(entryValue)) continue;
 
-      if (!isRecord(entryValue))
-        return raise(flowError([invalid([...path, slotKey], "WrongKind", { about: "emit" })]));
+      const at = [...current.path, slotKey];
 
-      stack.push(decodeHandlerRecord(entryValue, [...path, slotKey]));
+      if (!isRecord(entryValue))
+        return raise(flowError([invalid(at, "WrongKind", { about: "emit" })]));
+
+      stack.push({ node: decodeHandlerRecord(entryValue, at), path: at });
     }
 };
 

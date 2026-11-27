@@ -245,7 +245,11 @@ export const declaredSlotsOf = (
   for (const { name, at, value } of rawEntries) {
     const rawPlacement = placedBy(value);
 
-    if (Option.isNone(rawPlacement)) continue;
+    if (Option.isNone(rawPlacement)) {
+      findings.push(invalid(slotPath(name, at), "WrongKind", { about: "placement" }));
+
+      continue;
+    }
 
     slots.push({
       name,

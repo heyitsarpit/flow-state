@@ -22,7 +22,6 @@ import type { Tokens } from "./event-tokens.ts";
 import type { GuardTokens, Placed, PortTokens, Subroutine, Trait } from "./fragment-types.ts";
 import type { EmitsConfig } from "./declaration-of.ts";
 import { declareFragment } from "./definition.ts";
-import { is } from "./config.ts";
 import { builder, door } from "./entry.ts";
 import { type Finding, invalid, refuseWithCause } from "./error.ts";
 import type { Callback, Exit, GuardPort, OptionalCallback, OptionalGuard } from "./flow.ts";
@@ -284,26 +283,11 @@ const fragmentOf = (kind: "trait" | "subroutine", raw: unknown, body: BodyFuncti
     guards: guardTokensOf(owner, [...guards.keys()]),
   };
 
-  // RETURN_TYPE: the written body with its declared default, as the compiler reads every body.
-  const rooted: BodyFunction = (handed): AnyBody => {
-    const written = body(handed);
-
-    const start = Option.filter(
-      Option.flatMap(Option.fromUndefinedOr(defaultState), (name) =>
-        Option.fromUndefinedOr(handed.S[name]),
-      ),
-      is.state,
-    );
-
-    return written.default === undefined && Option.isSome(start)
-      ? { ...written, default: start.value }
-      : written;
-  };
-
   const exitEntries = new Map([...exits].map(([name, entry]) => [name, entry.entry]));
 
   const extras: FragmentExtras = {
     tokens,
+    defaultState: Option.fromUndefinedOr(defaultState),
     facts: (compile, written) => ({
       kind,
       exits: exitEntries,
@@ -313,9 +297,7 @@ const fragmentOf = (kind: "trait" | "subroutine", raw: unknown, body: BodyFuncti
     }),
   };
 
-  const checkedBody = Predicate.isFunction(body) ? rooted : body;
-
-  const compiled = builtOrRaise(compiledFrom(definition, checkedBody, Option.some(extras)));
+  const compiled = builtOrRaise(compiledFrom(definition, body, Option.some(extras)));
 
   const { each, resumable, resetOn, plain } = placementsOf({ fragment: compiled, events: hosted });
 

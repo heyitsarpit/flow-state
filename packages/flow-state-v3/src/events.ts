@@ -95,7 +95,11 @@ const eventToken = (definition: string, owner: symbol, tag: string, fields: Fiel
                 checks
                   .filter(
                     ([name, is]) =>
-                      !is(Predicate.hasProperty(lifted, name) ? lifted[name] : undefined),
+                      !is(
+                        Predicate.isObject(lifted) && Object.hasOwn(lifted, name)
+                          ? lifted[name]
+                          : undefined,
+                      ),
                   )
                   .map(([name]) => name)
                   .slice(0, 1),

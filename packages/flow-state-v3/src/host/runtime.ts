@@ -1,18 +1,6 @@
-import {
-  Cause,
-  Context,
-  Deferred,
-  Duration,
-  Effect,
-  Layer,
-  Option,
-  Predicate,
-  Result,
-  Scope,
-} from "effect";
+import { Cause, Context, Deferred, Duration, Effect, Layer, Option, Result, Scope } from "effect";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import type { Evidence } from "../core/evidence.ts";
-import { lift } from "../core/intake.ts";
 import { Input, Stored } from "../core/step.ts";
 import { endedBy, isStopped, Verdict } from "../core/life.ts";
 import type { ActorId, Use, Wiring } from "../core/world.ts";
@@ -71,6 +59,7 @@ export {
 } from "./setup.ts";
 
 import {
+  admitDisposeForget,
   type App,
   callFailure,
   type DefsOf,
@@ -493,18 +482,7 @@ export const buildRuntime = <R = never, A extends App = App>(
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public option: an omitted option keeps saved data
       (options?: { readonly forget?: boolean }) =>
         Effect.gen(function* () {
-          const forgetting = yield* Effect.suspend(() => {
-            if (options === undefined) return Effect.succeed(false);
-
-            const lifted = lift(options, ["dispose"]);
-
-            if (Result.isFailure(lifted))
-              return Effect.fail(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
-
-            const safe = lifted.success.value;
-
-            return Effect.succeed(Predicate.hasProperty(safe, "forget") && safe.forget === true);
-          });
+          const forgetting = yield* admitDisposeForget(options);
 
           if (forgetting) close.wantForget();
           emits.clear();

@@ -284,21 +284,27 @@ const seal = (root: Container, dataOnly = false) => {
  * A value frozen deeply, as a made value's face is: for what Flow keeps off a face and must not
  * change, such as a definition's declaration.
  */
-export const frozen = <A extends Container>(value: A) => {
-  seal(value);
+// RETURN_TYPE: preserves the caller's frozen container type while sealing pre-frozen root collections.
+export function frozen<A extends Container>(value: A): A;
+export function frozen(value: Container) {
+  const safe = Option.getOrElse(unsealedCollection(value), () => value);
+  seal(safe);
 
-  return value;
-};
+  return safe;
+}
 
 /**
  * Freezes reachable plain objects/arrays/Maps/Sets via own data properties only, never invoking
  * user accessor getters a second time.
  */
-export const freezeData = <A extends Container>(value: A) => {
-  seal(value, true);
+// RETURN_TYPE: preserves the caller's frozen container type while sealing pre-frozen root collections.
+export function freezeData<A extends Container>(value: A): A;
+export function freezeData(value: Container) {
+  const safe = Option.getOrElse(unsealedCollection(value), () => value);
+  seal(safe, true);
 
-  return value;
-};
+  return safe;
+}
 
 // A made value, carded and frozen, typed as what it now is: its face and its kind's brand.
 // RETURN_TYPE: the made value's type, which its face and kind fix.

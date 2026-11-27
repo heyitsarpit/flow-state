@@ -214,5 +214,10 @@ describe("a value deeper than the call stack (Codec R6)", () => {
       expect(issuesCount(allFailed.failure)).toBe(1);
       expect(String(allFailed.failure)).not.toEqual(String(firstFailed.failure));
     }
+
+    const undefinedExcess = parserOf(Box, { errors: "all" });
+
+    expect(undefinedExcess({ a: 1, b: 2, extra: 3 })).toEqual(Result.succeed({ a: 1, b: 2 }));
+    expect(Result.isFailure(strictAll({ a: 1, b: 2, extra: 3 }))).toBe(true);
   });
 });

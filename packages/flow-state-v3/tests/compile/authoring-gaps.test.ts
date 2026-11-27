@@ -898,5 +898,56 @@ describe("construction trust across operations, builders, fragments, and app ent
         ),
       ).some(([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind"),
     ).toBe(true);
+
+    // B1: fragment () => null refuses WrongKind (not BodyThrew), 1-shot default getter reads once.
+    expect(
+      refusal(() =>
+        subroutine(
+          { id: "Gaps/SubFnReturnsNull", states: ["A"], default: "A", hostEvents: {} },
+          () => loose(null),
+        ),
+      ),
+    ).toEqual([["InvalidConfiguration", "WrongKind", ""]]);
+
+    let subDefReads = 0;
+
+    const subOneShotDefault = subroutine(
+      { id: "Gaps/SubOneShotDefault", states: ["A"], default: "A", hostEvents: {} },
+      ({ S }) =>
+        loose({
+          get default() {
+            subDefReads += 1;
+
+            if (subDefReads > 1) throw secondRead;
+
+            return S.A;
+          },
+        }),
+    );
+
+    expect(subDefReads).toBe(1);
+    expect(subOneShotDefault.id).toBe("Gaps/SubOneShotDefault");
+
+    const subOmittedDefault = subroutine(
+      { id: "Gaps/SubOmittedDefault", states: ["A"], default: "A", hostEvents: {} },
+      () => ({}),
+    );
+
+    expect(subOmittedDefault.id).toBe("Gaps/SubOmittedDefault");
+
+    // B3: Flow.state options/traits rejects invalid trait entries and excess option keys.
+    const badStateOpts = refusal(() =>
+      definition(
+        loose({
+          id: "Gaps/BadFlowStateOpts",
+          states: [{ A: Flow.state({}, loose({ traits: { t: 123, u: {} }, typo: 1 })) }],
+          events: {},
+        }),
+      ),
+    );
+
+    expect(badStateOpts.length).toBeGreaterThan(0);
+    expect(badStateOpts.some(([, reason]) => reason === "UnknownField")).toBe(true);
+    expect(badStateOpts.some(([, reason]) => reason === "WrongKind")).toBe(true);
   });
 });

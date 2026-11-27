@@ -83,7 +83,11 @@ const isJsOpaque = (value: WeakKey) =>
   value instanceof RegExp ||
   value instanceof Error ||
   ArrayBuffer.isView(value) ||
-  value instanceof ArrayBuffer;
+  value instanceof ArrayBuffer ||
+  (Predicate.isObject(value) &&
+    (Object.getPrototypeOf(value) === URL.prototype ||
+      Object.getPrototypeOf(value) === URLSearchParams.prototype) &&
+    Reflect.ownKeys(value).length === 0);
 
 type RuntimeRecord = Readonly<Record<PropertyKey, Value>>;
 

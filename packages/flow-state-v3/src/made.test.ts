@@ -62,5 +62,8 @@ describe("made trust and sealing", () => {
     Reflect.setPrototypeOf(unfrozenSpoof, spoofProto);
 
     expect(madeOf("definition")(unfrozenSpoof, [])._tag).toBe("Failure");
+
+    const sealedRootMap = frozen(preFrozenMap);
+    expect(() => sealedRootMap.set("root", 9)).toThrow();
   });
 });

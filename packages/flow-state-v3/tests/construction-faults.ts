@@ -219,7 +219,7 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/events.ts",
-        find: "!is(Predicate.hasProperty(lifted, name) ? lifted[name] : undefined)",
+        find: "!is(\n                        Predicate.isObject(lifted) && Object.hasOwn(lifted, name)\n                          ? lifted[name]\n                          : undefined,\n                      )",
         replace: "!is((given as Record<string, unknown>)[name])",
       },
     ],

@@ -43,7 +43,8 @@ export const nameOfValue = (compiled: Compiled, value: unknown) => {
   const input: Record<string, unknown> = {};
 
   for (const field of inputFieldsOf(compiled)) {
-    const given = Predicate.hasProperty(value, field.name) ? value[field.name] : undefined;
+    const given =
+      Predicate.isObject(value) && Object.hasOwn(value, field.name) ? value[field.name] : undefined;
 
     if (!field.is(given)) return Result.fail(Option.some(field.name));
     input[field.name] = given;

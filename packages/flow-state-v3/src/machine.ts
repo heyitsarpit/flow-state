@@ -15,7 +15,7 @@ import { leavingFindings, slotsOf } from "./compile-slots.ts";
 import type { AnyDefinition, Machine } from "./definition.ts";
 import type { Fields } from "./contract.ts";
 import type { BodyTokens, MachineBody } from "./derive.ts";
-import { admitBody, AdmittedBody, inDeclarationOrder } from "./config.ts";
+import { admitBody, AdmittedBody, inDeclarationOrder, is } from "./config.ts";
 import { type Finding, invalid, refuse } from "./error.ts";
 import { builder, type Callable, door } from "./entry.ts";
 import { internalsOf, type KindOf, made, madeOf, ownerOf } from "./made.ts";
@@ -230,6 +230,7 @@ const qualifiedOperations = (slotName: string, fragment: Compiled) =>
  */
 export type FragmentExtras = {
   readonly tokens: Values;
+  readonly defaultState: Option.Option<string>;
   readonly facts: (compile: Compile, body: AnyBody) => FragmentFacts;
 };
 
@@ -462,8 +463,29 @@ export const compiledFrom = (
         cause: Option.fromUndefinedOr(partialCauses[0]),
       });
     },
-    Ready: ({ config, bodyErrors }) =>
-      compileReady(definition, internals, owner, reactor, propsReactor, extras, config, bodyErrors),
+    Ready: ({ config, bodyErrors }) => {
+      const startToken = Option.flatMap(extras, (e) =>
+        Option.flatMap(e.defaultState, (name) =>
+          Option.filter(Option.fromUndefinedOr(handed.S[name]), is.state),
+        ),
+      );
+
+      const resolvedConfig =
+        config.default === undefined && Option.isSome(startToken)
+          ? { ...config, default: startToken.value }
+          : config;
+
+      return compileReady(
+        definition,
+        internals,
+        owner,
+        reactor,
+        propsReactor,
+        extras,
+        resolvedConfig,
+        bodyErrors,
+      );
+    },
   });
 };
 
