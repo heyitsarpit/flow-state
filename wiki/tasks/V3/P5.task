@@ -495,6 +495,33 @@ tasks
             Traps: O.x.subscribe literal needs subscribe/catchUp before unannotated reconnect.while for err inference;
             Feed.multiplex needs startImmediately: true plus stale-epoch guard during linger; Fake.stream broadcasts
             across a Set per (contractId, keyText) for DuplicateSession.
+        comment     2026-11-27T21:55:28Z
+            Not handed over: 30 full-suite failures outside the @task.V3.T154 baseline, all from the stream build, and
+            docs:build fails. Status stays in_progress. HEAD 3b95ca63b.
+            - Fixed: the 3 red stream tests. Waiting and PageResume were red at 6f76f1300 and green at 1a4ec1b65 (tests
+              now hold a use, and the host reports a source's end before cleanup). AckStreamPull was red at 6f76f1300
+              and green at b5b773c43 (the test is now measured by evidence order). Also fixed the pageshow handler,
+              which dropped releasing calls (red on old core, green at 54ee193af). New
+              Stories: tests/streams/source-end-release.test.ts.
+            - Rulings: decided-by-builder tags in @spec.Streams R7 (a session keeps no actor) and R8 (a source's end is
+              told before cleanup). Spec, Records and catalog synced at 03825a237.
+            - Gates at HEAD: check 0 errors, 11 no-large-production-file warnings (inherited from the build, 502-736
+              lines); tests/types 261/261; streams 32/32; nub run test exit 1, 27648 passed, 84 failed (52 T154
+              CLI/catalog, 2 faults fixed after the run, 30 others); docs:build exit 1.
+            - Next, in order: 1) Feed.live/down/more/done/gone/callback/multiplex aren't registered entries and
+              testing.isStreamWord isn't a door (tests/surface/surface.test.ts 18, doors 1). 2) The Types I4 crossings
+              need naming or their casts removed: stream-rows#failureOfSession, internals#openStoreListen,
+              multiplex#providedConnect and #connectEffect, compiled-parts#internals and #schedule (surface/derivation
+              7). 3) Ten planted-fault finds are stale in entry-releases, entry-writes, serve, issues-of and testing/run
+              (faults.test). 4) stream-bookmarks.ts writes an incarnation (turn-parts, Changes R11). 5) FeedFailure is
+              in no fixture (stories/tooling). 6) Silent drops in home/search fixtures (stories/silent-drops). 7)
+              home/hub format-5 restore, then compile/construction-value. 8) definition lost its doc comment
+              (docs:build). 9) The user decides the 11 large-file warnings: split cohesively, or accept
+              per tools/lint-bomb/FLOW-STATE.md.
+            - Sidecars: traces accepted (1, 2), its no-loss reading taken over its 'user decides' (changed). Correctness
+              review: pageshow drop accepted and fixed; clean end self-interrupt accepted and fixed (awaitCall);
+              Success-after-report and pagehide-window low risk, noted. Style review: weak assert and pull gate
+              accepted; boolean protocol, judge reuse and comments rejected.
     T24
         title       Entity store
         status      draft
