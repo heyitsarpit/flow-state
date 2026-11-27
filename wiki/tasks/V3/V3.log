@@ -625,3 +625,7 @@ note 2026-11-27T18:33:15Z
 note 2026-11-27T18:44:43Z
     T25 req re-review 3 (3e8e78a19): ISSUES (2 tiny blockers: i.path.includes & streams.test-d.ts paired-refusals).
     Routed to quick fix round 4.
+
+note 2026-11-27T18:49:02Z
+    T25 requirements PASS at afae84f45 (verdict 243559424). Paused per user weekly-quota stop; resume straight into T25
+    Phase 2 build.
