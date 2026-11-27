@@ -39,25 +39,33 @@ const opProducesTag = (compiled: Compiled, activeOps: ReadonlySet<string>, tag: 
   return false;
 };
 
+const leafScheduleEventsOf = (compiled: Compiled, leaf: string) => {
+  const events = new Set<string>();
+
+  for (const sched of compiled.rootSchedules) events.add(sched.send);
+
+  for (const p of compiled.states.get(leaf)?.chain ?? []) {
+    for (const sched of compiled.states.get(p)?.schedules ?? []) events.add(sched.send);
+  }
+
+  return events;
+};
+
 const eventCanOccurInTerminal = (
   compiled: Compiled,
-  levelPath: string,
   tag: string,
   externalEvents: Option.Option<ReadonlySet<string>>,
   activeOps: ReadonlySet<string>,
-) => {
-  const scheds =
-    levelPath === "" ? compiled.rootSchedules : (compiled.states.get(levelPath)?.schedules ?? []);
-
-  return (
-    (Option.isSome(externalEvents) && externalEvents.value.has(tag)) ||
-    compiled.events.get(tag)?.public === true ||
-    compiled[InternalsId].reactions.some((r) => r.event.event === tag) ||
-    compiled[InternalsId].propReactions.some((r) => r.event.event === tag) ||
-    scheds.some((sched) => sched.send === tag) ||
-    opProducesTag(compiled, activeOps, tag)
-  );
-};
+  leafScheduleEvents: ReadonlySet<string>,
+) =>
+  Option.match(externalEvents, {
+    onSome: (raised) => raised.has(tag),
+    onNone: () => compiled.events.get(tag)?.public === true,
+  }) ||
+  compiled[InternalsId].reactions.some((r) => r.event.event === tag) ||
+  compiled[InternalsId].propReactions.some((r) => r.event.event === tag) ||
+  leafScheduleEvents.has(tag) ||
+  opProducesTag(compiled, activeOps, tag);
 
 const makeProof = (compiled: Compiled, terminal: string, offender: string) => ({
   machineId: compiled.id,
@@ -93,12 +101,56 @@ const proveTerminalOnLeaf = (
   activeOps: ReadonlySet<string>,
   proofs: Array<TerminalProof>,
 ) => {
-  for (const [lvlPath, level] of levelsForLeaf(compiled, leaf)) {
+  const leafSchedules = leafScheduleEventsOf(compiled, leaf);
+
+  for (const [, level] of levelsForLeaf(compiled, leaf)) {
     for (const [tag, alts] of level) {
-      if (!eventCanOccurInTerminal(compiled, lvlPath, tag, externalEvents, activeOps)) continue;
+      if (!eventCanOccurInTerminal(compiled, tag, externalEvents, activeOps, leafSchedules))
+        continue;
 
       for (const alt of alts) proveAltAgainstTerminal(compiled, terminal, leaf, tag, alt, proofs);
     }
+  }
+};
+
+const altLeavesTerminal = (alt: Alternative, terminal: string) =>
+  Option.isSome(alt.exit) || targetLeavesTerminal(alt.target, terminal);
+
+const proveOneSlotCallbacks = (
+  compiled: Compiled,
+  slot: Compiled["slots"][number],
+  reach: ReachState,
+  terminal: string,
+  leaf: string,
+  proofs: Array<TerminalProof>,
+) => {
+  const subReach = computeReachability(
+    slot.fragment,
+    Option.some(reach.raises.get(slot.name) ?? new Set<string>()),
+  );
+
+  for (const [cbName, cbAlts] of slot.callbacks) {
+    if (!subReach.notifies.has(cbName)) continue;
+
+    for (const alt of cbAlts) {
+      if (altCanFireFromLeaf(alt, leaf) && altLeavesTerminal(alt, terminal)) {
+        proofs.push(makeProof(compiled, terminal, `${slot.fragment.id} (${cbName})`));
+      }
+    }
+  }
+};
+
+const proveSlotCallbacksForTerminal = (
+  compiled: Compiled,
+  reach: ReachState,
+  terminal: string,
+  leaf: string,
+  proofs: Array<TerminalProof>,
+) => {
+  for (const slot of compiled.slots) {
+    if (slot.callbacks.size === 0 || (slot.at !== "" && !atOrBelow(leaf, slot.at))) continue;
+
+    proveOneSlotCallbacks(compiled, slot, reach, terminal, leaf, proofs);
   }
 };
 
@@ -118,6 +170,18 @@ const proveSubroutineExitsForTerminal = (
   }
 };
 
+const pushUniqueProofs = (own: ReadonlyArray<TerminalProof>, proofs: Array<TerminalProof>) => {
+  const seen = new Set<string>();
+
+  for (const proof of own) {
+    const key = `${proof.terminal}\0${proof.offender}`;
+
+    if (seen.has(key)) continue;
+    seen.add(key);
+    proofs.push(proof);
+  }
+};
+
 const proveOwnTerminals = (
   compiled: Compiled,
   reach: ReachState,
@@ -126,15 +190,20 @@ const proveOwnTerminals = (
 ) => {
   if (Option.isNone(compiled.rules) || compiled.rules.value.terminals.length === 0) return;
 
+  const own: Array<TerminalProof> = [];
+
   for (const terminal of compiled.rules.value.terminals) {
     for (const [leaf, node] of compiled.states) {
       if (node.children.length === 0 && atOrBelow(leaf, terminal)) {
-        proveTerminalOnLeaf(compiled, terminal, leaf, externalEvents, reach.activeOps, proofs);
+        proveTerminalOnLeaf(compiled, terminal, leaf, externalEvents, reach.activeOps, own);
+        proveSlotCallbacksForTerminal(compiled, reach, terminal, leaf, own);
       }
     }
 
-    proveSubroutineExitsForTerminal(compiled, terminal, proofs);
+    proveSubroutineExitsForTerminal(compiled, terminal, own);
   }
+
+  pushUniqueProofs(own, proofs);
 };
 
 const collectUnreachableRuleWarnings = (

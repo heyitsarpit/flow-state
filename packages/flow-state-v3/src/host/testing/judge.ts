@@ -6,7 +6,7 @@ import type {
   Values,
 } from "../../core/compiled.ts";
 import { Evidence } from "../../core/evidence.ts";
-import { type AddressKey, type Instance, ROOT } from "../../core/instances.ts";
+import { addressKey, type AddressKey, type Instance, ROOT } from "../../core/instances.ts";
 import {
   publishedMetaOf,
   type ScopeOpsMap,
@@ -50,6 +50,7 @@ type EvalEnv = {
   readonly rulesById: ReadonlyMap<string, CompiledRules>;
   readonly off: ReadonlySet<string>;
   readonly checked: Map<string, RuleObservation>;
+  readonly placed: Set<string>;
   readonly broken: Array<JudgeBreak>;
 };
 
@@ -105,8 +106,10 @@ const evalRule = (
 
   recordObservation(env, ruleId, meta.placement);
 
+  const checkFn = checkSlot.run;
+
   const ran = Result.try({
-    try: () => checkSlot.run(input),
+    try: () => checkFn(input),
     catch: (error) => error,
   });
 
@@ -262,6 +265,40 @@ const checkInstanceInvariants = (
   }
 };
 
+const markAncestors = (into: Set<AddressKey>, address: Instance["address"]) => {
+  for (let len = address.length; len >= 1; len -= 1) {
+    into.add(len === address.length ? addressKey(address) : addressKey(address.slice(0, len)));
+  }
+};
+
+const dirtyInstanceKeys = (
+  incarnation: Incarnation,
+  opsByInstance: ReadonlyMap<AddressKey, ScopeOpsMap>,
+  prev: LastChecked,
+) => {
+  const dirty = new Set<AddressKey>();
+
+  for (const [key, inst] of incarnation.instances) {
+    const prevInst = prev.incarnation.instances.get(key);
+
+    if (
+      prevInst !== inst ||
+      !sameScopeOps(
+        Option.fromUndefinedOr(prev.opsByInstance.get(key)),
+        Option.fromUndefinedOr(opsByInstance.get(key)),
+      )
+    ) {
+      markAncestors(dirty, inst.address);
+    }
+  }
+
+  for (const [key, prevInst] of prev.incarnation.instances) {
+    if (!incarnation.instances.has(key)) markAncestors(dirty, prevInst.address);
+  }
+
+  return dirty;
+};
+
 const checkAllInstanceInvariants = (
   env: EvalEnv,
   incarnation: Incarnation,
@@ -269,29 +306,25 @@ const checkAllInstanceInvariants = (
   prevChecked: Option.Option<LastChecked>,
   event: { readonly step: number; readonly tab: TabOpen; readonly record: TraceRecord },
 ) => {
+  let dirty: Option.Option<ReadonlySet<AddressKey>> | undefined;
+
   for (const instance of incarnation.instances.values()) {
     const frag = instance.slot.fragment;
     const fragRules = env.rulesById.get(frag.id) ?? Option.getOrUndefined(frag.rules);
 
     if (fragRules === undefined || fragRules.invariants.length === 0) continue;
 
-    const currInstOps = Option.fromUndefinedOr(opsByInstance.get(instance.at));
+    dirty ??= Option.map(prevChecked, (prev) =>
+      dirtyInstanceKeys(incarnation, opsByInstance, prev),
+    );
 
-    const unchanged =
-      Option.isSome(prevChecked) &&
-      prevChecked.value.incarnation.instances.get(instance.at) === instance &&
-      sameScopeOps(
-        Option.fromUndefinedOr(prevChecked.value.opsByInstance.get(instance.at)),
-        currInstOps,
-      );
-
-    if (unchanged) continue;
+    if (Option.isSome(dirty) && !dirty.value.has(instance.at)) continue;
 
     checkInstanceInvariants(
       env,
       incarnation,
       instance,
-      Option.getOrElse(currInstOps, () => EMPTY_SCOPE_OPS),
+      opsByInstance.get(instance.at) ?? EMPTY_SCOPE_OPS,
       fragRules,
       event,
     );
@@ -364,6 +397,9 @@ const judgeInstanceTurnPart = (
     Option.getOrUndefined(afterInst.slot.fragment.rules);
 
   const candidates = rules === undefined ? [] : matchingTurns(rules, part.tag);
+  const placement = placementPath(meta.after.actor.machine, afterInst);
+
+  env.placed.add(placement);
 
   if (candidates.length === 0) return;
 
@@ -378,8 +414,6 @@ const judgeInstanceTurnPart = (
     afterInst,
     meta.afterOps.byInstance.get(part.address) ?? EMPTY_SCOPE_OPS,
   );
-
-  const placement = placementPath(meta.after.actor.machine, afterInst);
 
   for (const trn of candidates) {
     const input: Values = Option.isSome(trn.on)
@@ -481,6 +515,17 @@ const handlePublishedEvent = (
   const prevChecked =
     ev.why === "Turn" ? Option.fromUndefinedOr(open.lastPub.get(key)) : Option.none<LastChecked>();
 
+  env.placed.add(incarnation.actor.machine);
+
+  if (
+    Option.isNone(prevChecked) ||
+    prevChecked.value.incarnation.instances !== incarnation.instances
+  ) {
+    for (const inst of incarnation.instances.values()) {
+      env.placed.add(placementPath(incarnation.actor.machine, inst));
+    }
+  }
+
   checkAllInstanceInvariants(env, incarnation, ops.byInstance, prevChecked, event);
   open.lastPub.set(key, { incarnation, opsByInstance: ops.byInstance });
 
@@ -560,6 +605,7 @@ export const judgeMachineRules = (options: {
     rulesById: options.rulesById,
     off: options.off,
     checked: new Map(),
+    placed: new Set(),
     broken: [],
   };
 
@@ -582,5 +628,6 @@ export const judgeMachineRules = (options: {
   return {
     broken: env.broken,
     observations: [...env.checked.values()],
+    placed: env.placed,
   };
 };

@@ -12,6 +12,7 @@ import {
   machine,
   rules,
   runtimeSetup,
+  subroutine,
   trait,
 } from "../../src/index.ts";
 import {
@@ -24,6 +25,7 @@ import {
   Story,
   StoryFailed,
   StoryScriptFault,
+  verdictOf,
 } from "../../src/host/testing/index.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Stepper, StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
@@ -852,5 +854,122 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit/freeze skippin
         (d) => d.code === "InvalidConfiguration" && d.details.reason === "RulesDiffer",
       ),
     ).toBe(true);
+  });
+
+  it("B2: re-judges parent fragment invariants reading nested child state even when parent Instance ref is unchanged", async () => {
+    const ChildSub = subroutine(
+      {
+        id: "NestedJudge/Child",
+        states: ["ZERO", "NONZERO"],
+        default: "ZERO",
+        hostEvents: { BumpChild: {} },
+      },
+      ({ S }) => ({
+        states: {
+          ZERO: { on: { BumpChild: S.NONZERO } },
+          NONZERO: {},
+        },
+      }),
+    );
+
+    const ParentSub = subroutine(
+      {
+        id: "NestedJudge/Parent",
+        states: [{ ACTIVE: ChildSub }],
+        default: "ACTIVE",
+        hostEvents: { BumpChild: {} },
+      },
+      ({ E }) => ({
+        states: { ACTIVE: { on: { BumpChild: { raise: [E.ACTIVE.BumpChild] } } } },
+      }),
+    ).rules(({ S }) => ({
+      invariants: {
+        ChildStaysZero: {
+          in: S.ACTIVE,
+          check: ({ state }) => state === "ACTIVE.ZERO",
+        },
+      },
+    }));
+
+    const NestedHostDef = definition({
+      id: "NestedJudge/Host",
+      states: [{ IN: ParentSub }],
+      events: { TriggerChild: {} },
+    });
+
+    const NestedHost = machine(NestedHostDef, ({ S, E }) => ({
+      default: S.IN,
+      states: { IN: { on: { TriggerChild: { raise: [E.IN.BumpChild] } } } },
+    }));
+
+    const hostRef = actorRef(NestedHost, "h1");
+
+    const setup = runtimeSetup({
+      app: app({ id: "nested-judge-app", machines: { h: NestedHost } }),
+    });
+
+    await expect(
+      Story.app(setup, { id: "rules/nested-parent-inv", fixtures: [], runRules })
+        .ensure(hostRef)
+        .send(hostRef, NestedHostDef.E.TriggerChild({}))
+        .run(),
+    ).rejects.toThrow(StoryFailed);
+  });
+
+  it("binds no `this` inside rule checks and catches expectBroken.where throws as RuleThrew", async () => {
+    const ThisDef = definition({
+      id: "ThisBind/Box",
+      states: ["A", "B"],
+      events: { Step: {} },
+    });
+
+    const ThisBox = machine(ThisDef, ({ S }) => ({
+      default: S.A,
+      states: { A: { on: { Step: S.B } }, B: {} },
+    })).rules(({ E, turn }) => ({
+      invariants: {
+        // FLOW_STATE_ALLOW_UNKNOWN: verifies check callbacks receive no wrapper `this` binding.
+        NoThisInv(this: unknown) {
+          return this === undefined;
+        },
+        AlwaysFail: () => false,
+      },
+      turns: {
+        // FLOW_STATE_ALLOW_UNKNOWN: verifies turn callbacks receive no wrapper `this` binding.
+        NoThisTurn: turn({
+          on: E.Step,
+          check(this: unknown) {
+            return this === undefined;
+          },
+        }),
+      },
+    }));
+
+    const r = actorRef(ThisBox, "t1");
+    const setup = runtimeSetup({ app: app({ id: "this-bind-app", machines: { box: ThisBox } }) });
+
+    const run = await Story.app(setup, {
+      id: "rules/no-this-and-where-throw",
+      fixtures: [],
+      runRules: [],
+    })
+      .rules({ expectBroken: [ThisBox.rules.AlwaysFail] })
+      .ensure(r)
+      .send(r, ThisDef.E.Step({}))
+      .run();
+
+    const threwVerdict = verdictOf(run, [], {
+      off: [],
+      expectBroken: [
+        {
+          rule: ThisBox.rules.AlwaysFail["~rule"],
+          where: () => {
+            throw new Error("where-boom");
+          },
+        },
+      ],
+    });
+
+    expect(threwVerdict.broken.some((b) => b.rule === "RuleThrew")).toBe(true);
   });
 });

@@ -31,7 +31,14 @@ const collectById = (apps: ReadonlyArray<{ readonly app: App }>) => {
   const byId = new Map<string, Compiled>();
 
   const visit = (compiled: Compiled) => {
-    if (!byId.has(compiled.id)) byId.set(compiled.id, compiled);
+    const existing = byId.get(compiled.id);
+
+    if (
+      existing === undefined ||
+      (Option.isNone(existing.rules) && Option.isSome(compiled.rules))
+    ) {
+      byId.set(compiled.id, compiled);
+    }
 
     for (const slot of compiled.slots) visit(slot.fragment);
   };
@@ -242,7 +249,7 @@ export const explain = Effect.fn("explain")(function* (options: {
           name: escaped(trn.name),
           on: Option.getOrElse(trn.on, () => null),
         })),
-        terminals: [...rules.terminals],
+        terminals: rules.terminals.map(escaped),
       },
     });
 
@@ -262,7 +269,7 @@ export const explain = Effect.fn("explain")(function* (options: {
   const termLine =
     rules.terminals.length === 0
       ? "  terminals: none"
-      : `  terminals: ${rules.terminals.join(", ")}`;
+      : `  terminals: ${rules.terminals.map(escaped).join(", ")}`;
 
   yield* Console.log([escaped(target.id), ...invLines, ...trnLines, termLine].join("\n"));
 });

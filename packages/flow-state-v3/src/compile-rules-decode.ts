@@ -1,7 +1,7 @@
 import { Option, Predicate, Result } from "effect";
 import { checkName } from "./construction.ts";
 import type { Values } from "./core/compiled.ts";
-import { isPlainCallback } from "./core/intake.ts";
+import { isPlainCallback, lift, type ReadFailure } from "./core/intake.ts";
 import type { AnyDefinition } from "./definition.ts";
 import { type Finding, invalid } from "./error.ts";
 import { slot } from "./handles.ts";
@@ -26,6 +26,7 @@ export type BuildEvaluation =
   | { readonly ok: true; readonly rawResult: Values; readonly identity: RuleSourceIdentity };
 
 export const RAW_TURNS = new WeakMap<Values, RawTurnSpec>();
+const TURN_READ_FAILURES = new WeakMap<RawTurnSpec, ReadFailure>();
 export const TOP_KEYS_WITH_TERMINALS = new Set(["invariants", "turns", "terminals"]);
 export const TOP_KEYS_TRAIT = new Set(["invariants", "turns"]);
 export const RULE_OBJ_KEYS = new Set(["in", "check"]);
@@ -36,16 +37,39 @@ const RESERVED_RULE_NAMES = new Set(["constructor", "rules", "__proto__"]);
 export const isPlainRecord = (
   // FLOW_STATE_ALLOW_UNKNOWN: authored rule object validated before trusting keys.
   value: unknown,
-): value is Values =>
-  Predicate.isObject(value) &&
-  !Array.isArray(value) &&
-  !Predicate.isFunction(value) &&
-  !(value instanceof Map || value instanceof Set);
+): value is Values => {
+  if (!Predicate.isObject(value) || Array.isArray(value)) return false;
+
+  // FLOW_STATE_ALLOW_UNKNOWN: compare authored object prototype by identity only.
+  const proto: unknown = Object.getPrototypeOf(value);
+
+  return proto === Object.prototype || proto === null;
+};
+
+export const readFailureOfSpec = (spec: RawTurnSpec) =>
+  Option.fromUndefinedOr(TURN_READ_FAILURES.get(spec));
 
 // FLOW_STATE_ALLOW_UNKNOWN: runtime descriptor handed to .rules(...) from turn({...}).
 const turnFn = (spec: unknown) => {
   const token = made("rule", Symbol("flow-state/turn-rule"), { "~rule": "" }, {});
-  RAW_TURNS.set(token, isPlainRecord(spec) ? spec : { "~invalidSpec": spec });
+  const lifted = lift(spec, []);
+
+  if (Result.isFailure(lifted)) {
+    const failedSpec: RawTurnSpec = {};
+
+    TURN_READ_FAILURES.set(failedSpec, lifted.failure);
+    RAW_TURNS.set(token, failedSpec);
+
+    return token;
+  }
+
+  if (lifted.success.cycles.length > 0 || !isPlainRecord(lifted.success.value)) {
+    RAW_TURNS.set(token, { "~invalidSpec": spec });
+
+    return token;
+  }
+
+  RAW_TURNS.set(token, lifted.success.value);
 
   return token;
 };
@@ -224,7 +248,27 @@ export const evaluateBuild = (
     };
   }
 
-  if (!isPlainRecord(evaluated.success)) {
+  const lifted = lift(evaluated.success, [id, "rules"]);
+
+  if (Result.isFailure(lifted)) {
+    return {
+      ok: false,
+      findings: [lifted.failure.finding],
+      cause: Option.some(lifted.failure.thrown),
+    };
+  }
+
+  const [firstCycle] = lifted.success.cycles;
+
+  if (firstCycle !== undefined) {
+    return {
+      ok: false,
+      findings: [invalid(firstCycle, "WrongKind", { about: "rules" })],
+      cause: Option.none(),
+    };
+  }
+
+  if (!isPlainRecord(lifted.success.value)) {
     return {
       ok: false,
       findings: [invalid([id, "rules"], "WrongKind", { about: "rules" })],
@@ -232,5 +276,5 @@ export const evaluateBuild = (
     };
   }
 
-  return { ok: true, rawResult: evaluated.success, identity };
+  return { ok: true, rawResult: lifted.success.value, identity };
 };

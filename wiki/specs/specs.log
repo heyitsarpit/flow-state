@@ -925,3 +925,6 @@ note 2026-11-27T13:14:39Z
 note 2026-11-27T13:14:39Z
     @spec.Types R9 (@task.V3.T137): Machine<D, N = never, Bare = false>, Branded rule token, rules(source, build) scoped
     to D | Machine<D>. Reverse: git history.
+
+note 2026-11-27T15:18:43Z
+    Types.spec (RuleName, CHECKS) and Host.spec (531 storyCompiled, 861 expectBroken) synced with build (@task.V3.T137).

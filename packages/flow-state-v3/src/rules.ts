@@ -9,7 +9,7 @@ import { flowError, invalid, raise } from "./error.ts";
 import type { EventToken } from "./event-tokens.ts";
 import type { FragmentDecl, Placement, SlotsOf } from "./fragment-types.ts";
 import { slot } from "./handles.ts";
-import { type Branded, made, madeOf, ownerOf } from "./made.ts";
+import { type Branded, made, madeOf } from "./made.ts";
 import type { Timers, TimersOf } from "./timer-types.ts";
 import type { StateToken } from "./tokens.ts";
 
@@ -318,28 +318,29 @@ export const compiledRulesEqual = (left: Compiled, right: Compiled) => {
   return false;
 };
 
+const readStringId = (
+  // FLOW_STATE_ALLOW_UNKNOWN: inspects runtime id field on validated Definition/Machine.
+  value: unknown,
+) => (Predicate.hasProperty(value, "id") && Predicate.isString(value.id) ? value.id : "");
+
 const resolveSource = (
   // FLOW_STATE_ALLOW_UNKNOWN: accepts Definition or Machine at the public door.
   source: unknown,
 ) => {
   const defCard = madeOf("definition")(source, ["source"]);
 
-  if (Result.isSuccess(defCard)) {
-    const id =
-      Predicate.hasProperty(source, "id") && Predicate.isString(source.id) ? source.id : "";
+  if (Result.isSuccess(defCard)) return { owner: defCard.success.owner, id: readStringId(source) };
 
-    return { owner: defCard.success.owner, id };
-  }
+  const mCard = madeOf("machine")(source, ["source"]);
 
-  const mCard = madeOf<{ readonly definition: AnyDefinition }>("machine")(source, ["source"]);
+  if (Result.isFailure(mCard)) return raise(flowError([mCard.failure]));
 
-  if (Result.isSuccess(mCard)) {
-    const innerDef = mCard.success.internals.definition;
+  const innerDef = Predicate.hasProperty(source, "definition") ? source.definition : undefined;
+  const defCard2 = madeOf("definition")(innerDef, ["source"]);
 
-    return { owner: ownerOf("definition", innerDef), id: innerDef.id };
-  }
+  if (Result.isFailure(defCard2)) return raise(flowError([defCard2.failure]));
 
-  return raise(flowError([mCard.failure]));
+  return { owner: defCard2.success.owner, id: readStringId(innerDef) };
 };
 
 // FLOW_STATE_ALLOW_UNKNOWN: converts a validated plain callback into its RawBuildFn signature cleanly.

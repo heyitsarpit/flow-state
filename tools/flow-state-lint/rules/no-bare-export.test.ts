@@ -21,10 +21,17 @@ const files: Record<string, { text: ReadonlyArray<string>; fires: ReadonlyArray<
       "export const RuledPrivate = BarePrivate.rules(() => ({ invariants: { Ok: () => true } }));",
       "export const DirectRuled = machine(Box, ({ S }) => ({ default: S.A })).rules(() => ({ invariants: { Ok: () => true } }));",
       "export const NoRulesExported = machine(Box, ({ S }) => ({ default: S.A }));",
+      "const AliasTarget = machine(Box, ({ S }) => ({ default: S.A }));",
+      "const AliasExport = AliasTarget;",
+      "export { AliasExport };", // fires
+      "export const DirectAliasExport = AliasTarget;", // fires
+      "export const RuledAliasTarget = AliasTarget.rules(() => ({ invariants: { Ok: () => true } }));",
+      "const UnruledAliasTarget = machine(Box, ({ S }) => ({ default: S.A }));",
+      "export const SafeAliasExport = UnruledAliasTarget;",
       "export const storyItem = Story.machine(DirectRuled, { id: 's', runRules: [] });",
       "storyItem.rules({ off: 'all' });",
     ],
-    fires: [1, 4, 6, 8],
+    fires: [1, 4, 6, 8, 16, 17],
   },
 };
 

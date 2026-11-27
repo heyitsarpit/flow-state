@@ -528,7 +528,7 @@ operations
         ensures  `host/emits.ts`, called by `publish` step 5 and never anywhere else; each listener in its own
                  `Result.try`. [@R3]
 
-    storyCompiled(story) -> Result<CompiledStory, RunRejected>
+    storyCompiled(story) -> CompiledStory (raises FlowError)
         ensures  Walks every value the run can hold; refuses `RulesDiffer`; proves each ruled value's terminals once;
                  records the rule sets and the values with no rules on the run. The only start of a Story route. [@R8]
 
@@ -858,7 +858,7 @@ algorithm
         forks, where a break cannot happen before its step. Reverse: a rule id only.
         A written Story's run has `horizon: Quiet` by definition; only generated runs have another horizon. A Story
         inverted for a known bug names at least the step, so a break at `Begin` on another actor no longer satisfies
-        it; an `expectBroken` with only a rule id is allowed and prints a warning in the verdict text.
+        it; an `expectBroken` with only a rule id is allowed.
         `run()` resolves only on `passed`; otherwise it rejects `StoryFailed { verdict, run }`, with the run and its
         partial trace, so `flow trace` and `--trace-output` print it after a failure. A script fault (a release with
         nothing held, a step on a gone tab) rejects `StoryScriptFault` before any verdict.

@@ -22,6 +22,7 @@ export type ReachState = {
   readonly activeOps: Set<string>;
   readonly raises: Map<string, Set<string>>;
   readonly notifies: Set<string>;
+  readonly exits: Set<string>;
 };
 
 export const altCanFireFromLeaf = (alt: Alternative, leaf: string) =>
@@ -29,12 +30,17 @@ export const altCanFireFromLeaf = (alt: Alternative, leaf: string) =>
 
 export const endingEventsOfOp = (op: Operation) =>
   Operation.$match(op, {
-    Write: ({ success, failure, notSent }) => {
+    Write: ({ success, failure, notSent, unknown }) => {
       const out = [success.event];
 
       for (const maybe of failure.values()) if (Option.isSome(maybe)) out.push(maybe.value.event);
 
       if (Option.isSome(notSent)) out.push(notSent.value.event);
+
+      for (const maybe of unknown.tags.values())
+        if (Option.isSome(maybe)) out.push(maybe.value.event);
+
+      if (Option.isSome(unknown.otherwise)) out.push(unknown.otherwise.value.event);
 
       return out;
     },
@@ -175,6 +181,11 @@ const recordAlternative = (compiled: Compiled, alt: Alternative, state: ReachSta
 
   if (recordAltRaisesAndNotifies(alt, state)) changed = true;
 
+  if (Option.isSome(alt.exit) && !state.exits.has(alt.exit.value.exit)) {
+    state.exits.add(alt.exit.value.exit);
+    changed = true;
+  }
+
   if (Option.isSome(alt.target)) {
     const prevSize = state.leaves.size;
 
@@ -262,6 +273,23 @@ const applySlotCallbacks = (
   return changed;
 };
 
+const applySlotExits = (
+  compiled: Compiled,
+  slot: FragmentSlot,
+  exits: ReadonlySet<string>,
+  state: ReachState,
+) => {
+  let changed = false;
+
+  for (const [exitName, exitAlts] of slot.exits) {
+    if (exits.has(exitName) && fireCallbackOnLeaves(compiled, slot.at, exitAlts, state)) {
+      changed = true;
+    }
+  }
+
+  return changed;
+};
+
 // RETURN_TYPE: mutual recursion with computeReachability prevents automatic inference.
 const expandSlotCallbacks = (compiled: Compiled, state: ReachState): boolean => {
   let changed = false;
@@ -275,6 +303,8 @@ const expandSlotCallbacks = (compiled: Compiled, state: ReachState): boolean => 
     );
 
     if (applySlotCallbacks(compiled, slot, subReach.notifies, state)) changed = true;
+
+    if (applySlotExits(compiled, slot, subReach.exits, state)) changed = true;
   }
 
   return changed;
@@ -318,12 +348,13 @@ export const computeReachability = (
   const initialNode = compiled.states.get(compiled.initial);
 
   const state: ReachState = {
-    leaves: new Set<string>(initialNode === undefined ? [] : [initialNode.leaf]),
+    leaves: new Set<string>(initialNode === undefined ? [""] : [initialNode.leaf]),
     levels: new Set<string>([""]),
     handledEvents: new Set<string>(),
     activeOps: new Set<string>(),
     raises: new Map<string, Set<string>>(),
     notifies: new Set<string>(),
+    exits: new Set<string>(),
   };
 
   while (advanceReachabilityStep(compiled, state, externalEvents)) {

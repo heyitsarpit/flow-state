@@ -2,11 +2,10 @@ import { Option } from "effect";
 import { Change } from "./change.ts";
 import type { Compiled, Values } from "./compiled.ts";
 import { Evidence } from "./evidence.ts";
-import { type Address, type AddressKey, type Instance, ROOT, slotPathOf } from "./instances.ts";
+import { type AddressKey, type Instance, slotPathOf } from "./instances.ts";
 import { readRowsForScope, readRowsOf } from "./read-rows.ts";
 import type { AnyRow } from "./rows.ts";
 import { operationsOf } from "./schedule-plan.ts";
-import type { Scheduled } from "./timers.ts";
 import type { Machines, Tx } from "./tx.ts";
 import type { PartCause } from "./walk-types.ts";
 import type { Incarnation, World } from "./world.ts";
@@ -36,19 +35,6 @@ export type TurnPartMeta = {
 };
 
 /**
- * Post-patch snapshot preserved for a fragment copy that ended during the same turn (e.g. a
- * subroutine exiting via `exits.X`).
- */
-export type EndedInstanceMeta = {
-  readonly address: Address;
-  readonly at: AddressKey;
-  readonly state: string;
-  readonly memory: Values;
-  readonly schedules: ReadonlyMap<string, Scheduled>;
-  readonly fragment: Instance["slot"]["fragment"];
-};
-
-/**
  * Internal judge metadata attached to `Evidence.Published`.
  */
 export type PublishedJudgeMeta = {
@@ -66,7 +52,6 @@ export type TurnJudgeMeta = {
   readonly after: Incarnation;
   readonly afterOps: ActorOpsSnapshot;
   readonly parts: ReadonlyArray<TurnPartMeta>;
-  readonly ended: ReadonlyMap<AddressKey, EndedInstanceMeta>;
 };
 
 const EMPTY_SCOPE_OPS: ScopeOpsMap = new Map();
@@ -177,44 +162,6 @@ export const captureActorOps = (
   };
 };
 
-const EMPTY_ENDED: ReadonlyMap<AddressKey, EndedInstanceMeta> = new Map();
-
-const endedSnapshotsOf = (
-  change: Change,
-  before: Option.Option<Incarnation>,
-  after: Incarnation,
-) => {
-  if (!Change.$is("Turn")(change) || Option.isNone(before)) return EMPTY_ENDED;
-
-  const entries = change.turn.parts.flatMap((part) => {
-    if (part.address === ROOT || after.instances.has(part.address)) return [];
-
-    const prev = before.value.instances.get(part.address);
-
-    if (prev === undefined) return [];
-
-    return [
-      [
-        part.address,
-        {
-          address: prev.address,
-          at: prev.at,
-          state: change.turn.moves.get(part.address)?.leaf ?? prev.state,
-          memory: change.turn.memories.get(part.address) ?? prev.memory,
-          schedules: prev.schedules,
-          fragment: prev.slot.fragment,
-        } satisfies EndedInstanceMeta,
-      ] as const,
-    ];
-  });
-
-  return entries.length === 0 ? EMPTY_ENDED : new Map(entries);
-};
-
-/**
- * Attaches internal snapshot and turn-part metadata onto `Evidence.Published` and `Evidence.Turn`
- * records emitted during one `apply` transition.
- */
 export const attachApplyJudgeMeta = (
   world: World,
   machines: Machines,
@@ -228,10 +175,6 @@ export const attachApplyJudgeMeta = (
 
   const afterOps = captureActorOps(world, machines, after);
   const turnChanged = Change.$is("Turn")(change);
-
-  const ended = turnChanged
-    ? endedSnapshotsOf(change, before, after)
-    : new Map<AddressKey, EndedInstanceMeta>();
 
   for (const ev of emitted) {
     if (Evidence.$is("Published")(ev)) {
@@ -248,7 +191,6 @@ export const attachApplyJudgeMeta = (
           payload: p.event.payload,
           cause: p.cause,
         })),
-        ended,
       });
     }
   }

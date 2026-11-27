@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect";
-import { CheckReason, type WarningReason } from "../../core/checks.ts";
+import { SilenceableReason, type SilenceableWarningReason } from "../../core/checks.ts";
 import { intakeWithCause } from "../../core/intake.ts";
 import { entry } from "../../entry.ts";
 import { refuseWithCause } from "../../error.ts";
@@ -17,9 +17,7 @@ export const ConfigId = "~flow-state/Config";
  * the machine's or fragment's).
  */
 export type Silence = {
-  readonly [
-    R in Exclude<WarningReason, "RuleSubjectUnreachable" | "RulesBypassed">
-  ]?: ReadonlyArray<string>;
+  readonly [R in SilenceableWarningReason]?: ReadonlyArray<string>;
 };
 
 /**
@@ -40,7 +38,7 @@ const ConfigAppSchema = Schema.declare(
   (x: unknown): x is App => isMade("app")(x),
 ).annotate({ whole: true, about: "app" });
 
-const SilenceSchema = Schema.Record(CheckReason, Schema.Array(Schema.String));
+const SilenceSchema = Schema.Record(SilenceableReason, Schema.Array(Schema.String));
 
 const DefineConfigSchema = Schema.Struct({
   apps: Schema.Array(

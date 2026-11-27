@@ -56,6 +56,7 @@ export type RunRuleSummary = {
   readonly declared: ReadonlyArray<DeclaredRuleSlot>;
   readonly noRules: ReadonlyArray<string>;
   readonly checked: ReadonlyMap<string, number>;
+  readonly placed: ReadonlySet<string>;
   readonly expectedIds: ReadonlySet<string>;
   readonly offIds: ReadonlySet<string>;
   readonly allOff: boolean;
@@ -114,9 +115,15 @@ const collectDeclaredFrom = (
   }
 
   for (const slot of compiled.slots) {
-    const slotAt = syntheticHost ? slot.fragment.id : `${at}/${slot.name}`;
-
-    collectDeclaredFrom(slot.fragment, slotAt, !syntheticHost, rulesById, declared, noRules, false);
+    collectDeclaredFrom(
+      slot.fragment,
+      `${at}/${slot.name}`,
+      !syntheticHost,
+      rulesById,
+      declared,
+      noRules,
+      false,
+    );
   }
 };
 
@@ -147,8 +154,8 @@ export const collectDeclaredCoverage = (
   };
 };
 
-const unseenReasonOf = (decl: DeclaredRuleSlot) => {
-  if (decl.isSlot) return `UnplacedSlot: slot ${decl.at} was never placed`;
+const unseenReasonOf = (decl: DeclaredRuleSlot, placed: ReadonlySet<string>) => {
+  if (decl.isSlot && !placed.has(decl.at)) return `UnplacedSlot: slot ${decl.at} was never placed`;
 
   if (decl.kind === "invariant" && Option.isSome(decl.state))
     return `UnseenState: state ${decl.state.value} was never active`;
@@ -162,6 +169,7 @@ const unseenReasonOf = (decl: DeclaredRuleSlot) => {
 type CoverageAcc = {
   readonly declaredByKey: Map<string, DeclaredRuleSlot>;
   readonly seenCounts: Map<string, number>;
+  readonly placedSet: Set<string>;
   readonly expectedSet: Set<string>;
   readonly offSeen: Set<string>;
   readonly activeRunCount: Map<string, number>;
@@ -182,6 +190,8 @@ const foldDeclaredInto = (acc: CoverageAcc, summary: RunRuleSummary) => {
 
 const foldSummaryInto = (acc: CoverageAcc, summary: RunRuleSummary) => {
   for (const id of summary.noRules) acc.noRulesSet.add(id);
+
+  for (const at of summary.placed) acc.placedSet.add(at);
 
   for (const offId of summary.offIds) acc.offSeen.add(offId);
 
@@ -224,7 +234,7 @@ const classifyOneDeclared = (
   unseen.push({
     rule: decl.ruleId,
     at: decl.at,
-    reason: unseenReasonOf(decl),
+    reason: unseenReasonOf(decl, acc.placedSet),
   });
 };
 
@@ -262,6 +272,7 @@ export const ruleCoverage = entry(
     const acc: CoverageAcc = {
       declaredByKey: new Map(),
       seenCounts: new Map(),
+      placedSet: new Set(),
       expectedSet: new Set(),
       offSeen: new Set(),
       activeRunCount: new Map(),

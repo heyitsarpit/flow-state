@@ -99,6 +99,24 @@ export const CheckReason = Schema.Literals(Struct.keys(CHECKS));
 export type CheckReason = typeof CheckReason.Type;
 
 /**
+ * Warning reasons that a project config may silence via `silence`.
+ */
+export type SilenceableWarningReason = Exclude<
+  WarningReason,
+  "RuleSubjectUnreachable" | "RulesBypassed"
+>;
+
+const isSilenceableReason = (reason: CheckReason): reason is SilenceableWarningReason =>
+  CHECKS[reason].severity === "warning" &&
+  reason !== "RuleSubjectUnreachable" &&
+  reason !== "RulesBypassed";
+
+/**
+ * Schema matching every warning reason silenceable in `flow.config.ts`.
+ */
+export const SilenceableReason = Schema.Literals(Struct.keys(CHECKS).filter(isSilenceableReason));
+
+/**
  * What a finding is about: a value Flow makes, a part of a configuration or a declared name. The
  * message table words each one.
  */

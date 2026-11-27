@@ -5,10 +5,12 @@ import {
   app,
   definition,
   Flow,
+  FlowError,
   type Machine,
   machine,
   rules,
   runtimeSetup,
+  subroutine,
   trait,
 } from "../../src/index.ts";
 import { ruleCoverage, Story, StoryFailed } from "../../src/host/testing/index.ts";
@@ -60,7 +62,7 @@ const makeBrokenStepper = () =>
   })).rules(brokenStepperRules);
 
 describe("Types R9, I13, R11: construction refusals never throw from .rules()", () => {
-  it("refuses RuleNameTwice, InvalidName ('constructor' & 'rules'), RulesEmpty, RulesWrongSubject, empty/duplicate terminals and unknown keys as Refused findings", () => {
+  it("refuses RuleNameTwice, InvalidName ('constructor' & 'rules'), RulesEmpty, RulesWrongSubject, empty/duplicate terminals and unknown keys as Refused findings", async () => {
     const base = machine(Stepper, ({ S }) => ({ default: S.IDLE }));
     const OtherDef = definition({ id: "RulesTest/Other", states: ["A"], events: {} });
     const foreignRules = rules(OtherDef, () => ({ invariants: { Foreign: () => true } }));
@@ -100,6 +102,107 @@ describe("Types R9, I13, R11: construction refusals never throw from .rules()", 
       ),
     ).toBe(true);
     expect(reasonsOf(unknownKey)).toContain("UnknownField");
+
+    // B6: throwing getters inside `.rules(() => obj)` refuse cleanly via construction findings (never throw synchronously).
+    const throwingTop = base.rules(() =>
+      loose({
+        get invariants() {
+          throw new Error("getter-top-boom");
+        },
+      }),
+    );
+
+    expect(
+      findingsOf(throwingTop).some((f) => f.code === "Defect" && f.details.reason === "ReadThrew"),
+    ).toBe(true);
+
+    const throwingNested = base.rules(() =>
+      loose({
+        invariants: {
+          get Inner() {
+            throw new Error("getter-nested-boom");
+          },
+        },
+      }),
+    );
+
+    expect(
+      findingsOf(throwingNested).some(
+        (f) => f.code === "Defect" && f.details.reason === "ReadThrew",
+      ),
+    ).toBe(true);
+
+    const BaseTrait = trait({ id: "RefuseTrait/Base", hostEvents: {}, memory: {} }, () => ({}));
+
+    const throwingTrait = BaseTrait.rules(() =>
+      loose({
+        invariants: {
+          get Boom() {
+            throw new Error("getter-trait-boom");
+          },
+        },
+      }),
+    );
+
+    expect(
+      findingsOf(throwingTrait).some(
+        (f) => f.code === "Defect" && f.details.reason === "ReadThrew",
+      ),
+    ).toBe(true);
+
+    // `trait` invariant object with invalid key reports the actual unknown key, and starting a runtime turns Defect into FlowError.
+    const badTraitObj = BaseTrait.rules(() => loose({ invariants: { BadObj: { bogus: 1 } } }));
+    expect(findingsOf(badTraitObj).some((f) => f.path.includes("bogus"))).toBe(true);
+    await expect(
+      (async () =>
+        Story.app(
+          runtimeSetup({ app: app({ id: "throwing-top-app", machines: { m: throwingTop } }) }),
+          {
+            id: "throwing/top",
+            fixtures: [],
+            runRules: [],
+          },
+        ).run())(),
+    ).rejects.toThrow(FlowError);
+  });
+
+  it("B1: standalone rules(Machine, build) attaches to a Machine and judges at runtime", async () => {
+    const StepDef = definition({
+      id: "RulesTest/FromMachineDef",
+      states: ["IDLE", "MOVED"],
+      events: { Move: {} },
+    });
+
+    const Bare = machine(StepDef, ({ S }) => ({
+      default: S.IDLE,
+      states: { IDLE: { on: { Move: S.MOVED } }, MOVED: {} },
+    }));
+
+    const sharedOnMachine = rules(Bare, ({ S }) => ({
+      invariants: {
+        StayIdle: ({ state }) => S.IDLE.is(state),
+      },
+    }));
+
+    const RuledFromMachine = Bare.rules(sharedOnMachine);
+    const ref = actorRef(RuledFromMachine, "m1");
+
+    const mSetup = runtimeSetup({
+      app: app({ id: "rules-from-machine-app", machines: { m: RuledFromMachine } }),
+    });
+
+    expect(
+      await Story.app(mSetup, { id: "rules/from-machine-ok", fixtures: [], runRules })
+        .ensure(ref)
+        .run(),
+    ).toBeDefined();
+
+    await expect(
+      Story.app(mSetup, { id: "rules/from-machine-fail", fixtures: [], runRules })
+        .ensure(ref)
+        .send(ref, StepDef.E.Move({}))
+        .run(),
+    ).rejects.toThrow(StoryFailed);
   });
 });
 
@@ -218,6 +321,72 @@ describe("Rules V4 & V7: ruleCoverage, NUMBER-12 declared rules, broken/brokenOf
       homeCov.entries.some(
         (e) => e.at === "Home/Room/probes" && e.rule === "Home/Sensor.PausedStays" && e.seen === 3,
       ),
+    ).toBe(true);
+
+    // B3: Story.fragment coverage records exercised counts on standalone fragment runs, and placed slots with unvisited states report UnseenState (never UnplacedSlot).
+    const StandaloneFrag = subroutine(
+      {
+        id: "CoverageTest/StandaloneSub",
+        states: ["OPEN", "CLOSED"],
+        default: "OPEN",
+        hostEvents: { Ping: {} },
+      },
+      ({ S }) => ({
+        states: {
+          OPEN: { on: { Ping: S.OPEN } },
+          CLOSED: {},
+        },
+      }),
+    ).rules(({ S, E, turn }) => ({
+      invariants: {
+        OpenInv: { in: S.OPEN, check: () => true },
+        ClosedInv: { in: S.CLOSED, check: () => true },
+      },
+      turns: {
+        OnPing: turn({ on: E.Ping, check: () => true }),
+      },
+    }));
+
+    const fragRun = await Story.fragment(StandaloneFrag, { id: "cov/standalone-sub", runRules })
+      .enter({})
+      .send(StandaloneFrag.E.Ping({}))
+      .run();
+
+    const fragCov = ruleCoverage([fragRun]);
+    expect(fragCov.exercised).toBe(2);
+    expect(fragCov.total).toBe(3);
+    expect(
+      fragCov.unseen
+        .find((u) => u.rule === StandaloneFrag.rules.ClosedInv["~rule"])
+        ?.reason.startsWith("UnseenState:"),
+    ).toBe(true);
+
+    const HostedSubDef = definition({
+      id: "CoverageTest/HostedSubHost",
+      states: [{ IN: StandaloneFrag }],
+      events: { Ping: {} },
+    });
+
+    const HostedSubHost = machine(HostedSubDef, ({ S, E }) => ({
+      default: S.IN,
+      states: { IN: { on: { Ping: { raise: [E.IN.Ping] } } } },
+    }));
+
+    const hostSubRef = actorRef(HostedSubHost, "h1");
+
+    const hostedSubRun = await Story.app(
+      runtimeSetup({ app: app({ id: "cov-hosted-sub", machines: { h: HostedSubHost } }) }),
+      { id: "cov/hosted-sub", fixtures: [], runRules },
+    )
+      .ensure(hostSubRef)
+      .send(hostSubRef, HostedSubDef.E.Ping({}))
+      .run();
+
+    const hostedCov = ruleCoverage([hostedSubRun]);
+    expect(
+      hostedCov.unseen
+        .find((u) => u.rule === StandaloneFrag.rules.ClosedInv["~rule"])
+        ?.reason.startsWith("UnseenState:"),
     ).toBe(true);
 
     const clean = await stepperRuledUsual.run();

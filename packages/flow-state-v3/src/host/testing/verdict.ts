@@ -181,8 +181,11 @@ const walkCompiled = (
   compiled: Compiled,
   seenRules: Map<string, Compiled>,
   rulesById: Map<string, CompiledRules>,
-  visitedSlots: Set<string>,
+  visitedCompiled: Set<Compiled>,
 ) => {
+  if (visitedCompiled.has(compiled)) return;
+  visitedCompiled.add(compiled);
+
   const existing = seenRules.get(compiled.id);
 
   if (existing !== undefined) {
@@ -198,12 +201,7 @@ const walkCompiled = (
   }
 
   for (const slot of compiled.slots) {
-    const key = `${compiled.id}/${slot.name}@${slot.fragment.id}`;
-
-    if (visitedSlots.has(key)) continue;
-    visitedSlots.add(key);
-
-    walkCompiled(slot.fragment, seenRules, rulesById, visitedSlots);
+    walkCompiled(slot.fragment, seenRules, rulesById, visitedCompiled);
   }
 };
 
@@ -220,7 +218,7 @@ export const storyCompiled = entry("storyCompiled", (subject: Subject) => {
   const machines = new Map<string, Compiled>();
   const seenRules = new Map<string, Compiled>();
   const rulesById = new Map<string, CompiledRules>();
-  const visitedSlots = new Set<string>();
+  const visitedCompiled = new Set<Compiled>();
   const terminalProofs: Array<TerminalProof> = [];
   const seenProofs = new Set<string>();
 
@@ -228,7 +226,7 @@ export const storyCompiled = entry("storyCompiled", (subject: Subject) => {
     const compiled = compiledOf(machineOf(entryMachine));
 
     machines.set(compiled.id, compiled);
-    walkCompiled(compiled, seenRules, rulesById, visitedSlots);
+    walkCompiled(compiled, seenRules, rulesById, visitedCompiled);
 
     for (const proof of proveMemoized(compiled)) {
       const key = `${proof.machineId}\0${proof.terminal}\0${proof.offender}`;
@@ -343,16 +341,29 @@ const recordActorMatch = (broken: Broken, wanted: ActorRef) => {
   return broken.at.includes(target.name) && broken.at.includes(target.machine);
 };
 
-const matchesExpect = <R extends string>(broken: Broken<R>, expected: Expect<R>) => {
-  if (broken.rule !== expected.rule) return false;
+const evaluateExpectMatch = <R extends string>(broken: Broken<R>, expected: Expect<R>) => {
+  if (broken.rule !== expected.rule) return Result.succeed(false);
 
-  if (expected.step !== undefined && broken.step !== expected.step) return false;
+  if (expected.step !== undefined && broken.step !== expected.step) return Result.succeed(false);
 
-  if (expected.actor !== undefined && !recordActorMatch(broken, expected.actor)) return false;
+  if (expected.actor !== undefined && !recordActorMatch(broken, expected.actor))
+    return Result.succeed(false);
 
-  if (expected.where !== undefined && !expected.where(broken)) return false;
+  if (expected.where === undefined) return Result.succeed(true);
 
-  return true;
+  const checkWhere = expected.where;
+
+  return Result.try({
+    try: () => checkWhere(broken),
+    catch: (error) => ({
+      rule: "RuleThrew",
+      step: broken.step,
+      tab: broken.tab,
+      at: broken.at,
+      evidence: broken.evidence,
+      summary: `expectBroken.where for ${expected.rule} threw: ${faultSummary(error)}`,
+    }),
+  });
 };
 
 type NumberedBreak = { readonly item: Broken; readonly seq: number };
@@ -502,6 +513,34 @@ const sortNumberedBreaks = (
     .map((entry) => entry.item);
 };
 
+const matchExpectBreaks = (
+  sorted: ReadonlyArray<Broken>,
+  exp: Expect,
+  matchedIndices: Set<number>,
+  threwBreaks: Array<Broken>,
+) => {
+  let anyMatch = false;
+
+  for (const [idx, broken] of sorted.entries()) {
+    // RuleThrew never satisfies expectBroken.
+    if (broken.rule === "RuleThrew") continue;
+
+    const matched = evaluateExpectMatch(broken, exp);
+
+    if (Result.isFailure(matched)) {
+      threwBreaks.push(matched.failure);
+      continue;
+    }
+
+    if (matched.success) {
+      matchedIndices.add(idx);
+      anyMatch = true;
+    }
+  }
+
+  return anyMatch;
+};
+
 const applyExpectBroken = (
   sorted: ReadonlyArray<Broken>,
   expectBroken: ReadonlyArray<Expect>,
@@ -509,23 +548,16 @@ const applyExpectBroken = (
 ) => {
   const matchedIndices = new Set<number>();
   const neverBroke: Array<string> = [];
+  const threwBreaks: Array<Broken> = [];
 
   for (const exp of expectBroken) {
-    let anyMatch = false;
-
-    for (const [idx, broken] of sorted.entries()) {
-      // RuleThrew never satisfies expectBroken.
-      if (broken.rule !== "RuleThrew" && matchesExpect(broken, exp)) {
-        matchedIndices.add(idx);
-        anyMatch = true;
-      }
-    }
+    const anyMatch = matchExpectBreaks(sorted, exp, matchedIndices, threwBreaks);
 
     if (isFinishedQuiet && !anyMatch) neverBroke.push(exp.rule);
   }
 
   return {
-    broken: sorted.filter((_, idx) => !matchedIndices.has(idx)),
+    broken: [...sorted.filter((_, idx) => !matchedIndices.has(idx)), ...threwBreaks],
     neverBroke,
   };
 };
@@ -578,6 +610,7 @@ const evaluateVerdictWithStats = (
   appendRunRuleBreaks(run, index, runRules, off, found, nextSeq);
 
   const observations = new Map<string, number>();
+  let placed: ReadonlySet<string> = new Set();
 
   if (Option.isSome(maybeMeta) && maybeMeta.value.compiled.rulesById.size > 0) {
     const judged = judgeMachineRules({
@@ -586,6 +619,8 @@ const evaluateVerdictWithStats = (
       rulesById: maybeMeta.value.compiled.rulesById,
       off,
     });
+
+    placed = judged.placed;
 
     for (const obs of judged.observations) {
       observations.set(`${obs.at}\0${obs.ruleId}`, obs.seen);
@@ -630,6 +665,7 @@ const evaluateVerdictWithStats = (
       inconclusive,
     },
     observations,
+    placed,
     off,
   };
 };
@@ -686,7 +722,13 @@ function recordJudgedVerdict(
   sw: Switch,
   allOff: boolean,
 ): Verdict {
-  const { verdict, observations, off } = evaluateVerdictWithStats(run, runRules, sw, allOff);
+  const { verdict, observations, placed, off } = evaluateVerdictWithStats(
+    run,
+    runRules,
+    sw,
+    allOff,
+  );
+
   const maybeMeta = Option.fromUndefinedOr(runToolingMeta.get(run));
 
   if (Option.isSome(maybeMeta)) {
@@ -696,6 +738,7 @@ function recordJudgedVerdict(
       declared: maybeMeta.value.compiled.declared,
       noRules: maybeMeta.value.compiled.noRules,
       checked: observations,
+      placed,
       expectedIds: new Set(sw.expectBroken.map((e) => e.rule)),
       offIds: off,
       allOff,

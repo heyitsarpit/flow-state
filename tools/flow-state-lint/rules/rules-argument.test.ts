@@ -8,6 +8,7 @@ import { inWorkdir } from "./test-support.ts";
 const files: Record<string, { text: ReadonlyArray<string>; fires: ReadonlyArray<number> }> = {
   "fixtures/shop/machines/planted.ts": {
     text: [
+      "import { rules as importedRules } from 'flow-state';",
       "export const CondBox = machine(Box, ({ S }) => ({ default: S.A })).rules(cond ? a : b);", // fires
       "export const CallBox = machine(Box, ({ S }) => ({ default: S.A })).rules(pick());", // fires
       "export const EmptyCall = machine(Box, ({ S }) => ({ default: S.A })).rules();", // fires
@@ -21,8 +22,13 @@ const files: Record<string, { text: ReadonlyArray<string>; fires: ReadonlyArray<
       "const badRoot = Root.rules(Box, pick());", // fires
       "const sharedDirect = rules(Box, () => ({ invariants: { Ok: () => true } }));",
       "const badDirect = rules(Box, pick());", // fires
+      "const sharedAlias = importedRules(Box, () => ({ invariants: { Ok: () => true } }));",
+      "const badAlias = importedRules(Box, pick());", // fires
+      "const varStory = Story.app(setup, { id: 'v', fixtures: [], runRules: [] });",
+      "const okVarStory = varStory.rules({ off: 'all' });",
+      "const badVarStory = varStory.rules(cond ? { off: 'all' } : { off: [] });", // fires
     ],
-    fires: [1, 2, 3, 4, 11, 13],
+    fires: [2, 3, 4, 5, 12, 14, 16, 19],
   },
 };
 

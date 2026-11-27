@@ -49,17 +49,24 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
           `import { Effect, Schema } from "effect";`,
           `import { app, definition, deny, Flow, machine, subroutine, trait, transaction } from "${rootUrl}";`,
           `const writeOp = transaction({ id: "CheckRules/write", input: { id: Schema.String }, key: ["id"], concurrency: "reject", services: [], commit: () => Effect.succeed({}) });`,
-          `const Sub = subroutine({ id: "CheckRules/Sub", states: ["ASKING", "DONE"], default: "ASKING", hostEvents: { Finish: {} }, exits: { Done: Flow.exit({}) } }, ({ S, exits }) => ({ on: { Finish: exits.Done }, states: { ASKING: {}, DONE: {} } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
+          `const Sub = subroutine({ id: "CheckRules/Sub", states: ["ASKING", "DONE"], default: "ASKING", hostEvents: { Finish: {} }, exits: { Done: Flow.exit({}) } }, ({ S, exits }) => ({ states: { ASKING: { on: { Finish: exits.Done } }, DONE: {} } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
           `const Slot = trait({ id: "CheckRules/Slot", hostEvents: {}, memory: {} }, () => ({}));`,
+          `const SubCb = trait({ id: "CheckRules/SubCb", hostEvents: { Done: {} }, callbacks: { ping: Flow.callback({}) } }, ({ callbacks }) => ({ on: { Done: { notify: [callbacks.ping] } } }));`,
           `export const AncestorDef = definition({ id: "CheckRules/Ancestor", states: ["READY", "DONE", { SUB: Sub }], events: { LeaveAncestor: {} } });`,
           `export const SchedDef = definition({ id: "CheckRules/Sched", states: ["READY", "DONE"], events: {}, internalEvents: { Tick: {} }, schedules: { alarm: {} } });`,
-          `export const LateDef = definition({ id: "CheckRules/Late", states: ["READY", "DONE"], events: { Start: {} }, internalEvents: { Late: Flow.uncertain({}) }, operations: ({ E }) => ({ writeOp: writeOp.outcomes({ success: E.Late, failure: {}, unknown: E.Late }) }) });`,
-          `export const GuardDef = definition({ id: "CheckRules/Guard", states: ["READY", { DONE: ["SAVED", "ARCHIVED"] }, "GHOST"], events: { Start: {}, LeaveAncestor: {}, DeadEv: {}, GuardedEv: {}, UnheardDeclaredEv: {} }, memory: { key: Flow.initial(Schema.String, "k") }, traits: { slot: Slot.resetOn(Schema.String) } });`,
+          `export const SchedRootDef = definition({ id: "CheckRules/SchedRoot", states: ["READY", "DONE"], events: {}, internalEvents: { Tick: {} }, schedules: { alarm: {} } });`,
+          `export const SubCbHostDef = definition({ id: "CheckRules/SubCbHost", states: ["READY", "DONE"], events: { Start: {} }, traits: { cb: SubCb } });`,
+          `export const SubExitHostDef = definition({ id: "CheckRules/SubExitHost", states: ["READY", { DONE: Sub }], events: { Start: {}, FinishSub: {} } });`,
+          `export const LateDef = definition({ id: "CheckRules/Late", states: ["READY", "DONE", "RECOVERED"], events: { Start: {} }, internalEvents: { Late: Flow.uncertain({}), Unk: Flow.uncertain({}) }, operations: ({ E }) => ({ writeOp: writeOp.outcomes({ success: E.Late, failure: {}, unknown: E.Unk }) }) });`,
+          `export const GuardDef = definition({ id: "CheckRules/Guard", states: ["READY", { DONE: ["SAVED", "ARCHIVED"] }, { EXITHOST: Sub }, "AFTER_EXIT", "GHOST"], events: { Start: {}, LeaveAncestor: {}, DeadEv: {}, GuardedEv: {}, UnheardDeclaredEv: {} }, memory: { key: Flow.initial(Schema.String, "k") }, traits: { slot: Slot.resetOn(Schema.String) } });`,
           `export const AncestorLeak = machine(AncestorDef, ({ S }) => ({ default: S.READY, on: { LeaveAncestor: S.READY }, states: { READY: {}, DONE: {}, SUB: { exits: { Done: S.READY } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
           `export const ScheduleLeak = machine(SchedDef, ({ S, E }) => ({ default: S.READY, states: { READY: {}, DONE: { schedules: { alarm: { schedule: "1 second", send: E.Tick } }, on: { Tick: S.READY } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
-          `export const LateEndingLeak = machine(LateDef, ({ S, O }) => ({ default: S.READY, on: { Late: S.READY }, states: { READY: { on: { Start: { target: S.DONE, actions: [O.writeOp.commit(() => ({ id: "1" }))] } } }, DONE: {} } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
-          `export const GuardExcluded = machine(GuardDef, ({ S }) => ({ default: S.READY, traits: { slot: { resetOn: ({ memory }) => memory.key } }, on: { LeaveAncestor: [{ guard: [S.READY], target: S.READY }, {}] }, states: { READY: { on: { GuardedEv: { guard: [() => false || deny("Never")], target: S.READY } } }, DONE: { default: S.DONE.SAVED, states: { SAVED: { on: { Start: S.DONE.ARCHIVED } }, ARCHIVED: {} } }, GHOST: { on: { DeadEv: S.READY } } } })).rules(({ S, E, turn }) => ({ invariants: { ReachableInv: { in: S.READY, check: () => true }, GhostOnly: { in: S.GHOST, check: () => true } }, turns: { GhostEv: turn({ on: E.DeadEv, check: () => true }), GuardedOk: turn({ on: E.GuardedEv, check: () => true }), UnheardTurn: turn({ on: E.UnheardDeclaredEv, check: () => true }) }, terminals: [S.DONE] }));`,
-          `export const badApp = app({ id: "bad-terminals", machines: { ancestor: AncestorLeak, sched: ScheduleLeak, late: LateEndingLeak } });`,
+          `export const ScheduleRootLeak = machine(SchedRootDef, ({ S, E }) => ({ default: S.READY, on: { Tick: S.READY }, states: { READY: {}, DONE: { schedules: { alarm: { schedule: "1 second", send: E.Tick } } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
+          `export const CallbackLeak = machine(SubCbHostDef, ({ S, E }) => ({ default: S.READY, traits: { cb: { callbacks: { ping: { target: S.READY } } } }, states: { READY: { on: { Start: { target: S.DONE, raise: [E.cb.Done] } } }, DONE: {} } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
+          `export const SubExitLeak = machine(SubExitHostDef, ({ S, E }) => ({ default: S.READY, states: { READY: { on: { Start: S.DONE } }, DONE: { on: { FinishSub: { raise: [E.DONE.Finish] } }, exits: { Done: S.READY } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
+          `export const LateEndingLeak = machine(LateDef, ({ S, O }) => ({ default: S.READY, on: { Late: S.READY }, states: { READY: { on: { Start: { target: S.DONE, actions: [O.writeOp.commit(() => ({ id: "1" }))] } } }, DONE: { on: { Unk: S.RECOVERED } }, RECOVERED: {} } })).rules(({ S }) => ({ invariants: { RecInv: { in: S.RECOVERED, check: () => true } }, terminals: [S.DONE] }));`,
+          `export const GuardExcluded = machine(GuardDef, ({ S, E }) => ({ default: S.READY, traits: { slot: { resetOn: ({ memory }) => memory.key } }, on: { LeaveAncestor: [{ guard: [S.READY], target: S.READY }, {}] }, states: { READY: { on: { Start: S.EXITHOST, GuardedEv: { guard: [() => false || deny("Never")], target: S.READY } } }, EXITHOST: { on: { Start: { raise: [E.EXITHOST.Finish] } }, exits: { Done: S.AFTER_EXIT } }, AFTER_EXIT: {}, DONE: { default: S.DONE.SAVED, states: { SAVED: { on: { Start: S.DONE.ARCHIVED } }, ARCHIVED: {} } }, GHOST: { on: { DeadEv: S.READY } } } })).rules(({ S, E, turn }) => ({ invariants: { ReachableInv: { in: S.READY, check: () => true }, AfterExitInv: { in: S.AFTER_EXIT, check: () => true }, GhostOnly: { in: S.GHOST, check: () => true } }, turns: { GhostEv: turn({ on: E.DeadEv, check: () => true }), GuardedOk: turn({ on: E.GuardedEv, check: () => true }), UnheardTurn: turn({ on: E.UnheardDeclaredEv, check: () => true }) }, terminals: [S.DONE] }));`,
+          `export const badApp = app({ id: "bad-terminals", machines: { ancestor: AncestorLeak, sched: ScheduleLeak, schedRoot: ScheduleRootLeak, cb: CallbackLeak, exit: SubExitLeak, late: LateEndingLeak } });`,
           `export const safeApp = app({ id: "safe-terminals", machines: { safe: GuardExcluded } });`,
         ].join("\n"),
       );
@@ -85,16 +92,17 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       expect(badChecked.stdout).toContain("LeaveAncestor");
       expect(badChecked.stdout).toContain("Tick");
       expect(badChecked.stdout).toContain("Late");
+      expect(badChecked.stdout).toContain("Unk");
       expect(badChecked.stdout).toContain("CheckRules/Sub");
+      expect(badChecked.stdout).toContain("CheckRules/SubCb");
 
       expect(badJson.code).toBe(1);
       const parsedBad = Schema.decodeUnknownSync(BadCheckJson)(badJson.stdout);
-      expect(parsedBad.data.summary.errors).toBeGreaterThanOrEqual(4);
-      expect(
-        parsedBad.data.apps[0]?.findings.every(
-          (f) => f.reason === "TerminalLeft" && f.severity === "error",
-        ),
-      ).toBe(true);
+      expect(parsedBad.data.summary.errors).toBeGreaterThanOrEqual(7);
+      const badFindings = parsedBad.data.apps[0]?.findings ?? [];
+      expect(badFindings.every((f) => f.severity === "error" && f.reason === "TerminalLeft")).toBe(
+        true,
+      );
 
       expect(safeChecked.code).toBe(0);
       expect(safeChecked.stdout).not.toContain("TerminalLeft");
@@ -103,6 +111,7 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       expect(safeChecked.stdout).toContain("GhostEv");
       expect(safeChecked.stdout).toContain("UnheardTurn");
       expect(safeChecked.stdout).not.toContain("ReachableInv");
+      expect(safeChecked.stdout).not.toContain("AfterExitInv");
       expect(safeChecked.stdout).not.toContain("GuardedOk");
       expect(safeChecked.stdout).not.toContain("LikelyStuck");
 
@@ -175,13 +184,18 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       writeFileSync(
         join(root, "shared.ts"),
         [
-          `import { app, definition, machine } from "${rootUrl}";`,
+          `import { app, definition, machine, trait } from "${rootUrl}";`,
           `export const Box = definition({ id: "CheckRules/Box", states: ["OPEN"], events: {} });`,
           `export const BareOnly = definition({ id: "CheckRules/BareOnly", states: ["OPEN"], events: {} });`,
+          `const Sub = trait({ id: "CheckRules/SharedTrait", hostEvents: {}, memory: {} }, () => ({}));`,
+          `const RuledSub = Sub.rules(() => ({ invariants: { Ok: () => true } }));`,
+          `const HostBare = machine(definition({ id: "CheckRules/HostBare", states: ["OPEN"], events: {}, traits: { sub: Sub } }), ({ S }) => ({ default: S.OPEN }));`,
+          `const HostRuled = machine(definition({ id: "CheckRules/HostRuled", states: ["OPEN"], events: {}, traits: { sub: RuledSub } }), ({ S }) => ({ default: S.OPEN }));`,
           `export const BareBox = machine(Box, ({ S }) => ({ default: S.OPEN }));`,
           `export const RuledBox = BareBox.rules(() => ({ invariants: { Positive: () => true } }));`,
           `export const BareOnlyMachine = machine(BareOnly, ({ S }) => ({ default: S.OPEN }));`,
           `export const bareApp = app({ id: "bare-box", machines: { box: BareBox, solo: BareOnlyMachine } });`,
+          `export const sameApp = app({ id: "mixed-box", machines: { bare: HostBare, ruled: HostRuled } });`,
           `export const ruledApp = app({ id: "ruled-box", machines: { box: RuledBox } });`,
         ].join("\n"),
       );
@@ -189,28 +203,49 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
         join(root, "flow.config.ts"),
         [
           `import { defineConfig } from "${testingUrl}";`,
-          `import { bareApp, ruledApp } from "./shared.ts";`,
-          `export default defineConfig({ apps: [{ app: bareApp, stories: [] }, { app: ruledApp, stories: [] }] });`,
+          `import { bareApp, ruledApp, sameApp } from "./shared.ts";`,
+          `export default defineConfig({ apps: [{ app: bareApp, stories: [] }, { app: sameApp, stories: [] }, { app: ruledApp, stories: [] }] });`,
         ].join("\n"),
       );
 
-      const [checked, checkedJson, explained] = await Promise.all([
+      const [checked, checkedJson, explainedBare, explainedRuled] = await Promise.all([
         cli(["check", "--project-root", root]),
         cli(["check", "--format", "json", "--project-root", root]),
         cli(["explain", "CheckRules/BareOnly", "--project-root", root]),
+        cli(["explain", "CheckRules/Box", "--project-root", root]),
       ]);
 
       expect(checked.code).toBe(0);
       expect(checked.stdout).toContain("RulesBypassed");
       const parsedJson = Schema.decodeUnknownSync(AppsCheckJson)(checkedJson.stdout);
-      expect(
-        parsedJson.data.apps.some((a) =>
-          a.findings.some((f) => f.reason === "RulesBypassed" && f.severity === "warning"),
-        ),
-      ).toBe(true);
 
-      expect(explained.code).toBe(0);
-      expect(explained.stdout).toContain("no rules");
+      const bypassApps = parsedJson.data.apps.filter((a) =>
+        a.findings.some((f) => f.reason === "RulesBypassed" && f.severity === "warning"),
+      );
+
+      expect(bypassApps).toHaveLength(2);
+
+      expect(explainedBare.code).toBe(0);
+      expect(explainedBare.stdout).toContain("no rules");
+      expect(explainedRuled.code).toBe(0);
+      expect(explainedRuled.stdout).toContain("invariant Positive");
+
+      for (const badKey of ["TerminalLeft", "RuleSubjectUnreachable", "RulesBypassed"]) {
+        const badSilenceDir = join(root, `silence-${badKey}`);
+        mkdirSync(badSilenceDir, { recursive: true });
+        writeFileSync(join(badSilenceDir, "package.json"), '{ "type": "module" }');
+        writeFileSync(
+          join(badSilenceDir, "flow.config.ts"),
+          [
+            `import { defineConfig } from "${testingUrl}";`,
+            `const rawSilence = JSON.parse('{"${badKey}":["x"]}');`,
+            `export default defineConfig({ apps: [], stories: [], silence: rawSilence });`,
+          ].join("\n"),
+        );
+
+        const rejectedConfig = await cli(["check", "--project-root", badSilenceDir]);
+        expect(rejectedConfig.code).toBe(2);
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -230,7 +265,7 @@ describe("Types.spec lint rules: flow-state/no-bare-export and flow-state/rules-
       writeFileSync(
         badFile,
         [
-          'import { definition, machine, subroutine, trait } from "../../src/index.ts";',
+          'import { definition, machine, rules as flowRules, subroutine, trait } from "../../src/index.ts";',
           "",
           'const Box = definition({ id: "Lint/Box", states: ["A"], events: {} });',
           "",
@@ -238,7 +273,8 @@ describe("Types.spec lint rules: flow-state/no-bare-export and flow-state/rules-
           "export const RuledBox = BareBox.rules(() => ({ invariants: { Ok: () => true } }));",
           "",
           "const NamedBare = machine(Box, ({ S }) => ({ default: S.A }));",
-          "export { NamedBare };",
+          "const AliasBare = NamedBare;",
+          "export { AliasBare };",
           "export const RuledNamed = NamedBare.rules(() => ({ invariants: { Ok: () => true } }));",
           "",
           'export const BareTrait = trait({ id: "Lint/Trait", hostEvents: {}, memory: {} }, () => ({}));',
@@ -251,17 +287,18 @@ describe("Types.spec lint rules: flow-state/no-bare-export and flow-state/rules-
           "const cond = true;",
           "export const CondBox = machine(Box, ({ S }) => ({ default: S.A })).rules(cond ? pick() : pick());",
           "export const CallBox = machine(Box, ({ S }) => ({ default: S.A })).rules(pick());",
+          "export const AliasedCall = flowRules(Box, pick());",
         ].join("\n"),
       );
 
       writeFileSync(
         goodFile,
         [
-          'import { definition, machine, rules, subroutine, trait } from "../../src/index.ts";',
+          'import { definition, machine, rules as flowRules, subroutine, trait } from "../../src/index.ts";',
           "",
           'export const Good = definition({ id: "Lint/Good", states: ["A"], events: {} });',
           "const BareGood = machine(Good, ({ S }) => ({ default: S.A }));",
-          "const shared = rules(Good, () => ({ invariants: { Ok: () => true } }));",
+          "const shared = flowRules(Good, () => ({ invariants: { Ok: () => true } }));",
           "export const RuledOne = BareGood.rules(() => ({ invariants: { Ok: () => true } }));",
           "export const RuledTwo = machine(Good, ({ S }) => ({ default: S.A })).rules(shared);",
           "",
@@ -294,7 +331,7 @@ describe("Types.spec lint rules: flow-state/no-bare-export and flow-state/rules-
       ).toBeGreaterThanOrEqual(4);
       expect(
         badCodes.filter((c) => c === "flow-state(rules-argument)").length,
-      ).toBeGreaterThanOrEqual(2);
+      ).toBeGreaterThanOrEqual(3);
       expect(goodCodes).not.toContain("flow-state(no-bare-export)");
       expect(goodCodes).not.toContain("flow-state(rules-argument)");
     } finally {

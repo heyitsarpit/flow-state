@@ -20,9 +20,9 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: "      [...machineFindings(machine), ...bypassedFindings(app, machine, ruledById)].map(",
+        find: "      [...machineFindings(machine), ...bypassedFindings(machine, ruledById)].map((finding) => ({",
         replace:
-          "      [...machineFindings(machine), ...bypassedFindings(app, machine, ruledById)]\n        .slice(0, 1)\n        .map(",
+          "      [...machineFindings(machine), ...bypassedFindings(machine, ruledById)]\n        .slice(0, 1)\n        .map((finding) => ({",
       },
     ],
   },

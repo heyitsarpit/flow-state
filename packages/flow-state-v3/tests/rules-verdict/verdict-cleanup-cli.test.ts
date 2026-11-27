@@ -13,6 +13,7 @@ import {
   rules,
   RuntimeDefaults,
   runtimeSetup,
+  subroutine,
   trait,
   transaction,
 } from "../../src/index.ts";
@@ -283,6 +284,62 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
     expect(
       twoBuildsErr instanceof FlowError &&
         twoBuildsErr.diagnostics.some(
+          (d) => d.code === "InvalidConfiguration" && d.details.reason === "RulesDiffer",
+        ),
+    ).toBe(true);
+
+    // B4: two distinct machines placing reused parents with identical parent IDs still check RulesDiffer inside nested slots.
+    const ChildPlain = trait({ id: "NestedDiff/Child", hostEvents: {}, memory: {} }, () => ({}));
+
+    const ChildRuled = trait(
+      { id: "NestedDiff/Child", hostEvents: {}, memory: {} },
+      () => ({}),
+    ).rules(() => ({ invariants: { Ok: () => true } }));
+
+    const MidPlain = subroutine(
+      {
+        id: "NestedDiff/Mid",
+        states: ["A"],
+        default: "A",
+        hostEvents: {},
+        traits: { child: ChildPlain },
+      },
+      () => ({ states: { A: {} } }),
+    );
+
+    const MidRuledChild = subroutine(
+      {
+        id: "NestedDiff/Mid",
+        states: ["A"],
+        default: "A",
+        hostEvents: {},
+        traits: { child: ChildRuled },
+      },
+      () => ({ states: { A: {} } }),
+    );
+
+    const WrapPlain = machine(
+      definition({ id: "NestedDiff/WrapA", states: [{ MID: MidPlain }], events: {} }),
+      ({ S }) => ({ default: S.MID }),
+    );
+
+    const WrapRuled = machine(
+      definition({ id: "NestedDiff/WrapB", states: [{ MID: MidRuledChild }], events: {} }),
+      ({ S }) => ({ default: S.MID }),
+    );
+
+    const nestedDiffErr = await faultOf(
+      Story.app(
+        runtimeSetup({
+          app: app({ id: "nested-reused-diff", machines: { a: WrapPlain, b: WrapRuled } }),
+        }),
+        { id: "verdict/rules-differ-nested-reused", fixtures: [], runRules },
+      ).run(),
+    );
+
+    expect(
+      nestedDiffErr instanceof FlowError &&
+        nestedDiffErr.diagnostics.some(
           (d) => d.code === "InvalidConfiguration" && d.details.reason === "RulesDiffer",
         ),
     ).toBe(true);

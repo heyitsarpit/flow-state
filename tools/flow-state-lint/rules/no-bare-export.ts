@@ -50,6 +50,7 @@ export const noBareExportRule = defineRule({
     let enabled = false;
     const exportsByName = new Map<string, Array<ESTree.Node>>();
     const ruledNames = new Set<string>();
+    const aliases = new Map<string, string>();
 
     const recordExport = (name: string, node: ESTree.Node) => {
       const existing = exportsByName.get(name);
@@ -58,13 +59,36 @@ export const noBareExportRule = defineRule({
       else existing.push(node);
     };
 
+    const resolveAlias = (name: string) => {
+      let current = name;
+      const seen = new Set<string>();
+
+      while (!seen.has(current)) {
+        seen.add(current);
+        const next = aliases.get(current);
+
+        if (next === undefined) break;
+        current = next;
+      }
+
+      return current;
+    };
+
     return {
       before() {
         exportsByName.clear();
         ruledNames.clear();
+        aliases.clear();
         enabled = relativePath(context.filename) !== undefined;
 
         return enabled;
+      },
+      VariableDeclarator(node: ESTree.VariableDeclarator) {
+        if (node.id.type === "Identifier" && node.init !== null) {
+          const target = bare(node.init);
+
+          if (target.type === "Identifier") aliases.set(node.id.name, target.name);
+        }
       },
       ExportNamedDeclaration(node: ESTree.ExportNamedDeclaration) {
         if (node.declaration?.type === "VariableDeclaration") {
@@ -106,8 +130,14 @@ export const noBareExportRule = defineRule({
         if (target.type === "Identifier") ruledNames.add(target.name);
       },
       "Program:exit"() {
-        for (const name of ruledNames) {
-          for (const node of exportsByName.get(name) ?? []) {
+        const canonicalRuled = new Set<string>();
+
+        for (const name of ruledNames) canonicalRuled.add(resolveAlias(name));
+
+        for (const [name, nodes] of exportsByName) {
+          if (!canonicalRuled.has(resolveAlias(name))) continue;
+
+          for (const node of nodes) {
             context.report({ node, messageId: "bareExport", data: { name } });
           }
         }

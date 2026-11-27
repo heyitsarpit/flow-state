@@ -101,7 +101,7 @@ const collectRuledAppById = (apps: ReadonlyArray<{ readonly app: App }>) => {
   return ruledById;
 };
 
-const bypassedFindings = (app: App, machine: Machine, ruledById: ReadonlyMap<string, string>) => {
+const bypassedFindings = (machine: Machine, ruledById: ReadonlyMap<string, string>) => {
   const found: Array<Finding> = [];
 
   Option.map(compiledOption(machine), (compiled) => {
@@ -110,7 +110,7 @@ const bypassedFindings = (app: App, machine: Machine, ruledById: ReadonlyMap<str
 
       const ruledApp = ruledById.get(part.id);
 
-      if (ruledApp !== undefined && ruledApp !== app.id) {
+      if (ruledApp !== undefined) {
         found.push(
           invalid([part.id, "rules"], "RulesBypassed", { name: part.id, other: ruledApp }),
         );
@@ -121,19 +121,17 @@ const bypassedFindings = (app: App, machine: Machine, ruledById: ReadonlyMap<str
   return found;
 };
 
-// Every finding of an app: each machine's in key order, then cross-app RulesBypassed, then app's own.
+// Every finding of an app: each machine's in key order, then RulesBypassed, then app's own.
 const appFindings = (app: App, ruledById: ReadonlyMap<string, string>) => {
   const machines = Object.values(app.machines).map(machineOf);
 
   return once([
     ...machines.flatMap((machine) =>
-      [...machineFindings(machine), ...bypassedFindings(app, machine, ruledById)].map(
-        (finding) => ({
-          finding,
-          owner: machine,
-          id: machine.definition.id,
-        }),
-      ),
+      [...machineFindings(machine), ...bypassedFindings(machine, ruledById)].map((finding) => ({
+        finding,
+        owner: machine,
+        id: machine.definition.id,
+      })),
     ),
     ...appWarnings(machines.flatMap((m) => Option.toArray(compiledOption(m)))).map((finding) => ({
       finding,

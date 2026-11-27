@@ -3,8 +3,7 @@ status        proposed
 basis         Pre-coding analysis, to follow as best-guess guidance; revisable whenever building shows it wrong, with
               each change and its reason recorded in wiki/specs/specs.log.
 location      packages/flow-state-v3/src
-provides      derive.ts, Machine, RuleToken, RuleTokens, RuleName, Build, rules, ScheduleDecl, TimersOf, Construction, 
-              Finding, CHECKS,
+provides      derive.ts, Machine, RuleToken, rules, ScheduleDecl, TimersOf, Construction, Finding, CHECKS,
               compile, indexOf, findingsOf, compiledOf, project, door, slot
 derives_from  [
               @plan.Machines.O1,
@@ -585,8 +584,8 @@ model
         instantiations on every function. One erased `Compiled`, precise where that is free; the typed face is
         `Machine<D, N>`.
         Branded names. One list, each made only by a decode built from `Compiled` or by the mint: `MachineId`,
-            `StateName`, `EventTag`, `OperationName`, `ScheduleName`, `Reason`, `SlotName`, `RuleName` (a rule's name: 
-                a key of the build, before the definition id is added),
+            `StateName`, `EventTag`, `OperationName`, `ScheduleName`, `Reason`, `SlotName` (`RuleToken` carries
+                the `<DefId>.<RuleName>` literal key),
             `ActorName`,
             `ContractName`, `KeyText`, `AttemptId`, `SubjectAddress`, `ShapeStamp`. `state: string` and `operation:
             string` in `compiled.ts`, `world.ts` and `evidence.ts` become these; `Changes`' `history` and
@@ -820,26 +819,22 @@ algorithm
     Reasons. One table of reasons (`src/core/checks.ts`; a reason is a key, so it has one row).
 
         ```ts
-        // src/core/checks.ts. NEW: CHECKS, Reason, Stage.
+        // src/core/checks.ts. Stage: "definition" | "machine" | "app" | "setup" | "runtime" | "story".
         export const CHECKS = {
-            DelayOutOfRange:        { severity: "error",   stage: "construction" },
-            ScheduleUndeclared:     { severity: "error",   stage: "construction" },  // and the other twins
-            RuleNameTwice:          { severity: "error",   stage: "construction" },  // `.rules()`: invariant and turns
-            UnknownField: { severity: "error",   stage: "construction" },  // an unknown body key; `flow check` too
-            RulesEmpty:             { severity: "error",   stage: "construction" },  // NEW: `.rules()` with no rule
-            RulesWrongSubject:      { severity: "error",   stage: "construction" },  // NEW: another definition's build
-            RulesDiffer:            { severity: "error",   stage: "story" },         // NEW: two builds of one id
-            ReactionUnhandled:      { severity: "error",   stage: "construction" },  // today `UnhandledEvent`
-            ScheduleUnplaced:       { severity: "warning", stage: "graph" },
-            UnhandledEvent:         { severity: "warning", stage: "graph" },
-            StateUnreachable:       { severity: "warning", stage: "graph" },
-            LikelyStuck:            { severity: "warning", stage: "graph" },
-            RuleSubjectUnreachable: { severity: "warning", stage: "graph" },
-            RulesBypassed:          { severity: "warning", stage: "graph" },  // NEW: `flow check`, over loaded modules
-            TerminalLeft:           { severity: "error",   stage: "graph" },
-            // ... every other reason: today's codes (`Defect`, the decode's, each `InvalidConfiguration` reason),
-            // then each owner Task's rows
-        } as const satisfies Readonly<Record<string, { severity: Severity; stage: Stage }>>;
+            InvalidName:            error("definition"), // reserved names including `.rules()` "constructor" / "rules"
+            DelayOutOfRange:        error("machine"),
+            ScheduleUndeclared:     error("machine"),    // and the other twins
+            RuleNameTwice:          error("machine"),    // `.rules()`: duplicate invariant / turn name
+            UnknownField:           error("definition"), // also unknown body / rules keys
+            RulesEmpty:             error("machine"),    // `.rules()` with no rules or terminals
+            RulesWrongSubject:      error("machine"),    // another definition's shared build
+            RulesDiffer:            error("story"),      // two builds of one id
+            TerminalLeft:           error("machine"),
+            UnhandledEvent:         warning("machine"),
+            RuleSubjectUnreachable: warning("machine"),
+            RulesBypassed:          warning("app"),      // `flow check`, over loaded apps
+            // ... remaining check reasons: `InvalidConfiguration`'s closed reason union
+        } as const satisfies Record<string, Check>;
         export type Reason = keyof typeof CHECKS;
         ```
 

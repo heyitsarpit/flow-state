@@ -9,6 +9,7 @@ import {
   type RawTurnSpec,
   readCheckCallback,
   readEventToken,
+  readFailureOfSpec,
   readStateToken,
   rejectUnknownRuleKeys,
   RULE_OBJ_KEYS,
@@ -55,7 +56,15 @@ const compileOneInvariant = (
   const entryPath = [id, "rules", "invariants", name];
 
   if (kind === "trait") {
-    findings.push(invalid([...entryPath, "in"], "UnknownField", { about: "rule" }));
+    const keys = Object.keys(entry);
+
+    if (keys.length === 0) {
+      findings.push(invalid(entryPath, "WrongKind", { about: "rule" }));
+    } else {
+      for (const key of keys) {
+        findings.push(invalid([...entryPath, key], "UnknownField", { about: "rule" }));
+      }
+    }
 
     return Option.none<CompiledInvariantRule>();
   }
@@ -133,8 +142,21 @@ const compileOneTurnDescriptor = (
   name: string,
   spec: RawTurnSpec,
   findings: Array<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defects kept whole until Construction.Refused.
+  causes: Array<unknown>,
 ) => {
   const entryPath = [id, "rules", "turns", name];
+  const readFailed = readFailureOfSpec(spec);
+
+  if (Option.isSome(readFailed)) {
+    findings.push({
+      ...readFailed.value.finding,
+      path: [...entryPath, ...readFailed.value.finding.path],
+    });
+    causes.push(readFailed.value.thrown);
+
+    return Option.none<CompiledTurnRule>();
+  }
 
   if ("~invalidSpec" in spec) {
     findings.push(invalid(entryPath, "WrongKind", { about: "rule" }));
@@ -169,6 +191,8 @@ const compileTurns = (
   raw: unknown,
   seenNames: Set<string>,
   findings: Array<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defects kept whole until Construction.Refused.
+  causes: Array<unknown>,
 ) => {
   if (raw === undefined) return [];
 
@@ -206,7 +230,7 @@ const compileTurns = (
       continue;
     }
 
-    const compiled = compileOneTurnDescriptor(id, owner, name, spec, findings);
+    const compiled = compileOneTurnDescriptor(id, owner, name, spec, findings, causes);
 
     if (Option.isSome(compiled)) out.push(compiled.value);
   }
@@ -290,6 +314,8 @@ export const compileRules = (
   }
 
   const seenNames = new Set<string>();
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defects kept whole until Construction.Refused.
+  const causes: Array<unknown> = [];
 
   const compiledInvariants = compileInvariants(
     kind,
@@ -300,7 +326,7 @@ export const compileRules = (
     findings,
   );
 
-  const compiledTurns = compileTurns(id, owner, rawResult.turns, seenNames, findings);
+  const compiledTurns = compileTurns(id, owner, rawResult.turns, seenNames, findings, causes);
   const compiledTerminals = compileTerminals(kind, id, owner, rawResult.terminals, findings);
 
   if (
@@ -313,7 +339,11 @@ export const compileRules = (
   }
 
   if (findings.length > 0)
-    return { ok: false, findings: nonEmptyFindings(findings), cause: Option.none() };
+    return {
+      ok: false,
+      findings: nonEmptyFindings(findings),
+      cause: Option.fromUndefinedOr(causes[0]),
+    };
 
   return {
     ok: true,

@@ -64,9 +64,28 @@ export const rulesArgumentRule = defineRule({
     schema: [],
   },
   createOnce(context) {
+    const standaloneRulesNames = new Set<string>(["rules"]);
+
     return {
       before() {
+        standaloneRulesNames.clear();
+        standaloneRulesNames.add("rules");
+
         return relativePath(context.filename) !== undefined;
+      },
+      ImportDeclaration(node: ESTree.ImportDeclaration) {
+        for (const spec of node.specifiers) {
+          if (spec.type !== "ImportSpecifier") continue;
+
+          const importedName =
+            spec.imported.type === "Identifier"
+              ? spec.imported.name
+              : spec.imported.type === "Literal"
+                ? String(spec.imported.value)
+                : undefined;
+
+          if (importedName === "rules") standaloneRulesNames.add(spec.local.name);
+        }
       },
       CallExpression(node: ESTree.CallExpression) {
         const isMemberRules =
@@ -75,7 +94,7 @@ export const rulesArgumentRule = defineRule({
           propertyName(node.callee) === "rules";
         const isStandaloneRules =
           node.callee.type === "Identifier" &&
-          node.callee.name === "rules" &&
+          standaloneRulesNames.has(node.callee.name) &&
           node.arguments.length >= 2;
 
         if (!isMemberRules && !isStandaloneRules) {
