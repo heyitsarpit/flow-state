@@ -75,6 +75,10 @@ nub run bench --only <id> --dev   # seconds, for iterating; longer tiers run cap
                                   # (wiki/conventions/bench.md)
 wk check             # see .agents/skills/wk/SKILL.md before editing Workflow records
 ```
+- **Debugging Stories & traces with the CLI:** prefer `flow check --app <id>`, `flow story list --app <id>`,
+  `flow story run <story> --format json`, and `flow trace <story> --step N --actor X --issues --format json`
+  (or `traceView(run)` from `flow-state/testing` in tests/scripts) over hand-logging raw runtime dumps.
+  `--format text` is step-grouped and compacted by default (`--all` shows routine noise, `--full` shows full memory).
 
 ## Code style (v3 production)
 - Write in lint-bomb's style before linting: read `tools/lint-bomb/STYLE.md` with its code

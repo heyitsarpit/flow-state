@@ -529,3 +529,11 @@ note 2026-11-27T03:25:19Z
 note 2026-11-27T03:26:52Z
     [decided: user 2026-11-27] P5 R48 rulings: Q1 A fold @task.V3.T132 into checklist-only @task.V3.T98 at #2 (4-flash
     close review); Q2 A @proposal.react-instrumentation-bippy holds @task.V3.T30, @task.V3.T49, and @task.V3.T108.
+
+note 2026-11-27T04:30:22Z
+    T169 handed over in review at 7238901d (code c4461d337, 65 min; 0 err/0 warn, 243/243 typecheck,
+    27555/53-T154/0-unhandled); starting SHA-verified targeted close review (pro + 1 blind flash sidecar per Q2 A).
+
+note 2026-11-27T04:40:41Z
+    T169 PASS at c4461d337 (1-shot: 65m build + 9m close review = 74m; logged in velocity.csv): done; page
+    T169-cli-code-mode written; added CLI debugging instructions to AGENTS.md and epic.task (user, 2026-11-26).
