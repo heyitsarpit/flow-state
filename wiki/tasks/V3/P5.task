@@ -375,6 +375,35 @@ tasks
             - **Sidecars:** S1 (blind) accepted except rejected `Stream.service` missing claim (`Stream.ts:391` exports
               it), `disposal.ts` `5050ms` contradiction (`R7` updates `disposalEnds`), `no-unknown`/`no-host-apis` on
               tests (`no-unknown.ts:739`, `bans.ts:174`), and `Waiting` `acquireRelease` claim; S2 accepted in full.
+        comment     2026-11-27T18:32:49Z
+            Re-review 2 blockers resolved in commit 3ae32cd3f (0 src edits; all red checks, oracle, host harness, and
+            PT7 pins verified):
+            - **Rulings & harness fixes:** record `samplesOf` `failures`/`landedFailures`/`controls` widening to
+              `WorldWord | StreamWord` (`code:packages/flow-state-v3/src/host/testing/samples.ts#samplesOf` lines 46-48,
+              76-78 & @spec.Streams R14); fixed `attachInspector(rt, cb)` + `.dispose()`, `Layer.merge(layerIndexedDb(),
+              storeLayer)` (`Store.load` field + `{ key, value }` batch + `clear`), `actorKey(ActorId)` keys,
+              `Diagnostic.path` on issues, `fiber.pollUnsafe() === undefined`, Effect v4 service yielding & `Array`
+              `runCollect`, zero-arg `actor.subscribe`, and flat `recordOf` (`no-expect-in-if`).
+            - **Oracle, bfcache, & nits:** fixed `T1` `Chain` typing via typed step tuples + `Connecting` start so all
+              12 actions & 7 phases (`Flapping` + `Online`) run at depth `<= 4` (`reconnect` `20s` > `6s`
+              `IdleTimeout`); isolated `bfcache` (`fireShow` before crossing `idleTime`); fixed
+              `"streams/bookmark-keys-and-latest-heard"`, multi-batch `StoreListen` + `EntityDelete`, and `home`/`draft`
+              `E1`/`E3` samples.
+            - **PT7 & paired-refusals:** unwrapped `checkRows` & `latest` arrow properties into commented standalone
+              statements + `expectTypeOf` on `get`/`bookmark`/`pages:`; aligned `TS2578` `INVERTED` directives; enabled
+              `isWriteRow` narrowing branch; added `samplesOf` `WorldWord | StreamWord` positive + negative pins.
+            - **Builder hand-over:** implement `stream()`, `Feed.*`, pure core FSM, host runtime/adapters,
+              `Fake.stream`, `FORMAT = 8` bookmarks, post-`publish()` `AckStreamPull`,
+              `RuntimeDefaults.streamIdleGrace`, widen `samples.ts:46-48,76-78` to `WorldWord | StreamWord` (+ document
+              in @spec.Streams R14), and export `StreamTarget`, `openStoreListen`, `isWriteRow`, `buildRuntime`,
+              `PageResume`, `tabClock` on `code:packages/flow-state-v3/src/host/internals.ts`. Then flip `INVERTED` &
+              delete `T25 builds` lines in `code:packages/flow-state-v3/tests/types/streams.test-d.ts`, promote
+              `pending/`, and drop `pending` ignores in `code:vite.config.ts`
+              and `code:packages/flow-state-v3/tsconfig.json`.
+            - **Verified baseline:** `0/30` red (`FLOW_PENDING=1`: `4+6+2+4+6+8`), 12 fixture files (7 apps), `86`
+              active `@ts-expect-error` (`53` `T25 builds`) + `37` `expectTypeOf` (`261/261` `tests/types/`, `0`
+              `paired-refusals` on permanent pins), `0` non-TS unmasked lint errors across all 19 files, `nub run check`
+              `0/0`, full suite (`--maxWorkers=4`) `27,642` pass / `52` baseline @task.V3.T154 fails.
     T24
         title       Entity store
         status      draft
