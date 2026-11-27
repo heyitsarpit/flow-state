@@ -30,7 +30,8 @@ import type {
   StateToken as StateTokenOf,
   StateTree,
 } from "./definition.ts";
-import type { ActivityToken, Change as ChangeOf, ErasedPlacement } from "./tokens.ts";
+import type { Change as ChangeOf, ErasedPlacement } from "./tokens.ts";
+import type { ActivityToken } from "./handle-types.ts";
 import type { Denial, Values } from "./core/compiled.ts";
 import { type Finding, flowErrorOf, raise, refuseWithCause } from "./error.ts";
 import type { Entry, Field, Initial, Input, OptionalField, Private, Uncertain } from "./flow.ts";

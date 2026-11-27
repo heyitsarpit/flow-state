@@ -278,6 +278,7 @@ export default defineConfig({
           `${productionSource}/event-tokens.ts`,
           `${productionSource}/schedule-tokens.ts`,
           `${productionSource}/tokens.ts`,
+          `${productionSource}/handle-types.ts`,
           `${productionSource}/compile-body.ts`,
           `${productionSource}/flow.ts`,
           `${productionSource}/fragment.ts`,

@@ -33,7 +33,8 @@ import {
 import { endingOf } from "./events.ts";
 import { type Container, internalsOf, isMade, madeOf } from "./made.ts";
 import { emitsOf, exitOf, type ExitToken, notifiesOf, raisesOf } from "./compile-ports.ts";
-import type { ActionToken, ActivityToken, Change, ErasedPlacement, GuardToken } from "./tokens.ts";
+import type { ActionToken, Change, ErasedPlacement, GuardToken } from "./tokens.ts";
+import type { ActivityToken } from "./handle-types.ts";
 
 // One guard element as the compiler reads it: its callback takes `never`.
 type AnyGuard = StateToken | GuardToken<never> | ((input: never) => true | Denial);

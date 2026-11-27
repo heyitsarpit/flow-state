@@ -157,10 +157,10 @@ export const checkCallbackArg = (
   return wrongToken(path, about);
 };
 
-// RETURN_TYPE: the ActionToken protocol every member returns.
 /**
  * An action token of an operation, made by its owner's machine.
  */
+// RETURN_TYPE: the ActionToken protocol every member returns.
 export const member = (
   owner: symbol,
   operation: string,

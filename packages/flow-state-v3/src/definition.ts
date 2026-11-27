@@ -68,7 +68,6 @@ export type {
   KeyOfDecl,
   On,
   Operations,
-  ReadHandle,
   RootToken,
   ReasonOfDecl,
   ScheduleBodyOf,
@@ -77,22 +76,22 @@ export type {
   ScheduleMetadata,
   SchedulesOf,
   SelOfDecl,
-  SnapshotOperations,
   StateConfig,
   StateRead,
   StateToken,
   StateTokens,
-  WriteHandle,
 } from "./tokens.ts";
 
+export type { ReadHandle, SnapshotOperations, WriteHandle } from "./handle-types.ts";
+
 import type {
-  Handles,
   MemoryToken,
   ScheduleDecls,
   RootToken,
   StateNameToken,
   StateTokens,
 } from "./tokens.ts";
+import type { Handles } from "./handle-types.ts";
 
 import type { Tokens } from "./event-tokens.ts";
 import type { DefinitionCheck, LeavesOf, NamesOf, StateTree } from "./state-tree.ts";

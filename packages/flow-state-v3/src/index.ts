@@ -44,7 +44,7 @@ export type {
 
 export type { Attempt, ReadWrite } from "./core/compiled.ts";
 
-export type { CommitOptions } from "./tokens.ts";
+export type { CommitOptions } from "./handle-types.ts";
 
 export { definition } from "./definition.ts";
 
