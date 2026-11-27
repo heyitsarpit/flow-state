@@ -613,7 +613,7 @@ tasks
             instrumentation in the bindings or inspection. Reverse: a new proposal that puts UI work back into them.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
-        status      review
+        status      in_progress
         priority    high
         parent      [@T137]
         blocked_by  [@task.V3.T109, @task.V3.T110, @T98, @T114, @task.V3.T113, @task.V3.T22]
@@ -808,7 +808,7 @@ tasks
 
     T114
         title       Run verdict: what fails a run
-        status      review
+        status      in_progress
         priority    medium
         parent      [@T137]
 
@@ -1098,7 +1098,7 @@ tasks
               @spec.Types.I14 (tests T4, T7–T9).
     T137
         title       Slice: Intake and rules
-        status      review
+        status      in_progress
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -1286,6 +1286,34 @@ tasks
               `judge-meta.ts` pure-vs-host boundary and `TerminalLeft` guard pruning (`reachability.ts`). (2) Verify
               `host/testing/{run,fake}.ts` sync HTTP response + drift tracker cache preserves `Story` determinism &
               `faults.test.ts` strings.
+        comment     2026-11-27T14:54:22Z
+            **Close review (`c384ef771`, SHA-verified `0` drift): ISSUES (`6` blockers)**
+            - **Root causes (all `Flow`, reproduced red; missed by tests checking `Definition`/`types`-only or
+              single-layer/slot shapes):**
+              1. `rules(Machine, build)` crashes (`InvariantViolation`): `src/rules.ts:337` reads missing
+                 `internals.definition` instead of face `definition` (`rules.test-d.ts` typechecked only).
+              2. `O(changed)` skips nested invariants (`src/host/testing/judge.ts:280-288`): parent fragment invariants
+                 reading descendant state/memory skip when parent `Instance` ref is `===`.
+              3. `ruleCoverage` breaks `Story.fragment` (`0` exercised) & unseen reasons
+                 (`src/host/testing/coverage.ts:117,136,151`): `decl.at` mismatches `"Story/<frag>/..."` placement;
+                 `decl.isSlot` always emits `UnplacedSlot` even when placed (`probesUsual`).
+              4. `walkCompiled` (`src/host/testing/verdict.ts:201`) skips `RulesDiffer` when reused parent fragments
+                 share `compiled.id/slot@fragId`.
+              5. Static proof/reachability gaps (`src/core/rules-check.ts:49-58,121-138`;
+                 `src/core/reachability.ts:30-48,150-171,266-281`): `TerminalLeft` misses terminal-owned schedules
+                 handled at root/ancestors and `slot.callbacks`; `endingEventsOfOp` omits `Write.unknown`;
+                 `computeReachability` ignores `slot.exits` (false `RuleSubjectUnreachable`).
+              6. Throwing getters inside `.rules(() => obj)` throw synchronous `FlowError` Defect instead of returning
+                 `Refused` (`src/compile-rules.ts`, `compile-rules-decode.ts` missing `lift()`).
+            - **Outcomes:** Delivered @plan.Testing.O6, @plan.Testing.O8, @plan.CommandLine.O3, @plan.Rules.O1,
+              @plan.Rules.O6; partial @plan.Rules.O2–O5, @plan.Rules.O7–O8. Hygiene clean (`0` Task IDs/outside
+              reads/`; delete`).
+            - **Sidecar dispositions:** Adversary (`24a08232`): `6` blockers accepted + `5` nits (`this` leak
+              `judge.ts:109`, dead `endedSnapshotsOf`, `isPlainRecord`, intra-app `RulesBypassed`, lint alias/var
+              cases). Blind (`c62b3ce9`): `1` rejected (@plan.Rules.V7/@spec.Host.T8/@spec.Types.T9 planted faults
+              deferred to hardening per `P5.task`), `5` nits accepted (`Types.spec` `RuleName`/`CHECKS` &
+              `Host.spec:531,861` Spec sync, `trait` `in` `UnknownField`,
+              `StoryExpect.where`, `SilenceSchema`/`explain`/`instances.ts`).
 
     T138
         title       Slice: Lazy features and hydrate

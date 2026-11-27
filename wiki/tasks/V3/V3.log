@@ -606,3 +606,13 @@ note 2026-11-27T10:25:57Z
 note 2026-11-27T14:40:43Z
     Amendment (2026-11-27, user): building leads commit clean checkpoints at each logical milestone (~30-45 min,
     whenever nub run check + affected tests pass) instead of holding one giant uncommitted diff.
+
+note 2026-11-27T14:46:25Z
+    T137 (T114 + T106) handed over in review at 7f652e009 (code c384ef771, 306 min; 0 err/0 warn, 14/14 lint:rules,
+    341/341 types/routes/surface, 27633/53-T154/0-unhandled, Chrome 52/52, Safari 52/52, +1.4% rule cost); sending
+    SHA-verified targeted close review (pro + 2 flash sidecars).
+
+note 2026-11-27T14:54:52Z
+    T137 close review (c384ef771, 8 min SHA-verified): ISSUES (6 reproduced-red Flow blockers: rules(Machine)
+    internals.definition, O(changed) nested parent invariant, ruleCoverage Story.fragment/UnplacedSlot, walkCompiled
+    RulesDiffer, reachability/TerminalLeft schedules & Write.unknown/exits, compile-rules lift()). Routing fix round.
