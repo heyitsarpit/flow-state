@@ -613,7 +613,7 @@ tasks
             instrumentation in the bindings or inspection. Reverse: a new proposal that puts UI work back into them.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
-        status      in_progress
+        status      review
         priority    high
         parent      [@T137]
         blocked_by  [@task.V3.T109, @task.V3.T110, @T98, @T114, @task.V3.T113, @task.V3.T22]
@@ -734,6 +734,24 @@ tasks
             Rewritten as the build of @proposal.external-rules [decided: user 2026-11-22]: `.rules(build)`, Story-only
             judging, no Runtime switch or `RuleBroken`. Supersedes the `rules` block in `machine()` and the setup
             `rules` option. Why: see @plan.Rules O6. Reverse: the earlier description (git history).
+        comment     2026-11-27T14:45:10Z
+            **Build Choices 1–4 [decided: agent builder 2026-11-27] & rule-cost measurement (@c384ef771):**
+            - **Choice 1 (Fragment copies): B** (`judge-meta.ts#attachApplyRangeMeta`, `judge.ts`): capture changed copy
+              ops/instances per turn & skip unchanged copies vs `lastPub` (`O(changed)`). Why: avoids per-step scan of
+              dormant/unchanged copies; `150`-copy `.each` fan-out measured `1.05ms` on vs `1.13ms` off
+              (`-0.004ms/step`). Reverse: evaluate all live/frozen copies in `judge.ts` directly.
+            - **Choice 2 (Terminal proof): B** (`reachability.ts#computeReachability`,
+              `rules-check.ts#proveCompiledRules`): shares one fixed-point graph over ops, schedules, reactions,
+              ancestors & exits with state-token guard pruning. Why: single pass shared with Choice 3. Reverse:
+              standalone walk over `Compiled`.
+            - **Choice 3 (Unreachable rule subject): A** (`rules-check.ts#collectUnreachableRuleWarnings`): reads same
+              `ReachState` over-approximating guards as passable (`RuleSubjectUnreachable`). Why: zero false positives,
+              reuses Choice 2 graph. Reverse: derive separately on `Compiled`.
+            - **Choice 4 (Coverage): A** (`judge.ts`, `coverage.ts`): counts judgments where `in`/`on` held across
+              copies; unseen reasons classify `UnseenState`/`UnseenTurn`/`UnplacedSlot`/`UnplacedActor`. Why:
+              non-vacuous exercised count per @plan.Rules.O5. Reverse: count every evaluation.
+            - **Suite rule cost (@c384ef771):** `516` default fixture Stories warmed: `4,360ms` rules off vs `4,421ms`
+              rules on (`+61ms`, `+1.4%`).
     T108
         title       Story presentation and the UI bridge: StoryPlayer, definePresentation, handle
         status      draft
@@ -790,7 +808,7 @@ tasks
 
     T114
         title       Run verdict: what fails a run
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T137]
 
@@ -1080,7 +1098,7 @@ tasks
               @spec.Types.I14 (tests T4, T7–T9).
     T137
         title       Slice: Intake and rules
-        status      in_progress
+        status      review
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -1241,6 +1259,33 @@ tasks
             - **Sidecar (1 blind flash):** 5 checks verified — 4 accepted (`room-rules`, coverage/order, `:180` tuple +
               `1049`-line promotion warn), 1 rejected (`verdict.test-d.ts:249` `runRules` beside `props` error). Hygiene
               clean (`0` Task IDs/outside reads).
+        comment     2026-11-27T14:45:11Z
+            **Builder -> Close Reviewer handoff (HEAD code SHA: `c384ef771`, red->green `92865a0be` -> `c384ef771`):**
+            - **Built & promoted:** Run verdict (@task.V3.T114: `verdictOf`, `storyCompiled` / `RulesDiffer` / start
+              terminals, `RuleThrew`, `PropertyTestFailed.result`, `CleanupLeft`, `UnusedWireRule`,
+              `FlowError.evidence`, `StoryScriptFault`, CLI `0/1/2`) + `.rules(build)` (@task.V3.T106: `src/rules.ts`,
+              `RuleToken`, `Machine<D, N, Bare>`, static `TerminalLeft`/`RuleSubjectUnreachable`/`RulesBypassed`,
+              `ruleCoverage`, `broken`/`brokenOf`, `no-bare-export` & `rules-argument` lint), all `pending/` fixtures &
+              tests promoted (split `verdict-cleanup-cli.test.ts` + `verdict.test.ts` <=1000 lines), `102` type pins
+              flipped green + double-`.rules()` refusal pins added, Spec @spec.Host/@spec.Types R1–R7 amended
+              in `specs.log`.
+            - **Gates (post-final-edit on `c384ef771`):** `nub run check:fix && nub run check` `0/0` (`1,250` files,
+              `effect-tsgo`, `100/100` plan-coverage, `0/0` refs); `nub run lint:rules` `14/14` pass; `nub run build &&
+              api-reference --check && nub run docs:build` exit `0`; `vp test run --typecheck tests/types/
+              routes.test.ts surface/` `341 passed, 0 failed`; `nub run test` (alone, unpiped) `27,633 passed, 53
+              failed, 16 skipped` (`74.6s`, `0` unhandled errors — all `53` strictly pre-existing @task.V3.T154: `5`
+              `catalog.test.ts`, `1` `construction-value`, `1` `silent-drops`, `46` `tests/cli/*`).
+            - **Browsers & hide-handler timings (`50` / `200` dirty actors):** Chrome `52/52` (`31.33s`,
+              `34.00us/1.70ms` strictIDB `2.60ms` & `14.50us/2.90ms` strictIDB `6.80ms`); Safari `52/52` (`35.46s`, `0`
+              skipped, `40.00us/2.00ms` strictIDB `6.00ms` & `15.00us/3.00ms` strictIDB `7.00ms`); Node `32.11us/1.61ms`
+              (`0.02ms`) & `11.70us/2.34ms` (`0.05ms`).
+            - **Suite rule cost & hygiene:** `516` fixture Stories `4,360ms` off vs `4,421ms` on (`+61ms`, `+1.4%`);
+              `150`-copy `.each` `1.13ms` off vs `1.05ms` on (`-0.004ms/step`). `rg`: `0` Task IDs, `0` temp names, `0`
+              outside imports, `0` `; delete` left in `{verdict,rules}.test-d.ts`.
+            - **Reviewer focus:** (1) Check `src/rules.ts` `Machine<D, N, Bare>` & `verdict.ts` / `judge.ts` /
+              `judge-meta.ts` pure-vs-host boundary and `TerminalLeft` guard pruning (`reachability.ts`). (2) Verify
+              `host/testing/{run,fake}.ts` sync HTTP response + drift tracker cache preserves `Story` determinism &
+              `faults.test.ts` strings.
 
     T138
         title       Slice: Lazy features and hydrate
