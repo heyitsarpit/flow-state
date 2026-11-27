@@ -1,5 +1,9 @@
-import type { WarningReason } from "../../core/checks.ts";
+import { Result, Schema } from "effect";
+import { CheckReason, type WarningReason } from "../../core/checks.ts";
+import { intakeWithCause } from "../../core/intake.ts";
 import { entry } from "../../entry.ts";
+import { refuseWithCause } from "../../error.ts";
+import { isMade } from "../../made.ts";
 import type { App } from "../runtime.ts";
 
 /**
@@ -25,6 +29,25 @@ export type Config = {
   readonly stories: ReadonlyArray<string>;
   readonly silence: Silence;
 };
+
+const ConfigAppSchema = Schema.declare(
+  // FLOW_STATE_ALLOW_UNKNOWN: an app argument, recognised as made before it is trusted.
+  // RETURN_TYPE: a type guard states the made value it narrows to.
+  (x: unknown): x is App => isMade("app")(x),
+).annotate({ whole: true, about: "app" });
+
+const SilenceSchema = Schema.Record(CheckReason, Schema.Array(Schema.String));
+
+const DefineConfigSchema = Schema.Struct({
+  apps: Schema.Array(
+    Schema.Struct({
+      app: ConfigAppSchema,
+      stories: Schema.Array(Schema.String),
+    }),
+  ),
+  stories: Schema.optionalKey(Schema.Array(Schema.String)),
+  silence: Schema.optionalKey(SilenceSchema),
+});
 
 /**
  * Declares a project's Flow config, the default export of its `flow.config.ts`.
@@ -66,10 +89,17 @@ export const defineConfig = entry(
     readonly stories?: ReadonlyArray<string>;
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted option silences nothing
     readonly silence?: Silence;
-  }): Config => ({
-    [ConfigId]: ConfigId,
-    apps: config.apps,
-    stories: config.stories ?? [],
-    silence: config.silence ?? {},
-  }),
+  }): Config => {
+    const parsed = intakeWithCause(DefineConfigSchema, config, [], "configuration");
+
+    if (Result.isFailure(parsed))
+      return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
+    return {
+      [ConfigId]: ConfigId,
+      apps: config.apps,
+      stories: config.stories ?? [],
+      silence: config.silence ?? {},
+    };
+  },
 );

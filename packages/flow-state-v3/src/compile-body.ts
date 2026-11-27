@@ -1,4 +1,5 @@
-import { Option, Predicate } from "effect";
+import { Option, Predicate, Result } from "effect";
+import { isPlainCallback, lift } from "./core/intake.ts";
 import {
   Action,
   type Alternative,
@@ -29,9 +30,8 @@ import {
   slot,
 } from "./handles.ts";
 import { endingOf } from "./events.ts";
-import { type Container, internalsOf, isMade, ownerOf } from "./made.ts";
+import { type Container, internalsOf, isMade, madeOf } from "./made.ts";
 import { emitsOf, exitOf, type ExitToken, notifiesOf, raisesOf } from "./compile-ports.ts";
-import type { TokenInternals } from "./definition.ts";
 import type { ActionToken, ActivityToken, Change, ErasedPlacement, GuardToken } from "./tokens.ts";
 
 // One guard element as the compiler reads it: its callback takes `never`.
@@ -129,14 +129,30 @@ const guardOf = (compile: Compile, element: AnyGuard, at: Path): Guard => {
     if (path === undefined) compile.findings.push(foreign(at));
 
     return Guard.InState({
-      state: path ?? internalsOf<TokenInternals>("state", element).path,
+      state: path ?? "",
     });
   }
 
   if (is.guard(element)) {
-    if (ownerOf("guard", element) !== compile.owner) compile.findings.push(foreign(at));
+    const card = madeOf<GuardInternals>("guard", Option.some(compile.owner))(element, at);
 
-    return internalsOf<GuardInternals>("guard", element).make(slotOf(at));
+    if (Result.isFailure(card)) {
+      compile.findings.push(card.failure);
+
+      return Guard.InState({ state: "" });
+    }
+
+    const built = card.success.internals.make(slotOf(at), at);
+
+    if (Result.isFailure(built)) {
+      compile.findings.push(...built.failure.findings);
+
+      if (Option.isSome(built.failure.thrown)) compile.causes.push(built.failure.thrown.value);
+
+      return Guard.InState({ state: "" });
+    }
+
+    return built.success;
   }
 
   return Guard.Check({
@@ -165,25 +181,20 @@ const targetOf = (
   return Option.none();
 };
 
-// FLOW_STATE_ALLOW_UNKNOWN: an authored value that may be a callback.
-// RETURN_TYPE: a type guard states the callback type it narrows to.
-const isCallback = (x: unknown): x is (input: never) => unknown => Predicate.isFunction(x);
-
-// A send's event as one callback returning the envelope.
 // FLOW_STATE_ALLOW_UNKNOWN: the event a send's callback returns is checked when the turn resolves it.
 type SendCallback = (input: SelectInput) => unknown;
 
 // FLOW_STATE_ALLOW_UNKNOWN: an authored send callback, whose event is checked when the turn resolves it.
 type AnyCallback = (input: never) => unknown;
 
-// A send's event in one form: a token's mapping adds its tag to the payload it computes, a constant
-// is returned as written, and a callback runs as it is.
 // RETURN_TYPE: every form compiles to the one callback the Send action holds.
 const sendEventOf = (
-  // FLOW_STATE_ALLOW_UNKNOWN: a send's event in any of its three forms, told apart here.
+  compile: Compile,
+  // FLOW_STATE_ALLOW_UNKNOWN: a send's event in one form: callback, ending mapping, or envelope.
   event: unknown,
+  at: Path,
 ): Option.Option<AnyCallback> => {
-  if (isCallback(event)) return Option.some(event);
+  if (isPlainCallback(event)) return Option.some(event);
 
   const mapped = Option.filter(endingOf(event), (ending) => Option.isSome(ending.from));
 
@@ -198,28 +209,52 @@ const sendEventOf = (
     });
   }
 
-  return Predicate.hasProperty(event, "_tag") && Predicate.isString(event._tag)
-    ? Option.some(() => event)
-    : Option.none();
+  const lifted = lift(event, at);
+
+  if (Result.isFailure(lifted)) {
+    compile.findings.push(lifted.failure.finding);
+    compile.causes.push(lifted.failure.thrown);
+
+    return Option.none();
+  }
+
+  const safe = lifted.success.value;
+
+  if (
+    lifted.success.cycles.length === 0 &&
+    Predicate.hasProperty(safe, "_tag") &&
+    Predicate.isString(safe._tag)
+  )
+    return Option.some(() => safe);
+
+  compile.findings.push(invalid(at, "WrongKind", { about: "sendEvent" }));
+
+  return Option.none();
 };
 
 const sendOf = (compile: Compile, token: SendToken, at: Path) => {
   const send = internalsOf<SendInternals>("send", token);
+  const toValid = isPlainCallback(send.to);
 
-  return Option.match(sendEventOf(send.event), {
-    onNone: () => {
-      compile.findings.push(invalid([...at, "event"], "WrongKind", { about: "sendEvent" }));
+  if (!toValid) {
+    const liftedTo = lift(send.to, [...at, "to"]);
 
-      return Option.none<Action>();
-    },
-    onSome: (event) =>
-      Option.some(
+    if (Result.isFailure(liftedTo)) {
+      compile.findings.push(liftedTo.failure.finding);
+      compile.causes.push(liftedTo.failure.thrown);
+    } else compile.findings.push(invalid([...at, "to"], "WrongKind", { about: "send" }));
+  }
+
+  const event = sendEventOf(compile, send.event, [...at, "event"]);
+
+  return toValid && Option.isSome(event)
+    ? Option.some(
         Action.Send({
           to: slot<(input: SelectInput) => ActorRef>(slotOf([...at, "to"]), send.to),
-          event: slot<SendCallback>(slotOf([...at, "event"]), event),
+          event: slot<SendCallback>(slotOf([...at, "event"]), event.value),
         }),
-      ),
-  });
+      )
+    : Option.none<Action>();
 };
 
 /**
@@ -253,13 +288,25 @@ export const alternativeOf = (compile: Compile, raw: AnyAlternative, at: Path): 
 
     if (is.send(a)) return Option.toArray(sendOf(compile, a, place));
 
-    if (ownerOf("action", a) !== compile.owner) {
-      compile.findings.push(foreign(place));
+    const card = madeOf<ActionInternals>("action", Option.some(compile.owner))(a, place);
+
+    if (Result.isFailure(card)) {
+      compile.findings.push(card.failure);
 
       return [];
     }
 
-    return [internalsOf<ActionInternals>("action", a).make(slotOf(place))];
+    const built = card.success.internals.make(slotOf(place), place);
+
+    if (Result.isFailure(built)) {
+      compile.findings.push(...built.failure.findings);
+
+      if (Option.isSome(built.failure.thrown)) compile.causes.push(built.failure.thrown.value);
+
+      return [];
+    }
+
+    return [built.success];
   });
 
   return {
@@ -440,8 +487,8 @@ const levelFacts = (
     entry === undefined ? [] : [scheduleOf(compile, name, entry, [...at, "schedules", name])],
   );
 
-  const placements = (state.activities ?? []).map((activity, i) =>
-    placementOf(compile, activity, [...at, "activities", i]),
+  const placements = (state.activities ?? []).flatMap((activity, i) =>
+    Option.toArray(placementOf(compile, activity, [...at, "activities", i])),
   );
 
   if (isLeaf && state.states !== undefined)
@@ -457,9 +504,25 @@ const levelFacts = (
 
 // One placed read, checked to be this definition's own operation's.
 const placementOf = (compile: Compile, activity: ActivityToken, at: Path) => {
-  if (ownerOf("activity", activity) !== compile.owner) compile.findings.push(foreign(at));
+  const card = madeOf<ActivityInternals>("activity", Option.some(compile.owner))(activity, at);
 
-  return internalsOf<ActivityInternals>("activity", activity).make(slotOf(at));
+  if (Result.isFailure(card)) {
+    compile.findings.push(card.failure);
+
+    return Option.none<Placement>();
+  }
+
+  const built = card.success.internals.make(slotOf(at), at);
+
+  if (Result.isFailure(built)) {
+    compile.findings.push(...built.failure.findings);
+
+    if (Option.isSome(built.failure.thrown)) compile.causes.push(built.failure.thrown.value);
+
+    return Option.none<Placement>();
+  }
+
+  return Option.some(built.success);
 };
 
 // A body written for a state the tree does not hold below this one.

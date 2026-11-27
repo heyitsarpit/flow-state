@@ -1,4 +1,5 @@
 import { Data, Effect, Option, Predicate, Result, Schema } from "effect";
+import { lift } from "./core/intake.ts";
 import type { Denial, Read, Values } from "./core/compiled.ts";
 import type { Unknown as CoreUnknown } from "./core/vocabulary.ts";
 import { builder, door } from "./entry.ts";
@@ -227,7 +228,12 @@ export const slotReadsOf = (
   const at = ["context", name];
   const spec = Result.getOrUndefined(specOf(slot));
 
-  if (!Schema.isSchema(slot.schema))
+  const validSchema = Result.try({
+    try: () => Schema.isSchema(slot.schema),
+    catch: (cause) => cause,
+  });
+
+  if (Result.isFailure(validSchema) || !validSchema.success)
     return Result.fail([invalid([...at, "schema"], "WrongKind", { about: "contextSchema", name })]);
 
   return slot.form === "pass" ? passOf(name, spec) : derivedOf(name, spec);
@@ -254,9 +260,21 @@ const passOf = (name: string, token: unknown) => {
 // FLOW_STATE_ALLOW_UNKNOWN: an authored spec, read by its fields.
 const derivedOf = (name: string, spec: unknown) => {
   const at = ["context", name];
-  const parts = partsOf(spec);
+  const lifted = lift(spec, at);
+
+  if (Result.isFailure(lifted)) return Result.fail([lifted.failure.finding]);
+
+  if (lifted.success.cycles.length > 0)
+    return Result.fail([invalid(at, "WrongKind", { about: "contextReads", name })]);
+
+  const parts = partsOf(lifted.success.value);
   const select = parts.select;
-  const reads = Predicate.isObject(parts.reads) ? Object.entries(parts.reads) : [];
+
+  const reads =
+    Predicate.isObject(parts.reads) && !Array.isArray(parts.reads)
+      ? Object.entries(parts.reads)
+      : [];
+
   const findings: Array<Finding> = [];
 
   if (!Predicate.isFunction(select))

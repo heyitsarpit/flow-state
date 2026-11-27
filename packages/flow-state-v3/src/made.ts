@@ -137,7 +137,7 @@ const sealOne = (value: Container) => {
 // What one container of a face holds, once it is frozen; nothing for Effect's own values and for
 // a made value other than the root, which froze itself.
 // RETURN_TYPE: every branch is a list of what the container holds.
-const heldBy = (root: Container, at: Readable): ReadonlyArray<Held> => {
+const heldBy = (root: Container, at: Readable, dataOnly: boolean): ReadonlyArray<Held> => {
   if (Schema.isSchema(at) || Effect.isEffect(at) || (at !== root && MadeTypeId in at)) return [];
 
   const entries: Array<Held> = [];
@@ -150,14 +150,26 @@ const heldBy = (root: Container, at: Readable): ReadonlyArray<Held> => {
 
   return [
     ...entries,
-    ...Reflect.ownKeys(at).flatMap((key) => (key === InternalsId ? [] : [at[key]])),
+    ...Reflect.ownKeys(at).flatMap((key) => {
+      if (key === InternalsId) return [];
+
+      if (!dataOnly) return [at[key]];
+
+      const desc = Object.getOwnPropertyDescriptor(at, key);
+
+      if (desc === undefined || !("value" in desc)) return [];
+
+      const value: Held = desc.value;
+
+      return [value];
+    }),
   ];
 };
 
 // Freezes a made value's face deeply: every object, array and function reachable through its own
 // data properties and through what its Maps and Sets hold, the internals key excepted. Schemas and Effects are Effect's own values, and a
 // made value it meets froze itself when it was made.
-const seal = (root: Container) => {
+const seal = (root: Container, dataOnly = false) => {
   const stack: Array<Held> = [root];
   const done = new Set<Container>();
 
@@ -165,7 +177,7 @@ const seal = (root: Container) => {
     if (isContainer(at) && !done.has(at)) {
       done.add(at);
       // A value whose read throws is left as it is: the door that reads it refuses it.
-      const held = Result.try(() => heldBy(root, at));
+      const held = Result.try(() => heldBy(root, at, dataOnly));
 
       if (Result.isSuccess(held)) stack.push(...held.success);
     }
@@ -177,6 +189,16 @@ const seal = (root: Container) => {
  */
 export const frozen = <A extends Container>(value: A) => {
   seal(value);
+
+  return value;
+};
+
+/**
+ * Freezes reachable plain objects/arrays/Maps/Sets via own data properties only, never invoking
+ * user accessor getters a second time.
+ */
+export const freezeData = <A extends Container>(value: A) => {
+  seal(value, true);
 
   return value;
 };

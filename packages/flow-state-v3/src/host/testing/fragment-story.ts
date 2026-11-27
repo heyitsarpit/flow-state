@@ -3,7 +3,7 @@ import { is } from "../../config.ts";
 import { type Denial, InternalsId, Source, type Values } from "../../core/compiled.ts";
 import { defect } from "../../core/defect.ts";
 import { type AnyDefinition, erasedDefinition } from "../../definition.ts";
-import { door } from "../../entry.ts";
+import { door, entry } from "../../entry.ts";
 import { Flow } from "../../flow.ts";
 import type { FragmentInternals } from "../../fragment.ts";
 import type { FragmentDecl } from "../../fragment-types.ts";
@@ -258,21 +258,25 @@ const fragmentStoryOf = (
   const E = ref.machine.definition.E;
 
   return {
-    enter: (input) =>
+    enter: entry("Story.fragment.enter", (input) =>
       next(
         (s) => s.ensure(ref),
         (s) => s.send(ref, eventOf(E, "Enter", input)),
       ),
-    send: (event) => next((s) => s.send(ref, event)),
-    leave: () => next((s) => s.send(ref, eventOf(E, "Leave", {}))),
-    guards: (answers) =>
+    ),
+    send: entry("Story.fragment.send", (event) => next((s) => s.send(ref, event))),
+    leave: entry("Story.fragment.leave", () => next((s) => s.send(ref, eventOf(E, "Leave", {})))),
+    guards: entry("Story.fragment.guards", (answers) =>
       next(
         (s) => s.ensure(ref),
         (s) => s.send(ref, eventOf(E, "Answer", { answers })),
       ),
-    advance: (duration) => next((s) => s.advance(duration)),
-    checkpoint: (name) => fragmentStoryOf(empty, [...steps, StepData.checkpoint({ name })], ref),
-    run: () => empty.run({ steps }),
+    ),
+    advance: entry("Story.fragment.advance", (duration) => next((s) => s.advance(duration))),
+    checkpoint: entry("Story.fragment.checkpoint", (name) =>
+      fragmentStoryOf(empty, [...steps, StepData.checkpoint({ name })], ref),
+    ),
+    run: entry("Story.fragment.run", () => empty.run({ steps })),
   };
 };
 

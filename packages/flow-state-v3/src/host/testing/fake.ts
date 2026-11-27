@@ -22,8 +22,9 @@ import {
 } from "effect/http";
 import type { Fields, StructType } from "../../contract.ts";
 import type { Values } from "../../core/compiled.ts";
+import { intakeWithCause } from "../../core/intake.ts";
 import { sameValue } from "../../core/same.ts";
-import type { StorageReason } from "../../core/catalog.ts";
+import { StorageReason } from "../../core/catalog.ts";
 import { layerMemory } from "../platform/memory.ts";
 import type { MutationKind } from "./mutations.ts";
 import {
@@ -37,7 +38,7 @@ import {
   WorldWord,
 } from "./steps.ts";
 import { builder, entry } from "../../entry.ts";
-import { flowError, invalid, raise } from "../../error.ts";
+import { flowError, invalid, raise, refuseWithCause } from "../../error.ts";
 
 /**
  * A fake call's answer was lost: the lost error of a server that stands behind no port, such as one
@@ -243,6 +244,29 @@ export class FakeWorld extends Context.Service<
   }
 >()("flow-state/testing/FakeWorld") {}
 
+const EndpointWireOptions = Schema.Struct({
+  at: Schema.optionalKey(Schema.UndefinedOr(Schema.Literals(["request", "response"]))),
+  times: Schema.optionalKey(Schema.UndefinedOr(Schema.Number)),
+});
+
+const RefuseOptionsSchema = Schema.Struct({
+  reason: StorageReason,
+});
+
+// FLOW_STATE_ALLOW_UNKNOWN: endpoint wire options checked at entry.
+type WireOptionsInput = unknown;
+
+const wireOptionsOf = (options: WireOptionsInput) => {
+  if (options === undefined) return { at: "request" as const, times: undefined };
+
+  const parsed = intakeWithCause(EndpointWireOptions, options, [], "configuration");
+
+  if (Result.isFailure(parsed))
+    return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
+  return { at: parsed.success.value.at ?? ("request" as const), times: parsed.success.value.times };
+};
+
 /**
  * An endpoint's handle, the one constructor of its wire words: the sweep and the generator build
  * theirs with it, so every printed Story is one a person writes.
@@ -252,19 +276,35 @@ export const endpointOf = (server: AnyServer, name: string): EndpointHandle => {
   const wire = (word: Extract<WorldWord, { readonly _tag: "wire" }>["word"], at: At, times = 1) =>
     WorldWord.wire({ server, endpoint: name, word, at, times });
 
-  return {
+  const handle: EndpointHandle = {
     "~endpoint": { server, name },
-    hold: (options) => wire("hold", options?.at ?? "request", options?.times),
-    release: () => wire("release", "request"),
-    lose: () => wire("lose", "response"),
-    drop: (options) => wire("drop", options?.at ?? "request", options?.times),
-    late: (after) => WorldWord.late({ server, endpoint: name, after }),
-    never: () => wire("never", "request"),
-    duplicate: () => wire("duplicate", "request"),
-    refuse: () => wire("refuse", "request"),
-    close: () => wire("close", "response"),
-    cleanup: (outcome) => WorldWord.cleanup({ server, endpoint: name, outcome }),
+    hold: entry("Fake.endpoint.hold", (options) => {
+      const { at, times } = wireOptionsOf(options);
+
+      return wire("hold", at, times);
+    }),
+    release: builder("Fake.endpoint.release", () => wire("release", "request")),
+    lose: builder("Fake.endpoint.lose", () => wire("lose", "response")),
+    drop: entry("Fake.endpoint.drop", (options) => {
+      const { at, times } = wireOptionsOf(options);
+
+      return wire("drop", at, times);
+    }),
+    late: builder("Fake.endpoint.late", (after) =>
+      WorldWord.late({ server, endpoint: name, after }),
+    ),
+    never: builder("Fake.endpoint.never", () => wire("never", "request")),
+    duplicate: builder("Fake.endpoint.duplicate", () => wire("duplicate", "request")),
+    refuse: builder("Fake.endpoint.refuse", () => wire("refuse", "request")),
+    close: builder("Fake.endpoint.close", () => wire("close", "response")),
+    cleanup: builder("Fake.endpoint.cleanup", (outcome) =>
+      WorldWord.cleanup({ server, endpoint: name, outcome }),
+    ),
   };
+
+  Object.defineProperty(handle, "~endpoint", { enumerable: false });
+
+  return handle;
 };
 
 type Held = {
@@ -837,6 +877,7 @@ class FakeServer<A> extends Effectable.Class<A, never, FakeWorld> {
   constructor(server: AnyServer, served: Effect.Effect<A, never, FakeWorld>) {
     super();
     this["~server"] = server;
+    void Object.defineProperty(this, "~server", { enumerable: false });
     this.#served = served;
   }
 
@@ -921,9 +962,10 @@ export const Fake = {
 
       const endpoints = Record.map(config.endpoints, (_, it) => endpointOf(server, it));
 
-      const controls = Record.map(
-        server.controls,
-        (_, it) => (input: Values) => WorldWord.control({ server, control: it, input }),
+      const controls = Record.map(server.controls, (_, it) =>
+        builder(`${name}.${it}`, (input: Values) =>
+          WorldWord.control({ server, control: it, input }),
+        ),
       );
 
       // SAFETY: the world serves each endpoint by its name, through that endpoint's own handler, whose Exit has its own Schemas' types.
@@ -989,11 +1031,17 @@ export const Fake = {
      * The next batch is refused with the store's own reason, `failed` when none is given, and
      * lands nothing.
      */
-    refuse: builder(
+    refuse: entry(
       "Fake.storage.refuse",
       // RETURN_TYPE: a world word, as every storage word is.
-      (options: { reason: StorageReason } = { reason: "failed" }): WorldWord =>
-        WorldWord.storage({ word: "refuse", reason: options.reason }),
+      (options: { reason: StorageReason } = { reason: "failed" }): WorldWord => {
+        const parsed = intakeWithCause(RefuseOptionsSchema, options, [], "configuration");
+
+        if (Result.isFailure(parsed))
+          return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
+        return WorldWord.storage({ word: "refuse", reason: parsed.success.value.reason });
+      },
     ),
     release: builder("Fake.storage.release", () =>
       WorldWord.storage({ word: "release", reason: "failed" }),

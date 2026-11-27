@@ -1,11 +1,12 @@
-import { Duration, type Effect, Option, Predicate, Result, Schema, Struct } from "effect";
+import { Context, Duration, type Effect, Option, Predicate, Result, Schema, Struct } from "effect";
 import { type Walker, walkerOf } from "./core/boundary.ts";
+import { DurationObject, FieldSchema, intakeWithCause, PlainFn } from "./core/intake.ts";
 import { writeJson } from "./core/codec.ts";
 import type { Attempt, Concurrency, ReadWrite, SavedCodec, Values } from "./core/compiled.ts";
 import type { PersistOptions, ReadEndings } from "./contract-reads.ts";
 import { entry } from "./entry.ts";
 import { endingOf, jsonStructOf } from "./events.ts";
-import { flowError, invalid, raise } from "./error.ts";
+import { flowError, invalid, raise, refuseWithCause } from "./error.ts";
 import { slot } from "./handles.ts";
 import { type Container, isMade, made } from "./made.ts";
 import type {
@@ -152,6 +153,69 @@ const codecsOf = <F extends Fields>(fields: F, key: ReadonlyArray<keyof F & stri
   };
 };
 
+// FLOW_STATE_ALLOW_UNKNOWN: an untrusted service entry checked safely with Context.isKey.
+type AnyValue = unknown;
+
+const ServiceKeySchema = Schema.declare((x: AnyValue): x is Context.Key<never, AnyValue> =>
+  Result.getOrElse(
+    Result.try(() => Context.isKey(x)),
+    () => false,
+  ),
+);
+
+const isFiniteNonNeg = (d: Duration.Duration) => Duration.isFinite(d) && Duration.toMillis(d) >= 0;
+
+const isNonNegativeDuration = (x: AnyValue): x is Duration.Input => {
+  if (Predicate.isNumber(x)) return Number.isFinite(x) && x >= 0;
+
+  if (Predicate.isBigInt(x)) return x >= 0n;
+
+  if (Predicate.isString(x))
+    return Option.exists(Schema.decodeUnknownOption(Schema.DurationFromString)(x), isFiniteNonNeg);
+
+  if (Duration.isDuration(x)) return isFiniteNonNeg(x);
+
+  if (Array.isArray(x))
+    return (
+      x.length === 2 &&
+      Predicate.isNumber(x[0]) &&
+      Predicate.isNumber(x[1]) &&
+      Option.exists(Duration.fromInput([x[0], x[1]]), isFiniteNonNeg)
+    );
+
+  return Option.exists(
+    Schema.decodeUnknownOption(DurationObject)(x, { onExcessProperty: "error" }),
+    (obj) => Option.exists(Duration.fromInput(obj), isFiniteNonNeg),
+  );
+};
+
+const NonNegativeDuration = Schema.declare(isNonNegativeDuration);
+
+const TransactionConfigSchema = Schema.Struct({
+  id: Schema.String,
+  input: Schema.Record(Schema.String, FieldSchema),
+  key: Schema.Array(Schema.String),
+  concurrency: Schema.Literals(["reject", "latest", "serialize", "cancel"]),
+  services: Schema.Array(ServiceKeySchema),
+  idempotency: Schema.optionalKey(
+    Schema.UndefinedOr(Schema.Union([Schema.Literal("attempt"), Schema.Array(Schema.String)])),
+  ),
+  progress: Schema.optionalKey(Schema.UndefinedOr(FieldSchema)),
+  commit: PlainFn,
+});
+
+const ResourceConfigSchema = Schema.Struct({
+  id: Schema.String,
+  input: Schema.Record(Schema.String, FieldSchema),
+  key: Schema.Array(Schema.String),
+  services: Schema.Array(ServiceKeySchema),
+  staleTime: NonNegativeDuration,
+  gcTime: NonNegativeDuration,
+  lookup: PlainFn,
+  persist: Schema.optionalKey(Schema.UndefinedOr(Schema.Boolean)),
+  output: Schema.optionalKey(Schema.UndefinedOr(FieldSchema)),
+});
+
 /**
  * Declares a transaction: a server write with its key, concurrency and commit.
  *
@@ -193,23 +257,29 @@ export const transaction = entry(
       context: CommitContextOf<F, Key, P>,
     ) => Effect.Effect<A, E, R>;
   }): Transaction<F, A, E, R, Key, P, C, Idem> => {
-    const identity = Symbol(config.id);
-    const codecs = codecsOf(config.input, config.key);
+    const parsed = intakeWithCause(TransactionConfigSchema, config, [], "contract");
+
+    if (Result.isFailure(parsed))
+      return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
+    const safe = parsed.success.value;
+    const identity = Symbol(safe.id);
+    const codecs = codecsOf(safe.input, safe.key);
 
     const contract: Transaction<F, A, E, R, Key, P, C, Idem> = made(
       "contract",
       identity,
       {
         kind: "transaction",
-        id: config.id,
+        id: safe.id,
         input: Schema.Struct(config.input),
         key: config.key,
         concurrency: config.concurrency,
         services: config.services,
         idempotency: config.idempotency ?? "attempt",
-        commit: entry(`${config.id}.commit`, config.commit),
+        commit: entry(`${safe.id}.commit`, config.commit),
         outcomes: entry(
-          `${config.id}.outcomes`,
+          `${safe.id}.outcomes`,
           // RETURN_TYPE: the bound contract carries its declarer's phantom types.
           <Id extends string>(
             endings: WriteEndings<
@@ -241,7 +311,7 @@ export const transaction = entry(
               identity,
               {
                 kind: "write",
-                contract: config.id,
+                contract: safe.id,
                 identity,
                 ...codecs.face,
                 key: config.key,
@@ -298,17 +368,21 @@ export const resource = entry(
       readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
     } & PersistOptions<A>,
   ): Resource<F, A, E, R, Key> => {
-    const identity = Symbol(config.id);
-    const codecs = codecsOf(config.input, config.key);
+    const parsed = intakeWithCause(ResourceConfigSchema, config, [], "contract");
+
+    if (Result.isFailure(parsed))
+      return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
+    const safe = parsed.success.value;
+    const identity = Symbol(safe.id);
+    const codecs = codecsOf(safe.input, safe.key);
 
     // The types refuse it; an untyped caller is refused here, at construction.
-    if (config.persist === true && !Predicate.isNotUndefined(config.output))
-      raise(
-        flowError([invalid([config.id, "output"], "PersistWithoutOutput", { name: config.id })]),
-      );
+    if (safe.persist === true && !Predicate.isNotUndefined(safe.output))
+      raise(flowError([invalid([safe.id, "output"], "PersistWithoutOutput", { name: safe.id })]));
 
     const saved = Option.map(
-      Option.filter(Option.fromUndefinedOr(config.output), () => config.persist === true),
+      Option.filter(Option.fromUndefinedOr(safe.output), () => safe.persist === true),
       (output) => {
         const json = Schema.toCodecJson(output);
 
@@ -324,32 +398,32 @@ export const resource = entry(
       identity,
       {
         kind: "resource",
-        id: config.id,
+        id: safe.id,
         input: Schema.Struct(config.input),
         key: config.key,
         services: config.services,
         staleTime: config.staleTime,
         gcTime: config.gcTime,
-        lookup: entry(`${config.id}.lookup`, config.lookup),
-        set: entry(`${config.id}.set`, (key: KeyRecord<F, Key>, value: A) => ({
-          contract: config.id,
+        lookup: entry(`${safe.id}.lookup`, config.lookup),
+        set: entry(`${safe.id}.set`, (key: KeyRecord<F, Key>, value: A) => ({
+          contract: safe.id,
           key,
           keyText: codecs.textOfKey(key),
           update: () => value,
           replaces: true,
         })),
         update: entry(
-          `${config.id}.update`,
+          `${safe.id}.update`,
           (key: KeyRecord<F, Key>, update: (current: Readonly<A>) => A) => ({
-            contract: config.id,
+            contract: safe.id,
             key,
             keyText: codecs.textOfKey(key),
-            update: slot<ReadWrite["update"]>(`${config.id}.update`, update).run,
+            update: slot<ReadWrite["update"]>(`${safe.id}.update`, update).run,
             replaces: false,
           }),
         ),
         outcomes: entry(
-          `${config.id}.outcomes`,
+          `${safe.id}.outcomes`,
           // RETURN_TYPE: the bound contract carries its declarer's phantom types.
           <Id extends string>(
             // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- reads have no Attempt; attempt on MapperContext is undefined
@@ -365,7 +439,7 @@ export const resource = entry(
               identity,
               {
                 kind: "read",
-                contract: config.id,
+                contract: safe.id,
                 identity,
                 ...codecs.face,
                 key: config.key,

@@ -404,9 +404,9 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/boundary.ts",
-        find: '    : Result.fail<"schema">("schema");',
+        find: '    decode: (value) => Result.mapError(typedOf<S["Type"]>(decoder(value)), () => "schema" as const),',
         replace:
-          '    : Exit.hasDies(parsed)\n      ? Result.fail<"schema">(Effect.runSync(parsed) as "schema")\n      : Result.fail<"schema">("schema");',
+          '    decode: (value) => {\n      const out = decoder(value);\n      if (Exit.hasDies(out)) Effect.runSync(out);\n      return Result.mapError(typedOf<S["Type"]>(out), () => "schema" as const);\n    },',
       },
     ],
   },

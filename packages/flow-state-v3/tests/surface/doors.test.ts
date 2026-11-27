@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { Effect, Option, Predicate, Schema } from "effect";
+import { Effect, Exit, Option, Predicate, Schema } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { registrationOf } from "../../src/entry.ts";
 import * as Testing from "../../src/host/testing/index.ts";
@@ -315,8 +315,99 @@ describe("made values (Operations R10, I19)", () => {
 });
 
 describe("the testing route's doors (Operations R10, I19)", () => {
-  it("Operations I19: every function the testing route exports is a door's", () => {
-    expect(surfaceOf([["testing", Testing]]).stray).toEqual([]);
+  const probeMachine = Flow.machine(Lamp, ({ S }) => ({ default: S.OFF }));
+
+  const probeFrag = Flow.subroutine({ id: "Doors/frag", states: ["IDLE"] }, ({ S }) => ({
+    default: S.IDLE,
+  }));
+
+  const probeSetup = Flow.runtimeSetup({
+    app: Flow.app({ id: "Doors/App", machines: { lamp: probeMachine } }),
+  });
+
+  const probeServer = Testing.Fake.server("DoorsServer", {
+    truth: Schema.Number,
+    initial: 0,
+    endpoints: {
+      ping: Testing.Fake.call({
+        request: { id: Schema.String },
+        success: Schema.String,
+        failure: Schema.Never,
+        handle: (n: number) => ({ truth: n, exit: Exit.succeed("pong") }),
+      }),
+    },
+    controls: {
+      bump: Testing.Fake.control({ n: Schema.Number }, (t: number, { n }) => t + n),
+    },
+    lost: () => new Testing.Fake.Lost(),
+  });
+
+  it("Operations I19: every function the testing route exports or hands out on its instances is a registered door", () => {
+    const storyApp = Testing.Story.app(probeSetup, { id: "story", fixtures: [] });
+    const storyTab = storyApp.openTab(Testing.Tab("extra"), (t) => t);
+    const storyMachine = Testing.Story.machine(probeMachine, { id: "machine" });
+    const storyFrag = Testing.Story.fragment(probeFrag, { id: "frag" });
+    const configured = Testing.defineConfig({ apps: [] });
+
+    expect(
+      surfaceOf([
+        ["testing", Testing],
+        ["server", probeServer],
+        ["storyApp", storyApp],
+        ["storyTab", storyTab],
+        ["storyMachine", storyMachine],
+        ["storyFrag", storyFrag],
+        ["defineConfig", configured],
+      ]).stray,
+    ).toEqual([]);
+  });
+
+  it("Operations R10, I19: every builder across both routes captures its arguments unread and returns without throwing on a trapped Proxy", () => {
+    const trapped = () => {
+      const fail = () => {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- hostile Proxy for builder argument capture
+        throw new Error("trapped");
+      };
+
+      return new Proxy(
+        {},
+        {
+          get: fail,
+          has: fail,
+          ownKeys: fail,
+          getOwnPropertyDescriptor: fail,
+          getPrototypeOf: fail,
+        },
+      );
+    };
+
+    const collected = surfaceOf([
+      ["flow", Flow],
+      ["Lamp", Lamp],
+      ["testing", Testing],
+      ["server", probeServer],
+    ]);
+
+    const threw: Array<string> = [];
+
+    for (const reached of collected.builders) {
+      const arity = Math.max(reached.registered.arity, 1);
+
+      for (let at = 0; at < arity; at += 1) {
+        const args = Array.from({ length: arity }, (_, i) =>
+          i === at ? trapped() : () => undefined,
+        );
+
+        try {
+          reached.call(...args);
+        } catch {
+          threw.push(`${reached.path} at arg ${at}`);
+        }
+      }
+    }
+
+    expect(collected.builders.length).toBeGreaterThan(10);
+    expect(threw).toEqual([]);
   });
 
   it("Operations R10: the testing route's defineConfig, Story.app, samplesOf, print and pairSweep given null each refuse with a FlowError, never a return", () => {
@@ -361,10 +452,12 @@ const sources = () =>
     }));
 
 describe("the marks are gone (Operations R10)", () => {
-  it("Operations R10: no source outside the testing route writes or reads a ~flow, ~token, ~owner, ~path, ~payload, ~walk or ~names mark", () => {
+  it("Operations R10: no source outside the testing route writes or reads a ~flow, ~token, ~owner, ~path, ~payload, ~walk, ~names, or HandleId mark", () => {
     const marked = sources()
       .filter(({ path }) => !path.startsWith("host/testing/"))
-      .filter(({ text }) => /"~(flow|token|owner|path|payload|walk|names)"/u.test(text))
+      .filter(({ text }) =>
+        /(["'`])~(flow|token|owner|path|payload|walk|names)\1|\bHandleId\b/u.test(text),
+      )
       .map(({ path }) => path);
 
     expect(marked).toEqual([]);

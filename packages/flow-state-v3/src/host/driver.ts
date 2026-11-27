@@ -1,6 +1,6 @@
 import { asItIs, makeFreezer } from "../core/frozen.ts";
 import { Cause, Clock, Context, Deferred, Duration, Effect, Exit, Option, Result } from "effect";
-import { admitted } from "../core/boundary.ts";
+import { admitted } from "../core/intake.ts";
 import { RuntimeDefaults, TIMER_LIMIT_MS } from "../core/defaults.ts";
 import { makeScheduleSteps } from "./owners/schedule-steps.ts";
 import { Operation, operationOf } from "../core/compiled.ts";
@@ -452,15 +452,23 @@ export const makeDriver = (options: {
   };
 
   // The loop is released before a host callback's throw goes back to its caller, so the inbox is
-  // never wedged.
+  // never wedged even if draining throws outside step/admit/perform.
   const run = () => {
     running = true;
-    const fault = drainInbox();
+    const drained = Result.try({ try: drainInbox, catch: (fault) => fault });
     running = false;
 
-    if (Option.isSome(fault))
+    if (Result.isFailure(drained)) {
+      if (!isStopped(world.life))
+        Result.try({ try: () => stop(drained.failure), catch: () => undefined });
+
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- an unexpected drain throw stops the Runtime and returns to its caller after releasing the loop
+      throw drained.failure;
+    }
+
+    if (Option.isSome(drained.success))
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a host callback's throw goes back to its caller, after the loop is released
-      throw fault.value.fault;
+      throw drained.success.value.fault;
   };
 
   const input = (next: Input) => {

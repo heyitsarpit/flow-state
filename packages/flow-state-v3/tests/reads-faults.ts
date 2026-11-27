@@ -53,8 +53,8 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/contract.ts",
-        find: "    if (config.persist === true && !Predicate.isNotUndefined(config.output))",
-        replace: '    if (config.persist === true && config.id === "")',
+        find: "    if (safe.persist === true && !Predicate.isNotUndefined(safe.output))",
+        replace: '    if (safe.persist === true && safe.id === "")',
       },
     ],
   },

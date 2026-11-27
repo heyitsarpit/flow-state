@@ -351,8 +351,8 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/config.ts",
-        find: "Schema.Record(Schema.String, Schema.Union([UncertainEvent, Payload]))",
-        replace: "Schema.Record(Schema.String, Schema.Unknown)",
+        find: "Schema.Union([UncertainEvent, Payload])",
+        replace: "Schema.Unknown",
       },
     ],
   },
@@ -403,8 +403,8 @@ export const structureFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/config.ts",
-        find: '{ onExcessProperty: "error", errors: "all" }',
-        replace: '{ errors: "all" }',
+        find: 'onExcessProperty: "error",\n      errors: "all",',
+        replace: 'errors: "all",',
       },
     ],
   },

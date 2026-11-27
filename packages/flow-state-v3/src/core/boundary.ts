@@ -1,4 +1,5 @@
 import {
+  type Cause,
   Effect,
   Exit,
   Option,
@@ -11,7 +12,6 @@ import {
 } from "effect";
 import { inert } from "../entry.ts";
 import { Canonical, reasonOf, writeCanonical } from "./codec.ts";
-import type { Values } from "./compiled.ts";
 
 type Ast = SchemaAST.AST;
 
@@ -179,7 +179,7 @@ const NONE = { none: true };
  * that reads its value's result from the walk's table. A level whose holes miss is parsed again
  * once their values are done.
  */
-const compile = (root: Ast) => {
+const compile = (root: Ast, parseOptions: SchemaAST.ParseOptions = NO_OPTIONS) => {
   const holes = new Map<Ast, Ast>();
   const fixed = new WeakSet<Ast>();
   const parsers = new Map<Ast, Parser>();
@@ -390,7 +390,7 @@ const compile = (root: Ast) => {
 
       const result = done
         ? Option.none()
-        : Option.some(walk.parsing(top.input, () => parserOf(top.ast)(top.input, NO_OPTIONS)));
+        : Option.some(walk.parsing(top.input, () => parserOf(top.ast)(top.input, parseOptions)));
 
       if (Option.isSome(result) && walk.waiting.length > 0) {
         open.set(top.ast, (open.get(top.ast) ?? new Set<Value>()).add(top.input));
@@ -405,11 +405,11 @@ const compile = (root: Ast) => {
     return resultOf(walk, holed, input) ?? Exit.die("cycle");
   };
 
-  if (holed === root) return (input: Value) => parserOf(root)(input, NO_OPTIONS);
+  if (holed === root) return (input: Value) => parserOf(root)(input, parseOptions);
 
   return (input: Value) => {
     const direct = new Walk(BUDGET);
-    const result = within(direct, () => parserOf(holed)(input, NO_OPTIONS));
+    const result = within(direct, () => parserOf(holed)(input, parseOptions));
 
     if (!direct.deep) return result;
 
@@ -432,14 +432,28 @@ export type Walker<A, I> = {
 };
 
 // A walked value's result, typed by the Schema it was walked by.
-const typedOf = <T>(parsed: Parsed) =>
+// RETURN_TYPE: the Schema's decoded type on success, or its parser failure Cause.
+const typedOf = <T>(parsed: Parsed): Result.Result<T, Cause.Cause<SchemaIssue.Issue>> =>
   Exit.isSuccess(parsed)
     ? Result.succeed<T>(
         // SAFETY: the Schema's own parser produced this value from its own AST.
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the parser's output has the Schema's type
         parsed.value as T,
       )
-    : Result.fail<"schema">("schema");
+    : Result.fail(parsed.cause);
+
+/**
+ * Compiles a non-throwing explicit-stack Schema decoder returning its raw failure Cause so
+ * boundaries can preserve Schema issues and paths.
+ */
+export const parserOf = <S extends Schema.Constraint>(
+  schema: S,
+  parseOptions: SchemaAST.ParseOptions = { onExcessProperty: "error", errors: "all" },
+) => {
+  const decoder = compile(schema.ast, parseOptions);
+
+  return (value: Value) => typedOf<S["Type"]>(decoder(value));
+};
 
 /**
  * A Schema's walkers: its encode to its encoded form, its decode, its type-side check, and its
@@ -472,7 +486,8 @@ export const walkerOf = <S extends Schema.Constraint>(schema: S) => {
   const texts = new WeakMap<WeakKey, Result.Result<Canonical, string>>();
   const counts = { hits: 0, misses: 0 };
 
-  const encode = (value: Value) => typedOf<S["Encoded"]>(encoder(value));
+  const encode = (value: Value) =>
+    Result.mapError(typedOf<S["Encoded"]>(encoder(value)), () => "schema" as const);
 
   const textOf = (value: Value) =>
     Result.flatMap(encode(value), (json) =>
@@ -504,35 +519,10 @@ export const walkerOf = <S extends Schema.Constraint>(schema: S) => {
     encode,
     text,
     memo: () => ({ ...counts }),
-    decode: (value) => typedOf<S["Type"]>(decoder(value)),
+    decode: (value) => Result.mapError(typedOf<S["Type"]>(decoder(value)), () => "schema" as const),
     // RETURN_TYPE: a type guard states the type it narrows to.
     is: (value): value is S["Type"] => Exit.isSuccess(checker(value)),
   };
 
   return inert(walker);
 };
-
-/**
- * A payload as an event admits it: a record, checked by its Struct's type side, and narrowed to the
- * Struct's own fields, so a handler reads no key the Schema does not declare.
- *
- * **Details**
- *
- * Narrowing picks the declared fields after the check rather than decoding, so a large payload
- * is walked once, by the check, and never rebuilt; a nested Struct field keeps its own value as
- * given.
- */
-export const admitted = (
-  walk: Walker<Values, Values>,
-  names: ReadonlyArray<string>,
-  // FLOW_STATE_ALLOW_UNKNOWN: a sent payload, checked here before it is trusted.
-  given: unknown,
-) =>
-  Predicate.isObject(given) &&
-  !Predicate.isFunction(given) &&
-  !Array.isArray(given) &&
-  walk.is(given)
-    ? Option.some<Values>(
-        Object.fromEntries(names.filter((n) => Object.hasOwn(given, n)).map((n) => [n, given[n]])),
-      )
-    : Option.none<Values>();

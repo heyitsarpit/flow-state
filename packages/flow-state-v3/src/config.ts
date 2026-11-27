@@ -1,81 +1,104 @@
 import {
+  Data,
   Duration,
   Layer,
-  Match,
   Option,
   Predicate,
   Result,
   Schedule,
   Schema,
-  SchemaAST,
   SchemaIssue,
 } from "effect";
+import type { Subject } from "./core/checks.ts";
+import {
+  DurationObject,
+  FieldSchema,
+  intakeWithCause,
+  isPlainCallback,
+  safeIsSchema,
+} from "./core/intake.ts";
+import type { AnyBody, AnyFilling, AnyHandlers, AnyState } from "./compile-body.ts";
+import type { ExitToken as ExitTokenOf } from "./compile-ports.ts";
+import type { Bound as BoundOf, Ending as EndingOf, Fields } from "./contract.ts";
 import type {
+  ActionToken as ActionTokenOf,
+  ContextSlot as ContextSlotOf,
+  ErasedConfig,
   EventFields,
   GuardToken as GuardTokenOf,
   HistoryToken as HistoryTokenOf,
   StateToken as StateTokenOf,
   StateTree,
 } from "./definition.ts";
-import { Subject } from "./core/checks.ts";
-import { type Finding, invalid } from "./error.ts";
-import type { Entry, Uncertain } from "./flow.ts";
+import type { ActivityToken, Change as ChangeOf, ErasedPlacement } from "./tokens.ts";
+import type { Denial, Values } from "./core/compiled.ts";
+import { type Finding, flowErrorOf, raise, refuseWithCause } from "./error.ts";
+import type { Entry, Field, Initial, Input, OptionalField, Private, Uncertain } from "./flow.ts";
+import type { Placed } from "./fragment-types.ts";
 import { type Branded, type Container, isMade, type Kind } from "./made.ts";
 import type { SendToken as SendTokenOf } from "./send.ts";
 
-const Fn = Schema.declare(Predicate.isFunction);
+// FLOW_STATE_ALLOW_UNKNOWN: an untrusted config value checked at runtime before narrowing.
+type Value = unknown;
 
-const FieldSchema = Schema.declare(Schema.isSchema);
-
-// A value Flow made, of one kind: a copy, another kind or a forged value is a wrong kind as a whole.
-const madeKind = (kind: Kind, about: Subject = kind) =>
-  Schema.declare(
-    // FLOW_STATE_ALLOW_UNKNOWN: an authored value, recognised as made before it is trusted.
-    // RETURN_TYPE: a type guard states the made value it narrows to.
-    (x: unknown): x is Container => isMade(kind)(x),
-  ).annotate({ ...WHOLE, about });
-
-// A made value of one kind, typed by its kind's brand.
-const madeBrand = <K extends Kind>(kind: K, about: Subject = kind) =>
-  Schema.declare(
-    // FLOW_STATE_ALLOW_UNKNOWN: an authored value, recognised as made before it is trusted.
-    // RETURN_TYPE: a type guard states the made value it narrows to.
-    (x: unknown): x is Branded<K> => isMade(kind)(x),
-  ).annotate({ ...WHOLE, about });
-
-// A value whose parts are judged as one: when it fails, it is one wrong kind at its own path.
 const WHOLE = { whole: true };
 
-const StateToken = madeKind("state");
+// RETURN_TYPE: a typed Schema recognizing a Flow-branded value of one kind.
+const madeSchema = <T>(guard: (value: Value) => value is T, about: Subject) =>
+  Schema.declare(guard).annotate({ ...WHOLE, about });
 
-const HistoryToken = madeKind("history");
+const isState = (value: Value): value is StateTokenOf => isMade("state")(value);
+const isHistory = (value: Value): value is HistoryTokenOf => isMade("history")(value);
+const isGuard = (value: Value): value is GuardTokenOf<never> => isMade("guard")(value);
+const isAction = (value: Value): value is ActionTokenOf<never> => isMade("action")(value);
+const isSend = (value: Value): value is SendTokenOf => isMade("send")(value);
+const isEntry = (value: Value): value is Entry => isMade("entry")(value);
+const isEvent = (value: Value): value is EndingOf => isMade("event")(value);
+const isMapping = (value: Value): value is EndingOf => isMade("mapping")(value);
+const isExitTo = (value: Value): value is ExitTokenOf => isMade("exitTo")(value);
+const isBound = (value: Value): value is BoundOf => isMade("bound")(value);
+const isContextSlot = (value: Value): value is ContextSlotOf => isMade("context")(value);
+const isActivity = (value: Value): value is ActivityToken => isMade("activity")(value);
+const isChange = (value: Value): value is ChangeOf => isMade("change")(value);
+const isFragment = (value: Value): value is Placed => isMade("fragment")(value);
+const isPlacement = (value: Value): value is Placed => isMade("placement")(value);
+const isUncertainValue = (value: Value): value is Uncertain => isMade("uncertain")(value);
+const isOptionalField = (value: Value): value is OptionalField => safeIsSchema(value);
 
-const GuardToken = madeKind("guard");
+const StateToken = madeSchema(isState, "state");
+const HistoryToken = madeSchema(isHistory, "history");
+const GuardToken = madeSchema(isGuard, "guard");
+const ActionToken = madeSchema(isAction, "action");
+const SendToken = madeSchema(isSend, "send");
+const EntryToken = madeSchema(isEntry, "entry");
+const EventToken = madeSchema(isEvent, "event");
+const ExitToken = madeSchema(isExitTo, "exitTo");
+const Bound = madeSchema(isBound, "bound");
+const ContextSlot = madeSchema(isContextSlot, "context");
+const Activity = madeSchema(isActivity, "activity");
+const Change = madeSchema(isChange, "change");
+const PropChange = madeSchema(isChange, "propChange");
+const UncertainEvent = madeSchema(isUncertainValue, "uncertain");
 
-const ActionToken = madeKind("action");
-
-const SendToken = madeKind("send");
-
-const EntryToken = madeKind("entry");
-
-const EventToken = madeKind("event");
-
-// An event token or a mapping of one: E.X or E.X.from(f).
-const Ending = Schema.Union([EventToken, madeKind("mapping")]).annotate({
+const Ending = Schema.Union([EventToken, madeSchema(isMapping, "mapping")]).annotate({
   ...WHOLE,
   about: "ending",
 });
 
-const Payload = Schema.Record(Schema.String, FieldSchema);
+const Payload: Schema.Codec<Fields> = Schema.Record(Schema.String, Schema.declare(isOptionalField));
 
-const UncertainEvent = madeKind("uncertain");
+const Events: Schema.Codec<Readonly<Record<string, EventFields>>> = Schema.Record(
+  Schema.String,
+  Schema.Union([UncertainEvent, Payload]),
+).annotate({ about: "events" });
 
-const Events = Schema.Record(Schema.String, Schema.Union([UncertainEvent, Payload])).annotate({
-  about: "events",
-});
+const isPlacedBrand = (value: Value): value is Branded<"placed"> => isMade("placed")(value);
+const isFragmentBrand = (value: Value): value is Branded<"fragment"> => isMade("fragment")(value);
 
-// A placement a slot names: a fragment, or its `.each`, `.resumable()` or `.resetOn` placement.
-const Placement = Schema.Union([madeKind("fragment"), madeKind("placement")]);
+const Placement = Schema.Union([
+  madeSchema(isFragment, "fragment"),
+  madeSchema(isPlacement, "placement"),
+]);
 
 const States: Schema.Codec<StateTree> = Schema.Array(
   Schema.Union([
@@ -84,46 +107,45 @@ const States: Schema.Codec<StateTree> = Schema.Array(
       Schema.String,
       Schema.Union([
         Schema.suspend(() => States),
-        madeBrand("placed"),
-        madeBrand("fragment", "subroutineState"),
+        madeSchema(isPlacedBrand, "placed"),
+        madeSchema(isFragmentBrand, "subroutineState"),
       ]),
     ).check(Schema.makeFilter((compound) => Object.keys(compound).length === 1)),
   ]),
-).annotate({
-  about: "states",
-});
+).annotate({ about: "states" });
 
-const InitialField = madeKind("initial");
+// RETURN_TYPE: a type guard narrowing to Initial.
+const isInitialOf = (x: Value): x is Initial =>
+  isMade("initial")(x) && Predicate.hasProperty(x, "schema") && safeIsSchema(x.schema);
 
-// FLOW_STATE_ALLOW_UNKNOWN: a private marker's field, judged with it.
-// RETURN_TYPE: a type guard states the marker it narrows to.
-const isPrivateOf = (x: unknown): x is Container =>
+// RETURN_TYPE: a type guard narrowing to Input.
+const isInputOf = (x: Value): x is Input =>
+  isMade("input")(x) && Predicate.hasProperty(x, "schema") && safeIsSchema(x.schema);
+
+// RETURN_TYPE: a type guard narrowing to Private.
+const isPrivateOf = (x: Value): x is Private =>
   isMade("private")(x) &&
   Predicate.hasProperty(x, "field") &&
-  (isMade("initial")(x.field) || Schema.isSchema(x.field));
+  (isInitialOf(x.field) || safeIsSchema(x.field));
 
-const MemoryField = Schema.Union([
-  InitialField,
-  madeKind("input"),
+const MemoryField: Schema.Codec<Field> = Schema.Union([
+  Schema.declare(isInitialOf).annotate({ ...WHOLE, about: "initial" }),
+  Schema.declare(isInputOf).annotate({ ...WHOLE, about: "input" }),
   Schema.declare(isPrivateOf),
-  FieldSchema,
-]).annotate({
-  about: "memoryField",
-});
+  Schema.declare(isOptionalField),
+]).annotate({ about: "memoryField" });
 
-// A slot's reads and select are judged by their tokens when the definition reads them.
-const ContextSlot = madeKind("context");
+const OperationsCallback = Schema.declare(
+  (x: Value): x is NonNullable<ErasedConfig["operations"]> => isPlainCallback(x),
+).annotate({ about: "operationsCallback" });
 
-// One declared schedule: its key's fields, its pause reasons and its restartOn selection's Schema.
 const ScheduleDecl = Schema.Struct({
   key: Schema.optionalKey(Payload),
   pausedBy: Schema.optionalKey(Schema.Array(Schema.String)),
   restartOn: Schema.optionalKey(FieldSchema),
-}).annotate({
-  about: "scheduleDecl",
-});
+}).annotate({ about: "scheduleDecl" });
 
-const DefinitionConfig = Schema.Struct({
+const DefinitionConfig: Schema.Codec<ErasedConfig> = Schema.Struct({
   id: Schema.String.annotate({ about: "definitionId" }),
   persist: Schema.optionalKey(Schema.Boolean.annotate({ about: "persist" })),
   states: States,
@@ -131,231 +153,177 @@ const DefinitionConfig = Schema.Struct({
   internalEvents: Schema.optionalKey(Events),
   memory: Schema.optionalKey(Schema.Record(Schema.String, MemoryField)),
   context: Schema.optionalKey(Schema.Record(Schema.String, ContextSlot)),
-  operations: Schema.optionalKey(Fn.annotate({ about: "operationsCallback" })),
+  operations: Schema.optionalKey(OperationsCallback),
   schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleDecl)),
   traits: Schema.optionalKey(Schema.Record(Schema.String, Placement)),
-  emits: Schema.optionalKey(
-    Schema.Record(Schema.String, Payload).annotate({
-      about: "emits",
-    }),
-  ),
-  props: Schema.optionalKey(
-    Schema.Record(Schema.String, FieldSchema).annotate({
-      about: "props",
-    }),
-  ),
-}).annotate({
-  about: "definitionFields",
-});
+  emits: Schema.optionalKey(Schema.Record(Schema.String, Payload).annotate({ about: "emits" })),
+  props: Schema.optionalKey(Schema.Record(Schema.String, FieldSchema).annotate({ about: "props" })),
+}).annotate({ about: "definitionFields" });
 
-const GuardElement = Schema.Union([StateToken, GuardToken, Fn]);
+const GuardCallback = Schema.declare((x: Value): x is (input: never) => true | Denial =>
+  isPlainCallback(x),
+);
 
-const ExitToken = madeKind("exitTo");
+const ValuesCallback = Schema.declare((x: Value): x is (input: never) => Values =>
+  isPlainCallback(x),
+);
+
+const UnknownCallback = Schema.declare((x: Value): x is (input: never) => Value =>
+  isPlainCallback(x),
+);
+
+const GuardElement = Schema.Union([StateToken, GuardToken, GuardCallback]);
+
+const RaiseToken = madeSchema((x: Value): x is Container => isMade("raise")(x), "raise");
+
+const NotifyToken = madeSchema((x: Value): x is Container => isMade("notify")(x), "notify");
+
+const EmitToken = madeSchema((x: Value): x is Container => isMade("emit")(x), "emit");
 
 const Alternative = Schema.Struct({
   target: Schema.optionalKey(
     Schema.Union([StateToken, HistoryToken, ExitToken, Schema.Literal("self")]),
   ),
   guard: Schema.optionalKey(Schema.Union([GuardElement, Schema.Array(GuardElement)])),
-  updateMemory: Schema.optionalKey(Fn),
+  updateMemory: Schema.optionalKey(ValuesCallback),
   actions: Schema.optionalKey(Schema.Array(Schema.Union([ActionToken, SendToken]))),
-  raise: Schema.optionalKey(Schema.Array(madeKind("raise"))),
-  notify: Schema.optionalKey(Schema.Array(madeKind("notify"))),
-  emit: Schema.optionalKey(Schema.Array(madeKind("emit"))),
+  raise: Schema.optionalKey(Schema.Array(RaiseToken)),
+  notify: Schema.optionalKey(Schema.Array(NotifyToken)),
+  emit: Schema.optionalKey(Schema.Array(EmitToken)),
 });
 
 const Handler = Schema.Union([StateToken, HistoryToken, ExitToken, Alternative]);
 
-const On = Schema.Record(
+const On: Schema.Codec<AnyHandlers> = Schema.Record(
   Schema.String,
   Schema.UndefinedOr(Schema.Union([Handler, Schema.Array(Handler)])),
-).annotate({
-  about: "handlers",
-});
+).annotate({ about: "handlers" });
 
-const DurationObject = Schema.Struct(
-  Object.fromEntries(
-    [
-      "weeks",
-      "days",
-      "hours",
-      "minutes",
-      "seconds",
-      "milliseconds",
-      "microseconds",
-      "nanoseconds",
-    ].map((unit) => [unit, Schema.optionalKey(Schema.UndefinedOr(Schema.Number))]),
-  ),
+const DelayString = Schema.declare((x: Value): x is Extract<Duration.Input, string> =>
+  Predicate.isString(x),
 );
 
-// A fixed delay is any Duration input, or a function of memory; its range is a rule, checked by
-// the compile.
-const Delay = Schema.Union([
-  Fn,
+const DelaySchedule = Schema.declare((x: Value): x is Schedule.Schedule<Value> =>
+  Schedule.isSchedule(x),
+);
+
+const DelayTuple = Schema.declare(
+  (x: Value): x is readonly [number, number] =>
+    Array.isArray(x) && x.length === 2 && Predicate.isNumber(x[0]) && Predicate.isNumber(x[1]),
+);
+
+const Delay: Schema.Codec<ErasedPlacement["schedule"]> = Schema.Union([
+  UnknownCallback,
   Schema.Number,
   Schema.BigInt,
-  Schema.String,
-  Schema.Tuple([Schema.Number, Schema.Number]),
+  DelayString,
+  DelayTuple,
   Schema.declare(Duration.isDuration),
-  Schema.declare(Schedule.isSchedule),
+  DelaySchedule,
   DurationObject,
 ]).annotate({ about: "delay" });
 
-// A schedule placed in a state: what its declaration names it with is checked against the
-// declaration when the machine is built.
-const ScheduleEntry = Schema.Struct({
+const ScheduleEntry: Schema.Codec<ErasedPlacement> = Schema.Struct({
   schedule: Delay,
   send: Ending,
   armOn: Schema.optionalKey(Schema.Array(Schema.Union([EventToken, EntryToken]))),
   disarmOn: Schema.optionalKey(Schema.Array(EventToken)),
-  keys: Schema.optionalKey(Fn),
-  restartOn: Schema.optionalKey(Fn),
-  paused: Schema.optionalKey(Schema.Record(Schema.String, Fn)),
-}).annotate({
-  about: "schedulePlacement",
-});
+  keys: Schema.optionalKey(
+    Schema.declare((x: Value): x is (input: never) => ReadonlyArray<Values> => isPlainCallback(x)),
+  ),
+  restartOn: Schema.optionalKey(UnknownCallback),
+  paused: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.declare((x: Value): x is (input: never) => boolean => isPlainCallback(x)),
+    ),
+  ),
+}).annotate({ about: "schedulePlacement" });
 
-// A read a state places, as `O.x.subscribe` makes it.
-const Activity = madeKind("activity");
-
-// A slot's change reaction, as `C.slot.change` makes it: when a change counts, and its event.
-const Change = madeKind("change");
-
-// A slot's filling: its input filler, its reset value and its callbacks' handlers.
-const Filling = Schema.Struct({
-  input: Schema.optionalKey(Fn),
-  resetOn: Schema.optionalKey(Fn),
-  callbacks: Schema.optionalKey(On),
-  guards: Schema.optionalKey(Schema.Record(Schema.String, Fn)),
+const Filling: Schema.Codec<AnyFilling> = Schema.Struct({
+  input: Schema.optionalKey(Schema.UndefinedOr(ValuesCallback)),
+  resetOn: Schema.optionalKey(Schema.UndefinedOr(UnknownCallback)),
+  callbacks: Schema.optionalKey(Schema.UndefinedOr(On)),
+  guards: Schema.optionalKey(Schema.UndefinedOr(Schema.Record(Schema.String, UnknownCallback))),
 }).annotate({ about: "filling" });
 
 const Fillings = Schema.Record(Schema.String, Schema.UndefinedOr(Filling));
 
-// RETURN_TYPE: recursive: a state body holds its children's bodies; only its decoding is read.
-// FLOW_STATE_ALLOW_UNKNOWN: an authored body, decoded here before it is trusted.
-const StateBody: Schema.Decoder<unknown> = Schema.Struct({
+// RETURN_TYPE: recursive: a state body holds its children's bodies.
+const StateBody: Schema.Codec<AnyState> = Schema.Struct({
   default: Schema.optionalKey(StateToken),
-  on: Schema.optionalKey(On),
-  schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleEntry)),
-  activities: Schema.optionalKey(Schema.Array(Activity)),
-  traits: Schema.optionalKey(Fillings),
-  input: Schema.optionalKey(Fn),
-  callbacks: Schema.optionalKey(On),
-  guards: Schema.optionalKey(Schema.Record(Schema.String, Fn)),
-  exits: Schema.optionalKey(On),
+  on: Schema.optionalKey(Schema.UndefinedOr(On)),
+  schedules: Schema.optionalKey(Schema.UndefinedOr(Schema.Record(Schema.String, ScheduleEntry))),
+  activities: Schema.optionalKey(Schema.UndefinedOr(Schema.Array(Activity))),
+  traits: Schema.optionalKey(Schema.UndefinedOr(Fillings)),
+  input: Schema.optionalKey(Schema.UndefinedOr(ValuesCallback)),
+  callbacks: Schema.optionalKey(Schema.UndefinedOr(On)),
+  guards: Schema.optionalKey(Schema.UndefinedOr(Schema.Record(Schema.String, UnknownCallback))),
+  exits: Schema.optionalKey(Schema.UndefinedOr(On)),
   states: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.UndefinedOr(Schema.suspend(() => StateBody))),
-  ),
-}).annotate({
-  about: "stateBody",
-});
-
-// What an abandoned fragment instance does: a callback, or an operation's cancel.
-const Abandoned = Schema.Union([madeKind("notify"), ActionToken]);
-
-const MachineBody = Schema.Struct({
-  default: Schema.optionalKey(StateToken),
-  on: Schema.optionalKey(On),
-  onContext: Schema.optionalKey(Schema.Array(Change)),
-  onProps: Schema.optionalKey(Schema.Array(madeKind("change", "propChange"))),
-  schedules: Schema.optionalKey(Schema.Record(Schema.String, ScheduleEntry)),
-  activities: Schema.optionalKey(Schema.Array(Activity)),
-  traits: Schema.optionalKey(Fillings),
-  whenAbandoned: Schema.optionalKey(Schema.Array(Abandoned)),
-  states: Schema.optionalKey(Schema.Record(Schema.String, Schema.UndefinedOr(StateBody))),
-}).annotate({
-  about: "machineBody",
-});
-
-// What an annotation says its value is about, or what the value it sits in is about.
-// FLOW_STATE_ALLOW_UNKNOWN: an annotation's value is whatever its Schema was annotated with.
-const aboutIn = (
-  annotations: Option.Option<{ readonly [key: string]: unknown }>,
-  inherited: Subject,
-) =>
-  Option.getOrElse(
-    Option.filter(
-      Option.map(annotations, (a) => a["about"]),
-      Schema.is(Subject),
+    Schema.UndefinedOr(
+      Schema.Record(Schema.String, Schema.UndefinedOr(Schema.suspend(() => StateBody))),
     ),
-    () => inherited,
-  );
+  ),
+}).annotate({ about: "stateBody" });
 
-const aboutOf = (ast: SchemaAST.AST, inherited: Subject) =>
-  aboutIn(Option.fromUndefinedOr(SchemaAST.resolve(ast)), inherited);
+const Abandoned = Schema.Union([NotifyToken, ActionToken]);
 
-const wrongKind = (path: ReadonlyArray<string | number>, about: Subject) => [
-  invalid(path, "WrongKind", { about }),
-];
+const MachineBody: Schema.Codec<AnyBody> = Schema.Struct({
+  default: Schema.optionalKey(StateToken),
+  on: Schema.optionalKey(Schema.UndefinedOr(On)),
+  onContext: Schema.optionalKey(Schema.Array(Change)),
+  onProps: Schema.optionalKey(Schema.Array(PropChange)),
+  schedules: Schema.optionalKey(Schema.UndefinedOr(Schema.Record(Schema.String, ScheduleEntry))),
+  activities: Schema.optionalKey(Schema.UndefinedOr(Schema.Array(Activity))),
+  traits: Schema.optionalKey(Schema.UndefinedOr(Fillings)),
+  whenAbandoned: Schema.optionalKey(Schema.Array(Abandoned)),
+  states: Schema.optionalKey(
+    Schema.UndefinedOr(Schema.Record(Schema.String, Schema.UndefinedOr(StateBody))),
+  ),
+}).annotate({ about: "machineBody" });
 
-const segment = (key: PropertyKey) => (Predicate.isNumber(key) ? key : String(key));
-
-// RETURN_TYPE: recursive: the findings of one issue tree, in the decoder's walk order.
-const findingsOf = (
-  issue: SchemaIssue.Issue,
-  path: ReadonlyArray<string | number>,
-  about: Subject,
-): ReadonlyArray<Finding> =>
-  Match.valueTags(issue, {
-    Pointer: (pointer) => findingsOf(pointer.issue, [...path, ...pointer.path.map(segment)], about),
-    Composite: (all) =>
-      isWhole(all.ast)
-        ? wrongKind(path, aboutOf(all.ast, about))
-        : all.issues.flatMap((inner) => findingsOf(inner, path, aboutOf(all.ast, about))),
-    AnyOf: (any) =>
-      isWhole(any.ast)
-        ? wrongKind(path, aboutOf(any.ast, about))
-        : oneOf(any, path, aboutOf(any.ast, about)),
-    Encoding: (encoding) => findingsOf(encoding.issue, path, aboutOf(encoding.ast, about)),
-    MissingKey: () => [invalid(path, "MissingField", { about })],
-    UnexpectedKey: () => [invalid(path, "UnknownField", { about })],
-    InvalidType: (wrong) => wrongKind(path, aboutOf(wrong.ast, about)),
-    Filter: (filter) =>
-      findingsOf(
-        filter.issue,
-        path,
-        aboutIn(Option.fromUndefinedOr(filter.filter.annotations), about),
-      ),
-    InvalidValue: () => wrongKind(path, about),
-    Forbidden: () => wrongKind(path, about),
-    OneOf: () => wrongKind(path, about),
-  });
-
-// A value whose Schema is judged whole is a wrong kind as a whole, never a finding per key.
-const isWhole = (ast: SchemaAST.AST) => SchemaAST.resolve(ast)?.["whole"] === true;
-
-// A union no member matched is a wrong kind; when only one member was of the right kind, its
-// issue is reported where it is.
-// RETURN_TYPE: recursive through findingsOf.
-const oneOf = (
-  issue: SchemaIssue.AnyOf,
-  path: ReadonlyArray<string | number>,
-  about: Subject,
-): ReadonlyArray<Finding> => {
-  const [only, ...more] = issue.issues.filter((inner) => inner._tag !== "InvalidType");
-
-  return only === undefined || more.length > 0
-    ? wrongKind(path, about)
-    : findingsOf(only, path, about);
-};
+const intakeAgainst =
+  <S extends Schema.Constraint>(schema: S, at: ReadonlyArray<string | number> = []) =>
+  (input: Value) =>
+    intakeWithCause(schema, input, at, "configuration", {
+      onExcessProperty: "error",
+      errors: "all",
+    });
 
 const findingsAgainst =
-  <S extends Schema.Decoder<unknown>>(schema: S, at: ReadonlyArray<string | number> = []) =>
-  // FLOW_STATE_ALLOW_UNKNOWN: an authored value, decoded here before it is trusted.
-  (input: unknown) =>
-    Result.match(
-      Schema.decodeUnknownResult(schema)(input, { onExcessProperty: "error", errors: "all" }),
-      {
-        onSuccess: () => [],
-        onFailure: (error) => findingsOf(error.issue, at, "configuration"),
-      },
-    );
+  <S extends Schema.Constraint>(schema: S, at: ReadonlyArray<string | number> = []) =>
+  (input: Value) =>
+    Result.match(intakeAgainst(schema, at)(input), {
+      onSuccess: () => [],
+      onFailure: ({ findings }) => findings,
+    });
 
-const Bound = madeKind("bound");
+const Operations = Schema.Record(Schema.String, Bound).annotate({ about: "operations" });
 
-const Operations = Schema.Record(Schema.String, Bound).annotate({
-  about: "operations",
-});
+/**
+ * Lifts and decodes a definition's configuration cleanly once.
+ */
+export const configIntake = intakeAgainst(DefinitionConfig);
+
+/**
+ * Lifts and decodes what an operations callback returned.
+ */
+export const operationsIntake = intakeAgainst(Operations, ["operations"]);
+
+/**
+ * Lifts and decodes a machine body cleanly once.
+ */
+export const bodyIntake = intakeAgainst(MachineBody);
+
+/**
+ * Decodes an already-lifted machine body allowing unknown keys so body compilation runs beside UnknownField findings.
+ */
+export const bodyIgnoreIntake = (lifted: Value) =>
+  intakeWithCause(MachineBody, lifted, [], "configuration", {
+    onExcessProperty: "ignore",
+    errors: "all",
+  });
 
 /**
  * The findings of a definition's kinds: a missing, unknown or wrong-kind field, at its path.
@@ -407,6 +375,11 @@ const SetupConfig = Schema.Struct({
 );
 
 /**
+ * Lifts and decodes a Runtime setup cleanly once.
+ */
+export const setupIntake = intakeAgainst(SetupConfig);
+
+/**
  * The findings of a Runtime setup's kinds: a missing, unknown or wrong-kind field, at its path.
  */
 export const setupFindings = findingsAgainst(SetupConfig);
@@ -428,6 +401,111 @@ const kindIs = <T>(kind: Kind) => {
   const guard = <I>(x: I): x is I & T => test(x);
 
   return guard;
+};
+
+/**
+ * Lifts, decodes, and orders findings for a definition configuration cleanly once.
+ */
+export const admitConfig = (raw: ErasedConfig) => {
+  const parsed = configIntake(raw);
+
+  if (Result.isFailure(parsed)) {
+    const keys = Option.match(parsed.failure.lifted, {
+      onNone: () => [],
+      onSome: (v) => (Predicate.isObject(v) ? Object.keys(v) : []),
+    });
+
+    const [first, ...rest] = inDeclarationOrder(keys, parsed.failure.findings);
+
+    return first !== undefined
+      ? refuseWithCause([first, ...rest], parsed.failure.thrown)
+      : refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+  }
+
+  return parsed.success.value;
+};
+
+/**
+ * Evaluates a definition's operations callback and decodes its returned bindings cleanly once.
+ */
+export const operationsOfConfig = (
+  operations: ErasedConfig["operations"],
+  // FLOW_STATE_ALLOW_UNKNOWN: internal event tokens passed to the definition's operations callback.
+  events: Readonly<Record<string, unknown>>,
+) => {
+  const none: Readonly<Record<string, BoundOf>> = {};
+  const noMalformed: ReadonlyArray<Finding> = [];
+
+  if (operations === undefined) return { operations: none, malformed: noMalformed };
+
+  const called = Result.try({
+    try: () => operations({ E: events }),
+    // FLOW_STATE_ALLOW_UNKNOWN: what an author's callback threw, kept whole.
+    catch: (thrown: Value) => thrown,
+  });
+
+  if (Result.isFailure(called))
+    return raise(
+      flowErrorOf(
+        [{ code: "Defect", path: ["operations"], details: { reason: "OperationsThrew" } }],
+        called.failure,
+      ),
+    );
+
+  const opsParsed = operationsIntake(called.success);
+
+  if (Result.isFailure(opsParsed) && Option.isSome(opsParsed.failure.thrown))
+    return refuseWithCause(opsParsed.failure.findings, opsParsed.failure.thrown);
+
+  return Result.match(opsParsed, {
+    onFailure: ({ findings }) => ({ operations: none, malformed: findings }),
+    onSuccess: ({ value }) => ({ operations: value, malformed: noMalformed }),
+  });
+};
+
+const isUnknown = (finding: Finding) =>
+  finding.code === "InvalidConfiguration" && finding.details.reason === "UnknownField";
+
+/**
+ * The three outcomes of admitting a machine body once via {@link bodyIntake}.
+ */
+export type AdmittedBody = Data.TaggedEnum<{
+  Defective: { findings: readonly [Finding, ...Array<Finding>]; thrown: Option.Option<Value> };
+  Partial: { findings: readonly [Finding, ...Array<Finding>]; copy: Value };
+  Ready: { config: AnyBody; bodyErrors: ReadonlyArray<Finding> };
+}>;
+
+/**
+ * Constructors and matcher for {@link AdmittedBody}.
+ */
+export const AdmittedBody = Data.taggedEnum<AdmittedBody>();
+
+/**
+ * Lifts and decodes a machine body cleanly once, keeping safe lifted state when fields fail.
+ */
+export const admitBody = (raw: Value) => {
+  const noErrors: ReadonlyArray<Finding> = [];
+  const parsedBody = bodyIntake(raw);
+
+  if (Result.isSuccess(parsedBody))
+    return AdmittedBody.Ready({ config: parsedBody.success.value, bodyErrors: noErrors });
+
+  const { findings, thrown, lifted } = parsedBody.failure;
+
+  if (Option.isSome(thrown)) return AdmittedBody.Defective({ findings, thrown });
+
+  if (Option.isNone(lifted)) return AdmittedBody.Defective({ findings, thrown: Option.none() });
+
+  const copy = lifted.value;
+
+  if (findings.every(isUnknown)) {
+    const ignored = bodyIgnoreIntake(copy);
+
+    if (Result.isSuccess(ignored))
+      return AdmittedBody.Ready({ config: ignored.success.value, bodyErrors: findings });
+  }
+
+  return AdmittedBody.Partial({ findings, copy });
 };
 
 /**

@@ -1,5 +1,6 @@
 import { Exit, Option, Predicate, Result, Schema, SchemaAST } from "effect";
 import { inDeclarationOrder, isUncertain } from "./config.ts";
+import { lift } from "./core/intake.ts";
 import { invalid } from "./error.ts";
 import { type Container, isMade } from "./made.ts";
 import type { Bound, Fields } from "./contract.ts";
@@ -116,6 +117,7 @@ const entriesOf = (element: StateTree[number]) =>
 export const treeOf = (states: StateTree, fragment = false) => {
   const nodes: Array<TreeNode> = [];
   const findings: Array<Finding> = [];
+  const seen = new Set<WeakKey>();
 
   // RETURN_TYPE: recursive: the paths of a list's children, in declaration order.
   const walk = (
@@ -123,11 +125,18 @@ export const treeOf = (states: StateTree, fragment = false) => {
     parent: Option.Option<string>,
     at: ReadonlyArray<string | number>,
   ): ReadonlyArray<string> => {
+    if (seen.has(list)) {
+      findings.push(invalid(at, "WrongKind", { about: "states" }));
+
+      return [];
+    }
+
     if (list.length === 0 && !(fragment && Option.isNone(parent))) findings.push(emptyCompound(at));
 
+    seen.add(list);
     const names = new Set<string>();
 
-    return list.flatMap(entriesOf).map(({ name, kids, placed }) => {
+    const out = list.flatMap(entriesOf).map(({ name, kids, placed }) => {
       const path = Option.match(parent, { onNone: () => name, onSome: (p) => `${p}.${name}` });
       const here = [...at, name];
 
@@ -151,6 +160,10 @@ export const treeOf = (states: StateTree, fragment = false) => {
 
       return path;
     });
+
+    seen.delete(list);
+
+    return out;
   };
 
   const top = walk(states, Option.none(), ["states"]);
@@ -274,9 +287,16 @@ const constantFinding = (name: string, raw: Field): Option.Option<Finding> => {
   if (Predicate.isFunction(value))
     return Option.some(invalid(["memory", name], "ComputedStart", { name }));
 
+  const lifted = lift(value, ["memory", name]);
+
+  if (Result.isFailure(lifted)) return Option.some(lifted.failure.finding);
+
+  if (lifted.success.cycles.length > 0)
+    return Option.some(invalid(["memory", name], "WrongKind", { about: "initial", name }));
+
   return Option.liftPredicate(
     invalid(["memory", name], "WrongKind", { about: "initial", name }),
-    () => !Schema.is(schema)(value),
+    () => !Schema.is(schema)(lifted.success.value),
   );
 };
 

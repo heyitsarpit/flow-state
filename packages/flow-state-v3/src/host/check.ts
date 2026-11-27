@@ -1,5 +1,5 @@
-import { Data, Option, Predicate } from "effect";
-import { admitted } from "../core/boundary.ts";
+import { Data, Option, Predicate, Result } from "effect";
+import { admitted, lift } from "../core/intake.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import { type Instances, ROOT } from "../core/instances.ts";
 import { runTurn } from "../core/walk.ts";
@@ -8,7 +8,7 @@ import type { ActivationId } from "../core/world.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { EventOf } from "../derive.ts";
 import { entry } from "../entry.ts";
-import { flowError, raise } from "../error.ts";
+import { flowError, flowErrorOf, raise } from "../error.ts";
 import type { Snapshot } from "./snapshot-types.ts";
 
 /**
@@ -91,10 +91,18 @@ export const check: <D extends AnyDefinition, M extends "inside" | "outside" = "
       ]),
     );
 
+  const lifted = lift(event, ["check"]);
+
+  if (Result.isFailure(lifted))
+    return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+  const safe = lifted.success.value;
+
   if (
-    !Predicate.isReadonlyObject(event) ||
-    !Predicate.hasProperty(event, "_tag") ||
-    !Predicate.isString(event._tag)
+    lifted.success.cycles.length > 0 ||
+    !Predicate.isReadonlyObject(safe) ||
+    !Predicate.hasProperty(safe, "_tag") ||
+    !Predicate.isString(safe._tag)
   )
     return raise(
       flowError([
@@ -106,8 +114,8 @@ export const check: <D extends AnyDefinition, M extends "inside" | "outside" = "
       ]),
     );
 
-  const tag = event._tag;
-  const { _tag: _, ...rest } = event;
+  const tag = safe._tag;
+  const { _tag: _, ...rest } = safe;
   const compiledEvent = backing.compiled.events.get(tag);
 
   if (compiledEvent === undefined || !compiledEvent.public)

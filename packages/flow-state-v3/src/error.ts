@@ -1,4 +1,12 @@
-import { Cause, Data, Option, Schema, type SchemaAST, SchemaGetter } from "effect";
+import {
+  type Array as Arr,
+  Cause,
+  Data,
+  Option,
+  Schema,
+  type SchemaAST,
+  SchemaGetter,
+} from "effect";
 import { CATALOG, Code, DETAILS, type DetailsOf } from "./core/catalog.ts";
 import type { CheckReason, Subject } from "./core/checks.ts";
 import { MESSAGES, type Message } from "./messages.ts";
@@ -273,6 +281,19 @@ export const refuse = (findings: ReadonlyArray<Finding>) => {
 
   if (first !== undefined) raise(flowError([first, ...rest]));
 };
+
+/**
+ * Throws one FlowError listing every finding and keeping any caught defect value.
+ */
+export const refuseWithCause = (
+  findings: Arr.NonEmptyReadonlyArray<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: a caught value from reading an untrusted input, kept whole.
+  thrown: Option.Option<unknown>,
+) =>
+  Option.match(thrown, {
+    onNone: () => raise(flowError(findings)),
+    onSome: (v) => raise(flowErrorOf(findings, v)),
+  });
 
 /**
  * The finding of a public call the Runtime's life rejects: before it is ready, or after its life

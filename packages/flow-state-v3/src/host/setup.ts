@@ -1,4 +1,4 @@
-import { Array as Arr, Context, type Layer, Option } from "effect";
+import { Array as Arr, Context, type Layer, Option, Predicate } from "effect";
 import type { Compiled } from "../core/compiled.ts";
 import * as Construction from "../compiled-of.ts";
 import { compiledOf } from "../compiled-of.ts";
@@ -29,7 +29,8 @@ export type MachineOf<E> = E extends { readonly machine: infer M extends Machine
 /**
  * The machine of an app entry.
  */
-export const machineOf = (entry: AppEntry) => ("machine" in entry ? entry.machine : entry);
+export const machineOf = (entry: AppEntry) =>
+  Predicate.hasProperty(entry, "machine") ? entry.machine : entry;
 
 /**
  * An app: every machine a Runtime may run, by key.

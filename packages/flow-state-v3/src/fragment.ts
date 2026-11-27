@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Option, Predicate, Result } from "effect";
 import {
   Abandon,
   type Compiled,
@@ -7,6 +7,7 @@ import {
   type PayloadInput,
   type Values,
 } from "./core/compiled.ts";
+import { lift } from "./core/intake.ts";
 import type { AnyBody, BodyFunction } from "./compile-body.ts";
 import type { PortInternals } from "./compile-ports.ts";
 import { notifyOf } from "./compile-ports.ts";
@@ -30,13 +31,13 @@ import type { GuardTokens, Placed, PortTokens, Subroutine, Trait } from "./fragm
 import type { EmitsConfig } from "./declaration-of.ts";
 import { is } from "./config.ts";
 import { builder, door } from "./entry.ts";
-import { invalid } from "./error.ts";
+import { invalid, refuseWithCause } from "./error.ts";
 import { payloadOf } from "./events.ts";
 import type { Callback, Exit, GuardPort, OptionalCallback, OptionalGuard } from "./flow.ts";
 import { type ActionInternals, type GuardInternals, slot } from "./handles.ts";
 import { compiledFrom, type Exact, type FragmentExtras } from "./machine.ts";
 import { builtOrRaise } from "./compiled-of.ts";
-import { type Container, internalsOf, isMade, made, madeCallable, ownerOf } from "./made.ts";
+import { type Container, made, madeCallable, madeOf, ownerOf } from "./made.ts";
 import { type PlacementInternals, placementsOf } from "./placement.ts";
 
 /**
@@ -110,10 +111,14 @@ const guardTokensOf = (owner: symbol, names: ReadonlyArray<string>) =>
       const asked = (payload: Option.Option<(input: PayloadInput) => Values>) =>
         made("guard", owner, { operation: `guards.${name}` }, {
           make: (at) =>
-            Guard.Port({
-              port: name,
-              payload: Option.map(payload, (run) => slot<(input: PayloadInput) => Values>(at, run)),
-            }),
+            Result.succeed(
+              Guard.Port({
+                port: name,
+                payload: Option.map(payload, (run) =>
+                  slot<(input: PayloadInput) => Values>(at, run),
+                ),
+              }),
+            ),
         } satisfies GuardInternals);
 
       return [
@@ -128,7 +133,7 @@ const guardTokensOf = (owner: symbol, names: ReadonlyArray<string>) =>
             ),
           },
           {
-            make: () => Guard.Port({ port: name, payload: Option.none() }),
+            make: () => Result.succeed(Guard.Port({ port: name, payload: Option.none() })),
           } satisfies GuardInternals,
         ),
       ];
@@ -149,14 +154,27 @@ const abandonOf = (compile: Compile, element: Container, at: Path) => {
 
   if (Option.isSome(notify)) return Option.some(Abandon.Notify({ notify: notify.value }));
 
-  const action =
-    isMade("action")(element) && ownerOf("action", element) === compile.owner
-      ? Option.some(internalsOf<ActionInternals>("action", element).make(at.join(".")))
-      : Option.none();
+  const card = madeOf<ActionInternals>("action", Option.some(compile.owner))(element, at);
 
-  if (Option.isSome(action) && action.value._tag === "Cancel")
+  if (Result.isFailure(card)) {
+    compile.findings.push(card.failure);
+
+    return Option.none<Abandon>();
+  }
+
+  const built = card.success.internals.make(at.join("."), at);
+
+  if (Result.isFailure(built)) {
+    compile.findings.push(...built.failure.findings);
+
+    if (Option.isSome(built.failure.thrown)) compile.causes.push(built.failure.thrown.value);
+
+    return Option.none<Abandon>();
+  }
+
+  if (built.success._tag === "Cancel")
     return Option.some(
-      Abandon.Cancel({ operation: action.value.operation, onDispose: action.value.onDispose }),
+      Abandon.Cancel({ operation: built.success.operation, onDispose: built.success.onDispose }),
     );
 
   compile.findings.push(invalid(at, "WrongKind", { about: "abandoned" }));
@@ -172,7 +190,22 @@ const abandonedOf = (compile: Compile, body: AnyBody) =>
 
 // A fragment of either kind: its own definition, its body compiled once with its ports' tokens,
 // and the face its hosts place it by.
-const fragmentOf = (kind: "trait" | "subroutine", config: FragmentConfig, body: BodyFunction) => {
+const fragmentOf = (kind: "trait" | "subroutine", raw: FragmentConfig, body: BodyFunction) => {
+  const lifted = lift(raw);
+
+  if (Result.isFailure(lifted))
+    return refuseWithCause([lifted.failure.finding], Option.some(lifted.failure.thrown));
+
+  const [firstCycle, ...moreCycles] = lifted.success.cycles.map((p) =>
+    invalid(p, "WrongKind", { about: "fragment" }),
+  );
+
+  if (firstCycle !== undefined) return refuseWithCause([firstCycle, ...moreCycles], Option.none());
+
+  // Use the single safely lifted copy if it is an object, else pass as-is to fragmentDefinition to refuse.
+  const config =
+    Predicate.isObject(lifted.success.value) && !Array.isArray(lifted.success.value) ? raw : raw;
+
   const exits = config.exits ?? {};
   const callbacks = config.callbacks ?? {};
   const hosted = { ...config.hostEvents, ...config.events };

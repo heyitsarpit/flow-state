@@ -1,10 +1,11 @@
-import { Option, Predicate } from "effect";
+import { Option, Predicate, Result } from "effect";
 import type { Compiled, Values } from "../core/compiled.ts";
 import { inputFieldsOf, LOCAL_PREFIX } from "../core/identity.ts";
+import { lift } from "../core/intake.ts";
 import { Input } from "../core/step.ts";
 import type { Use } from "../core/world.ts";
 import { compiledOf } from "../compiled-of.ts";
-import { type Finding, flowError, raise } from "../error.ts";
+import { type Finding, flowError, flowErrorOf, invalid, raise } from "../error.ts";
 import { defect } from "../core/defect.ts";
 import type { ActorId } from "../core/world.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
@@ -62,7 +63,30 @@ export type LocalActor<D extends AnyDefinition = AnyDefinition> = Actor<D> & {
  * `SchemaValidation`. A prop given as `undefined` is kept, for its default.
  */
 export const checkedProps = (compiled: Compiled, given: Values, what: string) => {
-  const refused = Object.entries(given).filter(
+  const lifted = lift(given, [compiled.id, "props"]);
+
+  if (Result.isFailure(lifted))
+    return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+  if (lifted.success.cycles.length > 0)
+    return raise(flowError([invalid([compiled.id, "props"], "WrongKind", { about: "props" })]));
+
+  const safe = lifted.success.value;
+
+  if (!Predicate.isObject(safe) || Array.isArray(safe))
+    return raise(
+      flowError([
+        {
+          code: "SchemaValidation",
+          path: [compiled.id, "props"],
+          details: { reason: "PropsRefused", name: "props", other: what },
+        },
+      ]),
+    );
+
+  const entries = Object.entries(safe);
+
+  const refused = entries.filter(
     ([name, value]) =>
       value !== undefined &&
       !Option.exists(Option.fromUndefinedOr(compiled.props.checks.get(name)), (is) =>
@@ -81,7 +105,7 @@ export const checkedProps = (compiled: Compiled, given: Values, what: string) =>
 
   if (first !== undefined) raise(flowError([first, ...rest]));
 
-  return given;
+  return Object.fromEntries(entries);
 };
 
 // The Runtime and identity each handle belongs to, kept beside it rather than on it, so no
@@ -117,11 +141,24 @@ export const makeHandles = (driver: Driver, emits: Emits) => {
   const fields = <D extends AnyDefinition>(machine: Machine<D>, actor: ActorId): Actor<D> => ({
     machine,
     send: entry(`send to ${actor.name}`, (event: EventOf<D>) => {
+      const lifted = lift(event, ["send"]);
+
+      if (Result.isFailure(lifted))
+        return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+      if (lifted.success.cycles.length > 0) return driver.send(actor, "", {});
+
+      const safe = lifted.success.value;
+
       // An event a caller without types sent: no tag names no event, so the driver refuses it.
-      if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))
+      if (
+        !Predicate.isObject(safe) ||
+        !Predicate.hasProperty(safe, "_tag") ||
+        !Predicate.isString(safe._tag)
+      )
         return driver.send(actor, "", {});
 
-      const { _tag: tag, ...payload } = event;
+      const { _tag: tag, ...payload } = safe;
       driver.send(actor, tag, payload);
     }),
     getSnapshot: entry(`getSnapshot of ${actor.name}`, () =>

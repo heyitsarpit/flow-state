@@ -1,7 +1,16 @@
-import { Effect, Option, Predicate, Schema } from "effect";
+import { Effect, Exit, Option, Predicate, Schema } from "effect";
 import * as Internals from "../../src/host/internals.ts";
+import * as Testing from "../../src/host/testing/index.ts";
 import { defineConfig } from "../../src/host/testing/index.ts";
-import { definition, Flow, FlowError, runtimeSetup, transaction } from "../../src/index.ts";
+import {
+  app,
+  definition,
+  Flow,
+  FlowError,
+  machine,
+  runtimeSetup,
+  transaction,
+} from "../../src/index.ts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   apps,
@@ -225,5 +234,47 @@ describe("functions handed out inside inert data and the testing route (Diagnost
 
   it("Diagnostics R1: the testing route's defineConfig(null) refuses with a FlowError, never a return or a raw TypeError", () => {
     expect(endingOf(() => defineConfig(loose(null)))).toBe("FlowError");
+  });
+
+  it("Diagnostics R1, R3: every hostile value at every position of testing's doors gives a FlowError or a return within a second", async () => {
+    const KeeperMachine = machine(Keeper, ({ S }) => ({ default: S.A }));
+
+    const keeperSetup = runtimeSetup({
+      app: app({ id: "Surface/KeeperApp", machines: { keeper: KeeperMachine } }),
+    });
+
+    const keeperServer = Testing.Fake.server("SurfaceServer", {
+      truth: Schema.Number,
+      initial: 0,
+      endpoints: {
+        ping: Testing.Fake.call({
+          request: { id: Schema.String },
+          success: Schema.String,
+          failure: Schema.Never,
+          handle: (n: number) => ({ truth: n, exit: Exit.succeed("pong") }),
+        }),
+      },
+      controls: {
+        set: Testing.Fake.control({ n: Schema.Number }, (_: number, { n }) => n),
+      },
+      lost: () => new Testing.Fake.Lost(),
+    });
+
+    const storyApp = Testing.Story.app(keeperSetup, { id: "surface", fixtures: [] });
+    const storyMachine = Testing.Story.machine(KeeperMachine, { id: "surface" });
+
+    const testingSurface = surfaceOf([
+      ["testing", Testing],
+      ["testing.Story.app", storyApp],
+      ["testing.Story.machine", storyMachine],
+      ["testing.Fake.server", keeperServer],
+    ]);
+
+    expect(testingSurface.stray).toEqual([]);
+
+    const reached = [...testingSurface.entries, ...testingSurface.builders];
+    const found = await Effect.runPromise(Effect.forEach(reached, misusesOf, { concurrency: 1 }));
+
+    expect(found.flat()).toEqual([]);
   });
 });

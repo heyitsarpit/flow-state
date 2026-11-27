@@ -1,11 +1,11 @@
-import { Option, Predicate, Result, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
 import type { Bound, BoundInternals, Fields } from "./contract.ts";
 import { fieldsOf, tokensOf } from "./events.ts";
 import { readHandle, writeHandle } from "./handles.ts";
-import { configFindings, inDeclarationOrder, operationsFindings } from "./config.ts";
+import { admitConfig, inDeclarationOrder, operationsOfConfig } from "./config.ts";
 import type { CheckReason } from "./core/checks.ts";
-import { flowErrorOf, raise, refuse } from "./error.ts";
+import { refuse } from "./error.ts";
 import { door } from "./entry.ts";
 import type {
   Declaration,
@@ -24,7 +24,7 @@ import type {
   OutsideOf,
   PayloadOf,
 } from "./derive.ts";
-import { type Branded, type Container, frozen, internalsOf, made } from "./made.ts";
+import { type Branded, type Container, freezeData, frozen, internalsOf, made } from "./made.ts";
 import {
   definitionFindings,
   isInput,
@@ -355,10 +355,9 @@ const KEPT: ReadonlySet<string> = new Set<CheckReason>([
  * A definition's construction, for `definition` and for a fragment's own declaration: a fragment's
  * states list may be empty, since a trait has one level.
  */
-const declare = (config: ErasedConfig, fragment: boolean) => {
-  const keys = Predicate.isObject(config) ? Object.keys(config) : [];
-
-  refuse(inDeclarationOrder(keys, configFindings(config)));
+const declare = (raw: ErasedConfig, fragment: boolean) => {
+  const config = admitConfig(raw);
+  const keys = Object.keys(config);
 
   const owner = Symbol(config.id);
   const origin = { owner, provider: config.id };
@@ -369,35 +368,12 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
   const emits = config.emits ?? {};
   const props = config.props ?? {};
   const events = tokensOf(config.id, owner, { ...config.events, ...internal });
-  const operationsOf = config.operations;
 
-  const none: Readonly<Record<string, Bound>> = {};
+  const { operations, malformed } = operationsOfConfig(
+    config.operations,
+    pick(events, Object.keys(internal)),
+  );
 
-  const called =
-    operationsOf === undefined
-      ? Result.succeed(none)
-      : Result.try({
-          try: () => operationsOf({ E: pick(events, Object.keys(internal)) }),
-          // FLOW_STATE_ALLOW_UNKNOWN: what an author's callback threw, kept whole as the cause.
-          catch: (cause: unknown) => cause,
-        });
-
-  if (Result.isFailure(called))
-    return raise(
-      flowErrorOf(
-        [
-          {
-            code: "Defect",
-            path: ["operations"],
-            details: { reason: "OperationsThrew" },
-          },
-        ],
-        called.failure,
-      ),
-    );
-
-  const malformed = operationsFindings(called.success);
-  const operations = malformed.length === 0 ? called.success : none;
   const tree = treeOf(config.states, fragment);
   const slots = declaredSlotsOf(config.traits ?? {}, tree.nodes);
 
@@ -490,6 +466,8 @@ const declare = (config: ErasedConfig, fragment: boolean) => {
     emits,
     props,
   } satisfies Declaration);
+
+  freezeData(raw);
 
   const { S, tokens, histories } = tokenTree(tree.nodes, tree.top, origin);
 

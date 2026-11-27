@@ -1,5 +1,17 @@
 import assert from "node:assert/strict";
-import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Predicate, Ref, Schema } from "effect";
+import {
+  Cause,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Predicate,
+  Ref,
+  Schema,
+  Scope,
+} from "effect";
 import { describe, it } from "vite-plus/test";
 import {
   actorRef,
@@ -19,9 +31,15 @@ import {
 import { Host } from "./host.ts";
 import { Store } from "./store.ts";
 import { attachInspector, type Evidence, inspect } from "./inspect.ts";
-import { buildRuntime } from "./runtime.ts";
+import { actorIdOf, buildRuntime } from "./runtime.ts";
+import { makeDriver } from "./driver.ts";
+import { makeEmits } from "./emits.ts";
+import { makeOwner } from "./owners/owners.ts";
+import { browserPlatform } from "./platform/browser.ts";
+import { makePublication } from "./publication.ts";
 import { snapshotIn } from "./snapshot.ts";
-import { Life } from "../core/life.ts";
+import { isStopped, Life } from "../core/life.ts";
+import { Input, Stored } from "../core/step.ts";
 import { Fate } from "../core/fate.ts";
 import { emptyWorld } from "../core/world.ts";
 import { loose } from "../test/loose.ts";
@@ -828,5 +846,90 @@ describe("a cleanup that fails at disposal (Actors R23, I33; Diagnostics R8)", (
       assert.deepStrictEqual(codeOf(error), Option.some("CleanupFailed"));
       assert.equal(causeOf(error).split("the bell's line did not close").length, 2);
     }
+  });
+});
+
+describe("driver run() catch-all releases running and stops the Runtime", () => {
+  it("an unexpected throw from sink inside drainInbox releases running, stops the world, fails ended, and refuses RuntimeDisposed next", async () => {
+    const boom = new Error("sink exploded");
+    // oxlint-disable-next-line lint-bomb/no-unmanaged-effect-scope -- closed by test assertions
+    const root = Scope.makeUnsafe();
+    const platform = browserPlatform();
+
+    const store = Store.of({
+      load: Effect.succeed(new Map()),
+      write: () => Effect.void,
+      clear: Effect.void,
+    });
+
+    const machines = new Map([["Test/Door", compiledOf(DoorMachine)]]);
+
+    const work = makeOwner(
+      root,
+      () => platform,
+      () => undefined,
+      "work",
+      Option.none(),
+    );
+
+    const emits = makeEmits(() => undefined);
+    let armed = false;
+
+    const driver = makeDriver({
+      machines,
+      platform,
+      work,
+      persistence: false,
+      store: () => store,
+      captureMs: 60_000,
+      publication: makePublication({ machines, emits, report: () => undefined }),
+      onPagehide: () => undefined,
+      onPageshow: () => undefined,
+      admit: () => undefined,
+      sink: () => {
+        if (armed) {
+          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- simulates an unexpected throw from drainInbox outside step/perform
+          throw boom;
+        }
+      },
+    });
+
+    driver.input(Input.Start());
+    driver.input(Input.Boot({ stored: Stored.Loaded({ records: new Map() }) }));
+    armed = true;
+
+    assert.throws(
+      () =>
+        driver.offer(
+          Input.Ensure({
+            actor: actorIdOf(actorRef(DoorMachine, "front")),
+            use: Option.none(),
+            start: "create",
+            wiring: Option.none(),
+          }),
+          "ensure",
+        ),
+      (err) => err === boom,
+    );
+
+    assert.equal(isStopped(driver.world().life), true);
+    driver.input(Input.DisposeRuntime());
+    assert.equal(driver.pending(), false);
+    assert.throws(
+      () =>
+        driver.offer(
+          Input.Ensure({
+            actor: actorIdOf(actorRef(DoorMachine, "front")),
+            use: Option.none(),
+            start: "create",
+            wiring: Option.none(),
+          }),
+          "ensure",
+        ),
+      flowError("RuntimeDisposed"),
+    );
+    const ended = await Effect.runPromiseExit(driver.ended);
+    assert.ok(Exit.isFailure(ended) && Cause.pretty(ended.cause).includes("sink exploded"));
+    await Effect.runPromise(Scope.close(root, Exit.void));
   });
 });

@@ -20,8 +20,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/definition.ts",
-        find: "  const keys = Predicate.isObject(config) ? Object.keys(config) : [];",
-        replace: "  const keys = Object.keys(config);",
+        find: "const declare = (raw: ErasedConfig, fragment: boolean) => {\n  const config = admitConfig(raw);",
+        replace:
+          "const declare = (raw: ErasedConfig, fragment: boolean) => {\n  void Object.keys(raw);\n  const config = admitConfig(raw);",
       },
     ],
   },
@@ -32,9 +33,10 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     rule: "Compile R2, R4",
     edits: [
       {
-        file: "src/definition.ts",
-        find: "  const malformed = operationsFindings(called.success);",
-        replace: "  const malformed = operationsFindings({});",
+        file: "src/config.ts",
+        find: "  const opsParsed = operationsIntake(called.success);",
+        replace:
+          "  const opsParsed = Result.succeed({ value: called.success as unknown as typeof none, lifted: called.success });",
       },
     ],
   },
@@ -45,10 +47,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     rule: "Diagnostics R1, R6",
     edits: [
       {
-        file: "src/definition.ts",
-        find: '    return raise(\n      flowErrorOf(\n        [\n          {\n            code: "Defect",\n            path: ["operations"],',
-        replace:
-          '    if (Number.isFinite(0)) throw called.failure;\n  if (Result.isFailure(called))\n    return raise(\n      flowErrorOf(\n        [\n          {\n            code: "Defect",\n            path: ["operations"],',
+        file: "src/config.ts",
+        find: '  if (Result.isFailure(called))\n    return raise(\n      flowErrorOf(\n        [{ code: "Defect", path: ["operations"], details: { reason: "OperationsThrew" } }],\n        called.failure,\n      ),\n    );',
+        replace: "  if (Result.isFailure(called)) throw called.failure;",
       },
     ],
   },
@@ -100,7 +101,7 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/construction.ts",
-        find: "    () => !Schema.is(schema)(value),",
+        find: "    () => !Schema.is(schema)(lifted.success.value),",
         replace: "    () => false,",
       },
     ],
@@ -126,8 +127,8 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/compile-body.ts",
-        find: '    if (ownerOf("guard", element) !== compile.owner)',
-        replace: "    if (!Object.hasOwn(compile.declaration.operations, element.operation))",
+        find: '    const card = madeOf<GuardInternals>("guard", Option.some(compile.owner))(element, at);',
+        replace: '    const card = madeOf<GuardInternals>("guard")(element, at);',
       },
     ],
   },
@@ -139,8 +140,8 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/compile-body.ts",
-        find: '    if (ownerOf("action", a) !== compile.owner) {',
-        replace: "    if (!Object.hasOwn(compile.declaration.operations, a.operation)) {",
+        find: '    const card = madeOf<ActionInternals>("action", Option.some(compile.owner))(a, place);',
+        replace: '    const card = madeOf<ActionInternals>("action")(a, place);',
       },
     ],
   },
@@ -205,7 +206,7 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/config.ts",
-        find: 'const Ending = Schema.Union([EventToken, madeKind("mapping")]).annotate({',
+        find: 'const Ending = Schema.Union([EventToken, madeSchema(isMapping, "mapping")]).annotate({',
         replace: "const Ending = Schema.Union([EventToken, Schema.Unknown]).annotate({",
       },
     ],
@@ -218,7 +219,7 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/events.ts",
-        find: "!is(Predicate.hasProperty(given, name) ? given[name] : undefined)",
+        find: "!is(Predicate.hasProperty(lifted, name) ? lifted[name] : undefined)",
         replace: "!is((given as Record<string, unknown>)[name])",
       },
     ],
@@ -231,8 +232,8 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/actor-handle.ts",
-        find: '      if (!Predicate.hasProperty(event, "_tag") || !Predicate.isString(event._tag))',
-        replace: "      if (Object.is(event, event.constructor))",
+        find: '      if (\n        !Predicate.isObject(safe) ||\n        !Predicate.hasProperty(safe, "_tag") ||\n        !Predicate.isString(safe._tag)\n      )',
+        replace: "      if (Object.is(event, (event as Record<string, unknown>).constructor))",
       },
     ],
   },
@@ -269,9 +270,9 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     rule: "Compile R14",
     edits: [
       {
-        file: "src/core/boundary.ts",
-        find: "  Predicate.isObject(given) &&\n  !Predicate.isFunction(given) &&\n  !Array.isArray(given) &&\n  walk.is(given)",
-        replace: "  walk.is(given)",
+        file: "src/core/intake.ts",
+        find: "  if (!(Predicate.isObject(copy) && !Predicate.isFunction(copy) && !Array.isArray(copy)))\n    return Option.none<Values>();\n\n  if (!walk.is(copy)) return Option.none<Values>();",
+        replace: "  if (!walk.is(copy)) return Option.none<Values>();",
       },
     ],
   },

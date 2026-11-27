@@ -7,9 +7,15 @@ import type { ActorId, Use, Wiring } from "../core/world.ts";
 import { forgetFacts, heldUntilReleased, makeClose, type Unsettled, unsettledOf } from "./close.ts";
 import type { AnyDefinition, Machine } from "../definition.ts";
 import type { Parts } from "../derive.ts";
-import { type FlowError, flowError, flowErrorOf, lifeRejection, refuse } from "../error.ts";
+import {
+  type FlowError,
+  flowError,
+  flowErrorOf,
+  lifeRejection,
+  refuseWithCause,
+} from "../error.ts";
 import { entry, entryEffect } from "../entry.ts";
-import { setupFindings } from "../config.ts";
+import { setupIntake } from "../config.ts";
 import { makeDriver, type Driver } from "./driver.ts";
 import { actorIdOf, type ActorRef } from "./refs.ts";
 import { defect } from "../core/defect.ts";
@@ -505,7 +511,11 @@ export const runtimeSetup = entry(
   "runtimeSetup",
   // RETURN_TYPE: the exported RuntimeSetup contract keeps the services the app requires.
   <A extends App>(config: SetupConfig<A>): RuntimeSetup<ServicesOf<A>, A> => {
-    refuse(setupFindings(config));
+    const parsed = setupIntake(config);
+
+    if (Result.isFailure(parsed))
+      return refuseWithCause(parsed.failure.findings, parsed.failure.thrown);
+
     app(config.app);
 
     const setup: RuntimeSetup<ServicesOf<A>, A> = {

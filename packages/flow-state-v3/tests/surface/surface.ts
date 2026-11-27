@@ -8,7 +8,9 @@ import {
   Layer,
   Option,
   Predicate,
+  Redacted,
   Result,
+  Schedule,
   Schema,
 } from "effect";
 import { manifests } from "../../fixtures/index.ts";
@@ -28,19 +30,29 @@ export type Reached = {
   readonly registered: Registered;
 };
 
-// Effect's own values (Schemas, Effects, Layers, service keys, durations) and error classes: their
-// functions are Effect's API, not Flow's.
-const isForeign = (value: Met) =>
+const isEffectForeign = (value: Met) =>
   Schema.isSchema(value) ||
   Effect.isEffect(value) ||
   Layer.isLayer(value) ||
   Context.isKey(value) ||
   Context.isContext(value) ||
   Duration.isDuration(value) ||
+  Schedule.isSchedule(value) ||
+  Redacted.isRedacted(value) ||
+  Exit.isExit(value) ||
+  Result.isResult(value);
+
+const isJsForeign = (value: Met) =>
   value instanceof Error ||
+  Object.prototype.toString.call(value) === "[object Date]" ||
+  value instanceof RegExp ||
+  ArrayBuffer.isView(value) ||
+  value instanceof ArrayBuffer ||
   (Predicate.isFunction(value) &&
     Predicate.hasProperty(value, "prototype") &&
     value.prototype instanceof Error);
+
+const isForeign = (value: Met) => isEffectForeign(value) || isJsForeign(value);
 
 const asCall = (value: Met) =>
   // SAFETY: the walk reached a function; the hostile table calls it with any arguments on purpose.
@@ -48,10 +60,10 @@ const asCall = (value: Met) =>
   value as Reached["call"];
 
 /**
- * Walks every own enumerable property reachable from `roots` and returns every registered entry
- * and builder it reached, and the path of every function Flow handed out that is neither. Flow's
- * inert data and Effect's own values are not entered, and a builder is a leaf, since what it holds
- * is captured unread.
+ * Walks every own enumerable property reachable from `roots` (entering Flow's `inert` data,
+ * arrays, Maps, and Sets) and returns every registered entry and builder it reached, and the path
+ * of every function Flow handed out that is neither registered nor inert. Effect's own values are
+ * not entered, and a builder is a leaf, since what it holds is captured unread.
  */
 export const surfaceOf = (roots: ReadonlyArray<readonly [string, Met]>) => {
   const seen = new Set<Met>();
@@ -68,6 +80,12 @@ export const surfaceOf = (roots: ReadonlyArray<readonly [string, Met]>) => {
         return false;
       },
       onSome: (known) => {
+        if (known.kind === "inert") {
+          stray.push(path);
+
+          return false;
+        }
+
         (known.kind === "builder" ? builders : entries).push({
           path,
           call: asCall(value),
@@ -78,6 +96,32 @@ export const surfaceOf = (roots: ReadonlyArray<readonly [string, Met]>) => {
       },
     });
 
+  const collectionEntries = (value: Met, path: string) => {
+    if (value instanceof Map)
+      return [...value.entries()].flatMap(([k, v], i) => [
+        [k, `${path}.[map:${i}].key`] as const,
+        [v, `${path}.[map:${i}].value`] as const,
+      ]);
+
+    if (value instanceof Set)
+      return [...value.values()].map((v, i) => [v, `${path}.[set:${i}]`] as const);
+
+    return [];
+  };
+
+  const propertyEntries = (value: Met, path: string) =>
+    Predicate.isObjectOrArray(value) || Predicate.isFunction(value)
+      ? Object.keys(value).map(
+          (key) =>
+            [Predicate.hasProperty(value, key) ? value[key] : undefined, `${path}.${key}`] as const,
+        )
+      : [];
+
+  const childEntries = (value: Met, path: string) => [
+    ...collectionEntries(value, path),
+    ...propertyEntries(value, path),
+  ];
+
   const visit = (value: Met, path: string) => {
     if (!(Predicate.isObjectOrArray(value) || Predicate.isFunction(value))) return;
 
@@ -87,12 +131,9 @@ export const surfaceOf = (roots: ReadonlyArray<readonly [string, Met]>) => {
 
     const registered = registrationOf(value);
 
-    if (Option.exists(registered, (r) => r.kind === "inert")) return;
-
     if (Predicate.isFunction(value) && !reach(value, path, registered)) return;
 
-    for (const key of Object.keys(value))
-      visit(Predicate.hasProperty(value, key) ? value[key] : undefined, `${path}.${key}`);
+    for (const [child, childPath] of childEntries(value, path)) visit(child, childPath);
   };
 
   for (const [path, root] of roots) visit(root, path);
@@ -395,6 +436,8 @@ const settledMisuse = (returned: PromiseLike<Met>) =>
 // An Effect entry's Effect succeeds or fails with a FlowError, and never dies; a returned Promise
 // is settled, and rejects only with a FlowError.
 const returnedMisuse = (registered: Registered, returned: Met) => {
+  if (registered.kind === "builder") return Effect.succeed(Option.none<string>());
+
   if (Predicate.isPromise(returned)) return settledMisuse(returned);
 
   return registered.kind === "effect" && Effect.isEffect(returned)

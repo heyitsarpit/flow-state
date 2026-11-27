@@ -1,5 +1,6 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { walkerOf } from "./core/boundary.ts";
+import { intakeWithCause, isPlainCallback } from "./core/intake.ts";
 import { nameSchemaOf } from "./core/identity.ts";
 import {
   type Compiled,
@@ -13,7 +14,7 @@ import { leavingFindings, slotsOf } from "./compile-slots.ts";
 import type { AnyDefinition, Machine } from "./definition.ts";
 import type { Fields } from "./contract.ts";
 import type { BodyTokens, MachineBody } from "./derive.ts";
-import { bodyFindings, inDeclarationOrder } from "./config.ts";
+import { admitBody, AdmittedBody, inDeclarationOrder } from "./config.ts";
 import { type Finding, invalid, refuse } from "./error.ts";
 import { builder, type Callable, door } from "./entry.ts";
 import { internalsOf, type KindOf, made, madeOf, ownerOf } from "./made.ts";
@@ -35,22 +36,57 @@ import { slot } from "./handles.ts";
 const BODY_KEYS = ["default", "on", "onContext", "states"];
 
 /**
- * What a reaction keeps for the core: when a change counts, and the event it sends.
+ * What a reaction keeps for the core: the raw change spec captured unread at builder time.
  */
 export type ChangeInternals = {
-  // FLOW_STATE_ALLOW_UNKNOWN: the authored when, decoded by the machine that receives it.
-  readonly when: Option.Option<unknown>;
-  // FLOW_STATE_ALLOW_UNKNOWN: the authored event, decoded by the machine that receives it.
-  readonly event: unknown;
+  // FLOW_STATE_ALLOW_UNKNOWN: authored change spec captured unread at builder time; read safely during compilation.
+  readonly spec: unknown;
 };
 
 // FLOW_STATE_ALLOW_UNKNOWN: a reaction's values, typed by its slot.
 type When = (current: unknown, previous: unknown, extra: { readonly memory: Values }) => boolean;
 
-// FLOW_STATE_ALLOW_UNKNOWN: an authored when, which the reaction's findings checked is a function.
-// RETURN_TYPE: a type guard states the callback it narrows to.
-const isCallback = (x: unknown): x is (...args: ReadonlyArray<never>) => unknown =>
-  Predicate.isFunction(x);
+// FLOW_STATE_ALLOW_UNKNOWN: an untrusted change spec field checked inside decodeChangeSpec.
+type UntrustedValue = unknown;
+
+// FLOW_STATE_ALLOW_UNKNOWN: a ChangeSpec field, decoded and verified cleanly inside decodeChangeSpec.
+const AnySpecField = Schema.Unknown;
+
+const ChangeSpecSchema = Schema.Struct({
+  when: Schema.optionalKey(Schema.UndefinedOr(AnySpecField)),
+  event: Schema.optionalKey(AnySpecField),
+});
+
+const decodeChangeSpec = (
+  // FLOW_STATE_ALLOW_UNKNOWN: captured unread by C.slot.change; validated safely once here.
+  spec: unknown,
+  at: ReadonlyArray<string | number>,
+) =>
+  Result.match(intakeWithCause(ChangeSpecSchema, spec, at, "change"), {
+    onFailure: ({ findings, thrown }) =>
+      Result.fail({
+        findings: Option.isSome(thrown)
+          ? findings
+          : ([invalid(at, "WrongKind", { about: "change" })] as const),
+        thrown,
+      }),
+    onSuccess: ({ value }) => {
+      const found: Array<Finding> = [];
+
+      if (value.when !== undefined && !isPlainCallback(value.when))
+        found.push(invalid([...at, "when"], "WrongKind", { about: "reactionWhen" }));
+
+      if (Option.isNone(endingOf(value.event)))
+        found.push(invalid([...at, "event"], "WrongKind", { about: "reactionEvent" }));
+
+      const [first, ...rest] = found;
+
+      if (first !== undefined)
+        return Result.fail({ findings: [first, ...rest] as const, thrown: Option.none() });
+
+      return Result.succeed({ when: Option.fromUndefinedOr(value.when), event: value.event });
+    },
+  });
 
 // The `C` tokens of a definition's slots, one per slot with `.change`, each reaction owned by this
 // machine's own owner, so a body's reaction is known to be this machine's.
@@ -59,14 +95,9 @@ const changeTokens = (slots: ReadonlyArray<string>, owner: symbol) =>
     slots.map((slot) => [
       slot,
       {
-        // FLOW_STATE_ALLOW_UNKNOWN: the authored spec, read by its fields and decoded with the body.
+        // FLOW_STATE_ALLOW_UNKNOWN: the authored spec, captured unread and decoded with the body.
         change: builder("C.change", (spec: unknown) =>
-          made("change", owner, { slot }, {
-            when: Option.fromUndefinedOr(
-              Predicate.hasProperty(spec, "when") ? spec.when : undefined,
-            ),
-            event: Predicate.hasProperty(spec, "event") ? spec.event : undefined,
-          } satisfies ChangeInternals),
+          made("change", owner, { slot }, { spec } satisfies ChangeInternals),
         ),
       },
     ]),
@@ -134,21 +165,24 @@ type BodyOf<D, B> = [D] extends [AnyDefinition]
 
 // The kinds of a reaction this machine's C made: a when that is no function and an event that is
 // no event token, judged with the body's kinds.
-const reactionKinds = (reactions: ReadonlyArray<Change>, owner: symbol) =>
+const reactionKinds = (
+  reactions: ReadonlyArray<UntrustedValue>,
+  key: "onContext" | "onProps",
+  owner: symbol,
+  thrownValues: Array<UntrustedValue>,
+) =>
   reactions.flatMap((change, i) =>
-    Result.match(madeOf<ChangeInternals>("change", Option.some(owner))(change, ["onContext", i]), {
+    Result.match(madeOf<ChangeInternals>("change", Option.some(owner))(change, [key, i]), {
       onFailure: () => [],
-      onSuccess: ({ internals: { when, event } }) => {
-        const found: Array<Finding> = [];
+      onSuccess: ({ internals: { spec } }) =>
+        Result.match(decodeChangeSpec(spec, [key, i]), {
+          onSuccess: () => [],
+          onFailure: ({ findings, thrown }) => {
+            if (Option.isSome(thrown)) thrownValues.push(thrown.value);
 
-        if (Option.exists(when, (w) => !Predicate.isFunction(w)))
-          found.push(invalid(["onContext", i, "when"], "WrongKind", { about: "reactionWhen" }));
-
-        if (Option.isNone(endingOf(event)))
-          found.push(invalid(["onContext", i, "event"], "WrongKind", { about: "reactionEvent" }));
-
-        return found;
-      },
+            return findings;
+          },
+        }),
     }),
   );
 
@@ -171,7 +205,11 @@ const reactionFindings = (
 
     if (Result.isFailure(card)) return [invalid(at, "ForeignToken", { about: "change" })];
 
-    const ending = endingOf(card.success.internals.event);
+    const decoded = decodeChangeSpec(card.success.internals.spec, at);
+
+    if (Result.isFailure(decoded)) return [];
+
+    const ending = endingOf(decoded.success.event);
 
     if (Option.isNone(ending)) return [];
 
@@ -211,6 +249,150 @@ export type FragmentExtras = {
 const isUnknownField = (finding: Finding) =>
   finding.code === "InvalidConfiguration" && finding.details.reason === "UnknownField";
 
+const emptyList: ReadonlyArray<UntrustedValue> = [];
+
+const listField = (value: UntrustedValue, key: string) =>
+  Predicate.isObject(value) && Predicate.hasProperty(value, key) && Array.isArray(value[key])
+    ? Array.from(value[key], (item: UntrustedValue) => item)
+    : emptyList;
+
+const compileReady = (
+  definition: AnyDefinition,
+  internals: ReturnType<typeof definitionInternalsOf>,
+  owner: symbol,
+  reactor: symbol,
+  propsReactor: symbol,
+  extras: Option.Option<FragmentExtras>,
+  config: AnyBody,
+  bodyErrors: ReadonlyArray<Finding>,
+) => {
+  const { declaration, tree, tokens, histories } = internals;
+  const bodyCauses: Array<UntrustedValue> = [];
+
+  const kinds = inDeclarationOrder(BODY_KEYS, [
+    ...bodyErrors,
+    ...reactionKinds(config.onContext ?? [], "onContext", reactor, bodyCauses),
+    ...reactionKinds(config.onProps ?? [], "onProps", propsReactor, bodyCauses),
+    ...placementFindings(declaration.schedules, config),
+  ]);
+
+  const [wrongKind, ...moreKinds] = kinds;
+
+  if (wrongKind !== undefined && !kinds.every(isUnknownField))
+    return Construction.Refused({
+      findings: [wrongKind, ...moreKinds],
+      cause: Option.fromUndefinedOr(bodyCauses[0]),
+    });
+
+  const compile: Compile = {
+    declaration,
+    owner,
+    top: tree.top,
+    nodes: new Map(tree.nodes.map((n) => [n.path, n])),
+    tokens,
+    histories,
+    events: new Set([
+      ...Object.keys(declaration.events),
+      ...Object.keys(declaration.internalEvents),
+    ]),
+    sends: new Set(Object.values(definition.E)),
+    findings: [],
+    causes: bodyCauses,
+  };
+
+  const walked = walkOf(compile, config);
+  const index = indexOf(walked);
+  const slots = slotsOf(compile, definitionInternalsOf(definition).slots, config);
+  const fragment = Option.map(extras, (e) => e.facts(compile, config));
+
+  const reactionsAt = (key: "onContext" | "onProps") =>
+    (config[key] ?? []).map((change, i) => ({ change, at: [key, i] }));
+
+  const reactions = reactionsAt("onContext");
+  const propReactions = reactionsAt("onProps");
+  const handled = (tag: string) => index.handledTags.has(tag);
+
+  compile.findings.push(
+    ...reactionFindings(compile, reactions, reactor, handled),
+    ...reactionFindings(compile, propReactions, propsReactor, handled),
+    ...leavingFindings([walked.root, ...walked.nodes.map((n) => n.on)], slots),
+  );
+
+  const [found, ...more] = [...kinds, ...compile.findings];
+
+  if (found !== undefined)
+    return Construction.Refused({
+      findings: [found, ...more],
+      cause: Option.fromUndefinedOr(compile.causes[0]),
+    });
+
+  const context = Object.entries(declaration.context).flatMap(([name, declared]) =>
+    Result.match(slotReadsOf(name, declared), {
+      onFailure: () => [],
+      onSuccess: ({ provider, reads, select }) => {
+        const json = Schema.toCodecJson(declared.schema);
+
+        return [
+          [
+            name,
+            {
+              provider: provider.provider,
+              reads: reads.map(({ name: read, reader }) => ({ name: read, ...reader.read })),
+              json,
+              walk: walkerOf(json),
+              select: slot<(reads: Values) => unknown>(`context.${name}`, select),
+            },
+          ] as const,
+        ];
+      },
+    }),
+  );
+
+  const fields = Object.entries(declaration.memory).map(([name, raw]) => fieldOf(name, raw));
+  const memory = memoryCodec(fields);
+  const memoryJson = structOf(Object.fromEntries(fields.map((f) => [f.name, f.json])));
+
+  return Construction.Built({
+    compiled: {
+      id: definition.id,
+      persist: definition.persist,
+      initial: index.initial,
+      states: index.states,
+      root: walked.root,
+      rootSchedules: walked.rootSchedules,
+      rootPlacements: walked.rootPlacements,
+      handledTags: index.handledTags,
+      events: eventsOf(definition),
+      props: propsEntryOf(declaration.props),
+      emits: new Map(
+        Object.entries(declaration.emits).map(
+          ([name, f]) => [name, { ...payloadOf(f), public: false, uncertain: false }] as const,
+        ),
+      ),
+      memory,
+      memoryJson,
+      operations: new Map([
+        ...Object.entries(declaration.operations).map(
+          ([name, bound]) => [name, operationOf(name, bound)] as const,
+        ),
+        ...slots.flatMap((s) => qualifiedOperations(s.name, s.fragment)),
+      ]),
+      context: new Map(context),
+      schedules: scheduleCodecsOf(declaration.schedules),
+      wiring: new Map<string, ActorId>(),
+      slots,
+      fragment,
+      [InternalsId]: {
+        fields,
+        walk: walkerOf(memoryJson),
+        identity: walkerOf(nameSchemaOf(fields)),
+        reactions: reactions.map(reactionOf),
+        propReactions: propReactions.map(reactionOf),
+      },
+    },
+  });
+};
+
 /**
  * The Compiled of a definition and its body: what a machine and a fragment both build.
  */
@@ -239,7 +421,8 @@ export const compiledFrom = (
     () => defect("a refused definition"),
   );
 
-  const { declaration, tree, tokens, histories } = definitionInternalsOf(definition);
+  const internals = definitionInternalsOf(definition);
+  const { declaration } = internals;
   const reactor = Symbol(`${definition.id}/C`);
   const propsReactor = Symbol(`${definition.id}/P`);
 
@@ -259,7 +442,7 @@ export const compiledFrom = (
   const written = Result.try({
     try: () => body(handed),
     // FLOW_STATE_ALLOW_UNKNOWN: what an author's callback threw, kept whole as the cause.
-    catch: (cause: unknown) => cause,
+    catch: (thrown: unknown) => thrown,
   });
 
   if (Result.isFailure(written))
@@ -268,127 +451,26 @@ export const compiledFrom = (
       cause: Option.some(written.failure),
     });
 
-  const config = written.success;
+  return AdmittedBody.$match(admitBody(written.success), {
+    Defective: ({ findings, thrown }) => Construction.Refused({ findings, cause: thrown }),
+    Partial: ({ findings, copy }) => {
+      const partialCauses: Array<UntrustedValue> = [];
 
-  const kinds = inDeclarationOrder(BODY_KEYS, [
-    ...bodyFindings(config),
-    ...reactionKinds(Array.isArray(config.onContext) ? config.onContext : [], reactor),
-    ...reactionKinds(Array.isArray(config.onProps) ? config.onProps : [], propsReactor),
-    ...placementFindings(declaration.schedules, config),
-  ]);
+      const [firstPartial, ...morePartial] = inDeclarationOrder(BODY_KEYS, [
+        ...findings,
+        ...reactionKinds(listField(copy, "onContext"), "onContext", reactor, partialCauses),
+        ...reactionKinds(listField(copy, "onProps"), "onProps", propsReactor, partialCauses),
+        ...placementFindings(declaration.schedules, copy),
+      ]);
 
-  // An unknown key leaves the body walkable, so the walk's findings join it; any other kind
-  // finding stops the compile here.
-  const [wrongKind, ...moreKinds] = kinds;
-
-  if (wrongKind !== undefined && !kinds.every(isUnknownField))
-    return Construction.Refused({ findings: [wrongKind, ...moreKinds], cause: Option.none() });
-
-  const compile: Compile = {
-    declaration,
-    owner,
-    top: tree.top,
-    nodes: new Map(tree.nodes.map((n) => [n.path, n])),
-    tokens,
-    histories,
-    events: new Set([
-      ...Object.keys(declaration.events),
-      ...Object.keys(declaration.internalEvents),
-    ]),
-    sends: new Set(Object.values(definition.E)),
-    findings: [],
-  };
-
-  const walked = walkOf(compile, config);
-  const index = indexOf(walked);
-  const slots = slotsOf(compile, definitionInternalsOf(definition).slots, config);
-  const fragment = Option.map(extras, (e) => e.facts(compile, config));
-
-  const reactionsAt = (key: "onContext" | "onProps") =>
-    (config[key] ?? []).map((change, i) => ({ change, at: [key, i] }));
-
-  const reactions = reactionsAt("onContext");
-  const propReactions = reactionsAt("onProps");
-  const handled = (tag: string) => index.handledTags.has(tag);
-
-  compile.findings.push(
-    ...reactionFindings(compile, reactions, reactor, handled),
-    ...reactionFindings(compile, propReactions, propsReactor, handled),
-    ...leavingFindings([walked.root, ...walked.nodes.map((n) => n.on)], slots),
-  );
-
-  const [found, ...more] = [...kinds, ...compile.findings];
-
-  if (found !== undefined)
-    return Construction.Refused({ findings: [found, ...more], cause: Option.none() });
-
-  // The definition refused every slot that does not read; each slot here reads one provider.
-  const context = Object.entries(declaration.context).flatMap(([name, declared]) =>
-    Result.match(slotReadsOf(name, declared), {
-      onFailure: () => [],
-      onSuccess: ({ provider, reads, select }) => {
-        const json = Schema.toCodecJson(declared.schema);
-
-        return [
-          [
-            name,
-            {
-              provider: provider.provider,
-              reads: reads.map(({ name: read, reader }) => ({ name: read, ...reader.read })),
-              json,
-              walk: walkerOf(json),
-              select: slot<(reads: Values) => unknown>(`context.${name}`, select),
-            },
-          ] as const,
-        ];
-      },
-    }),
-  );
-
-  const fields = Object.entries(declaration.memory).map(([name, raw]) => fieldOf(name, raw));
-  const memory = memoryCodec(fields);
-  const memoryJson = structOf(Object.fromEntries(fields.map((f) => [f.name, f.json])));
-
-  const compiled = {
-    id: definition.id,
-    persist: definition.persist,
-    initial: index.initial,
-    states: index.states,
-    root: walked.root,
-    rootSchedules: walked.rootSchedules,
-    rootPlacements: walked.rootPlacements,
-    handledTags: index.handledTags,
-    events: eventsOf(definition),
-    props: propsEntryOf(declaration.props),
-    emits: new Map(
-      Object.entries(declaration.emits).map(
-        ([name, fields]) =>
-          [name, { ...payloadOf(fields), public: false, uncertain: false }] as const,
-      ),
-    ),
-    memory,
-    memoryJson,
-    operations: new Map([
-      ...Object.entries(declaration.operations).map(
-        ([name, bound]) => [name, operationOf(name, bound)] as const,
-      ),
-      ...slots.flatMap((s) => qualifiedOperations(s.name, s.fragment)),
-    ]),
-    context: new Map(context),
-    schedules: scheduleCodecsOf(declaration.schedules),
-    wiring: new Map<string, ActorId>(),
-    slots,
-    fragment,
-    [InternalsId]: {
-      fields,
-      walk: walkerOf(memoryJson),
-      identity: walkerOf(nameSchemaOf(fields)),
-      reactions: reactions.map(reactionOf),
-      propReactions: propReactions.map(reactionOf),
+      return Construction.Refused({
+        findings: firstPartial !== undefined ? [firstPartial, ...morePartial] : findings,
+        cause: Option.fromUndefinedOr(partialCauses[0]),
+      });
     },
-  };
-
-  return Construction.Built({ compiled });
+    Ready: ({ config, bodyErrors }) =>
+      compileReady(definition, internals, owner, reactor, propsReactor, extras, config, bodyErrors),
+  });
 };
 
 // A reaction compiled at its place: the slot or prop it watches, its when and its event.
@@ -400,12 +482,19 @@ const reactionOf = ({
   readonly change: Change;
   readonly at: ReadonlyArray<string | number>;
 }): Reaction => {
-  const { when, event } = internalsOf<ChangeInternals>("change", change);
+  const { spec } = internalsOf<ChangeInternals>("change", change);
+  const decoded = decodeChangeSpec(spec, at);
+
+  const { when, event } = Result.getOrElse(decoded, () => ({
+    when: Option.none(),
+    event: undefined,
+  }));
+
   const place = at.join(".");
 
   return {
     slot: change.slot,
-    when: Option.map(Option.filter(when, isCallback), (w) => slot<When>(`${place}.when`, w)),
+    when: Option.map(Option.filter(when, isPlainCallback), (w) => slot<When>(`${place}.when`, w)),
     event: mappingOf(event, `${place}.event`),
   };
 };

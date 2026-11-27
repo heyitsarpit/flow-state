@@ -37,6 +37,8 @@ export type Compile = {
   // FLOW_STATE_ALLOW_UNKNOWN: an authored or compiled value, checked here before it is trusted.
   readonly sends: ReadonlySet<unknown>;
   readonly findings: Array<Finding>;
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown getter or Proxy trap causes from reading builder tokens.
+  readonly causes: Array<unknown>;
 };
 
 /**

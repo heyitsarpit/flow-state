@@ -1,5 +1,5 @@
 import { Option, Predicate } from "effect";
-import { admitted } from "../core/boundary.ts";
+import { admitted } from "../core/intake.ts";
 import type { Compiled, Values } from "../core/compiled.ts";
 import type { AnyDefinition } from "../definition.ts";
 import type { EventOf } from "../derive.ts";

@@ -1,5 +1,5 @@
 import { Option, Result } from "effect";
-import { admitted } from "./boundary.ts";
+import { admitted } from "./intake.ts";
 import {
   type Alternative,
   callSlot,

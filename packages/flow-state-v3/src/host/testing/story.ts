@@ -1,9 +1,10 @@
-import { type Duration, Effect, type Layer, Option, Result } from "effect";
+import { type Duration, Effect, type Layer, Option, Predicate, Result } from "effect";
+import { readShallowFields } from "../../core/intake.ts";
 import type { AnyDefinition, Machine } from "../../definition.ts";
 import type { EventOf, Parts } from "../../derive.ts";
 import type { EmitEntryOf } from "../../emit-types.ts";
 import type { Values } from "../../core/compiled.ts";
-import { foreignActorRef } from "../../error.ts";
+import { flowError, flowErrorOf, foreignActorRef, invalid, raise } from "../../error.ts";
 import {
   actorIdOf,
   type ActorRef,
@@ -36,7 +37,7 @@ import {
   type WorldWord,
 } from "./steps.ts";
 import { overridesBy } from "../wiring.ts";
-import { entry } from "../../entry.ts";
+import { door, entry } from "../../entry.ts";
 import { compiledOf } from "../../compiled-of.ts";
 import { fragmentStory } from "./fragment-story.ts";
 import { machineStory } from "./machine-story.ts";
@@ -254,12 +255,53 @@ const deathOf = (options: Death) => {
   return options.lostAcked === undefined ? death : { ...death, lostAcked: options.lostAcked };
 };
 
+export const readRunOptions = (
+  // FLOW_STATE_ALLOW_UNKNOWN: an untyped caller's run() options argument.
+  given: unknown,
+) => {
+  if (given === undefined)
+    return Option.none<{
+      readonly steps: ReadonlyArray<Step>;
+      readonly seed: Option.Option<number>;
+    }>();
+
+  const read = readShallowFields(given, ["run"]);
+
+  if (Result.isFailure(read))
+    return raise(flowErrorOf([read.failure.finding], read.failure.thrown));
+
+  const fields = read.success;
+
+  const unknown = [...fields.keys()]
+    .filter((key) => key !== "steps" && key !== "seed")
+    .map((key) => invalid(["run", key], "UnknownField", { name: key, about: "configuration" }));
+
+  const firstUnknown = unknown[0];
+
+  if (firstUnknown !== undefined) return raise(flowError([firstUnknown, ...unknown.slice(1)]));
+
+  const steps = fields.get("steps");
+
+  if (!Array.isArray(steps))
+    return raise(flowError([invalid(["run", "steps"], "WrongKind", { about: "configuration" })]));
+
+  const seed = fields.get("seed");
+
+  if (seed !== undefined && (!Predicate.isNumber(seed) || !Number.isFinite(seed)))
+    return raise(flowError([invalid(["run", "seed"], "WrongKind", { about: "configuration" })]));
+
+  return Option.some({
+    steps,
+    seed: Option.fromUndefinedOr(seed),
+  });
+};
+
 /**
  * A Story of a subject, from its own first steps (none, unless a machine Story's samples start
  * with its subject's making): `Story.app` makes one from a setup, and a generated run of several
  * fixtures from their merged subject.
  */
-// RETURN_TYPE: the exported Story contract with no checkpoints yet.
+// RETURN_TYPE: the Story contract its chained steps return.
 export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
   subject: Subject,
   id: string,
@@ -275,24 +317,34 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
 
   // The actor words and reads, over any chain's `next`.
   const words = <Self>(next: (step: Step) => Self) => ({
-    ensure: <D extends Ds>(ref: ActorRef<D>) =>
+    ensure: entry("Story.ensure", <D extends Ds>(ref: ActorRef<D>) =>
       next(
         StepData.ensure({
           actor: own(ref),
           context: overridesBy(ref, (_slot, p) => own(p)),
         }),
       ),
-    create: <D extends Ds>(machine: Machine<D>, { input }: { readonly input: Parts<D>["Input"] }) =>
-      next(StepData.create({ machine: compiledOf(machine).id, input, props: {}, remade: false })),
-    detach: <D extends Ds>(ref: ActorRef<D>) => next(StepData.detach({ actor: own(ref) })),
-    send: <D extends Ds>(ref: ActorRef<D>, event: EventOf<D>) =>
+    ),
+    create: entry(
+      "Story.create",
+      <D extends Ds>(machine: Machine<D>, { input }: { readonly input: Parts<D>["Input"] }) =>
+        next(StepData.create({ machine: compiledOf(machine).id, input, props: {}, remade: false })),
+    ),
+    detach: entry("Story.detach", <D extends Ds>(ref: ActorRef<D>) =>
+      next(StepData.detach({ actor: own(ref) })),
+    ),
+    send: entry("Story.send", <D extends Ds>(ref: ActorRef<D>, event: EventOf<D>) =>
       next(StepData.send({ actor: own(ref), event })),
-    dispose: <D extends Ds>(
-      ref: ActorRef<D>,
-      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: an omitted option takes its default
-      how?: { readonly how?: "forget" },
-    ) => next(StepData.dispose({ actor: own(ref), how: how?.how ?? "dispose" })),
-    emits: (ref: ActorRef, emits: ReadonlyArray<ListedEmit>) =>
+    ),
+    dispose: entry(
+      "Story.dispose",
+      <D extends Ds>(
+        ref: ActorRef<D>,
+        // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Plan's public word: an omitted option takes its default
+        how?: { readonly how?: "forget" },
+      ) => next(StepData.dispose({ actor: own(ref), how: how?.how ?? "dispose" })),
+    ),
+    emits: entry("Story.emits", (ref: ActorRef, emits: ReadonlyArray<ListedEmit>) =>
       next(
         StepData.emits({
           actor: own(ref),
@@ -303,13 +355,16 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
           })),
         }),
       ),
+    ),
   });
 
   // RETURN_TYPE: each word of a scope returns the TabScope contract with its names so far.
   const scope = <Names extends string>(steps: ReadonlyArray<Step>): TabScope<Names, Ds> => ({
     ...words((step) => scope<Names>([...steps, step])),
     steps,
-    checkpoint: (name) => scope([...steps, StepData.checkpoint({ name })]),
+    checkpoint: entry("Story.checkpoint", (name) =>
+      scope([...steps, StepData.checkpoint({ name })]),
+    ),
   });
 
   // The steps a scope's build gives.
@@ -330,11 +385,12 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
       id,
       steps,
       ...words(next),
-      disposeRuntime: (options) =>
+      disposeRuntime: entry("Story.disposeRuntime", (options) =>
         next(StepData.disposeRuntime({ forget: options?.forget === true })),
-      world: (...words) => next(StepData.world({ words })),
-      advance: (duration) => next(StepData.advance({ duration })),
-      reload: (given: Tab | ReloadOptions = {}, more: ReloadOptions = {}) => {
+      ),
+      world: entry("Story.world", (...words) => next(StepData.world({ words }))),
+      advance: entry("Story.advance", (duration) => next(StepData.advance({ duration }))),
+      reload: entry("Story.reload", (given: Tab | ReloadOptions = {}, more: ReloadOptions = {}) => {
         const { tab, options } = page(given, more);
 
         return next(
@@ -344,24 +400,33 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
             ...deathOf(options),
           }),
         );
-      },
-      closeTab: (given: Tab | Death = {}, more: Death = {}) => {
+      }),
+      closeTab: entry("Story.closeTab", (given: Tab | Death = {}, more: Death = {}) => {
         const { tab, options } = page(given, more);
 
         return next(StepData.closeTab({ tab, ...deathOf(options) }));
-      },
-      hide: (tab = DEFAULT_TAB) => next(StepData.hide({ tab })),
-      show: (tab = DEFAULT_TAB) => next(StepData.show({ tab })),
-      freeze: (tab = DEFAULT_TAB) => next(StepData.freeze({ tab })),
-      resume: (tab = DEFAULT_TAB) => next(StepData.resume({ tab })),
-      openTab: (tab, build) => chain([...steps, StepData.openTab({ tab, steps: built(build) })]),
-      inTab: (tab, build) => chain([...steps, StepData.inTab({ tab, steps: built(build) })]),
-      checkpoint: (name) => chain([...steps, StepData.checkpoint({ name })]),
-      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- run() runs the Story's own steps; an omitted seed keeps the Story's own world
-      run: (given?: { readonly steps: ReadonlyArray<Step>; readonly seed?: number }) =>
-        run<Names>(subject, id, given?.steps ?? steps, Option.fromUndefinedOr(given?.seed)).then(
-          ranBy<Names, Ds>,
-        ),
+      }),
+      hide: entry("Story.hide", (tab = DEFAULT_TAB) => next(StepData.hide({ tab }))),
+      show: entry("Story.show", (tab = DEFAULT_TAB) => next(StepData.show({ tab }))),
+      freeze: entry("Story.freeze", (tab = DEFAULT_TAB) => next(StepData.freeze({ tab }))),
+      resume: entry("Story.resume", (tab = DEFAULT_TAB) => next(StepData.resume({ tab }))),
+      openTab: entry("Story.openTab", (tab, build) =>
+        chain([...steps, StepData.openTab({ tab, steps: built(build) })]),
+      ),
+      inTab: entry("Story.inTab", (tab, build) =>
+        chain([...steps, StepData.inTab({ tab, steps: built(build) })]),
+      ),
+      checkpoint: entry("Story.checkpoint", (name) =>
+        chain([...steps, StepData.checkpoint({ name })]),
+      ),
+      run: door<Story<Names, Ds>["run"]>("Story.run", (given: unknown) => {
+        const chosen = readRunOptions(given);
+
+        return Option.match(chosen, {
+          onNone: () => run<Names>(subject, id, steps, Option.none()),
+          onSome: ({ steps: custom, seed }) => run<Names>(subject, id, custom, seed),
+        }).then(ranBy<Names, Ds>);
+      }),
     };
   };
 

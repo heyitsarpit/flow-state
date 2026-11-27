@@ -1,5 +1,7 @@
-import { Data, Option, type Duration, type Schema } from "effect";
+import { Data, Option, Result, Schema, type Duration } from "effect";
+import { intakeWithCause, readShallowFields } from "../../core/intake.ts";
 import type { StorageReason } from "../../core/catalog.ts";
+import { type Finding, invalid, refuseWithCause } from "../../error.ts";
 import type { MutationKind } from "./mutations.ts";
 import type { Values } from "../../core/compiled.ts";
 import type { Evidence } from "../../core/evidence.ts";
@@ -258,6 +260,61 @@ export type StepOf<Ds extends AnyDefinition> = Parts<Ds>["Tree"] extends
  */
 export const StepData = Data.taggedEnum<Step>();
 
+const ReloadStepSchema = Schema.Struct({
+  reattach: Schema.optionalKey(Schema.UndefinedOr(Schema.Boolean)),
+  inflight: Schema.optionalKey(Schema.UndefinedOr(Schema.Literals(["abort", "land"]))),
+  hide: Schema.optionalKey(Schema.UndefinedOr(Schema.Boolean)),
+  lostAcked: Schema.optionalKey(Schema.UndefinedOr(Schema.Number)),
+});
+
+const reloadStepOf = (
+  // FLOW_STATE_ALLOW_UNKNOWN: own options read once before narrowing without cloning Tab instances.
+  given: unknown,
+) => {
+  const read = readShallowFields(given, ["reload"]);
+
+  if (Result.isFailure(read)) return refuseWithCause([read.failure.finding], read.failure.thrown);
+
+  const entries = read.success;
+  const rawTab = entries.get("tab");
+  const validTab = rawTab === undefined || isTab(rawTab);
+
+  const rest = Object.fromEntries(Array.from(entries.entries()).filter(([key]) => key !== "tab"));
+
+  const parsed = intakeWithCause(ReloadStepSchema, rest, ["reload"], "configuration");
+
+  const tabFindings: ReadonlyArray<Finding> = validTab
+    ? []
+    : [invalid(["reload", "tab"], "WrongKind", { about: "configuration" })];
+
+  if (Result.isFailure(parsed)) {
+    const [first, ...more] = [...tabFindings, ...parsed.failure.findings];
+
+    return refuseWithCause(
+      first !== undefined ? [first, ...more] : parsed.failure.findings,
+      parsed.failure.thrown,
+    );
+  }
+
+  const firstTab = tabFindings[0];
+
+  if (firstTab !== undefined)
+    return refuseWithCause([firstTab, ...tabFindings.slice(1)], Option.none());
+
+  const safe = parsed.success.value;
+
+  const base = {
+    tab: validTab && rawTab !== undefined ? rawTab : DEFAULT_TAB,
+    reattach: safe.reattach ?? true,
+    inflight: safe.inflight ?? "abort",
+    hide: safe.hide ?? true,
+  };
+
+  return safe.lostAcked === undefined
+    ? StepData.reload(base)
+    : StepData.reload({ ...base, lostAcked: safe.lostAcked });
+};
+
 /**
  * The step words a script writes by hand, with the matchers for {@link Step}.
  *
@@ -268,28 +325,21 @@ export const StepData = Data.taggedEnum<Step>();
  * machine and any envelope.
  */
 export const Step = {
-  disposeRuntime: builder("Step.disposeRuntime", StepData.disposeRuntime),
-  world: builder("Step.world", StepData.world),
-  advance: builder("Step.advance", StepData.advance),
-  reload: builder(
+  disposeRuntime: entry("Step.disposeRuntime", StepData.disposeRuntime),
+  world: entry("Step.world", StepData.world),
+  advance: entry("Step.advance", StepData.advance),
+  reload: entry(
     "Step.reload",
     (
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Story's reload word: an omitted option takes its default
       options: Partial<Omit<Extract<Step, { readonly _tag: "reload" }>, "_tag">> = {},
-    ) =>
-      StepData.reload({
-        tab: DEFAULT_TAB,
-        reattach: true,
-        inflight: "abort",
-        hide: true,
-        ...options,
-      }),
+    ) => reloadStepOf(options),
   ),
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
   hide: builder("Step.hide", (tab: Tab = DEFAULT_TAB) => StepData.hide({ tab })),
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
   show: builder("Step.show", (tab: Tab = DEFAULT_TAB) => StepData.show({ tab })),
-  checkpoint: builder("Step.checkpoint", StepData.checkpoint),
+  checkpoint: entry("Step.checkpoint", StepData.checkpoint),
   $is: entry("Step.$is", StepData.$is),
   $match: entry("Step.$match", StepData.$match),
 };

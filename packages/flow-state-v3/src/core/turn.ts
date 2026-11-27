@@ -1,5 +1,5 @@
 import { Data, Option, Predicate, Result } from "effect";
-import { admitted } from "./boundary.ts";
+import { admitted } from "./intake.ts";
 import { refName } from "./identity.ts";
 import type { ActorId } from "./world.ts";
 import {

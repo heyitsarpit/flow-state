@@ -5,7 +5,7 @@ import { compiledOf } from "../../compiled-of.ts";
 import type { AnyDefinition, Machine } from "../../definition.ts";
 import type { EventOf, Parts } from "../../derive.ts";
 import type { EmitEntryOf } from "../../emit-types.ts";
-import { entry } from "../../entry.ts";
+import { door, entry } from "../../entry.ts";
 import type { PropsPatchOf } from "../actor-handle.ts";
 import { app, configOf, runtimeSetup } from "../runtime.ts";
 import type { Snapshot } from "../snapshot.ts";
@@ -16,6 +16,7 @@ import {
   type ListedEmit,
   type NewName,
   ranBy,
+  readRunOptions,
   type Steps,
   StoryId,
   SubjectId,
@@ -119,9 +120,13 @@ export const machineStory = entry(
         [SubjectId]: subject,
         id: options.id,
         steps,
-        send: (event: EventOf<D>) => next(StepData.send({ actor, event })),
-        props: (values: Values) => next(StepData.props({ actor, patch: values })),
-        emits: (emits: ReadonlyArray<ListedEmit>) =>
+        send: entry("Story.machine.send", (event: EventOf<D>) =>
+          next(StepData.send({ actor, event })),
+        ),
+        props: entry("Story.machine.props", (values: Values) =>
+          next(StepData.props({ actor, patch: values })),
+        ),
+        emits: entry("Story.machine.emits", (emits: ReadonlyArray<ListedEmit>) =>
           next(
             StepData.emits({
               actor,
@@ -132,18 +137,23 @@ export const machineStory = entry(
               })),
             }),
           ),
-        world: (...words) => next(StepData.world({ words })),
-        advance: (duration) => next(StepData.advance({ duration })),
-        reload: () => next(Step.reload({ reattach: true, inflight: "abort" })),
-        checkpoint: (name) => chain([...steps, StepData.checkpoint({ name })]),
-        // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- run() runs the Story's own steps; an omitted seed keeps the Story's own world
-        run: (given?: { readonly steps: ReadonlyArray<Step>; readonly seed?: number }) =>
-          run<Names>(
-            subject,
-            options.id,
-            given?.steps ?? steps,
-            Option.fromUndefinedOr(given?.seed),
-          ).then(ranBy<Names, D, Cut<D> & Snapshot<D>>),
+        ),
+        world: entry("Story.machine.world", (...words) => next(StepData.world({ words }))),
+        advance: entry("Story.machine.advance", (duration) => next(StepData.advance({ duration }))),
+        reload: entry("Story.machine.reload", () =>
+          next(Step.reload({ reattach: true, inflight: "abort" })),
+        ),
+        checkpoint: entry("Story.machine.checkpoint", (name) =>
+          chain([...steps, StepData.checkpoint({ name })]),
+        ),
+        run: door<MachineStory<Names, D>["run"]>("Story.machine.run", (given: unknown) => {
+          const chosen = readRunOptions(given);
+
+          return Option.match(chosen, {
+            onNone: () => run<Names>(subject, options.id, steps, Option.none()),
+            onSome: ({ steps: custom, seed }) => run<Names>(subject, options.id, custom, seed),
+          }).then(ranBy<Names, D, Cut<D> & Snapshot<D>>);
+        }),
       };
     };
 

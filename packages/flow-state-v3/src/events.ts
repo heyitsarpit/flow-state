@@ -1,10 +1,11 @@
 import { Option, Predicate, Record, Result, Schema } from "effect";
-import { admitted, walkerOf } from "./core/boundary.ts";
+import { walkerOf } from "./core/boundary.ts";
+import { admitAt } from "./core/intake.ts";
 import type { Values } from "./core/compiled.ts";
 import { isUncertain } from "./config.ts";
 import type { Fields } from "./contract.ts";
 import type { AnyDefinition, EventFields } from "./definition.ts";
-import { flowError, raise } from "./error.ts";
+import { flowError, flowErrorOf, raise } from "./error.ts";
 import { builder, entry } from "./entry.ts";
 import { type Container, made, madeCallable, madeOf } from "./made.ts";
 
@@ -81,20 +82,25 @@ const eventToken = (definition: string, owner: symbol, tag: string, fields: Fiel
   const make = entry(`E.${tag}`, (...args: ReadonlyArray<unknown>) => {
     const given = args.length === 0 ? {} : args[0];
 
-    return Option.match(admitted(walk, names, given), {
-      onSome: (payload) => ({ ...payload, _tag: tag }),
-      onNone: () =>
-        raise(
-          invalidEvent(
-            tag,
-            checks
-              .filter(
-                ([name, is]) => !is(Predicate.hasProperty(given, name) ? given[name] : undefined),
-              )
-              .map(([name]) => name)
-              .slice(0, 1),
-          ),
-        ),
+    return Result.match(admitAt(walk, names, given, [tag]), {
+      onSuccess: (payload) => ({ ...payload, _tag: tag }),
+      onFailure: ({ defect: thrown, lifted }) =>
+        Option.match(thrown, {
+          onSome: (failure) => raise(flowErrorOf([failure.finding], failure.thrown)),
+          onNone: () =>
+            raise(
+              invalidEvent(
+                tag,
+                checks
+                  .filter(
+                    ([name, is]) =>
+                      !is(Predicate.hasProperty(lifted, name) ? lifted[name] : undefined),
+                  )
+                  .map(([name]) => name)
+                  .slice(0, 1),
+              ),
+            ),
+        }),
     });
   });
 
