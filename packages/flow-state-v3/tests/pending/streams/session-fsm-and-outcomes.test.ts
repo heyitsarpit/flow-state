@@ -7,6 +7,7 @@ import {
   Fiber,
   Layer,
   Option,
+  Predicate,
   Schema,
   Stream,
 } from "effect";
@@ -650,7 +651,9 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
     expect(run.evidence.some((e) => e._tag === "ReleaseOverdue")).toBe(true);
     expect(
       run.checkpoints["overdue"]!.read(ref)?.issues.some(
-        (i) => i.code === "ReleaseOverdue" && i.path.includes("feed"),
+        (i) =>
+          i.code === "ReleaseOverdue" &&
+          i.path.some((p) => Predicate.isString(p) && p.startsWith("call feed")),
       ),
     ).toBe(true);
     expect(run.checkpoints["settled"]!.read(ref)?.issues).toEqual([]);

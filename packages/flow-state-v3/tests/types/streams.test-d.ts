@@ -669,139 +669,76 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
         // Inverted (Streams R2): `everyPlainPin` and `everyServicePin` inherit `any` from
         // unbuilt `Root.stream` today. Uncomment each `@ts-expect-error Streams R2:` directive
         // below when T25 builds `Root.stream`:
-        operations: ({ E }) => ({
-          badFillsType: everyServicePin.outcomes({
-            // INVERTED: // @ts-expect-error Streams R2: string field fails ValidFills
-            fills: "bad",
-            value: E.X,
-            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-            failure: {
-              StreamClosedError: E.Y,
-              Closed: E.Y,
-              Silent: E.Y,
-              Flapping: E.Y,
-              Defect: E.Y,
-              Interrupted: E.Y,
-            },
-          }),
-          missingValue:
-            // INVERTED: // @ts-expect-error Streams R2: missing value on "every"
-            everyPlainPin.outcomes({
-              fills: "okLog",
-              missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-              failure: {
-                Closed: E.Y,
-                Silent: E.Y,
-                Flapping: E.Y,
-                Defect: E.Y,
-                Interrupted: E.Y,
-              },
+        operations: ({ E }) => {
+          const missed = { Unproven: E.Y, Lost: E.Y, Reset: E.Y };
+          const pages = { more: E.X, done: E.Y };
+
+          const failure = {
+            Closed: E.Y,
+            Silent: E.Y,
+            Flapping: E.Y,
+            Defect: E.Y,
+            Interrupted: E.Y,
+          };
+
+          // INVERTED: // @ts-expect-error Streams R2: missing value on "every"
+          void everyPlainPin.outcomes({ fills: "okLog", missed, failure });
+          // INVERTED: // @ts-expect-error Streams R2: missing missed on "every"
+          void everyPlainPin.outcomes({ fills: "okLog", value: E.X, failure });
+          // INVERTED: // @ts-expect-error Streams R2: missing fills on "every"
+          void everyPlainPin.outcomes({ value: E.X, missed, failure });
+          // INVERTED: // @ts-expect-error Streams R2: pages without catchUp
+          void everyPlainPin.outcomes({ fills: "okLog", value: E.X, missed, pages, failure });
+
+          return {
+            badFillsType: everyServicePin.outcomes({
+              // INVERTED: // @ts-expect-error Streams R2: string field fails ValidFills
+              fills: "bad",
+              value: E.X,
+              missed,
+              failure: { StreamClosedError: E.Y, ...failure },
             }),
-          missingMissed:
-            // INVERTED: // @ts-expect-error Streams R2: missing missed on "every"
-            everyPlainPin.outcomes({
+            missingFeedTag: everyPlainPin.outcomes({
               fills: "okLog",
               value: E.X,
+              missed,
+              // INVERTED: // @ts-expect-error Streams R2: missing Silent tag
               failure: {
                 Closed: E.Y,
-                Silent: E.Y,
                 Flapping: E.Y,
                 Defect: E.Y,
                 Interrupted: E.Y,
               },
             }),
-          missingFills:
-            // INVERTED: // @ts-expect-error Streams R2: missing fills on "every"
-            everyPlainPin.outcomes({
+            missingDeclaredErr: everyServicePin.outcomes({
+              fills: "okLog",
               value: E.X,
-              missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-              failure: {
-                Closed: E.Y,
-                Silent: E.Y,
-                Flapping: E.Y,
-                Defect: E.Y,
-                Interrupted: E.Y,
-              },
+              missed,
+              // INVERTED: // @ts-expect-error Streams R2: missing StreamClosedError tag
+              failure,
             }),
-          missingFeedTag: everyPlainPin.outcomes({
-            fills: "okLog",
-            value: E.X,
-            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-            // INVERTED: // @ts-expect-error Streams R2: missing Silent tag
-            failure: {
-              Closed: E.Y,
-              Flapping: E.Y,
-              Defect: E.Y,
-              Interrupted: E.Y,
-            },
-          }),
-          missingDeclaredErr: everyServicePin.outcomes({
-            fills: "okLog",
-            value: E.X,
-            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-            // INVERTED: // @ts-expect-error Streams R2: missing StreamClosedError tag
-            failure: {
-              Closed: E.Y,
-              Silent: E.Y,
-              Flapping: E.Y,
-              Defect: E.Y,
-              Interrupted: E.Y,
-            },
-          }),
-          pagesWithoutCatchUp: everyPlainPin.outcomes({
-            fills: "okLog",
-            value: E.X,
-            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-            // INVERTED: // @ts-expect-error Streams R2: pages without catchUp
-            pages: { more: E.X, done: E.Y },
-            failure: {
-              Closed: Flow.ignore,
-              Silent: Flow.ignore,
-              Flapping: Flow.ignore,
-              Defect: Flow.ignore,
-              Interrupted: Flow.ignore,
-            },
-          }),
-        }),
+          };
+        },
       });
 
-    // Inverted (Streams R2): uncomment each call and directive below when T25 builds `Root.stream`:
-    // void latest.outcomes({
-    //   value: Watcher.E.Status,
-    //   // @ts-expect-error Streams R2: latest does not allow missed
-    //   missed: { Unproven: Watcher.E.Gap },
-    //   failure: {
-    //     Closed: Flow.ignore,
-    //     Silent: Flow.ignore,
-    //     Flapping: Flow.ignore,
-    //     Defect: Flow.ignore,
-    //     Interrupted: Flow.ignore,
-    //   },
-    // });
-    // void latest.outcomes({
-    //   // @ts-expect-error Streams R2: latest does not allow fills
-    //   fills: "log",
-    //   value: Watcher.E.Status,
-    //   failure: {
-    //     Closed: Flow.ignore,
-    //     Silent: Flow.ignore,
-    //     Flapping: Flow.ignore,
-    //     Defect: Flow.ignore,
-    //     Interrupted: Flow.ignore,
-    //   },
-    // });
-    // void latest.outcomes({
-    //   value: Watcher.E.Status,
-    //   // @ts-expect-error Streams R2: latest does not allow pages
-    //   pages: { more: Watcher.E.Got },
-    //   failure: {
-    //     Closed: Flow.ignore,
-    //     Silent: Flow.ignore,
-    //     Flapping: Flow.ignore,
-    //     Defect: Flow.ignore,
-    //     Interrupted: Flow.ignore,
-    //   },
-    // });
+    const latestFail = {
+      Closed: Flow.ignore,
+      Silent: Flow.ignore,
+      Flapping: Flow.ignore,
+      Defect: Flow.ignore,
+      Interrupted: Flow.ignore,
+    };
+
+    const s = Watcher.E.Status;
+    const g = Watcher.E.Gap;
+
+    // Inverted (Streams R2): uncomment each directive below when T25 builds `Root.stream`:
+    // INVERTED: // @ts-expect-error Streams R2: latest does not allow missed
+    void latest.outcomes({ value: s, missed: { Unproven: g }, failure: latestFail });
+    // INVERTED: // @ts-expect-error Streams R2: latest does not allow fills
+    void latest.outcomes({ fills: "log", value: s, failure: latestFail });
+    // INVERTED: // @ts-expect-error Streams R2: latest does not allow pages
+    void latest.outcomes({ value: s, pages: { more: g }, failure: latestFail });
 
     void app({ id: "tp", machines: { w: WatcherMachine } });
     void runtimeSetup;

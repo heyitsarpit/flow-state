@@ -473,8 +473,12 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     const issuesTwo = run.end.read(refTwo)?.issues ?? [];
 
     expect(evidenceIssues.length).toBeGreaterThanOrEqual(2);
-    expect(issuesOne.some((i) => i.code === "Defect" && i.path.includes("feed"))).toBe(true);
-    expect(issuesTwo.some((i) => i.code === "Defect" && i.path.includes("eachFeed"))).toBe(true);
+    expect(issuesOne.some((i) => i.code === "Defect" && i.path.includes("placement feed"))).toBe(
+      true,
+    );
+    expect(
+      issuesTwo.some((i) => i.code === "Defect" && i.path.includes("placement eachFeed")),
+    ).toBe(true);
 
     expect("DuplicateSession" in CATALOG && CATALOG.DuplicateSession.report).toBe(true);
     expect("FillsOtherKey" in CATALOG && CATALOG.FillsOtherKey.report).toBe(true);
