@@ -1,48 +1,5 @@
 log V3
 
-note 2026-11-24T08:34:59Z
-    Regrouped (orchestrator, 2026-11-24): @task.V3.T73 (combobox, tree, token input) leaves the UI slice to run as its
-    own slice after it, so each builder run stays inside one context (loop finding 13). Reverse: set its parent back to
-    @task.V3.T72.
-
-note 2026-11-24T09:02:34Z
-    [decided: user 2026-11-24] "T77-channels.md has been read": slice T77 closed; loop findings 14-17 stay proposed
-    until confirmed.
-
-note 2026-11-24T09:14:03Z
-    Amendment (2026-11-24, user): loop findings 1-17 merged: one reviewer per slice, slice sizing, faults only skipped
-    past a probed bound, hand-over evidence, unpiped and solo gates, lost endings fixed by default, redesign at a third
-    finding, git commit -- paths. Commit: 62ff869d.
-
-note 2026-11-24T09:46:57Z
-    [decided: user 2026-11-24] Q1 B on @task.V3.T78: the stepper's value is a prop and Change { by } is emitted per
-    step.
-
-note 2026-11-24T11:00:14Z
-    [deferred: user 2026-11-24] @task.V3.T73 (combobox, tree, token input) deferred and out of P4's Order; the popup and
-    listbox families are its reopen shape. Reopen if: a feature needs them or the user asks.
-
-note 2026-11-24T12:44:20Z
-    Regrouped (orchestrator, 2026-11-24): @task.V3.T117 leaves Host B and runs as its own slice right after the UI
-    slice, because the stress shards now fail their limits on run-to-run variance (about 145 s alone against a 73.9 s
-    basis) and every slice's close gate needs a working stress run. Reverse: parent it to @task.V3.T136 again.
-
-note 2026-11-24T14:14:49Z
-    [decided: user 2026-11-24] T117's questions accepted; T117 runs as a 90-minute hill-climb with Haiku sidecars, code
-    quality kept.
-
-note 2026-11-24T14:17:28Z
-    [decided: user 2026-11-24] T117 hill-climb redirected to algorithm design (change sets from each owner), sidecars
-    only for isolated experiments.
-
-note 2026-11-24T14:39:38Z
-    [decided: user 2026-11-24] @proposal.core-incremental-algorithms accepted with all recommendations; designs A-F go
-    to the T117 hill-climb.
-
-note 2026-11-24T14:46:07Z
-    [decided: user 2026-11-24] T117 timebox removed: designs A-F built one at a time with a review each; a 45-minute
-    sidecar hunt for more (to 21:00).
-
 note 2026-11-24T17:35:35Z
     [decided: user 2026-11-24] Slice T72 closed (page read). T117 reordered: test speed first, then G1, A, C, B; D and E
     to P9; done at the bases plus ~30% headroom.
@@ -630,3 +587,7 @@ note 2026-11-27T15:57:33Z
 note 2026-11-27T16:08:27Z
     T137 (T114+T106) PASS & done at dcadbfcbb (verdict ccb90dc4c). User page T137-verdict-and-rules.md & velocity.csv
     updated.
+
+note 2026-11-27T16:08:46Z
+    Evicted 10 notes older than 2026-11-24 (naive eviction, the user, 2026-11-26); commit
+    4e5ac058a holds them.
