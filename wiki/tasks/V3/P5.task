@@ -1016,7 +1016,7 @@ tasks
               T1–T6, T13, T15).
     T132
         title       Construction trust: intake
-        status      review
+        status      in_progress
         priority    high
 
 
@@ -1137,7 +1137,7 @@ tasks
             loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
-        status      review
+        status      in_progress
         priority    high
         blocked_by  [@task.V3.T131, @T132]
         satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
@@ -1359,3 +1359,32 @@ tasks
             - Reviewer focus: `src/host/owners/failure.ts`+`src/host/runtime.ts`
               (`stoppedRuntimeFailure`/`sequenceEffects`), `src/host/emits.ts` (`admitEmitHandlers`),
               `src/host/check.ts` (`GuardOutcome`/`ReadRow`), and `src/machine.ts` (`decodeReactions`).
+        comment     2026-11-27T07:37:11Z
+            Close re-review 2 (0394ef143, handoff fc6749870): ISSUES (3 blockers, 0 drift). Gates at 0394ef143: nub run
+            check (0/0, 1229 files), lint:rules (12/12), tests/types (244/244), targeted runtime (225/225), rg 0 Task
+            IDs/outside imports. B1(machine.ts), B2(check.ts), B3(onEmit), B4(runtime.ts+failure.ts), Nit2(freezeData)
+            verified fixed. Blockers (all Flow root-cause; verified red with bun):
+            1) `src/fragment.ts:288-301,316` (B1/B5): `rooted` reads `written.default` and spreads `{ ...written }`
+               before `compiledFrom` calls `admitBody`, so `subroutine({id,states:["A"],default:"A"}, ()=>null)` throws
+               `Defect(BodyThrew)` instead of `WrongKind` and a 1-shot `default` getter reads 2x and throws
+               `Defect(ReadThrew)` (missed: `authoring-gaps.test.ts` omitted 1-shot body getters on `subroutine`).
+            2) `src/core/identity.ts:42-58` + `src/host/refs.ts:53,68,102-104` (B1/@spec.Operations.R10): `refOf` passes
+               unlifted `value` to `made("ref",...)` whose `seal` (`dataOnly:false`) invokes getters during
+               `actorRef()`, then `nameOfValue` reads `value[field]` a 2nd time in `ensureActor` (1-shot input crashes
+               `CallFailed`; throwing getter misses `ReadThrew`); `actorRef({}, "a")` calls `compiledOf` before
+               `madeOf("machine")` (`InvariantViolation`), and `refs.ts:68,102` double-reads `options.context` & spreads
+               strings (missed: `runtime-trust.test.ts` tested literal `"e"`).
+            3) `src/construction.ts:93,112-123,154` + `src/placement.ts:246-248` & `src/core/boundary.ts:460` (Fix2 Nits
+               1,4): `Flow.state({}, {traits:{t:123,u:{}}, typo:1})` builds with 0 findings (silently drops traits);
+               `cacheFor` maps `onExcessProperty:undefined` (Effect `"ignore"`) to `parserCaches.error`, so
+               `parserOf(S,{errors:"all"})` poisons `STRICT` `UnknownField` checks (and ignores
+               `disableChecks`/`propertyOrder`/`concurrency`). Missed: `boundary.test.ts` omitted `{errors:"all"}`,
+               `authoring-gaps.test.ts` omitted `{}`/`typo`/bad trait entries. Nits: `src/host/emits.ts:50-62`
+               `validateHandlerTree` path omits nested slot keys; `src/host/wiring.ts:89` (`defaults?.[slot]`) &
+               `src/events.ts:98` (`Predicate.hasProperty`) lack `Object.hasOwn`; `src/host/runtime.ts:496-507`
+               `dispose(null|{typo:1})` succeeds as false; `src/host/check.ts:91-106` deep `lift` strips `URL` class
+               protos in `ReadRow`; `src/made.ts` skips root `unsealedCollection`. Sidecars (2 flash): S1 Blind (8) 4
+               accepted (#1,#4,#6,#7), 2 -> nit (#3 `dispose`, #5 `Object.hasOwn`), 2 rejected (#2 `hasDies`
+               pre-existing `runtime.test.ts:402` design, #8 `freeze({m})` non-writable property impossible in JS); S2
+               Adversary (3) 1 accepted (#1 `boundary.ts`), 2 -> nit (#2 `URL` in `ReadRow`, #3 `onEmit` nested path).
+               Plan outcomes (@plan.Diagnostics.O1, @plan.Runtime.O1): Partial (blocked by 1-3).

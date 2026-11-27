@@ -556,3 +556,12 @@ note 2026-11-27T07:11:29Z
     T98 + T132 close re-review (65ea92835, 9 min SHA-verified): ISSUES (6 bun-verified Flow blockers: machine 3x
     decodeChangeSpec, check.ts runMatch/caseDoor, onEmit(null)/Proxy drainInbox crash, runtime ready()/dispose()
     close.join, fragment WrongKind order, wiring ref.machine 3x read). Routing fix round 2.
+
+note 2026-11-27T07:29:23Z
+    T98 + T132 fix round 2 handed over in review at fc6749870 (code 0394ef143, 47 min; 0 err/0 warn, 244/244 typecheck,
+    221/221 targeted, 27585/54-T154/0-unhandled); sending SHA-verified targeted close re-review 2.
+
+note 2026-11-27T07:37:38Z
+    T98 + T132 close re-review 2 (0394ef143, 8 min SHA-verified): ISSUES (3 blockers: fragment.ts rooted pre-admitBody
+    read, refs.ts/identity.ts refOf/nameOfValue/options.context, construction.ts Flow.state traits/typo & boundary.ts
+    onExcessProperty cache). Routing fix round 3.
