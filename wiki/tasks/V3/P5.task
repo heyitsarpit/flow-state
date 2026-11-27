@@ -707,6 +707,23 @@ tasks
                 multiplex window, finalizer order, the missing `Act.Defect`); 1 rejected (`failCatchUpPhase` has no
                 `open` gate, but during disposal the catch-up is released first and settles through `releases.ended`); 1
                 confirmed: no input leaves the slot stale.
+        comment     2026-11-27T23:52:16Z
+            Builder to Close Reviewer, last round: HEAD a1b98f1e5 (tested after the last edit).
+            - Gates: nub run check 0 errors and 0 warnings; tests/types 261/261; docs:build exit 0; wk check valid. nub
+              run test is unpiped and exits 1: 27679 passed, 53 failed, all in @task.V3.T154's 8 files.
+            - Item 1 was real: a lost ending in range. Replay: a refetch in a handler gave opens 1 from both live and
+              catch-up data; the same refetch from a public event gave opens 2 and redelivered 1, 2. R6 says O.x.refetch
+              reopens with no exception for handlers, so the runtime is the wrong side. Cause: the delivering step wrote
+              its stale session copy back over the refetched one. Fix: deliverMapped reports Moved when the turn changed
+              the session's generation (refetch, unplace), and the step writes nothing more for the old call; the
+              batch's per-item fence then discards the tail. Ruling tag in @spec.Streams R6. Stories:
+              tests/streams/refetch-in-handler.test.ts, live and catch-up, both red on the old core (opens 1). The
+              reviewer's probe refetches on every item, so with the fix it loops as written; the Stories refetch once.
+            - Nits: the More and Done-overflowed slot write is now stream-session.ts#nextCatchUpPage, so the table's
+              single owner holds; Feed.multiplex registers each subscriber inside Effect.acquireRelease (closes the
+              mid-acquire window).
+            - Reviewer focus: stream-deliver.ts movedBy and deliverMapped; every Moved path in batch, signals
+              and repair.
     T24
         title       Entity store
         status      draft
