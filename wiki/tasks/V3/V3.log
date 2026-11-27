@@ -649,3 +649,7 @@ note 2026-11-27T22:45:26Z
 note 2026-11-27T22:59:33Z
     @task.V3.T25 close review ISSUES (80ea1ccb7): bfcache drain drops parked streams; catch-up restart never waits. Both
     verified in code; fix round sent to the building lead. T7 faults covered by the 2026-11-26 deferral (T25 comment).
+
+note 2026-11-27T23:58:37Z
+    @task.V3.T25 re-review 3 ISSUES (4699384de): refetch fix doubled an item and kept delivering on a moved call. Third
+    blocking round in session delivery: one redesign ordered (queued handler moves, stories and transition table first).
