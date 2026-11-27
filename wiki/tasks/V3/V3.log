@@ -606,3 +606,7 @@ note 2026-11-27T17:00:39Z
 note 2026-11-27T17:31:21Z
     T25 req fix round 1 handed over at a38cc33ab (P5.task 2456e6808): 30 red tests, 75+9+8 pins, unmasked vp lint 0/0,
     check 0/0. Routed to re-review 1.
+
+note 2026-11-27T17:38:50Z
+    T25 req re-review 1 (ab2af31dd): ISSUES (4 groups). Rulings: RuntimeDefaults.streamIdleGrace; internal
+    StreamTarget.StoreListen seam.
