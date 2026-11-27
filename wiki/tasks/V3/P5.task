@@ -455,6 +455,46 @@ tasks
             - **Verified checks:** `nub run check` (`0` errors/warnings), `tests/types/ --typecheck.only` (`261/261`
               pass), and `FLOW_PENDING=1` on both touched test suites (`0/12` red strictly on `stream`/`v3.stream is not
               a function`).
+        comment     2026-11-27T21:13:29Z
+            Handoff at hard stop (status stays in_progress; 27/30 stream tests pass, 261/261 type tests pass, 0
+            check errors).
+
+            Built and committed across 4 checkpoints:
+            - 2ec10ee2b: core stream contracts, persistence FORMAT = 8, pure FSM (stream-contract, stream-session,
+              stream-deliver, stream-repair, stream-bookmarks, stream-intake, stream-place, record, serve).
+            - 10bca6e66: host Feed runtime, Stream.toPull driver, EventSource, Feed.multiplex hub,
+              pagehide/pageshow, StoreListen.
+            - c1f129aed: Fake.stream, Story.world/samplesOf widening (WorldWord | StreamWord), lifted pending directives
+              in tests/types/streams.test-d.ts.
+            - 6f76f1300: promoted all 18 pending files (12 step-11 fixture files across 7 apps + 6 suites in
+              tests/streams/) and fixed core/host/Fake.stream bugs.
+
+            Verified on 6f76f1300:
+            - nub run check: 0 errors, 11 large-file warnings (1282 lint files, 1294 formatted; effect-tsgo tsc 0,
+              check:effect 0, check:plans 100/100, check:references 0/0).
+            - tests/types --typecheck.only: 261 passed, 0 failed.
+            - tests/streams: 27 passed, 3 failed, 0 skipped (8/8 step11-fixtures, 4/4 persistence-and-store-listen,
+              contract-and-intake, Level-0 oracle, SSE/AI/multiplex,
+              Silent/Flapping/Closed/ReleaseOverdue/Refused pass).
+
+            Remaining work in order:
+            1. Fix 3 failing stream tests:
+               - tests/streams/session-fsm-and-outcomes.test.ts:388 (Waiting) and
+                 tests/streams/fsm-oracle-and-bfcache.test.ts:598 (PageResume): runtime.ensureActor(ref) gives
+                 use=Option.none() so core/incarnations.ts:385 graces() disposes the actor at RuntimeDefaults.freeGrace
+                 (100ms). Rule whether active streamsOfActor should keep busy=true in graces() or tests hold a use.
+               - tests/streams/adapters-sse-ai-multiplex.test.ts:696 (AckStreamPull backpressure): pullsAtFirstPublish
+                 expected 0, got 1 with lifecycle disposed.
+            2. Sync wiki/specs/v3/{Streams,Records}.spec + wiki/specs/specs.log (R1 subscribe before unannotated
+               reconnect.while; R14 samplesOf widening) and mark step-11 cells built
+               in wiki/conventions/fixture-catalog.md.
+            3. Run full hand-over gates (nub run check:fix && nub run check, types --typecheck.only, full nub run test
+               against @task.V3.T154 baseline, nub run docs:build, wk format --write && wk check) and set
+               @task.V3.T25 status=review.
+
+            Traps: O.x.subscribe literal needs subscribe/catchUp before unannotated reconnect.while for err inference;
+            Feed.multiplex needs startImmediately: true plus stale-epoch guard during linger; Fake.stream broadcasts
+            across a Set per (contractId, keyText) for DuplicateSession.
     T24
         title       Entity store
         status      draft
