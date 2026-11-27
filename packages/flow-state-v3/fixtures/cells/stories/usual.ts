@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { cellsCheckout, cellsSetup } from "../app.ts";
 import { Cells } from "../machines/cells.ts";
 import { Shop } from "../../services/shop/server/shop.ts";
@@ -7,7 +8,8 @@ import { ShopFake, ShopFakeSteadfast } from "../../services/shop/server/layer.ts
 /**
  * The Cells checkout over its port fake, with no steps yet: every Cells Story starts here.
  */
-export const cellsStory = (id: string) => Story.app(cellsSetup, { id, fixtures: [ShopFake] });
+export const cellsStory = (id: string) =>
+  Story.app(cellsSetup, { id, fixtures: [ShopFake], runRules });
 
 const cart = (n: number) => Cells.E.Start({ cartId: `c${n}`, intentId: `pi${n}` });
 
@@ -90,6 +92,7 @@ export const long = Array.from({ length: 14 }, (_, n) => n)
 export const seededStress = Story.app(cellsSetup, {
   id: "cells/stress-56",
   fixtures: [ShopFakeSteadfast],
+  runRules,
 })
   .ensure(cellsCheckout)
   .world(Fake.storage.hold())
@@ -207,7 +210,11 @@ export const seededStress = Story.app(cellsSetup, {
  */
 export const samples = samplesOf({
   id: "cells",
-  story: Story.app(cellsSetup, { id: "cells/samples", fixtures: [ShopFakeSteadfast] }),
+  story: Story.app(cellsSetup, {
+    id: "cells/samples",
+    fixtures: [ShopFakeSteadfast],
+    runRules,
+  }),
   names: { setup: "cellsSetup", fixtures: ["ShopFakeSteadfast"] },
   actors: { cellsCheckout },
   servers: { Shop },

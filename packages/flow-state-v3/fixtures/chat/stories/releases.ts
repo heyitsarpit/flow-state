@@ -2,6 +2,7 @@ import { UploadsLive } from "../adapters/uploads.ts";
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { ChatLive } from "../adapters/chat.ts";
 import { me } from "../app.ts";
@@ -62,6 +63,7 @@ export const sharedComputerOver = (id: string, stored: ReadonlyMap<string, strin
   Story.app(sharedComputerSetup, {
     id,
     fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });

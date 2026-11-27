@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { ShopFake } from "../../services/shop/server/layer.ts";
 import { Shop } from "../../services/shop/server/shop.ts";
 import { mainShopper } from "../app.ts";
@@ -8,12 +9,13 @@ import { Carts } from "../server/carts.ts";
 import { flow, lined as mainCart, storeCheckedSetup } from "../grown-app.ts";
 import { Cart } from "../machines/cart.ts";
 import { CheckoutFlow } from "../machines/checkout-flow.ts";
+import { ThreeDSecure } from "../machines/three-d-secure.ts";
 
 /**
  * The grown shop over its port fakes: every checkout fragments Story starts here.
  */
 export const checkedStory = (id: string) =>
-  Story.app(storeCheckedSetup, { id, fixtures: [ShopFake, CartFake] });
+  Story.app(storeCheckedSetup, { id, fixtures: [ShopFake, CartFake], runRules });
 
 /**
  * A cart with one line, at the checkout's address step.
@@ -178,6 +180,42 @@ export const paymentRuntimeDisposed = atAddress("shop/payment-runtime-disposed")
   .checkpoint("disposed");
 
 /**
+ * Standalone 3D Secure subroutine Story exercising `ThreeDSecure` rules directly.
+ */
+export const threeDSecureAlone = Story.fragment(ThreeDSecure, {
+  id: "shop/three-d-secure-rules",
+  runRules,
+})
+  .enter({ intentId: "pi_1" })
+  .send(ThreeDSecure.E.Help())
+  .checkpoint("help")
+  .send(ThreeDSecure.E.CloseHelp())
+  .send(ThreeDSecure.E.Answered({ authId: "auth_1" }))
+  .checkpoint("done");
+
+/**
+ * Checkout Story over the real `storeCheckedSetup` app exercising the 3D Secure check in place.
+ */
+export const checkoutWithRules = Story.app(storeCheckedSetup, {
+  id: "shop/checkout-with-rules",
+  fixtures: [ShopFake, CartFake],
+  runRules,
+})
+  .ensure(mainShopper)
+  .ensure(mainCart)
+  .ensure(flow)
+  .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
+  .send(flow, CheckoutFlow.E.Begin())
+  .send(flow, CheckoutFlow.E.AddressEntered({ line1: "12 Canal St" }))
+  .send(flow, CheckoutFlow.E.MethodChosen({ method: "express" }))
+  .send(flow, CheckoutFlow.E.SlotChosen({ slot: "9-12" }))
+  .send(flow, CheckoutFlow.E.ChallengeRequired({ intentId: "pi_1" }))
+  .send(flow, CheckoutFlow.E.BankHelp())
+  .checkpoint("help-open")
+  .send(flow, CheckoutFlow.E.BankAnswered({ authId: "auth_1" }))
+  .checkpoint("passed");
+
+/**
  * Every checkout fragments Story, by name.
  */
 export const checkedStories = {
@@ -193,4 +231,5 @@ export const checkedStories = {
   linesReloaded,
   paymentTabClosed,
   paymentRuntimeDisposed,
+  checkoutWithRules,
 };

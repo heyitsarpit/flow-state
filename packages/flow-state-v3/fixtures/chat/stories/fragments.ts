@@ -1,6 +1,7 @@
 import { Layer } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
 import { ChatLive } from "../adapters/chat.ts";
 import { UploadsLive } from "../adapters/uploads.ts";
@@ -21,6 +22,7 @@ export const composerStory = (id: string) =>
   Story.app(chatComposerSetup, {
     id,
     fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    runRules,
   });
 
 /**
@@ -162,6 +164,7 @@ export const composerDropped = (stored: ReadonlyMap<string, string>) =>
   Story.app(beforeComposerSetup, {
     id: "chat/composer-dropped",
     fixtures: [HistoryFake, MessagesFake, AssistantFake],
+    runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false })
@@ -210,6 +213,7 @@ export const resetAtBoot = (stored: ReadonlyMap<string, string>) =>
   Story.app(chatResetSetup, {
     id: "chat/composer-reset-at-boot",
     fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    runRules,
   })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false })

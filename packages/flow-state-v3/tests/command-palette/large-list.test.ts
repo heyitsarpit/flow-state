@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { palette } from "../../fixtures/command-palette/app.ts";
 import { largeListSaved } from "../../fixtures/command-palette/stories/usual.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 
 const RECORD = "actor/Palette/Palette/palette-1";
 
@@ -18,7 +17,7 @@ const savedCommands = (cut: Cut) =>
 
 describe("a palette with a long list (Actors R8; WriteAhead R4; Codec R1)", () => {
   it("WriteAhead R4, Codec R1: 10,000 commands are saved whole and a reload brings them back; nothing is reported", async () => {
-    const run = checked(await largeListSaved.run());
+    const run = await largeListSaved.run();
     const { saved, unsaved, reloaded } = run.checkpoints;
 
     expect(savedCommands(saved)).toBe(1000);

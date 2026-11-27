@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { BookingFake } from "../server/layer.ts";
 import { priced, wizardPricedSetup } from "../priced-app.ts";
 import { Quote } from "../machines/quote.ts";
@@ -8,7 +9,7 @@ import { Quote } from "../machines/quote.ts";
  * roadside.
  */
 export const pricedCover = (id: string) =>
-  Story.app(wizardPricedSetup, { id, fixtures: [BookingFake] })
+  Story.app(wizardPricedSetup, { id, fixtures: [BookingFake], runRules })
     .ensure(priced)
     .send(priced, Quote.E.Holder({ name: "Ada Lovelace" }))
     .send(priced, Quote.E.Licence({ number: "LOVEL-815" }))
@@ -59,6 +60,7 @@ export const pricedReordered = pricedCover("wizard/priced-reordered")
 export const pricedNone = Story.app(wizardPricedSetup, {
   id: "wizard/priced-none",
   fixtures: [BookingFake],
+  runRules,
 })
   .ensure(priced)
   .send(priced, Quote.E.Holder({ name: "Ada Lovelace" }))

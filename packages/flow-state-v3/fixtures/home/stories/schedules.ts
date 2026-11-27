@@ -3,6 +3,7 @@ import { Effect, Layer, Option, Schedule, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -238,6 +239,7 @@ const unitSetup = runtimeSetup({
 export const instanceRecheckedStory = Story.app(unitSetup, {
   id: "home/instance-rechecked",
   fixtures: [ThermostatFake, SensorsFake],
+  runRules,
 })
   .ensure(kitchenUnit)
   .world(Thermostat.setTarget.hold())
@@ -252,6 +254,7 @@ export const instanceRecheckedStory = Story.app(unitSetup, {
 export const eachCopiesNoLeakStory = Story.app(unitSetup, {
   id: "home/each-copies-no-leak",
   fixtures: [ThermostatFake, SensorsFake],
+  runRules,
 })
   .ensure(unitsHost)
   .world(Thermostat.setTarget.hold())

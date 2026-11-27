@@ -13,6 +13,7 @@ const lamps = Story.app(
   {
     id: "foreign/lamps",
     fixtures: [],
+    runRules: [],
   },
 );
 
@@ -21,6 +22,7 @@ const doors = Story.app(
   {
     id: "foreign/doors",
     fixtures: [],
+    runRules: [],
   },
 );
 

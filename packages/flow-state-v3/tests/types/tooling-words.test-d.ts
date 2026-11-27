@@ -19,7 +19,11 @@ import type { FlowError } from "../../src/index.ts";
 // The test tooling's public words that change (@convention.public-types PT7), each pinned
 // two-sided. A limit pin's positive cannot type before its build; the build deletes the directive.
 
-const pager = Story.machine(PagerMachine, { id: "types/pager", props: { total: 95, size: 20 } });
+const pager = Story.machine(PagerMachine, {
+  id: "types/pager",
+  props: { total: 95, size: 20 },
+  runRules: [],
+});
 
 // Props samples as a fixture writes them, typed from the definition with no annotation at the word.
 const patches: ReadonlyArray<Partial<typeof Pager.Props.Type>> = [{ size: 1 }, { total: 0 }];

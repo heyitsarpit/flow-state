@@ -13,7 +13,6 @@ import {
   taggedPlan,
 } from "../../fixtures/draft/stories/releases.ts";
 import { heard, inOpen, reports, reportsWithReasons, stampIn } from "../restore/opens.ts";
-import { checked } from "../rules/rules.ts";
 
 // Releases of the draft editor over one store. Expected results: a save out when the release is
 // replaced is held and told unknown once, never sent again by the boot (Records R3, R16); a memory
@@ -33,16 +32,14 @@ const MANY = 200;
 
 describe("a save out when the tagging release replaces the first (Records R3, R7, R16)", () => {
   const upgraded = async () => {
-    const first = checked(await saveOut.run());
+    const first = await saveOut.run();
 
-    return checked(
-      await taggedOver("draft/release-tagged", first.checkpoints.out.records.stored)
-        .ensure(taggedPlan)
-        .checkpoint("restored")
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    return taggedOver("draft/release-tagged", first.checkpoints.out.records.stored)
+      .ensure(taggedPlan)
+      .checkpoint("restored")
+      .reload()
+      .checkpoint("again")
+      .run();
   };
 
   it("Records R3, R16: the save is heard unknown once across two boots of the second release, and the second release never sends it", async () => {
@@ -74,20 +71,18 @@ describe("a save out when the tagging release replaces the first (Records R3, R7
 
 describe("many documents across a release that changes no saved name (Records R10, R19, I13; fixtures.md L1)", () => {
   const across = async () => {
-    const first = checked(await manyEdited(MANY).run());
+    const first = await manyEdited(MANY).run();
     const stored = first.checkpoints.edited.records.stored;
 
-    const run = checked(
-      await sharedOver("draft/release-many-shared", stored)
-        .checkpoint("booted")
-        .ensure(sharedDocumentOf(0))
-        .ensure(sharedDocumentOf(MANY - 1))
-        .checkpoint("restored")
-        .ensure(sharedDocumentOf(MANY))
-        .send(sharedDocumentOf(MANY), SharedDocument.E.Open())
-        .checkpoint("fresh")
-        .run(),
-    );
+    const run = await sharedOver("draft/release-many-shared", stored)
+      .checkpoint("booted")
+      .ensure(sharedDocumentOf(0))
+      .ensure(sharedDocumentOf(MANY - 1))
+      .checkpoint("restored")
+      .ensure(sharedDocumentOf(MANY))
+      .send(sharedDocumentOf(MANY), SharedDocument.E.Open())
+      .checkpoint("fresh")
+      .run();
 
     return { stored, run };
   };
@@ -119,17 +114,15 @@ describe("a save out when the release keyed by revision replaces the first (Reco
   const WORK = 'work/Draft/Document/{"id":"doc-1"}';
 
   const upgraded = async () => {
-    const first = checked(await saveOut.run());
+    const first = await saveOut.run();
     const stored = first.checkpoints.out.records.stored;
 
-    const run = checked(
-      await revisionOver("draft/release-by-revision", stored)
-        .ensure(revisionPlan)
-        .checkpoint("booted")
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await revisionOver("draft/release-by-revision", stored)
+      .ensure(revisionPlan)
+      .checkpoint("booted")
+      .reload()
+      .checkpoint("again")
+      .run();
 
     return { stored, run };
   };

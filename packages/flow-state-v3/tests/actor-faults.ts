@@ -367,7 +367,7 @@ export const actorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/serve.ts",
-        find: "    for (const queued of lane.queue) add(queued.owner);",
+        find: '    for (const queued of lane.queue) {\n      if (OwnedBy.$is("State")(queued.owner)) owners.add(queued.owner.activation);\n    }',
         replace: "",
       },
     ],

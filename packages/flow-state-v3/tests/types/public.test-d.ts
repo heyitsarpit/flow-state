@@ -8,7 +8,7 @@ import type {
   Cut,
   EventOf,
   Generated,
-  Property,
+  Rule,
   RunFault,
   Samples,
   StoryRun,
@@ -24,6 +24,7 @@ import {
   samplesOf,
   Step,
   Story,
+  type ToolingRule,
   turnsOf,
 } from "../../src/host/testing/index.ts";
 import type { TraceRecord } from "../../src/host/trace.ts";
@@ -84,7 +85,7 @@ const setup = runtimeSetup({
   app: app({ id: "types/public/shop", machines: { pay: PayMachine, ship: ShipMachine } }),
 });
 
-const story = Story.app(setup, { id: "types/public/shop", fixtures: [] });
+const story = Story.app(setup, { id: "types/public/shop", fixtures: [], runRules: [] });
 const pay = actorRef(PayMachine, "p1");
 
 declare const run: StoryRun<never, Ds>;
@@ -260,9 +261,9 @@ describe("Stories T2: forks and generated runs keep the Story's app", () => {
     >();
     expectTypeOf(generate(samples, { drawing: "usual", seed: 1 })).toEqualTypeOf<Generated<Ds>>();
 
-    const property: Property<"no stray", Ds> = {
+    const property: Rule<"no stray", Ds> = {
       rule: "no stray",
-      breaches: (propertyRun) => {
+      broken: (propertyRun) => {
         expectTypeOf(propertyRun).toEqualTypeOf<StoryRun<never, Ds>>();
         expectTypeOf(propertyRun.end.read(pay)?.state).toEqualTypeOf<
           "IDLE" | "ON.A" | "ON.B" | undefined
@@ -275,10 +276,14 @@ describe("Stories T2: forks and generated runs keep the Story's app", () => {
     };
 
     expectTypeOf(
-      propertyTest(samples, { profile: "usual", properties: [property], seeds: [1] })[0]?.rule,
-    ).toEqualTypeOf<"no stray" | "turn limit" | "inconclusive" | undefined>();
+      propertyTest(samples, { profile: "usual", properties: [property], seeds: [1] }).then(
+        (report) => report.failures[0]?.rule,
+      ),
+    ).toEqualTypeOf<
+      Promise<"no stray" | ToolingRule | "unfinished" | "inconclusive" | undefined>
+    >();
 
-    const taken: Property<"inconclusive", Ds> = { rule: "inconclusive", breaches: () => [] };
+    const taken: Rule<"inconclusive", Ds> = { rule: "inconclusive", broken: () => [] };
     // @ts-expect-error a property may not take a name of Flow's own two rules
     void propertyTest(samples, { profile: "usual", properties: [taken], seeds: [1] });
 
@@ -421,9 +426,9 @@ describe("Stories T2: the words that erased the app carry it", () => {
     const Stray = definition({ id: "types/public/Stray3", states: ["S"], events: {} });
 
     const samples = shopSamples("types/public/pairs");
-    const any: Property = { rule: "any", breaches: () => [] };
-    const own: Property<"own", Ds> = { rule: "own", breaches: () => [] };
-    const foreign: Property<"foreign", typeof Stray> = { rule: "foreign", breaches: () => [] };
+    const any: Rule = { rule: "any", broken: () => [] };
+    const own: Rule<"own", Ds> = { rule: "own", broken: () => [] };
+    const foreign: Rule<"foreign", typeof Stray> = { rule: "foreign", broken: () => [] };
 
     expectTypeOf(
       pairSweep(samples, { properties: [own], seeds: [1], stopAt: [] }).cells,

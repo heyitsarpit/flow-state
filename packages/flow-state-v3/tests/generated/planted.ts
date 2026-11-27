@@ -3,6 +3,7 @@ import { checkout, shopSetup } from "../../fixtures/shop/app.ts";
 import { Pay } from "../../fixtures/services/shop/machines/pay.ts";
 import { ShopApi } from "../../fixtures/services/shop/services.ts";
 import { Shop } from "../../fixtures/services/shop/server/shop.ts";
+import { runRules } from "../../fixtures/rules.ts";
 import { samplesOf, Story } from "../../src/host/testing/index.ts";
 
 /**
@@ -36,7 +37,11 @@ export const ResendingShopFake = Layer.effect(
  */
 export const planted = samplesOf({
   id: "pay-planted",
-  story: Story.app(shopSetup, { id: "pay-planted/samples", fixtures: [ResendingShopFake] }),
+  story: Story.app(shopSetup, {
+    id: "pay-planted/samples",
+    fixtures: [ResendingShopFake],
+    runRules,
+  }),
   names: { setup: "shopSetup", fixtures: ["ResendingShopFake"] },
   actors: { checkout },
   servers: { Shop },

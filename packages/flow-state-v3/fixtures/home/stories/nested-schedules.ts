@@ -3,6 +3,7 @@ import { Layer, Predicate, Schedule, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { SensorsHttp } from "../adapters/sensors.ts";
 import { ThermostatHttp } from "../adapters/thermostat.ts";
@@ -119,6 +120,7 @@ const nestedSetup = runtimeSetup({
 export const nestedSchedulesStory = Story.app(nestedSetup, {
   id: "home/nested-schedules",
   fixtures: [ThermostatFake, SensorsFake],
+  runRules,
 })
   .ensure(nestedRoom)
   .send(nestedRoom, NestedRoom.E.Connect())

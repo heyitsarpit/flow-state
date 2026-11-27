@@ -7,18 +7,22 @@ import {
   Effectable,
   Exit,
   Formatter,
+  Inspectable,
   Layer,
   Option,
+  Pipeable,
   Predicate,
   Record,
   Result,
   Schema,
+  Stream,
 } from "effect";
 import {
   HttpClient,
   HttpClientError,
   type HttpClientRequest,
   HttpClientResponse,
+  HttpIncomingMessage,
 } from "effect/http";
 import type { Fields, StructType } from "../../contract.ts";
 import type { Values } from "../../core/compiled.ts";
@@ -769,6 +773,60 @@ const bodyOf = (request: HttpClientRequest.HttpClientRequest): Values =>
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an endpoint's Schemas are erased in the run
 const plain = (schema: Schema.Top) => schema as Schema.Codec<unknown, unknown>;
 
+const syncHttpResponse = (
+  request: HttpClientRequest.HttpClientRequest,
+  text: string,
+  status: number,
+) => {
+  const base = HttpClientResponse.fromWeb(
+    request,
+    new Response(text, { status, headers: { "content-type": "application/json" } }),
+  );
+
+  const bytes = new TextEncoder().encode(text);
+
+  class FakeHttpClientResponse
+    extends Inspectable.Class
+    implements HttpClientResponse.HttpClientResponse
+  {
+    readonly [HttpIncomingMessage.TypeId] = HttpIncomingMessage.TypeId;
+    readonly [HttpClientResponse.TypeId] = HttpClientResponse.TypeId;
+    readonly request = request;
+    readonly status = base.status;
+    readonly url = base.url;
+    readonly headers = base.headers;
+    readonly cookies = base.cookies;
+    readonly remoteAddress = base.remoteAddress;
+    readonly text = Effect.succeed(text);
+    readonly arrayBuffer = Effect.sync(() => bytes.slice().buffer);
+    readonly json: Effect.Effect<Schema.Json, HttpClientError.HttpClientError> =
+      text === ""
+        ? Effect.succeed(null)
+        : Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(text).pipe(
+            Effect.mapError(
+              (cause) =>
+                new HttpClientError.HttpClientError({
+                  reason: new HttpClientError.DecodeError({ request, response: this, cause }),
+                }),
+            ),
+          );
+    readonly stream = Stream.succeed(bytes);
+    readonly urlParamsBody = base.urlParamsBody;
+    readonly formData = base.formData;
+    readonly upgrade = base.upgrade;
+
+    override toJSON() {
+      return base.toJSON();
+    }
+
+    pipe() {
+      return Pipeable.pipeArguments(this, arguments);
+    }
+  }
+
+  return new FakeHttpClientResponse();
+};
+
 // An answer's JSON response, by its endpoint's own Schema.
 // FLOW_STATE_ALLOW_UNKNOWN: a value of the endpoint's own success or failure Schema.
 const answerOf = (
@@ -781,11 +839,7 @@ const answerOf = (
     Effect.orDie(
       Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.toCodecJson(plain(schema))))(value),
     ),
-    (text) =>
-      HttpClientResponse.fromWeb(
-        request,
-        new Response(text, { status, headers: { "content-type": "application/json" } }),
-      ),
+    (text) => syncHttpResponse(request, text, status),
   );
 
 // The app's own HTTP adapter over one fake server: each route's request reaches its endpoint

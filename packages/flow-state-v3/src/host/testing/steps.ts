@@ -4,7 +4,6 @@ import type { StorageReason } from "../../core/catalog.ts";
 import { type Finding, invalid, refuseWithCause } from "../../error.ts";
 import type { MutationKind } from "./mutations.ts";
 import type { Values } from "../../core/compiled.ts";
-import type { Evidence } from "../../core/evidence.ts";
 import type { ActorId, Wiring } from "../../core/world.ts";
 import type { AnyDefinition, Envelope } from "../../definition.ts";
 import type { EventOf, Parts } from "../../derive.ts";
@@ -345,9 +344,9 @@ export const Step = {
 };
 
 /**
- * A run's fault of its script, not of the app: it rejects `run()`.
+ * A run's fault of its script, not of the app: it rejects `run()` before any verdict.
  */
-export class StoryFailed extends Data.TaggedError("StoryFailed")<{
+export class StoryScriptFault extends Data.TaggedError("StoryScriptFault")<{
   readonly problem: string;
   readonly step: Option.Option<number>;
   readonly now: Option.Option<number>;
@@ -359,33 +358,12 @@ export class StoryFailed extends Data.TaggedError("StoryFailed")<{
 }
 
 /**
- * A step ran past a turn or settle limit: it rejects `run()` with the evidence so far.
- *
- * **Details**
- *
- * `reason` is Turns (more than 10,000 turns in one instant) or Settle (a settle that did not end
- * within 100,000 tasks). `evidence` is every record up to the limit.
- */
-export class StoryTurnLimit extends Data.TaggedError("StoryTurnLimit")<{
-  readonly reason: "Turns" | "Settle";
-  readonly step: number;
-  readonly instant: number;
-  readonly now: number;
-  readonly evidence: ReadonlyArray<Evidence>;
-  readonly trace: Trace;
-}> {
-  override get message() {
-    return `step ${this.step} passed the ${this.reason} limit at ${this.instant} ms`;
-  }
-}
-
-/**
  * Stops a run on a fault of its script.
  */
 // RETURN_TYPE: never, so callers can invoke `scriptFault` directly inside any expression branch.
 export const scriptFault = (problem: string): never => {
   // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a script fault ends the run at once and rejects run(); it is never an app outcome
-  throw new StoryFailed({
+  throw new StoryScriptFault({
     problem,
     step: Option.none(),
     now: Option.none(),

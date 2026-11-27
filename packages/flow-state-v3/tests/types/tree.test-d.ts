@@ -34,7 +34,7 @@ describe("Compile R4, R7, Turn R23: the state tree and memory writes", () => {
         on: { Play: S.ON.history },
         states: { ON: { default: S.ON.PLAYING, on: { Play: S.ON.PAUSED } } },
       })),
-    ).toEqualTypeOf<Machine<typeof Player>>();
+    ).toEqualTypeOf<Machine<typeof Player, never, true>>();
 
     void machine(Player, ({ S }) => ({
       default: S.OFF,
@@ -84,7 +84,7 @@ describe("Compile R4, R7, Turn R23: the state tree and memory writes", () => {
         default: S.OFF,
         on: { Play: { updateMemory: ({ memory }) => ({ pos: memory.pos + 1, secret: "s" }) } },
       })),
-    ).toEqualTypeOf<Machine<typeof Player>>();
+    ).toEqualTypeOf<Machine<typeof Player, never, true>>();
 
     void machine(Player, ({ S }) => ({
       default: S.OFF,

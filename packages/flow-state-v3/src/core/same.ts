@@ -36,13 +36,40 @@ const arrayPairs = (a: ReadonlyArray<Node>, b: ReadonlyArray<Node>) => {
   return Option.some(pairs);
 };
 
+const ERROR_CAPTURE_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
+  "stack",
+  "line",
+  "column",
+  "originalLine",
+  "originalColumn",
+  "sourceURL",
+]);
+
+const ERROR_PLAIN_ARGS = Symbol.for("effect/Data/Error/plainArgs");
+
+const ownKeysOf = (value: Fields) => {
+  const keys = Reflect.ownKeys(value);
+
+  return value instanceof Error && ERROR_PLAIN_ARGS in value
+    ? keys.filter((k) => !ERROR_CAPTURE_KEYS.has(k))
+    : keys;
+};
+
 // Two objects' own fields as pairs, when they have the same prototype and the same own keys.
 const fieldPairs = (a: Fields, b: Fields) => {
   if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return differ;
 
-  const keys = Reflect.ownKeys(a);
+  const keys = ownKeysOf(a);
+  const bKeys = ownKeysOf(b);
 
-  return keys.length === Reflect.ownKeys(b).length && keys.every((k) => Object.hasOwn(b, k))
+  if (keys.length !== bKeys.length) return differ;
+
+  if (keys.every((k, i) => k === bKeys[i]))
+    return Option.some(keys.map((k) => [a[k], b[k]] as const));
+
+  const bKeySet = new Set(bKeys);
+
+  return keys.every((k) => bKeySet.has(k))
     ? Option.some(keys.map((k) => [a[k], b[k]] as const))
     : differ;
 };
@@ -139,7 +166,7 @@ const frameOf = (value: Container, ids: Map<Node, number>): Frame => {
   if (Option.isSome(builtIn))
     return { value, head: builtIn.value, nodes: [], sorted: false, keys: [], reach };
 
-  const keys = Reflect.ownKeys(value).toSorted((x, y) => {
+  const keys = ownKeysOf(value).toSorted((x, y) => {
     const kx = leafKey(x, ids);
     const ky = leafKey(y, ids);
 
@@ -235,12 +262,21 @@ const allPrimitive = (items: Iterable<Node>) =>
 const mapLevel = (a: ReadonlyMap<Node, Node>, b: ReadonlyMap<Node, Node>, keys: Keys) => {
   if (a.size !== b.size) return differ;
 
-  if (allPrimitive(a.keys()))
-    return [...a.keys()].every((k) => b.has(k))
-      ? Option.some([...a].map(([k, v]) => [v, b.get(k)] as const))
-      : differ;
+  if (a.size === 0) return settled;
 
-  return sameKeys(a, b, keys) ? settled : differ;
+  const pairs: Array<Pair> = [];
+
+  for (const [k, v] of a) {
+    if (Predicate.isObjectOrArray(k) || Predicate.isFunction(k)) {
+      return sameKeys(a, b, keys) ? settled : differ;
+    }
+
+    if (!b.has(k)) return differ;
+
+    pairs.push([v, b.get(k)]);
+  }
+
+  return Option.some(pairs);
 };
 
 const setLevel = (a: ReadonlySet<Node>, b: ReadonlySet<Node>, keys: Keys) => {
@@ -302,6 +338,8 @@ const levelOf = (a: Container, b: Container, keys: Keys): Level => {
  *   values do.
  */
 export const sameValue = (left: Node, right: Node) => {
+  if (sameLeaf(left, right)) return true;
+
   // Objects already met, by the objects each was compared with.
   const met = new Map<Node, Set<Node>>();
   const keys = keysOf();

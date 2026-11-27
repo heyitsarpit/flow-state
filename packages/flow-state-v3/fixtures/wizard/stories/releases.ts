@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -262,7 +263,7 @@ const DAY = "1970-01-02";
  * records are put back before the tab reloads into this release.
  */
 export const confirmingOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(wizardConfirmingSetup, { id, fixtures: [BookingFake] })
+  Story.app(wizardConfirmingSetup, { id, fixtures: [BookingFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -273,6 +274,7 @@ export const confirmingOver = (id: string, stored: ReadonlyMap<string, string>) 
 export const confirmingInUse = Story.app(wizardConfirmingSetup, {
   id: "wizard/release-confirming",
   fixtures: [BookingFake],
+  runRules,
 })
   .ensure(confirmingBooking)
   .ensure(savedPicker)
@@ -311,7 +313,11 @@ export const confirmingRecords: ReadonlyArray<readonly [string, string]> = [
  */
 export const releaseSamples = samplesOf({
   id: "wizard-releases",
-  story: Story.app(wizardGrownSetup, { id: "wizard-releases/samples", fixtures: [BookingFake] }),
+  story: Story.app(wizardGrownSetup, {
+    id: "wizard-releases/samples",
+    fixtures: [BookingFake],
+    runRules,
+  }),
   names: { setup: "wizardGrownSetup", fixtures: ["BookingFake"] },
   actors: { booking, picker },
   servers: { Inspections },

@@ -5,12 +5,15 @@ import type { EventOf, Parts } from "../../derive.ts";
 import type { EmitEntryOf } from "../../emit-types.ts";
 import type { Values } from "../../core/compiled.ts";
 import { flowError, flowErrorOf, foreignActorRef, invalid, raise } from "../../error.ts";
+import { isMade } from "../../made.ts";
+import { type RuleIdsOfMachine, ruleIdOfToken, type RuleToken } from "../../rules.ts";
 import {
   actorIdOf,
   type ActorRef,
   type App,
   configOf,
   type DefsOf,
+  type MachineOf,
   machineOf,
   type RuntimeSetup,
 } from "../runtime.ts";
@@ -18,6 +21,7 @@ import type { FakeWorld } from "./fake.ts";
 import {
   attempt,
   type Reload,
+  type RuleSwitch,
   run,
   runForked,
   runOver,
@@ -31,11 +35,21 @@ import {
   DEFAULT_TAB,
   type Inflight,
   isTab,
+  scriptFault,
   Step,
   StepData,
   type Tab,
   type WorldWord,
 } from "./steps.ts";
+import {
+  type Broken,
+  type Expect,
+  judgeAndRecord,
+  passedVerdict,
+  type Rule,
+  StoryFailed,
+  type ToolingRule,
+} from "./verdict.ts";
 import { overridesBy } from "../wiring.ts";
 import { door, entry } from "../../entry.ts";
 import { compiledOf } from "../../compiled-of.ts";
@@ -159,6 +173,248 @@ export type Death = {
 };
 
 /**
+ * A rule identifier accepted by Story `.rules(...)`: either a typed `RuleToken` or a switchable
+ * tooling rule (`"UnusedWireRule" | "CleanupLeft" | "PublicationDrift"`).
+ */
+export type StoryRuleId<Ids extends string = string> =
+  | RuleToken<Ids>
+  | Exclude<ToolingRule, "RuleThrew" | "TerminalLeft">;
+
+/**
+ * Expected failure filter accepted in Story `.rules({ expectBroken })`: either a bare rule token or
+ * a narrowed record matching step, actor, or predicate.
+ */
+export type StoryExpect<Ids extends string = string> =
+  | StoryRuleId<Ids>
+  | {
+      readonly rule: StoryRuleId<Ids>;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- omitted step matches breaks at any step
+      readonly step?: number;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- omitted actor matches breaks on any actor
+      readonly actor?: ActorRef;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- omitted where accepts all matching breaks
+      readonly where?: (b: Broken) => boolean;
+    };
+
+/**
+ * Options accepted by Story `.rules(...)` on `Story`, `MachineStory`, and `FragmentStory`.
+ */
+export type StoryRulesOptions<Ids extends string = string> = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- omitted expectBroken keeps expectations empty
+  readonly expectBroken?: ReadonlyArray<StoryExpect<Ids>>;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- omitted off leaves all rules active
+  readonly off?: "all" | ReadonlyArray<StoryRuleId<Ids>>;
+};
+
+/**
+ * All rule identifier tokens declared across an `App`'s machines and placed fragments.
+ */
+export type RuleIdsOfApp<A extends App> = string extends keyof A["machines"]
+  ? never
+  : {
+      readonly [K in keyof A["machines"]]: RuleIdsOfMachine<MachineOf<A["machines"][K]>>;
+    }[keyof A["machines"]];
+
+const storySwitches = new WeakMap<Pick<Scripted<string>, "id" | typeof SubjectId>, RuleSwitch>();
+
+/**
+ * Records the compiled verdict {@link RuleSwitch} for a constructed Story so `forkReloads` judges
+ * the own Story run as authored while dropping `expectBroken` from reload forks.
+ */
+export const registerStorySwitch = (
+  story: Pick<Scripted<string>, "id" | typeof SubjectId>,
+  sw: RuleSwitch,
+) => {
+  storySwitches.set(story, sw);
+
+  return story;
+};
+
+/**
+ * Retrieves the verdict {@link RuleSwitch} recorded on a constructed Story, defaulting to its
+ * subject's `off` settings with no expected breaks.
+ */
+export const switchOfStory = (story: Pick<Scripted<string>, "id" | typeof SubjectId>) =>
+  storySwitches.get(story) ?? {
+    expectBroken: [],
+    off: story[SubjectId].off.ids,
+    allOff: story[SubjectId].off.all,
+  };
+
+const TOOLING_SWITCHABLE: ReadonlySet<string> = new Set([
+  "UnusedWireRule",
+  "CleanupLeft",
+  "PublicationDrift",
+]);
+
+const EXPECT_KEYS: ReadonlySet<string> = new Set(["rule", "step", "actor", "where"]);
+
+const unwrapStoryRuleId = (
+  // FLOW_STATE_ALLOW_UNKNOWN: inspects runtime RuleToken or tooling rule name passed to Story.rules.
+  ref: unknown,
+  field: string,
+) => {
+  if (Predicate.isString(ref)) {
+    if (TOOLING_SWITCHABLE.has(ref)) return ref;
+
+    return scriptFault(
+      `${field}: "${ref}" is not an allowed rule token or switchable tooling rule`,
+    );
+  }
+
+  return Option.getOrElse(ruleIdOfToken(ref), () =>
+    scriptFault(`${field}: expected a rule token or switchable tooling rule`),
+  );
+};
+
+const validateExpectRecord = (record: Readonly<Record<string, unknown>>) => {
+  for (const key of Object.keys(record)) {
+    if (!EXPECT_KEYS.has(key)) {
+      scriptFault(`rules.expectBroken: unknown field "${key}"`);
+    }
+  }
+};
+
+const validateExpectStep = (
+  // FLOW_STATE_ALLOW_UNKNOWN: inspects untrusted step field on StoryExpect entry.
+  step: unknown,
+) => {
+  if (step === undefined) return;
+
+  if (!Predicate.isNumber(step) || !Number.isInteger(step) || step < 0) {
+    scriptFault("rules.expectBroken.step must be a non-negative integer");
+  }
+};
+
+const validateExpectActorAndWhere = (
+  // FLOW_STATE_ALLOW_UNKNOWN: inspects untrusted actor field on StoryExpect entry.
+  actor: unknown,
+  // FLOW_STATE_ALLOW_UNKNOWN: inspects untrusted where predicate on StoryExpect entry.
+  where: unknown,
+) => {
+  if (actor !== undefined && !isMade("ref")(actor)) {
+    scriptFault("rules.expectBroken.actor must be an ActorRef");
+  }
+
+  if (where !== undefined && !Predicate.isFunction(where)) {
+    scriptFault("rules.expectBroken.where must be a function");
+  }
+};
+
+const parseStoryExpectEntry = (
+  // FLOW_STATE_ALLOW_UNKNOWN: inspects untrusted StoryExpect entry passed to Story.rules.
+  entry: unknown,
+) => {
+  if (Predicate.isString(entry) || Option.isSome(ruleIdOfToken(entry))) {
+    return { rule: unwrapStoryRuleId(entry, "expectBroken") };
+  }
+
+  if (!Predicate.isObject(entry) || Array.isArray(entry)) {
+    return scriptFault("rules.expectBroken entry must be a rule token or { rule, ... } object");
+  }
+
+  const record: Partial<{
+    readonly rule: unknown;
+    readonly step: number;
+    readonly actor: ActorRef;
+    readonly where: (b: Broken) => boolean;
+  }> &
+    Readonly<Record<string, unknown>> = entry;
+
+  validateExpectRecord(record);
+
+  const rule = unwrapStoryRuleId(record.rule, "expectBroken.rule");
+
+  validateExpectStep(record.step);
+  validateExpectActorAndWhere(record.actor, record.where);
+
+  const base: Expect = { rule };
+  const withStep: Expect = record.step === undefined ? base : { ...base, step: record.step };
+
+  const withActor: Expect =
+    record.actor === undefined ? withStep : { ...withStep, actor: record.actor };
+
+  return record.where === undefined ? withActor : { ...withActor, where: record.where };
+};
+
+const validateRuleOptions = (options: StoryRulesOptions) => {
+  if (!Predicate.isObject(options) || Array.isArray(options)) {
+    scriptFault("rules options must be an object");
+  }
+
+  for (const key of Object.keys(options)) {
+    if (key !== "expectBroken" && key !== "off") {
+      scriptFault(`rules: unknown field "${key}"`);
+    }
+  }
+
+  if (options.expectBroken !== undefined && !Array.isArray(options.expectBroken)) {
+    scriptFault("rules.expectBroken must be an array");
+  }
+};
+
+const resolveOffSwitch = (
+  currentOff: ReadonlyArray<string>,
+  currentAllOff: boolean,
+  offOption: StoryRulesOptions["off"],
+) => {
+  if (offOption === "all") {
+    return { nextOff: [...currentOff], nextAllOff: true };
+  }
+
+  const nextOff = [...currentOff];
+
+  if (offOption === undefined) {
+    return { nextOff, nextAllOff: currentAllOff };
+  }
+
+  if (!Array.isArray(offOption)) {
+    return scriptFault('rules.off must be "all" or an array');
+  }
+
+  for (const ref of offOption) nextOff.push(unwrapStoryRuleId(ref, "off"));
+
+  return { nextOff, nextAllOff: currentAllOff };
+};
+
+const assertNoRuleSwitchOverlap = (
+  expectBroken: ReadonlyArray<Expect>,
+  offSet: ReadonlySet<string>,
+  allOff: boolean,
+) => {
+  if (allOff && expectBroken.length > 0) {
+    scriptFault('rules: cannot use off: "all" together with expectBroken');
+  }
+
+  for (const exp of expectBroken) {
+    if (offSet.has(exp.rule)) {
+      scriptFault(`rules: "${exp.rule}" cannot appear in both expectBroken and off`);
+    }
+  }
+};
+
+/**
+ * Validates and merges a Story `.rules(options)` call with existing switch state, rejecting
+ * unknown keys or overlapping rules between `expectBroken` and `off`.
+ */
+export const mergeStoryRules = (current: RuleSwitch, options: StoryRulesOptions) => {
+  validateRuleOptions(options);
+
+  const incomingExpect = (options.expectBroken ?? []).map(parseStoryExpectEntry);
+  const { nextOff, nextAllOff } = resolveOffSwitch(current.off, current.allOff, options.off);
+  const nextExpect = [...current.expectBroken, ...incomingExpect];
+  const offSet = new Set(nextOff);
+
+  assertNoRuleSwitchOverlap(nextExpect, offSet, nextAllOff);
+
+  return {
+    expectBroken: nextExpect,
+    off: [...offSet],
+    allOff: nextAllOff,
+  };
+};
+
+/**
  * A scripted run of an app over fakes: inert data until `run()`. Each step word returns a new
  * Story with one more step; `Names` are its checkpoints' names.
  */
@@ -166,48 +422,52 @@ export type Death = {
 export interface Story<
   Names extends string = never,
   Ds extends AnyDefinition = AnyDefinition,
-> extends ActorWords<Story<Names, Ds>, Ds> {
+  RuleIds extends string = never,
+> extends ActorWords<Story<Names, Ds, RuleIds>, Ds> {
   readonly [StoryId]: string;
   readonly [SubjectId]: Subject;
   readonly id: string;
   readonly steps: Steps<Names>;
+  readonly rules: (options: StoryRulesOptions<RuleIds>) => Story<Names, Ds, RuleIds>;
   readonly disposeRuntime: (
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Runtime's public option: an omitted option keeps saved data
     options?: { readonly forget?: true },
-  ) => Story<Names, Ds>;
-  readonly world: (...words: ReadonlyArray<WorldWord>) => Story<Names, Ds>;
-  readonly advance: (duration: Duration.Input) => Story<Names, Ds>;
+  ) => Story<Names, Ds, RuleIds>;
+  readonly world: (...words: ReadonlyArray<WorldWord>) => Story<Names, Ds, RuleIds>;
+  readonly advance: (duration: Duration.Input) => Story<Names, Ds, RuleIds>;
   // The default tab's reload with options, or a tab's.
   readonly reload: {
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
-    (options?: ReloadOptions): Story<Names, Ds>;
+    (options?: ReloadOptions): Story<Names, Ds, RuleIds>;
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
-    (tab?: Tab, options?: ReloadOptions): Story<Names, Ds>;
+    (tab?: Tab, options?: ReloadOptions): Story<Names, Ds, RuleIds>;
   };
   // The default tab's death with options, or a tab's.
   readonly closeTab: {
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
-    (options?: Death): Story<Names, Ds>;
+    (options?: Death): Story<Names, Ds, RuleIds>;
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts, lint-bomb/no-optional-domain-properties -- the page word's default tab and options
-    (tab?: Tab, options?: Death): Story<Names, Ds>;
+    (tab?: Tab, options?: Death): Story<Names, Ds, RuleIds>;
   };
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
-  readonly hide: (tab?: Tab) => Story<Names, Ds>;
+  readonly hide: (tab?: Tab) => Story<Names, Ds, RuleIds>;
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
-  readonly show: (tab?: Tab) => Story<Names, Ds>;
+  readonly show: (tab?: Tab) => Story<Names, Ds, RuleIds>;
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
-  readonly freeze: (tab?: Tab) => Story<Names, Ds>;
+  readonly freeze: (tab?: Tab) => Story<Names, Ds, RuleIds>;
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab
-  readonly resume: (tab?: Tab) => Story<Names, Ds>;
+  readonly resume: (tab?: Tab) => Story<Names, Ds, RuleIds>;
   readonly openTab: <N extends string = never>(
     tab: Tab,
     build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>,
-  ) => Story<Names | N, Ds>;
+  ) => Story<Names | N, Ds, RuleIds>;
   readonly inTab: <N extends string = never>(
     tab: Tab,
     build: (scope: TabScope<never, Ds>) => TabScope<N, Ds>,
-  ) => Story<Names | N, Ds>;
-  readonly checkpoint: <N extends string>(name: N & NewName<N, Names>) => Story<Names | N, Ds>;
+  ) => Story<Names | N, Ds, RuleIds>;
+  readonly checkpoint: <N extends string>(
+    name: N & NewName<N, Names>,
+  ) => Story<Names | N, Ds, RuleIds>;
   readonly run: {
     (): Promise<StoryRun<Names, Ds>>;
     <N extends string>(options: { readonly steps: Steps<N> }): Promise<StoryRun<N, Ds>>;
@@ -302,11 +562,16 @@ export const readRunOptions = (
  * fixtures from their merged subject.
  */
 // RETURN_TYPE: the Story contract its chained steps return.
-export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
+export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extends string = never>(
   subject: Subject,
   id: string,
   first: ReadonlyArray<Step> = [],
-): Story<never, Ds> => {
+  ruleSwitch: RuleSwitch = {
+    expectBroken: [],
+    off: subject.off.ids,
+    allOff: subject.off.all,
+  },
+): Story<never, Ds, RuleIds> => {
   // A Story's ref names an identity only of a machine its app runs.
   const own = (ref: ActorRef) => {
     if (Object.values(subject.config.app.machines).some((e) => machineOf(e) === ref.machine))
@@ -372,18 +637,31 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
     build(scope<never>([])).steps;
 
   // RETURN_TYPE: each step returns the Story contract with its names so far.
-  const chain = <Names extends string>(steps: ReadonlyArray<Step>): Story<Names, Ds> => {
-    const next = (step: Step) => chain<Names>([...steps, step]);
+  const chain = <Names extends string>(
+    steps: ReadonlyArray<Step>,
+    activeSubject: Subject,
+    activeSwitch: RuleSwitch,
+  ): Story<Names, Ds, RuleIds> => {
+    const next = (step: Step) => chain<Names>([...steps, step], activeSubject, activeSwitch);
 
     // A page word's tab and options: `(options)` names the default tab.
     const page = <O>(given: Tab | O, more: O) =>
       isTab(given) ? { tab: given, options: more } : { tab: DEFAULT_TAB, options: given };
 
-    return {
-      [StoryId]: subject.config.app.id,
-      [SubjectId]: subject,
+    const builtStory: Story<Names, Ds, RuleIds> = {
+      [StoryId]: activeSubject.config.app.id,
+      [SubjectId]: activeSubject,
       id,
       steps,
+      rules: entry("Story.rules", (options) => {
+        const merged = mergeStoryRules(activeSwitch, options);
+
+        return chain<Names>(
+          steps,
+          { ...activeSubject, off: { ids: merged.off, all: merged.allOff } },
+          merged,
+        );
+      }),
       ...words(next),
       disposeRuntime: entry("Story.disposeRuntime", (options) =>
         next(StepData.disposeRuntime({ forget: options?.forget === true })),
@@ -411,26 +689,39 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
       freeze: entry("Story.freeze", (tab = DEFAULT_TAB) => next(StepData.freeze({ tab }))),
       resume: entry("Story.resume", (tab = DEFAULT_TAB) => next(StepData.resume({ tab }))),
       openTab: entry("Story.openTab", (tab, build) =>
-        chain([...steps, StepData.openTab({ tab, steps: built(build) })]),
+        chain(
+          [...steps, StepData.openTab({ tab, steps: built(build) })],
+          activeSubject,
+          activeSwitch,
+        ),
       ),
       inTab: entry("Story.inTab", (tab, build) =>
-        chain([...steps, StepData.inTab({ tab, steps: built(build) })]),
+        chain(
+          [...steps, StepData.inTab({ tab, steps: built(build) })],
+          activeSubject,
+          activeSwitch,
+        ),
       ),
       checkpoint: entry("Story.checkpoint", (name) =>
-        chain([...steps, StepData.checkpoint({ name })]),
+        chain([...steps, StepData.checkpoint({ name })], activeSubject, activeSwitch),
       ),
-      run: door<Story<Names, Ds>["run"]>("Story.run", (given: unknown) => {
+      run: door<Story<Names, Ds, RuleIds>["run"]>("Story.run", (given: unknown) => {
         const chosen = readRunOptions(given);
 
         return Option.match(chosen, {
-          onNone: () => run<Names>(subject, id, steps, Option.none()),
-          onSome: ({ steps: custom, seed }) => run<Names>(subject, id, custom, seed),
+          onNone: () => run<Names>(activeSubject, id, steps, Option.none(), activeSwitch),
+          onSome: ({ steps: custom, seed }) =>
+            run<Names>(activeSubject, id, custom, seed, activeSwitch),
         }).then(ranBy<Names, Ds>);
       }),
     };
+
+    registerStorySwitch(builtStory, activeSwitch);
+
+    return builtStory;
   };
 
-  return chain(first);
+  return chain(first, subject, ruleSwitch);
 };
 
 /**
@@ -443,7 +734,7 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
  *
  * **Details**
  *
- * `Story.app(setup, { id, fixtures, world })` takes the app's `runtimeSetup`; the fixtures replace
+ * `Story.app(setup, { id, fixtures, world, runRules })` takes the app's `runtimeSetup`; the fixtures replace
  * its services, and must provide every service its contracts list, each once. `world` words apply
  * before the tab first opens. `run()` drives the real Runtime in one tab, `main`: Effect's
  * scheduler over a task list drained after every step, and Effect's `TestClock`, so time moves only
@@ -458,9 +749,10 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition>(
  *
  * **Gotchas**
  *
- * - A fault of the script rejects `run()` with `StoryFailed`: a release with nothing held, a hold,
- *   drop or refuse never used, a repeated checkpoint name, a handler or control that throws, a tab
- *   that does not boot or stays busy, and a Runtime step after `disposeRuntime`.
+ * - A failed rule verdict rejects `run()` with `StoryFailed` carrying both `{ verdict, run }`; a
+ *   fault of the script (a release with nothing held, a hold/drop/refuse never used, a repeated
+ *   checkpoint name, a handler or control that throws, a tab that does not boot or stays busy, a
+ *   Runtime step after `disposeRuntime`) rejects with `StoryScriptFault`.
  * - A fixture must not resume a fiber from a host Promise: a run never yields to the host.
  */
 export const Story = {
@@ -474,18 +766,21 @@ export const Story = {
       options: {
         readonly id: string;
         readonly fixtures: Fx & Covering<R, Fx>;
+        readonly runRules: ReadonlyArray<Rule>;
         // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted option takes its default
         readonly world?: ReadonlyArray<WorldWord>;
       },
-    ): Story<never, DefsOf<A>> => {
-      const subject = {
+    ): Story<never, DefsOf<A>, RuleIdsOfApp<A>> => {
+      const subject: Subject = {
         config: configOf(setup),
         fixtures: options.fixtures,
         world: options.world ?? [],
+        runRules: options.runRules,
+        off: { ids: [], all: false },
         focus: Option.none(),
       };
 
-      return storyOf<DefsOf<A>>(subject, options.id);
+      return storyOf<DefsOf<A>, RuleIdsOfApp<A>>(subject, options.id);
     },
   ),
 };
@@ -570,8 +865,28 @@ export const forkReloads = entry(
 
     yield* forkAt(story.steps.length);
 
-    const run = yield* attempt(() => ranBy<Names, Ds>(own.finish().run));
+    const ownRun = yield* attempt(() => ranBy<Names, Ds>(own.finish().run));
 
-    return run;
+    const ownSwitch = storySwitches.get(story) ?? {
+      expectBroken: [],
+      off: subject.off.ids,
+      allOff: subject.off.all,
+    };
+
+    yield* attempt(() => {
+      const verdict = judgeAndRecord(
+        ownRun,
+        subject.runRules,
+        { expectBroken: ownSwitch.expectBroken, off: ownSwitch.off },
+        ownSwitch.allOff || subject.off.all,
+      );
+
+      if (!passedVerdict(verdict)) {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- forkReloads fails synchronously when own run verdict fails
+        throw new StoryFailed({ verdict, run: ownRun });
+      }
+    });
+
+    return ownRun;
   }),
 );

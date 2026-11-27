@@ -84,6 +84,7 @@ const savedText = async () => {
   const run = await Story.app(original.setup, {
     id: "draft/edit-source",
     fixtures: [DocsFake, ImagesFake],
+    runRules: [],
   })
     .ensure(original.ref)
     .send(original.ref, original.open)
@@ -100,12 +101,13 @@ const savedText = async () => {
 };
 
 // Whether the edited build's boot keeps the original's saved entry.
-const keptBy = async (edited: ReturnType<typeof build>) => {
+const keptBy = async <A>(edited: ReturnType<typeof build<A>>) => {
   const [key, text] = await savedText();
 
   const run = await Story.app(edited.setup, {
     id: "draft/edit-target",
     fixtures: [DocsFake, ImagesFake],
+    runRules: [],
   })
     .world(Fake.storage.put(key, text))
     .reload({ reattach: false })

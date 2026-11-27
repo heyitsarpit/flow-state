@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story, type WorldWord } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Git } from "../../services/git/server/git.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
 import { cancelClient, lanesSetup, latestClient, serializeClient } from "../app.ts";
@@ -8,7 +9,8 @@ import { GitFakeSteadfast, GitFakeUnanswered } from "../server/layer.ts";
 /**
  * The lanes app over the Git port fake, with no steps yet: every lanes Story starts here.
  */
-export const lanesStory = (id: string) => Story.app(lanesSetup, { id, fixtures: [GitFake] });
+export const lanesStory = (id: string) =>
+  Story.app(lanesSetup, { id, fixtures: [GitFake], runRules });
 
 const flow = { repo: "flow" };
 
@@ -289,7 +291,7 @@ export const nearBound = Array.from({ length: 12 })
   .checkpoint("settled");
 
 const unanswered = (id: string) =>
-  Story.app(lanesSetup, { id, fixtures: [GitFakeUnanswered] }).ensure(cancelClient);
+  Story.app(lanesSetup, { id, fixtures: [GitFakeUnanswered], runRules }).ensure(cancelClient);
 
 /**
  * A cancel-policy lane whose host never answers: 4,200 events that each cancel the head and commit
@@ -315,7 +317,7 @@ export const stressDisplacedPastItems = () =>
  * the reload keeps them.
  */
 export const displacedOnWire = () =>
-  Story.app(lanesSetup, { id: "lanes/displaced-on-wire", fixtures: [GitFakeSteadfast] })
+  Story.app(lanesSetup, { id: "lanes/displaced-on-wire", fixtures: [GitFakeSteadfast], runRules })
     .ensure(cancelClient)
     .world(Git.sync.hold())
     .send(cancelClient, commit)

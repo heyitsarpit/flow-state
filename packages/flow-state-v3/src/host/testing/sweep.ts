@@ -3,19 +3,92 @@ import { Data, Formatter, Option, Predicate, Result } from "effect";
 import { RuntimeDefaults } from "../../core/defaults.ts";
 import type { Phase } from "../../core/world.ts";
 import { type ActorId, actorKey, sameActor } from "../../core/world.ts";
-import {
-  closing,
-  generateSource,
-  inconclusiveOf,
-  pendingOf,
-  quieting,
-  runSource,
-} from "./generate.ts";
+import { closing, generateSource, pendingOf, quieting, runSource } from "./generate.ts";
 import type { Source, StoryRun, View } from "./run.ts";
-import { type Property, print, type Samples } from "./samples.ts";
+import { print, type Samples } from "./samples.ts";
 import { endpointOf } from "./fake.ts";
-import { Step, StepData, StoryFailed, WorldWord } from "./steps.ts";
+import { Step, StepData, StoryScriptFault, WorldWord } from "./steps.ts";
+import { SubjectId } from "./story.ts";
+import {
+  attachRunToolingMeta,
+  Horizon,
+  judgeAndRecord,
+  type Rule,
+  runToolingMetaOf,
+} from "./verdict.ts";
 import { entry } from "../../entry.ts";
+
+const horizonOfSweep = (pending: ReadonlyArray<string>, evidenceCount: number) => {
+  if (pending.length > 0) return Option.some(Horizon.Pending({ pending }));
+
+  if (evidenceCount === 0) return Option.some(Horizon.NoEvidence());
+
+  return Option.none<Horizon>();
+};
+
+const judgeSweepRun = (
+  samples: Samples,
+  run: StoryRun,
+  properties: ReadonlyArray<Rule>,
+  pending: ReadonlyArray<string>,
+) => {
+  const subject = samples.story[SubjectId];
+  const horizon = horizonOfSweep(pending, run.evidence.length);
+
+  const maybeMeta = runToolingMetaOf(run);
+
+  if (Option.isSome(maybeMeta)) {
+    attachRunToolingMeta(run, {
+      ...maybeMeta.value,
+      unused: [],
+      horizon,
+    });
+  }
+
+  const combinedRules = [...subject.runRules];
+  const seen = new Set<Rule>(combinedRules);
+
+  for (const p of properties) {
+    if (!seen.has(p)) {
+      seen.add(p);
+      combinedRules.push(p);
+    }
+  }
+
+  const verdict = judgeAndRecord(
+    run,
+    combinedRules,
+    { expectBroken: [], off: subject.off.ids },
+    subject.off.all,
+  );
+
+  const breaches = verdict.broken.map((b) =>
+    b.summary.startsWith(b.rule) ? b.summary : `${b.rule}: ${b.summary}`,
+  );
+
+  if (Option.isSome(verdict.unfinished)) {
+    breaches.push(`unfinished: ${verdict.unfinished.value}`);
+  }
+
+  if (Option.isSome(verdict.inconclusive)) {
+    Horizon.$match(verdict.inconclusive.value, {
+      Pending: ({ pending: left }) => {
+        for (const p of left) breaches.push(`inconclusive: ${p} at the horizon`);
+      },
+      NoEvidence: () => {
+        breaches.push("inconclusive: the run recorded no evidence");
+      },
+      Unshared: () => {
+        breaches.push("inconclusive: no step touched two fixtures");
+      },
+      Arbitrary: ({ reason }) => {
+        breaches.push(`inconclusive: ${reason}`);
+      },
+    });
+  }
+
+  return breaches;
+};
 
 /**
  * The phases a write's head can stand in, as the pair sweep crosses them.
@@ -313,7 +386,7 @@ const tryCell = (
   } catch (fault) {
     // A drive that does not replay can fail its own script (a release with nothing held) before
     // the fault is given: that cell is unreached, not a fault of the sweep.
-    if (fault instanceof StoryFailed && CellRun.$is("Driving")(run))
+    if (fault instanceof StoryScriptFault && CellRun.$is("Driving")(run))
       return { steps: reach.prefix, run: Option.none(), fired: false, replayed: false, pending };
 
     // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a script fault after the fault is given is a defect of the sweep, never a finding about the app
@@ -327,7 +400,7 @@ const cellOf = (
   phase: Phase["_tag"],
   fault: Fault,
   reach: Reach,
-  properties: ReadonlyArray<Property>,
+  properties: ReadonlyArray<Rule>,
 ): Cell => {
   const id = `${samples.id}/${phase}-${fault.replaceAll(" ", "-")}`;
 
@@ -354,10 +427,7 @@ const cellOf = (
         phase,
         fault,
         outcome: CellOutcome.Reached({
-          breaches: [
-            ...properties.flatMap((p) => p.breaches(reached)),
-            ...inconclusiveOf(reached, pending).flatMap((v) => v.breaches),
-          ],
+          breaches: judgeSweepRun(samples, reached, properties, pending),
           story: print(samples, id, steps),
         }),
       }),
@@ -593,7 +663,7 @@ const runSequence = (
   samples: Samples,
   id: string,
   words: ReadonlyArray<Word>,
-  properties: ReadonlyArray<Property>,
+  properties: ReadonlyArray<Rule>,
 ) => {
   const queue: Array<Step> = samples.actors.map(({ actor, context }) =>
     StepData.ensure({ actor, context }),
@@ -629,7 +699,7 @@ const runSequence = (
   const ran = Result.try(() => runSource(samples, id, source, true));
 
   if (Result.isFailure(ran)) {
-    if (ran.failure instanceof StoryFailed) return Option.none();
+    if (ran.failure instanceof StoryScriptFault) return Option.none();
 
     // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a defect of the run is the sweep's, never a finding about the app
     throw ran.failure;
@@ -642,10 +712,7 @@ const runSequence = (
     run,
     summary: state.summary,
     story: print(samples, id, steps),
-    breaches: [
-      ...properties.flatMap((p) => p.breaches(run)),
-      ...inconclusiveOf(run, state.pending).flatMap((v) => v.breaches),
-    ],
+    breaches: judgeSweepRun(samples, run, properties, state.pending),
   });
 };
 
@@ -702,7 +769,7 @@ const gathered = () => ({
 
 // The sequences of a samples set, breadth first from its start, each depth extending only the
 // sequences that reached a new summary, until a depth reaches none or `depth` is run.
-const sequencesOf = (samples: Samples, properties: ReadonlyArray<Property>, depth: number) => {
+const sequencesOf = (samples: Samples, properties: ReadonlyArray<Rule>, depth: number) => {
   const words = lifecycleWords(samples);
   const extension = Option.fromUndefinedOr(words.find((w) => w.label === "reload"));
   const seen = gathered();
@@ -849,16 +916,16 @@ export const pairSweep = entry(
   <Ds extends AnyDefinition>(
     samples: Samples<Ds>,
     options: {
-      readonly properties: ReadonlyArray<Property<string, Ds>>;
+      readonly properties: ReadonlyArray<Rule<string, Ds>>;
       readonly seeds: ReadonlyArray<number>;
       readonly stopAt: ReadonlyArray<Phase["_tag"]>;
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public option: a sweep with no depth runs its cells alone
       readonly depth?: number;
     },
   ): PairSwept => {
-    // SAFETY: each property reads runs drawn from samples of Ds, which is every run the sweep judges.
+    // SAFETY: each rule reads runs drawn from samples of Ds, which is every run the sweep judges.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the sweep runs erased; its runs are the samples' own
-    const properties = options.properties as ReadonlyArray<Property>;
+    const properties = options.properties as ReadonlyArray<Rule>;
     const found = new Map<string, Reach>();
 
     for (const seed of options.seeds)

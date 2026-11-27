@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { checked } from "../rules/rules.ts";
 import { ReadRow } from "../../src/index.ts";
 import {
   ChatQueue,
@@ -18,7 +17,7 @@ import {
 
 describe("Operations O6: write rows carry attempt, progress, and serialize outstanding; keyed rows are lists", () => {
   it("Operations O6: serialize keyed write row exposes outstanding count and attempt handle as queue drains", async () => {
-    const run = checked(await serializedOutstandingStory.run());
+    const run = await serializedOutstandingStory.run();
 
     const withHead = run.checkpoints.withQueuedHead.read(queueActor);
 
@@ -62,7 +61,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
   });
 
   it("Operations O6: progress transaction carries contract progress and attempt without outstanding", async () => {
-    const run = checked(await uploadProgressRowStory.run());
+    const run = await uploadProgressRowStory.run();
     const uploading = run.checkpoints.uploadingInProgress.read(queueActor);
 
     expect(uploading).toBeDefined();
@@ -92,7 +91,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
   });
 
   it("Operations O6: unkeyed write O.x.get(operations) returns Option without key parameter", async () => {
-    const run = checked(await unkeyedHeartbeatStory.run());
+    const run = await unkeyedHeartbeatStory.run();
     const snap = run.checkpoints.withBeat.read(queueActor);
 
     expect(snap).toBeDefined();
@@ -110,7 +109,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
   });
 
   it("Operations O6: O.x.get reads ReadRow with typed data and key", async () => {
-    const run = checked(await multiKeyReadsStory.run());
+    const run = await multiKeyReadsStory.run();
     const snap = run.checkpoints.withBothKeys.read(cachedSearchActor);
 
     expect(snap).toBeDefined();

@@ -220,4 +220,29 @@ export const StepperMachine = machine(Stepper, ({ S, E, emits }) => {
       },
     },
   };
-});
+}).rules(({ S, E, turn }) => ({
+  invariants: {
+    HoldDirectionIsUnit: {
+      in: S.HOLD_REPEAT,
+      check: ({ memory }) => Math.abs(memory.held.direction) === 1,
+    },
+  },
+  turns: {
+    PressOnlyWhenEnabled: turn({
+      on: E.Press,
+      check: ({ before }) => !before.props.disabled,
+    }),
+    DisabledTickStops: turn({
+      on: E.Tick,
+      check: ({ before, after }) => !before.props.disabled || after.state === "HOLD_STOPPED",
+    }),
+    TypedStaysIdle: turn({
+      on: E.Typed,
+      check: ({ after }) => after.state === "IDLE",
+    }),
+    BlurLeavesToIdle: turn({
+      on: E.Blur,
+      check: ({ after }) => after.state === "IDLE",
+    }),
+  },
+}));

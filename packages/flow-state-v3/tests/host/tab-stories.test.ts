@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { mainFlow } from "../../fixtures/shop/app.ts";
 import type { Batch, StoryRun } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 
 // Each row imports its fixture inside the test, so a Story whose words are not built yet fails
 // its own rows only.
@@ -19,13 +18,13 @@ const reasonsOf = (run: StoryRun<string>, name: string) =>
 
 describe("shop/back-twice-close (Host T7; R5, R6, I9, I11)", () => {
   it('Host T7: under inflight "abort" the reopened flow is at PAY, never at the slot', async () => {
-    const run = checked(await (await shop()).backTwiceCloseAbort.run());
+    const run = await (await shop()).backTwiceCloseAbort.run();
 
     expect(run.checkpoints.reopened.read(mainFlow)?.state).toBe("PAY");
   });
 
   it('Host T7: under inflight "land" the reopened flow is at the method, never at the slot', async () => {
-    const run = checked(await (await shop()).backTwiceCloseLand.run());
+    const run = await (await shop()).backTwiceCloseLand.run();
 
     expect(run.checkpoints.reopened.read(mainFlow)?.state).toBe("SHIPPING.METHOD");
   });
@@ -33,13 +32,13 @@ describe("shop/back-twice-close (Host T7; R5, R6, I9, I11)", () => {
 
 describe("transfers/zombie-tab (Host R7)", () => {
   it("Host R16: the resumed tab's batch is refused fenced", async () => {
-    const run = checked(await (await transfers()).zombieTab.run());
+    const run = await (await transfers()).zombieTab.run();
 
     expect(reasonsOf(run, "main").at(-1)).toBe("fenced");
   });
 
   it("Host R16: the owner's records are never overwritten by the resumed tab: no batch of it lands after it resumes", async () => {
-    const run = checked(await (await transfers()).zombieTab.run());
+    const run = await (await transfers()).zombieTab.run();
     const resumed = run.steps.findIndex((s) => s._tag === "resume");
 
     expect(
@@ -52,7 +51,7 @@ describe("transfers/zombie-tab (Host R7)", () => {
 
 describe("transfers/last-opener-owns (Host R16)", () => {
   it("Host R16: with no locks, the first tab's transfer after the second opened is refused fenced", async () => {
-    const run = checked(await (await transfers()).lastOpenerOwns.run());
+    const run = await (await transfers()).lastOpenerOwns.run();
 
     expect(reasonsOf(run, "main").at(-1)).toBe("fenced");
   });
@@ -60,7 +59,7 @@ describe("transfers/last-opener-owns (Host R16)", () => {
 
 describe("session/second-tab (Host R7, I12)", () => {
   it("Host I12: the second tab saves nothing and the first tab's rename is the saved one", async () => {
-    const run = checked(await (await session()).workspaceSecondTab.run());
+    const run = await (await session()).workspaceSecondTab.run();
 
     expect(run.end.records.batches.filter((b) => b.tab.name === "second")).toEqual([]);
     expect(
@@ -72,7 +71,7 @@ describe("session/second-tab (Host R7, I12)", () => {
 
 describe("tab load and structure (fixtures: S8 churn under L4, L2)", () => {
   it("Host R7: eight tabs opened in turn each own the account once the last closed, and every transfer lands", async () => {
-    const run = checked(await (await transfers()).tabChurn.run());
+    const run = await (await transfers()).tabChurn.run();
 
     expect(
       run.end.records.batches.filter(
@@ -96,7 +95,7 @@ describe("tab load and structure (fixtures: S8 churn under L4, L2)", () => {
 
 describe("shop/second-tab-looks-again (Host R17: inTab; R7: Second)", () => {
   it("Host R17: inTab reads the second tab again after the first changed: it shows its own empty cart, the first tab two lines", async () => {
-    const run = checked(await (await shop()).secondTabLooksAgain.run());
+    const run = await (await shop()).secondTabLooksAgain.run();
     const { mainCart } = await import("../../fixtures/shop/app.ts");
 
     const lines = (name: "second again" | "first") =>

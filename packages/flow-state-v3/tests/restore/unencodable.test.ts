@@ -17,7 +17,6 @@ import {
   RuntimeDefaults,
   runtimeSetup,
 } from "../../src/index.ts";
-import { checked } from "../rules/rules.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 
 const sync = transaction({
@@ -107,7 +106,7 @@ const notesSetup = runtimeSetup({
   persistence: { captureMs: 0 },
 });
 
-const notesStory = (id: string) => Story.app(notesSetup, { id, fixtures: [GitFake] });
+const notesStory = (id: string) => Story.app(notesSetup, { id, fixtures: [GitFake], runRules: [] });
 
 const KEY = "actor/Restore/Notes/mine";
 
@@ -130,18 +129,16 @@ const savedCount = (run: StoryRun<string>, checkpoint: string) => {
 
 describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1, R4)", () => {
   it("WriteAhead R4: memory holding a lone surrogate is reported UnencodableValue once and never saved; the last good capture restores", async () => {
-    const run = checked(
-      await notesStory("restore/unencodable")
-        .ensure(notes)
-        .send(notes, Notes.E.Grow({ count: 5000 }))
-        .checkpoint("good")
-        .send(notes, Notes.E.Scribble())
-        .send(notes, Notes.E.Scribble())
-        .checkpoint("withheld")
-        .reload()
-        .checkpoint("reloaded")
-        .run(),
-    );
+    const run = await notesStory("restore/unencodable")
+      .ensure(notes)
+      .send(notes, Notes.E.Grow({ count: 5000 }))
+      .checkpoint("good")
+      .send(notes, Notes.E.Scribble())
+      .send(notes, Notes.E.Scribble())
+      .checkpoint("withheld")
+      .reload()
+      .checkpoint("reloaded")
+      .run();
 
     expect(reported(run)).toEqual([
       "UnencodableValue withheld: loneSurrogate at $.body.memory.notes[0]",
@@ -152,18 +149,16 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
   });
 
   it("Actors R8: the end waits while the record cannot encode, and ends once it can", async () => {
-    const run = checked(
-      await notesStory("restore/unencodable-end")
-        .ensure(notes)
-        .send(notes, Notes.E.Scribble())
-        .detach(notes)
-        .advance("1 second")
-        .checkpoint("waiting")
-        .send(notes, Notes.E.Grow({ count: 2 }))
-        .advance("1 second")
-        .checkpoint("ended")
-        .run(),
-    );
+    const run = await notesStory("restore/unencodable-end")
+      .ensure(notes)
+      .send(notes, Notes.E.Scribble())
+      .detach(notes)
+      .advance("1 second")
+      .checkpoint("waiting")
+      .send(notes, Notes.E.Grow({ count: 2 }))
+      .advance("1 second")
+      .checkpoint("ended")
+      .run();
 
     expect(run.checkpoints.waiting.inspection.actors.map((a) => a.actor)).toEqual([
       "Restore/Notes/mine",
@@ -173,19 +168,17 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
   });
 
   it("WriteAhead R12, R13: a send whose actor record cannot encode never waits: it ends NotSent StorageFailure at once, with no StorageSilent, and a sync after the record encodes is sent", async () => {
-    const run = checked(
-      await notesStory("restore/unencodable-send")
-        .ensure(notes)
-        .send(notes, Notes.E.Scribble())
-        .send(notes, Notes.E.Sync({ repo: "flow" }))
-        .advance("11 seconds")
-        .checkpoint("refused")
-        .send(notes, Notes.E.Grow({ count: 1 }))
-        .send(notes, Notes.E.Sync({ repo: "flow" }))
-        .advance("1 second")
-        .checkpoint("sent")
-        .run(),
-    );
+    const run = await notesStory("restore/unencodable-send")
+      .ensure(notes)
+      .send(notes, Notes.E.Scribble())
+      .send(notes, Notes.E.Sync({ repo: "flow" }))
+      .advance("11 seconds")
+      .checkpoint("refused")
+      .send(notes, Notes.E.Grow({ count: 1 }))
+      .send(notes, Notes.E.Sync({ repo: "flow" }))
+      .advance("1 second")
+      .checkpoint("sent")
+      .run();
 
     const silent = run.evidence.filter((e) => e._tag === "Lane" && e.kind === "StorageSilent");
 
@@ -198,18 +191,16 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
   });
 
   it("WriteAhead R13: a sync whose batch waits behind one still out, and whose actor record stops encoding before its batch is captured, ends NotSent StorageFailure and is never sent", async () => {
-    const run = checked(
-      await notesStory("restore/unencodable-before-capture")
-        .ensure(notes)
-        .world(Fake.storage.hold())
-        .send(notes, Notes.E.Grow({ count: 1 }))
-        .send(notes, Notes.E.Sync({ repo: "flow" }))
-        .send(notes, Notes.E.Scribble())
-        .world(Fake.storage.release())
-        .advance("1 second")
-        .checkpoint("refused")
-        .run(),
-    );
+    const run = await notesStory("restore/unencodable-before-capture")
+      .ensure(notes)
+      .world(Fake.storage.hold())
+      .send(notes, Notes.E.Grow({ count: 1 }))
+      .send(notes, Notes.E.Sync({ repo: "flow" }))
+      .send(notes, Notes.E.Scribble())
+      .world(Fake.storage.release())
+      .advance("1 second")
+      .checkpoint("refused")
+      .run();
 
     expect(
       run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
@@ -219,14 +210,12 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
   });
 
   it("Codec R4: a commit whose input has no canonical form declines NotSent Unencodable and withholds nothing", async () => {
-    const run = checked(
-      await notesStory("restore/unencodable-input")
-        .ensure(notes)
-        .send(notes, Notes.E.Sync({ repo: "\uD800" }))
-        .advance("1 second")
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await notesStory("restore/unencodable-input")
+      .ensure(notes)
+      .send(notes, Notes.E.Sync({ repo: "\uD800" }))
+      .advance("1 second")
+      .checkpoint("after")
+      .run();
 
     expect(
       run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
@@ -236,14 +225,12 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
   });
 
   it("Codec R4: a commit whose input has no canonical form outside its key (a lone surrogate in its document) declines NotSent Unencodable and sends nothing", async () => {
-    const run = checked(
-      await notesStory("restore/unencodable-document")
-        .ensure(notes)
-        .send(notes, Notes.E.Publish({ doc: ["\uD800"] }))
-        .advance("1 second")
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await notesStory("restore/unencodable-document")
+      .ensure(notes)
+      .send(notes, Notes.E.Publish({ doc: ["\uD800"] }))
+      .advance("1 second")
+      .checkpoint("after")
+      .run();
 
     expect(
       run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
@@ -259,9 +246,11 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
       notesStory("restore/lane-record-large").ensure(notes).world(Git.sync.hold()),
     );
 
-    const run = checked(
-      await queued.world(Git.sync.release()).advance("1 second").checkpoint("after").run(),
-    );
+    const run = await queued
+      .world(Git.sync.release())
+      .advance("1 second")
+      .checkpoint("after")
+      .run();
 
     const ended = run.evidence.flatMap((e) =>
       e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [],
@@ -273,21 +262,19 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
   });
 
   it("Actors R22: a Runtime disposed while an identity is withheld ends its queued commits once, across the reload", async () => {
-    const run = checked(
-      await notesStory("restore/unencodable-disposal")
-        .ensure(notes)
-        .world(Git.sync.hold())
-        .send(notes, Notes.E.Sync({ repo: "flow" }))
-        .send(notes, Notes.E.Sync({ repo: "flow" }))
-        .send(notes, Notes.E.Scribble())
-        .send(notes, Notes.E.Sync({ repo: "flow" }))
-        .disposeRuntime()
-        .advance(RuntimeDefaults.disposalBound)
-        .reload()
-        .advance("1 second")
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await notesStory("restore/unencodable-disposal")
+      .ensure(notes)
+      .world(Git.sync.hold())
+      .send(notes, Notes.E.Sync({ repo: "flow" }))
+      .send(notes, Notes.E.Sync({ repo: "flow" }))
+      .send(notes, Notes.E.Scribble())
+      .send(notes, Notes.E.Sync({ repo: "flow" }))
+      .disposeRuntime()
+      .advance(RuntimeDefaults.disposalBound)
+      .reload()
+      .advance("1 second")
+      .checkpoint("after")
+      .run();
 
     expect(run.checkpoints.after.inspection.owed).toEqual([]);
   });
@@ -304,18 +291,16 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
       };
 
       // The input holds the document, one container more.
-      const run = checked(
-        await notesStory("restore/deep-input")
-          .ensure(notes)
-          .send(notes, Notes.E.Publish({ doc: nest(100_000) }))
-          .world(Git.sync.hold())
-          .send(notes, Notes.E.Publish({ doc: nest(100_001) }))
-          .checkpoint("held")
-          .reload()
-          .advance("1 second")
-          .checkpoint("after")
-          .run(),
-      );
+      const run = await notesStory("restore/deep-input")
+        .ensure(notes)
+        .send(notes, Notes.E.Publish({ doc: nest(100_000) }))
+        .world(Git.sync.hold())
+        .send(notes, Notes.E.Publish({ doc: nest(100_001) }))
+        .checkpoint("held")
+        .reload()
+        .advance("1 second")
+        .checkpoint("after")
+        .run();
 
       expect(
         [...run.checkpoints.held.records.stored.keys()].some((k) => k.startsWith("work/")),

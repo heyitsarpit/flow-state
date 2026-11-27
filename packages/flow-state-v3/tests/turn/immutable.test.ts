@@ -77,7 +77,7 @@ const setup = runtimeSetup({
 
 describe("admitted values are immutable (Turn R24)", () => {
   it("Turn R24: a machine that changes its memory in place, an array, a Map, a Set or a Date, throws where it changes it in test: each turn is refused as its update's defect and memory keeps its last value, saved and restored", async () => {
-    const run = await Story.app(setup, { id: "immutable/scribble", fixtures: [] })
+    const run = await Story.app(setup, { id: "immutable/scribble", fixtures: [], runRules: [] })
       .ensure(notes)
       .send(notes, Notes.E.Add({ note: "one" }))
       .send(notes, Notes.E.Scribble({ note: "two" }))

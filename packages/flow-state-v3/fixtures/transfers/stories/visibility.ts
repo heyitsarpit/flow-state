@@ -1,5 +1,6 @@
 import { Duration } from "effect";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { bankPlannedQuietSetup, mainCustomer, orderOf, rent } from "../app.ts";
 import { Customer } from "../machines/customer.ts";
@@ -15,7 +16,7 @@ const INTERVAL_MS = Duration.toMillis(RuntimeDefaults.captureInterval);
  * the customer's account chosen and the rent open: every Story of a hidden page starts here.
  */
 export const quietStory = (id: string) =>
-  Story.app(bankPlannedQuietSetup, { id, fixtures: [BankFake, AccountsFake] })
+  Story.app(bankPlannedQuietSetup, { id, fixtures: [BankFake, AccountsFake], runRules })
     .ensure(mainCustomer)
     .ensure(rent)
     .send(mainCustomer, Customer.E.Choose({ account: "acct-1" }))

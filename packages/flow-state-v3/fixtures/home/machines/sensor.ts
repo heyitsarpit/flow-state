@@ -89,4 +89,18 @@ export const Sensor = trait(
       Recheck: {},
     },
   }),
-);
+).rules(({ E, turn }) => ({
+  invariants: {
+    NonNegativeFaults: ({ memory }) => memory.faults >= 0,
+  },
+  turns: {
+    PausedStays: turn({
+      on: E.Pause,
+      check: ({ after }) => after.memory.paused,
+    }),
+    FaultCountNeverDrops: turn({
+      on: E.Fault,
+      check: ({ before, after }) => after.memory.faults >= before.memory.faults,
+    }),
+  },
+}));

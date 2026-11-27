@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Effect, Layer, Ref, Schema } from "effect";
+import { Effect, Layer, Option, Ref, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { stories as payStories } from "../../fixtures/shop/stories/usual.ts";
 import { account, bank, bankSetup } from "../../fixtures/transfers/app.ts";
@@ -16,7 +16,7 @@ import {
   Fake,
   Story,
   StoryFailed,
-  StoryTurnLimit,
+  StoryScriptFault,
   type StoryRun,
 } from "../../src/host/testing/index.ts";
 import {
@@ -30,7 +30,8 @@ import {
   transaction,
 } from "../../src/index.ts";
 import { countingHostTimers } from "./timers.ts";
-import { checked } from "../rules/rules.ts";
+import { runRules } from "../../fixtures/rules.ts";
+import { brokenOf } from "../rules/rules.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 
 const endings = (evidence: StoryRun["evidence"]) =>
@@ -48,7 +49,13 @@ describe("Story", () => {
   it("is an inert chain: no Layer is built until run(), and a prefix is unchanged by its branches (Stories R1, R2, I1, I2)", async () => {
     const built = Ref.makeUnsafe(0);
     const counted = Layer.merge(BankFake, Layer.effectDiscard(Ref.update(built, (n) => n + 1)));
-    const prefix = Story.app(bankSetup, { id: "story/inert", fixtures: [counted] }).ensure(account);
+
+    const prefix = Story.app(bankSetup, {
+      id: "story/inert",
+      fixtures: [counted],
+      runRules,
+    }).ensure(account);
+
     const one = prefix.send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }));
     const two = prefix.send(account, Transfers.E.Send({ transferId: "t2", cents: 600 })).reload();
 
@@ -57,19 +64,22 @@ describe("Story", () => {
     expect(one.steps.map((s) => s._tag)).toEqual(["ensure", "send"]);
     expect(two.steps.map((s) => s._tag)).toEqual(["ensure", "send", "reload"]);
 
-    const ran = checked(await one.run());
+    const ran = await one.run();
+    expect(brokenOf(ran)).toEqual([]);
 
     expect(Ref.getUnsafe(built)).toBe(1);
     expect(endings(ran.evidence)).toEqual(["success success"]);
 
-    checked(await two.run());
+    expect(brokenOf(await two.run())).toEqual([]);
 
     expect(Ref.getUnsafe(built)).toBe(3);
   });
 
   it("runs its own steps given back as data like run() (Stories R2, I3)", async () => {
-    const first = checked(await usual.run());
-    const again = checked(await usual.run({ steps: usual.steps }));
+    const first = await usual.run();
+    const again = await usual.run({ steps: usual.steps });
+    expect(brokenOf(first)).toEqual([]);
+    expect(brokenOf(again)).toEqual([]);
 
     expect(endings(again.evidence)).toEqual(["success success", "success success"]);
     expect(again.evidence).toEqual(first.evidence);
@@ -90,13 +100,13 @@ describe("Story", () => {
       persistence: { captureMs: 0 },
     });
 
-    const run = checked(
-      await Story.app(counting, { id: "story/fixtures", fixtures: [BankFake] })
-        .ensure(account)
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .reload()
-        .run(),
-    );
+    const run = await Story.app(counting, { id: "story/fixtures", fixtures: [BankFake], runRules })
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .reload()
+      .run();
+
+    expect(brokenOf(run)).toEqual([]);
 
     expect(Ref.getUnsafe(setupBuilt)).toBe(0);
     expect(endings(run.evidence)).toEqual(["success success"]);
@@ -104,9 +114,9 @@ describe("Story", () => {
 
   it("types its fixtures and checkpoints, and is not exported (Stories R7, R12, R15)", async () => {
     // @ts-expect-error no fixture provides BankApi, which the bank's contracts list
-    Story.app(bankSetup, { id: "story/none", fixtures: [] });
+    Story.app(bankSetup, { id: "story/none", fixtures: [], runRules });
     // @ts-expect-error two fixtures of one service
-    Story.app(bankSetup, { id: "story/two", fixtures: [BankFake, BankFake] });
+    Story.app(bankSetup, { id: "story/two", fixtures: [BankFake, BankFake], runRules });
     // @ts-expect-error a setup without the services its contracts list
     runtimeSetup({ app: bank });
     // @ts-expect-error a duplicate checkpoint name
@@ -117,7 +127,8 @@ describe("Story", () => {
     // @ts-expect-error an event the definition does not declare
     usual.send(account, { _tag: "Bogus" }); // oxlint-disable-line flow-state/no-raw-event, lint-bomb/no-hand-tagged-literal -- the type error is the test
 
-    const run = checked(await usual.run());
+    const run = await usual.run();
+    expect(brokenOf(run)).toEqual([]);
 
     // @ts-expect-error a checkpoint the Story never named
     expect(run.checkpoints.nope).toBeUndefined();
@@ -131,12 +142,14 @@ describe("Story", () => {
     expect(/testing|inspect/.test(entry)).toBe(false);
   });
 
-  it("rejects a fault of its script with StoryFailed, beside a control run that lands (Stories R4, I17)", async () => {
+  it("rejects a fault of its script with StoryScriptFault, beside a control run that lands (Stories R4, I17)", async () => {
     const lands = bankStory("story/faults")
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }));
 
-    expect(endings(checked(await lands.run()).evidence)).toEqual(["success success"]);
+    const landedRun = await lands.run();
+    expect(brokenOf(landedRun)).toEqual([]);
+    expect(endings(landedRun.evidence)).toEqual(["success success"]);
 
     const throwing = Fake.server("Thrower", {
       truth: Schema.Struct({}),
@@ -153,14 +166,10 @@ describe("Story", () => {
     });
 
     const failing = Layer.merge(BankFake, Layer.effectDiscard(Effect.fail("no bank")));
-    const noBoot = Story.app(bankSetup, { id: "story/no-boot", fixtures: [failing] });
+    const noBoot = Story.app(bankSetup, { id: "story/no-boot", fixtures: [failing], runRules });
 
     const faulty = [
       ["nothing held at Bank.transfer", lands.world(Bank.transfer.release())],
-      ["never used", lands.world(Bank.transfer.hold())],
-      ["never used", lands.world(Bank.transfer.drop())],
-      ["never used", lands.world(Fake.storage.hold())],
-      ["never used", lands.world(Fake.storage.refuse())],
       ["nothing held at the store", lands.world(Fake.storage.release())],
       ["Thrower.boom threw", lands.world(throwing.boom({}))],
       [
@@ -168,13 +177,31 @@ describe("Story", () => {
         lands.disposeRuntime().send(account, Transfers.E.Resend({ transferId: "t1" })),
       ],
       ["did not boot", noBoot],
-      ["empty", Story.app(bankSetup, { id: "", fixtures: [BankFake] })],
+      ["empty", Story.app(bankSetup, { id: "", fixtures: [BankFake], runRules })],
     ] as const;
 
     for (const [problem, story] of faulty) {
       const fault = await faultOf(story.run());
 
-      expect(fault instanceof StoryFailed && fault.problem.includes(problem)).toBe(true);
+      expect(fault instanceof StoryScriptFault && fault.problem.includes(problem)).toBe(true);
+    }
+
+    const unusedControls = [
+      lands.world(Bank.transfer.hold()),
+      lands.world(Bank.transfer.drop()),
+      lands.world(Fake.storage.hold()),
+      lands.world(Fake.storage.refuse()),
+    ] as const;
+
+    for (const story of unusedControls) {
+      const fault = await faultOf(story.run());
+
+      expect(
+        fault instanceof StoryFailed &&
+          fault.verdict.broken.some(
+            (b) => b.rule === "UnusedWireRule" && b.summary.includes("never used"),
+          ),
+      ).toBe(true);
     }
 
     const twice = [...usual.steps, ...usual.steps.slice(-1)];
@@ -182,7 +209,7 @@ describe("Story", () => {
     await expect(usual.run({ steps: twice })).rejects.toThrow("checkpoint sent twice");
   });
 
-  it("rejects a step past 10,000 turns in one instant with StoryTurnLimit Turns, keeping the evidence up to the 10,000th turn (Stories R6, I7)", async () => {
+  it("rejects a step past 10,000 turns in one instant with StoryFailed Turns, keeping the evidence up to the 10,000th turn (Stories R6, I7)", async () => {
     // A commit that answers at once chains its turns inside the send itself.
     const ping = transaction({
       id: "Ping/ping",
@@ -224,17 +251,19 @@ describe("Story", () => {
     const setup = runtimeSetup({ app: app({ id: "ping", machines: { pinger: PingerMachine } }) });
 
     const fault = await faultOf(
-      Story.app(setup, { id: "story/ping", fixtures: [] })
+      Story.app(setup, { id: "story/ping", fixtures: [], runRules: [] })
         .ensure(pinger)
         .send(pinger, Pinger.E.Go({ id: "1" }))
         .run(),
     );
 
-    expect(fault instanceof StoryTurnLimit).toBe(true);
-    expect(fault).toEqual(expect.objectContaining({ reason: "Turns", step: 1, instant: 0 }));
+    expect(fault instanceof StoryFailed).toBe(true);
+    expect(
+      fault instanceof StoryFailed ? Option.getOrUndefined(fault.verdict.unfinished) : undefined,
+    ).toBe("Turns");
 
     const turns =
-      fault instanceof StoryTurnLimit ? fault.evidence.filter((e) => e._tag === "Turn").length : 0;
+      fault instanceof StoryFailed ? fault.run.evidence.filter((e) => e._tag === "Turn").length : 0;
 
     expect(turns).toBe(10_000);
   });
@@ -282,17 +311,20 @@ describe("Story", () => {
     const setup = runtimeSetup({ app: app({ id: "ping", machines: { pinger: PingerMachine } }) });
 
     const fault = await faultOf(
-      Story.app(setup, { id: "story/ping-bound", fixtures: [] })
+      Story.app(setup, { id: "story/ping-bound", fixtures: [], runRules: [] })
         .ensure(pinger)
         .send(pinger, Pinger.E.Go({ id: "1" }))
         .run(),
     );
 
-    expect(fault instanceof StoryTurnLimit).toBe(true);
+    expect(fault instanceof StoryFailed).toBe(true);
+    expect(
+      fault instanceof StoryFailed ? Option.getOrUndefined(fault.verdict.unfinished) : undefined,
+    ).toBe("Turns");
     expect(Ref.getUnsafe(commits)).toBe(10_000);
   });
 
-  it("rejects a step whose settle never ends with StoryTurnLimit Settle (Stories R6)", async () => {
+  it("rejects a step whose settle never ends with StoryFailed Settle (Stories R6)", async () => {
     const spin = transaction({
       id: "Spin/spin",
       input: { id: Schema.String },
@@ -323,14 +355,16 @@ describe("Story", () => {
     const setup = runtimeSetup({ app: app({ id: "spin", machines: { spinner: SpinnerMachine } }) });
 
     const fault = await faultOf(
-      Story.app(setup, { id: "story/spin", fixtures: [] })
+      Story.app(setup, { id: "story/spin", fixtures: [], runRules: [] })
         .ensure(spinner)
         .send(spinner, Spinner.E.Go({ id: "1" }))
         .run(),
     );
 
-    expect(fault instanceof StoryTurnLimit).toBe(true);
-    expect(fault).toEqual(expect.objectContaining({ reason: "Settle", step: 1, instant: 0 }));
+    expect(fault instanceof StoryFailed).toBe(true);
+    expect(
+      fault instanceof StoryFailed ? Option.getOrUndefined(fault.verdict.unfinished) : undefined,
+    ).toBe("Settle");
   });
 
   it("gives equal evidence, checkpoints and end on a second run, with no host timer (Stories R5, R14, I5, I18)", async () => {
@@ -342,8 +376,13 @@ describe("Story", () => {
     const { result: runs, calls } = await countingHostTimers(async () => {
       const pairs = [];
 
-      for (const story of all)
-        pairs.push([checked(await story.run()), checked(await story.run())] as const);
+      for (const story of all) {
+        const first = await story.run();
+        const second = await story.run();
+        expect(brokenOf(first)).toEqual([]);
+        expect(brokenOf(second)).toEqual([]);
+        pairs.push([first, second] as const);
+      }
 
       return pairs;
     });

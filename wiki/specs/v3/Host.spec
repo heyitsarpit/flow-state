@@ -269,9 +269,9 @@ model
         rules, and two rule sets under one id would make the verdict depend on the walk's order. Reverse: each
         constructor walks for itself; the last value wins.
 
-    RuleSources = tooling rules (`UnusedWord`, `CleanupLeft`, `PublicationDrift`, `RuleThrew`, `TerminalLeft`; named in
-        `testing/verdict.ts`, judged by `verdictOf` over the run); project run rules (one rules module that both
-        `flow.config.ts` and `Story.app` import, `tests/rules/list.ts`, no test-runner import; judged by `verdictOf`
+    RuleSources = tooling rules (`UnusedWireRule`, `CleanupLeft`, `PublicationDrift`, `RuleThrew`, `TerminalLeft`; named in
+        `testing/verdict.ts`, judged by `verdictOf` over the run); project run rules (pure `runRules` list that
+        `fixtures/rules.ts` exports and Stories import, no test-runner import; judged by `verdictOf`
         over the run and its `RunIndex`); machine rules (the `.rules(build)` of the values the run holds; judged by
         `verdictOf` over the run's evidence, after the run, in Stories only, the user's 2026-11-22 Story-only judging).
         **Rules module** [decided: agent specs lead 2026-11-22] The rules module as the one list. Why: both the config 
@@ -374,13 +374,15 @@ model
         // src/host/testing/verdict.ts (NEW). R: the union of rule ids, typed from the run rules' literals and the
         // rule tokens of the values (`<definition id>.<Name>`).
         export type Broken<R extends string = string> = {
-            readonly rule: R; readonly step: number; readonly tab: Tab<string>
-            readonly at: string       // NEW [proposed]: the placement beside the rule, e.g. Desk/Editor/uploads[a]
+            readonly rule: R; readonly step: number; readonly tab: TabOpen
+            readonly at: string
             readonly evidence: ReadonlyArray<TraceRecord>; readonly summary: string
         }
         export type Switch<R extends string> = {
             readonly expectBroken: ReadonlyArray<Expect<R>>; readonly off: ReadonlyArray<R>
         }
+        // Story `.rules({ expectBroken?, off? })` takes `RuleToken` (`Branded<"rule">`, unwrapping `["~rule"]`)
+        // or a switchable tooling rule (`"UnusedWireRule" | "CleanupLeft" | "PublicationDrift"`, or `off: "all"`).
         export type Verdict<R extends string> = {
             readonly broken: ReadonlyArray<Broken<R>>      // checked rules only, sorted by step; [0] is primary
             readonly neverBroke: ReadonlyArray<R>          // expectBroken rules with no match, on a finished run
@@ -418,7 +420,7 @@ model
         `"Begin" | "Turn" | "Other"` (an end is `Finished`); the public `Turn` is `{ actor; event: EventOf<D>; from;
         to }`; a fragment's public event address is `{ slot; key }`. The internal records stay erased. `Rule.rule` is
         typed: project rules declare their ids as `const` literals; machine rules use the tokens of `Machine<D,
-        N>["rules"]`, whose ids are `<definition id>.<Name>`; tooling rules are `"UnusedWord" | "CleanupLeft" |
+        N>["rules"]`, whose ids are `<definition id>.<Name>`; tooling rules are `"UnusedWireRule" | "CleanupLeft" |
         "PublicationDrift" | "RuleThrew" | "TerminalLeft"`. A switch naming an id
         outside the union **does not compile.** [decided: user 2026-11-22] `Published` carries the incarnation and `why`
         has three values, shared with `Changes` Q5. Why: one record a rule reads. Reverse: a fourth `why`.
@@ -549,7 +551,7 @@ operations
         ensures  Judges the run rules, the tooling rules and the run's machine rules over the evidence, each rule's
                  `broken` in its own `Result.try` (`RuleThrew`). [@R8, @R12]
 
-    propertyTest(samples, { profile, seeds }) -> Effect<Report, PropertyTestFailed | StoryScriptFault>
+    propertyTest(samples, { profile, seeds }) -> Promise<PropertyResult<Ds, R>> (rejects PropertyTestFailed<S, R> | StoryScriptFault)
         ensures  Every seed runs. [@R14]
 
     sequencesOf(atoms, depth)
@@ -834,7 +836,7 @@ algorithm
         left    = TerminalLeft of the values `storyCompiled` proved, as Broken of the tooling rule "TerminalLeft"
         found   = ran ++ machine ++ left
         matches(e) = every b in found with b.rule = e.rule and fitting e.step, e.actor, e.where
-        checked = (found minus the union of every matches(e)).sortBy(step, then rule)
+        checked = (found minus the union of every matches(e)).sortBy(step, invariants-first, declaration order)
             -- other breaks of an expected rule still fail
         verdict = {
             broken:       checked,
@@ -860,7 +862,7 @@ algorithm
         `run()` resolves only on `passed`; otherwise it rejects `StoryFailed { verdict, run }`, with the run and its
         partial trace, so `flow trace` and `--trace-output` print it after a failure. A script fault (a release with
         nothing held, a step on a gone tab) rejects `StoryScriptFault` before any verdict.
-        `UnusedWord` in generated runs: they drop unused words before judging, as today (`generate.ts:847`), so the
+        `UnusedWireRule` in generated runs: they drop unused words before judging, as today (`generate.ts:847`), so the
         rule never sees them; `lenient` goes. A cleanup that failed after a dispose stopped waiting (`run.ts:636-637`,
         a script fault today) is a `CleanupLeft` breach naming its cause. On a run that ended at a limit,
         `CleanupLeft`'s breaks are marked partial in the verdict text.
@@ -915,9 +917,9 @@ algorithm
 
     never-broke rule. Script fault: the whole test rejects `StoryScriptFault` at once (the generator or a sample is
 
-    wrong). After the last seed: resolves `Report` if every seed passed; else rejects `PropertyTestFailed { failures
-
-    }`. Every seed runs: the seed list is the contract, and a rule broken only at seed 7 must show beside seed 2's.
+    wrong). After the last seed: resolves `PropertyResult<Ds, R>` if every seed passed; else rejects
+    `PropertyTestFailed<S, R> { result: { seed, completedRuns, failures, evidence } }` typed from `Ds`.
+    Every seed runs: the seed list is the contract, and a rule broken only at seed 7 must show beside seed 2's.
 
     Shrinking stays per first failure, so cost grows with distinct failures, not seeds.
 

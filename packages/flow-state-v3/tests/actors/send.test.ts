@@ -15,7 +15,6 @@ import {
   machine,
   runtimeSetup,
 } from "../../src/index.ts";
-import { checked } from "../rules/rules.ts";
 
 const absent = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
@@ -26,39 +25,36 @@ const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 100 }
 
 describe("the send table (Actors R16, I25)", () => {
   it("Actors R16: a send to an identity with no record and no actor is dropped with SendTargetAbsent NoRecord, and creates nothing", async () => {
-    const run = checked(
-      await bankStory("send/no-record").send(account, send("t1")).checkpoint("sent").run(),
-    );
+    const run = await bankStory("send/no-record")
+      .send(account, send("t1"))
+      .checkpoint("sent")
+      .run();
 
     expect(absent(run)).toEqual(["acct-1 Send NoRecord"]);
     expect(run.checkpoints.sent.inspection.actors).toEqual([]);
   });
 
   it("Actors R16: a send to a disposed identity is dropped with SendTargetAbsent NoRecord", async () => {
-    const run = checked(
-      await bankStory("send/disposed")
-        .ensure(account)
-        .dispose(account)
-        .send(account, send("t1"))
-        .checkpoint("sent")
-        .run(),
-    );
+    const run = await bankStory("send/disposed")
+      .ensure(account)
+      .dispose(account)
+      .send(account, send("t1"))
+      .checkpoint("sent")
+      .run();
 
     expect(absent(run)).toEqual(["acct-1 Send NoRecord"]);
   });
 
   it("Actors R16, R7: a send to an ended persisted identity restores it and is delivered, and is not a use", async () => {
-    const run = checked(
-      await bankStory("send/restores")
-        .ensure(account)
-        .send(account, send("t1"))
-        .detach(account)
-        .advance("1 second")
-        .send(account, send("t2"))
-        .advance("1 second")
-        .checkpoint("later")
-        .run(),
-    );
+    const run = await bankStory("send/restores")
+      .ensure(account)
+      .send(account, send("t1"))
+      .detach(account)
+      .advance("1 second")
+      .send(account, send("t2"))
+      .advance("1 second")
+      .checkpoint("later")
+      .run();
 
     expect(absent(run)).toEqual([]);
     expect(turnsOf(run, Transfers.E.Send).map((t) => t.actor.name)).toEqual(["acct-1", "acct-1"]);
@@ -67,16 +63,14 @@ describe("the send table (Actors R16, I25)", () => {
   });
 
   it("Actors R16: several sends to several actors keep their order", async () => {
-    const run = checked(
-      await bankStory("send/order")
-        .ensure(account)
-        .ensure(savings)
-        .send(account, send("a1"))
-        .send(savings, send("s1"))
-        .send(account, send("a2"))
-        .checkpoint("sent")
-        .run(),
-    );
+    const run = await bankStory("send/order")
+      .ensure(account)
+      .ensure(savings)
+      .send(account, send("a1"))
+      .send(savings, send("s1"))
+      .send(account, send("a2"))
+      .checkpoint("sent")
+      .run();
 
     expect(turnsOf(run, Transfers.E.Send).map((t) => t.actor.name)).toEqual([
       "acct-1",

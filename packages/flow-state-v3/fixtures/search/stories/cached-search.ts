@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -108,7 +109,7 @@ const cachedSearchSetup = runtimeSetup({
 });
 
 const searchStory = (id: string) =>
-  Story.app(cachedSearchSetup, { id, fixtures: [SearchFake] }).ensure(cachedSearchActor);
+  Story.app(cachedSearchSetup, { id, fixtures: [SearchFake], runRules }).ensure(cachedSearchActor);
 
 export const multiKeyReadsStory = searchStory("search/multi-key-rows")
   .send(cachedSearchActor, CachedSearch.E.Enter({ q: "shoe" }))

@@ -1,8 +1,32 @@
 import { Option, Result, Schema } from "effect";
+import type { Compile } from "./compile-names.ts";
 import { intakeWithCause } from "./core/intake.ts";
 import { type Finding, invalid } from "./error.ts";
 import { endingOf } from "./events.ts";
 import { checkCallbackArg } from "./handles.ts";
+import { madeOf } from "./made.ts";
+
+/**
+ * What a reaction keeps for the core: the raw change spec captured unread at builder time.
+ */
+export type ChangeInternals = {
+  readonly slot: string;
+  // FLOW_STATE_ALLOW_UNKNOWN: authored change spec captured unread at builder time; read safely during compilation.
+  readonly spec: unknown;
+};
+
+/**
+ * Result of decoding one `C.slot.change` / `P.prop.change` entry before target handler validation.
+ */
+export type DecodedReaction = {
+  readonly slot: string;
+  readonly at: ReadonlyArray<string | number>;
+  readonly foreign: boolean;
+  readonly when: Option.Option<UntrustedValue>;
+  readonly event: Option.Option<UntrustedValue>;
+  readonly findings: ReadonlyArray<Finding>;
+  readonly causes: ReadonlyArray<UntrustedValue>;
+};
 
 // FLOW_STATE_ALLOW_UNKNOWN: raw authored change spec and thrown defect causes decoded once at reaction compile.
 type UntrustedValue = unknown;
@@ -82,3 +106,87 @@ export const decodeChangeSpec = (
       return Result.succeed({ when: Option.fromUndefinedOr(value.when), event: value.event });
     },
   });
+
+/**
+ * Decodes each reaction's spec at most once so getters are never re-read or silently dropped.
+ */
+// RETURN_TYPE: explicit DecodedReaction element unifies foreign and decoded branches cleanly.
+export const decodeReactions = (
+  reactions: ReadonlyArray<UntrustedValue>,
+  key: "onContext" | "onProps",
+  owner: symbol,
+): ReadonlyArray<DecodedReaction> =>
+  reactions.map((change, i) => {
+    const at = [key, i];
+
+    return Result.match(madeOf<ChangeInternals>("change", Option.some(owner))(change, at), {
+      onFailure: () => ({
+        slot: "",
+        at,
+        foreign: true,
+        when: Option.none(),
+        event: Option.none(),
+        findings: [],
+        causes: [],
+      }),
+      onSuccess: ({ internals: { slot: slotName, spec } }) =>
+        Result.match(decodeChangeSpec(spec, at), {
+          onSuccess: ({ when, event }) => ({
+            slot: slotName,
+            at,
+            foreign: false,
+            when,
+            event: Option.some(event),
+            findings: [],
+            causes: [],
+          }),
+          onFailure: ({ findings, thrown }) => ({
+            slot: slotName,
+            at,
+            foreign: false,
+            when: Option.none(),
+            event: Option.none(),
+            findings,
+            causes: Option.toArray(thrown),
+          }),
+        }),
+    });
+  });
+
+/**
+ * Collects findings for `onContext` / `onProps` reactions: foreign change tokens, foreign events,
+ * unhandled events, or duplicate `(slot, event)` reactions.
+ */
+export const reactionFindings = (
+  compile: Compile,
+  reactions: ReadonlyArray<DecodedReaction>,
+  handles: (tag: string) => boolean,
+) => {
+  const named = new Set<string>();
+
+  return reactions.flatMap((reaction) => {
+    if (reaction.foreign) return [invalid(reaction.at, "ForeignToken", { about: "change" })];
+
+    if (Option.isNone(reaction.event)) return [];
+
+    const ending = endingOf(reaction.event.value);
+
+    if (Option.isNone(ending)) return [];
+
+    const tag = ending.value.event;
+    const name = `${reaction.slot}.${tag}`;
+    const twice = named.has(name);
+
+    named.add(name);
+
+    if (!compile.sends.has(ending.value.token))
+      return [invalid([...reaction.at, "event"], "ForeignToken")];
+
+    if (!handles(tag)) return [invalid([...reaction.at, "event"], "UnhandledEvent", { name: tag })];
+
+    if (twice)
+      return [invalid(reaction.at, "DuplicateReaction", { name: reaction.slot, other: tag })];
+
+    return [];
+  });
+};

@@ -199,10 +199,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes T14, realization",
     edits: [
       {
-        file: "src/core/tx.ts",
-        find: '    draft("alarms").set(key, { alarm, at });',
-        replace:
-          '    draft("alarms").set(key, { alarm, at });\n    commands.push(Command.Wake({ at }));',
+        file: "src/core/alarms.ts",
+        find: "    draftAlarms().set(key, { alarm, at });",
+        replace: "    draftAlarms().set(key, { alarm, at });\n    command(Command.Wake({ at }));",
       },
     ],
   },
@@ -213,9 +212,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes T14, realization",
     edits: [
       {
-        file: "src/core/tx.ts",
-        find: "    if (Equal.equals(next, world.wake)) return;",
-        replace: "    if (Option.isSome(world.wake) && Option.isSome(next)) return;",
+        file: "src/core/alarms.ts",
+        find: "    if (Equal.equals(next, world().wake)) return;",
+        replace: "    if (Option.isSome(world().wake) && Option.isSome(next)) return;",
       },
     ],
   },
@@ -226,10 +225,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes T14",
     edits: [
       {
-        file: "src/core/tx.ts",
-        find: "    const due = [...world.alarms.values()].filter((a) => a.at <= env.now);",
-        replace:
-          "    const due = [...world.alarms.values()].filter((a) => a.at <= env.now + 1000);",
+        file: "src/core/alarms.ts",
+        find: "    const due = [...world().alarms.values()].filter((a) => a.at <= now);",
+        replace: "    const due = [...world().alarms.values()].filter((a) => a.at <= now + 1000);",
       },
     ],
   },
@@ -279,9 +277,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes T14, I12",
     edits: [
       {
-        file: "src/core/tx.ts",
-        find: "    world.wake = Option.none();",
-        replace: "    void world.wake;",
+        file: "src/core/alarms.ts",
+        find: "    clearWake();\n",
+        replace: "",
       },
     ],
   },
@@ -292,9 +290,9 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes T14, I12",
     edits: [
       {
-        file: "src/core/tx.ts",
-        find: "    if (Equal.equals(next, world.wake)) return;",
-        replace: "    if (Equal.equals(next, world.wake) || Option.isNone(next)) return;",
+        file: "src/core/alarms.ts",
+        find: "    if (Equal.equals(next, world().wake)) return;",
+        replace: "    if (Equal.equals(next, world().wake) || Option.isNone(next)) return;",
       },
     ],
   },

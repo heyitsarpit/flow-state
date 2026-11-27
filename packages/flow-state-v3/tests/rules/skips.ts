@@ -3,8 +3,8 @@ import { runFrom, SubjectId, type View } from "../../src/host/internals.ts";
 import {
   type Scripted,
   type Step,
-  StoryFailed,
   type StoryRun,
+  StoryScriptFault,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
 
@@ -15,12 +15,19 @@ import {
 const SKIPPED = [/^nothing held at /u, / never used$/u, /^NotHolder: /u];
 
 /**
+ * Whether a failure summary is one a reload can cause: a word that finds nothing held, a hold
+ * no call uses, or a lost lock's word for a tab that no longer holds it, since a reload of a tab
+ * whose lock was lost takes the lock again.
+ */
+export const skippableProblem = (problem: string) =>
+  problem.split("; ").every((p) => SKIPPED.some((s) => s.test(p)));
+
+/**
  * Whether a run's script fault is one a reload can cause: a word that finds nothing held, a hold
  * no call uses, or a lost lock's word for a tab that no longer holds it, since a reload of a tab
  * whose lock was lost takes the lock again.
  */
-export const skippable = (fault: StoryFailed) =>
-  fault.problem.split("; ").every((p) => SKIPPED.some((s) => s.test(p)));
+export const skippable = (fault: StoryScriptFault) => skippableProblem(fault.problem);
 
 /**
  * The slot a world word acts on: an endpoint by its server and name, or the store.
@@ -142,7 +149,7 @@ export const recordedBefore = (story: Scripted<string>, steps: ReadonlyArray<Ste
     {
       onSuccess: (run) => Option.some<StoryRun>(run),
       onFailure: (fault) => {
-        if (fault instanceof StoryFailed && skippable(fault)) return Option.none<StoryRun>();
+        if (fault instanceof StoryScriptFault && skippable(fault)) return Option.none<StoryRun>();
 
         // oxlint-disable-next-line lint-bomb/no-throw-in-core -- any other fault is the sweep's own defect
         throw fault;

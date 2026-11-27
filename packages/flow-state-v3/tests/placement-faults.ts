@@ -40,7 +40,7 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/entry-releases.ts",
-        find: '    tx.drop("releasing", call);\n',
+        find: "    tx.dropReleasing(call);\n",
         replace: "",
       },
     ],

@@ -21,7 +21,6 @@ import {
 import type { Cut } from "../../src/host/testing/index.ts";
 import { type ActorRef, RuntimeDefaults } from "../../src/index.ts";
 import { refusedTurns, turnNamesOf, readerOf } from "../actors/sends.ts";
-import { checked } from "../rules/rules.ts";
 import { played } from "../rules/played.ts";
 
 const syncCalls = (cut: Cut) => cut.calls.filter((c) => c.endpoint === "sync").length;
@@ -63,7 +62,7 @@ describe("a repository tells its client to sync (Actors R16; Runtime O4's send t
 
 describe("the loop guard (Actors R13, I20)", () => {
   it("Actors R13, I20: two mirrors forwarding to each other stop at the loop guard: the turn that would send one more is refused InvalidTurn, undone, naming the chain", async () => {
-    const run = checked(await mirrorLoop.run());
+    const run = await mirrorLoop.run();
     const stopped = run.checkpoints.stopped;
     const refused = refusedTurns(stopped, mirrorA);
 
@@ -76,7 +75,7 @@ describe("the loop guard (Actors R13, I20)", () => {
   });
 
   it("Actors R13: a chain of exactly the loop guard's sends, each with a context update the status line hears, is never refused: context updates and their onContext events do not count", async () => {
-    const run = checked(await mirrorChainWithStatus.run());
+    const run = await mirrorChainWithStatus.run();
     const arrived = run.checkpoints.arrived;
 
     expect(refusedTurns(arrived, mirrorA)).toEqual([]);
@@ -87,7 +86,7 @@ describe("the loop guard (Actors R13, I20)", () => {
   });
 
   it("Actors R13, I20: sends made by onContext turns count: a replica pushing each commit its mirror takes, through a context update, to a mirror forwarding back is stopped at the loop guard, the replica's turn refused", async () => {
-    const run = checked(await replicaLoop.run());
+    const run = await replicaLoop.run();
     const stopped = run.checkpoints.stopped;
 
     const refused = refusedTurns(stopped, replicaA);
@@ -101,7 +100,7 @@ describe("the loop guard (Actors R13, I20)", () => {
   });
 
   it("Actors R13, I20: one count per admitted event, shared by every consumer its context update reaches: a host push to a mirror that sends nothing, followed by two replicas feeding a mirror that forwards back, is refused once the run's sends reach the guard", async () => {
-    const run = checked(await replicasLoop.run());
+    const run = await replicasLoop.run();
     const stopped = run.checkpoints.stopped;
     const refused = [replicaA, replicaB, mirrorB].flatMap((r) => refusedTurns(stopped, r));
 
@@ -111,7 +110,7 @@ describe("the loop guard (Actors R13, I20)", () => {
   });
 
   it("Actors R13, I20: a deeper fan-out, two replicas each feeding its own pair of mirrors that forward to each other, is refused at the guard in total, never run on past it", async () => {
-    const run = checked(await replicaPairs.run());
+    const run = await replicaPairs.run();
     const stopped = run.checkpoints.stopped;
     const pairs = ["b", "c", "d", "e"].map(mirrorOf);
     const refused = [replicaA, replicaB, ...pairs].flatMap((r) => refusedTurns(stopped, r));

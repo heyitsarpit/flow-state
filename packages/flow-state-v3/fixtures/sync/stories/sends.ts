@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import {
   client,
@@ -20,7 +21,8 @@ import { Git } from "../../services/git/server/git.ts";
  * The Git app with push mirrors over its port fake, with no steps yet: every Story of a mirror or a
  * repository's sends starts here.
  */
-export const mirrorStory = (id: string) => Story.app(gitMirroredSetup, { id, fixtures: [GitFake] });
+export const mirrorStory = (id: string) =>
+  Story.app(gitMirroredSetup, { id, fixtures: [GitFake], runRules });
 
 /**
  * A commit's full name, as a push carries it.

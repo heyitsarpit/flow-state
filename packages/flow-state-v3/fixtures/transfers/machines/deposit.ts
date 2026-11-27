@@ -195,6 +195,13 @@ export const ChequeDepositMachine = machine(ChequeDeposit, ({ S, O }) => ({
     },
     DONE: {},
   },
+})).rules(({ E, turn }) => ({
+  turns: {
+    DepositedMarksNotice: turn({
+      on: E.Deposited,
+      check: ({ after }) => after.state === "DONE" && after.memory.notice === "deposited",
+    }),
+  },
 }));
 
 /**

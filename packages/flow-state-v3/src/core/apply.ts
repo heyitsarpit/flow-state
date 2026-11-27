@@ -4,6 +4,7 @@ import { type ContextSteps, OutcomeEdit } from "./context.ts";
 import { defect } from "./defect.ts";
 import { Change, ENDS, Origin, publishesAlways, refusalOf, Refusing, whyOf } from "./change.ts";
 import { Act } from "./evidence-of.ts";
+import { attachApplyRangeMeta, captureActorOps, EMPTY_ACTOR_OPS } from "./judge-meta.ts";
 import type { LaneSteps } from "./lanes.ts";
 import { makeReleases } from "./lane-releases.ts";
 import { makeActorWrites } from "./actor-writes.ts";
@@ -465,6 +466,13 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     const scopes = scopesOf(change, before);
     const written = write(before, change);
 
+    const beforeOps =
+      Change.$is("Turn")(change) && Option.isSome(before)
+        ? captureActorOps(tx.world(), tx.machines, before.value)
+        : EMPTY_ACTOR_OPS;
+
+    const evStart = tx.evidenceCount();
+
     // The placements follow the written state and memory before the turn's members run.
     decide(change, written, scopes);
 
@@ -481,6 +489,15 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
 
     const { after, overdue } = scheduled(change, before, current, scopes);
     published(change, before, after);
+
+    if (Option.isSome(after)) {
+      const evEnd = tx.evidenceCount();
+
+      if (evEnd > evStart) {
+        attachApplyRangeMeta(tx, change, before, after.value, beforeOps, evStart, evEnd);
+      }
+    }
+
     mailed(change, before, after, overdue);
 
     return change;

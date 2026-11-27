@@ -107,6 +107,7 @@ describe("one schedule placed in a state and in a state below it (Schedules R8)"
       Story.app(runtimeSetup({ app: app({ id: "nested", machines: { lamp: SiblingMachine } }) }), {
         id: "nested/siblings",
         fixtures: [],
+        runRules: [],
       })
         .ensure(lamp)
         .advance("1 second")

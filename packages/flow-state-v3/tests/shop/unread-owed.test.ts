@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { checkoutOwed, unreadOwed } from "../../fixtures/shop/stories/usual.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
-import { checked } from "../rules/rules.ts";
 
 const reports = (run: StoryRun, open: number) =>
   run.trace.events.flatMap((e) =>
@@ -16,7 +15,7 @@ const reports = (run: StoryRun, open: number) =>
 
 describe("an owed record the boot cannot read (Records Stage 1 row 4)", () => {
   it("Records Stage 1 row 4: a newer owed record keeps its whole identity unread, reported at each boot, and its bytes stay", async () => {
-    const run = checked(await unreadOwed.run());
+    const run = await unreadOwed.run();
     const named = (open: number) => reports(run, open).map((r) => r.split(" ")[1] ?? "");
     const kept = ["actor/Checkout/Pay/checkout-1", checkoutOwed];
 
@@ -26,7 +25,7 @@ describe("an owed record the boot cannot read (Records Stage 1 row 4)", () => {
   });
 
   it("Records Fates Kept(Newer): each record of the newer group is reported RecordKept at each boot, not RecordUndecodable", async () => {
-    const run = checked(await unreadOwed.run());
+    const run = await unreadOwed.run();
     const kept = ["RecordKept actor/Checkout/Pay/checkout-1", `RecordKept ${checkoutOwed}`];
 
     expect(reports(run, 2)).toEqual(kept);

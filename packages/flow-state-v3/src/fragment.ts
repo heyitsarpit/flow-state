@@ -22,15 +22,17 @@ import type { Tokens } from "./event-tokens.ts";
 import type { GuardTokens, Placed, PortTokens, Subroutine, Trait } from "./fragment-types.ts";
 import type { EmitsConfig } from "./declaration-of.ts";
 import { declareFragment } from "./definition.ts";
-import { builder, door } from "./entry.ts";
+import { builder, door, entry } from "./entry.ts";
 import { type Finding, invalid, refuseWithCause } from "./error.ts";
 import type { Callback, Exit, GuardPort, OptionalCallback, OptionalGuard } from "./flow.ts";
 import { decodeFragmentRecord, portEntriesOf } from "./fragment-ports.ts";
 import { type ActionInternals, checkCallbackArg, type GuardInternals, slot } from "./handles.ts";
 import { compiledFrom, type Exact, type FragmentExtras } from "./machine.ts";
 import { builtOrRaise } from "./compiled-of.ts";
+import { compileRules } from "./compile-rules.ts";
 import { type Container, made, madeCallable, madeOf, ownerOf } from "./made.ts";
 import { type PlacementInternals, placementsOf } from "./placement.ts";
+import { recordRuleSource, ruleTokensMap } from "./rules.ts";
 
 /**
  * A fragment's declaration as its implementation reads it, its literal types erased.
@@ -61,6 +63,9 @@ export type FragmentInternals = {
   readonly placement: PlacementInternals;
   readonly kind: "trait" | "subroutine";
   readonly definition: AnyDefinition;
+  readonly findings: ReadonlyArray<Finding>;
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defect cause kept whole beside rules finding.
+  readonly cause: Option.Option<unknown>;
 };
 
 // A fragment that declares no operations declares none.
@@ -297,26 +302,62 @@ const fragmentOf = (kind: "trait" | "subroutine", raw: unknown, body: BodyFuncti
     }),
   };
 
-  const compiled = builtOrRaise(compiledFrom(definition, body, Option.some(extras)));
+  const baseCompiled = builtOrRaise(compiledFrom(definition, body, Option.some(extras)));
 
-  const { each, resumable, resetOn, plain } = placementsOf({ fragment: compiled, events: hosted });
+  const buildFragment = (
+    compiled: Compiled,
+    findings: ReadonlyArray<Finding>,
+    // FLOW_STATE_ALLOW_UNKNOWN: thrown defect cause kept whole beside rules finding.
+    cause: Option.Option<unknown>,
+    ruleNames: Option.Option<ReadonlyArray<string>>,
+  ) => {
+    const { each, resumable, resetOn, plain } = placementsOf({
+      fragment: compiled,
+      events: hosted,
+      findings,
+      cause,
+    });
 
-  const face = {
-    ...Object.fromEntries(SHARED_DEFINITION_KEYS.map((key) => [key, definition[key]])),
-    exits: tokens.exits,
-    callbacks: tokens.callbacks,
-    guards: tokens.guards,
-    each,
-    resumable,
-    resetOn,
+    const sharedFace = {
+      ...Object.fromEntries(SHARED_DEFINITION_KEYS.map((key) => [key, definition[key]])),
+      exits: tokens.exits,
+      callbacks: tokens.callbacks,
+      guards: tokens.guards,
+      each,
+      resumable,
+      resetOn,
+    };
+
+    const rulesFace = Option.match(ruleNames, {
+      onNone: () =>
+        // FLOW_STATE_ALLOW_UNKNOWN: raw `.rules(build)` argument validated by compileRules.
+        entry("Fragment.rules", (rawBuild: unknown) => {
+          const outcome = compileRules(kind, definition, owner, rawBuild);
+
+          if (!outcome.ok) {
+            return buildFragment(compiled, outcome.findings, outcome.cause, Option.some([]));
+          }
+
+          const nextCompiled = { ...compiled, rules: Option.some(outcome.compiled) };
+
+          recordRuleSource(nextCompiled, outcome.identity);
+
+          return buildFragment(nextCompiled, [], Option.none(), Option.some(outcome.names));
+        }),
+      onSome: (names) => ruleTokensMap(owner, definition.id, names),
+    });
+
+    return made("fragment", owner, { ...sharedFace, rules: rulesFace }, {
+      compiled,
+      placement: plain,
+      kind,
+      definition,
+      findings,
+      cause,
+    } satisfies FragmentInternals);
   };
 
-  return made("fragment", owner, face, {
-    compiled,
-    placement: plain,
-    kind,
-    definition,
-  } satisfies FragmentInternals);
+  return buildFragment(baseCompiled, [], Option.none(), Option.none());
 };
 
 type Events = Readonly<Record<string, EventFields>>;
@@ -419,7 +460,7 @@ export const trait = door<
   >(
     config: SharedConfig<Hosted, Ev, In, M, O, Id, Sch, Cb, Tr, Em, G>,
     body: BodyOf<NoInfer<D>, Empty, NoInfer<Cb>, B, NoInfer<G>>,
-  ) => Trait<Hosted & Ev, In, M, O, Id, Sch, Cb, Tr, Em, G>
+  ) => Trait<Hosted & Ev, In, M, O, Id, Sch, Cb, Tr, Em, G, never, true>
 >("trait", (config: FragmentConfig, body: BodyFunction) => fragmentOf("trait", config, body));
 
 /**
@@ -462,7 +503,7 @@ export const subroutine = door<
       readonly exits?: Ex;
     },
     body: BodyOf<NoInfer<D>, NoInfer<Ex>, NoInfer<Cb>, B, NoInfer<G>>,
-  ) => Subroutine<States, Hosted & Ev, In, M, O, Id, Sch, Ex, Cb, Tr, Em, G>
+  ) => Subroutine<States, Hosted & Ev, In, M, O, Id, Sch, Ex, Cb, Tr, Em, G, never, true>
 >("subroutine", (config: FragmentConfig, body: BodyFunction) =>
   fragmentOf("subroutine", config, body),
 );

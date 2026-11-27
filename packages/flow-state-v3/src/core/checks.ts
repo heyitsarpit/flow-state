@@ -1,10 +1,10 @@
 import { Schema, Struct } from "effect";
 
 /**
- * When a check finds its fault: in a definition, a machine body, an app, a Runtime setup or a
- * running Runtime's call.
+ * When a check finds its fault: in a definition, a machine body, an app, a Runtime setup, a
+ * running Runtime's call, or a Story.
  */
-export type Stage = "definition" | "machine" | "app" | "setup" | "runtime";
+export type Stage = "definition" | "machine" | "app" | "setup" | "runtime" | "story";
 
 /**
  * What a check's finding does: an error refuses the construction, a warning only reports.
@@ -58,6 +58,10 @@ export const CHECKS = {
   LeafHasChildren: error("machine"),
   DefaultNotChild: error("machine"),
   MissingDefault: error("machine"),
+  RuleNameTwice: error("machine"),
+  RulesEmpty: error("machine"),
+  RulesWrongSubject: error("machine"),
+  TerminalLeft: error("machine"),
   MachineTwice: error("app"),
   DuplicateMachineId: error("app"),
   DuplicateContractId: error("app"),
@@ -67,11 +71,14 @@ export const CHECKS = {
   PropsOnSharedActor: error("runtime"),
   NameNeedsInput: error("runtime"),
   WrongProvider: error("runtime"),
+  RulesDiffer: error("story"),
   FanOutNeverHandled: warning("machine"),
   ExitUnreachable: warning("machine"),
   CancelOnOwnedLane: warning("machine"),
   SavedNeverKept: warning("machine"),
+  RuleSubjectUnreachable: warning("machine"),
   SharedTransaction: warning("app"),
+  RulesBypassed: warning("app"),
 } as const satisfies Record<string, Check>;
 
 /**
@@ -173,6 +180,9 @@ export const Subject = Schema.Literals([
   "internalEvent",
   "unknownOtherwise",
   "ignore",
+  "rule",
+  "rules",
+  "terminals",
   "configuration",
 ]);
 

@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { bankSwitchingSetup, mainCustomer, switcher } from "../app.ts";
 import { RECENT } from "../machines/account-switcher.ts";
 import { Customer } from "../machines/customer.ts";
@@ -9,7 +10,7 @@ import { AccountsFake, BankFake } from "../server/layer.ts";
  * The bank with the header's account switcher over its port fakes, with no steps yet.
  */
 export const switcherStory = (id: string) =>
-  Story.app(bankSwitchingSetup, { id, fixtures: [BankFake, AccountsFake] });
+  Story.app(bankSwitchingSetup, { id, fixtures: [BankFake, AccountsFake], runRules });
 
 const choose = (account: string) => Customer.E.Choose({ account });
 

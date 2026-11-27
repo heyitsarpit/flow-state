@@ -1,5 +1,5 @@
 import {
-  type Cause,
+  Cause,
   Context,
   Duration,
   Effect,
@@ -16,17 +16,30 @@ import { sameValue } from "../../core/same.ts";
 import type { EvidenceIn } from "./select.ts";
 import { dependentsOf, Input } from "../../core/step.ts";
 import { LOCAL_PREFIX } from "../../core/identity.ts";
-import { InternalsId, type Values } from "../../core/compiled.ts";
+import { type Compiled, InternalsId, Operation, type Values } from "../../core/compiled.ts";
 import { checkedProps } from "../actor-handle.ts";
 import type { Life } from "../../core/life.ts";
 import { retain, Touched } from "../../core/tx.ts";
 import {
+  type Entry,
+  type EntryKey,
+  Placement,
+  type Releasing,
+  Request,
+} from "../../core/entry-view.ts";
+import {
   type ActorId,
   actorKey,
+  type CallId,
   type Incarnation,
+  type IncarnationId,
+  type Lane,
+  type LaneId,
   type Wiring,
   type World,
 } from "../../core/world.ts";
+import { Alarm, alarmKey } from "../../core/alarms.ts";
+import { positionKey } from "../../core/persist.ts";
 import { scopeDrift } from "../../core/scope-drift.ts";
 import { Scopes } from "../../core/scopes.ts";
 import { placementDrift } from "../../core/placings.ts";
@@ -46,7 +59,8 @@ import {
 } from "../../core/work-drift.ts";
 import { copyIndexDrift } from "../../core/copy-drift.ts";
 import type { AnyDefinition } from "../../definition.ts";
-import { FlowError, foreignActorRef } from "../../error.ts";
+import { RuntimeDefaults } from "../../core/defaults.ts";
+import { FlowError, foreignActorRef, withFlowEvidence } from "../../error.ts";
 import { type Hiding, Host, type Ownership, ScopeLock, type ScopeClaims } from "../host.ts";
 import { Store } from "../store.ts";
 import { attachInspector, inspect, type RuntimeCut } from "../inspect.ts";
@@ -91,12 +105,22 @@ import {
   type Step,
   StepData,
   type StepOf,
-  StoryFailed,
-  StoryTurnLimit,
+  StoryScriptFault,
   type Tab,
   type TabOpen,
   WorldWord,
 } from "./steps.ts";
+import {
+  attachRunToolingMeta,
+  type DriftIssue,
+  judgeAndRecord,
+  type LeftIssue,
+  passedVerdict,
+  type Rule,
+  storyCompiled,
+  StoryFailed,
+  type Switch,
+} from "./verdict.ts";
 import { compiledOf } from "../../compiled-of.ts";
 
 /**
@@ -238,6 +262,8 @@ export type Subject = {
   readonly config: RuntimeConfig;
   readonly fixtures: ReadonlyArray<Layer.Layer<never, unknown, FakeWorld>>;
   readonly world: ReadonlyArray<WorldWord>;
+  readonly runRules: ReadonlyArray<Rule>;
+  readonly off: { readonly ids: ReadonlyArray<string>; readonly all: boolean };
   // A machine Story's one local actor, whose snapshot each checkpoint shows, or a fragment
   // Story's stand-in host with the slot whose memory it shows; none for an app's.
   readonly focus: Option.Option<{ readonly actor: ActorId; readonly slot: Option.Option<string> }>;
@@ -767,6 +793,549 @@ type Page = {
   readonly remade: Array<Remade>;
 };
 
+class LimitReached {
+  readonly reason: "Turns" | "Settle";
+
+  constructor(reason: "Turns" | "Settle") {
+    this.reason = reason;
+  }
+}
+
+export type RuleSwitch = Switch & { readonly allOff: boolean };
+
+type ActorReadRef = {
+  readonly entryKey: EntryKey;
+  readonly entry: Option.Option<Entry>;
+  readonly call: Option.Option<CallId>;
+  readonly releasing: Option.Option<Releasing>;
+  readonly releaseAlarm: boolean;
+};
+
+type ActorDriftEntry = {
+  readonly memoSnap: Snapshot;
+  readonly live: Option.Option<Incarnation>;
+  readonly record: Option.Option<NonNullable<ReturnType<World["records"]["get"]>>>;
+  readonly ended: Option.Option<NonNullable<ReturnType<World["ended"]["get"]>>>;
+  readonly kept: Option.Option<NonNullable<ReturnType<World["kept"]["get"]>>>;
+  readonly owed: Option.Option<NonNullable<ReturnType<World["owed"]["get"]>>>;
+  readonly laneIds: Option.Option<ReadonlySet<LaneId>>;
+  readonly laneRefs: ReadonlyArray<Option.Option<Lane>>;
+  readonly slots: Option.Option<NonNullable<ReturnType<World["slots"]["get"]>>>;
+  readonly placements: Option.Option<NonNullable<ReturnType<World["placements"]["get"]>>>;
+  readonly readRefs: ReadonlyArray<ActorReadRef>;
+};
+
+type DriftTracker = {
+  prevWorld: Option.Option<World>;
+  prevPubVersion: number;
+  stepStamp: number;
+  readonly seenStep: Map<string, number>;
+  readonly shownCache: Map<string, ActorDriftEntry>;
+  readonly missingNone: Map<string, unknown>;
+};
+
+const driftTrackers = new WeakMap<Opened, DriftTracker>();
+
+const trackerFor = (opened: Opened) => {
+  const existing = driftTrackers.get(opened);
+
+  if (existing !== undefined) return existing;
+
+  const created: DriftTracker = {
+    prevWorld: Option.none(),
+    prevPubVersion: -1,
+    stepStamp: 0,
+    seenStep: new Map(),
+    shownCache: new Map(),
+    missingNone: new Map(),
+  };
+
+  driftTrackers.set(opened, created);
+
+  return created;
+};
+
+const sameMapRef = <K, V>(prev: Option.Option<V>, map: ReadonlyMap<K, V>, key: K) =>
+  Option.getOrUndefined(prev) === map.get(key);
+
+const laneRefsEqual = (
+  prevIds: Option.Option<ReadonlySet<LaneId>>,
+  prevRefs: ReadonlyArray<Option.Option<Lane>>,
+  nextIds: Option.Option<ReadonlySet<LaneId>>,
+  lanes: World["lanes"],
+  prevLanes: World["lanes"],
+) => {
+  if (Option.getOrUndefined(prevIds) !== Option.getOrUndefined(nextIds)) return false;
+
+  if (Option.isNone(nextIds) || lanes === prevLanes) return true;
+
+  let idx = 0;
+
+  for (const id of nextIds.value) {
+    const prev = prevRefs[idx];
+
+    if (prev === undefined || !sameMapRef(prev, lanes, id)) return false;
+
+    idx += 1;
+  }
+
+  return true;
+};
+
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
+const rootReadContractsMemo = new WeakMap<Compiled, ReadonlyArray<string>>();
+
+const slotOpsOf = (compiled: Compiled, prefix = "") => {
+  const names = new Set<string>();
+
+  for (const slot of compiled.slots) {
+    const scope = `${prefix}${slot.name}.`;
+
+    for (const name of slot.fragment.operations.keys()) names.add(`${scope}${name}`);
+
+    for (const nested of slotOpsOf(slot.fragment, scope)) names.add(nested);
+  }
+
+  return names;
+};
+
+const rootReadContractsOf = (compiled: Compiled) => {
+  const cached = rootReadContractsMemo.get(compiled);
+
+  if (cached !== undefined) return cached;
+
+  const slotOps = compiled.slots.length === 0 ? EMPTY_STRING_SET : slotOpsOf(compiled);
+  const contracts: Array<string> = [];
+
+  for (const [operation, op] of compiled.operations) {
+    if (Operation.$is("Read")(op) && !slotOps.has(operation)) contracts.push(op.contract);
+  }
+
+  rootReadContractsMemo.set(compiled, contracts);
+
+  return contracts;
+};
+
+const affectedMachinesForUnheld = (
+  machines: Opened["built"]["driver"]["machines"],
+  changed: ReadonlySet<string>,
+) => {
+  if (changed.size === 0) return EMPTY_STRING_SET;
+
+  const affected = new Set<string>();
+
+  for (const [id, compiled] of machines) {
+    if (rootReadContractsOf(compiled).some((c) => changed.has(c))) affected.add(id);
+  }
+
+  return affected;
+};
+
+const unheldEntryAffectsRow = (entry: Entry) =>
+  Option.isSome(entry.data) || entry.layers.some((l) => l.replaces);
+
+const unheldEntryChanged = (prev: Option.Option<Entry>, next: Entry) =>
+  !Option.exists(prev, (p) => p === next) &&
+  (unheldEntryAffectsRow(next) || Option.exists(prev, unheldEntryAffectsRow));
+
+const changedUnheldEntryContracts = (
+  prevEntries: World["entries"],
+  nextEntries: World["entries"],
+) => {
+  const changed = new Set<string>();
+
+  for (const [key, entry] of nextEntries) {
+    if (unheldEntryChanged(Option.fromUndefinedOr(prevEntries.get(key)), entry))
+      changed.add(entry.contract);
+  }
+
+  for (const [key, prev] of prevEntries) {
+    if (!nextEntries.has(key) && unheldEntryAffectsRow(prev)) changed.add(prev.contract);
+  }
+
+  return changed;
+};
+
+const singleReadRefMatch = (ref: ActorReadRef, world: World, releasingOrAlarmsMoved: boolean) => {
+  if (!sameMapRef(ref.entry, world.entries, ref.entryKey)) return false;
+
+  if (!releasingOrAlarmsMoved || Option.isNone(ref.call)) return true;
+
+  const call = ref.call.value;
+
+  return (
+    sameMapRef(ref.releasing, world.releasing, call) &&
+    world.alarms.has(alarmKey(Alarm.Release({ call }))) === ref.releaseAlarm
+  );
+};
+
+const readRefsMatch = (prevRefs: ReadonlyArray<ActorReadRef>, world: World, prevWorld: World) => {
+  if (prevRefs.length === 0) return true;
+
+  const releasingOrAlarmsMoved =
+    world.releasing !== prevWorld.releasing || world.alarms !== prevWorld.alarms;
+
+  if (world.entries === prevWorld.entries && !releasingOrAlarmsMoved) return true;
+
+  return prevRefs.every((ref) => singleReadRefMatch(ref, world, releasingOrAlarmsMoved));
+};
+
+const actorScalarMatch = (
+  prev: ActorDriftEntry,
+  prevWorld: World,
+  world: World,
+  actor: ActorId,
+  key: string,
+  memoSnap: Snapshot,
+) =>
+  prev.memoSnap === memoSnap &&
+  sameMapRef(prev.live, world.incarnations, key) &&
+  (world.records === prevWorld.records || sameMapRef(prev.record, world.records, key)) &&
+  (world.ended === prevWorld.ended || sameMapRef(prev.ended, world.ended, key)) &&
+  (world.kept === prevWorld.kept || sameMapRef(prev.kept, world.kept, positionKey(actor))) &&
+  (world.owed === prevWorld.owed || sameMapRef(prev.owed, world.owed, key));
+
+const actorReleasesClean = (
+  prev: ActorDriftEntry,
+  world: World,
+  prevWorld: World,
+  hasSlotsOrPlacements: boolean,
+) => {
+  if (
+    !hasSlotsOrPlacements ||
+    (world.releasing.size === 0 && prevWorld.releasing.size === 0) ||
+    (world.releasing === prevWorld.releasing && world.alarms === prevWorld.alarms)
+  )
+    return true;
+
+  return prev.readRefs.every((ref) =>
+    [...world.releasing.values()].every((rel) => rel.entry !== ref.entryKey),
+  );
+};
+
+const actorReadsMatch = (
+  prev: ActorDriftEntry,
+  prevWorld: World,
+  world: World,
+  affectedMachines: ReadonlySet<string>,
+  actor: ActorId,
+  key: string,
+) => {
+  if (affectedMachines.has(actor.machine)) return false;
+
+  const live = world.incarnations.get(key);
+  const slots = live === undefined ? undefined : world.slots.get(live.id);
+  const placements = live === undefined ? undefined : world.placements.get(live.id);
+
+  if (
+    Option.getOrUndefined(prev.slots) !== slots ||
+    Option.getOrUndefined(prev.placements) !== placements
+  )
+    return false;
+
+  if (!readRefsMatch(prev.readRefs, world, prevWorld)) return false;
+
+  return actorReleasesClean(
+    prev,
+    world,
+    prevWorld,
+    slots !== undefined || placements !== undefined,
+  );
+};
+
+const actorDepsMatch = (
+  prev: ActorDriftEntry,
+  prevWorld: World,
+  world: World,
+  affectedMachines: ReadonlySet<string>,
+  actor: ActorId,
+  key: string,
+  memoSnap: Snapshot,
+) => {
+  if (!actorScalarMatch(prev, prevWorld, world, actor, key, memoSnap)) return false;
+
+  if (
+    (world.lanesOfActor !== prevWorld.lanesOfActor || world.lanes !== prevWorld.lanes) &&
+    !laneRefsEqual(
+      prev.laneIds,
+      prev.laneRefs,
+      Option.fromUndefinedOr(world.lanesOfActor.get(key)),
+      world.lanes,
+      prevWorld.lanes,
+    )
+  )
+    return false;
+
+  return actorReadsMatch(prev, prevWorld, world, affectedMachines, actor, key);
+};
+
+const pushEntryRef = (into: Array<ActorReadRef>, world: World, entryKey: EntryKey) => {
+  const entry = Option.fromUndefinedOr(world.entries.get(entryKey));
+
+  const call = Option.flatMap(entry, (item) =>
+    Request.$is("Running")(item.read) ? Option.some(item.read.call) : Option.none(),
+  );
+
+  into.push({
+    entryKey,
+    entry,
+    call,
+    releasing: Option.flatMap(call, (id) => Option.fromUndefinedOr(world.releasing.get(id))),
+    releaseAlarm: Option.exists(call, (id) =>
+      world.alarms.has(alarmKey(Alarm.Release({ call: id }))),
+    ),
+  });
+};
+
+const captureActorReads = (world: World, incId: Option.Option<IncarnationId>) => {
+  const slots = Option.flatMap(incId, (id) => Option.fromUndefinedOr(world.slots.get(id)));
+
+  const placements = Option.flatMap(incId, (id) =>
+    Option.fromUndefinedOr(world.placements.get(id)),
+  );
+
+  const readRefs: Array<ActorReadRef> = [];
+
+  if (Option.isSome(slots)) {
+    for (const item of slots.value.values()) pushEntryRef(readRefs, world, item.value.entry);
+  }
+
+  if (Option.isSome(placements)) {
+    for (const item of placements.value.values()) {
+      if (Placement.$is("Placed")(item.value)) pushEntryRef(readRefs, world, item.value.entry);
+    }
+  }
+
+  return { slots, placements, readRefs };
+};
+
+const captureActorEntry = (world: World, actor: ActorId, key: string, memoSnap: Snapshot) => {
+  const live = Option.fromUndefinedOr(world.incarnations.get(key));
+  const laneIds = Option.fromUndefinedOr(world.lanesOfActor.get(key));
+
+  const { slots, placements, readRefs } = captureActorReads(
+    world,
+    Option.map(live, (i) => i.id),
+  );
+
+  return {
+    memoSnap,
+    live,
+    record: Option.fromUndefinedOr(world.records.get(key)),
+    ended: Option.fromUndefinedOr(world.ended.get(key)),
+    kept: Option.fromUndefinedOr(world.kept.get(positionKey(actor))),
+    owed: Option.fromUndefinedOr(world.owed.get(key)),
+    laneIds,
+    laneRefs: Option.isNone(laneIds)
+      ? []
+      : [...laneIds.value].map((id) => Option.fromUndefinedOr(world.lanes.get(id))),
+    slots,
+    placements,
+    readRefs,
+  } satisfies ActorDriftEntry;
+};
+
+const verifyShownActor = (
+  tracker: DriftTracker,
+  prevWorld: Option.Option<World>,
+  world: World,
+  machines: Opened["built"]["driver"]["machines"],
+  affectedMachines: ReadonlySet<string>,
+  actor: ActorId,
+  key: string,
+  memoSnap: Snapshot,
+  tab: TabOpen,
+  stepAt: number,
+  record: TraceRecord,
+  noteDrift: (drift: DriftIssue) => void,
+) => {
+  const cached = tracker.shownCache.get(key);
+
+  if (
+    cached !== undefined &&
+    Option.isSome(prevWorld) &&
+    actorDepsMatch(cached, prevWorld.value, world, affectedMachines, actor, key, memoSnap)
+  )
+    return;
+
+  const snap = snapshotIn(world, machines, actor);
+
+  if (Option.isNone(snap)) {
+    tracker.shownCache.delete(key);
+    noteDrift({
+      step: stepAt,
+      tab,
+      at: key,
+      evidence: [record],
+      summary: `published memo ${key} absent from world`,
+    });
+
+    return;
+  }
+
+  if (!sameValue(memoSnap, snap.value)) {
+    tracker.shownCache.delete(key);
+    noteDrift({
+      step: stepAt,
+      tab,
+      at: key,
+      evidence: [record],
+      summary: `published memo ${key} drifted from snapshotIn(world)`,
+    });
+
+    return;
+  }
+
+  tracker.shownCache.set(key, captureActorEntry(world, actor, key, memoSnap));
+};
+
+const checkMissingActor = (
+  tracker: DriftTracker,
+  world: World,
+  machines: Opened["built"]["driver"]["machines"],
+  key: string,
+  actor: ActorId,
+  token: unknown,
+  tab: TabOpen,
+  stepAt: number,
+  record: TraceRecord,
+  noteDrift: (drift: DriftIssue) => void,
+) => {
+  if (tracker.missingNone.get(key) === token) return;
+
+  if (Option.isSome(snapshotIn(world, machines, actor))) {
+    noteDrift({
+      step: stepAt,
+      tab,
+      at: key,
+      evidence: [record],
+      summary: `actor ${key} in world was never published`,
+    });
+  } else {
+    tracker.missingNone.set(key, token);
+  }
+};
+
+const findMissingPublications = (
+  tracker: DriftTracker,
+  world: World,
+  machines: Opened["built"]["driver"]["machines"],
+  stamp: number,
+  tab: TabOpen,
+  stepAt: number,
+  record: TraceRecord,
+  noteDrift: (drift: DriftIssue) => void,
+) => {
+  for (const [key, inc] of world.incarnations) {
+    if (tracker.seenStep.get(key) !== stamp) {
+      checkMissingActor(
+        tracker,
+        world,
+        machines,
+        key,
+        inc.actor,
+        inc,
+        tab,
+        stepAt,
+        record,
+        noteDrift,
+      );
+    }
+  }
+
+  if (world.records.size === 0) return;
+
+  for (const [key, rec] of world.records) {
+    if (tracker.seenStep.get(key) !== stamp && !world.incarnations.has(key)) {
+      checkMissingActor(
+        tracker,
+        world,
+        machines,
+        key,
+        rec.actor,
+        rec,
+        tab,
+        stepAt,
+        record,
+        noteDrift,
+      );
+    }
+  }
+};
+
+const changedAffectedMachines = (
+  prevWorld: Option.Option<World>,
+  world: World,
+  machines: Opened["built"]["driver"]["machines"],
+) =>
+  Option.isSome(prevWorld) && prevWorld.value.entries !== world.entries
+    ? affectedMachinesForUnheld(
+        machines,
+        changedUnheldEntryContracts(prevWorld.value.entries, world.entries),
+      )
+    : EMPTY_STRING_SET;
+
+const pruneUnseenActors = (tracker: DriftTracker, shownCount: number, stamp: number) => {
+  if (tracker.shownCache.size === shownCount) return;
+
+  for (const key of tracker.shownCache.keys()) {
+    if (tracker.seenStep.get(key) !== stamp) tracker.shownCache.delete(key);
+  }
+};
+
+const checkPublicationDrift = (
+  opened: Opened,
+  tab: TabOpen,
+  stepAt: number,
+  record: TraceRecord,
+  noteDrift: (drift: DriftIssue) => void,
+) => {
+  const world = opened.built.driver.world();
+
+  if (world.life._tag !== "Open" || world.mail.size > 0) return;
+
+  const pubVersion = opened.built.driver.publication.version();
+  const tracker = trackerFor(opened);
+
+  if (
+    Option.isSome(tracker.prevWorld) &&
+    tracker.prevWorld.value === world &&
+    tracker.prevPubVersion === pubVersion
+  )
+    return;
+
+  const { machines } = opened.built.driver;
+  const affectedMachines = changedAffectedMachines(tracker.prevWorld, world, machines);
+
+  tracker.stepStamp += 1;
+  const stamp = tracker.stepStamp;
+  let shownCount = 0;
+
+  opened.built.driver.publication.visitShown((key, actor, memoSnap) => {
+    shownCount += 1;
+    tracker.seenStep.set(key, stamp);
+    verifyShownActor(
+      tracker,
+      tracker.prevWorld,
+      world,
+      machines,
+      affectedMachines,
+      actor,
+      key,
+      memoSnap,
+      tab,
+      stepAt,
+      record,
+      noteDrift,
+    );
+  });
+
+  pruneUnseenActors(tracker, shownCount, stamp);
+  findMissingPublications(tracker, world, machines, stamp, tab, stepAt, record, noteDrift);
+  tracker.prevWorld = Option.some(world);
+  tracker.prevPubVersion = pubVersion;
+};
+
 /**
  * Starts a run of a subject, booted from its world words or forked by a reload from a saved world,
  * and returns its steps: `step` runs one, `view` is what a source reads before it, `save` keeps
@@ -780,6 +1349,8 @@ export const startRun = <Names extends string>(
   from: Option.Option<{ readonly saved: Saved; readonly reload: Reload }>,
 ) => {
   if (id === "") scriptFault("a Story's id is empty");
+
+  const compiledStory = storyCompiled(subject);
   const saved = Option.match(from, { onNone: () => before, onSome: (fork) => fork.saved });
 
   const evidence = [...saved.evidence];
@@ -794,7 +1365,12 @@ export const startRun = <Names extends string>(
   const told = new Map(saved.told);
   // Each disposeRuntime step's answer, by its order: none while its dispose still runs.
   const disposals = [...saved.disposals];
+  const disposalSteps: Array<number> = [];
+  const disposalOpened: Array<Opened> = [];
   const images = [...saved.images];
+  const drifts: Array<DriftIssue> = [];
+  let unfinished = Option.none<"Turns" | "Settle">();
+  let closingAfterFinish = false;
 
   // The World and the store's landings and clears the last cut was noted at: an image is costly.
   let lastImaged = Option.none<{
@@ -809,7 +1385,10 @@ export const startRun = <Names extends string>(
   let now = saved.now;
   let clockNow = saved.now;
   const noted = [...saved.noted];
-  const note = (event: Noted) => void noted.push(event);
+
+  const note = (event: Noted) => {
+    if (!closingAfterFinish) noted.push(event);
+  };
 
   const privateFields: Readonly<Record<string, ReadonlyArray<string>>> = Object.fromEntries(
     Object.values(subject.config.app.machines).map((entry) => {
@@ -909,16 +1488,24 @@ export const startRun = <Names extends string>(
       Result.try({
         try: part,
         catch: (fault) => {
-          if (fault instanceof StoryFailed && Option.isNone(fault.trace))
-            return new StoryFailed({
+          if (fault instanceof StoryScriptFault && Option.isNone(fault.trace))
+            return new StoryScriptFault({
               problem: fault.problem,
               step: Option.some(stepAt),
               now: Option.some(clockNow),
               trace: Option.some(buildTrace()),
             });
 
-          if (fault instanceof FlowError && !flowFaultMeta.has(fault))
-            flowFaultMeta.set(fault, { step: stepAt, now: clockNow, trace: buildTrace() });
+          if (fault instanceof FlowError) {
+            const withEv = Option.isSome(fault.evidence)
+              ? fault
+              : withFlowEvidence(fault, [...evidence]);
+
+            if (!flowFaultMeta.has(withEv))
+              flowFaultMeta.set(withEv, { step: stepAt, now: clockNow, trace: buildTrace() });
+
+            return withEv;
+          }
 
           return fault;
         },
@@ -934,16 +1521,8 @@ export const startRun = <Names extends string>(
 
   const limits: Limits = {
     fail: (reason) => {
-      const limitAt = turns.instant >= 0 ? turns.instant : clockNow;
-      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a limit ends the run at once and rejects run(); it is never an app outcome
-      throw new StoryTurnLimit({
-        reason,
-        step: stepAt,
-        instant: turns.instant,
-        now: limitAt,
-        evidence: [...evidence],
-        trace: buildTrace(),
-      });
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- caught immediately at step boundary to preserve partial run inside StoryFailed.verdict.unfinished
+      throw new LimitReached(reason);
     },
     admit: (given, at) => {
       if (at !== turns.instant) Object.assign(turns, { instant: at, count: 0 });
@@ -1023,6 +1602,8 @@ export const startRun = <Names extends string>(
     );
 
     attachInspector(opened.built.runtime, (e) => {
+      if (closingAfterFinish) return;
+
       const instant = opened.now();
 
       clockNow = instant;
@@ -1366,7 +1947,10 @@ export const startRun = <Names extends string>(
 
   // RETURN_TYPE: the exported Cut contract with its overloaded read.
   const cut = (page: Page): Cut => {
-    const world = page.checks.atCut();
+    const world = Option.isSome(unfinished)
+      ? page.opened.built.driver.world()
+      : page.checks.atCut();
+
     const machines = page.opened.built.driver.machines;
     const truths = fakes.truths();
     const log = fakes.log();
@@ -1658,6 +2242,9 @@ export const startRun = <Names extends string>(
         const page = pageAt("inTab", DEFAULT_TAB);
         const slot = disposals.push(Option.none()) - 1;
 
+        disposalSteps[slot] = n;
+        disposalOpened[slot] = page.opened;
+
         page.opened.perform(
           page.opened.built.runtime
             .dispose({ forget })
@@ -1727,7 +2314,41 @@ export const startRun = <Names extends string>(
     settled(n);
     imaged(n);
 
-    for (const page of livePages()) if (page.life !== "Frozen") page.checks.afterStep();
+    for (const page of livePages()) {
+      if (page.life !== "Frozen") {
+        page.checks.afterStep();
+
+        if (!options.lenient && Option.isNone(unfinished)) {
+          checkPublicationDrift(
+            page.opened,
+            tabOf(page),
+            n,
+            TraceRecord.Step({ index: n, step: next }),
+            (drift) => void drifts.push(drift),
+          );
+        }
+      }
+    }
+  };
+
+  const runStep = (next: Step) => {
+    if (Option.isSome(unfinished)) return;
+
+    const ran = Result.try({
+      try: () => withTraceContext(() => step(next)),
+      catch: (fault) => fault,
+    });
+
+    if (Result.isFailure(ran)) {
+      if (ran.failure instanceof LimitReached) {
+        unfinished = Option.some(ran.failure.reason);
+
+        return;
+      }
+
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- rethrows contextualized StoryScriptFault or FlowError synchronously
+      throw ran.failure;
+    }
   };
 
   // RETURN_TYPE: the exported Saved contract a fork starts from.
@@ -1756,14 +2377,149 @@ export const startRun = <Names extends string>(
     };
   };
 
+  const disposalLeftIssueAt = (
+    idx: number,
+    exitOpt: Option.Option<Exit.Exit<unknown, unknown>>,
+    dStep: number,
+    evList: ReadonlyArray<TraceRecord>,
+    fallbackTab: TabOpen,
+  ) => {
+    if (Option.isNone(exitOpt)) {
+      return disposalOpened[idx]?.built.driver.world().life._tag === "Disposed"
+        ? Option.some({
+            step: dStep,
+            tab: fallbackTab,
+            evidence: evList,
+            summary: "left running task on disposal past disposal bound",
+          } satisfies LeftIssue)
+        : Option.none<LeftIssue>();
+    }
+
+    const exit = exitOpt.value;
+
+    if (!Exit.isFailure(exit)) return Option.none<LeftIssue>();
+
+    const err = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+
+    const hasLeftDiag =
+      err instanceof FlowError &&
+      err.diagnostics.some((d) => d.code === "CleanupFailed" || d.code === "ReleaseOverdue");
+
+    return hasLeftDiag
+      ? Option.some({
+          step: dStep,
+          tab: fallbackTab,
+          evidence: evList,
+          summary: `left cleanup/task on disposal (${Cause.pretty(exit.cause)})`,
+        } satisfies LeftIssue)
+      : Option.none<LeftIssue>();
+  };
+
+  const collectCleanupLeft = (builtTrace: Trace, fallbackTab: TabOpen) => {
+    const leftIssues: Array<LeftIssue> = [];
+    const lastStep = Math.max(0, steps.length - 1);
+    const traceTail = builtTrace.events.slice(-3).map((e) => e.record);
+
+    for (const [idx, exitOpt] of disposals.entries()) {
+      const dStep = disposalSteps[idx] ?? lastStep;
+
+      const stepRecords = builtTrace.events
+        .filter((e) => e.step === dStep || e.step === dStep + 1)
+        .map((e) => e.record);
+
+      const evList = stepRecords.length > 0 ? stepRecords : traceTail;
+      const issue = disposalLeftIssueAt(idx, exitOpt, dStep, evList, fallbackTab);
+
+      if (Option.isSome(issue)) leftIssues.push(issue.value);
+    }
+
+    for (const cause of late) {
+      leftIssues.push({
+        step: lastStep,
+        tab: fallbackTab,
+        evidence: traceTail,
+        summary: `cleanups failed after dispose stopped waiting for them: ${Cause.pretty(cause)}`,
+      });
+    }
+
+    return leftIssues;
+  };
+
+  const disposeLiveTabForCleanup = (
+    page: Page,
+    lastStep: number,
+    traceTail: ReadonlyArray<TraceRecord>,
+    boundMs: number,
+    into: Array<LeftIssue>,
+  ) => {
+    if (DISPOSED[page.opened.built.driver.world().life._tag]) return;
+
+    let exit = page.opened.perform(page.opened.built.runtime.dispose({ forget: false }));
+
+    if (Option.isNone(exit) && page.life !== "Frozen") {
+      page.opened.perform(TestClock.adjust(boundMs));
+      exit = page.opened.perform(page.opened.built.runtime.dispose({ forget: false }));
+    }
+
+    if (Option.isNone(exit)) {
+      into.push({
+        step: lastStep,
+        tab: tabOf(page),
+        evidence: traceTail,
+        summary: `left running task past disposal bound on tab ${page.tab.name}`,
+      });
+
+      return;
+    }
+
+    if (!Exit.isFailure(exit.value)) return;
+
+    const err = Option.getOrUndefined(Cause.findErrorOption(exit.value.cause));
+
+    if (
+      err instanceof FlowError &&
+      err.diagnostics.some((d) => d.code === "CleanupFailed" || d.code === "ReleaseOverdue")
+    ) {
+      into.push({
+        step: lastStep,
+        tab: tabOf(page),
+        evidence: traceTail,
+        summary: `cleanup left on end of tab ${page.tab.name}: ${Cause.pretty(exit.value.cause)}`,
+      });
+    }
+  };
+
+  const closeRemainingTabsForCleanupCheck = (
+    builtTrace: Trace,
+    fallbackTab: TabOpen,
+    into: Array<LeftIssue>,
+  ) => {
+    if (Option.isSome(unfinished)) return;
+
+    closingAfterFinish = true;
+    const lateBefore = late.length;
+    const lastStep = Math.max(0, steps.length - 1);
+    const traceTail = builtTrace.events.slice(-2).map((e) => e.record);
+    const boundMs = Duration.toMillis(RuntimeDefaults.disposalBound);
+
+    for (const page of livePages()) {
+      disposeLiveTabForCleanup(page, lastStep, traceTail, boundMs, into);
+    }
+
+    for (const cause of late.slice(lateBefore)) {
+      into.push({
+        step: lastStep,
+        tab: fallbackTab,
+        evidence: traceTail,
+        summary: `cleanups failed after dispose stopped waiting for them: ${Cause.pretty(cause)}`,
+      });
+    }
+  };
+
   // RETURN_TYPE: the Drawn contract keeps the checkpoints' names.
   const finish = (): Drawn<Names> => {
-    const unused = [...fakes.unused(), ...store.unused()];
-
-    if (unused.length > 0 && !options.lenient) scriptFault(unused.join("; "));
-
-    if (late.length > 0)
-      scriptFault(`${late.length} cleanups failed after dispose stopped waiting for them`);
+    const unusedMsgs = [...fakes.unused(), ...store.unused()];
+    const unusedSteps = [...fakes.unusedAt(), ...store.unusedAt()];
 
     // SAFETY: a Story's own steps hold one checkpoint word per name its type collected as Names, each taken once (checked above); a run of other steps is typed with string Names.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, lint-bomb/no-object-iteration-result-cast -- the checkpoints the steps named, keyed by name
@@ -1775,23 +2531,50 @@ export const startRun = <Names extends string>(
       () => [...pages.values()].at(-1) ?? main(),
     );
 
+    const builtTrace = buildTrace();
+    const disposeExits = disposals.flatMap((exit) => Option.toArray(exit));
+    const endCut = cut(last);
+
+    const runRecord: StoryRun<Names> = {
+      steps,
+      evidence,
+      checkpoints: checked,
+      end: endCut,
+      tabs: lives(),
+      trace: builtTrace,
+      disposals: disposeExits,
+      reports,
+    };
+
+    const leftIssues = collectCleanupLeft(builtTrace, tabOf(last));
+
+    closeRemainingTabsForCleanupCheck(builtTrace, tabOf(last), leftIssues);
+
+    const unusedEntries = unusedMsgs.map((summary, idx) => ({
+      step: Math.max(0, unusedSteps[idx] ?? 0),
+      tab: tabOf(last),
+      summary,
+      at: summary.startsWith("storage") ? "storage" : "world",
+    }));
+
+    attachRunToolingMeta(runRecord, {
+      compiled: compiledStory,
+      unused: unusedEntries,
+      left: leftIssues,
+      drifts,
+      unfinished,
+      horizon: Option.none(),
+    });
+
     return {
-      run: {
-        steps,
-        evidence,
-        checkpoints: checked,
-        end: cut(last),
-        tabs: lives(),
-        trace: buildTrace(),
-        disposals: disposals.flatMap((exit) => Option.toArray(exit)),
-        reports,
-      },
-      unused: [...fakes.unusedAt(), ...store.unusedAt()],
+      run: runRecord,
+      unused: unusedSteps,
     };
   };
 
   return {
-    step: (next: Step) => withTraceContext(() => step(next)),
+    step: runStep,
+    stopped: () => Option.isSome(unfinished),
     view,
     save: () => withTraceContext(save),
     finish: () => withTraceContext(finish),
@@ -1811,17 +2594,23 @@ export const runFrom = <Names extends string>(
 ): Drawn<Names> => {
   const started = startRun<Names>(subject, id, options, Option.none());
 
-  for (let pulled = source(started.view()); pulled !== "done"; pulled = source(started.view()))
+  for (
+    let pulled = source(started.view());
+    pulled !== "done" && !started.stopped();
+    pulled = source(started.view())
+  ) {
     if (pulled !== "skip") started.step(pulled);
+  }
 
   return started.finish();
 };
 
 /**
- * Runs a subject over a step array and returns what it recorded; a Story's `run()` calls it.
+ * Runs a subject over a step array without verdict rejection; used internally by Story sweeps and
+ * generators before invoking {@link verdictOf}.
  */
 // RETURN_TYPE: the exported StoryRun contract keeps the checkpoints' names.
-export const runOver = <Names extends string>(
+export const runUnjudgedOver = <Names extends string>(
   subject: Subject,
   id: string,
   steps: ReadonlyArray<Step>,
@@ -1837,8 +2626,31 @@ export const runOver = <Names extends string>(
 };
 
 /**
- * Runs a reload from a saved world, then the steps after it, and returns what the whole run
- * recorded, the saved part included.
+ * Runs a subject over a step array and evaluates its verdict; rejects with `StoryFailed` on any
+ * broken rule, `neverBroke`, or `unfinished` limit.
+ */
+// RETURN_TYPE: the exported StoryRun contract keeps the checkpoints' names.
+export const runOver = <Names extends string>(
+  subject: Subject,
+  id: string,
+  steps: ReadonlyArray<Step>,
+  seed: Option.Option<number> = Option.none(),
+  sw: RuleSwitch = { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
+): StoryRun<Names> => {
+  const ran = runUnjudgedOver<Names>(subject, id, steps, seed);
+  const verdict = judgeAndRecord(ran, subject.runRules, sw, sw.allOff || subject.off.all);
+
+  if (!passedVerdict(verdict)) {
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- run() rejects StoryFailed synchronously when verdict does not pass
+    throw new StoryFailed({ verdict, run: ran });
+  }
+
+  return ran;
+};
+
+/**
+ * Runs a reload from a saved world, then the steps after it, evaluating its verdict (inheriting
+ * `off` and `runRules`, dropping `expectBroken` per Host/Rules spec).
  */
 // RETURN_TYPE: the exported StoryRun contract, its checkpoint names erased as any run of other steps.
 export const runForked = (
@@ -1855,16 +2667,33 @@ export const runForked = (
     Option.some({ saved, reload }),
   );
 
-  for (const next of rest) started.step(next);
+  for (const next of rest) {
+    if (started.stopped()) break;
+    started.step(next);
+  }
 
-  return started.finish().run;
+  const ran = started.finish().run;
+
+  const verdict = judgeAndRecord(
+    ran,
+    subject.runRules,
+    { expectBroken: [], off: subject.off.ids },
+    subject.off.all,
+  );
+
+  if (!passedVerdict(verdict)) {
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- fork rejects StoryFailed synchronously when verdict does not pass
+    throw new StoryFailed({ verdict, run: ran });
+  }
+
+  return ran;
 };
 
 /**
- * Why a run may fail: a script fault, a turn or settle limit, or an ensure or dispose the Runtime
- * refuses.
+ * Why a run may fail: a broken verdict (`StoryFailed`), a script fault (`StoryScriptFault`), or an
+ * ensure/dispose refused with `FlowError`.
  */
-export type RunFault = StoryFailed | StoryTurnLimit | FlowError;
+export type RunFault = StoryFailed | StoryScriptFault | FlowError;
 
 const flowFaultMeta = new WeakMap<
   FlowError,
@@ -1872,7 +2701,7 @@ const flowFaultMeta = new WeakMap<
 >();
 
 export type RunFaultDetails = {
-  readonly kind: "StoryFailed" | "StoryTurnLimit" | "FlowError";
+  readonly kind: "StoryFailed" | "StoryScriptFault" | "FlowError";
   readonly code: string;
   readonly summary: string;
   readonly step: Option.Option<number>;
@@ -1886,20 +2715,23 @@ export type RunFaultDetails = {
  */
 // RETURN_TYPE: explicit RunFaultDetails contract keeps uniform Option shapes across all fault kinds.
 export const runFaultDetails = (fault: RunFault): RunFaultDetails => {
-  if (fault instanceof StoryTurnLimit)
-    return {
-      kind: "StoryTurnLimit",
-      code: "StoryTurnLimit",
-      summary: `turn limit reached (${fault.reason})`,
-      step: Option.some(fault.step),
-      now: Option.some(fault.now),
-      trace: Option.some(fault.trace),
-    };
+  if (fault instanceof StoryFailed) {
+    const first = fault.verdict.broken[0];
 
-  if (fault instanceof StoryFailed)
     return {
       kind: "StoryFailed",
       code: "StoryFailed",
+      summary: fault.message,
+      step: first === undefined ? Option.none() : Option.some(first.step),
+      now: Option.none(),
+      trace: Option.some(fault.run.trace),
+    };
+  }
+
+  if (fault instanceof StoryScriptFault)
+    return {
+      kind: "StoryScriptFault",
+      code: "StoryScriptFault",
       summary: fault.problem,
       step: fault.step,
       now: fault.now,
@@ -1919,16 +2751,19 @@ export const runFaultDetails = (fault: RunFault): RunFaultDetails => {
 };
 
 /**
- * Runs part of a run as an Effect: a script fault or limit fails it, an ensure or dispose the
- * Runtime refuses fails it with that FlowError; anything else thrown fails it as StoryFailed.
+ * Runs part of a run as an Effect: a failed verdict or script fault fails it, an ensure or dispose
+ * the Runtime refuses fails it with that FlowError; anything else thrown fails it as
+ * StoryScriptFault.
  */
 export const attempt = <A>(part: () => A) =>
   Effect.try({
     try: part,
     catch: (fault) =>
-      fault instanceof StoryFailed || fault instanceof StoryTurnLimit || fault instanceof FlowError
+      fault instanceof StoryFailed ||
+      fault instanceof StoryScriptFault ||
+      fault instanceof FlowError
         ? fault
-        : new StoryFailed({
+        : new StoryScriptFault({
             problem: `the run threw: ${String(fault)}`,
             step: Option.none(),
             now: Option.none(),
@@ -1937,27 +2772,27 @@ export const attempt = <A>(part: () => A) =>
   });
 
 /**
- * Runs a subject over a step array as an Effect: a script fault or limit fails it, an ensure or
- * dispose the Runtime refuses fails it with that FlowError; anything else thrown fails it as
- * StoryFailed.
+ * Runs a subject over a step array as an Effect: judges rules and fails with `StoryFailed` when
+ * the verdict does not pass cleanly.
  */
 export const runEffect = Effect.fn("runEffect")(function* <Names extends string>(
   subject: Subject,
   id: string,
   steps: ReadonlyArray<Step>,
   seed: Option.Option<number> = Option.none(),
+  sw: RuleSwitch = { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
 ) {
-  return yield* attempt(() => runOver<Names>(subject, id, steps, seed));
+  return yield* attempt(() => runOver<Names>(subject, id, steps, seed, sw));
 });
 
 /**
- * Runs a subject over a step array as a Promise: a script fault or limit rejects it, an ensure or
- * dispose the Runtime refuses rejects it with that FlowError; anything else thrown rejects it as
- * StoryFailed.
+ * Runs a subject over a step array as a Promise: rejects with `StoryFailed` on broken verdict,
+ * `StoryScriptFault` on script faults, or `FlowError` on Runtime boundary refusals.
  */
 export const run = <Names extends string>(
   subject: Subject,
   id: string,
   steps: ReadonlyArray<Step>,
   seed: Option.Option<number> = Option.none(),
-) => Effect.runPromise(runEffect<Names>(subject, id, steps, seed));
+  sw: RuleSwitch = { expectBroken: [], off: subject.off.ids, allOff: subject.off.all },
+) => Effect.runPromise(runEffect<Names>(subject, id, steps, seed, sw));

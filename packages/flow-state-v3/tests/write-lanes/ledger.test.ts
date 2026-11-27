@@ -175,7 +175,7 @@ const tollOver = (over: Over, concurrency: "reject" | "cancel" = "reject") => {
     heard,
     t1: actorRef(TollMachine, "t1"),
     t2: actorRef(TollMachine, "t2"),
-    story: (id: string) => Story.app(setup, { id, fixtures: [over.fake] }),
+    story: (id: string) => Story.app(setup, { id, fixtures: [over.fake], runRules: [] }),
   };
 };
 
@@ -276,7 +276,7 @@ const chainOver = (over: Over, persist: boolean, limit: number, cancelAt: number
     served,
     Chain,
     c1: actorRef(ChainMachine, "c1"),
-    story: (id: string) => Story.app(setup, { id, fixtures: [over.fake] }),
+    story: (id: string) => Story.app(setup, { id, fixtures: [over.fake], runRules: [] }),
   };
 };
 
@@ -333,7 +333,7 @@ const retrierOver = (over: Over) => {
   return {
     Retrier,
     r1: actorRef(RetrierMachine, "r1"),
-    story: (id: string) => Story.app(setup, { id, fixtures: [over.fake] }),
+    story: (id: string) => Story.app(setup, { id, fixtures: [over.fake], runRules: [] }),
   };
 };
 

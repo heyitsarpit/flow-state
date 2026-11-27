@@ -96,7 +96,7 @@ const restoredTimers = async (declared: ReadonlyArray<string>, placed: ReadonlyA
   const ref: never = loose(actorRef(loose(edited), "inspection"));
 
   const run = await played(
-    Story.app(setup, { id: "wizard/declared", fixtures: [] })
+    Story.app(setup, { id: "wizard/declared", fixtures: [], runRules: [] })
       .world(Fake.storage.put(RECORD, text))
       .reload()
       .ensure(ref)
@@ -176,7 +176,7 @@ const reorderedTimers = async (saved: ReadonlyArray<string>, restored: ReadonlyA
   const firstRef: never = loose(actorRef(loose(first), "one"));
 
   const before = await played(
-    Story.app(setupOf(first), { id: "poller/saved", fixtures: [] })
+    Story.app(setupOf(first), { id: "poller/saved", fixtures: [], runRules: [] })
       .ensure(firstRef)
       .advance("1 minute")
       .checkpoint("saved"),
@@ -189,7 +189,7 @@ const reorderedTimers = async (saved: ReadonlyArray<string>, restored: ReadonlyA
   expect(text).toContain("poll");
 
   const after = await played(
-    Story.app(setupOf(second), { id: "poller/restored", fixtures: [] })
+    Story.app(setupOf(second), { id: "poller/restored", fixtures: [], runRules: [] })
       .world(Fake.storage.put(POLLER, text))
       .advance("2 minutes")
       .reload()

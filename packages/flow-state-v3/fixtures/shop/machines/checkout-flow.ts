@@ -246,4 +246,23 @@ export const CheckoutFlowMachine = machine(CheckoutFlow, ({ S, E, C }) => ({
       },
     },
   },
+})).rules(({ S, E, turn }) => ({
+  invariants: {
+    ChallengeNoticeClear: {
+      in: S.CHALLENGE,
+      check: ({ memory }) => memory.notice === "",
+    },
+  },
+  turns: {
+    AddressEnteredUpdatesLine1: turn({
+      on: E.AddressEntered,
+      check: ({ after, event }) =>
+        after.state === "SHIPPING.METHOD" && after.memory.line1 === event.line1,
+    }),
+    BeginRequiresNonEmptyCart: turn({
+      on: E.Begin,
+      check: ({ before }) => (before.context.count ?? 0) > 0 && before.context.busy !== true,
+    }),
+  },
+  terminals: [S.DONE],
 }));

@@ -11,7 +11,6 @@ import {
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { type Cut, Fake, Story } from "../../src/host/testing/index.ts";
 import { laneFacts } from "../checkout.ts";
-import { checked } from "../rules/rules.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 
 // The fields of an actor record and a lane record these tests read (Codec R5).
@@ -85,18 +84,16 @@ const laneRecords = (cut: Cut) =>
 
 describe("lane records of Held heads (WriteAhead R5, I24)", () => {
   it("WriteAhead R5: a re-send whose capture is refused goes back to Held, and its lane record reads inFlight false", async () => {
-    const run = checked(
-      await bankStory("WRITE-AHEAD/refused-resend-capture")
-        .ensure(account)
-        .world(Bank.transfer.drop({ at: "response" }))
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .checkpoint("held")
-        .world(Fake.storage.refuse())
-        .send(account, Transfers.E.Resend({ transferId: "t1" }))
-        .advance("10 seconds")
-        .checkpoint("refused")
-        .run(),
-    );
+    const run = await bankStory("WRITE-AHEAD/refused-resend-capture")
+      .ensure(account)
+      .world(Bank.transfer.drop({ at: "response" }))
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .checkpoint("held")
+      .world(Fake.storage.refuse())
+      .send(account, Transfers.E.Resend({ transferId: "t1" }))
+      .advance("10 seconds")
+      .checkpoint("refused")
+      .run();
 
     const { held, refused } = run.checkpoints;
 
@@ -108,7 +105,7 @@ describe("lane records of Held heads (WriteAhead R5, I24)", () => {
 
 describe("a Held lane whose saves are refused (WriteAhead R5, R10)", () => {
   it("WriteAhead R5, R10: a re-send whose capture is refused writes its Held lane record within the capture interval, though no earlier save of it landed", async () => {
-    const run = checked(await refusedResendCapture.run());
+    const run = await refusedResendCapture.run();
     const { "held unsaved": unsaved, "capture refused": refused, saved } = run.checkpoints;
 
     expect(unsaved.inspection.lanes.map((l) => l.phase)).toEqual(["Held"]);
@@ -125,7 +122,7 @@ describe("a Held lane whose saves are refused (WriteAhead R5, R10)", () => {
 
 describe("an acknowledging write the store takes and then refuses (WriteAhead R13)", () => {
   it("WriteAhead R13: the write is never sent and ends NotSent StorageFailure, with StorageFailure evidence", async () => {
-    const run = checked(await refusedHeldWrite.run());
+    const run = await refusedHeldWrite.run();
     const { acknowledging, refused } = run.checkpoints;
 
     expect(acknowledging.inspection.lanes.map((l) => l.phase)).toEqual(["Acknowledging"]);
@@ -139,16 +136,14 @@ describe("an acknowledging write the store takes and then refuses (WriteAhead R1
 
 describe("a re-send's capture (WriteAhead R13)", () => {
   it("WriteAhead R13: the capture a re-send waits for carries the retryCount that re-send will carry", async () => {
-    const run = checked(
-      await bankStory("WRITE-AHEAD/resend-capture-count")
-        .ensure(account)
-        .world(Bank.transfer.drop({ at: "response" }))
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .world(Fake.storage.hold())
-        .send(account, Transfers.E.Resend({ transferId: "t1" }))
-        .checkpoint("capturing")
-        .run(),
-    );
+    const run = await bankStory("WRITE-AHEAD/resend-capture-count")
+      .ensure(account)
+      .world(Bank.transfer.drop({ at: "response" }))
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .world(Fake.storage.hold())
+      .send(account, Transfers.E.Resend({ transferId: "t1" }))
+      .checkpoint("capturing")
+      .run();
 
     const { capturing } = run.checkpoints;
     const capture = capturing.records.batches.at(-1);
@@ -176,15 +171,13 @@ describe("a re-send's capture (WriteAhead R13)", () => {
 
 describe("when records are written (WriteAhead R10, R12, I12)", () => {
   it("WriteAhead I12: a refused batch's records are issued again within the capture interval, with no other input", async () => {
-    const run = checked(
-      await bankStory("WRITE-AHEAD/refused-then-quiet")
-        .world(Fake.storage.refuse())
-        .ensure(account)
-        .checkpoint("refused")
-        .advance("6 seconds")
-        .checkpoint("later")
-        .run(),
-    );
+    const run = await bankStory("WRITE-AHEAD/refused-then-quiet")
+      .world(Fake.storage.refuse())
+      .ensure(account)
+      .checkpoint("refused")
+      .advance("6 seconds")
+      .checkpoint("later")
+      .run();
 
     const { refused, later } = run.checkpoints;
 
@@ -193,19 +186,17 @@ describe("when records are written (WriteAhead R10, R12, I12)", () => {
   });
 
   it("Actors I37, Host I8: a free actor ends at its grace while its batches are out, and the batches land in issue order", async () => {
-    const run = checked(
-      await bankStory("WRITE-AHEAD/end-while-out")
-        .world(Fake.storage.hold())
-        .ensure(account)
-        .ensure(savings)
-        .detach(account)
-        .detach(savings)
-        .advance("1 second")
-        .checkpoint("ended")
-        .world(Fake.storage.release())
-        .checkpoint("landed")
-        .run(),
-    );
+    const run = await bankStory("WRITE-AHEAD/end-while-out")
+      .world(Fake.storage.hold())
+      .ensure(account)
+      .ensure(savings)
+      .detach(account)
+      .detach(savings)
+      .advance("1 second")
+      .checkpoint("ended")
+      .world(Fake.storage.release())
+      .checkpoint("landed")
+      .run();
 
     const { ended, landed } = run.checkpoints;
 
@@ -250,15 +241,17 @@ const lampSetup = runtimeSetup({
 
 describe("what a step touched is written (WriteAhead I21)", () => {
   it("WriteAhead I21: a schedule's firing that no state handles still rewrites the actor record with the schedule idle", async () => {
-    const run = checked(
-      await Story.app(lampSetup, { id: "WRITE-AHEAD/unhandled-firing", fixtures: [] })
-        .ensure(lamp)
-        .send(lamp, Lamp.E.Touch())
-        .checkpoint("armed")
-        .advance("1 second")
-        .checkpoint("fired")
-        .run(),
-    );
+    const run = await Story.app(lampSetup, {
+      id: "WRITE-AHEAD/unhandled-firing",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(lamp)
+      .send(lamp, Lamp.E.Touch())
+      .checkpoint("armed")
+      .advance("1 second")
+      .checkpoint("fired")
+      .run();
 
     const schedulesAt = (cut: Cut) =>
       Option.map(actorRecord(cut, "actor/WriteAhead/Lamp/hall"), armedIn);
@@ -293,18 +286,20 @@ const touchesAt = (cut: Cut) =>
 
 describe("the default capture interval (WriteAhead R10, I12, Q3)", () => {
   it("WriteAhead I12: at the default 5 s, plain memory written at 0 s and again at 3 s lands at 5 s from the first, not before and not later", async () => {
-    const run = checked(
-      await Story.app(quietLampSetup, { id: "WRITE-AHEAD/default-interval", fixtures: [] })
-        .ensure(lamp)
-        .send(lamp, Lamp.E.Press())
-        .advance("3 seconds")
-        .send(lamp, Lamp.E.Press())
-        .advance("1999 millis")
-        .checkpoint("before")
-        .advance("1 millis")
-        .checkpoint("due")
-        .run(),
-    );
+    const run = await Story.app(quietLampSetup, {
+      id: "WRITE-AHEAD/default-interval",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(lamp)
+      .send(lamp, Lamp.E.Press())
+      .advance("3 seconds")
+      .send(lamp, Lamp.E.Press())
+      .advance("1999 millis")
+      .checkpoint("before")
+      .advance("1 millis")
+      .checkpoint("due")
+      .run();
 
     expect(touchesAt(run.checkpoints.before)).toEqual(Option.none());
     expect(touchesAt(run.checkpoints.due)).toEqual(Option.some(2));
@@ -314,16 +309,18 @@ describe("the default capture interval (WriteAhead R10, I12, Q3)", () => {
 
 describe("a batch the store holds and then refuses (WriteAhead R10, R12)", () => {
   it("WriteAhead R10: a held-then-refused batch's keys are captured again from the World as it then stands, so the next batch carries the record changed while it was held", async () => {
-    const run = checked(
-      await Story.app(lampSetup, { id: "WRITE-AHEAD/held-then-refused", fixtures: [] })
-        .world(Fake.storage.hold())
-        .ensure(lamp)
-        .send(lamp, Lamp.E.Press())
-        .checkpoint("held")
-        .world(Fake.storage.refuseHeld())
-        .checkpoint("refused")
-        .run(),
-    );
+    const run = await Story.app(lampSetup, {
+      id: "WRITE-AHEAD/held-then-refused",
+      fixtures: [],
+      runRules: [],
+    })
+      .world(Fake.storage.hold())
+      .ensure(lamp)
+      .send(lamp, Lamp.E.Press())
+      .checkpoint("held")
+      .world(Fake.storage.refuseHeld())
+      .checkpoint("refused")
+      .run();
 
     const { held, refused } = run.checkpoints;
 
@@ -334,31 +331,35 @@ describe("a batch the store holds and then refuses (WriteAhead R10, R12)", () =>
   });
 
   it("Host I8, I28: the press is captured behind the held batch, so when every held batch lands as its tab dies, the store holds the press", async () => {
-    const run = checked(
-      await Story.app(lampSetup, { id: "WRITE-AHEAD/held-then-landed", fixtures: [] })
-        .world(Fake.storage.hold())
-        .ensure(lamp)
-        .send(lamp, Lamp.E.Press())
-        .reload({ reattach: false, inflight: "land" })
-        .checkpoint("held landed")
-        .run(),
-    );
+    const run = await Story.app(lampSetup, {
+      id: "WRITE-AHEAD/held-then-landed",
+      fixtures: [],
+      runRules: [],
+    })
+      .world(Fake.storage.hold())
+      .ensure(lamp)
+      .send(lamp, Lamp.E.Press())
+      .reload({ reattach: false, inflight: "land" })
+      .checkpoint("held landed")
+      .run();
 
     expect(touchesAt(run.checkpoints["held landed"])).toEqual(Option.some(1));
   });
 
   it("WriteAhead R10: an actor disposed while its batch is held, then refused, has its record removed by the next batch, not put back", async () => {
-    const run = checked(
-      await Story.app(lampSetup, { id: "WRITE-AHEAD/removed-while-held", fixtures: [] })
-        .world(Fake.storage.hold())
-        .ensure(lamp)
-        .send(lamp, Lamp.E.Press())
-        .dispose(lamp)
-        .checkpoint("held")
-        .world(Fake.storage.refuseHeld())
-        .checkpoint("refused")
-        .run(),
-    );
+    const run = await Story.app(lampSetup, {
+      id: "WRITE-AHEAD/removed-while-held",
+      fixtures: [],
+      runRules: [],
+    })
+      .world(Fake.storage.hold())
+      .ensure(lamp)
+      .send(lamp, Lamp.E.Press())
+      .dispose(lamp)
+      .checkpoint("held")
+      .world(Fake.storage.refuseHeld())
+      .checkpoint("refused")
+      .run();
 
     const { held, refused } = run.checkpoints;
 

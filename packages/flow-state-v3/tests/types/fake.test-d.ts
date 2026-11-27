@@ -43,7 +43,7 @@ const Counter = Fake.server("types/fake/Counter", {
 const Idle = definition({ id: "types/fake/Idle", states: ["A"], events: {} });
 const IdleMachine = machine(Idle, ({ S }) => ({ default: S.A }));
 const setup = runtimeSetup({ app: app({ id: "types/fake", machines: { idle: IdleMachine } }) });
-const story = Story.app(setup, { id: "types/fake", fixtures: [] });
+const story = Story.app(setup, { id: "types/fake", fixtures: [], runRules: [] });
 
 describe("Stories R8: a server's endpoints and controls have distinct names", () => {
   it("a control named as an endpoint", () => {

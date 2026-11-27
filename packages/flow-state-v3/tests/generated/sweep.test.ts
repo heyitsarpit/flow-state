@@ -19,7 +19,7 @@ import { LIMITS } from "../limits.ts";
 const over = (id: string, fake: Layer.Layer<ShopApi, never, FakeWorld>, name: string) =>
   samplesOf({
     id,
-    story: Story.app(shopSetup, { id: `${id}/samples`, fixtures: [fake] }),
+    story: Story.app(shopSetup, { id: `${id}/samples`, fixtures: [fake], runRules: [] }),
     names: { setup: "shopSetup", fixtures: [name] },
     actors: { checkout },
     servers: { Shop },

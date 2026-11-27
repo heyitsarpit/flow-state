@@ -78,8 +78,9 @@ export const codecFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/same.ts",
-        find: "  return Option.some(pairs);",
-        replace: "  return Option.some([]);",
+        find: "  for (let i = 0; i < a.length; i += 1) pairs.push([a[i], b[i]]);\n\n  return Option.some(pairs);",
+        replace:
+          "  for (let i = 0; i < a.length; i += 1) pairs.push([a[i], b[i]]);\n\n  return Option.some([]);",
       },
     ],
   },

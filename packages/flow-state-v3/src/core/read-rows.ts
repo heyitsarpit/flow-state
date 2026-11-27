@@ -1,9 +1,52 @@
 import { Option } from "effect";
-import { type Compiled, Operation } from "./compiled.ts";
-import { type Entry, entryView, Placement, ReadEnding, Request } from "./entry-view.ts";
+import { type Compiled, Operation, type Values } from "./compiled.ts";
+import {
+  type Entry,
+  type EntryKey,
+  entryView,
+  type Holder,
+  Placement,
+  ReadEnding,
+  Request,
+} from "./entry-view.ts";
+import { type Address, withinAddress } from "./instances.ts";
 import { ReadRow } from "./rows.ts";
 import { pick, type Machines } from "./tx.ts";
-import type { Incarnation, World } from "./world.ts";
+import type { Incarnation, IncarnationId, World } from "./world.ts";
+
+const entryKeyTextCache = new WeakMap<Operation, WeakMap<Values, Option.Option<string>>>();
+const entryRowCache = new WeakMap<Operation, WeakMap<Entry, ReadRow>>();
+
+const unheldCache = new WeakMap<
+  ReadonlyMap<EntryKey, Entry>,
+  WeakMap<Operation, ReadonlyMap<string, ReadRow>>
+>();
+
+/**
+ * Drops any memoized unheld-entry snapshot computed over a mutable draft `entries` map before it
+ * is mutated again inside the same transaction.
+ */
+export const invalidateUnheldCache = (entries: ReadonlyMap<EntryKey, Entry>) => {
+  unheldCache.delete(entries);
+};
+
+const cachedKeyText = (op: Operation, entry: Entry) => {
+  let byKey = entryKeyTextCache.get(op);
+
+  if (byKey === undefined) {
+    byKey = new WeakMap();
+    entryKeyTextCache.set(op, byKey);
+  }
+
+  const cached = byKey.get(entry.key);
+
+  if (cached !== undefined) return cached;
+
+  const computed = op.walk.keyText(pick(entry.key, op.keyFields));
+  byKey.set(entry.key, computed);
+
+  return computed;
+};
 
 // An entry's row: its tag from its request, its data and its last ending, and what readers see.
 const rowOf = (entry: Entry, keyFields: ReadonlyArray<string>) => {
@@ -53,6 +96,24 @@ export const heldBy = (world: World, incarnation: Incarnation) => [
   ),
 ];
 
+const cachedRowOf = (op: Operation, entry: Entry) => {
+  let byEntry = entryRowCache.get(op);
+
+  if (byEntry === undefined) {
+    byEntry = new WeakMap();
+    entryRowCache.set(op, byEntry);
+  }
+
+  const cached = byEntry.get(entry);
+
+  if (cached !== undefined) return cached;
+
+  const computed = rowOf(entry, op.keyFields);
+  byEntry.set(entry, computed);
+
+  return computed;
+};
+
 const putRow = (
   rows: Map<string, Map<string, ReadRow>>,
   operation: string,
@@ -60,13 +121,13 @@ const putRow = (
   entry: Entry,
   overwrite: boolean,
 ) => {
-  const text = op.walk.keyText(pick(entry.key, op.keyFields));
+  const text = cachedKeyText(op, entry);
 
   if (Option.isNone(text)) return;
 
   const byKey = rows.get(operation) ?? new Map<string, ReadRow>();
 
-  if (overwrite || !byKey.has(text.value)) byKey.set(text.value, rowOf(entry, op.keyFields));
+  if (overwrite || !byKey.has(text.value)) byKey.set(text.value, cachedRowOf(op, entry));
 
   rows.set(operation, byKey);
 };
@@ -87,18 +148,60 @@ const addHeldRows = (
   }
 };
 
+const unheldEntryMatches = (entry: Entry, op: Operation) =>
+  entry.contract === op.contract &&
+  (entry.layers.some((l) => l.replaces) || Option.isSome(entry.data));
+
+const unheldRowsForOp = (world: World, op: Operation) => {
+  let byOp = unheldCache.get(world.entries);
+
+  if (byOp === undefined) {
+    byOp = new WeakMap();
+    unheldCache.set(world.entries, byOp);
+  }
+
+  const cached = byOp.get(op);
+
+  if (cached !== undefined) return cached;
+
+  const unheld = new Map<string, ReadRow>();
+
+  for (const entry of world.entries.values()) {
+    if (!unheldEntryMatches(entry, op)) continue;
+
+    const text = cachedKeyText(op, entry);
+
+    if (Option.isSome(text) && !unheld.has(text.value)) {
+      unheld.set(text.value, cachedRowOf(op, entry));
+    }
+  }
+
+  byOp.set(op, unheld);
+
+  return unheld;
+};
+
 const addUnheldEntriesForOp = (
   world: World,
   operation: string,
   op: Operation,
   rows: Map<string, Map<string, ReadRow>>,
 ) => {
-  for (const entry of world.entries.values())
-    if (
-      entry.contract === op.contract &&
-      (entry.layers.some((l) => l.replaces) || Option.isSome(entry.data))
-    )
-      putRow(rows, operation, op, entry, false);
+  const unheld = unheldRowsForOp(world, op);
+
+  if (unheld.size === 0) return;
+
+  const existing = rows.get(operation);
+
+  if (existing === undefined) {
+    rows.set(operation, new Map(unheld));
+
+    return;
+  }
+
+  for (const [text, row] of unheld) {
+    if (!existing.has(text)) existing.set(text, row);
+  }
 };
 
 // RETURN_TYPE: recursive slot walk builds one ReadonlySet<string> of scoped read names.
@@ -143,4 +246,104 @@ export const readRowsOf = (world: World, machines: Machines, incarnation: Incarn
   addUnheldRootRows(world, compiled, rows);
 
   return rows;
+};
+
+const putScopedEntry = (
+  world: World,
+  compiled: Compiled,
+  prefix: string,
+  scopeAddress: Address,
+  rows: Map<string, Map<string, ReadRow>>,
+  holder: Holder,
+  entryKey: string,
+) => {
+  if (
+    !holder.operation.startsWith(prefix) ||
+    !Option.exists(holder.subject, (at) => withinAddress(scopeAddress, at))
+  )
+    return;
+
+  const entry = world.entries.get(entryKey);
+  const op = compiled.operations.get(holder.operation);
+
+  if (entry !== undefined && op !== undefined)
+    putRow(rows, holder.operation.slice(prefix.length), op, entry, true);
+};
+
+/**
+ * The read rows held within one fragment instance scope, keyed by unprefixed operation name.
+ */
+export const readRowsForScope = (
+  world: World,
+  machines: Machines,
+  incarnation: Incarnation,
+  prefix: string,
+  scopeAddress: Address,
+) => {
+  const rows = new Map<string, Map<string, ReadRow>>();
+  const compiled = machines.get(incarnation.actor.machine);
+
+  if (compiled === undefined) return rows;
+
+  for (const { holder, value } of world.slots.get(incarnation.id)?.values() ?? [])
+    putScopedEntry(world, compiled, prefix, scopeAddress, rows, holder, value.entry);
+
+  for (const { holder, value } of world.placements.get(incarnation.id)?.values() ?? []) {
+    if (Placement.$is("Placed")(value))
+      putScopedEntry(world, compiled, prefix, scopeAddress, rows, holder, value.entry);
+  }
+
+  return rows;
+};
+
+const readersByMachines = new WeakMap<Machines, ReadonlyMap<string, ReadonlySet<string>>>();
+
+const contractReaders = (machines: Machines) => {
+  const cached = readersByMachines.get(machines);
+
+  if (cached !== undefined) return cached;
+
+  const byContract = new Map<string, Set<string>>();
+
+  for (const [id, compiled] of machines)
+    for (const op of compiled.operations.values()) {
+      if (!Operation.$is("Read")(op)) continue;
+
+      let set = byContract.get(op.contract);
+
+      if (set === undefined) {
+        set = new Set();
+        byContract.set(op.contract, set);
+      }
+
+      set.add(id);
+    }
+
+  readersByMachines.set(machines, byContract);
+
+  return byContract;
+};
+
+/**
+ * Adds every live actor whose slots/placements (`touchedLives`) or read-entry contracts
+ * (`touchedContracts`) changed during a step into `into`.
+ */
+export const addTouchedReaders = (
+  world: World,
+  machines: Machines,
+  touchedLives: ReadonlySet<IncarnationId>,
+  touchedContracts: ReadonlySet<string>,
+  into: Set<string>,
+) => {
+  if (touchedLives.size === 0 && touchedContracts.size === 0) return;
+
+  const readers = contractReaders(machines);
+  const readingMachines = new Set<string>();
+
+  for (const contract of touchedContracts)
+    for (const machineId of readers.get(contract) ?? []) readingMachines.add(machineId);
+
+  for (const [key, incarnation] of world.incarnations)
+    if (touchedLives.has(incarnation.id) || readingMachines.has(incarnation.actor.machine))
+      into.add(key);
 };

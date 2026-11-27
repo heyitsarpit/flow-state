@@ -4,7 +4,6 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 100 });
 
@@ -26,7 +25,7 @@ const owedTwiceEach = bankStory("mailbox/rotation")
 
 describe("mailboxes (Actors R12, R13)", () => {
   it("Actors R13, I21: actors with queued mail are served in rotation, one event each, oldest first within an actor", async () => {
-    const run = checked(await owedTwiceEach.run());
+    const run = await owedTwiceEach.run();
 
     const served = turnsOf(run, Transfers.E.Unsure).map((e) => e.actor.name);
 

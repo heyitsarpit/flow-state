@@ -21,6 +21,7 @@ import { Git } from "../../fixtures/services/git/server/git.ts";
 import { Fake, type Cut, Story } from "../../src/host/testing/index.ts";
 import { endings, laneFacts, type Records } from "../checkout.ts";
 import { played } from "../rules/played.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 type Phase =
   | "Idle"
@@ -277,6 +278,7 @@ it("under cancel a displaced Attempt whose lane ended first is heard unknown Res
     Story.app(lanesSetup, {
       id: "lane-cells/cancel-displaced-outlives-lane",
       fixtures: [GitFakeSteadfast],
+      runRules,
     })
       .ensure(cancelClient)
       .world(Git.sync.hold())

@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { WorkspaceLive } from "../adapters/workspace.ts";
 import { Preferences } from "../machines/preferences.ts";
@@ -61,7 +62,7 @@ export const preferencesSaved = toasterStory("kanban/preferences-saved")
  * reduced.
  */
 export const preferencesEditedOver = (stored: ReadonlyMap<string, string>) =>
-  Story.app(editedSetup, { id: "kanban/preferences-edited", fixtures: [WorkspaceFake] })
+  Story.app(editedSetup, { id: "kanban/preferences-edited", fixtures: [WorkspaceFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false })
     .ensure(editedPreferences)

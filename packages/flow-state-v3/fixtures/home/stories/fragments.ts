@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { House } from "../machines/house.ts";
 import { SensorsFake, ThermostatFake } from "../server/layer.ts";
 import { Sensors } from "../server/sensors.ts";
@@ -9,7 +10,7 @@ import { Room } from "../machines/room.ts";
  * The grown home app over its thermostat and sensors fakes: every probes Story starts here.
  */
 export const probesStory = (id: string) =>
-  Story.app(homeProbesSetup, { id, fixtures: [ThermostatFake, SensorsFake] });
+  Story.app(homeProbesSetup, { id, fixtures: [ThermostatFake, SensorsFake], runRules });
 
 /**
  * The lounge, the room the probes Stories use.
@@ -311,6 +312,31 @@ export const probePlacementFreeze = probesStory("home/probe-placement-freeze")
   .checkpoint("online again");
 
 /**
+ * Multi-copy probes Story exercising frozen offline and resumed online periods across ruled copies.
+ */
+export const multiCopyProbesStory = Story.app(homeProbesSetup, {
+  id: "home/ruled-probes-multi-copy",
+  fixtures: [ThermostatFake, SensorsFake],
+  runRules,
+})
+  .ensure(house)
+  .ensure(probedRoom("lounge"))
+  .send(probedRoom("lounge"), Room.E.Connected())
+  .send(probedRoom("lounge"), Room.E.AddSensor({ id: "t1", kind: "temperature" }))
+  .send(probedRoom("lounge"), Room.E.AddSensor({ id: "t2", kind: "motion" }))
+  .world(Sensors.warm({ room: "lounge", celsius: 21 }))
+  .send(probedRoom("lounge"), Room.E.Calibrate())
+  .checkpoint("calibrated")
+  .send(house, House.E.StartVacation({ until: 36_000_000 }))
+  .checkpoint("away")
+  .send(house, House.E.Arrive())
+  .send(probedRoom("lounge"), Room.E.Disconnected())
+  .checkpoint("offline")
+  .send(probedRoom("lounge"), Room.E.Connected())
+  .send(probedRoom("lounge"), Room.E.RemoveSensor({ id: "t1" }))
+  .checkpoint("removed");
+
+/**
  * Every probes Story, by name.
  */
 export const probesStories = {
@@ -333,4 +359,5 @@ export const probesStories = {
   probesChildFirst,
   probesRoomForgotten,
   probePlacementFreeze,
+  multiCopyProbesStory,
 };

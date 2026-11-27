@@ -13,6 +13,7 @@ import {
 import { attachInspector } from "../../src/host/inspect.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { FlowError } from "../../src/index.ts";
+import { LIMITS } from "../limits.ts";
 import { played } from "../rules/played.ts";
 import { compiledOf } from "../../src/host/internals.ts";
 
@@ -25,13 +26,17 @@ const BURST = 20_000;
 const syncs = (cut: Cut) => cut.calls.filter((c) => c.endpoint === "sync").length;
 
 describe("the lane policies with deep queues (fixtures.md L2)", () => {
-  it("WriteLanes R7: under serialize a head and 1,000 queued commits are all sent in order and each ends success, none declined", async () => {
-    const run = await played(serializeDeep());
+  it(
+    "WriteLanes R7: under serialize a head and 1,000 queued commits are all sent in order and each ends success, none declined",
+    async () => {
+      const run = await played(serializeDeep());
 
-    expect(endings(run)).toEqual(Array.from({ length: 1 + DEEP_QUEUE }, () => "success success"));
-    expect(syncs(run.checkpoints.queued)).toBe(1);
-    expect(syncs(run.checkpoints.drained)).toBe(1 + DEEP_QUEUE);
-  });
+      expect(endings(run)).toEqual(Array.from({ length: 1 + DEEP_QUEUE }, () => "success success"));
+      expect(syncs(run.checkpoints.queued)).toBe(1);
+      expect(syncs(run.checkpoints.drained)).toBe(1 + DEEP_QUEUE);
+    },
+    LIMITS.deepQueue,
+  );
 
   it("Actors R14: 20,000 sends to one lanes client in one burst are all admitted and served, none refused", () => {
     const runtime = lanesSetup.construct();

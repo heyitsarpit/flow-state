@@ -28,7 +28,6 @@ import {
   stampIn,
 } from "../restore/opens.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
-import { checked } from "../rules/rules.ts";
 
 // Releases of the bank over one store. Expected results: a memory field the build lacks is
 // dropped and reported, one the record lacks starts at its initial, and fields reordered read as
@@ -73,17 +72,15 @@ const newerOf = (text: string) => {
 describe("an upgrade to the release with autopay (Records R7, reference table; Schedules R14)", () => {
   // A Story's clock starts at 0, and saved deadlines are Runtime Clock times: water is due at day 2.
   const upgraded = async () => {
-    const first = checked(await remindersUsual.run());
+    const first = await remindersUsual.run();
     const stored = first.checkpoints["power reminded"].records.stored;
 
-    const run = checked(
-      await autopayOver("transfers/release-autopay", stored)
-        .ensure(autopayCustomer)
-        .checkpoint("restored")
-        .advance("2 days")
-        .checkpoint("water reminded")
-        .run(),
-    );
+    const run = await autopayOver("transfers/release-autopay", stored)
+      .ensure(autopayCustomer)
+      .checkpoint("restored")
+      .advance("2 days")
+      .checkpoint("water reminded")
+      .run();
 
     return { first, run };
   };
@@ -131,24 +128,22 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
   // The account's records as a lost transfer left them, the work record's format one past this
   // build's; the account sends again and the tab reloads.
   const newer = async () => {
-    const first = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
     const written = first.checkpoints.sending.records.stored;
 
     const stored = new Map(
       [...written].map(([key, text]) => [key, key === ACCOUNT_WORK ? newerOf(text) : text]),
     );
 
-    const run = checked(
-      await bankStory("transfers/newer-record")
-        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
-        .reload()
-        .ensure(account)
-        .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
-        .checkpoint("sent")
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await bankStory("transfers/newer-record")
+      .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+      .reload()
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+      .checkpoint("sent")
+      .reload()
+      .checkpoint("again")
+      .run();
 
     return { stored, run };
   };
@@ -168,46 +163,42 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
   });
 
   it("Records I4, I11, Fates Kept(Newer): a plain dispose and a fresh ensure of the kept account leave its newer position's bytes, so the group is never split from its newer work record", async () => {
-    const first = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
     const written = first.checkpoints.sending.records.stored;
 
     const stored = new Map(
       [...written].map(([key, text]) => [key, key === ACCOUNT_WORK ? newerOf(text) : text]),
     );
 
-    const run = checked(
-      await bankStory("transfers/newer-record-disposed")
-        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
-        .reload()
-        .ensure(account)
-        .dispose(account)
-        .ensure(account)
-        .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await bankStory("transfers/newer-record-disposed")
+      .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+      .reload()
+      .ensure(account)
+      .dispose(account)
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+      .reload()
+      .checkpoint("again")
+      .run();
 
     expect(run.checkpoints.again.records.stored.get(ACCOUNT)).toBe(stored.get(ACCOUNT));
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(stored.get(ACCOUNT_WORK));
   });
 
   it("Records S10, Fates Kept(Newer): before any ensure the kept account reads under its boot report's code, RecordKept, kept byte for byte, and a send to it drops RecordKept", async () => {
-    const first = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
     const written = first.checkpoints.sending.records.stored;
 
     const stored = new Map(
       [...written].map(([key, text]) => [key, key === ACCOUNT_WORK ? newerOf(text) : text]),
     );
 
-    const run = checked(
-      await bankStory("transfers/newer-record-read")
-        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
-        .reload()
-        .checkpoint("booted")
-        .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
-        .run(),
-    );
+    const run = await bankStory("transfers/newer-record-read")
+      .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+      .reload()
+      .checkpoint("booted")
+      .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+      .run();
 
     const issue = run.checkpoints.booted.read(account)?.issues[0];
 
@@ -220,8 +211,8 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
   });
 
   it("Records Fates Kept(Newer), exits (forget): forgetting the kept account removes both keys of its group, and every other key keeps its bytes", async () => {
-    const first = checked(await lostThenReload.run());
-    const customer = checked(await remindersUsual.run());
+    const first = await lostThenReload.run();
+    const customer = await remindersUsual.run();
 
     const written = new Map([
       ...customer.checkpoints["power reminded"].records.stored,
@@ -232,16 +223,14 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
       [...written].map(([key, text]) => [key, key === ACCOUNT_WORK ? newerOf(text) : text]),
     );
 
-    const run = checked(
-      await bankStory("transfers/newer-record-forgotten")
-        .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
-        .reload()
-        .ensure(account)
-        .dispose(account, { how: "forget" })
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await bankStory("transfers/newer-record-forgotten")
+      .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
+      .reload()
+      .ensure(account)
+      .dispose(account, { how: "forget" })
+      .reload()
+      .checkpoint("again")
+      .run();
 
     const after = run.checkpoints.again.records.stored;
     const others = [...stored].filter(([key]) => key !== ACCOUNT && key !== ACCOUNT_WORK);
@@ -263,20 +252,18 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
 
 describe("holds of a contract the release no longer has, forgotten and reloaded (Records Carried; Actors R21; fixtures.md L4)", () => {
   const forgotten = async () => {
-    const first = checked(await threeOut.run());
+    const first = await threeOut.run();
 
-    return checked(
-      await listingOver("transfers/forgotten-retired-holds", first.checkpoints.out.records.stored)
-        .checkpoint("booted")
-        .ensure(listingAccount)
-        .dispose(listingAccount, { how: "forget" })
-        .checkpoint("forgotten")
-        .reload()
-        .reload()
-        .reload()
-        .checkpoint("reloaded")
-        .run(),
-    );
+    return listingOver("transfers/forgotten-retired-holds", first.checkpoints.out.records.stored)
+      .checkpoint("booted")
+      .ensure(listingAccount)
+      .dispose(listingAccount, { how: "forget" })
+      .checkpoint("forgotten")
+      .reload()
+      .reload()
+      .reload()
+      .checkpoint("reloaded")
+      .run();
   };
 
   it("Records Carried, Actors R21: three held transfers are carried unheard, forget lets them go, and three later boots report and keep nothing of the account", async () => {
@@ -301,18 +288,16 @@ describe("a release that keeps no account history (Records R8, Fates Kept(NotPer
   const SWITCHER = "actor/Bank/AccountSwitcher/switcher";
 
   const onDevice = async () => {
-    const first = checked(await switcherRecent.run());
+    const first = await switcherRecent.run();
     const stored = first.checkpoints.chosen.records.stored;
 
-    const run = checked(
-      await onDeviceOver("transfers/release-on-device", stored)
-        .ensure(mainCustomer)
-        .ensure(onDeviceSwitcher)
-        .checkpoint("booted")
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await onDeviceOver("transfers/release-on-device", stored)
+      .ensure(mainCustomer)
+      .ensure(onDeviceSwitcher)
+      .checkpoint("booted")
+      .reload()
+      .checkpoint("again")
+      .run();
 
     return { stored, run };
   };
@@ -338,19 +323,17 @@ describe("a release that keeps no account history (Records R8, Fates Kept(NotPer
   it("Records Fates Kept(NotPersisted), exits: a release that saves the switcher again reads the history the first saved", async () => {
     const { run } = await onDevice();
 
-    const back = checked(
-      await switcherStory("transfers/release-history-back")
-        .world(
-          ...[...run.checkpoints.again.records.stored].map(([key, text]) =>
-            Fake.storage.put(key, text),
-          ),
-        )
-        .reload({ reattach: false })
-        .ensure(mainCustomer)
-        .ensure(switcher)
-        .checkpoint("restored")
-        .run(),
-    );
+    const back = await switcherStory("transfers/release-history-back")
+      .world(
+        ...[...run.checkpoints.again.records.stored].map(([key, text]) =>
+          Fake.storage.put(key, text),
+        ),
+      )
+      .reload({ reattach: false })
+      .ensure(mainCustomer)
+      .ensure(switcher)
+      .checkpoint("restored")
+      .run();
 
     expect(back.checkpoints.restored.read(switcher)?.memory.recent).toEqual([
       "joint-1",
@@ -362,17 +345,15 @@ describe("a release that keeps no account history (Records R8, Fates Kept(NotPer
 
 describe("a release that names transfers by number (Records reference table, lanes key text; Carried; I4, I16)", () => {
   const numbered = async () => {
-    const first = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
     const stored = first.checkpoints.sending.records.stored;
 
-    const run = checked(
-      await numberedOver("transfers/release-numbered", stored)
-        .ensure(numberedAccount)
-        .checkpoint("booted")
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await numberedOver("transfers/release-numbered", stored)
+      .ensure(numberedAccount)
+      .checkpoint("booted")
+      .reload()
+      .checkpoint("again")
+      .run();
 
     return { stored, run };
   };
@@ -386,18 +367,16 @@ describe("a release that names transfers by number (Records reference table, lan
   });
 
   it("Records Identity, Carried: transfer 7 is sent and lands while t1, saved under its text id, stays carried and reported ObligationCarried", async () => {
-    const first = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
 
-    const run = checked(
-      await numberedOver(
-        "transfers/release-numbered-send",
-        first.checkpoints.sending.records.stored,
-      )
-        .ensure(numberedAccount)
-        .send(numberedAccount, NumberedTransfers.E.Send({ transferId: 7, cents: 300 }))
-        .checkpoint("sent")
-        .run(),
-    );
+    const run = await numberedOver(
+      "transfers/release-numbered-send",
+      first.checkpoints.sending.records.stored,
+    )
+      .ensure(numberedAccount)
+      .send(numberedAccount, NumberedTransfers.E.Send({ transferId: 7, cents: 300 }))
+      .checkpoint("sent")
+      .run();
 
     expect(run.checkpoints.sent.read(Bank.transfer)).toHaveLength(1);
     expect(run.checkpoints.sent.read(numberedAccount)?.memory.notice.startsWith("sent ")).toBe(
@@ -408,19 +387,17 @@ describe("a release that names transfers by number (Records reference table, lan
   });
 
   it("Records Identity, Carried, I4: a reload while transfer 7 is out hears 7 unknown Restored, and t1's carried lane keeps its saved JSON and is reported ObligationCarried again", async () => {
-    const first = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
     const stored = first.checkpoints.sending.records.stored;
 
-    const run = checked(
-      await numberedOver("transfers/release-numbered-out", stored)
-        .ensure(numberedAccount)
-        .world(Bank.transfer.hold({ at: "response" }))
-        .send(numberedAccount, NumberedTransfers.E.Send({ transferId: 7, cents: 300 }))
-        .checkpoint("out")
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await numberedOver("transfers/release-numbered-out", stored)
+      .ensure(numberedAccount)
+      .world(Bank.transfer.hold({ at: "response" }))
+      .send(numberedAccount, NumberedTransfers.E.Send({ transferId: 7, cents: 300 }))
+      .checkpoint("out")
+      .reload()
+      .checkpoint("again")
+      .run();
 
     const t1Of = (records: ReadonlyMap<string, string>) =>
       Option.flatMap(Option.fromUndefinedOr(records.get(ACCOUNT_WORK)), (text) =>
@@ -459,12 +436,13 @@ describe("a kept group with keys missing or of an earlier format (Records Fates 
       .checkpoint("again");
 
   it("Records Fates Kept(Newer), Stage 1 row 4: a newer work record with no position keeps the identity unsaved: no position is written, and the send declines StorageFailure", async () => {
-    const first = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
     const work = first.checkpoints.sending.records.stored.get(ACCOUNT_WORK) ?? "";
 
-    const run = checked(
-      await over("transfers/newer-work-alone", new Map([[ACCOUNT_WORK, newerOf(work)]])).run(),
-    );
+    const run = await over(
+      "transfers/newer-work-alone",
+      new Map([[ACCOUNT_WORK, newerOf(work)]]),
+    ).run();
 
     expect(run.checkpoints.again.records.stored.has(ACCOUNT)).toBe(false);
     expect(run.checkpoints.again.records.stored.get(ACCOUNT_WORK)).toBe(newerOf(work));
@@ -472,30 +450,29 @@ describe("a kept group with keys missing or of an earlier format (Records Fates 
   });
 
   it("Records Fates Kept(Newer), dispose: a newer position alone keeps its bytes across a plain dispose and a fresh ensure that saves", async () => {
-    const first = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
     const position = newerOf(first.checkpoints.sending.records.stored.get(ACCOUNT) ?? "");
 
-    const run = checked(
-      await bankStory("transfers/newer-position-disposed")
-        .world(Fake.storage.put(ACCOUNT, position))
-        .reload()
-        .ensure(account)
-        .dispose(account)
-        .ensure(account)
-        .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await bankStory("transfers/newer-position-disposed")
+      .world(Fake.storage.put(ACCOUNT, position))
+      .reload()
+      .ensure(account)
+      .dispose(account)
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t2", cents: 100 }))
+      .reload()
+      .checkpoint("again")
+      .run();
 
     expect(run.checkpoints.again.records.stored.get(ACCOUNT)).toBe(position);
     expect(reports(run, 3)).toEqual([`RecordKept ${ACCOUNT}`]);
   });
 
   it("Records Fates Kept(Structure), Stage 1 row 5: a format 5 lane record that fails stage 1 keeps the work side: the send declines StorageFailure and no work record is written", async () => {
-    const run = checked(
-      await over("transfers/legacy-lane-kept", new Map([[T1_LANE, '{"format":5}']])).run(),
-    );
+    const run = await over(
+      "transfers/legacy-lane-kept",
+      new Map([[T1_LANE, '{"format":5}']]),
+    ).run();
 
     expect(run.checkpoints.again.records.stored.has(ACCOUNT_WORK)).toBe(false);
     expect(run.checkpoints.again.records.stored.get(T1_LANE)).toBe('{"format":5}');
@@ -505,14 +482,15 @@ describe("a kept group with keys missing or of an earlier format (Records Fates 
   it("Records R8, Fates Kept(NotPersisted): a switcher record no build could read is still kept unread as not persisted, never reset", async () => {
     const SWITCHER = "actor/Bank/AccountSwitcher/switcher";
 
-    const run = checked(
-      await onDeviceOver("transfers/release-on-device-garbled", new Map([[SWITCHER, "garbled"]]))
-        .ensure(mainCustomer)
-        .ensure(onDeviceSwitcher)
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await onDeviceOver(
+      "transfers/release-on-device-garbled",
+      new Map([[SWITCHER, "garbled"]]),
+    )
+      .ensure(mainCustomer)
+      .ensure(onDeviceSwitcher)
+      .reload()
+      .checkpoint("again")
+      .run();
 
     expect(reports(run, 2)).toEqual([`RecordNotPersisted ${SWITCHER}`]);
     expect(run.checkpoints.again.records.stored.get(SWITCHER)).toBe("garbled");

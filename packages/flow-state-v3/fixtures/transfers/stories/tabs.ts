@@ -1,4 +1,5 @@
 import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { account, bankSetup } from "../app.ts";
 import { Transfers } from "../machines/transfers.ts";
 import { Bank } from "../server/bank.ts";
@@ -9,7 +10,8 @@ const second = Tab("second");
 /**
  * The bank app over its port fakes in two tabs, with no steps yet.
  */
-export const tabbedBank = (id: string) => Story.app(bankSetup, { id, fixtures: [BankFake] });
+export const tabbedBank = (id: string) =>
+  Story.app(bankSetup, { id, fixtures: [BankFake], runRules });
 
 /**
  * A customer sends from one tab, puts it in the background, and Safari freezes it and drops its
@@ -40,6 +42,7 @@ export const lastOpenerOwns = Story.app(bankSetup, {
   id: "transfers/last-opener-owns",
   fixtures: [BankFake],
   world: [Fake.locks.absent()],
+  runRules,
 })
   .ensure(account)
   .send(account, Transfers.E.Send({ transferId: "t1", cents: 100 }))

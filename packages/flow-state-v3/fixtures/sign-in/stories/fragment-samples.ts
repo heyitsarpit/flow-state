@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { AuthFake, ProfileFake } from "../server/layer.ts";
 import { authReauthSetup, reauthSession } from "../grown-app.ts";
 import { AuthSession } from "../machines/session.ts";
@@ -12,6 +13,7 @@ export const reauthSamples = samplesOf({
   story: Story.app(authReauthSetup, {
     id: "sign-in-reauth/samples",
     fixtures: [AuthFake, ProfileFake],
+    runRules,
   }),
   names: { setup: "authReauthSetup", fixtures: ["AuthFake", "ProfileFake"] },
   actors: { reauthSession },

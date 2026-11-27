@@ -13,7 +13,6 @@ import {
   type ScheduleDecl,
   type TimerView,
 } from "../../src/index.ts";
-import { checked } from "../rules/rules.ts";
 import { timersOf } from "../timers.ts";
 
 // Every same-turn combination of one schedule's inputs, each row's expected outcome derived from
@@ -552,6 +551,7 @@ const storyOf = (kind: Kind, firing: boolean, rows: ReadonlyArray<Row>) => {
   let story = Story.app(setup, {
     id: `table/${kind}/${firing ? "firing" : "turn"}`,
     fixtures: [],
+    runRules: [],
   }).checkpoint("start");
 
   for (const [n, row] of rows.entries()) {
@@ -636,7 +636,7 @@ describe("one schedule's same-turn inputs (Turn R14 to R17, R19, R25, R27)", () 
     for (const firing of [false, true]) {
       const rows = rowsOf(kind).filter((row) => (row.turn === "firing") === firing);
       let played: Promise<StoryRun> | undefined;
-      const runOnce = () => (played ??= storyOf(kind, firing, rows).run().then(checked));
+      const runOnce = () => (played ??= storyOf(kind, firing, rows).run());
 
       describe(`${kind}, ${firing ? "a firing due" : "a turn"}`, () => {
         for (const [n, row] of rows.entries())
@@ -682,15 +682,14 @@ describe("disarm wins over an entry arming (Turn R14)", () => {
   it("Turn R14: a re-entry by an event the schedule lists in disarmOn arms nothing, so an out-of-range delay refuses no turn; the same re-entry by another event refuses it", async () => {
     const run = await Story.app(
       runtimeSetup({ app: app({ id: "ring", machines: { ring: RingMachine } }) }),
-      { id: "table/ring", fixtures: [] },
+      { id: "table/ring", fixtures: [], runRules: [] },
     )
       .ensure(ring)
       .send(ring, Ring.E.ReenterStop({ far: true }))
       .checkpoint("disarmed")
       .send(ring, Ring.E.Reenter({ far: true }))
       .checkpoint("armed")
-      .run()
-      .then(checked);
+      .run();
 
     const disarmed = run.checkpoints.disarmed.read(ring);
     const armed = run.checkpoints.armed.read(ring);
@@ -747,7 +746,7 @@ describe("an idle timer's pause reasons survive a reload (Turn R19, WriteAhead R
         scope: "kept",
         persistence: { captureMs: 0 },
       }),
-      { id: "table/kept", fixtures: [] },
+      { id: "table/kept", fixtures: [], runRules: [] },
     )
       .ensure(kept)
       .send(kept, Kept.E.Stop({ a: "t" }))
@@ -756,8 +755,7 @@ describe("an idle timer's pause reasons survive a reload (Turn R19, WriteAhead R
       .ensure(kept)
       .send(kept, Kept.E.Go({ a: "x" }))
       .checkpoint("armed")
-      .run()
-      .then(checked);
+      .run();
 
     expect(timersOf(run.checkpoints.armed.read(kept))).toEqual({
       t: { left: DELAY, pausedBy: ["A"] },

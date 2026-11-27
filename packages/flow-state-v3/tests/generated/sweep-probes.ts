@@ -25,7 +25,7 @@ export const probe = (test: (run: StoryRun) => boolean) => {
     seen,
     property: {
       rule: "Probe R0",
-      breaches: (run: StoryRun) => {
+      broken: (run: StoryRun) => {
         seen.matched ||= test(run);
 
         return [];

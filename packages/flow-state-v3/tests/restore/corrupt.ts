@@ -11,7 +11,7 @@ import {
   type StoryRun,
 } from "../../src/host/testing/index.ts";
 import { canonicalText, putBy, writtenForm } from "../rules/records.ts";
-import { breachesOf } from "../rules/rules.ts";
+import { brokenOf } from "../rules/rules.ts";
 import { reports } from "./opens.ts";
 
 // One field of a real saved record corrupted at a time, by a mutation chosen from the JSON alone
@@ -294,7 +294,7 @@ const bootOf = (run: StoryRun<string>, open: number): Boot => {
       text: `${e.operation} ${e.channel} ${e.reason} ${Option.getOrElse(e.attempt, () => "-")}`,
     })),
     actors: run.end.inspection.actors.map((a) => String(a.actor)),
-    breaches: breachesOf(run),
+    breaches: brokenOf(run).map((b) => b.summary),
   };
 };
 
@@ -429,7 +429,7 @@ const sourcesOf = async (m: Manifest) => {
 
     const put = putBy(run);
 
-    if (breachesOf(run).length === 0)
+    if (brokenOf(run).length === 0)
       for (const [key, text] of run.end.records.stored)
         if (!seen.has(classOf(key)) && !put.has(`${key}\n${text}`)) {
           seen.add(classOf(key));

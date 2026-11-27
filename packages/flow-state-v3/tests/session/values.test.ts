@@ -32,7 +32,6 @@ import {
 } from "../../fixtures/session/stories/values.ts";
 import { Step, type StoryRun } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
-import { checked } from "../rules/rules.ts";
 
 const reload = Step.reload({ reattach: true, inflight: "abort" });
 
@@ -54,11 +53,9 @@ describe("every value a selector returns, across reloads (Actors R9, R19)", () =
   it("Actors R9, R19: a reload of the consistent saved world makes up no onContext event for any of those values, once or three times", async () => {
     const once = await played(digestHeard);
 
-    const thrice = checked(
-      await digestHeard.run({
-        steps: [...digestHeard.steps, reload, reload, Step.checkpoint({ name: "thrice" })],
-      }),
-    );
+    const thrice = await digestHeard.run({
+      steps: [...digestHeard.steps, reload, reload, Step.checkpoint({ name: "thrice" })],
+    });
 
     expect(once.checkpoints.reloaded.read(mainDigest)?.memory).toEqual(
       expect.objectContaining({ heard: 38, busy: 2 }),
@@ -111,9 +108,7 @@ describe("a reaction's baseline across a reload (Turn R22; Restore R2)", () => {
     const live = await played(digestQuiet);
     const at = digestQuiet.steps.findIndex((s) => s._tag === "checkpoint" && s.name === "raised");
 
-    const reloaded = checked(
-      await digestQuiet.run({ steps: digestQuiet.steps.toSpliced(at, 0, reload) }),
-    );
+    const reloaded = await digestQuiet.run({ steps: digestQuiet.steps.toSpliced(at, 0, reload) });
 
     expect(live.checkpoints.raised.read(mainDigest)?.memory).toEqual(
       expect.objectContaining({ heard: 14, busy: 1, quietFrom: 3 }),
@@ -260,7 +255,7 @@ describe("a document 100,000 levels deep (Codec R1, R6; Actors R18)", () => {
   it(
     "Codec R1, R6, Actors R18: memory and a selection 100,000 deep, alone or beside 5,000 siblings, save, restore and are heard once each, never thrown; a reload hears nothing new",
     async () => {
-      const run = checked(await outlineDeep().run());
+      const run = await outlineDeep().run();
       const cut = run.checkpoints;
 
       expect(depthOf(cut.deep.read(mainOutline)?.memory.doc)).toBe(100_000);

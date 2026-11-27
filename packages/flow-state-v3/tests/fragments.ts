@@ -1,5 +1,5 @@
 import { expect } from "vite-plus/test";
-import { Step, type Scripted, type StoryRun } from "../src/host/testing/index.ts";
+import { buildRunIndex, Step, type Scripted, type StoryRun } from "../src/host/testing/index.ts";
 import { played } from "./rules/played.ts";
 import { sampledPositions } from "./rules/shards.ts";
 import { forked, type Positions } from "./rules/sweep.ts";
@@ -27,7 +27,11 @@ export const playedFragments = async <Names extends string>(
 ) => {
   const run = await played(story);
 
-  expect(instanceRules({ ...oracles, ...release }).flatMap((r) => r.breaches(run))).toEqual([]);
+  const index = buildRunIndex(run);
+
+  expect(instanceRules({ ...oracles, ...release }).flatMap((r) => r.broken(run, index))).toEqual(
+    [],
+  );
 
   return run;
 };

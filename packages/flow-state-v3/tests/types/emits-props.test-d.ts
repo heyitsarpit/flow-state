@@ -187,7 +187,7 @@ describe("declared emits (Machines O2; Changes R19)", () => {
         default: S.CODE,
         on: { Code: { emit: [emits.SignedIn({ email: "a" }), emits.Cleared()] } },
       })),
-    ).toEqualTypeOf<Machine<typeof Screen>>();
+    ).toEqualTypeOf<Machine<typeof Screen, never, true>>();
     machine(Screen, ({ S, emits }) => ({
       default: S.CODE,
       on: {
@@ -285,7 +285,7 @@ describe("declared props (Machines O1, O7, O8; Runtime O3)", () => {
         default: S.READY,
         onProps: [P.size.change({ event: E.Shrunk })],
       })),
-    ).toEqualTypeOf<Machine<typeof Pager>>();
+    ).toEqualTypeOf<Machine<typeof Pager, never, true>>();
     machine(Pager, ({ S, E, P }) => ({
       default: S.READY,
       // @ts-expect-error Machines O7: no prop of that name
@@ -303,17 +303,17 @@ describe("declared props (Machines O1, O7, O8; Runtime O3)", () => {
       NonNullable<Parameters<typeof Story.machine<typeof Pager>>[1]["input"]>
     >().toEqualTypeOf<Record<never, never>>();
     // @ts-expect-error Testing O1: a prop is of its declared Schema
-    Story.machine(PagerMachine, { id: "types/pager-wrong", props: { total: "3" } });
+    Story.machine(PagerMachine, { id: "types/pager-wrong", props: { total: "3" }, runRules: [] });
   });
 
   it("Story.machine takes props and a props step typed by the declaration", () => {
     expectTypeOf(
-      Story.machine(PagerMachine, { id: "types/pager", props: { total: 3 } })
+      Story.machine(PagerMachine, { id: "types/pager", props: { total: 3 }, runRules: [] })
         .props({ size: 1 })
         .checkpoint("one").id,
     ).toEqualTypeOf<string>();
     // @ts-expect-error Testing O1: no prop of that name
-    Story.machine(PagerMachine, { id: "types/pager-bad" }).props({ count: 1 });
+    Story.machine(PagerMachine, { id: "types/pager-bad", runRules: [] }).props({ count: 1 });
   });
 });
 
@@ -348,7 +348,7 @@ describe("guard ports (Machines O1, O4)", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Shelf>>();
+    ).toEqualTypeOf<Machine<typeof Shelf, never, true>>();
     machine(Shelf, ({ S }) => ({
       default: S.OPEN,
       traits: {
@@ -400,7 +400,11 @@ describe("context-slot wiring (Actors R18; routed with props, both type a machin
 });
 
 describe("the Story's emits step and a fragment Story's guard answers (Testing O1)", () => {
-  const story = Story.app(runtimeSetup({ app: emitting }), { id: "types/told", fixtures: [] });
+  const story = Story.app(runtimeSetup({ app: emitting }), {
+    id: "types/told",
+    fixtures: [],
+    runRules: [],
+  });
 
   it("an emits step names the actor's own emits with their payloads, and an address for a fragment's", () => {
     expectTypeOf(
@@ -425,7 +429,7 @@ describe("the Story's emits step and a fragment Story's guard answers (Testing O
   });
 
   it("a fragment Story answers the guards its fragment asks, true or a denial, by name", () => {
-    const alone = Story.fragment(Item, { id: "types/item-alone" });
+    const alone = Story.fragment(Item, { id: "types/item-alone", runRules: [] });
 
     expectTypeOf(alone.guards({ mayCheck: true, quiet: deny("NotNow") })).toEqualTypeOf<
       typeof alone

@@ -363,7 +363,7 @@ const peeking = actorRef(PeekMachine, "peek");
 const latch = actorRef(LatchMachine, "latch");
 const pair = actorRef(PairMachine, "pair");
 
-const story = (id: string) => Story.app(bellsSetup, { id, fixtures: [BellFake] });
+const story = (id: string) => Story.app(bellsSetup, { id, fixtures: [BellFake], runRules: [] });
 
 // Every Attempt minted, in order.
 const minted = (run: StoryRun<string>) =>
@@ -615,7 +615,11 @@ describe("write lanes on the production runtime", () => {
   });
 
   it("Actors R22, R23: dispose() writes what the disposal parked before it closes, with a capture interval pending", async () => {
-    const run = await Story.app(slowSetup, { id: "lanes/parked-written", fixtures: [BellFake] })
+    const run = await Story.app(slowSetup, {
+      id: "lanes/parked-written",
+      fixtures: [BellFake],
+      runRules: [],
+    })
       .ensure(front)
       .world(Bells.ring.hold())
       .send(front, Door.E.Ring())

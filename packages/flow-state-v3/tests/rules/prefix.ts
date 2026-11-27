@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import { digestOf } from "../../src/host/internals.ts";
-import type { Image, StoryRun, TabOpen } from "../../src/host/testing/index.ts";
-import type { Rule } from "./rules.ts";
+import type { Image, Rule, StoryRun, TabOpen } from "../../src/host/testing/index.ts";
+import { makeRule } from "./broken.ts";
 
 // The committed-prefix run rules (Records I4, I20): what the store holds is the image of one
 // committed cut of one owner's history. Restore is the sequence sweep's lookup; the write-ahead
@@ -55,33 +55,30 @@ const keptByOpen = (run: StoryRun) => {
  * batch of that open; it leaves only by a forget: its identity's, which removes it in a batch, or
  * the Runtime's, the store's clear.
  */
-export const keptBytesKept: Rule = {
-  rule: "Records I4",
-  breaches: (run) => {
-    const kept = keptByOpen(run);
-    const forgets = forgotten(run);
+export const keptBytesKept: Rule = makeRule("Records I4", (run) => {
+  const kept = keptByOpen(run);
+  const forgets = forgotten(run);
 
-    return run.end.records.batches.flatMap((batch) => {
-      const own =
-        batch.status === "landed" ? (kept.get(openOf(batch.tab)) ?? new Set<string>()) : new Set();
+  return run.end.records.batches.flatMap((batch) => {
+    const own =
+      batch.status === "landed" ? (kept.get(openOf(batch.tab)) ?? new Set<string>()) : new Set();
 
-      return (
-        [
-          ...batch.keys.filter((k) => own.has(k)).map((k) => ["writes", k] as const),
-          ...batch.removes.filter((k) => own.has(k)).map((k) => ["removes", k] as const),
-        ]
-          .filter(([, key]) => !forgets.some(([gone, n]) => gone === key && n <= batch.step))
-          // A legacy key (a lane or owed record of an older format) is removed by the work write
-          // that replaces it.
-          .filter(([, key]) => !(/^(lane|owed)\//u.test(key) && batch.removes.includes(key)))
-          .map(
-            ([how, key]) =>
-              `Records I4: the batch of step ${batch.step} ${how} ${key}, which the boot of ${openOf(batch.tab)} kept`,
-          )
-      );
-    });
-  },
-};
+    return (
+      [
+        ...batch.keys.filter((k) => own.has(k)).map((k) => ["writes", k] as const),
+        ...batch.removes.filter((k) => own.has(k)).map((k) => ["removes", k] as const),
+      ]
+        .filter(([, key]) => !forgets.some(([gone, n]) => gone === key && n <= batch.step))
+        // A legacy key (a lane or owed record of an older format) is removed by the work write
+        // that replaces it.
+        .filter(([, key]) => !(/^(lane|owed)\//u.test(key) && batch.removes.includes(key)))
+        .map(
+          ([how, key]) =>
+            `Records I4: the batch of step ${batch.step} ${how} ${key}, which the boot of ${openOf(batch.tab)} kept`,
+        )
+    );
+  });
+});
 
 // Whether a step leaves the store holding what no cut of the World wrote: another release's write
 // or a damaged disk (a put or a mutation), or a dishonest word (a wipe, a death that lost what it
@@ -107,47 +104,42 @@ const judged = (run: StoryRun) => {
  * Records I20 (image): at every quiescent step the store holds the image of one cut the World
  * committed so far, or of none yet (an empty scope).
  */
-export const storeIsAnImage: Rule = {
-  rule: "Records I20 (image)",
-  breaches: (run) => {
-    const images = run.end.records.images;
-    const honest = judged(run);
+export const storeIsAnImage: Rule = makeRule("Records I20 (image)", (run) => {
+  const images = run.end.records.images;
+  const honest = judged(run);
 
-    return images.flatMap((at, n) => {
-      const cuts = [EMPTY, ...images.slice(0, n + 1).map((i) => i.image)];
+  return images.flatMap((at, n) => {
+    const cuts = [EMPTY, ...images.slice(0, n + 1).map((i) => i.image)];
 
-      return honest(at) && !cuts.includes(at.stored)
-        ? [`Records I20 (image): at step ${at.step} the store holds the image of no committed cut`]
-        : [];
-    });
-  },
-};
+    return honest(at) && !cuts.includes(at.stored)
+      ? [`Records I20 (image): at step ${at.step} the store holds the image of no committed cut`]
+      : [];
+  });
+});
 
 /**
  * Records I20 (forget): a forget answered done leaves the scope empty, and no batch of its epoch
  * lands after it.
  */
-export const forgetEndsEpoch: Rule = {
-  rule: "Records I20 (forget)",
-  breaches: (run) =>
-    run.end.records.clears.flatMap((clear) =>
-      Option.match(clear.answered, {
-        onNone: () => [],
-        onSome: (done) =>
-          run.end.records.batches
-            .filter(
-              (b) =>
-                b.status === "landed" &&
-                Option.exists(b.answered, (at) => at > done) &&
-                openOf(b.tab) === openOf(clear.tab),
-            )
-            .map(
-              (b) =>
-                `Records I20 (forget): the batch of step ${b.step} landed after the forget answered at step ${done}`,
-            ),
-      }),
-    ),
-};
+export const forgetEndsEpoch: Rule = makeRule("Records I20 (forget)", (run) =>
+  run.end.records.clears.flatMap((clear) =>
+    Option.match(clear.answered, {
+      onNone: () => [],
+      onSome: (done) =>
+        run.end.records.batches
+          .filter(
+            (b) =>
+              b.status === "landed" &&
+              Option.exists(b.answered, (at) => at > done) &&
+              openOf(b.tab) === openOf(clear.tab),
+          )
+          .map(
+            (b) =>
+              `Records I20 (forget): the batch of step ${b.step} landed after the forget answered at step ${done}`,
+          ),
+    }),
+  ),
+);
 
 // Whether a step starts progress again: a death that lost what the store acknowledged, or a wipe.
 const dishonest = (step: StoryRun["steps"][number]) =>
@@ -159,28 +151,25 @@ const dishonest = (step: StoryRun["steps"][number]) =>
  * quiescent step's store is the image of a cut no earlier than the one before it held. A death that
  * lost acknowledged batches, or a wipe, starts it again.
  */
-export const prefixMovesOn: Rule = {
-  rule: "Records I20 (progress)",
-  breaches: (run) => {
-    const images = run.end.records.images;
-    const resets = run.steps.flatMap((step, n) => (dishonest(step) ? [n] : []));
-    let held = -1;
+export const prefixMovesOn: Rule = makeRule("Records I20 (progress)", (run) => {
+  const images = run.end.records.images;
+  const resets = run.steps.flatMap((step, n) => (dishonest(step) ? [n] : []));
+  let held = -1;
 
-    return images.flatMap((at, n) => {
-      const since = images[n - 1]?.step ?? 0;
+  return images.flatMap((at, n) => {
+    const since = images[n - 1]?.step ?? 0;
 
-      if (resets.some((r) => r >= since && r < at.step)) held = -1;
-      const cut = images.slice(0, n + 1).findLastIndex((i) => i.image === at.stored);
+    if (resets.some((r) => r >= since && r < at.step)) held = -1;
+    const cut = images.slice(0, n + 1).findLastIndex((i) => i.image === at.stored);
 
-      if (cut < 0) return [];
-      const back = cut < held;
-      held = Math.max(held, cut);
+    if (cut < 0) return [];
+    const back = cut < held;
+    held = Math.max(held, cut);
 
-      return back
-        ? [
-            `Records I20 (progress): at step ${at.step} the store moved back to the cut of step ${images[cut]?.step ?? 0}`,
-          ]
-        : [];
-    });
-  },
-};
+    return back
+      ? [
+          `Records I20 (progress): at step ${at.step} the store moved back to the cut of step ${images[cut]?.step ?? 0}`,
+        ]
+      : [];
+  });
+});

@@ -19,13 +19,6 @@ const frozen = [
   "tools/oxlint/**",
 ];
 
-// Requirements written ahead of the API they need: fixtures and tests that use members the package
-// does not have yet (the fragments' `.rules(build)` pins, which the Rules build lifts; emits, props
-// and guard ports, which the channels build lifts). They run, each red, but are not type-checked or
-// linted until their build moves them out of `pending/` and deletes these patterns.
-const pending = [`${production}/fixtures/*/pending/**`, `${production}/tests/pending/**`];
-
-
 // The stress runs (stress Stories, their reload sweeps, generated stress seeds) live in
 // `*.stress.test.ts` files: left out by default, and the only files run under FLOW_STRESS=1
 // (`nub run test:stress`). tools/stress/select.test.ts checks both selections.
@@ -323,6 +316,8 @@ export default defineConfig({
           // Decides by path itself: tests and fixtures only.
           "flow-state/no-event-name-filter": "error",
           "flow-state/paired-refusals": "error",
+          "flow-state/no-bare-export": "error",
+          "flow-state/rules-argument": "error",
           "flow-state/no-hand-option": ["error", { only: ["src", "tests", "fixtures"] }],
           "flow-state/no-hand-typed-callback": [
             "error",
@@ -410,7 +405,7 @@ export default defineConfig({
         },
       },
     ],
-    ignorePatterns: [...frozen, ...pending],
+    ignorePatterns: frozen,
   },
   fmt: {
     ignorePatterns: frozen,
@@ -432,7 +427,6 @@ export default defineConfig({
     typecheck: {
       enabled: !stressRun,
       include: [`${production}/**/*.test-d.ts`],
-      exclude: pending,
       tsconfig: `${production}/tsconfig.json`,
     },
     coverage: {

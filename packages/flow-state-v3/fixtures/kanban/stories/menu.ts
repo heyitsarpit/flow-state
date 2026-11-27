@@ -1,5 +1,6 @@
 import { Duration } from "effect";
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { CardMenu, CardMenuMachine } from "../machines/card-menu.ts";
 import { Workspaces, WorkspaceFake } from "../server/workspace.ts";
 
@@ -15,6 +16,7 @@ export const menuStory = (id: string) =>
     input: { card: "c1", board: "roadmap", workspace: "acme" },
     props: { triggers: ["row-c1", "header"] },
     fixtures: [WorkspaceFake],
+    runRules,
   });
 
 const chose = (item: "rename" | "archive" | "copy-link") =>

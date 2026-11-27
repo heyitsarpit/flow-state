@@ -45,10 +45,21 @@ describe("the pair sweep's depth 2 is its sequences' first depth (Records R13)",
     // 2) reports none of length 1; one that judges after every step reports the one-step dispose.
     const atDispose = {
       rule: "Probe R1",
-      breaches: (run: StoryRun) => {
+      broken: (run: StoryRun) => {
         runs.push(run);
 
-        return run.steps.some((s) => s._tag === "dispose") ? ["Probe R1: a dispose"] : [];
+        return run.steps.some((s) => s._tag === "dispose")
+          ? [
+              {
+                rule: "Probe R1",
+                step: 0,
+                tab: { name: "main", open: 1 },
+                at: "run",
+                evidence: [],
+                summary: "Probe R1: a dispose",
+              },
+            ]
+          : [];
       },
     };
 

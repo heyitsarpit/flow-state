@@ -14,7 +14,14 @@ export type { Config, Silence } from "./config.ts";
 
 export type { EventOf } from "../../derive.ts";
 
-export type { Covering, Fixture, Scripted } from "./story.ts";
+export type {
+  Covering,
+  Fixture,
+  Scripted,
+  StoryExpect,
+  StoryRuleId,
+  StoryRulesOptions,
+} from "./story.ts";
 
 export type { MachineStory, MachineStoryRun } from "./machine-story.ts";
 
@@ -43,7 +50,7 @@ export type {
   ServiceOf,
 } from "./fake.ts";
 
-export { Step, StoryFailed, StoryTurnLimit, Tab } from "./steps.ts";
+export { Step, StoryScriptFault, Tab } from "./steps.ts";
 
 export type { At, Cleanup, ControlWord, Inflight, TabOpen, WorldWord } from "./steps.ts";
 
@@ -55,13 +62,38 @@ export type { FragmentStory } from "./fragment-story.ts";
 
 export type { EventRecord, PublishedOf, Recorded } from "./select.ts";
 
-export { generate, profileTables, propertyTest } from "./generate.ts";
+export { generate, profileTables, propertyTest, PropertyTestFailed } from "./generate.ts";
 
-export type { Drawing, Failure, Generated, Profile, Span } from "./generate.ts";
+export type {
+  Drawing,
+  Failure,
+  FailureRule,
+  Generated,
+  Profile,
+  PropertyResult,
+  Span,
+} from "./generate.ts";
 
 export { print, samplesOf } from "./samples.ts";
 
-export type { Property, Samples } from "./samples.ts";
+export type { Samples } from "./samples.ts";
+
+export { buildRunIndex, Horizon, StoryFailed, storyCompiled, verdictOf } from "./verdict.ts";
+
+export type {
+  Broken,
+  CompiledStory,
+  Expect,
+  Rule,
+  RunIndex,
+  Switch,
+  ToolingRule,
+  Verdict,
+} from "./verdict.ts";
+
+export { ruleCoverage } from "./coverage.ts";
+
+export type { RuleCoverage, RuleCoverageEntry, RuleCoverageUnseen } from "./coverage.ts";
 
 export { FAULTS, PHASES, pairSweep } from "./sweep.ts";
 

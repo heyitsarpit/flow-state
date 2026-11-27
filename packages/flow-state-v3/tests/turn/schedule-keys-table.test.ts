@@ -11,7 +11,6 @@ import {
   runtimeSetup,
   type TimerView,
 } from "../../src/index.ts";
-import { checked } from "../rules/rules.ts";
 import { timersOf } from "../timers.ts";
 
 // Every same-turn combination of two keys of one keyed schedule, each row's expected outcome
@@ -347,6 +346,7 @@ const storyOf = (firing: boolean, rows: ReadonlyArray<Row>) => {
   let story = Story.app(setup, {
     id: `table/pair/${firing ? "firing" : "write"}`,
     fixtures: [],
+    runRules: [],
   }).checkpoint("start");
 
   for (const [n, row] of rows.entries()) {
@@ -462,7 +462,7 @@ describe("two keys of one keyed schedule in one turn (Turn R14, R16, R19, R25, R
   for (const firing of [false, true]) {
     const rows = ROWS.filter((row) => (row.turn === "firing") === firing);
     let played: Promise<StoryRun> | undefined;
-    const runOnce = () => (played ??= storyOf(firing, rows).run().then(checked));
+    const runOnce = () => (played ??= storyOf(firing, rows).run());
 
     describe(firing ? "the running key's firing" : "a write", () => {
       for (const [n, row] of rows.entries())
@@ -480,7 +480,7 @@ describe("an arming refused for one key across occasions (Schedules R5, R4)", ()
 
     const run = await Story.app(
       runtimeSetup({ app: app({ id: "pair", machines: { p: PairMachine } }) }),
-      { id: "table/pair/refused-kept", fixtures: [] },
+      { id: "table/pair/refused-kept", fixtures: [], runRules: [] },
     )
       .ensure(ref)
       .send(ref, Pair.E.Set({ keys, far: ["j"], a: {} }))
@@ -488,8 +488,7 @@ describe("an arming refused for one key across occasions (Schedules R5, R4)", ()
       .send(ref, Pair.E.Set({ keys, far: ["j"], a: { j: "x" } }))
       .send(ref, Pair.E.Set({ keys, far: ["j"], a: { j: "f" } }))
       .checkpoint("recovered")
-      .run()
-      .then(checked);
+      .run();
 
     const shown = (checkpoint: "refused" | "recovered") => {
       const snapshot = run.checkpoints[checkpoint].read(ref);
@@ -549,7 +548,7 @@ describe("a firing's own issues (Turn R25)", () => {
   it("Turn R25: a send mapper that throws raises its own key's issue; another key's accepted firing keeps it, and that key's next accepted firing clears it", async () => {
     const run = await Story.app(
       runtimeSetup({ app: app({ id: "mapped", machines: { mapped: MappedMachine } }) }),
-      { id: "table/mapped", fixtures: [] },
+      { id: "table/mapped", fixtures: [], runRules: [] },
     )
       .ensure(mapped)
       .send(mapped, Mapped.E.Set({ keys: ["k", "j"] }))
@@ -557,8 +556,7 @@ describe("a firing's own issues (Turn R25)", () => {
       .checkpoint("first")
       .advance("1 minute")
       .checkpoint("second")
-      .run()
-      .then(checked);
+      .run();
 
     const issues = (checkpoint: "first" | "second") =>
       (run.checkpoints[checkpoint].read(mapped)?.issues ?? []).map((i) => [

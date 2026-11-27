@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { command, group } from "../commands.ts";
 import { Commands } from "../server/commands.ts";
 import { CommandsFake } from "../server/layer.ts";
@@ -11,7 +12,7 @@ import { Palette } from "../machines/palette.ts";
  * The palette that tells the page what ran, over its port fake, configured with the usual list.
  */
 export const toldStory = (id: string) =>
-  Story.app(paletteToldSetup, { id, fixtures: [CommandsFake] })
+  Story.app(paletteToldSetup, { id, fixtures: [CommandsFake], runRules })
     .ensure(told)
     .send(told, configure(commands));
 
@@ -79,7 +80,11 @@ const burstCommands = Array.from({ length: BURST }, (_, n) => `task-${String(n)}
 export const toldBurst = burstCommands
   .reduce(
     (story, key) => story.send(told, Palette.E.Run({ key })),
-    Story.app(paletteToldSetup, { id: "palette/load-told-burst", fixtures: [CommandsFake] })
+    Story.app(paletteToldSetup, {
+      id: "palette/load-told-burst",
+      fixtures: [CommandsFake],
+      runRules,
+    })
       .ensure(told)
       .send(
         told,
@@ -111,7 +116,7 @@ export const menuCommands = [
  * A view's menu over its three commands.
  */
 export const menuStory = (id: string) =>
-  Story.machine(MenuMachine, { id, props: { commands: menuCommands } });
+  Story.machine(MenuMachine, { id, props: { commands: menuCommands }, runRules });
 
 /**
  * The user types "co" and chooses Copy: the menu tells the view once, by value and label, and
@@ -188,7 +193,7 @@ export const menuFlash = menuStory("palette/menu-flash")
 /**
  * A menu made before the view has its commands shows the defaults and chooses nothing.
  */
-export const menuDefaults = Story.machine(MenuMachine, { id: "palette/menu-defaults" })
+export const menuDefaults = Story.machine(MenuMachine, { id: "palette/menu-defaults", runRules })
   .checkpoint("made")
   .send(Menu.E.Enter())
   .send(Menu.E.Move({ by: 1 }))

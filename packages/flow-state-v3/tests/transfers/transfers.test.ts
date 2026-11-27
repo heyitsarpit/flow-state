@@ -11,7 +11,6 @@ import {
   unknownAnsweredThenReload,
 } from "../../fixtures/transfers/stories/usual.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 import { switchedOn } from "../switches.ts";
 
 const endings = (run: StoryRun) =>
@@ -27,7 +26,7 @@ const row = (cut: Cut, transferId: string) => {
 
 describe("transfers", () => {
   it("delivers the bank's decline as a failure (WriteLanes R4)", async () => {
-    const run = checked(await declined.run());
+    const run = await declined.run();
 
     expect(endings(run)).toEqual(["failure Declined"]);
     expect(run.checkpoints.declined.read(account)?.memory).toEqual({ notice: "declined limit" });
@@ -38,7 +37,7 @@ describe("transfers", () => {
   it.skipIf(!switchedOn("FLOW_TWIN_RUNS"))(
     "a lost answer reads unknown after a reload and reached the bank once (Restore R3, Restore I6)",
     async () => {
-      const run = checked(await lostThenReload.run());
+      const run = await lostThenReload.run();
       const { sending, reloaded } = run.checkpoints;
 
       expect(row(sending, "t1")).toEqual(
@@ -73,7 +72,7 @@ describe("transfers", () => {
   );
 
   it("an unknown answered by its resend, then a reload, restores the answer and no unknown (Records Lanes and rows; Restore R3)", async () => {
-    const run = checked(await unknownAnsweredThenReload.run());
+    const run = await unknownAnsweredThenReload.run();
     const work = (cut: Cut) => [...cut.records.stored.keys()].filter((k) => k.startsWith("work/"));
 
     expect(work(run.checkpoints.unknown)).toEqual(["work/Bank/Transfers/acct-1"]);
@@ -84,7 +83,7 @@ describe("transfers", () => {
   });
 
   it("runs the long Story, every send of one transfer carrying one idempotency key (WriteLanes R5, WriteLanes I6)", async () => {
-    const run = checked(await long.run());
+    const run = await long.run();
 
     const reached = run.end
       .read(Bank.transfer)
@@ -101,7 +100,7 @@ describe("transfers", () => {
   });
 
   it("Turn I9: an accepted transition with all its parts publishes exactly once, one that changes nothing included", async () => {
-    const run = checked(await heldAtDisposal.run());
+    const run = await heldAtDisposal.run();
     const last = run.evidence.findLastIndex((e) => e._tag === "Turn");
 
     expect(run.evidence[last]).toEqual(expect.objectContaining({ event: "Unsure", from: "READY" }));

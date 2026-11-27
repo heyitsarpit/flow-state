@@ -115,7 +115,7 @@ export const makeEntryStore = (tx: Tx, persistence: Persistence) => {
     Option.match(installed, {
       onNone: () => persistence.saveEntry(stored, Option.none()),
       onSome: ({ machine, op, key, data, at, entry }) => {
-        tx.put("entries", entry, {
+        tx.putEntry(entry, {
           contract: op.contract,
           key,
           read: { machine, operation: op.name },

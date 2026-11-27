@@ -2,10 +2,11 @@
 import { Console, Data, Effect, Option, Path, Result } from "effect";
 import { compiledOption } from "../../compiled-of.ts";
 import { writeCanonical } from "../../core/codec.ts";
+import type { Compiled } from "../../core/compiled.ts";
 import { CHECKS, type CheckReason, type WarningReason } from "../../core/checks.ts";
 import { appWarnings, machineWarnings } from "../../core/warnings.ts";
 import type { Machine } from "../../definition.ts";
-import { diagnosticOf, type Diagnostic, type Finding } from "../../error.ts";
+import { diagnosticOf, type Diagnostic, type Finding, invalid } from "../../error.ts";
 import { escaped, renderFinding, renderWords } from "../../render.ts";
 import type { App } from "../runtime.ts";
 import { constructionFindings, machineOf } from "../setup.ts";
@@ -35,11 +36,11 @@ const isWarning = (reason: CheckReason): reason is WarningReason =>
 const silenced = (finding: Finding, silence: Silence) => {
   const reason = finding.code === "InvalidConfiguration" ? finding.details.reason : undefined;
 
-  return (
-    reason !== undefined &&
-    isWarning(reason) &&
-    (silence[reason] ?? []).includes(String(finding.path[0]))
-  );
+  if (reason === undefined || !isWarning(reason)) return false;
+
+  const target = String(finding.path[0]);
+
+  return (Object.entries(silence).find(([k]) => k === reason)?.[1] ?? []).includes(target);
 };
 
 // One machine's findings, in the order of its construction: what refused or blocked it, else
@@ -69,17 +70,70 @@ const once = <F extends { readonly finding: Finding }>(found: ReadonlyArray<F>) 
   );
 };
 
-// Every finding of an app: each machine's in key order, then the app's own.
-const appFindings = (app: App) => {
+const walkPlacedCompiled = (
+  root: Compiled,
+  visit: (compiled: Compiled) => void,
+  seen = new Set<Compiled>(),
+) => {
+  if (seen.has(root)) return;
+
+  seen.add(root);
+  visit(root);
+
+  for (const slot of root.slots) walkPlacedCompiled(slot.fragment, visit, seen);
+};
+
+const collectRuledAppById = (apps: ReadonlyArray<{ readonly app: App }>) => {
+  const ruledById = new Map<string, string>();
+
+  for (const { app } of apps) {
+    for (const entry of Object.values(app.machines)) {
+      Option.map(compiledOption(machineOf(entry)), (compiled) => {
+        walkPlacedCompiled(compiled, (part) => {
+          if (Option.isSome(part.rules) && !ruledById.has(part.id)) {
+            ruledById.set(part.id, app.id);
+          }
+        });
+      });
+    }
+  }
+
+  return ruledById;
+};
+
+const bypassedFindings = (app: App, machine: Machine, ruledById: ReadonlyMap<string, string>) => {
+  const found: Array<Finding> = [];
+
+  Option.map(compiledOption(machine), (compiled) => {
+    walkPlacedCompiled(compiled, (part) => {
+      if (Option.isSome(part.rules)) return;
+
+      const ruledApp = ruledById.get(part.id);
+
+      if (ruledApp !== undefined && ruledApp !== app.id) {
+        found.push(
+          invalid([part.id, "rules"], "RulesBypassed", { name: part.id, other: ruledApp }),
+        );
+      }
+    });
+  });
+
+  return found;
+};
+
+// Every finding of an app: each machine's in key order, then cross-app RulesBypassed, then app's own.
+const appFindings = (app: App, ruledById: ReadonlyMap<string, string>) => {
   const machines = Object.values(app.machines).map(machineOf);
 
   return once([
     ...machines.flatMap((machine) =>
-      machineFindings(machine).map((finding) => ({
-        finding,
-        owner: machine,
-        id: machine.definition.id,
-      })),
+      [...machineFindings(machine), ...bypassedFindings(app, machine, ruledById)].map(
+        (finding) => ({
+          finding,
+          owner: machine,
+          id: machine.definition.id,
+        }),
+      ),
     ),
     ...appWarnings(machines.flatMap((m) => Option.toArray(compiledOption(m)))).map((finding) => ({
       finding,
@@ -132,9 +186,11 @@ export const check = Effect.fn("check")(function* (options: CheckOptions) {
     onSome: (id) => config.apps.filter(({ app }) => app.id === id),
   });
 
+  const ruledById = collectRuledAppById(config.apps);
+
   const apps = selectedApps.map(({ app }) => ({
     app,
-    found: appFindings(app).filter(({ finding }) => !silenced(finding, config.silence)),
+    found: appFindings(app, ruledById).filter(({ finding }) => !silenced(finding, config.silence)),
   }));
 
   const locate = apps.some(({ found }) => found.length > 0)

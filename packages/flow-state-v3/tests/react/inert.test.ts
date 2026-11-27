@@ -138,6 +138,7 @@ describe("Strict Mode's effect, cleanup, effect is attach, detach, attach (React
     const run = await Story.app(runtimeSetup({ app: tallies }), {
       id: "inert/strict-mode",
       fixtures: [],
+      runRules: [],
     })
       .ensure(tally)
       .send(tally, Tally.E.Bump())

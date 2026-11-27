@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { shell, shellSetup } from "../app.ts";
 import { Shell } from "../machines/shell.ts";
 import { WorkspaceFake } from "../server/layer.ts";
@@ -7,7 +8,8 @@ import { Workspace } from "../server/workspace.ts";
 /**
  * The shell's Story over the workspace fake, with no steps yet.
  */
-export const shellStory = (id: string) => Story.app(shellSetup, { id, fixtures: [WorkspaceFake] });
+export const shellStory = (id: string) =>
+  Story.app(shellSetup, { id, fixtures: [WorkspaceFake], runRules });
 
 /**
  * The shell shows Ada's profile and teams; she renames herself elsewhere and refreshes, and the

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { cli } from "../../cli/run.ts";
+import { cli } from "../cli/run.ts";
 
 const CheckFinding = Schema.Struct({ reason: Schema.String, severity: Schema.String });
 
@@ -32,15 +32,15 @@ const LintJson = Schema.fromJsonString(
   }),
 );
 
-const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesBypassed, unknown keys, JSON format and flow explain", () => {
   it("reports TerminalLeft for ancestor, schedule, late operation ending, and subroutine exit; allows resetOn, self-transitions and state-guarded branches; proves RuleSubjectUnreachable", async () => {
     const root = mkdtempSync(join(tmpdir(), "flow-check-rules-"));
 
     try {
-      const testingUrl = new URL("../../../src/host/testing/index.ts", import.meta.url).href;
-      const rootUrl = new URL("../../../src/index.ts", import.meta.url).href;
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const rootUrl = new URL("../../src/index.ts", import.meta.url).href;
 
       writeFileSync(join(root, "package.json"), '{ "type": "module" }');
       writeFileSync(
@@ -126,9 +126,9 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
     const root = mkdtempSync(join(tmpdir(), "flow-check-refusals-"));
 
     try {
-      const testingUrl = new URL("../../../src/host/testing/index.ts", import.meta.url).href;
-      const rootUrl = new URL("../../../src/index.ts", import.meta.url).href;
-      const looseUrl = new URL("../../../src/test/loose.ts", import.meta.url).href;
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const rootUrl = new URL("../../src/index.ts", import.meta.url).href;
+      const looseUrl = new URL("../../src/test/loose.ts", import.meta.url).href;
 
       writeFileSync(join(root, "package.json"), '{ "type": "module" }');
       writeFileSync(
@@ -168,8 +168,8 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
     const root = mkdtempSync(join(tmpdir(), "flow-bypass-rules-"));
 
     try {
-      const testingUrl = new URL("../../../src/host/testing/index.ts", import.meta.url).href;
-      const rootUrl = new URL("../../../src/index.ts", import.meta.url).href;
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const rootUrl = new URL("../../src/index.ts", import.meta.url).href;
 
       writeFileSync(join(root, "package.json"), '{ "type": "module" }');
       writeFileSync(
@@ -199,6 +199,7 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
         cli(["check", "--format", "json", "--project-root", root]),
         cli(["explain", "CheckRules/BareOnly", "--project-root", root]),
       ]);
+
       expect(checked.code).toBe(0);
       expect(checked.stdout).toContain("RulesBypassed");
       const parsedJson = Schema.decodeUnknownSync(AppsCheckJson)(checkedJson.stdout);
@@ -283,6 +284,7 @@ describe("Types.spec lint rules: flow-state/no-bare-export and flow-state/rules-
       const badCodes = parsed.diagnostics
         .filter((d) => d.filename.endsWith("bad-rules.ts"))
         .map((d) => d.code);
+
       const goodCodes = parsed.diagnostics
         .filter((d) => d.filename.endsWith("good-rules.ts"))
         .map((d) => d.code);

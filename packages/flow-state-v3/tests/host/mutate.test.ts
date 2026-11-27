@@ -4,8 +4,8 @@ import { account } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { checkoutSteps } from "../../fixtures/shop/stories/usual.ts";
-import { Fake, StoryFailed } from "../../src/host/testing/index.ts";
-import { breachesOf } from "../rules/rules.ts";
+import { Fake, StoryScriptFault } from "../../src/host/testing/index.ts";
+import { brokenOf } from "../rules/rules.ts";
 
 // The stored-text mutations (Records T2, T3; Host Q8): Records' alphabet as data, and the world
 // word `Fake.storage.mutate(kind)` that applies one mutation to the stored records before the next
@@ -162,7 +162,7 @@ describe("the mutation alphabet as data (Records T2)", () => {
           .run()
           .catch((e: unknown) => {
             // A kind that finds no record to change in this world is a script fault, not a breach.
-            if (e instanceof StoryFailed && e.problem.includes("no record")) return undefined;
+            if (e instanceof StoryScriptFault && e.problem.includes("no record")) return undefined;
             throw e;
           });
 
@@ -176,7 +176,7 @@ describe("the mutation alphabet as data (Records T2)", () => {
             run.checkpoints["mutated store"].records.stored,
           ),
         ).toBe(true);
-        expect(breachesOf(run)).toEqual([]);
+        expect(brokenOf(run)).toEqual([]);
       }
 
       expect(applied).toBeGreaterThan(0);

@@ -57,9 +57,9 @@ export const doorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/machine.ts",
-        find: '  return made("machine", ownerOf("definition", definition), { definition }, {',
+        find: '  return made("machine", owner, { definition, rules: resolved.tokens }, {',
         replace:
-          '  return made("machine", ownerOf("definition", definition), { definition, compiled }, {',
+          '  return made("machine", owner, { definition, rules: resolved.tokens, compiled: resolved.construction.compiled }, {',
       },
     ],
   },
@@ -109,9 +109,9 @@ export const doorFaults: ReadonlyArray<Fault> = [
     rule: "Types R1",
     edits: [
       {
-        file: "src/definition.ts",
-        find: '                made("memory", owner, {}, {',
-        replace: '                made("memory", owner, { schema: schemaOfField(field) }, {',
+        file: "src/state-tokens.ts",
+        find: '              made("memory", origin.owner, {}, {',
+        replace: '              made("memory", origin.owner, { schema: schemaOfField(field) }, {',
       },
     ],
   },

@@ -1,6 +1,7 @@
 import { Option } from "effect";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import type { TraceRecord } from "../../src/host/trace.ts";
+import { makeRule } from "./broken.ts";
 
 type Task = Extract<TraceRecord, { readonly _tag: "Task" }>;
 
@@ -132,11 +133,9 @@ const reportBreaches = (
  *   Stopped), so an open whose Runtime failed its boot or stopped on a defect breaks the Issue
  *   count; no fixture Story does either.
  */
-export const everyTaskAccounted = {
-  rule: "Actors R23, I47, I48",
-  breaches: (run: StoryRun) =>
-    [...opensOf(run)].flatMap(([open, into]) => openBreaches(open, into)),
-};
+export const everyTaskAccounted = makeRule("Actors R23, I47, I48", (run) =>
+  [...opensOf(run)].flatMap(([open, into]) => openBreaches(open, into)),
+);
 
 // Each Owner reports once; the causes each Owner's close heard from the nested Owners it closed.
 const nestedOf = (open: string, into: Open) => {

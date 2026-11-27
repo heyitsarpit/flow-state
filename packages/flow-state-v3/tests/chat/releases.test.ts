@@ -4,7 +4,6 @@ import { adaKept, sessionMe, sharedComputerOver } from "../../fixtures/chat/stor
 import { chatStory } from "../../fixtures/chat/stories/usual.ts";
 import { Fake } from "../../src/host/testing/index.ts";
 import { reports } from "../restore/opens.ts";
-import { checked } from "../rules/rules.ts";
 
 // A release for shared computers stops keeping who is signed in. Expected results: a record of a
 // machine now declared `persist: false` is neither read nor written, kept and reported
@@ -15,17 +14,15 @@ const ACCOUNT = "actor/Chat/Account/me";
 
 describe("a release for shared computers (Records R8, I4; Fates Kept(NotPersisted))", () => {
   const shared = async () => {
-    const first = checked(await adaKept.run());
+    const first = await adaKept.run();
     const stored = first.checkpoints["signed in"].records.stored;
 
-    const run = checked(
-      await sharedComputerOver("chat/release-shared-computer", stored)
-        .ensure(sessionMe)
-        .checkpoint("booted")
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await sharedComputerOver("chat/release-shared-computer", stored)
+      .ensure(sessionMe)
+      .checkpoint("booted")
+      .reload()
+      .checkpoint("again")
+      .run();
 
     return { stored, run };
   };
@@ -51,18 +48,16 @@ describe("a release for shared computers (Records R8, I4; Fates Kept(NotPersiste
   it("Records Fates Kept(NotPersisted), exits: the first release, back, reads Ada's sign-in", async () => {
     const { run } = await shared();
 
-    const back = checked(
-      await chatStory("chat/release-shared-back")
-        .world(
-          ...[...run.checkpoints.again.records.stored].map(([key, text]) =>
-            Fake.storage.put(key, text),
-          ),
-        )
-        .reload({ reattach: false })
-        .ensure(me)
-        .checkpoint("restored")
-        .run(),
-    );
+    const back = await chatStory("chat/release-shared-back")
+      .world(
+        ...[...run.checkpoints.again.records.stored].map(([key, text]) =>
+          Fake.storage.put(key, text),
+        ),
+      )
+      .reload({ reattach: false })
+      .ensure(me)
+      .checkpoint("restored")
+      .run();
 
     expect(back.checkpoints.restored.read(me)?.memory.who).toBe("ada");
   });

@@ -1,10 +1,10 @@
 import { Option } from "effect";
 import type { Evidence } from "../../src/host/inspect.ts";
-import type { StoryRun } from "../../src/host/testing/index.ts";
+import type { Rule, StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
+import { makeRule } from "./broken.ts";
 import { nameOf } from "./deliveries.ts";
 import { knownAt, openOrder, placesOf } from "./places.ts";
-import type { Rule } from "./rules.ts";
 
 // What an evidence record says about commits of an operation: admitted by a turn's commit member,
 // or accounted for as a new Attempt, an ending with no Attempt (a decline, or a queued commit's
@@ -31,46 +31,43 @@ const accountedBy = (e: Evidence) => {
  * identity's endings wait for an adopting ensure; and an Attempt whose work record a later boot kept unread is reported
  * there instead, its bytes kept (Records R1, Fates Kept).
  */
-export const acknowledgedHeardAgain: Rule = {
-  rule: "WriteAhead I17",
-  breaches: (run: StoryRun) => {
-    const { owner, ended, started, unread } = opensOf(run);
-    const puts = putsOf(run);
-    const restoredNotSent = restoredNotSentOf(run);
+export const acknowledgedHeardAgain: Rule = makeRule("WriteAhead I17", (run) => {
+  const { owner, ended, started, unread } = opensOf(run);
+  const puts = putsOf(run);
+  const restoredNotSent = restoredNotSentOf(run);
 
-    return run.end.records.batches.flatMap((b) =>
-      b.status !== "landed"
-        ? []
-        : b.acknowledges.flatMap((attempt) => {
-            const open = openOrder(run, b.tab);
-            const actor = owner.get(attempt) ?? "";
-            const heard = [...(ended.get(attempt) ?? [])];
-            const later = [...(started.get(actor) ?? [])].filter((o) => o > open);
+  return run.end.records.batches.flatMap((b) =>
+    b.status !== "landed"
+      ? []
+      : b.acknowledges.flatMap((attempt) => {
+          const open = openOrder(run, b.tab);
+          const actor = owner.get(attempt) ?? "";
+          const heard = [...(ended.get(attempt) ?? [])];
+          const later = [...(started.get(actor) ?? [])].filter((o) => o > open);
 
-            const quarantined = [...unread].some(
-              ([key, opens]) => key === `work/${actor}` && [...opens].some((o) => o > open),
-            );
+          const quarantined = [...unread].some(
+            ([key, opens]) => key === `work/${actor}` && [...opens].some((o) => o > open),
+          );
 
-            // A world step that put another text over the work record after the batch left it no
-            // record Flow wrote: what it owes is outside the fault model (Records R20).
-            const replaced = puts.some(
-              (p) =>
-                p.key === `work/${actor}` &&
-                (p.open > open || (p.open === open && p.index >= b.step)),
-            );
+          // A world step that put another text over the work record after the batch left it no
+          // record Flow wrote: what it owes is outside the fault model (Records R20).
+          const replaced = puts.some(
+            (p) =>
+              p.key === `work/${actor}` &&
+              (p.open > open || (p.open === open && p.index >= b.step)),
+          );
 
-            const unheard =
-              heard.length > 0 || later.length === 0 || quarantined || replaced
-                ? []
-                : [
-                    `WriteAhead I17: ${attempt} of ${actor} was acknowledged in open ${open} with no ending there, and no later open of ${actor} heard it`,
-                  ];
+          const unheard =
+            heard.length > 0 || later.length === 0 || quarantined || replaced
+              ? []
+              : [
+                  `WriteAhead I17: ${attempt} of ${actor} was acknowledged in open ${open} with no ending there, and no later open of ${actor} heard it`,
+                ];
 
-            return [...unheard, ...restoredNotSent(attempt, open)];
-          }),
-    );
-  },
-};
+          return [...unheard, ...restoredNotSent(attempt, open)];
+        }),
+  );
+});
 
 // Each Attempt restored notSent, with the evidence index and open of each such ending.
 const restoredNotSentOf = (run: StoryRun) => {
@@ -190,43 +187,40 @@ const tally = (counts: Map<string, number>, operation: string) =>
  * A crash forgets what was never saved (WriteAhead I21), so only what the run's end still knows is
  * counted.
  */
-export const everyCommitEndsOnce: Rule = {
-  rule: "WriteLanes I27",
-  breaches: (run: StoryRun) => {
-    const places = placesOf(run);
-    const last = run.evidence.length - 1;
-    const admitted = new Map<string, number>();
-    const accounted = new Map<string, number>();
-    let actor = "";
+export const everyCommitEndsOnce: Rule = makeRule("WriteLanes I27", (run) => {
+  const places = placesOf(run);
+  const last = run.evidence.length - 1;
+  const admitted = new Map<string, number>();
+  const accounted = new Map<string, number>();
+  let actor = "";
 
-    for (const [at, e] of run.evidence.entries()) {
-      if (e._tag === "Turn" || e._tag === "Minted" || e._tag === "Ended") actor = nameOf(e.actor);
+  for (const [at, e] of run.evidence.entries()) {
+    if (e._tag === "Turn" || e._tag === "Minted" || e._tag === "Ended") actor = nameOf(e.actor);
 
-      if (!knownAt(run, places, at, last, actor)) continue;
+    if (!knownAt(run, places, at, last, actor)) continue;
 
-      for (const operation of admittedBy(e)) tally(admitted, operation);
+    for (const operation of admittedBy(e)) tally(admitted, operation);
 
-      for (const operation of accountedBy(e)) tally(accounted, operation);
-    }
+    for (const operation of accountedBy(e)) tally(accounted, operation);
+  }
 
-    const lastOpen = places[last]?.open;
+  const lastOpen = places[last]?.open;
 
-    const disposed = run.evidence.some(
-      (e, at) => e._tag === "RuntimeDisposed" && places[at]?.open === lastOpen,
-    );
+  const disposed = run.evidence.some(
+    (e, at) => e._tag === "RuntimeDisposed" && places[at]?.open === lastOpen,
+  );
 
-    // A replaced lookup is also Superseded with no Attempt: only operations that commit count.
-    const writes = new Set(run.evidence.flatMap(admittedBy));
+  // A replaced lookup is also Superseded with no Attempt: only operations that commit count.
+  const writes = new Set(run.evidence.flatMap(admittedBy));
 
-    return [...writes].flatMap((operation) => {
-      const a = admitted.get(operation) ?? 0;
-      const b = accounted.get(operation) ?? 0;
+  return [...writes].flatMap((operation) => {
+    const a = admitted.get(operation) ?? 0;
+    const b = accounted.get(operation) ?? 0;
 
-      return b > a || (disposed && b !== a)
-        ? [
-            `WriteLanes I27: ${a} commits of ${operation} were admitted but ${b} were minted, declined, ended while queued or superseded while queued`,
-          ]
-        : [];
-    });
-  },
-};
+    return b > a || (disposed && b !== a)
+      ? [
+          `WriteLanes I27: ${a} commits of ${operation} were admitted but ${b} were minted, declined, ended while queued or superseded while queued`,
+        ]
+      : [];
+  });
+});

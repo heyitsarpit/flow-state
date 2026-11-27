@@ -69,7 +69,7 @@ describe("schedule functions' inputs (Turn R16, R12; Machines O5)", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Room>>();
+    ).toEqualTypeOf<Machine<typeof Room, never, true>>();
 
     void machine(Room, ({ S, E }) => ({
       default: S.OFFLINE,
@@ -137,7 +137,7 @@ describe("schedule functions' inputs (Turn R16, R12; Machines O5)", () => {
           ON: { default: S.ON.DIM },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     void machine(Lamp, ({ S, E }) => ({
       default: S.OFF,
@@ -197,7 +197,7 @@ describe("schedule functions' inputs (Turn R16, R12; Machines O5)", () => {
           ON: { default: S.ON.DIM },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     void machine(Lamp, ({ S, E }) => ({
       default: S.OFF,
@@ -243,7 +243,7 @@ describe("schedule functions' inputs (Turn R16, R12; Machines O5)", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     void machine(Lamp, ({ S, E }) => ({
       default: S.OFF,
@@ -285,7 +285,7 @@ describe("paused and the snapshot's timers (Turn R27; Machines O8)", () => {
           ON: { default: S.ON.DIM },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     void machine(Lamp, ({ S, E }) => ({
       default: S.OFF,

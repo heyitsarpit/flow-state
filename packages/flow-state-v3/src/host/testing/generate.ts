@@ -8,21 +8,32 @@ import { type ActorId, sameActor } from "../../core/world.ts";
 import { type AnyServer, endpointOf, Fake } from "./fake.ts";
 import { mixOf, sharedOf } from "./mix.ts";
 import { runFrom, type Source, type StoryRun, type View } from "./run.ts";
-import { type Property, print, printMix, type Samples } from "./samples.ts";
+import { print, printMix, type Samples } from "./samples.ts";
+import type { MachineStory } from "./machine-story.ts";
 import {
   type Cleanup,
   DEFAULT_TAB,
   scriptFault,
   Step,
   StepData,
+  StoryScriptFault,
   Tab,
   type StepOf,
-  StoryFailed,
-  StoryTurnLimit,
   WorldWord,
 } from "./steps.ts";
-import { SubjectId } from "./story.ts";
-import { entry } from "../../entry.ts";
+import { type Scripted, type Story, SubjectId } from "./story.ts";
+import {
+  attachRunToolingMeta,
+  Horizon,
+  judgeAndRecord,
+  passedVerdict,
+  type Rule,
+  runToolingMetaOf,
+  type ToolingRule,
+  type Verdict,
+} from "./verdict.ts";
+import type { EvidenceIn } from "./select.ts";
+import { door, entry } from "../../entry.ts";
 
 /**
  * The profiles a generated run draws with: `usual`, people on a healthy network; `stress`,
@@ -1076,88 +1087,144 @@ export const generate = entry(
   },
 );
 
-const LIMIT_RULE = "turn limit";
+const TOOLING_RULES = [
+  "UnusedWireRule",
+  "CleanupLeft",
+  "PublicationDrift",
+  "RuleThrew",
+  "TerminalLeft",
+] as const;
 
 const HORIZON_RULE = "inconclusive";
 
-// Flow's own two rules, which no property may take.
-type OwnRule = typeof LIMIT_RULE | typeof HORIZON_RULE;
+const RESERVED_RULE_NAMES: ReadonlySet<string> = new Set([
+  ...TOOLING_RULES,
+  HORIZON_RULE,
+  "unfinished",
+  "turn limit",
+]);
 
-// A property named for one of Flow's own rules is a type error at the call.
-type NoOwnRule<R extends string> = [Extract<R, OwnRule>] extends [never]
+// Flow's own tooling and horizon rules, which no project property may take.
+type ReservedRuleName = ToolingRule | typeof HORIZON_RULE | "unfinished" | "turn limit";
+
+// A property named for one of Flow's own tooling rules is a type error at the call.
+type NoOwnRule<R extends string> = [Extract<R, ReservedRuleName>] extends [never]
   ? unknown
-  : { readonly "a property may not be named turn limit or inconclusive": never };
+  : { readonly "a property may not share a tooling rule name": never };
 
-type Verdict<R extends string = never> = {
-  readonly rule: R | OwnRule;
-  readonly breaches: ReadonlyArray<string>;
+export type FailureRule<R extends string = string> = [0] extends [1 & R]
+  ? string
+  : R | ToolingRule | typeof HORIZON_RULE | "unfinished";
+
+const horizonOfGenerated = (parts: ReadonlyArray<Samples>, generated: Generated) => {
+  if (generated.pending.length > 0) {
+    return Option.some<Horizon>(Horizon.Pending({ pending: generated.pending }));
+  }
+
+  if (generated.run.evidence.length === 0) {
+    return Option.some<Horizon>(Horizon.NoEvidence());
+  }
+
+  if (parts.length > 1 && generated.shared === 0) {
+    return Option.some<Horizon>(Horizon.Unshared());
+  }
+
+  return Option.none<Horizon>();
 };
 
-/**
- * Why a quieted run judged nothing: work still pending at its horizon, or no evidence recorded.
- * Either is an `inconclusive` verdict, so such a run never passes.
- */
-export const inconclusiveOf = (run: StoryRun, pending: ReadonlyArray<string>) => {
-  const verdicts: Array<Verdict> = [];
+const horizonMessages = (horizon: Horizon) =>
+  Horizon.$match(horizon, {
+    Pending: ({ pending }) => pending.map((p) => `inconclusive: ${p} at the horizon`),
+    NoEvidence: () => ["inconclusive: the run recorded no evidence"],
+    Unshared: () => ["inconclusive: no step touched two fixtures"],
+    Arbitrary: ({ reason }) => [`inconclusive: ${reason}`],
+  });
 
-  if (pending.length > 0)
-    verdicts.push({
-      rule: HORIZON_RULE,
-      breaches: pending.map((p) => `inconclusive: ${p} at the horizon`),
-    });
+const primaryFailureKey = (verdict: Verdict) => {
+  const firstBroken = verdict.broken[0];
 
-  if (run.evidence.length === 0)
-    verdicts.push({ rule: HORIZON_RULE, breaches: ["inconclusive: the run recorded no evidence"] });
+  if (firstBroken !== undefined) return Option.some(firstBroken.rule);
 
-  return verdicts;
+  if (Option.isSome(verdict.unfinished)) return Option.some("unfinished");
+
+  if (Option.isSome(verdict.inconclusive)) return Option.some<string>(HORIZON_RULE);
+
+  const firstNever = verdict.neverBroke[0];
+
+  if (firstNever !== undefined) return Option.some(firstNever);
+
+  return Option.none<string>();
 };
 
-// A run of several fixtures where no step touched two of them shared nothing: it is inconclusive.
-// RETURN_TYPE: a Verdict, whose rule a literal array would widen to string.
-const unsharedOf = (
-  parts: ReadonlyArray<Samples>,
-  generated: Generated,
-): ReadonlyArray<Verdict> => {
-  if (parts.length < 2 || generated.shared > 0) return [];
+const breachesForFailure = (verdict: Verdict, target: string) => {
+  const matching = verdict.broken.filter((b) => b.rule === target).map((b) => b.summary);
 
-  return [{ rule: HORIZON_RULE, breaches: ["inconclusive: no step touched two fixtures"] }];
+  if (matching.length > 0) return matching;
+
+  if (target === "unfinished" && Option.isSome(verdict.unfinished)) {
+    return [`unfinished: ${verdict.unfinished.value}`];
+  }
+
+  if (target === HORIZON_RULE && Option.isSome(verdict.inconclusive)) {
+    return horizonMessages(verdict.inconclusive.value);
+  }
+
+  return verdict.neverBroke.filter((r) => r === target).map((r) => `neverBroke: ${r}`);
 };
 
-// The breaches a run of draws gives: a turn limit, and work still pending at the horizon, are
-// breaches of their own; a script fault is a fault of the generator, so it is thrown.
-const judged = <R extends string>(
-  at: Drawn,
-  draws: ReadonlyArray<Draw>,
-  properties: ReadonlyArray<Property<R>>,
-) => {
+const judged = (at: Drawn, draws: ReadonlyArray<Draw>, properties: ReadonlyArray<Rule>) => {
   try {
     const generated = drawnRun(at, draws);
+    const subject = mixOf(at.kept).story[SubjectId];
+    const horizon = horizonOfGenerated(at.kept, generated);
+    const maybeMeta = runToolingMetaOf(generated.run);
 
-    const verdicts: ReadonlyArray<Verdict<R>> = properties.flatMap((p) => {
-      const breaches = p.breaches(generated.run);
+    if (Option.isSome(maybeMeta)) {
+      attachRunToolingMeta(generated.run, {
+        ...maybeMeta.value,
+        unused: [],
+        horizon,
+      });
+    }
 
-      return breaches.length > 0 ? [{ rule: p.rule, breaches }] : [];
-    });
+    const combinedRules = [...subject.runRules];
+    const seen = new Set<Rule>(combinedRules);
+
+    for (const p of properties) {
+      if (!seen.has(p)) {
+        seen.add(p);
+        combinedRules.push(p);
+      }
+    }
+
+    const hasInjectedCleanup = generated.run.steps.some(
+      (step) => step._tag === "world" && step.words.some((w) => w._tag === "cleanup"),
+    );
+
+    const offIds = hasInjectedCleanup
+      ? [...new Set([...subject.off.ids, "CleanupLeft"])]
+      : subject.off.ids;
+
+    const verdict = judgeAndRecord(
+      generated.run,
+      combinedRules,
+      { expectBroken: [], off: offIds },
+      subject.off.all,
+    );
 
     return {
       generated: Option.some(generated),
-      verdicts: [
-        ...verdicts,
-        ...inconclusiveOf(generated.run, generated.pending),
-        ...unsharedOf(at.kept, generated),
-      ],
+      verdict,
+      failureKey: passedVerdict(verdict) ? Option.none<string>() : primaryFailureKey(verdict),
     };
   } catch (fault) {
-    if (fault instanceof StoryTurnLimit) {
-      const limit: Verdict = { rule: LIMIT_RULE, breaches: [fault.message] };
-
-      return { generated: Option.none<Generated>(), verdicts: [limit] };
+    if (fault instanceof StoryScriptFault) {
+      // oxlint-disable-next-line lint-bomb/no-throw-in-core -- script faults abort propertyTest at once per spec
+      throw fault;
     }
 
-    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a script fault in a generated run is a defect of the generator, never a finding about the app
-    throw fault instanceof StoryFailed
-      ? new Error(`a generated run failed its script: ${fault.problem}`)
-      : fault;
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- rethrow unexpected generator defects cleanly
+    throw fault;
   }
 };
 
@@ -1172,7 +1239,7 @@ const MAX_SHRINKS = 1000;
  */
 export type Failure<R extends string = string> = {
   readonly seed: number;
-  readonly rule: R | OwnRule;
+  readonly rule: FailureRule<R>;
   readonly breaches: ReadonlyArray<string>;
   readonly drawn: number;
   readonly shrinks: number;
@@ -1181,31 +1248,85 @@ export type Failure<R extends string = string> = {
   readonly story: string;
 };
 
-type Check<R extends string> = {
-  readonly profile: Profile;
-  readonly properties: ReadonlyArray<Property<R>>;
+type StoryDefsOf<S> = [0] extends [1 & S]
+  ? AnyDefinition
+  : S extends Story<infer _N, infer Ds, infer _R>
+    ? Ds
+    : S extends MachineStory<infer _N, infer D, infer _R>
+      ? D
+      : S extends Samples<infer Ds>
+        ? Ds
+        : AnyDefinition;
+
+/**
+ * Summary report returned when {@link propertyTest} completes or carried on {@link PropertyTestFailed}.
+ */
+export type PropertyResult<Ds extends AnyDefinition = AnyDefinition, R extends string = string> = {
+  readonly seed: number;
+  readonly completedRuns: number;
+  readonly failures: ReadonlyArray<Failure<R>>;
+  readonly evidence: ReadonlyArray<EvidenceIn<Ds>>;
 };
 
-// Checks a seed's draws with Arbitrary: with no target, the run must break no rule, and the first
-// rule broken becomes the target; with a target, the run must not break it. Shrinks up to `shrinks`.
-const search = <R extends string>(
-  at: Drawn,
-  check: Check<R>,
-  target: Option.Option<R | OwnRule>,
-  shrinks: number,
-) => {
+class PropertyTestFailedError extends Data.TaggedError("PropertyTestFailed")<{
+  readonly result: PropertyResult;
+}> {}
+
+type RuleOf<R extends string> = [string] extends [R] ? string : R;
+
+/**
+ * Error rejecting {@link propertyTest} when any seed fails a rule, hits a turn/settle limit, or
+ * reaches an inconclusive horizon, carrying the typed {@link PropertyResult} including `evidence`.
+ */
+export class PropertyTestFailed<
+  S = Scripted,
+  R extends string = string,
+> extends PropertyTestFailedError {
+  declare readonly result: PropertyResult<StoryDefsOf<S>, RuleOf<R>>;
+
+  constructor(args: { readonly result: PropertyResult<StoryDefsOf<S>, R> }) {
+    super(args);
+  }
+
+  override get message() {
+    const first = this.result.failures[0];
+
+    return first === undefined
+      ? `propertyTest failed (${this.result.completedRuns} run(s))`
+      : `${first.rule}: ${first.breaches[0] ?? "failed"}`;
+  }
+}
+
+type Check = {
+  readonly profile: Profile;
+  readonly properties: ReadonlyArray<Rule>;
+};
+
+// Checks a seed's draws with Arbitrary: with no target, the run must pass its verdict, and the
+// primary failure key becomes the target; with a target, it shrinks until the target disappears.
+const search = (at: Drawn, check: Check, target: Option.Option<string>, shrinks: number) => {
   let rule = target;
+  let lastEvidence: ReadonlyArray<EvidenceIn<AnyDefinition>> = [];
+  let lastVerdict: Option.Option<Verdict> = Option.none();
+  let lastSteps: ReadonlyArray<Step> = [];
 
   const property = (draws: ReadonlyArray<Draw>) => {
-    const { verdicts } = judged(at, draws, check.properties);
+    const evaluated = judged(at, draws, check.properties);
+
+    if (Option.isSome(evaluated.generated)) {
+      lastEvidence = evaluated.generated.value.run.evidence;
+      lastSteps = evaluated.generated.value.steps;
+    }
+
+    lastVerdict = Option.some(evaluated.verdict);
 
     return Option.match(rule, {
       onNone: () => {
-        rule = Option.map(Option.fromUndefinedOr(verdicts[0]), (v) => v.rule);
+        rule = evaluated.failureKey;
 
-        return verdicts.length === 0;
+        return Option.isNone(evaluated.failureKey);
       },
-      onSome: (wanted) => !verdicts.some((v) => v.rule === wanted),
+      onSome: (wanted) => !Option.contains(evaluated.failureKey, wanted),
     });
   };
 
@@ -1219,7 +1340,7 @@ const search = <R extends string>(
     }),
   );
 
-  return { result, rule };
+  return { result, rule, lastEvidence, lastVerdict, lastSteps };
 };
 
 // A mix drops fixtures by subset while there are at most 64: a mix of up to six fixtures.
@@ -1233,17 +1354,10 @@ const subsetsOf = (parts: ReadonlyArray<Samples>) =>
         parts.filter((_, k) => ((n + 1) >> k) % 2 === 1),
       ).toSorted((a, b) => a.length - b.length);
 
-// Drops whole fixtures while the draws still break the rule, their slots kept empty so the rest
-// pick as before: the smallest subset of the kept parts that breaks the same rule, or, past 64
-// subsets, each part in turn left out while the rest still break it.
-const dropped = <R extends string>(
-  at: Drawn,
-  check: Check<R>,
-  rule: R | OwnRule,
-  draws: ReadonlyArray<Draw>,
-) => {
+// Drops whole fixtures while the draws still fail with the same primary failure key.
+const dropped = (at: Drawn, check: Check, rule: string, draws: ReadonlyArray<Draw>) => {
   const breaks = (kept: ReadonlyArray<Samples>) =>
-    judged({ ...at, kept }, draws, check.properties).verdicts.some((v) => v.rule === rule);
+    Option.contains(judged({ ...at, kept }, draws, check.properties).failureKey, rule);
 
   const smallest = subsetsOf(at.kept).find(
     (kept) => kept.length === at.kept.length || breaks(kept),
@@ -1275,153 +1389,237 @@ const inconclusive = (
   story: "",
 });
 
+const shrinkFailure = (
+  check: Check,
+  seed: number,
+  first: Drawn,
+  draws: ReadonlyArray<Draw>,
+  target: string,
+) => {
+  const drop = (at: Drawn, over: ReadonlyArray<Draw>) =>
+    target === HORIZON_RULE ? at : { ...at, kept: dropped(at, check, target, over) };
+
+  const once = drop(first, draws);
+  const shrunk = search(once, check, Option.some(target), MAX_SHRINKS);
+
+  if (shrunk.result._tag !== "Falsified") {
+    return {
+      failure: inconclusive(
+        seed,
+        once.kept,
+        Arbitrary.formatCheckFailure(shrunk.result) ?? shrunk.result._tag,
+      ),
+      evidence: shrunk.lastEvidence,
+    };
+  }
+
+  const at = drop(once, shrunk.result.shrunkInput);
+  const parts = at.kept;
+  const id = idOf(at);
+  const last = judged(at, shrunk.result.shrunkInput, check.properties);
+  const steps = Option.match(last.generated, { onNone: () => [], onSome: (g) => g.steps });
+
+  const evidence = Option.match(last.generated, {
+    onNone: () => shrunk.lastEvidence,
+    onSome: (g) => g.run.evidence,
+  });
+
+  const [only] = parts;
+
+  return {
+    failure: {
+      seed,
+      rule: target,
+      breaches: breachesForFailure(last.verdict, target),
+      drawn: draws.length,
+      shrinks: shrunk.result.shrinks,
+      fixtures: parts.map((p) => p.id),
+      steps,
+      story:
+        parts.length === 1 && only !== undefined
+          ? print(only, id, steps)
+          : printMix(parts, mixOf(parts), id, steps),
+    },
+    evidence,
+  };
+};
+
+const evaluateFalsifiedSeed = (
+  all: ReadonlyArray<Samples>,
+  check: Check,
+  seed: number,
+  first: Drawn,
+  initialInput: ReadonlyArray<Draw>,
+  found: ReturnType<typeof search>,
+  seenKeys: Set<string>,
+) => {
+  const target = Option.getOrElse(found.rule, () => HORIZON_RULE);
+
+  if (seenKeys.has(target)) {
+    const verdict = Option.getOrElse(found.lastVerdict, () => ({
+      broken: [],
+      neverBroke: [],
+      unfinished: Option.none(),
+      inconclusive: Option.none(),
+    }));
+
+    const [only] = all;
+    const id = idOf(first);
+
+    return {
+      failure: Option.some<Failure>({
+        seed,
+        rule: target,
+        breaches: breachesForFailure(verdict, target),
+        drawn: initialInput.length,
+        shrinks: 0,
+        fixtures: all.map((p) => p.id),
+        steps: found.lastSteps,
+        story:
+          all.length === 1 && only !== undefined
+            ? print(only, id, found.lastSteps)
+            : printMix(all, mixOf(all), id, found.lastSteps),
+      }),
+      evidence: found.lastEvidence,
+    };
+  }
+
+  seenKeys.add(target);
+  const shrunk = shrinkFailure(check, seed, first, initialInput, target);
+
+  return {
+    failure: Option.some<Failure>(shrunk.failure),
+    evidence: shrunk.evidence,
+  };
+};
+
+const evaluateSeed = (
+  all: ReadonlyArray<Samples>,
+  profile: Profile,
+  check: Check,
+  seed: number,
+  seenKeys: Set<string>,
+) => {
+  const first: Drawn = { all, kept: all, drawing: profile, seed };
+  const found = search(first, check, Option.none(), 0);
+
+  const judgedNothing = (result: Exclude<typeof found.result, { readonly _tag: "Passed" }>) => ({
+    failure: Option.some<Failure>(
+      inconclusive(seed, all, Arbitrary.formatCheckFailure(result) ?? result._tag),
+    ),
+    evidence: found.lastEvidence,
+  });
+
+  return Match.valueTags(found.result, {
+    Passed: () => ({ failure: Option.none<Failure>(), evidence: found.lastEvidence }),
+    Falsified: (falsified) =>
+      evaluateFalsifiedSeed(all, check, seed, first, falsified.initialInput, found, seenKeys),
+    Exhausted: judgedNothing,
+    ReplayMismatch: judgedNothing,
+  });
+};
+
+type PropertyTestPublic = <const R extends string, Ds extends AnyDefinition>(
+  fixtures: Samples<Ds> | ReadonlyArray<Samples<Ds>>,
+  options: {
+    readonly profile: Profile;
+    readonly properties: ReadonlyArray<Rule<R, Ds>>;
+    readonly seeds: ReadonlyArray<number>;
+  } & NoOwnRule<R>,
+) => Promise<PropertyResult<Ds, R>>;
+
+const runErasedPropertyTest = (
+  fixtures: Samples | ReadonlyArray<Samples>,
+  options: {
+    readonly profile: Profile;
+    readonly properties: ReadonlyArray<Rule>;
+    readonly seeds: ReadonlyArray<number>;
+  },
+) => {
+  const all = partsOf(fixtures);
+  const check: Check = { profile: options.profile, properties: options.properties };
+  const reserved = check.properties.find((p) => RESERVED_RULE_NAMES.has(p.rule));
+
+  if (reserved !== undefined) {
+    scriptFault(`a property is named ${reserved.rule}, one of Flow's own rules`);
+  }
+
+  const failures: Array<Failure> = [];
+  const seenKeys = new Set<string>();
+
+  let firstFailingEvidence: Option.Option<ReadonlyArray<EvidenceIn<AnyDefinition>>> = Option.none();
+
+  let lastEvidence: ReadonlyArray<EvidenceIn<AnyDefinition>> = [];
+
+  for (const seed of options.seeds) {
+    const evaluated = evaluateSeed(all, options.profile, check, seed, seenKeys);
+
+    lastEvidence = evaluated.evidence;
+
+    if (Option.isNone(evaluated.failure)) continue;
+
+    failures.push(evaluated.failure.value);
+
+    if (Option.isNone(firstFailingEvidence)) {
+      firstFailingEvidence = Option.some(evaluated.evidence);
+    }
+  }
+
+  const report: PropertyResult = {
+    seed: failures[0]?.seed ?? options.seeds[0] ?? 0,
+    completedRuns: options.seeds.length,
+    failures,
+    evidence: Option.getOrElse(firstFailingEvidence, () => lastEvidence),
+  };
+
+  if (failures.length > 0) {
+    // oxlint-disable-next-line lint-bomb/no-throw-in-core -- propertyTest rejects PropertyTestFailed on failing runs
+    throw new PropertyTestFailed({ result: report });
+  }
+
+  return report;
+};
+
 /**
- * Generates runs of a fixture, or of several fixtures in one Runtime, from seeds and applies
- * properties to each.
+ * Generates runs of a fixture, or of several fixtures in one Runtime, across every seed in order,
+ * resolves with {@link PropertyResult} when every seed passes, or rejects with
+ * {@link PropertyTestFailed} when any seed fails.
  *
  * **When to use**
  *
- * Over a fixture's samples, with the run rules as properties, to find sequences no hand-written
- * Story tried. Over several fixtures, to find what happens between apps that share a page's store,
- * network, clock and tab.
+ * Over a fixture's samples, with the run rules and declared machine rules, to find sequences no
+ * hand-written Story tried. Over several fixtures, to test shared store, network, clock, and tab
+ * interactions.
  *
  * **Details**
  *
- * Each seed draws one run with the profile on a fresh production Runtime, through Effect's
- * `Arbitrary`, and the same seed always draws the same run. A run ensures every actor, then takes
- * one step per draw: a person's sample step, a burst of 50 to 2,000 of one, think time, a reload or a
- * disposal, by
- * the profile's weights. Before each step it arms each endpoint's next answer and the store's next
- * write from the profile's tables, as wire, storage and control words; held answers are released
- * when their drawn delay passes. Every answer is a handler's: a word decides only delivery, and a
- * failure is a control that changes the server's truth. A draw invalid where it falls (a release
- * with nothing held) gives no step, the draw after a Runtime's disposal reloads the tab, and a
- * hold, drop or refuse that no call or write used is left out. After
- * its draws a run quiets its world: every held call and write is released and time passes every
- * deadline and bound; work still pending then is an `inconclusive` failure. A run that
- * breaks a property is shrunk by Arbitrary over its draws, keeping only smaller runs that break the
- * same rule, and printed as a chained `Story.app(...)`.
- *
- * Several fixtures run as one app in one Runtime: one fake store, one network, one clock, one tab
- * whose reloads and disposal reach them all, and every sample step of each. A run of several where
- * no step touched two of them shared nothing, so it is an `inconclusive` failure. A
- * failing run of several first drops whole fixtures while the rest still break the same rule, then
- * shrinks its draws; an inconclusive one keeps them all. The `mix` profile is drawn for several
- * fixtures: its slow store writes, answers in flight and reloads make their work overlap, where the
- * usual profile's runs rarely do.
- *
- * **Gotchas**
- *
- * - A turn limit is a `turn limit` failure; a script fault is a fault of the generator and
- *   is thrown.
- * - Shrinking is bounded at 1,000 candidates, so a shrunk run is small, not always smallest.
- * - It stops at the first seed that fails, so the result holds at most one failure.
- * - A check that ends `Exhausted` or `ReplayMismatch` judged nothing, so it is a failure of
- *   `inconclusive` with Arbitrary's message and no Story.
- * - A run of several fixtures prints as steps under a comment line, not as a Story to paste: a
- *   Story holds one setup.
- * - Several fixtures must not share a machine, a server or a capture interval (a script fault).
- * - A property may not be named `turn limit` or `inconclusive`, Flow's own two rules: a type error,
- *   and untyped a script fault.
+ * Runs every seed without stopping at the first failure, shrinking only the first failing seed for
+ * each distinct primary failure key (`broken[0].rule`, `unfinished`, `inconclusive`, or
+ * `neverBroke[0]`). Script faults reject immediately with {@link StoryScriptFault}.
  */
-export const propertyTest = entry(
+export const propertyTest: PropertyTestPublic = door(
   "propertyTest",
-  // RETURN_TYPE: the exported Failure contract, which the shrunk run's branches would split.
-  <const R extends string, Ds extends AnyDefinition>(
-    fixtures: Samples<Ds> | ReadonlyArray<Samples<Ds>>,
+  (
+    fixtures: Samples | ReadonlyArray<Samples>,
     options: {
       readonly profile: Profile;
-      readonly properties: ReadonlyArray<Property<R, Ds>>;
+      readonly properties: ReadonlyArray<Rule>;
       readonly seeds: ReadonlyArray<number>;
-    } & NoOwnRule<R>,
-  ): ReadonlyArray<Failure<R>> => {
-    const all = partsOf(fixtures);
-    // SAFETY: each property reads runs drawn from samples of Ds, which is every run judged here.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the search runs erased; its runs are the samples' own
-    const check = { profile: options.profile, properties: options.properties } as Check<R>;
-    const own = check.properties.find((p) => p.rule === LIMIT_RULE || p.rule === HORIZON_RULE);
+    },
+  ) =>
+    Result.match(
+      Result.try({
+        try: () => runErasedPropertyTest(fixtures, options),
+        catch: (thrown) => thrown,
+      }),
+      {
+        onSuccess: (report) => Promise.resolve(report),
+        onFailure: (fault) => {
+          if (fault instanceof PropertyTestFailed) return Promise.reject(fault);
 
-    if (own !== undefined) scriptFault(`a property is named ${own.rule}, one of Flow's own rules`);
-
-    // RETURN_TYPE: one Failure list for every branch, which inference would split.
-    const shrinkFrom = (
-      seed: number,
-      first: Drawn,
-      draws: ReadonlyArray<Draw>,
-      target: R | OwnRule,
-    ): ReadonlyArray<Failure<R>> => {
-      // An inconclusive run judged nothing about any one fixture, so none is dropped. Otherwise
-      // fixtures are dropped over the first draws, the draws shrink, and fixtures are dropped again
-      // over the shrunk draws, where another fixture's work no longer stands in the way.
-      // RETURN_TYPE: the Drawn record both branches return.
-      const drop = (at: Drawn, over: ReadonlyArray<Draw>): Drawn =>
-        target === HORIZON_RULE ? at : { ...at, kept: dropped(at, check, target, over) };
-
-      const once = drop(first, draws);
-      const shrunk = search(once, check, Option.some(target), MAX_SHRINKS);
-
-      if (shrunk.result._tag !== "Falsified")
-        return [
-          inconclusive(
-            seed,
-            once.kept,
-            Arbitrary.formatCheckFailure(shrunk.result) ?? shrunk.result._tag,
-          ),
-        ];
-
-      const at = drop(once, shrunk.result.shrunkInput);
-      const parts = at.kept;
-      const id = idOf(at);
-      const last = judged(at, shrunk.result.shrunkInput, check.properties);
-      const steps = Option.match(last.generated, { onNone: () => [], onSome: (g) => g.steps });
-      const [only] = parts;
-
-      return [
-        {
-          seed,
-          rule: target,
-          breaches: last.verdicts.filter((v) => v.rule === target).flatMap((v) => v.breaches),
-          drawn: draws.length,
-          shrinks: shrunk.result.shrinks,
-          fixtures: parts.map((p) => p.id),
-          steps,
-          story:
-            parts.length === 1 && only !== undefined
-              ? print(only, id, steps)
-              : printMix(parts, mixOf(parts), id, steps),
+          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- synchronous faults pass through so door wraps non-FlowErrors once
+          throw fault;
         },
-      ];
-    };
-
-    // RETURN_TYPE: one Failure list for the passed and the shrunk branch, which inference would split.
-    const checked = (seed: number): ReadonlyArray<Failure<R>> => {
-      const first: Drawn = { all, kept: all, drawing: options.profile, seed };
-      const found = search(first, check, Option.none(), 0);
-
-      const judgedNothing = (result: Exclude<typeof found.result, { readonly _tag: "Passed" }>) => [
-        inconclusive(seed, all, Arbitrary.formatCheckFailure(result) ?? result._tag),
-      ];
-
-      return Match.valueTags(found.result, {
-        Passed: () => [],
-        Falsified: (falsified) =>
-          shrinkFrom(
-            seed,
-            first,
-            falsified.initialInput,
-            Option.getOrElse(found.rule, () => LIMIT_RULE),
-          ),
-        Exhausted: judgedNothing,
-        ReplayMismatch: judgedNothing,
-      });
-    };
-
-    for (const seed of options.seeds) {
-      const failed = checked(seed);
-
-      if (failed.length > 0) return failed;
-    }
-
-    return [];
-  },
+      },
+    ),
 );

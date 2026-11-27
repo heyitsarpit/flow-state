@@ -41,7 +41,7 @@ describe("Compile R7, R14, T6: a returned memory write is exact", () => {
         default: S.IDLE,
         on: { go: { updateMemory: ({ memory }) => ({ count: memory.count + 1 }) } },
       })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
 
     machine(Pay, ({ S }) => ({
       default: S.IDLE,
@@ -67,7 +67,7 @@ describe("Compile R7, R14, T6: a returned memory write is exact", () => {
         default: S.IDLE,
         on: { go: { target: S.ON, updateMemory: () => ({ count: 1 }) } },
       })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
 
     machine(Pay, ({ S }) => ({
       default: S.IDLE,
@@ -82,7 +82,7 @@ describe("Compile R7, R14, T6: a returned memory write is exact", () => {
         default: S.IDLE,
         on: { go: { updateMemory: () => ({ count: 1 }) } },
       })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
 
     machine(Pay, ({ S }) => ({
       default: S.IDLE,
@@ -111,7 +111,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
         default: S.IDLE,
         on: { go: { target: S.ON, updateMemory: () => ({ count: 1 }) } },
       })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
 
     // @ts-expect-error Types R2: `onn` is no body key
     machine(Pay, ({ S }) => ({ default: S.IDLE, onn: {} }));
@@ -124,7 +124,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
         on: { go: { target: S.ON, guard: [], actions: [] } },
         states: { ON: {} },
       })),
-    ).toEqualTypeOf<Machine<typeof Wizard>>();
+    ).toEqualTypeOf<Machine<typeof Wizard, never, true>>();
 
     machine(Wizard, ({ S }) => ({
       default: S.IDLE,
@@ -139,7 +139,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
         default: S.IDLE,
         on: { go: { target: S.ON, updateMemory: () => ({ count: 1 }) } },
       })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
 
     machine(Pay, ({ S }) => ({
       default: S.IDLE,
@@ -154,7 +154,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
         default: S.IDLE,
         on: { go: { target: S.ON }, Ping: {} },
       })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
 
     machine(Pay, ({ S }) => ({
       default: S.IDLE,
@@ -173,7 +173,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Wizard>>();
+    ).toEqualTypeOf<Machine<typeof Wizard, never, true>>();
 
     machine(Wizard, ({ S, E }) => ({
       default: S.IDLE,
@@ -197,7 +197,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
         on: { go: { target: S.ON, guard: [], actions: [] } },
         states: { ON: {} },
       })),
-    ).toEqualTypeOf<Machine<typeof Wizard>>();
+    ).toEqualTypeOf<Machine<typeof Wizard, never, true>>();
 
     machine(Wizard, ({ S }) => ({
       default: S.IDLE,
@@ -213,7 +213,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
         on: { go: { target: S.ON, guard: [], actions: [] } },
         states: { ON: {} },
       })),
-    ).toEqualTypeOf<Machine<typeof Wizard>>();
+    ).toEqualTypeOf<Machine<typeof Wizard, never, true>>();
 
     machine(Wizard, ({ S }) => ({
       default: S.IDLE,
@@ -228,7 +228,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
         default: S.IDLE,
         on: { go: { target: S.ON, updateMemory: () => ({ count: 1 }) } },
       })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
 
     machine(Pay, ({ S }) => ({
       default: S.IDLE,
@@ -244,7 +244,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
         on: { go: { target: S.ON, guard: [], actions: [] } },
         states: { ON: {} },
       })),
-    ).toEqualTypeOf<Machine<typeof Wizard>>();
+    ).toEqualTypeOf<Machine<typeof Wizard, never, true>>();
 
     machine(Wizard, ({ S }) => ({
       default: S.IDLE,
@@ -274,7 +274,7 @@ describe("Types R2: a machine body is exact, at every depth", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Wizard>>();
+    ).toEqualTypeOf<Machine<typeof Wizard, never, true>>();
 
     machine(Wizard, ({ S, E }) => ({
       default: S.IDLE,
@@ -323,11 +323,11 @@ describe("Types R2: a machine body is exact, at every depth", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Wizard>>();
+    ).toEqualTypeOf<Machine<typeof Wizard, never, true>>();
 
     expectTypeOf(
       machine(Pay, ({ S }) => ({ default: S.IDLE, states: { ON: { on: { go: S.IDLE } } } })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
 
     machine(Pay, ({ S }) => ({
       default: S.IDLE,
@@ -356,7 +356,7 @@ describe("Types R2: a field named `pipe` must not turn the typo check off", () =
 
     expectTypeOf(
       machine(Piped, ({ S }) => ({ default: S.IDLE, on: { pipe: S.ON, go: S.IDLE } })),
-    ).toEqualTypeOf<Machine<typeof Piped>>();
+    ).toEqualTypeOf<Machine<typeof Piped, never, true>>();
   });
 });
 
@@ -372,7 +372,7 @@ describe("Runtime O1: an app entry and the setup's options are exact", () => {
     expectTypeOf(
       app({ id: "types/c", machines: { c: { machine: PayMachine, context: {} } } }).machines.c
         .machine,
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
   });
 
   it("persistence and scope only together", () => {

@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { balanceSetup, card, mainCustomer } from "../app.ts";
 import { BalanceCard } from "../machines/balance-card.ts";
 import { Customer } from "../machines/customer.ts";
@@ -6,7 +7,7 @@ import { Accounts } from "../server/accounts.ts";
 import { AvailableFake } from "../server/layer.ts";
 
 const cardStory = (id: string) =>
-  Story.app(balanceSetup, { id, fixtures: [AvailableFake] })
+  Story.app(balanceSetup, { id, fixtures: [AvailableFake], runRules })
     .ensure(mainCustomer)
     .send(mainCustomer, Customer.E.Choose({ account: "acct-1" }))
     .ensure(card);
@@ -30,6 +31,7 @@ export const readAfterWrite = cardStory("transfers/read-after-write")
 export const noAccountYet = Story.app(balanceSetup, {
   id: "transfers/no-account-yet",
   fixtures: [AvailableFake],
+  runRules,
 })
   .ensure(mainCustomer)
   .ensure(card)

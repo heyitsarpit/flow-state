@@ -25,7 +25,7 @@ import {
   Fake,
   Story,
   StoryFailed,
-  StoryTurnLimit,
+  StoryScriptFault,
   traceView,
   turnsOf,
 } from "../../src/host/testing/index.ts";
@@ -100,6 +100,7 @@ describe("trace capture & partial rejection context", () => {
     const ran = await Story.app(runtimeSetup({ app: tickerApp }), {
       id: "test/ticker",
       fixtures: [],
+      runRules: [],
     })
       .ensure(ref)
       .send(ref, Ticker.E.Arm({}))
@@ -151,6 +152,7 @@ describe("trace capture & partial rejection context", () => {
       {
         id: "test/refused-write",
         fixtures: [],
+        runRules: [],
       },
     )
       .ensure(ref)
@@ -176,7 +178,7 @@ describe("trace capture & partial rejection context", () => {
     expect(writeEvent).toMatchObject({ kind: "write", status: "refused", reason: "quota" });
   });
 
-  it("carries step, now and partial trace on StoryFailed, StoryTurnLimit and FlowError rejections", async () => {
+  it("carries step, now and partial trace on StoryFailed, StoryScriptFault and FlowError rejections", async () => {
     const ping = transaction({
       id: "Test/ping",
       input: { id: Schema.String },
@@ -230,7 +232,11 @@ describe("trace capture & partial rejection context", () => {
     let turnLimitFault: unknown;
 
     try {
-      await Story.app(runtimeSetup({ app: loopApp }), { id: "test/turn-limit", fixtures: [] })
+      await Story.app(runtimeSetup({ app: loopApp }), {
+        id: "test/turn-limit",
+        fixtures: [],
+        runRules: [],
+      })
         .ensure(looperRef)
         .advance(Duration.millis(200))
         .send(looperRef, Looper.E.Go({}))
@@ -239,19 +245,23 @@ describe("trace capture & partial rejection context", () => {
       turnLimitFault = fault;
     }
 
-    expect(turnLimitFault instanceof StoryTurnLimit).toBe(true);
+    expect(turnLimitFault instanceof StoryFailed).toBe(true);
 
-    if (turnLimitFault instanceof StoryTurnLimit) {
-      expect(turnLimitFault.step).toBe(2);
-      expect(turnLimitFault.now).toBe(200);
-      expect(turnLimitFault.trace.storyId).toBe("test/turn-limit");
-      expect(turnLimitFault.trace.events.length).toBeGreaterThan(0);
+    if (turnLimitFault instanceof StoryFailed) {
+      expect(Option.getOrUndefined(turnLimitFault.verdict.unfinished)).toBe("Turns");
+      expect(turnLimitFault.run.end.now).toBe(200);
+      expect(turnLimitFault.run.trace.storyId).toBe("test/turn-limit");
+      expect(turnLimitFault.run.trace.events.length).toBeGreaterThan(0);
     }
 
     let scriptFaultErr: unknown;
 
     try {
-      await Story.app(runtimeSetup({ app: loopApp }), { id: "test/script-fault", fixtures: [] })
+      await Story.app(runtimeSetup({ app: loopApp }), {
+        id: "test/script-fault",
+        fixtures: [],
+        runRules: [],
+      })
         .ensure(looperRef)
         .advance(Duration.millis(150))
         .world(Fake.storage.release())
@@ -260,9 +270,9 @@ describe("trace capture & partial rejection context", () => {
       scriptFaultErr = fault;
     }
 
-    expect(scriptFaultErr instanceof StoryFailed).toBe(true);
+    expect(scriptFaultErr instanceof StoryScriptFault).toBe(true);
 
-    if (scriptFaultErr instanceof StoryFailed) {
+    if (scriptFaultErr instanceof StoryScriptFault) {
       expect(Option.getOrElse(scriptFaultErr.step, () => -1)).toBe(2);
       expect(Option.getOrElse(scriptFaultErr.now, () => -1)).toBe(150);
       expect(Option.isSome(scriptFaultErr.trace)).toBe(true);
@@ -272,7 +282,11 @@ describe("trace capture & partial rejection context", () => {
     let flowFault: unknown;
 
     try {
-      await Story.app(runtimeSetup({ app: inputApp }), { id: "test/flow-err", fixtures: [] })
+      await Story.app(runtimeSetup({ app: inputApp }), {
+        id: "test/flow-err",
+        fixtures: [],
+        runRules: [],
+      })
         .create(MissingInputMachine, loose({}))
         .run();
     } catch (fault) {
@@ -321,6 +335,7 @@ describe("shared sanitizer, Flow.private, Redacted and UNSAFE escaping", () => {
     const ran = await Story.app(runtimeSetup({ app: secretApp }), {
       id: "test/secret",
       fixtures: [],
+      runRules: [],
     })
       .ensure(ref)
       .send(
@@ -407,6 +422,7 @@ describe("shared sanitizer, Flow.private, Redacted and UNSAFE escaping", () => {
     const guardedRun = await Story.app(runtimeSetup({ app: gApp }), {
       id: "test/guard-slot",
       fixtures: [],
+      runRules: [],
     })
       .ensure(gRef)
       .send(gRef, Guarded.E.Fail({}))
@@ -476,9 +492,11 @@ describe("shared sanitizer, Flow.private, Redacted and UNSAFE escaping", () => {
     const bigApp = app({ id: "big", machines: { big: BigMachine } });
     const ref = actorRef(BigMachine, "b1");
 
-    let chain = Story.app(runtimeSetup({ app: bigApp }), { id: "test/big", fixtures: [] }).ensure(
-      ref,
-    );
+    let chain = Story.app(runtimeSetup({ app: bigApp }), {
+      id: "test/big",
+      fixtures: [],
+      runRules: [],
+    }).ensure(ref);
 
     for (let i = 0; i < 65; i += 1) chain = chain.send(ref, Big.E.Step({}));
 
@@ -613,8 +631,8 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
           `import { runtimeSetup } from "${rootUrl}";`,
           `import { loose } from "${looseUrl}";`,
           `import { Broken, brokenApp, bRef, MissingMachine } from "./app.ts";`,
-          `export const loopStory = Story.app(runtimeSetup({ app: brokenApp }), { id: "broken/loop", fixtures: [] }).ensure(bRef).send(bRef, Broken.E.Go({}));`,
-          `export const missingInputStory = Story.app(runtimeSetup({ app: brokenApp }), { id: "broken/missing-input", fixtures: [] }).ensure(bRef).create(MissingMachine, loose({}));`,
+          `export const loopStory = Story.app(runtimeSetup({ app: brokenApp }), { id: "broken/loop", fixtures: [], runRules: [] }).ensure(bRef).send(bRef, Broken.E.Go({}));`,
+          `export const missingInputStory = Story.app(runtimeSetup({ app: brokenApp }), { id: "broken/missing-input", fixtures: [], runRules: [] }).ensure(bRef).create(MissingMachine, loose({}));`,
         ].join("\n"),
       );
       writeFileSync(
@@ -633,29 +651,26 @@ describe("CLI --format json, traceView parity, filters, story run and check", ()
         cli(["story", "run", "broken/missing-input", "--format", "json", ...at(root)]),
       ]);
 
-      expect(textRun.code).toBe(2);
-      expect(textRun.stdout).toBe("");
-      expect(textRun.stderr).toContain("story broken/loop  FAILED at step 1");
-      expect(textRun.stderr).toContain("StoryTurnLimit");
-      expect(textRun.stderr).toContain("recent:");
-      expect(textRun.stderr).toContain("next: flow trace broken/loop --step 0..1");
-      expect(textRun.stderr).not.toContain("\n    at ");
+      expect(textRun.code).toBe(1);
+      expect(textRun.stderr).toBe("");
+      expect(textRun.stdout).toContain("broken/loop");
+      expect(textRun.stdout).toContain("Turns");
+      expect(textRun.stdout).not.toContain("\n    at ");
 
-      expect(jsonRun.code).toBe(2);
-      expect(jsonRun.stdout).toBe("");
-      const envelope = parseJsonLine(jsonRun.stderr);
+      expect(jsonRun.code).toBe(1);
+      expect(jsonRun.stderr).toBe("");
+      const envelope = parseJsonLine(jsonRun.stdout);
 
       expect(envelope).toMatchObject({
         version: 1,
         command: "story run",
-        status: "failed",
+        status: "incomplete",
       });
       expect(envelope.data).toMatchObject({
         story: "broken/loop",
-        status: "failed",
-        failure: {
-          step: 1,
-          code: "StoryTurnLimit",
+        status: "incomplete",
+        verdict: {
+          unfinished: "Turns",
         },
       });
 

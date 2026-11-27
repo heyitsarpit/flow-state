@@ -18,6 +18,7 @@ import {
   Fake,
   type StoryRun,
   type TabOpen as Tab,
+  type ToolingRule,
   turnsOf,
 } from "../../src/host/testing/index.ts";
 import {
@@ -255,10 +256,12 @@ describe("Stories R10, R13: the testing tooling's own names are closed", () => {
   });
 
   it("a property test failure's rule", () => {
-    expectTypeOf(failure.rule).toEqualTypeOf<"no double charge" | "turn limit" | "inconclusive">();
+    expectTypeOf(failure.rule).toEqualTypeOf<
+      "no double charge" | ToolingRule | "unfinished" | "inconclusive"
+    >();
 
-    // @ts-expect-error Stories R10: Flow writes "turn limit"
-    void (failure.rule === "turn limt");
+    // @ts-expect-error Host R8: Flow writes "unfinished"
+    void (failure.rule === "unfinised");
   });
 });
 

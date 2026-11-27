@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { propertyTest } from "../../src/host/testing/index.ts";
+import { propertyTest, PropertyTestFailed } from "../../src/host/testing/index.ts";
 import { LIMITS, limitFrom } from "../limits.ts";
 import { rules } from "../rules/rules.ts";
 import { samples, seeds, stressSamples } from "./fixtures.ts";
@@ -54,12 +54,18 @@ export const seededRuns = (profile: "usual" | "stress", part: SeededPart = whole
   for (const sampled of picked)
     it(
       `${sampled.id}: ${profile} runs from fixed seeds keep every run rule`,
-      () => {
-        const failures = propertyTest(sampled, {
+      async () => {
+        const failures = await propertyTest(sampled, {
           profile,
           properties: rules,
           seeds: runs,
-        });
+        }).then(
+          (r) => r.failures,
+          (e) => {
+            if (e instanceof PropertyTestFailed) return e.result.failures;
+            throw e;
+          },
+        );
 
         expect(
           failures.map(

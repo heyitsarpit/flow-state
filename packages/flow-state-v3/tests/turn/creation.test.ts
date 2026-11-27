@@ -42,7 +42,7 @@ const alarms = runtimeSetup({ app: app({ id: "alarms", machines: { alarm: AlarmM
 
 describe("creation (Turn R14, T6)", () => {
   it("Turn R14: an out-of-range computed delay at creation is reported as an issue, and the state's other schedules are still armed", async () => {
-    const run = await Story.app(alarms, { id: "creation/alarm", fixtures: [] })
+    const run = await Story.app(alarms, { id: "creation/alarm", fixtures: [], runRules: [] })
       .ensure(alarm)
       .advance("1 second")
       .checkpoint("rang")

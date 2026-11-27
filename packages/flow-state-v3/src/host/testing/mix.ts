@@ -83,10 +83,19 @@ export const mixOf = (parts: ReadonlyArray<Samples>): Samples => {
   const id = parts.map((p) => p.id).join("+");
   const subjects = parts.map((p) => p.story[SubjectId]);
 
+  const runRules = subjects
+    .flatMap((s) => s.runRules)
+    .filter((rule, idx, all) => all.findIndex((other) => other.rule === rule.rule) === idx);
+
   const subject: Subject = {
     config: configOf(id, parts),
     fixtures: subjects.flatMap((s) => s.fixtures),
     world: subjects.flatMap((s) => s.world),
+    runRules,
+    off: {
+      ids: [...new Set(subjects.flatMap((s) => s.off.ids))],
+      all: subjects.some((s) => s.off.all),
+    },
     focus: Option.none(),
   };
 

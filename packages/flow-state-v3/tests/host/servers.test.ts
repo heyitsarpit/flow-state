@@ -6,6 +6,7 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { Fake, Story, type StoryRun } from "../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 // The fake servers as hostile as a real network (Testing O3): answers late, never, twice,
 // refused before the handler or cut after it,
@@ -14,7 +15,8 @@ import { Fake, Story, type StoryRun } from "../../src/host/testing/index.ts";
 
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 1 });
 
-const bank = (id: string) => Story.app(bankSetup, { id, fixtures: [BankFake] }).ensure(account);
+const bank = (id: string) =>
+  Story.app(bankSetup, { id, fixtures: [BankFake], runRules }).ensure(account);
 
 const endings = (run: StoryRun<string>) =>
   run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
@@ -84,6 +86,7 @@ describe("wire words (Testing O3)", () => {
     const run = await Story.app(bankSetup, {
       id: "servers/after-gone",
       fixtures: [BankFake],
+      runRules,
     })
       .ensure(account)
       .world(Bank.transfer.late("2 seconds"))
@@ -267,7 +270,7 @@ describe("Fake.http: the app's own HTTP adapter over the fake servers (Testing O
     );
 
   const overHttp = (id: string) =>
-    Story.app(bankSetup, { id, fixtures: [bankOverHttp()] }).ensure(account);
+    Story.app(bankSetup, { id, fixtures: [bankOverHttp()], runRules }).ensure(account);
 
   it("Testing O3: a transfer through the bank's HTTP adapter is answered by the bank's handler with its receipt", async () => {
     const run = await overHttp("http/ok").send(account, send("t1")).run();
@@ -309,7 +312,7 @@ describe("Fake.http: the app's own HTTP adapter over the fake servers (Testing O
     const Unrouted = BankHttp("https://bank.example").pipe(Layer.provide(Fake.http(Bank, {})));
 
     await expect(
-      Story.app(bankSetup, { id: "http/no-route", fixtures: [Unrouted] })
+      Story.app(bankSetup, { id: "http/no-route", fixtures: [Unrouted], runRules })
         .ensure(account)
         .send(account, send("t1"))
         .run(),

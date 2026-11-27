@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { autoPull, client, gitWatchedSetup } from "../app.ts";
 import { AutoPull } from "../machines/auto-pull.ts";
 import { Sync } from "../machines/sync.ts";
@@ -8,7 +9,8 @@ import { GitFake } from "../../services/git/server/layer.ts";
 /**
  * The Git app with the editor's auto-pull over its port fake, with no steps yet.
  */
-export const pullStory = (id: string) => Story.app(gitWatchedSetup, { id, fixtures: [GitFake] });
+export const pullStory = (id: string) =>
+  Story.app(gitWatchedSetup, { id, fixtures: [GitFake], runRules });
 
 const peek = Sync.E.Peek({ repo: "docs" });
 

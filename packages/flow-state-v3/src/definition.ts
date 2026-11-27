@@ -37,9 +37,10 @@ import {
   unwrapPrivate,
 } from "./construction.ts";
 import { type Field, slotReadsOf, type Uncertain } from "./flow.ts";
-import { type TokenInternals, tokenTree } from "./state-tokens.ts";
+import { type TokenInternals, memoryTokensOf, tokenTree } from "./state-tokens.ts";
 import type { Placed, RaiseFamilies, SlotCheck, SlotsOf } from "./fragment-types.ts";
 import { declaredSlotsOf, eachFindings, raiseTokensOf, slotNameFindings } from "./placement.ts";
+import type { MachineRulesResult, MachineRuleTokens, RulesBuild, RuleToken } from "./rules.ts";
 
 export type EventFields = Fields | Uncertain;
 
@@ -506,25 +507,7 @@ const declare = (raw: unknown, fragment: boolean) => {
   const face = {
     id: config.id,
     persist: config.persist ?? false,
-    M: Object.fromEntries(
-      Object.entries(memory).flatMap(([name, field]) =>
-        isPrivate(field)
-          ? []
-          : [
-              [
-                name,
-                made("memory", owner, {}, {
-                  path: name,
-                  reader: {
-                    ...origin,
-                    schema: schemaOfField(field),
-                    read: { kind: "memory", field: name },
-                  },
-                } satisfies TokenInternals),
-              ],
-            ],
-      ),
-    ),
+    M: memoryTokensOf(memory, origin),
     state: made("stateName", owner, { schema: Schema.Literals(leaves) }, {
       path: "",
       reader: { ...origin, schema: Schema.Literals(leaves), read: { kind: "stateName" } },
@@ -576,10 +559,23 @@ export type AnyDefinition = Branded<"definition"> & {
 
 /**
  * A compiled machine: its definition; its Compiled, which holds the body's callbacks, is kept for
- * the core off its face.
+ * the core off its face. A bare machine from `machine()` (`Bare = true`) exposes `.rules(build)`
+ * once to attach rules (`Machine<D, N, false>`); both assign to `Machine<D>`.
  */
-export type Machine<D extends AnyDefinition = AnyDefinition> = Branded<"machine"> & {
+export type Machine<
+  D extends AnyDefinition = AnyDefinition,
+  N extends string = never,
+  Bare extends boolean = false,
+> = Branded<"machine"> & {
   readonly definition: D;
+  readonly rules: [Bare] extends [true]
+    ? {
+        <const I extends string = never, const T extends string = never>(
+          build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D, I, T>,
+        ): Machine<D, I | T>;
+        <N2 extends string = never>(shared: RulesBuild<D, N2>): Machine<D, N2>;
+      }
+    : { readonly [K in N]: RuleToken<`${D["id"]}.${K}`> };
 };
 
 /**

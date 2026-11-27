@@ -19,7 +19,6 @@ import {
   transaction,
 } from "../../src/index.ts";
 import { LIMITS } from "../limits.ts";
-import { checked } from "../rules/rules.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 
 // A publish of a folder tree, keyed on the tree itself: its key is as deep as its input.
@@ -92,18 +91,20 @@ describe("commit inputs and lane keys of any depth (Codec R1, R4; WriteLanes R12
       async () => {
         const shelf = actorRef(ShelfMachine, { shelf: "main" });
 
-        const run = checked(
-          await Story.app(shelfSetup, { id: `deep/shelf-${depth}`, fixtures: [GitFake] })
-            .ensure(shelf)
-            .send(shelf, Shelf.E.Publish({ depth: 3 }))
-            .world(Git.sync.hold())
-            .send(shelf, Shelf.E.Publish({ depth }))
-            .checkpoint("held")
-            .reload()
-            .advance("1 second")
-            .checkpoint("after")
-            .run(),
-        );
+        const run = await Story.app(shelfSetup, {
+          id: `deep/shelf-${depth}`,
+          fixtures: [GitFake],
+          runRules: [],
+        })
+          .ensure(shelf)
+          .send(shelf, Shelf.E.Publish({ depth: 3 }))
+          .world(Git.sync.hold())
+          .send(shelf, Shelf.E.Publish({ depth }))
+          .checkpoint("held")
+          .reload()
+          .advance("1 second")
+          .checkpoint("after")
+          .run();
 
         const stored = [...run.checkpoints.held.records.stored.keys()];
 
@@ -147,15 +148,13 @@ describe("actor names of any depth (Codec R1, R4; Actors R2)", () => {
     async () => {
       const album = actorRef(AlbumMachine, { tree: foldersOf(PAST_STACK) });
 
-      const run = checked(
-        await Story.app(albumSetup, { id: "deep/album", fixtures: [] })
-          .ensure(album)
-          .send(album, Album.E.Look())
-          .reload()
-          .send(album, Album.E.Look())
-          .checkpoint("after")
-          .run(),
-      );
+      const run = await Story.app(albumSetup, { id: "deep/album", fixtures: [], runRules: [] })
+        .ensure(album)
+        .send(album, Album.E.Look())
+        .reload()
+        .send(album, Album.E.Look())
+        .checkpoint("after")
+        .run();
 
       expect(run.checkpoints.after.read(album)?.memory.looks).toBe(2);
     },
@@ -166,7 +165,9 @@ describe("actor names of any depth (Codec R1, R4; Actors R2)", () => {
     const album = actorRef(AlbumMachine, { tree: foldersOf(DEEP) });
 
     const ensure = () =>
-      Story.app(albumSetup, { id: "deep/album-unwritable", fixtures: [] }).ensure(album);
+      Story.app(albumSetup, { id: "deep/album-unwritable", fixtures: [], runRules: [] }).ensure(
+        album,
+      );
 
     expect(ensure).toThrow(FlowError);
     expect(ensure).toThrow("SchemaValidation: the input of Deep/Album has no encoded form");

@@ -1,5 +1,6 @@
 import { Duration } from "effect";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { MOST_LINES, OrderForm } from "../machines/order-form.ts";
 import { basket, orderSetup } from "../order-app.ts";
 import { Orders, OrdersFake } from "../server/orders.ts";
@@ -10,7 +11,7 @@ const E = OrderForm.E;
  * The order form with its orders server: every order Story starts here.
  */
 export const orderStory = (id: string) =>
-  Story.app(orderSetup, { id, fixtures: [OrdersFake] }).ensure(basket);
+  Story.app(orderSetup, { id, fixtures: [OrdersFake], runRules }).ensure(basket);
 
 /**
  * Apples and pears added, each with what is left of it; three apples stepped up one at a time;

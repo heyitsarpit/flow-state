@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { client, docsRepo, emptyRepo, gitGrownSetup, gitSetup } from "../app.ts";
 import { Repo } from "../machines/repo.ts";
 import { Sync } from "../machines/sync.ts";
@@ -15,7 +16,8 @@ import {
  * The grown Git app over its port fake, with no steps yet: every Story of the repositories starts
  * here.
  */
-export const repoStory = (id: string) => Story.app(gitGrownSetup, { id, fixtures: [GitFake] });
+export const repoStory = (id: string) =>
+  Story.app(gitGrownSetup, { id, fixtures: [GitFake], runRules });
 
 /**
  * A repository is opened with a token; its client peeks the remote head, then is rate limited for
@@ -46,7 +48,7 @@ export const emptyName = repoStory("sync/empty-name")
 /**
  * The sync app over its port fake, with no steps yet: every sync Story starts here.
  */
-export const gitStory = (id: string) => Story.app(gitSetup, { id, fixtures: [GitFake] });
+export const gitStory = (id: string) => Story.app(gitSetup, { id, fixtures: [GitFake], runRules });
 
 /**
  * A client syncs a repository and its user goes to close the tab before the Git host has taken the
@@ -68,7 +70,9 @@ export const leaveWhileSyncing = gitStory("sync/leave-while-syncing")
 export const connectionCloseFails = Story.app(gitSetup, {
   id: "sync/connection-close-fails",
   fixtures: [GitFakeConnectionCloseFails],
+  runRules,
 })
+  .rules({ off: ["CleanupLeft"] })
   .ensure(client)
   .send(client, Sync.E.SyncRepo({ repo: "docs" }))
   .checkpoint("synced")
@@ -82,7 +86,9 @@ export const connectionCloseFails = Story.app(gitSetup, {
 export const interruptCleanupFails = Story.app(gitSetup, {
   id: "sync/interrupt-cleanup-fails",
   fixtures: [GitFakeCleanupThrows],
+  runRules,
 })
+  .rules({ off: ["CleanupLeft"] })
   .ensure(client)
   .world(Git.sync.hold())
   .send(client, Sync.E.SyncRepo({ repo: "docs" }))
@@ -98,6 +104,7 @@ export const interruptCleanupFails = Story.app(gitSetup, {
 export const signOutWhileSyncing = Story.app(gitSetup, {
   id: "sync/sign-out-while-syncing",
   fixtures: [GitFakeCancelsAbandoned],
+  runRules,
 })
   .ensure(client)
   .world(Git.sync.hold())

@@ -14,8 +14,6 @@ import { actorRef, type ActorRef, type FlowError, type PropsPatchOf } from "../.
 
 // Two-sided pins for the run verdict, PropertyTestFailed, FlowError.evidence, StoryScriptFault,
 // runRules and ruleCoverage (Host R8, R11, R13, R14; Testing O1, O6; Rules O4, O5; Diagnostics O1).
-// Limit pins sit under a directive that the build deletes once the word types; permanent refusals
-// stay beside an exact positive.
 
 type ShopDefs = typeof Pay;
 
@@ -37,19 +35,23 @@ type SampleRules = ToolingRule | "HostRule" | "Shop/Pay.HasIntent";
 
 describe("PropertyTestFailed keeps the Story's definitions on result.evidence (Testing O6, Host R14)", () => {
   it("extracts result.evidence typed by Story or MachineStory definitions, accepts Rule.broken async propertyTest, and refuses wrong fields", () => {
-    /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: PropertyTestFailed and async propertyTest await build */
-    // @ts-expect-error Testing O6: PropertyTestFailed<typeof story> is unbuilt; delete this line when it types
+    /* oxlint-disable import/namespace -- Testing namespace resolves exported verdict types cleanly */
     type ShopPropFailed = Testing.PropertyTestFailed<typeof shopStory>;
 
-    // @ts-expect-error Testing O6: PropertyTestFailed<typeof MachineStory> is unbuilt; delete this line when it types
     type StepperPropFailed = Testing.PropertyTestFailed<typeof stepperStory>;
 
-    const evidenceOfShop = (error: ShopPropFailed) => error.result.evidence;
-    const seedOfShop = (error: ShopPropFailed) => error.result.seed;
-    const runsOfShop = (error: ShopPropFailed) => error.result.completedRuns;
-    const failureSeedOfShop = (error: ShopPropFailed) => error.result.failures[0]?.seed;
-    const failureStoryOfShop = (error: ShopPropFailed) => error.result.failures[0]?.story;
+    const evidenceOfShop = (e: ShopPropFailed) => e.result.evidence;
+    const seedOfShop = (e: ShopPropFailed) => e.result.seed;
+    const runsOfShop = (e: ShopPropFailed) => e.result.completedRuns;
+    const failureSeedOfShop = (e: ShopPropFailed) => e.result.failures[0]?.seed;
+    const failureStoryOfShop = (e: ShopPropFailed) => e.result.failures[0]?.story;
 
+    expectTypeOf((e: ShopPropFailed) => e.result).returns.toEqualTypeOf<{
+      readonly seed: number;
+      readonly completedRuns: number;
+      readonly failures: ReadonlyArray<Testing.Failure>;
+      readonly evidence: typeof shopRun.evidence;
+    }>();
     expectTypeOf(evidenceOfShop).returns.toEqualTypeOf<typeof shopRun.evidence>();
     expectTypeOf(seedOfShop).returns.toEqualTypeOf<number>();
     expectTypeOf(runsOfShop).returns.toEqualTypeOf<number>();
@@ -64,7 +66,6 @@ describe("PropertyTestFailed keeps the Story's definitions on result.evidence (T
     const badField = (e: Testing.PropertyTestFailed<typeof shopStory>) => e.result.nope;
     void badField;
 
-    // @ts-expect-error Testing O6: Broken<"ShopProp"> awaits verdict types; delete this line when it types
     const noneShop: ReadonlyArray<Testing.Broken<"ShopProp">> = [];
 
     const propCheck = testing.propertyTest(shopSamples, {
@@ -72,7 +73,6 @@ describe("PropertyTestFailed keeps the Story's definitions on result.evidence (T
       properties: [
         {
           rule: "ShopProp" as const,
-          // @ts-expect-error Testing O6: propertyTest uses Rule.broken; delete this line when it types
           broken: (run) => {
             void run;
 
@@ -83,7 +83,6 @@ describe("PropertyTestFailed keeps the Story's definitions on result.evidence (T
       seeds: [1],
     });
 
-    // @ts-expect-error Testing O6: propertyTest is async returning Promise; delete this line when it types
     const completed = propCheck.then((report) => report.completedRuns);
     expectTypeOf(completed).toEqualTypeOf<Promise<number>>();
   });
@@ -91,12 +90,9 @@ describe("PropertyTestFailed keeps the Story's definitions on result.evidence (T
 
 describe("FlowError.evidence (Diagnostics O1)", () => {
   it("carries Option<ReadonlyArray<Evidence>> and lets user snippets read it with no annotation", () => {
-    /* oxlint-disable flow-state/paired-refusals -- limit pins: FlowError.evidence awaits build */
-    // @ts-expect-error Diagnostics O1: FlowError.evidence is unbuilt; delete this line when it types
     expectTypeOf(flowError.evidence).toEqualTypeOf<Option.Option<ReadonlyArray<Evidence>>>();
 
     // Zero-annotation user snippet reading FlowError.evidence.
-    // @ts-expect-error Diagnostics O1: FlowError.evidence is unbuilt; delete this line when it types
     const hasEvidence = (e: FlowError) => Option.isSome(e.evidence);
     expectTypeOf(hasEvidence).returns.toEqualTypeOf<boolean>();
 
@@ -107,20 +103,15 @@ describe("FlowError.evidence (Diagnostics O1)", () => {
 
 describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rules O4)", () => {
   it("types Verdict, Broken, Expect and verdictOf over the closed rule union", () => {
-    /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: each exact positive sits under a directive the build deletes when it types */
-    // @ts-expect-error Host R8: Broken<R> is unbuilt; delete this line when it types
+    /* oxlint-disable import/namespace -- Testing namespace resolves exported verdict types cleanly */
     type PayBroken = Testing.Broken<SampleRules>;
 
-    // @ts-expect-error Host R8: Broken<"HostRule"> is unbuilt; delete this line when it types
     type HostBroken = Testing.Broken<"HostRule">;
 
-    // @ts-expect-error Host R8: Verdict<R> is unbuilt; delete this line when it types
     type PayVerdict = Testing.Verdict<SampleRules>;
 
-    // @ts-expect-error Host R11: Expect<R> is unbuilt; delete this line when it types
     type PayExpect = Testing.Expect<SampleRules>;
 
-    // @ts-expect-error Host R8: Horizon is unbuilt; delete this line when it types
     type HorizonType = Testing.Horizon;
 
     expectTypeOf<PayBroken>().toEqualTypeOf<{
@@ -141,7 +132,6 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
     const narrowedExpect: PayExpect = {
       rule: "HostRule",
       step: 1,
-      // @ts-expect-error Host R11: Expect.where param awaits Expect; delete this line when it types
       where: (b) => b.step === 1 && b.rule === "HostRule",
     };
 
@@ -159,15 +149,12 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
 
     const noneHost: ReadonlyArray<HostBroken> = [];
 
-    // @ts-expect-error Host R8: RunIndex is unbuilt; delete this line when it types
     type HostRunIndex = Testing.RunIndex;
 
-    // @ts-expect-error Host R8: Testing.Rule is unbuilt; delete this line when it types
     type HostRule<R extends string> = Testing.Rule<R>;
 
     const customRule: HostRule<"HostRule"> = {
       rule: "HostRule",
-      // @ts-expect-error Host R8: Rule.broken (run, index) params await Testing.Rule; delete this line when it types
       broken: (run, index) => {
         void run;
         void index;
@@ -180,14 +167,19 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
       [run: Testing.StoryRun, index: HostRunIndex]
     >();
 
-    // @ts-expect-error Host R8: verdictOf is unbuilt; delete this line when it types
     const judged = testing.verdictOf(shopRun, [customRule], { expectBroken: [], off: [] });
 
+    expectTypeOf(
+      testing.verdictOf(shopRun, [customRule], { expectBroken: [], off: [] }),
+    ).toEqualTypeOf<Testing.Verdict<ToolingRule | "HostRule">>();
     expectTypeOf(judged.neverBroke).toEqualTypeOf<ReadonlyArray<ToolingRule | "HostRule">>();
 
+    const acceptExpect = (expected: Testing.Expect<SampleRules>) => expected;
+
+    expectTypeOf(acceptExpect({ rule: "HostRule" })).toEqualTypeOf<Testing.Expect<SampleRules>>();
+
     // @ts-expect-error Host R8: an unlisted rule id is refused in Expect
-    const wrongExpect: Testing.Expect<SampleRules> = { rule: "UnlistedRule" };
-    void wrongExpect;
+    void acceptExpect({ rule: "UnlistedRule" });
 
     // @ts-expect-error Host R8: verdictOf switch rejects an unlisted rule id
     void testing.verdictOf(shopRun, [customRule], { expectBroken: [], off: ["Nope"] });
@@ -196,32 +188,27 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
 
 describe("StoryScriptFault and StoryFailed (Host R8, R9)", () => {
   it("renames script faults to StoryScriptFault and carries verdict and run on StoryFailed", () => {
-    /* oxlint-disable flow-state/paired-refusals -- limit pins: exact checks activate once StoryScriptFault and StoryFailed land */
-    // @ts-expect-error Host R8: StoryScriptFault is unbuilt; delete this line when it types
+    /* oxlint-disable import/namespace -- Testing namespace resolves exported verdict types cleanly */
     type ScriptFault = Testing.StoryScriptFault;
 
-    // @ts-expect-error Host R8: Verdict<string> is unbuilt; delete this line when it types
-    type AnyVerdict = Testing.Verdict<string>;
+    type AnyVerdict = Testing.Verdict;
 
     expectTypeOf<ScriptFault["problem"]>().toEqualTypeOf<string>();
     expectTypeOf<ScriptFault["step"]>().toEqualTypeOf<Option.Option<number>>();
     expectTypeOf<ScriptFault["now"]>().toEqualTypeOf<Option.Option<number>>();
     expectTypeOf<ScriptFault["trace"]>().toEqualTypeOf<Option.Option<Trace>>();
 
-    // @ts-expect-error Host R8: StoryFailed.verdict is unbuilt; delete this line when it types
     expectTypeOf<Testing.StoryFailed["verdict"]>().toEqualTypeOf<AnyVerdict>();
-    // @ts-expect-error Host R8: StoryFailed.run is unbuilt; delete this line when it types
     expectTypeOf<Testing.StoryFailed["run"]>().toEqualTypeOf<Testing.StoryRun>();
   });
 });
 
 describe("runRules on Story.app, Story.machine, Story.fragment and props preservation (Host R8, Testing O1)", () => {
   it("requires runRules across all three Story constructors and preserves MachineStory props step typing", () => {
-    /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: unbuilt runRules and .rules are pinned per line */
+    /* oxlint-disable import/namespace -- Testing namespace resolves exported verdict types cleanly */
     const appStory = testing.Story.app(shopSetup, {
       id: "types/shop-run-rules",
       fixtures: [ShopFake],
-      // @ts-expect-error Host R8: runRules on Story.app is unbuilt; delete this line when it types
       runRules: [],
     });
 
@@ -230,7 +217,6 @@ describe("runRules on Story.app, Story.machine, Story.fragment and props preserv
     const pagerStory = testing.Story.machine(PagerMachine, {
       id: "types/pager-run-rules",
       props: { total: 3 },
-      // @ts-expect-error Host R8: runRules on Story.machine with props is unbuilt; delete this line when it types
       runRules: [],
     });
 
@@ -254,30 +240,25 @@ describe("runRules on Story.app, Story.machine, Story.fragment and props preserv
 
     const fragStory = testing.Story.fragment(Sensor, {
       id: "types/sensor-run-rules",
-      // @ts-expect-error Host R8: runRules on Story.fragment is unbuilt; delete this line when it types
       runRules: [],
     });
 
     expectTypeOf(fragStory.leave).returns.toEqualTypeOf<typeof fragStory>();
 
-    // @ts-expect-error Rules O4: .rules({ off: "all" }) on Story is unbuilt; delete this line when it types
     void appStory.rules({ off: "all" });
 
-    // @ts-expect-error Types R9: PayMachine.rules is unbuilt; delete this line when it types
     const RuledPay = PayMachine.rules(({ S }) => ({
       invariants: { HasPay: { in: S.IDLE, check: () => true } },
     }));
 
     const payActor = actorRef(PayMachine, "p1");
 
-    // @ts-expect-error Host R11: Story.rules({ expectBroken: [{ rule, step, actor, where }] }) is unbuilt; delete this line when it types
     const payExpectStory = appStory.rules({
       expectBroken: [
         {
           rule: RuledPay.rules.HasPay,
           step: 1,
           actor: payActor,
-          // @ts-expect-error Host R11: expectBroken.where callback param awaits Story.rules; delete this line when it types
           where: (b) => b.step === 1 && b.at.includes("Shop/Pay"),
         },
       ],
@@ -285,18 +266,14 @@ describe("runRules on Story.app, Story.machine, Story.fragment and props preserv
 
     expectTypeOf(payExpectStory.id).toEqualTypeOf<string>();
 
-    // @ts-expect-error Host R8: Testing.Rule is unbuilt; delete this line when it types
     type AnyVerdictRule = Testing.Rule;
 
-    // @ts-expect-error Host R8: Story.app options require non-optional runRules; delete this line when it types
     expectTypeOf<Pick<Parameters<typeof testing.Story.app>[1], "runRules">>().toEqualTypeOf<{
       readonly runRules: ReadonlyArray<AnyVerdictRule>;
     }>();
-    // @ts-expect-error Host R8: Story.machine options require non-optional runRules; delete this line when it types
     expectTypeOf<Pick<Parameters<typeof testing.Story.machine>[1], "runRules">>().toEqualTypeOf<{
       readonly runRules: ReadonlyArray<AnyVerdictRule>;
     }>();
-    // @ts-expect-error Host R8: Story.fragment options require non-optional runRules; delete this line when it types
     expectTypeOf<Pick<Parameters<typeof testing.Story.fragment>[1], "runRules">>().toEqualTypeOf<{
       readonly runRules: ReadonlyArray<AnyVerdictRule>;
     }>();
@@ -314,11 +291,8 @@ describe("runRules on Story.app, Story.machine, Story.fragment and props preserv
   });
 
   it("exposes ruleCoverage with expected and off lists replacing checked (Rules O4, O5)", () => {
-    /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: ruleCoverage unbuilt */
-    // @ts-expect-error Rules O5: ruleCoverage is unbuilt; delete this line when it types
-    const coverage = testing.ruleCoverage([shopRun]);
-
-    expectTypeOf(coverage).toEqualTypeOf<{
+    /* oxlint-disable import/namespace -- testing namespace checks exported ruleCoverage contract */
+    expectTypeOf(testing.ruleCoverage([shopRun])).toEqualTypeOf<{
       readonly exercised: number;
       readonly total: number;
       readonly entries: ReadonlyArray<{

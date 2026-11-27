@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { cancelClient } from "../../fixtures/lanes/app.ts";
 import { stressDisplacedPastItems } from "../../fixtures/lanes/stories/usual.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 import { LIMITS } from "../limits.ts";
 
 // The displaced Attempts of every lane a work record holds.
@@ -33,7 +32,7 @@ describe("a cancel lane with thousands of displaced Attempts (Codec R1; WriteAhe
   it(
     "WriteAhead I21: 4,200 cancels on a lane whose calls never answer never withhold the identity, and each commit ends once across the reload",
     async () => {
-      const run = checked(await stressDisplacedPastItems().run());
+      const run = await stressDisplacedPastItems().run();
 
       // The work record saved more displaced Attempts than 4,096 before the reload.
       const record = [...run.checkpoints.full.records.stored].find(([k]) => k.startsWith("work/"));

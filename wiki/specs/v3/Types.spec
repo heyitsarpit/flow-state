@@ -491,15 +491,15 @@ model
         `Machine<D, R>` whose `rules` carried `RuleToken<K>`); the capture that stands is `B` for exactness only (Q19).
 
         ```ts
-        // src/rules.ts (types). NEW: Build, RuleToken, rules; `.rules` on what `machine()`, `trait()` and
-        // `subroutine()` return; Machine gains N. existing: MachineBody, BodyTokens. moved: turn (body -> builder)
-        type Machine<D, N extends string = never> = {
+        // src/rules.ts (types). NEW: Build, RuleToken (Branded<"rule">), rules; `.rules` on what `machine()`,
+        // `trait()` and `subroutine()` return; Machine gains N and Bare. existing: MachineBody, BodyTokens.
+        // moved: turn (body -> builder)
+        type Machine<D, N extends string = never, Bare extends boolean = false> = {
             readonly definition: D
             readonly construction: Construction
             readonly rules: { readonly [K in N]: RuleToken<`${D["id"]}.${K}`> }
-            // present only while N is never: a ruled value has no .rules method
-            rules<const I extends string = never, const T extends string = never>(
-                build: Build<D, I, T>): Machine<D, I | T>
+            // callable only when Bare is true; widened Machine<D> (Bare = false) refuses double .rules()
+            readonly rules: ...
         }
         // RuleTokens<D>: the builder's tokens, `{ S, E, turn }` for a machine and as listed below for a fragment
         type Build<D, I extends string, T extends string> = (tokens: RuleTokens<D>) => {
@@ -508,9 +508,9 @@ model
                 K extends I ? { readonly "~error": "a rule name is used twice" } : Turn<D> }
             readonly terminals?: ReadonlyArray<StateToken<D>>
         }
-        type RuleToken<Id extends string> = { readonly "~rule": Id }          // Id: `${definition id}.${Name}`
+        type RuleToken<Id extends string> = Brand.Brand<"flow-state/rule"> & { readonly "~rule": Id } // Id: `${definition id}.${Name}`
         declare const rules: <D, const I extends string = never, const T extends string = never>(
-            source: D | Machine<D>, build: Build<D, I, T>) => Build<D, I, T> // returns the build itself: shared, typed
+            source: D | Machine<D>, build: Build<D, I, T>) => Build<D, I, T> // scoped to D | Machine<D> (Trait & Subroutine use .rules() directly)
         ```
 
         What each builder gets. A machine: `S`, `E` and `turn`. A trait: `E` and `turn`, no `terminals`, no `in`. A

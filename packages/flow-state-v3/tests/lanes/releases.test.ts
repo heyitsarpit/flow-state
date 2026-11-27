@@ -7,7 +7,6 @@ import {
   syncOut,
 } from "../../fixtures/lanes/stories/releases.ts";
 import { heard, reports } from "../restore/opens.ts";
-import { checked } from "../rules/rules.ts";
 
 // A release that changes the `serialize` sync's key from the repository to the repository and
 // branch. Expected results: a lane whose saved key text no longer reads by the key Schema is
@@ -21,17 +20,15 @@ const WORK = "work/Lanes/serialize/serialize-1";
 
 describe("a sync out when the release keyed by branch replaces the first (Records reference table, Carried; I4, I16)", () => {
   const upgraded = async () => {
-    const first = checked(await syncOut.run());
+    const first = await syncOut.run();
     const stored = first.checkpoints.out.records.stored;
 
-    const run = checked(
-      await branchesOver("lanes/release-by-branch", stored)
-        .ensure(branchClient)
-        .checkpoint("booted")
-        .reload()
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await branchesOver("lanes/release-by-branch", stored)
+      .ensure(branchClient)
+      .checkpoint("booted")
+      .reload()
+      .checkpoint("again")
+      .run();
 
     return { stored, run };
   };
@@ -54,12 +51,10 @@ describe("a sync out when the release keyed by branch replaces the first (Record
   it("Records Carried (a build that declares the name again reads it): the first release, back, restores the lane and hears its one unknown", async () => {
     const { run } = await upgraded();
 
-    const back = checked(
-      await repoOver("lanes/rolled-back-by-repo", run.checkpoints.again.records.stored)
-        .ensure(serializeClient)
-        .checkpoint("restored")
-        .run(),
-    );
+    const back = await repoOver("lanes/rolled-back-by-repo", run.checkpoints.again.records.stored)
+      .ensure(serializeClient)
+      .checkpoint("restored")
+      .run();
 
     expect(heard(back, 2, "sync")).toEqual(["Unsure"]);
   });

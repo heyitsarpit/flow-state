@@ -240,8 +240,8 @@ describe("Compile R19: Provider.select and a reaction's own select are gone", ()
         onContext: [C.count.change({ event: E.Seen })],
         on: { Seen: {} },
       })),
-    ).toEqualTypeOf<Machine<typeof Badge>>();
-    expectTypeOf(legacy).toEqualTypeOf<Machine<typeof Badge>>();
+    ).toEqualTypeOf<Machine<typeof Badge, never, true>>();
+    expectTypeOf(legacy).toEqualTypeOf<Machine<typeof Badge, never, true>>();
 
     expectTypeOf<"Provider" extends keyof typeof Cart ? true : false>().toEqualTypeOf<false>();
   });

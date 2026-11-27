@@ -343,10 +343,10 @@ describe("the testing route's doors (Operations R10, I19)", () => {
   });
 
   it("Operations I19: every function the testing route exports or hands out on its instances is a registered door", () => {
-    const storyApp = Testing.Story.app(probeSetup, { id: "story", fixtures: [] });
+    const storyApp = Testing.Story.app(probeSetup, { id: "story", fixtures: [], runRules: [] });
     const storyTab = storyApp.openTab(Testing.Tab("extra"), (t) => t);
-    const storyMachine = Testing.Story.machine(probeMachine, { id: "machine" });
-    const storyFrag = Testing.Story.fragment(probeFrag, { id: "frag" });
+    const storyMachine = Testing.Story.machine(probeMachine, { id: "machine", runRules: [] });
+    const storyFrag = Testing.Story.fragment(probeFrag, { id: "frag", runRules: [] });
     const configured = Testing.defineConfig({ apps: [] });
 
     expect(

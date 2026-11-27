@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Workspace } from "../machines/workspace.ts";
 import { board, kanbanSetup, workspace } from "../app.ts";
 import { Boards, BoardsFake } from "../server/boards.ts";
@@ -8,7 +9,8 @@ import { Board } from "../machines/board.ts";
 /**
  * The tracker with a store and no server: every board Story starts here.
  */
-export const kanbanStory = (id: string) => Story.app(kanbanSetup, { id, fixtures: [BoardsFake] });
+export const kanbanStory = (id: string) =>
+  Story.app(kanbanSetup, { id, fixtures: [BoardsFake], runRules });
 
 /**
  * The roadmap board.

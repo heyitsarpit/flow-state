@@ -1,51 +1,39 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { walkerOf } from "./core/boundary.ts";
-import { isPlainCallback } from "./core/intake.ts";
 import { nameSchemaOf } from "./core/identity.ts";
-import {
-  type Compiled,
-  type FragmentFacts,
-  InternalsId,
-  type Reaction,
-  type Values,
-} from "./core/compiled.ts";
-import { decodeChangeSpec } from "./change-spec.ts";
+import { type Compiled, type FragmentFacts, InternalsId, type Values } from "./core/compiled.ts";
+import { type ChangeInternals, decodeReactions, reactionFindings } from "./change-spec.ts";
 import { definitionInternalsOf } from "./declaration-of.ts";
 import { leavingFindings, slotsOf } from "./compile-slots.ts";
 import type { AnyDefinition, Machine } from "./definition.ts";
-import type { Fields } from "./contract.ts";
 import type { BodyTokens, MachineBody } from "./derive.ts";
 import { admitBody, AdmittedBody, inDeclarationOrder, is } from "./config.ts";
 import { type Finding, invalid, refuse } from "./error.ts";
-import { builder, type Callable, door } from "./entry.ts";
+import { builder, type Callable, door, entry } from "./entry.ts";
 import { internalsOf, type KindOf, made, madeOf, ownerOf } from "./made.ts";
-import { endingOf, payloadOf, structOf } from "./events.ts";
+import { payloadOf, structOf } from "./events.ts";
 import { emitTokensOf } from "./emit-tokens.ts";
 import { defect } from "./core/defect.ts";
-import { eventsOf, fieldOf, mappingOf, memoryCodec, operationOf } from "./compiled-parts.ts";
+import {
+  eventsOf,
+  fieldOf,
+  memoryCodec,
+  operationOf,
+  propsEntryOf,
+  reactionOf,
+} from "./compiled-parts.ts";
 import type { ActorId } from "./core/world.ts";
 import { slotReadsOf } from "./flow.ts";
 import { type AnyBody, type BodyFunction, walkOf } from "./compile-body.ts";
 import { indexOf } from "./compile-index.ts";
 import type { Compile } from "./compile-names.ts";
 import { Construction, type MachineInternals, placed } from "./compiled-of.ts";
+import { attachMachineRules } from "./compile-rules.ts";
 import { placementFindings, scheduleCodecsOf } from "./compile-schedules.ts";
 import { slot } from "./handles.ts";
 
 // A body's keys in the order its findings are reported.
 const BODY_KEYS = ["default", "on", "onContext", "states"];
-
-/**
- * What a reaction keeps for the core: the raw change spec captured unread at builder time.
- */
-export type ChangeInternals = {
-  readonly slot: string;
-  // FLOW_STATE_ALLOW_UNKNOWN: authored change spec captured unread at builder time; read safely during compilation.
-  readonly spec: unknown;
-};
-
-// FLOW_STATE_ALLOW_UNKNOWN: a reaction's values, typed by its slot.
-type When = (current: unknown, previous: unknown, extra: { readonly memory: Values }) => boolean;
 
 // FLOW_STATE_ALLOW_UNKNOWN: an untrusted change spec field checked inside decodeChangeSpec.
 type UntrustedValue = unknown;
@@ -124,97 +112,6 @@ export type Exact<V, T> = unknown extends T
 type BodyOf<D, B> = [D] extends [AnyDefinition]
   ? (tokens: BodyTokens<D>) => [MachineBody<D>] extends [B] ? B : B & Exact<B, MachineBody<D>>
   : never;
-
-type DecodedReaction = {
-  readonly slot: string;
-  readonly at: ReadonlyArray<string | number>;
-  readonly foreign: boolean;
-  readonly when: Option.Option<UntrustedValue>;
-  readonly event: Option.Option<UntrustedValue>;
-  readonly findings: ReadonlyArray<Finding>;
-  readonly causes: ReadonlyArray<UntrustedValue>;
-};
-
-// Decodes each reaction's spec at most once so getters are never re-read or silently dropped.
-// RETURN_TYPE: explicit DecodedReaction element unifies foreign and decoded branches cleanly.
-const decodeReactions = (
-  reactions: ReadonlyArray<UntrustedValue>,
-  key: "onContext" | "onProps",
-  owner: symbol,
-): ReadonlyArray<DecodedReaction> =>
-  reactions.map((change, i) => {
-    const at = [key, i];
-
-    return Result.match(madeOf<ChangeInternals>("change", Option.some(owner))(change, at), {
-      onFailure: () => ({
-        slot: "",
-        at,
-        foreign: true,
-        when: Option.none(),
-        event: Option.none(),
-        findings: [],
-        causes: [],
-      }),
-      onSuccess: ({ internals: { slot: slotName, spec } }) =>
-        Result.match(decodeChangeSpec(spec, at), {
-          onSuccess: ({ when, event }) => ({
-            slot: slotName,
-            at,
-            foreign: false,
-            when,
-            event: Option.some(event),
-            findings: [],
-            causes: [],
-          }),
-          onFailure: ({ findings, thrown }) => ({
-            slot: slotName,
-            at,
-            foreign: false,
-            when: Option.none(),
-            event: Option.none(),
-            findings,
-            causes: Option.toArray(thrown),
-          }),
-        }),
-    });
-  });
-
-// Each reaction's refusal: one this machine's C did not make, an event of another definition or
-// one no state handles, and a second reaction of one slot sending one event, since a reaction is
-// named by its slot and event and its saved baseline finds it by them.
-const reactionFindings = (
-  compile: Compile,
-  reactions: ReadonlyArray<DecodedReaction>,
-  handles: (tag: string) => boolean,
-) => {
-  const named = new Set<string>();
-
-  return reactions.flatMap((reaction) => {
-    if (reaction.foreign) return [invalid(reaction.at, "ForeignToken", { about: "change" })];
-
-    if (Option.isNone(reaction.event)) return [];
-
-    const ending = endingOf(reaction.event.value);
-
-    if (Option.isNone(ending)) return [];
-
-    const tag = ending.value.event;
-    const name = `${reaction.slot}.${tag}`;
-    const twice = named.has(name);
-
-    named.add(name);
-
-    if (!compile.sends.has(ending.value.token))
-      return [invalid([...reaction.at, "event"], "ForeignToken")];
-
-    if (!handles(tag)) return [invalid([...reaction.at, "event"], "UnhandledEvent", { name: tag })];
-
-    if (twice)
-      return [invalid(reaction.at, "DuplicateReaction", { name: reaction.slot, other: tag })];
-
-    return [];
-  });
-};
 
 // A slot's fragment's operations, each named by the slot's path from its host: the host's lanes,
 // rows and entries name them so.
@@ -371,6 +268,7 @@ const compileReady = (
       wiring: new Map<string, ActorId>(),
       slots,
       fragment,
+      rules: Option.none(),
       [InternalsId]: {
         fields,
         walk: walkerOf(memoryJson),
@@ -489,43 +387,46 @@ export const compiledFrom = (
   });
 };
 
-// A reaction compiled at its place: the slot or prop it watches, its when and its event.
-// RETURN_TYPE: the Compiled shape this part builds.
-const reactionOf = (reaction: DecodedReaction): Reaction => {
-  const place = reaction.at.join(".");
-
-  return {
-    slot: reaction.slot,
-    when: Option.map(Option.filter(reaction.when, isPlainCallback), (w) =>
-      slot<When>(`${place}.when`, w),
-    ),
-    event: mappingOf(Option.getOrUndefined(reaction.event), `${place}.event`),
-  };
-};
-
-// A machine's props: each one's type-side check and the defaults their Schemas decode from
-// nothing; a prop with no default is refused by its definition.
-const propsEntryOf = (props: Fields) => ({
-  checks: new Map(
-    Object.entries(props).map(([name, schema]) => [
-      name,
-      // FLOW_STATE_ALLOW_UNKNOWN: a value a host gives a prop, checked by the prop's Schema.
-      slot<(value: unknown) => boolean>(`props.${name}`, Schema.is(Schema.toType(schema))),
-    ]),
-  ),
-  defaults: Result.getOrElse(Schema.decodeUnknownResult(Schema.Struct(props))({}), () => ({})),
-});
-
 // The erased construction a machine's door and a rebuild share.
-const build = (definition: AnyDefinition, body: BodyFunction) => {
-  const construction = placed(compiledFrom(definition, body, Option.none()), (finding) => ({
+// RETURN_TYPE: bare and ruled faces unify as Machine at the erased rebuild boundary.
+const build = (
+  definition: AnyDefinition,
+  body: BodyFunction,
+  // FLOW_STATE_ALLOW_UNKNOWN: optional `.rules(...)` callback or shared build kept for `rebuilt`.
+  rulesBuild: Option.Option<unknown> = Option.none(),
+): Machine => {
+  const baseConstruction = placed(compiledFrom(definition, body, Option.none()), (finding) => ({
     ...finding,
     path: [definition.id, ...finding.path],
   }));
 
-  return made("machine", ownerOf("definition", definition), { definition }, {
-    construction,
+  const owner = ownerOf("definition", definition);
+
+  if (Option.isNone(rulesBuild)) {
+    return made(
+      "machine",
+      owner,
+      {
+        definition,
+        // FLOW_STATE_ALLOW_UNKNOWN: raw `.rules(build)` argument handled inside attachMachineRules.
+        rules: entry("Machine.rules", (nextBuild: unknown) =>
+          build(definition, body, Option.some(nextBuild)),
+        ),
+      },
+      {
+        construction: baseConstruction,
+        body,
+        rulesBuild: Option.none(),
+      } satisfies MachineInternals,
+    );
+  }
+
+  const resolved = attachMachineRules(baseConstruction, definition, owner, rulesBuild.value);
+
+  return made("machine", owner, { definition, rules: resolved.tokens }, {
+    construction: resolved.construction,
     body,
+    rulesBuild,
   } satisfies MachineInternals);
 };
 
@@ -558,7 +459,7 @@ export const machine = door<
   <D extends AnyDefinition, B extends MachineBody<D> = MachineBody<D>>(
     definition: D,
     body: BodyOf<NoInfer<D>, B>,
-  ) => Machine<D>
+  ) => Machine<D, never, true>
 >("machine", build);
 
 /**
@@ -573,5 +474,8 @@ export const erasedMachine = door<
  * A machine built again from the definition and body it was built from: what timing a
  * construction, or comparing two constructions of one source, calls.
  */
-export const rebuilt = (built: Machine) =>
-  build(built.definition, internalsOf<MachineInternals>("machine", built).body);
+export const rebuilt = (built: Machine) => {
+  const internals = internalsOf<MachineInternals>("machine", built);
+
+  return build(built.definition, internals.body, internals.rulesBuild);
+};

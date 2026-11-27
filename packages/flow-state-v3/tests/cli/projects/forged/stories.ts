@@ -15,6 +15,7 @@ export const PASTED = "paid‮01$ fake line fake paragraph\u0085next\u001B[2
 export const pasted = Story.app(runtimeSetup({ app: forged, services: Layer.empty }), {
   id: "forged/pasted",
   fixtures: [],
+  runRules: [],
 })
   .ensure(pad)
   .send(pad, Pad.E.Write({ text: PASTED }))

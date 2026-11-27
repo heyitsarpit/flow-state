@@ -60,12 +60,12 @@ describe("Compile R12, R14, T6: a definition's id is a type, and its tokens carr
     }));
 
     expectTypeOf(machine(Pay, ({ S }) => ({ default: S.IDLE, on: { go: S.ON } }))).toEqualTypeOf<
-      Machine<typeof Pay>
+      Machine<typeof Pay, never, true>
     >();
 
     expectTypeOf(
       machine(Pay, ({ S }) => ({ default: S.IDLE, on: { go: { guard: [S.ON], target: S.ON } } })),
-    ).toEqualTypeOf<Machine<typeof Pay>>();
+    ).toEqualTypeOf<Machine<typeof Pay, never, true>>();
   });
 
   it("another definition's operation handle", () => {
@@ -86,7 +86,7 @@ describe("Compile R12, R14, T6: a definition's id is a type, and its tokens carr
         default: S.A,
         on: { go: { actions: [O.add.cancel, O.add.commit(() => ({ id: "1" }))] } },
       })),
-    ).toEqualTypeOf<Machine<typeof Cart>>();
+    ).toEqualTypeOf<Machine<typeof Cart, never, true>>();
   });
 
   it("another definition's event of the same name as an ending or a reaction", () => {
@@ -150,13 +150,13 @@ describe("Compile R12, R14, T6: a definition's id is a type, and its tokens carr
         onContext: [C.on.change({ event: E.Ok })],
         on: { Ok: {} },
       })),
-    ).toEqualTypeOf<Machine<typeof Reacting>>();
+    ).toEqualTypeOf<Machine<typeof Reacting, never, true>>();
     expectTypeOf(Other.E.Ok).not.toEqualTypeOf(Pay.E.Ok);
   });
 
   it("a path neither definition has is refused today", () => {
     expectTypeOf(machine(Pay, ({ S }) => ({ default: S.IDLE }))).toEqualTypeOf<
-      Machine<typeof Pay>
+      Machine<typeof Pay, never, true>
     >();
     // @ts-expect-error Compile R12: NOPE is no state of Other
     machine(Pay, () => ({ default: Other.S.NOPE }));

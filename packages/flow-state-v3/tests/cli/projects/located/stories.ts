@@ -9,4 +9,5 @@ import { located } from "./lamp.ts";
 export const idle = Story.app(runtimeSetup({ app: located, services: Layer.empty }), {
   id: "located/idle",
   fixtures: [],
+  runRules: [],
 }).checkpoint("started");

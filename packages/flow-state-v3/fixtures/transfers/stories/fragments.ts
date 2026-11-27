@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { mainCustomer } from "../app.ts";
 import { Customer } from "../machines/customer.ts";
 import { AccountsFake, BankFake } from "../server/layer.ts";
@@ -9,7 +10,7 @@ import { TransferForm } from "../machines/transfer-form.ts";
  * The grown bank app over its fakes: every extra-check Story starts here.
  */
 export const stepUpStory = (id: string) =>
-  Story.app(bankStepUpSetup, { id, fixtures: [BankFake, AccountsFake] });
+  Story.app(bankStepUpSetup, { id, fixtures: [BankFake, AccountsFake], runRules });
 
 /**
  * A transfer of 80 from the first account, ready and confirmed into the extra check.

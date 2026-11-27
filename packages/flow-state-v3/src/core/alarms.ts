@@ -1,5 +1,14 @@
-import { Data, Option } from "effect";
-import type { ActivationId, ActorId, ArmingId, CallId, IncarnationId, TicketId } from "./world.ts";
+import { Data, Equal, Option } from "effect";
+import {
+  type ActivationId,
+  type ActorId,
+  actorKey,
+  type ArmingId,
+  type CallId,
+  Command,
+  type IncarnationId,
+  type TicketId,
+} from "./world.ts";
 
 /**
  * What a host alarm stands for: one owner fact with a deadline, at most one alarm per fact.
@@ -100,4 +109,107 @@ export const earliest = (alarms: ReadonlyMap<string, Alarmed>) => {
     if (first === undefined || alarmed.at < first.at) first = alarmed;
 
   return Option.map(Option.fromUndefinedOr(first), (a) => a.at);
+};
+
+/**
+ * The step-scoped alarm and host-wake operations, over the step's draft `alarms` map and
+ * `alarmsOfActor` index.
+ */
+export const makeTxAlarms = ({
+  world,
+  draftAlarms,
+  clearWake,
+  setWake,
+  addOfActor,
+  removeOfActor,
+  touchActor,
+  dirtyActor,
+  now,
+  command,
+}: {
+  readonly world: () => {
+    readonly alarms: ReadonlyMap<string, Alarmed>;
+    readonly wake: Option.Option<number>;
+  };
+  readonly draftAlarms: () => Map<string, Alarmed>;
+  readonly clearWake: () => void;
+  readonly setWake: (at: Option.Option<number>) => void;
+  readonly addOfActor: (actor: string, key: string) => void;
+  readonly removeOfActor: (actor: string, key: string) => void;
+  readonly touchActor: (actor: string) => void;
+  readonly dirtyActor: (actor: string) => void;
+  readonly now: number;
+  readonly command: (command: Command) => void;
+}) => {
+  let moved = false;
+
+  const setAlarm = (alarm: Alarm, at: number) => {
+    const key = alarmKey(alarm);
+    const before = world().alarms.get(key);
+
+    if (before?.at === at) return;
+    moved = true;
+    draftAlarms().set(key, { alarm, at });
+
+    const actor = alarmActor(alarm);
+
+    if (Option.isNone(actor)) return;
+    const owner = actorKey(actor.value);
+    touchActor(owner);
+
+    if (before === undefined) addOfActor(owner, key);
+  };
+
+  const clearAlarm = (alarm: Alarm) => {
+    const key = alarmKey(alarm);
+
+    if (!world().alarms.has(key)) return;
+    moved = true;
+    draftAlarms().delete(key);
+
+    const actor = alarmActor(alarm);
+
+    if (Option.isNone(actor)) return;
+    const owner = actorKey(actor.value);
+    touchActor(owner);
+    removeOfActor(owner, key);
+
+    if (Alarm.$is("Grace")(alarm)) dirtyActor(owner);
+  };
+
+  const clearAlarmsWhere = (match: (alarm: Alarm) => boolean) => {
+    for (const { alarm } of world().alarms.values()) if (match(alarm)) clearAlarm(alarm);
+  };
+
+  const takeDue = () => {
+    clearWake();
+    moved = true;
+
+    const due = [...world().alarms.values()].filter((a) => a.at <= now);
+
+    for (const { alarm } of due) clearAlarm(alarm);
+
+    return due;
+  };
+
+  const wake = () => {
+    if (!moved) return;
+
+    const next = earliest(world().alarms);
+
+    if (Equal.equals(next, world().wake)) return;
+    setWake(next);
+    command(
+      Option.match(next, { onNone: () => Command.Sleep(), onSome: (at) => Command.Wake({ at }) }),
+    );
+  };
+
+  return {
+    setAlarm,
+    clearAlarm,
+    clearAlarmsWhere,
+    takeDue,
+    wake,
+    alarmed: (alarm: Alarm) => Option.fromUndefinedOr(world().alarms.get(alarmKey(alarm))),
+  };
 };

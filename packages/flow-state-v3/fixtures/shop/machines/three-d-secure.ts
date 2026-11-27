@@ -57,4 +57,17 @@ export const ThreeDSecure = subroutine(
     },
     whenAbandoned: [callbacks.onLeftOpen.from(({ memory }) => ({ intentId: memory.intentId }))],
   }),
-);
+).rules(({ S, E, turn }) => ({
+  invariants: {
+    HelpOpenedPositive: {
+      in: S.HELP,
+      check: ({ memory }) => memory.helpOpened > 0,
+    },
+  },
+  turns: {
+    HelpIncrementsCount: turn({
+      on: E.Help,
+      check: ({ before, after }) => after.memory.helpOpened === before.memory.helpOpened + 1,
+    }),
+  },
+}));

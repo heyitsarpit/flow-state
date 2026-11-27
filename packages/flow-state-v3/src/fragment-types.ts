@@ -22,6 +22,12 @@ import type {
 import type { Denial } from "./core/compiled.ts";
 import type { EmitsConfig } from "./declaration-of.ts";
 import type { Branded } from "./made.ts";
+import type {
+  FragmentRulesResult,
+  RuleToken,
+  SubroutineRuleTokens,
+  TraitRuleTokens,
+} from "./rules.ts";
 import type { ActionToken, GuardToken, Handler, Port, ScheduleDecls } from "./tokens.ts";
 
 type Events = Readonly<Record<string, EventFields>>;
@@ -142,7 +148,11 @@ export type Placement<F, Each = never, R = never> = Branded<"placement"> & {
  * A fragment's typed face: its own definition's `M`, `S`, `E`, `O` tokens and `Event`, `State`,
  * `Input` and `Memory` Schemas, its `exits` and `callbacks` tokens, and the options it is placed by.
  */
-export type Fragment<X extends FragmentDecl> = Branded<"fragment"> &
+export type Fragment<
+  X extends FragmentDecl,
+  N extends string = never,
+  Bare extends boolean = false,
+> = Branded<"fragment"> &
   Pick<X["definition"], Extract<SharedDefinitionKey, keyof X["definition"]>> & {
     // A phantom type: what the declaration states beside its definition.
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom key no value holds: it types the fragment only
@@ -160,9 +170,20 @@ export type Fragment<X extends FragmentDecl> = Branded<"fragment"> &
       // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a record's copies are keyed by the record's key
       readonly by?: By;
       readonly max: number;
-    }) => Placement<Fragment<X>, EachOf<Of, By>>;
-    readonly resumable: () => Placement<Fragment<X>>;
-    readonly resetOn: <S extends Plain>(schema: S) => Placement<Fragment<X>, never, S["Type"]>;
+    }) => Placement<Fragment<X, N, Bare>, EachOf<Of, By>>;
+    readonly resumable: () => Placement<Fragment<X, N, Bare>>;
+    readonly resetOn: <S extends Plain>(
+      schema: S,
+    ) => Placement<Fragment<X, N, Bare>, never, S["Type"]>;
+    readonly rules: [Bare] extends [true]
+      ? <const I extends string = never, const T extends string = never>(
+          build: (
+            tokens: X["kind"] extends "trait"
+              ? TraitRuleTokens<X["definition"]>
+              : SubroutineRuleTokens<X["definition"]>,
+          ) => FragmentRulesResult<X, I, T>,
+        ) => Fragment<X, I | T>
+      : { readonly [K in N]: RuleToken<`${IdOf<X>}.${K}`> };
   };
 
 type IdOf<X extends FragmentDecl> = X["definition"]["id"];
@@ -183,14 +204,20 @@ export type Trait<
   Tr extends Readonly<Record<string, Placed>> = Empty,
   Em extends EmitsConfig = Empty,
   G extends Readonly<Record<string, GuardPort | OptionalGuard>> = Empty,
-> = Fragment<{
-  readonly kind: "trait";
-  readonly definition: Definition<readonly [], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-  readonly hosted: Hosted;
-  readonly exits: Empty;
-  readonly callbacks: Cb;
-  readonly guards: G;
-}>;
+  N extends string = never,
+  Bare extends boolean = false,
+> = Fragment<
+  {
+    readonly kind: "trait";
+    readonly definition: Definition<readonly [], Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+    readonly hosted: Hosted;
+    readonly exits: Empty;
+    readonly callbacks: Cb;
+    readonly guards: G;
+  },
+  N,
+  Bare
+>;
 
 /**
  * A subroutine (`subroutine(config, body)`): a fragment that is a state, with its own states, left
@@ -209,14 +236,20 @@ export type Subroutine<
   Tr extends Readonly<Record<string, Placed>> = Empty,
   Em extends EmitsConfig = Empty,
   G extends Readonly<Record<string, GuardPort | OptionalGuard>> = Empty,
-> = Fragment<{
-  readonly kind: "subroutine";
-  readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
-  readonly hosted: Hosted;
-  readonly exits: Ex;
-  readonly callbacks: Cb;
-  readonly guards: G;
-}>;
+  N extends string = never,
+  Bare extends boolean = false,
+> = Fragment<
+  {
+    readonly kind: "subroutine";
+    readonly definition: Definition<States, Hosted, In, M, O, Empty, Id, Sch, Tr, true, Em>;
+    readonly hosted: Hosted;
+    readonly exits: Ex;
+    readonly callbacks: Cb;
+    readonly guards: G;
+  },
+  N,
+  Bare
+>;
 
 /**
  * What a slot holds: a fragment, or a fragment placed with options.

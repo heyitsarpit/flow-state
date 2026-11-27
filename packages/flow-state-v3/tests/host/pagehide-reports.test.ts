@@ -8,6 +8,7 @@ import { client, gitSetup } from "../../fixtures/sync/app.ts";
 import { Sync } from "../../fixtures/sync/machines/sync.ts";
 import { Story } from "../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 const PACKAGE = new URL("../../", import.meta.url);
 
@@ -16,6 +17,7 @@ describe("a dying tab reports cleanup failures on pagehide through the host repo
     const run = await Story.app(gitSetup, {
       id: "r23/pagehide-close-cleanup-report",
       fixtures: [GitFakeCleanupThrows],
+      runRules,
     })
       .ensure(client)
       .world(Git.sync.hold())
@@ -36,6 +38,7 @@ describe("a dying tab reports cleanup failures on pagehide through the host repo
     const withPagehide = await Story.app(gitSetup, {
       id: "r23/pagehide-reload-cleanup-report",
       fixtures: [GitFakeCleanupThrows],
+      runRules,
     })
       .ensure(client)
       .world(Git.sync.hold())
@@ -46,6 +49,7 @@ describe("a dying tab reports cleanup failures on pagehide through the host repo
     const withoutPagehide = await Story.app(gitSetup, {
       id: "r23/crash-no-pagehide-report",
       fixtures: [GitFakeCleanupThrows],
+      runRules,
     })
       .ensure(client)
       .world(Git.sync.hold())
@@ -77,6 +81,7 @@ describe("a dying tab reports cleanup failures on pagehide through the host repo
     const asyncRun = await Story.app(gitSetup, {
       id: "r23/async-pagehide-cleanup-drain",
       fixtures: [asyncYieldCleanup],
+      runRules,
     })
       .ensure(client)
       .send(client, Sync.E.SyncRepo({ repo: "main" }))
@@ -110,6 +115,7 @@ describe("a dying tab reports cleanup failures on pagehide through the host repo
       Story.app(gitSetup, {
         id: "r23/post-dispose-late-cleanup-fault",
         fixtures: [lateAfterDispose],
+        runRules,
       })
         .ensure(client)
         .send(client, Sync.E.SyncRepo({ repo: "main" }))

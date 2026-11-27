@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { SearchFake } from "../server/layer.ts";
 import { filteredPage, searchFiltersSetup } from "../grown-app.ts";
 import { SearchPage } from "../machines/search-page.ts";
@@ -9,7 +10,11 @@ import { SearchPage } from "../machines/search-page.ts";
  */
 export const filterSamples = samplesOf({
   id: "search-filters",
-  story: Story.app(searchFiltersSetup, { id: "search-filters/samples", fixtures: [SearchFake] }),
+  story: Story.app(searchFiltersSetup, {
+    id: "search-filters/samples",
+    fixtures: [SearchFake],
+    runRules,
+  }),
   names: { setup: "searchFiltersSetup", fixtures: ["SearchFake"] },
   actors: { filteredPage },
   servers: {},

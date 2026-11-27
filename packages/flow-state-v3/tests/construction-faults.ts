@@ -152,7 +152,7 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     rule: "Compile R3",
     edits: [
       {
-        file: "src/machine.ts",
+        file: "src/change-spec.ts",
         find: "    if (!compile.sends.has(ending.value.token))",
         replace: "    if (ending.value.token === undefined)",
       },
@@ -309,7 +309,7 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     rule: "Compile R19",
     edits: [
       {
-        file: "src/machine.ts",
+        file: "src/change-spec.ts",
         find: "    if (!handles(tag))",
         replace: "    if (false)",
       },
@@ -335,7 +335,7 @@ export const constructionFaults: ReadonlyArray<Fault> = [
     rule: "Compile R19",
     edits: [
       {
-        file: "src/machine.ts",
+        file: "src/change-spec.ts",
         find: "    if (twice)",
         replace: "    if (false)",
       },

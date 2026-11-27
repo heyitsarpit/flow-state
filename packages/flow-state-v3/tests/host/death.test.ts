@@ -14,7 +14,7 @@ import { AccountsFake, BankFake } from "../../fixtures/transfers/server/layer.ts
 import { planRent } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, Story, type Cut, type StoryRun, Tab } from "../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
-import { checked } from "../rules/rules.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 const second = Tab("second");
 
@@ -45,6 +45,7 @@ const planned = (id: string) =>
   Story.app(bankPlannedQuietSetup, {
     id,
     fixtures: [BankFake, AccountsFake],
+    runRules,
   })
     .ensure(mainCustomer)
     .ensure(rent)
@@ -63,17 +64,15 @@ const batchesOf = (run: StoryRun<string>, open: number) =>
 
 describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
   it('Host R5: closeTab issues the waiting plan inside the Dying window, and under inflight "land" the next open restores it', async () => {
-    const run = checked(
-      await reopened(planned("death/pagehide-land").closeTab({ inflight: "land" })).run(),
-    );
+    const run = await reopened(planned("death/pagehide-land").closeTab({ inflight: "land" })).run();
 
     expect(rentCents(run.checkpoints.reopened)).toEqual(Option.some(9500));
   });
 
   it('Host R5, I11: under inflight "abort" the pagehide batch is aborted, never answered, and the plan is not restored', async () => {
-    const run = checked(
-      await reopened(planned("death/pagehide-abort").closeTab({ inflight: "abort" })).run(),
-    );
+    const run = await reopened(
+      planned("death/pagehide-abort").closeTab({ inflight: "abort" }),
+    ).run();
 
     const last = batchesOf(run, 1).at(-1);
 
@@ -85,7 +84,7 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
   it("Host R5: a crash (hide: false) runs no hide listener, so nothing is issued at the death even under land", async () => {
     const story = planned("death/crash");
     const before = (await story.run()).end.records.batches.length;
-    const run = checked(await reopened(story.closeTab({ inflight: "land", hide: false })).run());
+    const run = await reopened(story.closeTab({ inflight: "land", hide: false })).run();
 
     expect(batchesOf(run, 1)).toHaveLength(before);
     expect(rentCents(run.checkpoints.reopened)).toEqual(unplanned);
@@ -94,36 +93,33 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
   it("Host R7: a frozen page's death hears no pagehide: nothing is issued at it, whatever hide says", async () => {
     const story = planned("death/frozen").hide().freeze();
     const before = (await story.run()).end.records.batches.length;
-    const run = checked(await reopened(story.closeTab({ inflight: "land" })).run());
+    const run = await reopened(story.closeTab({ inflight: "land" })).run();
 
     expect(batchesOf(run, 1)).toHaveLength(before);
   });
 
   it("Host R7, I29: a frozen page whose plan waits in Backoff dies hearing no pagehide, so the plan is not issued and the reopened rent is unplanned", async () => {
-    const run = checked(
-      await reopened(
-        planned("death/frozen-backoff")
-          .world(Fake.storage.refuse(), Fake.storage.refuse())
-          .hide()
-          .freeze()
-          .closeTab({ inflight: "land" }),
-      ).run(),
-    );
+    const run = await reopened(
+      planned("death/frozen-backoff")
+        .world(Fake.storage.refuse(), Fake.storage.refuse())
+        .hide()
+        .freeze()
+        .closeTab({ inflight: "land" }),
+    ).run();
 
     expect(rentCents(run.checkpoints.reopened)).toEqual(unplanned);
   });
 
   it("Host R5: reload takes the death's options: reload({ hide: false }) is a crash, and a plain reload runs pagehide first", async () => {
-    const flushed = checked(
-      await planned("death/reload-flush").reload({ inflight: "land" }).checkpoint("back").run(),
-    );
+    const flushed = await planned("death/reload-flush")
+      .reload({ inflight: "land" })
+      .checkpoint("back")
+      .run();
 
-    const crashed = checked(
-      await planned("death/reload-crash")
-        .reload({ inflight: "land", hide: false })
-        .checkpoint("back")
-        .run(),
-    );
+    const crashed = await planned("death/reload-crash")
+      .reload({ inflight: "land", hide: false })
+      .checkpoint("back")
+      .run();
 
     expect(rentCents(flushed.checkpoints.back)).toEqual(Option.some(9500));
     expect(rentCents(crashed.checkpoints.back)).toEqual(unplanned);
@@ -132,34 +128,31 @@ describe("the death's pagehide (the Tabs algorithm, Death; Host R5)", () => {
 
 describe("a hidden tab's death (Host R5, I9: the pagehide row)", () => {
   it("Host I9: a plan waiting in Backoff on a hidden page, its one hidden retry spent, is issued at the death and lands under land", async () => {
-    const run = checked(
-      await reopened(
-        planned("death/hidden-backoff")
-          .world(Fake.storage.refuse(), Fake.storage.refuse())
-          .hide()
-          .closeTab({ inflight: "land" }),
-      ).run(),
-    );
+    const run = await reopened(
+      planned("death/hidden-backoff")
+        .world(Fake.storage.refuse(), Fake.storage.refuse())
+        .hide()
+        .closeTab({ inflight: "land" }),
+    ).run();
 
     expect(rentCents(run.checkpoints.reopened)).toEqual(Option.some(9500));
   });
 
   it("Host I9: a plan made while the tab is hidden is saved by its death under land", async () => {
-    const run = checked(
-      await reopened(
-        Story.app(bankPlannedQuietSetup, {
-          id: "death/hidden-then-plan",
-          fixtures: [BankFake, AccountsFake],
-        })
-          .ensure(mainCustomer)
-          .ensure(rent)
-          .send(mainCustomer, Customer.E.Choose({ account: "acct-1" }))
-          .advance(RuntimeDefaults.captureInterval)
-          .hide()
-          .send(rent, planRent)
-          .closeTab({ inflight: "land" }),
-      ).run(),
-    );
+    const run = await reopened(
+      Story.app(bankPlannedQuietSetup, {
+        id: "death/hidden-then-plan",
+        fixtures: [BankFake, AccountsFake],
+        runRules,
+      })
+        .ensure(mainCustomer)
+        .ensure(rent)
+        .send(mainCustomer, Customer.E.Choose({ account: "acct-1" }))
+        .advance(RuntimeDefaults.captureInterval)
+        .hide()
+        .send(rent, planRent)
+        .closeTab({ inflight: "land" }),
+    ).run();
 
     expect(rentCents(run.checkpoints.reopened)).toEqual(Option.some(9500));
   });
@@ -167,7 +160,7 @@ describe("a hidden tab's death (Host R5, I9: the pagehide row)", () => {
 
 describe("the fate of held batches (Host R5, I11)", () => {
   const twoHeld = (id: string) =>
-    Story.app(bankSetup, { id, fixtures: [BankFake] })
+    Story.app(bankSetup, { id, fixtures: [BankFake], runRules })
       .ensure(account)
       .world(Fake.storage.hold(), Fake.storage.hold())
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
@@ -207,6 +200,7 @@ describe("the fate of held batches (Host R5, I11)", () => {
     const story = Story.app(bankSetup, {
       id: "death/lost-acked",
       fixtures: [BankFake],
+      runRules,
     })
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
@@ -228,6 +222,7 @@ describe("the fate of held batches (Host R5, I11)", () => {
     const story = Story.app(bankSetup, {
       id: "death/lost-none",
       fixtures: [BankFake],
+      runRules,
     })
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }))
@@ -243,6 +238,7 @@ describe("the fate of held batches (Host R5, I11)", () => {
     const story = Story.app(bankSetup, {
       id: "death/lost-all",
       fixtures: [BankFake],
+      runRules,
     })
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 1 }));
@@ -259,6 +255,7 @@ describe("a dead open is never answered (Host I11)", () => {
     const story = Story.app(bankSetup, {
       id: "death/released-after",
       fixtures: [BankFake],
+      runRules,
     })
       .ensure(account)
       .world(Bank.transfer.hold())

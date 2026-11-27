@@ -24,7 +24,7 @@ describe("a schedule's send", () => {
         default: S.ON,
         states: { ON: { schedules: { ring: { schedule: "1 second", send: E.Off } } } },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     machine(Lamp, ({ S }) => ({
       default: S.ON,
@@ -45,7 +45,7 @@ describe("a schedule's send", () => {
         default: S.ON,
         states: { ON: { schedules: { off: { schedule: "1 second", send: E.Off } } } },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     machine(Lamp, ({ S }) => ({
       default: S.ON,

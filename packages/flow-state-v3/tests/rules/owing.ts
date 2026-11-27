@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
-import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
+import type { Cut, Rule, StoryRun } from "../../src/host/testing/index.ts";
 import { putBy } from "./records.ts";
-import type { Rule } from "./rules.ts";
+import { makeRule } from "./broken.ts";
 
 const checkpointCut = (run: StoryRun<string>, name: string) =>
   Option.fromUndefinedOr(Object.entries(run.checkpoints).find(([key]) => key === name)?.[1]);
@@ -87,15 +87,13 @@ const loadRefused = (run: StoryRun, n: number) => {
  *   rewrites Held. Not judged: "every other record is still only a record".
  * - A reload whose load the store refused restores nothing (Restore R9), so it is not judged.
  */
-export const owingRestoredLive: Rule = {
-  rule: "Restore I1",
-  breaches: (run) =>
-    run.steps.flatMap((step, n) =>
-      step._tag === "reload" && !loadRefused(run, n)
-        ? Option.match(cutAfter(run, n), {
-            onNone: () => [],
-            onSome: (cut) => sleepingOwed(cut, n, putBy(run)),
-          })
-        : [],
-    ),
-};
+export const owingRestoredLive: Rule = makeRule("Restore I1", (run) =>
+  run.steps.flatMap((step, n) =>
+    step._tag === "reload" && !loadRefused(run, n)
+      ? Option.match(cutAfter(run, n), {
+          onNone: () => [],
+          onSome: (cut) => sleepingOwed(cut, n, putBy(run)),
+        })
+      : [],
+  ),
+);

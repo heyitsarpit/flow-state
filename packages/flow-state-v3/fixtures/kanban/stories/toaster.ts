@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Preferences } from "../machines/preferences.ts";
 import { Toaster } from "../machines/toaster.ts";
 import { BoardsFake } from "../server/boards.ts";
@@ -12,7 +13,7 @@ const E = Toaster.E;
  * for five seconds, three at once.
  */
 export const toasterStory = (id: string) =>
-  Story.app(kanbanUiSetup, { id, fixtures: [BoardsFake, WorkspaceFake] })
+  Story.app(kanbanUiSetup, { id, fixtures: [BoardsFake, WorkspaceFake], runRules })
     .ensure(preferences)
     .ensure(toaster);
 

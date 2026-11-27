@@ -64,7 +64,7 @@ const setup = runtimeSetup({
 describe("a turn its source cannot send again (Schedules R11)", () => {
   it("Schedules R11: an onContext reaction whose own arm has a bad delay commits with the start refused and its issue, and the next valid delay arms it", async () => {
     const run = await played(
-      Story.app(setup, { id: "turn/unrepeatable-reaction", fixtures: [] })
+      Story.app(setup, { id: "turn/unrepeatable-reaction", fixtures: [], runRules: [] })
         .ensure(policy)
         .ensure(timer)
         .send(policy, Policy.E.Choose({ ms: 2 ** 31 + 1 }))

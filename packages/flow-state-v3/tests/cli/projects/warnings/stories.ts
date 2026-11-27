@@ -9,4 +9,5 @@ import { warnings } from "./app.ts";
 export const idle = Story.app(runtimeSetup({ app: warnings, services: Layer.empty }), {
   id: "warnings/idle",
   fixtures: [],
+  runRules: [],
 }).checkpoint("started");

@@ -154,7 +154,7 @@ const restoredUnder = async (which: Which) => {
   return {
     ref,
     run: await played(
-      Story.app(setup, { id: `wizard/edited-${which}`, fixtures: [] })
+      Story.app(setup, { id: `wizard/edited-${which}`, fixtures: [], runRules: [] })
         .world(Fake.storage.put(RECORD, text))
         .reload()
         .ensure(ref)
@@ -283,7 +283,7 @@ describe("a hold restored under a build without pause reasons (Schedules R6, R14
     const plain = actorRef(HoldPlain, "hold");
 
     const saved = await played(
-      Story.app(holdSetup(true), { id: "hold/saved", fixtures: [] })
+      Story.app(holdSetup(true), { id: "hold/saved", fixtures: [], runRules: [] })
         .ensure(held)
         .advance("10 seconds")
         .send(held, Hold.E.Set({ a: true }))
@@ -293,7 +293,7 @@ describe("a hold restored under a build without pause reasons (Schedules R6, R14
     const records = saved.checkpoints.held.records.stored;
 
     const run = await played(
-      Story.app(holdSetup(false), { id: "hold/edited", fixtures: [] })
+      Story.app(holdSetup(false), { id: "hold/edited", fixtures: [], runRules: [] })
         .world(...[...records].map(([key, text]) => Fake.storage.put(key, text)))
         .advance("10 seconds")
         .reload()
@@ -321,7 +321,7 @@ const FORMAT_FOUR =
 describe("the step up from record format 4 (Turn R17)", () => {
   it("Turn R17: a format-4 record restores with its deadlines, and its next save is the current format with each timer's attempt", async () => {
     const run = await played(
-      Story.app(wizardSetup, { id: "wizard/format-four", fixtures: [] })
+      Story.app(wizardSetup, { id: "wizard/format-four", fixtures: [], runRules: [] })
         .world(Fake.storage.put(RECORD, FORMAT_FOUR))
         .reload()
         .ensure(booking)
@@ -366,7 +366,7 @@ describe("the step up from record format 4 (Turn R17)", () => {
     );
 
     const run = await played(
-      Story.app(wizardSetup, { id: "wizard/format-four-warned", fixtures: [] })
+      Story.app(wizardSetup, { id: "wizard/format-four-warned", fixtures: [], runRules: [] })
         .world(Fake.storage.put(RECORD, warned))
         .reload()
         .ensure(booking)

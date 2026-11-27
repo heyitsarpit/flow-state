@@ -3,40 +3,9 @@ import type { SavedSchedules, SavedTimer } from "../core/record-shape.ts";
 import type { Values } from "../core/compiled.ts";
 import { Arming, timersIn, Timing, type Tracked, valueOf } from "../core/timers.ts";
 import { byCodeUnits, type Incarnation } from "../core/world.ts";
-import type { AnyDefinition, KeyOfDecl, ReasonOfDecl } from "../definition.ts";
-import type { Parts } from "../derive.ts";
+import type { Timers, TimersOf, TimerView } from "../timer-types.ts";
 
-/**
- * One armed timer as a snapshot shows it: `{ dueAt }` while it runs, `{ left, pausedBy }` while its
- * pause reasons `R` hold it, never both. Times are Runtime Clock milliseconds.
- */
-export type TimerView<R extends string = string> =
-  | { readonly dueAt: number }
-  | { readonly left: number; readonly pausedBy: ReadonlyArray<R> };
-
-/**
- * A snapshot's armed timers typed by the definition's declaration: each declared schedule by name,
- * a keyed one as a list of its declared key with its timer, pausedBy its declared reasons.
- */
-export type TimersOf<D extends AnyDefinition> = {
-  readonly [N in keyof Parts<D>["Schedules"]]?: [KeyOfDecl<Parts<D>["Schedules"][N]>] extends [
-    undefined,
-  ]
-    ? TimerView<ReasonOfDecl<Parts<D>["Schedules"][N]>>
-    : ReadonlyArray<
-        { readonly key: KeyOfDecl<Parts<D>["Schedules"][N]> } & TimerView<
-          ReasonOfDecl<Parts<D>["Schedules"][N]>
-        >
-      >;
-};
-
-/**
- * A snapshot's armed timers by schedule name: a keyed schedule's as a list in key order, each with
- * its key. A schedule with no armed timer is absent.
- */
-export type Timers = Readonly<
-  Record<string, TimerView | ReadonlyArray<{ readonly key: Values } & TimerView>>
->;
+export type { Timers, TimersOf, TimerView };
 
 const liveViewOf = (tracked: Tracked) =>
   Arming.$is("Armed")(tracked.arming)
@@ -115,11 +84,11 @@ const scheduleNameOf = (slot: string) => {
 };
 
 /**
- * The armed timers of a live incarnation, keyed ones in key order.
+ * Projects armed schedule entries into the exported `Timers` snapshot shape.
  */
-export const liveTimersOf = (incarnation: Incarnation) =>
+export const timersOfSchedules = (schedules: Incarnation["schedules"]) =>
   shownBy(
-    [...incarnation.schedules].map(([slot, scheduled]) => {
+    [...schedules].map(([slot, scheduled]) => {
       const name = scheduleNameOf(slot);
 
       if (scheduled._tag === "Single") return [name, liveViewOf(scheduled.timer)] as const;
@@ -136,6 +105,11 @@ export const liveTimersOf = (incarnation: Incarnation) =>
       return [name, listed(views)] as const;
     }),
   );
+
+/**
+ * The armed timers of a live incarnation, keyed ones in key order.
+ */
+export const liveTimersOf = (incarnation: Incarnation) => timersOfSchedules(incarnation.schedules);
 
 // FLOW_STATE_ALLOW_UNKNOWN: a saved key is JSON; a snapshot of a resting record shows it as saved.
 const keyValuesOf = (key: unknown) =>

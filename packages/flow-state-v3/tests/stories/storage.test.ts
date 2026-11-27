@@ -4,7 +4,6 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, type StoryRun } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 
 const endings = (run: StoryRun) =>
   run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
@@ -14,16 +13,14 @@ const minted = (run: StoryRun) =>
 
 describe("Fake storage words", () => {
   it("hold keeps the acknowledging write out, and no call is made until release lands it (Stories R11, I13; WriteAhead R13)", async () => {
-    const run = checked(
-      await bankStory("storage/hold")
-        .ensure(account)
-        .world(Fake.storage.hold())
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .checkpoint("acknowledging")
-        .world(Fake.storage.release())
-        .checkpoint("sent")
-        .run(),
-    );
+    const run = await bankStory("storage/hold")
+      .ensure(account)
+      .world(Fake.storage.hold())
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .checkpoint("acknowledging")
+      .world(Fake.storage.release())
+      .checkpoint("sent")
+      .run();
 
     const { acknowledging, sent } = run.checkpoints;
     const held = acknowledging.records.batches.filter((b) => b.status === "held");
@@ -36,14 +33,12 @@ describe("Fake storage words", () => {
   });
 
   it("refuse fails the acknowledging write, so the transfer ends NotSent unsent (Stories R11, I13; WriteAhead R13)", async () => {
-    const run = checked(
-      await bankStory("storage/refuse")
-        .ensure(account)
-        .world(Fake.storage.refuse())
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .checkpoint("refused")
-        .run(),
-    );
+    const run = await bankStory("storage/refuse")
+      .ensure(account)
+      .world(Fake.storage.refuse())
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .checkpoint("refused")
+      .run();
 
     const { refused } = run.checkpoints;
 
@@ -61,8 +56,8 @@ describe("Fake storage words", () => {
       .world(Fake.storage.hold())
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }));
 
-    const aborted = checked(await held.reload().checkpoint("reloaded").run());
-    const landed = checked(await held.reload({ inflight: "land" }).checkpoint("reloaded").run());
+    const aborted = await held.reload().checkpoint("reloaded").run();
+    const landed = await held.reload({ inflight: "land" }).checkpoint("reloaded").run();
 
     const acknowledging = (run: StoryRun<"reloaded">) =>
       run.checkpoints.reloaded.records.batches
@@ -86,16 +81,14 @@ describe("Fake storage words", () => {
   });
 
   it("a held write still out when disposeRuntime starts lands on release, since its tab is alive (Stories R11, R13)", async () => {
-    const run = checked(
-      await bankStory("storage/held-across-dispose")
-        .ensure(account)
-        .world(Fake.storage.hold())
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .disposeRuntime()
-        .world(Fake.storage.release())
-        .checkpoint("released")
-        .run(),
-    );
+    const run = await bankStory("storage/held-across-dispose")
+      .ensure(account)
+      .world(Fake.storage.hold())
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .disposeRuntime()
+      .world(Fake.storage.release())
+      .checkpoint("released")
+      .run();
 
     const { released } = run.checkpoints;
 

@@ -4,6 +4,7 @@ import { account, bankSetup } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { Story, type StoryRun, Tab, turnsOf } from "../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 const second = Tab("second");
 
@@ -18,7 +19,8 @@ type Expected =
   | { readonly life: "Shown" | "Hidden" | "Frozen" | "Gone"; readonly open: number }
   | { readonly fault: string };
 
-const bank = (id: string) => Story.app(bankSetup, { id, fixtures: [BankFake] }).ensure(account);
+const bank = (id: string) =>
+  Story.app(bankSetup, { id, fixtures: [BankFake], runRules }).ensure(account);
 
 type Bank = ReturnType<typeof bank>;
 

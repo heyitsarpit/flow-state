@@ -6,8 +6,8 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
-import { Fake, Story, StoryFailed, type StoryRun } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
+import { Fake, Story, StoryScriptFault, type StoryRun } from "../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 const endings = (run: StoryRun) =>
   run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
@@ -16,17 +16,15 @@ const Truth = Schema.Struct({ limit: Schema.Number });
 
 describe("Fake server", () => {
   it("a control changes truth, and the next call is answered by the handler's rule; endpoints and controls are typed (Stories R8, R9, I9)", async () => {
-    const run = checked(
-      await bankStory("fake/control")
-        .ensure(account)
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .checkpoint("first")
-        .world(Bank.limit({ cents: 400 }))
-        .checkpoint("lowered")
-        .send(account, Transfers.E.Send({ transferId: "t2", cents: 500 }))
-        .checkpoint("declined")
-        .run(),
-    );
+    const run = await bankStory("fake/control")
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .checkpoint("first")
+      .world(Bank.limit({ cents: 400 }))
+      .checkpoint("lowered")
+      .send(account, Transfers.E.Send({ transferId: "t2", cents: 500 }))
+      .checkpoint("declined")
+      .run();
 
     const { first, lowered, declined } = run.checkpoints;
 
@@ -90,8 +88,8 @@ describe("Fake server", () => {
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
       .checkpoint("reloaded");
 
-    const first = checked(await story.run());
-    const fresh = checked(await bankStory("fake/fresh").checkpoint("start").run());
+    const first = await story.run();
+    const fresh = await bankStory("fake/fresh").checkpoint("start").run();
 
     expect(first.checkpoints.reloaded.read(Bank).limit).toBe(10);
     expect(endings(first)).toEqual(["failure Declined"]);
@@ -104,16 +102,15 @@ describe("Fake server", () => {
   });
 
   it("the world option applies its words before the tab first opens (Stories R1)", async () => {
-    const run = checked(
-      await Story.app(bankSetup, {
-        id: "fake/world",
-        fixtures: [BankFake],
-        world: [Bank.limit({ cents: 100 })],
-      })
-        .ensure(account)
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .run(),
-    );
+    const run = await Story.app(bankSetup, {
+      id: "fake/world",
+      fixtures: [BankFake],
+      world: [Bank.limit({ cents: 100 })],
+      runRules,
+    })
+      .ensure(account)
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .run();
 
     expect(endings(run)).toEqual(["failure Declined"]);
   });
@@ -145,7 +142,11 @@ describe("Fake server", () => {
       Effect.map(Broken, (broken) => BankApi.of({ transfer: broken.transfer })),
     );
 
-    const fault = await Story.app(bankSetup, { id: "fake/broken", fixtures: [BrokenFake] })
+    const fault = await Story.app(bankSetup, {
+      id: "fake/broken",
+      fixtures: [BrokenFake],
+      runRules,
+    })
       .ensure(account)
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
       .run()
@@ -154,6 +155,6 @@ describe("Fake server", () => {
         (e: unknown) => e,
       );
 
-    expect(fault instanceof StoryFailed && fault.problem.includes("handler threw")).toBe(true);
+    expect(fault instanceof StoryScriptFault && fault.problem.includes("handler threw")).toBe(true);
   });
 });

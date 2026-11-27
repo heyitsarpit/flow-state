@@ -1,6 +1,6 @@
 import { Option, Predicate, Result, Schema } from "effect";
-import { type Cut, type StoryRun, writerDecodes } from "../../src/host/testing/index.ts";
-import type { Rule } from "./rules.ts";
+import { type Cut, type Rule, type StoryRun, writerDecodes } from "../../src/host/testing/index.ts";
+import { makeRule } from "./broken.ts";
 
 const JsonText = Schema.fromJsonString(Schema.Json);
 
@@ -150,36 +150,31 @@ const breachesAt = (cut: Cut, at: string, put: ReadonlySet<string>) => {
  * withholds (its reason starts `withheld:`), since a value that cannot be saved is saved as unknown
  * Restored and only reported; that identity's sends would wait for ever.
  */
-export const onlyActorsWithheld: Rule = {
-  rule: "WriteAhead I21",
-  breaches: (run: StoryRun) =>
-    run.evidence.flatMap((e) =>
-      e._tag === "Reported" &&
-      e.code === "UnencodableValue" &&
-      Option.exists(e.record, (key) => key.startsWith("work/") && e.reason.startsWith("withheld:"))
-        ? [
-            `WriteAhead I21: ${Option.getOrElse(e.record, () => "")} withheld its identity: ${e.reason}`,
-          ]
-        : [],
-    ),
-};
+export const onlyActorsWithheld: Rule = makeRule("WriteAhead I21", (run) =>
+  run.evidence.flatMap((e) =>
+    e._tag === "Reported" &&
+    e.code === "UnencodableValue" &&
+    Option.exists(e.record, (key) => key.startsWith("work/") && e.reason.startsWith("withheld:"))
+      ? [
+          `WriteAhead I21: ${Option.getOrElse(e.record, () => "")} withheld its identity: ${e.reason}`,
+        ]
+      : [],
+  ),
+);
 
 /**
  * Records I2 and R11, at every cut: every key the Runtime wrote is an actor or work record in the
  * form format 6's writer emits (`writtenForm`). The records of an identity the Story put records
  * for itself are not judged.
  */
-export const recordKinds: Rule = {
-  rule: "Records I2",
-  breaches: (run: StoryRun<string>) => {
-    const put = putBy(run);
+export const recordKinds: Rule = makeRule("Records I2", (run) => {
+  const put = putBy(run);
 
-    return [
-      ...Object.entries(run.checkpoints).flatMap(([name, cut]) => breachesAt(cut, name, put)),
-      ...breachesAt(run.end, "the end", put),
-    ];
-  },
-};
+  return [
+    ...Object.entries(run.checkpoints).flatMap(([name, cut]) => breachesAt(cut, name, put)),
+    ...breachesAt(run.end, "the end", put),
+  ];
+});
 
 // The Runtime evidence of the step at index `n`, in order.
 const evidenceOfStep = (run: StoryRun, n: number) => {
@@ -202,20 +197,16 @@ const evidenceOfStep = (run: StoryRun, n: number) => {
 const remadeBy = (run: StoryRun, machine: string) =>
   run.steps.some((s) => s._tag === "create" && s.remade && s.machine === machine);
 
-export const localNeverRestored: Rule = {
-  rule: "WriteAhead I3",
-  breaches: (run: StoryRun) =>
-    run.steps.flatMap((step, n) =>
-      step._tag === "reload"
-        ? evidenceOfStep(run, n).flatMap((e) =>
-            e._tag === "Incarnated" &&
-            e.actor.name.startsWith("~") &&
-            !remadeBy(run, e.actor.machine)
-              ? [
-                  `WriteAhead I3: the boot of the reload at step ${n} incarnated ${e.actor.machine}/${e.actor.name}, a local actor, from the store`,
-                ]
-              : [],
-          )
-        : [],
-    ),
-};
+export const localNeverRestored: Rule = makeRule("WriteAhead I3", (run) =>
+  run.steps.flatMap((step, n) =>
+    step._tag === "reload"
+      ? evidenceOfStep(run, n).flatMap((e) =>
+          e._tag === "Incarnated" && e.actor.name.startsWith("~") && !remadeBy(run, e.actor.machine)
+            ? [
+                `WriteAhead I3: the boot of the reload at step ${n} incarnated ${e.actor.machine}/${e.actor.name}, a local actor, from the store`,
+              ]
+            : [],
+        )
+      : [],
+  ),
+);

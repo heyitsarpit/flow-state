@@ -14,9 +14,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "tests/rules/sweep.ts",
-        find: "[...breachesOf(recorded), ...instanceBreachesOf(recorded)]",
-        replace:
-          "[...breachesOf(recorded).slice(0, 0), ...instanceBreachesOf(recorded).slice(0, 0)]",
+        find: "[...brokenOf(recorded), ...instanceBreachesOf(recorded)]",
+        replace: "[...brokenOf(recorded).slice(0, 0), ...instanceBreachesOf(recorded).slice(0, 0)]",
       },
     ],
   },

@@ -1,6 +1,7 @@
 import { Formatter } from "effect";
 import type { Evidence, EvidenceOf } from "../../src/host/inspect.ts";
-import type { Rule } from "./rules.ts";
+import type { Rule } from "../../src/host/testing/index.ts";
+import { makeRule } from "./broken.ts";
 
 // The instance run rules (Changes T4, the oracle apart from any model), checked after every step of
 // every fragment Story. They read a `Published` record's `instances` (each instance's address, id
@@ -212,4 +213,4 @@ export const instanceBreaches = (oracles: Readonly<Record<string, Oracle>>, evid
  */
 // RETURN_TYPE: the run rules' contract, which `played` and the sweeps read.
 export const instanceRules = (oracles: Readonly<Record<string, Oracle>>): ReadonlyArray<Rule> =>
-  checks(oracles).map((c) => ({ rule: c.rule, breaches: (run) => c.breaches(run.evidence) }));
+  checks(oracles).map((c) => makeRule(c.rule, (run) => c.breaches(run.evidence)));

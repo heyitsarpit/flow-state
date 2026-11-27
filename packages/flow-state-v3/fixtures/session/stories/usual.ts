@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   acme,
   badge,
@@ -22,7 +23,7 @@ import { IdentityFake } from "../server/layer.ts";
  * The workspace app over its identity fake, with no steps yet: every session Story starts here.
  */
 export const workspaceStory = (id: string) =>
-  Story.app(workspaceSetup, { id, fixtures: [IdentityFake] });
+  Story.app(workspaceSetup, { id, fixtures: [IdentityFake], runRules });
 
 const signInAda = Session.E.SignIn({ user: "ada" });
 const signInBob = Session.E.SignIn({ user: "bob" });

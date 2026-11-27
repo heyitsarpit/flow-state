@@ -171,7 +171,7 @@ describe("an app error named like a decline (WriteLanes R2)", () => {
     sends.count = 0;
     const poster = actorRef(PostMachine, "p");
 
-    const run = await Story.app(posting, { id: "edges/still-unknown", fixtures: [] })
+    const run = await Story.app(posting, { id: "edges/still-unknown", fixtures: [], runRules: [] })
       .ensure(poster)
       .send(poster, Post.E.Post({ text: "a" }))
       .send(poster, Post.E.Retry())

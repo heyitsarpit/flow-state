@@ -193,7 +193,10 @@ const BOUND = Duration.toMillis(RuntimeDefaults.disposalBound);
 const notesStory = (
   id: string,
   fixtures: ReadonlyArray<Layer.Layer<never> | Layer.Layer<Bell> | Layer.Layer<Store>>,
-) => Story.app(notesSetup, { id, fixtures: [bell, ...fixtures] });
+) =>
+  Story.app(notesSetup, { id, fixtures: [bell, ...fixtures], runRules: [] }).rules({
+    off: ["CleanupLeft"],
+  });
 
 // The Exit of a run's nth disposal.
 const disposal = (run: StoryRun<string>, n: number) => Option.fromUndefinedOr(run.disposals[n]);
@@ -315,7 +318,9 @@ describe("a forget with persistence off (Restore R10)", () => {
     const run = await Story.app(doorsSetup, {
       id: "close/forget-off-overdue",
       fixtures: [ringingBell(Effect.never)],
+      runRules: [],
     })
+      .rules({ off: ["CleanupLeft"] })
       .ensure(front)
       .send(front, Door.E.Ring({ tone: "ding" }))
       .disposeRuntime({ forget: true })

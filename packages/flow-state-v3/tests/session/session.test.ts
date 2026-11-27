@@ -23,8 +23,9 @@ import {
 } from "../../fixtures/session/stories/usual.ts";
 import { generate, type StoryRun } from "../../src/host/testing/index.ts";
 import { IdentityLive } from "../../fixtures/session/adapters/identity.ts";
+import { buildRunIndex } from "../../src/host/testing/index.ts";
 import { app, FlowError, runtimeSetup } from "../../src/index.ts";
-import { checked, publishedOnce } from "../rules/rules.ts";
+import { publishedOnce } from "../rules/rules.ts";
 
 const reports = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
@@ -33,7 +34,7 @@ const reports = (run: StoryRun) =>
 
 describe("context trees across a reload (Actors R18; WriteAhead R4; Restore R2)", () => {
   it("Actors R18: every consumer restored from its record is bound to the provider its ref gave, at every depth of both trees", async () => {
-    const run = checked(await usual.run());
+    const run = await usual.run();
     const { bound, restored, renamed } = run.checkpoints;
 
     for (const cut of [bound, restored]) {
@@ -50,7 +51,7 @@ describe("context trees across a reload (Actors R18; WriteAhead R4; Restore R2)"
   });
 
   it("Actors R18, R19: a wall of 24 badges on one team all show its new name, before and after a reload", async () => {
-    const run = checked(await fanOut.run());
+    const run = await fanOut.run();
 
     for (const n of [0, 11, 23])
       expect(run.checkpoints.renamed.read(wallBadge(n))?.context).toEqual({ team: "Platform" });
@@ -104,7 +105,7 @@ describe("refused context shapes (Actors R18)", () => {
 
 describe("long display names (Codec R1; WriteAhead R4)", () => {
   it("Codec R1: names of 262,144 and 262,145 bytes are both saved and restored, nothing is reported, and the next name saves", async () => {
-    const run = checked(await longNames.run());
+    const run = await longNames.run();
     const at = run.checkpoints["at bound"];
 
     expect(at.read(mainSession)?.memory.displayName).toHaveLength(262_144);
@@ -125,6 +126,6 @@ describe("consumers that start from their records (Turn I9)", () => {
   it("Turn I9, Actors R9: a team returning after its user signed out publishes its start once, with the current user", () => {
     const run = generate(samples, { drawing: "mix", seed: 1 }).run;
 
-    expect(publishedOnce.breaches(run)).toEqual([]);
+    expect(publishedOnce.broken(run, buildRunIndex(run))).toEqual([]);
   });
 });

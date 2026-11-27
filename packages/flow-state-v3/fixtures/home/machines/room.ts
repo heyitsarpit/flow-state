@@ -315,4 +315,18 @@ export const RoomMachine = machine(Room, ({ S, E, O, C }) => ({
       },
     },
   },
+})).rules(({ S, E, turn }) => ({
+  invariants: {
+    ValidTarget: {
+      in: S.ONLINE,
+      check: ({ memory }) => Number.isFinite(memory.target) && memory.target >= 0,
+    },
+  },
+  turns: {
+    ConnectedOnline: turn({
+      on: E.Connected,
+      check: ({ before, after }) =>
+        after.state.startsWith("ONLINE") && before.context.mode !== undefined,
+    }),
+  },
 }));

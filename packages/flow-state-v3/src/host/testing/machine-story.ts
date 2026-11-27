@@ -1,27 +1,31 @@
 import { Option } from "effect";
 import type { Values } from "../../core/compiled.ts";
 import { LOCAL_PREFIX } from "../../core/identity.ts";
-import { compiledOf } from "../../compiled-of.ts";
 import type { AnyDefinition, Machine } from "../../definition.ts";
 import type { EventOf, Parts } from "../../derive.ts";
 import type { EmitEntryOf } from "../../emit-types.ts";
 import { door, entry } from "../../entry.ts";
+import type { RuleIdsOfMachine } from "../../rules.ts";
 import type { PropsPatchOf } from "../actor-handle.ts";
 import { app, configOf, runtimeSetup } from "../runtime.ts";
 import type { Snapshot } from "../snapshot.ts";
-import { type Cut, run, type StoryRun } from "./run.ts";
+import { type Cut, type RuleSwitch, run, type StoryRun, type Subject } from "./run.ts";
 import { Step, StepData, type WorldWord } from "./steps.ts";
 import {
   type Fixture,
   type ListedEmit,
+  mergeStoryRules,
   type NewName,
   ranBy,
   readRunOptions,
+  registerStorySwitch,
+  type Scripted,
   type Steps,
+  type StoryRulesOptions,
   StoryId,
   SubjectId,
-  type Scripted,
 } from "./story.ts";
+import type { Rule } from "./verdict.ts";
 
 /**
  * A finished machine Story's run: each checkpoint is a cut that also shows its subject's
@@ -37,18 +41,22 @@ export type MachineStoryRun<Names extends string, D extends AnyDefinition> = Sto
  * A scripted run of one local actor of a machine: its subject, made from its input and props as
  * the Story's first step; `send(event)`, `props(values)` and `emits([...])` act on it alone.
  */
-export type MachineStory<Names extends string, D extends AnyDefinition> = Omit<
-  Scripted<Names, D, Cut<D> & Snapshot<D>>,
-  "run"
-> & {
+export type MachineStory<
+  Names extends string,
+  D extends AnyDefinition,
+  RuleIds extends string = never,
+> = Omit<Scripted<Names, D, Cut<D> & Snapshot<D>>, "run"> & {
   // Methods, so two Stories of one machine compare without expanding every word.
-  send(event: EventOf<D>): MachineStory<Names, D>;
-  props(values: PropsPatchOf<D>): MachineStory<Names, D>;
-  emits(emits: ReadonlyArray<EmitEntryOf<D>>): MachineStory<Names, D>;
-  world(...words: ReadonlyArray<WorldWord>): MachineStory<Names, D>;
-  advance(duration: Parameters<typeof StepData.advance>[0]["duration"]): MachineStory<Names, D>;
-  reload(): MachineStory<Names, D>;
-  checkpoint<N extends string>(name: N & NewName<N, Names>): MachineStory<Names | N, D>;
+  rules(options: StoryRulesOptions<RuleIds>): MachineStory<Names, D, RuleIds>;
+  send(event: EventOf<D>): MachineStory<Names, D, RuleIds>;
+  props(values: PropsPatchOf<D>): MachineStory<Names, D, RuleIds>;
+  emits(emits: ReadonlyArray<EmitEntryOf<D>>): MachineStory<Names, D, RuleIds>;
+  world(...words: ReadonlyArray<WorldWord>): MachineStory<Names, D, RuleIds>;
+  advance(
+    duration: Parameters<typeof StepData.advance>[0]["duration"],
+  ): MachineStory<Names, D, RuleIds>;
+  reload(): MachineStory<Names, D, RuleIds>;
+  checkpoint<N extends string>(name: N & NewName<N, Names>): MachineStory<Names | N, D, RuleIds>;
   readonly run: {
     (): Promise<MachineStoryRun<Names, D>>;
     <N extends string>(options: { readonly steps: Steps<N> }): Promise<MachineStoryRun<N, D>>;
@@ -61,6 +69,7 @@ export type MachineStory<Names extends string, D extends AnyDefinition> = Omit<
 
 type MachineOptions<D extends AnyDefinition> = {
   readonly id: string;
+  readonly runRules: ReadonlyArray<Rule>;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted prop takes its default
   readonly props?: PropsPatchOf<D>;
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: a machine Story needs no fixture unless its machine's contracts name services
@@ -82,28 +91,34 @@ type MachineOptions<D extends AnyDefinition> = {
 export const machineStory = entry(
   "Story.machine",
   // RETURN_TYPE: the exported MachineStory contract with no checkpoints yet.
-  <D extends AnyDefinition>(
-    machine: Machine<D>,
-    options: MachineOptions<D>,
-  ): MachineStory<never, D> => {
-    const compiled = compiledOf(machine);
+  <
+    D extends AnyDefinition,
+    const N extends string = never,
+    M extends Machine<D, N> | Machine<D, never, true> = Machine<D, N> | Machine<D, never, true>,
+  >(
+    machine: (Machine<D, N> | Machine<D, never, true>) & M,
+    options: MachineOptions<NoInfer<D>>,
+  ): MachineStory<never, D, RuleIdsOfMachine<M>> => {
+    const machineId = machine.definition.id;
     const entryMachine: Machine = machine;
 
     const setup = runtimeSetup({
       app: app({ id: options.id, machines: { subject: entryMachine } }),
     });
 
-    const actor = { machine: compiled.id, name: `${LOCAL_PREFIX}1` };
+    const actor = { machine: machineId, name: `${LOCAL_PREFIX}1` };
 
-    const subject = {
+    const subject: Subject = {
       config: configOf(setup),
       fixtures: options.fixtures ?? [],
       world: [],
+      runRules: options.runRules,
+      off: { ids: [], all: false },
       focus: Option.some({ actor, slot: Option.none() }),
     };
 
     const created = StepData.create({
-      machine: compiled.id,
+      machine: machineId,
       input: options.input ?? {},
       props: Object.fromEntries(
         Object.entries(options.props ?? {}).filter(([, v]) => v !== undefined),
@@ -111,15 +126,30 @@ export const machineStory = entry(
       remade: true,
     });
 
-    // RETURN_TYPE: each word returns the MachineStory contract with its names so far.
-    const chain = <Names extends string>(steps: ReadonlyArray<Step>): MachineStory<Names, D> => {
-      const next = (step: Step) => chain<Names>([...steps, step]);
+    const initialSwitch: RuleSwitch = { expectBroken: [], off: [], allOff: false };
 
-      return {
+    // RETURN_TYPE: each word returns the MachineStory contract with its names so far.
+    const chain = <Names extends string>(
+      steps: ReadonlyArray<Step>,
+      activeSubject: Subject,
+      activeSwitch: RuleSwitch,
+    ): MachineStory<Names, D, RuleIdsOfMachine<M>> => {
+      const next = (step: Step) => chain<Names>([...steps, step], activeSubject, activeSwitch);
+
+      const builtStory: MachineStory<Names, D, RuleIdsOfMachine<M>> = {
         [StoryId]: options.id,
-        [SubjectId]: subject,
+        [SubjectId]: activeSubject,
         id: options.id,
         steps,
+        rules: entry("Story.machine.rules", (ruleOptions) => {
+          const merged = mergeStoryRules(activeSwitch, ruleOptions);
+
+          return chain<Names>(
+            steps,
+            { ...activeSubject, off: { ids: merged.off, all: merged.allOff } },
+            merged,
+          );
+        }),
         send: entry("Story.machine.send", (event: EventOf<D>) =>
           next(StepData.send({ actor, event })),
         ),
@@ -144,19 +174,28 @@ export const machineStory = entry(
           next(Step.reload({ reattach: true, inflight: "abort" })),
         ),
         checkpoint: entry("Story.machine.checkpoint", (name) =>
-          chain([...steps, StepData.checkpoint({ name })]),
+          chain([...steps, StepData.checkpoint({ name })], activeSubject, activeSwitch),
         ),
-        run: door<MachineStory<Names, D>["run"]>("Story.machine.run", (given: unknown) => {
-          const chosen = readRunOptions(given);
+        run: door<MachineStory<Names, D, RuleIdsOfMachine<M>>["run"]>(
+          "Story.machine.run",
+          (given: unknown) => {
+            const chosen = readRunOptions(given);
 
-          return Option.match(chosen, {
-            onNone: () => run<Names>(subject, options.id, steps, Option.none()),
-            onSome: ({ steps: custom, seed }) => run<Names>(subject, options.id, custom, seed),
-          }).then(ranBy<Names, D, Cut<D> & Snapshot<D>>);
-        }),
+            return Option.match(chosen, {
+              onNone: () =>
+                run<Names>(activeSubject, options.id, steps, Option.none(), activeSwitch),
+              onSome: ({ steps: custom, seed }) =>
+                run<Names>(activeSubject, options.id, custom, seed, activeSwitch),
+            }).then(ranBy<Names, D, Cut<D> & Snapshot<D>>);
+          },
+        ),
       };
+
+      registerStorySwitch(builtStory, activeSwitch);
+
+      return builtStory;
     };
 
-    return chain([created]);
+    return chain([created], subject, initialSwitch);
   },
 );

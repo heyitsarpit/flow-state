@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { MenuAction } from "../../fixtures/kanban/machines/menu-action.ts";
 import { Workspaces, WorkspaceFake } from "../../fixtures/kanban/server/workspace.ts";
+import { runRules } from "../../fixtures/rules.ts";
 import { definition, Flow, machine } from "../../src/index.ts";
 import { Story } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
@@ -39,6 +40,7 @@ describe("an ended subroutine's write (Changes R17)", () => {
         id: "kanban/archive-left",
         input: { card: "c1" },
         fixtures: [WorkspaceFake],
+        runRules,
       })
         .world(Workspaces.archive.hold())
         .send(Host.E.Start())

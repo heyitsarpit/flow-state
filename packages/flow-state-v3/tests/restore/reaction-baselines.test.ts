@@ -2,7 +2,6 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
-import { checked } from "../rules/rules.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 
 // A counter whose count a badge hears; both are kept across reloads.
@@ -115,7 +114,11 @@ const counter = actorRef(CounterMachine, "c");
 const firstWorld = async () => {
   const badge = actorRef(FirstRelease, "b");
 
-  const run = await Story.app(setupOf(FirstRelease), { id: "release/first", fixtures: [] })
+  const run = await Story.app(setupOf(FirstRelease), {
+    id: "release/first",
+    fixtures: [],
+    runRules: [],
+  })
     .ensure(counter)
     .ensure(badge)
     .send(counter, Counter.E.Set({ n: 1 }))
@@ -134,15 +137,17 @@ const nextRelease = async (release: keyof typeof releases) => {
   const machineOf = releases[release];
   const badge = actorRef(machineOf, "b");
 
-  const run = checked(
-    await Story.app(setupOf(machineOf), { id: `release/${release}`, fixtures: [] })
-      .world(...[...first.stored].map(([key, text]) => Fake.storage.put(key, text)))
-      .reload()
-      .ensure(counter)
-      .ensure(badge)
-      .checkpoint("restored")
-      .run(),
-  );
+  const run = await Story.app(setupOf(machineOf), {
+    id: `release/${release}`,
+    fixtures: [],
+    runRules: [],
+  })
+    .world(...[...first.stored].map(([key, text]) => Fake.storage.put(key, text)))
+    .reload()
+    .ensure(counter)
+    .ensure(badge)
+    .checkpoint("restored")
+    .run();
 
   return { first: first.memory, restored: run.checkpoints.restored.read(badge)?.memory };
 };

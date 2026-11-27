@@ -144,7 +144,7 @@ const step = (at: Expression, segment: Segment) =>
 
 // The offset of the key a path ends at, read down from an expression; none when a step is
 // computed or missing.
-const follow = (from: Expression, path: ReadonlyArray<Segment>, consts: Consts) =>
+const followDirect = (from: Expression, path: ReadonlyArray<Segment>, consts: Consts) =>
   path.reduce<Option.Option<Stepped>>(
     (reached, segment, i) =>
       Option.flatMap(i === 0 ? Option.some({ value: from, start: from.start }) : reached, (at) =>
@@ -153,12 +153,33 @@ const follow = (from: Expression, path: ReadonlyArray<Segment>, consts: Consts) 
     Option.none(),
   );
 
+const follow = (from: Expression, path: ReadonlyArray<Segment>, consts: Consts) => {
+  const direct = followDirect(from, path, consts);
+
+  if (Option.isSome(direct) || path[0] !== "rules") return direct;
+
+  return followDirect(from, path.slice(1), consts);
+};
+
 const lineAt = (text: string, offset: number) => text.slice(0, offset).split("\n").length;
 
-// A machine's definition path: its body first, then its definition's config; any other value's
-// own init.
-const rootsOf = (init: Expression) => {
-  const written = writtenArguments(bare(init));
+// A machine's definition path: its rules build if chained, its body first, then its definition's
+// config; any other value's own init.
+// RETURN_TYPE: recursive through chained `.rules(...)` calls.
+const rootsOf = (init: Expression): ReadonlyArray<Expression> => {
+  const node = bare(init);
+
+  if (
+    node.type === "CallExpression" &&
+    node.callee.type === "MemberExpression" &&
+    !node.callee.computed &&
+    node.callee.property.type === "Identifier" &&
+    node.callee.property.name === "rules"
+  ) {
+    return [...writtenArguments(node).toReversed(), ...rootsOf(node.callee.object)];
+  }
+
+  const written = writtenArguments(node);
 
   return written.length === 0 ? [init] : written.toReversed();
 };

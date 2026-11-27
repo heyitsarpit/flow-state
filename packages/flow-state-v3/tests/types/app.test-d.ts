@@ -49,7 +49,7 @@ const shopSetup = runtimeSetup({
 const rent = actorRef(RentMachine, "r1");
 const plain = actorRef(PlainMachine, "p1");
 
-const shopStory = Story.app(shopSetup, { id: "types/app/shop", fixtures: [] });
+const shopStory = Story.app(shopSetup, { id: "types/app/shop", fixtures: [], runRules: [] });
 declare const shopRun: Awaited<ReturnType<ReturnType<typeof shopStory.checkpoint<"a">>["run"]>>;
 declare const named: StoryRun<"a" | "b">;
 

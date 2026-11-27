@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { authIdleSetup, idleOf, mainIdle } from "../app.ts";
 import { AuthSession } from "../machines/session.ts";
 import { Profiles } from "../server/profiles.ts";
@@ -11,7 +12,7 @@ const ELIF = "elif@kamp.us";
  * clock 0 lands signed in and starts her session's idle wait.
  */
 export const idleStory = (id: string) =>
-  Story.app(authIdleSetup, { id, fixtures: [AuthFake, ProfileFake] })
+  Story.app(authIdleSetup, { id, fixtures: [AuthFake, ProfileFake], runRules })
     .world(Profiles.saved({ email: ELIF, handle: "elif" }))
     .ensure(mainIdle)
     .send(mainIdle, AuthSession.E.SignedIn());
@@ -91,6 +92,7 @@ export const idleRefusedSignOut = idleStory("sign-in/idle-refused-sign-out")
 export const idleSignInRefused = Story.app(authIdleSetup, {
   id: "sign-in/idle-sign-in-refused",
   fixtures: [AuthFake, ProfileFake],
+  runRules,
 })
   .world(Profiles.saved({ email: ELIF, handle: "elif" }))
   .ensure(mainIdle)

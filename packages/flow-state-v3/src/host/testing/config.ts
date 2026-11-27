@@ -12,11 +12,15 @@ import type { App } from "../runtime.ts";
 export const ConfigId = "~flow-state/Config";
 
 /**
- * The warnings a project silences: for each warning's reason, the ids it is silenced for, each the
- * id its finding's path starts with (a transaction's for `SharedTransaction`, else the machine's or
- * fragment's).
+ * The warnings a project config may silence: for each warning's reason, the ids it is silenced
+ * for, each the id its finding's path starts with (a transaction's for `SharedTransaction`, else
+ * the machine's or fragment's).
  */
-export type Silence = { readonly [R in WarningReason]?: ReadonlyArray<string> };
+export type Silence = {
+  readonly [
+    R in Exclude<WarningReason, "RuleSubjectUnreachable" | "RulesBypassed">
+  ]?: ReadonlyArray<string>;
+};
 
 /**
  * A project's Flow config: its apps, each with the files its Stories are in, the files of Stories

@@ -2,7 +2,7 @@ import { expect } from "vite-plus/test";
 import { Step, type Scripted, type StoryRun } from "../../src/host/testing/index.ts";
 import { render, TraceRecord } from "../../src/host/trace.ts";
 import { type Machine, RuntimeDefaults } from "../../src/index.ts";
-import { checked } from "./rules.ts";
+import { brokenOf } from "./rules.ts";
 
 const disposals = (run: StoryRun, open: number) =>
   run.trace.events.filter(
@@ -20,7 +20,8 @@ const disposals = (run: StoryRun, open: number) =>
 export const played = async <Names extends string, C>(
   story: Scripted<Names, Machine["definition"], C>,
 ) => {
-  const run = checked(await story.run());
+  const run = await story.run();
+  expect(brokenOf(run)).toEqual([]);
   const again = await story.run();
 
   expect(render(again.trace, "text")).toBe(render(run.trace, "text"));
@@ -35,7 +36,8 @@ export const played = async <Names extends string, C>(
     ? [...story.steps, bound]
     : [...story.steps, Step.disposeRuntime({ forget: false }), bound];
 
-  const ended = checked(await story.run({ steps }));
+  const ended = await story.run({ steps });
+  expect(brokenOf(ended)).toEqual([]);
 
   expect(disposals(ended, reloads + 1)).toBe(1);
 

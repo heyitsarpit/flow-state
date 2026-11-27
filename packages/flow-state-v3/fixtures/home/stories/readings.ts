@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { homeReadingsSetup, loungeCard } from "../app.ts";
 import { Thermometer } from "../machines/thermometer.ts";
@@ -12,6 +13,7 @@ import { Sensors } from "../server/sensors.ts";
 export const cardUsual = Story.app(homeReadingsSetup, {
   id: "home/card-usual",
   fixtures: [SensorsFake],
+  runRules,
 })
   .ensure(loungeCard)
   .checkpoint("shown")
@@ -26,6 +28,7 @@ export const cardUsual = Story.app(homeReadingsSetup, {
 export const cardOffline = Story.app(homeReadingsSetup, {
   id: "home/card-offline",
   fixtures: [SensorsFake],
+  runRules,
 })
   .world(Fake.network.offline())
   .ensure(loungeCard)
@@ -38,6 +41,7 @@ export const cardOffline = Story.app(homeReadingsSetup, {
 export const disposedMidRead = Story.app(homeReadingsSetup, {
   id: "home/disposed-mid-read",
   fixtures: [SensorsFake],
+  runRules,
 })
   .world(Sensors.reading.hold())
   .ensure(loungeCard)
@@ -56,6 +60,7 @@ export const disposedMidRead = Story.app(homeReadingsSetup, {
 export const releaseMeetsSchedule = Story.app(homeReadingsSetup, {
   id: "home/release-meets-schedule",
   fixtures: [SensorsFakeSteadfast],
+  runRules,
 })
   .world(Sensors.reading.hold())
   .ensure(loungeCard)
@@ -72,7 +77,11 @@ export const releaseMeetsSchedule = Story.app(homeReadingsSetup, {
  */
 export const readingsSamples = samplesOf({
   id: "home-readings",
-  story: Story.app(homeReadingsSetup, { id: "home-readings/samples", fixtures: [SensorsFake] }),
+  story: Story.app(homeReadingsSetup, {
+    id: "home-readings/samples",
+    fixtures: [SensorsFake],
+    runRules,
+  }),
   names: { setup: "homeReadingsSetup", fixtures: ["SensorsFake"] },
   actors: { loungeCard },
   servers: { Sensors },

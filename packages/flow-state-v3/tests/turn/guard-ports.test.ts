@@ -63,7 +63,7 @@ const setup = runtimeSetup({ app: app({ id: "ports", machines: { pad: PadMachine
 describe("guard ports (Machines O1, O4)", () => {
   it("Machines O1, O4: the host's filling answers on its own memory; the optional port it leaves unfilled allows", async () => {
     const run = await played(
-      Story.app(setup, { id: "ports/pad", fixtures: [] })
+      Story.app(setup, { id: "ports/pad", fixtures: [], runRules: [] })
         .ensure(pad)
         .send(pad, Pad.E.Write({ text: "short" }))
         .checkpoint("fits")

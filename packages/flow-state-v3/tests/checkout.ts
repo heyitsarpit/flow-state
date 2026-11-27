@@ -7,6 +7,7 @@ import { ShopFake, ShopFakeSteadfast } from "../fixtures/services/shop/server/la
 import { ShopLive } from "../fixtures/services/shop/adapters/shop.ts";
 import { RuntimeDefaults, runtimeSetup } from "../src/index.ts";
 import { shopStory } from "../fixtures/shop/stories/usual.ts";
+import { runRules } from "../fixtures/rules.ts";
 import type { Evidence } from "../src/host/inspect.ts";
 import { type Cut, Story, type StoryRun, type WorldWord } from "../src/host/testing/index.ts";
 import { TraceRecord } from "../src/host/trace.ts";
@@ -36,7 +37,7 @@ export const PAY_DEADLINE = "60 seconds";
  * The checkout app over the port fake whose confirm the network never interrupts.
  */
 export const steadfastStory = (id: string) =>
-  Story.app(shopSetup, { id, fixtures: [ShopFakeSteadfast] });
+  Story.app(shopSetup, { id, fixtures: [ShopFakeSteadfast], runRules });
 
 /**
  * The checkout app with captures coalesced over the default capture interval, as the default host
@@ -50,7 +51,7 @@ export const coalescedStory = (id: string) =>
       scope: "shop",
       persistence: { captureMs: Duration.toMillis(RuntimeDefaults.captureInterval) },
     }),
-    { id, fixtures: [ShopFake] },
+    { id, fixtures: [ShopFake], runRules },
   );
 
 /**

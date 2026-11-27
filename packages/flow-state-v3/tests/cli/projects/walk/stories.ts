@@ -9,4 +9,5 @@ import { walk } from "./app.ts";
 export const idle = Story.app(runtimeSetup({ app: walk, services: Layer.empty }), {
   id: "walk/idle",
   fixtures: [],
+  runRules: [],
 }).checkpoint("started");

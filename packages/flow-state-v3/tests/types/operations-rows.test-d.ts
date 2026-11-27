@@ -384,7 +384,7 @@ describe("Operations O6: write rows carry attempt, progress, and serialize outst
       },
     }));
 
-    expectTypeOf(okMachine).toEqualTypeOf<Machine<typeof OrderOps>>();
+    expectTypeOf(okMachine).toEqualTypeOf<Machine<typeof OrderOps, never, true>>();
 
     machine(OrderOps, ({ S, O }) => ({
       default: S.READY,

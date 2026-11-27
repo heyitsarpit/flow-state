@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Profiles } from "../server/profiles.ts";
 import { AuthFake, ProfileFake } from "../server/layer.ts";
 import { authReauthSetup, reauthSession } from "../grown-app.ts";
@@ -9,7 +10,7 @@ import { AuthSession } from "../machines/session.ts";
  * here.
  */
 export const reauthing = (id: string) =>
-  Story.app(authReauthSetup, { id, fixtures: [AuthFake, ProfileFake] })
+  Story.app(authReauthSetup, { id, fixtures: [AuthFake, ProfileFake], runRules })
     .world(Profiles.saved({ email: "elif@kamp.us", handle: "elif" }))
     .ensure(reauthSession)
     .send(reauthSession, AuthSession.E.SignedIn())

@@ -1,5 +1,6 @@
 import { Duration } from "effect";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { chatSetup, general, hub, me, random } from "../app.ts";
 import { Account } from "../machines/account.ts";
@@ -18,7 +19,11 @@ import {
  * The chat app over its port fakes, with no steps yet.
  */
 export const chatStory = (id: string) =>
-  Story.app(chatSetup, { id, fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake] });
+  Story.app(chatSetup, {
+    id,
+    fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    runRules,
+  });
 
 /**
  * Ada signed in, with the sidebar and the general thread open.
@@ -182,6 +187,7 @@ export const releaseOverdue = signedIn(
   Story.app(chatSetup, {
     id: "chat/release-overdue",
     fixtures: [HistoryFakeSteadfast, MessagesFake, AssistantFake, UploadsFake],
+    runRules,
   }),
 )
   .world(Chat.history.hold())
@@ -305,6 +311,7 @@ export const missingHistory = () =>
     id: "chat/missing-history",
     // @ts-expect-error Operations O1: a setup that lacks a listed service does not compile
     fixtures: [MessagesFake, AssistantFake],
+    runRules,
   })
     .ensure(me)
     .checkpoint("booted");

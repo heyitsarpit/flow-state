@@ -1,4 +1,5 @@
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { mainAvatar, mainByline, teamStatus, workspaceGrownSetup } from "../app.ts";
 import {
   acme,
@@ -21,7 +22,11 @@ import { IdentityFake, WorkspaceFake } from "../server/layer.ts";
  * The grown workspace over its identity and workspace fakes, with no steps yet.
  */
 export const grownStory = (id: string) =>
-  Story.app(workspaceGrownSetup, { id, fixtures: [IdentityFake, WorkspaceFake] });
+  Story.app(workspaceGrownSetup, {
+    id,
+    fixtures: [IdentityFake, WorkspaceFake],
+    runRules,
+  });
 
 const signInAda = Session.E.SignIn({ user: "ada" });
 

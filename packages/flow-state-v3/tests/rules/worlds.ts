@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { LIMITS } from "../limits.ts";
 import { Step, type Scripted } from "../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
-import { checked } from "./rules.ts";
+import { brokenOf } from "./rules.ts";
 import { openFor } from "./sweep.ts";
 
 type Ensure = Extract<Step, { readonly _tag: "ensure" }>;
@@ -26,7 +26,8 @@ export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted
         `${story.id}: under another seed, so other session ids and a shuffled load order, it keeps every rule (WriteLanes I6)`,
         async () => {
           const first = await story.run();
-          const other = checked(await story.run({ steps: story.steps, seed: 2 }));
+          const other = await story.run({ steps: story.steps, seed: 2 });
+          expect(brokenOf(other)).toEqual([]);
 
           const mints = (run: typeof first) =>
             run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
@@ -69,7 +70,8 @@ export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted
             Step.advance({ duration: RuntimeDefaults.disposalBound }),
           ];
 
-          const run = checked(await story.run({ steps }));
+          const run = await story.run({ steps });
+          expect(brokenOf(run)).toEqual([]);
 
           expect(Object.keys(run.checkpoints)).toContain("~reloaded");
         },

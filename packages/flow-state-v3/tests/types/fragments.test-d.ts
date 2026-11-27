@@ -63,7 +63,7 @@ describe("a placed fragment's tokens and fillings (Machines O1, O8)", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Note>>();
+    ).toEqualTypeOf<Machine<typeof Note, never, true>>();
 
     void machine(Note, ({ S }) => ({
       default: S.OPEN,
@@ -182,19 +182,19 @@ describe("a listed cancel's disposal option (Changes R16)", () => {
 
 describe("Story.fragment (Testing O1)", () => {
   it("takes a trait or a subroutine, and refuses a machine", () => {
-    expectTypeOf(Story.fragment(ThreeDSecure, { id: "types/fragment-subroutine" })).toEqualTypeOf<
-      FragmentStory<typeof ThreeDSecure>
-    >();
-    expectTypeOf(Story.fragment(Sensor, { id: "types/fragment-trait" })).toEqualTypeOf<
-      FragmentStory<typeof Sensor>
-    >();
+    expectTypeOf(
+      Story.fragment(ThreeDSecure, { id: "types/fragment-subroutine", runRules: [] }),
+    ).toEqualTypeOf<FragmentStory<typeof ThreeDSecure>>();
+    expectTypeOf(
+      Story.fragment(Sensor, { id: "types/fragment-trait", runRules: [] }),
+    ).toEqualTypeOf<FragmentStory<typeof Sensor>>();
 
     const M = machine(definition({ id: "Types/M", states: ["A"], events: {} }), ({ S }) => ({
       default: S.A,
     }));
 
     // @ts-expect-error Testing O1: handing the wrong kind of subject to a constructor is a type error
-    Story.fragment(M, { id: "types/fragment-machine" });
+    Story.fragment(M, { id: "types/fragment-machine", runRules: [] });
   });
 });
 
@@ -349,7 +349,7 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Host>>();
+    ).toEqualTypeOf<Machine<typeof Host, never, true>>();
 
     void machine(Host, ({ S }) => ({
       default: S.IDLE,
@@ -406,7 +406,7 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Form>>();
+    ).toEqualTypeOf<Machine<typeof Form, never, true>>();
     void machine(Form, ({ S }) => ({
       default: S.OPEN,
       // @ts-expect-error Machines O1: a callback that is not `Flow.optional` is filled
@@ -435,7 +435,7 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Room>>();
+    ).toEqualTypeOf<Machine<typeof Room, never, true>>();
 
     void machine(Room, ({ S, E }) => ({
       default: S.OFFLINE,
@@ -479,13 +479,13 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
         default: S.OPEN,
         traits: { reset: { resetOn: ({ memory }) => memory.q } },
       })),
-    ).toEqualTypeOf<Machine<typeof Holder>>();
+    ).toEqualTypeOf<Machine<typeof Holder, never, true>>();
     // @ts-expect-error Machines O1: a reset placement's selector is filled
     void machine(Holder, ({ S }) => ({ default: S.OPEN }));
   });
 
   it("a fragment Story's `enter` takes the fragment's Input, `send` its events, `run` its checkpoints", async () => {
-    const story = Story.fragment(ThreeDSecure, { id: "types/fragment-typed" })
+    const story = Story.fragment(ThreeDSecure, { id: "types/fragment-typed", runRules: [] })
       .enter({ intentId: "pi_1" })
       .send(ThreeDSecure.E.Answered({ authId: "a" }))
       .checkpoint("answered");
@@ -493,9 +493,9 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
     const run = await story.run();
 
     expectTypeOf<keyof typeof run.checkpoints>().toEqualTypeOf<"answered">();
-    expectTypeOf(Story.fragment(ThreeDSecure, { id: "types/fragment-again" })).toEqualTypeOf<
-      FragmentStory<typeof ThreeDSecure>
-    >();
+    expectTypeOf(
+      Story.fragment(ThreeDSecure, { id: "types/fragment-again", runRules: [] }),
+    ).toEqualTypeOf<FragmentStory<typeof ThreeDSecure>>();
     expectTypeOf(evidenceOf(run, ThreeDSecure.exits.Passed)[0]?.exit).toEqualTypeOf<
       "Passed" | undefined
     >();
@@ -506,7 +506,12 @@ describe("a fragment's typed face (Machines O1; Types R9)", () => {
     evidenceOf(run, ThreeDSecure.exits.Escaped);
     // @ts-expect-error Testing O1: a checkpoint the Story never names
     void run.checkpoints.missing;
+    const badFrag = Story.fragment(ThreeDSecure, { id: "types/fragment-bad", runRules: [] });
+
+    expectTypeOf<Parameters<typeof badFrag.enter>>().toEqualTypeOf<
+      [input: { readonly intentId: string }]
+    >();
     // @ts-expect-error Testing O1: `enter` takes the fragment's Input
-    Story.fragment(ThreeDSecure, { id: "types/fragment-bad" }).enter({ intent: "pi_1" });
+    void badFrag.enter({ intent: "pi_1" });
   });
 });

@@ -1,15 +1,22 @@
 // @effect-diagnostics unstableApiUsage:off -- the CLI is built on effect/cli and its Path service, which Effect marks unstable; chosen over parsing argv by hand.
-import { Console, Data, Effect, Layer, Option, Path } from "effect";
+import { Console, Data, Effect, Layer, Option, Path, Result } from "effect";
 import { Argument, CliOutput, Command, Flag } from "effect/cli";
 import { type FlowError, flowError } from "../../error.ts";
 import { escaped, renderAll, renderWords } from "../../render.ts";
 import { type RunFault, runFaultDetails, type StoryRun } from "../testing/run.ts";
+import { StoryFailed } from "../testing/verdict.ts";
 import { recentTraceLines } from "../trace-text.ts";
 import { actorDisplayName, type JsonValue } from "../trace-sanitize.ts";
 import { type StepRange, traceViewOfTrace, type TraceViewOptions } from "../trace-view.ts";
 import { render } from "../trace.ts";
 import { check } from "./check.ts";
 import { discover, type Found } from "./discover.ts";
+import {
+  emitStoryVerdictFailure,
+  emitTraceVerdictFailure,
+  explain,
+  storyRunData,
+} from "./explain.ts";
 import {
   commandLeafOf,
   printFailureEnvelope,
@@ -233,9 +240,15 @@ const buildStoryRunRefusal = (
   });
 };
 
+const targetId = Argument.String("id").pipe(
+  Argument.withDescription("The machine or fragment definition id"),
+);
+
 const runOnce = (command: "story run" | "trace", story: Found, includePartialData: boolean) =>
   Effect.mapError(story.run, (fault) =>
-    buildStoryRunRefusal(command, story, fault, includePartialData),
+    fault instanceof StoryFailed
+      ? fault
+      : buildStoryRunRefusal(command, story, fault, includePartialData),
   );
 
 const formatStoryRunPass = (id: string, ran: StoryRun<string>) => {
@@ -289,30 +302,24 @@ const run = Command.make(
   ({ projectRoot, storyId, format }) =>
     Effect.gen(function* () {
       const story = yield* find(projectRoot, storyId);
-      const ran = yield* runOnce("story run", story, true);
+      const outcome = yield* Effect.result(runOnce("story run", story, true));
+
+      if (Result.isFailure(outcome)) {
+        if (outcome.failure instanceof StoryFailed) {
+          return yield* emitStoryVerdictFailure(story, outcome.failure, format);
+        }
+
+        return yield* Effect.fail(outcome.failure);
+      }
+
+      const ran = outcome.success;
 
       if (format === "json") {
-        const view = traceViewOfTrace(ran.trace, ran.checkpoints);
-
-        yield* writeJsonOut("story run", "completed", {
-          story: escaped(story.id),
-          status: "ok",
-          steps: view.summary.steps,
-          turns: view.summary.turns,
-          denials: view.summary.denials,
-          issues: view.summary.issues,
-          checkpoints: view.checkpoints.map((cp) => ({
-            name: cp.name,
-            seq: cp.seq,
-            now: cp.now,
-            actors: Object.entries(cp.actors).map(([actor, snap]) => ({
-              actor,
-              state: snap.state,
-            })),
-            unsettled: ran.checkpoints[cp.name]?.unsettled.length ?? 0,
-          })),
-          failure: null,
-        });
+        yield* writeJsonOut(
+          "story run",
+          "completed",
+          storyRunData(story.id, "completed", ran, null),
+        );
 
         return;
       }
@@ -339,8 +346,18 @@ const trace = Command.make(
       const parsedStep = yield* parseStepRange(step);
       const validLimit = yield* validateLimit(limit);
       const story = yield* find(projectRoot, storyId);
-      const ran = yield* runOnce("trace", story, false);
       const viewOptions = buildTraceOptions(parsedStep, actor, issues, all, full);
+      const outcome = yield* Effect.result(runOnce("trace", story, false));
+
+      if (Result.isFailure(outcome)) {
+        if (outcome.failure instanceof StoryFailed) {
+          return yield* emitTraceVerdictFailure(outcome.failure, viewOptions, validLimit, format);
+        }
+
+        return yield* Effect.fail(outcome.failure);
+      }
+
+      const ran = outcome.success;
 
       if (format === "json") {
         yield* writeJsonOut(
@@ -365,9 +382,16 @@ const checked = Command.make(
   (options) => check(options),
 ).pipe(Command.withDescription("Check every app the config lists and print each finding"));
 
+const explained = Command.make(
+  "explain",
+  { projectRoot, id: targetId, format: formatFlag },
+  (options) => explain(options),
+).pipe(Command.withDescription("Print declared rules and terminals for a machine or fragment id"));
+
 const flow = Command.make("flow").pipe(
   Command.withSubcommands([
     checked,
+    explained,
     Command.make("story").pipe(
       Command.withDescription("List and run Stories"),
       Command.withSubcommands([list, run]),
@@ -432,6 +456,7 @@ export const main = (argv: ReadonlyArray<string>) => {
     Effect.provide(presenterLayer),
     Effect.as(0),
     Effect.catchTag("ChecksFailed", () => Effect.succeed(1)),
+    Effect.catchTag("StoryVerdictFailed", () => Effect.succeed(1)),
     Effect.catchTag("StoryRunRefused", ({ command: cmd, error, data, text }) =>
       wantsJson ? printFailureEnvelope(cmd, error, data) : Effect.as(Console.error(text), 2),
     ),

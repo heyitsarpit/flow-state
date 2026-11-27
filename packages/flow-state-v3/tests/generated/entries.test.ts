@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { samples } from "../../fixtures/chat/stories/samples.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { generate, Step } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
+import { brokenOf } from "../rules/rules.ts";
 
 // Operations T1 and T2 on the real runtime: generated sequences of the read cues a chat user can
 // cause (joins, opens, refreshes, posts heard, leaves, sends and their echoes, sign-outs and closes
@@ -15,10 +15,13 @@ import { checked } from "../rules/rules.ts";
 
 const SEEDS = Array.from({ length: 40 }, (_, n) => n + 1);
 
-const runs = SEEDS.map((seed) => ({
-  seed,
-  run: checked(generate(samples, { drawing: "usual", seed }).run),
-}));
+const runs = SEEDS.map((seed) => {
+  const run = generate(samples, { drawing: "usual", seed }).run;
+
+  expect(brokenOf(run)).toEqual([]);
+
+  return { seed, run };
+});
 
 const leaves = (run: (typeof runs)[number]["run"]) =>
   new Set(

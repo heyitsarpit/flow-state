@@ -6,7 +6,6 @@ import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { lostThenReload } from "../../fixtures/transfers/stories/usual.ts";
 import { type Cut, Step } from "../../src/host/testing/index.ts";
 import { render, type TraceEvent, TraceRecord } from "../../src/host/trace.ts";
-import { checked } from "../rules/rules.ts";
 
 // The hold read off a work record's one transfer head; a change to its format fails the decode.
 const TransferHead = Schema.fromJsonString(
@@ -57,7 +56,7 @@ const row = (cut: Cut, transferId: string) => {
 
 describe("A run's trace (Stories R16)", () => {
   it("shows each step, request, ending and store write of a lost answer and a reload, in order (Stories I20); the lost answer reads unknown after the reload and reached the bank once (Restore R3, I6)", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
     const { sending, reloaded } = run.checkpoints;
 
     expect(row(sending, "t1")).toEqual(
@@ -114,7 +113,7 @@ describe("A run's trace (Stories R16)", () => {
   });
 
   it("WriteAhead R5, Records Types HeadShape: a work record holds its head Held once it is Held, a restored one included", async () => {
-    const { reloaded } = checked(await lostThenReload.run()).checkpoints;
+    const { reloaded } = (await lostThenReload.run()).checkpoints;
 
     const works = [...reloaded.records.stored].filter(([key]) => key.startsWith("work/"));
 
@@ -129,7 +128,7 @@ describe("A run's trace (Stories R16)", () => {
   });
 
   it("names the ending's Attempt as the request's idempotency key (WriteLanes R5)", async () => {
-    const { trace } = checked(await lostThenReload.run());
+    const { trace } = await lostThenReload.run();
 
     const keys = trace.events.flatMap((e) =>
       TraceRecord.$is("Request")(e.record) ? [e.record.input["key"]] : [],
@@ -145,7 +144,7 @@ describe("A run's trace (Stories R16)", () => {
   });
 
   it("stamps a run-wide sequence from 1 with no gap, and its evidence is run.evidence (Stories I20)", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
 
     expect(run.trace.events.map((e) => e.sequence)).toEqual(run.trace.events.map((_, n) => n + 1));
     expect(
@@ -156,15 +155,15 @@ describe("A run's trace (Stories R16)", () => {
   });
 
   it("is the same for two runs of one Story (Stories I21)", async () => {
-    const first = checked(await lostThenReload.run());
-    const second = checked(await lostThenReload.run());
+    const first = await lostThenReload.run();
+    const second = await lostThenReload.run();
 
     expect(second.trace).toEqual(first.trace);
     expect(render(second.trace, "text")).toBe(render(first.trace, "text"));
   });
 
   it("prints as text, kept as a change detector only", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
 
     await expect(render(run.trace, "text")).toMatchFileSnapshot("./lost-then-reload.trace.txt");
     expect(render(run.trace, "raw")).toContain("   1 main:1 task ");

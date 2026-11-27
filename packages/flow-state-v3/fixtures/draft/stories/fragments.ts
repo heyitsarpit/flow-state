@@ -1,4 +1,5 @@
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Images } from "../server/images.ts";
 import { DocsFake, ImagesFake } from "../server/layer.ts";
 import { sectioned, sectionsSetup } from "../grown-app.ts";
@@ -8,7 +9,7 @@ import { Document } from "../machines/document.ts";
  * The grown draft app over its documents fake: every sections Story starts here.
  */
 export const sectionsStory = (id: string) =>
-  Story.app(sectionsSetup, { id, fixtures: [DocsFake, ImagesFake] });
+  Story.app(sectionsSetup, { id, fixtures: [DocsFake, ImagesFake], runRules });
 
 /**
  * The plan open with three sections, an image going up in the second.

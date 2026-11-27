@@ -66,8 +66,7 @@ export const makeEntrySlots = (tx: Tx, ledger: LedgerSteps, parts: SlotParts) =>
       slot,
     );
 
-    if (slots.size === 0) tx.drop("slots", h.life);
-    else tx.put("slots", h.life, slots);
+    tx.setSlots(h.life, slots);
   };
 
   const waitersOf = (key: EntryKey) =>

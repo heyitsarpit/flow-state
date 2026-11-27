@@ -2,6 +2,7 @@ import { ImagesLive } from "../adapters/images.ts";
 import { Effect, Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -283,7 +284,7 @@ export const documentOf = (n: number) => actorRef(DocumentMachine, { id: `doc-${
  * The tagging release over the store a release left, as a Story with no steps yet.
  */
 export const taggedOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(taggedSetup, { id, fixtures: [DocsFake, ImagesFake] })
+  Story.app(taggedSetup, { id, fixtures: [DocsFake, ImagesFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -291,7 +292,7 @@ export const taggedOver = (id: string, stored: ReadonlyMap<string, string>) =>
  * The sharing release over the store a release left, as a Story with no steps yet.
  */
 export const sharedOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(sharedSetup, { id, fixtures: [DocsFake, ImagesFake] })
+  Story.app(sharedSetup, { id, fixtures: [DocsFake, ImagesFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -302,6 +303,7 @@ export const sharedOver = (id: string, stored: ReadonlyMap<string, string>) =>
 export const saveOut = Story.app(documentSetup, {
   id: "draft/release-save-out",
   fixtures: [DocsFake, ImagesFake],
+  runRules,
 })
   .ensure(plan)
   .send(plan, Document.E.Open())
@@ -325,6 +327,7 @@ export const manyEdited = (n: number) =>
       Story.app(documentSetup, {
         id: `draft/release-many-${String(n)}`,
         fixtures: [DocsFake, ImagesFake],
+        runRules,
       }),
     )
     .checkpoint("edited");
@@ -462,7 +465,7 @@ export const revisionPlan = actorRef(RevisionDocumentMachine, { id: "doc-1" });
  * The revision release over the store a release left, as a Story with no steps yet.
  */
 export const revisionOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(revisionSetup, { id, fixtures: [DocsFake, ImagesFake] })
+  Story.app(revisionSetup, { id, fixtures: [DocsFake, ImagesFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -494,6 +497,7 @@ export const releaseSamples = samplesOf({
   story: Story.app(documentSetup, {
     id: "draft-releases/samples",
     fixtures: [DocsFake, ImagesFake],
+    runRules,
   }),
   names: { setup: "documentSetup", fixtures: ["DocsFake", "ImagesFake"] },
   actors: { plan },

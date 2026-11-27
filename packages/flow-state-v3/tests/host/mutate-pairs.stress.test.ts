@@ -3,8 +3,8 @@ import { account } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { checkoutSteps } from "../../fixtures/shop/stories/usual.ts";
-import { Fake, StoryFailed } from "../../src/host/testing/index.ts";
-import { breachesOf } from "../rules/rules.ts";
+import { Fake, StoryScriptFault } from "../../src/host/testing/index.ts";
+import { brokenOf } from "../rules/rules.ts";
 
 // Every pair of mutations on one identity (Records T2, "every single mutation and every pair on
 // one identity"), one row per first kind, under the stress flag, over the two saved worlds the
@@ -36,7 +36,8 @@ describe("pairs of mutations (Records T2)", () => {
             .reload()
             .run()
             .catch((e: unknown) => {
-              if (e instanceof StoryFailed && e.problem.includes("no record")) return undefined;
+              if (e instanceof StoryScriptFault && e.problem.includes("no record"))
+                return undefined;
               throw e;
             });
 
@@ -44,7 +45,7 @@ describe("pairs of mutations (Records T2)", () => {
 
           if (run !== undefined)
             broken.push(
-              ...breachesOf(run).map((b) => `${String(kinds[first])} then ${then}: ${b}`),
+              ...brokenOf(run).map((b) => `${String(kinds[first])} then ${then}: ${b.summary}`),
             );
         }
 

@@ -1,5 +1,6 @@
 import { Duration } from "effect";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Stepper, StepperMachine } from "../machines/stepper.ts";
 
 const E = Stepper.E;
@@ -8,7 +9,7 @@ const E = Stepper.E;
  * A field its view made with these props.
  */
 export const fieldStory = (id: string, props: Partial<typeof Stepper.Props.Type> = {}) =>
-  Story.machine(StepperMachine, { id, props });
+  Story.machine(StepperMachine, { id, props, runRules });
 
 const by = (n: number) => ({ name: "Change", payload: { by: n } }) as const;
 
@@ -270,6 +271,27 @@ export const stress = Array.from({ length: 150 }, (_, n) => n)
   .story.checkpoint("end");
 
 /**
+ * Clean ruled stepper run: holds, releases, types, disables safely, and blurs without breaking any rule.
+ */
+export const stepperRuledUsual = Story.machine(StepperMachine, {
+  id: "number-input/ruled-usual",
+  props: { value: 5, min: 0, max: 20, step: 1, wheel: true },
+  runRules,
+})
+  .send(Stepper.E.Press({ direction: 1, size: "step" }))
+  .advance("400 millis")
+  .checkpoint("repeating")
+  .props({ disabled: true })
+  .advance("60 millis")
+  .checkpoint("stopped-on-disable")
+  .props({ disabled: false })
+  .send(Stepper.E.Release())
+  .send(Stepper.E.Typed({ text: "12" }))
+  .props({ value: 12 })
+  .send(Stepper.E.Blur({ text: "12" }))
+  .checkpoint("settled");
+
+/**
  * Every Story of the field, by name.
  */
 export const fieldStories = {
@@ -287,4 +309,5 @@ export const fieldStories = {
   maxLowered,
   edges,
   stress,
+  stepperRuledUsual,
 };

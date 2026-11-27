@@ -35,7 +35,7 @@ const lamp = actorRef(LampMachine, "hall");
 
 const setup = runtimeSetup({ app: app({ id: "snapshot", machines: { lamp: LampMachine } }) });
 
-const story = (id: string) => Story.app(setup, { id, fixtures: [] }).ensure(lamp);
+const story = (id: string) => Story.app(setup, { id, fixtures: [], runRules: [] }).ensure(lamp);
 
 const sources = (issues: ReadonlyArray<{ readonly path: ReadonlyArray<string | number> }>) =>
   issues.map((d) => d.path[2]);
@@ -118,7 +118,11 @@ const alarms = runtimeSetup({ app: app({ id: "alarms", machines: { alarm: AlarmM
 
 describe("issues name their schedule (Diagnostics R5)", () => {
   it("Diagnostics R5: an issue a schedule's delay raises at creation names that schedule, in evidence and snapshot", async () => {
-    const run = await Story.app(alarms, { id: "snapshot/schedule-issue", fixtures: [] })
+    const run = await Story.app(alarms, {
+      id: "snapshot/schedule-issue",
+      fixtures: [],
+      runRules: [],
+    })
       .ensure(alarm)
       .checkpoint("created")
       .run();

@@ -409,10 +409,8 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
     );
 
   // One row of a slot: what is wanted there, the decision, and its steps.
-  const row = (scope: Scope, slot: FragmentSlot, listed: Row) => {
+  const row = (scope: Scope, slot: FragmentSlot, listed: Row, address: Address, at: AddressKey) => {
     const host = addressKey(scope.address);
-    const address = [...scope.address, { slot: slot.name, key: listed.key }];
-    const at = addressKey(address);
 
     const input = readsOf(
       { state: "", memory: scope.memory, context: {}, props: {}, copy: {} },
@@ -493,9 +491,11 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
       });
 
     for (const one of listed.rows) {
-      reached.add(addressKey([...scope.address, { slot: slot.name, key: one.key }]));
+      const address = [...scope.address, { slot: slot.name, key: one.key }];
+      const at = addressKey(address);
+      reached.add(at);
 
-      const done = row(scope, slot, one);
+      const done = row(scope, slot, one, address, at);
 
       if (Result.isFailure(done)) return done;
     }

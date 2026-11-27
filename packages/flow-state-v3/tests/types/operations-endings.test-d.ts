@@ -156,7 +156,7 @@ const baseFetchSub = fetchOrder.outcomes({
 
 describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.ignore", () => {
   it("Flow.Unknown carries all eight tags with typed payloads and BodyTokens builds machine with zero annotations", () => {
-    expectTypeOf(buildOrderMachine).returns.toEqualTypeOf<Machine<typeof OrderFlow>>();
+    expectTypeOf(buildOrderMachine).returns.toEqualTypeOf<Machine<typeof OrderFlow, never, true>>();
 
     type ExpectedNotSentWhy =
       | "Rejected"

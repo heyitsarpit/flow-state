@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { bankRemindingSetup, myBills } from "../app.ts";
 import { Customer } from "../machines/customer.ts";
 import { AccountsFake, BankFake } from "../server/layer.ts";
@@ -8,7 +9,9 @@ import { AccountsFake, BankFake } from "../server/layer.ts";
  * started at clock 0 (1970-01-01, the Runtime Clock's origin).
  */
 export const remindersStory = (id: string) =>
-  Story.app(bankRemindingSetup, { id, fixtures: [BankFake, AccountsFake] }).ensure(myBills);
+  Story.app(bankRemindingSetup, { id, fixtures: [BankFake, AccountsFake], runRules }).ensure(
+    myBills,
+  );
 
 const listed = (...bills: ReadonlyArray<readonly [string, string]>) =>
   Customer.E.BillsListed({ bills: bills.map(([payee, due]) => ({ payee, due })) });

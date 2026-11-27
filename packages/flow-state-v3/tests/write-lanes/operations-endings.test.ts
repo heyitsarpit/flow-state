@@ -1,6 +1,5 @@
 import { Data, Effect, Layer, Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { checked } from "../rules/rules.ts";
 import { Store } from "../../src/host/persistence.ts";
 import { Story, turnsOf } from "../../src/host/testing/index.ts";
 import {
@@ -26,7 +25,7 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     const { reasonsActor, unknownReasonsStory, storageFailureUnknownStory } =
       await import("../../fixtures/transfers/stories/deposit-reasons.ts");
 
-    const run = checked(await unknownReasonsStory.run());
+    const run = await unknownReasonsStory.run();
 
     const afterOutcome = run.checkpoints.afterOutcomeUnknown.read(reasonsActor);
 
@@ -74,7 +73,7 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     expect(afterRestored?.memory.restoredWhy).toBe("Restored");
     expect(afterRestored?.memory.restoredAttemptPresent).toBe(false);
 
-    const storeRun = checked(await storageFailureUnknownStory.run());
+    const storeRun = await storageFailureUnknownStory.run();
 
     expect(storeRun.checkpoints.afterStorageFailure.read(reasonsActor)?.memory.lastLog).toBe(
       "storage:StorageFailure",
@@ -193,7 +192,7 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     const { DepositReasons, ignoredAndLifecycleReasonsStory, reasonsActor } =
       await import("../../fixtures/transfers/stories/deposit-reasons.ts");
 
-    const run = checked(await ignoredAndLifecycleReasonsStory.run());
+    const run = await ignoredAndLifecycleReasonsStory.run();
 
     const doneSnap = run.checkpoints.afterDone.read(reasonsActor);
 
@@ -315,13 +314,15 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
       app: app({ id: "ops-endings/collide", machines: { collide: CollideMachine } }),
     });
 
-    const run = checked(
-      await Story.app(setup, { id: "ops-endings/collide-story", fixtures: [] })
-        .ensure(actor)
-        .send(actor, Collide.E.Go())
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await Story.app(setup, {
+      id: "ops-endings/collide-story",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(actor)
+      .send(actor, Collide.E.Go())
+      .checkpoint("after")
+      .run();
 
     const after = run.checkpoints.after.read(actor);
 
@@ -499,7 +500,7 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
   });
 
   it("Operations O6: O.x.get reads ReadRow from BalanceCard snapshot", async () => {
-    const run = checked(await readAfterWrite.run());
+    const run = await readAfterWrite.run();
     const snap = run.checkpoints.settled.read(card);
 
     expect(snap).toBeDefined();

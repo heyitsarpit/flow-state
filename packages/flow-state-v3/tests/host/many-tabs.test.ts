@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { type Batch, generate, type Step, type StoryRun } from "../../src/host/testing/index.ts";
 import { CATALOG } from "../../src/host/internals.ts";
 import { manifests } from "../../fixtures/index.ts";
-import { checked } from "../rules/rules.ts";
 
 // Three and four tabs under Persistence O7 as written (Host R7, R16, R17, I11, I27): a Second
 // stays Second after the owner closes and only its own reload or a new open owns; a chain of lost
@@ -29,14 +28,14 @@ const endingsOf = (run: StoryRun<string>, name: string) =>
 
 describe("three tabs, the owner closes (Persistence O7; Host R7)", () => {
   it("Persistence O7: after the owner closes, both other tabs stay Second: they write nothing and their transfers end NotSent NoPersistence", async () => {
-    const run = checked(await (await transfers()).threeTabsOwnerCloses.run());
+    const run = await (await transfers()).threeTabsOwnerCloses.run();
 
     expect(batchesOf(run, "third")).toEqual([]);
     expect(endingsOf(run, "third")).toEqual(["notSent NoPersistence", "notSent NoPersistence"]);
   });
 
   it("Persistence O7: the first of them to reload owns the account and loads; its next transfer lands", async () => {
-    const run = checked(await (await transfers()).threeTabsOwnerCloses.run());
+    const run = await (await transfers()).threeTabsOwnerCloses.run();
 
     expect(
       run.end.records.loads.filter((l) => l.tab.name === "second").map((l) => l.tab.open),
@@ -45,7 +44,7 @@ describe("three tabs, the owner closes (Persistence O7; Host R7)", () => {
   });
 
   it("Persistence O7: the shop's checkout, reopened by the second tab's reload, is where the first tab left it; the third still saves nothing", async () => {
-    const run = checked(await (await shop()).threeTabsCheckout.run());
+    const run = await (await shop()).threeTabsCheckout.run();
     const { mainFlow } = await import("../../fixtures/shop/app.ts");
 
     expect(run.checkpoints["second owns"].read(mainFlow)?.state).toBe("SHIPPING.METHOD");
@@ -55,14 +54,14 @@ describe("three tabs, the owner closes (Persistence O7; Host R7)", () => {
 
 describe("a chain of fences (Host R16, I27)", () => {
   it("Host I27: the frozen first and second tabs resume and send: each batch is refused fenced", async () => {
-    const run = checked(await (await transfers()).chainOfFences.run());
+    const run = await (await transfers()).chainOfFences.run();
 
     expect(batchesOf(run, "main").map(statusOf).at(-1)).toBe("fenced");
     expect(batchesOf(run, "second").map(statusOf).at(-1)).toBe("fenced");
   });
 
   it("Host I27: once the third tab owns, only its records land: the store after the zombies is the store it left", async () => {
-    const run = checked(await (await transfers()).chainOfFences.run());
+    const run = await (await transfers()).chainOfFences.run();
 
     expect(run.checkpoints["after the zombies"].records.stored).toEqual(
       run.checkpoints["third owns"].records.stored,
@@ -72,7 +71,7 @@ describe("a chain of fences (Host R16, I27)", () => {
 
 describe("no locks, three openers (Host R16)", () => {
   it("Host R16: the last opener owns: the first two tabs' renames are refused fenced and the third's lands", async () => {
-    const run = checked(await (await session()).threeOpenersNoLocks.run());
+    const run = await (await session()).threeOpenersNoLocks.run();
     const at = run.checkpoints["third owns"].records.batches;
 
     expect(at.filter((b) => b.tab.name === "third").map(statusOf)).toContain("landed");
@@ -85,7 +84,7 @@ describe("no locks, three openers (Host R16)", () => {
   });
 
   it("Host R16: once the owner closes nobody owns: the first tab, fenced, writes nothing more", async () => {
-    const run = checked(await (await session()).threeOpenersNoLocks.run());
+    const run = await (await session()).threeOpenersNoLocks.run();
 
     const before = run.checkpoints["third owns"].records.batches.filter(
       (b) => b.tab.name === "main",
@@ -97,7 +96,7 @@ describe("no locks, three openers (Host R16)", () => {
   });
 
   it("Host R16: the second tab's reload owns again: its rename lands", async () => {
-    const run = checked(await (await session()).threeOpenersNoLocks.run());
+    const run = await (await session()).threeOpenersNoLocks.run();
 
     expect(
       run.checkpoints["second owns"].records.batches
@@ -109,7 +108,7 @@ describe("no locks, three openers (Host R16)", () => {
 
 describe("four tabs in mixed lives (Host R5, R7, I11)", () => {
   it("Host I11: every run rule holds: no transfer's ending is lost or heard twice", async () => {
-    checked(await (await transfers()).fourTabsMixed.run());
+    await (await transfers()).fourTabsMixed.run();
   });
 
   it("Host R7: only the owner's opens write: the frozen, the third and the fourth tab write nothing", async () => {
@@ -156,7 +155,7 @@ describe("a tab dies among three live ones (Host I11)", () => {
   });
 
   it("Persistence O7: the three live tabs each end their transfer NotSent NoPersistence, once", async () => {
-    const run = checked(await (await transfers()).deathAmongThree.run());
+    const run = await (await transfers()).deathAmongThree.run();
 
     expect(["second", "third", "fourth"].map((t) => endingsOf(run, t))).toEqual([
       ["notSent NoPersistence"],

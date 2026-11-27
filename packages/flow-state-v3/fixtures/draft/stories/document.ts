@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { documentSetup, plan } from "../app.ts";
 import { Document } from "../machines/document.ts";
 import { Docs } from "../server/docs.ts";
@@ -8,7 +9,7 @@ import { DocsFake, ImagesFake } from "../server/layer.ts";
  * The grown draft app over its port fake, with the plan document ensured.
  */
 export const documentStory = (id: string) =>
-  Story.app(documentSetup, { id, fixtures: [DocsFake, ImagesFake] }).ensure(plan);
+  Story.app(documentSetup, { id, fixtures: [DocsFake, ImagesFake], runRules }).ensure(plan);
 
 /**
  * An edit is saved and written into the read, so the saved copy holds the new revision across a
@@ -57,6 +58,7 @@ export const documentSamples = samplesOf({
   story: Story.app(documentSetup, {
     id: "draft/document-samples",
     fixtures: [DocsFake, ImagesFake],
+    runRules,
   }),
   names: { setup: "documentSetup", fixtures: ["DocsFake", "ImagesFake"] },
   actors: { plan },

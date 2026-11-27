@@ -208,7 +208,7 @@ describe("Compile R9, WriteLanes R3: a write's endings take the commit's values"
       },
     }));
 
-    expectTypeOf(right).toEqualTypeOf<Machine<typeof Sender>>();
+    expectTypeOf(right).toEqualTypeOf<Machine<typeof Sender, never, true>>();
   });
 
   it("an unannotated mapper reads the commit's success and failure values", () => {
@@ -303,7 +303,7 @@ describe("Turn R15, Compile R14: a schedule sends an event no value fills only i
         default: S.A,
         states: { A: { schedules: { ok: { schedule: "1 second", send: E.Busy } } } },
       })),
-    ).toEqualTypeOf<Machine<typeof Timed>>();
+    ).toEqualTypeOf<Machine<typeof Timed, never, true>>();
 
     machine(Timed, ({ S, E }) => ({
       default: S.A,

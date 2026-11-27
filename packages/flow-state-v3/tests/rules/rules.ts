@@ -1,5 +1,4 @@
 import { Equal, Option, Predicate, Schema } from "effect";
-import { expect } from "vite-plus/test";
 import { acknowledgedBeforeSent, answersInOrder, refusedCarried } from "./batches.ts";
 import { acknowledgedHeardAgain, everyCommitEndsOnce } from "./commits.ts";
 import { localNeverRestored, onlyActorsWithheld, putBy, recordKinds } from "./records.ts";
@@ -13,8 +12,16 @@ import { emitsAfterPublication } from "./emits.ts";
 import { owingRestoredLive } from "./owing.ts";
 import { forgetEndsEpoch, keptBytesKept, prefixMovesOn, storeIsAnImage } from "./prefix.ts";
 import type { Evidence, EvidenceOf } from "../../src/host/inspect.ts";
-import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
+import {
+  type Broken,
+  buildRunIndex,
+  type Cut,
+  type Rule,
+  type RunIndex,
+  type StoryRun,
+} from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
+import { makeRule } from "./broken.ts";
 import {
   CHANNELS,
   type Delivery,
@@ -29,18 +36,7 @@ import {
   turnRecords,
 } from "./deliveries.ts";
 
-/**
- * A run rule: one Spec rule, by its id, as a function from a finished run to its breaches.
- *
- * **Details**
- *
- * A rule reads only what a run shows: `run.evidence`, `run.steps`, and the checkpoints' and end's
- * `inspection`, `records` and `calls`. An empty list means the run keeps the rule.
- */
-export type Rule = {
-  readonly rule: string;
-  readonly breaches: (run: StoryRun<string>) => ReadonlyArray<string>;
-};
+export type { Rule };
 
 /**
  * WriteLanes I15: per Attempt and per incarnation, each ending is either delivered once or
@@ -53,55 +49,52 @@ export type Rule = {
  * WriteAhead I21).
  * Evidence-only endings are judged as "never both": a recorded ending is never delivered.
  */
-export const endingDeliveredOnce: Rule = {
-  rule: "WriteLanes I15",
-  breaches: (run) => {
-    const found = deliveries(run.evidence);
+export const endingDeliveredOnce: Rule = makeRule("WriteLanes I15", (run) => {
+  const found = deliveries(run.evidence);
 
-    const releasedAt = new Map(
-      run.evidence.flatMap((e, at) =>
-        e._tag === "Lane" && e.kind === "Released" && Option.isSome(e.attempt)
-          ? [[e.attempt.value, at] as const]
-          : [],
-      ),
+  const releasedAt = new Map(
+    run.evidence.flatMap((e, at) =>
+      e._tag === "Lane" && e.kind === "Released" && Option.isSome(e.attempt)
+        ? [[e.attempt.value, at] as const]
+        : [],
+    ),
+  );
+
+  const twice = found.delivered
+    .filter((d) => d.from === "nothing")
+    .map(
+      (d) =>
+        `WriteLanes I15: ${d.actor} was delivered ${d.operation} ${d.ending.attempt}'s ending again (evidence ${d.at}) with nothing owed: no new ending, no redelivery of a refused turn and no kept try left`,
     );
 
-    const twice = found.delivered
-      .filter((d) => d.from === "nothing")
-      .map(
-        (d) =>
-          `WriteLanes I15: ${d.actor} was delivered ${d.operation} ${d.ending.attempt}'s ending again (evidence ${d.at}) with nothing owed: no new ending, no redelivery of a refused turn and no kept try left`,
-      );
+  const both = found.recordedUnowed.map(
+    ({ at, attempt }) =>
+      `WriteLanes I15: ${attempt}'s ending was recorded as evidence (evidence ${at}) with no ending owed: it was delivered or recorded before`,
+  );
 
-    const both = found.recordedUnowed.map(
-      ({ at, attempt }) =>
-        `WriteLanes I15: ${attempt}'s ending was recorded as evidence (evidence ${at}) with no ending owed: it was delivered or recorded before`,
+  const places = placesOf(run);
+
+  const afterRelease = found.delivered.flatMap((d) => {
+    const released = releasedAt.get(d.ending.attempt);
+
+    return released !== undefined &&
+      released < d.at &&
+      knownAt(run, places, released, d.at, d.actor)
+      ? [
+          `WriteLanes I15: ${d.actor} was delivered ${d.operation} ${d.ending.attempt}'s ending (evidence ${d.at}) after its lane released it (evidence ${released})`,
+        ]
+      : [];
+  });
+
+  const evidenceOnly = found.delivered
+    .filter((d) => d.ending.known && d.ending.reason === "Superseded")
+    .map(
+      (d) =>
+        `WriteLanes I15: ${d.actor} was delivered ${d.operation} ${d.ending.attempt}'s Superseded ending (evidence ${d.at}), which is recorded as evidence only`,
     );
 
-    const places = placesOf(run);
-
-    const afterRelease = found.delivered.flatMap((d) => {
-      const released = releasedAt.get(d.ending.attempt);
-
-      return released !== undefined &&
-        released < d.at &&
-        knownAt(run, places, released, d.at, d.actor)
-        ? [
-            `WriteLanes I15: ${d.actor} was delivered ${d.operation} ${d.ending.attempt}'s ending (evidence ${d.at}) after its lane released it (evidence ${released})`,
-          ]
-        : [];
-    });
-
-    const evidenceOnly = found.delivered
-      .filter((d) => d.ending.known && d.ending.reason === "Superseded")
-      .map(
-        (d) =>
-          `WriteLanes I15: ${d.actor} was delivered ${d.operation} ${d.ending.attempt}'s Superseded ending (evidence ${d.at}), which is recorded as evidence only`,
-      );
-
-    return [...twice, ...both, ...afterRelease, ...evidenceOnly];
-  },
-};
+  return [...twice, ...both, ...afterRelease, ...evidenceOnly];
+});
 
 /**
  * WriteLanes I16: after a success or failure of an Attempt is delivered, no other ending of it is
@@ -109,37 +102,34 @@ export const endingDeliveredOnce: Rule = {
  * open the Attempt starts over, restored unknown { Restored } (WriteAhead I17, I21) or given its saved
  * ending once more (WriteLanes I15 counts per incarnation), and a retry may end it again.
  */
-export const nothingAfterDefinite: Rule = {
-  rule: "WriteLanes I16",
-  breaches: (run) => {
-    const definite = new Map<string, Delivery>();
-    const places = placesOf(run);
+export const nothingAfterDefinite: Rule = makeRule("WriteLanes I16", (run) => {
+  const definite = new Map<string, Delivery>();
+  const places = placesOf(run);
 
-    const isDefinite = (d: Delivery) =>
-      d.ending.channel === "success" || d.ending.channel === "failure";
+  const isDefinite = (d: Delivery) =>
+    d.ending.channel === "success" || d.ending.channel === "failure";
 
-    return deliveries(run.evidence).delivered.flatMap((d) => {
-      const first = definite.get(d.ending.attempt);
+  return deliveries(run.evidence).delivered.flatMap((d) => {
+    const first = definite.get(d.ending.attempt);
 
-      // A crash before the definite delivery was saved forgets it: the Attempt starts over.
-      if (first !== undefined && !knownAt(run, places, first.at, d.at, d.actor))
-        definite.delete(d.ending.attempt);
-      const kept = definite.get(d.ending.attempt);
+    // A crash before the definite delivery was saved forgets it: the Attempt starts over.
+    if (first !== undefined && !knownAt(run, places, first.at, d.at, d.actor))
+      definite.delete(d.ending.attempt);
+    const kept = definite.get(d.ending.attempt);
 
-      if (kept === undefined) {
-        if (isDefinite(d)) definite.set(d.ending.attempt, d);
+    if (kept === undefined) {
+      if (isDefinite(d)) definite.set(d.ending.attempt, d);
 
-        return [];
-      }
+      return [];
+    }
 
-      return d.ending.known && d.ending !== kept.ending
-        ? [
-            `WriteLanes I16: ${d.actor} was delivered ${d.operation} ${d.ending.attempt}'s ${endingText(d)} (evidence ${d.at}) after its ${endingText(kept)}`,
-          ]
-        : [];
-    });
-  },
-};
+    return d.ending.known && d.ending !== kept.ending
+      ? [
+          `WriteLanes I16: ${d.actor} was delivered ${d.operation} ${d.ending.attempt}'s ${endingText(d)} (evidence ${d.at}) after its ${endingText(kept)}`,
+        ]
+      : [];
+  });
+});
 
 const endedWrong = (
   e: EvidenceOf<"Ended">,
@@ -202,50 +192,47 @@ const failuresAfterUnknown = (
  * I15 and WriteAhead I17 allow). A crash before a failure was saved forgets it (WriteAhead I21):
  * the Attempt restores unknown Restored in a later open, and its later endings are judged afresh.
  */
-export const endingChannels: Rule = {
-  rule: "WriteLanes I3",
-  breaches: (run) => {
-    // In a run where a world step put text in the store, an Attempt the run never minted came
-    // from that text: whether it was sent is outside the fault model (Records R20), so it is
-    // judged as one that may have been.
-    const minted = new Set(run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : [])));
+export const endingChannels: Rule = makeRule("WriteLanes I3", (run) => {
+  // In a run where a world step put text in the store, an Attempt the run never minted came
+  // from that text: whether it was sent is outside the fault model (Records R20), so it is
+  // judged as one that may have been.
+  const minted = new Set(run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : [])));
 
-    const put = run.trace.events.some(
-      ({ record }) =>
-        TraceRecord.$is("Step")(record) &&
-        record.step._tag === "world" &&
-        record.step.words.some((w) => w._tag === "stored"),
-    );
+  const put = run.trace.events.some(
+    ({ record }) =>
+      TraceRecord.$is("Step")(record) &&
+      record.step._tag === "world" &&
+      record.step.words.some((w) => w._tag === "stored"),
+  );
 
-    const sent = new Set<string>(
-      run.evidence.flatMap((e) =>
-        put && e._tag === "Ended" && Option.isSome(e.attempt) && !minted.has(e.attempt.value)
-          ? [e.attempt.value]
-          : [],
-      ),
-    );
+  const sent = new Set<string>(
+    run.evidence.flatMap((e) =>
+      put && e._tag === "Ended" && Option.isSome(e.attempt) && !minted.has(e.attempt.value)
+        ? [e.attempt.value]
+        : [],
+    ),
+  );
 
-    const unknowns = new Map<string, ReadonlyArray<Unknown>>();
-    const starting = atStart(run);
-    const found: Array<string> = [];
+  const unknowns = new Map<string, ReadonlyArray<Unknown>>();
+  const starting = atStart(run);
+  const found: Array<string> = [];
 
-    for (const [at, e] of run.evidence.entries()) {
-      if (e._tag === "Sent") sent.add(e.attempt);
+  for (const [at, e] of run.evidence.entries()) {
+    if (e._tag === "Sent") sent.add(e.attempt);
 
-      if (e._tag !== "Ended") continue;
-      found.push(...endedWrong(e, at, sent, starting.has(at)));
+    if (e._tag !== "Ended") continue;
+    found.push(...endedWrong(e, at, sent, starting.has(at)));
 
-      if (e.channel !== "unknown" || Option.isNone(e.attempt)) continue;
-      const id = e.attempt.value;
+    if (e.channel !== "unknown" || Option.isNone(e.attempt)) continue;
+    const id = e.attempt.value;
 
-      // A crash hid whether a restored Attempt was sent, so from then on it may have been.
-      if (e.reason === "Restored") sent.add(id);
-      unknowns.set(id, [...(unknowns.get(id) ?? []), { at, reason: e.reason }]);
-    }
+    // A crash hid whether a restored Attempt was sent, so from then on it may have been.
+    if (e.reason === "Restored") sent.add(id);
+    unknowns.set(id, [...(unknowns.get(id) ?? []), { at, reason: e.reason }]);
+  }
 
-    return [...found, ...failuresAfterUnknown(run, unknowns)];
-  },
-};
+  return [...found, ...failuresAfterUnknown(run, unknowns)];
+});
 
 type Call = Cut["calls"][number];
 
@@ -280,44 +267,41 @@ const idFieldsOf = (calls: ReadonlyArray<Call>, minted: ReadonlySet<string>) => 
  * - An endpoint whose requests carry no id of an Attempt's shape, a lookup or an unkeyed call, is not
  *   judged.
  */
-export const oneIdOneInput: Rule = {
-  rule: "WriteLanes I6",
-  breaches: (run) => {
-    const mints = run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+export const oneIdOneInput: Rule = makeRule("WriteLanes I6", (run) => {
+  const mints = run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
 
-    // An Attempt a record the Story put names counts as minted by that record's writer: a forged
-    // record that decodes is the user's data (Records R20).
-    const put = [...putBy(run)].flatMap((entry) => entry.match(/att-[\da-f]+-\d+/gu) ?? []);
-    const minted = new Set([...mints, ...put]);
-    const calls = run.end.calls;
-    const idFields = idFieldsOf(calls, minted);
-    const inputs = new Map<string, Call["input"]>();
+  // An Attempt a record the Story put names counts as minted by that record's writer: a forged
+  // record that decodes is the user's data (Records R20).
+  const put = [...putBy(run)].flatMap((entry) => entry.match(/att-[\da-f]+-\d+/gu) ?? []);
+  const minted = new Set([...mints, ...put]);
+  const calls = run.end.calls;
+  const idFields = idFieldsOf(calls, minted);
+  const inputs = new Map<string, Call["input"]>();
 
-    const shared = [...minted]
-      .filter((id) => mints.indexOf(id) !== mints.lastIndexOf(id))
-      .map((id) => `WriteLanes I6: two Attempts were minted with the id ${id}`);
+  const shared = [...minted]
+    .filter((id) => mints.indexOf(id) !== mints.lastIndexOf(id))
+    .map((id) => `WriteLanes I6: two Attempts were minted with the id ${id}`);
 
-    const requests = calls.flatMap((c) =>
-      [...(idFields.get(whereOf(c)) ?? [])].flatMap((field) => {
-        const id = String(c.input[field]);
+  const requests = calls.flatMap((c) =>
+    [...(idFields.get(whereOf(c)) ?? [])].flatMap((field) => {
+      const id = String(c.input[field]);
 
-        if (!minted.has(id))
-          return [
-            `WriteLanes I6: ${whereOf(c)} received ${field} ${id} from tab ${c.tab.name}:${c.tab.open}, which names no minted Attempt`,
-          ];
-        const key = `${whereOf(c)} ${id}`;
-        const first = inputs.get(key) ?? c.input;
-        inputs.set(key, first);
+      if (!minted.has(id))
+        return [
+          `WriteLanes I6: ${whereOf(c)} received ${field} ${id} from tab ${c.tab.name}:${c.tab.open}, which names no minted Attempt`,
+        ];
+      const key = `${whereOf(c)} ${id}`;
+      const first = inputs.get(key) ?? c.input;
+      inputs.set(key, first);
 
-        return Equal.equals(first, c.input)
-          ? []
-          : [`WriteLanes I6: ${whereOf(c)} received Attempt ${id} with two inputs`];
-      }),
-    );
+      return Equal.equals(first, c.input)
+        ? []
+        : [`WriteLanes I6: ${whereOf(c)} received Attempt ${id} with two inputs`];
+    }),
+  );
 
-    return [...shared, ...requests];
-  },
-};
+  return [...shared, ...requests];
+});
 
 const outcomeActor = (e: Evidence) =>
   e._tag === "Turn" ||
@@ -355,50 +339,47 @@ const turnText = (e: Evidence, at: number) =>
  * start (an outcome, a delivery, an incarnation, a finish or the Runtime's disposal), and no
  * snapshot is published before the first.
  */
-export const publishedOnce: Rule = {
-  rule: "Turn I9",
-  breaches: (run) => [
-    ...run.evidence
-      .slice(
+export const publishedOnce: Rule = makeRule("Turn I9", (run) => [
+  ...run.evidence
+    .slice(
+      0,
+      Math.max(
         0,
-        Math.max(
-          0,
-          run.evidence.findIndex((e) => isTurnStart(e, run.evidence)),
-        ),
-      )
-      .filter((e) => e._tag === "Published")
-      .map(() => "Turn I9: a snapshot was published before any turn began"),
-    ...run.evidence.flatMap((e, at) => {
-      if (!isTurnStart(e, run.evidence)) return [];
-      const records = turnRecords(run.evidence, at);
+        run.evidence.findIndex((e) => isTurnStart(e, run.evidence)),
+      ),
+    )
+    .filter((e) => e._tag === "Published")
+    .map(() => "Turn I9: a snapshot was published before any turn began"),
+  ...run.evidence.flatMap((e, at) => {
+    if (!isTurnStart(e, run.evidence)) return [];
+    const records = turnRecords(run.evidence, at);
 
-      // A refusal names no actor: its one snapshot, published right after it, does (Changes C6).
-      const actor = Option.orElse(isContextIssue(e) ? consumerOf(records) : outcomeActor(e), () =>
-        Option.fromUndefinedOr(
-          records.flatMap((r) => (r._tag === "Published" ? [nameOf(r.actor)] : [])).at(0),
-        ),
-      );
+    // A refusal names no actor: its one snapshot, published right after it, does (Changes C6).
+    const actor = Option.orElse(isContextIssue(e) ? consumerOf(records) : outcomeActor(e), () =>
+      Option.fromUndefinedOr(
+        records.flatMap((r) => (r._tag === "Published" ? [nameOf(r.actor)] : [])).at(0),
+      ),
+    );
 
-      // Each change publishes once with its own why (Changes I5): a turn's is "Turn", a start's
-      // "Begin", any other's "Other", so a later change of the actor in the window is not counted.
-      // A context read's issue is shown by the start or update that read it, whatever its why.
-      const whys = isContextIssue(e) ? Option.none() : Option.some(whysOfStart(e));
+    // Each change publishes once with its own why (Changes I5): a turn's is "Turn", a start's
+    // "Begin", any other's "Other", so a later change of the actor in the window is not counted.
+    // A context read's issue is shown by the start or update that read it, whatever its why.
+    const whys = isContextIssue(e) ? Option.none() : Option.some(whysOfStart(e));
 
-      const published = records.filter(
-        (r) =>
-          r._tag === "Published" &&
-          Option.match(whys, { onNone: () => true, onSome: (w) => w.includes(r.why) }) &&
-          Option.getOrElse(actor, () => nameOf(r.actor)) === nameOf(r.actor),
-      ).length;
+    const published = records.filter(
+      (r) =>
+        r._tag === "Published" &&
+        Option.match(whys, { onNone: () => true, onSome: (w) => w.includes(r.why) }) &&
+        Option.getOrElse(actor, () => nameOf(r.actor)) === nameOf(r.actor),
+    ).length;
 
-      if (published > 1) return [`Turn I9: ${turnText(e, at)} published ${published} times`];
+    if (published > 1) return [`Turn I9: ${turnText(e, at)} published ${published} times`];
 
-      return e._tag === "Turn" && published === 0
-        ? [`Turn I9: ${turnText(e, at)} was accepted and published nothing`]
-        : [];
-    }),
-  ],
-};
+    return e._tag === "Turn" && published === 0
+      ? [`Turn I9: ${turnText(e, at)} was accepted and published nothing`]
+      : [];
+  }),
+]);
 
 // One record of a disposing open, judged by what that open has recorded: RuntimeDisposed at any
 // time, a Turn since its disposal began, and whether a commit sent before it is still out.
@@ -446,39 +427,36 @@ const noteRecorded = (
  * R23) or while a commit sent before the disposal began is still out (that commit's own calls, as
  * an upload sends its chunks).
  */
-export const nothingInvokedDisposing: Rule = {
-  rule: "Actors I30",
-  breaches: (run) => {
-    // Keyed by tab and open: each tab numbers its own opens.
-    const disposingFrom = new Map<string, number>();
-    const recorded = new Map<string, Set<string>>();
-    const sentBefore = new Map<string, Set<string>>();
+export const nothingInvokedDisposing: Rule = makeRule("Actors I30", (run) => {
+  // Keyed by tab and open: each tab numbers its own opens.
+  const disposingFrom = new Map<string, number>();
+  const recorded = new Map<string, Set<string>>();
+  const sentBefore = new Map<string, Set<string>>();
 
-    return run.trace.events.flatMap(({ tab, record }) => {
-      const open = `${tab.name}:${String(tab.open)}`;
-      const disposing = TraceRecord.$is("Step")(record) && record.step._tag === "disposeRuntime";
+  return run.trace.events.flatMap(({ tab, record }) => {
+    const open = `${tab.name}:${String(tab.open)}`;
+    const disposing = TraceRecord.$is("Step")(record) && record.step._tag === "disposeRuntime";
 
-      if (disposing && !disposingFrom.has(open)) disposingFrom.set(open, record.index);
-      const from = disposingFrom.get(open);
-      const tags = recorded.get(open) ?? new Set<string>();
-      recorded.set(open, tags);
-      const out = sentBefore.get(open) ?? new Set<string>();
-      sentBefore.set(open, out);
+    if (disposing && !disposingFrom.has(open)) disposingFrom.set(open, record.index);
+    const from = disposingFrom.get(open);
+    const tags = recorded.get(open) ?? new Set<string>();
+    recorded.set(open, tags);
+    const out = sentBefore.get(open) ?? new Set<string>();
+    sentBefore.set(open, out);
 
-      if (TraceRecord.$is("Runtime")(record))
-        noteRecorded(record.evidence, from !== undefined, tags, out);
+    if (TraceRecord.$is("Runtime")(record))
+      noteRecorded(record.evidence, from !== undefined, tags, out);
 
-      if (from === undefined) return [];
+    if (from === undefined) return [];
 
-      return invokedWhileDisposing(
-        record,
-        tags,
-        out.size > 0,
-        `tab ${tab.name}:${tab.open}, after that open's disposal began at step ${from}`,
-      );
-    });
-  },
-};
+    return invokedWhileDisposing(
+      record,
+      tags,
+      out.size > 0,
+      `tab ${tab.name}:${tab.open}, after that open's disposal began at step ${from}`,
+    );
+  });
+});
 
 const isJsonValue = Schema.is(Schema.Json);
 
@@ -500,22 +478,20 @@ const isApplicationValue = (v: unknown) => {
  * fragment's slice (Turn R23) and an optional field hold it. Whether a field may be `undefined` is
  * its own Schema's check, not this rule's.
  */
-export const publishedPlainData: Rule = {
-  rule: "Turn R24",
-  breaches: (run) =>
-    run.evidence.flatMap((e) =>
-      e._tag === "Published" &&
-      !Object.values(e.memory).every(
-        (v) => isJsonValue(v) || v === undefined || isApplicationValue(v),
-      )
-        ? [`Turn R24: ${e.actor.machine}/${e.actor.name} published memory that is not plain data`]
-        : [],
-    ),
-};
+export const publishedPlainData: Rule = makeRule("Turn R24", (run) =>
+  run.evidence.flatMap((e) =>
+    e._tag === "Published" &&
+    !Object.values(e.memory).every(
+      (v) => isJsonValue(v) || v === undefined || isApplicationValue(v),
+    )
+      ? [`Turn R24: ${e.actor.machine}/${e.actor.name} published memory that is not plain data`]
+      : [],
+  ),
+);
 
 /**
- * Every run rule, as a plain list: Story tests apply it through {@link checked}, and a generated
- * run receives it as its properties.
+ * Every run rule, as a plain list: Story tests apply it through {@link brokenOf}, and generated
+ * runs receive it as their properties.
  */
 export const rules: ReadonlyArray<Rule> = [
   oneStart,
@@ -548,19 +524,14 @@ export const rules: ReadonlyArray<Rule> = [
 ];
 
 /**
- * Every rule's breaches in a run.
+ * Every rule's breaks in a run.
  */
-export const breachesOf = (run: StoryRun) => {
+// RETURN_TYPE: explicit Broken element contract shared by test rule runners.
+export const brokenOf = (
+  run: StoryRun,
+  index: RunIndex = buildRunIndex(run),
+): ReadonlyArray<Broken> => {
   noteSteps(run);
 
-  return rules.flatMap((r) => r.breaches(run));
-};
-
-/**
- * Applies every run rule to a finished run and fails the test on any breach; returns the run.
- */
-export const checked = <R extends StoryRun>(run: R) => {
-  expect(breachesOf(run)).toEqual([]);
-
-  return run;
+  return rules.flatMap((r) => r.broken(run, index));
 };

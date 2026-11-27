@@ -1,4 +1,5 @@
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { kanbanSetup, workspace } from "../app.ts";
 import { Boards, BoardsFake } from "../server/boards.ts";
 import { Board } from "../machines/board.ts";
@@ -12,6 +13,7 @@ import { roadmap } from "./usual.ts";
 export const seededStress = Story.app(kanbanSetup, {
   id: "kanban-board/stress-36",
   fixtures: [BoardsFake],
+  runRules,
 })
   .world(Boards.lock({ column: "done" }))
   .ensure(workspace)

@@ -23,7 +23,6 @@ import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { evidenceOf, Fake, type StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
-import { checked } from "../rules/rules.ts";
 import { reportsWithReasons } from "./opens.ts";
 
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 500 });
@@ -62,7 +61,7 @@ const outTransfer = bankStory("restore/out-transfer")
   .checkpoint("held");
 
 const heldWork = async () => {
-  const { held } = checked(await heldTransfer.run()).checkpoints;
+  const { held } = (await heldTransfer.run()).checkpoints;
   const [entry] = [...held.records.stored].filter(([key]) => key.startsWith("work/"));
 
   if (entry === undefined) throw new Error("the held transfer left no work record");
@@ -72,16 +71,14 @@ const heldWork = async () => {
 
 describe("an identity owed a row the boot derives is live at ready (Restore R1, I1)", () => {
   it("Restore R1, Records R16: an out head's queued commit is heard NotSent Restored at the boot with no ensure, then the head's unknown Restored", async () => {
-    const run = checked(
-      await lanesStory("restore/held-head-queue")
-        .ensure(serializeClient)
-        .world(Git.sync.hold())
-        .send(serializeClient, Serialize.E.Commit({ repo: "flow" }))
-        .send(serializeClient, Serialize.E.Commit({ repo: "flow" }))
-        .reload({ reattach: false })
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await lanesStory("restore/held-head-queue")
+      .ensure(serializeClient)
+      .world(Git.sync.hold())
+      .send(serializeClient, Serialize.E.Commit({ repo: "flow" }))
+      .send(serializeClient, Serialize.E.Commit({ repo: "flow" }))
+      .reload({ reattach: false })
+      .checkpoint("after")
+      .run();
 
     expect(heard(run, 2, "sync")).toEqual(["NotSent", "Unsure"]);
     expect(run.checkpoints.after.inspection.owed).toEqual([]);
@@ -93,7 +90,7 @@ describe("displaced Attempts still on the wire at a reload (WriteAhead I17; Writ
   // each into a row unknown Restored (Records, Lanes and rows): none is lost, whether or not a cancel
   // was pending on it.
   it("WriteAhead I17: each displaced Attempt still out at the reload ends unknown Restored", async () => {
-    const run = checked(await displacedOnWire().run());
+    const run = await displacedOnWire().run();
 
     expect(
       run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
@@ -105,9 +102,7 @@ describe("a head across several reloads (Records R16, T5)", () => {
   // A head out at the first reload is told unknown Restored once; the capture saves it Held with
   // nothing owed, so no later start tells it again.
   it("Records R16, T5: a head out at a reload hears its unknown Restored once, not again at each later start", async () => {
-    const run = checked(
-      await outTransfer.reload().advance("1 second").reload().advance("1 second").run(),
-    );
+    const run = await outTransfer.reload().advance("1 second").reload().advance("1 second").run();
 
     const restored = [2, 3].flatMap((open) =>
       inOpen(run, open).filter((e) => e._tag === "Ended" && e.reason === "Restored"),
@@ -119,16 +114,14 @@ describe("a head across several reloads (Records R16, T5)", () => {
 
 describe("delivery order at restore (Restore R3, I5)", () => {
   it("Restore I5, Records rule order: heads out at the reload are heard in lane-id order, whatever order they were sent in", async () => {
-    const run = checked(
-      await bankStory("restore/lane-order")
-        .ensure(account)
-        .world(Bank.transfer.hold(), Bank.transfer.hold())
-        .send(account, send("t2"))
-        .send(account, send("t1"))
-        .reload()
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("restore/lane-order")
+      .ensure(account)
+      .world(Bank.transfer.hold(), Bank.transfer.hold())
+      .send(account, send("t2"))
+      .send(account, send("t1"))
+      .reload()
+      .checkpoint("after")
+      .run();
 
     const transferOf = new Map(
       run.evidence.flatMap((e) =>
@@ -156,15 +149,13 @@ describe("record formats (Records Stage 1, Fates)", () => {
       const work = await heldWork();
       const text = work.text.replace('"format":7', `"format":${format}`);
 
-      const run = checked(
-        await heldTransfer
-          .world(Fake.storage.put(work.key, text))
-          .reload()
-          .checkpoint("reloaded")
-          .send(account, send("t2"))
-          .checkpoint("declined")
-          .run(),
-      );
+      const run = await heldTransfer
+        .world(Fake.storage.put(work.key, text))
+        .reload()
+        .checkpoint("reloaded")
+        .send(account, send("t2"))
+        .checkpoint("declined")
+        .run();
 
       const { reloaded, declined } = run.checkpoints;
 
@@ -179,13 +170,11 @@ describe("record formats (Records Stage 1, Fates)", () => {
     const work = await heldWork();
     const text = work.text.replace('"format":7', '"format":8');
 
-    const run = checked(
-      await heldTransfer
-        .world(Fake.storage.put(work.key, text))
-        .reload()
-        .checkpoint("reloaded")
-        .run(),
-    );
+    const run = await heldTransfer
+      .world(Fake.storage.put(work.key, text))
+      .reload()
+      .checkpoint("reloaded")
+      .run();
 
     expect(run.checkpoints.reloaded.records.stored.get(work.key)).toBe(text);
     expect(reports(run, 2).map((r) => r.split(" ")[1])).toEqual([
@@ -198,13 +187,11 @@ describe("record formats (Records Stage 1, Fates)", () => {
     const work = await heldWork();
     const text = work.text.replace('"format":7', '"format":8');
 
-    const run = checked(
-      await heldTransfer
-        .world(Fake.storage.put(work.key, text))
-        .reload()
-        .checkpoint("reloaded")
-        .run(),
-    );
+    const run = await heldTransfer
+      .world(Fake.storage.put(work.key, text))
+      .reload()
+      .checkpoint("reloaded")
+      .run();
 
     expect(reports(run, 2)).toEqual([
       "RecordKept actor/Bank/Transfers/acct-1",
@@ -215,13 +202,11 @@ describe("record formats (Records Stage 1, Fates)", () => {
   it("Records I1: a record of the current format restores as written", async () => {
     const work = await heldWork();
 
-    const run = checked(
-      await heldTransfer
-        .world(Fake.storage.put(work.key, work.text))
-        .reload()
-        .checkpoint("reloaded")
-        .run(),
-    );
+    const run = await heldTransfer
+      .world(Fake.storage.put(work.key, work.text))
+      .reload()
+      .checkpoint("reloaded")
+      .run();
 
     expect(reports(run, 2)).toEqual([]);
     expect(run.checkpoints.reloaded.inspection.lanes).toEqual([
@@ -233,13 +218,11 @@ describe("record formats (Records Stage 1, Fates)", () => {
     const work = await heldWork();
     const spaced = work.text.replace('"format":7', '"format": 7');
 
-    const run = checked(
-      await heldTransfer
-        .world(Fake.storage.put(work.key, spaced))
-        .reload()
-        .checkpoint("reloaded")
-        .run(),
-    );
+    const run = await heldTransfer
+      .world(Fake.storage.put(work.key, spaced))
+      .reload()
+      .checkpoint("reloaded")
+      .run();
 
     expect(reports(run, 2)).toEqual([`RecordUndecodable ${work.key}`]);
     expect(run.checkpoints.reloaded.inspection.lanes).toEqual([]);
@@ -251,15 +234,13 @@ describe("an undecodable actor record (Restore R5, I11)", () => {
   const broken = '{"format":1}';
 
   it("Restore R5: it reads quarantined with its issue; an ensure starts fresh, reports RecordUndecodable, adopts its lane, and its first save replaces the bytes", async () => {
-    const run = checked(
-      await heldTransfer
-        .world(Fake.storage.put(actorKey, broken))
-        .reload({ reattach: false })
-        .checkpoint("quarantined")
-        .ensure(account)
-        .checkpoint("fresh")
-        .run(),
-    );
+    const run = await heldTransfer
+      .world(Fake.storage.put(actorKey, broken))
+      .reload({ reattach: false })
+      .checkpoint("quarantined")
+      .ensure(account)
+      .checkpoint("fresh")
+      .run();
 
     const { quarantined, fresh } = run.checkpoints;
 
@@ -280,7 +261,7 @@ describe("an undecodable actor record (Restore R5, I11)", () => {
 
 describe("records under a name that does not decode (Restore R5, I10, I11; Codec R5)", () => {
   it("Restore R5: a record whose name its machine's identity cannot read, or that does not name itself back, is quarantined and reported, and no actor starts under it", async () => {
-    const run = checked(await unreadableName.run());
+    const run = await unreadableName.run();
     const { booted, restored } = run.checkpoints;
     const { lane, actor, owed } = unreadableNames;
 
@@ -301,7 +282,7 @@ describe("records under a name that does not decode (Restore R5, I10, I11; Codec
 
 describe("records under names no ref gives (Restore R5; WriteAhead I3)", () => {
   it("Restore R5: owed records under a local name, an empty name, a broken escape or a name that does not name itself back are quarantined and reported, and no actor starts under them", async () => {
-    const run = checked(await oddRecordNames.run());
+    const run = await oddRecordNames.run();
     const { booted, restored } = run.checkpoints;
 
     expect(reports(run, 2).toSorted()).toEqual(
@@ -323,7 +304,7 @@ describe("records whose key and content disagree (Records R4, Stage 1, I17)", ()
   const GONE = 'owed/Shop/Cart/{"owner":"gone-op"}';
 
   it("Records R4: a record whose content names another identity than its key, or whose key does not round-trip, or of another kind than its prefix, is kept unread and reported; the identity it names restores its own record and hears no ending it never made", async () => {
-    const run = checked(await borrowedRecordsReload.run());
+    const run = await borrowedRecordsReload.run();
     const { booted, restored } = run.checkpoints;
 
     const kept = [
@@ -368,19 +349,17 @@ describe("an actor record's context bindings (Restore R5; WriteAhead I3)", () =>
       '{"context":{"shopper":{"machine":"Shop/Shopper","name":"~9"}},"format":3,"graph":{"Shop/Shopper/~9":{}},"machine":"Shop/Cart","memories":[],"memory":{"adding":"","errors":{},"lines":{"l9":{"quantity":1,"variantId":"v1"}},"notice":"","owner":"main","wanted":{}},"name":"{\\"owner\\":\\"main\\"}","reactions":[],"schedules":[],"seen":{"shopper":""},"state":"OPEN"}';
 
     // The cart's add is out at the reload, so the boot wakes the cart with its saved binding.
-    const run = checked(
-      await storeStory("restore/bound-to-local")
-        .ensure(mainCart)
-        .send(mainShopper, Shopper.E.SignIn({ name: "ada" }))
-        .world(Carts.addLine.hold())
-        .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
-        .world(Fake.storage.put(key, bound))
-        .reload({ reattach: false })
-        .checkpoint("woken")
-        .ensure(mainCart)
-        .checkpoint("restored")
-        .run(),
-    );
+    const run = await storeStory("restore/bound-to-local")
+      .ensure(mainCart)
+      .send(mainShopper, Shopper.E.SignIn({ name: "ada" }))
+      .world(Carts.addLine.hold())
+      .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
+      .world(Fake.storage.put(key, bound))
+      .reload({ reattach: false })
+      .checkpoint("woken")
+      .ensure(mainCart)
+      .checkpoint("restored")
+      .run();
 
     const { woken, restored } = run.checkpoints;
 
@@ -407,15 +386,13 @@ describe("an actor record's context bindings (Restore R5; WriteAhead I3)", () =>
 
 describe("a store that fails to load (Restore R9, I16)", () => {
   it("Restore R9: reports StorageFailure, runs with no persistence, and writes nothing in that Runtime", async () => {
-    const run = checked(
-      await heldTransfer
-        .world(Fake.storage.refuseLoad())
-        .reload()
-        .send(account, send("t2"))
-        .advance("10 seconds")
-        .checkpoint("unread")
-        .run(),
-    );
+    const run = await heldTransfer
+      .world(Fake.storage.refuseLoad())
+      .reload()
+      .send(account, send("t2"))
+      .advance("10 seconds")
+      .checkpoint("unread")
+      .run();
 
     const { held, unread } = run.checkpoints;
 
@@ -428,15 +405,13 @@ describe("a store that fails to load (Restore R9, I16)", () => {
 
 describe("kill points of a first send (Restore R3, I8)", () => {
   it("Restore I8: a kill before the acknowledgement lands restores no lane and calls nothing", async () => {
-    const run = checked(
-      await bankStory("restore/kill-before-ack")
-        .ensure(account)
-        .world(Fake.storage.hold())
-        .send(account, send("t1"))
-        .reload()
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("restore/kill-before-ack")
+      .ensure(account)
+      .world(Fake.storage.hold())
+      .send(account, send("t1"))
+      .reload()
+      .checkpoint("after")
+      .run();
 
     expect(run.checkpoints.after.inspection.lanes).toEqual([]);
     expect(run.checkpoints.after.read(Bank.transfer)).toEqual([]);
@@ -444,15 +419,13 @@ describe("kill points of a first send (Restore R3, I8)", () => {
   });
 
   it("Restore R3: a kill after the acknowledgement lands restores unknown Restored once", async () => {
-    const run = checked(
-      await bankStory("restore/kill-after-ack")
-        .ensure(account)
-        .world(Bank.transfer.hold())
-        .send(account, send("t1"))
-        .reload()
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("restore/kill-after-ack")
+      .ensure(account)
+      .world(Bank.transfer.hold())
+      .send(account, send("t1"))
+      .reload()
+      .checkpoint("after")
+      .run();
 
     expect(heard(run, 2, "transfer")).toEqual(["Unsure"]);
     expect(run.checkpoints.after.inspection.lanes).toEqual([
@@ -471,8 +444,7 @@ describe("what a reload gives the next tab (Persistence O4; Restore R1, R3, I7)"
       .reload()
       .send(account, Transfers.E.Send({ transferId: "t2", cents: 700 }))
       .checkpoint("sent")
-      .run()
-      .then(checked);
+      .run();
 
   it("Persistence O4: the restored account is a new incarnation, never the earlier tab's", async () => {
     const run = await resent();

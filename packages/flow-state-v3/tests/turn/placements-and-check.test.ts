@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import { loose } from "../../src/test/loose.ts";
-import { checked } from "../rules/rules.ts";
 import * as Public from "../../src/index.ts";
 import { Menu } from "../../fixtures/command-palette/machines/menu.ts";
 import { menuCheckStory } from "../../fixtures/command-palette/stories/menu-check.ts";
@@ -19,7 +18,7 @@ import {
 
 describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped refetch evidence, empty set(), and Unkeyed", () => {
   it("Machines O4, Changes R22: check(snapshot, event) reads props from snapshot via readsOf and never mutates or runs a turn", async () => {
-    const run = checked(await menuCheckStory.run());
+    const run = await menuCheckStory.run();
     const turnsBefore = run.evidence.filter((e) => e._tag === "Turn").length;
 
     const highlightedSnap = run.checkpoints.afterMoveSecond;
@@ -101,13 +100,11 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
       services: layerIndexedDb(),
     });
 
-    const restRun = checked(
-      await Story.app(setup, { id: "check/resting", fixtures: [] })
-        .ensure(gate)
-        .reload({ reattach: false })
-        .checkpoint("resting")
-        .run(),
-    );
+    const restRun = await Story.app(setup, { id: "check/resting", fixtures: [], runRules: [] })
+      .ensure(gate)
+      .reload({ reattach: false })
+      .checkpoint("resting")
+      .run();
 
     const restingSnap = restRun.checkpoints.resting.read(gate);
 
@@ -118,14 +115,16 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
       expect(Public.check(restingSnap, Gate.E.Fire())._tag).toBe("Allowed");
     }
 
-    const brokenRun = checked(
-      await Story.app(setup, { id: "check/quarantined", fixtures: [] })
-        .ensure(gate)
-        .world(Fake.storage.put("actor/Check/Gate/g1", '{"format":1}'))
-        .reload({ reattach: false })
-        .checkpoint("quarantined")
-        .run(),
-    );
+    const brokenRun = await Story.app(setup, {
+      id: "check/quarantined",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(gate)
+      .world(Fake.storage.put("actor/Check/Gate/g1", '{"format":1}'))
+      .reload({ reattach: false })
+      .checkpoint("quarantined")
+      .run();
 
     const quarantinedSnap = brokenRun.checkpoints.quarantined.read(gate);
 
@@ -247,15 +246,17 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
       services: layerIndexedDb(),
     });
 
-    const run = checked(
-      await Story.app(hostSetup, { id: "check/quarantine-sub", fixtures: [] })
-        .ensure(hostRef)
-        .checkpoint("live")
-        .world(Fake.storage.put("actor/Check/HostQuarantine/h1", '{"format":1}'))
-        .reload({ reattach: false })
-        .checkpoint("quarantined")
-        .run(),
-    );
+    const run = await Story.app(hostSetup, {
+      id: "check/quarantine-sub",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(hostRef)
+      .checkpoint("live")
+      .world(Fake.storage.put("actor/Check/HostQuarantine/h1", '{"format":1}'))
+      .reload({ reattach: false })
+      .checkpoint("quarantined")
+      .run();
 
     const liveSnap = run.checkpoints.live.read(hostRef);
     const quarantinedSnap = run.checkpoints.quarantined.read(hostRef);
@@ -266,7 +267,7 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
   });
 
   it("Operations R11, I23: initial unkeyed select enters Placement.Unkeyed Defect without calling service and recovers once keyed", async () => {
-    const run = checked(await noAccountYet.run());
+    const run = await noAccountYet.run();
     const unchosenSnap = run.checkpoints.unchosen.read(card);
     const chosenSnap = run.checkpoints.chosen.read(card);
 
@@ -278,7 +279,7 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
   });
 
   it("Operations R3: dropped refetch without slot or active placement leaves an evidence record and asks nothing", async () => {
-    const run = checked(await droppedRefetchStory.run());
+    const run = await droppedRefetchStory.run();
 
     const nonTurnEvidence = run.evidence.filter(
       (e) => e._tag !== "Incarnated" && e._tag !== "Published" && e._tag !== "Turn",
@@ -293,7 +294,7 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
   });
 
   it("Operations R5, O6: set() on an uncached empty entry sets predicted Ready data immediately", async () => {
-    const run = checked(await setEmptyEntryStory.run());
+    const run = await setEmptyEntryStory.run();
     const snap = run.checkpoints.optimisticEmptySet.read(cachedSearchActor);
 
     expect(snap).toBeDefined();

@@ -1,9 +1,10 @@
-import { Data, Option, Result } from "effect";
+import { Data, Option, Predicate, Result } from "effect";
 import type { BodyFunction } from "./compile-body.ts";
 import type { Compiled } from "./core/compiled.ts";
 import type { DefinitionInternals } from "./declaration-of.ts";
 import { type Finding, flowError, flowErrorOf, raise } from "./error.ts";
 import { type Container, internalsOf, madeOf } from "./made.ts";
+import type { PlacementInternals } from "./placement.ts";
 
 type Findings = readonly [Finding, ...Array<Finding>];
 
@@ -28,12 +29,14 @@ export const Construction = Data.taggedEnum<Construction>();
 
 /**
  * What a machine keeps for the core under the internals key, off its public face: its
- * construction, and the body it was built from, so it can be built again
- * from the same source.
+ * construction, and the body and optional rules builder it was built from, so it can be built
+ * again from the same source.
  */
 export type MachineInternals = {
   readonly construction: Construction;
   readonly body: BodyFunction;
+  // FLOW_STATE_ALLOW_UNKNOWN: raw `.rules(...)` callback or shared build kept for `rebuilt`.
+  readonly rulesBuild: Option.Option<unknown>;
 };
 
 /**
@@ -79,8 +82,10 @@ const constructionOf = (machine: Container) =>
 export const findingsOf = (
   // FLOW_STATE_ALLOW_UNKNOWN: a value a module exports, read as made.
   value: unknown,
-): ReadonlyArray<Finding> =>
-  Result.match(madeOf<MachineInternals>("machine")(value, []), {
+): ReadonlyArray<Finding> => {
+  if (!Predicate.isObject(value)) return [];
+
+  return Result.match(madeOf<MachineInternals>("machine")(value, []), {
     onSuccess: (card) =>
       Construction.$match(card.internals.construction, {
         Built: () => [],
@@ -90,9 +95,21 @@ export const findingsOf = (
     onFailure: () =>
       Result.match(madeOf<DefinitionInternals>("definition")(value, []), {
         onSuccess: (card) => card.internals.findings,
-        onFailure: () => [],
+        onFailure: () =>
+          Result.match(
+            madeOf<{ readonly findings: ReadonlyArray<Finding> }>("fragment")(value, []),
+            {
+              onSuccess: (card) => card.internals.findings,
+              onFailure: () =>
+                Result.match(madeOf<PlacementInternals>("placement")(value, []), {
+                  onSuccess: (card) => card.internals.findings,
+                  onFailure: () => [],
+                }),
+            },
+          ),
       }),
   });
+};
 
 /**
  * The Compiled of a machine Flow made: for code past the door that read it as a machine. A machine

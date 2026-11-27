@@ -13,7 +13,6 @@ import {
 } from "../../fixtures/transfers/stories/usual.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
-import { checked } from "../rules/rules.ts";
 import { switchedOn } from "../switches.ts";
 
 const OWED = "work/Bank/Transfers/acct-1";
@@ -67,7 +66,7 @@ const refused = (run: StoryRun, open: number) =>
 
 describe("large owed values (Codec R1, R5; WriteAhead I21)", () => {
   it("Codec R1, R5: every receipt is saved whole, 2.9 MB in one owed record, nothing is reported, and the account hears all fourteen after a reload with no refused turn", async () => {
-    const run = checked(await largeReceipts.run());
+    const run = await largeReceipts.run();
     const { owed } = run.checkpoints;
 
     expect(receipts(owed)).toEqual([
@@ -87,7 +86,7 @@ describe("large owed values (Codec R1, R5; WriteAhead I21)", () => {
   it.skipIf(!switchedOn("FLOW_TWIN_RUNS"))(
     "Codec R5: large endings are heard with no refused turn",
     async () => {
-      const run = checked(await largeReceipts.run());
+      const run = await largeReceipts.run();
 
       expect(refused(run, 2)).toBe(0);
     },
@@ -96,7 +95,7 @@ describe("large owed values (Codec R1, R5; WriteAhead I21)", () => {
 
 describe("an owed ending with no saved form (Codec R4, R5; WriteAhead R4)", () => {
   it("Codec R4, R5: a receipt with a broken character is saved as its Attempt's unknown Restored, reported, and the account hears both endings after a reload with no refused turn", async () => {
-    const run = checked(await garbledReceipt.run());
+    const run = await garbledReceipt.run();
 
     expect(receipts(run.checkpoints.owed)).toEqual(["unknown", 2]);
     expect(reports(run, 1)).toContain(`UnencodableValue ${OWED}`);
@@ -107,7 +106,7 @@ describe("an owed ending with no saved form (Codec R4, R5; WriteAhead R4)", () =
 
 describe("records the boot cannot read (Records Stage 1 row 4, Fates)", () => {
   it("Records Stage 1 row 4, Fates Kept(Newer): a record of a newer format keeps its identity's records unread at each boot; the account starts fresh, runs unsaved, and a send on it is refused", async () => {
-    const run = checked(await quarantined.run());
+    const run = await quarantined.run();
     const { quarantined: read, fresh, declined, cleared } = run.checkpoints;
     const kept = [acct1Record, t1Lane, OWED].toSorted();
 
@@ -126,7 +125,7 @@ describe("records the boot cannot read (Records Stage 1 row 4, Fates)", () => {
   });
 
   it("Records Fates Kept(Newer): each record of the newer group is reported RecordKept at each boot, not RecordUndecodable", async () => {
-    const run = checked(await quarantined.run());
+    const run = await quarantined.run();
     const kept = [acct1Record, t1Lane, OWED].map((key) => `RecordKept ${key}`).toSorted();
 
     expect(reports(run, 2).toSorted()).toEqual(kept);
@@ -136,7 +135,7 @@ describe("records the boot cannot read (Records Stage 1 row 4, Fates)", () => {
 
 describe("a store that fails to load (Restore R9, I16, I17; WriteAhead R16)", () => {
   it("Restore R9: StorageFailure is reported, the tab runs on, and nothing is written in that open", async () => {
-    const run = checked(await refusedLoad.run());
+    const run = await refusedLoad.run();
 
     expect(reports(run, 2)).toEqual(["StorageFailure -"]);
     // Persistence is off for that Runtime, so a persisted identity's commit is never sent.
@@ -153,7 +152,7 @@ describe("a store that fails to load (Restore R9, I16, I17; WriteAhead R16)", ()
 
 describe("forgetting a scope (Restore R10, I18)", () => {
   it("Restore R10: dispose with forget deletes every record, and the next open restores nothing: the account starts fresh", async () => {
-    const run = checked(await forgotten.run());
+    const run = await forgotten.run();
 
     expect([...run.checkpoints.held.records.stored.keys()].length).toBeGreaterThan(0);
     expect([...run.checkpoints.forgotten.records.stored.keys()]).toEqual([]);
@@ -164,7 +163,7 @@ describe("forgetting a scope (Restore R10, I18)", () => {
   // The refusal is the dispose Effect's StorageFailure, which a Story does not surface; the store
   // shows it.
   it("Restore R10: a refused deletion keeps every record", async () => {
-    const run = checked(await forgetRefused.run());
+    const run = await forgetRefused.run();
 
     expect([...run.checkpoints.kept.records.stored.keys()]).toEqual([
       ...run.checkpoints.sent.records.stored.keys(),

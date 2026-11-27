@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { account, balanceSetup, card, mainCustomer, rent, savings, sendForm } from "../app.ts";
 import { BalanceCard } from "../machines/balance-card.ts";
 import {
@@ -278,6 +279,7 @@ export const balanceSamples = samplesOf({
   story: Story.app(balanceSetup, {
     id: "transfers-balance/samples",
     fixtures: [AvailableFake],
+    runRules,
   }),
   names: { setup: "balanceSetup", fixtures: ["AvailableFake"] },
   actors: { mainCustomer, card },
@@ -313,6 +315,7 @@ export const depositSamples = samplesOf({
   story: Story.app(depositSetup, {
     id: "transfers-deposits/samples",
     fixtures: [DepositsFake],
+    runRules,
   }),
   names: { setup: "depositSetup", fixtures: ["DepositsFake"] },
   actors: { rentCheque },

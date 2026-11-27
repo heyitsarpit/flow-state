@@ -3,7 +3,13 @@ import { describe, expect, it } from "vite-plus/test";
 import { checkout } from "../../fixtures/shop/app.ts";
 import { shopStory } from "../../fixtures/shop/stories/usual.ts";
 import { digestOf, Evidence } from "../../src/host/internals.ts";
-import { type Clear, type Image, Step, type StoryRun } from "../../src/host/testing/index.ts";
+import {
+  buildRunIndex,
+  type Clear,
+  type Image,
+  Step,
+  type StoryRun,
+} from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { rules } from "./rules.ts";
 
@@ -15,6 +21,7 @@ import { rules } from "./rules.ts";
 const KEY = "actor/Checkout/Pay/checkout-1";
 
 const ruleOf = (title: string) => rules.find((r) => r.rule === title);
+const brokenFor = (title: string, run: StoryRun) => ruleOf(title)?.broken(run, buildRunIndex(run));
 
 type Placed = {
   readonly open: number;
@@ -88,7 +95,7 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
   it("Records I4: a batch of the open whose boot kept a key, writing that key, is a breach", async () => {
     const run = await keptThen([{ open: 1, batch: capture }]);
 
-    expect(ruleOf("Records I4")?.breaches(run) ?? []).toHaveLength(1);
+    expect(brokenFor("Records I4", run) ?? []).toHaveLength(1);
   });
 
   it("Records I4: a kept key no batch writes is no breach", async () => {
@@ -96,7 +103,7 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
       { open: 1, batch: { keys: ["actor/Shop/Cart/cart-1"], removes: [], purpose: "capture" } },
     ]);
 
-    expect(ruleOf("Records I4")?.breaches(run) ?? ["not built"]).toEqual([]);
+    expect(brokenFor("Records I4", run) ?? ["not built"]).toEqual([]);
   });
 
   it("Records I4: a batch that removes a kept key is a breach: a kept key leaves only by a forget, the store's clear, never a batch", async () => {
@@ -104,7 +111,7 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
       { open: 1, batch: { keys: [], removes: [KEY], purpose: "capture" } },
     ]);
 
-    expect(ruleOf("Records I4")?.breaches(run) ?? []).toHaveLength(1);
+    expect(ruleOf("Records I4")?.broken(run, buildRunIndex(run)) ?? []).toHaveLength(1);
   });
 
   it("Records I4: a key kept for its structure, reported RecordUndecodable, is kept all the same: a batch writing it is a breach", async () => {
@@ -113,7 +120,7 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
       reason: "kept (Structure): the work side fails stage 1",
     });
 
-    expect(ruleOf("Records I4")?.breaches(run) ?? []).toHaveLength(1);
+    expect(ruleOf("Records I4")?.broken(run, buildRunIndex(run)) ?? []).toHaveLength(1);
   });
 
   it("Records I4: a key reset at the boot is not kept: its first save is no breach", async () => {
@@ -122,7 +129,7 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
       reason: "reset (Structure): a state the build lacks",
     });
 
-    expect(ruleOf("Records I4")?.breaches(run) ?? ["not built"]).toEqual([]);
+    expect(ruleOf("Records I4")?.broken(run, buildRunIndex(run)) ?? ["not built"]).toEqual([]);
   });
 
   it("Records I4: a dormant key (reported RecordKept, reason dormant) is kept: a batch writing it is a breach", async () => {
@@ -131,13 +138,13 @@ describe("a kept record's bytes never change (Records I4), on every run", () => 
       reason: "dormant: leaves wait for adoption",
     });
 
-    expect(ruleOf("Records I4")?.breaches(run) ?? []).toHaveLength(1);
+    expect(ruleOf("Records I4")?.broken(run, buildRunIndex(run)) ?? []).toHaveLength(1);
   });
 
   it("Records I4: a later open whose boot did not keep the key may write it", async () => {
     const run = await keptThen([{ open: 2, batch: capture }]);
 
-    expect(ruleOf("Records I4")?.breaches(run) ?? ["not built"]).toEqual([]);
+    expect(ruleOf("Records I4")?.broken(run, buildRunIndex(run)) ?? ["not built"]).toEqual([]);
   });
 });
 
@@ -208,7 +215,7 @@ describe("the saved scope is the image of one committed prefix (Records I20)", (
       NONE,
     );
 
-    expect(ruleOf("Records I20 (image)")?.breaches(run) ?? []).toHaveLength(1);
+    expect(brokenFor("Records I20 (image)", run) ?? []).toHaveLength(1);
   });
 
   it("Records I20 (image): a store one cut behind the World, every key of one cut, is no breach", async () => {
@@ -221,7 +228,7 @@ describe("the saved scope is the image of one committed prefix (Records I20)", (
       NONE,
     );
 
-    expect(ruleOf("Records I20 (image)")?.breaches(run) ?? ["not built"]).toEqual([]);
+    expect(brokenFor("Records I20 (image)", run) ?? ["not built"]).toEqual([]);
   });
 
   it("Records I20 (forget): a batch landing after a forget answered done is a breach", async () => {
@@ -233,7 +240,7 @@ describe("the saved scope is the image of one committed prefix (Records I20)", (
       { ...NONE, clears: [{ step: 2, answered: Option.some(2) }], landedAt: [3] },
     );
 
-    expect(ruleOf("Records I20 (forget)")?.breaches(run) ?? []).toHaveLength(1);
+    expect(brokenFor("Records I20 (forget)", run) ?? []).toHaveLength(1);
   });
 
   it("Records I20 (forget): a forget answered done, the scope empty to the end, is no breach", async () => {
@@ -245,7 +252,7 @@ describe("the saved scope is the image of one committed prefix (Records I20)", (
       { ...NONE, clears: [{ step: 2, answered: Option.some(2) }], landedAt: [1] },
     );
 
-    expect(ruleOf("Records I20 (forget)")?.breaches(run) ?? ["not built"]).toEqual([]);
+    expect(brokenFor("Records I20 (forget)", run) ?? ["not built"]).toEqual([]);
   });
 
   it("Records I20 (progress): under honest words the store moving back to an earlier cut is a breach", async () => {
@@ -258,7 +265,7 @@ describe("the saved scope is the image of one committed prefix (Records I20)", (
       NONE,
     );
 
-    expect(ruleOf("Records I20 (progress)")?.breaches(run) ?? []).toHaveLength(1);
+    expect(brokenFor("Records I20 (progress)", run) ?? []).toHaveLength(1);
   });
 
   it("Records I20 (progress): after a death that lost acknowledged batches, an earlier cut is no breach", async () => {
@@ -279,6 +286,6 @@ describe("the saved scope is the image of one committed prefix (Records I20)", (
       },
     );
 
-    expect(ruleOf("Records I20 (progress)")?.breaches(run) ?? ["not built"]).toEqual([]);
+    expect(brokenFor("Records I20 (progress)", run) ?? ["not built"]).toEqual([]);
   });
 });

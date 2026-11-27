@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Git } from "../../services/git/server/git.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
 import { client } from "../app.ts";
@@ -12,6 +13,7 @@ import { gitLimitedSetup, limitedRepo } from "../grown-app.ts";
 export const limitBackoff = Story.app(gitLimitedSetup, {
   id: "sync/limit-backoff",
   fixtures: [GitFake],
+  runRules,
 })
   .ensure(client)
   .ensure(limitedRepo)

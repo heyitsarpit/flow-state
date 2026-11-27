@@ -26,7 +26,7 @@ const Lamp = definition({
 describe("Machines O1, Compile R4, R14: a machine body", () => {
   it("each wrong line fails to compile beside its exact right one", () => {
     expectTypeOf(machine(Lamp, ({ S }) => ({ default: S.OFF, states: { ON: {} } }))).toEqualTypeOf<
-      Machine<typeof Lamp>
+      Machine<typeof Lamp, never, true>
     >();
 
     void machine(Lamp, ({ S }) => ({
@@ -38,7 +38,7 @@ describe("Machines O1, Compile R4, R14: a machine body", () => {
     }));
 
     expectTypeOf(machine(Lamp, ({ S }) => ({ default: S.OFF, on: { Flip: S.ON } }))).toEqualTypeOf<
-      Machine<typeof Lamp>
+      Machine<typeof Lamp, never, true>
     >();
 
     void machine(Lamp, ({ S }) => ({
@@ -50,7 +50,7 @@ describe("Machines O1, Compile R4, R14: a machine body", () => {
     }));
 
     expectTypeOf(machine(Lamp, ({ S }) => ({ default: S.ON }))).toEqualTypeOf<
-      Machine<typeof Lamp>
+      Machine<typeof Lamp, never, true>
     >();
 
     void machine(Lamp, ({ S }) => ({
@@ -63,7 +63,7 @@ describe("Machines O1, Compile R4, R14: a machine body", () => {
         default: S.OFF,
         states: { ON: { schedules: { off: { schedule: "1 second", send: E.Flip } } } },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     void machine(Lamp, ({ S, E }) => ({
       default: S.OFF,
@@ -82,7 +82,7 @@ describe("Machines O1, Compile R4, R14: a machine body", () => {
         default: S.OFF,
         on: { Flip: { actions: [O.save.commit(() => ({ id: "a" }))] } },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     void machine(Lamp, ({ S, O }) => ({
       default: S.OFF,
@@ -99,7 +99,7 @@ describe("Machines O1, Compile R4, R14: a machine body", () => {
         default: S.OFF,
         on: { Flip: { guard: ({ memory }) => memory.ready || deny("NotReady") } },
       })),
-    ).toEqualTypeOf<Machine<typeof Lamp>>();
+    ).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
 
     void machine(Lamp, ({ S }) => ({
       default: S.OFF,

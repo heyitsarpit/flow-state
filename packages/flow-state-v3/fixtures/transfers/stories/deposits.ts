@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   ChequeDeposit,
   depositSetup,
@@ -8,7 +9,7 @@ import {
 } from "../machines/deposit.ts";
 
 const depositStory = (id: string) =>
-  Story.app(depositSetup, { id, fixtures: [DepositsFake] }).ensure(rentCheque);
+  Story.app(depositSetup, { id, fixtures: [DepositsFake], runRules }).ensure(rentCheque);
 
 /**
  * A cheque deposited in three parts: after the first part the deposit shows a third done.
@@ -69,3 +70,15 @@ export const depositAbortResume = depositStory("transfers/deposit-abort-resume")
   .checkpoint("aborted")
   .send(rentCheque, ChequeDeposit.E.Resume())
   .checkpoint("resumed");
+
+/**
+ * Clean cheque deposit Story exercising `ChequeDepositMachine` rules.
+ */
+export const depositRuledUsual = Story.app(depositSetup, {
+  id: "transfers/deposit-ruled-usual",
+  fixtures: [DepositsFake],
+  runRules,
+})
+  .ensure(rentCheque)
+  .send(rentCheque, ChequeDeposit.E.Send({ parts: 1 }))
+  .checkpoint("deposited");

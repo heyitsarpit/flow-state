@@ -159,7 +159,7 @@ describe("Compile R14, Reads R1: an operation handle takes its contract's input 
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Cart>>();
+    ).toEqualTypeOf<Machine<typeof Cart, never, true>>();
 
     machine(Cart, ({ S, O: H }) => ({
       default: S.OPEN,

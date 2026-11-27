@@ -552,6 +552,36 @@ export type PropsEntry = {
 };
 
 /**
+ * One compiled invariant rule: optional state scope and predicate slot.
+ */
+export type CompiledInvariantRule = {
+  readonly id: string;
+  readonly name: string;
+  readonly state: Option.Option<string>;
+  readonly check: Slot<(input: Values) => boolean>;
+};
+
+/**
+ * One compiled turns rule: optional trigger event tag and predicate slot.
+ */
+export type CompiledTurnRule = {
+  readonly id: string;
+  readonly name: string;
+  readonly on: Option.Option<string>;
+  readonly check: Slot<(input: Values) => boolean>;
+};
+
+/**
+ * Compiled rules attached to a machine or fragment: invariants, turns, and terminal state paths.
+ */
+export type CompiledRules = {
+  readonly kind: "machine" | "trait" | "subroutine";
+  readonly invariants: ReadonlyArray<CompiledInvariantRule>;
+  readonly turns: ReadonlyArray<CompiledTurnRule>;
+  readonly terminals: ReadonlyArray<string>;
+};
+
+/**
  * A machine as the runtime boots it: plain data plus Slots.
  *
  * **Details**
@@ -583,6 +613,7 @@ export type Compiled = {
   readonly wiring: ReadonlyMap<string, { readonly machine: string; readonly name: string }>;
   readonly slots: ReadonlyArray<FragmentSlot>;
   readonly fragment: Option.Option<FragmentFacts>;
+  readonly rules: Option.Option<CompiledRules>;
   readonly [InternalsId]: CompiledInternals;
 };
 

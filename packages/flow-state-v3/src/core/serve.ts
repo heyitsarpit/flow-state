@@ -46,17 +46,13 @@ export const pendingOwners = (lanes: Iterable<Lane>) => {
   const owners = new Set<ActivationId>();
 
   // The root is never left, so its work never strands a late turn.
-  const add = (owner: OwnedBy) =>
-    OwnedBy.$match(owner, {
-      Root: () => undefined,
-      State: ({ activation }) => void owners.add(activation),
-      Scope: () => undefined,
-    });
-
   for (const lane of lanes) {
-    if (isInFlight(lane)) add(lane.head.owner);
+    if (isInFlight(lane) && OwnedBy.$is("State")(lane.head.owner))
+      owners.add(lane.head.owner.activation);
 
-    for (const queued of lane.queue) add(queued.owner);
+    for (const queued of lane.queue) {
+      if (OwnedBy.$is("State")(queued.owner)) owners.add(queued.owner.activation);
+    }
   }
 
   return owners;

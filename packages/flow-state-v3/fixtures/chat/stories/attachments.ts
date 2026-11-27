@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { attachmentSetup, photo } from "../app.ts";
 import { Attachment } from "../machines/attachment.ts";
 import { UploadsFake } from "../server/layer.ts";
@@ -8,7 +9,7 @@ import { Uploads } from "../server/uploads.ts";
  * The attachment app over its uploads fake, with no steps yet.
  */
 export const attachmentStory = (id: string) =>
-  Story.app(attachmentSetup, { id, fixtures: [UploadsFake] });
+  Story.app(attachmentSetup, { id, fixtures: [UploadsFake], runRules });
 
 /**
  * A photo uploaded in four chunks: after the first, its row shows a quarter sent.

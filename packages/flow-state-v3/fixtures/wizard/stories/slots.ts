@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { booking, picker, wizardGrownSetup } from "../app.ts";
 import { SlotPicker } from "../machines/slot-picker.ts";
 import { Inspections } from "../server/booking.ts";
@@ -8,7 +9,7 @@ import { BookingFake } from "../server/layer.ts";
  * The grown wizard app over its booking port fake, with the booking and the picker ensured.
  */
 export const slotsStory = (id: string) =>
-  Story.app(wizardGrownSetup, { id, fixtures: [BookingFake] })
+  Story.app(wizardGrownSetup, { id, fixtures: [BookingFake], runRules })
     .ensure(booking)
     .ensure(picker);
 
@@ -112,7 +113,11 @@ export const slotStories = {
  */
 export const slotSamples = samplesOf({
   id: "wizard-slots",
-  story: Story.app(wizardGrownSetup, { id: "wizard-slots/samples", fixtures: [BookingFake] }),
+  story: Story.app(wizardGrownSetup, {
+    id: "wizard-slots/samples",
+    fixtures: [BookingFake],
+    runRules,
+  }),
   names: { setup: "wizardGrownSetup", fixtures: ["BookingFake"] },
   actors: { booking, picker },
   servers: { Inspections },

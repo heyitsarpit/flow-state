@@ -261,8 +261,8 @@ describe("functions handed out inside inert data and the testing route (Diagnost
       lost: () => new Testing.Fake.Lost(),
     });
 
-    const storyApp = Testing.Story.app(keeperSetup, { id: "surface", fixtures: [] });
-    const storyMachine = Testing.Story.machine(KeeperMachine, { id: "surface" });
+    const storyApp = Testing.Story.app(keeperSetup, { id: "surface", fixtures: [], runRules: [] });
+    const storyMachine = Testing.Story.machine(KeeperMachine, { id: "surface", runRules: [] });
 
     const testingSurface = surfaceOf([
       ["testing", Testing],

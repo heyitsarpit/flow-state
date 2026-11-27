@@ -14,8 +14,10 @@ import { lostThenReload } from "../../fixtures/transfers/stories/usual.ts";
 import type { ActorKey, AttemptId, RuntimeCut } from "../../src/host/inspect.ts";
 import { Evidence } from "../../src/host/internals.ts";
 import {
+  buildRunIndex,
   type Cut,
   Fake,
+  type Rule,
   Step,
   type StoryRun,
   type TabOpen as Tab,
@@ -25,10 +27,10 @@ import { acknowledgedBeforeSent, answersInOrder } from "./batches.ts";
 import { acknowledgedHeardAgain, everyCommitEndsOnce } from "./commits.ts";
 import { onlyActorsWithheld, recordKinds } from "./records.ts";
 import {
+  brokenOf,
   endingChannels,
   endingDeliveredOnce,
   nothingAfterDefinite,
-  checked,
   nothingInvokedDisposing,
   oneIdOneInput,
   publishedOnce,
@@ -40,6 +42,10 @@ import { refusedTurnIssueOnly } from "./refusals.ts";
 import { mailboxOrder } from "./mailbox.ts";
 import { unchangedPartsKept } from "./memory.ts";
 import { everyTaskAccounted } from "./owners.ts";
+
+const brokenOfRule = (rule: Rule, run: StoryRun) => rule.broken(run, buildRunIndex(run));
+
+const summaryOfRule = (rule: Rule, run: StoryRun) => brokenOfRule(rule, run).map((b) => b.summary);
 
 const who = { machine: "Checkout/Pay", name: "checkout-1" };
 
@@ -145,8 +151,8 @@ describe("run rules over crafted runs", () => {
       heard(attempt),
     ]);
 
-    expect(mailboxOrder.breaches(inOrder)).toEqual([]);
-    expect(mailboxOrder.breaches(reversed)).toHaveLength(1);
+    expect(brokenOfRule(mailboxOrder, inOrder)).toEqual([]);
+    expect(brokenOfRule(mailboxOrder, reversed)).toHaveLength(1);
   });
 
   it("Turn I30: after a Denied turn, an unchanged memory field republished as a new object is a breach; the same object is not", async () => {
@@ -161,8 +167,8 @@ describe("run rules over crafted runs", () => {
       at(1)(published({ list: ["a"] })),
     ]);
 
-    expect(unchangedPartsKept.breaches(kept)).toEqual([]);
-    expect(unchangedPartsKept.breaches(copied)).toHaveLength(1);
+    expect(brokenOfRule(unchangedPartsKept, kept)).toEqual([]);
+    expect(brokenOfRule(unchangedPartsKept, copied)).toHaveLength(1);
   });
 
   it("Turn I30: a memory whose every field is the same value is the same object, after any turn", async () => {
@@ -171,11 +177,11 @@ describe("run rules over crafted runs", () => {
     const copied = await crafted([at(1)(published({ list })), moved, at(1)(published({ list }))]);
     const changed = await crafted([at(1)(published({ list })), at(1)(published({ list: [] }))]);
 
-    expect(unchangedPartsKept.breaches(copied)).toHaveLength(1);
-    expect(unchangedPartsKept.breaches(copied)[0]).toContain(
+    expect(brokenOfRule(unchangedPartsKept, copied)).toHaveLength(1);
+    expect(summaryOfRule(unchangedPartsKept, copied)[0]).toContain(
       "memory is unchanged but a new object",
     );
-    expect(unchangedPartsKept.breaches(changed)).toEqual([]);
+    expect(brokenOfRule(unchangedPartsKept, changed)).toEqual([]);
   });
 
   it("WriteLanes I3: an unsent Attempt's unknown Restored outside its actor's start is a breach; at a start it is not", async () => {
@@ -183,8 +189,8 @@ describe("run rules over crafted runs", () => {
     const outside = await crafted([at(2)(restored)]);
     const atStart = await crafted([at(2)(Evidence.Incarnated({ actor: who })), at(2)(restored)]);
 
-    expect(endingChannels.breaches(outside)).toHaveLength(1);
-    expect(endingChannels.breaches(atStart)).toEqual([]);
+    expect(brokenOfRule(endingChannels, outside)).toHaveLength(1);
+    expect(brokenOfRule(endingChannels, atStart)).toEqual([]);
   });
 
   it("WriteLanes I16: unknown Restored after a delivered success is allowed only in a later open, before the success was saved", async () => {
@@ -200,8 +206,8 @@ describe("run rules over crafted runs", () => {
     const unsaved = await crafted([...success, ...restore]);
     const saved = await crafted([...success, { write: "landed", open: 1 }, ...restore]);
 
-    expect(nothingAfterDefinite.breaches(unsaved)).toEqual([]);
-    expect(nothingAfterDefinite.breaches(saved)).toHaveLength(1);
+    expect(brokenOfRule(nothingAfterDefinite, unsaved)).toEqual([]);
+    expect(brokenOfRule(nothingAfterDefinite, saved)).toHaveLength(1);
   });
 
   it("WriteLanes I3: after a crash forgot a delivered failure, a later unknown ending of the restored Attempt is not a breach", async () => {
@@ -218,13 +224,15 @@ describe("run rules over crafted runs", () => {
       at(2)(delivered),
     ]);
 
-    expect(endingChannels.breaches(run)).toEqual([]);
+    expect(brokenOfRule(endingChannels, run)).toEqual([]);
   });
 
   it("WriteLanes I15: a delivered Superseded ending is a breach, since it is recorded as evidence only", async () => {
     const run = await crafted([at(1)(ended("unknown", "Superseded")), at(1)(delivered)]);
 
-    expect(endingDeliveredOnce.breaches(run).some((b) => b.includes("Superseded"))).toBe(true);
+    expect(summaryOfRule(endingDeliveredOnce, run).some((b) => b.includes("Superseded"))).toBe(
+      true,
+    );
   });
 
   it("Turn I9: two snapshots after one incarnation are a breach", async () => {
@@ -234,7 +242,7 @@ describe("run rules over crafted runs", () => {
       at(1)(published({ n: 2 }, "Begin")),
     ]);
 
-    expect(publishedOnce.breaches(run)).toHaveLength(1);
+    expect(brokenOfRule(publishedOnce, run)).toHaveLength(1);
   });
 
   it("Turn I14: an event's refused turn that mints is a breach", async () => {
@@ -253,9 +261,9 @@ describe("run rules over crafted runs", () => {
       at(1)(Evidence.Minted({ operation: "pay", attempt, actor: who, key: {} })),
     ]);
 
-    expect(refusedTurnIssueOnly.breaches(run).map((b) => b.includes("also gave Minted"))).toEqual([
-      true,
-    ]);
+    expect(
+      summaryOfRule(refusedTurnIssueOnly, run).map((b) => b.includes("also gave Minted")),
+    ).toEqual([true]);
   });
 
   it("Turn I14: an event's refused turn is judged on its own actor's records, not on another actor's later Minted and Sent", async () => {
@@ -278,7 +286,7 @@ describe("run rules over crafted runs", () => {
       at(1)(Evidence.Sent({ operation: "sync", attempt: queued })),
     ]);
 
-    expect(refusedTurnIssueOnly.breaches(run)).toEqual([]);
+    expect(brokenOfRule(refusedTurnIssueOnly, run)).toEqual([]);
   });
 
   it("WriteLanes I6: a request carrying an id of an Attempt's shape that was never minted is a breach", async () => {
@@ -296,7 +304,7 @@ describe("run rules over crafted runs", () => {
       ],
     );
 
-    expect(oneIdOneInput.breaches(run)).toHaveLength(1);
+    expect(brokenOfRule(oneIdOneInput, run)).toHaveLength(1);
   });
 });
 
@@ -343,9 +351,9 @@ describe("run rules over the fake store's batches", () => {
     const early = await stored([batch(2, Option.some(5)), batch(3, Option.some(4))]);
     const inOrder = await stored([batch(2, Option.some(4)), batch(3, Option.some(4))]);
 
-    expect(answersInOrder.breaches(held)).toHaveLength(1);
-    expect(answersInOrder.breaches(early)).toHaveLength(1);
-    expect(answersInOrder.breaches(inOrder)).toEqual([]);
+    expect(brokenOfRule(answersInOrder, held)).toHaveLength(1);
+    expect(brokenOfRule(answersInOrder, early)).toHaveLength(1);
+    expect(brokenOfRule(answersInOrder, inOrder)).toEqual([]);
   });
 
   it("Host I8: a batch a death's fate lands before one issued ahead of it is a breach, though neither was answered", async () => {
@@ -355,10 +363,10 @@ describe("run rules over the fake store's batches", () => {
       landing,
     });
 
-    expect(answersInOrder.breaches(await stored([fated(2, 1), fated(3, 0)]))).toEqual([
+    expect(summaryOfRule(answersInOrder, await stored([fated(2, 1), fated(3, 0)]))).toEqual([
       "Host I8: batch 1 of tab main:1 landed before a batch issued ahead of it",
     ]);
-    expect(answersInOrder.breaches(await stored([fated(2, 0), fated(3, 1)]))).toEqual([]);
+    expect(brokenOfRule(answersInOrder, await stored([fated(2, 0), fated(3, 1)]))).toEqual([]);
   });
 
   it("WriteAhead I15: a request naming a persisted Attempt before its acknowledging batch landed is a breach; after it, not", async () => {
@@ -376,8 +384,8 @@ describe("run rules over the fake store's batches", () => {
     const early = await stored([batch(1, Option.some(5), [attempt])], sentAt(4));
     const late = await stored([batch(1, Option.some(4), [attempt])], sentAt(4));
 
-    expect(acknowledgedBeforeSent.breaches(early)).toHaveLength(1);
-    expect(acknowledgedBeforeSent.breaches(late)).toEqual([]);
+    expect(brokenOfRule(acknowledgedBeforeSent, early)).toHaveLength(1);
+    expect(brokenOfRule(acknowledgedBeforeSent, late)).toEqual([]);
   });
 
   it("WriteAhead I15: a request whose Attempt rode a batch captured after its mint, which wrote its identity's work record and landed, is no breach though the acknowledgement's own batch had nothing left to write; without that work write it is", async () => {
@@ -427,8 +435,8 @@ describe("run rules over the fake store's batches", () => {
     };
 
     expect(unacknowledged.length > 0).toBe(true);
-    expect(acknowledgedBeforeSent.breaches(run)).toEqual([]);
-    expect(acknowledgedBeforeSent.breaches(withoutWork).length > 0).toBe(true);
+    expect(brokenOfRule(acknowledgedBeforeSent, run)).toEqual([]);
+    expect(brokenOfRule(acknowledgedBeforeSent, withoutWork).length > 0).toBe(true);
   });
 });
 
@@ -473,8 +481,8 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     const outside = await crafted([at(1)(unparked)]);
     const started = await crafted([at(1)(Evidence.Incarnated({ actor: who })), at(1)(unparked)]);
 
-    expect(oneStart.breaches(outside)).toHaveLength(1);
-    expect(oneStart.breaches(started)).toEqual([]);
+    expect(brokenOfRule(oneStart, outside)).toHaveLength(1);
+    expect(brokenOfRule(oneStart, started)).toEqual([]);
   });
 
   it("WriteAhead I20: a Queued row at a cut is a breach; a Kept one is not", async () => {
@@ -490,20 +498,21 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       inspection: { ...end.inspection, owed: [owedRow("Kept")] },
     }));
 
-    expect(ownedRowsSaved.breaches(queued)).toHaveLength(1);
-    expect(ownedRowsSaved.breaches(kept)).toEqual([]);
+    expect(brokenOfRule(ownedRowsSaved, queued)).toHaveLength(1);
+    expect(brokenOfRule(ownedRowsSaved, kept)).toEqual([]);
   });
 
   it("Turn R24: a published memory field that is not plain data is a breach; JSON and a Map are not", async () => {
     const symbol = await crafted([at(1)(published({ tag: Symbol("tag") }))]);
     const plain = await crafted([at(1)(published({ list: ["a"], index: new Map([["a", 1]]) }))]);
 
-    expect(publishedPlainData.breaches(symbol)).toHaveLength(1);
-    expect(publishedPlainData.breaches(plain)).toEqual([]);
+    expect(brokenOfRule(publishedPlainData, symbol)).toHaveLength(1);
+    expect(brokenOfRule(publishedPlainData, plain)).toEqual([]);
   });
 
   it("Actors I30: a commit sent from its open's disposeRuntime step on is a breach, and so is a call arriving before its RuntimeDisposed record; a call before or after them is not", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
+    expect(brokenOf(run)).toEqual([]);
     const tab = mainTabAt(1);
 
     const disposing = {
@@ -549,17 +558,18 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     const afterTurn = firstOpen.filter((e) => run.trace.events.indexOf(e) > firstTurn);
 
     expect(firstOpen.length > 0 && sent.length > 0 && firstTurn >= 0).toBe(true);
-    expect(nothingInvokedDisposing.breaches(traced([disposing, ...run.trace.events]))).toHaveLength(
-      firstOpen.length + sent.length,
-    );
     expect(
-      nothingInvokedDisposing.breaches(traced([disposing, disposed, ...run.trace.events])),
+      brokenOfRule(nothingInvokedDisposing, traced([disposing, ...run.trace.events])),
+    ).toHaveLength(firstOpen.length + sent.length);
+    expect(
+      brokenOfRule(nothingInvokedDisposing, traced([disposing, disposed, ...run.trace.events])),
     ).toHaveLength(afterTurn.length + sent.length);
-    expect(nothingInvokedDisposing.breaches(run)).toEqual([]);
+    expect(brokenOfRule(nothingInvokedDisposing, run)).toEqual([]);
   });
 
   it("Actors I30: a read a turn invoked in the step that ends the disposal is a breach though it arrives after RuntimeDisposed; a cleanup's call with no turn since the disposal began is not", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
+    expect(brokenOf(run)).toEqual([]);
     const tab = mainTabAt(1);
 
     const disposing = {
@@ -598,9 +608,11 @@ describe("run rules over crafted runs, each rule seen firing", () => {
 
     expect([turn.length, call.length]).toEqual([1, 1]);
     expect(
-      nothingInvokedDisposing.breaches(traced([disposing, ...turn, disposed, ...call])),
+      brokenOfRule(nothingInvokedDisposing, traced([disposing, ...turn, disposed, ...call])),
     ).toHaveLength(1);
-    expect(nothingInvokedDisposing.breaches(traced([disposing, disposed, ...call]))).toEqual([]);
+    expect(brokenOfRule(nothingInvokedDisposing, traced([disposing, disposed, ...call]))).toEqual(
+      [],
+    );
   });
 
   it("Actors I30: the calls an upload sent before the disposal began makes once its held chunk is released are its own, no breach; a turn since the disposal began still makes such a call one", async () => {
@@ -636,8 +648,8 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     };
 
     expect(chunks.length > 0 && turn.length > 0).toBe(true);
-    expect(nothingInvokedDisposing.breaches(run)).toEqual([]);
-    expect(nothingInvokedDisposing.breaches(turned)).toHaveLength(chunks.length);
+    expect(brokenOfRule(nothingInvokedDisposing, run)).toEqual([]);
+    expect(brokenOfRule(nothingInvokedDisposing, turned)).toHaveLength(chunks.length);
   });
 
   it("Restore I1: after a reload, an owed row of an identity with an actor record and no incarnation is a breach; with no row, or after a load the store refused, it is not", async () => {
@@ -690,31 +702,34 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       },
     };
 
-    expect(owingRestoredLive.breaches(asleep)).toHaveLength(1);
-    expect(owingRestoredLive.breaches(nothingOwed)).toEqual([]);
-    expect(owingRestoredLive.breaches(unloaded)).toEqual([]);
+    expect(brokenOfRule(owingRestoredLive, asleep)).toHaveLength(1);
+    expect(brokenOfRule(owingRestoredLive, nothingOwed)).toEqual([]);
+    expect(brokenOfRule(owingRestoredLive, unloaded)).toEqual([]);
   });
 
   it("WriteLanes I27: an Attempt minted twice for one admitted commit is a breach; the run as it ran is not", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
+    expect(brokenOf(run)).toEqual([]);
     const minted = run.evidence.findIndex((e) => e._tag === "Minted");
 
     expect(minted >= 0).toBe(true);
-    expect(everyCommitEndsOnce.breaches(repeatedAt(run, minted, 2))).toHaveLength(1);
-    expect(everyCommitEndsOnce.breaches(run)).toEqual([]);
+    expect(brokenOfRule(everyCommitEndsOnce, repeatedAt(run, minted, 2))).toHaveLength(1);
+    expect(brokenOfRule(everyCommitEndsOnce, run)).toEqual([]);
   });
 
   it("WriteAhead I17: an acknowledged Attempt no later open hears is a breach; heard as unknown Restored it is not", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
+    expect(brokenOf(run)).toEqual([]);
     const restored = run.evidence.findIndex((e) => e._tag === "Ended" && e.reason === "Restored");
 
     expect(restored >= 0).toBe(true);
-    expect(acknowledgedHeardAgain.breaches(repeatedAt(run, restored, 0))).toHaveLength(1);
-    expect(acknowledgedHeardAgain.breaches(run)).toEqual([]);
+    expect(brokenOfRule(acknowledgedHeardAgain, repeatedAt(run, restored, 0))).toHaveLength(1);
+    expect(brokenOfRule(acknowledgedHeardAgain, run)).toEqual([]);
   });
 
   it("WriteAhead I17: an acknowledged Attempt a later open hears as notSent Restored is a breach: it may have applied", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
+    expect(brokenOf(run)).toEqual([]);
     const restored = run.evidence.findIndex((e) => e._tag === "Ended" && e.reason === "Restored");
 
     const notSent = {
@@ -725,11 +740,12 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     };
 
     expect(restored >= 0).toBe(true);
-    expect(acknowledgedHeardAgain.breaches(notSent)).toHaveLength(1);
+    expect(brokenOfRule(acknowledgedHeardAgain, notSent)).toHaveLength(1);
   });
 
   it("Records I2: a stored key of no record kind is a breach; the Runtime's own records are not", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
+    expect(brokenOf(run)).toEqual([]);
 
     const stray = endedWith(run, (end) => ({
       ...end,
@@ -737,12 +753,13 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     }));
 
     expect(run.end.records.stored.size > 0).toBe(true);
-    expect(recordKinds.breaches(stray)).toHaveLength(1);
-    expect(recordKinds.breaches(run)).toEqual([]);
+    expect(brokenOfRule(recordKinds, stray)).toHaveLength(1);
+    expect(brokenOfRule(recordKinds, run)).toEqual([]);
   });
 
   it("Records I2: a position's timer with both dueAt and left is a breach; an idle timer is not", async () => {
-    const run = checked(await lostThenReload.run());
+    const run = await lostThenReload.run();
+    expect(brokenOf(run)).toEqual([]);
 
     const [key, text] = [...run.end.records.stored].find(([k]) => k.startsWith("actor/")) ?? [
       "",
@@ -772,8 +789,8 @@ describe("run rules over crafted runs, each rule seen firing", () => {
 
     expect(text.includes('"format":7')).toBe(true);
     expect(key.startsWith("actor/")).toBe(true);
-    expect(recordKinds.breaches(withTimers(both))).toHaveLength(1);
-    expect(recordKinds.breaches(withTimers('{"arming":{"_tag":"Idle"}}'))).toEqual([]);
+    expect(brokenOfRule(recordKinds, withTimers(both))).toHaveLength(1);
+    expect(brokenOfRule(recordKinds, withTimers('{"arming":{"_tag":"Idle"}}'))).toEqual([]);
   });
 
   it("WriteAhead I21: an UnencodableValue withholding a work record is a breach; one withholding an actor record is not", async () => {
@@ -789,8 +806,8 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     const lane = await crafted([reported("work/Transfers/Account/main")]);
     const actor = await crafted([reported("actor/Transfers/Account/main")]);
 
-    expect(onlyActorsWithheld.breaches(lane)).toHaveLength(1);
-    expect(onlyActorsWithheld.breaches(actor)).toEqual([]);
+    expect(brokenOfRule(onlyActorsWithheld, lane)).toHaveLength(1);
+    expect(brokenOfRule(onlyActorsWithheld, actor)).toEqual([]);
   });
 
   it("Actors R23, I47, I48: a report while a task runs, a failed cleanup the report misses, or one with no Issue is a breach; every task ended and heard is not", async () => {
@@ -840,11 +857,11 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     const unseen = traced([task(0, "started"), task(0, "Interrupted", true), report(1)]);
     const twice = traced([task(0, "started"), task(0, "Interrupted"), task(0, "Interrupted")]);
 
-    expect(everyTaskAccounted.breaches(heard)).toEqual([]);
-    expect(everyTaskAccounted.breaches(running)).toHaveLength(1);
-    expect(everyTaskAccounted.breaches(missed)).toHaveLength(1);
-    expect(everyTaskAccounted.breaches(unseen)).toHaveLength(1);
-    expect(everyTaskAccounted.breaches(twice)).toHaveLength(1);
+    expect(brokenOfRule(everyTaskAccounted, heard)).toEqual([]);
+    expect(brokenOfRule(everyTaskAccounted, running)).toHaveLength(1);
+    expect(brokenOfRule(everyTaskAccounted, missed)).toHaveLength(1);
+    expect(brokenOfRule(everyTaskAccounted, unseen)).toHaveLength(1);
+    expect(brokenOfRule(everyTaskAccounted, twice)).toHaveLength(1);
 
     // An Owner's own Scope failing: counted from its Task records, never from the report.
     const ownHeard = traced([
@@ -861,8 +878,8 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       report(0),
     ]);
 
-    expect(everyTaskAccounted.breaches(ownHeard)).toEqual([]);
-    expect(everyTaskAccounted.breaches(ownDropped)).toHaveLength(1);
+    expect(brokenOfRule(everyTaskAccounted, ownHeard)).toEqual([]);
+    expect(brokenOfRule(everyTaskAccounted, ownDropped)).toHaveLength(1);
 
     // A nested Owner's causes count again in the report of the parent whose close ended it.
     const child = (causes: number) => report(causes, "work/child", Option.some("work"));
@@ -887,7 +904,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       report(0),
     ]);
 
-    expect(everyTaskAccounted.breaches(nestedHeard)).toEqual([]);
-    expect(everyTaskAccounted.breaches(nestedDropped)).toHaveLength(1);
+    expect(brokenOfRule(everyTaskAccounted, nestedHeard)).toEqual([]);
+    expect(brokenOfRule(everyTaskAccounted, nestedDropped)).toHaveLength(1);
   });
 });

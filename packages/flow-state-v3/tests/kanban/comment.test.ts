@@ -4,7 +4,7 @@ import { firstCard } from "../../fixtures/kanban/app.ts";
 import { Boards } from "../../fixtures/kanban/server/boards.ts";
 import { commentNotice } from "../../fixtures/kanban/machines/comment-box.ts";
 import { commentStories } from "../../fixtures/kanban/stories/comments.ts";
-import { breachesOf } from "../rules/rules.ts";
+import { brokenOf } from "../rules/rules.ts";
 import { played } from "../rules/played.ts";
 import { sweptClean } from "../fragments.ts";
 
@@ -85,7 +85,7 @@ describe("save and close (Changes R16, R17: the last will)", () => {
       expect(cut.read(firstCard)?.memory.box).toEqual(
         expect.objectContaining({ notice: commentNotice.posted, posted: 0 }),
       );
-    expect(breachesOf(run)).toEqual([]);
+    expect(brokenOf(run)).toEqual([]);
   });
 
   it("Changes R3, R17: a comment that cannot be encoded, saved as its box closes, is never sent; the box is gone, so the ending waits for the next box, which hears why. Wrong ending: the panel hears it", async () => {
@@ -100,7 +100,7 @@ describe("save and close (Changes R16, R17: the last will)", () => {
     expect(run.checkpoints.reopened.read(firstCard)?.memory.box).toEqual(
       expect.objectContaining({ notice: commentNotice.notSent("Unencodable") }),
     );
-    expect(breachesOf(run)).toEqual([]);
+    expect(brokenOf(run)).toEqual([]);
   });
 
   it("Changes I14: a reload at sampled steps of the comment Stories breaks no run rule", async () => {

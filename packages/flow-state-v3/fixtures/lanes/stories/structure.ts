@@ -1,5 +1,6 @@
 import { Duration } from "effect";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { Git } from "../../services/git/server/git.ts";
 import { GitFake, GitFakeSteadfast } from "../../services/git/server/layer.ts";
@@ -9,7 +10,8 @@ import { Serialize } from "../machines/clients.ts";
 /**
  * The grown lanes app over the Git port fake, with no steps yet.
  */
-export const grownStory = (id: string) => Story.app(lanesGrownSetup, { id, fixtures: [GitFake] });
+export const grownStory = (id: string) =>
+  Story.app(lanesGrownSetup, { id, fixtures: [GitFake], runRules });
 
 const commit = (repo: string) => Serialize.E.Commit({ repo });
 
@@ -79,6 +81,7 @@ export const answeredWhileDisposing = grownStory("lanes/answered-while-disposing
 export const cancelledThenDisposed = Story.app(lanesGrownSetup, {
   id: "lanes/cancelled-then-disposed",
   fixtures: [GitFakeSteadfast],
+  runRules,
 })
   .ensure(serializeClient)
   .world(Git.sync.hold())

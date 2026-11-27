@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -105,6 +106,7 @@ const queueStory = (id: string) =>
   Story.app(queueSetup, {
     id,
     fixtures: [HistoryFake, MessagesFake, AssistantFake, UploadsFake],
+    runRules,
   }).ensure(queueActor);
 
 export const serializedOutstandingStory = queueStory("chat/serialized-outstanding")

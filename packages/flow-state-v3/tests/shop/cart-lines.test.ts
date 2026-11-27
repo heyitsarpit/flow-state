@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../src/host/testing/index.ts";
-import { playedFragments, repairsOf, sweptClean } from "../fragments.ts";
+import { LIMITS, playedFragments, repairsOf, sweptClean } from "../fragments.ts";
 
 // `CartLine` copies over `Cart`'s lines, a record by line id (`.each({ of: "lines", max: 200 })`:
 // one copy per key, in the record's order). Clearing the cart is a raise into every line, each
@@ -29,21 +29,25 @@ describe("cart lines (Changes R13, R15, W5; Machines O1)", () => {
     expect(await lineKeys(run.checkpoints.cleared)).toEqual([]);
   });
 
-  it("Changes Instances: a line past the cart's `max` gets no copy and is not cleared; once the others go it becomes a copy", async () => {
-    const run = await playedFragments((await stories()).clearManyLines);
+  it(
+    "Changes Instances: a line past the cart's `max` gets no copy and is not cleared; once the others go it becomes a copy",
+    async () => {
+      const run = await playedFragments((await stories()).clearManyLines);
 
-    expect(await lineKeys(run.checkpoints.full)).toHaveLength(200);
-    expect(repairsOf(run).length).toBeGreaterThan(0);
-    expect(
-      repairsOf(run).every(
-        (r) => r.address === "cartLines" && r.keys.length === 1 && r.keys[0] === "l200",
-      ),
-    ).toBe(true);
-    expect(Object.keys((await cartAt(run.checkpoints.answered))?.memory.lines ?? {})).toEqual([
-      "l200",
-    ]);
-    expect(await lineKeys(run.checkpoints.answered)).toEqual(["l200"]);
-  });
+      expect(await lineKeys(run.checkpoints.full)).toHaveLength(200);
+      expect(repairsOf(run).length).toBeGreaterThan(0);
+      expect(
+        repairsOf(run).every(
+          (r) => r.address === "cartLines" && r.keys.length === 1 && r.keys[0] === "l200",
+        ),
+      ).toBe(true);
+      expect(Object.keys((await cartAt(run.checkpoints.answered))?.memory.lines ?? {})).toEqual([
+        "l200",
+      ]);
+      expect(await lineKeys(run.checkpoints.answered)).toEqual(["l200"]);
+    },
+    LIMITS.manyCartLines,
+  );
 
   it("Changes I14: a reload with a line edit on the wire keeps every line copy as it was", async () => {
     const run = await playedFragments((await stories()).linesReloaded);

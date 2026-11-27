@@ -1,8 +1,10 @@
-import { Brand, Data, Equal, Option, Result, Struct } from "effect";
+import { Brand, Data, Option, Result, Struct } from "effect";
 import { RuntimeDefaults } from "./defaults.ts";
-import { Alarm, alarmActor, alarmKey, earliest } from "./alarms.ts";
+import { makeTxAlarms } from "./alarms.ts";
 import type { Compiled, StepSchedule, Values } from "./compiled.ts";
 import { defect } from "./defect.ts";
+import { makeTxEntries } from "./entry-tx.ts";
+import { addTouchedReaders } from "./read-rows.ts";
 import { makeFollowing } from "./following.ts";
 import { makeMailbox } from "./mailbox.ts";
 import type { OwedId } from "./ledger.ts";
@@ -46,9 +48,9 @@ export type Out = {
 
 /**
  * The actors a step touched, by key: each whose incarnation, lanes, uses, mail, alarms, owed rows,
- * displaced Attempts or carried parts it wrote, and for each actor a change was applied to, the
- * scopes its changes touched. `All` when it moved the Runtime's life or replaced one of those maps
- * whole.
+ * read slots, placements, releasing calls, read contracts, withheld state, ended state, displaced
+ * Attempts or carried parts it wrote, and for each actor a change was applied to, the scopes its
+ * changes touched. `All` when it moved the Runtime's life or replaced one of those maps whole.
  *
  * **When to use**
  *
@@ -122,6 +124,10 @@ type Indexed =
   | "incarnations"
   | "displaced"
   | "lanes"
+  | "entries"
+  | "slots"
+  | "placements"
+  | "releasing"
   | "mail"
   | "alarms"
   | "uses"
@@ -136,7 +142,13 @@ type Indexed =
 export type Plain = Exclude<MapField, Indexed>;
 
 // The maps kept by actor key: writing one of their entries touches that actor.
-const BY_ACTOR: ReadonlySet<MapField> = new Set(["owed", "carried", "records"]);
+const BY_ACTOR: ReadonlySet<MapField> = new Set([
+  "owed",
+  "carried",
+  "records",
+  "ended",
+  "withheld",
+]);
 
 type KeyIn<F extends MapField> = World[F] extends ReadonlyMap<infer K, infer _V> ? K : never;
 
@@ -386,74 +398,32 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     dirty.add(key);
   };
 
-  // ── alarms: one per owner fact, by its key. The host holds one wake exactly while an alarm is
-  // due, at the earliest deadline (`World.wake`); a step that changed the alarms, or spent the
-  // wake on its Tick, sets it again at its end.
-  let alarmsMoved = false;
+  const entriesTx = makeTxEntries({
+    world: () => world,
+    draftEntries: () => draft("entries"),
+    draftSlots: () => draft("slots"),
+    draftPlacements: () => draft("placements"),
+    draftReleasing: () => draft("releasing"),
+    clearReadMaps: () => {
+      own("slots", new Map());
+      own("placements", new Map());
+    },
+    touchAll: () => void (touchedAll = true),
+  });
 
-  const setAlarm = (alarm: Alarm, at: number) => {
-    const key = alarmKey(alarm);
-    const before = world.alarms.get(key);
-
-    if (before?.at === at) return;
-    alarmsMoved = true;
-    draft("alarms").set(key, { alarm, at });
-
-    const actor = alarmActor(alarm);
-
-    if (Option.isNone(actor)) return;
-    touched.add(actorKey(actor.value));
-
-    if (before === undefined) addTo("alarmsOfActor", actorKey(actor.value), key);
-  };
-
-  const clearAlarm = (alarm: Alarm) => {
-    const key = alarmKey(alarm);
-
-    if (!world.alarms.has(key)) return;
-    alarmsMoved = true;
-    draft("alarms").delete(key);
-
-    const actor = alarmActor(alarm);
-
-    if (Option.isNone(actor)) return;
-    touched.add(actorKey(actor.value));
-    removeFrom("alarmsOfActor", actorKey(actor.value), key);
-
-    if (Alarm.$is("Grace")(alarm)) dirty.add(actorKey(alarm.actor));
-  };
-
-  // Every alarm a match names: for the Runtime's life, never on an actor's step path.
-  const clearAlarmsWhere = (match: (alarm: Alarm) => boolean) => {
-    for (const { alarm } of world.alarms.values()) if (match(alarm)) clearAlarm(alarm);
-  };
-
-  // The alarms due by now, taken on the host's wake, which that wake spent: a later alarm, and
-  // one set while they run, waits for the next wake.
-  const takeDue = () => {
-    world.wake = Option.none();
-    alarmsMoved = true;
-
-    const due = [...world.alarms.values()].filter((a) => a.at <= env.now);
-
-    for (const { alarm } of due) clearAlarm(alarm);
-
-    return due;
-  };
-
-  // The host's one wake, at the earliest deadline, or none while no alarm is due: sent when it
-  // differs from the wake the host holds.
-  const wake = () => {
-    if (!alarmsMoved) return;
-
-    const next = earliest(world.alarms);
-
-    if (Equal.equals(next, world.wake)) return;
-    world.wake = next;
-    commands.push(
-      Option.match(next, { onNone: () => Command.Sleep(), onSome: (at) => Command.Wake({ at }) }),
-    );
-  };
+  // ── alarms: one per owner fact (`alarms.ts`).
+  const alarms = makeTxAlarms({
+    world: () => world,
+    draftAlarms: () => draft("alarms"),
+    clearWake: () => void (world.wake = Option.none()),
+    setWake: (next) => void (world.wake = next),
+    addOfActor: (owner, key) => addTo("alarmsOfActor", owner, key),
+    removeOfActor: (owner, key) => removeFrom("alarmsOfActor", owner, key),
+    touchActor: (owner) => void touched.add(owner),
+    dirtyActor: (owner) => void dirty.add(owner),
+    now: env.now,
+    command: (c) => void commands.push(c),
+  });
 
   // Counts a turn's sends toward the loop guard of the admitted event it follows; fails with the
   // refusal's slot, naming that event, when they would pass the guard.
@@ -522,6 +492,7 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
       return issue;
     },
     evidenceCount: () => evidence.length,
+    evidenceAt: (at: number) => Option.fromUndefinedOr(evidence[at]),
     insertAct: (at: number, a: Act) => void evidence.splice(at, 0, ...evidenceOf(a)),
     command: (c: Command) => void commands.push(c),
     commandsSince: (at: number) => commands.slice(at),
@@ -545,12 +516,9 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     laneWaiting,
     putUses,
     dropUses,
-    setAlarm,
-    clearAlarm,
-    clearAlarmsWhere,
-    takeDue,
-    wake,
-    alarmed: (alarm: Alarm) => Option.fromUndefinedOr(world.alarms.get(alarmKey(alarm))),
+    ...entriesTx.ops,
+    touchActor: (actor: ActorId) => void touched.add(actorKey(actor)),
+    ...alarms,
     ...mailbox,
     chainNow,
     serving,
@@ -576,6 +544,15 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
       handed.set(world, new Set(copied));
 
       for (const key of dirty) touched.add(key);
+
+      if (!touchedAll)
+        addTouchedReaders(
+          world,
+          machines,
+          entriesTx.touchedLives,
+          entriesTx.touchedContracts,
+          touched,
+        );
 
       return {
         world,

@@ -235,7 +235,7 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
     const lamp = lampRef(LampMachine);
 
     const run = await played(
-      Story.app(setupOf(LampMachine), { id: "records/format-six", fixtures: [] })
+      Story.app(setupOf(LampMachine), { id: "records/format-six", fixtures: [], runRules: [] })
         .ensure(lamp)
         .send(lamp, set({ keys: ["far", "k"], refuse: true }))
         .advance("1 minute")
@@ -262,7 +262,7 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
     const lamp = lampRef(LampMachine);
 
     const run = await played(
-      Story.app(setupOf(LampMachine), { id: "records/format-five", fixtures: [] })
+      Story.app(setupOf(LampMachine), { id: "records/format-five", fixtures: [], runRules: [] })
         .world(Fake.storage.put(RECORD, FORMAT_FIVE))
         .reload()
         .ensure(lamp)
@@ -303,7 +303,11 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
     const lamp = lampRef(LampMachine);
 
     const run = await played(
-      Story.app(setupOf(LampMachine), { id: "records/format-five-later", fixtures: [] })
+      Story.app(setupOf(LampMachine), {
+        id: "records/format-five-later",
+        fixtures: [],
+        runRules: [],
+      })
         .world(Fake.storage.put(RECORD, FORMAT_FIVE))
         .advance("20 seconds")
         .reload()
@@ -317,7 +321,11 @@ describe("the saved timer of format 6 (Schedules R3, R14; Records R12)", () => {
 });
 
 // The saved lamp: `k` armed at ten seconds and held by A since twenty, with fifty seconds left.
-const savedHeld = Story.app(setupOf(LampMachine), { id: "records/held", fixtures: [] })
+const savedHeld = Story.app(setupOf(LampMachine), {
+  id: "records/held",
+  fixtures: [],
+  runRules: [],
+})
   .ensure(lampRef(LampMachine))
   .advance("10 seconds")
   .send(lampRef(LampMachine), set({ keys: ["k"] }))
@@ -331,7 +339,7 @@ const restoredUnder = async (edit: Edit, holds: ReadonlyArray<string>) => {
   const lamp = editedOf(edit);
 
   const run = await played(
-    Story.app(setupOf(lamp), { id: "records/edited", fixtures: [] })
+    Story.app(setupOf(lamp), { id: "records/edited", fixtures: [], runRules: [] })
       .world(
         ...[...saved.checkpoints.saved.records.stored].map(([key, text]) =>
           Fake.storage.put(key, text),
@@ -451,7 +459,7 @@ describe("a start refused at creation (Schedules R1, R11, R14)", () => {
           scope: "records-far",
           persistence: { captureMs: 0 },
         }),
-        { id: "records/refused-at-creation", fixtures: [] },
+        { id: "records/refused-at-creation", fixtures: [], runRules: [] },
       )
         .ensure(far)
         .checkpoint("created")
@@ -515,7 +523,7 @@ describe("a key saved by its declared Schema (Schedules R14, selectionCodec)", (
     });
 
     const run = await played(
-      Story.app(setup, { id: "records/coded-key", fixtures: [] })
+      Story.app(setup, { id: "records/coded-key", fixtures: [], runRules: [] })
         .ensure(coded)
         .advance("10 seconds")
         .checkpoint("saved")
@@ -577,7 +585,7 @@ describe("a series whose delay throws at a wake (Schedules R4, R14, its decode t
           scope: "records-series",
           persistence: { captureMs: 0 },
         }),
-        { id: "records/series-broken", fixtures: [] },
+        { id: "records/series-broken", fixtures: [], runRules: [] },
       )
         .ensure(lamp)
         .advance("30 seconds")
@@ -626,7 +634,7 @@ describe("a resting record's issues (Schedules R5, R14)", () => {
           scope: "records-far",
           persistence: { captureMs: 0 },
         }),
-        { id: "records/resting-issues", fixtures: [] },
+        { id: "records/resting-issues", fixtures: [], runRules: [] },
       )
         .ensure(far)
         .reload({ reattach: false })
@@ -670,7 +678,7 @@ describe("a resting record read under an edited build (Schedules R5, R14, its de
       });
 
     const saved = await played(
-      Story.app(setupOf(FarMachine), { id: "records/far-saved", fixtures: [] })
+      Story.app(setupOf(FarMachine), { id: "records/far-saved", fixtures: [], runRules: [] })
         .ensure(actorRef(FarMachine, "far"))
         .checkpoint("saved"),
     );
@@ -678,7 +686,7 @@ describe("a resting record read under an edited build (Schedules R5, R14, its de
     const plain: typeof FarMachine = loose(FarPlainMachine);
 
     const run = await played(
-      Story.app(setupOf(plain), { id: "records/far-edited-resting", fixtures: [] })
+      Story.app(setupOf(plain), { id: "records/far-edited-resting", fixtures: [], runRules: [] })
         .world(
           ...[...saved.checkpoints.saved.records.stored].map(([key, text]) =>
             Fake.storage.put(key, text),

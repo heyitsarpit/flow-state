@@ -40,7 +40,7 @@ const mkTimedMachine = ({ S, E }: BodyTokens<typeof TimedClean>) =>
 
 describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and keeps output unknown (Types Q10/Q11)", () => {
   it("infers literal schedule name, keyed schedules, and computed schedules with zero annotations", () => {
-    expectTypeOf(mkTimedMachine).returns.toEqualTypeOf<Machine<typeof TimedClean>>();
+    expectTypeOf(mkTimedMachine).returns.toEqualTypeOf<Machine<typeof TimedClean, never, true>>();
 
     expectTypeOf(
       machine(TimedClean, ({ S, E }) => ({
@@ -82,7 +82,7 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and kee
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof TimedClean>>();
+    ).toEqualTypeOf<Machine<typeof TimedClean, never, true>>();
 
     const computedMeta = machine(TimedClean, ({ S, E }) => ({
       default: S.OUTER,
@@ -105,7 +105,7 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and kee
       },
     }));
 
-    expectTypeOf(computedMeta).toEqualTypeOf<Machine<typeof TimedClean>>();
+    expectTypeOf(computedMeta).toEqualTypeOf<Machine<typeof TimedClean, never, true>>();
 
     machine(TimedClean, ({ S, E }) => ({
       default: S.OUTER,
@@ -192,7 +192,7 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and kee
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof TimedClean>>();
+    ).toEqualTypeOf<Machine<typeof TimedClean, never, true>>();
 
     const NamedCheck = definition({
       id: "types/schedules-metadata/NamedCheck",
@@ -219,7 +219,7 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and kee
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof NamedCheck>>();
+    ).toEqualTypeOf<Machine<typeof NamedCheck, never, true>>();
 
     machine(NamedCheck, ({ S, E }) => ({
       default: S.READY,
@@ -316,6 +316,6 @@ describe("Machines O5, Schedules R8: ScheduleMetadata names the schedule and kee
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof TimedClean>>();
+    ).toEqualTypeOf<Machine<typeof TimedClean, never, true>>();
   });
 });

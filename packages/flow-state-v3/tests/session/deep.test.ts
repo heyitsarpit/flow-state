@@ -12,7 +12,6 @@ import {
 } from "../../fixtures/session/stories/values.ts";
 import { render } from "../../src/host/trace.ts";
 import { FlowError } from "../../src/index.ts";
-import { checked } from "../rules/rules.ts";
 import { DEEP_TIMEOUT, depthOf, kindValueTests, unencodable, VIEW } from "./deep-cases.ts";
 import { loose } from "../../src/test/loose.ts";
 
@@ -43,7 +42,7 @@ describe("values of any depth (Codec R1, R4, R6; Actors R18, R19)", () => {
     it(
       `Codec R1, Actors R19: a folder tree ${depth.toLocaleString("en")} deep in an event's payload is decoded and saved; a reaction reading a pin as deep beside the title hears each title once and nothing else`,
       async () => {
-        const run = checked(await story().run());
+        const run = await story().run();
 
         const view = (cut: keyof typeof run.checkpoints) =>
           run.checkpoints[cut].read(nestView)?.memory;
@@ -69,7 +68,7 @@ describe("values of any depth (Codec R1, R4, R6; Actors R18, R19)", () => {
   it(
     "Codec R1: a document a hundred thousand deep beside five thousand siblings imports, compares equal when rebuilt, and restores",
     async () => {
-      const run = checked(await deepAndWideNests().run());
+      const run = await deepAndWideNests().run();
 
       const heard = (cut: keyof typeof run.checkpoints) =>
         run.checkpoints[cut].read(nestView)?.memory.folders;

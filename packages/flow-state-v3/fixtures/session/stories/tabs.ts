@@ -1,4 +1,5 @@
 import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { acme, workspaceQuietSetup } from "../app.ts";
 import { Org } from "../machines/org.ts";
@@ -14,6 +15,7 @@ const second = Tab("second");
 export const workspaceSecondTab = Story.app(workspaceQuietSetup, {
   id: "session/second-tab",
   fixtures: [IdentityFake],
+  runRules,
 })
   .ensure(acme)
   .openTab(second, (t) => t.ensure(acme).send(acme, Org.E.Rename({ name: "From the second tab" })))
@@ -34,6 +36,7 @@ export const threeOpenersNoLocks = Story.app(workspaceQuietSetup, {
   id: "session/three-openers-no-locks",
   fixtures: [IdentityFake],
   world: [Fake.locks.absent()],
+  runRules,
 })
   .ensure(acme)
   .openTab(second, (t) => t.ensure(acme))

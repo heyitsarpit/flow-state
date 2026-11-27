@@ -5,6 +5,7 @@ import {
   type Generated,
   generate,
   propertyTest,
+  PropertyTestFailed,
   type Step,
   type Samples,
   samplesOf,
@@ -39,7 +40,7 @@ const runs = SEEDS.map((seed) => generate(mix, { drawing: "mix", seed }));
 // ever touched.
 const idle = samplesOf({
   id: "idle",
-  story: Story.app(numberSetup, { id: "idle/samples", fixtures: [] }),
+  story: Story.app(numberSetup, { id: "idle/samples", fixtures: [], runRules: [] }),
   names: { setup: "numberSetup", fixtures: [] },
   actors: {},
   servers: {},
@@ -161,10 +162,20 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
 
   it(
     "each fixture of the mix alone, under the mix profile, keeps every run rule",
-    () => {
-      const failures = mix.flatMap((part) =>
-        propertyTest(part, { profile: "mix", properties: rules, seeds: SEEDS }),
-      );
+    async () => {
+      const failures = (
+        await Promise.all(
+          mix.map((part) =>
+            propertyTest(part, { profile: "mix", properties: rules, seeds: SEEDS }).then(
+              (r) => r.failures,
+              (e) => {
+                if (e instanceof PropertyTestFailed) return e.result.failures;
+                throw e;
+              },
+            ),
+          ),
+        )
+      ).flat();
 
       expect(failures.map((f) => `${f.fixtures.join("+")} ${f.rule} from seed ${f.seed}`)).toEqual(
         [],
@@ -215,8 +226,18 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
 
   it(
     "fixed seeds of the mix keep every run rule",
-    () => {
-      const failures = propertyTest(mix, { profile: "mix", properties: rules, seeds: SEEDS });
+    async () => {
+      const failures = await propertyTest(mix, {
+        profile: "mix",
+        properties: rules,
+        seeds: SEEDS,
+      }).then(
+        (r) => r.failures,
+        (e) => {
+          if (e instanceof PropertyTestFailed) return e.result.failures;
+          throw e;
+        },
+      );
 
       expect(
         failures.map((f) => `${f.rule} from seed ${f.seed}:\n${f.breaches.join("\n")}`),
@@ -227,12 +248,18 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
 
   it(
     "a mix whose fixtures never share a resource is inconclusive (Testing O6)",
-    () => {
-      const [failure] = propertyTest([part("bank-planned"), idle], {
+    async () => {
+      const [failure] = await propertyTest([part("bank-planned"), idle], {
         profile: "mix",
         properties: rules,
         seeds: [1],
-      });
+      }).then(
+        (r) => r.failures,
+        (e) => {
+          if (e instanceof PropertyTestFailed) return e.result.failures;
+          throw e;
+        },
+      );
 
       expect(failure?.rule).toBe("inconclusive");
       expect(failure?.breaches.join("\n")).toContain("no step touched two fixtures");
@@ -242,12 +269,18 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
 
   it(
     "a failing mix shrinks by dropping whole fixtures first: a fault in one fixture's edge keeps that fixture alone",
-    () => {
-      const [failure] = propertyTest([part("bank-planned"), planted, part("lanes")], {
+    async () => {
+      const [failure] = await propertyTest([part("bank-planned"), planted, part("lanes")], {
         profile: "mix",
         properties: rules,
         seeds: Array.from({ length: 20 }, (_, n) => n + 1),
-      });
+      }).then(
+        (r) => r.failures,
+        (e) => {
+          if (e instanceof PropertyTestFailed) return e.result.failures;
+          throw e;
+        },
+      );
 
       expect(failure?.rule).toBe("WriteLanes I6");
       expect(failure?.fixtures).toEqual(["pay-planted"]);
@@ -258,14 +291,20 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
 
   it(
     "a fault in one fixture's edge, among all four of the mix, shrinks to that fixture within the shrink bound",
-    () => {
+    async () => {
       const parts = [part("bank-planned"), part("lanes"), planted, part("palette")];
 
-      const [failure] = propertyTest(parts, {
+      const [failure] = await propertyTest(parts, {
         profile: "mix",
         properties: rules,
         seeds: Array.from({ length: 20 }, (_, n) => n + 1),
-      });
+      }).then(
+        (r) => r.failures,
+        (e) => {
+          if (e instanceof PropertyTestFailed) return e.result.failures;
+          throw e;
+        },
+      );
 
       expect(failure?.rule).toBe("WriteLanes I6");
       expect(failure?.fixtures).toEqual(["pay-planted"]);

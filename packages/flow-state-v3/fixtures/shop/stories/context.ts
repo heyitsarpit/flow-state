@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { mainCart, mainPulse, mainShopper, storePulsingSetup } from "../app.ts";
 import { Cart } from "../machines/cart.ts";
 import { CartPulse } from "../machines/cart-pulse.ts";
@@ -11,7 +12,7 @@ import { ShopFake } from "../../services/shop/server/layer.ts";
  * The shop with the header's mini-cart over its port fakes, with no steps yet.
  */
 export const pulseStory = (id: string) =>
-  Story.app(storePulsingSetup, { id, fixtures: [ShopFake, CartFake] });
+  Story.app(storePulsingSetup, { id, fixtures: [ShopFake, CartFake], runRules });
 
 /**
  * The signed-in shopper's cart and mini-cart, ensured, with nothing in the cart yet.

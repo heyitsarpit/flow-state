@@ -47,7 +47,7 @@ describe("Actors R16: a send's target and event", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Payer>>();
+    ).toEqualTypeOf<Machine<typeof Payer, never, true>>();
 
     // The mapping reads only the sender's memory and event, and computes the target's payload.
     void machine(Payer, ({ S }) => ({

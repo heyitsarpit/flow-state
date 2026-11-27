@@ -55,7 +55,7 @@ describe("what the core calls on a made value is off its type (Operations R10, I
 
   it("Types PT7: made values pin exact derived types, negative rejections, and zero-annotation helpers", () => {
     expectTypeOf(Lamp.id).toEqualTypeOf<"types/doors/Lamp">();
-    expectTypeOf(LampMachine).toEqualTypeOf<Machine<typeof Lamp>>();
+    expectTypeOf(LampMachine).toEqualTypeOf<Machine<typeof Lamp, never, true>>();
     expectTypeOf(pingBound.contract).toEqualTypeOf<string>();
     expectTypeOf(pingBound.concurrency).toEqualTypeOf<
       "reject" | "latest" | "serialize" | "cancel"

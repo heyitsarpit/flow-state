@@ -312,6 +312,7 @@ describe("a forget outside an open Runtime has no route (owner: Runtime life)", 
     const story = Story.app(runtimeSetup({ app: app({ id: "shelves", machines: { shelf } }) }), {
       id: "life/forget-after-disposal",
       fixtures: [],
+      runRules: [],
     })
       .disposeRuntime()
       .dispose(top, { how: "forget" });
@@ -321,7 +322,7 @@ describe("a forget outside an open Runtime has no route (owner: Runtime life)", 
       (e: unknown) => (e instanceof Error ? e.name : "threw"),
     );
 
-    expect(failed).toBe("StoryFailed");
+    expect(failed).toBe("StoryScriptFault");
   });
 });
 

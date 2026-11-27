@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Git } from "../../services/git/server/git.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
 import { client } from "../app.ts";
@@ -12,7 +13,7 @@ import { Repo } from "../machines/repo.ts";
  */
 export const limitSamples = samplesOf({
   id: "sync-limits",
-  story: Story.app(gitLimitedSetup, { id: "sync-limits/samples", fixtures: [GitFake] }),
+  story: Story.app(gitLimitedSetup, { id: "sync-limits/samples", fixtures: [GitFake], runRules }),
   names: { setup: "gitLimitedSetup", fixtures: ["GitFake"] },
   actors: { client, limitedRepo },
   servers: { Git },

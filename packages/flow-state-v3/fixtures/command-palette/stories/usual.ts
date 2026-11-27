@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { command, type Entries, group, separator } from "../commands.ts";
 import { palette, paletteSetup } from "../app.ts";
 import { Palette } from "../machines/palette.ts";
@@ -9,7 +10,7 @@ import { CommandsFake } from "../server/layer.ts";
  * The palette app over its port fake, with no steps yet: every palette Story starts here.
  */
 export const paletteStory = (id: string) =>
-  Story.app(paletteSetup, { id, fixtures: [CommandsFake] });
+  Story.app(paletteSetup, { id, fixtures: [CommandsFake], runRules });
 
 /**
  * Two groups and a page: Suggestions (calendar, emoji with a keyword, a disabled calculator), a

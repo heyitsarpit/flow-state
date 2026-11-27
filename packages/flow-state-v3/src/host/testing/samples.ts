@@ -8,7 +8,7 @@ import type { MachineStory } from "./machine-story.ts";
 import type { AnyDefinition } from "../../definition.ts";
 import type { EventOf } from "../../derive.ts";
 import type { AnyServer } from "./fake.ts";
-import type { StoryRun, Subject } from "./run.ts";
+import type { Subject } from "./run.ts";
 import {
   DEFAULT_TAB,
   scriptFault,
@@ -21,15 +21,6 @@ import {
 import { type Story, storyOf, SubjectId } from "./story.ts";
 import { entry } from "../../entry.ts";
 import { compiledOf } from "../../compiled-of.ts";
-
-/**
- * A property of a run, as a run rule is: a name and a function from a finished run of the app's
- * definitions `Ds` to its breaches. An empty list means the run keeps it.
- */
-export type Property<R extends string = string, Ds extends AnyDefinition = AnyDefinition> = {
-  readonly rule: R;
-  readonly breaches: (run: StoryRun<never, Ds>) => ReadonlyArray<string>;
-};
 
 // An event of any of the app's definitions.
 type EventIn<Ds extends AnyDefinition> = Ds extends AnyDefinition ? EventOf<Ds> : never;
@@ -350,14 +341,26 @@ const printStep = (samples: Samples, step: Step): string =>
  */
 export const print = entry("print", (samples: Samples, id: string, steps: ReadonlyArray<Step>) => {
   const made = Option.isSome(localOf(samples)) ? steps.find((s) => s._tag === "create") : undefined;
+  const runRulesExpr = samples.story[SubjectId].runRules.length === 0 ? "[]" : "runRules";
 
   return [
     ...tabsOf(steps).map(
       (tab) => `const ${tabConstant(tab)} = Tab(${Formatter.formatJson(tab.name)})`,
     ),
     made === undefined
-      ? `Story.app(${samples.setup}, { id: ${Formatter.formatJson(id)}, fixtures: [${samples.fixtures.join(", ")}] })`
-      : `Story.machine(${samples.setup}, ${literal({ id, input: made.input, props: made.props })})`,
+      ? [
+          `Story.app(${samples.setup}, { `,
+          `id: ${Formatter.formatJson(id)}, `,
+          `fixtures: [${samples.fixtures.join(", ")}], `,
+          `runRules: ${runRulesExpr} })`,
+        ].join("")
+      : [
+          `Story.machine(${samples.setup}, { `,
+          `id: ${Formatter.formatJson(id)}, `,
+          `input: ${literal(made.input)}, `,
+          `props: ${literal(made.props)}, `,
+          `runRules: ${runRulesExpr} })`,
+        ].join(""),
     ...steps.filter((s) => s !== made).map((step) => `  ${printStep(samples, step)}`),
   ].join("\n");
 });

@@ -206,8 +206,41 @@ const enter = (
 };
 
 // Writes a value as JSON text in one pass, with its own stack, checking it as it goes.
+// FLOW_STATE_ALLOW_UNKNOWN: a primitive leaf checked here before building a container walk.
+const writeLeaf = (root: unknown, mode: Mode) => {
+  if (root === null) return Option.some(Result.succeed("null"));
+
+  if (Predicate.isBoolean(root)) return Option.some(Result.succeed(root ? "true" : "false"));
+
+  if (Predicate.isNumber(root)) {
+    const reason = leafReason(root, mode.negativeZero);
+
+    return Option.some(
+      Option.match(reason, {
+        onSome: (malformation) =>
+          Result.fail(CodecFailure.Malformed({ reason: malformation, path: "$" })),
+        onNone: () => Result.succeed(Object.is(root, -0) ? "0" : String(root)),
+      }),
+    );
+  }
+
+  if (Predicate.isString(root)) {
+    return Option.some(
+      root.isWellFormed()
+        ? Result.succeed(primitiveText(root))
+        : Result.fail(CodecFailure.Malformed({ reason: "loneSurrogate", path: "$" })),
+    );
+  }
+
+  return Option.none();
+};
+
 // FLOW_STATE_ALLOW_UNKNOWN: a value to encode is checked here node by node before it is trusted as JSON.
 const write = (root: unknown, mode: Mode) => {
+  const leaf = writeLeaf(root, mode);
+
+  if (Option.isSome(leaf)) return leaf.value;
+
   const out: Array<string> = [];
   const stack: Array<Frame> = [];
   const open = new Set<Fields | Items>();

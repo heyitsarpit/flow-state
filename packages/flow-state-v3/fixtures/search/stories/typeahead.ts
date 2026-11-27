@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { box, otherBox, searchSetup } from "../app.ts";
 import { ResultListMachine } from "../machines/result-list.ts";
 import { Typeahead } from "../machines/typeahead.ts";
@@ -9,7 +10,7 @@ import { SearchFake } from "../server/layer.ts";
  * The search app over its port fake, with the search box ensured.
  */
 export const searchStory = (id: string) =>
-  Story.app(searchSetup, { id, fixtures: [SearchFake] }).ensure(box);
+  Story.app(searchSetup, { id, fixtures: [SearchFake], runRules }).ensure(box);
 
 const typed = (text: string) => Typeahead.E.Type({ text });
 
@@ -111,7 +112,7 @@ export const manyLists = Array.from({ length: LISTS }, (_, n) => n)
  */
 export const missingSearch = () =>
   // @ts-expect-error Operations O1: a setup that lacks a listed service does not compile
-  Story.app(searchSetup, { id: "search/missing-search", fixtures: [] })
+  Story.app(searchSetup, { id: "search/missing-search", fixtures: [], runRules })
     .ensure(box)
     .checkpoint("booted");
 
@@ -122,6 +123,7 @@ export const missingSearch = () =>
 export const seededStress = Story.app(searchSetup, {
   id: "search-box/stress-36",
   fixtures: [SearchFake],
+  runRules,
 })
   .ensure(box)
   .ensure(otherBox)
@@ -248,7 +250,7 @@ export const typeaheadStories = {
  */
 export const typeaheadSamples = samplesOf({
   id: "search-box",
-  story: Story.app(searchSetup, { id: "search-box/samples", fixtures: [SearchFake] }),
+  story: Story.app(searchSetup, { id: "search-box/samples", fixtures: [SearchFake], runRules }),
   names: { setup: "searchSetup", fixtures: ["SearchFake"] },
   actors: { box, otherBox },
   servers: { Catalog },

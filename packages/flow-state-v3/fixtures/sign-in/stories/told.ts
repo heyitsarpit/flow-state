@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Auth, CODE } from "../server/auth.ts";
 import { AuthFake, ProfileFake } from "../server/layer.ts";
 import { Profiles } from "../server/profiles.ts";
@@ -14,7 +15,7 @@ const ELIF = "elif@kamp.us";
  * The sign-in app whose screen and session tell the page, over its port fakes, with no steps yet.
  */
 export const toldStory = (id: string) =>
-  Story.app(authToldSetup, { id, fixtures: [AuthFake, ProfileFake] });
+  Story.app(authToldSetup, { id, fixtures: [AuthFake, ProfileFake], runRules });
 
 /**
  * Elif types her email and the code she was sent: the screen tells the page once that she signed

@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { Fake, samplesOf, Story, Tab } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import {
   account,
@@ -25,14 +26,14 @@ const isoDate = Schema.decodeSync(Schema.DateFromString);
  * transfer form starts here.
  */
 export const grownStory = (id: string) =>
-  Story.app(bankGrownSetup, { id, fixtures: [BankFake, AccountsFake] });
+  Story.app(bankGrownSetup, { id, fixtures: [BankFake, AccountsFake], runRules });
 
 /**
  * The bank app with standing orders over its port fakes, with no steps yet: every Story of a
  * standing order starts here.
  */
 export const plannedStory = (id: string) =>
-  Story.app(bankPlannedSetup, { id, fixtures: [BankFake, AccountsFake] });
+  Story.app(bankPlannedSetup, { id, fixtures: [BankFake, AccountsFake], runRules });
 
 /**
  * The rent's first payment date, as the date picker gives it.
@@ -90,7 +91,8 @@ export const checkAndSend = grownStory("transfers/check-and-send")
 /**
  * The bank app over its port fake, with no steps yet: every transfers Story starts here.
  */
-export const bankStory = (id: string) => Story.app(bankSetup, { id, fixtures: [BankFake] });
+export const bankStory = (id: string) =>
+  Story.app(bankSetup, { id, fixtures: [BankFake], runRules });
 
 /**
  * Two transfers that land at once.
@@ -236,6 +238,7 @@ export const unsureAccountRemoved = bankStory("transfers/unsure-account-removed"
 export const interruptCleanupFails = Story.app(bankSetup, {
   id: "transfers/interrupt-cleanup-fails",
   fixtures: [BankFakeCleanupThrows],
+  runRules,
 })
   .ensure(account)
   .world(Bank.transfer.hold())

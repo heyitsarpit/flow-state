@@ -26,7 +26,7 @@ describe("Compile R14: a nested leaf's schedule", () => {
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Player>>();
+    ).toEqualTypeOf<Machine<typeof Player, never, true>>();
 
     void machine(Player, ({ S, E }) => ({
       default: S.OFF,

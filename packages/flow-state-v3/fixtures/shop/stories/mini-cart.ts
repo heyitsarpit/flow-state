@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { miniCart, miniCartSetup } from "../app.ts";
 import { MiniCart } from "../machines/mini-cart.ts";
 import { Carts } from "../server/carts.ts";
@@ -8,7 +9,7 @@ import { CartViewFake } from "../server/layer.ts";
  * The shop with the mini cart over the carts fake, the mini cart shown.
  */
 export const miniCartStory = (id: string) =>
-  Story.app(miniCartSetup, { id, fixtures: [CartViewFake] }).ensure(miniCart);
+  Story.app(miniCartSetup, { id, fixtures: [CartViewFake], runRules }).ensure(miniCart);
 
 /**
  * The shopper switches carts while the first cart's refresh is on the wire: nothing shows the
@@ -17,6 +18,7 @@ export const miniCartStory = (id: string) =>
 export const switchCarts = Story.app(miniCartSetup, {
   id: "shop/switch-carts",
   fixtures: [CartViewFake],
+  runRules,
 })
   .world(Carts.cart.hold())
   .ensure(miniCart)
@@ -50,6 +52,7 @@ export const refusedAddRemoved = miniCartStory("shop/refused-add-removed")
 export const failedAddDuringLoad = Story.app(miniCartSetup, {
   id: "shop/failed-add-during-load",
   fixtures: [CartViewFake],
+  runRules,
 })
   .world(Carts.cart.hold(), Carts.soldOut({ variantId: "v-blue" }))
   .ensure(miniCart)
@@ -64,6 +67,7 @@ export const failedAddDuringLoad = Story.app(miniCartSetup, {
 export const staleSnapshot = Story.app(miniCartSetup, {
   id: "shop/stale-snapshot",
   fixtures: [CartViewFake],
+  runRules,
 })
   .world(Carts.cart.hold({ at: "response" }))
   .ensure(miniCart)
@@ -111,7 +115,11 @@ export const closedAddUnsure = miniCartStory("shop/closed-add-unsure")
  */
 export const miniCartSamples = samplesOf({
   id: "shop-mini-cart",
-  story: Story.app(miniCartSetup, { id: "shop/mini-cart-samples", fixtures: [CartViewFake] }),
+  story: Story.app(miniCartSetup, {
+    id: "shop/mini-cart-samples",
+    fixtures: [CartViewFake],
+    runRules,
+  }),
   names: { setup: "miniCartSetup", fixtures: ["CartViewFake"] },
   actors: { miniCart },
   servers: { Carts },

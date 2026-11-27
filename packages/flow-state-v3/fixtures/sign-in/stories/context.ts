@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { authBanneredSetup, blankSession, mainBanner, mainSession } from "../app.ts";
 import { AuthSession } from "../machines/session.ts";
 import { AuthFake, ProfileFake } from "../server/layer.ts";
@@ -8,7 +9,7 @@ import { Profiles } from "../server/profiles.ts";
  * The sign-in app with the account bar's banner over its port fakes, with no steps yet.
  */
 export const bannerStory = (id: string) =>
-  Story.app(authBanneredSetup, { id, fixtures: [AuthFake, ProfileFake] });
+  Story.app(authBanneredSetup, { id, fixtures: [AuthFake, ProfileFake], runRules });
 
 /**
  * Elif, whose handle is saved, signs in: the banner shows the loading step, then signed in, and

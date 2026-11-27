@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -145,7 +146,7 @@ export const savedBoard = filled("kanban/release-saved")
  * added under the renamed slot.
  */
 export const editedOver = (stored: ReadonlyMap<string, string>) =>
-  Story.app(kanbanEditedSetup, { id: "kanban/release-edited", fixtures: [BoardsFake] })
+  Story.app(kanbanEditedSetup, { id: "kanban/release-edited", fixtures: [BoardsFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false })
     .ensure(workspace)

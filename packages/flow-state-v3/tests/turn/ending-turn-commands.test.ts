@@ -173,7 +173,7 @@ const endings = (run: Awaited<ReturnType<typeof played>>) =>
 describe("a write issued in the turn that ends its copy (Changes R16, R17)", () => {
   it("Changes R17: a copy that commits and is removed in one turn, listing no cancel: the post goes to the server", async () => {
     const run = await played(
-      Story.app(kept.setup, { id: "ending/kept-commit", fixtures: [SlipsFake] })
+      Story.app(kept.setup, { id: "ending/kept-commit", fixtures: [SlipsFake], runRules: [] })
         .ensure(kept.ref)
         .send(kept.ref, kept.Desk.E.Add({ id: "a" }))
         .send(kept.ref, kept.Desk.E.Post({ last: true }))
@@ -187,7 +187,11 @@ describe("a write issued in the turn that ends its copy (Changes R16, R17)", () 
 
   it("Changes R16: the same copy listing its cancel: the listed cancel releases only work from before the ending turn, so the post goes to the server", async () => {
     const run = await played(
-      Story.app(withdrawn.setup, { id: "ending/withdrawn-commit", fixtures: [SlipsFake] })
+      Story.app(withdrawn.setup, {
+        id: "ending/withdrawn-commit",
+        fixtures: [SlipsFake],
+        runRules: [],
+      })
         .ensure(withdrawn.ref)
         .send(withdrawn.ref, withdrawn.Desk.E.Add({ id: "a" }))
         .send(withdrawn.ref, withdrawn.Desk.E.Post({ last: true }))
@@ -199,7 +203,11 @@ describe("a write issued in the turn that ends its copy (Changes R16, R17)", () 
   });
 
   it("Changes R17: a retry a copy issues in the turn that removes it, listing no cancel, goes to the server", async () => {
-    const story = Story.app(kept.setup, { id: "ending/kept-retry", fixtures: [SlipsFake] })
+    const story = Story.app(kept.setup, {
+      id: "ending/kept-retry",
+      fixtures: [SlipsFake],
+      runRules: [],
+    })
       .world(Slips.post.drop({ at: "response", times: 2 }))
       .ensure(kept.ref)
       .send(kept.ref, kept.Desk.E.Add({ id: "a" }))
@@ -338,6 +346,7 @@ describe("the last will: a listed cancel releases only work commanded in earlier
     const story = Story.app(withdrawn.setup, {
       id: "ending/withdrawn-retry",
       fixtures: [SlipsFake],
+      runRules: [],
     })
       .world(Slips.post.drop({ at: "response", times: 2 }))
       .ensure(withdrawn.ref)
@@ -352,7 +361,11 @@ describe("the last will: a listed cancel releases only work commanded in earlier
 
   it("Changes R16, HostEnded: a slip that posts in the turn its folder is dropped, listing its cancel, still posts", async () => {
     const run = await played(
-      Story.app(filed.setup, { id: "ending/host-ended-commit", fixtures: [SlipsFake] })
+      Story.app(filed.setup, {
+        id: "ending/host-ended-commit",
+        fixtures: [SlipsFake],
+        runRules: [],
+      })
         .ensure(filed.ref)
         .send(filed.ref, filed.Tray.E.Post({ last: true }))
         .checkpoint("posted"),
@@ -364,7 +377,7 @@ describe("the last will: a listed cancel releases only work commanded in earlier
 
   it("Changes R16, Left: a post still out from an earlier turn is released when the desk closes and leaves its slips", async () => {
     const run = await played(
-      Story.app(leaving.setup, { id: "ending/left-stale", fixtures: [SlipsFake] })
+      Story.app(leaving.setup, { id: "ending/left-stale", fixtures: [SlipsFake], runRules: [] })
         .ensure(leaving.ref)
         .send(leaving.ref, leaving.Desk.E.Add({ id: "a" }))
         .world(Slips.post.hold())

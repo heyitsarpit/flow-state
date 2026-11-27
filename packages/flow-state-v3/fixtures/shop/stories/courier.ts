@@ -1,5 +1,6 @@
 import { deny } from "../../../src/index.ts";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { ShopFake } from "../../services/shop/server/layer.ts";
 import { mainShopper } from "../app.ts";
 import { lined } from "../grown-app.ts";
@@ -27,6 +28,7 @@ export const LINE_36 = `${LINE_35}.`;
 export const courierLine = Story.app(storeCourieredSetup, {
   id: "shop/courier-line",
   fixtures: [ShopFake, CartFake],
+  runRules,
 })
   .ensure(mainShopper)
   .ensure(lined)
@@ -52,6 +54,7 @@ export const LINE_30 = "12 Canal Street, Manchester M1";
 export const courierExpress = Story.app(storeCourieredSetup, {
   id: "shop/courier-express",
   fixtures: [ShopFake, CartFake],
+  runRules,
 })
   .ensure(mainShopper)
   .ensure(lined)
@@ -72,7 +75,7 @@ export const courierExpress = Story.app(storeCourieredSetup, {
  * The form alone, as a host that says nothing about lines places it: every line is taken; with
  * the stand-in host saying no, none is.
  */
-export const formAlone = Story.fragment(AddressForm, { id: "shop/address-form-alone" })
+export const formAlone = Story.fragment(AddressForm, { id: "shop/address-form-alone", runRules })
   .enter({ line1: "" })
   .send(AddressForm.E.Typed({ text: LINE_36 }))
   .checkpoint("taken")

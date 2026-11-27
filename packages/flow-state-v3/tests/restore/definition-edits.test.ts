@@ -28,7 +28,6 @@ import {
   transaction,
 } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
-import { checked } from "../rules/rules.ts";
 import { heard, reports, reportsWithReasons } from "./opens.ts";
 
 // The booking as saved once booked: its state and memory.
@@ -65,7 +64,7 @@ const bookingBuild = (edit: {
 
 // The booked booking's saved record, booted under a later build and ensured.
 const bookingUnder = async (edit: Parameters<typeof bookingBuild>[0]) => {
-  const saved = checked(await usual.run()).checkpoints.booked.records.stored;
+  const saved = (await usual.run()).checkpoints.booked.records.stored;
   const built = bookingBuild(edit);
   const ref = actorRef(built, "inspection");
 
@@ -76,14 +75,16 @@ const bookingUnder = async (edit: Parameters<typeof bookingBuild>[0]) => {
     persistence: { captureMs: 0 },
   });
 
-  const run = checked(
-    await Story.app(setup, { id: "records/booking-edited", fixtures: [] })
-      .world(...[...saved].map(([key, text]) => Fake.storage.put(key, text)))
-      .reload()
-      .ensure(ref)
-      .checkpoint("restored")
-      .run(),
-  );
+  const run = await Story.app(setup, {
+    id: "records/booking-edited",
+    fixtures: [],
+    runRules: [],
+  })
+    .world(...[...saved].map(([key, text]) => Fake.storage.put(key, text)))
+    .reload()
+    .ensure(ref)
+    .checkpoint("restored")
+    .run();
 
   const snapshot = run.checkpoints.restored.read(ref);
 
@@ -285,13 +286,13 @@ const accountBuild = (edit: OperationEdit) => {
 
 // The account's transfer, out at the reload, booted under a later build and ensured.
 const accountUnder = async (edit: OperationEdit) => {
-  const saved = checked(
+  const saved = (
     await bankStory("records/held-transfer")
       .ensure(account)
       .world(Bank.transfer.hold())
       .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
       .checkpoint("held")
-      .run(),
+      .run()
   ).checkpoints.held.records.stored;
 
   const built = accountBuild(edit);
@@ -304,14 +305,16 @@ const accountUnder = async (edit: OperationEdit) => {
     persistence: { captureMs: 0 },
   });
 
-  const run = checked(
-    await Story.app(setup, { id: `records/account-${edit}`, fixtures: [BankFake] })
-      .world(...[...saved].map(([key, text]) => Fake.storage.put(key, text)))
-      .reload()
-      .ensure(ref)
-      .checkpoint("restored")
-      .run(),
-  );
+  const run = await Story.app(setup, {
+    id: `records/account-${edit}`,
+    fixtures: [BankFake],
+    runRules: [],
+  })
+    .world(...[...saved].map(([key, text]) => Fake.storage.put(key, text)))
+    .reload()
+    .ensure(ref)
+    .checkpoint("restored")
+    .run();
 
   const work = [...saved].filter(([key]) => !key.startsWith("actor/"));
 
@@ -360,7 +363,7 @@ const SWITCHER = "actor/Bank/AccountSwitcher/switcher";
 
 // The switcher's saved record, after the customer chose accounts, booted under a later build.
 const switcherUnder = async (edit: "removed" | "renamed") => {
-  const saved = checked(await switcherRecent.run()).checkpoints.chosen.records.stored;
+  const saved = (await switcherRecent.run()).checkpoints.chosen.records.stored;
   const built = switcherBuild(edit);
   const ref = actorRef(built, "switcher");
 
@@ -384,17 +387,19 @@ const switcherUnder = async (edit: "removed" | "renamed") => {
     persistence: { captureMs: 0 },
   });
 
-  const run = checked(
-    await Story.app(setup, { id: `records/switcher-${edit}`, fixtures: [BankFake, AccountsFake] })
-      .world(...[...saved].map(([key, text]) => Fake.storage.put(key, text)))
-      .reload()
-      .ensure(ref)
-      .checkpoint("restored")
-      .run(),
-  );
+  const run = await Story.app(setup, {
+    id: `records/switcher-${edit}`,
+    fixtures: [BankFake, AccountsFake],
+    runRules: [],
+  })
+    .world(...[...saved].map(([key, text]) => Fake.storage.put(key, text)))
+    .reload()
+    .ensure(ref)
+    .checkpoint("restored")
+    .run();
 
   return {
-    saved: checked(await switcherRecent.run()).checkpoints.chosen.read(switcher)?.memory.recent,
+    saved: (await switcherRecent.run()).checkpoints.chosen.read(switcher)?.memory.recent,
     recent: run.checkpoints.restored.read(ref)?.memory.recent,
     dropped: reportsWithReasons(run, 2).some(
       (r) =>

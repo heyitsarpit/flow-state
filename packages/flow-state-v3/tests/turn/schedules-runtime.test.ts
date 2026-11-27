@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vite-plus/test";
-import { checked } from "../rules/rules.ts";
 import { findingsOf } from "../../src/host/internals.ts";
 import {
   eachCopiesNoLeakStory,
@@ -16,7 +15,7 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
 
     expect(findingsOf(NestedRoomMachine)).toEqual([]);
 
-    const run = checked(await nestedSchedulesStory.run());
+    const run = await nestedSchedulesStory.run();
 
     const afterInner = run.checkpoints.afterInnerOnly.read(nestedRoom);
     const afterBoth = run.checkpoints.afterBothFired.read(nestedRoom);
@@ -54,7 +53,7 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
   });
 
   it("Schedules R7, Changes R23: rechecked visits instance schedules when a lane moves", async () => {
-    const run = checked(await instanceRecheckedStory.run());
+    const run = await instanceRecheckedStory.run();
     const whilePending = run.checkpoints.pausedWhilePending.read(kitchenUnit);
     const afterSettle = run.checkpoints.resumedAfterSettle.read(kitchenUnit);
 
@@ -78,7 +77,7 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
   });
 
   it("Schedules R7, Changes R23: .each copies isolate operations checks so copy study does not pause on copy kitchen's pending write", async () => {
-    const run = checked(await eachCopiesNoLeakStory.run());
+    const run = await eachCopiesNoLeakStory.run();
     const snap = run.checkpoints.whileKitchenPending.read(unitsHost);
 
     expect(snap).toBeDefined();

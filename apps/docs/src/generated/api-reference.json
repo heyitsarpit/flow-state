@@ -27,6 +27,11 @@
           "href": "/reference/api#core"
         },
         {
+          "name": "rules",
+          "description": "Builds typed, reusable rules bound to one `Definition` or `Machine`, attachable via `.rules(shared)`.",
+          "href": "/reference/api#core"
+        },
+        {
           "name": "subroutine",
           "description": "Declares a subroutine: a fragment that is a state, with its own states, entered at its default and left by its exits.",
           "href": "/reference/api#core"
@@ -175,13 +180,8 @@
           "href": "/reference/api#testing"
         },
         {
-          "name": "StoryFailed",
-          "description": "A run's fault of its script, not of the app: it rejects `run()`.",
-          "href": "/reference/api#testing"
-        },
-        {
-          "name": "StoryTurnLimit",
-          "description": "A step ran past a turn or settle limit: it rejects `run()` with the evidence so far.",
+          "name": "StoryScriptFault",
+          "description": "A run's fault of its script, not of the app: it rejects `run()` before any verdict.",
           "href": "/reference/api#testing"
         },
         {
@@ -216,7 +216,12 @@
         },
         {
           "name": "propertyTest",
-          "description": "Generates runs of a fixture, or of several fixtures in one Runtime, from seeds and applies properties to each.",
+          "description": "Generates runs of a fixture, or of several fixtures in one Runtime, across every seed in order, resolves with PropertyResult when every seed passes, or rejects with PropertyTestFailed when any seed fails.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "PropertyTestFailed",
+          "description": "Error rejecting propertyTest when any seed fails a rule, hits a turn/settle limit, or reaches an inconclusive horizon, carrying the typed PropertyResult including `evidence`.",
           "href": "/reference/api#testing"
         },
         {
@@ -227,6 +232,36 @@
         {
           "name": "samplesOf",
           "description": "Declares a fixture's samples for generated runs.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "buildRunIndex",
+          "description": "Builds the O(N) RunIndex used by project run rules from a finished run's evidence.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "Horizon",
+          "description": "Constructors and matchers for Horizon.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "StoryFailed",
+          "description": "A Story run whose Verdict did not pass cleanly (`broken`, `neverBroke`, or `unfinished`): rejects `story.run()` carrying both the computed `verdict` and the recorded `run` with its trace.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "storyCompiled",
+          "description": "Compiles every machine and placed fragment of a Story subject once, enforces per-definition `RulesDiffer` consistency across all machines and fragments, and proves declared `terminals` statically (memoized per compiled definition).",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "verdictOf",
+          "description": "Judges project run rules, built-in tooling rules, and declared machine/fragment rules over a finished run, sorting breaks by step ascending then invariants-first declaration order and resolving `expectBroken` and `off` switches.",
+          "href": "/reference/api#testing"
+        },
+        {
+          "name": "ruleCoverage",
+          "description": "Summarizes declared rule coverage across a list of finished Story runs: exercised count, total active rules, per-placement observation counts, unseen reasons, silenced rules, and rule-free subjects.",
           "href": "/reference/api#testing"
         },
         {

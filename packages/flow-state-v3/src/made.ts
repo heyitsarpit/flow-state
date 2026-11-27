@@ -54,7 +54,9 @@ export type Kind =
   | "emit"
   | "guardPort"
   | "optional"
-  | "ignore";
+  | "ignore"
+  | "rule"
+  | "rules";
 
 /**
  * A type's kind of made value, as a phantom key: what tells one kind from another in the types.

@@ -1,7 +1,8 @@
 import { Predicate, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
 import { atOrBelow } from "./core/tree.ts";
-import type { TreeNode } from "./construction.ts";
+import { type TreeNode, isPrivate, schemaOfField } from "./construction.ts";
+import type { Field } from "./flow.ts";
 import { entry } from "./entry.ts";
 import type { Reader } from "./flow.ts";
 import { type Container, made } from "./made.ts";
@@ -88,3 +89,30 @@ export const tokenTree = (
 
   return { S, tokens, histories };
 };
+
+/**
+ * Builds the non-private memory tokens `D.M` from declared memory fields and provider origin.
+ */
+export const memoryTokensOf = (
+  memory: Readonly<Record<string, Field>>,
+  origin: { readonly owner: symbol; readonly provider: string },
+) =>
+  Object.fromEntries(
+    Object.entries(memory).flatMap(([name, field]) =>
+      isPrivate(field)
+        ? []
+        : [
+            [
+              name,
+              made("memory", origin.owner, {}, {
+                path: name,
+                reader: {
+                  ...origin,
+                  schema: schemaOfField(field),
+                  read: { kind: "memory", field: name },
+                },
+              } satisfies TokenInternals),
+            ],
+          ],
+    ),
+  );

@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   authGrownSetup,
   authSetup,
@@ -24,7 +25,7 @@ const isoDate = Schema.decodeSync(Schema.DateFromString);
  * return starts here.
  */
 export const sessionStory = (id: string) =>
-  Story.app(authGrownSetup, { id, fixtures: [AuthFake, ProfileFake] });
+  Story.app(authGrownSetup, { id, fixtures: [AuthFake, ProfileFake], runRules });
 
 /**
  * The account signs in on the screen, and the view tells its session.
@@ -36,7 +37,7 @@ export const signedIn = AuthSession.E.SignedIn();
  * trusted device starts here.
  */
 export const trustedStory = (id: string) =>
-  Story.app(authTrustedSetup, { id, fixtures: [AuthFake, ProfileFake] });
+  Story.app(authTrustedSetup, { id, fixtures: [AuthFake, ProfileFake], runRules });
 
 /**
  * The date the laptop's trust ends, as the server's ISO date gives it.
@@ -125,7 +126,8 @@ export const unsureSaveRemoved = sessionStory("sign-in/unsure-save-removed")
 /**
  * The sign-in app over its port fake, with no steps yet: every sign-in Story starts here.
  */
-export const authStory = (id: string) => Story.app(authSetup, { id, fixtures: [AuthFake] });
+export const authStory = (id: string) =>
+  Story.app(authSetup, { id, fixtures: [AuthFake], runRules });
 
 const email = SignIn.E.Email({ email: "ada@example.com" });
 

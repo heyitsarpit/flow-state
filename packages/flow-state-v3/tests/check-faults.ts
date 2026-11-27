@@ -20,8 +20,9 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: "      machineFindings(machine).map((finding) => ({",
-        replace: "      machineFindings(machine).slice(0, 1).map((finding) => ({",
+        find: "      [...machineFindings(machine), ...bypassedFindings(app, machine, ruledById)].map(",
+        replace:
+          "      [...machineFindings(machine), ...bypassedFindings(app, machine, ruledById)]\n        .slice(0, 1)\n        .map(",
       },
     ],
   },
@@ -100,8 +101,8 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: "    found: appFindings(app).filter(({ finding }) => !silenced(finding, config.silence)),",
-        replace: "    found: appFindings(app),",
+        find: "    found: appFindings(app, ruledById).filter(({ finding }) => !silenced(finding, config.silence)),",
+        replace: "    found: appFindings(app, ruledById),",
       },
     ],
   },
@@ -113,8 +114,8 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: "    (silence[reason] ?? []).includes(String(finding.path[0]))",
-        replace: "    silence[reason] !== undefined",
+        find: "  return (Object.entries(silence).find(([k]) => k === reason)?.[1] ?? []).includes(target);",
+        replace: "  return Object.entries(silence).find(([k]) => k === reason)?.[1] !== undefined;",
       },
     ],
   },

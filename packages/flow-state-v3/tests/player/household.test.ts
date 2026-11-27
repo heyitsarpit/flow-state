@@ -18,7 +18,6 @@ import {
 import { droppedSends, endsOf, incarnationsOf, refusedTurns, readerOf } from "../actors/sends.ts";
 import { Player } from "../../fixtures/player/machines/player.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 import { played } from "../rules/played.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
 
@@ -95,7 +94,7 @@ describe("the household plays a group of rooms (Actors R16; Runtime O4's send ta
   });
 
   it("Actors R13, I20: forty group plays whose sends together pass the loop guard are never refused, since the guard counts per admitted event", async () => {
-    const run = checked(await groupReplays.run());
+    const run = await groupReplays.run();
     const end = run.checkpoints.end;
 
     expect(refusedTurns(end, household)).toEqual([]);
@@ -104,7 +103,7 @@ describe("the household plays a group of rooms (Actors R16; Runtime O4's send ta
   });
 
   it("Actors R13, I20: one group play whose sends together pass the loop guard is stopped there, though its chain of Nexts is shorter than the guard: the guard counts every send of one admitted event, not a chain's length", async () => {
-    const run = checked(await groupPastGuard.run());
+    const run = await groupPastGuard.run();
     const stopped = run.checkpoints.stopped;
     // PlayGroup sends one Next; each room's Next sends a Next and a Play.
     const started = Math.floor((RuntimeDefaults.loopGuard - 1) / 2);

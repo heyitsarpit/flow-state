@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   checkout,
   mainCart,
@@ -84,7 +85,7 @@ export const checkoutSendSamples = samplesOf({
  * a renewal starts here.
  */
 export const renewalStory = (id: string) =>
-  Story.app(storeSubscribedSetup, { id, fixtures: [ShopFake, CartFake] });
+  Story.app(storeSubscribedSetup, { id, fixtures: [ShopFake, CartFake], runRules });
 
 /**
  * How long the subscription waits between renewals.

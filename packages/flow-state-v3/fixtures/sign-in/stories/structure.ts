@@ -68,6 +68,7 @@ export const reloadedMidHandle = sessionStory("sign-in/reloaded-mid-handle")
  * abort handler throws as the read is cancelled.
  */
 export const readCleanupDies = sessionStory("sign-in/read-cleanup-dies")
+  .rules({ off: ["CleanupLeft"] })
   .ensure(mainSession)
   .world(Profiles.me.hold(), Profiles.me.cleanup("dies"))
   .send(mainSession, signedIn)
@@ -79,6 +80,7 @@ export const readCleanupDies = sessionStory("sign-in/read-cleanup-dies")
  * the save's abort handler throws as the save is cancelled.
  */
 export const saveCleanupDies = sessionStory("sign-in/save-cleanup-dies")
+  .rules({ off: ["CleanupLeft"] })
   .ensure(mainSession)
   .send(mainSession, signedIn)
   .send(mainSession, AuthSession.E.Handle({ handle: "elif-kaya" }))

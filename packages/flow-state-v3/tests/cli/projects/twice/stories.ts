@@ -9,4 +9,5 @@ import { twice } from "./app.ts";
 export const idle = Story.app(runtimeSetup({ app: twice, services: Layer.empty }), {
   id: "twice/idle",
   fixtures: [],
+  runRules: [],
 }).checkpoint("started");

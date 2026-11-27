@@ -10,14 +10,13 @@ import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import type { Story } from "../../src/host/testing/index.ts";
 import { canonicalText } from "../rules/records.ts";
-import { checked } from "../rules/rules.ts";
 
 const JsonText = Schema.fromJsonString(Schema.Json);
 
 // The store a Story leaves at its end, each text parsed.
 const storeOf = async (story: Story<string>) =>
   new Map<string, Schema.Json>(
-    [...checked(await story.run()).end.records.stored].map(
+    [...(await story.run()).end.records.stored].map(
       ([key, text]) => [key, Schema.decodeUnknownSync(JsonText)(text)] as const,
     ),
   );

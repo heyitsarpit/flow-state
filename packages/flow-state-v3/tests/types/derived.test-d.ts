@@ -38,7 +38,7 @@ describe("a schedule's send mapper is typed by the declaration (Types R3, R8; Sc
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Room>>();
+    ).toEqualTypeOf<Machine<typeof Room, never, true>>();
 
     void machine(Room, ({ S, E }) => ({
       default: S.OFFLINE,
@@ -96,7 +96,7 @@ describe("a schedule's send mapper is typed by the declaration (Types R3, R8; Sc
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof Room>>();
+    ).toEqualTypeOf<Machine<typeof Room, never, true>>();
 
     void machine(Room, ({ S, E }) => ({
       default: S.OFFLINE,

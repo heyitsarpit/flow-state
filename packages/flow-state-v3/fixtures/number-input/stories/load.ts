@@ -1,4 +1,5 @@
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { OrderForm } from "../machines/order-form.ts";
 import { basket, orderSetup } from "../order-app.ts";
 import { Orders, OrdersFake } from "../server/orders.ts";
@@ -10,6 +11,7 @@ import { Orders, OrdersFake } from "../server/orders.ts";
 export const seededStress = Story.app(orderSetup, {
   id: "number-input/stress-36",
   fixtures: [OrdersFake],
+  runRules,
 })
   .world(Orders.save.hold(), Orders.save.cleanup("dies"))
   .ensure(basket)

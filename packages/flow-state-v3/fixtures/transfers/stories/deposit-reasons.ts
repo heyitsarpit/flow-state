@@ -1,6 +1,7 @@
 import { Layer, Match, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -253,6 +254,7 @@ const reasonStory = (id: string) =>
   Story.app(reasonsSetup, {
     id,
     fixtures: [DepositsFake, BankFake, AvailableFake, AccountsFake],
+    runRules,
   }).ensure(reasonsActor);
 
 export const unknownReasonsStory = reasonStory("transfers/unknown-reasons")

@@ -1,11 +1,12 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { Pager, PagerMachine } from "../machines/pager.ts";
 
 /**
  * A pager over 95 results at 20 a page: five pages, on the first.
  */
 export const pagerStory = (id: string) =>
-  Story.machine(PagerMachine, { id, props: { total: 95, size: 20 } });
+  Story.machine(PagerMachine, { id, props: { total: 95, size: 20 }, runRules });
 
 const changed = (page: number, offset: number) =>
   ({
@@ -57,7 +58,7 @@ export const pagerShrunk = pagerStory("search/pager-shrunk")
  * A pager made before the read lands has the defaults: no results, one page, and every move,
  * the one page included, is refused; once the read lands it pages.
  */
-export const pagerDefaults = Story.machine(PagerMachine, { id: "search/pager-defaults" })
+export const pagerDefaults = Story.machine(PagerMachine, { id: "search/pager-defaults", runRules })
   .checkpoint("made")
   .send(Pager.E.Next())
   .send(Pager.E.Prev())
@@ -77,6 +78,7 @@ const LAST = Math.ceil(2 ** 53 / 20) - 1;
 export const pagerEdges = Story.machine(PagerMachine, {
   id: "search/pager-edges",
   props: { total: 20, size: 20 },
+  runRules,
 })
   .send(Pager.E.Next())
   .emits([])

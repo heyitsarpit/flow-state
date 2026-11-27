@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { Saved } from "../machines/saved.ts";
 import { SearchPage } from "../machines/search-page.ts";
@@ -10,7 +11,7 @@ import { SearchFake, SearchFakeSteadfast } from "../server/layer.ts";
  * The grown search app over its port fake, with the results page ensured.
  */
 export const resultsStory = (id: string) =>
-  Story.app(searchResultsSetup, { id, fixtures: [SearchFake] }).ensure(page);
+  Story.app(searchResultsSetup, { id, fixtures: [SearchFake], runRules }).ensure(page);
 
 /**
  * "sho" shows its first page; the second page is read; back to the first, shown from what was
@@ -81,6 +82,7 @@ export const closedMidRead = resultsStory("search/closed-mid-read")
 export const turnedMidRead = Story.app(searchResultsSetup, {
   id: "search/turned-mid-read",
   fixtures: [SearchFakeSteadfast],
+  runRules,
 })
   .ensure(page)
   .send(page, SearchPage.E.Search({ q: "sho" }))
@@ -127,7 +129,11 @@ export const savedUnsure = resultsStory("search/saved-unsure")
  */
 export const resultsSamples = samplesOf({
   id: "search-results",
-  story: Story.app(searchResultsSetup, { id: "search-results/samples", fixtures: [SearchFake] }),
+  story: Story.app(searchResultsSetup, {
+    id: "search-results/samples",
+    fixtures: [SearchFake],
+    runRules,
+  }),
   names: { setup: "searchResultsSetup", fixtures: ["SearchFake"] },
   actors: { page, otherPage, adaSaved },
   servers: { Catalog },

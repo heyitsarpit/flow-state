@@ -6,8 +6,9 @@ import { AuthFake } from "../../fixtures/sign-in/server/layer.ts";
 import { Profiles } from "../../fixtures/sign-in/server/profiles.ts";
 import { readCleanupDies, saveCleanupDies } from "../../fixtures/sign-in/stories/structure.ts";
 import { sessionStory, signedIn } from "../../fixtures/sign-in/stories/usual.ts";
+import { runRules } from "../../fixtures/rules.ts";
 import { Story, type StoryRun } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
+import { brokenOf } from "../rules/rules.ts";
 
 // A profile port fake whose read handles its own error with catchTag, as an app's client that
 // retries or relabels an unanswered read does.
@@ -44,7 +45,8 @@ describe("a fake call whose cleanup fails as it is cancelled (Actors R23, Diagno
   // Operations, Start and Releases: a read's request is its entry's and runs in the Runtime's work,
   // so the Runtime's Owner hears its failed cleanup, as it does a write's.
   it("Actors R23; Operations, Releases: a held read whose cleanup dies when the tab closes is one Issue CleanupFailed, heard by the Runtime's work", async () => {
-    const run = checked(await readCleanupDies.run());
+    const run = await readCleanupDies.run();
+    expect(brokenOf(run)).toEqual([]);
     const work = recordsOf(run, (name) => name === "work");
 
     expect(cleanupIssues(run)).toBe(1);
@@ -56,7 +58,8 @@ describe("a fake call whose cleanup fails as it is cancelled (Actors R23, Diagno
   });
 
   it("Actors R23: a held save whose cleanup dies once the disposal's bound passes is one Issue CleanupFailed, heard by the Runtime's work, after the profile read it ran answered", async () => {
-    const run = checked(await saveCleanupDies.run());
+    const run = await saveCleanupDies.run();
+    expect(brokenOf(run)).toEqual([]);
     const work = recordsOf(run, (name) => name === "work");
 
     expect(cleanupIssues(run)).toBe(1);
@@ -70,14 +73,15 @@ describe("a fake call whose cleanup fails as it is cancelled (Actors R23, Diagno
   });
 
   it("Actors R23, I48; Diagnostics R8: a held read whose cleanup fails with a typed error, through a port fake that passes the call through, is one Issue CleanupFailed, as a cleanup that dies is", async () => {
-    const run = checked(
-      await sessionStory("sign-in/read-cleanup-fails")
-        .ensure(mainSession)
-        .world(Profiles.me.hold(), Profiles.me.cleanup("fails"))
-        .send(mainSession, signedIn)
-        .disposeRuntime()
-        .run(),
-    );
+    const run = await sessionStory("sign-in/read-cleanup-fails")
+      .rules({ off: ["CleanupLeft"] })
+      .ensure(mainSession)
+      .world(Profiles.me.hold(), Profiles.me.cleanup("fails"))
+      .send(mainSession, signedIn)
+      .disposeRuntime()
+      .run();
+
+    expect(brokenOf(run)).toEqual([]);
 
     const work = recordsOf(run, (name) => name === "work");
 
@@ -90,17 +94,18 @@ describe("a fake call whose cleanup fails as it is cancelled (Actors R23, Diagno
   });
 
   it("Gotcha (Actors R23, I48; Diagnostics R8): a cleanup's typed failure under a port's catchTag never reaches the effect Flow runs, since Effect's catch on an interrupted fiber keeps only the interrupt; a defect is kept", async () => {
-    const run = checked(
-      await Story.app(authGrownSetup, {
-        id: "sign-in/read-cleanup-fails-caught",
-        fixtures: [AuthFake, CatchingProfileFake],
-      })
-        .ensure(mainSession)
-        .world(Profiles.me.hold(), Profiles.me.cleanup("fails"))
-        .send(mainSession, signedIn)
-        .disposeRuntime()
-        .run(),
-    );
+    const run = await Story.app(authGrownSetup, {
+      id: "sign-in/read-cleanup-fails-caught",
+      fixtures: [AuthFake, CatchingProfileFake],
+      runRules,
+    })
+      .ensure(mainSession)
+      .world(Profiles.me.hold(), Profiles.me.cleanup("fails"))
+      .send(mainSession, signedIn)
+      .disposeRuntime()
+      .run();
+
+    expect(brokenOf(run)).toEqual([]);
 
     const work = recordsOf(run, (name) => name === "work");
 

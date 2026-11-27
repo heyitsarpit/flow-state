@@ -6,7 +6,6 @@ import { Shop } from "../../fixtures/services/shop/server/shop.ts";
 import { busyRefused, long, lostConfirm, usual } from "../../fixtures/shop/stories/usual.ts";
 import type { Evidence } from "../../src/host/inspect.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 
 const payment = (cut: Cut) => {
   const snapshot = cut.read(checkout);
@@ -23,7 +22,7 @@ const payEndings = (run: StoryRun) =>
 
 describe("Pay across a reload", () => {
   it("a confirm held at response past its deadline reads unknown after a reload, told once, and the shop handled one confirm (Records R16, Restore I6; WriteLanes R2)", async () => {
-    const run = checked(await lostConfirm.run());
+    const run = await lostConfirm.run();
     const { late, reloaded, after } = run.checkpoints;
 
     expect(payment(run.checkpoints["before deadline"])).toEqual(
@@ -62,7 +61,7 @@ describe("Pay across a reload", () => {
 
 describe("the usual and long Stories", () => {
   it("pays through a double click, a decline and a busy queue, and a leave mid-charge voids the hold (WriteLanes R7, R8; Turn R14)", async () => {
-    const run = checked(await usual.run());
+    const run = await usual.run();
     const { paid, declined, retried, left, end } = run.checkpoints;
 
     expect(paid.read(checkout)?.state).toBe("PAID");
@@ -83,7 +82,7 @@ describe("the usual and long Stories", () => {
   });
 
   it("the long Story over fourteen carts places eleven of them once each (WriteLanes I6)", async () => {
-    const run = checked(await long.run());
+    const run = await long.run();
 
     expect(Object.keys(run.end.read(Shop).orders)).toHaveLength(11);
     expect(run.end.read(Shop.placeOrder)).toHaveLength(11);
@@ -92,7 +91,7 @@ describe("the usual and long Stories", () => {
 
 describe("a refused ending turn", () => {
   it("is refused, refused again on its one redelivery, kept, and tried once after a reload, leaving Pay as it was (Turn R8, Turn I14, WriteLanes I15, Actors R15)", async () => {
-    const run = checked(await busyRefused.run());
+    const run = await busyRefused.run();
     const { refused, reloaded } = run.checkpoints;
 
     const issues = run.evidence.flatMap((e) => (e._tag === "Issue" ? [e.code] : []));
@@ -108,7 +107,7 @@ describe("a refused ending turn", () => {
   });
 
   it("Turn I14: a refused turn publishes exactly one issue-only snapshot, with state and memory as they were", async () => {
-    const run = checked(await busyRefused.run());
+    const run = await busyRefused.run();
     const refusal = run.evidence.findIndex((e) => e._tag === "Issue");
     const delivered = run.evidence.findLastIndex((e, i) => i < refusal && e._tag === "Delivered");
     const before = run.evidence.findLast((e, i) => i < delivered && e._tag === "Published");

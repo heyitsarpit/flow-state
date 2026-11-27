@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { draftSetup, library } from "../../fixtures/draft/app.ts";
 import { Docs } from "../../fixtures/draft/server/docs.ts";
 import { DocsFake, ImagesFake } from "../../fixtures/draft/server/layer.ts";
+import { runRules } from "../../fixtures/rules.ts";
 import { Doc, DocsApi } from "../../fixtures/draft/services.ts";
 import {
   closeClears,
@@ -102,6 +103,7 @@ describe("a persisted read's saved entry (Operations R12, I24; Records R18)", ()
     const run = await Story.app(draftSetup, {
       id: "draft/undecodable-entry",
       fixtures: [DocsFake, ImagesFake],
+      runRules,
     })
       .world(Fake.storage.put(key, damaged))
       .reload({ reattach: false })

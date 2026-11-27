@@ -1,6 +1,7 @@
 import { Effect } from "effect";
+import type { Rule } from "../../src/host/testing/index.ts";
 import type { Runtime } from "../../src/index.ts";
-import type { Rule } from "./rules.ts";
+import { makeRule } from "./broken.ts";
 
 // A run's evidence as the emit rule reads it: the writer's own Turn record names each part's emits
 // in walk order, and each emit is projected as an `Emitted` record.
@@ -124,7 +125,4 @@ export const settled = async <R>(runtime: Runtime<R>, done: () => boolean) => {
  * Changes R19 and I5 as a run rule: every run's emits are each turn's own, recorded after its
  * publication, in walk order.
  */
-export const emitsAfterPublication: Rule = {
-  rule: "Changes R19, I5",
-  breaches: (run) => emitBreaches(run),
-};
+export const emitsAfterPublication: Rule = makeRule("Changes R19, I5", (run) => emitBreaches(run));

@@ -350,6 +350,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
     const baseStory = Story.app(saveSetup, {
       id: "react/local-oldest-first",
       fixtures: [SaveFake],
+      runRules: [],
     });
 
     const first = { machine: CardSave.id, name: "~1" } as const;
@@ -416,6 +417,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
     const baseStory = Story.app(saveSetup, {
       id: "react/local-inflight",
       fixtures: [SaveFake],
+      runRules: [],
     });
 
     const first = { machine: CardSave.id, name: "~1" } as const;

@@ -15,10 +15,10 @@ import {
   type RunFault,
   Step,
   type Scripted,
-  StoryFailed,
+  StoryScriptFault,
   type StoryRun,
 } from "../../src/host/testing/index.ts";
-import { checked } from "./rules.ts";
+import { brokenOf } from "./rules.ts";
 import { switchedOn } from "../switches.ts";
 import { shardOf } from "./shards.ts";
 import { heldSlotsAt, openFor, shownAfterReload, slices, startsOver } from "./sweep.ts";
@@ -88,23 +88,30 @@ export const contextStories: ReadonlyArray<{
 // Why a run could not run: a script fault a reload can cause skips it; anything else faults it.
 // FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
 const whyNot = (fault: unknown) =>
-  fault instanceof StoryFailed && skippable(fault)
+  fault instanceof StoryScriptFault && skippable(fault)
     ? `skipped: ${fault.problem}`
     : `faulted: ${String(fault)}`;
 
 // The run's onContext turns, or why it could not run.
 export const reactionTurnsOf = async (story: Scripted<string>, steps: ReadonlyArray<Step>) =>
-  story.run({ steps }).then((run) => reactionTurns(checked(run)), whyNot);
+  story.run({ steps }).then((run) => {
+    const breaches = brokenOf(run);
+
+    return breaches.length > 0
+      ? `faulted: ${breaches.map((b) => b.summary).join("; ")}`
+      : reactionTurns(run);
+  }, whyNot);
 
 // A forked run's onContext turns, or why it could not run.
 const forkTurnsOf = (run: Effect.Effect<StoryRun, RunFault>) =>
   run.pipe(
-    Effect.flatMap((ran) =>
-      Effect.try({
-        try: () => reactionTurns(checked(ran)),
-        catch: (breach) => `faulted: ${String(breach)}`,
-      }),
-    ),
+    Effect.flatMap((ran) => {
+      const breaches = brokenOf(ran);
+
+      return breaches.length > 0
+        ? Effect.fail(`faulted: ${breaches.map((b) => b.summary).join("; ")}`)
+        : Effect.succeed(reactionTurns(ran));
+    }),
     Effect.match({
       onSuccess: (turns) => turns,
       onFailure: (fault) => (Predicate.isString(fault) ? fault : whyNot(fault)),

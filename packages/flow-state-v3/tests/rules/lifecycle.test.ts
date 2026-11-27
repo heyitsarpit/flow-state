@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { print } from "../../src/host/testing/index.ts";
-import { breachesOf } from "./rules.ts";
+import { brokenOf } from "./rules.ts";
 import { copyHearings, imaged, lifecyclesOf, persistedSamples, unended } from "./lifecycle.ts";
 
 // The bug classes the stress sweeps found, as a few fixed Stories per fixture with saved records: a
@@ -24,7 +24,7 @@ describe("lifecycle Stories over every fixture with saved records (Records I20, 
           const run = imaged(lifecycle);
 
           const breaches = [
-            ...breachesOf(run),
+            ...brokenOf(run).map((b) => b.summary),
             ...(lifecycle.name === "dispose in flight" ? unended(run) : []),
             ...(lifecycle.name === "copy around a reload" ? copyHearings(run) : []),
           ];

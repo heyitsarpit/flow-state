@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -118,7 +119,7 @@ export const autopayCustomer = actorRef(AutopayCustomerMachine, "me");
  * records are put back before the tab reloads into this release.
  */
 export const autopayOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(bankAutopaySetup, { id, fixtures: [BankFake, AccountsFake] })
+  Story.app(bankAutopaySetup, { id, fixtures: [BankFake, AccountsFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -166,7 +167,7 @@ export const listingAccount = actorRef(ListingTransfersMachine, "acct-1");
  * The listing release over the store a release left, as a Story with no steps yet.
  */
 export const listingOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(bankListingSetup, { id, fixtures: [BankFake] })
+  Story.app(bankListingSetup, { id, fixtures: [BankFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -255,7 +256,7 @@ export const onDeviceSwitcher = actorRef(OnDeviceSwitcherMachine, "switcher");
  * The on-device release over the store a release left, as a Story with no steps yet.
  */
 export const onDeviceOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(bankOnDeviceSetup, { id, fixtures: [BankFake, AccountsFake] })
+  Story.app(bankOnDeviceSetup, { id, fixtures: [BankFake, AccountsFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -335,7 +336,7 @@ export const numberedAccount = actorRef(NumberedTransfersMachine, "acct-1");
  * The numbered release over the store a release left, as a Story with no steps yet.
  */
 export const numberedOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(bankNumberedSetup, { id, fixtures: [BankFake] })
+  Story.app(bankNumberedSetup, { id, fixtures: [BankFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -368,6 +369,7 @@ export const releaseSamples = samplesOf({
   story: Story.app(bankGrownSetup, {
     id: "bank-releases/samples",
     fixtures: [BankFake, AccountsFake],
+    runRules,
   }),
   names: { setup: "bankGrownSetup", fixtures: ["BankFake", "AccountsFake"] },
   actors: { account, mainCustomer },

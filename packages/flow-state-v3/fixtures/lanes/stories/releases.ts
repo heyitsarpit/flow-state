@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -99,7 +100,7 @@ export const branchClient = actorRef(BranchSerializeMachine, "serialize-1");
  * The second release over the store a release left, as a Story with no steps yet.
  */
 export const branchesOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(branchesSetup, { id, fixtures: [GitFake] })
+  Story.app(branchesSetup, { id, fixtures: [GitFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 

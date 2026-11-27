@@ -8,9 +8,17 @@ const setup = runtimeSetup({ app: errors, services: Layer.empty });
 /**
  * A Story the app starts in.
  */
-export const first = Story.app(setup, { id: "errors/twice", fixtures: [] }).checkpoint("started");
+export const first = Story.app(setup, {
+  id: "errors/twice",
+  fixtures: [],
+  runRules: [],
+}).checkpoint("started");
 
 /**
  * Another Story under the same id.
  */
-export const second = Story.app(setup, { id: "errors/twice", fixtures: [] }).checkpoint("again");
+export const second = Story.app(setup, {
+  id: "errors/twice",
+  fixtures: [],
+  runRules: [],
+}).checkpoint("again");

@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { loungeTimer, musicSetup, musicTimedSetup, player } from "../app.ts";
 import { Player } from "../machines/player.ts";
 import { SleepTimer } from "../machines/sleep-timer.ts";
@@ -9,7 +10,8 @@ import { SpeakerFake } from "../server/layer.ts";
 /**
  * The player app over its speaker fake, with no steps yet: every player Story starts here.
  */
-export const musicStory = (id: string) => Story.app(musicSetup, { id, fixtures: [SpeakerFake] });
+export const musicStory = (id: string) =>
+  Story.app(musicSetup, { id, fixtures: [SpeakerFake], runRules });
 
 const pause = Player.E.Pause();
 
@@ -237,7 +239,7 @@ const HALF_HOUR_MS = 1_800_000;
  * here.
  */
 export const timedStory = (id: string) =>
-  Story.app(musicTimedSetup, { id, fixtures: [SpeakerFake] });
+  Story.app(musicTimedSetup, { id, fixtures: [SpeakerFake], runRules });
 
 export const setHalfHour = SleepTimer.E.Set({ after: after(HALF_HOUR_MS) });
 export const setNow = SleepTimer.E.Set({ after: after(0) });

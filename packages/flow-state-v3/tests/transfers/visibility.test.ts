@@ -9,7 +9,6 @@ import {
 } from "../../fixtures/transfers/stories/visibility.ts";
 import { workspaceHide } from "../../fixtures/session/stories/visibility.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 
 // The fields of a standing order's record these tests read (Codec R5).
 const OrderRecord = Schema.fromJsonString(
@@ -35,7 +34,7 @@ const since = (from: Cut, to: Cut) => to.records.batches.slice(from.records.batc
 
 describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
   it("WriteAhead I12: a plan waiting for the capture interval is written at once when the page hides; shown again, the next change waits; a reload restores it", async () => {
-    const { opened, waiting, hidden, shown, reloaded } = checked(await hideFlush.run()).checkpoints;
+    const { opened, waiting, hidden, shown, reloaded } = (await hideFlush.run()).checkpoints;
 
     expect(since(opened, waiting)).toEqual([]);
     expect(Option.map(rentAt(hidden), (r) => r.memory.cents)).toEqual(Option.some(9500));
@@ -45,7 +44,7 @@ describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
   });
 
   it("WriteAhead I23: 32 planned orders go in the one batch the hide issues", async () => {
-    const { planned, hidden } = checked(await hideManyOrders.run()).checkpoints;
+    const { planned, hidden } = (await hideManyOrders.run()).checkpoints;
     const batches = since(planned, hidden);
 
     expect(batches.map((b) => b.status)).toEqual(["landed"]);
@@ -55,7 +54,7 @@ describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
   });
 
   it("WriteAhead R10: a hide with nothing marked writes nothing; once hidden a plan goes at once; a second hide writes nothing more", async () => {
-    const cuts = checked(await hideEdges.run()).checkpoints;
+    const cuts = (await hideEdges.run()).checkpoints;
 
     expect(since(cuts.opened, cuts["hidden idle"])).toEqual([]);
     expect(since(cuts["hidden idle"], cuts["planned hidden"]).map((b) => b.status)).toEqual([
@@ -65,7 +64,7 @@ describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
   });
 
   it("Host R6: a hide while a batch is held issues the pause behind it at once; it lands once the held batch does", async () => {
-    const cuts = checked(await hideWhileHeld.run()).checkpoints;
+    const cuts = (await hideWhileHeld.run()).checkpoints;
 
     expect(since(cuts.opened, cuts.held).map((b) => b.status)).toEqual(["held"]);
     expect(since(cuts.held, cuts["hidden while held"]).map((b) => b.status)).toEqual(["held"]);
@@ -78,7 +77,7 @@ describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
   });
 
   it("Host I10: on a hidden page a refused batch is tried again at once one time, not in a loop", async () => {
-    const cuts = checked(await hiddenRefusing.run()).checkpoints;
+    const cuts = (await hiddenRefusing.run()).checkpoints;
 
     expect(since(cuts.opened, cuts["refused once"]).map((b) => b.status)).toEqual([
       "refused",
@@ -88,7 +87,7 @@ describe("the flush on hide in the bank app (WriteAhead R10, I12, T5)", () => {
   });
 
   it("WriteAhead I12: a rename at 4,999 ms waits; a hide writes it at once; shown, the next rename waits for the interval; a second hide writes nothing", async () => {
-    const cuts = checked(await workspaceHide.run()).checkpoints;
+    const cuts = (await workspaceHide.run()).checkpoints;
 
     expect(since(cuts.opened, cuts["just before the interval"])).toEqual([]);
     expect(since(cuts.opened, cuts.hidden).map((b) => b.status)).toEqual(["landed"]);

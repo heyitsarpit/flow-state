@@ -141,6 +141,10 @@ export const SUBJECT_HELP = {
   prop: "Give each prop a value of its declared Schema.",
   publicEvent: "Give public and internal events different names.",
   internalEvent: "Map every ending to one of the definition's internalEvents.",
+  rule: "Write an invariant check function or turn({ on, check }).",
+  rules:
+    "Return { invariants, turns, terminals } from rules(tokens) with at least one rule or terminal.",
+  terminals: "List at least one state token in terminals, each once.",
   configuration: "Fix the configuration.",
 } as const satisfies Record<Subject, string>;
 
@@ -160,6 +164,8 @@ const DUPLICATES: Partial<Record<Subject, (name: string, other: string) => Messa
       "Place a schedule in states that are never active together, or declare a second name.",
     ),
   slot: (name) => said(`the slot ${name} is named like a memory field`, SUBJECT_HELP.slot),
+  terminals: (name) =>
+    said(`the terminal state ${name} is listed twice`, "List each terminal state at most once."),
 };
 
 // What an unfilled port of a fragment is called, by what it is.
@@ -182,17 +188,21 @@ const unfilled = ({ about, name }: Configured) => {
   );
 };
 
+const missingSummary = (path: Path, about: Configured["about"]) => {
+  if (about === "unknownOtherwise")
+    return `${where(path)} is missing its required otherwise handler`;
+
+  if (about === "terminals") return `${where(path)} is empty`;
+
+  return `${where(path)} is missing`;
+};
+
 // The wording of each configuration check's finding.
 const CHECK_MESSAGES = {
   WrongKind: (path, { about }) =>
     said(`${where(path)} is not of the kind it must be`, SUBJECT_HELP[about ?? "configuration"]),
   MissingField: (path, { about }) =>
-    said(
-      about === "unknownOtherwise"
-        ? `${where(path)} is missing its required otherwise handler`
-        : `${where(path)} is missing`,
-      SUBJECT_HELP[about ?? "configuration"],
-    ),
+    said(missingSummary(path, about), SUBJECT_HELP[about ?? "configuration"]),
   UnknownField: (path, { about }) =>
     said(`${where(path)} is not a field here`, SUBJECT_HELP[about ?? "configuration"]),
   ForeignToken: (path, { about }) =>
@@ -418,6 +428,41 @@ const CHECK_MESSAGES = {
     said(
       `${name ?? "one machine"} and ${other ?? "another"} commit the transaction ${where(path)}, each on its own lane, so serialize does not order their commits`,
       "Commit it from one machine, or silence SharedTransaction for this transaction in flow.config.ts.",
+    ),
+  RuleNameTwice: (_, { name }) =>
+    said(
+      `the rule name ${name ?? ""} is used twice`,
+      "Give every invariant and turns rule its own name within the machine or fragment.",
+    ),
+  RulesEmpty: (_, { name }) =>
+    said(
+      `${name ?? "the rules"} declares no invariants, turns, or terminals`,
+      "Write at least one rule or terminal, or omit .rules(...).",
+    ),
+  RulesWrongSubject: (_, { name, other }) =>
+    said(
+      `rules built for ${other ?? "another definition"} cannot attach to ${name ?? "this machine"}`,
+      "Attach a build from rules(D, build) only to machines of the same definition.",
+    ),
+  RulesDiffer: (_, { name }) =>
+    said(
+      `${name ?? "a machine or fragment"} appears in this run with two different rule sets`,
+      "Attach one shared .rules(build) across every copy and machine of that id in the run.",
+    ),
+  TerminalLeft: (path, { name, other }) =>
+    said(
+      `terminal ${name ?? where(path)} can be left via ${other ?? "a handler"}`,
+      "Remove the edge leaving the terminal state, guard it out with the terminal token, or drop the state from terminals.",
+    ),
+  RuleSubjectUnreachable: (_, { name, other }) =>
+    said(
+      `rule ${name ?? ""} watches ${other ?? "a subject"} that no reachable path reaches`,
+      "Reach that state or handle that event from initial state, or remove the unreachable rule.",
+    ),
+  RulesBypassed: (_, { name, other }) =>
+    said(
+      `${name ?? "a bare value"} runs without rules while ${other ?? "another app"} runs its ruled build`,
+      "Attach the ruled build where the value is constructed so every app runs with the same rules.",
     ),
 } as const satisfies Record<CheckReason, Wording<"InvalidConfiguration">>;
 

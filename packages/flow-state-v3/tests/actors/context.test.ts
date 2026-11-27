@@ -13,7 +13,6 @@ import {
   machine,
   runtimeSetup,
 } from "../../src/index.ts";
-import { checked } from "../rules/rules.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 
 const Session = definition({
@@ -330,9 +329,9 @@ describe("context binding (Actors R18, I28)", () => {
         runtime.ensureActor(actorRef(BadgeMachine, "b2", { context: { user: strange } })),
       ),
     ).toBe("ForeignActorRef");
-    expect(() => Story.app(setup, { id: "context/foreign", fixtures: [] }).ensure(strange)).toThrow(
-      FlowError,
-    );
+    expect(() =>
+      Story.app(setup, { id: "context/foreign", fixtures: [], runRules: [] }).ensure(strange),
+    ).toThrow(FlowError);
   });
 
   it("Actors R5: two refs of one live identity with different context are refused ConflictingActorRef", () => {
@@ -357,16 +356,14 @@ describe("context binding (Actors R18, I28)", () => {
   });
 
   it("Actors R7, R18: a bound consumer is a use of its provider; when the consumer ends, the provider ends after its grace", async () => {
-    const run = checked(
-      await Story.app(setup, { id: "context/use", fixtures: [] })
-        .ensure(badge)
-        .advance("1 second")
-        .checkpoint("used")
-        .detach(badge)
-        .advance("1 second")
-        .checkpoint("free")
-        .run(),
-    );
+    const run = await Story.app(setup, { id: "context/use", fixtures: [], runRules: [] })
+      .ensure(badge)
+      .advance("1 second")
+      .checkpoint("used")
+      .detach(badge)
+      .advance("1 second")
+      .checkpoint("free")
+      .run();
 
     expect(run.checkpoints.used.inspection.actors).toHaveLength(2);
     expect(run.checkpoints.free.inspection.actors).toEqual([]);
@@ -632,17 +629,15 @@ const kept = runtimeSetup({
 
 describe("the return's wave (Actors R9, R18; Turn R22)", () => {
   it("Actors R9, Turn R22: a persisted consumer returned by a send after its provider changed gets one wave before the send", async () => {
-    const run = checked(
-      await Story.app(kept, { id: "context/return", fixtures: [] })
-        .ensure(keptWatcher)
-        .detach(keptWatcher)
-        .advance("1 second")
-        .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
-        .advance("1 second")
-        .send(keptWatcher, KeptWatcher.E.Ping())
-        .checkpoint("back")
-        .run(),
-    );
+    const run = await Story.app(kept, { id: "context/return", fixtures: [], runRules: [] })
+      .ensure(keptWatcher)
+      .detach(keptWatcher)
+      .advance("1 second")
+      .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
+      .advance("1 second")
+      .send(keptWatcher, KeptWatcher.E.Ping())
+      .checkpoint("back")
+      .run();
 
     const turns = run.evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : []));
     expect(turns).toEqual(["SignIn", "Seen", "Ping"]);
@@ -652,17 +647,15 @@ describe("the return's wave (Actors R9, R18; Turn R22)", () => {
   it("Actors R9, R18: a slot whose selector threw at its start is saved never selected, so a return after a reload hears its first value", async () => {
     const strict = actorRef(KeptStrictMachine, "s");
 
-    const run = checked(
-      await Story.app(kept, { id: "context/strict-return", fixtures: [] })
-        .ensure(strict)
-        .detach(strict)
-        .advance("1 second")
-        .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
-        .reload({ reattach: false })
-        .send(strict, KeptStrict.E.Ping())
-        .checkpoint("back")
-        .run(),
-    );
+    const run = await Story.app(kept, { id: "context/strict-return", fixtures: [], runRules: [] })
+      .ensure(strict)
+      .detach(strict)
+      .advance("1 second")
+      .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
+      .reload({ reattach: false })
+      .send(strict, KeptStrict.E.Ping())
+      .checkpoint("back")
+      .run();
 
     expect(run.checkpoints.back.read(strict)?.memory.seen).toBe("ada");
   });
@@ -671,28 +664,24 @@ describe("the return's wave (Actors R9, R18; Turn R22)", () => {
     const otherSession = actorRef(KeptSessionMachine, "other");
     const overridden = actorRef(KeptWatcherMachine, "w", { context: { user: otherSession } });
 
-    const run = checked(
-      await Story.app(kept, { id: "context/reload-override", fixtures: [] })
-        .ensure(otherSession)
-        .send(otherSession, KeptSession.E.SignIn({ user: "bob" }))
-        .ensure(overridden)
-        .reload()
-        .checkpoint("reloaded")
-        .run(),
-    );
+    const run = await Story.app(kept, { id: "context/reload-override", fixtures: [], runRules: [] })
+      .ensure(otherSession)
+      .send(otherSession, KeptSession.E.SignIn({ user: "bob" }))
+      .ensure(overridden)
+      .reload()
+      .checkpoint("reloaded")
+      .run();
 
     expect(run.checkpoints.reloaded.read(keptWatcher)?.context).toEqual({ user: "bob" });
   });
 
   it("Actors R18: a reload restores a consumer's baseline silently", async () => {
-    const run = checked(
-      await Story.app(kept, { id: "context/reload", fixtures: [] })
-        .ensure(keptWatcher)
-        .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
-        .reload()
-        .checkpoint("reloaded")
-        .run(),
-    );
+    const run = await Story.app(kept, { id: "context/reload", fixtures: [], runRules: [] })
+      .ensure(keptWatcher)
+      .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
+      .reload()
+      .checkpoint("reloaded")
+      .run();
 
     expect(turnsOf(run, KeptWatcher.E.Seen)).toHaveLength(1);
   });
@@ -705,52 +694,58 @@ describe("the return's wave (Actors R9, R18; Turn R22)", () => {
       .flatMap((e) => (e._tag === "Turn" ? [e.event] : []));
 
   it("Actors R9, R18: a consumer that ended before a reload, returned after its provider changed, gets one wave before the send", async () => {
-    const run = checked(
-      await Story.app(kept, { id: "context/return-after-reload", fixtures: [] })
-        .ensure(keptWatcher)
-        .detach(keptWatcher)
-        .advance("1 second")
-        .reload()
-        .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
-        .advance("1 second")
-        .send(keptWatcher, KeptWatcher.E.Ping())
-        .checkpoint("back")
-        .run(),
-    );
+    const run = await Story.app(kept, {
+      id: "context/return-after-reload",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(keptWatcher)
+      .detach(keptWatcher)
+      .advance("1 second")
+      .reload()
+      .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
+      .advance("1 second")
+      .send(keptWatcher, KeptWatcher.E.Ping())
+      .checkpoint("back")
+      .run();
 
     expect(afterReload(run)).toEqual(["SignIn", "Seen", "Ping"]);
     expect(run.checkpoints.back.read(keptWatcher)?.memory.seen).toBe("ada");
   });
 
   it("Actors R9, R18: a consumer whose provider changed after it ended, returned after a reload, gets one wave", async () => {
-    const run = checked(
-      await Story.app(kept, { id: "context/changed-then-reload", fixtures: [] })
-        .ensure(keptWatcher)
-        .detach(keptWatcher)
-        .advance("1 second")
-        .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
-        .advance("1 second")
-        .reload()
-        .send(keptWatcher, KeptWatcher.E.Ping())
-        .checkpoint("back")
-        .run(),
-    );
+    const run = await Story.app(kept, {
+      id: "context/changed-then-reload",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(keptWatcher)
+      .detach(keptWatcher)
+      .advance("1 second")
+      .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
+      .advance("1 second")
+      .reload()
+      .send(keptWatcher, KeptWatcher.E.Ping())
+      .checkpoint("back")
+      .run();
 
     expect(run.checkpoints.back.read(keptWatcher)?.memory.seen).toBe("ada");
   });
 
   it("Actors R9: a consumer returned after a reload with its provider unchanged gets no wave", async () => {
-    const run = checked(
-      await Story.app(kept, { id: "context/unchanged-return", fixtures: [] })
-        .ensure(keptWatcher)
-        .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
-        .detach(keptWatcher)
-        .advance("1 second")
-        .reload()
-        .send(keptWatcher, KeptWatcher.E.Ping())
-        .checkpoint("back")
-        .run(),
-    );
+    const run = await Story.app(kept, {
+      id: "context/unchanged-return",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(keptWatcher)
+      .send(keptSession, KeptSession.E.SignIn({ user: "ada" }))
+      .detach(keptWatcher)
+      .advance("1 second")
+      .reload()
+      .send(keptWatcher, KeptWatcher.E.Ping())
+      .checkpoint("back")
+      .run();
 
     expect(turnsOf(run, KeptWatcher.E.Seen)).toHaveLength(1);
   });
@@ -799,7 +794,7 @@ describe("a kept baseline across a reload (Turn R22; Restore R2)", () => {
   const echo = actorRef(KeptEchoMachine, "echo");
 
   const story = (reloaded: boolean) => {
-    const before = Story.app(echoing, { id: "context/kept-echo", fixtures: [] })
+    const before = Story.app(echoing, { id: "context/kept-echo", fixtures: [], runRules: [] })
       .ensure(echo)
       .send(keptSession, KeptSession.E.SignIn({ user: "a" }))
       .send(keptSession, KeptSession.E.SignIn({ user: "y" }));
@@ -812,7 +807,7 @@ describe("a kept baseline across a reload (Turn R22; Restore R2)", () => {
   it("Turn R22, Restore R2: a when defect keeps the previous baseline across a reload as it does live, so the return to it is silent", async () => {
     for (const reloaded of [false, true]) {
       // oxlint-disable-next-line no-await-in-loop -- one run at a time: each is its own world
-      const run = checked(await story(reloaded).run());
+      const run = await story(reloaded).run();
 
       expect(run.checkpoints.back.read(echo)?.memory.echoes).toBe(1);
     }

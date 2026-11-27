@@ -144,7 +144,7 @@ describe("identity by value (Actors R5, I7, I8, T4)", () => {
   it("Actors R5: a singleton is named by its literal name", async () => {
     const one = actorRef(ClockMachine, "one");
 
-    const run = await Story.app(setup, { id: "identity/singleton", fixtures: [] })
+    const run = await Story.app(setup, { id: "identity/singleton", fixtures: [], runRules: [] })
       .ensure(one)
       .send(one, Clock.E.Tick())
       .checkpoint("ticked")
@@ -154,7 +154,7 @@ describe("identity by value (Actors R5, I7, I8, T4)", () => {
   });
 
   it("Actors R5: a Story names a value-named actor by its input", async () => {
-    const run = await Story.app(setup, { id: "identity/story", fixtures: [] })
+    const run = await Story.app(setup, { id: "identity/story", fixtures: [], runRules: [] })
       .ensure(north)
       .send(north, Editor.E.Type({ text: "a" }))
       .send(

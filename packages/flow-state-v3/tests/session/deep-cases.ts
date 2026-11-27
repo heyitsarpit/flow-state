@@ -12,7 +12,6 @@ import {
   treePastStack,
 } from "../../fixtures/session/stories/values.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 import { LIMITS } from "../limits.ts";
 
 export const DEEP_TIMEOUT = LIMITS.deepValue;
@@ -85,7 +84,7 @@ export const kindValueTests = (cases: ReadonlyArray<readonly [KindName, "past" |
     it(
       `Codec R1, Actors R19: ${kind} ${depth.toLocaleString("en")} deep save, restore and are heard once; the title alone, an equal rebuild and a reload make up no event`,
       async () => {
-        const run = checked(await story().run());
+        const run = await story().run();
 
         const heard = (cut: keyof typeof run.checkpoints) =>
           run.checkpoints[cut].read(nestView)?.memory[heardOn];

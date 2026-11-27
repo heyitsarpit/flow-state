@@ -25,7 +25,7 @@ export const makeEntryReleases = (
       Idle: () => entry,
       Running: ({ call }) => {
         tx.drop("callHome", call);
-        tx.put("releasing", call, {
+        tx.putReleasing(call, {
           entry: key,
           operation: entry.read.operation,
           since: tx.env.now,
@@ -49,7 +49,7 @@ export const makeEntryReleases = (
 
     if (releasing === undefined) return false;
 
-    tx.drop("releasing", call);
+    tx.dropReleasing(call);
     tx.clearAlarm(Alarm.Release({ call }));
     tx.act(Act.ReadReleased({ operation: releasing.operation }));
 
@@ -67,7 +67,13 @@ export const makeEntryReleases = (
       onSome: ({ entry }) => {
         tx.act(Act.ReleaseOverdue());
 
-        return [...holdersOf(entry).values()].flatMap((h) => Option.toArray(holderActor(h)));
+        const actors = [...holdersOf(entry).values()].flatMap((h) =>
+          Option.toArray(holderActor(h)),
+        );
+
+        for (const actor of actors) tx.touchActor(actor);
+
+        return actors;
       },
     });
 

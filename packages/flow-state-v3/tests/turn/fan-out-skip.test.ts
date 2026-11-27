@@ -41,7 +41,7 @@ const wall = actorRef(WallMachine, "w");
 
 const setup = runtimeSetup({ app: app({ id: "skip", machines: { wall: WallMachine } }) });
 
-const skipped = Story.app(setup, { id: "skip/tiles", fixtures: [] })
+const skipped = Story.app(setup, { id: "skip/tiles", fixtures: [], runRules: [] })
   .ensure(wall)
   .send(wall, Wall.E.Add({ id: "a" }))
   .send(wall, Wall.E.Add({ id: "b" }))

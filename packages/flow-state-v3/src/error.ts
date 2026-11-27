@@ -9,6 +9,7 @@ import {
 } from "effect";
 import { CATALOG, Code, DETAILS, type DetailsOf } from "./core/catalog.ts";
 import type { CheckReason, Subject } from "./core/checks.ts";
+import type { Evidence } from "./core/evidence.ts";
 import { MESSAGES, type Message } from "./messages.ts";
 
 export { CATALOG, Code } from "./core/catalog.ts";
@@ -175,6 +176,8 @@ export const classOf = (code: Code, cause: Option.Option<Cause.Cause<unknown>>) 
 export const diagnosticOf = (finding: Finding, cause: Option.Option<Cause.Cause<unknown>>) =>
   new Diagnostic({ ...finding, classification: classOf(finding.code, cause) });
 
+const flowEvidence = new WeakMap<FlowError, ReadonlyArray<Evidence>>();
+
 /**
  * Every Flow failure at a host boundary: one error with a closed code and every finding.
  *
@@ -194,7 +197,26 @@ export class FlowError extends Data.TaggedError("FlowError")<{
   override get message() {
     return `${this.code}: ${this.diagnostics[0].summary}`;
   }
+
+  get evidence() {
+    return Option.fromUndefinedOr(flowEvidence.get(this));
+  }
 }
+
+/**
+ * Returns a copy of `error` carrying the run's recorded evidence up to the boundary rejection.
+ */
+export const withFlowEvidence = (error: FlowError, evidence: ReadonlyArray<Evidence>) => {
+  const attached = new FlowError({
+    code: error.code,
+    diagnostics: error.diagnostics,
+    cause: error.cause,
+  });
+
+  flowEvidence.set(attached, [...evidence]);
+
+  return attached;
+};
 
 /**
  * One FlowError over its findings; its code is the first finding's.

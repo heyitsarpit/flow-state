@@ -78,8 +78,7 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
       placement,
     );
 
-    if (placements.size === 0) tx.drop("placements", h.life);
-    else tx.put("placements", h.life, placements);
+    tx.setPlacements(h.life, placements);
   };
 
   /**

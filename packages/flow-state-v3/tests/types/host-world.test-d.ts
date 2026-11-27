@@ -75,7 +75,7 @@ type HttpLayer = Layer.Layer<HttpClient.HttpClient, never, FakeWorld>;
 
 type Listen = (listener: () => void) => () => void;
 
-const story = Story.app(setup, { id: "types/tabs", fixtures: [] });
+const story = Story.app(setup, { id: "types/tabs", fixtures: [], runRules: [] });
 
 // A tab is a value; its name is its declaration. The root chain is the default tab.
 const second = Tab("second");

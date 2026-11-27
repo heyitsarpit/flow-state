@@ -1,4 +1,5 @@
 import { Fake, Story, Tab } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { mainCart, mainFlow, mainShopper, storeSetup } from "../app.ts";
 import { Cart } from "../machines/cart.ts";
 import { CheckoutFlow } from "../machines/checkout-flow.ts";
@@ -11,7 +12,7 @@ const second = Tab("second");
  * The shop over its port fakes in two tabs, with no steps yet.
  */
 export const tabbedStory = (id: string) =>
-  Story.app(storeSetup, { id, fixtures: [ShopFake, CartFake] });
+  Story.app(storeSetup, { id, fixtures: [ShopFake, CartFake], runRules });
 
 /**
  * On PAY the shopper clicks Back twice while the store is slow, then closes the tab and opens the

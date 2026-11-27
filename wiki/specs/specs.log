@@ -917,3 +917,11 @@ note 2026-11-27T00:12:56Z
 
 note 2026-11-27T00:46:53Z
     Synced @spec.Operations line 852 ending mapper context with attempt and progress.
+
+note 2026-11-27T13:14:39Z
+    @spec.Host R8-R14 (@task.V3.T137): UnusedWireRule, TabOpen, invariants-first order, runRules in fixtures/rules.ts,
+    PropertyTestFailed.result. Reverse: git history.
+
+note 2026-11-27T13:14:39Z
+    @spec.Types R9 (@task.V3.T137): Machine<D, N = never, Bare = false>, Branded rule token, rules(source, build) scoped
+    to D | Machine<D>. Reverse: git history.

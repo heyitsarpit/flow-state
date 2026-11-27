@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { acme, workspaceQuietSetup } from "../app.ts";
 import { Org } from "../machines/org.ts";
@@ -12,6 +13,7 @@ import { IdentityFake } from "../server/layer.ts";
 export const workspaceHide = Story.app(workspaceQuietSetup, {
   id: "session/hide",
   fixtures: [IdentityFake],
+  runRules,
 })
   .ensure(acme)
   .advance(RuntimeDefaults.captureInterval)

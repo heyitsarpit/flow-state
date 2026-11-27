@@ -180,6 +180,7 @@ describe("the Fake page against a real page (WriteAhead R10, I12; Stories)", () 
     const fake = await Story.app(setupOver(layerIndexedDb()), {
       id: "browser/fake-page",
       fixtures: [RemoteHangs],
+      runRules: [],
     })
       .ensure(note)
       .send(note, Pad.E.Sync())

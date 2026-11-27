@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { buildRunIndex } from "../../src/host/testing/index.ts";
 import { house } from "../../fixtures/home/app.ts";
 import { House } from "../../fixtures/home/machines/house.ts";
 import { homeStory } from "../../fixtures/home/stories/usual.ts";
@@ -19,10 +20,13 @@ describe("a refused turn after a committed one is judged on its own (Turn I14; S
     const refusal = run.evidence.findLastIndex((e) => e._tag === "Issue");
     const published = run.evidence.findIndex((e, n) => n > refusal && e._tag === "Published");
     const without = run.evidence.filter((_, n) => n !== published);
+    const brokenRun = { ...run, evidence: without };
 
     expect(refusal).toBeGreaterThan(0);
-    expect(refusedTurnIssueOnly.breaches(run)).toEqual([]);
-    expect(refusedTurnIssueOnly.breaches({ ...run, evidence: without })).toEqual([
+    expect(refusedTurnIssueOnly.broken(run, buildRunIndex(run))).toEqual([]);
+    expect(
+      refusedTurnIssueOnly.broken(brokenRun, buildRunIndex(brokenRun)).map((b) => b.summary),
+    ).toEqual([
       `Turn I14: the refused event turn (evidence ${String(refusal)}) published 0 snapshots, not one`,
     ]);
   });

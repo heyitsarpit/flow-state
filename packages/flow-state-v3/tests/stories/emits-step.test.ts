@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Story } from "../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 // The `emits` Story step's own wrong endings (Testing O1, the user's exact ordered match): a step
 // lists, for one actor, every emit since that actor's previous `emits` step, in order; an omitted
@@ -12,7 +13,11 @@ const palette = async () => {
   const { CommandsFake } = await import("../../fixtures/command-palette/server/layer.ts");
   const { commands, configure } = await import("../../fixtures/command-palette/stories/usual.ts");
 
-  const ran = Story.app(paletteToldSetup, { id: "palette/emits-step", fixtures: [CommandsFake] })
+  const ran = Story.app(paletteToldSetup, {
+    id: "palette/emits-step",
+    fixtures: [CommandsFake],
+    runRules,
+  })
     .ensure(told)
     .send(told, configure(commands))
     .send(told, Palette.E.Run({ key: "calendar" }))

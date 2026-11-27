@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { Story } from "../../src/host/testing/index.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
-import { checked } from "../rules/rules.ts";
 import { refusal } from "../refusals.ts";
 
 const Profile = definition({
@@ -91,7 +90,7 @@ const lengthSetup = runtimeSetup({
 
 describe("a slot recomputes only when one of its reads changed (Actors R18)", () => {
   it("Actors R18, Turn T16: turns that change only an unread field or only the state run no select", async () => {
-    const renamed = Story.app(setup, { id: "slots/skip-unchanged", fixtures: [] })
+    const renamed = Story.app(setup, { id: "slots/skip-unchanged", fixtures: [], runRules: [] })
       .ensure(profile)
       .ensure(greeter)
       .send(profile, Profile.E.Rename({ name: "ada" }))
@@ -104,11 +103,11 @@ describe("a slot recomputes only when one of its reads changed (Actors R18)", ()
       .checkpoint("seen");
 
     selects.runs = 0;
-    const first = checked(await renamed.run());
+    const first = await renamed.run();
     const runsToRename = selects.runs;
 
     selects.runs = 0;
-    const second = checked(await seen.run());
+    const second = await seen.run();
 
     expect(first.checkpoints.renamed.read(greeter)?.context).toEqual({ greeting: "hi ada" });
     expect(second.checkpoints.seen.read(greeter)?.context).toEqual({ greeting: "hi ada" });
@@ -118,7 +117,11 @@ describe("a slot recomputes only when one of its reads changed (Actors R18)", ()
   });
 
   it("Actors R18, Turn T16: a change of reads that selects an equal value keeps the new reads, so later turns that change none of them run no select", async () => {
-    const renamed = Story.app(lengthSetup, { id: "slots/skip-after-equal", fixtures: [] })
+    const renamed = Story.app(lengthSetup, {
+      id: "slots/skip-after-equal",
+      fixtures: [],
+      runRules: [],
+    })
       .ensure(profile)
       .ensure(width)
       .send(profile, Profile.E.Rename({ name: "ada" }))
@@ -132,11 +135,11 @@ describe("a slot recomputes only when one of its reads changed (Actors R18)", ()
       .checkpoint("seen");
 
     lengths.runs = 0;
-    const first = checked(await renamed.run());
+    const first = await renamed.run();
     const runsToRename = lengths.runs;
 
     lengths.runs = 0;
-    const second = checked(await seen.run());
+    const second = await seen.run();
 
     expect(first.checkpoints.renamed.read(width)?.context).toEqual({ length: 3 });
     expect(second.checkpoints.seen.read(width)?.context).toEqual({ length: 3 });
@@ -189,7 +192,7 @@ const alertSetup = runtimeSetup({
 describe("a when-gated reaction rings only when its when allows it (Turn R22)", () => {
   it("Turn R22: a first good value after a select that failed at admission is still judged by when, so a calm mood rings no urgent alert and an urgent one rings once", async () => {
     const moved = (id: string, admitted: string, mood: string) =>
-      Story.app(alertSetup, { id, fixtures: [] })
+      Story.app(alertSetup, { id, fixtures: [], runRules: [] })
         .ensure(profile)
         .send(profile, Profile.E.Rename({ name: admitted }))
         .ensure(alert)
@@ -360,19 +363,21 @@ const memberSetup = runtimeSetup({
 // state exactly fails it.
 describe("a compound state token reads true in any of its children (Compile R4)", () => {
   it("Compile R4: the dot reads HERE true in HERE.IDLE and in HERE.TYPING, false when away", async () => {
-    const run = checked(
-      await Story.app(memberSetup, { id: "slots/compound-read", fixtures: [] })
-        .ensure(member)
-        .ensure(dot)
-        .checkpoint("away")
-        .send(member, Member.E.Arrive())
-        .checkpoint("idle")
-        .send(member, Member.E.Type())
-        .checkpoint("typing")
-        .send(member, Member.E.Leave())
-        .checkpoint("left")
-        .run(),
-    );
+    const run = await Story.app(memberSetup, {
+      id: "slots/compound-read",
+      fixtures: [],
+      runRules: [],
+    })
+      .ensure(member)
+      .ensure(dot)
+      .checkpoint("away")
+      .send(member, Member.E.Arrive())
+      .checkpoint("idle")
+      .send(member, Member.E.Type())
+      .checkpoint("typing")
+      .send(member, Member.E.Leave())
+      .checkpoint("left")
+      .run();
 
     const at = (name: keyof typeof run.checkpoints) => run.checkpoints[name].read(dot)?.context;
 

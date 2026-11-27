@@ -319,6 +319,7 @@ describe("an unkeyed schedule's key at run time (Types R3, I3)", () => {
       Story.app(runtimeSetup({ app: app({ id: "nudger", machines: { nudger: NudgerMachine } }) }), {
         id: "home/unkeyed-key",
         fixtures: [],
+        runRules: [],
       })
         .ensure(nudger)
         .advance("1 hour")
@@ -487,6 +488,7 @@ describe("disarmOn on a keyed schedule (Turn R14, R27)", () => {
         {
           id: "home/keyed-disarm",
           fixtures: [],
+          runRules: [],
         },
       )
         .ensure(reminders)
@@ -545,6 +547,7 @@ describe("disarmOn beside restartOn (Turn R14)", () => {
       Story.app(runtimeSetup({ app: app({ id: "search", machines: { search: SearchMachine } }) }), {
         id: "home/submit-clears-query",
         fixtures: [],
+        runRules: [],
       })
         .ensure(search)
         .send(search, Search.E.Typed({ query: "lamp" }))
@@ -604,6 +607,7 @@ describe("a Schedule whose step dies (Turn R15, R25)", () => {
       Story.app(runtimeSetup({ app: app({ id: "meter", machines: { meter: MeterMachine } }) }), {
         id: "home/meter-step-dies",
         fixtures: [],
+        runRules: [],
       })
         .ensure(meter)
         .advance("5 minutes")
@@ -662,7 +666,7 @@ describe("an overdue series returned to by two uses at once (Turn R15, R17, I22)
             },
           }),
         }),
-        { id: "home/ticker-two-uses", fixtures: [] },
+        { id: "home/ticker-two-uses", fixtures: [], runRules: [] },
       )
         .ensure(ticker)
         .detach(ticker)
@@ -739,6 +743,7 @@ describe("schedule functions that throw (Turn R19, R25)", () => {
       Story.app(runtimeSetup({ app: app({ id: "heater", machines: { heater: HeaterMachine } }) }), {
         id: "home/heater-sensor-broken",
         fixtures: [],
+        runRules: [],
       })
         .ensure(heater)
         .advance("2 minutes")

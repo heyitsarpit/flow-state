@@ -30,7 +30,7 @@ const notes = runtimeSetup({
 
 describe("a typed read (Stories, read(target))", () => {
   it("Stories read(target), Actors R25: a quarantined record reads as the fresh start an ensure would make, quarantined, never {}", async () => {
-    const run = await Story.app(notes, { id: "read/quarantined", fixtures: [] })
+    const run = await Story.app(notes, { id: "read/quarantined", fixtures: [], runRules: [] })
       .world(Fake.storage.put("actor/Read/Note/note", '{"format":1}'))
       .reload()
       .checkpoint("booted")

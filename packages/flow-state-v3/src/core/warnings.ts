@@ -2,6 +2,7 @@ import { Option } from "effect";
 import { invalid } from "../error.ts";
 import { Abandon, type Alternative, type Compiled, Target } from "./compiled.ts";
 import { fanOutNeverHandled } from "./fan-out.ts";
+import { proveCompiledRules } from "./rules-check.ts";
 
 // An alternative's place as path segments: `on.Go[1]` reads `on`, `Go`, 1.
 const segmentsOf = (at: string) =>
@@ -128,17 +129,26 @@ const placedIn = (compiled: Compiled) => {
  * of its own write, and a saved read kept no time. A fragment placed twice warns once, at its own
  * id.
  */
-export const machineWarnings = (compiled: Compiled) => [
-  // A machine's operations hold its fragments' too, by their qualified names.
-  ...savedNeverKept(compiled),
-  ...placedIn(compiled).flatMap((at) => [
-    ...fanOutNeverHandled(at).map(({ machine, at: where, slot, event }) =>
-      invalid([machine, ...segmentsOf(where)], "FanOutNeverHandled", { name: event, other: slot }),
-    ),
-    ...unreachableExits(at),
-    ...ownedCancels(at, compiled.persist),
-  ]),
-];
+export const machineWarnings = (compiled: Compiled) => {
+  const ruleProof = proveCompiledRules(compiled);
+
+  return [
+    // A machine's operations hold its fragments' too, by their qualified names.
+    ...savedNeverKept(compiled),
+    ...placedIn(compiled).flatMap((at) => [
+      ...fanOutNeverHandled(at).map(({ machine, at: where, slot, event }) =>
+        invalid([machine, ...segmentsOf(where)], "FanOutNeverHandled", {
+          name: event,
+          other: slot,
+        }),
+      ),
+      ...unreachableExits(at),
+      ...ownedCancels(at, compiled.persist),
+    ]),
+    ...ruleProof.errors,
+    ...ruleProof.warnings,
+  ];
+};
 
 /**
  * Every warning an app's machines give together: a transaction two machines commit, each on its

@@ -32,6 +32,9 @@ export type PlacementInternals = {
   readonly eachSpec: Option.Option<unknown>;
   readonly resumable: boolean;
   readonly reset: Option.Option<Plain>;
+  readonly findings: ReadonlyArray<Finding>;
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defect value kept whole when fragment rules evaluation threw.
+  readonly cause: Option.Option<unknown>;
 };
 
 /**
@@ -40,6 +43,9 @@ export type PlacementInternals = {
 export type Placeable = {
   readonly fragment: Compiled;
   readonly events: Readonly<Record<string, EventFields>>;
+  readonly findings: ReadonlyArray<Finding>;
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defect value kept whole when fragment rules evaluation threw.
+  readonly cause: Option.Option<unknown>;
 };
 
 // A placement's face: each further option returns a new placement; a placement of copies has no
@@ -185,6 +191,10 @@ const decodedPlacementOf = (
   causes: Array<unknown>,
 ) => {
   let placement = raw;
+
+  if (placement.findings.length > 0) findings.push(...placement.findings);
+
+  if (Option.isSome(placement.cause)) causes.push(placement.cause.value);
 
   if (Option.isSome(placement.reset) && !safeIsSchema(placement.reset.value))
     findings.push(invalid([...slotPath(name, at), "resetOn"], "WrongKind", { about: "placement" }));

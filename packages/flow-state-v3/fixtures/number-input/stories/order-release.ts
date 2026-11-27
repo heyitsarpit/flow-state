@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
 import { OrdersLive } from "../adapters/orders.ts";
 import { Line } from "../machines/order-form.ts";
@@ -46,7 +47,7 @@ const editedSetup = runtimeSetup({
  * The second release over the store the first left: the order as it restores, then a note.
  */
 export const orderEditedOver = (stored: ReadonlyMap<string, string>) =>
-  Story.app(editedSetup, { id: "number-input/order-edited", fixtures: [OrdersFake] })
+  Story.app(editedSetup, { id: "number-input/order-edited", fixtures: [OrdersFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false })
     .ensure(editedBasket)

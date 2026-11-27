@@ -5,7 +5,7 @@ import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Fake, Step, Story, type StoryRun } from "../../src/host/testing/index.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
-import { breachesOf } from "../rules/rules.ts";
+import { brokenOf } from "../rules/rules.ts";
 import { timersOf } from "../timers.ts";
 import {
   ATOMS,
@@ -365,7 +365,7 @@ const stepsOf = (
   from: number,
   to: number,
 ) => {
-  const base = Story.app(setupOf(build), { id: "sequences", fixtures: [] });
+  const base = Story.app(setupOf(build), { id: "sequences", fixtures: [], runRules: [] });
 
   return moves.slice(from, to).flatMap((move, offset) => {
     const at = from + offset;
@@ -383,7 +383,7 @@ const stepsOf = (
 const ensured = (build: Build, size: number) =>
   Array.from({ length: size }, (_, n) => n).reduce(
     (story, n) => story.ensure(refOf(build, n)),
-    Story.app(setupOf(build), { id: "sequences", fixtures: [] }).ensure(dial),
+    Story.app(setupOf(build), { id: "sequences", fixtures: [], runRules: [] }).ensure(dial),
   ).steps;
 
 const END = [Step.advance({ duration: "10 minutes" }), Step.checkpoint({ name: "end" })];
@@ -439,21 +439,23 @@ const runsOf = async (group: ReadonlyArray<Sequence>, moves: ReadonlyArray<Move>
         ? ensured(build, group.length)
         : reopened(build, group.length, stored, moves, from);
 
-    const run = await Story.app(setupOf(build), { id: `sequences-${String(n)}`, fixtures: [] }).run(
-      {
-        steps: [
-          ...opening,
-          ...stepsOf(build, group, moves, from + 1, to),
-          ...(to === moves.length ? END : [Step.checkpoint({ name: "saved" })]),
-        ],
-      },
-    );
+    const run = await Story.app(setupOf(build), {
+      id: `sequences-${String(n)}`,
+      fixtures: [],
+      runRules: [],
+    }).run({
+      steps: [
+        ...opening,
+        ...stepsOf(build, group, moves, from + 1, to),
+        ...(to === moves.length ? END : [Step.checkpoint({ name: "saved" })]),
+      ],
+    });
 
     segments.push({ run, build });
     stored = run.checkpoints["saved"]?.records.stored ?? new Map<string, string>();
   }
 
-  return { segments, breaches: segments.flatMap((s) => breachesOf(s.run)) };
+  return { segments, breaches: segments.flatMap((s) => brokenOf(s.run).map((b) => b.summary)) };
 };
 
 type Played = Awaited<ReturnType<typeof runsOf>>;

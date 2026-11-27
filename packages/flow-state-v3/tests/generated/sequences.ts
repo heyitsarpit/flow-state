@@ -74,7 +74,7 @@ const reaching = (samples: Samples) => {
 
   const property = {
     rule: "Probe R0",
-    breaches: (run: StoryRun) => {
+    broken: (run: StoryRun) => {
       for (const [name, test] of probes) if (!matched.has(name) && test(run)) matched.add(name);
 
       for (const e of run.evidence)
@@ -208,7 +208,19 @@ const transfersRows = (deep: () => Deep) => {
 
     const deepRule = {
       rule: "Probe R1",
-      breaches: (run: StoryRun) => (run.steps.length >= 3 ? ["Probe R1: three steps"] : []),
+      broken: (run: StoryRun) =>
+        run.steps.length >= 3
+          ? [
+              {
+                rule: "Probe R1",
+                step: 0,
+                tab: { name: "main", open: 1 },
+                at: "run",
+                evidence: [],
+                summary: "Probe R1: three steps",
+              },
+            ]
+          : [],
     };
 
     const failures =

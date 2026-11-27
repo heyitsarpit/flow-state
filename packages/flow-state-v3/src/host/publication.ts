@@ -297,6 +297,15 @@ export const makePublication = (options: {
       [...memo.values()].flatMap((s) =>
         Option.toArray(Option.map(s.inside, (inside) => [s.actor, inside] as const)),
       ),
+    /**
+     * Visits every published inside snapshot with its memo key without intermediate array
+     * allocations, for per-step test checks.
+     */
+    visitShown: (visit: (key: string, actor: ActorId, inside: Snapshot) => void) => {
+      for (const [key, s] of memo) {
+        if (Option.isSome(s.inside)) visit(key, s.actor, s.inside.value);
+      }
+    },
   };
 };
 

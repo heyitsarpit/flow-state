@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   actorRef,
   app,
@@ -155,7 +156,7 @@ export const passwordForm = actorRef(PasswordSignInMachine, "password");
  * records are put back before the tab reloads into this release.
  */
 export const passwordOver = (id: string, stored: ReadonlyMap<string, string>) =>
-  Story.app(authPasswordSetup, { id, fixtures: [AuthFake, ProfileFake] })
+  Story.app(authPasswordSetup, { id, fixtures: [AuthFake, ProfileFake], runRules })
     .world(...[...stored].map(([key, text]) => Fake.storage.put(key, text)))
     .reload({ reattach: false });
 
@@ -166,6 +167,7 @@ export const passwordOver = (id: string, stored: ReadonlyMap<string, string>) =>
 export const passwordRemembered = Story.app(authPasswordSetup, {
   id: "sign-in/release-password",
   fixtures: [AuthFake, ProfileFake],
+  runRules,
 })
   .ensure(passwordForm)
   .send(passwordForm, PasswordSignIn.E.Email({ email: "elif@kamp.us" }))
@@ -191,6 +193,7 @@ export const releaseSamples = samplesOf({
   story: Story.app(authGrownSetup, {
     id: "auth-releases/samples",
     fixtures: [AuthFake, ProfileFake],
+    runRules,
   }),
   names: { setup: "authGrownSetup", fixtures: ["AuthFake", "ProfileFake"] },
   actors: { mainSession, mainReturn },

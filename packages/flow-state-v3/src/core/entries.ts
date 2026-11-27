@@ -81,7 +81,7 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
     const next = arrived ? { ...entry, unheldSince: Option.none() } : entry;
 
     store.changed(before, next);
-    tx.put("entries", key, next);
+    tx.putEntry(key, next);
   };
 
   // Whether nothing holds an entry: no slot or placement points at it and no layer is live.
@@ -175,7 +175,7 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
   );
 
   const remove = (key: EntryKey) => {
-    tx.drop("entries", key);
+    tx.dropEntry(key);
     tx.clearAlarm(Alarm.Collect({ entry: key }));
   };
 
@@ -423,7 +423,7 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
 
     for (const holder of placementsOf(incarnation)) unplace(holder);
 
-    tx.drop("placements", incarnation.id);
+    tx.setPlacements(incarnation.id, new Map());
   };
 
   const { layer, attemptEnded, succeeded } = makeEntryWrites(tx, {
@@ -480,8 +480,7 @@ export const makeEntries = (tx: Tx, ledger: LedgerSteps, persistence: Persistenc
   const runtimeEnded = () => {
     for (const key of tx.world().entries.keys()) apply(key, Cue.RuntimeEnds());
 
-    tx.replace("slots", new Map());
-    tx.replace("placements", new Map());
+    tx.clearReads();
     tx.replace("holders", new Map());
   };
 

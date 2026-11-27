@@ -1,4 +1,5 @@
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import {
   guestCart,
   guestShopper,
@@ -23,7 +24,7 @@ import { Shop } from "../../services/shop/server/shop.ts";
  * starts here.
  */
 export const storeStory = (id: string) =>
-  Story.app(storeSetup, { id, fixtures: [ShopFake, CartFake] });
+  Story.app(storeSetup, { id, fixtures: [ShopFake, CartFake], runRules });
 
 /**
  * Ada signs in, adds two lines and edits one; the cart reads her name and the badge the cart's
@@ -87,7 +88,8 @@ export const checkoutSteps = storeStory("shop/checkout-steps")
 /**
  * The checkout app over its port fake, with no steps yet: every Pay Story starts here.
  */
-export const shopStory = (id: string) => Story.app(shopSetup, { id, fixtures: [ShopFake] });
+export const shopStory = (id: string) =>
+  Story.app(shopSetup, { id, fixtures: [ShopFake], runRules });
 
 const cart = (n: number) => Pay.E.Start({ cartId: `c${n}`, intentId: `pi${n}` });
 
@@ -190,7 +192,9 @@ export const unsurePayRemoved = shopStory("shop/unsure-pay-removed")
 export const sessionCloseFails = Story.app(shopSetup, {
   id: "shop/session-close-fails",
   fixtures: [ShopFakeSessionCloseFails],
+  runRules,
 })
+  .rules({ off: ["CleanupLeft"] })
   .ensure(checkout)
   .send(checkout, cart(1))
   .send(checkout, visa)

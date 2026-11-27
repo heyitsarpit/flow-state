@@ -119,7 +119,7 @@ const buildHost = ({ S, O }: BodyTokens<typeof HostDef>) =>
 
 describe("Operations R3, O2, O6: read placements subscribe, placeholder, and optimistic are typed two-sided", () => {
   it("subscribe, subscribe.each, when, placeholder, and optimistic carry exact types with zero annotations", () => {
-    expectTypeOf(buildHost).returns.toEqualTypeOf<Machine<typeof HostDef>>();
+    expectTypeOf(buildHost).returns.toEqualTypeOf<Machine<typeof HostDef, never, true>>();
 
     expectTypeOf(
       machine(HostDef, ({ S, O }) => ({
@@ -173,7 +173,7 @@ describe("Operations R3, O2, O6: read placements subscribe, placeholder, and opt
           },
         },
       })),
-    ).toEqualTypeOf<Machine<typeof HostDef>>();
+    ).toEqualTypeOf<Machine<typeof HostDef, never, true>>();
 
     const hItems = HostDef.O.itemsRead;
 
@@ -456,12 +456,13 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
       readonly memory: Record<never, never>;
     }>();
 
-    expectTypeOf(Story.fragment(BaseWidget, { id: "types/placements-check/ok" })).toEqualTypeOf<
-      FragmentStory<typeof BaseWidget>
-    >();
+    expectTypeOf(
+      Story.fragment(BaseWidget, { id: "types/placements-check/ok", runRules: [] }),
+    ).toEqualTypeOf<FragmentStory<typeof BaseWidget>>();
 
     const baseStory = Story.fragment(BaseWidget, {
       id: "types/placements-check/base-frag",
+      runRules: [],
     }).checkpoint("after");
 
     type BaseRun = Awaited<ReturnType<typeof baseStory.run>>;
@@ -470,7 +471,7 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
       { readonly count: number } | undefined
     >();
 
-    const fragStory = Story.fragment(w, { id: "types/placements-check/frag" })
+    const fragStory = Story.fragment(w, { id: "types/placements-check/frag", runRules: [] })
       .enter({ max: 10 })
       .send(w.E.Bump({ by: 2 }))
       .checkpoint("after");
@@ -482,15 +483,23 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     >();
     // @ts-expect-error Types R1: Fragment checkpoint memory never becomes number
     expectTypeOf<FragRun["checkpoints"]["after"]["memory"]>().toEqualTypeOf<number | undefined>();
+    const badW = Story.fragment(w, { id: "types/placements-check/bad-in", runRules: [] });
+
+    expectTypeOf<Parameters<typeof badW.enter>>().toEqualTypeOf<
+      [input: { readonly max: number }]
+    >();
     // @ts-expect-error Types R1: Story.fragment refuses wrong enter input shape
-    void Story.fragment(w, { id: "types/placements-check/bad-in" }).enter({ wrong: 1 });
+    void badW.enter({ wrong: 1 });
     void Story.fragment(
       // @ts-expect-error Types R1: Storied refuses non-fragment plain objects without Branded<"fragment">
       { id: "bad", Input: w.Input, Memory: w.Memory, Event: w.Event },
-      { id: "x" },
+      { id: "x", runRules: [] },
     );
 
-    const subStory = Story.fragment(sub, { id: "types/placements-check/sub" }).checkpoint("after");
+    const subStory = Story.fragment(sub, {
+      id: "types/placements-check/sub",
+      runRules: [],
+    }).checkpoint("after");
 
     type SubRun = Awaited<ReturnType<typeof subStory.run>>;
 
@@ -537,7 +546,7 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
       app: app({ id: "t/both-sched-app", machines: { host: HostBothMachine } }),
     });
 
-    const bothStory = Story.app(bothSetup, { id: "t/both-sched", fixtures: [] });
+    const bothStory = Story.app(bothSetup, { id: "t/both-sched", fixtures: [], runRules: [] });
 
     type BothRun = Awaited<ReturnType<typeof bothStory.run>>;
 

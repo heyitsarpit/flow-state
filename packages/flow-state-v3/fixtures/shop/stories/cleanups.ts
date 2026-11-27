@@ -1,5 +1,6 @@
 import { actorRef } from "../../../src/index.ts";
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { checkout, shopSetup } from "../app.ts";
 import { Pay, PayMachine } from "../../services/shop/machines/pay.ts";
 import { ShopFake, ShopFakeSessionCloseFails } from "../../services/shop/server/layer.ts";
@@ -25,7 +26,9 @@ const checkoutOf = (n: number) => actorRef(PayMachine, `checkout-${String(n)}`);
 export const statusCheckCleanupDies = Story.app(shopSetup, {
   id: "shop/status-check-cleanup-dies",
   fixtures: [ShopFake],
+  runRules,
 })
+  .rules({ off: ["CleanupLeft"] })
   .ensure(checkout)
   .send(checkout, cart(1))
   .world(Shop.confirm.drop({ at: "response" }))
@@ -58,7 +61,8 @@ export const manyChecksCleanupsFail = Array.from({ length: CHECKING }, (_, n) =>
     Story.app(shopSetup, {
       id: "shop/stress-many-checks-cleanups-fail",
       fixtures: [ShopFakeSessionCloseFails],
-    }),
+      runRules,
+    }).rules({ off: ["CleanupLeft"] }),
   )
   .checkpoint("unsure")
   .world(

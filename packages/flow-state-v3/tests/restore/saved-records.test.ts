@@ -19,7 +19,6 @@ import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, type Story, type StoryRun } from "../../src/host/testing/index.ts";
 import { canonicalText } from "../rules/records.ts";
-import { checked } from "../rules/rules.ts";
 import { heard, inOpen, reports, reportsWithReasons } from "./opens.ts";
 
 const JsonText = Schema.fromJsonString(Schema.Json);
@@ -81,8 +80,7 @@ const bootAccount = (id: string, key: string, text: string) =>
     .reload()
     .ensure(account)
     .checkpoint("after")
-    .run()
-    .then(checked);
+    .run();
 
 const keptUnread = (run: StoryRun<"after">, key: string, text: string) => ({
   reported: reports(run, 2).includes(`RecordUndecodable ${key}`),
@@ -165,7 +163,7 @@ describe("a position's wiring of a provider that keeps its own record (Records I
   it("Records I8, R11: a graph entry for a persisted provider, which the writer never saves, is dropped and reported", async () => {
     const usual = named(home.stories, "usual");
     const key = 'actor/Home/Room/{"room":"lounge"}';
-    const saved = checked(await usual.run()).end.records.stored.get(key) ?? "{}";
+    const saved = (await usual.run()).end.records.stored.get(key) ?? "{}";
     const json = Schema.decodeUnknownSync(JsonText)(saved);
 
     const forged = canonicalText(
@@ -179,7 +177,7 @@ describe("a position's wiring of a provider that keeps its own record (Records I
     );
 
     const open = usual.steps.filter((step) => step._tag === "reload").length + 2;
-    const run = checked(await usual.world(Fake.storage.put(key, forged)).reload().run());
+    const run = await usual.world(Fake.storage.put(key, forged)).reload().run();
 
     // The whole entry is dropped, by its provider's own record, not slot by slot.
     const dropped = reportsWithReasons(run, open).filter(
@@ -201,8 +199,7 @@ describe("a lane holds a head, or a queue behind one, or displaced Attempts (Rec
       .reload()
       .ensure(serializeClient)
       .checkpoint("after")
-      .run()
-      .then(checked);
+      .run();
 
   it("Records Types LaneShape, R16: a lane with no head, or a queue with no head before it, is kept unread, and no queued commit is heard from it", async () => {
     const control = await boot(
@@ -238,8 +235,8 @@ describe("an obligation whose saved names no longer read is carried (Records ref
       .ensure(account)
       .checkpoint("after");
 
-    const run = checked(await booted.run());
-    const sent = checked(await booted.send(account, send("t1")).checkpoint("sent").run());
+    const run = await booted.run();
+    const sent = await booted.send(account, send("t1")).checkpoint("sent").run();
 
     return {
       reported: reports(run, 2).includes(`ObligationCarried ${ACCOUNT_WORK}`),
@@ -291,17 +288,15 @@ describe("an obligation whose saved names no longer read is carried (Records ref
   it("Records Carried: a cancel naming a carried lane's key lets it go, so the next send on that key goes ahead", async () => {
     const forged = transferWork({ displaced: [], head: head("Out", { cents: "500" }), queue: [] });
 
-    const run = checked(
-      await bankStory("records/carried-cancelled")
-        .world(Fake.storage.put(ACCOUNT_WORK, forged))
-        .reload()
-        .ensure(account)
-        .send(account, Transfers.E.Abandon({ transferId: "t1" }))
-        .checkpoint("cancelled")
-        .send(account, send("t1"))
-        .checkpoint("sent")
-        .run(),
-    );
+    const run = await bankStory("records/carried-cancelled")
+      .world(Fake.storage.put(ACCOUNT_WORK, forged))
+      .reload()
+      .ensure(account)
+      .send(account, Transfers.E.Abandon({ transferId: "t1" }))
+      .checkpoint("cancelled")
+      .send(account, send("t1"))
+      .checkpoint("sent")
+      .run();
 
     expect(run.checkpoints.cancelled.records.stored.get(ACCOUNT_WORK) ?? "").not.toContain('"500"');
     expect(run.checkpoints.sent.read(account)?.memory.notice).not.toBe("not sent Rejected");
@@ -313,14 +308,12 @@ describe("an obligation whose saved names no longer read is carried (Records ref
     const save = { displaced: [], head: head("Out", { handle: "elif-kaya" }), queue: [] };
 
     const boot = async (id: string, text: string) =>
-      checked(
-        await sessionStory(id)
-          .world(Fake.storage.put(SESSION_WORK, text))
-          .reload()
-          .ensure(mainSession)
-          .checkpoint("after")
-          .run(),
-      );
+      await sessionStory(id)
+        .world(Fake.storage.put(SESSION_WORK, text))
+        .reload()
+        .ensure(mainSession)
+        .checkpoint("after")
+        .run();
 
     const control = await boot(
       "records/save-lane",
@@ -352,7 +345,7 @@ describe("an obligation whose saved names no longer read is carried (Records ref
 
   it("Records reference table, lanes contract (Retired): a lane of a contract no machine declares is carried byte for byte beside the rows its identity still hears", async () => {
     const opens = answeredWhileDisposing.steps.filter((s) => s._tag === "reload").length + 1;
-    const ended = checked(await answeredWhileDisposing.run()).end.records.stored;
+    const ended = (await answeredWhileDisposing.run()).end.records.stored;
     const key = "work/Lanes/serialize/serialize-1";
     const saved = ended.get(key);
 
@@ -380,14 +373,12 @@ describe("an obligation whose saved names no longer read is carried (Records ref
     const retiredText = canonicalText({ '{"repo":"flow"}': retired });
 
     const after = async (text: string) =>
-      checked(
-        await answeredWhileDisposing
-          .world(Fake.storage.put(key, text))
-          .reload()
-          .ensure(serializeClient)
-          .checkpoint("after")
-          .run(),
-      );
+      await answeredWhileDisposing
+        .world(Fake.storage.put(key, text))
+        .reload()
+        .ensure(serializeClient)
+        .checkpoint("after")
+        .run();
 
     const control = await after(saved);
     const run = await after(forged);
@@ -400,13 +391,11 @@ describe("an obligation whose saved names no longer read is carried (Records ref
 
 describe("a record read only as the identity its key names (Records R4, I8, I9)", () => {
   it("Records R4, I9: the main cart's record copied under the guest's key restores nothing of the main cart's identity", async () => {
-    const saved = checked(
-      await storeStory("records/main-cart")
-        .ensure(mainCart)
-        .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
-        .checkpoint("added")
-        .run(),
-    );
+    const saved = await storeStory("records/main-cart")
+      .ensure(mainCart)
+      .send(mainCart, Cart.E.Add({ lineId: "l1", variantId: "v1" }))
+      .checkpoint("added")
+      .run();
 
     const mainKey = 'actor/Shop/Cart/{"owner":"main"}';
     const guestKey = 'actor/Shop/Cart/{"owner":"guest"}';
@@ -414,15 +403,13 @@ describe("a record read only as the identity its key names (Records R4, I8, I9)"
 
     expect(text).not.toBe("");
 
-    const run = checked(
-      await storeStory("records/guest-cart-key")
-        .world(Fake.storage.put(guestKey, text))
-        .reload()
-        .ensure(guestCart)
-        .send(guestCart, Cart.E.Add({ lineId: "l2", variantId: "v1" }))
-        .checkpoint("guest")
-        .run(),
-    );
+    const run = await storeStory("records/guest-cart-key")
+      .world(Fake.storage.put(guestKey, text))
+      .reload()
+      .ensure(guestCart)
+      .send(guestCart, Cart.E.Add({ lineId: "l2", variantId: "v1" }))
+      .checkpoint("guest")
+      .run();
 
     expect(run.checkpoints.guest.read(guestCart)?.memory.owner).toBe("guest");
     expect(
@@ -434,9 +421,7 @@ describe("a record read only as the identity its key names (Records R4, I8, I9)"
 describe("keys the boot reads no identity from (Records Stage 1 row 1, Fates Kept)", () => {
   // The account's position as the Runtime wrote it.
   const position = async () => {
-    const run = checked(
-      await bankStory("records/position").ensure(account).checkpoint("saved").run(),
-    );
+    const run = await bankStory("records/position").ensure(account).checkpoint("saved").run();
 
     return run.checkpoints.saved.records.stored.get("actor/Bank/Transfers/acct-1") ?? "";
   };
@@ -445,13 +430,11 @@ describe("keys the boot reads no identity from (Records Stage 1 row 1, Fates Kep
     const key = "actor/Bank/Transfers/%%2F";
     const text = await position();
 
-    const run = checked(
-      await bankStory("records/unprinted-key")
-        .world(Fake.storage.put(key, text))
-        .reload()
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("records/unprinted-key")
+      .world(Fake.storage.put(key, text))
+      .reload()
+      .checkpoint("after")
+      .run();
 
     expect(text).not.toBe("");
     expect(reports(run, 2)).toContain(`RecordUndecodable ${key}`);
@@ -462,13 +445,11 @@ describe("keys the boot reads no identity from (Records Stage 1 row 1, Fates Kep
     const key = "work/Gone/x";
     const text = transferWork({ displaced: [], head: head("Out", { cents: 500 }), queue: [] });
 
-    const run = checked(
-      await bankStory("records/orphan")
-        .world(Fake.storage.put(key, text))
-        .reload()
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("records/orphan")
+      .world(Fake.storage.put(key, text))
+      .reload()
+      .checkpoint("after")
+      .run();
 
     expect(reports(run, 2).filter((r) => r.endsWith(` ${key}`))).toHaveLength(1);
     expect(run.checkpoints.after.records.stored.get(key)).toBe(text);
@@ -478,13 +459,11 @@ describe("keys the boot reads no identity from (Records Stage 1 row 1, Fates Kep
     const key = "work/Gone/x";
     const text = transferWork({ displaced: [], head: head("Out", { cents: 500 }), queue: [] });
 
-    const run = checked(
-      await bankStory("records/orphan-reported")
-        .world(Fake.storage.put(key, text))
-        .reload()
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("records/orphan-reported")
+      .world(Fake.storage.put(key, text))
+      .reload()
+      .checkpoint("after")
+      .run();
 
     expect(reports(run, 2)).toContain(`RecordKept ${key}`);
   });
@@ -492,18 +471,16 @@ describe("keys the boot reads no identity from (Records Stage 1 row 1, Fates Kep
 
 describe("a cancel of a Held head (Records Lanes and rows, second table)", () => {
   it("Records Lanes and rows: a cancel removes a Held head from its work record, so the next boot restores no lane", async () => {
-    const run = checked(
-      await bankStory("records/held-cancelled")
-        .ensure(account)
-        .world(Bank.transfer.drop({ at: "response" }))
-        .send(account, send("t1"))
-        .send(account, Transfers.E.Abandon({ transferId: "t1" }))
-        .advance("10 seconds")
-        .reload()
-        .ensure(account)
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("records/held-cancelled")
+      .ensure(account)
+      .world(Bank.transfer.drop({ at: "response" }))
+      .send(account, send("t1"))
+      .send(account, Transfers.E.Abandon({ transferId: "t1" }))
+      .advance("10 seconds")
+      .reload()
+      .ensure(account)
+      .checkpoint("after")
+      .run();
 
     expect(run.checkpoints.after.inspection.lanes).toEqual([]);
   });
@@ -527,17 +504,15 @@ describe("format 5 lane and owed records step to one work record (Records R12, F
   });
 
   it("Records R12, R16: a format 5 Held head with no owed row is told unknown Restored once, and the capture that writes its work record removes the legacy keys", async () => {
-    const run = checked(
-      await bankStory("records/upgrade-5-to-6")
-        .world(Fake.storage.put(LANE, laneFive))
-        .reload()
-        .ensure(account)
-        .checkpoint("upgraded")
-        .reload()
-        .ensure(account)
-        .checkpoint("again")
-        .run(),
-    );
+    const run = await bankStory("records/upgrade-5-to-6")
+      .world(Fake.storage.put(LANE, laneFive))
+      .reload()
+      .ensure(account)
+      .checkpoint("upgraded")
+      .reload()
+      .ensure(account)
+      .checkpoint("again")
+      .run();
 
     const keys = [...run.checkpoints.upgraded.records.stored.keys()];
 
@@ -550,14 +525,12 @@ describe("format 5 lane and owed records step to one work record (Records R12, F
   it("Records R12, Format plan: a format 5 lane record naming another operation than its key fails the step, so its key is kept byte for byte and nothing of it is heard", async () => {
     const key = `lane/Bank/Transfers/acct-1|wire|${T1}`;
 
-    const run = checked(
-      await bankStory("records/upgrade-other-operation")
-        .world(Fake.storage.put(key, laneFive))
-        .reload()
-        .ensure(account)
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("records/upgrade-other-operation")
+      .world(Fake.storage.put(key, laneFive))
+      .reload()
+      .ensure(account)
+      .checkpoint("after")
+      .run();
 
     expect(heard(run, 2, "transfer")).toEqual([]);
     expect(reports(run, 2)).toContain(`RecordUndecodable ${key}`);
@@ -581,14 +554,12 @@ describe("format 5 lane and owed records step to one work record (Records R12, F
       ],
     });
 
-    const run = checked(
-      await bankStory("records/upgrade-bad-row")
-        .world(Fake.storage.put(LANE, laneFive), Fake.storage.put(OWED, owedFive))
-        .reload()
-        .ensure(account)
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("records/upgrade-bad-row")
+      .world(Fake.storage.put(LANE, laneFive), Fake.storage.put(OWED, owedFive))
+      .reload()
+      .ensure(account)
+      .checkpoint("after")
+      .run();
 
     const { stored } = run.checkpoints.after.records;
 
@@ -620,7 +591,7 @@ describe("an install fires nothing (Records R17, I14)", () => {
       named(wizard.stories, "usual"),
     ]) {
       const open = story.steps.filter((step) => step._tag === "reload").length + 2;
-      const run = checked(await story.reload({ reattach: false }).run());
+      const run = await story.reload({ reattach: false }).run();
 
       expect(run.end.records.stored.size).toBeGreaterThan(0);
       expect(inOpen(run, open).map((e) => e._tag)).toEqual([]);
@@ -657,17 +628,15 @@ describe("a format step reads no definition (Records I17, R12)", () => {
       retryCount: 0,
     });
 
-    const run = checked(
-      await bankStory("records/step-reads-no-definition")
-        .world(
-          Fake.storage.put(`lane/Bank/Transfers/acct-1|transfer|${T1}`, known),
-          Fake.storage.put('lane/Bank/Transfers/acct-1|wire|{"transferId":"t2"}', unknown),
-        )
-        .reload()
-        .ensure(account)
-        .checkpoint("after")
-        .run(),
-    );
+    const run = await bankStory("records/step-reads-no-definition")
+      .world(
+        Fake.storage.put(`lane/Bank/Transfers/acct-1|transfer|${T1}`, known),
+        Fake.storage.put('lane/Bank/Transfers/acct-1|wire|{"transferId":"t2"}', unknown),
+      )
+      .reload()
+      .ensure(account)
+      .checkpoint("after")
+      .run();
 
     expect(heard(run, 2, "transfer")).toEqual(["Unsure"]);
     expect(reports(run, 2)).toContain(`ObligationCarried ${ACCOUNT_WORK}`);

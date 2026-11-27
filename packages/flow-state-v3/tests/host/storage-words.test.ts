@@ -3,6 +3,7 @@ import { account, bankSetup, savings } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { Fake, Story, type StoryRun, Tab } from "../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 const second = Tab("second");
 
@@ -11,7 +12,8 @@ const second = Tab("second");
 // eviction), and a batch held by one open holding the next open's load (a frozen page's
 // transaction). Each answer is the store's own: the Runtime's reaction is the edge's rows.
 
-const bank = (id: string) => Story.app(bankSetup, { id, fixtures: [BankFake] }).ensure(account);
+const bank = (id: string) =>
+  Story.app(bankSetup, { id, fixtures: [BankFake], runRules }).ensure(account);
 
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 1 });
 
@@ -78,6 +80,7 @@ describe("Fake.storage.close in a second app (fixtures, variety)", () => {
     const run = await Story.app(workspaceQuietSetup, {
       id: "storage/close-session",
       fixtures: [IdentityFake],
+      runRules,
     })
       .ensure(acme)
       .world(Fake.storage.close())
@@ -139,6 +142,7 @@ describe("a held batch holds the store (Host R16: a frozen page's transaction)",
       id: "storage/held-holds-load",
       fixtures: [BankFake],
       world: [Fake.locks.absent()],
+      runRules,
     })
       .ensure(account)
       .world(Fake.storage.hold())
@@ -161,6 +165,7 @@ describe("the store holds one committed prefix (Host I9; the committed prefix)",
     const run = await Story.app(bankSetup, {
       id: "storage/prefix",
       fixtures: [BankFake],
+      runRules,
     })
       .ensure(account)
       .ensure(savings)
@@ -230,7 +235,11 @@ describe("a commit queued before the store closed is never sent unacknowledged (
 
     // The second commit's own work record batch is refused closed, so the edge closes (Host edge,
     // "Out, refused closed"); its commit waits behind the first, which the release answers.
-    const run = await Story.app(lanesSetup, { id: "storage/close-queued", fixtures: [GitFake] })
+    const run = await Story.app(lanesSetup, {
+      id: "storage/close-queued",
+      fixtures: [GitFake],
+      runRules,
+    })
       .ensure(serializeClient)
       .world(Git.sync.hold())
       .send(serializeClient, Serialize.E.Commit(flow))

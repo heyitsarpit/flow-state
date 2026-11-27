@@ -1,4 +1,4 @@
-import { Option, Schema, SchemaAST } from "effect";
+import { Option, Result, Schema, SchemaAST } from "effect";
 import { walkerOf } from "./core/boundary.ts";
 import {
   type Commit,
@@ -9,17 +9,20 @@ import {
   type Mapping,
   Operation,
   type OperationWalk,
+  type Reaction,
   type SavedCodec,
   type ServiceKeys,
   Source,
   type Values,
   type Writes,
 } from "./core/compiled.ts";
+import { isPlainCallback } from "./core/intake.ts";
 import {
   type Bound,
   type BoundInternals,
   dataKeyOf,
   type ErasedUnknown,
+  type Fields,
   isUnknownRecord,
 } from "./contract.ts";
 import { internalsOf, isMade } from "./made.ts";
@@ -212,3 +215,43 @@ export const eventsOf = (definition: AnyDefinition) => {
     ),
   ]);
 };
+
+// FLOW_STATE_ALLOW_UNKNOWN: a reaction's values, typed by its slot.
+type When = (current: unknown, previous: unknown, extra: { readonly memory: Values }) => boolean;
+
+/**
+ * Compiles one `onContext` or `onProps` reaction at its path for `Compiled`.
+ */
+// RETURN_TYPE: the Compiled shape this part builds.
+export const reactionOf = (reaction: {
+  readonly slot: string;
+  readonly at: ReadonlyArray<string | number>;
+  // FLOW_STATE_ALLOW_UNKNOWN: untrusted change spec field filtered to plain callbacks here.
+  readonly when: Option.Option<unknown>;
+  // FLOW_STATE_ALLOW_UNKNOWN: untrusted event mapping decoded by mappingOf.
+  readonly event: Option.Option<unknown>;
+}): Reaction => {
+  const place = reaction.at.join(".");
+
+  return {
+    slot: reaction.slot,
+    when: Option.map(Option.filter(reaction.when, isPlainCallback), (w) =>
+      slot<When>(`${place}.when`, w),
+    ),
+    event: mappingOf(Option.getOrUndefined(reaction.event), `${place}.event`),
+  };
+};
+
+/**
+ * Compiles a definition's `props` field checks and default struct values for `Compiled`.
+ */
+export const propsEntryOf = (props: Fields) => ({
+  checks: new Map(
+    Object.entries(props).map(([name, schema]) => [
+      name,
+      // FLOW_STATE_ALLOW_UNKNOWN: a value a host gives a prop, checked by the prop's Schema.
+      slot<(value: unknown) => boolean>(`props.${name}`, Schema.is(Schema.toType(schema))),
+    ]),
+  ),
+  defaults: Result.getOrElse(Schema.decodeUnknownResult(Schema.Struct(props))({}), () => ({})),
+});

@@ -1,5 +1,6 @@
 import type { Evidence } from "../../src/host/inspect.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
+import { makeRule } from "./broken.ts";
 
 const unsaved = (cut: Cut, at: string) =>
   cut.inspection.owed
@@ -15,13 +16,10 @@ const unsaved = (cut: Cut, at: string) =>
  * a step's end, no row is Queued or Retrying (the step drains its mail) except an unknown
  * Restored, which the record holds.
  */
-export const ownedRowsSaved = {
-  rule: "WriteAhead I20",
-  breaches: (run: StoryRun<string>) => [
-    ...Object.entries(run.checkpoints).flatMap(([name, cut]) => unsaved(cut, name)),
-    ...unsaved(run.end, "the end"),
-  ],
-};
+export const ownedRowsSaved = makeRule("WriteAhead I20", (run) => [
+  ...Object.entries(run.checkpoints).flatMap(([name, cut]) => unsaved(cut, name)),
+  ...unsaved(run.end, "the end"),
+]);
 
 // What a start reports between its Incarnated and its first turn: the published snapshot, each
 // row it queues, each unknown Restored it owes, and each instance its boot reset (Restore R2).
@@ -42,18 +40,15 @@ const startsInstance = (e: StoryRun["evidence"][number]) =>
  * an identity's start, right after its Incarnated, or for a fragment instance in the turn that
  * starts or thaws it, right after its record; a boot, any other turn or a send queues no row.
  */
-export const oneStart = {
-  rule: "Actors R10",
-  breaches: (run: StoryRun) => {
-    let starting = false;
+export const oneStart = makeRule("Actors R10", (run) => {
+  let starting = false;
 
-    return run.evidence.flatMap((e, n) => {
-      if (e._tag === "Incarnated" || startsInstance(e)) starting = true;
-      else if (!START_REPORTS.has(e._tag)) starting = false;
+  return run.evidence.flatMap((e, n) => {
+    if (e._tag === "Incarnated" || startsInstance(e)) starting = true;
+    else if (!START_REPORTS.has(e._tag)) starting = false;
 
-      return e._tag === "Unparked" && !starting
-        ? [`Actors R10: record ${n} unparks ${e.operation} outside a start`]
-        : [];
-    });
-  },
-};
+    return e._tag === "Unparked" && !starting
+      ? [`Actors R10: record ${n} unparks ${e.operation} outside a start`]
+      : [];
+  });
+});

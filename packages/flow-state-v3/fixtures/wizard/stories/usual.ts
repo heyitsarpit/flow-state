@@ -1,11 +1,12 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { booking, wizardSetup } from "../app.ts";
 import { Booking } from "../machines/booking.ts";
 
 /**
  * The wizard app, with no steps yet: every wizard Story starts here.
  */
-export const wizardStory = (id: string) => Story.app(wizardSetup, { id, fixtures: [] });
+export const wizardStory = (id: string) => Story.app(wizardSetup, { id, fixtures: [], runRules });
 
 const MINUTE = 60_000;
 

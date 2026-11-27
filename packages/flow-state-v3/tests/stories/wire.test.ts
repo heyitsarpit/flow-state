@@ -4,7 +4,6 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, type Cut, type StoryRun, type WorldWord } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 
 const endings = (run: StoryRun) =>
   run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
@@ -28,13 +27,11 @@ const wired = async (word: WorldWord, ...after: ReadonlyArray<WorldWord | "30 se
     sent,
   );
 
-  return checked(
-    await followed
-      .checkpoint("between")
-      .send(account, Transfers.E.Send({ transferId: "t2", cents: 500 }))
-      .checkpoint("next")
-      .run(),
-  );
+  return followed
+    .checkpoint("between")
+    .send(account, Transfers.E.Send({ transferId: "t2", cents: 500 }))
+    .checkpoint("next")
+    .run();
 };
 
 describe("Fake wire words", () => {
@@ -81,20 +78,18 @@ describe("Fake wire words", () => {
   });
 
   it("offline loses every call at request, reaching no server; a wire word given meanwhile waits for the network (Stories R17, I9, I22)", async () => {
-    const run = checked(
-      await bankStory("wire/offline")
-        .ensure(account)
-        .world(Fake.network.offline(), Bank.transfer.hold())
-        .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
-        .send(account, Transfers.E.Send({ transferId: "t2", cents: 500 }))
-        .checkpoint("offline")
-        .world(Fake.network.online())
-        .send(account, Transfers.E.Send({ transferId: "t3", cents: 500 }))
-        .checkpoint("online")
-        .world(Bank.transfer.release())
-        .checkpoint("released")
-        .run(),
-    );
+    const run = await bankStory("wire/offline")
+      .ensure(account)
+      .world(Fake.network.offline(), Bank.transfer.hold())
+      .send(account, Transfers.E.Send({ transferId: "t1", cents: 500 }))
+      .send(account, Transfers.E.Send({ transferId: "t2", cents: 500 }))
+      .checkpoint("offline")
+      .world(Fake.network.online())
+      .send(account, Transfers.E.Send({ transferId: "t3", cents: 500 }))
+      .checkpoint("online")
+      .world(Bank.transfer.release())
+      .checkpoint("released")
+      .run();
 
     const { offline, online, released } = run.checkpoints;
 

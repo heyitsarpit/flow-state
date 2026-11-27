@@ -178,7 +178,10 @@ const projectedOp = (op: Operation, byKey: Option.Option<ReadonlyMap<string, Any
   });
 };
 
-const projectedOps = (compiled: Compiled, raw: Operations) => {
+/**
+ * Projects raw core operation rows onto the actor's public `Operations` shape for snapshots and rule checks.
+ */
+export const projectedOps = (compiled: Compiled, raw: Operations) => {
   const ops = new Map<string, ReadonlyMap<string, AnyRow>>(raw);
 
   for (const [name, op] of compiled.operations) {
@@ -304,7 +307,7 @@ export const snapshotIn = (
   if (live !== undefined) {
     const context = Object.fromEntries([...live.context].map(([slot, s]) => [slot, s.value]));
     const actorLanes = actorLanesOf(world, actor);
-    const pending = pendingOwners([...actorLanes.values()]);
+    const pending = pendingOwners(actorLanes.values());
 
     return Option.some(
       backed(

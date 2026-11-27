@@ -11,7 +11,6 @@ import { mixedProviderPulse, unhandledPulse } from "../../fixtures/shop/stories/
 import { dataView } from "../../src/host/internals.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
 import { LIMITS } from "../limits.ts";
-import { checked } from "../rules/rules.ts";
 import { played } from "../rules/played.ts";
 import { refusal } from "../refusals.ts";
 import { compiledOf } from "../../src/host/internals.ts";
@@ -108,7 +107,7 @@ describe("the mini-cart reads its cart through context slots (Actors R18, Turn R
   it(
     "Actors R18, E3: a cart of a thousand lines is read whole and counted",
     async () => {
-      const run = checked(await largePulse().run());
+      const run = await largePulse().run();
       const pulse = run.checkpoints.full.read(mainPulse);
 
       expect(Object.keys(pulse?.context["lines"] ?? {})).toHaveLength(LARGE);

@@ -8,7 +8,7 @@ import {
   repairsOf,
   sweptClean,
 } from "../fragments.ts";
-import { breachesOf } from "../rules/rules.ts";
+import { brokenOf } from "../rules/rules.ts";
 
 // Fragments in the chat fixture: `Composer`, a root trait on `Thread` reset by the message it
 // replies to, whose `Upload` copies (`.each({ of: "attachments", by: "ref", max: 10 })`) own the
@@ -158,7 +158,7 @@ describe("a released upload is heard by no later attachment (WriteLanes R16, I15
     expect((await composerAt(run.checkpoints.reattached))?.uploads).toMatchObject([
       { key: "photo", stopped: false },
     ]);
-    expect(breachesOf(run)).toEqual([]);
+    expect(brokenOf(run)).toEqual([]);
   });
 });
 
@@ -193,7 +193,7 @@ describe("a disposed thread's released upload across a reload (WriteLanes R16, I
     expect([...run.checkpoints.reattached.records.stored.keys()]).not.toContain(
       'work/Chat/Thread/{"thread":"general"}',
     );
-    expect(breachesOf(run)).toEqual([]);
+    expect(brokenOf(run)).toEqual([]);
   });
 });
 

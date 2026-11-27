@@ -1,4 +1,5 @@
 import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { homeSetup, house, room, trip } from "../app.ts";
 import { House } from "../machines/house.ts";
 import { Room } from "../machines/room.ts";
@@ -10,7 +11,7 @@ import { Thermostat } from "../server/thermostat.ts";
  * The home app over its thermostat fake, with no steps yet: every home Story starts here.
  */
 export const homeStory = (id: string) =>
-  Story.app(homeSetup, { id, fixtures: [ThermostatFake, SensorsFake] });
+  Story.app(homeSetup, { id, fixtures: [ThermostatFake, SensorsFake], runRules });
 
 /**
  * The lounge, the room most Stories use.

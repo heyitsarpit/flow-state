@@ -30,6 +30,10 @@ export { definition } from "./definition.ts";
 
 export { machine } from "./machine.ts";
 
+export { rules } from "./rules.ts";
+
+export type { RuleToken } from "./rules.ts";
+
 export { subroutine, trait } from "./fragment.ts";
 
 export type { EachOf, Placement, Subroutine, Trait } from "./fragment-types.ts";

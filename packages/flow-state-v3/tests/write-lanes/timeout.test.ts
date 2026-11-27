@@ -87,7 +87,11 @@ const storyOf: (s: unknown, options: unknown) => Story = loose(Story.app);
 
 describe("a write's timeout (Operations R2, TimeoutIsUnknown)", () => {
   it("Operations R2, TimeoutIsUnknown: a post whose answer does not come within its 5-second timeout ends unknown, not as a failure", async () => {
-    const run = await storyOf(setup, { id: "test/post-timeout", fixtures: [MessagesFake] })
+    const run = await storyOf(setup, {
+      id: "test/post-timeout",
+      fixtures: [MessagesFake],
+      runRules: [],
+    })
       .ensure(poster)
       .world(Chat.send.hold())
       // oxlint-disable-next-line flow-state/no-raw-event, lint-bomb/no-hand-tagged-literal -- the poster is built as plain JavaScript builds it, so no typed token exists to build its event

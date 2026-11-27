@@ -3,6 +3,7 @@ import { account, bankSetup } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { Fake, Story, type StoryRun, Tab } from "../../src/host/testing/index.ts";
+import { runRules } from "../../fixtures/rules.ts";
 
 const second = Tab("second");
 
@@ -14,7 +15,7 @@ const second = Tab("second");
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 1 });
 
 const bank = (id: string, world: ReadonlyArray<ReturnType<typeof Fake.locks.absent>> = []) =>
-  Story.app(bankSetup, { id, fixtures: [BankFake], world }).ensure(account);
+  Story.app(bankSetup, { id, fixtures: [BankFake], world, runRules }).ensure(account);
 
 // A tab's batches that acknowledge a transfer: an ensure's own record batch is not counted.
 const batchesOf = (run: StoryRun<string>, name: string) =>

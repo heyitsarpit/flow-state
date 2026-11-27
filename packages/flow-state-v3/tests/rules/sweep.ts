@@ -3,10 +3,12 @@ import { expect } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
 import {
   type Batch,
+  buildRunIndex,
   forkReloads,
   type Reload,
   Step,
   StoryFailed,
+  StoryScriptFault,
   type Scripted,
   type StoryRun,
   type TabLife,
@@ -20,11 +22,12 @@ import {
   opens,
   recordedBefore,
   skippable,
+  skippableProblem,
   slotOf,
   wordsOf,
 } from "./skips.ts";
 import { switchedOn } from "../switches.ts";
-import { breachesOf } from "./rules.ts";
+import { brokenOf } from "./rules.ts";
 import { instanceRules } from "./instances.ts";
 import { oracles } from "./oracles.ts";
 
@@ -198,21 +201,43 @@ type Variant =
   | { readonly kind: "faulted"; readonly fault: string };
 
 // FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
+const skippableProblemOf = (fault: unknown) => {
+  if (fault instanceof StoryScriptFault && skippable(fault)) return Option.some(fault.problem);
+
+  if (
+    fault instanceof StoryFailed &&
+    fault.verdict.broken.length > 0 &&
+    fault.verdict.neverBroke.length === 0 &&
+    Option.isNone(fault.verdict.unfinished) &&
+    Option.isNone(fault.verdict.inconclusive) &&
+    fault.verdict.broken.every((b) => b.rule === "UnusedWireRule" && skippableProblem(b.summary))
+  )
+    return Option.some(fault.verdict.broken.map((b) => b.summary).join("; "));
+
+  return Option.none();
+};
+
+// FLOW_STATE_ALLOW_UNKNOWN: a rejected run's reason is untyped until it is matched.
 const faultOf = (story: Scripted<string>, steps: ReadonlyArray<Step>) => (fault: unknown) =>
-  fault instanceof StoryFailed && skippable(fault)
-    ? ({
+  Option.match(skippableProblemOf(fault), {
+    onSome: (problem) =>
+      ({
         kind: "skipped",
-        problem: fault.problem,
+        problem,
         recorded: recordedBefore(story, steps),
-      } satisfies Variant)
-    : ({ kind: "faulted", fault: String(fault) } satisfies Variant);
+      }) satisfies Variant,
+    onNone: () => ({ kind: "faulted", fault: String(fault) }) satisfies Variant,
+  });
 
 const nameAt = (story: Scripted<string>, at: number) => `${story.id} with a reload at ${at}`;
 
 // The instance rules (Changes I1, I2, I3, I8, I10, I11) on a reload variant: a reload brings each
 // instance back as it was, so they hold at every position as on the Story's own run.
-const instanceBreachesOf = (run: StoryRun) =>
-  instanceRules(oracles).flatMap((rule) => rule.breaches(run));
+const instanceBreachesOf = (run: StoryRun) => {
+  const index = buildRunIndex(run);
+
+  return instanceRules(oracles).flatMap((rule) => rule.broken(run, index));
+};
 
 /**
  * A skipped variant's verdict: the breaches of the run it recorded before the fault that stopped
@@ -227,8 +252,8 @@ export const judgedSkip = (
   at,
   skipped: true,
   problem,
-  failed: [...breachesOf(recorded), ...instanceBreachesOf(recorded)].map(
-    (b) => `${nameAt(story, at)}: ${b}`,
+  failed: [...brokenOf(recorded), ...instanceBreachesOf(recorded)].map(
+    (b) => `${nameAt(story, at)}: ${b.summary}`,
   ),
 });
 
@@ -252,8 +277,8 @@ const judgedVariant = (story: Scripted<string>, at: number, variant: Variant) =>
     skipped: false,
     problem: "",
     failed: [
-      ...[...breachesOf(variant.run), ...instanceBreachesOf(variant.run)].map(
-        (b) => `${name}: ${b}`,
+      ...[...brokenOf(variant.run), ...instanceBreachesOf(variant.run)].map(
+        (b) => `${name}: ${b.summary}`,
       ),
       ...silent,
     ],

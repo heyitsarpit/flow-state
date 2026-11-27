@@ -1,4 +1,5 @@
 import { samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { RuntimeDefaults } from "../../../src/index.ts";
 import { household, musicHomeSetup, room } from "../app.ts";
 import { Household } from "../machines/household.ts";
@@ -9,7 +10,8 @@ import { SpeakerFake } from "../server/layer.ts";
  * The player app grown with the household, over its speaker fake, with no steps yet: every Story
  * of a group play starts here.
  */
-export const homeStory = (id: string) => Story.app(musicHomeSetup, { id, fixtures: [SpeakerFake] });
+export const homeStory = (id: string) =>
+  Story.app(musicHomeSetup, { id, fixtures: [SpeakerFake], runRules });
 
 /**
  * The rooms of a group play, in the group's order.

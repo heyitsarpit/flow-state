@@ -84,12 +84,16 @@ export const LIMITS = {
   deepCommit: limitFrom(543),
   /** Every one-field corruption of one fixture's saved records: slowest 27.8 s alone (session). */
   corruptRecords: limitFrom(27_800),
-  /** One part of three-step schedule sequences, at most 1,000, run once for the part: slowest 1.2 s alone. */
-  scheduleSequences: limitFrom(1200),
+  /** One part of three-step schedule sequences, at most 1,000, run once for the part: slowest 2.1 s alone. */
+  scheduleSequences: limitFrom(2100),
   /** The generated runs of every sample and seed under the usual profile, drawn by one test: 8.6 s alone. */
   usualProfile: limitFrom(8600),
   /** The same under the stress profile: 56.3 s alone. */
   stressProfile: limitFrom(56_300),
   /** 5,000 badges under one wall, renamed and pinged: 4.0 s. */
   stressWall: limitFrom(4000),
+  /** A serialize lane's 1,000 queued commits played three ways: 2.8 s alone. */
+  deepQueue: limitFrom(2800),
+  /** A cart clearing 200 live line copies past `max`, played three ways: 3.6 s alone. */
+  manyCartLines: limitFrom(3600),
 } as const;

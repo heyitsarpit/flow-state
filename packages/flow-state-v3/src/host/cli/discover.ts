@@ -5,7 +5,7 @@ import { type FlowError, flowError } from "../../error.ts";
 import { type Config, ConfigId } from "../testing/config.ts";
 import { runEffect } from "../testing/run.ts";
 import type { Step } from "../testing/steps.ts";
-import { StoryId, SubjectId, type Story } from "../testing/story.ts";
+import { StoryId, SubjectId, switchOfStory, type Story } from "../testing/story.ts";
 
 /**
  * A Story the config lists, with the id of the app it is listed under.
@@ -139,7 +139,7 @@ const storiesIn = Effect.fn("storiesIn")(function* (
     id: story.id,
     app,
     steps: story.steps,
-    run: runEffect(story[SubjectId], story.id, story.steps),
+    run: runEffect(story[SubjectId], story.id, story.steps, Option.none(), switchOfStory(story)),
   }));
 });
 

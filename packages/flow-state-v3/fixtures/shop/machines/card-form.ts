@@ -59,4 +59,19 @@ export const CardForm = trait(
     },
     whenAbandoned: [O.pay.cancel],
   }),
-);
+).rules(({ E, turn }) => ({
+  invariants: {
+    NoneHasEmptyIntent: ({ memory }) => memory.outcome !== "none" || memory.intentId === "",
+  },
+  turns: {
+    SubmitSetsPaying: turn({
+      on: E.Submit,
+      check: ({ after, event }) =>
+        after.memory.outcome === "paying" && after.memory.intentId === event.intentId,
+    }),
+    ConfirmedSetsPaid: turn({
+      on: E.Confirmed,
+      check: ({ after }) => after.memory.outcome === "paid",
+    }),
+  },
+}));

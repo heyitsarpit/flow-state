@@ -5,7 +5,6 @@ import { cellsCheckout } from "../../fixtures/cells/app.ts";
 import { Shop } from "../../fixtures/services/shop/server/shop.ts";
 import { long, usual } from "../../fixtures/cells/stories/usual.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
-import { checked } from "../rules/rules.ts";
 
 const payment = (cut: Cut) => {
   const snapshot = cut.read(cellsCheckout);
@@ -17,7 +16,7 @@ const payment = (cut: Cut) => {
 
 describe("the usual and long Cells Stories", () => {
   it("an abort with nothing sent does nothing, and an abort while unsure releases the hold (WriteLanes R14, R8)", async () => {
-    const run = checked(await usual.run());
+    const run = await usual.run();
     const { paid, unsure, aborted, end } = run.checkpoints;
     const released = run.evidence.filter((e) => e._tag === "Lane" && e.kind === "Released");
 
@@ -33,7 +32,7 @@ describe("the usual and long Cells Stories", () => {
   });
 
   it("the long Story over fourteen carts: the paid ones and those aborted on the wire, whose charge landed and is read back, are placed (WriteLanes R14, I6)", async () => {
-    const run = checked(await long.run());
+    const run = await long.run();
 
     expect(Object.keys(run.end.read(Shop).orders)).toHaveLength(10);
     expect(run.end.read(Shop.placeOrder)).toHaveLength(10);

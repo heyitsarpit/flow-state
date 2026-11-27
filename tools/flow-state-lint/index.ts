@@ -10,13 +10,16 @@ import { noUndeclaredScheduleRule } from "./rules/no-undeclared-schedule.ts";
 import { noEventNameFilterRule } from "./rules/no-event-name-filter.ts";
 import { noRawEventRule } from "./rules/no-raw-event.ts";
 import { noSpecIdsRule } from "./rules/no-spec-ids.ts";
+import { noBareExportRule } from "./rules/no-bare-export.ts";
 import { ownersOnlyRule } from "./rules/owners-only.ts";
 import { pairedRefusalsRule } from "./rules/paired-refusals.ts";
+import { rulesArgumentRule } from "./rules/rules-argument.ts";
 import { timersDecidedRule } from "./rules/timers-decided.ts";
 
 const flowStateLintPlugin = eslintCompatPlugin({
   meta: { name: "flow-state" },
   rules: {
+    "no-bare-export": noBareExportRule,
     "no-spec-ids": noSpecIdsRule,
     "derived-reports": derivedReportsRule,
     "no-raw-event": noRawEventRule,
@@ -28,6 +31,7 @@ const flowStateLintPlugin = eslintCompatPlugin({
     "no-undeclared-schedule": noUndeclaredScheduleRule,
     "owners-only": ownersOnlyRule,
     "paired-refusals": pairedRefusalsRule,
+    "rules-argument": rulesArgumentRule,
     "timers-decided": timersDecidedRule,
     ...bans,
   },
