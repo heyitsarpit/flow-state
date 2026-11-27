@@ -14,10 +14,9 @@ import {
 } from "./stream-bookmarks.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
-import { type CallId, Command } from "./world.ts";
+import { Command } from "./world.ts";
 import {
   type ReconnectCause,
-  type StreamBatchItem,
   StreamFlapCause,
   StreamPhase,
   type StreamSession,
@@ -26,12 +25,6 @@ import {
 
 export type ChunkDeliveryResult = {
   readonly ok: boolean;
-  readonly session: StreamSession;
-};
-
-export type SignalApplyResult = {
-  readonly stop: boolean;
-  readonly refused: boolean;
   readonly session: StreamSession;
 };
 
@@ -79,8 +72,7 @@ export const makeStreamDelivery = (
   const { setAlarm } = tx;
   const { readBookmark, writeBookmark } = bookmarks;
 
-  const { releaseActiveCall, releasePhaseCalls, clearSessionAlarms, setIdleAlarm, startRepairing } =
-    sessions;
+  const { releasePhaseCalls, clearSessionAlarms } = sessions;
 
   const mapAndDeliver = (
     session: StreamSession,
@@ -440,191 +432,6 @@ export const makeStreamDelivery = (
     return { ok: true, session: updated } satisfies ChunkDeliveryResult;
   };
 
-  const activeCallForLiveSignal = (session: StreamSession) =>
-    StreamPhase.$match(session.phase, {
-      Connecting: ({ call }) => Option.some(call),
-      Live: ({ call }) => Option.some(call),
-      Repairing: ({ call, catchUpCall }) => {
-        if (Option.isSome(catchUpCall)) releaseActiveCall(session, catchUpCall.value);
-
-        return Option.some(call);
-      },
-      Waiting: () => Option.none<CallId>(),
-      Reconnecting: () => Option.none<CallId>(),
-      Flapping: () => Option.none<CallId>(),
-      Down: () => Option.none<CallId>(),
-    });
-
-  const finishGapSignal = (
-    session: StreamSession,
-    op: StreamOp,
-    call: CallId,
-    idleDueAt: Option.Option<number>,
-    wasResetPending: boolean,
-    deliverTurn: StreamTurnDeliver,
-  ) => {
-    writeBookmark(session.target, session.operation, session.keyText, (b) => ({
-      ...b,
-      dropAt: Option.none(),
-    }));
-
-    const next: StreamSession = {
-      ...session,
-      idleDueAt,
-      drop: Option.none(),
-      failure: Option.none(),
-      phase: StreamPhase.Live({ call, proof: Option.none() }),
-    };
-
-    tx.putStream(next);
-
-    const verdict = emitGap(next, op, wasResetPending ? "Reset" : "Unproven", deliverTurn);
-
-    if (verdict === "Refused" || verdict === "Stopped") {
-      failBatchWithDefect(next, op, deliverTurn);
-
-      return { stop: true, refused: true, session: next } satisfies SignalApplyResult;
-    }
-
-    return { stop: false, refused: false, session: next } satisfies SignalApplyResult;
-  };
-
-  const applyLiveProof = (
-    session: StreamSession,
-    op: StreamOp,
-    call: CallId,
-    idleDueAt: Option.Option<number>,
-    wasResetPending: boolean,
-    proof: Option.Option<string>,
-    deliverTurn: StreamTurnDeliver,
-  ) => {
-    writeBookmark(session.target, session.operation, session.keyText, (b) => ({
-      ...b,
-      filled: true,
-      resetPending: false,
-      dropAt: Option.none(),
-    }));
-
-    const next: StreamSession = {
-      ...session,
-      idleDueAt,
-      drop: Option.none(),
-      failure: Option.none(),
-      phase: StreamPhase.Live({ call, proof }),
-    };
-
-    tx.putStream(next);
-
-    if (wasResetPending) {
-      const verdict = emitGap(next, op, "Reset", deliverTurn);
-
-      if (verdict === "Refused" || verdict === "Stopped") {
-        failBatchWithDefect(next, op, deliverTurn);
-
-        return { stop: true, refused: true, session: next } satisfies SignalApplyResult;
-      }
-    }
-
-    return { stop: false, refused: false, session: next } satisfies SignalApplyResult;
-  };
-
-  const applyLiveSignal = (
-    session: StreamSession,
-    op: StreamOp,
-    sig: Extract<StreamBatchItem, { readonly _tag: "Signal" }>,
-    deliverTurn: StreamTurnDeliver,
-  ) => {
-    const bookmark = readBookmark(session.target, session.operation, session.keyText);
-    const activeCall = activeCallForLiveSignal(session);
-
-    if (Option.isNone(activeCall))
-      return { stop: true, refused: false, session } satisfies SignalApplyResult;
-
-    const call = activeCall.value;
-    const idleDueAt = setIdleAlarm(session, op, session.idleGraceApplied);
-
-    if (Option.isSome(sig.restartAt)) {
-      writeBookmark(session.target, session.operation, session.keyText, (b) => ({
-        ...b,
-        at: sig.restartAt,
-        filled: true,
-        resetPending: false,
-      }));
-
-      return finishGapSignal(session, op, call, idleDueAt, bookmark.resetPending, deliverTurn);
-    }
-
-    if (Option.isSome(sig.proof))
-      return applyLiveProof(
-        session,
-        op,
-        call,
-        idleDueAt,
-        bookmark.resetPending,
-        sig.proof,
-        deliverTurn,
-      );
-
-    if (Option.isSome(op.catchUp) && op.delivers === "every") {
-      const priorBuffered = StreamPhase.$is("Repairing")(session.phase)
-        ? session.phase.buffered
-        : [];
-
-      const next = startRepairing(session, op, call, sig.head, priorBuffered);
-
-      return { stop: false, refused: false, session: next } satisfies SignalApplyResult;
-    }
-
-    writeBookmark(session.target, session.operation, session.keyText, (b) => ({
-      ...b,
-      filled: true,
-      resetPending: false,
-    }));
-
-    return finishGapSignal(session, op, call, idleDueAt, bookmark.resetPending, deliverTurn);
-  };
-
-  const applySignal = (
-    session: StreamSession,
-    op: StreamOp,
-    sig: Extract<StreamBatchItem, { readonly _tag: "Signal" }>,
-    deliverTurn: StreamTurnDeliver,
-  ) => {
-    if (sig.kind === "Ping") {
-      const updated: StreamSession = {
-        ...session,
-        idleDueAt: setIdleAlarm(session, op, session.idleGraceApplied),
-      };
-
-      tx.putStream(updated);
-
-      return { stop: false, refused: false, session: updated } satisfies SignalApplyResult;
-    }
-
-    if (sig.kind === "Down") {
-      const reason = Option.getOrElse(sig.reason, () => "closed");
-
-      tx.act(
-        Act.StreamDown({
-          actor: targetEvidenceActor(session.target),
-          store: targetStoreOption(session.target),
-          operation: session.operation,
-          reason,
-        }),
-      );
-      releasePhaseCalls(session);
-
-      if (Option.isSome(op.reconnect))
-        enterReconnectingOrFlapping(session, op, "Down", FeedFailure.Flapping(), deliverTurn);
-      else
-        enterDown(session, op, "Closed", FeedFailure.Closed(), FeedFailure.Closed(), deliverTurn);
-
-      return { stop: true, refused: false, session } satisfies SignalApplyResult;
-    }
-
-    return applyLiveSignal(session, op, sig, deliverTurn);
-  };
-
   const shouldReconnectError = (
     op: StreamOp,
     // FLOW_STATE_ALLOW_UNKNOWN: feed failure value checked against user while predicate.
@@ -648,7 +455,6 @@ export const makeStreamDelivery = (
     failBatchWithDefect,
     deliverEveryChunk,
     deliverLatestChunk,
-    applySignal,
     shouldReconnectError,
   };
 };
