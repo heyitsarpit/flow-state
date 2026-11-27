@@ -629,3 +629,6 @@ note 2026-11-27T18:44:43Z
 note 2026-11-27T18:49:02Z
     T25 requirements PASS at afae84f45 (verdict 243559424). Paused per user weekly-quota stop; resume straight into T25
     Phase 2 build.
+
+note 2026-11-27T18:51:19Z
+    Resumed V3 run for @task.V3.T25 Phase 2 build (from passed requirements afae84f45) with 150-minute hard-stop timer.
