@@ -612,6 +612,37 @@ tasks
             - Reviewer focus: host/owners/multiplex.ts RcRef rewrite (failed-connection replace, fresh flag);
               stream-session.ts catchUpReleased with nextCursor; resume-on-public-call against Host's T111
               pagehide rows.
+        comment     2026-11-27T23:25:16Z
+            ISSUES (re-review) on `f0d197a9c`: both blockers are fixed, but a new blocker is red, found in the catch-up
+            slot this round rebuilt. Verified: tests/streams 35/35, tests/types 261/261, `nub run check` 0/0; both
+            earlier repros are green, and a send before pageshow opens the stream once (2 opens, not 3).
+
+              - **A refused catch-up page reports a false `ReleaseOverdue` (`I3`, `I8`):** if the handler for a catch-up
+                item throws, the session goes `Down { Defect }`, and 5 s later `ReleaseOverdue` fires for the catch-up
+                call, which already settled. Root cause: `core/stream-repair.ts:340` delivers with the session still
+                holding `catchUp: Running { X }` after X settled, and on `Refused`/`Stopped` `failBatchWithDefect`
+                (`stream-deliver.ts:279`) calls `releasePhaseCalls`. That puts X into `world.releasing` and interrupts
+                it; X never settles again, so `callIssues` keeps reporting it and disposal waits until the bound. Repro:
+                `Feed.live({ head: 1 })`, a catch-up that returns `Feed.done({ items: [{ seq: 1 }] })`, and a `Got`
+                handler that throws on seq 1: after 6 s there is 1 `ReleaseOverdue` where 0 is expected. The control,
+                the same refusal on live data, gives 0. Missed because the Repairing table has no "catch-up settled" row
+                that clears the slot before delivery, and the poison-pill Stories refuse only live data.
+              - **The rulings hold:** resume on a public call opens the stream once, with no ending lost or doubled; the
+                `Running`/`Restarting` slot has one owner; `RcRef` keeps the linger, the per-connection fence and
+                `ai-error` (the adapters Stories pass); disposal waiting only on stream releases is consistent with
+                Actors R23's read case.
+              - **Suite count:** `tests/cli/check.test.ts` ("every fixture app checks clean") passes alone twice
+                (20/20). It is not in T154's files (walk.test.ts is, and fails alone twice), so it is flaky under load,
+                not caused by streams. The hand-over calls it a T154 red.
+              - **Nits:** `driver.ts:450,507` resumes before `check`/decode, so a rejected send still reopens the
+                streams (harmless, since the page runs); `multiplex.ts:127-128` `emit.fail` with no subscribers aborts
+                the socket but keeps the scope open until the linger ends; `multiplex.ts:246-252` registers the
+                subscriber before `RcRef.get` and adds its finalizer after, so an interrupt mid-acquire leaves the
+                queue registered.
+              - **Sidecar (blind, 6 findings):** 1 accepted (the blocker); 3 changed to nits (resume order,
+                fail-while-lingering, register before finalizer); 2 rejected: a failed connection keeping a key upstream
+                needs a resubscribe before the old stream's finalizer, which reconnect backoff rules out; and `Waiting
+                {}` with `open` false is a closing runtime, correctly not reopened.
     T24
         title       Entity store
         status      draft
