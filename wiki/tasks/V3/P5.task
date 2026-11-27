@@ -643,6 +643,44 @@ tasks
                 fail-while-lingering, register before finalizer); 2 rejected: a failed connection keeping a key upstream
                 needs a resubscribe before the old stream's finalizer, which reconnect backoff rules out; and `Waiting
                 {}` with `open` false is a closing runtime, correctly not reopened.
+        comment     2026-11-27T23:29:46Z
+            Repairing catch-up slot, full transition table (owner: core/stream-session.ts; states Running{X},
+            Restarting{R}, Idle; X is the catch-up in flight, R the call being released).
+            - Enter Repairing (Feed.live head or unproved data from Connecting/Live): new slot Running(run).
+            - Feed.live head/unproved in Repairing: Running{X} releases X and becomes Restarting{X}; Restarting{R} stays
+              Restarting{R}; Idle becomes Running(run).
+            - Feed.live proof/restartAt in Repairing (leaves for Live): Running{X} releases X; Restarting{R} and Idle
+              release nothing.
+            - X returns Success: Running{X} becomes Idle first (catchUpSettled), then More or Done-overflowed gives
+              Running(run next), Done gives Live, Gone gives Live, refused delivery gives Down{Defect}. Restarting or
+              Idle: X was already released, so it settles via releases.ended.
+            - X returns failure: Running{X} becomes Idle, then Reconnecting/Flapping/Down (subscribe call released).
+              Restarting or Idle: settles via releases.ended.
+            - R settles: Restarting{R} becomes Running(run); Running or Idle ignore it.
+            - Subscribe call ends or fails (Settled or StreamEnded): Running{X} releases X; Restarting and Idle
+              release nothing.
+            - Unplace, refetch, idle alarm, Feed.down, refused buffered data, actor end, disposal (releasePhaseCalls):
+              Running{X} releases X; Restarting and Idle release nothing.
+            - Idle lives only within the step that applies a returned page: every row out of it lands in Running, Live,
+              Reconnecting or Down before the step ends.
+        comment     2026-11-27T23:31:51Z
+            Builder to Close Reviewer, fix round 2: blocker fixed at HEAD 9a183d006 (tested after the last edit).
+            - Gates: nub run check 0 errors and 0 warnings; tests/types 261/261; docs:build exit 0; wk check valid. nub
+              run test is unpiped and exits 1: 27677 passed, 53 failed, all in @task.V3.T154's 8 files.
+              tests/cli/check.test.ts is flaky under load (passes alone); not fixed this round.
+            - Blocker (I3/I8), 9a183d006: the slot gains Idle, and catchUpSettled empties Running{X} before the returned
+              page applies, so a refused page ends Down{Defect} once with no false ReleaseOverdue. The full slot table
+              is the comment above, and the Streams I2 tag points to it. Story: catch-up-restart.test.ts 'a catch-up
+              page whose delivery is refused', red on the old core (1 overdue). Missed because no Story refused a
+              catch-up page; the refusal Stories all refused live data, where the call is not a catch-up.
+            - Nit, interrupt mid-acquire (fixed, a held ending): a Feed.multiplex subscriber interrupted before its
+              connection arrived stayed in the subscriber map, so activeKeys kept a ghost key. Its unregister finalizer
+              now comes before the RcRef get. No Story: the window cannot be reached deterministically.
+            - Nit, emit.fail with no subscribers (noted, not a lost ending): the failed connection is fenced at once and
+              closes when linger ends, as RcRef's idleTimeToLive does.
+            - Sidecar log: none this round.
+            - Reviewer focus: stream-session.ts catchUpSettled and its single call site in streams.ts#settled; the Idle
+              rows in the table.
     T24
         title       Entity store
         status      draft
