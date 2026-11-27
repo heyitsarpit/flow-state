@@ -594,3 +594,7 @@ note 2026-11-27T16:08:46Z
 
 note 2026-11-27T16:18:06Z
     Committed @spec.Streams + Streams.md, linked to @task.V3.T25, and started T25 requirements lead (full cycle).
+
+note 2026-11-27T16:49:52Z
+    T25 requirements handed over at 1f420eaf0 (P5.task 57e29108d): 29 red tests, 35+12 pins, check 0/0. Routed to
+    requirements review.
