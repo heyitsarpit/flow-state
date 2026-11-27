@@ -187,6 +187,11 @@ const formatEventWith = ({ all, full }: TextFormatContext) =>
 
         return `emitted ${e.name}${address}  ${compactTextValue(e.payload)}  at ${actorDisplayName(e.actor, all)}`;
       },
+      discardedOnRelease: (e) =>
+        `discarded ${e.count} chunk(s) of ${e.op} at ${actorDisplayName(e.actor, all)} on release`,
+      deliveryDenied: (e) =>
+        `delivery of ${e.op} (${e.event}) denied at ${actorDisplayName(e.actor, all)}`,
+      streamDown: (e) => `stream ${e.op} down at ${actorDisplayName(e.actor, all)}: ${e.reason}`,
     }),
   );
 

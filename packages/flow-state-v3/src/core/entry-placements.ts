@@ -16,11 +16,16 @@ import {
   holderName,
   Placement,
   ReadEnding,
-  withOne,
 } from "./entry-view.ts";
 import { Origin } from "./ledger.ts";
 import type { Tx } from "./tx.ts";
-import { type ActorId, type Incarnation, type OwnedBy, subjectOf } from "./world.ts";
+import {
+  type ActorId,
+  type Incarnation,
+  type IncarnationId,
+  type OwnedBy,
+  subjectOf,
+} from "./world.ts";
 
 /**
  * A placement holding its entry, with its holder.
@@ -61,6 +66,7 @@ export type PlacementParts = {
  */
 export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
   const { hold, holdersOf, held, apply, owe, keyOf } = parts;
+  const placementDrafts = new Map<IncarnationId, Map<string, Held<Placement>>>();
 
   /**
    * A holder's placement, if it has one.
@@ -72,13 +78,19 @@ export const makeEntryPlacements = (tx: Tx, parts: PlacementParts) => {
     );
 
   const setPlacement = (h: Holder, placement: Option.Option<Placement>) => {
-    const placements = withOne(
-      tx.world().placements.get(h.life) ?? new Map<string, Held<Placement>>(),
-      h,
-      placement,
-    );
+    let draft = placementDrafts.get(h.life);
 
-    tx.setPlacements(h.life, placements);
+    if (draft === undefined) {
+      draft = new Map(tx.world().placements.get(h.life));
+      placementDrafts.set(h.life, draft);
+    }
+
+    Option.match(placement, {
+      onNone: () => draft.delete(holderName(h)),
+      onSome: (v) => draft.set(holderName(h), { holder: h, value: v }),
+    });
+
+    tx.setPlacements(h.life, draft);
   };
 
   /**

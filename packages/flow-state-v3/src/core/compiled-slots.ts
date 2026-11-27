@@ -92,8 +92,16 @@ export type Action = Data.TaggedEnum<{
     onDispose: boolean;
   };
   Lookup: { operation: string; select: Slot<(input: SelectInput) => Values> };
-  // A read's slot asked again, and the entries a partial key names made stale or emptied.
-  Refetch: { operation: string };
+  // A read or stream operation asked again (optionally for one key), or partial-key cache edits.
+  Refetch: {
+    operation: string;
+    key: Option.Option<Slot<(input: SelectInput) => Values>>;
+  };
+  // Explicitly sets or rewinds a positioned `"every"` stream's persisted cursor bookmark.
+  Bookmark: {
+    operation: string;
+    select: Slot<(input: SelectInput) => Values>;
+  };
   Invalidate: { operation: string; key: Slot<(input: SelectInput) => Values> };
   Clear: { operation: string; key: Slot<(input: SelectInput) => Values> };
   // FLOW_STATE_ALLOW_UNKNOWN: a send's ref and event are the application's, checked when the turn resolves them.

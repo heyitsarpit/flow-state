@@ -80,6 +80,7 @@ const OUTLIVES = {
   Cancel: true,
   Lookup: false,
   Refetch: false,
+  Bookmark: false,
   Invalidate: true,
   Clear: true,
   Send: true,

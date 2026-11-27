@@ -6,7 +6,7 @@ import { Decline, IssueCode } from "./vocabulary.ts";
 /**
  * Flow's record format, one number for every kind of record.
  */
-export const FORMAT = 7;
+export const FORMAT = 8;
 
 /**
  * The first format of the current envelopes: a work record, a position's body and a saved entry's
@@ -92,12 +92,15 @@ const Slot = Schema.Struct({
   baselines: Schema.Record(Schema.String, Baseline),
 });
 
+const SavedBookmarks = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Json));
+
 const Instance = Schema.Struct({
   status: Schema.Literals(["Live", "Frozen"]),
   reset: Schema.optionalKey(Schema.String),
   memory: Schema.Record(Schema.String, Schema.Json),
   schedules: ScheduleMap,
   state: Schema.optionalKey(Schema.String),
+  bookmarks: Schema.optionalKey(SavedBookmarks),
 });
 
 const PositionFields = Schema.Struct({
@@ -107,6 +110,7 @@ const PositionFields = Schema.Struct({
   slots: Schema.Record(Schema.String, Slot),
   graph: Schema.Record(Schema.String, Schema.Record(Schema.String, Provider)),
   instances: Schema.Record(Schema.String, Instance),
+  bookmarks: Schema.optionalKey(SavedBookmarks),
 });
 
 const filled = <V>(map: Readonly<Record<string, V>>) => Object.keys(map).length > 0;
@@ -334,7 +338,7 @@ export type Work = typeof Work.Type;
 const envelopeOf = <S extends Schema.Top>(body: S) =>
   Schema.Struct({
     body,
-    format: Schema.Literals([ENVELOPE_SINCE, FORMAT]),
+    format: Schema.Literals([ENVELOPE_SINCE, 7, FORMAT]),
     shape: Schema.optionalKey(Schema.String),
   });
 

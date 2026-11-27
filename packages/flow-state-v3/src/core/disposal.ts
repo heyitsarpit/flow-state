@@ -1,5 +1,5 @@
 import { Duration, Option } from "effect";
-import { Alarm } from "./alarms.ts";
+import { alarmKey, Alarm } from "./alarms.ts";
 import type { Apply } from "./apply.ts";
 import { Change, How } from "./change.ts";
 import { Cue } from "./cells.ts";
@@ -13,6 +13,7 @@ import type { Persistence } from "./persist.ts";
 import { onWire } from "./lane-phases.ts";
 import type { LaneSteps } from "./lanes.ts";
 import type { EntrySteps } from "./entries.ts";
+import type { StreamSteps } from "./streams.ts";
 
 // The alarms a disposal clears: schedules and graces start no more work; a storage silence still
 // fires, the bound is the disposal's own, and an entry's alarms are its own owner's.
@@ -24,6 +25,8 @@ const CLEARED_AT_DISPOSAL = {
   Release: false,
   Silent: false,
   Bound: false,
+  StreamIdle: true,
+  StreamReconnect: true,
 } as const satisfies Record<Alarm["_tag"], boolean>;
 
 /**
@@ -37,6 +40,7 @@ export const makeDisposal = (
   ledger: LedgerSteps,
   apply: Apply,
   entries: EntrySteps,
+  streams: StreamSteps,
 ) => {
   const { setAlarm, clearAlarm, clearAlarmsWhere } = tx;
   const { saveActor } = persistence;
@@ -83,6 +87,7 @@ export const makeDisposal = (
     lanes.everyLane(Cue.DisposalStarts());
 
     entries.runtimeEnds();
+    streams.runtimeEnds();
     clearAlarmsWhere((a) => CLEARED_AT_DISPOSAL[a._tag]);
 
     for (const incarnation of tx.world().incarnations.values()) saveActor(incarnation.actor);
@@ -101,6 +106,12 @@ export const makeDisposal = (
    */
   const boundPassed = () => {
     lanes.everyLane(Cue.BoundPassed());
+
+    const unwarned = [...tx.world().releasing.keys()].some((call) =>
+      tx.world().alarms.has(alarmKey(Alarm.Release({ call }))),
+    );
+
+    if (unwarned) tx.act(Act.ReleaseOverdue());
 
     if (Option.isSome(awaiting())) tx.act(Act.WriteFailed());
     end();
@@ -140,7 +151,12 @@ export const makeDisposal = (
   const disposalEnds = () => {
     if (!Life.$is("Disposing")(tx.world().life) || Option.isSome(awaiting())) return;
 
-    if ([...tx.world().lanes.values()].some(onWire) || tx.world().displaced.size > 0) return;
+    if (
+      [...tx.world().lanes.values()].some(onWire) ||
+      tx.world().displaced.size > 0 ||
+      tx.world().releasing.size > 0
+    )
+      return;
 
     end();
   };

@@ -227,6 +227,9 @@ const CARRIES_JUDGE_META = {
   HoldForgotten: false,
   SlowWork: false,
   Finished: false,
+  DiscardedOnRelease: false,
+  DeliveryDenied: false,
+  StreamDown: false,
 } as const satisfies Record<Evidence["_tag"], boolean>;
 
 /**

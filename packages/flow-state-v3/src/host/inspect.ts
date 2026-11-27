@@ -171,6 +171,8 @@ const cutOf = (driver: Driver): RuntimeCut => {
       Release: () => Option.none<ActorKey>(),
       Collect: () => Option.none<ActorKey>(),
       ProviderGrace: () => Option.none<ActorKey>(),
+      StreamIdle: ({ actor }) => Option.map(actor, actorKey),
+      StreamReconnect: ({ actor }) => Option.map(actor, actorKey),
     });
 
   return {

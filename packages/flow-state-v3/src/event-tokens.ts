@@ -1,4 +1,4 @@
-import type { Ending } from "./contract.ts";
+import type { Ending, ValidFillsMark } from "./contract.ts";
 import type { Branded } from "./made.ts";
 import type { Envelope } from "./definition.ts";
 import type { PayloadOf } from "./derive.ts";
@@ -14,12 +14,15 @@ export type EventToken<
   P,
   IsUncertain extends boolean = false,
   Id extends string = string,
+  VF extends string = string,
 > = ((
   // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a payload-free constructor takes no argument
   ...payload: Record<never, never> extends P ? [payload?: NoFieldsOr<P>] : [payload: P]
 ) => Envelope<Name, P>) &
   // A bare token fills no field, so it takes any value only when its payload has none.
-  (Record<never, never> extends P ? Ending<unknown, Id> : Ending<never, Id>) &
+  (Record<never, never> extends P
+    ? Ending<unknown, Id, unknown, VF>
+    : Ending<never, Id, unknown, VF>) &
   UncertainMark<IsUncertain> &
   Branded<"event"> & {
     readonly tag: Name;
@@ -33,7 +36,7 @@ export type EventToken<
     readonly Type: P;
     readonly from: <V, R extends P, C = unknown>(
       map: (value: V, context: C) => R & { readonly [K in Exclude<keyof R, keyof P>]: never },
-    ) => MappedEvent<Name, V, P, Id, C> & UncertainMark<IsUncertain>;
+    ) => MappedEvent<Name, V, P, Id, C, VF> & UncertainMark<IsUncertain>;
   };
 
 // A payload with no fields takes none: `{}` alone skips TypeScript's excess-key check.
@@ -54,22 +57,24 @@ export type MappedEvent<
   P,
   Id extends string = string,
   C = unknown,
+  VF extends string = string,
 > = Branded<"mapping"> & {
   readonly ending: { readonly event: Name };
   // A phantom type: the value and context its mapper takes and the payload it computes.
   readonly "~maps"?: (value: V, context: C) => P;
   // A phantom type: the definition whose event it is.
   readonly "~definition"?: Id;
-};
+} & ValidFillsMark<VF>;
 
 /**
  * A definition's event tokens, by tag.
  */
-export type Tokens<Ev, Id extends string = string> = {
+export type Tokens<Ev, Id extends string = string, VF extends string = string> = {
   readonly [K in keyof Ev & string]: EventToken<
     K,
     PayloadOf<Ev[K]>,
     Ev[K] extends Uncertain ? true : false,
-    Id
+    Id,
+    VF
   >;
 };

@@ -142,14 +142,25 @@ export type Placement = Data.TaggedEnum<{
 export const Placement = Data.taggedEnum<Placement>();
 
 /**
- * A call the core told to stop and has not heard end: the entry it was the request of, the read
- * whose call it is, which outlives the entry, and when.
+ * A call the core told to stop and has not heard end: a read entry's request, or an interrupted
+ * stream subscribe or catch-up call.
  */
-export type Releasing = {
-  readonly entry: EntryKey;
-  readonly operation: string;
-  readonly since: number;
-};
+export type Releasing = Data.TaggedEnum<{
+  Read: { entry: EntryKey; operation: string; since: number };
+  Stream: {
+    session: string;
+    actor: Option.Option<ActorId>;
+    store: Option.Option<string>;
+    operation: string;
+    keyText: string;
+    since: number;
+  };
+}>;
+
+/**
+ * Constructors and matchers for {@link Releasing}.
+ */
+export const Releasing = Data.taggedEnum<Releasing>();
 
 /**
  * A slot or a placement as its entry's holders name it: its life, its operation, and the instance

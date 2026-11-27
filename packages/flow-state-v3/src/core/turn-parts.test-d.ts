@@ -43,9 +43,17 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
     void (change._tag === "Fired");
   });
 
-  it("Changes T14: an alarm is one of seven kinds, and tick's match does not compile without each", () => {
+  it("Changes T14: an alarm is one of nine kinds, and tick's match does not compile without each", () => {
     expectTypeOf(alarm._tag).toEqualTypeOf<
-      "Bound" | "Silent" | "Release" | "Collect" | "Grace" | "ProviderGrace" | "Schedule"
+      | "Bound"
+      | "Silent"
+      | "Release"
+      | "Collect"
+      | "Grace"
+      | "ProviderGrace"
+      | "Schedule"
+      | "StreamIdle"
+      | "StreamReconnect"
     >();
 
     expectTypeOf(
@@ -57,6 +65,8 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
         Grace: () => "grace",
         ProviderGrace: () => "provider grace",
         Schedule: () => "schedule",
+        StreamIdle: () => "streamIdle",
+        StreamReconnect: () => "streamReconnect",
       }),
     ).toEqualTypeOf<string>();
 
@@ -68,12 +78,25 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
       Collect: () => "collect",
       Grace: () => "grace",
       ProviderGrace: () => "provider grace",
+      Schedule: () => "schedule",
+      StreamIdle: () => "streamIdle",
     });
   });
 
   it("Changes realization: the host's one wake is Command.Wake and Input.Tick, with no per-timer command", () => {
     expectTypeOf(command._tag).toEqualTypeOf<
-      "Invoke" | "Lookup" | "Interrupt" | "Wake" | "Sleep" | "Persist" | "Write"
+      | "Invoke"
+      | "Lookup"
+      | "OpenStream"
+      | "RunCatchUp"
+      | "AckStreamPull"
+      | "DeliverStoreBatch"
+      | "NotifyStoreGap"
+      | "Interrupt"
+      | "Wake"
+      | "Sleep"
+      | "Persist"
+      | "Write"
     >();
     expectTypeOf(input._tag).toEqualTypeOf<
       | "Start"
@@ -100,6 +123,11 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
       | "Forget"
       | "Run"
       | "CleanupFailed"
+      | "StreamBatch"
+      | "OpenStoreListen"
+      | "CloseStoreListen"
+      | "ConnectionRestored"
+      | "PageResumed"
     >();
 
     // @ts-expect-error Changes realization: no host timer is armed per alarm

@@ -11,6 +11,7 @@ import { makeScheduleRestore } from "./schedule-restore.ts";
 import { Act } from "./evidence-of.ts";
 import type { LaneSteps } from "./lanes.ts";
 import type { EntrySteps } from "./entries.ts";
+import type { StreamSteps } from "./streams.ts";
 import { isEntryKey } from "./entry-store.ts";
 import type { LedgerSteps } from "./ledger.ts";
 import { admit } from "./admit.ts";
@@ -44,6 +45,7 @@ export const makeIncarnations = (
   ledger: LedgerSteps,
   lanes: LaneSteps,
   entries: EntrySteps,
+  streams: StreamSteps,
 ) => {
   const { setAlarm, clearAlarm, incarnationOf, used, lanesOf, enqueue } = tx;
   const { removeActor } = persistence;
@@ -63,6 +65,7 @@ export const makeIncarnations = (
     ledger,
     lanes,
     entries,
+    streams,
     schedules,
     restore,
     context,

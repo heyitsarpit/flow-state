@@ -22,7 +22,7 @@ import { readsOf } from "./reads.ts";
 import { writeCanonical } from "./codec.ts";
 import { create } from "./tree.ts";
 import type { Scheduled } from "./timers.ts";
-import type { ActivationId } from "./world.ts";
+import type { ActivationId, BookmarkMap } from "./world.ts";
 
 export {
   type Address,
@@ -60,6 +60,7 @@ export type Instance = {
   readonly activations: ReadonlyArray<ActivationId>;
   readonly history: ReadonlyMap<string, string>;
   readonly schedules: ReadonlyMap<string, Scheduled>;
+  readonly bookmarks: BookmarkMap;
 };
 
 /**
@@ -345,8 +346,10 @@ export const reconcile = (root: Compiled, stored: Instances, facts: Facts) => {
 
   for (const instance of stored.values()) {
     const host = addressKey(instance.address.slice(0, -1));
+    const list = byScope.get(host);
 
-    byScope.set(host, [...(byScope.get(host) ?? []), instance]);
+    if (list === undefined) byScope.set(host, [instance]);
+    else list.push(instance);
   }
 
   // Every stored instance below an address, deepest first: what a host's end takes with it.

@@ -351,7 +351,7 @@ describe("the step up from record format 4 (Turn R17)", () => {
       Object.values(saved.body.schedules).flatMap((names) => Object.entries(names)),
     );
 
-    expect(saved.format).toBe(7);
+    expect(saved.format).toBe(8);
     expect(byName).toEqual({
       // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts encoded JSON schedule record shape from storage
       expire: { arming: { _tag: "Due", armedAt: 600_000, attempt: 0, dueAt: 600_000 } },

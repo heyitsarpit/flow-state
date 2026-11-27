@@ -1,12 +1,12 @@
 import { Option } from "effect";
 import { Alarm, alarmKey } from "./alarms.ts";
-import { Placement, ReadEnding } from "./entry-view.ts";
+import { Placement, ReadEnding, Releasing } from "./entry-view.ts";
 import type { Values } from "./compiled.ts";
 import { rowsOf } from "./ledger.ts";
 import { heldBy } from "./read-rows.ts";
 import { scheduleIssues } from "./schedule-issues.ts";
 import { pick, type Machines } from "./tx.ts";
-import { type Incarnation, type Issue, IssueSource, type World } from "./world.ts";
+import { actorKey, type Incarnation, type Issue, IssueSource, type World } from "./world.ts";
 
 // An operation's key text in an input, as its issue names it; empty when it has none.
 const keyTextIn = (machines: Machines, machine: string, operation: string, input: Values) =>
@@ -65,8 +65,8 @@ const entryIssues = (world: World, machines: Machines, incarnation: Incarnation)
 
 // A placement's issue: one per placement whose select's last run named no key, at its select's
 // slot; gone at its next clean run or when it leaves.
-const placementIssues = (world: World, incarnation: Incarnation) =>
-  [...(world.placements.get(incarnation.id)?.values() ?? [])].flatMap(
+const placementIssues = (world: World, incarnation: Incarnation) => {
+  const readPlacementIssues = [...(world.placements.get(incarnation.id)?.values() ?? [])].flatMap(
     ({ holder, value: placement }) =>
       Option.toArray(
         Option.map(
@@ -85,19 +85,51 @@ const placementIssues = (world: World, incarnation: Incarnation) =>
       ),
   );
 
+  const streamIssues = [...(world.streamPlacementIssues.get(incarnation.id)?.values() ?? [])];
+
+  return [...readPlacementIssues, ...streamIssues];
+};
+
+const streamCallIssues = (world: World, incarnation: Incarnation) => {
+  const seenStream = new Set<string>();
+  const streamIssues: Array<Issue> = [];
+  const actorReleases = world.releasingByActor.get(actorKey(incarnation.actor));
+
+  if (actorReleases === undefined) return streamIssues;
+
+  for (const [call, rel] of actorReleases) {
+    if (!Releasing.$is("Stream")(rel) || world.alarms.has(alarmKey(Alarm.Release({ call }))))
+      continue;
+
+    const dedupeKey = `${rel.operation}\u0000${rel.keyText}`;
+
+    if (seenStream.has(dedupeKey)) continue;
+    seenStream.add(dedupeKey);
+    streamIssues.push({
+      source: IssueSource.Call({ operation: rel.operation, key: rel.keyText }),
+      code: "ReleaseOverdue",
+      slot: Option.none(),
+    });
+  }
+
+  return streamIssues;
+};
+
 // A released call's issue: one per key the incarnation holds whose released call's alarm was
 // taken while the call runs on, past the disposal bound; gone when the last such call ends.
 const callIssues = (world: World, machines: Machines, incarnation: Incarnation) => {
-  const overdue = new Set(
-    [...world.releasing]
-      .filter(([call]) => !world.alarms.has(alarmKey(Alarm.Release({ call }))))
-      .map(([, releasing]) => releasing.entry),
-  );
+  const overdueEntries = new Set<string>();
 
-  return heldBy(world, incarnation).flatMap(([operation, entry]) =>
+  for (const [call, rel] of world.releasing)
+    if (Releasing.$is("Read")(rel) && !world.alarms.has(alarmKey(Alarm.Release({ call }))))
+      overdueEntries.add(rel.entry);
+
+  const readIssues: Array<Issue> = heldBy(world, incarnation).flatMap(([operation, entry]) =>
     Option.toArray(
       Option.map(
-        Option.filter(Option.fromUndefinedOr(world.entries.get(entry)), () => overdue.has(entry)),
+        Option.filter(Option.fromUndefinedOr(world.entries.get(entry)), () =>
+          overdueEntries.has(entry),
+        ),
         (e) =>
           ({
             source: IssueSource.Call({
@@ -110,6 +142,8 @@ const callIssues = (world: World, machines: Machines, incarnation: Incarnation) 
       ),
     ),
   );
+
+  return [...readIssues, ...streamCallIssues(world, incarnation)];
 };
 
 const scheduleNameOf = (slot: string) => {

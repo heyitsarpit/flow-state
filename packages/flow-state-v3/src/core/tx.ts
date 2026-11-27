@@ -1,7 +1,7 @@
 import { Brand, Data, Option, Result, Struct } from "effect";
 import { RuntimeDefaults } from "./defaults.ts";
 import { makeTxAlarms } from "./alarms.ts";
-import type { Compiled, StepSchedule, Values } from "./compiled.ts";
+import type { Compiled, Operation, StepSchedule, Values } from "./compiled.ts";
 import { defect } from "./defect.ts";
 import { makeTxEntries } from "./entry-tx.ts";
 import { addTouchedReaders } from "./read-rows.ts";
@@ -30,6 +30,12 @@ import {
   type Lane,
   Phase,
   rootOf,
+  type StreamHolder,
+  type StreamSession,
+  type StreamSessionId,
+  type StreamSessionKey,
+  StreamPhase,
+  StreamTarget,
   type TicketId,
   type Use,
   waitOf,
@@ -114,6 +120,7 @@ type Ids = {
   readonly ticket: TicketId;
   readonly owed: OwedId;
   readonly inc: IncarnationId;
+  readonly stream: StreamSessionId;
 };
 
 type MapField = {
@@ -128,6 +135,15 @@ type Indexed =
   | "slots"
   | "placements"
   | "releasing"
+  | "releasingByActor"
+  | "streams"
+  | "streamByKey"
+  | "streamCallOwner"
+  | "streamHolders"
+  | "streamsOfActor"
+  | "flappingSessions"
+  | "streamsByContractKey"
+  | "storeOperations"
   | "mail"
   | "alarms"
   | "uses"
@@ -273,7 +289,12 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
   };
 
   const addTo = (
-    field: "lanesOfActor" | "alarmsOfActor" | "consumersOf",
+    field:
+      | "lanesOfActor"
+      | "alarmsOfActor"
+      | "consumersOf"
+      | "streamsOfActor"
+      | "streamsByContractKey",
     key: string,
     member: string,
   ) => {
@@ -282,7 +303,12 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
   };
 
   const removeFrom = (
-    field: "lanesOfActor" | "alarmsOfActor" | "consumersOf",
+    field:
+      | "lanesOfActor"
+      | "alarmsOfActor"
+      | "consumersOf"
+      | "streamsOfActor"
+      | "streamsByContractKey",
     key: string,
     member: string,
   ) => {
@@ -398,16 +424,137 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     dirty.add(key);
   };
 
+  const EMPTY_STREAM_CALLS: ReadonlyArray<CallId> = [];
+
+  const sessionCallIds = (phase: StreamPhase) =>
+    StreamPhase.$match(phase, {
+      Waiting: () => EMPTY_STREAM_CALLS,
+      Connecting: ({ call }) => [call],
+      Live: ({ call }) => [call],
+      Repairing: ({ call, catchUpCall }) =>
+        Option.isSome(catchUpCall) ? [call, catchUpCall.value] : [call],
+      Reconnecting: () => EMPTY_STREAM_CALLS,
+      Flapping: () => EMPTY_STREAM_CALLS,
+      Down: () => EMPTY_STREAM_CALLS,
+    });
+
+  const contractScopeKey = (session: StreamSession) =>
+    StreamTarget.$match(session.target, {
+      ActorHolder: ({ actor, subject }) =>
+        `${actorKey(actor)}\u0000${Option.getOrElse(subject, () => "")}\u0000${session.contract}\u0000${session.keyText}`,
+      StoreListen: ({ scopeKey }) =>
+        `store\u0000${scopeKey}\u0000${session.contract}\u0000${session.keyText}`,
+    });
+
+  const syncStreamCalls = (
+    id: StreamSessionId,
+    before: Option.Option<StreamSession>,
+    next: StreamPhase,
+  ) => {
+    const prevCalls = Option.match(before, {
+      onNone: () => [],
+      onSome: (s) => sessionCallIds(s.phase),
+    });
+
+    const nextCalls = sessionCallIds(next);
+
+    if (prevCalls.length === 0 && nextCalls.length === 0) return;
+    const owners = draft("streamCallOwner");
+
+    for (const c of prevCalls) if (!nextCalls.includes(c)) owners.delete(c);
+
+    for (const c of nextCalls) owners.set(c, id);
+  };
+
+  const syncStreamFlapping = (
+    id: StreamSessionId,
+    before: Option.Option<StreamSession>,
+    next: StreamPhase,
+  ) => {
+    if (StreamPhase.$is("Flapping")(next)) draft("flappingSessions").set(id, id);
+    else if (Option.exists(before, (s) => StreamPhase.$is("Flapping")(s.phase)))
+      draft("flappingSessions").delete(id);
+  };
+
+  const putStream = (session: StreamSession) => {
+    const before = Option.fromUndefinedOr(world.streams.get(session.id));
+    draft("streams").set(session.id, session);
+    draft("streamByKey").set(session.keyTextKey, session.id);
+
+    syncStreamCalls(session.id, before, session.phase);
+    syncStreamFlapping(session.id, before, session.phase);
+
+    if (Option.isNone(before)) {
+      if (StreamTarget.$is("ActorHolder")(session.target))
+        addTo("streamsOfActor", actorKey(session.target.actor), session.id);
+      addTo("streamsByContractKey", contractScopeKey(session), session.id);
+    }
+
+    if (StreamTarget.$is("ActorHolder")(session.target))
+      touched.add(actorKey(session.target.actor));
+  };
+
+  const dropStream = (id: StreamSessionId) => {
+    const before = world.streams.get(id);
+
+    if (before === undefined) return;
+    draft("streams").delete(id);
+    draft("streamByKey").delete(before.keyTextKey);
+
+    const prevCalls = sessionCallIds(before.phase);
+
+    if (prevCalls.length > 0) {
+      const owners = draft("streamCallOwner");
+
+      for (const c of prevCalls) owners.delete(c);
+    }
+
+    if (StreamPhase.$is("Flapping")(before.phase)) draft("flappingSessions").delete(id);
+
+    if (StreamTarget.$is("ActorHolder")(before.target)) {
+      const key = actorKey(before.target.actor);
+      removeFrom("streamsOfActor", key, id);
+      touched.add(key);
+    }
+
+    removeFrom("streamsByContractKey", contractScopeKey(before), id);
+  };
+
+  const setStreamHolders = (key: StreamSessionKey, holders: ReadonlyMap<string, StreamHolder>) => {
+    if (holders.size === 0) draft("streamHolders").delete(key);
+    else draft("streamHolders").set(key, holders);
+  };
+
+  const clearStreams = () => {
+    own("streams", new Map());
+    own("streamByKey", new Map());
+    own("streamCallOwner", new Map());
+    own("streamHolders", new Map());
+    own("streamsOfActor", new Map());
+    own("flappingSessions", new Map());
+    own("streamsByContractKey", new Map());
+  };
+
+  const putStoreOperation = (
+    listenerId: string,
+    compiled: Extract<Operation, { readonly _tag: "Stream" }>,
+  ) => void draft("storeOperations").set(listenerId, compiled);
+
+  const dropStoreOperation = (listenerId: string) =>
+    void draft("storeOperations").delete(listenerId);
+
   const entriesTx = makeTxEntries({
     world: () => world,
     draftEntries: () => draft("entries"),
     draftSlots: () => draft("slots"),
     draftPlacements: () => draft("placements"),
     draftReleasing: () => draft("releasing"),
+    draftReleasingByActor: () => draft("releasingByActor"),
     clearReadMaps: () => {
       own("slots", new Map());
       own("placements", new Map());
     },
+    touchActor: (key) => void touched.add(key),
     touchAll: () => void (touchedAll = true),
   });
 
@@ -516,6 +663,12 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     laneWaiting,
     putUses,
     dropUses,
+    putStream,
+    dropStream,
+    setStreamHolders,
+    clearStreams,
+    putStoreOperation,
+    dropStoreOperation,
     ...entriesTx.ops,
     touchActor: (actor: ActorId) => void touched.add(actorKey(actor)),
     ...alarms,

@@ -185,8 +185,8 @@ const evidenceText = (evidence: Evidence) =>
     InvalidInput: ({ actor, operation }) => `invalid input to ${operation} at ${actorKey(actor)}`,
     RefetchDropped: ({ actor, operation }) =>
       `dropped refetch of ${operation} at ${actorKey(actor)}`,
-    InvalidUpdate: ({ actor, operation }) =>
-      `invalid success update of ${operation} at ${actorKey(actor)}`,
+    InvalidUpdate: ({ actor, store, operation }) =>
+      `invalid success update of ${operation} at ${Option.getOrElse(store, () => actorKey(actor))}`,
     SendTargetAbsent: ({ actor, event, reason, sender }) =>
       `send ${event} to ${actorKey(actor)}${Option.match(sender, { onNone: () => "", onSome: (from) => ` from ${actorKey(from)}` })} dropped: SendTargetAbsent ${reason}`,
     Denied: ({ actor, event, reasons }) =>
@@ -201,7 +201,8 @@ const evidenceText = (evidence: Evidence) =>
     Issue: ({ code, ending }) =>
       `issue ${code}${Option.match(ending, {
         onNone: () => "",
-        onSome: (e) => ` for ${e.operation} ${attemptText(e.attempt)} of ${actorKey(e.actor)}`,
+        onSome: (e) =>
+          ` for ${e.operation} ${attemptText(e.attempt)} of ${Option.getOrElse(e.store, () => actorKey(e.actor))}`,
       })}`,
     Incarnated: ({ actor }) => `incarnated ${actorKey(actor)}`,
     Finished: ({ actor }) => `finished ${actorKey(actor)}`,
@@ -221,6 +222,12 @@ const evidenceText = (evidence: Evidence) =>
     PropsChanged: ({ actor, props }) => `props of ${actorKey(actor)} ${json(props)}`,
     Emitted: ({ actor, address, name, payload }) =>
       `emitted ${name}${address === "" ? "" : ` of ${address}`} at ${actorKey(actor)} ${json(payload)}`,
+    DiscardedOnRelease: ({ actor, store, operation, count }) =>
+      `discarded ${count} chunk(s) of ${operation} at ${Option.getOrElse(store, () => actorKey(actor))} on release`,
+    DeliveryDenied: ({ actor, operation, event }) =>
+      `delivery of ${operation} (${event}) denied at ${actorKey(actor)}`,
+    StreamDown: ({ actor, store, operation, reason }) =>
+      `stream ${operation} down at ${Option.getOrElse(store, () => actorKey(actor))}: ${reason}`,
   });
 
 const recordText = (record: TraceRecord) =>

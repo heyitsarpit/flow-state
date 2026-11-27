@@ -64,7 +64,7 @@ export { RuntimeDefaults } from "./core/defaults.ts";
 
 export { ReadRow } from "./host/check.ts";
 
-export type { WriteRow } from "./core/rows.ts";
+export type { EveryStreamRow, LatestStreamRow, StreamRow, WriteRow } from "./core/rows.ts";
 
 export type {
   Actor,

@@ -315,10 +315,10 @@ export const buildEvidenceEvent = (
       actor: escaped(actorKey(actor)),
       op: escaped(operation),
     }),
-    InvalidUpdate: ({ actor, operation }) => ({
+    InvalidUpdate: ({ actor, store, operation }) => ({
       ...base,
       kind: "invalidUpdate" as const,
-      actor: escaped(actorKey(actor)),
+      actor: escaped(Option.getOrElse(store, () => actorKey(actor))),
       op: escaped(operation),
     }),
     SendTargetAbsent: ({ actor, event, reason, sender }) => ({
@@ -391,7 +391,7 @@ export const buildEvidenceEvent = (
           return {
             op: escaped(item.operation),
             attempt: optAlias(resolved.alias),
-            actor: escaped(actorKey(item.actor)),
+            actor: escaped(Option.getOrElse(item.store, () => actorKey(item.actor))),
             ...optAttemptId(resolved.raw),
           };
         },
@@ -459,6 +459,27 @@ export const buildEvidenceEvent = (
       address: escaped(address),
       name: escaped(name),
       payload: toJsonValue(payload, mapStr),
+    }),
+    DiscardedOnRelease: ({ actor, store, operation, count }) => ({
+      ...base,
+      kind: "discardedOnRelease" as const,
+      actor: escaped(Option.getOrElse(store, () => actorKey(actor))),
+      op: escaped(operation),
+      count,
+    }),
+    DeliveryDenied: ({ actor, operation, event }) => ({
+      ...base,
+      kind: "deliveryDenied" as const,
+      actor: escaped(actorKey(actor)),
+      op: escaped(operation),
+      event: escaped(event),
+    }),
+    StreamDown: ({ actor, store, operation, reason }) => ({
+      ...base,
+      kind: "streamDown" as const,
+      actor: escaped(Option.getOrElse(store, () => actorKey(actor))),
+      op: escaped(operation),
+      reason: escaped(reason),
     }),
   });
 };

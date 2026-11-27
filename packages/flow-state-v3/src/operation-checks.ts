@@ -2,7 +2,8 @@ import { Option, Result, SchemaAST } from "effect";
 import { endingOf } from "./events.ts";
 import { isUncertain } from "./config.ts";
 import { invalid } from "./error.ts";
-import { checkName } from "./construction.ts";
+import { checkName, schemaOfField } from "./construction.ts";
+import type { MemoryConfig } from "./definition.ts";
 import { type Bound, endingsOf, isUnknownRecord } from "./contract.ts";
 import type { EventFields } from "./definition.ts";
 import type { Finding } from "./error.ts";
@@ -118,11 +119,60 @@ const keyOptional = (name: string, field: string): Finding => ({
   details: { name, other: field },
 });
 
+const isValidFillsAst = (ast: SchemaAST.AST) => {
+  const unwrapped = SchemaAST.toType(ast);
+
+  if (
+    SchemaAST.isArrays(unwrapped) ||
+    SchemaAST.isObjects(unwrapped) ||
+    SchemaAST.isNumber(unwrapped)
+  )
+    return true;
+
+  if (SchemaAST.isUnion(unwrapped)) {
+    const branches = unwrapped.types.filter(
+      (branch) => !SchemaAST.isUndefined(branch) && !SchemaAST.isVoid(branch),
+    );
+
+    return branches.length > 0 && branches.every(isValidFillsAst);
+  }
+
+  return false;
+};
+
+const streamFillsFindings = (name: string, bound: Bound, memory: Option.Option<MemoryConfig>) => {
+  if (bound.kind !== "stream" || Option.isNone(bound.fills) || Option.isNone(memory)) return [];
+
+  const fieldName = bound.fills.value;
+
+  if (!Object.hasOwn(memory.value, fieldName))
+    return [
+      invalid(["operations", name, "fills"], "WrongKind", {
+        about: "memoryField",
+        name: fieldName,
+      }),
+    ];
+
+  const field = memory.value[fieldName];
+
+  if (field === undefined || !isValidFillsAst(schemaOfField(field).ast))
+    return [
+      invalid(["operations", name, "fills"], "WrongKind", {
+        about: "memoryField",
+        name: fieldName,
+      }),
+    ];
+
+  return [];
+};
+
 // RETURN_TYPE: the findings this construction reports, in walk order.
 export const operationFindings = (
   operations: Readonly<Record<string, Bound>>,
   internal: Readonly<Record<string, EventFields>>,
   causes: Array<CauseValue> = [],
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- optional definition memory config defaults to absent
+  memory?: MemoryConfig,
 ): Array<Finding> => {
   const writes = new Map<string, string>();
 
@@ -130,7 +180,11 @@ export const operationFindings = (
     const at = ["operations", name];
     const found: Array<Finding> = [...checkName(name, at)];
 
-    found.push(...keyFieldFindings(name, bound), ...endingFindings(name, bound, internal, causes));
+    found.push(
+      ...keyFieldFindings(name, bound),
+      ...streamFillsFindings(name, bound, Option.fromUndefinedOr(memory)),
+      ...endingFindings(name, bound, internal, causes),
+    );
 
     if (bound.kind === "write") {
       found.push(...unknownFindings(name, bound.unknown, internal, at));

@@ -7,6 +7,8 @@ import { makeIncarnations } from "./incarnations.ts";
 import { awaits } from "./lane-phases.ts";
 import { makeLanes } from "./lanes.ts";
 import { makeEntries } from "./entries.ts";
+import { makeReleases } from "./releases.ts";
+import { makeStreams } from "./streams.ts";
 import { makeLedger } from "./ledger.ts";
 import { makePersistence } from "./persist.ts";
 import { makeServe } from "./serve.ts";
@@ -69,11 +71,32 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
 
   const ledger = makeLedger(tx, persistence);
   const entries = makeEntries(tx, ledger, persistence);
-  const lanes = makeLanes(tx, persistence, ledger, entries);
+
+  const releases = makeReleases(
+    tx,
+    (key) => tx.world().holders.get(key) ?? new Map(),
+    (h) =>
+      Option.fromUndefinedOr(
+        [...tx.world().incarnations.values()].find((i) => i.id === h.life)?.actor,
+      ),
+  );
+
+  const streams = makeStreams(tx, persistence, releases);
+  const lanes = makeLanes(tx, persistence, ledger, entries, streams);
   const answers = makeAnswers(tx, lanes, entries);
-  const incarnations = makeIncarnations(tx, persistence, ledger, lanes, entries);
+  const incarnations = makeIncarnations(tx, persistence, ledger, lanes, entries, streams);
   const serve = makeServe(tx, lanes, incarnations, ledger);
-  const disposal = makeDisposal(tx, persistence, lanes, ledger, incarnations.apply, entries);
+
+  const disposal = makeDisposal(
+    tx,
+    persistence,
+    lanes,
+    ledger,
+    incarnations.apply,
+    entries,
+    streams,
+  );
+
   const { incarnationOf, enqueue } = tx;
   const { end } = incarnations;
   const { boundPassed } = disposal;
@@ -105,6 +128,8 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
           if (incarnationOf(actor)?.id === incarnation) end(actor);
         },
         ProviderGrace: () => disposal.disposeRuntime(),
+        StreamIdle: (s) => streams.alarmDue(s, serve.deliverStreamTurn),
+        StreamReconnect: (s) => streams.alarmDue(s, serve.deliverStreamTurn),
         Schedule: (s) =>
           enqueue(
             Mail.Firing({
@@ -178,7 +203,10 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     Serve: () => undefined,
     Release: ({ actor, use }) => incarnations.release(actor, use),
     Send: ({ actor, tag, payload }) => incarnations.deliver(actor, { tag, payload }, Option.none()),
-    Settled: ({ call, result }) => answers.settled(call, result, open),
+    Settled: ({ call, result }) => {
+      if (!streams.settled(call, result, open, serve.deliverStreamTurn))
+        answers.settled(call, result, open);
+    },
     Progress: ({ call, value }) => lanes.progressed(call, value),
     Tick: () => tick(),
     Stored: ({ ticket }) => {
@@ -197,6 +225,11 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     Forget: ({ actor }) => incarnations.dispose(actor, true),
     Run: () => undefined,
     CleanupFailed: ({ ending }) => tx.act(Act.CleanupFailed({ ending })),
+    StreamBatch: (batch) => streams.stepStreamBatch(batch, serve.deliverStreamTurn),
+    OpenStoreListen: (req) => streams.openStoreListen(req),
+    CloseStoreListen: ({ listenerId }) => streams.closeStoreListen(listenerId),
+    ConnectionRestored: () => streams.connectionRestored(),
+    PageResumed: ({ calls }) => streams.pageResumed(calls),
   });
 
   Life.$match(tx.world().life, {

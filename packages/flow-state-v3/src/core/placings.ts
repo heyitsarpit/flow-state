@@ -43,6 +43,9 @@ type ScopeInfo = {
   readonly ownerAt: (depth: number) => Option.Option<OwnedBy>;
 };
 
+const isHeldOperation = (op: Operation) =>
+  Operation.$match(op, { Write: () => false, Read: () => true, Stream: () => true });
+
 const addEachPlacing = (
   incarnation: Incarnation,
   operations: Option.Option<Compiled["operations"]>,
@@ -64,7 +67,7 @@ const addEachPlacing = (
 
   const read = Option.filter(
     Option.flatMap(operations, (ops) => Option.fromUndefinedOr(ops.get(operation))),
-    Operation.$is("Read"),
+    isHeldOperation,
   );
 
   const listed = callSlot(placing.select, view);
@@ -280,20 +283,38 @@ const LEFT = "left";
 const FAILED = "failed";
 
 // RETURN_TYPE: a type guard narrows a single-placement select result to `Values`.
-const isSingleValues = (value: Values | ReadonlyArray<Values>): value is Values =>
-  !Array.isArray(value);
+const isSingleValues = (
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- matches Placement.select where stream selects may return undefined
+  value: Values | undefined | ReadonlyArray<Values>,
+): value is Values => value !== undefined && !Array.isArray(value);
 
 /**
  * Unwraps a single-placement select result to its `Values` input, failing with `slot` when a
- * single placement's select returns an array.
+ * single placement's select returns an array or `undefined`.
  */
 export const asSingleInput = (
   slot: string,
-  result: Result.Result<Values | ReadonlyArray<Values>, string>,
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- matches Placement.select where stream selects may return undefined
+  result: Result.Result<Values | undefined | ReadonlyArray<Values>, string>,
 ) =>
   Result.flatMap(result, (value) =>
     isSingleValues(value) ? Result.succeed(value) : Result.fail(slot),
   );
+
+/**
+ * Unwraps a single stream placement select result, treating `undefined` as `Option.none()`
+ * stand-down rather than failure.
+ */
+export const asOptionalSingleInput = (
+  slot: string,
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- stream placements return undefined to stand down
+  result: Result.Result<Values | undefined | ReadonlyArray<Values>, string>,
+) =>
+  Result.flatMap(result, (value) => {
+    if (value === undefined) return Result.succeed(Option.none<Values>());
+
+    return isSingleValues(value) ? Result.succeed(Option.some(value)) : Result.fail(slot);
+  });
 
 const wantedAt = (read: Operation, active: Active) =>
   Result.match(

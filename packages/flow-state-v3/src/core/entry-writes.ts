@@ -225,7 +225,13 @@ export const makeEntryWrites = (
       );
 
       if (!isReadWrites(writes) || writes.some((w) => Option.isNone(w.keyText)))
-        tx.act(Act.InvalidUpdate({ actor, operation: operation.name }));
+        tx.act(
+          Act.InvalidUpdate({
+            actor,
+            store: Option.none(),
+            operation: operation.name,
+          }),
+        );
       else for (const { at, ws } of byEntry(writes, actor)) written(at, ws, head.started);
     }
   };

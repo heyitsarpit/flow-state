@@ -97,6 +97,16 @@ const exactRecords = [
     | "holders"
     | "chains"
     | "chainCount"
+    | "releasingByActor"
+    | "streams"
+    | "streamByKey"
+    | "streamCallOwner"
+    | "streamHolders"
+    | "streamsOfActor"
+    | "flappingSessions"
+    | "streamsByContractKey"
+    | "storeOperations"
+    | "streamPlacementIssues"
   >,
 ];
 

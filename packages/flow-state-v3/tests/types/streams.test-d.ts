@@ -319,14 +319,11 @@ describe("stream contract construction and Schema/Key/Service constraints (Strea
 
 describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyTokens/.Type (Streams R2, R13, R15)", () => {
   it("types EveryStreamRow, LatestStreamRow, O.x.get, O.x.subscribe.each, callable+token O.x.refetch, and O.x.bookmark with zero annotations", () => {
-    // @ts-expect-error T25 builds EveryStreamRow; delete this line when it types
     type AccountNoticeRow = Root.EveryStreamRow<StreamClosedError, { readonly account: string }>;
 
-    // @ts-expect-error T25 builds EveryStreamRow; delete this line when it types
     type PlainNoticeRow = Root.EveryStreamRow<never, { readonly account: string }>;
 
-    // @ts-expect-error T25 builds LatestStreamRow; delete this line when it types
-    type UnkeyedStatusRow = Root.LatestStreamRow<{ readonly status: string }, never>;
+    type UnkeyedStatusRow = Root.LatestStreamRow<{ readonly status: string }>;
 
     // @ts-expect-error T25 builds FeedFailure; delete this line when it types
     type BuiltFeedFailure = Root.FeedFailure;

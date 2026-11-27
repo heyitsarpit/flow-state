@@ -1,14 +1,49 @@
 import { Duration, Equal, Option } from "effect";
 import { Alarm, type Alarmed, alarmKey, earliest } from "./alarms.ts";
 import { RuntimeDefaults } from "./defaults.ts";
+import { Releasing } from "./entry-view.ts";
 import { Life } from "./life.ts";
 import { alarmOf, dueRunsOf } from "./schedule-plan.ts";
 import { isInFlight } from "./tx.ts";
-import { actorKey, type Incarnation, type World } from "./world.ts";
+import {
+  actorKey,
+  type Incarnation,
+  StreamPhase,
+  type StreamSessionId,
+  StreamTarget,
+  type World,
+} from "./world.ts";
+
+const streamAlarmsFor = (world: World, open: boolean, sessionIds: Iterable<StreamSessionId>) => {
+  if (!open) return [];
+
+  const result: Array<readonly [string, Option.Option<number>]> = [];
+
+  for (const id of sessionIds) {
+    const session = world.streams.get(id);
+
+    if (session === undefined) continue;
+
+    const actor = StreamTarget.$is("ActorHolder")(session.target)
+      ? Option.some(session.target.actor)
+      : Option.none();
+
+    if (Option.isSome(session.idleDueAt))
+      result.push([alarmKey(Alarm.StreamIdle({ session: session.id, actor })), session.idleDueAt]);
+
+    if (StreamPhase.$is("Reconnecting")(session.phase) && Option.isSome(session.phase.dueAt))
+      result.push([
+        alarmKey(Alarm.StreamReconnect({ session: session.id, actor })),
+        session.phase.dueAt,
+      ]);
+  }
+
+  return result;
+};
 
 // The alarms one incarnation owes, by key: a `Schedule` alarm per due run while it is awake (used,
-// the Runtime open), at its deadline; a `Grace` while it is free (live, unused, no lane in flight,
-// no mail).
+// the Runtime open), a `Grace` while it is free (live, unused, no lane in flight, no mail),
+// and stream idle/reconnect alarms for its active sessions.
 const owedBy = (world: World, incarnation: Incarnation) => {
   const open = Life.$is("Open")(world.life);
   const key = actorKey(incarnation.actor);
@@ -23,15 +58,20 @@ const owedBy = (world: World, incarnation: Incarnation) => {
   const grace = Alarm.Grace({ actor: incarnation.actor, incarnation: incarnation.id });
 
   const owes = schedules.map((due) => [alarmKey(alarmOf(due)), Option.some(due.dueAt)] as const);
+  const streamOwes = streamAlarmsFor(world, open, world.streamsOfActor.get(key) ?? []);
 
-  return free ? [...owes, [alarmKey(grace), Option.none<number>()] as const] : owes;
+  return free
+    ? [...owes, ...streamOwes, [alarmKey(grace), Option.none<number>()] as const]
+    : [...owes, ...streamOwes];
 };
 
 /**
- * The alarms a world owes, by key, from its owner facts: each incarnation's (`owedBy`), a `Bound`
- * while the Runtime disposes, and a `Collect` per Idle unheld entry.
+ * The alarms a world owes, by key, from its owner facts: each incarnation's (`owedBy`), non-actor
+ * stream alarms, a `Bound` while the Runtime disposes, and a `Collect` per Idle unheld entry.
  */
 const owed = (world: World) => {
+  const open = Life.$is("Open")(world.life);
+
   const bound = Life.$is("Disposing")(world.life)
     ? [[alarmKey(Alarm.Bound()), Option.none<number>()] as const]
     : [];
@@ -44,12 +84,20 @@ const owed = (world: World) => {
   );
 
   const providerGrace =
-    Life.$is("Open")(world.life) && world.provider.uses === 0 && Option.isSome(world.provider.dueAt)
+    open && world.provider.uses === 0 && Option.isSome(world.provider.dueAt)
       ? [[alarmKey(Alarm.ProviderGrace()), Option.none<number>()] as const]
       : [];
 
+  const storeStreamIds: Array<StreamSessionId> = [];
+
+  for (const session of world.streams.values())
+    if (StreamTarget.$is("StoreListen")(session.target)) storeStreamIds.push(session.id);
+
+  const storeStreams = streamAlarmsFor(world, open, storeStreamIds);
+
   return new Map([
     ...[...world.incarnations.values()].flatMap((incarnation) => owedBy(world, incarnation)),
+    ...storeStreams,
     ...bound,
     ...collects,
     ...providerGrace,
@@ -67,14 +115,20 @@ const ownedBy =
       Silent: () => true,
       Bound: () => wanted.has(key),
       Release: ({ call }) =>
-        Option.exists(
-          Option.fromUndefinedOr(world.releasing.get(call)),
-          (r) => r.since + Duration.toMillis(RuntimeDefaults.disposalBound) === at,
+        Option.exists(Option.fromUndefinedOr(world.releasing.get(call)), (r) =>
+          Releasing.$match(r, {
+            Read: ({ since }) => since + Duration.toMillis(RuntimeDefaults.disposalBound) === at,
+            Stream: ({ since }) => since + Duration.toMillis(RuntimeDefaults.disposalBound) === at,
+          }),
         ),
       Collect: () => wanted.has(key),
       Grace: () => wanted.has(key),
       ProviderGrace: () => wanted.has(key),
       Schedule: () =>
+        Option.exists(Option.flatten(Option.fromUndefinedOr(wanted.get(key))), (t) => t === at),
+      StreamIdle: () =>
+        Option.exists(Option.flatten(Option.fromUndefinedOr(wanted.get(key))), (t) => t === at),
+      StreamReconnect: () =>
         Option.exists(Option.flatten(Option.fromUndefinedOr(wanted.get(key))), (t) => t === at),
     });
 

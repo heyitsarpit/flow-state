@@ -129,11 +129,11 @@ export const syncOut = lanesStory("lanes/release-sync-out")
 export const branchRecords: ReadonlyArray<readonly [string, string]> = [
   [
     "actor/Lanes/serialize/serialize-1",
-    String.raw`{"body":{"graph":{},"instances":{},"memory":{},"schedules":{},"slots":{},"state":"READY"},"format":7}`,
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{},"schedules":{},"slots":{},"state":"READY"},"format":8}`,
   ],
   [
     "work/Lanes/serialize/serialize-1",
-    String.raw`{"body":{"lanes":{"":{"Lanes/sync-serialize":{"{\"repo\":\"flow\",\"branch\":\"main\"}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a32-1","claims":[],"hold":"Out","rest":{},"retryCount":0},"queue":[]}}}},"rows":[]},"format":7}`,
+    String.raw`{"body":{"lanes":{"":{"Lanes/sync-serialize":{"{\"repo\":\"flow\",\"branch\":\"main\"}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a32-1","claims":[],"hold":"Out","rest":{},"retryCount":0},"queue":[]}}}},"rows":[]},"format":8}`,
   ],
 ];
 

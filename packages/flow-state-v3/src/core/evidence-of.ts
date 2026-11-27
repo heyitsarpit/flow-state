@@ -95,9 +95,26 @@ export type Act = Data.TaggedEnum<{
   ReadReplaced: { operation: string };
   ReadReleased: { operation: string };
   ReleaseOverdue: {};
+  DiscardedOnRelease: {
+    actor: ActorId;
+    store: Option.Option<string>;
+    operation: string;
+    count: number;
+  };
+  DeliveryDenied: { actor: ActorId; operation: string; event: string };
+  StreamDown: {
+    actor: ActorId;
+    store: Option.Option<string>;
+    operation: string;
+    reason: string;
+  };
   InvalidInput: { actor: ActorId; operation: string };
   RefetchDropped: { actor: ActorId; operation: string };
-  InvalidUpdate: { actor: ActorId; operation: string };
+  InvalidUpdate: {
+    actor: ActorId;
+    store: Option.Option<string>;
+    operation: string;
+  };
   Reported: Reported;
   Silent: { operation: string; attempt: string };
   Ended: {
@@ -197,6 +214,7 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
           operation: e.operation,
           attempt: e.attempt,
           actor,
+          store: Option.none(),
         })),
         slot,
       }),
@@ -240,9 +258,14 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
     ReleaseOverdue: () => [
       Evidence.Issue({ code: "ReleaseOverdue", ending: Option.none(), slot: Option.none() }),
     ],
+    DiscardedOnRelease: (discarded) => [Evidence.DiscardedOnRelease(discarded)],
+    DeliveryDenied: (denied) => [Evidence.DeliveryDenied(denied)],
+    StreamDown: (down) => [Evidence.StreamDown(down)],
     InvalidInput: ({ actor, operation }) => [Evidence.InvalidInput({ actor, operation })],
     RefetchDropped: ({ actor, operation }) => [Evidence.RefetchDropped({ actor, operation })],
-    InvalidUpdate: ({ actor, operation }) => [Evidence.InvalidUpdate({ actor, operation })],
+    InvalidUpdate: ({ actor, store, operation }) => [
+      Evidence.InvalidUpdate({ actor, store, operation }),
+    ],
     Silent: ({ operation, attempt }) => [
       Evidence.Lane({ kind: "StorageSilent", operation, attempt: Option.some(attempt) }),
     ],

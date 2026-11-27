@@ -1,8 +1,9 @@
 import { Option } from "effect";
-import type { Operation, ReadWrite, Values } from "./compiled.ts";
+import { Operation, type ReadWrite, type Values } from "./compiled.ts";
 import type { EntrySteps } from "./entries.ts";
 import type { Member } from "./evidence.ts";
 import { type AddressKey, addressOf, slotPathOf } from "./instances.ts";
+import type { StreamSteps } from "./streams.ts";
 import type { Tx } from "./tx.ts";
 import { Resolved } from "./turn.ts";
 import type { Turn } from "./walk-types.ts";
@@ -14,6 +15,7 @@ import { type Incarnation, type LaneId, OwnedBy, subjectOf } from "./world.ts";
 export const makeLaneMembers = (
   tx: Tx,
   entries: EntrySteps,
+  streams: StreamSteps,
   ops: {
     readonly commit: (
       incarnation: Incarnation,
@@ -58,8 +60,15 @@ export const makeLaneMembers = (
 
         return [];
       },
-      Refetch: () => {
-        entries.refetch(incarnation, operation.name, owner);
+      Refetch: ({ key }) => {
+        if (Operation.$is("Stream")(operation)) streams.refetch(incarnation, operation, owner, key);
+        else entries.refetch(incarnation, operation.name, owner);
+
+        return [];
+      },
+      Bookmark: ({ select }) => {
+        if (Operation.$is("Stream")(operation))
+          streams.setBookmark(incarnation, operation, owner, select);
 
         return [];
       },

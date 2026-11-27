@@ -80,7 +80,7 @@ describe("a saved refusal under its old name (Diagnostics O1)", () => {
       Schema.encodeSync(Json)(at(work, "body", "rows")).includes(
         '"ending":{"channel":"notSent","reason":"Rejected"',
       ),
-    ]).toEqual([7, true]);
+    ]).toEqual([8, true]);
   });
 
   it("Diagnostics O1: after the boot reads a record saved with StorageRefused, no stored text, evidence or trace holds the old name", async () => {
@@ -94,7 +94,7 @@ describe("a saved refusal under its old name (Diagnostics O1)", () => {
       Schema.encodeSync(Json)(at(work, "body", "rows")).includes(
         '"ending":{"channel":"notSent","reason":"StorageFailure"',
       ),
-    ]).toEqual([7, true]);
+    ]).toEqual([8, true]);
     expect(stored).not.toContain(OLD);
     expect(Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))(run.evidence)).not.toContain(
       OLD,

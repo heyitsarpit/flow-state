@@ -1009,7 +1009,9 @@ const actorReleasesClean = (
     return true;
 
   return prev.readRefs.every((ref) =>
-    [...world.releasing.values()].every((rel) => rel.entry !== ref.entryKey),
+    [...world.releasing.values()].every(
+      (rel) => !(rel._tag === "Read" && rel.entry === ref.entryKey),
+    ),
   );
 };
 

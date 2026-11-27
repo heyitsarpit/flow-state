@@ -8,6 +8,7 @@ import { begunInstances, releasesOf } from "./instance-steps.ts";
 import type { Instance } from "./instances.ts";
 import { inputOfName } from "./identity.ts";
 import type { Persistence } from "./persist.ts";
+import type { StreamSteps } from "./streams.ts";
 import { shownMemory } from "./shown.ts";
 import { create } from "./tree.ts";
 import type { Tx } from "./tx.ts";
@@ -24,6 +25,7 @@ export const makeActorWrites = (
     readonly context: ContextSteps;
     readonly persistence: Persistence;
     readonly entries: EntrySteps;
+    readonly streams: StreamSteps;
     readonly release: (incarnation: Incarnation, instance: Instance, operation: string) => void;
   },
 ) => {
@@ -94,6 +96,10 @@ export const makeActorWrites = (
         ...Origin.$match(origin, { Fresh: (fresh) => fresh.props, Restored: () => ({}) }),
       }),
       schedules: new Map(),
+      bookmarks: Option.match(record, {
+        onNone: () => new Map(),
+        onSome: (r) => r.bookmarks,
+      }),
       issues: [],
       bound: bound.bound,
       context: bound.context,
@@ -125,6 +131,7 @@ export const makeActorWrites = (
       props: incarnation.props,
     });
     parts.entries.end(incarnation);
+    parts.streams.end(incarnation);
   };
 
   return { begun, dropped };

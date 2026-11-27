@@ -30,6 +30,7 @@ export type {
   Bound,
   BoundConcurrency,
   BoundFields,
+  BoundFills,
   BoundInput,
   BoundInternals,
   BoundKey,
@@ -37,6 +38,10 @@ export type {
   BoundProgress,
   BoundReadError,
   BoundReadValue,
+  BoundStreamDelivers,
+  BoundStreamError,
+  BoundStreamPosition,
+  BoundStreamValue,
   CommitContextOf,
   Ending,
   ErasedEnding,
@@ -48,17 +53,23 @@ export type {
   KeyedByOf,
   KeyFields,
   KeyRecord,
+  KeySpec,
   MapperContext,
   ProgressSchema,
   RequirementsOf,
   Resource,
+  SchemaSpec,
   ServiceIds,
   Services,
+  SpecType,
+  StreamKeyRecord,
   StructType,
   Transaction,
   UnknownEnding,
   UnknownMapping,
   UnknownRecord,
+  ValidFills,
+  ValidFillsMark,
   WriteEndings,
   WriteOptions,
 } from "./contract-types.ts";
@@ -78,7 +89,9 @@ const dataOf = (
  * `success`.
  */
 export const dataKeyOf = (bound: Bound) =>
-  bound.kind === "read" && bound.verb === "subscribe" ? "value" : "success";
+  bound.kind === "stream" || (bound.kind === "read" && bound.verb === "subscribe")
+    ? "value"
+    : "success";
 
 // A runtime value of `unknown:` that is a plain record rather than a token, mapping, or ignore.
 // FLOW_STATE_ALLOW_UNKNOWN: inspecting unannotated runtime outcomes configuration.
@@ -99,11 +112,30 @@ const unknownEndingsOf = (raw: ErasedUnknown) => {
   );
 };
 
+const streamEndingsOf = (bound: Extract<Bound, { readonly kind: "stream" }>) => {
+  const endings: Array<readonly [ReadonlyArray<string>, Container]> = [];
+
+  if (Option.isSome(bound.value)) endings.push([["value"], bound.value.value]);
+
+  if (Option.isSome(bound.pages)) endings.push([["pages"], bound.pages.value]);
+
+  for (const [tag, e] of Object.entries(bound.missed))
+    if (!isMade("ignore")(e)) endings.push([["missed", tag], e]);
+
+  for (const [tag, e] of Object.entries(bound.failure))
+    if (!isMade("ignore")(e)) endings.push([["failure", tag], e]);
+
+  return endings;
+};
+
 /**
- * Every ending a bound contract maps, each with its place in the contract's endings: `success`,
- * each non-ignored `failure` tag, and a write's non-ignored `notSent` and `unknown` entries.
+ * Every ending a bound contract maps, each with its place in the contract's endings: `success` /
+ * `value`, each non-ignored `failure` tag, and stream `pages` / `missed` or write `notSent` /
+ * `unknown` entries.
  */
 export const endingsOf = (bound: Bound) => {
+  if (bound.kind === "stream") return streamEndingsOf(bound);
+
   const endings: Array<readonly [ReadonlyArray<string>, Container]> = [
     [[dataKeyOf(bound)], bound.success],
     ...Object.entries(bound.failure).flatMap(([tag, e]) =>
@@ -124,7 +156,7 @@ export const endingsOf = (bound: Bound) => {
 // A key's text from a value's key fields, by its key's walker: its key fields in name order as
 // JSON text, the bytes `JSON.stringify` writes, with no call stack; none when they have no encoded
 // form.
-const keyTextBy =
+export const keyTextBy =
   // FLOW_STATE_ALLOW_UNKNOWN: a key's walker, typed by its key fields.
   (key: Walker<unknown, unknown>, fields: ReadonlyArray<string>) => (value: Values) =>
     Result.getSuccess(Result.flatMap(key.encode(Struct.pick(value, fields)), writeJson));
@@ -133,7 +165,7 @@ const keyTextBy =
  * The codecs a bound contract carries: its input, its input as JSON, and its key's text (its key
  * fields in name order, as JSON), with the JSON form that text is written from.
  */
-const codecsOf = <F extends Fields>(fields: F, key: ReadonlyArray<keyof F & string>) => {
+export const codecsOf = <F extends Fields>(fields: F, key: ReadonlyArray<keyof F & string>) => {
   const input = Schema.Struct(fields);
   const keyJson = jsonStructOf(Struct.pick(fields, [...key].toSorted()));
 
@@ -151,7 +183,7 @@ const codecsOf = <F extends Fields>(fields: F, key: ReadonlyArray<keyof F & stri
 // FLOW_STATE_ALLOW_UNKNOWN: an untrusted service entry checked safely with Context.isKey.
 type AnyValue = unknown;
 
-const ServiceKeySchema = Schema.declare((x: AnyValue): x is Context.Key<never, AnyValue> =>
+export const ServiceKeySchema = Schema.declare((x: AnyValue): x is Context.Key<never, AnyValue> =>
   Result.getOrElse(
     Result.try(() => Context.isKey(x)),
     () => false,
@@ -184,17 +216,18 @@ const isNonNegativeDuration = (x: AnyValue): x is Duration.Input => {
   );
 };
 
-const NonNegativeDuration = Schema.declare(isNonNegativeDuration);
+export const NonNegativeDuration = Schema.declare(isNonNegativeDuration);
 
 // FLOW_STATE_ALLOW_UNKNOWN: ending targets validated at compile time; checked via intakeWithCause first.
-const ErasedEndingSchema = Schema.declare((_x: AnyValue): _x is ErasedEnding => true);
+export const ErasedEndingSchema = Schema.declare((_x: AnyValue): _x is ErasedEnding => true);
 
 // FLOW_STATE_ALLOW_UNKNOWN: failure ending map validated against internal events by operationFindings.
-const FailureEndingsSchema = Schema.Record(Schema.String, Schema.Unknown);
+export const FailureEndingsSchema = Schema.Record(Schema.String, Schema.Unknown);
 
 // FLOW_STATE_ALLOW_UNKNOWN: commit/lookup/writes callback contracts validated as plain callables.
-const CommitFnSchema = Schema.declare((x: AnyValue): x is BoundInternals["call"] =>
-  isPlainCallback(x),
+export const CommitFnSchema = Schema.declare(
+  (x: AnyValue): x is Extract<BoundInternals, { readonly kind: "write" | "read" }>["call"] =>
+    isPlainCallback(x),
 );
 
 const WritesFnSchema = Schema.declare(

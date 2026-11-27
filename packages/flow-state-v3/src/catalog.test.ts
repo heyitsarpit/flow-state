@@ -61,6 +61,9 @@ const PLAN_CODES = [
   "StorageSilent",
   "UnboundLane",
   "SecondTabNoPersistence",
+  "CorruptBookmark",
+  "FillsOtherKey",
+  "DuplicateSession",
 ] as const;
 
 // Report codes no Plan names, put to the user: allowed until the answer, then

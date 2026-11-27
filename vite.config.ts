@@ -269,6 +269,7 @@ export default defineConfig({
         files: [
           `${productionSource}/contract.ts`,
           `${productionSource}/contract-reads.ts`,
+          `${productionSource}/contract-streams.ts`,
           `${productionSource}/contract-types.ts`,
           `${productionSource}/definition.ts`,
           `${productionSource}/derive.ts`,
@@ -282,6 +283,7 @@ export default defineConfig({
           `${productionSource}/error.ts`,
           `${productionSource}/host/runtime.ts`,
           `${productionSource}/host/setup.ts`,
+          `${productionSource}/host/streams.ts`,
           `${productionSource}/react/index.ts`,
           `${production}/fixtures/shop/**/*.ts`,
           `${production}/fixtures/services/shop/**/*.ts`,

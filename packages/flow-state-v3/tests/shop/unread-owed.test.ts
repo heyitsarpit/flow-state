@@ -21,7 +21,7 @@ describe("an owed record the boot cannot read (Records Stage 1 row 4)", () => {
 
     expect(named(2)).toEqual(kept);
     expect(named(3)).toEqual(kept);
-    expect(run.checkpoints["second boot"].records.stored.get(checkoutOwed)).toContain('"format":8');
+    expect(run.checkpoints["second boot"].records.stored.get(checkoutOwed)).toContain('"format":9');
   });
 
   it("Records Fates Kept(Newer): each record of the newer group is reported RecordKept at each boot, not RecordUndecodable", async () => {

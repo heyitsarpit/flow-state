@@ -7,6 +7,7 @@ import {
   type CallId,
   Command,
   type IncarnationId,
+  type StreamSessionId,
   type TicketId,
 } from "./world.ts";
 
@@ -38,6 +39,8 @@ export type Alarm = Data.TaggedEnum<{
     track: string;
     arming: ArmingId;
   };
+  StreamIdle: { session: StreamSessionId; actor: Option.Option<ActorId> };
+  StreamReconnect: { session: StreamSessionId; actor: Option.Option<ActorId> };
 }>;
 
 /**
@@ -62,6 +65,8 @@ export const alarmKey = (alarm: Alarm) =>
     Grace: ({ incarnation }) => `grace ${incarnation}`,
     ProviderGrace: () => "provider grace",
     Schedule: ({ incarnation, arming }) => `schedule ${incarnation} ${String(arming)}`,
+    StreamIdle: ({ session }) => `streamIdle ${session}`,
+    StreamReconnect: ({ session }) => `streamReconnect ${session}`,
   });
 
 /**
@@ -76,6 +81,8 @@ export const alarmActor = (alarm: Alarm) =>
     Grace: ({ actor }) => Option.some(actor),
     ProviderGrace: () => Option.none<ActorId>(),
     Schedule: ({ actor }) => Option.some(actor),
+    StreamIdle: ({ actor }) => actor,
+    StreamReconnect: ({ actor }) => actor,
   });
 
 // The order of the kinds due at one instant: endings and releases settle before a firing reads
@@ -88,6 +95,8 @@ const KIND_ORDER = {
   Grace: 4,
   Schedule: 5,
   ProviderGrace: 6,
+  StreamIdle: 7,
+  StreamReconnect: 8,
 } as const satisfies Record<Alarm["_tag"], number>;
 
 /**

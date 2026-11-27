@@ -86,6 +86,9 @@ export const buildAliases = (events: ReadonlyArray<TraceEvent>, includeAll: bool
       Reported: () => undefined,
       HoldForgotten: () => undefined,
       SlowWork: () => undefined,
+      DiscardedOnRelease: () => undefined,
+      DeliveryDenied: () => undefined,
+      StreamDown: () => undefined,
     });
   }
 

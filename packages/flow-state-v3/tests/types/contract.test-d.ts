@@ -11,6 +11,7 @@ import {
   type ReadRow,
   resource,
   type Snapshot,
+  type StreamRow,
   transaction,
 } from "../../src/index.ts";
 
@@ -48,8 +49,8 @@ type Row =
       readonly progress?: Progress;
     };
 
-// A snapshot's row: a write lane's, or a read's entry row.
-type AnyRow = Row | ReadRow;
+// A snapshot's row: a write lane's, a read's entry row, or a stream's row.
+type AnyRow = Row | ReadRow | StreamRow;
 
 const pay = transaction({
   id: "types/pay",

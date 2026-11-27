@@ -111,6 +111,7 @@ const stepOver = (
           memory,
           props: {},
           schedules: new Map(),
+          bookmarks: new Map(),
         },
       ],
     ]),
@@ -463,6 +464,7 @@ const twoOver = (memory: Readonly<Record<string, unknown>>) => {
     memory: { count: 5 },
     props: {},
     schedules: new Map(),
+    bookmarks: new Map(),
   });
 
   return first;

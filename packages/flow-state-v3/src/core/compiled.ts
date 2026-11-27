@@ -239,10 +239,34 @@ export type PlaceholderInput = {
  * the select its key is read from on the committed view, and the data its `placeholder` gives a
  * new key that has none.
  */
+/**
+ * A stream operation's reconnect schedule configuration: exponential backoff parameters or an
+ * Effect Schedule stepped via the runtime stepper.
+ */
+export type ReconnectSchedule = Data.TaggedEnum<{
+  Backoff: {
+    baseMs: number;
+    factor: number;
+    maxMs: number;
+    attempts: Option.Option<number>;
+  };
+  Series: { series: Series };
+}>;
+
+/**
+ * Constructors and matchers for {@link ReconnectSchedule}.
+ */
+export const ReconnectSchedule = Data.taggedEnum<ReconnectSchedule>();
+
+/**
+ * A placed operation's select reads: committed memory and context slots.
+ */
+// (Placement already exists below)
 export type Placement = {
   readonly operation: string;
   readonly each: boolean;
-  readonly select: Slot<(input: PlaceInput) => Values | ReadonlyArray<Values>>;
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- stream placements return undefined to stand down without placing
+  readonly select: Slot<(input: PlaceInput) => Values | undefined | ReadonlyArray<Values>>;
   // FLOW_STATE_ALLOW_UNKNOWN: a placeholder is the read's own value, or nothing.
   readonly placeholder: Option.Option<Slot<(input: PlaceholderInput) => unknown>>;
   // While it reads false, the read is not placed (`{ when }`); none places it always.
@@ -452,6 +476,45 @@ export type Operation = Data.TaggedEnum<{
     }>;
     call: Slot<Lookup>;
     success: Mapping;
+    failure: ReadonlyMap<string, Option.Option<Mapping>>;
+  };
+  Stream: {
+    name: string;
+    contract: string;
+    keyFields: ReadonlyArray<string>;
+    inputFields: ReadonlyArray<string>;
+    key: Schema.Codec<Values, string>;
+    input: Schema.Codec<Values, Values>;
+    inputJson: Schema.Codec<Values, Values>;
+    // FLOW_STATE_ALLOW_UNKNOWN: schema codec for serialized output values at persistence boundaries.
+    outputJson: Schema.Codec<unknown, unknown>;
+    outputCodec: {
+      readonly encode: Slot<SavedCodec["encode"]>;
+      readonly decode: Slot<SavedCodec["decode"]>;
+    };
+    positionCodec: Option.Option<{
+      readonly encode: Slot<SavedCodec["encode"]>;
+      readonly decode: Slot<SavedCodec["decode"]>;
+    }>;
+    requiresVersion: boolean;
+    walk: OperationWalk;
+    services: Slot<() => ServiceKeys>;
+    delivers: "every" | "latest";
+    position: Option.Option<string>;
+    fills: Option.Option<string>;
+    // FLOW_STATE_ALLOW_UNKNOWN: stream subscribe callback runs in host driver.
+    subscribe: Slot<(...args: ReadonlyArray<never>) => unknown>;
+    // FLOW_STATE_ALLOW_UNKNOWN: optional catchUp effect factory for positioned repair.
+    catchUp: Option.Option<Slot<(...args: ReadonlyArray<never>) => unknown>>;
+    reconnect: Option.Option<{
+      // FLOW_STATE_ALLOW_UNKNOWN: optional user reconnect predicate checked against feed error.
+      readonly while: Option.Option<Slot<(error: unknown) => boolean>>;
+      readonly schedule: Option.Option<ReconnectSchedule>;
+    }>;
+    idleTimeMs: Option.Option<number>;
+    value: Option.Option<Mapping>;
+    pages: Option.Option<Mapping>;
+    missed: ReadonlyMap<string, Option.Option<Mapping>>;
     failure: ReadonlyMap<string, Option.Option<Mapping>>;
   };
 }>;

@@ -423,4 +423,19 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
       `the boot reset an instance of ${where(path)}`,
       "Nothing to do: the instance starts fresh.",
     ),
+  CorruptBookmark: (path, { name }) =>
+    said(
+      `the saved stream bookmark ${name ?? where(path)} could not be read`,
+      "The stream resets its position and re-subscribes cleanly.",
+    ),
+  FillsOtherKey: (path, { name }) =>
+    said(
+      `${name ?? where(path)} swapped placed keys while filled memory held another key's items`,
+      "Clear or isolate filled memory by key before switching placed keys.",
+    ),
+  DuplicateSession: (path, { name }) =>
+    said(
+      `${name ?? where(path)} has two concurrent actor sessions sharing one stream target and key`,
+      "Subscribe each keyed stream target in at most one active actor or instance.",
+    ),
 };

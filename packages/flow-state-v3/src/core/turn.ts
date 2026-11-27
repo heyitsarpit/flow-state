@@ -43,7 +43,8 @@ export type Resolved = Data.TaggedEnum<{
   Retry: { operation: string; key: Option.Option<Values> };
   Cancel: { operation: string; key: Option.Option<Values> };
   Lookup: { operation: string; input: Values };
-  Refetch: { operation: string };
+  Refetch: { operation: string; key: Option.Option<Values> };
+  Bookmark: { operation: string; select: Values };
   Invalidate: { operation: string; key: Values };
   Clear: { operation: string; key: Values };
   Send: { actor: ActorId; tag: string; payload: Values };
@@ -323,7 +324,10 @@ export const resolve = (
         // oxlint-disable-next-line lint-bomb/no-allocation-in-loop -- one resolved member per action: the turn's result
         (input) => Resolved.Lookup({ operation, input }),
       ),
-    Refetch: ({ operation }) => Result.succeed(Resolved.Refetch({ operation })),
+    Refetch: ({ operation, key }) =>
+      Result.map(keyOf(key, read), (k) => Resolved.Refetch({ operation, key: k })),
+    Bookmark: ({ operation, select }) =>
+      Result.map(recordFrom(select, read), (s) => Resolved.Bookmark({ operation, select: s })),
     Invalidate: ({ operation, key }) =>
       Result.map(
         recordFrom(key, read),

@@ -102,6 +102,7 @@ const live = (world: World): World => ({
         memory: {},
         props: {},
         schedules: new Map(),
+        bookmarks: new Map(),
       },
     ],
   ]),

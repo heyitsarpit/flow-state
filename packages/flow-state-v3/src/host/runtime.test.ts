@@ -633,6 +633,7 @@ describe("a Runtime a defect stopped (Actors R25)", () => {
             instances: new Map(),
             instanceSchedules: new Map(),
             schedules: {},
+            bookmarks: new Map(),
             context: new Map(),
             seen: new Map(),
             baselines: [],

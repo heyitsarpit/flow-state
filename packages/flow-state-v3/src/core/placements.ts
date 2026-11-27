@@ -5,6 +5,7 @@ import type { EntrySteps } from "./entries.ts";
 import { holderName } from "./entry-view.ts";
 import { activeIn, asSingleInput, heldIn } from "./placings.ts";
 import type { Scopes } from "./scopes.ts";
+import type { StreamSteps } from "./streams.ts";
 import type { Tx } from "./tx.ts";
 import type { Incarnation } from "./world.ts";
 
@@ -20,8 +21,8 @@ import type { Incarnation } from "./world.ts";
  * an end are all this one comparison: what the states place now against what the life holds. A
  * scope the change did not touch places what it placed before, so it is not visited.
  */
-export const makePlacements = (tx: Tx, entries: EntrySteps) => {
-  // Places and unplaces the reads of the touched scopes by their states and committed views.
+export const makePlacements = (tx: Tx, entries: EntrySteps, streams: StreamSteps) => {
+  // Places and unplaces the reads and streams of the touched scopes by their states and views.
   const placeScopes = (incarnation: Incarnation, scopes: Scopes) => {
     const active = activeIn(tx.machines, incarnation, scopes);
 
@@ -48,6 +49,8 @@ export const makePlacements = (tx: Tx, entries: EntrySteps) => {
           holder.key,
         );
     }
+
+    streams.placeScopes(incarnation, scopes, active);
   };
 
   /**

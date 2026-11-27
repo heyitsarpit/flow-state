@@ -471,6 +471,7 @@ describe("Actors R23 pagehide best-effort cleanup failure reporting in browser",
               s.state === "IDLE" &&
               row !== undefined &&
               !("_tag" in row) &&
+              !("kind" in row) &&
               !row.pending &&
               "uncertain" in row &&
               row.uncertain === true

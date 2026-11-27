@@ -1,6 +1,7 @@
 import { Option } from "effect";
 import { alarmActor } from "./alarms.ts";
-import { actorKey, type World } from "./world.ts";
+import { Releasing } from "./entry-view.ts";
+import { actorKey, StreamTarget, type World } from "./world.ts";
 
 // The actors of the entries one map replaced, added or removed between two worlds, by `actorsOf`.
 const changedIn = <K, V>(
@@ -37,6 +38,19 @@ export const touchedDrift = (before: World, after: World, touched: ReadonlySet<s
     ...changedIn(before.records, after.records, byKey),
     ...changedIn(before.lanes, after.lanes, (_, lane) => [actorKey(lane.actor)]),
     ...changedIn(before.displaced, after.displaced, (_, d) => [actorKey(d.actor)]),
+    ...changedIn(before.streams, after.streams, (_, s) =>
+      StreamTarget.$is("ActorHolder")(s.target) ? [actorKey(s.target.actor)] : [],
+    ),
+    ...changedIn(before.releasing, after.releasing, (_, r) =>
+      Releasing.$is("Stream")(r) ? Option.toArray(Option.map(r.actor, actorKey)) : [],
+    ),
+    ...changedIn(before.streamPlacementIssues, after.streamPlacementIssues, (life) => {
+      const match = [...after.incarnations.values(), ...before.incarnations.values()].find(
+        (i) => i.id === life,
+      );
+
+      return match === undefined ? [] : [actorKey(match.actor)];
+    }),
     ...changedIn(before.alarms, after.alarms, (_, { alarm }) =>
       Option.toArray(alarmActor(alarm)).map(actorKey),
     ),

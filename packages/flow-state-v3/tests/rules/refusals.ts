@@ -91,7 +91,9 @@ export const refusedTurnIssueOnly: Rule = makeRule("Turn I14", (run) =>
     if (e._tag !== "Issue" || !isRefusal(e, run.evidence)) return [];
 
     if (Option.isNone(e.ending)) return refusedEventTurn(run, at, e);
-    const { operation, attempt, actor } = e.ending.value;
+
+    if (Option.isSome(e.ending.value.store)) return [];
+    const { actor, operation, attempt } = e.ending.value;
     const who = nameOf(actor);
 
     const start = run.evidence.findLastIndex(

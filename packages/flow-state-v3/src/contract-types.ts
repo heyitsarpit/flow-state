@@ -57,18 +57,28 @@ export type FailureTag<E> =
         : never;
 
 /**
+ * Restricts token `VF` marks carried from `definition`'s `operations` callback when narrower than `string`.
+ */
+export type ValidFillsMark<VF extends string = string> = [string] extends [VF]
+  ? Record<never, never>
+  : { readonly "~validFills"?: VF };
+
+/**
  * Where one ending goes: an event token (`E.Voided`) or one with a payload mapper
  * (`E.Declined.from(f)`).
  */
-export type Ending<V = unknown, Id extends string = string, C = unknown> = Branded<
-  "event" | "mapping"
-> & {
+export type Ending<
+  V = unknown,
+  Id extends string = string,
+  C = unknown,
+  VF extends string = string,
+> = Branded<"event" | "mapping"> & {
   readonly ending: { readonly event: string };
   // A phantom type: the value and context its mapper takes, so it maps only an ending of them.
   readonly "~maps"?: (value: V, context: C) => Values;
   // A phantom type: the definition whose event it is, so it maps only onto that definition.
   readonly "~definition"?: Id;
-};
+} & ValidFillsMark<VF>;
 
 /**
  * The ending Compiled and a bound contract hold: every `Ending<V>` assigns to it, since its value
@@ -166,7 +176,7 @@ export type BoundFields = {
  * shape the compiler reads.
  */
 export type Bound<
-  K extends "write" | "read" = "write" | "read",
+  K extends "write" | "read" | "stream" = "write" | "read" | "stream",
   R = unknown,
   I = Values,
   Ky = Values,
@@ -176,13 +186,28 @@ export type Bound<
   A = unknown,
   E = unknown,
   Kb = unknown,
+  Del extends "every" | "latest" = "every" | "latest",
+  Pos extends string = string,
+  Fills extends string | false = string | false,
 > = (K extends "write"
   ? BoundFields & {
       readonly kind: "write";
       readonly notSent: Option.Option<ErasedEnding | Ignore>;
       readonly unknown: ErasedUnknown;
     }
-  : BoundFields & { readonly kind: "read"; readonly verb: "lookup" | "subscribe" }) &
+  : K extends "stream"
+    ? Omit<BoundFields, "success"> & {
+        readonly kind: "stream";
+        readonly delivers: "every" | "latest";
+        readonly position: Option.Option<string>;
+        readonly fills: Option.Option<string>;
+        readonly value: Option.Option<ErasedEnding>;
+        readonly pages: Option.Option<ErasedEnding>;
+        readonly missed: Readonly<Record<string, ErasedEnding | Ignore>>;
+        readonly hasCatchUp: boolean;
+        readonly hasReconnect: boolean;
+      }
+    : BoundFields & { readonly kind: "read"; readonly verb: "lookup" | "subscribe" }) &
   Branded<"bound"> & {
     readonly "~requires"?: R;
     readonly "~input"?: I;
@@ -195,6 +220,8 @@ export type Bound<
     readonly "~read"?: () => readonly [A, E];
     // A phantom type: a write contract's idempotency value type.
     readonly "~keyedBy"?: () => Kb;
+    // A phantom type: a stream contract's item A, error E, delivery mode, position field, and fills target.
+    readonly "~stream"?: () => readonly [A, E, Del, Pos, Fills];
   };
 
 /**
@@ -258,6 +285,61 @@ export type BoundReadError<B> = B extends { readonly "~read"?: infer R }
   : unknown;
 
 /**
+ * The item type a bound stream contract emits.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: erased Bound has no declared stream item type.
+export type BoundStreamValue<B> = B extends { readonly "~stream"?: infer S }
+  ? NonNullable<S> extends () => readonly [infer A, unknown, "every" | "latest", string, unknown]
+    ? A
+    : unknown
+  : unknown;
+
+/**
+ * The custom error union a bound stream contract can fail with (`never` when infallible).
+ */
+export type BoundStreamError<B> = B extends { readonly "~stream"?: infer S }
+  ? NonNullable<S> extends () => readonly [unknown, infer E, "every" | "latest", string, unknown]
+    ? E
+    : never
+  : never;
+
+/**
+ * The delivery mode (`"every"` | `"latest"`) of a bound stream contract.
+ */
+export type BoundStreamDelivers<B> = B extends { readonly "~stream"?: infer S }
+  ? NonNullable<S> extends () => readonly [unknown, unknown, infer D, string, unknown]
+    ? D
+    : "every" | "latest"
+  : "every" | "latest";
+
+/**
+ * The memory field name a bound stream fills (`false` when undeclared).
+ */
+export type BoundFills<B> = B extends { readonly "~stream"?: infer S }
+  ? NonNullable<S> extends () => readonly [unknown, unknown, "every" | "latest", string, infer F]
+    ? F
+    : false
+  : false;
+
+/**
+ * The position field name (`string` or `never`) of a bound stream contract.
+ */
+export type BoundStreamPosition<B> = B extends { readonly "~stream"?: infer S }
+  ? NonNullable<S> extends () => readonly [unknown, unknown, "every" | "latest", infer Pos, unknown]
+    ? Pos
+    : never
+  : never;
+
+/**
+ * The `fills` memory field name (`string | false`) of a bound stream contract.
+ */
+export type BoundStreamFills<B> = B extends { readonly "~stream"?: infer S }
+  ? NonNullable<S> extends () => readonly [unknown, unknown, "every" | "latest", string, infer F]
+    ? F
+    : string | false
+  : string | false;
+
+/**
  * What an ending's mapper reads beside the value: the call's input `I`, its Attempt `A` (absent for
  * a read or declined commit), its commit's progress `P | undefined` (or `undefined` when undeclared),
  * and its picked key record `K`, each typed from the contract.
@@ -281,6 +363,71 @@ type RequiredKeyOf<T> = {
  * The fields a contract's key may name: its input's required fields.
  */
 export type KeyFields<F extends Fields> = ReadonlyArray<RequiredKeyOf<StructType<F>> & string>;
+
+/**
+ * An accepted input or output specification on a stream contract: a service-free Schema or field map.
+ */
+// oxlint-disable-next-line lint-bomb/no-explicit-any -- Schema.Codec is invariant in Type/Encoded across arbitrary service-free stream Schemas
+export type SchemaSpec = Schema.Codec<any, any> | Fields;
+
+/**
+ * The decoded runtime value type of a {@link SchemaSpec}.
+ */
+export type SpecType<Spec extends SchemaSpec> =
+  Spec extends Schema.Codec<
+    infer A,
+    // oxlint-disable-next-line lint-bomb/no-explicit-any -- encoded wire shape of an arbitrary service-free Schema
+    any
+  >
+    ? A
+    : Spec extends Fields
+      ? StructType<Spec>
+      : never;
+
+/**
+ * The key field tuple allowed for a stream input specification (empty tuple `[]` for non-object or
+ * empty inputs, otherwise required non-optional fields).
+ */
+export type KeySpec<In extends SchemaSpec> = ReadonlyArray<RequiredKeyOf<SpecType<In>> & string>;
+
+/**
+ * The picked key record of a stream contract given its decoded input type `InType` and key field tuple.
+ */
+export type StreamKeyRecord<InType, Key extends ReadonlyArray<string>> = [Key[number]] extends [
+  never,
+]
+  ? Record<never, never>
+  : Pick<InType, Key[number] & keyof InType>;
+
+type IsValidFillsType<T> = [T] extends [never]
+  ? false
+  : T extends ReadonlyArray<unknown>
+    ? true
+    : T extends number
+      ? true
+      : T extends
+            | boolean
+            | string
+            | symbol
+            | bigint
+            | null
+            | undefined
+            // FLOW_STATE_ALLOW_UNKNOWN: exclude function values from valid fills memory field types.
+            | ((...args: ReadonlyArray<never>) => unknown)
+        ? false
+        : T extends Readonly<Record<string, unknown>>
+          ? true
+          : false;
+
+/**
+ * The names of a definition's memory fields eligible for `"every"` `fills` tracking (array,
+ * record, or numeric counters).
+ */
+export type ValidFills<Mem> = {
+  readonly [K in keyof Mem & string]: IsValidFillsType<Exclude<Mem[K], undefined>> extends true
+    ? K
+    : never;
+}[keyof Mem & string];
 
 /**
  * A key as a record: the input's key fields and their values.
@@ -317,6 +464,25 @@ export type BoundInternals = (
       readonly gcTime: number;
       // How a persisted read's saved data is written and read back; none when it is not saved.
       readonly saved: Option.Option<SavedCodec>;
+    }
+  | {
+      readonly kind: "stream";
+      // FLOW_STATE_ALLOW_UNKNOWN: erased stream subscribe callback invoked synchronously at host open.
+      readonly subscribe: (...args: ReadonlyArray<never>) => unknown;
+      // FLOW_STATE_ALLOW_UNKNOWN: erased catchUp callback invoked on gap repair when declared.
+      readonly catchUp: Option.Option<(...args: ReadonlyArray<never>) => unknown>;
+      // FLOW_STATE_ALLOW_UNKNOWN: optional reconnect error predicate checked on stream failure.
+      readonly reconnectWhile: Option.Option<(error: unknown) => boolean>;
+      // FLOW_STATE_ALLOW_UNKNOWN: normalized internal reconnect schedule compiled into ReconnectSchedule.
+      readonly reconnectSchedule: Option.Option<unknown>;
+      readonly idleTimeMs: Option.Option<number>;
+      // FLOW_STATE_ALLOW_UNKNOWN: erased JSON codec for persisted stream output values.
+      readonly outputJson: Schema.Codec<unknown, unknown>;
+      readonly outputCodec: SavedCodec;
+      readonly positionCodec: Option.Option<SavedCodec>;
+      readonly requiresVersion: boolean;
+      readonly delivers: "every" | "latest";
+      readonly position: Option.Option<string>;
     }
 ) & {
   readonly textOfKey: (value: Values) => Option.Option<string>;

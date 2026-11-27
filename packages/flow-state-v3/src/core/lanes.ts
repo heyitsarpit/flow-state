@@ -16,6 +16,7 @@ import { LaneView } from "./turn.ts";
 import { type AddressKey, subjectKeyOf } from "./instances.ts";
 import { makeLaneMembers } from "./lane-members.ts";
 import { operationAt } from "./instance-steps.ts";
+import type { StreamSteps } from "./streams.ts";
 
 // The path of an instance's slot from its host's root, by slot names: the prefix its fragment's
 // operations are held under.
@@ -110,6 +111,7 @@ export const makeLanes = (
   persistence: Persistence,
   ledger: LedgerSteps,
   entries: EntrySteps,
+  streams: StreamSteps,
 ) => {
   const { lanesOf } = tx;
 
@@ -380,6 +382,12 @@ export const makeLanes = (
           target: MemberTarget.Only(),
         } satisfies Member;
       },
+      Stream: () =>
+        ({
+          operation: operation.name,
+          kind: "cancel",
+          target: MemberTarget.Only(),
+        }) satisfies Member,
       Write: () => {
         const at = atFor(incarnation, operation, key, own, subject);
         const target = targetOf(key, at);
@@ -498,7 +506,7 @@ export const makeLanes = (
     (scope: AddressKey, operation: string, key: Option.Option<Values>) =>
       laneViewIn(tx.world(), tx.machines, incarnation, tx.env.admit, own)(scope, operation, key);
 
-  const membersOf = makeLaneMembers(tx, entries, { commit, retry, cancel });
+  const membersOf = makeLaneMembers(tx, entries, streams, { commit, retry, cancel });
 
   return {
     membersOf,

@@ -69,6 +69,7 @@ export const startedOf = (
   state: start.slot.fragment.initial,
   history: new Map(),
   schedules: new Map(),
+  bookmarks: new Map(),
 });
 
 /**

@@ -125,6 +125,7 @@ export type CleanupOf = {
   readonly operation: string;
   readonly attempt: Option.Option<string>;
   readonly actor: Who;
+  readonly store: Option.Option<string>;
 };
 
 /**
@@ -181,8 +182,12 @@ export type Evidence = Data.TaggedEnum<{
   InvalidInput: { actor: Who; operation: string };
   // A refetch whose life had neither slot nor active placement: nothing was asked.
   RefetchDropped: { actor: Who; operation: string };
-  // A success write whose read key has no valid form, or whose callback threw: nothing applied.
-  InvalidUpdate: { actor: Who; operation: string };
+  // A success write or listener frame whose key or version has no valid form, or whose callback threw.
+  InvalidUpdate: {
+    actor: Who;
+    store: Option.Option<string>;
+    operation: string;
+  };
   SendTargetAbsent: { actor: Who; event: string; reason: SendDrop; sender: Option.Option<Who> };
   Denied: { actor: Who; event: string; reasons: ReadonlyArray<string> };
   Paused: {
@@ -219,6 +224,19 @@ export type Evidence = Data.TaggedEnum<{
   Reported: Reported;
   HoldForgotten: { actor: Who; operation: string; record: string };
   SlowWork: { work: "turn" | "capture"; input: Input["_tag"]; ms: number; budgetMs: number };
+  DiscardedOnRelease: {
+    actor: Who;
+    store: Option.Option<string>;
+    operation: string;
+    count: number;
+  };
+  DeliveryDenied: { actor: Who; operation: string; event: string };
+  StreamDown: {
+    actor: Who;
+    store: Option.Option<string>;
+    operation: string;
+    reason: string;
+  };
 }>;
 
 /**

@@ -176,22 +176,35 @@ const positionShare = (
 ) =>
   Result.match(resolvePosition(machines, compiled, named.actor, named.input, position.body), {
     onFailure: (q) => ({ ...nothing, kept: [[position.key, q]] }) satisfies Share,
-    onSuccess: ({ record, dropped }) => {
+    onSuccess: ({ record, dropped, corruptBookmarks }) => {
       // A stamp alone never makes a record dirty: the text is compared under its own stamp.
       const again = encodePosition(machines, compiled, record, position.shape);
       const same = Result.isSuccess(again) && Option.contains(position.text, again.success);
 
-      const reported: ReadonlyArray<RecordReport> =
-        dropped.length === 0
-          ? []
-          : [{ code: "FieldDropped", record: position.key, reason: `dropped ${listed(dropped)}` }];
+      const reported: Array<RecordReport> = [];
+
+      if (dropped.length > 0)
+        reported.push({
+          code: "FieldDropped",
+          record: position.key,
+          reason: `dropped ${listed(dropped)}`,
+        });
+
+      if (corruptBookmarks.length > 0)
+        reported.push({
+          code: "CorruptBookmark",
+          record: position.key,
+          reason: `reset corrupt bookmark(s): ${listed(corruptBookmarks)}`,
+        });
 
       return {
         ...nothing,
         records: [record],
         reports: reported,
         dirty:
-          dropped.length === 0 && same ? [] : [[position.key, Mark.Actor({ actor: named.actor })]],
+          dropped.length === 0 && corruptBookmarks.length === 0 && same
+            ? []
+            : [[position.key, Mark.Actor({ actor: named.actor })]],
       } satisfies Share;
     },
   });

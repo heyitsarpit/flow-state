@@ -54,15 +54,95 @@ interface ReadRowType extends Data.TaggedEnum.WithGenerics<3> {
 export const ReadRow = Data.taggedEnum<ReadRowType>();
 
 /**
- * Any row a snapshot shows: a write lane's or a read's.
+ * The connection lifecycle phase exposed on stream snapshot rows.
  */
-export type AnyRow = Row | ReadRow;
+export type StreamConnection =
+  | "Waiting"
+  | "Connecting"
+  | "Live"
+  | "Repairing"
+  | "Reconnecting"
+  | "Flapping"
+  | "Down";
 
 /**
- * Whether a row is a write lane's: a read's row is tagged, a write's is not.
+ * The gap timestamp recorded when an active stream encounters an unproven or lost position, or
+ * resets a corrupt bookmark.
+ */
+export type StreamDrop = { readonly at: number };
+
+/**
+ * The built-in lifecycle failure modes delivered by a stream's `failure` mapper or shown on its row.
+ */
+export type FeedFailure = Data.TaggedEnum<{
+  Closed: {};
+  Silent: {};
+  Flapping: {};
+  // FLOW_STATE_ALLOW_UNKNOWN: Defect carries the Effect Cause or thrown defect value.
+  Defect: { cause: unknown };
+  Interrupted: {};
+}>;
+
+/**
+ * Constructors and matchers for {@link FeedFailure}.
+ */
+export const FeedFailure = Data.taggedEnum<FeedFailure>();
+
+/**
+ * Snapshot row for an `"every"` stream key.
+ */
+export type EveryStreamRow<E = never, K = Record<never, never>> = {
+  readonly kind: "stream";
+  readonly key: K;
+  readonly connection: StreamConnection;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public stream row keeps undefined for absent drop
+  readonly drop: StreamDrop | undefined;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public stream row keeps undefined for absent failure
+  readonly failure: E | FeedFailure | undefined;
+  readonly catchingUp: boolean;
+};
+
+/**
+ * Snapshot row for a `"latest"` stream key.
+ */
+export type LatestStreamRow<A = unknown, E = never, K = Record<never, never>> = {
+  readonly kind: "stream";
+  readonly key: K;
+  readonly connection: StreamConnection;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public stream row keeps undefined for absent drop
+  readonly drop: StreamDrop | undefined;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public stream row keeps undefined for absent failure
+  readonly failure: E | FeedFailure | undefined;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public latest row value is undefined until live data arrives
+  readonly value: A | undefined;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- public latest row last is undefined before first value lands
+  readonly last: { readonly value: A; readonly at: number } | undefined;
+};
+
+/**
+ * A stream operation's snapshot row: `"every"` or `"latest"`.
+ */
+export type StreamRow<A = unknown, E = never, K = Record<never, never>> =
+  | EveryStreamRow<E, K>
+  | LatestStreamRow<A, E, K>;
+
+/**
+ * Any row a snapshot shows: a write lane's, a read's, or a stream's.
+ */
+export type AnyRow = Row | ReadRow | StreamRow;
+
+/**
+ * Whether a row is a write lane's: neither a tagged read row nor a stream row.
  */
 // RETURN_TYPE: a type guard, which inference does not write.
-export const isWriteRow = (row: AnyRow): row is Row => !Predicate.hasProperty(row, "_tag");
+export const isWriteRow = (row: AnyRow): row is Row =>
+  !Predicate.hasProperty(row, "_tag") && !Predicate.hasProperty(row, "kind");
+
+/**
+ * Whether a row is a stream's row (`EveryStreamRow` or `LatestStreamRow`).
+ */
+// RETURN_TYPE: a type guard, which inference does not write.
+export const isStreamRow = (row: AnyRow): row is StreamRow => Predicate.hasProperty(row, "kind");
 
 type Simplify<T> = { readonly [K in keyof T]: T[K] };
 

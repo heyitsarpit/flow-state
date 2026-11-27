@@ -199,6 +199,9 @@ export const CATALOG = {
   RecordNotPersisted: reported("Failure", unread),
   ObligationCarried: reported("Failure", named),
   InstanceReset: reported("Failure", named),
+  CorruptBookmark: reported("Failure", named),
+  FillsOtherKey: reported("Failure", named),
+  DuplicateSession: reported("Failure", named),
 } as const satisfies Record<string, Row>;
 
 /**

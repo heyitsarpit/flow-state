@@ -476,15 +476,15 @@ export const revisionOver = (id: string, stored: ReadonlyMap<string, string>) =>
 export const taggedRecords: ReadonlyArray<readonly [string, string]> = [
   [
     'actor/Draft/Document/{"id":"doc-1"}',
-    String.raw`{"body":{"graph":{},"instances":{},"memory":{"body":"third","revision":1,"tags":["plan"],"title":"Plan","unsure":0},"schedules":{},"slots":{},"state":"EDITING"},"format":7}`,
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"body":"third","revision":1,"tags":["plan"],"title":"Plan","unsure":0},"schedules":{},"slots":{},"state":"EDITING"},"format":8}`,
   ],
   [
     'entry/Draft/document|{"id":"doc-1"}',
-    String.raw`{"body":{"at":0,"data":{"body":"# Goals\nfirst draft\n# Risks","revision":1,"title":"Plan"}},"format":7}`,
+    String.raw`{"body":{"at":0,"data":{"body":"# Goals\nfirst draft\n# Risks","revision":1,"title":"Plan"}},"format":8}`,
   ],
   [
     'work/Draft/Document/{"id":"doc-1"}',
-    String.raw`{"body":{"lanes":{"":{"Draft/save":{"{\"id\":\"doc-1\"}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a32-1","claims":[],"hold":"Out","rest":{"body":"third","revision":1},"retryCount":0},"queue":[]}}}},"rows":[]},"format":7}`,
+    String.raw`{"body":{"lanes":{"":{"Draft/save":{"{\"id\":\"doc-1\"}":{"displaced":[],"head":{"attempt":"att-000000000000000000006d61696e3a32-1","claims":[],"hold":"Out","rest":{"body":"third","revision":1},"retryCount":0},"queue":[]}}}},"rows":[]},"format":8}`,
   ],
 ];
 

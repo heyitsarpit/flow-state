@@ -360,4 +360,22 @@ export type TraceViewEvent<
         readonly name: string;
         readonly payload: JsonValue;
       }
+    | {
+        readonly kind: "discardedOnRelease";
+        readonly actor: string;
+        readonly op: string;
+        readonly count: number;
+      }
+    | {
+        readonly kind: "deliveryDenied";
+        readonly actor: string;
+        readonly op: string;
+        readonly event: string;
+      }
+    | {
+        readonly kind: "streamDown";
+        readonly actor: string;
+        readonly op: string;
+        readonly reason: string;
+      }
   );

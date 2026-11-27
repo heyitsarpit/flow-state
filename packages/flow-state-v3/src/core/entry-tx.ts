@@ -1,6 +1,14 @@
-import type { Entry, EntryKey, Held, Placement, ReadSlot, Releasing } from "./entry-view.ts";
+import {
+  type Entry,
+  type EntryKey,
+  type Held,
+  type Placement,
+  type ReadSlot,
+  Releasing,
+} from "./entry-view.ts";
+import { Option } from "effect";
 import { invalidateUnheldCache } from "./read-rows.ts";
-import type { CallId, IncarnationId, World } from "./world.ts";
+import { actorKey, type CallId, type IncarnationId, type World } from "./world.ts";
 
 /**
  * The step-scoped read entry, slot, placement, and releasing writers over the step's draft maps,
@@ -12,7 +20,9 @@ export const makeTxEntries = ({
   draftSlots,
   draftPlacements,
   draftReleasing,
+  draftReleasingByActor,
   clearReadMaps,
+  touchActor,
   touchAll,
 }: {
   readonly world: () => World;
@@ -20,7 +30,9 @@ export const makeTxEntries = ({
   readonly draftSlots: () => Map<IncarnationId, ReadonlyMap<string, Held<ReadSlot>>>;
   readonly draftPlacements: () => Map<IncarnationId, ReadonlyMap<string, Held<Placement>>>;
   readonly draftReleasing: () => Map<CallId, Releasing>;
+  readonly draftReleasingByActor: () => Map<string, ReadonlyMap<CallId, Releasing>>;
   readonly clearReadMaps: () => void;
+  readonly touchActor: (key: string) => void;
   readonly touchAll: () => void;
 }) => {
   const touchedLives = new Set<IncarnationId>();
@@ -65,9 +77,23 @@ export const makeTxEntries = ({
   };
 
   const putReleasing = (call: CallId, releasing: Releasing) => {
-    const entry = world().entries.get(releasing.entry);
+    Releasing.$match(releasing, {
+      Read: ({ entry: entryKey }) => {
+        const entry = world().entries.get(entryKey);
 
-    if (entry !== undefined) touchedContracts.add(entry.contract);
+        if (entry !== undefined) touchedContracts.add(entry.contract);
+      },
+      Stream: ({ actor }) => {
+        if (Option.isSome(actor)) {
+          const key = actorKey(actor.value);
+          touchActor(key);
+          const byActor = draftReleasingByActor();
+          const current = new Map(byActor.get(key));
+          current.set(call, releasing);
+          byActor.set(key, current);
+        }
+      },
+    });
     draftReleasing().set(call, releasing);
   };
 
@@ -75,9 +101,25 @@ export const makeTxEntries = ({
     const before = world().releasing.get(call);
 
     if (before === undefined) return;
-    const entry = world().entries.get(before.entry);
+    Releasing.$match(before, {
+      Read: ({ entry: entryKey }) => {
+        const entry = world().entries.get(entryKey);
 
-    if (entry !== undefined) touchedContracts.add(entry.contract);
+        if (entry !== undefined) touchedContracts.add(entry.contract);
+      },
+      Stream: ({ actor }) => {
+        if (Option.isSome(actor)) {
+          const key = actorKey(actor.value);
+          touchActor(key);
+          const byActor = draftReleasingByActor();
+          const current = new Map(byActor.get(key));
+          current.delete(call);
+
+          if (current.size === 0) byActor.delete(key);
+          else byActor.set(key, current);
+        }
+      },
+    });
     draftReleasing().delete(call);
   };
 

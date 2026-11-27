@@ -20,6 +20,7 @@ import type { Failure, Scheduled } from "./timers.ts";
 import { historyAfter } from "./tree.ts";
 import { routeOf } from "./trigger.ts";
 import { makePlacements } from "./placements.ts";
+import type { StreamSteps } from "./streams.ts";
 import type { Tx } from "./tx.ts";
 import { endedReleases, portsOf, startsOf, stepsShown, turnedInstances } from "./instance-steps.ts";
 import { InstanceStep, ROOT } from "./instances.ts";
@@ -37,6 +38,7 @@ export type ApplierParts = {
   readonly ledger: LedgerSteps;
   readonly lanes: LaneSteps;
   readonly entries: EntrySteps;
+  readonly streams: StreamSteps;
   readonly schedules: ScheduleSteps;
   readonly restore: (
     incarnation: Incarnation,
@@ -79,7 +81,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
   const { persistence, ledger, lanes, schedules, context } = parts;
   const { incarnationOf } = tx;
   const mailed = makeMail(tx, context, parts.deliver, (actor) => context.wave(actor));
-  const { decide } = makePlacements(tx, parts.entries);
+  const { decide } = makePlacements(tx, parts.entries, parts.streams);
   const { workBefore, workFor, releaseOwned } = makeReleases(tx, lanes, ledger);
 
   // An incarnation written, with its record marked when the change touches what it saves.
@@ -106,6 +108,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
     context,
     persistence,
     entries: parts.entries,
+    streams: parts.streams,
     release: (incarnation, instance, operation) =>
       releaseOwned(incarnation, instance, operation, workBefore(incarnation.actor)),
   });
@@ -233,9 +236,13 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           Start: ({ at }) => ledger.thawed(incarnation.actor, at),
           End: ({ at }) => {
             parts.entries.endScope(incarnation, at);
+            parts.streams.endScope(incarnation, at);
             ledger.ended(incarnation.actor, at);
           },
-          Freeze: ({ at }) => parts.entries.freeze(incarnation, at),
+          Freeze: ({ at }) => {
+            parts.entries.freeze(incarnation, at);
+            parts.streams.freezeScope(incarnation, at);
+          },
           Thaw: ({ at }) => ledger.thawed(incarnation.actor, at),
         });
 

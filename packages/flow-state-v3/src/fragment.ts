@@ -5,7 +5,7 @@ import type { AnyBody, BodyFunction } from "./compile-body.ts";
 import type { PortInternals } from "./compile-ports.ts";
 import { notifyOf } from "./compile-ports.ts";
 import type { Compile, Path } from "./compile-names.ts";
-import type { Bound } from "./contract.ts";
+import type { Bound, ValidFills } from "./contract.ts";
 import {
   type AnyDefinition,
   type Definition,
@@ -17,7 +17,7 @@ import {
   SHARED_DEFINITION_KEYS,
   type StateTree,
 } from "./definition.ts";
-import type { BodyTokens, Empty, FragmentBody, Parts } from "./derive.ts";
+import type { BodyTokens, Empty, FragmentBody, MemoryOf, Parts } from "./derive.ts";
 import type { Tokens } from "./event-tokens.ts";
 import type { GuardTokens, Placed, PortTokens, Subroutine, Trait } from "./fragment-types.ts";
 import type { EmitsConfig } from "./declaration-of.ts";
@@ -376,7 +376,7 @@ type Ports<P> = Readonly<Record<string, P>>;
 
 // FLOW_STATE_ALLOW_UNKNOWN: an operation of any key, as a definition's operations are.
 type OperationsOf<Id extends string> = Readonly<
-  Record<string, Bound<"write" | "read", unknown, Values, Values, Id>>
+  Record<string, Bound<"write" | "read" | "stream", unknown, Values, Values, Id>>
 >;
 
 // The declaration a trait and a subroutine share with a definition, its ports and placed traits
@@ -402,7 +402,7 @@ type SharedConfig<
   readonly guards?: G;
   readonly emits?: Em;
   readonly memory?: M;
-  readonly operations?: (tokens: { readonly E: Tokens<In, Id> }) => O;
+  readonly operations?: (tokens: { readonly E: Tokens<In, Id, ValidFills<MemoryOf<M>>> }) => O;
   readonly schedules?: Sch;
   readonly traits?: Tr;
 };

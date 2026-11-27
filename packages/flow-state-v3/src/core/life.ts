@@ -177,6 +177,35 @@ const table = {
     Disposed: run,
     Stopped: drop,
   },
+  StreamBatch: answer,
+  OpenStoreListen: call,
+  CloseStoreListen: {
+    Inert: drop,
+    Booting: drop,
+    Open: run,
+    Failed: drop,
+    Disposing: run,
+    Disposed: drop,
+    Stopped: drop,
+  },
+  ConnectionRestored: {
+    Inert: drop,
+    Booting: drop,
+    Open: run,
+    Failed: drop,
+    Disposing: drop,
+    Disposed: drop,
+    Stopped: drop,
+  },
+  PageResumed: {
+    Inert: drop,
+    Booting: drop,
+    Open: run,
+    Failed: drop,
+    Disposing: drop,
+    Disposed: drop,
+    Stopped: drop,
+  },
 } as const satisfies { readonly [I in Input["_tag"]]: Row };
 
 /**

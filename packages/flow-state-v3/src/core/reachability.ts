@@ -52,6 +52,19 @@ export const endingEventsOfOp = (op: Operation) =>
 
       return out;
     },
+    Stream: ({ value, pages, missed, failure }) => {
+      const out: Array<string> = [];
+
+      if (Option.isSome(value)) out.push(value.value.event);
+
+      if (Option.isSome(pages)) out.push(pages.value.event);
+
+      for (const maybe of missed.values()) if (Option.isSome(maybe)) out.push(maybe.value.event);
+
+      for (const maybe of failure.values()) if (Option.isSome(maybe)) out.push(maybe.value.event);
+
+      return out;
+    },
   });
 
 export const levelsForLeaf = (compiled: Compiled, leaf: string) => {
@@ -134,6 +147,7 @@ const activatedOpOf = Action.$match({
   Retry: ({ operation }) => Option.some(operation),
   Cancel: () => Option.none(),
   Refetch: () => Option.none(),
+  Bookmark: () => Option.none(),
   Invalidate: () => Option.none(),
   Clear: () => Option.none(),
   Send: () => Option.none(),

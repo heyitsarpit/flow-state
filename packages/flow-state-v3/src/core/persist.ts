@@ -4,7 +4,7 @@ import { Duration, Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
 import { Act } from "./evidence-of.ts";
 import { IN_MAILBOX, type Owed, toIdentity } from "./ledger.ts";
-import { encodePosition } from "./record.ts";
+import { encodePositionWithReport } from "./record.ts";
 import { encodeWork } from "./record-work.ts";
 import { workPartsOf } from "./work-drift.ts";
 import { keyText, ownerText, parseKey, RecordKey } from "./record-key.ts";
@@ -78,7 +78,13 @@ const inMailbox = (row: Owed) => toIdentity(row) && IN_MAILBOX[row.delivery._tag
 // immutable, so the same one under the same bindings encodes the same text.
 const texts = new WeakMap<
   Incarnation,
-  { readonly graph: Wiring; readonly text: Result.Result<string, string> }
+  {
+    readonly graph: Wiring;
+    readonly text: Result.Result<
+      { readonly text: string; readonly omittedBookmarks: ReadonlyArray<string> },
+      string
+    >;
+  }
 >();
 
 const sameGraph = (a: Wiring, b: Wiring) =>
@@ -168,6 +174,7 @@ export const makePersistence = (tx: Tx) => {
     instances: incarnation.instances,
     instanceSchedules: savedInstancesOf(incarnation),
     schedules: savedSchedulesOf(tx.machines, incarnation),
+    bookmarks: incarnation.bookmarks,
     context: incarnation.bound,
     seen: new Map([...incarnation.context].filter(([slot]) => incarnation.bound.has(slot))),
     baselines: incarnation.baselines,
@@ -175,10 +182,28 @@ export const makePersistence = (tx: Tx) => {
   });
 
   // A record's write, or the key and reason it cannot encode.
-  const encoded = (key: string, text: Result.Result<string, string>) =>
+  const encoded = (
+    key: string,
+    text: Result.Result<
+      { readonly text: string; readonly omittedBookmarks: ReadonlyArray<string> },
+      string
+    >,
+    reportOmitted: boolean,
+  ) =>
     Result.mapBoth(text, {
       // RETURN_TYPE: a Write list, so a removal and a record are one list.
-      onSuccess: (record): ReadonlyArray<Write> => [{ key, record: Option.some(record) }],
+      onSuccess: ({ text: value, omittedBookmarks }): ReadonlyArray<Write> => {
+        if (reportOmitted && omittedBookmarks.length > 0)
+          tx.act(
+            Act.Reported({
+              code: "UnencodableValue",
+              record: Option.some(key),
+              reason: `omitted unencodable bookmark fields: ${omittedBookmarks.join(", ")}`,
+            }),
+          );
+
+        return [{ key, record: Option.some(value) }];
+      },
       onFailure: (reason) => ({ key, reason }),
     });
 
@@ -187,7 +212,7 @@ export const makePersistence = (tx: Tx) => {
 
     return compiled === undefined
       ? Result.fail("machine")
-      : encodePosition(tx.machines, compiled, record);
+      : encodePositionWithReport(tx.machines, compiled, record);
   };
 
   // A live incarnation's record text, kept by the incarnation and its graph's bindings, so a ticket's
@@ -206,20 +231,20 @@ export const makePersistence = (tx: Tx) => {
 
   // An identity's actor record from the World: its live incarnation's, else the one the World
   // keeps for it, else a removal.
-  const actorWrite = (actor: ActorId) => {
+  const actorWrite = (actor: ActorId, reportOmitted = true) => {
     const key = positionKey(actor);
     const live = incarnationOf(actor);
 
     // A record the boot kept unread is never written over: its bytes stay until forget.
     if (positionKept(tx.world(), actor)) return Result.succeed<ReadonlyArray<Write>>([]);
 
-    if (live !== undefined) return encoded(key, liveText(live));
+    if (live !== undefined) return encoded(key, liveText(live), reportOmitted);
 
     const kept = tx.world().records.get(actorKey(actor));
 
     return kept === undefined
       ? Result.succeed<ReadonlyArray<Write>>([{ key, record: Option.none() }])
-      : encoded(key, textOf(kept));
+      : encoded(key, textOf(kept), reportOmitted);
   };
 
   // An identity's work record from the World: its lanes, the displaced Attempts it owes, its rows
@@ -291,7 +316,7 @@ export const makePersistence = (tx: Tx) => {
   const encodes = (actor: ActorId) => {
     if (!persisted(actor)) return true;
 
-    const write = actorWrite(actor);
+    const write = actorWrite(actor, false);
 
     if (Result.isSuccess(write)) return true;
     reportWithheld(actor, write.failure);

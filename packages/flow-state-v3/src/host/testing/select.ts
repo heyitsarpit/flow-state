@@ -325,6 +325,9 @@ const NAMES_EVENT = {
   Called: false,
   Emitted: false,
   PropsChanged: false,
+  DiscardedOnRelease: false,
+  DeliveryDenied: true,
+  StreamDown: false,
 } as const satisfies {
   readonly [K in Evidence["_tag"]]: K extends EventRecord["_tag"] ? true : false;
 };

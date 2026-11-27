@@ -180,7 +180,7 @@ export const passwordRemembered = Story.app(authPasswordSetup, {
 export const passwordRecords: ReadonlyArray<readonly [string, string]> = [
   [
     "actor/Auth/PasswordSignIn/password",
-    String.raw`{"body":{"graph":{},"instances":{},"memory":{"email":"elif@kamp.us","stay":true},"schedules":{},"slots":{},"state":"REMEMBERED"},"format":7}`,
+    String.raw`{"body":{"graph":{},"instances":{},"memory":{"email":"elif@kamp.us","stay":true},"schedules":{},"slots":{},"state":"REMEMBERED"},"format":8}`,
   ],
 ];
 

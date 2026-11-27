@@ -587,6 +587,9 @@ const handleRuntimeEvidence = (
     Reported: ignore,
     HoldForgotten: ignore,
     SlowWork: ignore,
+    DiscardedOnRelease: ignore,
+    DeliveryDenied: ignore,
+    StreamDown: ignore,
   });
 };
 

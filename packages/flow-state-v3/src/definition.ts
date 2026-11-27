@@ -1,8 +1,8 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
-import type { Bound, BoundInternals, Fields } from "./contract.ts";
+import type { Bound, BoundFills, BoundInternals, Fields, ValidFills } from "./contract.ts";
 import { tokensOf } from "./events.ts";
-import { readHandle, writeHandle } from "./handles.ts";
+import { readHandle, streamHandle, writeHandle } from "./handles.ts";
 import { admitConfig, inDeclarationOrder, operationsOfConfig } from "./config.ts";
 import type { CheckReason } from "./core/checks.ts";
 import { refuseWithCause } from "./error.ts";
@@ -149,7 +149,7 @@ type DefinitionConfig<
   readonly internalEvents?: In;
   readonly memory?: M;
   readonly context?: Cx;
-  readonly operations?: (tokens: { readonly E: Tokens<In, Id> }) => O;
+  readonly operations?: (tokens: { readonly E: Tokens<In, Id, ValidFills<MemoryOf<M>>> }) => O;
   readonly schedules?: Sch;
   readonly traits?: Tr;
   readonly emits?: Em;
@@ -291,6 +291,26 @@ export type { TokenInternals } from "./state-tokens.ts";
  * - An invalid declaration throws one FlowError listing every violation found, in declaration
  *   order, each with its path.
  */
+type StreamFillsCheck<O, Mem> = {
+  readonly [K in keyof O]: O[K] extends { readonly kind: "stream" }
+    ? BoundFills<O[K]> extends ValidFills<Mem> | false
+      ? O[K]
+      : never
+    : O[K];
+};
+
+type DefinitionFillsCheck<O, Mem> = [
+  {
+    readonly [K in keyof O]: O[K] extends { readonly kind: "stream" }
+      ? BoundFills<O[K]> extends ValidFills<Mem> | false
+        ? never
+        : K
+      : never;
+  }[keyof O],
+] extends [never]
+  ? Record<never, never>
+  : { readonly operations: (tokens: never) => StreamFillsCheck<O, Mem> };
+
 export const definition = door<
   // RETURN_TYPE: the exported Definition keeps every literal type for S, E and O.
   <
@@ -299,8 +319,9 @@ export const definition = door<
     // RETURN_TYPE: the exported Definition keeps every literal type for S, E and O.
     const In extends Readonly<Record<string, EventFields>> = Record<never, never>,
     M extends MemoryConfig = Record<never, never>,
-    O extends Readonly<Record<string, Bound<"write" | "read", unknown, Values, Values, Id>>> =
-      Record<never, never>,
+    O extends Readonly<
+      Record<string, Bound<"write" | "read" | "stream", unknown, Values, Values, Id>>
+    > = Record<never, never>,
     Cx extends ContextConfig = Record<never, never>,
     const Id extends string = string,
     const Sch extends ScheduleDecls = Record<never, never>,
@@ -310,7 +331,8 @@ export const definition = door<
   >(
     config: DefinitionConfig<States, Ev, In, M, O, Cx, Id, Sch, Tr, Em, Pr> &
       DefinitionCheck<States, Id> &
-      SlotCheck<SlotsOf<States, Tr>, MemoryOf<M>>,
+      SlotCheck<SlotsOf<States, Tr>, MemoryOf<M>> &
+      DefinitionFillsCheck<O, MemoryOf<M>>,
   ) => Definition<States, Ev, In, M, O, Cx, Id, Sch, Tr, false, Em, Pr>
 >("definition", (config: ErasedConfig) => declare(config, false));
 
@@ -453,7 +475,9 @@ const declare = (raw: unknown, fragment: boolean) => {
   // A finding that leaves every token in place is kept for the definition's machines; any other
   // raises here, since the definition cannot hand out its tokens.
   const kept = found.every(
-    (f) => f.code === "InvalidConfiguration" && KEPT.has(f.details.reason ?? ""),
+    (f) =>
+      f.code === "InvalidConfiguration" &&
+      (KEPT.has(f.details.reason ?? "") || (f.path[0] === "operations" && f.path[2] === "fills")),
   );
 
   const [firstFinding, ...moreFindings] = found;
@@ -461,17 +485,19 @@ const declare = (raw: unknown, fragment: boolean) => {
   if (!kept && firstFinding !== undefined)
     refuseWithCause([firstFinding, ...moreFindings], Option.fromUndefinedOr(causes[0]));
 
-  const handles = Object.fromEntries(
-    Object.entries(operations).map(([name, bound]) => {
-      const { textOfKey } = internalsOf<BoundInternals>("bound", bound);
+  const handleOf = (name: string, bound: Bound) => {
+    const { textOfKey } = internalsOf<BoundInternals>("bound", bound);
 
-      return [
-        name,
-        bound.kind === "write"
-          ? writeHandle(name, textOfKey, owner)
-          : readHandle(name, textOfKey, owner),
-      ];
-    }),
+    if (bound.kind === "write") return writeHandle(name, textOfKey, owner);
+
+    if (bound.kind === "stream")
+      return streamHandle(name, textOfKey, owner, Option.isSome(bound.position));
+
+    return readHandle(name, textOfKey, owner);
+  };
+
+  const handles = Object.fromEntries(
+    Object.entries(operations).map(([name, bound]) => [name, handleOf(name, bound)]),
   );
 
   const leaves = tree.nodes.filter((n) => n.children.length === 0).map((n) => n.path);

@@ -1,7 +1,19 @@
 import { type Cause, Data, type Option } from "effect";
-import type { Values } from "./compiled.ts";
+import type { Operation, Values } from "./compiled.ts";
 import type { CleanupOf } from "./evidence.ts";
-import type { ActorId, CallId, Marks, Ticket, TicketId, Use, Wiring } from "./world.ts";
+import type {
+  ActorId,
+  CallId,
+  Marks,
+  StreamAck,
+  StreamBatchItem,
+  StreamSessionId,
+  StreamTarget,
+  Ticket,
+  TicketId,
+  Use,
+  Wiring,
+} from "./world.ts";
 
 /**
  * How a call ended, as the host classifies its fiber's Exit.
@@ -87,6 +99,26 @@ export type Input = Data.TaggedEnum<{
   Run: {};
   // The host judged one failed cleanup of a task it ended, as it found it.
   CleanupFailed: { ending: Option.Option<CleanupOf> };
+  // Reactive stream batch of decoded data items and/or lifecycle signals paired with pull ack.
+  StreamBatch: {
+    session: StreamSessionId;
+    generation: number;
+    call: CallId;
+    items: ReadonlyArray<StreamBatchItem>;
+    ack: StreamAck;
+  };
+  // Opens an Entity Store listener stream session using StoreListen target (no ActorId/bookmark).
+  OpenStoreListen: {
+    target: Extract<StreamTarget, { readonly _tag: "StoreListen" }>;
+    compiled: Extract<Operation, { readonly _tag: "Stream" }>;
+    input: Values;
+  };
+  // Stops an active Entity Store listener stream session cleanly.
+  CloseStoreListen: { listenerId: string };
+  // Host network restored signal reopening eligible Flapping sessions at most once per episode.
+  ConnectionRestored: {};
+  // Browser bfcache pageshow restore: reconnects pagehide-interrupted active stream sessions.
+  PageResumed: { calls: ReadonlyArray<CallId> };
 }>;
 
 /**

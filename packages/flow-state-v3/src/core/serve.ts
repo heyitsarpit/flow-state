@@ -12,6 +12,7 @@ import { scopeOf } from "./reads.ts";
 import { routeOf, Trigger } from "./trigger.ts";
 import { isInFlight, pick, type Tx } from "./tx.ts";
 import { Heard, type LedgerSteps, Origin, type Owed, Route } from "./ledger.ts";
+import type { StreamTurnDeliver } from "./streams.ts";
 import {
   type ActivationId,
   type ActorId,
@@ -70,6 +71,7 @@ export const makeServe = (
   const { incarnationOf } = tx;
   const { viewOf } = lanes;
   const { schedules, apply, context } = incarnations;
+  let refusedDuringServe = 0;
 
   type SystemUnknown = (typeof SYSTEM_UNKNOWN_TAGS)[number];
 
@@ -121,11 +123,17 @@ export const makeServe = (
   ): Option.Option<Mapping> => {
     // The channel picks the mapper: a NotSent never reaches a failure tag of the same name.
     const byChannel = {
-      success: () => Option.some(operation.success),
+      success: () =>
+        Operation.$match(operation, {
+          Write: (w) => Option.some(w.success),
+          Read: (r) => Option.some(r.success),
+          Stream: () => Option.none<Mapping>(),
+        }),
       notSent: () =>
         Operation.$match(operation, {
           Write: (w) => w.notSent,
           Read: () => Option.none<Mapping>(),
+          Stream: () => Option.none<Mapping>(),
         }),
       failure: () => Option.flatten(Option.fromUndefinedOr(operation.failure.get(ending.reason))),
       unknown: () =>
@@ -136,6 +144,7 @@ export const makeServe = (
             return matched !== undefined ? matched : w.unknown.otherwise;
           },
           Read: () => Option.none<Mapping>(),
+          Stream: () => Option.none<Mapping>(),
         }),
     } as const satisfies Record<Owed["channel"], () => Option.Option<Mapping>>;
 
@@ -202,19 +211,37 @@ export const makeServe = (
         schedules.stepper(incarnation.actor, name, tx.env.now)(series, attempt),
     });
 
-    const applied = (change: Change) => void apply(Option.some(incarnation), change);
+    const applied = (change: Change) => {
+      const done = apply(Option.some(incarnation), change);
 
-    TurnResult.$match(result, {
+      if (Change.$is("Refused")(done)) refusedDuringServe += 1;
+
+      return done;
+    };
+
+    return TurnResult.$match(result, {
       Unhandled: () => {
         tx.act(Act.Unhandled({ actor: incarnation.actor, event: tag }));
         ranNothing(incarnation, trigger);
+
+        return "Unhandled" as const;
       },
       Denied: ({ reasons }) => {
         tx.act(Act.Denied({ actor: incarnation.actor, event: tag, reasons }));
         ranNothing(incarnation, trigger);
+
+        return "Denied" as const;
       },
-      Refused: ({ code, slot }) => applied(refusalOf(trigger, { code, slot })),
-      Accepted: ({ turn: decided }) => applied(Change.Turn({ turn: decided, trigger })),
+      Refused: ({ code, slot }) => {
+        applied(refusalOf(trigger, { code, slot }));
+
+        return "Refused" as const;
+      },
+      Accepted: ({ turn: decided }) => {
+        const done = applied(Change.Turn({ turn: decided, trigger }));
+
+        return Change.$is("Refused")(done) ? ("Refused" as const) : ("Accepted" as const);
+      },
     });
   };
 
@@ -431,5 +458,55 @@ export const makeServe = (
     return count;
   };
 
-  return { endingMapping, turn, serveEnding, serve, drain, recheckLanes: firings.recheckLanes };
+  const deliverStreamTurn: StreamTurnDeliver = (actor, tag, payload) => {
+    const beforeRefused = refusedDuringServe;
+
+    type VerdictBox = { value: ReturnType<StreamTurnDeliver> };
+
+    const outcome: VerdictBox = { value: "Accepted" };
+
+    const runDirect = (mail: Mail) => {
+      if (!Mail.$is("Event")(mail)) return;
+
+      const incarnation = incarnationOf(mail.actor);
+
+      if (incarnation === undefined) {
+        outcome.value = "Stopped";
+
+        return;
+      }
+
+      outcome.value =
+        turn(
+          incarnation,
+          mail.tag,
+          mail.payload,
+          Trigger.Event({ tag: mail.tag, resendable: false }),
+        ) ?? "Stopped";
+
+      for (let front = tx.takeFront(); front.length > 0; front = tx.takeFront())
+        for (const event of front) serveOne(event);
+    };
+
+    const mail = Mail.Event({ actor, tag, payload, chain: Option.none(), resendable: false });
+
+    tx.takeFresh();
+    tx.serving(mail, runDirect);
+    firings.recheckLanes();
+    followUps(tx.takeFresh(), 0);
+
+    if (refusedDuringServe > beforeRefused || outcome.value === "Refused") return "Refused";
+
+    return outcome.value;
+  };
+
+  return {
+    endingMapping,
+    turn,
+    serveEnding,
+    serve,
+    drain,
+    deliverStreamTurn,
+    recheckLanes: firings.recheckLanes,
+  };
 };

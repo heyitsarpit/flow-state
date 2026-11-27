@@ -1,15 +1,17 @@
-import { Option, Result, Schema, SchemaAST } from "effect";
+import { Option, Predicate, Result, Schema, SchemaAST } from "effect";
 import { walkerOf } from "./core/boundary.ts";
 import {
   type Commit,
   type EndingContext,
   type EventEntry,
   type Field,
+  isSeries,
   type Lookup,
   type Mapping,
   Operation,
   type OperationWalk,
   type Reaction,
+  ReconnectSchedule,
   type SavedCodec,
   type ServiceKeys,
   Source,
@@ -104,6 +106,125 @@ const unknownRoutesOf = (raw: ErasedUnknown, place: string) => {
   return { tags, otherwise };
 };
 
+const hasNumberProp = <K extends string>(
+  // FLOW_STATE_ALLOW_UNKNOWN: internal normalized backoff dictionary checked by property predicate.
+  raw: Record<string, unknown>,
+  key: K,
+) =>
+  Predicate.hasProperty(raw, key) && Predicate.isNumber(raw[key])
+    ? Option.some(raw[key])
+    : Option.none();
+
+const compileBackoff = (
+  // FLOW_STATE_ALLOW_UNKNOWN: normalized internal backoff shape checked field by field.
+  raw: Record<string, unknown>,
+) => {
+  const baseMs = hasNumberProp(raw, "baseMs");
+  const factor = hasNumberProp(raw, "factor");
+  const maxMs = hasNumberProp(raw, "maxMs");
+
+  if (
+    Option.isNone(baseMs) ||
+    Option.isNone(factor) ||
+    Option.isNone(maxMs) ||
+    !Predicate.hasProperty(raw, "attempts")
+  )
+    return Option.none();
+
+  return Option.some(
+    ReconnectSchedule.Backoff({
+      baseMs: baseMs.value,
+      factor: factor.value,
+      maxMs: maxMs.value,
+      attempts: Option.isOption(raw.attempts)
+        ? Option.filter(raw.attempts, Predicate.isNumber)
+        : Option.none(),
+    }),
+  );
+};
+
+// FLOW_STATE_ALLOW_UNKNOWN: internal schedule representation validated at stream contract creation.
+const compileReconnectSchedule = (raw: unknown) => {
+  if (isSeries(raw)) return ReconnectSchedule.Series({ series: raw });
+
+  if (Predicate.isReadonlyObject(raw)) {
+    const backoff = compileBackoff(raw);
+
+    if (Option.isSome(backoff)) return backoff.value;
+  }
+
+  return defect("malformed stream reconnect schedule");
+};
+
+// FLOW_STATE_ALLOW_UNKNOWN: store-listener streams take an already-validated stream contract value.
+export const storeStreamOperationOf = (streamContract: unknown) => {
+  if (!Predicate.isObject(streamContract)) return defect("malformed store stream contract");
+
+  const data = internalsOf<{
+    readonly id: string;
+    readonly input: Schema.Codec<Values, Values>;
+    readonly inputJson: Schema.Codec<Values, Values>;
+    readonly key: ReadonlyArray<string>;
+    readonly keyText: Schema.Codec<Values, string>;
+    readonly internals: Extract<BoundInternals, { readonly kind: "stream" }>;
+  }>("contract", streamContract);
+
+  const internals = data.internals;
+
+  return Operation.Stream({
+    name: data.id,
+    contract: data.id,
+    keyFields: data.key,
+    inputFields: inputNamesOf(data.input),
+    key: data.keyText,
+    input: data.input,
+    inputJson: data.inputJson,
+    outputJson: internals.outputJson,
+    outputCodec: {
+      encode: slot<SavedCodec["encode"]>(
+        `operations.${data.id}.output`,
+        internals.outputCodec.encode,
+      ),
+      decode: slot<SavedCodec["decode"]>(
+        `operations.${data.id}.output`,
+        internals.outputCodec.decode,
+      ),
+    },
+    positionCodec: Option.map(internals.positionCodec, (pc) => ({
+      encode: slot<SavedCodec["encode"]>(`operations.${data.id}.position`, pc.encode),
+      decode: slot<SavedCodec["decode"]>(`operations.${data.id}.position`, pc.decode),
+    })),
+    requiresVersion: internals.requiresVersion,
+    walk: {
+      input: walkerOf(data.inputJson),
+      keyText: internals.textOfKey,
+    },
+    services: slot<() => ServiceKeys>(`operations.${data.id}.services`, () => internals.services),
+    delivers: internals.delivers,
+    position: internals.position,
+    fills: Option.none(),
+    subscribe: slot<(...args: ReadonlyArray<never>) => unknown>(
+      `operations.${data.id}.subscribe`,
+      internals.subscribe,
+    ),
+    catchUp: Option.map(internals.catchUp, (fn) =>
+      slot<(...args: ReadonlyArray<never>) => unknown>(`operations.${data.id}.catchUp`, fn),
+    ),
+    reconnect: Option.map(internals.reconnectSchedule, (rawSchedule) => ({
+      while: Option.map(internals.reconnectWhile, (fn) =>
+        // FLOW_STATE_ALLOW_UNKNOWN: user reconnect error predicate receives unknown feed errors.
+        slot<(error: unknown) => boolean>(`operations.${data.id}.reconnect.while`, fn),
+      ),
+      schedule: Option.some(compileReconnectSchedule(rawSchedule)),
+    })),
+    idleTimeMs: internals.idleTimeMs,
+    value: Option.none(),
+    pages: Option.none(),
+    missed: new Map(),
+    failure: new Map(),
+  });
+};
+
 export const operationOf = (name: string, bound: Bound) => {
   const failure = new Map(
     Object.entries(bound.failure).map(([tag, ending]) => [
@@ -121,7 +242,6 @@ export const operationOf = (name: string, bound: Bound) => {
     input: bound.input,
     inputJson: bound.inputJson,
     walk: operationWalkOf(bound),
-    success: mappingOf(bound.success, `operations.${name}.${dataKeyOf(bound)}`),
     failure,
   };
 
@@ -129,9 +249,70 @@ export const operationOf = (name: string, bound: Bound) => {
   const internals = internalsOf<BoundInternals>("bound", bound);
   const services = slot<() => ServiceKeys>(`operations.${name}.services`, () => internals.services);
 
+  if (bound.kind === "stream" && internals.kind === "stream") {
+    const missed = new Map(
+      Object.entries(bound.missed).map(([tag, ending]) => [
+        tag,
+        optionalMapping(ending, `operations.${name}.missed.${tag}`),
+      ]),
+    );
+
+    const schedule = Option.map(internals.reconnectSchedule, compileReconnectSchedule);
+
+    return Operation.Stream({
+      ...shared,
+      services,
+      outputJson: internals.outputJson,
+      outputCodec: {
+        encode: slot<SavedCodec["encode"]>(
+          `operations.${name}.output`,
+          internals.outputCodec.encode,
+        ),
+        decode: slot<SavedCodec["decode"]>(
+          `operations.${name}.output`,
+          internals.outputCodec.decode,
+        ),
+      },
+      positionCodec: Option.map(internals.positionCodec, (pc) => ({
+        encode: slot<SavedCodec["encode"]>(`operations.${name}.position`, pc.encode),
+        decode: slot<SavedCodec["decode"]>(`operations.${name}.position`, pc.decode),
+      })),
+      requiresVersion: internals.requiresVersion,
+      delivers: internals.delivers,
+      position: internals.position,
+      fills: bound.fills,
+      subscribe: slot<(...args: ReadonlyArray<never>) => unknown>(
+        `operations.${name}.subscribe`,
+        internals.subscribe,
+      ),
+      catchUp: Option.map(internals.catchUp, (fn) =>
+        slot<(...args: ReadonlyArray<never>) => unknown>(`operations.${name}.catchUp`, fn),
+      ),
+      reconnect: bound.hasReconnect
+        ? Option.some({
+            while: Option.map(internals.reconnectWhile, (fn) =>
+              // FLOW_STATE_ALLOW_UNKNOWN: user reconnect error predicate receives unknown feed errors.
+              slot<(error: unknown) => boolean>(`operations.${name}.reconnect.while`, fn),
+            ),
+            schedule,
+          })
+        : Option.none(),
+      idleTimeMs: internals.idleTimeMs,
+      value: Option.map(bound.value, (ending) => mappingOf(ending, `operations.${name}.value`)),
+      pages: Option.map(bound.pages, (ending) => mappingOf(ending, `operations.${name}.pages`)),
+      missed,
+    });
+  }
+
+  if (bound.kind === "stream" || internals.kind === "stream")
+    return defect(`the operation ${name} mixes stream and non-stream parts`);
+
+  const success = mappingOf(bound.success, `operations.${name}.${dataKeyOf(bound)}`);
+
   if (internals.kind === "read")
     return Operation.Read({
       ...shared,
+      success,
       services,
       staleTime: internals.staleTime,
       gcTime: internals.gcTime,
@@ -150,6 +331,7 @@ export const operationOf = (name: string, bound: Bound) => {
   return bound.kind === "write"
     ? Operation.Write({
         ...shared,
+        success,
         services,
         call: slot<Commit>(place, internals.call),
         writes: Option.map(internals.writes, (writes) =>

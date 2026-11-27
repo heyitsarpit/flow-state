@@ -1,12 +1,12 @@
-import { Option, Result } from "effect";
-import { encodeCanonical, reasonOf } from "./codec.ts";
-import { InternalsId, type Compiled, Source, type Values } from "./compiled.ts";
+import { Option, Result, type Schema } from "effect";
+import { decodeCanonical, encodeCanonical, reasonOf } from "./codec.ts";
+import { InternalsId, type Compiled, Operation, Source, type Values } from "./compiled.ts";
 import { LOCAL_PREFIX } from "./identity.ts";
 import { parseOwner } from "./record-key.ts";
 import { FORMAT, type ScheduleMap } from "./record-shape.ts";
 import { stampOf } from "./stamp.ts";
 import { sameForm, type Selected } from "./slots.ts";
-import type { ActorId, ActorRecord } from "./world.ts";
+import type { ActorId, ActorRecord, BookmarkLeaf, BookmarkMap } from "./world.ts";
 import type { Instance } from "./instances.ts";
 
 /**
@@ -119,19 +119,146 @@ const graphOf = (machines: ReadonlyMap<string, Compiled>, record: ActorRecord) =
     }),
   );
 
+const toJsonLeaf = (
+  // FLOW_STATE_ALLOW_UNKNOWN: bookmark encode codecs erase specific output/position types behind Slot.
+  encode: (value: unknown) => Result.Result<unknown, unknown>,
+  // FLOW_STATE_ALLOW_UNKNOWN: runtime bookmark value checked via Schema encode and canonical JSON walk.
+  value: unknown,
+) =>
+  Result.flatMap(encode(value), (raw) =>
+    Result.flatMap(encodeCanonical(raw), (text) => decodeCanonical(text)),
+  );
+
+const encodeAtBookmark = (
+  op: Extract<Operation, { readonly _tag: "Stream" }>,
+  leaf: BookmarkLeaf,
+  leafPath: string,
+  omitted: Array<string>,
+) => {
+  if (Option.isNone(leaf.at)) return Option.none<Schema.Json>();
+
+  if (op.delivers !== "every" || Option.isNone(op.positionCodec)) {
+    omitted.push(`${leafPath}.at`);
+
+    return Option.none<Schema.Json>();
+  }
+
+  const atRes = toJsonLeaf(op.positionCodec.value.encode.run, leaf.at.value);
+
+  if (Result.isFailure(atRes)) {
+    omitted.push(`${leafPath}.at`);
+
+    return Option.none<Schema.Json>();
+  }
+
+  return Option.some(atRes.success);
+};
+
+const encodeLastBookmark = (
+  op: Extract<Operation, { readonly _tag: "Stream" }>,
+  leaf: BookmarkLeaf,
+  leafPath: string,
+  omitted: Array<string>,
+) => {
+  if (Option.isNone(leaf.last)) return Option.none<Schema.Json>();
+
+  const valRes = toJsonLeaf(op.outputCodec.encode.run, leaf.last.value.value);
+  const atValid = Number.isFinite(leaf.last.value.at);
+
+  if (Result.isFailure(valRes) || !atValid) {
+    omitted.push(`${leafPath}.last`);
+
+    return Option.none<Schema.Json>();
+  }
+
+  return Option.some<Schema.Json>({ value: valRes.success, at: leaf.last.value.at });
+};
+
+const encodeBookmarkLeaf = (
+  op: Extract<Operation, { readonly _tag: "Stream" }>,
+  leaf: BookmarkLeaf,
+  leafPath: string,
+  omitted: Array<string>,
+) => {
+  const encoded: Record<string, Schema.Json> = {};
+  const atJson = encodeAtBookmark(op, leaf, leafPath, omitted);
+
+  if (Option.isSome(atJson)) encoded["at"] = atJson.value;
+
+  if (leaf.filled) encoded["filled"] = true;
+
+  const lastJson = encodeLastBookmark(op, leaf, leafPath, omitted);
+
+  if (Option.isSome(lastJson)) encoded["last"] = lastJson.value;
+
+  if (leaf.resetPending && op.delivers === "every") encoded["resetPending"] = true;
+
+  if (Option.isSome(leaf.dropAt) && Number.isFinite(leaf.dropAt.value))
+    encoded["dropAt"] = leaf.dropAt.value;
+
+  if (leaf.heard) encoded["heard"] = true;
+
+  return encoded;
+};
+
+const encodeBookmarks = (
+  compiled: Compiled,
+  bookmarks: BookmarkMap,
+  prefix: string,
+  omitted: Array<string>,
+) => {
+  const byOp: Record<string, Readonly<Record<string, Schema.Json>>> = {};
+
+  for (const [opName, leaves] of bookmarks) {
+    const op = compiled.operations.get(opName);
+
+    if (op === undefined || !Operation.$is("Stream")(op)) continue;
+
+    const byKey: Record<string, Schema.Json> = {};
+
+    for (const [keyText, leaf] of leaves) {
+      const encoded = encodeBookmarkLeaf(op, leaf, `${prefix}${opName}.${keyText}`, omitted);
+
+      if (Object.keys(encoded).length > 0) byKey[keyText] = encoded;
+    }
+
+    if (Object.keys(byKey).length > 0) byOp[opName] = byKey;
+  }
+
+  return byOp;
+};
+
 // One instance's saved fields: its status, its reset value's text when it has one, its memory, its
-// schedules and a subroutine's state.
-const savedFields = (instance: Instance, memory: Values, schedules: ScheduleMap) => [
-  ["status", instance.status] as const,
-  ...Option.toArray(Option.map(instance.reset, (reset) => ["reset", reset] as const)),
-  ["memory", memory] as const,
-  ["schedules", schedules] as const,
-  ...[["state", instance.state] as const].filter(() => instance.slot.subroutine),
-];
+// schedules, a subroutine's state, and its bookmarks when non-empty.
+const savedFields = (
+  instance: Instance,
+  memory: Values,
+  schedules: ScheduleMap,
+  omitted: Array<string>,
+) => {
+  const bookmarks = encodeBookmarks(
+    instance.slot.fragment,
+    instance.bookmarks,
+    `instances.${instance.at}.bookmarks.`,
+    omitted,
+  );
+
+  // FLOW_STATE_ALLOW_UNKNOWN: heterogeneous JSON field entries assembled dynamically per instance.
+  const entries: Array<readonly [string, unknown]> = [["status", instance.status]];
+
+  if (Option.isSome(instance.reset)) entries.push(["reset", instance.reset.value]);
+  entries.push(["memory", memory], ["schedules", schedules]);
+
+  if (instance.slot.subroutine) entries.push(["state", instance.state]);
+
+  if (Object.keys(bookmarks).length > 0) entries.push(["bookmarks", bookmarks]);
+
+  return entries;
+};
 
 // Each instance as its position saves it, by its address text: its status, its reset value's
 // text, its memory by its fragment's fields, its schedules and a subroutine's state.
-const instancesText = (record: ActorRecord) =>
+const instancesText = (record: ActorRecord, omitted: Array<string>) =>
   Result.map(
     Result.all(
       [...record.instances.values()].map((instance) =>
@@ -141,7 +268,12 @@ const instancesText = (record: ActorRecord) =>
             [
               instance.at,
               Object.fromEntries(
-                savedFields(instance, memory, record.instanceSchedules.get(instance.at) ?? {}),
+                savedFields(
+                  instance,
+                  memory,
+                  record.instanceSchedules.get(instance.at) ?? {},
+                  omitted,
+                ),
               ),
             ] as const,
         ),
@@ -151,29 +283,50 @@ const instancesText = (record: ActorRecord) =>
   );
 
 /**
+ * Encodes a position record alongside the paths of any bookmark fields omitted because their
+ * runtime values had no canonical JSON encoding.
+ */
+export const encodePositionWithReport = (
+  machines: ReadonlyMap<string, Compiled>,
+  compiled: Compiled,
+  record: ActorRecord,
+  shape: Option.Option<string> = Option.some(stampOf(compiled)),
+) => {
+  const omitted: Array<string> = [];
+
+  return Result.flatMap(
+    Result.all([memoryText(compiled, record.memory), instancesText(record, omitted)]),
+    ([memory, instances]) => {
+      const bookmarks = encodeBookmarks(compiled, record.bookmarks, "bookmarks.", omitted);
+
+      const base = {
+        state: record.state,
+        memory,
+        schedules: record.schedules,
+        slots: slotsOf(compiled, record),
+        graph: graphOf(machines, record),
+        instances,
+      };
+
+      const body = Object.keys(bookmarks).length > 0 ? { ...base, bookmarks } : base;
+
+      return Result.map(textOf(body, shape), (text) => ({
+        text,
+        omittedBookmarks: omitted,
+      }));
+    },
+  );
+};
+
+/**
  * A position as its record's canonical text: its state, its memory without the fields its name
  * holds, its schedules, one entry per slot, the wiring of providers that keep no record of their
- * own, and its fragment instances, stamped with its definition (or the given stamp, as the boot
- * compares a stored text); or why it cannot encode.
+ * own, its fragment instances, and non-empty stream bookmarks, stamped with its definition (or
+ * the given stamp, as the boot compares a stored text); or why it cannot encode.
  */
 export const encodePosition = (
   machines: ReadonlyMap<string, Compiled>,
   compiled: Compiled,
   record: ActorRecord,
   shape: Option.Option<string> = Option.some(stampOf(compiled)),
-) =>
-  Result.flatMap(
-    Result.all([memoryText(compiled, record.memory), instancesText(record)]),
-    ([memory, instances]) =>
-      textOf(
-        {
-          state: record.state,
-          memory,
-          schedules: record.schedules,
-          slots: slotsOf(compiled, record),
-          graph: graphOf(machines, record),
-          instances,
-        },
-        shape,
-      ),
-  );
+) => Result.map(encodePositionWithReport(machines, compiled, record, shape), (r) => r.text);

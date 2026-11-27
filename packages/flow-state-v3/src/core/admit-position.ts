@@ -1,13 +1,26 @@
-import { Brand, Option, Result, type Schema } from "effect";
-import { InternalsId, type Compiled, type ContextSlot, Source, type Values } from "./compiled.ts";
+import { Brand, Option, Result, Schema } from "effect";
+import {
+  InternalsId,
+  type Compiled,
+  type ContextSlot,
+  Operation,
+  Source,
+  type Values,
+} from "./compiled.ts";
 import { actorNamed, namesOf } from "./record-names.ts";
 import { parseOwner } from "./record-key.ts";
-import type { Position, ScheduleMap } from "./record-shape.ts";
+import { type Position, type ScheduleMap, strictly } from "./record-shape.ts";
 import { declaredIn } from "./schedule-plan.ts";
 import { readSelected, type Selected } from "./slots.ts";
 import { create } from "./tree.ts";
 import { Fate } from "./fate.ts";
-import { type ActivationId, type ActorId, type ActorRecord, actorKey } from "./world.ts";
+import {
+  type ActivationId,
+  type ActorId,
+  type ActorRecord,
+  actorKey,
+  type BookmarkLeaf,
+} from "./world.ts";
 import {
   type Address,
   type AddressKey,
@@ -81,6 +94,152 @@ const savedMemoryOf = (fragment: Compiled, saved: Readonly<Record<string, Schema
   }));
 };
 
+const SavedBookmarkLeafSchema = Schema.Struct({
+  at: Schema.optionalKey(Schema.Json),
+  filled: Schema.optionalKey(Schema.Boolean),
+  last: Schema.optionalKey(Schema.Struct({ value: Schema.Json, at: Schema.Finite })),
+  resetPending: Schema.optionalKey(Schema.Boolean),
+  dropAt: Schema.optionalKey(Schema.Finite),
+  heard: Schema.optionalKey(Schema.Boolean),
+});
+
+const decodeSavedBookmarks = strictly(SavedBookmarkLeafSchema);
+
+type SavedBookmarkFields = Schema.Schema.Type<typeof SavedBookmarkLeafSchema>;
+
+// FLOW_STATE_ALLOW_UNKNOWN: decoded cursor value typed by contract position Schema.
+type DecodedAtOption = Option.Option<unknown>;
+
+const decodeBookmarkAt = (
+  op: Extract<Operation, { readonly _tag: "Stream" }>,
+  parsed: SavedBookmarkFields,
+) => {
+  if (parsed.at === undefined) return Result.succeed<DecodedAtOption>(Option.none());
+
+  if (op.delivers !== "every" || Option.isNone(op.positionCodec)) return Result.fail("corrupt");
+
+  const atRes = op.positionCodec.value.decode.run(parsed.at);
+
+  return Result.isFailure(atRes)
+    ? Result.fail("corrupt")
+    : Result.succeed<DecodedAtOption>(Option.some(atRes.success));
+};
+
+type DecodedLastBookmark = {
+  // FLOW_STATE_ALLOW_UNKNOWN: decoded last value typed by contract output Schema.
+  readonly value: unknown;
+  readonly at: number;
+};
+
+const decodeBookmarkLast = (
+  op: Extract<Operation, { readonly _tag: "Stream" }>,
+  parsed: SavedBookmarkFields,
+) => {
+  if (parsed.last === undefined) return Result.succeed(Option.none<DecodedLastBookmark>());
+
+  const lastRes = op.outputCodec.decode.run(parsed.last.value);
+
+  return Result.isFailure(lastRes)
+    ? Result.fail("corrupt")
+    : Result.succeed(
+        Option.some<DecodedLastBookmark>({ value: lastRes.success, at: parsed.last.at }),
+      );
+};
+
+const decodeBookmarkLeafFields = (
+  op: Extract<Operation, { readonly _tag: "Stream" }>,
+  parsed: SavedBookmarkFields,
+) => {
+  const atRes = decodeBookmarkAt(op, parsed);
+  const lastRes = Result.isSuccess(atRes) ? decodeBookmarkLast(op, parsed) : Result.fail("corrupt");
+
+  if (Result.isFailure(atRes) || Result.isFailure(lastRes))
+    return Result.fail<BookmarkLeaf>({
+      at: Option.none(),
+      filled: false,
+      last: Option.none(),
+      resetPending: op.delivers === "every",
+      dropAt: op.delivers === "latest" ? Option.fromUndefinedOr(parsed.dropAt) : Option.none(),
+      heard: false,
+    });
+
+  return Result.succeed<BookmarkLeaf>({
+    at: atRes.success,
+    filled: parsed.filled ?? false,
+    last: lastRes.success,
+    resetPending: op.delivers === "every" ? (parsed.resetPending ?? false) : false,
+    dropAt: Option.fromUndefinedOr(parsed.dropAt),
+    heard: parsed.heard ?? false,
+  });
+};
+
+const isNonEmptyBookmark = (leaf: BookmarkLeaf) =>
+  Option.isSome(leaf.at) ||
+  leaf.filled ||
+  Option.isSome(leaf.last) ||
+  leaf.resetPending ||
+  Option.isSome(leaf.dropAt) ||
+  leaf.heard;
+
+const decodeOperationBookmarks = (
+  op: Extract<Operation, { readonly _tag: "Stream" }>,
+  // FLOW_STATE_ALLOW_UNKNOWN: raw JSON bookmark entries validated against SavedBookmarkLeafSchema.
+  byKey: Readonly<Record<string, unknown>>,
+  pathPrefix: string,
+  corruptBookmarks: Array<string>,
+) => {
+  const opMap = new Map<string, BookmarkLeaf>();
+
+  for (const [keyText, rawLeaf] of Object.entries(byKey)) {
+    const leafRes = decodeSavedBookmarks(rawLeaf);
+
+    if (Result.isFailure(leafRes)) {
+      corruptBookmarks.push(`${pathPrefix}.${keyText}`);
+      opMap.set(keyText, {
+        at: Option.none(),
+        filled: false,
+        last: Option.none(),
+        resetPending: op.delivers === "every",
+        dropAt: Option.none(),
+        heard: false,
+      });
+      continue;
+    }
+
+    const leaf = decodeBookmarkLeafFields(op, leafRes.success);
+
+    if (Result.isFailure(leaf)) {
+      corruptBookmarks.push(`${pathPrefix}.${keyText}`);
+      opMap.set(keyText, leaf.failure);
+    } else if (isNonEmptyBookmark(leaf.success)) opMap.set(keyText, leaf.success);
+  }
+
+  return opMap;
+};
+
+const bookmarksOf = (compiled: Compiled, raw: Position["bookmarks"], prefix: string) => {
+  const writable = new Map<string, Map<string, BookmarkLeaf>>();
+  const dropped: Array<string> = [];
+  const corruptBookmarks: Array<string> = [];
+
+  if (raw === undefined) return { value: writable, dropped, corruptBookmarks };
+
+  for (const [opName, byKey] of Object.entries(raw)) {
+    const op = compiled.operations.get(opName);
+
+    if (op === undefined || !Operation.$is("Stream")(op)) {
+      dropped.push(`${prefix}.${opName}`);
+      continue;
+    }
+
+    const opMap = decodeOperationBookmarks(op, byKey, `${prefix}.${opName}`, corruptBookmarks);
+
+    if (opMap.size > 0) writable.set(opName, opMap);
+  }
+
+  return { value: writable, dropped, corruptBookmarks };
+};
+
 // The saved fragment instances the machine still declares, each read against its slot, hosts
 // before their children: an instance whose address, host or memory does not read is dropped with
 // its descendants; a subroutine keeps its saved state if it still has it. Ids are minted at the
@@ -89,6 +248,7 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
   const read = new Map<AddressKey, Instance>();
   const schedules = new Map<string, ScheduleMap>();
   const dropped: Array<string> = [];
+  const corruptBookmarks: Array<string> = [];
 
   const depthOf = (address: Option.Option<Address>) =>
     Option.getOrElse(
@@ -129,6 +289,10 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
       Object.fromEntries(Object.entries(body.schedules).filter(([name]) => declared.has(name))),
     );
 
+    const bm = bookmarksOf(slot.fragment, body.bookmarks, `instances.${text}.bookmarks`);
+    dropped.push(...bm.dropped);
+    corruptBookmarks.push(...bm.corruptBookmarks);
+
     read.set(addressKey(segments), {
       id: UNREAD,
       address: segments,
@@ -142,10 +306,11 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
       activations: [],
       history: new Map(),
       schedules: new Map(),
+      bookmarks: bm.value,
     });
   }
 
-  return { value: read, schedules, dropped };
+  return { value: read, schedules, dropped, corruptBookmarks };
 };
 
 // The id a read instance holds until its start mints one.
@@ -330,6 +495,7 @@ export const resolvePosition = (
         const slots = slotsOf(machines, compiled, body.slots);
         const graph = graphOf(machines, body.graph);
         const instances = instancesOf(compiled, body.instances);
+        const rootBookmarks = bookmarksOf(compiled, body.bookmarks, "bookmarks");
 
         const record: ActorRecord = {
           actor,
@@ -338,6 +504,7 @@ export const resolvePosition = (
           instances: instances.value,
           instanceSchedules: instances.schedules,
           schedules: schedules.value,
+          bookmarks: rootBookmarks.value,
           context: slots.value.context,
           seen: slots.value.seen,
           baselines: compiled[InternalsId].reactions.map(
@@ -355,7 +522,9 @@ export const resolvePosition = (
             ...slots.dropped,
             ...graph.dropped,
             ...instances.dropped,
+            ...rootBookmarks.dropped,
           ],
+          corruptBookmarks: [...rootBookmarks.corruptBookmarks, ...instances.corruptBookmarks],
         };
       }),
   });

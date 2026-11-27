@@ -552,7 +552,7 @@ export const definitionFindings = (
     ...publicAndInternal(config.events, config.internalEvents),
     ...memoryFindings(config.memory, causes),
     ...Object.keys(config.context).flatMap((slot) => checkName(slot, ["context", slot])),
-    ...operationFindings(operations, config.internalEvents, causes),
+    ...operationFindings(operations, config.internalEvents, causes, config.memory),
     ...scheduleDeclFindings(config.schedules),
   ]);
 

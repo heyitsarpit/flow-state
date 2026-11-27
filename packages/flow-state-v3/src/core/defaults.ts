@@ -37,6 +37,8 @@ export const RuntimeDefaults = {
   storageSilent: Duration.seconds(10),
   captureInterval: Duration.seconds(5),
   drainYield: 100,
+  streamBatchYield: 64,
+  streamIdleGrace: Duration.millis(2000),
   loopGuard: 5000,
   slowWorkBudget: Duration.millis(16),
 } as const;

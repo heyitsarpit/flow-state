@@ -140,6 +140,8 @@ describe("Diagnostics R7, WriteLanes R10: the runtime cut's rows use Flow's clos
       | "Bound"
       | "Release"
       | "Collect"
+      | "StreamIdle"
+      | "StreamReconnect"
       | undefined
     >();
     expectTypeOf<Channel>().toEqualTypeOf<"success" | "failure" | "unknown" | "notSent">();
@@ -194,6 +196,11 @@ describe("Diagnostics R7, WriteLanes R10: the runtime cut's rows use Flow's clos
       | "Forget"
       | "Run"
       | "CleanupFailed"
+      | "StreamBatch"
+      | "OpenStoreListen"
+      | "CloseStoreListen"
+      | "ConnectionRestored"
+      | "PageResumed"
     >();
 
     // @ts-expect-error Diagnostics R11: Bootz is no input

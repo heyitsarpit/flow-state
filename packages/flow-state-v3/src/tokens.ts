@@ -1,6 +1,6 @@
 import type { Option, Schema } from "effect";
 import type { Concurrency, Denial, ReadWrite, Values } from "./core/compiled.ts";
-import type { AnyRow, ReadRow, WriteRow } from "./core/rows.ts";
+import type { AnyRow, EveryStreamRow, LatestStreamRow, ReadRow, WriteRow } from "./core/rows.ts";
 import type {
   BoundConcurrency,
   BoundInput,
@@ -8,6 +8,10 @@ import type {
   BoundProgress,
   BoundReadError,
   BoundReadValue,
+  BoundStreamDelivers,
+  BoundStreamError,
+  BoundStreamPosition,
+  BoundStreamValue,
   Ending,
 } from "./contract.ts";
 import type { ChildrenOf, ContextOf, ContextSlot, NamesOf } from "./definition.ts";
@@ -312,6 +316,78 @@ export type PlacedReadHandle<
       ) => Option.Option<ReadRow<A, E, K>>;
 };
 
+/**
+ * Options passed when placing a stream operation via `O.x.subscribe` or `O.x.subscribe.each`.
+ */
+export type StreamSubscribeOptions<M = Values, Cx = Values> = {
+  readonly when?: (input: PlacementArg<M, Cx>) => boolean;
+};
+
+type StreamRowOf<Del extends "every" | "latest", A, E, K> = Del extends "latest"
+  ? LatestStreamRow<A, E, K>
+  : EveryStreamRow<E, K>;
+
+type BookmarkAtType<A, Pos extends string> = [Pos] extends [never]
+  ? never
+  : Pos extends keyof A
+    ? A[Pos]
+    : never;
+
+/**
+ * A placed stream operation's handle: `subscribe` and `subscribe.each`, callable + bare token
+ * `refetch`, `get` returning `Option<Row>`, and conditional `bookmark` on positioned `"every"` streams.
+ */
+export type PlacedStreamHandle<
+  M,
+  I,
+  K,
+  A,
+  E,
+  Id extends string = string,
+  Cx = Values,
+  N extends string = string,
+  Del extends "every" | "latest" = "every" | "latest",
+  Pos extends string = never,
+> = {
+  readonly subscribe: {
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- stream placement select may return undefined to stand down
+    (select: (input: PlacementArg<M, Cx>) => I | undefined): ActivityToken<Id>;
+    (
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- stream placement select may return undefined to stand down
+      select: (input: PlacementArg<M, Cx>) => I | undefined,
+      options: StreamSubscribeOptions<M, Cx>,
+    ): ActivityToken<Id>;
+    readonly each: {
+      (select: (input: PlacementArg<M, Cx>) => ReadonlyArray<I>): ActivityToken<Id>;
+      (
+        select: (input: PlacementArg<M, Cx>) => ReadonlyArray<I>,
+        options: StreamSubscribeOptions<M, Cx>,
+      ): ActivityToken<Id>;
+    };
+  };
+  // FLOW_STATE_ALLOW_UNKNOWN: bare token reads no event; keyed form infers handler event payload.
+  readonly refetch: ActionToken<unknown, Id> &
+    (<Ev = unknown>(key: (input: SelectArg<M, Ev>) => K) => ActionToken<Ev, Id>);
+  readonly get: [keyof K] extends [never]
+    ? (
+        operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
+      ) => Option.Option<StreamRowOf<Del, A, E, K>>
+    : (
+        operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
+        key: K,
+      ) => Option.Option<StreamRowOf<Del, A, E, K>>;
+} & ([BookmarkAtType<A, Pos>] extends [never]
+  ? Record<never, never>
+  : {
+      readonly bookmark: <Ev = unknown>(
+        select: (
+          input: SelectArg<M, Ev>,
+        ) => [keyof K] extends [never]
+          ? { readonly at: BookmarkAtType<A, Pos> | undefined }
+          : { readonly key: K; readonly at: BookmarkAtType<A, Pos> | undefined },
+      ) => ActionToken<Ev, Id>;
+    });
+
 export type Handles<O, M, Id extends string, L extends string, Cx = Values> = {
   readonly [K in keyof O]: O[K] extends { readonly kind: "write" }
     ? WriteHandle<
@@ -325,26 +401,39 @@ export type Handles<O, M, Id extends string, L extends string, Cx = Values> = {
         BoundConcurrency<O[K]>,
         Cx
       >
-    : O[K] extends { readonly "~verb"?: "subscribe"; readonly "~value"?: infer V }
-      ? PlacedReadHandle<
+    : O[K] extends { readonly kind: "stream" }
+      ? PlacedStreamHandle<
           M,
           BoundInput<O[K]>,
-          NonNullable<V> extends () => readonly [infer A] ? A : BoundReadValue<O[K]>,
           BoundKey<O[K]>,
-          BoundReadError<O[K]>,
+          BoundStreamValue<O[K]>,
+          BoundStreamError<O[K]>,
           Id,
           Cx,
-          keyof O & string
+          keyof O & string,
+          BoundStreamDelivers<O[K]>,
+          BoundStreamPosition<O[K]>
         >
-      : ReadHandle<
-          M,
-          BoundInput<O[K]>,
-          BoundKey<O[K]>,
-          BoundReadValue<O[K]>,
-          BoundReadError<O[K]>,
-          Id,
-          keyof O & string
-        >;
+      : O[K] extends { readonly "~verb"?: "subscribe"; readonly "~value"?: infer V }
+        ? PlacedReadHandle<
+            M,
+            BoundInput<O[K]>,
+            NonNullable<V> extends () => readonly [infer A] ? A : BoundReadValue<O[K]>,
+            BoundKey<O[K]>,
+            BoundReadError<O[K]>,
+            Id,
+            Cx,
+            keyof O & string
+          >
+        : ReadHandle<
+            M,
+            BoundInput<O[K]>,
+            BoundKey<O[K]>,
+            BoundReadValue<O[K]>,
+            BoundReadError<O[K]>,
+            Id,
+            keyof O & string
+          >;
 };
 
 type SnapshotOperation<B> = B extends { readonly kind: "write" }
@@ -357,9 +446,16 @@ type SnapshotOperation<B> = B extends { readonly kind: "write" }
           }
         >
       >
-  : [keyof BoundKey<B>] extends [never]
-    ? ReadRow<BoundReadValue<B>, BoundReadError<B>, BoundKey<B>> | undefined
-    : ReadonlyArray<ReadRow<BoundReadValue<B>, BoundReadError<B>, BoundKey<B>>>;
+  : B extends { readonly kind: "stream" }
+    ? [keyof BoundKey<B>] extends [never]
+      ? | StreamRowOf<BoundStreamDelivers<B>, BoundStreamValue<B>, BoundStreamError<B>, BoundKey<B>>
+        | undefined
+      : ReadonlyArray<
+          StreamRowOf<BoundStreamDelivers<B>, BoundStreamValue<B>, BoundStreamError<B>, BoundKey<B>>
+        >
+    : [keyof BoundKey<B>] extends [never]
+      ? ReadRow<BoundReadValue<B>, BoundReadError<B>, BoundKey<B>> | undefined
+      : ReadonlyArray<ReadRow<BoundReadValue<B>, BoundReadError<B>, BoundKey<B>>>;
 
 /**
  * A typed snapshot's direct operations view (`snapshot.operations.<name>`): keyed operations as

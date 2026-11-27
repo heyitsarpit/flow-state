@@ -212,11 +212,13 @@ export const makeDriver = (options: {
               }),
             ),
           Read: () => defect(`${machine}.${operation} is not a write`),
+          Stream: () => defect(`${machine}.${operation} is not a write`),
         }),
       Lookup: ({ call: id, machine, operation, input: given }) =>
         Operation.$match(operationAt(machine, operation), {
           Read: (op) => call("read", work, id, () => op.call.run(given)),
           Write: () => defect(`${machine}.${operation} is not a read`),
+          Stream: () => defect(`${machine}.${operation} is not a read`),
         }),
       Interrupt: ({ call }) => {
         const ph = pagehideCalls.get(call);
@@ -244,6 +246,11 @@ export const makeDriver = (options: {
       Sleep: () => work.cancel("alarm"),
       Persist: ({ due, refused }) => edge.accept(due, refused),
       Write: ({ writes, marks, tickets, refused }) => edge.write(writes, marks, tickets, refused),
+      OpenStream: () => undefined,
+      RunCatchUp: () => undefined,
+      AckStreamPull: () => undefined,
+      DeliverStoreBatch: () => undefined,
+      NotifyStoreGap: () => undefined,
     });
 
   // One freezer for the Runtime's life, so a part it froze once is never walked again.

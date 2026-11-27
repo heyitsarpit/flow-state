@@ -254,6 +254,7 @@ describe("Actors R23: post-pagehide dispose timing, single-report, and bfcache o
             s.state === "IDLE" &&
             row !== undefined &&
             !("_tag" in row) &&
+            !("kind" in row) &&
             !row.pending &&
             "uncertain" in row &&
             row.uncertain === true

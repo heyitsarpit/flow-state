@@ -181,6 +181,9 @@ const stepKindCount = (evidence: Evidence) => {
     Called: () => "other" as const,
     PropsChanged: () => "other" as const,
     Emitted: () => "other" as const,
+    DiscardedOnRelease: () => "other" as const,
+    DeliveryDenied: () => "other" as const,
+    StreamDown: () => "other" as const,
   });
 };
 

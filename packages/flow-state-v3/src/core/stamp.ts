@@ -17,6 +17,8 @@ const codecSig = (codec: Schema.Top) =>
 const sorted = <A>(entries: Iterable<readonly [string, A]>) =>
   Object.fromEntries([...entries].toSorted(([a], [b]) => byCodeUnits(a, b)));
 
+const EMPTY_FAILURES: ReadonlyArray<string> = [];
+
 const optionalSig = (codec: Option.Option<AnyCodec | Schema.Top>) =>
   Option.match(codec, { onNone: () => null, onSome: codecSig });
 
@@ -64,9 +66,19 @@ export const signatureOf = (compiled: Compiled) => {
           contract: op.contract,
           input: codecSig(op.inputJson),
           key: op.keyFields.toSorted(byCodeUnits),
-          failures: Operation.$match(op, {
-            Write: ({ failure }) => [...failure.keys()].toSorted(byCodeUnits),
-            Read: () => [],
+          ...Operation.$match(op, {
+            Write: ({ failure }) => ({
+              failures: [...failure.keys()].toSorted(byCodeUnits),
+            }),
+            Read: () => ({
+              failures: EMPTY_FAILURES,
+            }),
+            Stream: ({ delivers, position, outputJson, failure }) => ({
+              delivers,
+              position: Option.getOrNull(position),
+              output: codecSig(outputJson),
+              failures: [...failure.keys()].toSorted(byCodeUnits),
+            }),
           }),
         },
       ]),
