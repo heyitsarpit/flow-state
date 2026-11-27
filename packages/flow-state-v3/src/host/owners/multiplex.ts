@@ -11,7 +11,7 @@ import {
   Scope,
   Stream,
 } from "effect";
-import { type FeedSignal, type LiveOptions, PureFeed } from "../../contract-streams.ts";
+import { type FeedSignal, type LiveOptions, PureFeed } from "../../feed.ts";
 import { makeCanonicalKeyEncoder } from "../../contract-stream-schemas.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: erased value/error channel used where connect lifecycle return type is opaque.

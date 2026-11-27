@@ -4,7 +4,7 @@ import {
   type FeedSignal,
   isFeedSignal,
   PureFeed,
-} from "../contract-streams.ts";
+} from "../feed.ts";
 import type { Operation, Values } from "../core/compiled.ts";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import { builder, entry } from "../entry.ts";

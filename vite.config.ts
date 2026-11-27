@@ -270,6 +270,8 @@ export default defineConfig({
           `${productionSource}/contract.ts`,
           `${productionSource}/contract-reads.ts`,
           `${productionSource}/contract-streams.ts`,
+          `${productionSource}/contract-stream-types.ts`,
+          `${productionSource}/feed.ts`,
           `${productionSource}/contract-types.ts`,
           `${productionSource}/definition.ts`,
           `${productionSource}/derive.ts`,

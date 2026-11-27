@@ -11,12 +11,8 @@ import {
   Schema,
   Stream,
 } from "effect";
-import {
-  type CatchUpResult,
-  type LiveOptions,
-  PureFeed,
-  type StreamContract,
-} from "../../contract-streams.ts";
+import type { StreamContract } from "../../contract-stream-types.ts";
+import { type CatchUpResult, type LiveOptions, PureFeed } from "../../feed.ts";
 import { encodeCanonical } from "../../core/codec.ts";
 import type { Operation, Values } from "../../core/compiled.ts";
 import { makeFreezer } from "../../core/frozen.ts";

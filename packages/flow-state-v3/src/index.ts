@@ -14,15 +14,14 @@ export {
 } from "./host/streams.ts";
 
 export type {
-  CatchUpResult,
-  FeedSignal,
-  LiveOptions,
   ReconnectBackoff,
   ReconnectConfig,
   ReconnectScheduleSpec,
   StreamContext,
   StreamContract,
-} from "./contract-streams.ts";
+} from "./contract-stream-types.ts";
+
+export type { CatchUpResult, FeedSignal, LiveOptions } from "./feed.ts";
 
 export type {
   Ending,
