@@ -6,15 +6,18 @@ import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { SensorsFake, ThermostatFake } from "../server/layer.ts";
+import { Sensors } from "../server/sensors.ts";
+import { Thermostat } from "../server/thermostat.ts";
 import { SensorsHttp } from "../adapters/sensors.ts";
 import { ThermostatHttp } from "../adapters/thermostat.ts";
-import { HouseMachine } from "../machines/house.ts";
+import { homeProbesApp } from "../grown-app.ts";
 import { Sensor as SensorTrait } from "../machines/sensor.ts";
 import {
   HomeReadingsSocket,
   HomeReadingsSocketLive,
   LiveReading,
   liveReadings,
+  ReadingsDown,
   RoomAlert,
   roomAlerts,
   RoomAlertsApi,
@@ -215,8 +218,8 @@ export const MultiRoomMonitorMachine = machine(MultiRoomMonitor, ({ S, O }) => (
 export const homeLiveReadingsApp = app({
   id: "home",
   machines: {
-    house: HouseMachine,
-    rooms: RoomWithReadingsMachine,
+    ...homeProbesApp.machines,
+    streamRooms: RoomWithReadingsMachine,
     monitor: MultiRoomMonitorMachine,
   },
 });
@@ -257,12 +260,29 @@ export const fakeLiveReadings = Fake.stream(liveReadings);
  */
 export const fakeRoomAlerts = Fake.stream(roomAlerts);
 
-const baseHomeFixtures = [
+export const homeStreamFixtures = [
   SensorsFake,
   ThermostatFake,
   fakeLiveReadings.layer(HomeReadingsSocket),
   fakeRoomAlerts.layer(RoomAlertsApi),
 ];
+
+const baseHomeFixtures = homeStreamFixtures;
+
+/**
+ * Sample event placing kitchen and lounge monitor streams.
+ */
+export const setTwoRoomsEvent = MultiRoomMonitor.E.SetRooms({ rooms: ["kitchen", "lounge"] });
+
+/**
+ * Sample event connecting the kitchen readings room.
+ */
+export const connectKitchenEvent = RoomWithReadings.E.Connected();
+
+/**
+ * Sample event toggling the duplicate shadow readings session.
+ */
+export const toggleShadowRoomEvent = RoomWithReadings.E.ToggleShadowStream();
 
 /**
  * Story: two independent operations on the same `(actor, contract, key)` create independent sessions and emit `DuplicateSession`.
@@ -337,20 +357,27 @@ export const homeLiveReadingsSamples = samplesOf({
       "fakeRoomAlerts.layer(RoomAlertsApi)",
     ],
   },
-  actors: { kitchenReadingsRoom },
-  servers: {},
-  failures: [],
+  actors: { kitchenReadingsRoom, multiRoomMonitor },
+  servers: { Thermostat, Sensors },
+  failures: [
+    Thermostat.unplug({ room: "kitchen" }),
+    fakeLiveReadings.down({ room: "kitchen" }),
+    fakeLiveReadings.fail({ room: "kitchen" }, new ReadingsDown({ why: "socket-drop" })),
+  ],
   landedFailures: [],
-  values: {},
+  values: { setTwoRoomsEvent, connectKitchenEvent, toggleShadowRoomEvent },
   controls: [
+    Sensors.warm({ room: "kitchen", celsius: 24 }),
     fakeLiveReadings.live({ room: "kitchen" }, { proof: "ok" }),
     fakeLiveReadings.emit({ room: "kitchen" }, { room: "kitchen", sensor: "t-1", celsius: 21 }),
-    fakeLiveReadings.down({ room: "kitchen" }),
   ],
   steps: (story) =>
     story
       .ensure(kitchenReadingsRoom)
-      .send(kitchenReadingsRoom, RoomWithReadings.E.Connected())
+      .ensure(multiRoomMonitor)
+      .send(multiRoomMonitor, setTwoRoomsEvent)
+      .send(kitchenReadingsRoom, connectKitchenEvent)
+      .send(kitchenReadingsRoom, toggleShadowRoomEvent)
       .send(kitchenReadingsRoom, RoomWithReadings.E.Disconnected())
-      .send(kitchenReadingsRoom, RoomWithReadings.E.Connected()),
+      .send(kitchenReadingsRoom, connectKitchenEvent),
 });

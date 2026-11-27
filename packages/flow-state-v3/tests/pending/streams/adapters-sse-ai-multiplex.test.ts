@@ -1,6 +1,8 @@
 import {
+  Cause,
   Chunk,
   Deferred,
+  Duration,
   Effect,
   Exit,
   Fiber,
@@ -12,6 +14,7 @@ import {
   Schema,
   Stream,
 } from "effect";
+import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../../fixtures/rules.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
@@ -200,6 +203,8 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
   it("Streams R9, T2: ReadableStream AI SDK adapter joins multi-line data: blocks, flushes trailing EOF frame without blank line, emits error -> ai-error, and cancels fetch via Effect.abortSignal", async () => {
     const { Feed } = await import("../../../src/index.ts");
 
+    const { ChatStreamError } = await import("../../../fixtures/chat/pending/errors.ts");
+
     const { ReplyStreamApi, ReplyStreamHttpLive } =
       await import("../../../fixtures/chat/pending/reply-stream.ts");
 
@@ -274,6 +279,12 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       );
 
       expect(Exit.isFailure(errExit)).toBe(true);
+      expect(
+        Exit.match(errExit, {
+          onFailure: (cause) => Cause.squash(cause),
+          onSuccess: () => undefined,
+        }),
+      ).toEqual(new ChatStreamError({ reason: "ai-error", message: "model-down" }));
 
       let abortedSignal = false;
 
@@ -307,7 +318,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
     }
   });
 
-  it("Streams R9, Q4 A, T2: scoped Feed.multiplex isolates Runtimes, defaults linger: 0, delivers per-key emit.to + emit.live({ head }, key), bypasses linger on emit.fail, and fences stale epoch callbacks", async () => {
+  it("Streams R9, T2: scoped Feed.multiplex isolates Runtimes, defaults linger: 0, delivers per-key emit.to + emit.live({ head }, key), bypasses linger on emit.fail, and fences stale epoch callbacks", async () => {
     const { Feed } = await import("../../../src/index.ts");
 
     const { BoardSocket, BoardSocketLive } =
@@ -392,7 +403,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
       await Effect.runPromise(Effect.yieldNow);
       expect(sockets.length).toBe(1);
-      sockets[0]!.onopen?.();
+      sockets[0]!.onopen();
       expect(sockets[0]!.sent.some((s) => s.includes("roadmap"))).toBe(true);
 
       const fiberB = await rtA.runPromise(
@@ -406,12 +417,10 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       await Effect.runPromise(Effect.yieldNow);
       expect(sockets.length).toBe(1);
 
-      const staleSocket0OnMessage = sockets[0]!.onmessage;
-
-      sockets[0]!.onmessage?.({
+      sockets[0]!.onmessage({
         data: '{"op":"sub-ack","board":"bugs","head":5}',
       });
-      sockets[0]!.onmessage?.({
+      sockets[0]!.onmessage({
         data: '{"op":"event","board":"roadmap","seq":1,"cardId":"c1","column":"doing"}',
       });
       await Effect.runPromise(Effect.yieldNow);
@@ -433,45 +442,93 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
       await Effect.runPromise(Effect.yieldNow);
       expect(sockets.length).toBe(2);
-      staleSocket0OnMessage?.({
-        data: '{"op":"event","board":"roadmap","seq":99,"cardId":"stale","column":"nope"}',
-      });
-      sockets[1]!.onopen?.();
-      sockets[1]!.onclose?.({ code: 1006 });
+      sockets[1]!.onopen();
+      sockets[1]!.onclose({ code: 1006 });
 
       const exitR2 = await rtA.runPromise(Fiber.await(fiberR2));
 
       expect(Exit.isFailure(exitR2)).toBe(true);
 
-      const LingerKey = Schema.Struct({ k: Schema.String });
-      const lingerClosedRef = Ref.makeUnsafe(false);
+      const HubKey = Schema.Struct({ k: Schema.String });
 
-      const lingerHub = await rtB.runPromise(
+      type EpochEmit = {
+        readonly to: (k: { readonly k: string }, v: { readonly seq: number }) => void;
+        readonly live: (signal: { readonly proof: string }, k: { readonly k: string }) => void;
+        readonly fail: (err: Error) => void;
+      };
+
+      const epochs: Array<EpochEmit> = [];
+
+      await Effect.runPromise(
         Effect.scoped(
           Effect.gen(function* () {
-            const hub = yield* Feed.multiplex({
-              key: LingerKey,
+            const acquiresRef = yield* Ref.make(0);
+            const releasesRef = yield* Ref.make(0);
+
+            const hub = yield* Feed.multiplex<typeof HubKey.Type, { readonly seq: number }, Error>({
+              key: HubKey,
               linger: 200,
               connect: ({ emit }) =>
-                Effect.gen(function* () {
-                  emit.live({ proof: "ok" });
-                  emit.fail(new Error("bypass-linger"));
-                  yield* Ref.set(lingerClosedRef, true);
-                }),
+                Effect.acquireRelease(
+                  Ref.update(acquiresRef, (n) => n + 1).pipe(
+                    Effect.tap(() => Effect.sync(() => void epochs.push(emit))),
+                  ),
+                  () => Ref.update(releasesRef, (n) => n + 1),
+                ),
             });
 
-            const f = yield* Effect.forkDetach(Stream.runCollect(hub.stream({ k: "a" })));
-            const res = yield* Fiber.await(f);
+            const f1 = yield* Effect.forkChild(Stream.runCollect(hub.stream({ k: "a" })));
 
-            expect(Exit.isFailure(res)).toBe(true);
+            yield* Effect.yieldNow;
+            expect(yield* Ref.get(acquiresRef)).toBe(1);
+            expect(yield* Ref.get(releasesRef)).toBe(0);
 
-            return hub;
+            yield* Fiber.interrupt(f1);
+            yield* TestClock.adjust(Duration.millis(100));
+            expect(yield* Ref.get(releasesRef)).toBe(0);
+
+            const fReuse = yield* Effect.forkChild(Stream.runCollect(hub.stream({ k: "a" })));
+
+            yield* Effect.yieldNow;
+            expect(yield* Ref.get(acquiresRef)).toBe(1);
+
+            yield* Fiber.interrupt(fReuse);
+            yield* TestClock.adjust(Duration.millis(250));
+            expect(yield* Ref.get(releasesRef)).toBe(1);
+
+            const epoch2Seen: Array<unknown> = [];
+
+            const f2 = yield* Effect.forkChild(
+              Stream.runForEach(hub.stream({ k: "a" }), (v) =>
+                Effect.sync(() => void epoch2Seen.push(v)),
+              ),
+            );
+
+            yield* Effect.yieldNow;
+            expect(yield* Ref.get(acquiresRef)).toBe(2);
+            expect(epochs.length).toBe(2);
+
+            const staleEmit = epochs[0]!;
+            const liveEmit = epochs[1]!;
+
+            staleEmit.live({ proof: "stale-proof" }, { k: "a" });
+            staleEmit.to({ k: "a" }, { seq: 999 });
+            staleEmit.fail(new Error("stale-epoch-failure"));
+
+            liveEmit.live({ proof: "fresh" }, { k: "a" });
+            liveEmit.to({ k: "a" }, { seq: 42 });
+            yield* Effect.yieldNow;
+
+            expect(epoch2Seen).toEqual([Feed.live({ proof: "fresh" }), { seq: 42 }]);
+
+            liveEmit.fail(new Error("bypass-linger"));
+            const f2Exit = yield* Fiber.await(f2);
+
+            expect(Exit.isFailure(f2Exit)).toBe(true);
+            expect(yield* Ref.get(releasesRef)).toBe(2);
           }),
-        ),
+        ).pipe(Effect.provide(TestClock.layer())),
       );
-
-      expect(await rtB.runPromise(Ref.get(lingerClosedRef))).toBe(true);
-      expect(lingerHub).toBeDefined();
 
       await rtA.dispose();
       await rtB.dispose();

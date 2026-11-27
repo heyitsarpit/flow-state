@@ -12,14 +12,14 @@ import {
 } from "../../../src/index.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
-import { BoardsFake } from "../server/boards.ts";
+import { Boards, BoardsFake } from "../server/boards.ts";
 import { BoardsLive } from "../adapters/boards.ts";
+import { kanbanApp, workspace } from "../app.ts";
 import { moveCard } from "../operations/writes.ts";
 import { Column, Listed } from "../machines/column.ts";
 import { FilterBar } from "../machines/filter-bar.ts";
 import { Presence } from "../machines/presence.ts";
 import { Workspace } from "../machines/workspace.ts";
-import { WorkspaceMachine } from "../machines/workspace.ts";
 
 /**
  * Key schema identifying a subscribed board on the shared WebSocket hub.
@@ -304,7 +304,7 @@ export const BoardWithEventsMachine = machine(BoardWithEvents, ({ S, O }) => ({
 /**
  * Kanban workspace actor ref.
  */
-export const eventsWorkspace = actorRef(WorkspaceMachine, "main");
+export const eventsWorkspace = workspace;
 
 /**
  * Kanban board actor ref helper.
@@ -317,8 +317,8 @@ export const eventsBoard = (id: string) => actorRef(BoardWithEventsMachine, { bo
 export const kanbanEventsApp = app({
   id: "kanban",
   machines: {
-    workspace: WorkspaceMachine,
-    boards: { machine: BoardWithEventsMachine, context: { member: eventsWorkspace } },
+    ...kanbanApp.machines,
+    eventBoards: { machine: BoardWithEventsMachine, context: { member: workspace } },
   },
 });
 
@@ -386,7 +386,23 @@ export const boardDuplicateSessionStory = Story.app(kanbanEventsSetup, {
   .ensure(eventsBoard("roadmap"))
   .world(fakeBoardEvents.live({ board: "roadmap" }, { proof: "ok" }))
   .send(eventsBoard("roadmap"), BoardWithEvents.E.ToggleAudit())
+  .world(fakeBoardEvents.emit({ board: "roadmap" }, { seq: 1, cardId: "c1", column: "doing" }))
   .checkpoint("duplicate-session");
+
+/**
+ * Sample event moving a card to the locked done column.
+ */
+export const moveLockedCardEvent = BoardWithEvents.E.MoveCard({
+  card: "c1",
+  from: "todo",
+  to: "done",
+  title: "Spec",
+});
+
+/**
+ * Sample event toggling the audit stream for duplicate-session testing.
+ */
+export const toggleBoardAuditEvent = BoardWithEvents.E.ToggleAudit();
 
 /**
  * Generated sample seed for `boardEvents` multiplexing, `TABLE` unplacement, and `DuplicateSession`.
@@ -403,10 +419,14 @@ export const kanbanEventsSamples = samplesOf({
     fixtures: ["BoardsFake", "fakeBoardEvents.layer(BoardSocket)"],
   },
   actors: { roadmap: eventsBoard("roadmap") },
-  servers: {},
-  failures: [],
+  servers: { Boards },
+  failures: [
+    Boards.lock({ column: "done" }),
+    fakeBoardEvents.down({ board: "roadmap" }, "ws-drop"),
+    fakeBoardEvents.fail({ board: "roadmap" }, new BoardSocketLost({ code: 1006 })),
+  ],
   landedFailures: [],
-  values: {},
+  values: { moveLockedCardEvent, toggleBoardAuditEvent },
   controls: [
     fakeBoardEvents.live({ board: "roadmap" }, { proof: "ok" }),
     fakeBoardEvents.emit({ board: "roadmap" }, { seq: 1, cardId: "c2", column: "done" }),
@@ -414,10 +434,8 @@ export const kanbanEventsSamples = samplesOf({
   steps: (story) =>
     story
       .ensure(eventsBoard("roadmap"))
-      .send(
-        eventsBoard("roadmap"),
-        BoardWithEvents.E.MoveCard({ card: "c1", from: "todo", to: "doing", title: "Spec" }),
-      )
+      .send(eventsBoard("roadmap"), moveLockedCardEvent)
+      .send(eventsBoard("roadmap"), toggleBoardAuditEvent)
       .send(eventsBoard("roadmap"), BoardWithEvents.E.ShowTable())
       .send(eventsBoard("roadmap"), BoardWithEvents.E.ShowBoard()),
 });

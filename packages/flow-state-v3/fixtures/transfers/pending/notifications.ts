@@ -23,10 +23,13 @@ import {
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
-import { BankFake } from "../server/layer.ts";
+import { AccountsLive, AvailableLive } from "../adapters/accounts.ts";
 import { BankLive } from "../adapters/bank.ts";
+import { bankAll } from "../app.ts";
 import { Bills } from "../machines/customer.ts";
-import { TransfersMachine } from "../machines/transfers.ts";
+import { DepositsFake, DepositsLive } from "../machines/deposit.ts";
+import { Bank } from "../server/bank.ts";
+import { AccountsFake, AvailableFake, BankFake } from "../server/layer.ts";
 
 /**
  * One account notification event pushed from the notifications server.
@@ -311,7 +314,7 @@ export const NotifiedCustomerMachine = machine(NotifiedCustomer, ({ S, O }) => (
  */
 export const notifiedBankApp = app({
   id: "bank",
-  machines: { transfers: TransfersMachine, customer: NotifiedCustomerMachine },
+  machines: { ...bankAll.machines, notifiedCustomer: NotifiedCustomerMachine },
 });
 
 /**
@@ -321,6 +324,9 @@ export const notifiedBankSetup = runtimeSetup({
   app: notifiedBankApp,
   services: Layer.mergeAll(
     BankLive("https://bank.example"),
+    AccountsLive("https://accounts.example"),
+    AvailableLive("https://accounts.example"),
+    DepositsLive("https://deposits.example"),
     NoticesEventSourceLive("https://bank.example/notices"),
     layerIndexedDb(),
   ),
@@ -339,11 +345,34 @@ export const notifiedCustomer = actorRef(NotifiedCustomerMachine, "me");
 export const fakeNotifications = Fake.stream(notifications);
 
 /**
+ * Sample event choosing the primary account for notifications.
+ */
+export const choosePrimaryAccount = NotifiedCustomer.E.Choose({ account: "acct-1" });
+
+/**
+ * Sample event rewinding notifications bookmark to sequence 0.
+ */
+export const rewindNotificationsToZero = NotifiedCustomer.E.Rewind({ account: "acct-1", seq: 0 });
+
+/**
+ * Sample event requesting manual refetch of account notifications.
+ */
+export const resubscribeNotices = NotifiedCustomer.E.Resubscribe();
+
+const bankNoticeFixtures = [
+  BankFake,
+  AccountsFake,
+  AvailableFake,
+  DepositsFake,
+  fakeNotifications.layer(NoticesApi),
+];
+
+/**
  * Story: live delivery persists seq bookmark across reload, repairs missed head via `catchUp`, and restores after `Flapping`.
  */
 export const notificationsReconnectStory = Story.app(notifiedBankSetup, {
   id: "bank/notifications-reconnect",
-  fixtures: [BankFake, fakeNotifications.layer(NoticesApi)],
+  fixtures: bankNoticeFixtures,
   runRules,
 })
   .ensure(notifiedCustomer)
@@ -368,7 +397,7 @@ export const notificationsReconnectStory = Story.app(notifiedBankSetup, {
  */
 export const notificationsBookmarkRewindStory = Story.app(notifiedBankSetup, {
   id: "bank/notifications-rewind",
-  fixtures: [BankFake, fakeNotifications.layer(NoticesApi)],
+  fixtures: bankNoticeFixtures,
   runRules,
 })
   .ensure(notifiedCustomer)
@@ -400,18 +429,28 @@ export const notificationsSamples = samplesOf({
   id: "transfers-notifications",
   story: Story.app(notifiedBankSetup, {
     id: "transfers-notifications/samples",
-    fixtures: [BankFake, fakeNotifications.layer(NoticesApi)],
+    fixtures: bankNoticeFixtures,
     runRules,
   }),
   names: {
     setup: "notifiedBankSetup",
-    fixtures: ["BankFake", "fakeNotifications.layer(NoticesApi)"],
+    fixtures: [
+      "BankFake",
+      "AccountsFake",
+      "AvailableFake",
+      "DepositsFake",
+      "fakeNotifications.layer(NoticesApi)",
+    ],
   },
   actors: { notifiedCustomer },
-  servers: {},
-  failures: [],
+  servers: { Bank },
+  failures: [
+    Bank.limit({ cents: 0 }),
+    fakeNotifications.down({ account: "acct-1" }, "connection-lost"),
+    fakeNotifications.fail({ account: "acct-1" }, new FeedDownError({ reason: "connection-lost" })),
+  ],
   landedFailures: [],
-  values: {},
+  values: { choosePrimaryAccount, rewindNotificationsToZero, resubscribeNotices },
   controls: [
     fakeNotifications.live({ account: "acct-1" }, { proof: "ok" }),
     fakeNotifications.emit({ account: "acct-1" }, { seq: 1, id: "n1", body: "Opened" }),
@@ -419,6 +458,7 @@ export const notificationsSamples = samplesOf({
   steps: (story) =>
     story
       .ensure(notifiedCustomer)
-      .send(notifiedCustomer, NotifiedCustomer.E.Choose({ account: "acct-1" }))
-      .send(notifiedCustomer, NotifiedCustomer.E.Resubscribe()),
+      .send(notifiedCustomer, choosePrimaryAccount)
+      .send(notifiedCustomer, rewindNotificationsToZero)
+      .send(notifiedCustomer, resubscribeNotices),
 });

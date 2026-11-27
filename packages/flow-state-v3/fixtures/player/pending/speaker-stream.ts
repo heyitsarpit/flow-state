@@ -14,8 +14,9 @@ import {
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { SpeakerFake } from "../server/layer.ts";
+import { Speaker as SpeakerServer } from "../server/speaker.ts";
 import { SpeakerHttp } from "../adapters/speaker.ts";
-import { PlayerMachine } from "../machines/player.ts";
+import { musicHome } from "../app.ts";
 
 /**
  * Current state pushed from a speaker device.
@@ -220,7 +221,7 @@ export const SpeakerMonitorMachine = machine(SpeakerMonitor, ({ S, O }) => ({
 export const musicWithSpeakerApp = app({
   id: "music",
   machines: {
-    player: PlayerMachine,
+    ...musicHome.machines,
     speaker: SpeakerMachine,
     monitor: SpeakerMonitorMachine,
   },
@@ -300,7 +301,25 @@ export const speakerIgnoreAbortDisposeStory = Story.app(musicWithSpeakerSetup, {
   .send(loungeSpeaker, Speaker.E.Mute())
   .advance("6 seconds")
   .checkpoint("still-overdue")
-  .world(fakeSpeakerState.close({ room: "lounge" }));
+  .disposeRuntime()
+  .checkpoint("disposed")
+  .world(fakeSpeakerState.close({ room: "lounge" }))
+  .checkpoint("settled");
+
+/**
+ * Sample event muting the lounge speaker.
+ */
+export const muteSpeakerEvent = Speaker.E.Mute();
+
+/**
+ * Sample event unmuting the lounge speaker.
+ */
+export const unmuteSpeakerEvent = Speaker.E.Unmute();
+
+/**
+ * Sample event toggling the second monitor holder.
+ */
+export const toggleDualMonitorEvent = SpeakerMonitor.E.ToggleSecondHolder();
 
 /**
  * Generated sample seed for `speakerState` shared-holder and disconnect scenarios.
@@ -317,19 +336,23 @@ export const speakerStreamSamples = samplesOf({
     fixtures: ["SpeakerFake", "fakeSpeakerState.layer(SpeakerStreamApi)"],
   },
   actors: { loungeSpeaker, loungeSpeakerMonitor },
-  servers: {},
-  failures: [],
+  servers: { Speaker: SpeakerServer },
+  failures: [
+    SpeakerServer.block({ trackId: "t1" }),
+    fakeSpeakerState.down({ room: "lounge" }),
+    fakeSpeakerState.fail({ room: "lounge" }, new SpeakerLost()),
+  ],
   landedFailures: [],
-  values: {},
+  values: { muteSpeakerEvent, unmuteSpeakerEvent, toggleDualMonitorEvent },
   controls: [
     fakeSpeakerState.live({ room: "lounge" }, { proof: "s1" }),
     fakeSpeakerState.emit({ room: "lounge" }, { trackId: "t1", playing: true, volume: 40 }),
-    fakeSpeakerState.down({ room: "lounge" }),
   ],
   steps: (story) =>
     story
       .ensure(loungeSpeaker)
       .ensure(loungeSpeakerMonitor)
-      .send(loungeSpeaker, Speaker.E.Mute())
-      .send(loungeSpeaker, Speaker.E.Unmute()),
+      .send(loungeSpeaker, muteSpeakerEvent)
+      .send(loungeSpeaker, unmuteSpeakerEvent)
+      .send(loungeSpeakerMonitor, toggleDualMonitorEvent),
 });

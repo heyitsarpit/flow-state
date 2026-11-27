@@ -1,5 +1,17 @@
-import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect";
-import { describe, expect, it, vi } from "vite-plus/test";
+import {
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Schema,
+  Stream,
+} from "effect";
+import { TestClock } from "effect/testing";
+import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../../fixtures/rules.ts";
 import { attachInspector } from "../../../src/host/inspect.ts";
 import { Evidence } from "../../../src/host/internals.ts";
@@ -173,8 +185,9 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
     expect(run.end.read(ref)?.memory.gaps).toEqual([]);
   });
 
-  it("Streams R3, R6, I2: Waiting waits until ALL predecessor releasingCalls settle (no Refetch reset) and preserves reconnectAttempt across Waiting -> Connecting", async () => {
+  it("Streams R3, R6, I2: Waiting waits until ALL predecessor releasingCalls settle across Reconnect and preserves reconnectAttempt into Connecting -> Flapping", async () => {
     const { Feed, stream } = await import("../../../src/index.ts");
+    const { buildRuntime, Host, tabClock } = await import("../../../src/host/internals.ts");
 
     class WaitingErr extends Schema.TaggedError<WaitingErr>()("WaitingErr", {}) {}
 
@@ -200,7 +213,7 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
       delivers: "every",
       position: "seq",
       reconnect: {
-        schedule: { base: Duration.millis(50), factor: 2, max: Duration.seconds(1), attempts: 2 },
+        schedule: { base: Duration.millis(20), factor: 1, max: Duration.millis(50), attempts: 2 },
       },
       idleTime: Duration.seconds(10),
       subscribe: (_input, { attempt }) =>
@@ -211,7 +224,7 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
     const Def = definition({
       id: "Fsm/WaitingSet",
       states: ["READY"],
-      events: { Refetch: {} },
+      events: {},
       internalEvents: { Got: { seq: Schema.Number }, Gap: {}, Err: { tag: Schema.String } },
       memory: {
         seqs: Flow.initial(Schema.Array(Schema.Number), []),
@@ -238,13 +251,13 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
       default: S.READY,
       states: { READY: { activities: [O.feed.subscribe(() => ({ room: "r1" }))] } },
       on: {
-        Refetch: { actions: [O.feed.refetch(() => ({ room: "r1" }))] },
         Got: { updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }) },
         Gap: {},
         Err: { updateMemory: ({ event, memory }) => ({ errors: [...memory.errors, event.tag] }) },
       },
     }));
 
+    const triggerCall1Fail = Deferred.makeUnsafe<void>();
     const call1ReleaseGate = Deferred.makeUnsafe<void>();
     const catchUp1Started = Deferred.makeUnsafe<void>();
     const catchUp1ReleaseGate = Deferred.makeUnsafe<void>();
@@ -261,7 +274,14 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
         if (attempt === 1) {
           return Stream.unwrap(
             Effect.acquireRelease(
-              Effect.succeed(Stream.concat(Stream.succeed(Feed.live({ head: 2 })), Stream.never)),
+              Effect.succeed(
+                Stream.concat(
+                  Stream.succeed(Feed.live({ head: 2 })),
+                  Stream.unwrap(
+                    Effect.as(Deferred.await(triggerCall1Fail), Stream.fail(new WaitingErr())),
+                  ),
+                ),
+              ),
               () => Effect.uninterruptible(Deferred.await(call1ReleaseGate)),
             ),
           );
@@ -285,46 +305,74 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
         ),
     });
 
-    const runtime = runtimeSetup({
-      app: app({ id: "waiting-multi", machines: { m: M } }),
-      services: waitingLayer,
-    }).construct();
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "1".padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- fails test cleanly if TestClock drain loops
+        throw new Error("waiting test loop did not settle");
+      },
+    );
+
+    const { runtime } = buildRuntime(
+      { app: app({ id: "waiting-multi", machines: { m: M } }), services: waitingLayer },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
 
     try {
-      await Effect.runPromise(runtime.ready());
+      tab.perform(runtime.ready());
       const ref = actorRef(M, "w");
       const actor = runtime.ensureActor(ref);
 
-      await Effect.runPromise(Deferred.await(catchUp1Started));
+      tab.settle();
+      expect(openedAttempts).toEqual([0]);
+
+      tab.perform(TestClock.adjust(Duration.millis(50)));
+      tab.perform(Deferred.await(catchUp1Started));
+      expect(openedAttempts).toEqual([0, 1]);
       expect(
         Option.map(actor.getSnapshot(), (s) => Def.O.feed.get(s.operations, { room: "r1" })),
       ).toEqual(Option.some(Option.some(expect.objectContaining({ connection: "Repairing" }))));
 
-      actor.send(Def.E.Refetch());
-      await Effect.runPromise(Effect.yieldNow);
+      Deferred.doneUnsafe(triggerCall1Fail, Exit.void);
+      tab.settle();
+      tab.perform(TestClock.adjust(Duration.millis(50)));
 
+      expect(openedAttempts).toEqual([0, 1]);
       expect(
         Option.map(actor.getSnapshot(), (s) => Def.O.feed.get(s.operations, { room: "r1" })),
       ).toEqual(Option.some(Option.some(expect.objectContaining({ connection: "Waiting" }))));
 
       Deferred.doneUnsafe(catchUp1ReleaseGate, Exit.void);
-      await Effect.runPromise(Effect.yieldNow);
+      tab.settle();
 
+      expect(openedAttempts).toEqual([0, 1]);
       expect(
         Option.map(actor.getSnapshot(), (s) => Def.O.feed.get(s.operations, { room: "r1" })),
       ).toEqual(Option.some(Option.some(expect.objectContaining({ connection: "Waiting" }))));
 
       Deferred.doneUnsafe(call1ReleaseGate, Exit.void);
-      await Effect.runPromise(Effect.yieldNow);
+      tab.settle();
 
-      expect(openedAttempts).toContain(2);
+      expect(openedAttempts).toEqual([0, 1, 2]);
       const endSnap = Option.getOrThrow(actor.getSnapshot());
 
       expect(endSnap.memory.errors).toContain("Flapping");
+      expect(endSnap.memory.errors).not.toContain("Interrupted");
     } finally {
+      Deferred.doneUnsafe(triggerCall1Fail, Exit.void);
       Deferred.doneUnsafe(catchUp1ReleaseGate, Exit.void);
       Deferred.doneUnsafe(call1ReleaseGate, Exit.void);
-      await Effect.runPromise(runtime.dispose());
+      tab.perform(runtime.dispose());
     }
   });
 
@@ -407,8 +455,8 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
   });
 });
 
-describe("Streams R7, R8, Q1 A, Q5 A, I3, I4, I8, I9, I10: Silent, Flapping, Closed, ReleaseOverdue, and Refused", () => {
-  it("Streams R8, Q1 A, Q5 A, I9: idleTime triggers silent Reconnecting first; zero-data Live exhausts to Silent with zero alarms in Flapping; network online reopens Flapping via ConnectionRestored; Feed.down w/o reconnect -> Closed", async () => {
+describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, ReleaseOverdue, and Refused", () => {
+  it("Streams R8, I9: idleTime triggers silent Reconnecting first; zero-data Live exhausts to Silent with zero alarms in Flapping; network online reopens Flapping via ConnectionRestored; Feed.down w/o reconnect -> Closed", async () => {
     const { contract: reconn } = await buildFeed({
       withCatchUp: false,
       idleSeconds: 5,
@@ -667,12 +715,30 @@ describe("Streams R7, R8, Q1 A, Q5 A, I3, I4, I8, I9, I10: Silent, Flapping, Clo
         ),
     });
 
-    vi.useFakeTimers();
+    const { buildRuntime, Host, tabClock } = await import("../../../src/host/internals.ts");
 
-    const dispRt = runtimeSetup({
-      app: app({ id: "dispose-overdue-rt", machines: { m: SM } }),
-      services: disposeGateLayer,
-    }).construct();
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "2".padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        // oxlint-disable-next-line lint-bomb/no-throw-in-core -- fails test cleanly if TestClock drain loops
+        throw new Error("dispose overdue test loop did not settle");
+      },
+    );
+
+    const { runtime: dispRt } = buildRuntime(
+      { app: app({ id: "dispose-overdue-rt", machines: { m: SM } }), services: disposeGateLayer },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
 
     const disposalInspects: Array<boolean> = [];
 
@@ -683,29 +749,35 @@ describe("Streams R7, R8, Q1 A, Q5 A, I3, I4, I8, I9, I10: Silent, Flapping, Clo
     });
 
     try {
-      await Effect.runPromise(dispRt.ready());
+      tab.perform(dispRt.ready());
       const a = dispRt.ensureActor(actorRef(SM, "sd"));
 
-      await Effect.runPromise(Effect.yieldNow);
       a.send(SDef.E.Stop());
+      tab.settle();
 
-      let disposeDone = false;
+      const dispCheck = tab.perform(
+        Effect.gen(function* () {
+          const fiber = yield* Effect.forkChild(Effect.exit(dispRt.dispose()));
 
-      const disposePromise = Effect.runPromise(dispRt.dispose()).then(() => {
-        disposeDone = true;
-      });
+          yield* Effect.yieldNow;
+          yield* TestClock.adjust(Duration.sum(RuntimeDefaults.disposalBound, Duration.millis(50)));
 
-      await vi.advanceTimersByTimeAsync(5500);
-      await Effect.runPromise(Effect.yieldNow);
+          const stalledWhileUnreleased = Option.isNone(fiber.pollUnsafe());
 
-      expect(disposeDone).toBe(false);
+          Deferred.doneUnsafe(releaseGate, Exit.void);
+
+          const finishedExit = yield* Fiber.join(fiber);
+
+          return { stalledWhileUnreleased, finished: Exit.isSuccess(finishedExit) };
+        }),
+      );
+
+      expect(dispCheck).toEqual(
+        Option.some(Exit.succeed({ stalledWhileUnreleased: true, finished: true })),
+      );
       expect(disposalInspects.length).toBeGreaterThanOrEqual(1);
-
-      Deferred.doneUnsafe(releaseGate, Exit.void);
-      await disposePromise;
-      expect(disposeDone).toBe(true);
     } finally {
-      vi.useRealTimers();
+      Deferred.doneUnsafe(releaseGate, Exit.void);
       stopInspect();
       expect(Evidence).toBeDefined();
     }
@@ -785,13 +857,11 @@ describe("Streams R7, R8, Q1 A, Q5 A, I3, I4, I8, I9, I10: Silent, Flapping, Clo
               Feed.live({ proof: "ok" }),
               { seq: 1, text: "a" },
               { seq: 2, text: "denied" },
-              { seq: 3, text: "b" },
             ])
           : Stream.fromIterable([
-              Feed.live({ head: 4 }),
+              Feed.live({ head: 3 }),
               { seq: 2, text: "stale-denied" },
-              { seq: 3, text: "stale-accepted" },
-              { seq: 4, text: "fresh-after-reload" },
+              { seq: 3, text: "fresh-after-reload" },
             ]);
       },
     });
@@ -806,11 +876,13 @@ describe("Streams R7, R8, Q1 A, Q5 A, I3, I4, I8, I9, I10: Silent, Flapping, Clo
       { id: "streams/delivery-denied-advances-bookmark", fixtures: [portFixture], runRules },
     )
       .ensure(ref)
+      .checkpoint("before-reload")
       .reload()
       .run();
 
-    expect(observedFroms).toEqual([Option.none(), Option.some(3)]);
-    expect(run.end.read(ref)?.memory.accepted).toEqual([1, 3, 4]);
+    expect(observedFroms).toEqual([Option.none(), Option.some(2)]);
+    expect(run.checkpoints["before-reload"]!.read(ref)?.memory.accepted).toEqual([1]);
+    expect(run.end.read(ref)?.memory.accepted).toEqual([1, 3]);
     expect(run.evidence.some((e) => e._tag === "DeliveryDenied")).toBe(true);
     expect(run.evidence.filter((e) => e._tag === "Issue")).toEqual([]);
   });

@@ -13,12 +13,13 @@ import {
 } from "../../../src/index.ts";
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
+import { Docs } from "../server/docs.ts";
 import { DocsFake, ImagesFake } from "../server/layer.ts";
 import { DocsLive } from "../adapters/docs.ts";
 import { ImagesLive } from "../adapters/images.ts";
+import { sectionsApp } from "../grown-app.ts";
 import { document } from "../operations/reads.ts";
 import { save } from "../operations/writes.ts";
-import { LibraryMachine } from "../machines/library.ts";
 import { Section } from "../machines/section.ts";
 
 /**
@@ -295,8 +296,8 @@ export const planWithOps = actorRef(DocumentWithOpsMachine, { id: "doc-1" });
 export const draftOpsApp = app({
   id: "draft",
   machines: {
-    library: LibraryMachine,
-    document: DocumentWithOpsMachine,
+    ...sectionsApp.machines,
+    collabDocument: DocumentWithOpsMachine,
   },
 });
 
@@ -321,7 +322,7 @@ export const draftOpsSetup = runtimeSetup({
 export const fakeDraftOps = Fake.stream(opsStream);
 
 /**
- * Story: loading `document`, collaborating while saving concurrently (`JoinEditor`, local `SaveDoc`, collaborator `ops`), and missed gap recovery.
+ * Story: loading `document`, collaborating while `save` is held in flight (`Docs.save.hold()`), then completing `save` (`revision: 2`).
  */
 export const draftCollaborateAndSaveStory = Story.app(draftOpsSetup, {
   id: "draft/ops-collaborate-and-save",
@@ -333,8 +334,11 @@ export const draftCollaborateAndSaveStory = Story.app(draftOpsSetup, {
   .send(planWithOps, DocumentWithOps.E.Open())
   .send(planWithOps, DocumentWithOps.E.JoinEditor({ name: "ada" }))
   .world(fakeDraftOps.live({ docId: "doc-1" }, { proof: "ok" }))
-  .world(fakeDraftOps.emit({ docId: "doc-1" }, { seq: 1, author: "ada", patch: "+collab" }))
+  .world(Docs.save.hold())
   .send(planWithOps, DocumentWithOps.E.SaveDoc({ body: "merged-body" }))
+  .world(fakeDraftOps.emit({ docId: "doc-1" }, { seq: 1, author: "ada", patch: "+collab" }))
+  .checkpoint("collab-while-saving")
+  .world(Docs.save.release())
   .checkpoint("saved-with-collab");
 
 /**
@@ -367,6 +371,7 @@ export const draftWipeVsClearStory = Story.app(draftOpsSetup, {
   .send(planWithOps, DocumentWithOps.E.ClearOpsInPlace())
   .checkpoint("cleared-in-place")
   .send(planWithOps, DocumentWithOps.E.ArchiveAndWipe())
+  .checkpoint("wiped-on-release")
   .send(planWithOps, DocumentWithOps.E.Reopen())
   .world(fakeDraftOps.live({ docId: "doc-1" }, { head: 2 }))
   .world(
@@ -379,6 +384,24 @@ export const draftWipeVsClearStory = Story.app(draftOpsSetup, {
       }),
     ),
   );
+
+/**
+ * Sample event adding Ada to the document's collaborators.
+ */
+export const joinEditorEvent = DocumentWithOps.E.JoinEditor({ name: "ada" });
+
+/**
+ * Sample event saving the edited document body.
+ */
+export const saveCollabEvent = DocumentWithOps.E.SaveDoc({ body: "merged-draft" });
+
+/**
+ * Sample event switching document key while retaining previous ops.
+ */
+export const switchKeyKeepOpsEvent = DocumentWithOps.E.SwitchDocKey({
+  docId: "doc-2",
+  clearOps: false,
+});
 
 /**
  * Generated sample seed for collaborative `ops`, `Collaborators`, and `FillsOtherKey` transitions.
@@ -395,10 +418,14 @@ export const draftOpsSamples = samplesOf({
     fixtures: ["DocsFake", "ImagesFake", "fakeDraftOps.layer(DraftOpsApi)"],
   },
   actors: { planWithOps },
-  servers: {},
-  failures: [],
+  servers: { Docs },
+  failures: [
+    Docs.edit({ id: "doc-1", body: "server-conflict" }),
+    fakeDraftOps.down({ docId: "doc-1" }, "disconnect"),
+    fakeDraftOps.fail({ docId: "doc-1" }, new OpsStreamError({ why: "closed" })),
+  ],
   landedFailures: [],
-  values: {},
+  values: { joinEditorEvent, saveCollabEvent, switchKeyKeepOpsEvent },
   controls: [
     fakeDraftOps.live({ docId: "doc-1" }, { proof: "ok" }),
     fakeDraftOps.emit({ docId: "doc-1" }, { seq: 1, author: "ada", patch: "+a" }),
@@ -406,7 +433,11 @@ export const draftOpsSamples = samplesOf({
   steps: (story) =>
     story
       .ensure(planWithOps)
+      .send(planWithOps, DocumentWithOps.E.LoadDoc())
       .send(planWithOps, DocumentWithOps.E.Open())
+      .send(planWithOps, joinEditorEvent)
+      .send(planWithOps, saveCollabEvent)
+      .send(planWithOps, switchKeyKeepOpsEvent)
       .send(planWithOps, DocumentWithOps.E.ClearOpsInPlace())
       .send(planWithOps, DocumentWithOps.E.ArchiveAndWipe())
       .send(planWithOps, DocumentWithOps.E.Reopen()),

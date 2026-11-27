@@ -1,8 +1,17 @@
-import { Context, Duration, Effect, Option, Schema, SchemaGetter, Stream } from "effect";
+import {
+  Context,
+  Duration,
+  Effect,
+  Option,
+  Predicate,
+  Schema,
+  SchemaGetter,
+  Stream,
+} from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../../fixtures/rules.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorKey, CATALOG, findingsOf } from "../../../src/host/internals.ts";
+import { actorKey, CATALOG, Evidence, findingsOf } from "../../../src/host/internals.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -476,7 +485,7 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     expect("CorruptBookmark" in CATALOG && CATALOG.CorruptBookmark.report).toBe(true);
     expect("UnencodableValue" in CATALOG && CATALOG.UnencodableValue.report).toBe(true);
     expect("ReleaseOverdue" in CATALOG).toBe(true);
-    expect("InvalidUpdate" in CATALOG).toBe(true);
+    expect(Predicate.isFunction(Evidence.InvalidUpdate)).toBe(true);
   });
 
   it("Streams R6, R11, T6: DuplicateSession passes admission, and persisted signature/stamp changes when stream delivers/position/output changes", async () => {
@@ -514,7 +523,29 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
       subscribe: () => Stream.empty,
     });
 
-    const makeEveryMachine = (s: typeof f1 | typeof f2) => {
+    const fPosRev = v3.stream({
+      id: "Stamp/Feed",
+      input: { room: Schema.String },
+      output: { seq: Schema.Number, rev: Schema.Number },
+      key: ["room"],
+      services: [],
+      delivers: "every",
+      position: "rev",
+      subscribe: () => Stream.empty,
+    });
+
+    const fPosSeq = v3.stream({
+      id: "Stamp/Feed",
+      input: { room: Schema.String },
+      output: { seq: Schema.Number, rev: Schema.Number },
+      key: ["room"],
+      services: [],
+      delivers: "every",
+      position: "seq",
+      subscribe: () => Stream.empty,
+    });
+
+    const makeEveryMachine = (s: typeof f1 | typeof f2 | typeof fPosRev | typeof fPosSeq) => {
       const D = definition({
         id: "Stamp/Host",
         persist: true,
@@ -568,6 +599,8 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
 
     const M1 = makeEveryMachine(f1);
     const M2 = makeEveryMachine(f2);
+    const MPosSeq = makeEveryMachine(fPosSeq);
+    const MPosRev = makeEveryMachine(fPosRev);
 
     const D3 = definition({
       id: "Stamp/Host",
@@ -597,8 +630,8 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     }));
 
     const recordDigestFor = async (
-      m: typeof M1 | typeof M2 | typeof M3,
-      s: typeof f1 | typeof f2 | typeof f3,
+      m: typeof M1 | typeof M2 | typeof M3 | typeof MPosSeq | typeof MPosRev,
+      s: typeof f1 | typeof f2 | typeof f3 | typeof fPosSeq | typeof fPosRev,
     ) => {
       const ref = actorRef(m, "id1");
       const fake = Fake.stream(s);
@@ -610,7 +643,11 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
           scope: "stamp-probe",
           persistence: { captureMs: 0 },
         }),
-        { id: `streams/stamp-probe/${s.delivers}`, fixtures: [fake.layer()], runRules },
+        {
+          id: `streams/stamp-probe/${s.delivers}/${s.position ?? "none"}`,
+          fixtures: [fake.layer()],
+          runRules,
+        },
       )
         .ensure(ref)
         .run();
@@ -625,9 +662,13 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     const digest1 = await recordDigestFor(M1, f1);
     const digest2 = await recordDigestFor(M2, f2);
     const digest3 = await recordDigestFor(M3, f3);
+    const digestPosSeq = await recordDigestFor(MPosSeq, fPosSeq);
+    const digestPosRev = await recordDigestFor(MPosRev, fPosRev);
 
     expect(digest1).toBeDefined();
     expect(digest1).not.toBe(digest2);
     expect(digest1).not.toBe(digest3);
+    expect(digestPosSeq).toBeDefined();
+    expect(digestPosSeq).not.toBe(digestPosRev);
   });
 });

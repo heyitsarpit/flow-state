@@ -1,10 +1,20 @@
-import { Option, Schema } from "effect";
+import { Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../../fixtures/rules.ts";
+import { actorKey } from "../../../src/host/internals.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { actorRef, app, definition, machine, runtimeSetup } from "../../../src/index.ts";
 
-describe("Streams R16, T4: Step-11 Fixture Scenarios across all 7 apps + UnplacedStream", () => {
+const EnvelopeBody = Schema.fromJsonString(
+  Schema.Struct({
+    format: Schema.Number,
+    body: Schema.Record(Schema.String, Schema.Unknown),
+  }),
+);
+
+const decodeEnvelope = Schema.decodeUnknownSync(EnvelopeBody);
+
+describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStream", () => {
   it("Streams R4, R16, T4: sync/headPushes updates RepoWithPush, drops on disconnect keeping last, clears drop on reconnect, and exercises headPushesVsPollStory", async () => {
     const syncFix = await import("../../../fixtures/sync/pending/head-pushes.ts");
     const liveRun = await syncFix.headPushesLiveUpdateStory.run();
@@ -76,6 +86,12 @@ describe("Streams R16, T4: Step-11 Fixture Scenarios across all 7 apps + Unplace
         (i) => i.code === "ReleaseOverdue",
       ),
     ).toBe(true);
+    expect(ignoreAbortRun.checkpoints["disposed"]!.read(playerFix.loungeSpeaker)?.issues).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: "ReleaseOverdue" })]),
+    );
+    expect(ignoreAbortRun.checkpoints["settled"]!.read(playerFix.loungeSpeaker)?.issues).toEqual(
+      [],
+    );
   });
 
   it("Streams R6, R8, R10, R16, T3, T4: home/liveReadings (latest + Feed.multiplex + dropAt + 256 rooms + >1,024 burst + UnplacedStream + ReleaseOverdue) and roomAlerts (Feed.live proof + missed)", async () => {
@@ -124,10 +140,7 @@ describe("Streams R16, T4: Step-11 Fixture Scenarios across all 7 apps + Unplace
 
     const scaleRun = await Story.app(homeFix.homeLiveReadingsSetup, {
       id: "home/live-readings-scale-256-and-1100",
-      fixtures: [
-        homeFix.fakeLiveReadings.layer(homeFix.HomeReadingsSocket),
-        homeFix.fakeRoomAlerts.layer(homeFix.RoomAlertsApi),
-      ],
+      fixtures: homeFix.homeStreamFixtures,
       runRules,
     })
       .ensure(homeFix.multiRoomMonitor)
@@ -152,10 +165,7 @@ describe("Streams R16, T4: Step-11 Fixture Scenarios across all 7 apps + Unplace
 
     const alertsMissedRun = await Story.app(homeFix.homeLiveReadingsSetup, {
       id: "home/room-alerts-proof-and-missed",
-      fixtures: [
-        homeFix.fakeLiveReadings.layer(homeFix.HomeReadingsSocket),
-        homeFix.fakeRoomAlerts.layer(homeFix.RoomAlertsApi),
-      ],
+      fixtures: homeFix.homeStreamFixtures,
       runRules,
     })
       .ensure(homeFix.kitchenReadingsRoom)
@@ -184,16 +194,26 @@ describe("Streams R16, T4: Step-11 Fixture Scenarios across all 7 apps + Unplace
         { board: "roadmap" },
       ),
     ).toEqual(Option.none());
+    expect(
+      Option.isSome(
+        kanbanFix.BoardWithEvents.O.boardEvents.get(
+          uRun.checkpoints["back-in-board"]!.read(kanbanFix.eventsBoard("roadmap"))!.operations,
+          { board: "roadmap" },
+        ),
+      ),
+    ).toBe(true);
     expect(dRun.evidence.some((e) => e._tag === "Reported" && e.code === "DuplicateSession")).toBe(
       true,
     );
+    expect(dRun.end.read(kanbanFix.eventsBoard("roadmap"))?.memory.auditCount).toBe(1);
   });
 
-  it("Streams R8, R12, I8, R16, T4: chat streams recover Flapping on online, halt poison pill on Refused, host Presence under Hub with dropAt, and sustain reply across ask -> reload -> resume -> stop", async () => {
+  it("Streams R8, R12, I8, R16, T4: chat streams recover Flapping on online, halt poison pill on Refused, host Presence under Hub with drop.at, verify T ask + S reply reload, and cover catchUp/missed/ReleaseOverdue", async () => {
     const chatFix = await import("../../../fixtures/chat/pending/chat-streams.ts");
     const flapRun = await chatFix.chatMessagesFlappingStory.run();
     const poisonRun = await chatFix.chatPoisonPillRefusedStory.run();
     const fullRun = await chatFix.chatPresenceAndReplyStory.run();
+    const catchUpOverdueRun = await chatFix.chatMessagesCatchUpMissedAndOverdueStory.run();
 
     expect(
       flapRun.end.read(chatFix.generalStreamThread)?.memory.messages.map((m) => m.id),
@@ -203,8 +223,31 @@ describe("Streams R16, T4: Step-11 Fixture Scenarios across all 7 apps + Unplace
     ).toEqual(["m-1"]);
     expect(poisonRun.evidence.some((e) => e._tag === "Refused")).toBe(true);
     expect(
+      fullRun.checkpoints["presence-live"]!.read(chatFix.chatStreamsHub)?.memory.presence,
+    ).toEqual(expect.objectContaining({ typing: ["ada"] }));
+    expect(
+      fullRun.checkpoints["presence-dropped"]!.read(chatFix.chatStreamsHub)?.memory.presence,
+    ).toEqual(expect.objectContaining({ typing: [], notice: "Closed" }));
+    expect(
+      chatFix.PresenceMonitor.O.presence.get(
+        fullRun.checkpoints["presence-dropped"]!.read(chatFix.dmPresenceMonitor)!.operations,
+        { thread: "dm-1" },
+      ),
+    ).toEqual(
+      Option.some(
+        expect.objectContaining({
+          value: undefined,
+          drop: expect.objectContaining({ at: expect.any(Number) }),
+          last: expect.objectContaining({ value: { typing: ["grace"] } }),
+        }),
+      ),
+    );
+    expect(
       fullRun.evidence.some((e) => e._tag === "Reported" && e.code === "DuplicateSession"),
     ).toBe(true);
+    expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.assistantAnswer).toContain(
+      "Summarize",
+    );
     expect(fullRun.end.read(chatFix.generalStreamThread)?.memory.answer).toBe("Hi there");
     expect(
       chatFix.ThreadWithStreams.O.messages.get(
@@ -212,20 +255,73 @@ describe("Streams R16, T4: Step-11 Fixture Scenarios across all 7 apps + Unplace
         { thread: "general" },
       ),
     ).toEqual(Option.none());
+    expect(catchUpOverdueRun.end.read(chatFix.generalStreamThread)?.memory.gaps).toEqual([
+      "Lost",
+      "Unproven",
+    ]);
+    expect(
+      catchUpOverdueRun.checkpoints["overdue"]!.read(chatFix.generalStreamThread)?.issues.some(
+        (i) => i.code === "ReleaseOverdue",
+      ),
+    ).toBe(true);
+    expect(
+      catchUpOverdueRun.checkpoints["settled"]!.read(chatFix.generalStreamThread)?.issues,
+    ).toEqual([]);
   });
 
-  it("Streams R2, R16, T4: draft/ops runs Collaborators inside Document with save + collab ops, emits FillsOtherKey, and distinguishes clear vs wipe", async () => {
+  it("Streams R2, R16, T4: draft/ops runs Collaborators inside Document racing Docs.save, emits FillsOtherKey, and distinguishes cleared-in-place (filled: true) vs wiped-on-release (filled: false)", async () => {
     const draftFix = await import("../../../fixtures/draft/pending/ops-stream.ts");
     const collabRun = await draftFix.draftCollaborateAndSaveStory.run();
     const fillsRun = await draftFix.draftFillsOtherKeyStory.run();
     const wipeRun = await draftFix.draftWipeVsClearStory.run();
 
+    const whileSavingSnap = collabRun.checkpoints["collab-while-saving"]!.read(
+      draftFix.planWithOps,
+    )!;
+
+    expect(whileSavingSnap.memory.collaborators.activeEditors).toEqual(["ada"]);
+    expect(whileSavingSnap.memory.ops.map((o) => o.patch)).toEqual(["+collab"]);
+    expect(
+      Option.map(
+        draftFix.DocumentWithOps.O.save.get(whileSavingSnap.operations, { id: "doc-1" }),
+        (r) => r.pending,
+      ),
+    ).toEqual(Option.some(true));
+    expect(collabRun.end.read(draftFix.planWithOps)?.memory.revision).toBe(2);
     expect(collabRun.end.read(draftFix.planWithOps)?.memory.ops.map((o) => o.author)).toEqual([
       "ada",
     ]);
     expect(fillsRun.evidence.some((e) => e._tag === "Reported" && e.code === "FillsOtherKey")).toBe(
       true,
     );
+
+    const docStorageKey = `actor/${actorKey(draftFix.planWithOps)}`;
+
+    const clearedStored =
+      wipeRun.checkpoints["cleared-in-place"]!.records.stored.get(docStorageKey);
+
+    const wipedStored = wipeRun.checkpoints["wiped-on-release"]!.records.stored.get(docStorageKey);
+
+    expect(clearedStored).toBeDefined();
+    expect(wipedStored).toBeDefined();
+
+    const readOpsBookmark = (raw: string) => {
+      const bm = decodeEnvelope(raw).body["bookmarks"];
+
+      if (!Predicate.isObject(bm)) return undefined;
+      const opsMap = bm["ops"];
+
+      if (!Predicate.isObject(opsMap)) return undefined;
+      const entry = opsMap['{"docId":"doc-1"}'];
+
+      return Predicate.isObject(entry) ? entry : undefined;
+    };
+
+    expect(wipeRun.checkpoints["cleared-in-place"]!.read(draftFix.planWithOps)?.memory.ops).toEqual(
+      [],
+    );
+    expect(readOpsBookmark(clearedStored!)?.["filled"]).toBe(true);
+    expect(readOpsBookmark(wipedStored!)?.["filled"]).toBe(false);
     expect(wipeRun.end.read(draftFix.planWithOps)?.memory.ops.map((o) => o.seq)).toEqual([2]);
   });
 

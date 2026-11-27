@@ -15,7 +15,9 @@ import {
 import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
 import { runRules } from "../../rules.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
+import { Git } from "../../services/git/server/git.ts";
 import { GitLive } from "../../services/git/adapters/git.ts";
+import { client, gitWatched } from "../app.ts";
 import { RateLimit } from "../machines/rate-limit.ts";
 import { SyncMachine } from "../machines/sync.ts";
 
@@ -230,7 +232,10 @@ export const RepoWithPushMachine = machine(RepoWithPush, ({ S, E, C, O }) => ({
  */
 export const syncPushApp = app({
   id: "git",
-  machines: { sync: SyncMachine, repo: RepoWithPushMachine },
+  machines: {
+    ...gitWatched.machines,
+    repoWithPush: { machine: RepoWithPushMachine, context: { head: client, cooling: client } },
+  },
 });
 
 /**
@@ -252,7 +257,22 @@ export const mainRepoWithPush = actorRef(RepoWithPushMachine, { repo: "main" });
 /**
  * Sync client actor ref paired with `RepoWithPushMachine`.
  */
-export const syncClientWithPush = actorRef(SyncMachine, "client");
+export const syncClientWithPush = client;
+
+/**
+ * Sample event triggering a repo commit sync.
+ */
+export const pushCommitEvent = RepoWithPush.E.Commit();
+
+/**
+ * Sample event setting the repository access token.
+ */
+export const setPushTokenEvent = RepoWithPush.E.SetToken({ token: "tok-push" });
+
+/**
+ * Sample event peeking the main repository's head.
+ */
+export const peekMainEvent = Sync.E.Peek({ repo: "main" });
 
 /**
  * Deterministic `Fake.stream` handle for `headPushes`.
@@ -306,19 +326,25 @@ export const headPushesSamples = samplesOf({
   }),
   names: { setup: "syncPushSetup", fixtures: ["GitFake", "fakeHeadPushes.layer(SyncPushApi)"] },
   actors: { syncClientWithPush, mainRepoWithPush },
-  servers: {},
-  failures: [],
+  servers: { Git },
+  failures: [
+    Git.rateLimit({ retryAfterMs: 1000 }),
+    Git.outage({}),
+    fakeHeadPushes.down({ repo: "main" }, "socket-drop"),
+    fakeHeadPushes.fail({ repo: "main" }, new PushOffline({ why: "offline" })),
+  ],
   landedFailures: [],
-  values: {},
+  values: { pushCommitEvent, setPushTokenEvent, peekMainEvent },
   controls: [
     fakeHeadPushes.live({ repo: "main" }, { proof: "s1" }),
     fakeHeadPushes.emit({ repo: "main" }, { head: "commit-a" }),
-    fakeHeadPushes.down({ repo: "main" }, "socket-drop"),
   ],
   steps: (story) =>
     story
       .ensure(syncClientWithPush)
       .ensure(mainRepoWithPush)
-      .send(syncClientWithPush, Sync.E.Peek({ repo: "main" }))
+      .send(mainRepoWithPush, setPushTokenEvent)
+      .send(mainRepoWithPush, pushCommitEvent)
+      .send(syncClientWithPush, peekMainEvent)
       .send(mainRepoWithPush, RepoWithPush.E.Resubscribe()),
 });
