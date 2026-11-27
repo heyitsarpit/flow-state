@@ -143,7 +143,14 @@ requirements
                 into `Down { Interrupted }` (`failure.Interrupted`): instead `resumeAfterPagehide()` emits
                 `Input.PageResumed` so core reconnects interrupted stream sessions (`Waiting` if any releasing call
                 remains, else `Connecting`) and applies `@Q2` `idleGraceMs` re-arm (only non-`Open` close settles
-                unresumed `pagehideCalls` as `Interrupted`). An active stream session does not keep its actor alive: a
+                unresumed `pagehideCalls` as `Interrupted`). A public call (`send` or an offered input) while calls are 
+                parked
+                means the page runs again: it resumes them as `pageshow` does, so a parked stream reopens and never
+                settles `Interrupted` [decided: agent builder 2026-11-28]. Why: settling the parked results there ended
+                the stream `Down { Interrupted }` and dropped it from the resume; keeping streams parked until a
+                `pageshow` that may never come loses the reopen. Reverse: settle parked non-stream results only and
+                keep stream calls parked for `pageshow` (`host/pagehide-calls.ts`). An active stream session does not 
+                keep its actor alive: a
                 free actor with sessions ends at its grace and its calls release as above (@spec.Actors R7)
                 [decided: agent builder 2026-11-28]. Why: a session never finishes, so counting it as work would keep
                 every free actor that places a stream alive for ever, losing its end; @plan.Runtime.O3 names stream

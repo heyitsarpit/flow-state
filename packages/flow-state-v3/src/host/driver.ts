@@ -445,8 +445,9 @@ export const makeDriver = (options: {
       return raise(flowError([lifeRejection(verdict.code, what, what, endedBy(world.life))]));
   };
 
+  // A public call means the page runs again: whatever a pagehide parked resumes as at pageshow.
   const offer = (next: Input, what: string) => {
-    pagehide.drain(true);
+    pagehide.resume();
     check(next, what);
     input(next);
   };
@@ -503,7 +504,7 @@ export const makeDriver = (options: {
           ? admitted(event.walk, event.names, payload)
           : Option.none<Values>();
 
-      pagehide.drain(true);
+      pagehide.resume();
       check(Input.Send({ actor, tag, payload }), `send ${tag} to ${actor.name}`);
 
       // An internal, unknown or invalid event throws InvalidEvent and starts no turn.
