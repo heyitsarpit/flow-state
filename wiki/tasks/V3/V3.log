@@ -632,3 +632,7 @@ note 2026-11-27T18:49:02Z
 
 note 2026-11-27T18:51:19Z
     Resumed V3 run for @task.V3.T25 Phase 2 build (from passed requirements afae84f45) with 150-minute hard-stop timer.
+
+note 2026-11-27T21:14:12Z
+    T25 build wrapped cleanly before 02:51 hard stop: code 6f76f1300 (27/30 stream tests, 261/261 types), Claude handoff
+    on P5.task 17955b07c.
