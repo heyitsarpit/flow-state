@@ -25,7 +25,7 @@ export type Cue = Data.TaggedEnum<{
   Stored: {};
   Refused: {};
   // FLOW_STATE_ALLOW_UNKNOWN: a call's value is the contract's own, mapped when its row is heard.
-  Answered: { channel: Channel; reason: string; value: unknown };
+  Answered: { channel: Channel; reason: string; value: unknown; outcome: boolean };
   DisposalStarts: {};
   BoundPassed: {};
   // An ended instance's release on leave of a head commanded before the turn that ended it.
@@ -108,6 +108,7 @@ export type Move = Data.TaggedEnum<{
     reason: string;
     // FLOW_STATE_ALLOW_UNKNOWN: a call's value is the contract's own, mapped when its row is heard.
     value: unknown;
+    outcome: boolean;
     interrupt: Option.Option<CallId>;
   };
   Impossible: {};
@@ -183,12 +184,12 @@ const displace = (owed: boolean) => (_head: Head, cue: Commit) =>
 
 // How the head's Attempt delivers an ending: a definite failure after an earlier unknown send of
 // the same Attempt is unknown StillUnknown.
-const delivered = (head: Head, channel: Channel, reason: string) => {
+const delivered = (head: Head, channel: Channel, reason: string, outcome: boolean) => {
   const still: Channel = "unknown";
 
   return channel === "failure" && sentBefore(head)
-    ? { channel: still, reason: "StillUnknown" }
-    : { channel, reason };
+    ? { channel: still, reason: "StillUnknown", outcome: false }
+    : { channel, reason, outcome };
 };
 
 // A call's result, classified by the phase it found: a call a cancel interrupted ends unknown
@@ -199,7 +200,7 @@ const answered = (head: Head, cue: CueOf<"Answered">, cancelled: boolean) => {
   const reason = cancelled ? "Cancelled" : cue.reason;
 
   return Move.Answer({
-    ...delivered(head, asked, reason),
+    ...delivered(head, asked, reason, !cancelled && cue.outcome),
     value: cancelled ? undefined : cue.value,
     interrupt: Option.none(),
   });
@@ -210,6 +211,7 @@ const disposedOnWire = (head: HeadAt<"OnWire" | "Cancelling">) =>
     channel: "unknown",
     reason: "Disposed",
     value: undefined,
+    outcome: false,
     interrupt: Option.some(head.phase.call),
   });
 

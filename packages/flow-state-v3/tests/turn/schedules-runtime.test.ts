@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
 import { findingsOf } from "../../src/host/internals.ts";
-import { instanceRecheckedStory, kitchenUnit } from "../../fixtures/home/stories/schedules.ts";
+import {
+  eachCopiesNoLeakStory,
+  HostWithUnits,
+  instanceRecheckedStory,
+  kitchenUnit,
+  unitsHost,
+} from "../../fixtures/home/stories/schedules.ts";
 
 describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested placements, and instance rechecked", () => {
   it("Schedules R8, Machines O5: nested schedule placements construct with zero findings, pass metadata name/output, and disarm on parent exit", async () => {
@@ -69,5 +75,21 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
     expect(unitResumed.beats).toBeGreaterThanOrEqual(1);
     expect(run.evidence.some((e) => e._tag === "Paused" && e.schedule === "beat")).toBe(true);
     expect(run.evidence.some((e) => e._tag === "Resumed" && e.schedule === "beat")).toBe(true);
+  });
+
+  it("Schedules R7, Changes R23: .each copies isolate operations checks so copy study does not pause on copy kitchen's pending write", async () => {
+    const run = checked(await eachCopiesNoLeakStory.run());
+    const snap = run.checkpoints.whileKitchenPending.read(unitsHost);
+
+    expect(snap).toBeDefined();
+
+    if (snap === undefined) return;
+
+    const kitchen = snap.memory.units.find((u) => u.key === "kitchen");
+    const study = snap.memory.units.find((u) => u.key === "study");
+
+    expect(kitchen?.beats).toBe(0);
+    expect(study?.beats).toBeGreaterThanOrEqual(1);
+    expect(HostWithUnits.id).toBe("home/HostWithUnits");
   });
 });

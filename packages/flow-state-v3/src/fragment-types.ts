@@ -7,8 +7,7 @@ import type {
   MemoryConfig,
   StateTree,
 } from "./definition.ts";
-import type { Exactly as ExcessKeys } from "./contract-reads.ts";
-import type { Declared, Empty, InputOf, MemoryOf, PayloadOf } from "./derive.ts";
+import type { Empty, Exactly, Parts, PayloadOf } from "./derive.ts";
 import type { SharedDefinitionKey } from "./definition.ts";
 import type { NamesOf } from "./state-tree.ts";
 import type {
@@ -45,8 +44,6 @@ export type FragmentDecl = {
  * part's memory and its event, also read as `payload`.
  */
 export type PortArg<M, P> = { readonly memory: M; readonly event: P; readonly payload: P };
-
-type Exactly<R, T> = R & ExcessKeys<R, T>;
 
 /**
  * One port of a fragment as its body names it: bare for an empty payload, `.from(f)` to compute
@@ -170,9 +167,7 @@ export type Fragment<X extends FragmentDecl> = Branded<"fragment"> &
 
 type IdOf<X extends FragmentDecl> = X["definition"]["id"];
 
-type MemoryOfDefinition<D> = D extends { readonly [Declared]: { readonly memory: infer M } }
-  ? MemoryOf<M>
-  : Values;
+type MemoryOfDefinition<D> = D extends AnyDefinition ? Parts<D>["Memory"] : Values;
 
 /**
  * A trait (`trait(config, body)`): a fragment of memory and handlers placed on a root or a state.
@@ -302,10 +297,8 @@ export type FillArg<HM, Each> = [Each] extends [never]
   ? { readonly memory: HM }
   : { readonly memory: HM; readonly item: ItemOf<HM, Each>; readonly key: string };
 
-type InputOfDecl<X> = X extends {
-  readonly definition: { readonly [Declared]: { readonly memory: infer M } };
-}
-  ? InputOf<M>
+type InputOfDecl<X> = X extends { readonly definition: infer D extends AnyDefinition }
+  ? Parts<D>["Input"]
   : never;
 
 /**
@@ -422,10 +415,8 @@ export type Abandoned<Id extends string> = ReadonlyArray<
   Port<"notify", Id> | ActionToken<unknown, Id>
 >;
 
-type SlotsOfDefinition<D> = D extends {
-  readonly [Declared]: { readonly states: infer S; readonly traits: infer Tr };
-}
-  ? SlotsOf<S, Tr>
+type SlotsOfDefinition<D> = D extends AnyDefinition
+  ? SlotsOf<Parts<D>["Tree"], Parts<D>["Traits"]>
   : Empty;
 
 type Shown<X> = X extends FragmentDecl
@@ -478,18 +469,16 @@ type SlotFaults<Slots, HM> = {
 // A definition's slot checks: no slot is named like a memory field, and each `.each` placement's
 // `of` and `by` read the host's memory.
 export type SlotCheck<Slots, HM> = [SlotFaults<Slots, HM>] extends [never]
-  ? Record<never, never>
+  ? Empty
   : { readonly traits: SlotFaults<Slots, HM> };
 
-type RequiredBy<D> = D extends {
-  readonly [Declared]: {
-    readonly states: infer States;
-    readonly traits: infer Tr;
-    readonly operations: infer O;
-  };
-}
-  ? | RequirementsOf<O>
-    | (Erased<States, Tr> extends true ? never : SlotRequirements<SlotsOf<States, Tr>>)
+type RequiredBy<D> = D extends AnyDefinition
+  ? string extends keyof Parts<D>["Operations"]
+    ? never
+    : | RequirementsOf<Parts<D>["Operations"]>
+      | (Erased<Parts<D>["Tree"], Parts<D>["Traits"]> extends true
+          ? never
+          : SlotRequirements<SlotsOf<Parts<D>["Tree"], Parts<D>["Traits"]>>)
   : never;
 
 // A definition whose types are erased, as a host Flow writes itself: its slots are not known.

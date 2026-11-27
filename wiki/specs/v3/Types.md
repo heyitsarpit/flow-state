@@ -102,7 +102,7 @@ hands out its rule tokens (Spec `open`, Q17, edited by the user's 2026-11-22 dec
 | Family                                                          | Members                                                                                                                                                                                 | Handling                                                                                                                                                                    |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. A fact with two sources                                      | body-only schedule names, keys, reasons; `restartOn` as `unknown`; 42 annotated mappers, 32 hand-typed parameters, about 20 restated types; `Timers`, `ScheduleKey`, two metadata types | **Removed:** a fact read outside the body is declared on the definition; every reader type is a `derive.ts` row; no second declaration site exists                          |
-| B. The body is checked and dropped                              | excess keys compile (`excess-keys.test-d.ts:69,93,99,104`); `gaurd`, `pausd`; rule names unreachable                                                                                    | **Refused at run time:** the strict decode and `flow check` (Q19, option C); no `Exact`. Superseded: `B & Exact<B, MachineBody<D>>`, an unknown key of type `never`         |
+| B. The body is checked and dropped                              | excess keys compile (`excess-keys.test-d.ts:69,93,99,104`); `gaurd`, `pausd`; rule names unreachable                                                                                    | **Checked by type and run time:** `B & Exact<B, MachineBody<D>>` catches unknown keys at any depth; the strict decode and `flow check` remain as backstop (Q19).            |
 | C. An erased type restored in many places                       | 17 erasure casts in 9 files; 38 disables at HEAD                                                                                                                                        | **One point each:** three crossings, `door`, `slot`, `project`; not removed, since each is a cast                                                                           |
 | D. Wide where Flow holds the name                               | `pausedBy: string[]`, `owed[].reason`, evidence names as `string`, `rules` as text                                                                                                      | **One point:** public types are assembled only in `derive.ts`; a lint row refuses a wide name in an exported signature. Members not yet rows are debt (Spec Q16)            |
 | E. A construction failure is a throw                            | first finding only (`error.ts:124`); body throw; the other machines of the module lost; 5 walks to refuse                                                                               | **One point:** authoring doors return a value, `Built`, `Refused` or `Blocked`; only `compiledOf` raises for a finding. Not removal: a signature cannot forbid a throw      |
@@ -349,13 +349,13 @@ accepted answer.
    key. The same question in `Records`: one answer, once.
 9. **A schedule's `key` is declared as a field record.** Closed by `Schedules` R16: `key: { id: Schema.String }`,
    always a struct with one canonical text.
-10. **A schedule's `send` mapper takes one argument, the firing's metadata, without `name`.** A: `({ key, attempt,
-    armedAt, dueAt, firedAt, output })`. B: `(value, { input, key })` like an ending, where `value` and `input` have no
-    meaning for a firing.
+10. **A schedule's `send` mapper takes one argument, the firing's metadata, with literal `name`.** A:
+    `({ name, key, attempt, armedAt, dueAt, firedAt, output })`. B: `(value, { input, key })` like an ending, where
+    `value` and `input` have no meaning for a firing.
 
     ```ts
     // before: send: E.Polled.from(({ key, firedAt }) => ({ id: key["id"] ?? "", at: firedAt }))
-    // after:  send: E.Polled.from(({ key, firedAt }) => ({ id: key.id, at: firedAt }))   // key typed
+    // after:  send: E.Polled.from(({ name, key, firedAt }) => ({ id: key.id, at: firedAt }))   // literal name, key typed
     ```
 11. **The metadata's `output` stays `unknown`.** A: `OutputKept`. B: declare `output: Schema` on the schedule, typed
     and checked at the firing; one more declared field for a value no fixture reads.

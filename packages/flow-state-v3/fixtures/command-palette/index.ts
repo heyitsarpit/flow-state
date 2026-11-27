@@ -17,7 +17,8 @@ import { emptyQueryOrder, typingUnderHeldStore } from "./stories/load.ts";
 import { framesEight, twoPalettes } from "./stories/structure.ts";
 
 /**
- * The command-palette fixture, as every runner reads it.
+ * The command-palette fixture, as every runner reads it; the menu is a local actor whose machine
+ * Stories (`menuStories`, `menuCheckStory`) its own tests run outside the app manifest.
  */
 export const commandPalette = manifest({
   name: "command-palette",

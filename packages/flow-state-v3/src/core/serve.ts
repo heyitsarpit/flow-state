@@ -1,7 +1,7 @@
-import { Cause, Option, Result } from "effect";
+import { Cause, Option, Predicate, Result } from "effect";
 import { type Attempt, callSlot, type Mapping, Operation, type Values } from "./compiled.ts";
 import { Act } from "./evidence-of.ts";
-import { Unknown } from "./vocabulary.ts";
+import { SYSTEM_UNKNOWN_TAGS, Unknown } from "./vocabulary.ts";
 import { runTurn } from "./walk.ts";
 import { TurnResult, NO_ASKS } from "./walk-types.ts";
 import { ROOT } from "./instances.ts";
@@ -75,49 +75,53 @@ export const makeServe = (
   const { viewOf } = lanes;
   const { schedules, apply, context } = incarnations;
 
-  const UNKNOWN_TAGS: ReadonlySet<string> = new Set([
-    "StillUnknown",
-    "Defect",
-    "Cancelled",
-    "Restored",
-    "Interrupted",
-    "StorageFailure",
-    "Disposed",
-  ]);
+  type SystemUnknown = (typeof SYSTEM_UNKNOWN_TAGS)[number];
 
-  const unknownTagOf = (reason: string) => (UNKNOWN_TAGS.has(reason) ? reason : "Outcome");
+  const SYSTEM_TAG_BY_NAME: ReadonlyMap<string, SystemUnknown> = new Map(
+    SYSTEM_UNKNOWN_TAGS.map((tag) => [tag, tag]),
+  );
 
-  const staticUnknown = (tag: string) => {
-    if (tag === "Cancelled") return Option.some(Unknown.Cancelled());
-
-    if (tag === "Restored") return Option.some(Unknown.Restored());
-
-    if (tag === "Interrupted") return Option.some(Unknown.Interrupted());
-
-    if (tag === "StorageFailure") return Option.some(Unknown.StorageFailure());
-
-    if (tag === "Disposed") return Option.some(Unknown.Disposed());
-
-    return Option.none<Unknown>();
+  // FLOW_STATE_ALLOW_UNKNOWN: unknown payload schema varies by contract and is matched or stored per ending.
+  const UNKNOWN_BUILDERS: Readonly<Record<SystemUnknown, (value: unknown) => Unknown>> = {
+    StillUnknown: (failure) => Unknown.StillUnknown({ failure }),
+    Defect: (value) => Unknown.Defect({ cause: Cause.isCause(value) ? value : Cause.empty }),
+    Cancelled: () => Unknown.Cancelled(),
+    Restored: () => Unknown.Restored(),
+    Interrupted: () => Unknown.Interrupted(),
+    StorageFailure: () => Unknown.StorageFailure(),
+    Disposed: () => Unknown.Disposed(),
   };
+
+  const systemTagOf = (ending: Pick<Owed, "reason" | "origin" | "value">) =>
+    Origin.$match(ending.origin, {
+      Outcome: () => Option.none<SystemUnknown>(),
+      Placeholder: () => Option.none<SystemUnknown>(),
+      Decided: () => Option.fromUndefinedOr(SYSTEM_TAG_BY_NAME.get(ending.reason)),
+      ReadBack: () =>
+        ending.value === undefined ||
+        ending.reason === "StillUnknown" ||
+        (ending.reason === "StorageFailure" &&
+          Predicate.hasProperty(ending.value, "why") &&
+          ending.value.why === "StorageFailure")
+          ? Option.fromUndefinedOr(SYSTEM_TAG_BY_NAME.get(ending.reason))
+          : Option.none<SystemUnknown>(),
+    });
+
+  const unknownTagOf = (ending: Pick<Owed, "reason" | "origin" | "value">) =>
+    Option.getOrElse(systemTagOf(ending), () => "Outcome");
 
   // FLOW_STATE_ALLOW_UNKNOWN: an ending's error or cause payload is carried verbatim inside Unknown.
-  const unknownValueOf = (reason: string, value: unknown) => {
-    const tag = unknownTagOf(reason);
-
-    if (tag === "StillUnknown") return Unknown.StillUnknown({ failure: value });
-
-    if (tag === "Defect")
-      return Unknown.Defect({ cause: Cause.isCause(value) ? value : Cause.empty });
-
-    return Option.getOrElse(staticUnknown(tag), () => Unknown.Outcome({ error: value }));
-  };
+  const unknownValueOf = (ending: Pick<Owed, "reason" | "origin" | "value">) =>
+    Option.match(systemTagOf(ending), {
+      onNone: () => Unknown.Outcome({ error: ending.value }),
+      onSome: (tag) => UNKNOWN_BUILDERS[tag](ending.value),
+    });
 
   // ── serving mail.
   // RETURN_TYPE: an Option of the operation's mapping, whichever channel selects it.
   const endingMapping = (
     operation: Operation,
-    ending: Pick<Owed, "channel" | "reason">,
+    ending: Pick<Owed, "channel" | "reason" | "origin" | "value">,
   ): Option.Option<Mapping> => {
     // The channel picks the mapper: a NotSent never reaches a failure tag of the same name.
     const byChannel = {
@@ -131,7 +135,7 @@ export const makeServe = (
       unknown: () =>
         Operation.$match(operation, {
           Write: (w) => {
-            const matched = w.unknown.tags.get(unknownTagOf(ending.reason));
+            const matched = w.unknown.tags.get(unknownTagOf(ending));
 
             return matched !== undefined ? matched : w.unknown.otherwise;
           },
@@ -278,8 +282,7 @@ export const makeServe = (
       onSome: (a) => Option.getOrUndefined(a.progress),
     });
 
-    const value =
-      ending.channel === "unknown" ? unknownValueOf(ending.reason, ending.value) : ending.value;
+    const value = ending.channel === "unknown" ? unknownValueOf(ending) : ending.value;
 
     const payload = Option.match(mapping.value.from, {
       onNone: () => Result.succeed<Values>({}),

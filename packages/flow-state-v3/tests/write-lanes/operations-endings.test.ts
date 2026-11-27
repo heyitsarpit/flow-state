@@ -1,8 +1,19 @@
-import { Option, Result } from "effect";
+import { Data, Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
-import { turnsOf } from "../../src/host/testing/index.ts";
-import { FlowError, ReadRow, definition, Flow } from "../../src/index.ts";
+import { Story, turnsOf } from "../../src/host/testing/index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  FlowError,
+  machine,
+  Outcome,
+  ReadRow,
+  runtimeSetup,
+  transaction,
+} from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
 import { BalanceCard } from "../../fixtures/transfers/machines/balance-card.ts";
 import { depositTracked } from "../../fixtures/transfers/operations/deposit-contracts.ts";
@@ -233,6 +244,89 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
       run.evidence.filter((e) => e._tag === "Delivered" && e.operation === "depositTracked"),
     ).toHaveLength(1);
     expect(turnsOf(run, DepositReasons.E.DepositDone)).toHaveLength(1);
+  });
+
+  it("Operations O3: Outcome.unknown with a colliding tag like Cancelled routes to Outcome and preserves payload, never Flow.Unknown.Cancelled", async () => {
+    class CollidingCancelled extends Data.TaggedError("Cancelled")<{
+      readonly detail: string;
+    }> {}
+
+    const collidingOp = transaction({
+      id: "ops-endings/colliding",
+      input: {},
+      key: [],
+      concurrency: "reject",
+      services: [],
+      commit: () => Outcome.unknown(new CollidingCancelled({ detail: "bank-aborted" })),
+    });
+
+    const Collide = definition({
+      id: "ops-endings/Collide",
+      states: ["READY"],
+      events: { Go: {} },
+      internalEvents: {
+        GotOutcome: Flow.uncertain({ tag: Schema.String, detail: Schema.String }),
+        GotCancelled: Flow.uncertain({}),
+      },
+      memory: {
+        channel: Flow.initial(Schema.String, "none"),
+        tag: Flow.initial(Schema.String, ""),
+        detail: Flow.initial(Schema.String, ""),
+      },
+      operations: ({ E }) => ({
+        op: collidingOp.outcomes({
+          success: E.GotOutcome.from(() => ({ tag: "success", detail: "" })),
+          failure: {},
+          unknown: {
+            Outcome: E.GotOutcome.from((u) => {
+              const detail = u.error instanceof CollidingCancelled ? u.error.detail : "";
+              const tag = Predicate.hasProperty(u.error, "_tag") ? String(u.error._tag) : "";
+
+              return { tag, detail };
+            }),
+            Cancelled: E.GotCancelled,
+            otherwise: E.GotOutcome.from(() => ({ tag: "other", detail: "" })),
+          },
+        }),
+      }),
+    });
+
+    const CollideMachine = machine(Collide, ({ S, O }) => ({
+      default: S.READY,
+      on: {
+        Go: { actions: [O.op.commit(() => ({}))] },
+        GotOutcome: {
+          updateMemory: ({ event }) => ({
+            channel: "Outcome",
+            tag: event.tag,
+            detail: event.detail,
+          }),
+        },
+        GotCancelled: {
+          updateMemory: () => ({ channel: "Cancelled", tag: "Cancelled", detail: "" }),
+        },
+      },
+    }));
+
+    const actor = actorRef(CollideMachine, "c1");
+
+    const setup = runtimeSetup({
+      app: app({ id: "ops-endings/collide", machines: { collide: CollideMachine } }),
+    });
+
+    const run = checked(
+      await Story.app(setup, { id: "ops-endings/collide-story", fixtures: [] })
+        .ensure(actor)
+        .send(actor, Collide.E.Go())
+        .checkpoint("after")
+        .run(),
+    );
+
+    const after = run.checkpoints.after.read(actor);
+
+    expect(after?.memory.channel).toBe("Outcome");
+    expect(after?.memory.tag).toBe("Cancelled");
+    expect(after?.memory.detail).toBe("bank-aborted");
   });
 
   it("Operations O6: O.x.get reads ReadRow from BalanceCard snapshot", async () => {

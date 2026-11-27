@@ -1,13 +1,14 @@
 import { Option } from "effect";
 import { headState } from "./lane-phases.ts";
 import { Cue, cell, LaneState, Move, type NotSentWhy, Replaced } from "./cells.ts";
-import { type Operation, operationOf as lookup, type Values } from "./compiled.ts";
+import { operationOf as lookup, type Values } from "./compiled.ts";
 import { defect } from "./defect.ts";
 import { Act } from "./evidence-of.ts";
+import { type At, keyTextOf, laneKeyText, makeAdopt } from "./lane-adopt.ts";
 import { Life } from "./life.ts";
-import { type AttemptFacts, type LedgerSteps, Route, routeFrom } from "./ledger.ts";
+import { type AttemptFacts, type LedgerSteps, Origin, Route, routeFrom } from "./ledger.ts";
 import { type AddressKey, subjectKeyOf } from "./instances.ts";
-import { type Machines, pick, type Tx } from "./tx.ts";
+import { pick, type Tx } from "./tx.ts";
 import type { Channel } from "./vocabulary.ts";
 import {
   type ActorId,
@@ -20,12 +21,13 @@ import {
   type IncarnationId,
   type Lane,
   type LaneId,
-  type Queued,
   OwnedBy,
   Phase,
   sentBefore,
 } from "./world.ts";
 import type { Persistence } from "./persist.ts";
+
+export { type At, keyTextOf, laneKeyText };
 
 /**
  * Builds a restored `Held` lane from persisted work data.
@@ -68,36 +70,12 @@ export const retargetedLane = (lane: Lane, actor: ActorId) => ({
 });
 
 /**
- * A lane's key text: its operation's key fields of a value, encoded; `None` when they have no
- * encoded form.
- */
-export const keyTextOf = (operation: Operation, value: Values) => operation.walk.keyText(value);
-
-/**
- * The key text a lane is kept under, derived from its head's input.
- */
-export const laneKeyText = (machines: Machines, lane: Lane) =>
-  Option.flatMap(lookup(machines, lane.actor.machine, lane.operation), (operation) =>
-    keyTextOf(operation, lane.head.input),
-  );
-
-/**
- * A lane's place: its id, identity, operation and key.
- */
-export type At = {
-  readonly id: LaneId;
-  readonly actor: ActorId;
-  readonly operation: string;
-  readonly key: Values;
-};
-
-/**
  * The write lane's table applied: a cue meets a lane state, the table's move changes the world
  * through the step's working state, and `evidenceOf` derives the reports it determines.
  */
 export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps) => {
   const { persisted } = tx;
-  const { saveActor, saveAwaited, saveWork, setLane, sendLane, dropLane } = persistence;
+  const { saveActor, saveAwaited, setLane, sendLane, dropLane } = persistence;
 
   const open = () => Life.$is("Open")(tx.world().life);
 
@@ -153,25 +131,53 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     return lane === undefined ? defect(`no lane ${at.id} for a head's move`) : lane;
   };
 
-  const report = (
-    where: Pick<At, "actor" | "operation"> & { readonly key: Option.Option<Values> },
-    before: LaneState,
-    cue: Cue,
-    from: number,
-    after: LaneState,
+  const owedOrRecorded = (
+    d: Displaced,
+    ending: {
+      readonly channel: Channel;
+      readonly reason: string;
+      // FLOW_STATE_ALLOW_UNKNOWN: a call's value is the contract's own, mapped when its row is heard.
+      readonly value: unknown;
+    },
+    origin: Origin = Origin.Decided(),
   ) => {
-    tx.act(
-      Act.Lane({
-        actor: where.actor,
-        operation: where.operation,
-        key: where.key,
-        before,
-        cue,
-        after,
-        commands: tx.commandsSince(from),
-      }),
-    );
+    const at = atOf(d.lane, { actor: d.actor, operation: d.operation, head: d.head, queue: [] });
+    const attempt = Option.some(d.head.id);
+
+    if (DisplacedEnding.$is("Owed")(d.ending)) {
+      ledger.owe(
+        {
+          ...oweOf(at, attempt, d.head.input, d.head.owner, attemptedOf(d.head)),
+          lane: Option.some(d.lane),
+          ...ending,
+          route: ending.channel === "notSent" ? Route.Current() : fromOwner(d.head.owner),
+        },
+        origin,
+      );
+
+      return;
+    }
+
+    const row = { operation: d.operation, attempt };
+    tx.act(Act.Ended({ actor: d.actor, ending: { ...row, ...ending } }));
+    tx.act(Act.RowRecorded({ row, why: "evidence" }));
   };
+
+  const {
+    report,
+    committed,
+    leaveDisplaced,
+    applyDisplaced,
+    endQueue,
+    releaseQueued,
+    retargetHeldLane,
+  } = makeAdopt(tx, persistence, ledger, {
+    atOf,
+    laneAt,
+    oweOf,
+    owedOrRecorded,
+    retargetedLane,
+  });
 
   // A never-sent Attempt's NotSent keeps its lane: when Kept, it blocks that key.
   const notSent = (at: At, why: NotSentWhy, head: Head) =>
@@ -303,28 +309,6 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     tx.putDisplaced(key, { actor: at.actor, operation: at.operation, lane: at.id, head, ending });
   };
 
-  // The commit a cue brings: a declined commit's row keeps its input with its key and is heard in
-  // its owner's scope. Only a commit is ever declined.
-  const committed = (cue: Cue) => {
-    const notACommit = () => defect(`the lane's table declines only a commit, not ${cue._tag}`);
-
-    return Cue.$match(cue, {
-      CommitReject: (commit) => commit,
-      CommitLatest: (commit) => commit,
-      CommitSerialize: (commit) => commit,
-      CommitCancel: (commit) => commit,
-      Retry: notACommit,
-      Cancel: notACommit,
-      TurnEnded: notACommit,
-      Stored: notACommit,
-      Refused: notACommit,
-      Answered: notACommit,
-      DisposalStarts: notACommit,
-      BoundPassed: notACommit,
-      Leave: notACommit,
-    });
-  };
-
   const perform = (at: At, move: Move, cue: Cue) =>
     Move.$match(move, {
       Stay: () => undefined,
@@ -415,7 +399,7 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         });
       },
       // Every hold writes the Held head's record, not in flight.
-      Answer: ({ channel, reason, value, interrupt }) => {
+      Answer: ({ channel, reason, value, outcome, interrupt }) => {
         const lane = laneAt(at);
         const attempted = attemptedOf(lane.head);
 
@@ -424,14 +408,17 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
         if (channel === "unknown") hold(at, lane);
         else vacate(at, lane);
 
-        ledger.owe({
-          ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner, attempted),
-          lane: Option.some(at.id),
-          channel,
-          reason,
-          value,
-          route: fromOwner(lane.head.owner),
-        });
+        ledger.owe(
+          {
+            ...oweOf(at, Option.some(lane.head.id), lane.head.input, lane.head.owner, attempted),
+            lane: Option.some(at.id),
+            channel,
+            reason,
+            value,
+            route: fromOwner(lane.head.owner),
+          },
+          outcome ? Origin.Outcome() : Origin.Decided(),
+        );
       },
       Impossible: () => defect(`the lane's table rules out ${cue._tag} on ${stateAt(at.id)._tag}`),
     });
@@ -448,153 +435,6 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     report({ ...at, key: Option.some(at.key) }, before, cue, from, stateAt(at.id));
 
     return move;
-  };
-
-  const owedOrRecorded = (
-    d: Displaced,
-    ending: {
-      readonly channel: Channel;
-      readonly reason: string;
-      // FLOW_STATE_ALLOW_UNKNOWN: a call's value is the contract's own, mapped when its row is heard.
-      readonly value: unknown;
-    },
-  ) => {
-    const at = atOf(d.lane, { actor: d.actor, operation: d.operation, head: d.head, queue: [] });
-    const attempt = Option.some(d.head.id);
-
-    if (DisplacedEnding.$is("Owed")(d.ending)) {
-      ledger.owe({
-        ...oweOf(at, attempt, d.head.input, d.head.owner, attemptedOf(d.head)),
-        lane: Option.some(d.lane),
-        ...ending,
-        route: ending.channel === "notSent" ? Route.Current() : fromOwner(d.head.owner),
-      });
-
-      return;
-    }
-
-    const row = { operation: d.operation, attempt };
-    tx.act(Act.Ended({ actor: d.actor, ending: { ...row, ...ending } }));
-    tx.act(Act.RowRecorded({ row, why: "evidence" }));
-  };
-
-  /**
-   * Releases on leave the displaced head that waits on a call or ticket: its ending is recorded,
-   * never owed, and never saved, and its open rows close.
-   */
-  const leaveDisplaced = (key: string) => {
-    const d = tx.world().displaced.get(key);
-
-    if (d === undefined || DisplacedEnding.$is("Released")(d.ending)) return;
-    const from = tx.commandCount();
-    const at = atOf(d.lane, { actor: d.actor, operation: d.operation, head: d.head, queue: [] });
-
-    tx.putDisplaced(key, { ...d, ending: DisplacedEnding.Released() });
-    saveWork(d.actor);
-    ledger.released(d.actor, d.head.id);
-    report(
-      { ...at, key: Option.some(at.key) },
-      LaneState.Head({ head: d.head, queued: 0 }),
-      Cue.Leave(),
-      from,
-      LaneState.Idle(),
-    );
-  };
-
-  /**
-   * Applies a cue to the displaced head that waits on a call or ticket, by the head's own cell:
-   * an answer or a store's verdict ends it, owed when a cancel was pending on it, else evidence.
-   * Returns whether a displaced head waited on that key.
-   */
-  const applyDisplaced = (key: string, cue: Cue) => {
-    const d = tx.world().displaced.get(key);
-
-    if (d === undefined) return false;
-    const move = cell(LaneState.Head({ head: d.head, queued: 0 }), cue);
-
-    if (Move.$is("Stay")(move)) return true;
-
-    tx.dropDisplaced(key);
-    saveWork(d.actor);
-
-    // A displaced head only stays, ends with its call's answer, or ends unsent.
-    const impossible = () => defect(`a displaced head has no move ${move._tag} for ${cue._tag}`);
-
-    Move.$match(move, {
-      Answer: (answer) => {
-        if (Option.isSome(answer.interrupt))
-          tx.command(Command.Interrupt({ call: answer.interrupt.value }));
-        owedOrRecorded(d, { channel: answer.channel, reason: answer.reason, value: answer.value });
-      },
-      EndUnsent: ({ why }) =>
-        owedOrRecorded(d, { channel: "notSent", reason: why, value: { why } }),
-      Stay: impossible,
-      Mint: impossible,
-      Decline: impossible,
-      Queue: impossible,
-      Replace: impossible,
-      Displace: impossible,
-      StepAside: impossible,
-      Become: impossible,
-      Owe: impossible,
-      Withdraw: impossible,
-      Release: impossible,
-      Interrupt: impossible,
-      Flush: impossible,
-      Send: impossible,
-      Resend: impossible,
-      HoldRefused: impossible,
-      Impossible: impossible,
-    });
-
-    return true;
-  };
-
-  /**
-   * Ends every commit queued on a lane NotSent with the given reason: a queued commit has no
-   * Attempt, so its row names none.
-   */
-  const endQueue = (at: At, why: NotSentWhy) => dropQueued(at, () => true, why);
-
-  // Ends the commits queued on a lane that `drops` picks NotSent with the given reason, keeping the
-  // others in order.
-  const dropQueued = (at: At, drops: (queued: Queued) => boolean, why: NotSentWhy) => {
-    const lane = laneAt(at);
-
-    if (!lane.queue.some(drops)) return;
-    setLane(at.id, { ...lane, queue: lane.queue.filter((queued) => !drops(queued)) });
-
-    for (const queued of lane.queue.filter(drops))
-      ledger.owe({
-        ...oweOf(at, Option.none(), queued.input, queued.owner),
-        lane: Option.none(),
-        channel: "notSent",
-        reason: why,
-        value: { why },
-        route: Route.Current(),
-      });
-  };
-
-  /**
-   * Releases the commits queued on a lane that `drops` picks, keeping the others in order: a
-   * released commit ends NotSent Cancelled as evidence, never owed.
-   */
-  const releaseQueued = (at: At, drops: (queued: Queued) => boolean) => {
-    const lane = laneAt(at);
-
-    if (!lane.queue.some(drops)) return;
-    setLane(at.id, { ...lane, queue: lane.queue.filter((queued) => !drops(queued)) });
-
-    const row = { operation: at.operation, attempt: Option.none<AttemptId>() };
-    const ending = { ...row, channel: "notSent" as const, reason: "Cancelled" };
-
-    for (const act of lane.queue
-      .filter(drops)
-      .flatMap(() => [
-        Act.Ended({ actor: at.actor, ending }),
-        Act.RowRecorded({ row, why: "evidence" }),
-      ]))
-      tx.act(act);
   };
 
   // FLOW_STATE_ALLOW_UNKNOWN: progress payload has the contract's own progress Schema type.
@@ -622,5 +462,6 @@ export const makeMoves = (tx: Tx, persistence: Persistence, ledger: LedgerSteps)
     releaseQueued,
     progressed,
     adoptLanes,
+    retargetHeldLane,
   };
 };

@@ -32,7 +32,7 @@ import {
   vacationEndedUnused,
 } from "./stories/structure.ts";
 import { nestedSchedulesStory } from "./stories/nested-schedules.ts";
-import { instanceRecheckedStory } from "./stories/schedules.ts";
+import { eachCopiesNoLeakStory, instanceRecheckedStory } from "./stories/schedules.ts";
 import { stories } from "./stories/usual.ts";
 
 /**
@@ -67,6 +67,7 @@ export const home = manifest({
     manyRooms,
     seededStress,
     instanceRecheckedStory,
+    eachCopiesNoLeakStory,
     nestedSchedulesStory,
     ...homeFragments.stories,
   },

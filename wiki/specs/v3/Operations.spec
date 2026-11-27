@@ -20,10 +20,11 @@ requirements
         must    Every answer to an Attempt is heard exactly once, as success, a failure tag, not sent or unknown. A
                 timeout is never a definite failure: a write whose Effect times out ends as unknown. An unknown may be
                 followed by the real answer, never the reverse, and an unknown not yet heard is dropped when the real
-                answer arrives first. An ending mapper takes `(value, { input, key })`: the row's value, the row's
-                input and its key.
-                **Ending mapper arguments** [decided: user 2026-11-20] answered that ending mappers take `(value, { 
-                input, key })`.
+                answer arrives first. An ending mapper takes `(value, { input, attempt, progress, key })`: the row's
+                value, `input`, `attempt` (`undefined` for reads and declined or `notSent` commits), `progress`
+                (`undefined` when undeclared) and picked `key` (`placeholder` as well on a placed read's `value:`).
+                **Ending mapper arguments** [decided: user 2026-11-20] answered that ending mappers take `(value, {
+                input, key })`, extended by @plan.Operations.O3 with `attempt`, `progress` and `placeholder`.
                 A persisted write declares its `output` and error Schemas, so an ending saved with a value comes back
                 as itself and not as unknown `Restored` (open Q7).
 
@@ -255,7 +256,8 @@ model
             or a die: `CallResult.Defect`, an unknown ending.
         `lookup(input)`  the taken input, which is the entry's key. A throw: `CallResult.Defect`, the read's `Defect`
             ending.
-        an ending mapper  `(value, { input, key })`: the row's value, the row's `input`, its key. A throw: the row's
+        an ending mapper  `(value, { input, attempt, progress, key })` (plus `placeholder` on a placed read's
+            `value:`): the row's value, `input`, `attempt`, `progress` and picked `key`. A throw: the row's
             `Refusal { InvalidTurn, slot }`; the turn is refused, nothing else changes.
         a `Defect` or `Interrupted` mapper, `notSent`  `(undefined, { input, key })`; `notSent` gets `{ why }`. A
             throw: as above.
@@ -684,8 +686,8 @@ algorithm
         a refused ending: `Ending`; `Owed.refusal` of the actor's rows; gone when the row closes.
         a read's `Defect`, or a failure with no mapping: `Entry`; `Entry.last`, for a slot of this incarnation; gone at
             the next landed success, a Clear, or when the slot leaves.
-        a placement's select failed, `SelectedNoKey`: `Placement`; `Placement.select`; gone at its next clean run or
-            when the placement leaves.
+        a placement's `select` failed or returned no key (`Placement.Unkeyed`): `Placement`; `Placement` at `"select"`
+            (`Defect`); gone at its next clean run or when the placement leaves.
         `ReleaseOverdue`: `Call`; `releasing` and `now`, for keys this incarnation holds; gone when the key's last
             overdue call ends.
         `RecordUndecodable`, `StorageFailure`: `Record`; `world.quarantined`, `world.withheld` (as today); gone by

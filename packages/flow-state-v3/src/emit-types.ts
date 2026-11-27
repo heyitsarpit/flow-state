@@ -1,7 +1,5 @@
-import type { Declared, PayloadOf } from "./derive.ts";
+import type { Declared, Empty, PayloadOf } from "./derive.ts";
 import type { SlotOf, SlotsOf } from "./fragment-types.ts";
-
-type Empty = Record<never, never>;
 
 type DeclaredOf<D> = D extends { readonly [Declared]: infer X } ? X : never;
 

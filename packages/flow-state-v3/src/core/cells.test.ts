@@ -199,7 +199,7 @@ const rows: ReadonlyArray<{
   {
     cue: "answered-success",
     sent: false,
-    of: Cue.Answered({ channel: "success", reason: "success", value: 1 }),
+    of: Cue.Answered({ channel: "success", reason: "success", value: 1, outcome: false }),
     expected: {
       ...allOf("Impossible"),
       OnWire: "Answer success success",
@@ -209,7 +209,7 @@ const rows: ReadonlyArray<{
   // a definite failure after an earlier send of the Attempt is unknown StillUnknown (R2, I36).
   {
     cue: "answered-failure-after-send",
-    of: Cue.Answered({ channel: "failure", reason: "CardDeclined", value: 1 }),
+    of: Cue.Answered({ channel: "failure", reason: "CardDeclined", value: 1, outcome: false }),
     sent: true,
     expected: {
       ...allOf("Impossible"),
@@ -220,7 +220,7 @@ const rows: ReadonlyArray<{
   // a definite failure of a first send is owed as it is.
   {
     cue: "answered-failure",
-    of: Cue.Answered({ channel: "failure", reason: "CardDeclined", value: 1 }),
+    of: Cue.Answered({ channel: "failure", reason: "CardDeclined", value: 1, outcome: false }),
     sent: false,
     expected: {
       ...allOf("Impossible"),

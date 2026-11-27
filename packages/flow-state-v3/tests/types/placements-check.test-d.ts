@@ -1,6 +1,7 @@
 import { Data, Effect, type Option, Schema } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
+  app,
   type BodyTokens,
   definition,
   Flow,
@@ -8,6 +9,7 @@ import {
   machine,
   Outcome,
   resource,
+  runtimeSetup,
   type Snapshot,
   subroutine,
   trait,
@@ -15,6 +17,7 @@ import {
 } from "../../src/index.ts";
 import type { RuntimeCut } from "../../src/host/inspect.ts";
 import {
+  evidenceOf,
   type FragmentStory,
   Story,
   type StoryRun,
@@ -494,6 +497,59 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     expectTypeOf<SubRun["checkpoints"]["after"]["memory"]>().toEqualTypeOf<
       Record<never, never> | undefined
     >();
+
+    const FragWithSched = trait(
+      {
+        id: "t/FragSched",
+        internalEvents: { FragTick: {} },
+        schedules: { fragBeat: { pausedBy: ["busy"] } },
+      },
+      ({ E }) => ({
+        schedules: {
+          fragBeat: { schedule: "1 second", send: E.FragTick, paused: { busy: () => false } },
+        },
+      }),
+    );
+
+    const HostBoth = definition({
+      id: "t/HostBoth",
+      states: [{ ON: Flow.state(["IDLE"], { traits: { unit: FragWithSched } }) }],
+      events: {},
+      internalEvents: { HostTick: {} },
+      schedules: { hostTick: { pausedBy: ["hold"] } },
+    });
+
+    const HostBothMachine = machine(HostBoth, ({ S, E }) => ({
+      default: S.ON,
+      states: {
+        ON: {
+          default: S.ON.IDLE,
+          schedules: {
+            hostTick: { schedule: "1 second", send: E.HostTick, paused: { hold: () => false } },
+          },
+          traits: { unit: {} },
+          states: { IDLE: {} },
+        },
+      },
+    }));
+
+    const bothSetup = runtimeSetup({
+      app: app({ id: "t/both-sched-app", machines: { host: HostBothMachine } }),
+    });
+
+    const bothStory = Story.app(bothSetup, { id: "t/both-sched", fixtures: [] });
+
+    type BothRun = Awaited<ReturnType<typeof bothStory.run>>;
+
+    type BothPaused = Extract<BothRun["evidence"][number], { readonly _tag: "Paused" }>;
+
+    expectTypeOf<BothPaused["schedule"]>().toEqualTypeOf<"hostTick" | "fragBeat">();
+
+    void ((fragRun: FragRun) => {
+      const fragEv = evidenceOf(fragRun, w.E.Bump);
+
+      expectTypeOf(fragEv[0]?.event).toEqualTypeOf<"Bump" | undefined>();
+    });
   });
 
   it("Tab and RuntimeCut stay concrete and reject missing fields", () => {

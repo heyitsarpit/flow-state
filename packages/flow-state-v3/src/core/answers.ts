@@ -17,17 +17,18 @@ export const makeAnswers = (tx: Tx, lanes: LaneSteps, entries: EntrySteps) => {
   const { clearAlarm } = tx;
 
   // FLOW_STATE_ALLOW_UNKNOWN: an ending's value is the call's own, mapped at admission.
-  const classified = (channel: Channel, reason: string, value: unknown) => ({
+  const classified = (channel: Channel, reason: string, value: unknown, outcome = false) => ({
     channel,
     reason,
     value,
+    outcome,
   });
 
   const classify = (result: CallResult) =>
     CallResult.$match(result, {
       Success: ({ value }) => classified("success", "success", value),
       Failure: ({ reason, error }) => classified("failure", reason, error),
-      Unknown: ({ reason, error }) => classified("unknown", reason, error),
+      Unknown: ({ reason, error }) => classified("unknown", reason, error, true),
       Defect: ({ cause }) => classified("unknown", "Defect", cause),
       Interrupted: () => classified("unknown", "Interrupted", undefined),
     });

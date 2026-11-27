@@ -8,7 +8,7 @@ export function isTestFile(filename: string): boolean {
 	const normalized = normalizedFilename(filename);
 	return (
 		/(?:^|\/)__tests__\/.*\.[cm]?[jt]sx?$/u.test(normalized) ||
-		/(?:^|\/)[^/]+\.(?:spec|test)\.[cm]?[jt]sx?$/u.test(normalized)
+		/(?:^|\/)[^/]+\.(?:spec|test(?:-d)?)\.[cm]?[jt]sx?$/u.test(normalized)
 	);
 }
 

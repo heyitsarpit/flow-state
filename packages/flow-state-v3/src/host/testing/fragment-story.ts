@@ -6,6 +6,7 @@ import { type AnyDefinition, erasedDefinition } from "../../definition.ts";
 import { door } from "../../entry.ts";
 import { Flow } from "../../flow.ts";
 import type { FragmentInternals } from "../../fragment.ts";
+import type { FragmentDecl } from "../../fragment-types.ts";
 import { erasedMachine } from "../../machine.ts";
 import { type Branded, type Container, internalsOf, isMade } from "../../made.ts";
 import { actorIdOf, actorRef, app, configOf, runtimeSetup } from "../runtime.ts";
@@ -178,14 +179,20 @@ export type FragmentStory<F extends Storied = Storied, Names extends string = ne
   readonly run: () => Promise<FragmentStoryRun<F, Names>>;
 };
 
+type FragmentDefOf<F> = F extends { readonly "~fragment"?: infer X }
+  ? Exclude<X, undefined> extends { readonly definition: infer D extends AnyDefinition }
+    ? D
+    : AnyDefinition
+  : AnyDefinition;
+
 /**
  * A finished fragment Story's run: each checkpoint is a cut that also shows the fragment's
  * memory, as its instance had it there (undefined while it is not placed).
  */
 export type FragmentStoryRun<F extends Storied, Names extends string> = StoryRun<
   Names,
-  AnyDefinition,
-  Cut & {
+  FragmentDefOf<F>,
+  Cut<FragmentDefOf<F>> & {
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a snapshot shows an unplaced slot as absent, as the host's memory does
     readonly memory: F["Memory"]["Type"] | undefined;
   }
@@ -209,6 +216,8 @@ export type GuardAnswersOf<F> = F extends { readonly guards: infer G }
  * What `Story.fragment` takes: a trait or a subroutine, by its `Input` and `Event` Schemas.
  */
 export type Storied = Branded<"fragment"> & {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a phantom key matching Fragment<X>
+  readonly "~fragment"?: FragmentDecl;
   readonly Input: { readonly Type: Values };
   readonly Memory: { readonly Type: Values };
   readonly Event: { readonly Type: { readonly _tag: string } };

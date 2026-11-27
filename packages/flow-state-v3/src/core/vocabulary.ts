@@ -79,6 +79,25 @@ export type Unknown = Data.TaggedEnum<{
 }>;
 
 /**
+ * The seven Flow-produced reasons on the unknown channel; `"Outcome"` holds contract
+ * `Outcome.unknown` errors even if their tag collides with one of these names.
+ */
+export const SYSTEM_UNKNOWN_TAGS = [
+  "StillUnknown",
+  "Defect",
+  "Cancelled",
+  "Restored",
+  "Interrupted",
+  "StorageFailure",
+  "Disposed",
+] as const;
+
+/**
+ * All eight {@link Unknown} branch tags in declaration order.
+ */
+export const UNKNOWN_TAGS: ReadonlySet<string> = new Set(["Outcome", ...SYSTEM_UNKNOWN_TAGS]);
+
+/**
  * Constructors and matchers for {@link Unknown}.
  */
 export const Unknown = Data.taggedEnum<Unknown>();

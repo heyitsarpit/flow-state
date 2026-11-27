@@ -101,8 +101,3 @@ export type PersistOptions<A> =
  */
 // FLOW_STATE_ALLOW_UNKNOWN: the encoded side is the Schema's own; only its type side is checked.
 export type OutputSchema<A> = Schema.Codec<NoInfer<A>, unknown>;
-
-/**
- * A key record with no field beyond `T`'s: each extra field must be `never`.
- */
-export type Exactly<K, T> = { readonly [P in Exclude<keyof K, keyof T>]: never };

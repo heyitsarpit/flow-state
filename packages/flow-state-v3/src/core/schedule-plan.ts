@@ -21,10 +21,18 @@ import {
   actorKey,
   byCodeUnits,
   type Incarnation,
+  subjectOf,
   trackOf,
   type World,
 } from "./world.ts";
-import { type AddressKey, type Instance, ROOT, slotPathOf } from "./instances.ts";
+import {
+  type Address,
+  type AddressKey,
+  type Instance,
+  ROOT,
+  slotPathOf,
+  withinAddress,
+} from "./instances.ts";
 import { type Scope, scopeOf } from "./reads.ts";
 import { Alarm } from "./alarms.ts";
 import { Arming, type Run, type Scheduled, timersIn, Timing, type Tracked } from "./timers.ts";
@@ -71,6 +79,7 @@ export type Scoped = {
   readonly compiled: Compiled;
   readonly state: string;
   readonly prefix: string;
+  readonly scopeAddress: Option.Option<Address>;
   readonly reads: Scope;
   readonly schedules: ReadonlyMap<string, Scheduled>;
 };
@@ -85,6 +94,7 @@ export const rootScoped = (compiled: Compiled, incarnation: Incarnation) =>
     compiled,
     state: incarnation.state,
     prefix: "",
+    scopeAddress: Option.none(),
     reads: scopeOf(incarnation),
     schedules: incarnation.schedules,
   }) satisfies Scoped;
@@ -99,6 +109,7 @@ export const instanceScoped = (incarnation: Incarnation, instance: Instance) =>
     compiled: instance.slot.fragment,
     state: instance.state,
     prefix: `${slotPathOf(instance)}.`,
+    scopeAddress: Option.some(instance.address),
     reads: { state: instance.state, memory: instance.memory, context: {}, props: {}, copy: {} },
     schedules: instance.schedules,
   }) satisfies Scoped;
@@ -117,12 +128,19 @@ const putOperationRow = (
   world: World,
   machines: Machines,
   prefix: string,
+  scopeAddress: Option.Option<Address>,
   rows: Map<string, Map<string, Row>>,
   id: Parameters<World["lanes"]["get"]>[0],
 ) => {
   const lane = world.lanes.get(id);
 
   if (lane === undefined || (prefix !== "" && !lane.operation.startsWith(prefix))) return;
+
+  if (
+    Option.isSome(scopeAddress) &&
+    !Option.exists(subjectOf(lane.head.owner), (at) => withinAddress(scopeAddress.value, at))
+  )
+    return;
 
   const keyText = laneKeyText(machines, lane);
 
@@ -140,11 +158,17 @@ const putOperationRow = (
   rows.set(name, byKey);
 };
 
-export const operationsOf = (world: World, machines: Machines, actor: ActorId, prefix = "") => {
+export const operationsOf = (
+  world: World,
+  machines: Machines,
+  actor: ActorId,
+  prefix = "",
+  scopeAddress: Option.Option<Address> = Option.none(),
+) => {
   const rows = new Map<string, Map<string, Row>>();
 
   for (const id of world.lanesOfActor.get(actorKey(actor)) ?? [])
-    putOperationRow(world, machines, prefix, rows, id);
+    putOperationRow(world, machines, prefix, scopeAddress, rows, id);
 
   return rows;
 };

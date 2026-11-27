@@ -101,6 +101,21 @@ const addUnheldEntriesForOp = (
       putRow(rows, operation, op, entry, false);
 };
 
+// RETURN_TYPE: recursive slot walk builds one ReadonlySet<string> of scoped read names.
+const slotOperationsOf = (compiled: Compiled, prefix = ""): ReadonlySet<string> => {
+  const names = new Set<string>();
+
+  for (const slot of compiled.slots) {
+    const scope = `${prefix}${slot.name}.`;
+
+    for (const name of slot.fragment.operations.keys()) names.add(`${scope}${name}`);
+
+    for (const nested of slotOperationsOf(slot.fragment, scope)) names.add(nested);
+  }
+
+  return names;
+};
+
 const addUnheldRootRows = (
   world: World,
   compiled: Option.Option<Compiled>,
@@ -108,8 +123,11 @@ const addUnheldRootRows = (
 ) => {
   if (Option.isNone(compiled)) return;
 
+  const slotOps =
+    compiled.value.slots.length === 0 ? new Set<string>() : slotOperationsOf(compiled.value);
+
   for (const [operation, op] of compiled.value.operations)
-    if (Operation.$is("Read")(op) && !operation.includes("."))
+    if (Operation.$is("Read")(op) && !slotOps.has(operation))
       addUnheldEntriesForOp(world, operation, op, rows);
 };
 

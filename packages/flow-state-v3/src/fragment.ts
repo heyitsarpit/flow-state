@@ -24,7 +24,7 @@ import {
   SHARED_DEFINITION_KEYS,
   type StateTree,
 } from "./definition.ts";
-import type { BodyTokens, FragmentBody, Parts } from "./derive.ts";
+import type { BodyTokens, Empty, FragmentBody, Parts } from "./derive.ts";
 import type { Tokens } from "./event-tokens.ts";
 import type { GuardTokens, Placed, PortTokens, Subroutine, Trait } from "./fragment-types.ts";
 import type { EmitsConfig } from "./declaration-of.ts";
@@ -262,8 +262,6 @@ const fragmentOf = (kind: "trait" | "subroutine", config: FragmentConfig, body: 
 };
 
 type Events = Readonly<Record<string, EventFields>>;
-
-type Empty = Record<never, never>;
 
 type Ports<P> = Readonly<Record<string, P>>;
 

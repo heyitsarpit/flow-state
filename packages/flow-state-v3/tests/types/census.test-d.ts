@@ -6,22 +6,50 @@ type Equal<A, B> =
 // FLOW_STATE_ALLOW_UNKNOWN: type-level Values shape tested by Census
 type ValuesLike = Record<string, unknown>;
 
+type IsErasedField<F, Next extends ReadonlyArray<0>> = [unknown] extends [F]
+  ? false
+  : IsErasedElement<F, Next>;
+
+type HasErasedMember<M, Next extends ReadonlyArray<0>> =
+  M extends ReadonlyArray<infer Elem>
+    ? IsErasedElement<Elem, Next>
+    : string extends keyof M
+      ? IsErasedElement<M[string], Next>
+      : M extends (...args: never) => unknown
+        ? false
+        : Extract<keyof M, symbol> extends never
+          ? // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 Census recurses finite plain objects for nested erased members
+            M extends object
+            ? [keyof M & string] extends [never]
+              ? false
+              : M extends { readonly Type: unknown; readonly Encoded: unknown }
+                ? false
+                : true extends {
+                      readonly [K in keyof M & string]: IsErasedField<M[K], Next>;
+                    }[keyof M & string]
+                  ? true
+                  : false
+            : false
+          : false;
+
 type IsErasedElement<M, Depth extends ReadonlyArray<0> = [0, 0, 0]> = [M] extends [never]
   ? false
-  : // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 Census specifically detects bare object / Container / unknown returns
-    object extends M
-    ? Equal<M, Record<never, never>> extends true
-      ? false
-      : true
-    : ValuesLike extends M
-      ? true
-      : Depth extends readonly [0, ...infer Next extends ReadonlyArray<0>]
-        ? M extends ReadonlyArray<infer Elem>
-          ? IsErasedElement<Elem, Next>
-          : string extends keyof M
-            ? IsErasedElement<M[string], Next>
-            : false
-        : false;
+  : M extends unknown
+    ? // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 Census specifically detects bare object / Container / unknown returns
+      object extends M
+      ? [keyof M] extends [never]
+        ? Equal<M, Record<never, never>> extends true
+          ? false
+          : true
+        : Depth extends readonly [0, ...infer Next extends ReadonlyArray<0>]
+          ? HasErasedMember<M, Next>
+          : false
+      : ValuesLike extends M
+        ? true
+        : Depth extends readonly [0, ...infer Next extends ReadonlyArray<0>]
+          ? HasErasedMember<M, Next>
+          : false
+    : false;
 
 type IsErasedReturn<R> = [R] extends [never]
   ? false
@@ -206,6 +234,11 @@ type ArrayValuesPlant = { readonly rows: () => ReadonlyArray<Readonly<Record<str
 // oxlint-disable-next-line lint-bomb/no-object-type, lint-bomb/no-unsafe-dictionary-type -- PT4 planted Record<string, object> erasure test
 type RecordObjectPlant = { readonly map: () => Readonly<Record<string, object>> };
 
+type NestedObjectPlant = {
+  // FLOW_STATE_ALLOW_UNKNOWN: PT4 planted finite object containing erased Values property
+  readonly nested: () => { readonly meta: { readonly raw: Readonly<Record<string, unknown>> } };
+};
+
 type CallableUnionPlant = {
   // oxlint-disable-next-line lint-bomb/no-object-type -- PT4 planted callable union erasure test
   readonly unionFn: (() => string) | (() => object);
@@ -286,6 +319,8 @@ type Depth3SchemaPlant = {
 //    are Effect Schema internals, not Flow runtime return values.
 // 2) `Step.$match` and `ReadRow.$match` are Effect `Data.TaggedEnum`'s polymorphic matcher (`<R>(...) => R`), whose `R` is unknown when unapplied.
 // 3) `forkReloads` carries Effect `Effect.fn`'s pipeable trailing overloads; its actual return type is pinned safe below.
+// 4) `WorldWord.control` carries heterogeneous server control inputs (`Values`) inside Testing's
+//    world-word builders, `Subject.world`, `Samples`, `Step.world` and `Generated`.
 type SchemaMethod =
   | "~type.parameters"
   | "DecodingServices"
@@ -297,10 +332,23 @@ type SchemaMethod =
 
 type PublicSchemaMember = `Diagnostic.${SchemaMethod}` | "GuardOutcome.$match" | "ReadRow.$match";
 
+type TestingWorldWordMember =
+  | "Fake.locks.absent"
+  | "Fake.locks.lose"
+  | "Fake.storage.close"
+  | "Fake.storage.refuse"
+  | "Fake.storage.wipe"
+  | "Step.world"
+  | "Story.app"
+  | "Story.machine"
+  | "generate"
+  | "samplesOf";
+
 type TestingFrameworkMember =
   | `${"Fake.Lost" | "FakeLost" | "StoryFailed" | "StoryTurnLimit" | "FakeCleanupDied" | "FakeCleanupFailed"}.${SchemaMethod}`
   | "Step.$match"
-  | "forkReloads";
+  | "forkReloads"
+  | TestingWorldWordMember;
 
 describe("Types PT1-PT8 Census: no public or testing export returns an erased object, Container, Values, or unknown[]", () => {
   it("neither src/index nor src/host/testing/index nor their namespaces return object, Container, Values, or unknown[]", async () => {
@@ -345,6 +393,10 @@ describe("Types PT1-PT8 Census: no public or testing export returns an erased ob
     expectTypeOf<ErasedIn<RecordObjectPlant>>().toEqualTypeOf<"map">();
     // @ts-expect-error PT4: planted function returning Record<string, object> is caught by Census
     expectTypeOf<ErasedIn<RecordObjectPlant>>().toEqualTypeOf<never>();
+
+    expectTypeOf<ErasedIn<NestedObjectPlant>>().toEqualTypeOf<"nested">();
+    // @ts-expect-error PT4: planted function returning nested finite object with Values is caught by Census
+    expectTypeOf<ErasedIn<NestedObjectPlant>>().toEqualTypeOf<never>();
 
     expectTypeOf<ErasedIn<CallableUnionPlant>>().toEqualTypeOf<"unionFn">();
     // @ts-expect-error PT4: planted union with erased callable branch is caught by Census

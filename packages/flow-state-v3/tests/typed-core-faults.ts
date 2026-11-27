@@ -66,7 +66,7 @@ export const typedCoreFaults: ReadonlyArray<Fault> = [
     rule: "Turn R21",
     edits: [
       {
-        file: "src/core/lanes.ts",
+        file: "src/core/lane-members.ts",
         find: "        { onNone: () => OwnedBy.Root(), onSome: (activation) => OwnedBy.State({ activation }) },",
         replace: "        { onNone: () => OwnedBy.Root(), onSome: () => OwnedBy.Root() },",
       },

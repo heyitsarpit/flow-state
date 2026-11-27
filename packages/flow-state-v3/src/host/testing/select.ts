@@ -57,9 +57,9 @@ type SlotSchedulesOf<S, Depth extends ReadonlyArray<0>> = Depth extends readonly
 // A schedule's Paused or Resumed record of one definition and its placed slots: its schedule a
 // declared name, its key that schedule's declared key, and a Paused record's reasons that
 // schedule's declared reasons.
-type ScheduleRecordsOf<D extends AnyDefinition> = [keyof Parts<D>["Schedules"]] extends [never]
-  ? SlotSchedulesOf<SlotsOf<Parts<D>["Tree"], Parts<D>["Traits"]>, [0, 0, 0]>
-  : ScheduleEntriesOf<Parts<D>["Schedules"]>;
+type ScheduleRecordsOf<D extends AnyDefinition> =
+  | ScheduleEntriesOf<Parts<D>["Schedules"]>
+  | SlotSchedulesOf<SlotsOf<Parts<D>["Tree"], Parts<D>["Traits"]>, [0, 0, 0]>;
 
 type EmittedRecordsOf<D extends AnyDefinition> = {
   readonly [K in keyof Parts<D>["Emits"] & string]: Omit<

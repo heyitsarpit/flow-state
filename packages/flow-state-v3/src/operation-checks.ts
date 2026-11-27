@@ -6,18 +6,8 @@ import { checkName } from "./construction.ts";
 import { type Bound, endingsOf, isUnknownRecord } from "./contract.ts";
 import type { EventFields } from "./definition.ts";
 import type { Finding } from "./error.ts";
+import { UNKNOWN_TAGS } from "./core/vocabulary.ts";
 import { isMade } from "./made.ts";
-
-const UNKNOWN_TAGS: ReadonlySet<string> = new Set([
-  "Outcome",
-  "StillUnknown",
-  "Defect",
-  "Cancelled",
-  "Restored",
-  "Interrupted",
-  "StorageFailure",
-  "Disposed",
-]);
 
 const unknownFindings = (
   name: string,

@@ -9,11 +9,10 @@ import { Change, How, Origin } from "./change.ts";
 import { makeSchedules } from "./schedules.ts";
 import { makeScheduleRestore } from "./schedule-restore.ts";
 import { Act } from "./evidence-of.ts";
-import { laneKeyText, retargetedLane } from "./lane-moves.ts";
 import type { LaneSteps } from "./lanes.ts";
 import type { EntrySteps } from "./entries.ts";
 import { isEntryKey } from "./entry-store.ts";
-import { type LedgerSteps, Route, rowsOf } from "./ledger.ts";
+import type { LedgerSteps } from "./ledger.ts";
 import { admit } from "./admit.ts";
 import { dropOf, keepsBytes } from "./fate.ts";
 import { positionKey, workKey } from "./persist.ts";
@@ -25,13 +24,11 @@ import {
   actorKey,
   type ActorRecord,
   type CarriedPart,
-  laneId,
   type LaneId,
   Mail,
   Phase,
   Place,
   byStart,
-  subjectOf,
   type Use,
   type Wiring,
 } from "./world.ts";
@@ -155,40 +152,6 @@ export const makeIncarnations = (
     });
   };
 
-  const retargetLaneRecords = (
-    oldActor: ActorId,
-    oldId: LaneId,
-    targetActor: ActorId,
-    newId: LaneId,
-  ) => {
-    const oldKey = actorKey(oldActor);
-    const targetKey = actorKey(targetActor);
-    const rows = rowsOf(tx.world().owed, oldActor);
-    const moving = rows.filter((r) => Option.contains(r.lane, oldId));
-
-    if (moving.length > 0) {
-      const staying = rows.filter((r) => !Option.contains(r.lane, oldId));
-
-      if (staying.length === 0) tx.drop("owed", oldKey);
-      else tx.put("owed", oldKey, staying);
-
-      tx.put("owed", targetKey, [
-        ...rowsOf(tx.world().owed, targetActor),
-        ...moving.map((row) => ({
-          ...row,
-          actor: targetActor,
-          life: Option.none(),
-          lane: Option.some(newId),
-          route: Route.$is("From")(row.route) ? Route.Current() : row.route,
-        })),
-      ]);
-    }
-
-    for (const [dKey, displaced] of tx.world().displaced)
-      if (actorKey(displaced.actor) === oldKey && displaced.lane === oldId)
-        tx.putDisplaced(dKey, { ...displaced, actor: targetActor, lane: newId });
-  };
-
   const adoptOneLane = (
     candidates: ReadonlyArray<
       ReturnType<typeof tx.world>["incarnations"] extends ReadonlyMap<string, infer V> ? V : never
@@ -197,28 +160,12 @@ export const makeIncarnations = (
     oldId: LaneId,
     machine: string,
   ) => {
-    const lane = tx.world().lanes.get(oldId);
+    const moved = lanes.retargetLane(oldId, candidates, machine);
 
-    if (lane === undefined || lane.actor.machine !== machine || !Phase.$is("Held")(lane.head.phase))
-      return Option.none<string>();
+    if (Option.isSome(moved) && (tx.world().lanesOfActor.get(oldKey)?.size ?? 0) === 0)
+      tx.drop("localInputs", oldKey);
 
-    const text = Option.getOrElse(laneKeyText(tx.machines, lane), () => "");
-    const subject = subjectOf(lane.head.owner);
-
-    const target = candidates.find(
-      (c) => !tx.world().lanes.has(laneId(c.actor, lane.operation, text, subject)),
-    );
-
-    if (target === undefined) return Option.none<string>();
-
-    const newId = laneId(target.actor, lane.operation, text, subject);
-    tx.dropLane(oldId);
-    tx.putLane(newId, retargetedLane(lane, target.actor));
-    retargetLaneRecords(lane.actor, oldId, target.actor, newId);
-
-    if ((tx.world().lanesOfActor.get(oldKey)?.size ?? 0) === 0) tx.drop("localInputs", oldKey);
-
-    return Option.some(actorKey(target.actor));
+    return moved;
   };
 
   // Moves unbound local Held lanes whose (machine, input) match to the oldest eligible live

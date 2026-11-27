@@ -16,6 +16,10 @@ tester.run("no-large-production-file", noLargeProductionFileRule, {
 			filename: "/project/packages/demo/src/value.test.ts",
 		},
 		{
+			code: Array.from({ length: 1000 }, (_, index) => `const testTypeValue${index} = ${index};`).join("\n"),
+			filename: "/project/packages/demo/src/value.test-d.ts",
+		},
+		{
 			code: Array.from({ length: 500 }, (_, index) => `const value${index} = ${index};`).join("\n") + "\n",
 			filename: "/project/packages/demo/src/value.ts",
 		},
@@ -45,6 +49,11 @@ tester.run("no-large-production-file", noLargeProductionFileRule, {
 		{
 			code: largeTestFile,
 			filename: "/project/packages/demo/src/value.test.ts",
+			errors: [{ messageId: "largeFile", line: 1, column: 0 }],
+		},
+		{
+			code: largeTestFile,
+			filename: "/project/packages/demo/src/value.test-d.ts",
 			errors: [{ messageId: "largeFile", line: 1, column: 0 }],
 		},
 		{

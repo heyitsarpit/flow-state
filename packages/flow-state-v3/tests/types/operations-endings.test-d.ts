@@ -460,10 +460,42 @@ describe("Operations O3: Flow.Unknown variants, unknown: record form, and Flow.i
 
     expectTypeOf(
       fetchOrder.outcomes({
-        value: E.Loaded.from((_v, { key }) => ({ orderId: key.orderId })),
+        value: E.Loaded.from((_v, { key, placeholder, attempt, progress }) => {
+          expectTypeOf(placeholder).toEqualTypeOf<boolean>();
+          expectTypeOf(attempt).toEqualTypeOf<undefined>();
+          expectTypeOf(progress).toEqualTypeOf<undefined>();
+
+          return { orderId: key.orderId };
+        }),
         failure: { Missed: E.LoadFailed, Defect: E.LoadFailed, Interrupted: E.LoadFailed },
       }),
     ).toEqualTypeOf<typeof baseFetchSub>();
+
+    fetchOrder.outcomes({
+      success: E.Loaded.from((_v, ctx) => ({
+        // @ts-expect-error Operations O3: lookup success mapper has no placeholder field from PlacedContext
+        orderId: `${ctx.key.orderId}:${String(ctx.placeholder)}`,
+      })),
+      failure: { Missed: E.LoadFailed, Defect: E.LoadFailed, Interrupted: E.LoadFailed },
+    });
+
+    // @ts-expect-error Operations O3: cannot provide both success and value on one read binding
+    fetchOrder.outcomes({
+      success: E.Loaded.from((_v, { key }) => ({ orderId: key.orderId })),
+      value: E.Loaded.from((_v, { key }) => ({ orderId: key.orderId })),
+      failure: { Missed: E.LoadFailed, Defect: E.LoadFailed, Interrupted: E.LoadFailed },
+    });
+
+    submit.outcomes({
+      success: E.Saved.from((_v, { key }) => ({
+        orderId: key.orderId,
+        progress: 0,
+        attemptId: "a",
+      })),
+      failure: { Declined: Flow.ignore },
+      // @ts-expect-error Operations O3: empty unknown record without otherwise is refused
+      unknown: {},
+    });
 
     fetchOrder.outcomes({
       // @ts-expect-error Operations O3: Flow.ignore is not a target for value

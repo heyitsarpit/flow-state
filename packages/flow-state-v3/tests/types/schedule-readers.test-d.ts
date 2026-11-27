@@ -17,8 +17,10 @@ describe("schedule readers are typed from the declaration (Types R8; Schedules R
   it("Schedules R16: a Paused record's schedule and reasons are the declared names", () => {
     type Paused = Extract<Recorded<typeof Room>["evidence"][number], { readonly _tag: "Paused" }>;
 
-    expectTypeOf<Paused["schedule"]>().toEqualTypeOf<Names>();
-    expectTypeOf<Paused["reasons"][number]>().toEqualTypeOf<"Vacation" | "Saving" | "Away">();
+    expectTypeOf<Paused["schedule"]>().toEqualTypeOf<Names | "recheck">();
+    expectTypeOf<Paused["reasons"][number]>().toEqualTypeOf<
+      "Vacation" | "Saving" | "Away" | "Healthy"
+    >();
     expectTypeOf<"Vacaton">().not.toExtend<Paused["reasons"][number]>();
   });
 });

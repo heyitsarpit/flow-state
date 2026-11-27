@@ -281,6 +281,7 @@ export const makeSchedules = (tx: Tx) => {
           tx.machines,
           scoped.incarnation.actor,
           scoped.prefix,
+          scoped.scopeAddress,
         );
 
         rows = Option.some(gathered);

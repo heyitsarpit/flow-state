@@ -40,6 +40,11 @@ export type PayloadEncodedOf<X> = Schema.Struct<FieldsOf<X>>["Encoded"];
  */
 export type Empty = Record<never, never>;
 
+/**
+ * A record `K` with no property beyond `T`'s keys: any excess key is rejected as `never`.
+ */
+export type Exactly<K, T> = K & { readonly [P in Exclude<keyof K, keyof T>]: never };
+
 type Unwrapped<F> = F extends Private<infer G> ? G : F;
 
 type TypeOf<F> =

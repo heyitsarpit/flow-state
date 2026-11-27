@@ -75,7 +75,7 @@ export const routeFrom = (owner: OwnedBy) =>
  * from its record, or a placement's `placeholder`, which is no landed data. Apart from the row's
  * reason, so no contract's own reason passes for Flow's.
  */
-export type Origin = Data.TaggedEnum<{ Decided: {}; ReadBack: {}; Placeholder: {} }>;
+export type Origin = Data.TaggedEnum<{ Decided: {}; Outcome: {}; ReadBack: {}; Placeholder: {} }>;
 
 /**
  * Constructors and matchers for {@link Origin}.
@@ -520,6 +520,32 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       }
   };
 
+  /**
+   * Moves an old identity's owed rows for `oldId` to `targetActor` under `newId`, clearing
+   * incarnation-scoped fields on transfer.
+   */
+  const retargetLane = (oldActor: ActorId, oldId: LaneId, targetActor: ActorId, newId: LaneId) => {
+    const rows = rowsOf(tx.world().owed, oldActor);
+    const moving = rows.filter((r) => Option.contains(r.lane, oldId));
+
+    if (moving.length === 0) return;
+
+    setRows(
+      oldActor,
+      rows.filter((r) => !Option.contains(r.lane, oldId)),
+    );
+    setRows(targetActor, [
+      ...rowsOf(tx.world().owed, targetActor),
+      ...moving.map((row) => ({
+        ...row,
+        actor: targetActor,
+        life: Option.none(),
+        lane: Option.some(newId),
+        route: Route.$is("From")(row.route) ? Route.Current() : row.route,
+      })),
+    ]);
+  };
+
   return {
     owe,
     tried,
@@ -533,6 +559,7 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
     restore,
     frozen,
     thawed,
+    retargetLane,
   };
 };
 

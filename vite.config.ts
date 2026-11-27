@@ -270,9 +270,11 @@ export default defineConfig({
         files: [
           `${productionSource}/contract.ts`,
           `${productionSource}/contract-reads.ts`,
+          `${productionSource}/contract-types.ts`,
           `${productionSource}/definition.ts`,
           `${productionSource}/derive.ts`,
           `${productionSource}/event-tokens.ts`,
+          `${productionSource}/schedule-tokens.ts`,
           `${productionSource}/tokens.ts`,
           `${productionSource}/compile-body.ts`,
           `${productionSource}/flow.ts`,

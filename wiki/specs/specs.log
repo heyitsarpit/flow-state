@@ -910,3 +910,7 @@ note 2026-11-26T17:45:00Z
 
 note 2026-11-26T22:04:01Z
     Revised @spec.Types Q10 for literal ScheduleMetadata.name; re-verified Q11 (output stays unknown under TS 7.0.2).
+
+note 2026-11-27T00:12:56Z
+    Synced @spec.Types overview Q10/Q19 (`Exact` body check, literal `ScheduleMetadata.name`) and @spec.Operations
+    `MapperContext`/`Placement.Unkeyed` `select` `Defect` (@task.V3.T148).

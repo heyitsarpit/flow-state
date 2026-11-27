@@ -274,8 +274,9 @@ export const uiFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/answers.ts",
-        find: '      Unknown: ({ reason, error }) => classified("unknown", reason, error),',
-        replace: '      Unknown: ({ reason, error }) => classified("success", reason, error),',
+        find: '      Unknown: ({ reason, error }) => classified("unknown", reason, error, true),',
+        replace:
+          '      Unknown: ({ reason, error }) => classified("success", reason, error, true),',
       },
     ],
   },
