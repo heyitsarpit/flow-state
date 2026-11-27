@@ -404,6 +404,29 @@ tasks
               active `@ts-expect-error` (`53` `T25 builds`) + `37` `expectTypeOf` (`261/261` `tests/types/`, `0`
               `paired-refusals` on permanent pins), `0` non-TS unmasked lint errors across all 19 files, `nub run check`
               `0/0`, full suite (`--maxWorkers=4`) `27,642` pass / `52` baseline @task.V3.T154 fails.
+        comment     2026-11-27T18:44:05Z
+            ISSUES (re-review 3) on `3ae32cd3f` (`ae29ee38c`): re-review 2 harness, `Layer.merge`, `no-expect-in-if`,
+            `T1` oracle/`bfcache` isolation, `samplesOf` pins, `isWriteRow`, and nits are resolved (`FLOW_PENDING=1`
+            `0/30` fail, `tests/types/` `261/261`, `nub run check` `0/0`), **but** 2 test/PT7 regressions introduced in
+            the fix block build:
+
+            - **Broken `Diagnostic.path` assertions (`test`):** `contract-and-intake.test.ts:476-477` and
+              `session-fsm-and-outcomes.test.ts:653` check `i.path.includes("feed")` / `i.path.includes("eachFeed")`.
+              `snapshot.ts:96` sets `i.path` to `[actor.machine, actor.name, sourceText(issue.source)]`, where
+              `world.ts:233-234` formats `"placement feed"`, `"placement eachFeed"`, and `"call feed <key>"`;
+              `Array.includes` checks strict element equality and always returns `false` (use `"placement feed"` or
+              `i.path.some((p) => String(p).includes("feed"))`).
+            - **`paired-refusals` breakage on `INVERTED` `outcomes` pins (`test`):**
+              `streams.test-d.ts:688-689,701-702,714-715` place directives *after* `missingValue:` / `missingMissed:` /
+              `missingFills:` before `everyPlainPin.outcomes({` (`Property.value` `CallExpression`), triggering
+              `unplaced` once uncommented and `oxlint-disable flow-state/paired-refusals` is lifted
+              (`paired-refusals.ts:309-313`; place before `missingValue:` etc. on lines `687,700,713`). Also
+              `streams.test-d.ts:755-756` (`everyPlainPin.outcomes` `pages:`) and `:771,782,795` (`latest.outcomes`
+              `missed:`/`fills:`/`pages:`) lack matching property positives on those callees and will fail `unpaired`
+              (`paired-refusals.ts:340-343`; collapse refused property onto the `outcomes(...)` call line).
+            - **Sidecar (1 blind `flash`):** accepted findings on `i.path.includes(...)` and
+              `streams.test-d.ts:688-715,755-756`; rejected claim that `streams.test-d.ts:769-804` (`latest.outcomes`)
+              pairs cleanly (`missed`/`fills`/`pages` lack `latest.outcomes` positives).
     T24
         title       Entity store
         status      draft
