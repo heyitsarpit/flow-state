@@ -724,6 +724,34 @@ tasks
               mid-acquire window).
             - Reviewer focus: stream-deliver.ts movedBy and deliverMapped; every Moved path in batch, signals
               and repair.
+        comment     2026-11-27T23:58:04Z
+            ISSUES (re-review 3) on `a1b98f1e5`: two findings red on current code, both in how a delivery handles a
+            handler's move. They are not in the catch-up slot. Verified: tests/streams 38/38, `nub run check` 0/0; the
+            slot's writes all sit in `stream-session.ts` and match the table; the earlier repros stay green.
+
+              - **Unplace from a handler delivers an item twice (`I8`):** live items 1, 2, 3; seq 1's handler leaves the
+                subscribing state, then `Back` re-places it. Seqs come out `[1,1,2,3]` and the reopen gets `from:
+                undefined`. At `6b564f62a` the same probe never reopened (`[1]`, 1 open), so this round traded a lost
+                stream for a doubled item. Root cause: `stream-deliver.ts:395-403` returns on `Moved` before
+                `advanceBookmark`, so an item already accepted never moves `bookmark.at`. The bookmark outlives the
+                unplace, so the re-place reopens from before seq 1.
+              - **Buffered replay delivers past a refetch (`I4`, R6 ruling):** a head starts Repairing with b1 and b2
+                buffered; the catch-up is Done, and b1's handler refetches. b2 is still delivered (seqs `[1,2]`) when it
+                should be discarded. Root cause: `stream-repair.ts:158-160` `replayBufferedItems` checks only `!out.ok`,
+                and `Moved` returns `ok: true`. Also, `movedBy` runs after `deliverTurn`, so the moved check can only
+                stop the items that come after.
+              - **Why missed:** `refetch-in-handler.test.ts` covers the live path and per-item catch-up only, with no
+                unplace and no buffered replay. Both probes are in the reviewer's scratch. A fix has to order one rule:
+                an accepted item's bookmark lands, then the handler's move applies, then nothing more is delivered for
+                the old call. The R6 tag's Reverse (queue handler moves until the step ends) is a candidate.
+              - **Nits:** `multiplex.ts:246-261`: if the acquire fails after `registerSubscriber` (a throwing `add`
+                listener), the release never runs; unregister on failure. A `Refused` verdict is returned before the
+                generation check (`stream-deliver.ts:79`); I did not verify it, since a refused turn should apply none
+                of its moves.
+              - **Sidecar (blind, 8 findings):** 2 accepted (the two blockers); 1 changed to a nit (the multiplex
+                acquire failure); 2 not verified (Refused before the move check, same shape in signals and repair); 2
+                confirmed clean (the slot writer, refetch while `Restarting` goes to `Waiting`); 1 accepted as the
+                test gap.
     T24
         title       Entity store
         status      draft
