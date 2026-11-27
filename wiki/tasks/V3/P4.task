@@ -3029,7 +3029,7 @@ tasks
 
     T148
         title       Slice: Plan-to-types parity
-        status      review
+        status      in_progress
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -3397,10 +3397,33 @@ tasks
                `StillUnknown` clearing `outcome: false`) and `address.ts#withinAddress` scoping in `schedule-plan.ts`;
                `menuCheckStory` stays `Story.machine` (swept in `told.test.ts`) because `manifests.test.ts:36` rejects
                `props`-bearing stories from `manifest.stories`.
+        comment     2026-11-27T00:37:56Z
+            Close re-review (b8ad9fd48 / HEAD c933b84b4): ISSUES (4 blockers, 4 nits; 0 code drift; 0 Task-ID/outside
+            imports). Checks: `nub run check` 0 err/0 warn (1211 files, `plan-coverage` 89/89); `lint:rules` +
+            `api-reference --check` ok; `vp test --typecheck` 42/243; targeted runtime 12/211; prior B1-B3 repros pass.
+            Outcomes: delivered `Origin.Outcome`, `check.ts` `NotPublic`/resting, `withinAddress` `.each` schedules,
+            `Parts<D>`, `Exactly`/`Empty`, `FragmentStoryRun`, `ScheduleRecordsOf`, file splits, `menuCheckStory` sweep;
+            missed 4 regressions (tests missed via `Story` `retain`, slot-free/no-stopped/no-`ReadBack` cases):
+            1. `T152` stale `check(oldSnap, e)` (Flow; `snapshot.ts:314`, `publication.ts:115,202`, `tx.ts:177-212`):
+               live runtime omits `retain(world)`, so lane settlement flips old `snapPending` `Denied` ->
+               `Allowed` (@plan.Machines.O4).
+            2. `T152` stopped backing dropped (Flow; `publication.ts:226-240`): `final(None)` spreads `{ ...s, lifecycle
+               }` without `shareSnapshotBacking`, so `check(stoppedSnap, e)` throws `InvalidUsage: snapshot`.
+            3. `T152` quarantined raw state/memory (Flow; `snapshot.ts:357,362-363`): builds `freshBacking` `instances`,
+               yet emits raw `compiled.initial`/`memory` (`{}` vs live `{"sub":{"x":"sub-init"}}`).
+            4. `T149` `ReadBack` `StillUnknown`/`StorageFailure` collision (Flow; `serve.ts:100-107`,
+               `record-shape.ts:178-183`, `ledger.ts:481`): `UnknownEnding` drops `Origin`, misrouting persisted
+               `Outcome.unknown` (needs `FORMAT` step or explicit deferral ruling). Nits:
+               `snapshot.ts:289`/`schedule-plan.ts:157` `.each` `snapshot.operations` collision; `contract-reads.ts:2`
+               type cycle; `snapshot-timers.ts:67-85` `pausedBy` merge;
+               `Operations.spec:852`/`cells.test.ts`/`WorldWord`. Sidecars: Blind `766a6a0c` accepted #4a-q/#4b, flagged
+               #2a/nits #5,#8, rejected #2b(@spec.Operations.I15)/#4a-disposed; Adversary `424a33e7` accepted
+               B2-stale/stopped, nit-kept B3-root/timers/cycle, rejected B2-resting (`Boot` wakes
+               `Held`)/B2-refusal (@plan.Machines.O4).
 
     T149
         title       Unknown endings by reason and the whole mapper context
-        status      review
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -3439,7 +3462,7 @@ tasks
               Requirements covered and the Invariants checked after every step.
     T150
         title       Write rows complete and typed, and a typed row lookup
-        status      review
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -3495,7 +3518,7 @@ tasks
             keeps one key per operation, so a keyed read's other rows may be lost.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
-        status      review
+        status      in_progress
         priority    high
         parent      [@T148]
 
@@ -3535,7 +3558,7 @@ tasks
             code:packages/flow-state-v3/src/core/schedules.ts#rechecked passes only the root.
     T152
         title       Read placements typed and pinned, and the loose public types closed
-        status      review
+        status      in_progress
         priority    high
         parent      [@T148]
         description
