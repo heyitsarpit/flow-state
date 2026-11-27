@@ -1131,6 +1131,32 @@ tasks
               exports); promote `tests/pending/rules-verdict/*` (`25/25` red) & drop
               `tests/types/{verdict,rules}.test-d.ts` `; delete` pins (`29`+`59` red, `9`+`20` permanent refusals;
               `257/257` typecheck, `nub run check` 0/0).
+        comment     2026-11-27T09:14:13Z
+            Requirements re-review (b8ecd2358): ISSUES (4 blockers, 5 nits; 0/0 check, 257/257 typecheck, 25/25 red).
+            - **B1 (Fixture rules):** `order-checkout-rules.ts:43,63` (`PayingHasIntent`, `PayRequiresAddress`) break on
+              `edgesOf` `""` in `fragment-samples.ts:34` (`checkout-flow.ts:141` takes `""` into `PAY`);
+              `stepper-rules.ts:19` (`NeverRepeatsWhenDisabled`) breaks on `.props({ disabled: true })` in `HOLD_REPEAT`
+              (`stepper.ts:192`). Align rules or guards.
+            - **B2 (`rules()` + PT7 pins):** `room-rules.ts:19` & `order-checkout-rules.ts:20,41` pass Trait/Subroutine
+              to `rules(...)` beyond @spec.Types:512 (`D | Machine<D>`), unpinned in `rules.test-d.ts:199` (rule R7 or
+              change + pin). `rules.test-d.ts:112` omits direct double-`.rules()` on
+              `RuledStepper`/`TerminalOnly`/`RuledSensor`/`RuledSub` & bare `Machine` widening; `:155-196` suppresses
+              `paired-refusals` with 0 `toEqualTypeOf` (`:175` under `; delete`); `verdict.test-d.ts` omits
+              `PropertyTestFailed.result.{seed,completedRuns,failures}`, `(run, index)`, & `Story.rules({ expectBroken:
+              [{ rule, step, actor, where }] })`.
+            - **B3 (Test holes & I17):** `verdict-and-cleanup.test.ts:740` omits `runRules` in replay `scope`
+              (`samples.ts:359`); `:664` tests `FlowError.evidence` at step 0; `:503` lacks failing cleanup `cause`.
+              `rules-judging-and-coverage.test.ts:138-195` needs bare turns rule & exact invariant count; `:366` omits
+              `pairSweep` `.rules({ off })` (`:313`); `:602` drops `t2` before `BumpAll`.
+            - **B4 (Masked lint):** `vite.config.ts:413` ignores `no-object-type`
+              (`rules-judging-and-coverage.test.ts:893`), `no-clock` (`rules-static-check-and-lint.test.ts:226`), &
+              unguarded `as` (`verdict-and-cleanup.test.ts:744`).
+            - **Nits:** Test multi-turn order (`turns` before `invariants`), `actor`/`where` negatives, CLI `trace`
+              exit/events & stdout JSON, terminal refusal reasons, compound terminal internals, `Story.fragment`
+              `.rules()` runtime, `verdictOf` on ruled `StoryRun`, & tmpdir outside `tests/`.
+            - **Sidecar (1 blind flash):** 29 findings — 17 accepted/folded (B1–B4 + nits), 5 changed to
+              nit/pre-promotion (`shrinks`, seed-1 pass, `probesUsual`/`runRules[0]`, tmp lint bounds, `Subroutine`
+              placement), 7 rejected (R2/R3/R6 settled, `NoRuleBroken`, out-of-loop `faults.ts`). Hygiene clean.
 
     T138
         title       Slice: Lazy features and hydrate

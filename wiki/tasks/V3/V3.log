@@ -573,3 +573,12 @@ note 2026-11-27T08:47:38Z
     T137 requirements review (80662b5c, 12 min): ISSUES (5 blockers). Delegated Spec rulings (user's read): R1
     PropertyTestFailed<Ds> result.evidence; R2 UnusedWireRule; R3 Broken.tab TabOpen; R4 RuleToken/string R +
     invariants-first break order; R5 Machine<D,N=never,Bare=false>; R6 pure runRules in fixtures/. Routing fix round.
+
+note 2026-11-27T09:03:21Z
+    T137 requirements fix round committed at b8ecd2358 (15 min; 11 files, 88 red type pins + 29 permanent refusals,
+    25/25 runtime reds, 0/0 check); sending requirements re-review to T137 reviewing lead.
+
+note 2026-11-27T09:14:50Z
+    T137 requirements re-review (b8ecd2358, 11 min): ISSUES (4 blockers: fixture contradictions on edgesOf/HOLD_REPEAT,
+    rules()/PT7 pins, I17 replay & test holes, pending lint traps). Ruling R7: keep rules(source, build) on D |
+    Machine<D> per Types.spec:512 and use .rules() on Trait/Subroutine. Routing fix round 2.
