@@ -163,7 +163,7 @@ tasks
               two-sided in `tests/types/` under @convention.public-types.
     T25
         title       Streams
-        status      in_progress
+        status      review
         priority    high
 
         blocked_by  [@task.V3.T21, @task.V3.T92, @task.V3.T56, @T98]
@@ -527,6 +527,31 @@ tasks
             file with no honest seam stays whole and its reason goes in the hand-over for the user
             [decided: agent orchestrator 2026-11-28]. Why: the Epic requires zero warnings, and a split without a seam
             breaks lint-bomb's cohesion rule. Reverse: accept the warnings per tools/lint-bomb/FLOW-STATE.md.
+        comment     2026-11-27T22:44:42Z
+            Builder to Close Reviewer: build complete at HEAD 29d4ca0cb (tested after the last edit).
+            - Gates: nub run check 0 errors and 0 warnings; tests/types 261/261; docs:build exit 0; wk check valid. nub
+              run test is unpiped and exits 1: 27673 passed, 53 failed, all in @task.V3.T154's files (catalog 5, cli
+              explain/graph/outputs/silenced/walk 46, silent-drops 1, construction-value 1). No failure outside
+              that set.
+            - Red to green: Waiting and PageResume 6f76f1300 to 1a4ec1b65; AckStreamPull 6f76f1300 to b5b773c43;
+              source-end-release (hung cleanup, then pagehide plus pageshow) red on the old driver and core, green at
+              1a4ec1b65 and 54ee193af.
+            - Rulings (tags in @spec.Streams R7, R8, @spec.Types I4): a session keeps no actor alive; a source's end is
+              told before cleanup (Input.StreamEnded, awaited without interrupt); stream-rows#failureOfSession is a
+              named crossing.
+            - Build fixes after the stream build: Feed doors, unnamed casts, ten stale planted faults (each run and
+              caught), bookmarks through the one applier (Change.Bookmarks with its scope), FeedFailure in home's
+              feedNoteOf, format-8 hub pin, definition's doc comment.
+            - Large files: every one split at a seam, none kept whole: stream-world, stream-batch, stream-signals,
+              stream-refetch, stream-place-input, feed, contract-stream-types, stream-driver, pagehide-calls, stream-tx,
+              lane-tx, stream-handles, handle-types, chat-stream-stories.
+            - Sidecar log: two-trace check accepted (no-loss reading kept over its 'user decides'); correctness review:
+              pageshow drop and clean-end self-interrupt accepted and fixed, two low-risk notes kept; style review:
+              assert and gate accepted, protocol, judge and comments rejected; move-equivalence review: no behaviour
+              change, accepted.
+            - Reviewer focus: core/streams.ts streamEnded and reopenWaitingOnResume with world.releasing;
+              host/pagehide-calls.ts (no browser run: hide.browser not run); Change.Bookmarks scope naming;
+              Feed.live/more/done/gone now entries.
     T24
         title       Entity store
         status      draft
