@@ -296,10 +296,10 @@ instructions
       logical milestone (~30–45 min, e.g. core API → host/judging → test migration → final gates) whenever `nub run
       check` and affected tests pass, using `git commit -- <paths>`, instead of holding one giant uncommitted diff
       until hand-over.
-    - **CLI debugging** [decided: user 2026-11-26] When diagnosing Story failures, state diffs, or actor issues, use
-      `flow check --app <id>`, `flow story run <story> --format json`, `flow trace <story> --step N --actor X --issues
-      --format json`, or `traceView(run)` from `flow-state/testing` instead of hand-logging raw dumps (`--format text`
-      is step-grouped by default; `--all` shows routine noise, `--full` shows full memory).
+    - **CLI debugging** [decided: user 2026-11-26, 27] When diagnosing Story failures, state diffs, or actor issues, use
+      `nub run flow check --app <id>`, `nub run flow story run <story> --format json`, `nub run flow trace <story>
+      --step N --actor X --issues --format json`, or `traceView(run)` from `flow-state/testing` instead of hand-logging
+      raw dumps (`--format text` is step-grouped by default; `--all` shows routine noise, `--full` shows full memory).
     - Any single verification step is capped at 10 minutes, past which it reports what it has (the user, 2026-11-18).
     - **Structured Task-comment handoffs** [decided: user 2026-11-26] Handoffs live as stamped Task comments
       (auto-evicted at slice close), never separate files: **one compact handoff comment (~15 lines max) per round,
