@@ -681,6 +681,32 @@ tasks
             - Sidecar log: none this round.
             - Reviewer focus: stream-session.ts catchUpSettled and its single call site in streams.ts#settled; the Idle
               rows in the table.
+        comment     2026-11-27T23:40:28Z
+            PASS (re-review 2) on `9a183d006`: the catch-up slot blocker is fixed, and I found no third blocker in the
+            slot. Verified: tests/streams 36/36, tests/types 261/261, `nub run check` 0/0; all three earlier repros are
+            green (the refused catch-up page gives 0 `ReleaseOverdue`).
+
+              - **Probes:** a catch-up that succeeds while the page is hidden, then pageshow: its page is dropped as
+                released, the reopened catch-up delivers seq 1 once, then Live, with 0 overdue. A refusal while
+                `Restarting` cannot happen: a released call's page is consumed by `releases.ended`
+                (`streams.ts:189-195`) before it is admitted. Reload mid-catch-up: the slot is not saved, so only the
+                per-delivery bookmark carries over and the new session runs a fresh catch-up.
+              - **Table:** it matches the code row for row. Nit: the More and Done-overflowed rows are written in
+                `stream-repair.ts:161-164` (`nextPage` builds `Repairing` around `runCatchUp`), not in
+                `stream-session.ts` as the comment says. It is safe today, since `catchUpSettled` has made the slot
+                `Idle` first; move it or fix the comment.
+              - **Mid-acquire fix:** confirmed from the code. The unregister finalizer is now added before `RcRef.get`
+                and runs with `none` if the get is interrupted. Nits: an interrupt between `registerSubscriber` and the
+                first `addFinalizer` (`multiplex.ts:249-252`) is still possible; `Effect.acquireRelease` would close it.
+                Finalizers run last-in first-out, so with `linger: 0` the last holder's `remove(key)` is skipped, which
+                is harmless because that connection closes.
+              - **Other nits (both pre-existing):** a catch-up `Defect` emits no `Act.Defect`
+                (`stream-repair.ts:92-100`), unlike the subscribe call. A `refetch` action in a delivery handler
+                reopened nothing, from catch-up data or from live data alike. I did not investigate it.
+              - **Sidecar (blind, 6 findings):** 1 changed to a nit (the `nextPage` writer); 3 accepted as nits (the
+                multiplex window, finalizer order, the missing `Act.Defect`); 1 rejected (`failCatchUpPhase` has no
+                `open` gate, but during disposal the catch-up is released first and settles through `releases.ended`); 1
+                confirmed: no input leaves the slot stale.
     T24
         title       Entity store
         status      draft
