@@ -247,9 +247,11 @@ instructions
       close review, with no requirements phase or requirements review (the user, 2026-11-26: "doesn't make sense to do
       requirements there"; R47 allows it); its builder runs no sidecar review of its own diff, and its close review
       keeps one blind sidecar, so the diff gets one independent review, not two (the user, 2026-11-26: "fine").
-    - Requirements first (the user, 2026-11-12, 23), by skill:execute-task step 2: a list in the Task's comments, each
-      rule with its source, one to one with the acceptance, covering every Requirement in the Spec range; the brief
-      names @convention.fixtures' variety and extend-first rules; committed as checks that fail today.
+    - Requirements first (the user, 2026-11-12, 23, 27), by skill:execute-task step 2: a list in the Task's comments,
+      each rule with its source, one to one with the acceptance, covering every Requirement in the Spec range; the brief
+      names @convention.fixtures' variety and extend-first rules; committed as checks that fail today. Run `vp lint`
+      directly on new/edited `pending/` test and fixture files before committing requirements so masked lint traps are
+      caught before review and promotion (the user, 2026-11-27).
     - The whole Task at once (the user, 2026-11-20): a state inventory, one owner per state shipping with its guard and
       faults; an implicit state machine spread over checks is a blocking finding.
     - Fixtures first (the user, 2026-11-16, 17, 22): before code, a Task meets @convention.fixtures; the orchestrator
