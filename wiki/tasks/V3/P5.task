@@ -483,14 +483,6 @@ tasks
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover @spec.Host.R9,
               @spec.Host.R13, @spec.Host.I22, @spec.Host.I23; the Invariants its tests check after every step are
               @spec.Host.I17, @spec.Host.I22, @spec.Host.I23.
-        comment     2026-11-24T06:18:54Z
-            Routed from @convention.public-types: `ActorRef.value: unknown`
-            (code:packages/flow-state-v3/src/definition.ts#ActorRef) holds a value the definition's `Input` types;
-            classify it as a boundary (PT4) or type it.
-        comment     2026-11-24T06:34:53Z
-            Link for the erased ref value this Task owns (orchestrator, 2026-11-24):
-            code:packages/flow-state-v3/src/definition.ts#ActorRef (value: unknown though actorRef checked it; context:
-            Record<string, ActorRef>).
         comment     2026-11-24T08:33:38Z
             Routed from the Channels close review (2026-11-24): consider a Story word that leaves mail owed (a step that
             does not settle), so a fixture can show a props patch or emit waiting behind a backlog; today only
@@ -609,7 +601,7 @@ tasks
               @spec.Host.I6, @spec.Host.I24 (tests T1, T6, T8), @spec.Changes.I5, @spec.Changes.I14, @spec.Changes.I16.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
-        status      draft
+        status      in_progress
         priority    high
         parent      [@T137]
         blocked_by  [@task.V3.T109, @task.V3.T110, @T98, @T114, @task.V3.T113, @task.V3.T22]
@@ -766,7 +758,7 @@ tasks
 
     T114
         title       Run verdict: what fails a run
-        status      draft
+        status      in_progress
         priority    medium
         parent      [@T137]
 
@@ -1056,7 +1048,7 @@ tasks
               @spec.Types.I14 (tests T4, T7–T9).
     T137
         title       Slice: Intake and rules
-        status      draft
+        status      in_progress
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -1200,231 +1192,3 @@ tasks
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R10, @spec.Operations.I19, @spec.Types.R13, @spec.Types.I4; the Invariants its tests
               check after every step are @spec.Operations.I19 (tests T5, T6), @spec.Types.I4 (tests T7, T9).
-        comment     2026-11-27T05:55:04Z
-            Builder -> Close Reviewer handoff (`6c74e7abbc6fd7c7552b4df9b5148a8f90601e0c`). Checklist complete across
-            @task.V3.T132 (`core/lift.ts`, `core/intake.ts`) and @task.V3.T98: single-read O(N) `lift` & `intake`,
-            unread builder capture across root + testing routes, `surface.ts` root/testing/inert-data/Map/Set walk,
-            `driver.ts#run()` catch-all, 14 planted-fault updates (`faults.test.ts` 2/2). All 4 `Diagnostics R1`
-            `it.fails` tests in `tests/compile/authoring-gaps.test.ts` flipped green (+7 new boundary/proxy tests;
-            `intake.test.ts` + `doors.test.ts` + `surface.test.ts` + `runtime.test.ts` catch-all added). Gates at
-            `6c74e7ab`: `nub run check` 0 errors/0 warnings (1,224 files, `effect-tsgo`, `check:plans`,
-            `check:references`), `nub run build` + `nub run docs:build` + `api-reference --check` exit 0, `tests/types/`
-            243/243 passed. `nub run test`: 27,572 passed, 0 errors, 16 skipped, 55 failed (54 pre-existing
-            @task.V3.T154 CLI/catalog/construction-value/silent-drops + `tests/shop/cart-lines.test.ts` 5s timeout under
-            parallel contention; alone 5/5 in 4.2s). `rg` gates (`src/`): 0 `~owner`/`~flow`
-            (`~flow-state/{Story,Subject,Config}` only in `host/testing/`), 0 `HandleId`, 0 `T98`/`T132` in package, 0
-            outside imports. Reviewer focus (4-flash close):
-            1) Check `core/lift.ts` + `core/intake.ts` (`readShallowFields` keeping `Tab`/`Step` identity in
-               `story.ts`/`steps.ts`, cycle->`WrongKind` defect fallback, prototype copying, `freezeData` single-read
-               in `made.ts`).
-            2) Check `doors.test.ts` & `surface.test.ts` testing/inert-data sweep, deferred
-               `TokenBuild`/`ChangeInternals` in `handles.ts`/`compile-body.ts`, and `driver.ts#run()` catch-all
-               vs `runtime.test.ts`.
-        comment     2026-11-27T06:05:43Z
-            Close review (6c74e7ab): ISSUES. Checks clean (`nub run check` 0/0, `types` 243/243, `lint:rules` 12/12, 264
-            targeted runtime tests pass; no code drift `6c74e7ab..HEAD`). Blockers (all Flow bugs, red in
-            scratch repros):
-            1) Single-read bypassed (@spec.Operations.R10, @spec.Types.I4): `src/fragment.ts:206-207` dead `? raw : raw`
-               discards `lift` (plus `trait(null)` throws `CallFailed`);
-               `src/contract.ts:275-280,317-331,402-407,445-458`, `src/host/testing/config.ts:98-103`,
-               `src/host/runtime.ts:519,525,530`, `src/host/app.ts:101-107` (also vacuous `machinesForType` Schema
-               cast), and `src/host/actor-handle.ts:202,211` re-read raw `config`/`options` after `intake` (1-shot
-               flipping/throwing getters bypass `PlainFn` or throw `CallFailed` instead of `ReadThrew`). Missed:
-               `intake`/`doors` tests only check read-1 throws.
-            2) Unread-builder & compile-time gaps (T98 #4, @spec.Operations.I19): `src/placement.ts:67-82,97-101` `each`
-               calls `eachOf(spec)` eagerly and swallows Proxy throws into `UnknownField`;
-               `src/flow.ts:135,181-192,353-398` + `src/made.ts:156,213` call `seal(root, false)` at builder time
-               (`Flow.initial` double-reads 1-shot getters and `src/construction.ts:292` drops `thrown`); `.from(map)`
-               builders (`src/compile-body.ts:199-210`, `src/compile-ports.ts:26`, `src/compile-schedules.ts:129-132`,
-               `src/fragment.ts:118`) skip `isPlainCallback`, so `E.X.from(123)` builds and crashes `InvalidTurn`.
-               Missed: `doors.test.ts` omitted `F.each`/`subscribe.each` and counted no traps; `authoring-gaps.test.ts`
-               omitted `.from`.
-            3) `madeOf`/`made`/`lift`/`intake` holes (T98, T132, @spec.Operations.R10/`R11`): `src/made.ts:302-314`
-               `isCard` outside `Result.try` throws raw on trapped `[InternalsId]`; `src/made.ts:128-135` `sealOne`
-               leaves pre-frozen `Map`/`Set` mutable; `src/core/lift.ts:92-95,143-144,155-170` keeps `class` prototypes
-               (`class Bad` throws on `safe._tag`) and `madeFunction`, trusts spoofed `MadeTypeId`+`InternalsId`, and
-               `readField`/`readShallowFields` (`src/core/intake.ts:326-344`) invoke extra `has` traps (`has:()=>false`
-               drops keys) and accept `Map`/`Set`; `safeIsMadeAny` (`intake.ts:33-47`) lets `Proxy(E.X,{has:throw})`
-               pass `isPlainCallback`. Missed: tests used plain/`{}` targets only.
-            4) Surface, root throws, hang & types (T98 #2/Types): `tests/surface/surface.ts:89-96,114` stops at
-               `builder` (misses `subscribe.each`) and `Object.keys` misses `Data.taggedEnum`
-               (`GuardOutcome.$match(null,{})` on root `src/index.ts:57` throws raw `TypeError`);
-               `src/host/driver.ts:264-265,456-472` `stop()` calls `publication.final` before `Deferred.doneUnsafe`
-               (hangs `driver.ended` if `final` throws, and `run()` rethrows raw inside `ready()` Effect as `Die`);
-               `tests/types/doors.test-d.ts:26-34` lacks PT7 `toEqualTypeOf`, `@ts-expect-error`, and unannotated
-               snippet. Missed: no root `Data.taggedEnum` hostile call, no `final` throw test, `tsc` skipped PT7
-               structure. Nits & routing: `src/core/intake.ts:178` uncached `parserOf`; `src/core/lift.ts:227-245`
-               sparse-array OOM; `tests/construction-faults.ts:36-40` `never` failure under `tsc`; stale `no-mark-probe`
-               check at `doors.test.ts:466-472` (`Types.spec:989` removed it); outside-root routes (`react/index.ts`,
-               `react-bridge.ts:52`, `layerIndexedDb(null)`, `attachInspector.dispose`) noted for T49/T28/T169 unless
-               pulled into T98. Needs ruling: `~flow-state/{Story,Subject,Config}` in `src/host/testing/`
-               (`story.ts:81,87`, `config.ts:12`, used by `cli/discover.ts` & `tests/cli/projects/brand-only`) vs
-               literal T98 acceptance. Sidecars (4 flash): S1 (6) 4 accepted, 2 changed (nits/ruling); S2 (13) 12
-               accepted, 1 -> nit (sparse OOM); S3 (10) 6 accepted, 4 changed (React/IDB/inspect routed, marks/lint ->
-               ruling/nit); S4 (5+hygiene) 3 accepted, 2 -> nit (`parserOf`, `faults` `tsc`). Plan outcomes
-               (@plan.Diagnostics.O1, @plan.Runtime.O1): Partial (blocked by 1-4 above).
-        comment     2026-11-27T07:01:51Z
-            Builder -> Close Reviewer (`65ea92835`, fixes close-review blockers after `6c74e7ab`):
-            - Gates at `65ea92835`: `nub run check` (0 errors, 0 warnings, 1228 files), `lint:rules`, `vp test run
-              --typecheck tests/types/` (244 passed, 0 failed), `nub run build`, `api-reference --check` + `nub run
-              docs:build`, full unpiped `nub run test` (27582 passed, 54 pre-existing T154 CLI/catalog/value + 2
-              contention timeouts in `lanes.test.ts` & `cart-lines.test.ts` which passed 12/12 alone).
-            - B1 (single-read): closed double-reads in `fragment.ts`, `contract.ts`, `host/testing/config.ts`,
-              `host/app.ts`, `host/runtime.ts`, `host/actor-handle.ts`, `definition.ts`; 1-shot throwing getter tests
-              pass (`authoring-gaps.test.ts`).
-            - B2 (unread builders & `.from`): deferred `each`, `marker`/`contextSlot`, `sealed` (`made.ts`) with 0-trap
-              Proxy tests; validated `.from(map)` via `checkCallbackArg` across `compile-ports.ts`, `compile-body.ts`,
-              `compile-schedules.ts`, `change-spec.ts`, `operation-checks.ts`.
-            - B3 (trust/lift holes): `madeOf` guards `isCard` in `Result.try` & `frozen` handles pre-frozen `Map`/`Set`
-              (`made.test.ts`); `lift.ts` validates `Schema.Class` proto chains, avoids hostile `has`/`ownKeys`, uses
-              `Object.keys` for sparse arrays (`intake.test.ts`); `intake.ts` safely probes markers & rejects
-              `Map`/`Set` in `readShallowFields`; `parserOf` WeakMap-cached.
-            - B4 (surface/hang/types) + nits: `surface.ts` walks `builder` & `Data.taggedEnum`; `host/check.ts` wraps
-              `GuardOutcome` & `ReadRow`; `driver.ts`/`runtime.ts` fix `stop()` hang & lift `admit`/`sink` throws; PT7
-              `doors.test-d.ts` pins pass; `bans.test.ts` tests bracket reads; fault definitions updated
-              (`faults.test.ts` passes).
-            - `rg` gates: 0 non-test-brand `~owner`/`~flow`/`HandleId` (only `~flow-state/{Story,Subject,Config}`), 0
-              Task IDs, 0 outside imports in `src/`.
-            - Reviewer focus: `src/host/check.ts` (`GuardOutcome`/`ReadRow` door wrappers), `src/core/lift.ts`
-              (`hasSafeSchemaChain` + sparse arrays), single-read intake in
-              `src/contract.ts`/`src/fragment-ports.ts`/`src/definition.ts`, and
-              `src/host/driver.ts`+`src/host/runtime.ts` stop/boot defect paths.
-        comment     2026-11-27T07:10:49Z
-            Close re-review (65ea92835, handoff 4b6d8c2ac): ISSUES (6 blockers, 0 drift). Gates at 65ea92835: nub run
-            check (0/0), lint:rules (12/12), tests/types (244/244), targeted runtime (274/274), rg 0 Task IDs/outside
-            imports; ~flow-state/{Story,Subject,Config} kept per ruling. Blockers (all Flow root-cause; verified red
-            with bun repros):
-            1) `src/machine.ts:130-149,170-172,236-237,278-279,351-352,448-450` (B1/B2, lost ending): `compileReady`
-               decodes `C.slot.change`/`P.prop.change` `spec` up to 3x
-               (`reactionKinds`/`reactionFindings`/`reactionOf`); a 1-shot getter throwing on read 2 is dropped at line
-               172 and falls back to `event: undefined` at line 450, compiling silently and losing the reaction at
-               runtime. Missed: no 1-shot `.change` getter runtime test.
-            2) `src/host/check.ts:80-99,134-159` (B4, wrong/doubled ending): `runMatch` indexes `cases[tag]` without
-               `Object.hasOwn` (`$match({_tag:"toString"},{})` returns `"[object Undefined]"`) and passes unlifted
-               `value` to `handler(value)` (double-reads `$match` getters); `caseDoor`
-               (`GuardOutcome.Denied`/`ReadRow.*`) skips `lift` (losing throwing-getter `cause` inside Schema error) and
-               `isPlainArg` accepts `Map`/`Set` (`Denied(new Map())` returns `{_tag:"Denied"}`). Missed:
-               `doors.test.ts:461` checked only `null`.
-            3) `src/host/actor-handle.ts:170-172` + `src/host/emits.ts:38-57,76-80` (B4, Runtime crash): `onEmit`
-               accepts `null`/trapped Proxies unread; `handlerAt` indexes outside `Result.try`, so the next emit crashes
-               `driver.drainInbox` and calls `stop(defect)`. Missed: `surface.test.ts` never emitted
-               after `onEmit(hostile)`.
-            4) `src/host/runtime.ts:405,506-508` (B4, untyped Die / lost forget): `boot` yields `driver.ended`
-               (`Exit.die`) on a `step()` defect instead of `FlowError` in `E`; `dispose({forget:true})` aborts at
-               `tryInput` if `admit` throws, skipping `close.join` (`cleared=0`, Scope leaked). Missed: tests threw
-               `admit` in `Boot` only, not `step()` or `dispose`.
-            5) `src/fragment.ts:288-316` (@spec.Types.R11): `fragmentOf` wraps `body` in `rooted` before `compiledFrom`,
-               so `trait`/`subroutine(..., null)` throws `Defect(BodyThrew)` after `declareFragment` instead of
-               `WrongKind` at `["body"]`. Missed: only `machine()` tested bad `body`.
-            6) `src/host/wiring.ts:157-161` + `src/host/runtime.ts:464-466` (B1/@spec.Operations.R10): `ownRef` reads
-               `ref.machine` twice and `ensureActor` once before `actorIdOf` checks `madeOf("ref")`, throwing
-               `CallFailed` on `ensureActor(null)` and reading `fakeRef.machine` 3x. Missed: ref hostile tests checked
-               `actorIdOf` directly. Nits: `src/core/boundary.ts:448-461` `cachedDecoder` cache key ignores
-               `onExcessProperty:"preserve"` / `errors:undefined`; `src/definition.ts:502` `freezeData(raw)` reads array
-               getters 2x via `at[i]`; `src/made.ts:129-187` `sealed`/`frozen` leaves nested pre-frozen `Map`/`Set`,
-               `SubMap`, and `Date` mutable, and `madeOf` skips `isFrozen`; `src/construction.ts:104-146` &
-               `src/construction-events.ts:40-46` silently treat invalid `Flow.state` args and `Flow.uncertain(new
-               Map())` as empty. Sidecars (2 flash): S1 Blind (6) 5 accepted (#1-5), 1 -> nit (#6 `freezeData`); S2
-               Adversary (6) 2 accepted (#1, #6), 3 -> nit (#2 `freezeData`, #3 `cachedDecoder`, #5 `sealed`), 1
-               rejected/nit (#4 `Symbol.for` proto spoof — intentional cross-copy `Q6` trade-off, `isFrozen` alignment
-               nit). Plan outcomes (@plan.Diagnostics.O1, @plan.Runtime.O1): Partial (blocked by 1-6).
-        comment     2026-11-27T07:28:49Z
-            Builder -> Close Reviewer (`0394ef143`, fixes all B1-B6 blockers + 4 nits after `65ea92835`):
-            - Gates at `0394ef143`: `nub run check` (0 errors, 0 warnings, 1229 files),
-              `check:effect`/`check:plans`/`check:references` pass, `lint:rules` pass, `tests/types/` (244/244 pass),
-              `nub run build` + `api-reference --check` + `nub run docs:build` pass, targeted suite (221/221 pass),
-              unpiped `nub run test` (27585 passed, 54 pre-existing T154 + 2 contention timeouts
-              `lanes.test.ts`/`cart-lines.test.ts` passing 12/12 alone; 0 unhandled errors).
-            - B1 (`src/machine.ts`): `decodeReactions` lifts/decodes each `onContext`/`onProps` reaction once and feeds
-              `reactionFindings` + `reactionOf`; verified red->green 1-shot getter runtime test
-              in `authoring-gaps.test.ts`.
-            - B2 (`src/host/check.ts`): `decodePlainRecord` lifts `caseDoor` & `runMatch`, rejects Map/Set/Date/RegExp,
-              enforces `Object.hasOwn` on `cases`, hands `valRecord` to `handler`, wraps `isDoor`; verified red->green
-              in `doors.test.ts`.
-            - B3 (`src/host/emits.ts`): `admitEmitHandlers` lifts/validates handler trees upfront and checks
-              `Object.hasOwn` in `handlerAt`; verified red->green in `runtime-trust.test.ts`.
-            - B4 (`src/host/runtime.ts`, `src/host/owners/failure.ts`): `stoppedRuntimeFailure` puts `FlowError` in `E`
-              alongside `Die` on boot step defects, and `sequenceEffects` always runs `close.join` even if
-              `DisposeRuntime` `admit` throws; verified red->green in `runtime-trust.test.ts`.
-            - B5 (`src/fragment.ts`): passes `Predicate.isFunction(body) ? rooted : body` to `compiledFrom` (`WrongKind`
-              at `["body"]`); verified red->green in `authoring-gaps.test.ts`.
-            - B6 (`src/host/refs.ts`, `src/host/wiring.ts`, `src/host/runtime.ts`): `refInternalsOf` validates
-              `madeOf("ref")` before reading `machine`/`context` once; `faults.test.ts` & `runtime-trust.test.ts` pass.
-            - Nits 1-4: exact option caches in `core/boundary.ts` (`boundary.test.ts`), `made.ts` `Reflect.ownKeys`
-              array hardening + lazy subclass/Date/nested-collection sealing + `Object.isFrozen` (`made.test.ts`), and
-              `construction.ts`/`construction-events.ts` invalid `Flow.state`/`Flow.uncertain(Map)`
-              refusals (`authoring-gaps.test.ts`).
-            - `rg` gates: only delegated `~flow-state/{Story,Subject,Config}` in `src/host/testing/`, 0 Task IDs in
-              `packages/flow-state-v3/`, 0 outside imports in `src/`.
-            - Reviewer focus: `src/host/owners/failure.ts`+`src/host/runtime.ts`
-              (`stoppedRuntimeFailure`/`sequenceEffects`), `src/host/emits.ts` (`admitEmitHandlers`),
-              `src/host/check.ts` (`GuardOutcome`/`ReadRow`), and `src/machine.ts` (`decodeReactions`).
-        comment     2026-11-27T07:37:11Z
-            Close re-review 2 (0394ef143, handoff fc6749870): ISSUES (3 blockers, 0 drift). Gates at 0394ef143: nub run
-            check (0/0, 1229 files), lint:rules (12/12), tests/types (244/244), targeted runtime (225/225), rg 0 Task
-            IDs/outside imports. B1(machine.ts), B2(check.ts), B3(onEmit), B4(runtime.ts+failure.ts), Nit2(freezeData)
-            verified fixed. Blockers (all Flow root-cause; verified red with bun):
-            1) `src/fragment.ts:288-301,316` (B1/B5): `rooted` reads `written.default` and spreads `{ ...written }`
-               before `compiledFrom` calls `admitBody`, so `subroutine({id,states:["A"],default:"A"}, ()=>null)` throws
-               `Defect(BodyThrew)` instead of `WrongKind` and a 1-shot `default` getter reads 2x and throws
-               `Defect(ReadThrew)` (missed: `authoring-gaps.test.ts` omitted 1-shot body getters on `subroutine`).
-            2) `src/core/identity.ts:42-58` + `src/host/refs.ts:53,68,102-104` (B1/@spec.Operations.R10): `refOf` passes
-               unlifted `value` to `made("ref",...)` whose `seal` (`dataOnly:false`) invokes getters during
-               `actorRef()`, then `nameOfValue` reads `value[field]` a 2nd time in `ensureActor` (1-shot input crashes
-               `CallFailed`; throwing getter misses `ReadThrew`); `actorRef({}, "a")` calls `compiledOf` before
-               `madeOf("machine")` (`InvariantViolation`), and `refs.ts:68,102` double-reads `options.context` & spreads
-               strings (missed: `runtime-trust.test.ts` tested literal `"e"`).
-            3) `src/construction.ts:93,112-123,154` + `src/placement.ts:246-248` & `src/core/boundary.ts:460` (Fix2 Nits
-               1,4): `Flow.state({}, {traits:{t:123,u:{}}, typo:1})` builds with 0 findings (silently drops traits);
-               `cacheFor` maps `onExcessProperty:undefined` (Effect `"ignore"`) to `parserCaches.error`, so
-               `parserOf(S,{errors:"all"})` poisons `STRICT` `UnknownField` checks (and ignores
-               `disableChecks`/`propertyOrder`/`concurrency`). Missed: `boundary.test.ts` omitted `{errors:"all"}`,
-               `authoring-gaps.test.ts` omitted `{}`/`typo`/bad trait entries. Nits: `src/host/emits.ts:50-62`
-               `validateHandlerTree` path omits nested slot keys; `src/host/wiring.ts:89` (`defaults?.[slot]`) &
-               `src/events.ts:98` (`Predicate.hasProperty`) lack `Object.hasOwn`; `src/host/runtime.ts:496-507`
-               `dispose(null|{typo:1})` succeeds as false; `src/host/check.ts:91-106` deep `lift` strips `URL` class
-               protos in `ReadRow`; `src/made.ts` skips root `unsealedCollection`. Sidecars (2 flash): S1 Blind (8) 4
-               accepted (#1,#4,#6,#7), 2 -> nit (#3 `dispose`, #5 `Object.hasOwn`), 2 rejected (#2 `hasDies`
-               pre-existing `runtime.test.ts:402` design, #8 `freeze({m})` non-writable property impossible in JS); S2
-               Adversary (3) 1 accepted (#1 `boundary.ts`), 2 -> nit (#2 `URL` in `ReadRow`, #3 `onEmit` nested path).
-               Plan outcomes (@plan.Diagnostics.O1, @plan.Runtime.O1): Partial (blocked by 1-3).
-        comment     2026-11-27T07:50:08Z
-            Builder -> Close Reviewer (fix round 3 over a662f080): B1-B3 and all 5 nits fixed and green at clean code
-            SHA `161fb937`.
-            - **B1 (`src/fragment.ts`, `src/machine.ts`):** Removed `rooted`; `defaultState` applies only on Ready after
-              single-read `admitBody` (`authoring-gaps.test.ts`).
-            - **B2 (`src/core/identity.ts`, `src/host/refs.ts`):** `nameOfValue` uses `Object.hasOwn`; `actorRef` checks
-              `madeOf("machine")` first and lifts input/options once (`runtime-trust.test.ts`).
-            - **B3 (`src/construction.ts`, `src/placement.ts`, `src/core/boundary.ts`):** Strict `Flow.state`
-              options/traits; `placedBy` failure pushes `WrongKind`; `unset` parser cache separated
-              (`boundary.test.ts`, `authoring-gaps.test.ts`).
-            - **5 nits:** nested `onEmit` slot paths (`emits.ts`); `Object.hasOwn` (`wiring.ts`, `events.ts`);
-              `admitDisposeForget` (`setup.ts`, `runtime.ts`); opaque `URL`/`URLSearchParams` (`lift.ts`); root
-              `unsealedCollection` (`made.ts`, `made.test.ts`).
-            - **Post-edit gates (`161fb937`):** `check:fix` + `check` 0w/0e (1229 files), `lint:rules` 12/12,
-              `tests/types/` 244/244, `build` + packed-consumer, `api-reference --check`, `docs:build`.
-            - **Suite (`nub run test` alone):** 27586 passed, 56 failed (54 @task.V3.T154, 2 5s timeouts in
-              `lanes`/`cart-lines` verified 176/176 uncontended with targeted tests), 16 skipped, 0 unhandled errors.
-            - **`rg` & marks:** only `~flow-state/{Story,Subject,Config}` in `src/host/testing/` (per ruling); 0 task
-              ids; 0 outside refs.
-            - **Reviewer focus:** `subroutine`/`actorRef`/`Flow.state` single-read & excess-key paths; `parserOf` cache
-              partitioning, `frozen` collections, and `dispose` admission.
-        comment     2026-11-27T07:53:56Z
-            Close re-review 3 (161fb937, handoff f33b5a75): PASS (0 blockers, 0 drift). Gates at 161fb937: nub run check
-            (0/0, 1229 files; 89/89 Plan outcomes; check:references 237 files 0/0), lint:rules (12/12), tests/types
-            (244/244), targeted runtime (242/242), zero Diagnostics R1 `it.fails`, rg 0 Task IDs/outside imports;
-            ~flow-state/{Story,Subject,Config} kept per ruling. Fix3 verified fixed: B1
-            `src/fragment.ts`+`src/machine.ts` (`subroutine` 1-shot `default` & `()=>null` `WrongKind`); B2
-            `src/core/identity.ts`+`src/host/refs.ts` (`madeOf("machine")` upfront, single-read `actorRef`
-            value/options); B3 `src/construction.ts`+`src/placement.ts` (`Flow.state` strict options/traits) &
-            `src/core/boundary.ts` (`cacheFor` isolated `unset` & unknown `ParseOptions`); all 5 nits (`emits.ts` nested
-            path, `wiring.ts`/`events.ts` `Object.hasOwn`, `setup.ts` `admitDisposeForget`, `lift.ts` bare
-            `URL`/`URLSearchParams`, `made.ts` root `unsealedCollection`). Non-blocking nits: `src/host/setup.ts:589`
-            `admitDisposeForget` admits `Date`/`RegExp`/`URL` as `forget=false`; `src/host/emits.ts:169` `tell` throw
-            path omits `e.address` slot keys; `src/core/identity.ts:50` `input[field.name]`;
-            `src/host/runtime-trust.test.ts:176,200,225,249` & `tests/compile/authoring-gaps.test.ts:902,938`
-            review-round comments (`B1:`/`B2:`/`B3:`/`Nit:`) should use Spec refs. Sidecar (1 blind flash,
-            a662f080..161fb937): 8 findings -> 4 changed to nits (#2 `setup.ts`, #4 `emits.ts#tell`, #7
-            `identity.ts`/`hasOwn`, #8 test-comment hygiene), 4 rejected (#1 lazy `actorRef` context per
-            `context.test.ts`, #3 `actorRef(M,fn)` deferred check, #5 `Flow.state` requires `traits`, #6 frozen-parent
-            `Map` impossible in JS). Plan outcomes delivered: @plan.Diagnostics.O1, @plan.Runtime.O1.

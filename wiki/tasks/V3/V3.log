@@ -1,22 +1,5 @@
 log V3
 
-note 2026-11-24T06:15:47Z
-    [decided: user 2026-11-24] "i have read the fragments page": slice T133 closed; loop findings 10-13 stay proposed
-    until confirmed.
-
-note 2026-11-24T06:19:11Z
-    Amendment (2026-11-24, user): the Correctness item's type clause points to @convention.public-types and each Task
-    states a "Types:" item. Commit: this commit (full text of the merged proposal at d4cd8170).
-
-note 2026-11-24T06:24:10Z
-    Erased-type sweep (2026-11-24): 7 public leaks confirmed and 2 unconfirmed, routed to @task.V3.T150 (rows) and
-    @task.V3.T152 (guards' context, evidence, steps, keyedBy); about 280 markers are behind the face; ActorRef.value
-    stays with @task.V3.T29.
-
-note 2026-11-24T07:29:26Z
-    [decided: user 2026-11-24] Channels decisions all as recommended (names, load Stories, discovery, group-replays tier
-    with @task.V3.T117); on @task.V3.T77.
-
 note 2026-11-24T08:34:59Z
     Regrouped (orchestrator, 2026-11-24): @task.V3.T73 (combobox, tree, token input) leaves the UI slice to run as its
     own slice after it, so each builder run stays inside one context (loop finding 13). Reverse: set its parent back to
@@ -573,3 +556,11 @@ note 2026-11-27T07:50:56Z
 note 2026-11-27T07:54:56Z
     T98 + T132 PASS at 161fb937 (219m total: 74m build, 30m 4-flash close reviews, 115m 3 fixes; logged in
     velocity.csv): done; page T98-construction-trust written; 0 Diagnostics R1 it.fails remain.
+
+note 2026-11-27T07:54:56Z
+    Evicted 4 notes older than 2026-11-24 (naive eviction, the user, 2026-11-26); commit
+    a01ebcf58 holds them.
+
+note 2026-11-27T07:54:58Z
+    Opened slice @task.V3.T137 (@task.V3.T114 run verdict + @task.V3.T106 .rules(build)); starting T137 requirements
+    lead (pro, full cycle per user Q4 A).
