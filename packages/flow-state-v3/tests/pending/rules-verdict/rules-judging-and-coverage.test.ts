@@ -15,22 +15,33 @@ import {
   trait,
 } from "../../../src/index.ts";
 import {
+  evidenceOf,
   forkReloads,
+  pairSweep,
   propertyTest,
+  PropertyTestFailed,
+  ruleCoverage,
   samplesOf,
   Story,
   StoryFailed,
   StoryScriptFault,
-  PropertyTestFailed,
-  ruleCoverage,
 } from "../../../src/host/testing/index.ts";
 import { findingsOf } from "../../../src/host/internals.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Stepper } from "../../../fixtures/number-input/machines/stepper.ts";
+import { Stepper, StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
 import { Sensor } from "../../../fixtures/home/machines/sensor.ts";
+import { probesUsual } from "../../../fixtures/home/stories/fragments.ts";
 import { SensorsHttp } from "../../../fixtures/home/adapters/sensors.ts";
 import { ThermostatHttp } from "../../../fixtures/home/adapters/thermostat.ts";
 import { SensorsFake, ThermostatFake } from "../../../fixtures/home/server/layer.ts";
+import {
+  ChequeDeposit,
+  depositSetup,
+  DepositsFake,
+  rentCheque,
+  depositCheque,
+} from "../../../fixtures/transfers/machines/deposit.ts";
+import { runRules } from "../../../fixtures/rules.ts";
 import * as rulesModule from "../../rules/rules.ts";
 import { loose } from "../../../src/test/loose.ts";
 
@@ -40,10 +51,38 @@ const faultOf = (run: Promise<unknown>) =>
     (fault: unknown) => fault,
   );
 
+// Planted faulty Stepper kept strictly in tests/ rather than fixtures/.
+const makeBrokenStepper = async () => {
+  const { stepperRules } = await import("../../../fixtures/number-input/pending/stepper-rules.ts");
+
+  return machine(Stepper, ({ S, emits }) => ({
+    default: S.IDLE,
+    states: {
+      IDLE: {
+        on: {
+          Typed: {
+            target: S.HOLD_DELAY,
+            updateMemory: () => ({ held: { direction: 1, size: "step" } }),
+            emit: [emits.Change.from(() => ({ by: 1 }))],
+          },
+          Press: {
+            target: S.HOLD_REPEAT,
+            updateMemory: () => ({ held: { direction: 1, size: "step" } }),
+          },
+        },
+      },
+      HOLD_DELAY: { on: { Release: S.IDLE } },
+      HOLD_REPEAT: { on: { Release: S.IDLE } },
+      HOLD_STOPPED: {},
+      WHEELING: {},
+    },
+  })).rules(stepperRules);
+};
+
 describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R8, R12; Rules O1, O4)", () => {
-  it("judges invariants on Begin, Other, Turn -> Published, restore, and lane changes; judges turns only on accepted turns with private memory and before.context", async () => {
+  it("judges invariants on Begin, Other, Turn -> Published and restore; judges turns on Turn-without-Published with after === before and private memory/context", async () => {
     const Provider = definition({
-      id: "PendingRules/Provider",
+      id: "RulesTest/Provider",
       states: ["EMPTY", "FULL"],
       events: { Fill: {} },
     });
@@ -53,10 +92,10 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     }));
 
     const Secret = definition({
-      id: "PendingRules/Secret",
+      id: "RulesTest/Secret",
       persist: true,
       states: ["READY", "DONE"],
-      events: { Step: { next: Schema.Number }, Denied: {}, Unhandled: {} },
+      events: { Step: { next: Schema.Number }, Denied: {}, Unhandled: {}, Noop: {} },
       memory: {
         secret: Flow.private(Flow.initial(Schema.Number, 10)),
         publicN: Flow.initial(Schema.Number, 0),
@@ -64,7 +103,8 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
       context: { level: Flow.context(Provider.state) },
     });
 
-    let turnChecks = 0;
+    let stepTurnChecks = 0;
+    let noopTurnChecks = 0;
     let invariantChecks = 0;
     const seenContext: Array<string | undefined> = [];
 
@@ -79,6 +119,7 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
                 publicN: event.next,
               }),
             },
+            Noop: {},
             Denied: {
               guard: [() => deny("Declined")],
             },
@@ -98,10 +139,18 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
         StepPreservesSecret: turn({
           on: E.Step,
           check: ({ before, after }) => {
-            turnChecks += 1;
+            stepTurnChecks += 1;
             seenContext.push(before.context.level);
 
             return after.memory.secret > before.memory.secret;
+          },
+        }),
+        NoopMustChangeN: turn({
+          on: E.Noop,
+          check: ({ before, after }) => {
+            noopTurnChecks += 1;
+
+            return after.memory.publicN !== before.memory.publicN;
           },
         }),
       },
@@ -122,27 +171,32 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     const run = await Story.app(setup, {
       id: "rules/private-and-denied",
       fixtures: [],
-      runRules: [],
+      runRules,
     })
       .ensure(prov)
-      .send(prov, Provider.E.Fill({}))
       .ensure(consumer)
+      .send(prov, Provider.E.Fill({}))
       .send(consumer, Secret.E.Step({ next: 2 }))
+      .send(consumer, Secret.E.Noop({}))
+      .rules({ expectBroken: [{ rule: SecretMachine.rules.NoopMustChangeN, step: 4 }] })
       .send(consumer, Secret.E.Denied({}))
       .send(consumer, Secret.E.Unhandled({}))
       .reload()
       .checkpoint("reloaded")
       .run();
 
-    // Accepted Step judged once; Denied, Unhandled, and reload boundary NOT judged as turns.
-    expect(turnChecks).toBe(1);
-    // Invariants run on Begin, Step publication, and restore after reload.
-    expect(invariantChecks).toBeGreaterThanOrEqual(3);
+    // Accepted Step & Noop turns judged; Denied, Unhandled, and reload NOT judged as turns.
+    expect(stepTurnChecks).toBe(1);
+    expect(noopTurnChecks).toBe(1);
+    // Invariants run on Begin, context change (Published why="Other"), Step publication, and reload restore.
+    const pubs = evidenceOf(run, "Published");
+    expect(pubs.some((p) => p.why === "Other")).toBe(true);
+    expect(invariantChecks).toBeGreaterThanOrEqual(4);
     expect(seenContext).toEqual(["FULL"]);
     expect(run.checkpoints.reloaded.read(consumer)?.state).toBe("READY");
   });
 
-  it("reports every broken rule at one publication/turn, invariants first then declaration order (Rules V2)", async () => {
+  it("reports every broken rule at one publication/turn, invariants first then declaration order, not alphabetical (Rules V2, Host R8)", async () => {
     const BrokenOrder = machine(Stepper, ({ S }) => ({
       default: S.IDLE,
       states: {
@@ -158,8 +212,8 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
       },
     })).rules(({ E, turn }) => ({
       invariants: {
-        FirstInv: () => false,
-        SecondInv: () => false,
+        ZebraInv: () => false,
+        AlphaInv: () => false,
       },
       turns: {
         FirstTurn: turn({ on: E.Typed, check: () => false }),
@@ -167,7 +221,7 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     }));
 
     const fault = await faultOf(
-      Story.machine(BrokenOrder, { id: "rules/multi-break-order", runRules: [] })
+      Story.machine(BrokenOrder, { id: "rules/multi-break-order", runRules })
         .send(Stepper.E.Typed({ text: "1" }))
         .run(),
     );
@@ -175,24 +229,32 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     const failed = fault instanceof StoryFailed ? fault : undefined;
     expect(failed).toBeDefined();
     expect(failed?.verdict.broken.map((b) => b.rule)).toEqual([
-      BrokenOrder.rules.FirstInv["~rule"],
-      BrokenOrder.rules.SecondInv["~rule"],
-      BrokenOrder.rules.FirstInv["~rule"],
-      BrokenOrder.rules.SecondInv["~rule"],
+      BrokenOrder.rules.ZebraInv["~rule"],
+      BrokenOrder.rules.AlphaInv["~rule"],
+      BrokenOrder.rules.ZebraInv["~rule"],
+      BrokenOrder.rules.AlphaInv["~rule"],
       BrokenOrder.rules.FirstTurn["~rule"],
     ]);
   });
 
-  it("judges machine rules in generated runs (with shrink) and forkReloads sweeps, inheriting off and dropping expectBroken in reload forks (Rules V2, V3)", async () => {
-    const { BrokenStepperMachine, setUnclamped } =
-      await import("../../../fixtures/number-input/pending/stepper-rules.ts");
+  it("judges machine rules in generated runs (with shrink), forkReloads, and pairSweep, inheriting off and dropping expectBroken in reload forks (Rules V2, V3)", async () => {
+    const BrokenStepper = await makeBrokenStepper();
+
+    const setUnclamped = Story.machine(BrokenStepper, {
+      id: "rules/set-unclamped",
+      props: { value: 5, min: 0, max: 20, step: 1 },
+      runRules,
+    })
+      .rules({ expectBroken: [{ rule: BrokenStepper.rules.TypedStaysIdle, step: 1 }] })
+      .send(Stepper.E.Typed({ text: "99" }))
+      .checkpoint("after-type");
 
     const badSamples = samplesOf({
-      id: "pending/broken-stepper",
-      story: Story.machine(BrokenStepperMachine, {
+      id: "rules/broken-stepper",
+      story: Story.machine(BrokenStepper, {
         id: "rules/bad-samples",
         props: { value: 5, min: 0, max: 20, step: 1 },
-        runRules: [],
+        runRules,
       }),
       names: { setup: "brokenSetup", fixtures: [] },
       actors: {},
@@ -213,12 +275,12 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
 
     // Story's `.rules({ off })` inherits into samples/propertyTest so turning off the broken rule passes.
     const offSamples = samplesOf({
-      id: "pending/off-stepper",
-      story: Story.machine(BrokenStepperMachine, {
+      id: "rules/off-stepper",
+      story: Story.machine(BrokenStepper, {
         id: "rules/off-samples",
         props: { value: 5, min: 0, max: 20, step: 1 },
-        runRules: [],
-      }).rules({ off: [BrokenStepperMachine.rules.TypedStaysIdle] }),
+        runRules,
+      }).rules({ off: [BrokenStepper.rules.TypedStaysIdle] }),
       names: { setup: "brokenSetup", fixtures: [] },
       actors: {},
       servers: {},
@@ -246,15 +308,89 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
         ),
       ),
     );
+    expect(forkedFailures).toContain(BrokenStepper.rules.TypedStaysIdle["~rule"]);
 
-    expect(forkedFailures).toContain(BrokenStepperMachine.rules.TypedStaysIdle["~rule"]);
+    // pairSweep judges machine rules in its Reached cells and respects `.rules({ off })`.
+    const BrokenDepositMachine = machine(ChequeDeposit, ({ S, O }) => ({
+      default: S.READY,
+      on: {
+        Deposited: { target: S.DONE, updateMemory: () => ({ notice: "deposited" }) },
+        Unsure: { target: S.READY, updateMemory: () => ({ notice: "unsure" }) },
+      },
+      states: {
+        READY: {
+          on: {
+            Send: {
+              target: S.SENDING,
+              actions: [
+                O.depositCheque.commit(({ memory, event }) => ({
+                  depositId: memory.depositId,
+                  parts: event.parts,
+                })),
+              ],
+            },
+          },
+        },
+        SENDING: {},
+        DONE: {},
+      },
+    })).rules(({ E, turn }) => ({
+      turns: {
+        SendNeverMoves: turn({
+          on: E.Send,
+          check: ({ after }) => after.state === "READY",
+        }),
+      },
+    }));
+    const depRef = actorRef(BrokenDepositMachine, { depositId: "dep-sweep" });
+    const depSweepSetup = runtimeSetup({
+      app: app({ id: "dep-sweep-app", machines: { deposits: BrokenDepositMachine } }),
+      services: depositSetup.services,
+    });
+    const depSamples = samplesOf({
+      id: "rules/dep-sweep",
+      story: Story.app(depSweepSetup, {
+        id: "rules/dep-sweep",
+        fixtures: [DepositsFake],
+        runRules,
+      }).ensure(depRef),
+      names: { setup: "depSweepSetup", fixtures: ["DepositsFake"] },
+      actors: { depRef },
+      servers: {},
+      failures: [],
+      landedFailures: [],
+      controls: [],
+      values: {},
+      steps: (s) => s.send(depRef, ChequeDeposit.E.Send({ parts: 1 })),
+    });
+    const swept = pairSweep(depSamples, {
+      properties: [],
+      seeds: [1, 2],
+      stopAt: ["Acknowledging"],
+    });
+    const reachedBroken = swept.cells.flatMap((c) =>
+      c.outcome._tag === "Reached" ? c.outcome.breaches : [],
+    );
+    expect(reachedBroken.some((b) => b.includes("SendNeverMoves"))).toBe(true);
+
+    void depositCheque;
+    void rentCheque;
   });
 });
 
 describe("Rules V3: Story.rules({ expectBroken, off }) switching and Validation", () => {
   it("never calls off rule checks, refuses token in both lists, and enforces expectedNeverBroke", async () => {
-    const { expectedNeverBroke } =
+    const { stepperRules } =
       await import("../../../fixtures/number-input/pending/stepper-rules.ts");
+    const RuledStepper = StepperMachine.rules(stepperRules);
+    const expectedNeverBroke = Story.machine(RuledStepper, {
+      id: "rules/never-broke",
+      props: { value: 5, min: 0, max: 20, step: 1, disabled: false },
+      runRules,
+    })
+      .rules({ expectBroken: [RuledStepper.rules.NeverRepeatsWhenDisabled] })
+      .send(Stepper.E.Press({ direction: 1, size: "step" }))
+      .advance("400 millis");
 
     let called = 0;
     const SpyMachine = machine(Stepper, ({ S }) => ({ default: S.IDLE })).rules(() => ({
@@ -267,7 +403,7 @@ describe("Rules V3: Story.rules({ expectBroken, off }) switching and Validation"
       },
     }));
 
-    const passedOff = await Story.machine(SpyMachine, { id: "rules/off-spy", runRules: [] })
+    const passedOff = await Story.machine(SpyMachine, { id: "rules/off-spy", runRules })
       .rules({ off: [SpyMachine.rules.Spied] })
       .run();
 
@@ -275,7 +411,7 @@ describe("Rules V3: Story.rules({ expectBroken, off }) switching and Validation"
     expect(passedOff.trace.events.length).toBeGreaterThanOrEqual(0);
 
     expect(() =>
-      Story.machine(SpyMachine, { id: "rules/both-lists", runRules: [] }).rules({
+      Story.machine(SpyMachine, { id: "rules/both-lists", runRules }).rules({
         expectBroken: [SpyMachine.rules.Spied],
         off: [SpyMachine.rules.Spied],
       }),
@@ -316,12 +452,11 @@ describe("Rules V6: nothing judges outside a Story", () => {
   });
 });
 
-describe("Rules V8: fragments, per-copy judging, entry/reset/exit skipping, and RulesDiffer", () => {
-  it("judges Story.fragment standalone and per-copy across host runs, skipping entry/reset/exit, frozen copies and resetOn", async () => {
-    const { brokenCardFormStory, checkoutWithRules, threeDSecureAlone } =
+describe("Rules V8: fragments, per-copy judging, entry/reset/exit/freeze skipping, and RulesDiffer", () => {
+  it("judges Story.fragment standalone and per-copy across host runs, skipping entry, resetOn, exit and frozen .resumable() periods", async () => {
+    const { checkoutWithRules, threeDSecureAlone } =
       await import("../../../fixtures/shop/pending/order-checkout-rules.ts");
-    const { multiCopyProbesStory, RuledRoomMachine } =
-      await import("../../../fixtures/home/pending/room-rules.ts");
+    const { multiCopyProbesStory } = await import("../../../fixtures/home/pending/room-rules.ts");
 
     const alone = await threeDSecureAlone.run();
     expect(alone.checkpoints.help).toBeDefined();
@@ -329,17 +464,18 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit skipping, and 
     const host = await checkoutWithRules.run();
     expect(host.checkpoints.passed).toBeDefined();
 
-    await expect(brokenCardFormStory.run()).resolves.toBeDefined();
-
     const probes = await multiCopyProbesStory.run();
     expect(probes.checkpoints.removed).toBeDefined();
 
-    // Per-copy judging + bare turns rule skipping entry, resetOn, and exit:
-    // t1 violates per-copy check while t2 remains clean; Broken.at names copy t1; resetOn triggers no turn check.
+    // Per-copy judging + skipping entry, resetOn, copy exit, and frozen `.resumable()` periods.
     let resetSlotTurns = 0;
+    let resumableInvWhileOffline = 0;
+    let resumableFreezeTurns = 0;
+    let copyTurns = 0;
+
     const CopyItem = trait(
       {
-        id: "PendingRules/CopyItem",
+        id: "RulesTest/CopyItem",
         hostEvents: { Bump: {} },
         memory: { id: Flow.input(Schema.String), count: Flow.initial(Schema.Number, 0) },
       },
@@ -348,14 +484,17 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit skipping, and 
       }),
     ).rules(() => ({
       turns: {
-        OnlyBadForT1: ({ before, after }) =>
-          after.memory.id !== "t1" || after.memory.count === before.memory.count,
+        OnlyBadForT1: ({ before, after }) => {
+          copyTurns += 1;
+
+          return after.memory.id !== "t1" || after.memory.count === before.memory.count;
+        },
       },
     }));
 
     const ResetSlot = trait(
       {
-        id: "PendingRules/ResetSlot",
+        id: "RulesTest/ResetSlot",
         hostEvents: { Touch: {} },
         memory: { v: Flow.initial(Schema.Number, 0) },
       },
@@ -370,59 +509,132 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit skipping, and 
       },
     }));
 
+    const ResumableProbe = trait(
+      {
+        id: "RulesTest/ResumableProbe",
+        hostEvents: {},
+        memory: { active: Flow.initial(Schema.Boolean, true) },
+      },
+      () => ({}),
+    ).rules(() => ({
+      invariants: {
+        CountOnlineOnly: () => {
+          resumableInvWhileOffline += 1;
+
+          return true;
+        },
+      },
+      turns: {
+        NeverCalledOnFreezeResume: () => {
+          resumableFreezeTurns += 1;
+
+          return true;
+        },
+      },
+    }));
+
     const CopyHost = definition({
-      id: "PendingRules/CopyHost",
-      states: ["ACTIVE"],
-      events: { Add: { id: Schema.String }, BumpAll: {}, Reset: { key: Schema.String } },
+      id: "RulesTest/CopyHost",
+      states: [
+        "OFFLINE",
+        {
+          ACTIVE: Flow.state(["IDLE"], {
+            traits: { resumable: ResumableProbe.resumable() },
+          }),
+        },
+      ],
+      events: {
+        GoOffline: {},
+        GoOnline: {},
+        TickOffline: {},
+        Add: { id: Schema.String },
+        Remove: { id: Schema.String },
+        BumpAll: {},
+        Reset: { key: Schema.String },
+      },
       memory: {
         items: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []),
         gen: Flow.initial(Schema.String, "a"),
+        ticks: Flow.initial(Schema.Number, 0),
       },
       traits: {
         copies: CopyItem.each({ of: "items", by: "id", max: 8 }),
         slot: ResetSlot.resetOn(Schema.String),
       },
     });
+
     const CopyHostMachine = machine(CopyHost, ({ S, E }) => ({
       default: S.ACTIVE,
       traits: {
         copies: { input: ({ item }) => ({ id: item.id }) },
         slot: { resetOn: ({ memory }) => memory.gen },
       },
+      states: {
+        OFFLINE: {
+          on: {
+            GoOnline: S.ACTIVE,
+            TickOffline: { updateMemory: ({ memory }) => ({ ticks: memory.ticks + 1 }) },
+          },
+        },
+        ACTIVE: {
+          default: S.ACTIVE.IDLE,
+          on: { GoOffline: S.OFFLINE },
+        },
+      },
       on: {
         Add: {
           updateMemory: ({ event, memory }) => ({ items: [...memory.items, { id: event.id }] }),
+        },
+        Remove: {
+          updateMemory: ({ event, memory }) => ({
+            items: memory.items.filter((i) => i.id !== event.id),
+          }),
         },
         BumpAll: { raise: [E.copies.Bump] },
         Reset: { updateMemory: ({ event }) => ({ gen: event.key }) },
       },
     }));
 
-    const copyFault = await faultOf(
-      Story.machine(CopyHostMachine, { id: "rules/per-copy-break", runRules: [] })
-        .send(CopyHost.E.Add({ id: "t1" }))
-        .send(CopyHost.E.Add({ id: "t2" }))
-        .send(CopyHost.E.Reset({ key: "b" }))
-        .send(CopyHost.E.BumpAll({}))
-        .run(),
-    );
+    // Step 1-2 add t1,t2 (entry skipped); Step 3 Remove t2 (exit skipped); Step 4-6 Offline/TickOffline/Online (frozen skip); Step 7 Reset (resetOn skipped); Step 8 BumpAll (only t1 broken!).
+    const baseStory = Story.machine(CopyHostMachine, { id: "rules/per-copy-exit-freeze", runRules })
+      .send(CopyHost.E.Add({ id: "t1" }))
+      .send(CopyHost.E.Add({ id: "t2" }))
+      .send(CopyHost.E.Remove({ id: "t2" }))
+      .send(CopyHost.E.GoOffline({}))
+      .send(CopyHost.E.TickOffline({}))
+      .send(CopyHost.E.GoOnline({}))
+      .send(CopyHost.E.Reset({ key: "b" }));
 
+    const cleanRun = await baseStory.run();
+    expect(cleanRun.end).toBeDefined();
+    // Entry, Remove exit, freeze/resume, and resetOn did NOT invoke turns rules.
+    expect(copyTurns).toBe(0);
+    expect(resetSlotTurns).toBe(0);
+    expect(resumableFreezeTurns).toBe(0);
+
+    resumableInvWhileOffline = 0;
+    await Story.machine(CopyHostMachine, { id: "rules/frozen-no-inv", runRules })
+      .send(CopyHost.E.GoOffline({}))
+      .send(CopyHost.E.TickOffline({}))
+      .run();
+    // Active only at Begin (1), never evaluated during GoOffline / TickOffline while frozen.
+    expect(resumableInvWhileOffline).toBe(1);
+
+    const copyFault = await faultOf(baseStory.send(CopyHost.E.BumpAll({})).run());
     const copyFailed = copyFault instanceof StoryFailed ? copyFault : undefined;
     expect(copyFailed).toBeDefined();
     expect(copyFailed?.verdict.broken[0]?.at).toContain("t1");
-    // Entry and resetOn did not trigger TrackTurns (no Touch was raised).
-    expect(resetSlotTurns).toBe(0);
 
     // Host attempting to run bare Sensor alongside RuledSensor in the same run fails RulesDiffer.
-    const BareSensorRoom = definition({
-      id: "Home/BareRoom",
+    const { sensorRules } = await import("../../../fixtures/home/pending/room-rules.ts");
+    const RuledSensor = Sensor.rules(sensorRules);
+    const RuledSensorRoomDef = definition({
+      id: "RulesTest/RuledRoom",
       states: [
         "OFFLINE",
         {
           ONLINE: Flow.state(["IDLE"], {
-            traits: {
-              probes: Sensor.each({ of: "sensors", by: "id", max: 4 }),
-            },
+            traits: { probes: RuledSensor.each({ of: "sensors", by: "id", max: 4 }) },
           }),
         },
       ],
@@ -439,7 +651,45 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit skipping, and 
         ),
       },
     });
-    const BareSensorRoomMachine = machine(BareSensorRoom, ({ S }) => ({
+    const RuledSensorRoom = machine(RuledSensorRoomDef, ({ S }) => ({
+      default: S.OFFLINE,
+      states: {
+        OFFLINE: {},
+        ONLINE: {
+          default: S.ONLINE.IDLE,
+          traits: {
+            probes: {
+              input: ({ item }) => ({ id: item.id, room: "r", kind: item.kind }),
+              callbacks: { onFailed: {} },
+            },
+          },
+        },
+      },
+    }));
+    const BareSensorRoomDef = definition({
+      id: "RulesTest/BareRoom",
+      states: [
+        "OFFLINE",
+        {
+          ONLINE: Flow.state(["IDLE"], {
+            traits: { probes: Sensor.each({ of: "sensors", by: "id", max: 4 }) },
+          }),
+        },
+      ],
+      events: {},
+      memory: {
+        sensors: Flow.initial(
+          Schema.Array(
+            Schema.Struct({
+              id: Schema.String,
+              kind: Schema.Literals(["temperature", "motion"]),
+            }),
+          ),
+          [],
+        ),
+      },
+    });
+    const BareSensorRoom = machine(BareSensorRoomDef, ({ S }) => ({
       default: S.OFFLINE,
       states: {
         OFFLINE: {},
@@ -458,7 +708,7 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit skipping, and 
     const bareVsRuledSetup = runtimeSetup({
       app: app({
         id: "host-fragment-differ",
-        machines: { ruled: RuledRoomMachine, bare: BareSensorRoomMachine },
+        machines: { ruled: RuledSensorRoom, bare: BareSensorRoom },
       }),
       services: Layer.mergeAll(
         ThermostatHttp("https://thermostat.example").pipe(Layer.provide(FetchHttpClient.layer)),
@@ -471,7 +721,7 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit skipping, and 
       Story.app(bareVsRuledSetup, {
         id: "rules/fragment-differ",
         fixtures: [ThermostatFake, SensorsFake],
-        runRules: [],
+        runRules,
       }).run(),
     );
 
@@ -486,9 +736,9 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit skipping, and 
 });
 
 describe("Types R9, I13, R11: construction refusals never throw from .rules()", () => {
-  it("refuses RuleNameTwice, InvalidName, RulesEmpty, RulesWrongSubject, empty/duplicate terminals and unknown keys as Refused findings", () => {
+  it("refuses RuleNameTwice, InvalidName ('constructor' & 'rules'), RulesEmpty, RulesWrongSubject, empty/duplicate terminals and unknown keys as Refused findings", () => {
     const base = machine(Stepper, ({ S }) => ({ default: S.IDLE }));
-    const OtherDef = definition({ id: "PendingRules/Other", states: ["A"], events: {} });
+    const OtherDef = definition({ id: "RulesTest/Other", states: ["A"], events: {} });
     const foreignRules = rules(OtherDef, () => ({ invariants: { Foreign: () => true } }));
 
     const dupAcross = base.rules(
@@ -497,7 +747,8 @@ describe("Types R9, I13, R11: construction refusals never throw from .rules()", 
         turns: { Same: () => true },
       })),
     );
-    const badName = base.rules(loose(() => ({ invariants: { constructor: () => true } })));
+    const badCtor = base.rules(loose(() => ({ invariants: { constructor: () => true } })));
+    const badRulesName = base.rules(loose(() => ({ invariants: { rules: () => true } })));
     const empty = base.rules(loose(() => ({})));
     const wrongSubj = base.rules(loose(foreignRules));
     const emptyTerminals = base.rules(loose(() => ({ terminals: [] })));
@@ -508,7 +759,8 @@ describe("Types R9, I13, R11: construction refusals never throw from .rules()", 
       findingsOf(m).map((f) => (f.code === "InvalidConfiguration" ? f.details.reason : f.code));
 
     expect(reasonsOf(dupAcross)).toContain("RuleNameTwice");
-    expect(reasonsOf(badName)).toContain("InvalidName");
+    expect(reasonsOf(badCtor)).toContain("InvalidName");
+    expect(reasonsOf(badRulesName)).toContain("InvalidName");
     expect(reasonsOf(empty)).toContain("RulesEmpty");
     expect(reasonsOf(wrongSubj)).toContain("RulesWrongSubject");
     expect(reasonsOf(emptyTerminals).length).toBeGreaterThan(0);
@@ -518,28 +770,49 @@ describe("Types R9, I13, R11: construction refusals never throw from .rules()", 
 });
 
 describe("Rules V4 & V7: ruleCoverage, NUMBER-12 declared rules, broken/brokenOf rename, and checked removal", () => {
-  it("counts exercised subjects, reports all unseen reasons, excludes off, lists bare machines as noRules, and renames breaches -> broken", async () => {
+  it("counts exercised subjects, sums fragment placements, reports unseen UnplacedSlot, excludes off, marks expected, lists noRules, and renames breaches -> broken", async () => {
     const { stepperRuledUsual } =
       await import("../../../fixtures/number-input/pending/stepper-rules.ts");
-    const rulesList = await import("../../rules/list.ts");
+    const fixturesRules = await import("../../../fixtures/rules.ts");
 
-    // Ruled machine with one unreached `in` rule, one unaccepted `on` rule, one off rule, plus a bare machine in the app.
     const BarePeer = machine(
-      definition({ id: "PendingCov/BarePeer", states: ["A"], events: {} }),
+      definition({ id: "CoverageTest/BarePeer", states: ["A"], events: {} }),
       ({ S }) => ({ default: S.A }),
     );
     const UnplacedSlot = trait(
-      { id: "PendingCov/Slot", hostEvents: {}, memory: {} },
+      { id: "CoverageTest/UnplacedSlot", hostEvents: {}, memory: {} },
       () => ({}),
     ).rules(() => ({ invariants: { NeverPlacedRule: () => true } }));
 
+    const ProbeTrait = trait(
+      {
+        id: "CoverageTest/Probe",
+        hostEvents: { Ping: {} },
+        memory: { id: Flow.input(Schema.String) },
+      },
+      () => ({ on: { Ping: {} } }),
+    ).rules(({ E, turn }) => ({
+      turns: { ProbePing: turn({ on: E.Ping, check: () => true }) },
+    }));
+
     const CovSubject = definition({
-      id: "PendingCov/Subject",
+      id: "CoverageTest/Subject",
       states: ["READY", "UNVISITED", { NESTED: UnplacedSlot }],
-      events: { Step: {}, NeverSent: {} },
+      events: { Step: {}, NeverSent: {}, AddProbe: { id: Schema.String }, PingAll: {} },
+      memory: {
+        items: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []),
+      },
+      traits: { probes: ProbeTrait.each({ of: "items", by: "id", max: 4 }) },
     });
-    const CovMachine = machine(CovSubject, ({ S }) => ({
+    const CovMachine = machine(CovSubject, ({ S, E }) => ({
       default: S.READY,
+      traits: { probes: { input: ({ item }) => ({ id: item.id }) } },
+      on: {
+        AddProbe: {
+          updateMemory: ({ event, memory }) => ({ items: [...memory.items, { id: event.id }] }),
+        },
+        PingAll: { raise: [E.probes.Ping] },
+      },
       states: {
         READY: { on: { Step: S.READY } },
         UNVISITED: { on: { NeverSent: S.UNVISITED } },
@@ -549,6 +822,7 @@ describe("Rules V4 & V7: ruleCoverage, NUMBER-12 declared rules, broken/brokenOf
       invariants: {
         SeenInv: { in: S.READY, check: () => true },
         UnseenState: { in: S.UNVISITED, check: () => true },
+        ExpectedInv: { in: S.READY, check: () => false },
         OffRule: () => true,
       },
       turns: {
@@ -561,43 +835,77 @@ describe("Rules V4 & V7: ruleCoverage, NUMBER-12 declared rules, broken/brokenOf
       app: app({ id: "cov-app", machines: { cov: CovMachine, bare: BarePeer } }),
     });
     const covRef = actorRef(CovMachine, "c1");
-    const covRun = await Story.app(covSetup, { id: "cov/run", fixtures: [], runRules: [] })
-      .rules({ off: [CovMachine.rules.OffRule] })
+    const covRun = await Story.app(covSetup, { id: "cov/run", fixtures: [], runRules })
+      .rules({
+        expectBroken: [CovMachine.rules.ExpectedInv],
+        off: [CovMachine.rules.OffRule],
+      })
       .ensure(covRef)
+      .send(covRef, CovSubject.E.AddProbe({ id: "p1" }))
+      .send(covRef, CovSubject.E.AddProbe({ id: "p2" }))
+      .send(covRef, CovSubject.E.PingAll({}))
       .send(covRef, CovSubject.E.Step({}))
       .run();
 
     const cov = ruleCoverage([covRun]);
-    // 4 non-off rules (SeenInv, UnseenState, SeenTurn, UnseenTurn) + UnplacedSlot's NeverPlacedRule; OffRule excluded.
-    expect(cov.exercised).toBe(2);
-    expect(cov.total).toBeGreaterThanOrEqual(4);
+    // 4 exercised (SeenInv, SeenTurn, ExpectedInv, ProbePing across p1+p2=2); OffRule excluded from total.
+    expect(cov.exercised).toBe(4);
+    expect(cov.total).toBe(7);
+    expect(cov.off).toContain(CovMachine.rules.OffRule["~rule"]);
     expect(cov.entries.some((e) => e.rule === CovMachine.rules.OffRule["~rule"])).toBe(false);
+    expect(cov.entries.find((e) => e.rule === CovMachine.rules.ExpectedInv["~rule"])?.status).toBe(
+      "expected",
+    );
+
+    // Fragment placement coverage: one entry per placement summing all copies (p1 + p2 = 2).
+    const probeEntries = cov.entries.filter(
+      (e) =>
+        e.rule === ProbeTrait.rules.ProbePing["~rule"] && e.at === "CoverageTest/Subject/probes",
+    );
+    expect(probeEntries).toHaveLength(1);
+    expect(probeEntries[0]?.seen).toBe(2);
+
+    // Unseen rules report UnseenState, UnseenTurn, and UnplacedSlot with reasons.
     expect(cov.unseen.some((u) => u.rule === CovMachine.rules.UnseenState["~rule"])).toBe(true);
     expect(cov.unseen.some((u) => u.rule === CovMachine.rules.UnseenTurn["~rule"])).toBe(true);
+    expect(cov.unseen.some((u) => u.rule === UnplacedSlot.rules.NeverPlacedRule["~rule"])).toBe(
+      true,
+    );
     expect(cov.unseen.every((u) => u.reason.length > 0)).toBe(true);
-    expect(cov.noRules).toContain("PendingCov/BarePeer");
-    void UnplacedSlot;
+    expect(cov.noRules).toContain("CoverageTest/BarePeer");
+
+    // Fixture placement aggregation once promoted: `Home/Room/probes` aggregates across probesUsual sensors.
+    const homeRun = await probesUsual.run();
+    const homeCov = ruleCoverage([homeRun]);
+    expect(
+      homeCov.entries.some(
+        (e) => e.at === "Home/Room/probes" && e.rule === "Home/Sensor.PausedStays" && e.seen === 3,
+      ),
+    ).toBe(true);
 
     const clean = await stepperRuledUsual.run();
     expect(clean.end).toBeDefined();
     expect("checked" in rulesModule).toBe(false);
-    expect("brokenOf" in rulesList).toBe(true);
-    expect("broken" in (rulesList.runRules[0] ?? {})).toBe(true);
+    expect("brokenOf" in rulesModule).toBe(true);
     expect("breachesOf" in rulesModule).toBe(false);
     expect("breaches" in rulesModule.oneStart).toBe(false);
+    expect("broken" in rulesModule.oneStart).toBe(true);
+    const firstFixtureRule: object | undefined = fixturesRules.runRules[0];
+    expect(firstFixtureRule !== undefined && "broken" in firstFixtureRule).toBe(true);
   });
 
   it("NUMBER-12 ruled stepper passes while planted broken variant fails without expectBroken", async () => {
-    const { BrokenStepperMachine, stepperRuledUsual } =
+    const { stepperRuledUsual } =
       await import("../../../fixtures/number-input/pending/stepper-rules.ts");
+    const BrokenStepper = await makeBrokenStepper();
 
     await expect(stepperRuledUsual.run()).resolves.toBeDefined();
 
     await expect(
-      Story.machine(BrokenStepperMachine, {
+      Story.machine(BrokenStepper, {
         id: "rules/planted-fail",
         props: { value: 5, min: 0, max: 20, step: 1 },
-        runRules: [],
+        runRules,
       })
         .send(Stepper.E.Typed({ text: "99" }))
         .run(),

@@ -1115,6 +1115,22 @@ tasks
               in `vite.config.ts:60`). Build seam: extend `Evidence` for
               `props`/`schedules`/`ops`/`before.context`/private mem/payloads (@spec.Host.Q13); defer `compiledOf` in
               `machineStory`/`Story.create`/`samplesOf` to `storyCompiled`.
+        comment     2026-11-27T09:02:35Z
+            **Requirements -> Builder (R1–R6 aligned, review-clean)** (@task.V3.T114 + @task.V3.T106):
+            - **Specs & R1–R6:** (1) `PropertyTestFailed<S>` `{ result: { seed, completedRuns, failures, evidence } }`
+              typed from `Ds` (`propertyTest` async + `Rule.broken`); (2) `"UnusedWireRule"`; (3) `Broken.tab: TabOpen`;
+              (4) string `R` on `Verdict`/`Broken`, `RuleToken` (`Branded<"rule">` in `src/made.ts`), break sort
+              **invariants first, declaration order** (`@spec.Host:837`); (5) `Machine<D, N = never, Bare = false>`; (6)
+              pure `runRules` in `code:packages/flow-state-v3/fixtures/rules.ts` (keep `testsFromFixtures`).
+            - **Seams & traps:** extend `Evidence` (`props`, `schedules`, `ops`, `before.context`, private mem,
+              payloads); defer `compiledOf` in `machineStory`/`Story.create`/`samplesOf` to `storyCompiled`
+              (`Host.spec:529`); check `setup.ts:162` internal `verdictOf`; verify `rules.test-d.ts` `turn({ on })` pin
+              post-build; resolve @task.V3.T106 choices 1–4.
+            - **Promote & proof:** chain `fixtures/*/pending/` `.rules(...)` in place onto `StepperMachine`,
+              `Sensor`/`RoomMachine`, `ThreeDSecure`/`CardForm`/`CheckoutFlowMachine`, `ChequeDepositMachine` (drop bare
+              exports); promote `tests/pending/rules-verdict/*` (`25/25` red) & drop
+              `tests/types/{verdict,rules}.test-d.ts` `; delete` pins (`29`+`59` red, `9`+`20` permanent refusals;
+              `257/257` typecheck, `nub run check` 0/0).
 
     T138
         title       Slice: Lazy features and hydrate

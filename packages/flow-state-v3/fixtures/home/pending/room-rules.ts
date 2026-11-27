@@ -1,22 +1,22 @@
-// @effect-diagnostics unstableApiUsage:off -- the production adapters' port is Effect's HttpClient, as the app's real Layer would be
-import { Duration, Layer, Schema } from "effect";
-import { FetchHttpClient } from "effect/http";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import { rules } from "../../../src/index.ts";
 import { Story } from "../../../src/host/testing/index.ts";
-import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { SensorsHttp } from "../adapters/sensors.ts";
-import { ThermostatHttp } from "../adapters/thermostat.ts";
+import { Room } from "../machines/room.ts";
+import { Sensor } from "../machines/sensor.ts";
+import { Sensors } from "../server/sensors.ts";
+import { House } from "../machines/house.ts";
+import { homeProbesSetup, house, probedRoom } from "../grown-app.ts";
 import { SensorsFake, ThermostatFake } from "../server/layer.ts";
-import { House, HouseMachine } from "../machines/house.ts";
-import { Sensor as SensorTrait } from "../machines/sensor.ts";
-
-const SensorSpec = { id: Schema.String, kind: Schema.Literals(["temperature", "motion"]) };
+import { runRules } from "../../rules.ts";
 
 /**
- * Ruled `Home/Sensor` trait (Rules O7, V8): fault count never drops on `Fault` and never goes
- * negative; pausing sets `paused` to `true`.
+ * Rules for `Home/Sensor`: fault count stays non-negative, pausing sets `paused`, and `Fault`
+ * never decreases the fault count.
+ *
+ * On promotion, chain `.rules(sensorRules)` directly onto `Sensor` in `machines/sensor.ts`
+ * (replacing the bare `Sensor` export) so `Room`'s placed `.each(...).resumable()` probes run
+ * judged without duplicating `Home/Room` or introducing a toy app.
  */
-export const RuledSensor = SensorTrait.rules(({ E, turn }) => ({
+export const sensorRules = rules(Sensor, ({ E, turn }) => ({
   invariants: {
     NonNegativeFaults: ({ memory }) => memory.faults >= 0,
   },
@@ -33,127 +33,51 @@ export const RuledSensor = SensorTrait.rules(({ E, turn }) => ({
 }));
 
 /**
- * Room definition placing `RuledSensor` via `.each(...).resumable()` so per-copy judging and
- * freeze/resume behavior can be checked alongside `Room`'s own states.
+ * Rules for `Home/Room`: online rooms keep a positive target temperature, and `Connected` lands in
+ * `ONLINE` reading the house's current mode context.
+ *
+ * On promotion, chain `.rules(roomRules)` directly onto `RoomMachine` in `machines/room.ts` and
+ * pass `runRules` to `probesStory` in `stories/fragments.ts`.
  */
-export const RuledRoom = definition({
-  id: "Home/Room",
-  persist: true,
-  states: [
-    "OFFLINE",
-    {
-      ONLINE: Flow.state(["IDLE", "HEATING"], {
-        traits: { probes: RuledSensor.each({ of: "sensors", by: "id", max: 32 }).resumable() },
-      }),
-    },
-  ],
-  events: {
-    Connected: {},
-    Disconnected: {},
-    AddSensor: SensorSpec,
-    RemoveSensor: { id: Schema.String },
-    PauseAll: {},
-    ResumeAll: {},
-    Calibrate: {},
-    SensorFailed: { id: Schema.String },
-  },
-  memory: {
-    room: Flow.input(Schema.String),
-    sensors: Flow.initial(Schema.Array(Schema.Struct(SensorSpec)), []),
-    target: Flow.initial(Schema.Number, 20),
-  },
-});
-
-export const RuledRoomMachine = machine(RuledRoom, ({ S, E }) => ({
-  default: S.OFFLINE,
-  on: {
-    AddSensor: {
-      updateMemory: ({ event, memory }) => ({
-        sensors: [...memory.sensors, { id: event.id, kind: event.kind }],
-      }),
-    },
-    RemoveSensor: {
-      updateMemory: ({ event, memory }) => ({
-        sensors: memory.sensors.filter((s) => s.id !== event.id),
-      }),
-    },
-  },
-  states: {
-    OFFLINE: { on: { Connected: S.ONLINE } },
-    ONLINE: {
-      default: S.ONLINE.IDLE,
-      traits: {
-        probes: {
-          input: ({ item, memory }) => ({ id: item.id, room: memory.room, kind: item.kind }),
-          callbacks: { onFailed: {} },
-        },
-      },
-      on: {
-        Disconnected: S.OFFLINE,
-        PauseAll: { raise: [E.probes.Pause] },
-        ResumeAll: { raise: [E.probes.Resume] },
-        Calibrate: { raise: [E.probes.Calibrate] },
-        SensorFailed: {
-          raise: [E.probes.Fault.from(({ event }) => ({ ids: [event.id] }))],
-        },
-      },
-      states: {
-        IDLE: {},
-        HEATING: {},
-      },
-    },
-  },
-})).rules(({ S }) => ({
+export const roomRules = rules(Room, ({ S, E, turn }) => ({
   invariants: {
     ValidTarget: {
       in: S.ONLINE,
       check: ({ memory }) => memory.target > 0,
     },
   },
+  turns: {
+    ConnectedOnline: turn({
+      on: E.Connected,
+      check: ({ before, after }) =>
+        after.state.startsWith("ONLINE") && before.context.mode !== undefined,
+    }),
+  },
 }));
 
-export const loungeActor = actorRef(RuledRoomMachine, { room: "lounge" });
-
-export const homeHouse = actorRef(HouseMachine, "home");
-
-export const ruledHomeApp = app({
-  id: "home-ruled",
-  machines: {
-    house: HouseMachine,
-    rooms: RuledRoomMachine,
-  },
-});
-
-export const ruledHomeSetup = runtimeSetup({
-  app: ruledHomeApp,
-  services: Layer.mergeAll(
-    ThermostatHttp("https://thermostat.example").pipe(Layer.provide(FetchHttpClient.layer)),
-    SensorsHttp("https://sensors.example").pipe(Layer.provide(FetchHttpClient.layer)),
-    layerIndexedDb(),
-  ),
-  scope: "home",
-  persistence: { captureMs: 0 },
-});
-
 /**
- * Multi-copy Story exercising `RuledSensor` across `t1` and `t2`, going offline to freeze
- * `.resumable()` copies and returning online without tripping turns rules on entry/reset/exit.
+ * Ruled `Home` story targeting the real `homeProbesSetup` / `probesStory` (multi-copy `probes`
+ * frozen offline and resumed online). On promotion, `probesStory` already runs with `runRules`
+ * against the ruled `Sensor` and `RoomMachine`.
  */
-export const multiCopyProbesStory = Story.app(ruledHomeSetup, {
+export const multiCopyProbesStory = Story.app(homeProbesSetup, {
   id: "home/ruled-probes-multi-copy",
   fixtures: [ThermostatFake, SensorsFake],
-  runRules: [],
+  runRules,
 })
-  .ensure(homeHouse)
-  .ensure(loungeActor)
-  .send(loungeActor, RuledRoom.E.Connected())
-  .send(loungeActor, RuledRoom.E.AddSensor({ id: "t1", kind: "temperature" }))
-  .send(loungeActor, RuledRoom.E.AddSensor({ id: "t2", kind: "motion" }))
-  .send(loungeActor, RuledRoom.E.PauseAll())
-  .checkpoint("paused")
-  .send(loungeActor, RuledRoom.E.Disconnected())
-  .advance(Duration.seconds(5))
+  .ensure(house)
+  .ensure(probedRoom("lounge"))
+  .send(probedRoom("lounge"), Room.E.Connected())
+  .send(probedRoom("lounge"), Room.E.AddSensor({ id: "t1", kind: "temperature" }))
+  .send(probedRoom("lounge"), Room.E.AddSensor({ id: "t2", kind: "motion" }))
+  .world(Sensors.warm({ room: "lounge", celsius: 21 }))
+  .send(probedRoom("lounge"), Room.E.Calibrate())
+  .checkpoint("calibrated")
+  .send(house, House.E.StartVacation({ until: 36_000_000 }))
+  .checkpoint("away")
+  .send(house, House.E.Arrive())
+  .send(probedRoom("lounge"), Room.E.Disconnected())
   .checkpoint("offline")
-  .send(loungeActor, RuledRoom.E.Connected())
-  .send(loungeActor, RuledRoom.E.RemoveSensor({ id: "t1" }))
+  .send(probedRoom("lounge"), Room.E.Connected())
+  .send(probedRoom("lounge"), Room.E.RemoveSensor({ id: "t1" }))
   .checkpoint("removed");

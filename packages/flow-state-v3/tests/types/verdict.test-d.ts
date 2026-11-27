@@ -23,6 +23,7 @@ declare const shopStory: Testing.Story<never, ShopDefs>;
 declare const stepperStory: Testing.MachineStory<never, typeof Stepper>;
 declare const shopRun: Testing.StoryRun<never, ShopDefs>;
 declare const stepperRun: Testing.StoryRun<never, typeof Stepper>;
+declare const shopSamples: Testing.Samples<ShopDefs>;
 declare const flowError: FlowError;
 
 type ToolingRule =
@@ -35,8 +36,8 @@ type ToolingRule =
 type SampleRules = ToolingRule | "HostRule" | "Shop/Pay.HasIntent";
 
 describe("PropertyTestFailed keeps the Story's definitions on result.evidence (Testing O6, Host R14)", () => {
-  it("extracts result.evidence typed by Story or MachineStory definitions, never AnyDefinition or wrong fields", () => {
-    /* oxlint-disable flow-state/paired-refusals -- limit pins: PropertyTestFailed awaits build */
+  it("extracts result.evidence typed by Story or MachineStory definitions, accepts Rule.broken async propertyTest, and refuses wrong fields", () => {
+    /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: PropertyTestFailed and async propertyTest await build */
     // @ts-expect-error Testing O6: PropertyTestFailed<typeof story> is unbuilt; delete this line when it types
     type ShopPropFailed = Testing.PropertyTestFailed<typeof shopStory>;
 
@@ -51,9 +52,32 @@ describe("PropertyTestFailed keeps the Story's definitions on result.evidence (T
 
     expectTypeOf(evidenceOfStepper).returns.toEqualTypeOf<typeof stepperRun.evidence>();
 
-    // @ts-expect-error Testing O6: PropertyTestFailed.result rejects unrelated fields; delete this line when it types
+    // @ts-expect-error Testing O6: PropertyTestFailed.result rejects unrelated fields
     const badField = (e: Testing.PropertyTestFailed<typeof shopStory>) => e.result.nope;
     void badField;
+
+    // @ts-expect-error Testing O6: Broken<"ShopProp"> awaits verdict types; delete this line when it types
+    const noneShop: ReadonlyArray<Testing.Broken<"ShopProp">> = [];
+
+    const propCheck = testing.propertyTest(shopSamples, {
+      profile: "usual",
+      properties: [
+        {
+          rule: "ShopProp" as const,
+          // @ts-expect-error Testing O6: propertyTest uses Rule.broken; delete this line when it types
+          broken: (run) => {
+            void run;
+
+            return noneShop;
+          },
+        },
+      ],
+      seeds: [1],
+    });
+
+    // @ts-expect-error Testing O6: propertyTest is async returning Promise; delete this line when it types
+    const completed = propCheck.then((report) => report.completedRuns);
+    expectTypeOf(completed).toEqualTypeOf<Promise<number>>();
   });
 });
 
@@ -88,6 +112,9 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
     // @ts-expect-error Host R11: Expect<R> is unbuilt; delete this line when it types
     type PayExpect = Testing.Expect<SampleRules>;
 
+    // @ts-expect-error Host R8: Horizon is unbuilt; delete this line when it types
+    type HorizonType = Testing.Horizon;
+
     expectTypeOf<PayBroken>().toEqualTypeOf<{
       readonly rule: SampleRules;
       readonly step: number;
@@ -100,7 +127,7 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
     expectTypeOf<PayVerdict["broken"]>().toEqualTypeOf<ReadonlyArray<PayBroken>>();
     expectTypeOf<PayVerdict["neverBroke"]>().toEqualTypeOf<ReadonlyArray<SampleRules>>();
     expectTypeOf<PayVerdict["unfinished"]>().toEqualTypeOf<Option.Option<"Turns" | "Settle">>();
-    expectTypeOf<PayVerdict["inconclusive"]>().toEqualTypeOf<Option.Option<string>>();
+    expectTypeOf<PayVerdict["inconclusive"]>().toEqualTypeOf<Option.Option<HorizonType>>();
 
     // Zero-annotation where predicate on Expect<R>.
     const narrowedExpect: PayExpect = {
@@ -142,7 +169,7 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
     const wrongExpect: Testing.Expect<SampleRules> = { rule: "UnlistedRule" };
     void wrongExpect;
 
-    // @ts-expect-error Host R8: verdictOf switch rejects an unlisted rule id; delete line if needed before verdictOf types
+    // @ts-expect-error Host R8: verdictOf switch rejects an unlisted rule id
     void testing.verdictOf(shopRun, [customRule], { expectBroken: [], off: ["Nope"] });
   });
 });
@@ -193,10 +220,14 @@ describe("runRules on Story.app, Story.machine, Story.fragment and props preserv
     expectTypeOf(pagerStory.props({ size: 1 }).checkpoint("one").id).toEqualTypeOf<string>();
 
     // @ts-expect-error Host R8: misspelt runRulez option on Story.machine is refused
-    void testing.Story.machine(StepperMachine, { id: "types/bad-opt", runRulez: [] });
+    void testing.Story.machine(StepperMachine, { id: "types/bad-opt", runRules: [], runRulez: [] });
 
-    // @ts-expect-error Testing O1: wrong prop value type is refused alongside Story.machine props
-    void testing.Story.machine(PagerMachine, { id: "types/bad-prop", props: { total: "3" } });
+    void testing.Story.machine(PagerMachine, {
+      id: "types/bad-prop",
+      // @ts-expect-error Testing O1: wrong prop value type is refused alongside Story.machine runRules
+      props: { total: "3" },
+      runRules: [],
+    });
 
     // @ts-expect-error Testing O1: unknown prop key in .props() step is refused
     void pagerStory.props({ count: 1 });
@@ -212,21 +243,35 @@ describe("runRules on Story.app, Story.machine, Story.fragment and props preserv
     // @ts-expect-error Rules O4: .rules({ off: "all" }) on Story is unbuilt; delete this line when it types
     void appStory.rules({ off: "all" });
 
-    // @ts-expect-error Host R8: Story.app options must require runRules; delete this line when it types
-    expectTypeOf<Parameters<typeof testing.Story.app>[1]>().toExtend<{
-      readonly runRules: ReadonlyArray<unknown>;
+    // @ts-expect-error Host R8: Testing.Rule is unbuilt; delete this line when it types
+    type AnyVerdictRule = Testing.Rule;
+
+    // @ts-expect-error Host R8: Story.app options require non-optional runRules; delete this line when it types
+    expectTypeOf<Pick<Parameters<typeof testing.Story.app>[1], "runRules">>().toEqualTypeOf<{
+      readonly runRules: ReadonlyArray<AnyVerdictRule>;
     }>();
-    // @ts-expect-error Host R8: Story.machine options must require runRules; delete this line when it types
-    expectTypeOf<Parameters<typeof testing.Story.machine>[1]>().toExtend<{
-      readonly runRules: ReadonlyArray<unknown>;
+    // @ts-expect-error Host R8: Story.machine options require non-optional runRules; delete this line when it types
+    expectTypeOf<Pick<Parameters<typeof testing.Story.machine>[1], "runRules">>().toEqualTypeOf<{
+      readonly runRules: ReadonlyArray<AnyVerdictRule>;
     }>();
-    // @ts-expect-error Host R8: Story.fragment options must require runRules; delete this line when it types
-    expectTypeOf<Parameters<typeof testing.Story.fragment>[1]>().toExtend<{
-      readonly runRules: ReadonlyArray<unknown>;
+    // @ts-expect-error Host R8: Story.fragment options require non-optional runRules; delete this line when it types
+    expectTypeOf<Pick<Parameters<typeof testing.Story.fragment>[1], "runRules">>().toEqualTypeOf<{
+      readonly runRules: ReadonlyArray<AnyVerdictRule>;
     }>();
+
+    void testing.Story.app(shopSetup, {
+      id: "types/app-undef",
+      fixtures: [ShopFake],
+      // @ts-expect-error Host R8: Story.app rejects runRules: undefined
+      runRules: undefined,
+    });
+    // @ts-expect-error Host R8: Story.machine rejects runRules: undefined
+    void testing.Story.machine(StepperMachine, { id: "types/m-undef", runRules: undefined });
+    // @ts-expect-error Host R8: Story.fragment rejects runRules: undefined
+    void testing.Story.fragment(Sensor, { id: "types/f-undef", runRules: undefined });
   });
 
-  it("exposes ruleCoverage replacing checked (Rules O4, O5)", () => {
+  it("exposes ruleCoverage with expected and off lists replacing checked (Rules O4, O5)", () => {
     /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: ruleCoverage unbuilt */
     // @ts-expect-error Rules O5: ruleCoverage is unbuilt; delete this line when it types
     const coverage = testing.ruleCoverage([shopRun]);
@@ -238,12 +283,14 @@ describe("runRules on Story.app, Story.machine, Story.fragment and props preserv
         readonly rule: string;
         readonly at: string;
         readonly seen: number;
+        readonly status: "checked" | "expected";
       }>;
       readonly unseen: ReadonlyArray<{
         readonly rule: string;
         readonly at: string;
         readonly reason: string;
       }>;
+      readonly off: ReadonlyArray<string>;
       readonly noRules: ReadonlyArray<string>;
     }>();
 

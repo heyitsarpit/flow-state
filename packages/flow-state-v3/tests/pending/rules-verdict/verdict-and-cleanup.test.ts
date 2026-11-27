@@ -11,14 +11,19 @@ import {
   Flow,
   FlowError,
   machine,
+  rules,
   RuntimeDefaults,
   runtimeSetup,
+  trait,
   transaction,
 } from "../../../src/index.ts";
 import {
   Fake,
+  forkReloads,
+  pairSweep,
   propertyTest,
   PropertyTestFailed,
+  samplesOf,
   Story,
   StoryFailed,
   StoryScriptFault,
@@ -28,8 +33,14 @@ import * as testing from "../../../src/host/testing/index.ts";
 import { account, bankSetup } from "../../../fixtures/transfers/app.ts";
 import { Bank } from "../../../fixtures/transfers/server/bank.ts";
 import { BankFake } from "../../../fixtures/transfers/server/layer.ts";
+import { ChequeDepositMachine } from "../../../fixtures/transfers/machines/deposit.ts";
 import { samples as transferSamples } from "../../../fixtures/transfers/stories/samples.ts";
-import { Stepper } from "../../../fixtures/number-input/machines/stepper.ts";
+import { Stepper, StepperMachine } from "../../../fixtures/number-input/machines/stepper.ts";
+import { CardForm } from "../../../fixtures/shop/machines/card-form.ts";
+import { ShopFake } from "../../../fixtures/services/shop/server/layer.ts";
+import { ShopLive } from "../../../fixtures/services/shop/adapters/shop.ts";
+import { layerIndexedDb } from "../../../src/host/persistence.ts";
+import { runRules } from "../../../fixtures/rules.ts";
 import { cli } from "../../cli/run.ts";
 import { loose } from "../../../src/test/loose.ts";
 
@@ -39,15 +50,42 @@ const faultOf = (run: Promise<unknown>) =>
     (fault: unknown) => fault,
   );
 
+// Planted faulty Stepper for verdict tests: Typed enters HOLD_DELAY instead of staying IDLE.
+const makeBrokenStepper = async () => {
+  const { stepperRules } = await import("../../../fixtures/number-input/pending/stepper-rules.ts");
+
+  return machine(Stepper, ({ S, emits }) => ({
+    default: S.IDLE,
+    states: {
+      IDLE: {
+        on: {
+          Typed: {
+            target: S.HOLD_DELAY,
+            updateMemory: () => ({ held: { direction: 1, size: "step" } }),
+            emit: [emits.Change.from(() => ({ by: 1 }))],
+          },
+          Press: {
+            target: S.HOLD_REPEAT,
+            updateMemory: () => ({ held: { direction: 1, size: "step" } }),
+          },
+        },
+      },
+      HOLD_DELAY: { on: { Release: S.IDLE } },
+      HOLD_REPEAT: { on: { Release: S.IDLE } },
+      HOLD_STOPPED: {},
+      WHEELING: {},
+    },
+  })).rules(stepperRules);
+};
+
 describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFault", () => {
   it("resolves run() only when passed and rejects StoryFailed { verdict, run } with partial trace on break", async () => {
-    const { BrokenStepperMachine } =
-      await import("../../../fixtures/number-input/pending/stepper-rules.ts");
+    const BrokenStepper = await makeBrokenStepper();
 
-    const story = Story.machine(BrokenStepperMachine, {
+    const story = Story.machine(BrokenStepper, {
       id: "verdict/broken-run",
       props: { value: 5, min: 0, max: 20, step: 1 },
-      runRules: [],
+      runRules,
     })
       .send(Stepper.E.Typed({ text: "99" }))
       .checkpoint("after-type");
@@ -56,9 +94,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     const failed = fault instanceof StoryFailed ? fault : undefined;
 
     expect(failed).toBeDefined();
-    expect(failed?.verdict.broken[0]?.rule).toBe(
-      BrokenStepperMachine.rules.TypedStaysIdle["~rule"],
-    );
+    expect(failed?.verdict.broken[0]?.rule).toBe(BrokenStepper.rules.TypedStaysIdle["~rule"]);
     expect(failed?.verdict.broken[0]?.step).toBe(1);
     expect(failed?.run.trace.events.length).toBeGreaterThan(0);
   });
@@ -67,7 +103,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     expect("StoryTurnLimit" in testing).toBe(false);
 
     const ping = transaction({
-      id: "PendingPing/ping",
+      id: "VerdictPing/ping",
       input: { id: Schema.String },
       key: ["id"],
       concurrency: "reject",
@@ -76,7 +112,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     });
 
     const Looper = definition({
-      id: "PendingPing/Looper",
+      id: "VerdictPing/Looper",
       states: ["A"],
       events: { Go: {} },
       internalEvents: { Pong: Flow.uncertain({}) },
@@ -102,7 +138,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     }));
 
     const spin = transaction({
-      id: "PendingSpin/spin",
+      id: "VerdictSpin/spin",
       input: { id: Schema.String },
       key: ["id"],
       concurrency: "reject",
@@ -111,7 +147,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     });
 
     const Spinner = definition({
-      id: "PendingSpin/Spinner",
+      id: "VerdictSpin/Spinner",
       states: ["A"],
       events: { Go: {} },
       internalEvents: { Done: Flow.uncertain({}) },
@@ -132,7 +168,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     const turnsFault = await faultOf(
       Story.app(
         runtimeSetup({ app: app({ id: "loop-verdict", machines: { ref: LooperMachine } }) }),
-        { id: "verdict/turn-limit", fixtures: [], runRules: [] },
+        { id: "verdict/turn-limit", fixtures: [], runRules },
       )
         .ensure(loopRef)
         .send(loopRef, Looper.E.Go({}))
@@ -148,7 +184,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     const settleFault = await faultOf(
       Story.app(
         runtimeSetup({ app: app({ id: "spin-verdict", machines: { ref: SpinnerMachine } }) }),
-        { id: "verdict/settle-limit", fixtures: [], runRules: [] },
+        { id: "verdict/settle-limit", fixtures: [], runRules },
       )
         .ensure(spinRef)
         .send(spinRef, Spinner.E.Go({}))
@@ -164,7 +200,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     const emptyHold = Story.app(bankSetup, {
       id: "verdict/script-fault",
       fixtures: [BankFake],
-      runRules: [],
+      runRules,
     })
       .ensure(account)
       .world(Bank.transfer.release());
@@ -177,13 +213,14 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
   });
 
   it("verdictOf is pure over the finished run and keeps failing when a break is added (Host I13, I15)", async () => {
-    const { RuledStepperMachine } =
+    const { stepperRules } =
       await import("../../../fixtures/number-input/pending/stepper-rules.ts");
+    const RuledStepper = StepperMachine.rules(stepperRules);
 
-    const okRun = await Story.machine(RuledStepperMachine, {
+    const okRun = await Story.machine(RuledStepper, {
       id: "verdict/pure-ok",
       props: { value: 5, min: 0, max: 20, step: 1 },
-      runRules: [],
+      runRules,
     })
       .send(Stepper.E.Typed({ text: "6" }))
       .run();
@@ -211,22 +248,21 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
 });
 
 describe("Host R11, I14, I21: expectBroken matching and RuleThrew isolation", () => {
-  it("matches narrowed expectBroken, fails on wrong step or extra unmatched break, and passes bare token across multiple breaks", async () => {
-    const { BrokenStepperMachine } =
-      await import("../../../fixtures/number-input/pending/stepper-rules.ts");
+  it("matches narrowed expectBroken with rule/step/actor/where, fails on wrong step or extra unmatched break, and passes bare token across multiple breaks", async () => {
+    const BrokenStepper = await makeBrokenStepper();
 
     // Narrowed by step and where predicate passes cleanly.
-    const matched = await Story.machine(BrokenStepperMachine, {
+    const matched = await Story.machine(BrokenStepper, {
       id: "verdict/expect-match",
       props: { value: 5, min: 0, max: 20, step: 1 },
-      runRules: [],
+      runRules,
     })
       .rules({
         expectBroken: [
           {
-            rule: BrokenStepperMachine.rules.TypedStaysIdle,
+            rule: BrokenStepper.rules.TypedStaysIdle,
             step: 1,
-            where: (b) => b.rule === BrokenStepperMachine.rules.TypedStaysIdle["~rule"],
+            where: (b) => b.rule === BrokenStepper.rules.TypedStaysIdle["~rule"],
           },
         ],
       })
@@ -235,13 +271,68 @@ describe("Host R11, I14, I21: expectBroken matching and RuleThrew isolation", ()
 
     expect(matched.end).toBeDefined();
 
+    // Narrowed by actor + step + where on a placed fragment inside an app Story.
+    const BrokenCard = CardForm.rules(({ E, turn }) => ({
+      turns: {
+        SubmitNeedsPaid: turn({
+          on: E.Submit,
+          check: ({ after }) => after.memory.outcome === "paid",
+        }),
+      },
+    }));
+    const CardHost = definition({
+      id: "VerdictCard/Host",
+      states: ["IDLE"],
+      events: { PayNow: { intentId: Schema.String, paymentMethodId: Schema.String } },
+      traits: { card: BrokenCard },
+    });
+    const CardHostMachine = machine(CardHost, ({ S, E }) => ({
+      default: S.IDLE,
+      on: {
+        PayNow: {
+          raise: [
+            E.card.Submit.from(({ event }) => ({
+              intentId: event.intentId,
+              paymentMethodId: event.paymentMethodId,
+            })),
+          ],
+        },
+      },
+    }));
+    const cardRef = actorRef(CardHostMachine, "c1");
+    const cardSetup = runtimeSetup({
+      app: app({ id: "verdict-card-host", machines: { cardHost: CardHostMachine } }),
+      services: Layer.mergeAll(ShopLive("https://shop.example"), layerIndexedDb()),
+    });
+
+    const actorMatched = await Story.app(cardSetup, {
+      id: "verdict/expect-actor",
+      fixtures: [ShopFake],
+      runRules,
+    })
+      .rules({
+        expectBroken: [
+          {
+            rule: BrokenCard.rules.SubmitNeedsPaid,
+            step: 1,
+            actor: cardRef,
+            where: (b) => b.at.includes("VerdictCard/Host/card"),
+          },
+        ],
+      })
+      .ensure(cardRef)
+      .send(cardRef, CardHost.E.PayNow({ intentId: "pi_2", paymentMethodId: "pm_1" }))
+      .run();
+
+    expect(actorMatched.end).toBeDefined();
+
     // Bare rule token matches multiple breaks of that rule (Host R11).
-    const multiBare = await Story.machine(BrokenStepperMachine, {
+    const multiBare = await Story.machine(BrokenStepper, {
       id: "verdict/expect-bare-multi",
       props: { value: 5, min: 0, max: 20, step: 1 },
-      runRules: [],
+      runRules,
     })
-      .rules({ expectBroken: [BrokenStepperMachine.rules.TypedStaysIdle] })
+      .rules({ expectBroken: [BrokenStepper.rules.TypedStaysIdle] })
       .send(Stepper.E.Typed({ text: "99" }))
       .send(Stepper.E.Release())
       .send(Stepper.E.Typed({ text: "88" }))
@@ -251,13 +342,13 @@ describe("Host R11, I14, I21: expectBroken matching and RuleThrew isolation", ()
 
     // Wrong step fails both unmatched broken (at step 1) and neverBroke.
     const wrongFault = await faultOf(
-      Story.machine(BrokenStepperMachine, {
+      Story.machine(BrokenStepper, {
         id: "verdict/expect-wrong-step",
         props: { value: 5, min: 0, max: 20, step: 1 },
-        runRules: [],
+        runRules,
       })
         .rules({
-          expectBroken: [{ rule: BrokenStepperMachine.rules.TypedStaysIdle, step: 2 }],
+          expectBroken: [{ rule: BrokenStepper.rules.TypedStaysIdle, step: 2 }],
         })
         .send(Stepper.E.Typed({ text: "99" }))
         .run(),
@@ -265,20 +356,18 @@ describe("Host R11, I14, I21: expectBroken matching and RuleThrew isolation", ()
 
     const wrongFailed = wrongFault instanceof StoryFailed ? wrongFault : undefined;
     expect(wrongFailed).toBeDefined();
-    expect(wrongFailed?.verdict.neverBroke).toContain(
-      BrokenStepperMachine.rules.TypedStaysIdle["~rule"],
-    );
+    expect(wrongFailed?.verdict.neverBroke).toContain(BrokenStepper.rules.TypedStaysIdle["~rule"]);
     expect(wrongFailed?.verdict.broken.some((b) => b.step === 1)).toBe(true);
 
     // Two breaks when narrowed to step 1 fail on the extra break at step 3.
     const extraFault = await faultOf(
-      Story.machine(BrokenStepperMachine, {
+      Story.machine(BrokenStepper, {
         id: "verdict/expect-extra-break",
         props: { value: 5, min: 0, max: 20, step: 1 },
-        runRules: [],
+        runRules,
       })
         .rules({
-          expectBroken: [{ rule: BrokenStepperMachine.rules.TypedStaysIdle, step: 1 }],
+          expectBroken: [{ rule: BrokenStepper.rules.TypedStaysIdle, step: 1 }],
         })
         .send(Stepper.E.Typed({ text: "99" }))
         .send(Stepper.E.Release())
@@ -292,33 +381,62 @@ describe("Host R11, I14, I21: expectBroken matching and RuleThrew isolation", ()
     expect(extraFailed?.verdict.broken.some((b) => b.step === 3)).toBe(true);
   });
 
-  it("isolates throwing rules as RuleThrew without satisfying expectBroken for the throwing rule (Host I21)", async () => {
+  it("isolates throwing invariant, turns and project rules as RuleThrew without satisfying expectBroken (Host I21)", async () => {
+    let healthyCalls = 0;
     const ThrowerMachine = machine(Stepper, ({ S }) => ({
       default: S.IDLE,
-    })).rules(() => ({
+    })).rules(({ E, turn }) => ({
       invariants: {
-        Boom: () => {
-          throw new Error("rule exploded");
+        InvBoom: () => {
+          throw new Error("invariant exploded");
         },
-        Healthy: () => true,
+        Healthy: () => {
+          healthyCalls += 1;
+
+          return true;
+        },
+      },
+      turns: {
+        TurnBoom: turn({
+          on: E.Typed,
+          check: () => {
+            throw new Error("turn exploded");
+          },
+        }),
       },
     }));
+
+    const throwingProjectRule = {
+      rule: "ProjectBoom" as const,
+      broken: () => {
+        throw new Error("project rule exploded");
+      },
+    };
 
     const fault = await faultOf(
       Story.machine(ThrowerMachine, {
         id: "verdict/rule-threw",
-        runRules: [],
+        runRules: [throwingProjectRule],
       })
-        .rules({ expectBroken: [ThrowerMachine.rules.Boom] })
+        .rules({
+          expectBroken: [ThrowerMachine.rules.InvBoom, ThrowerMachine.rules.TurnBoom],
+        })
+        .send(Stepper.E.Typed({ text: "1" }))
         .run(),
     );
 
     const failed = fault instanceof StoryFailed ? fault : undefined;
     expect(failed).toBeDefined();
-    expect(
-      failed?.verdict.broken.some((b) => b.rule === "RuleThrew" && b.summary.includes("Boom")),
-    ).toBe(true);
-    expect(failed?.verdict.neverBroke).toContain(ThrowerMachine.rules.Boom["~rule"]);
+    expect(healthyCalls).toBeGreaterThanOrEqual(1);
+    const threwSummaries = (failed?.verdict.broken ?? [])
+      .filter((b) => b.rule === "RuleThrew")
+      .map((b) => b.summary)
+      .join("\n");
+    expect(threwSummaries).toContain("InvBoom");
+    expect(threwSummaries).toContain("TurnBoom");
+    expect(threwSummaries).toContain("ProjectBoom");
+    expect(failed?.verdict.neverBroke).toContain(ThrowerMachine.rules.InvBoom["~rule"]);
+    expect(failed?.verdict.neverBroke).toContain(ThrowerMachine.rules.TurnBoom["~rule"]);
   });
 });
 
@@ -337,7 +455,7 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
       Story.app(bankSetup, {
         id: "verdict/unused-storage-hold",
         fixtures: [BankFake],
-        runRules: [],
+        runRules,
       })
         .ensure(account)
         .world(Fake.storage.hold())
@@ -351,7 +469,7 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
 
   it("reports leaked cleanup tasks/resources as CleanupLeft with cause and evidence (Testing O8, Wrong ending)", async () => {
     class LeakSvc extends Context.Service<LeakSvc, { readonly ping: () => Effect.Effect<void> }>()(
-      "PendingLeakSvc",
+      "VerdictLeakSvc",
     ) {}
 
     const leakOp = transaction({
@@ -393,7 +511,7 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
       Story.app(setup, {
         id: "verdict/cleanup-leak",
         fixtures: [hungFixture],
-        runRules: [],
+        runRules,
       })
         .ensure(ref)
         .send(ref, LeakDef.E.Start({}))
@@ -411,41 +529,114 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
     expect(cleanup?.summary).toMatch(/left|cleanup|task|dispos|aborted/iu);
   });
 
-  it("storyCompiled refuses RulesDiffer when two machines of one id carry different rules, and proves terminals at Story start (Host I25)", async () => {
+  it("storyCompiled refuses RulesDiffer across bare/ruled, two differing builds, Story.machine fragments, forkReloads, pairSweep and proves terminals at start (Host I25)", async () => {
     const { stepperRules } =
       await import("../../../fixtures/number-input/pending/stepper-rules.ts");
-    const { TerminalLeftDepositMachine } =
-      await import("../../../fixtures/transfers/pending/deposit-rules.ts");
-
     const PlainStepper = machine(Stepper, ({ S }) => ({ default: S.IDLE }));
-    const AltStepper = machine(Stepper, ({ S }) => ({ default: S.IDLE })).rules(stepperRules);
-    const mixedApp = app({
-      id: "mixed-rules",
-      machines: { a: PlainStepper, b: AltStepper },
-    });
-    const setup = runtimeSetup({ app: mixedApp });
+    const AltStepperA = machine(Stepper, ({ S }) => ({ default: S.IDLE })).rules(stepperRules);
+    const AltStepperB = machine(Stepper, ({ S }) => ({ default: S.IDLE })).rules(() => ({
+      invariants: { OtherRule: () => true },
+    }));
 
-    const differFault = await faultOf(
-      Story.app(setup, {
-        id: "verdict/rules-differ",
-        fixtures: [],
-        runRules: [],
-      }).run(),
+    const bareVsRuledErr = await faultOf(
+      Story.app(
+        runtimeSetup({
+          app: app({ id: "mixed-bare-ruled", machines: { a: PlainStepper, b: AltStepperA } }),
+        }),
+        { id: "verdict/rules-differ-bare", fixtures: [], runRules },
+      ).run(),
     );
-
-    const differErr = differFault instanceof FlowError ? differFault : undefined;
-    expect(differErr).toBeDefined();
     expect(
-      differErr?.diagnostics.some(
-        (d) => d.code === "InvalidConfiguration" && d.details.reason === "RulesDiffer",
-      ),
+      bareVsRuledErr instanceof FlowError &&
+        bareVsRuledErr.diagnostics.some(
+          (d) => d.code === "InvalidConfiguration" && d.details.reason === "RulesDiffer",
+        ),
     ).toBe(true);
 
+    // Two distinct rule builds of the same definition id.
+    const twoBuildsErr = await faultOf(
+      Story.app(
+        runtimeSetup({
+          app: app({ id: "mixed-two-builds", machines: { a: AltStepperA, b: AltStepperB } }),
+        }),
+        { id: "verdict/rules-differ-two-builds", fixtures: [], runRules },
+      ).run(),
+    );
+    expect(
+      twoBuildsErr instanceof FlowError &&
+        twoBuildsErr.diagnostics.some(
+          (d) => d.code === "InvalidConfiguration" && d.details.reason === "RulesDiffer",
+        ),
+    ).toBe(true);
+
+    // Story.machine with two fragments of one id carrying different rules, plus forkReloads & pairSweep routes.
+    const FragA = trait({ id: "VerdictFrag/Shared", hostEvents: {}, memory: {} }, () => ({})).rules(
+      () => ({ invariants: { RuleA: () => true } }),
+    );
+    const FragB = trait({ id: "VerdictFrag/Shared", hostEvents: {}, memory: {} }, () => ({})).rules(
+      () => ({ invariants: { RuleB: () => true } }),
+    );
+    const HostDiff = definition({
+      id: "VerdictFrag/HostDiff",
+      states: ["A"],
+      events: { Step: {} },
+      traits: { first: FragA, second: FragB },
+    });
+    const HostDiffMachine = machine(HostDiff, ({ S }) => ({ default: S.A }));
+    const diffStory = Story.machine(HostDiffMachine, {
+      id: "verdict/frag-differ-machine",
+      runRules,
+    }).send(HostDiff.E.Step({}));
+
+    const machineErr = await faultOf(diffStory.run());
+    expect(
+      machineErr instanceof FlowError &&
+        machineErr.diagnostics.some(
+          (d) => d.code === "InvalidConfiguration" && d.details.reason === "RulesDiffer",
+        ),
+    ).toBe(true);
+
+    const reloadDifferErr = await faultOf(
+      Effect.runPromise(
+        forkReloads(diffStory, (pos, fork) => fork({ reattach: true }, diffStory.steps.slice(pos))),
+      ),
+    );
+    expect(reloadDifferErr instanceof FlowError).toBe(true);
+
+    const diffSetup = runtimeSetup({
+      app: app({ id: "diff-sweep", machines: { a: AltStepperA, b: AltStepperB } }),
+    });
+    const refA = actorRef(AltStepperA, "da");
+    const differSamples = samplesOf({
+      id: "verdict/diff-sweep",
+      story: Story.app(diffSetup, { id: "verdict/diff-sweep", fixtures: [], runRules }).ensure(
+        refA,
+      ),
+      names: { setup: "diffSetup", fixtures: [] },
+      actors: { refA },
+      servers: {},
+      failures: [],
+      landedFailures: [],
+      controls: [],
+      values: {},
+      steps: (s) => s.send(refA, Stepper.E.Typed({ text: "1" })),
+    });
+    const sweepErr = await faultOf(
+      Promise.resolve().then(() =>
+        pairSweep(differSamples, { properties: [], seeds: [1], stopAt: ["Acknowledging"] }),
+      ),
+    );
+    expect(sweepErr instanceof FlowError).toBe(true);
+
+    // Planted TerminalLeft proved at Story start even with off: "all".
+    const TerminalLeftDepositMachine = ChequeDepositMachine.rules(({ S }) => ({
+      terminals: [S.DONE],
+    }));
     const terminalFault = await faultOf(
       Story.machine(TerminalLeftDepositMachine, {
         id: "verdict/terminal-left-start",
         input: { depositId: "dep-1" },
-        runRules: [],
+        runRules,
       })
         .rules({ off: "all" })
         .run(),
@@ -458,7 +649,7 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
 
   it("populates FlowError.evidence when a Story run rejects at runtime boundary (Diagnostics O1)", async () => {
     const Missing = definition({
-      id: "Pending/MissingInput",
+      id: "Verdict/MissingInput",
       states: ["IDLE"],
       events: {},
       memory: { id: Flow.input(Schema.String) },
@@ -469,7 +660,7 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
     });
 
     const fault = await faultOf(
-      Story.app(setup, { id: "verdict/flow-err-ev", fixtures: [], runRules: [] })
+      Story.app(setup, { id: "verdict/flow-err-ev", fixtures: [], runRules })
         .create(MissingMachine, loose({}))
         .run(),
     );
@@ -480,8 +671,8 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
   });
 });
 
-describe("Testing O6, Host R14, I16, I17: propertyTest runs every seed and rejects PropertyTestFailed", () => {
-  it("continues to remaining seeds after seed 1 fails and rejects with PropertyTestFailed carrying typed result.evidence", async () => {
+describe("Testing O6, Host R14, I16, I17: propertyTest runs every seed, replays printed failure, and rejects Inconclusive", () => {
+  it("continues across all failing seeds, replays shrunk printed Story to break the same primary rule (Host I17), and rejects Inconclusive", async () => {
     let calls = 0;
     const rule = {
       rule: "FirstSeedAndSecondSeedFail" as const,
@@ -512,19 +703,108 @@ describe("Testing O6, Host R14, I16, I17: propertyTest runs every seed and rejec
     const propFailed = fault instanceof PropertyTestFailed ? fault : undefined;
     expect(propFailed).toBeDefined();
     expect(Array.isArray(propFailed?.result.evidence)).toBe(true);
-    // Both seed 1 and seed 7 ran (not halted after seed 1 failed).
     expect(calls).toBeGreaterThanOrEqual(2);
     expect(propFailed?.result.failures.map((f) => f.seed)).toEqual([1, 7]);
+
+    // Host I17: printed failing Story re-run with no generator breaks the same primary rule.
+    const BrokenStepper = await makeBrokenStepper();
+    const brokenSetup = runtimeSetup({
+      app: app({ id: "broken-replay", machines: { stepper: BrokenStepper } }),
+    });
+    const stepperRef = actorRef(BrokenStepper, "s1");
+    const badSamples = samplesOf({
+      id: "verdict/broken-replay",
+      story: Story.app(brokenSetup, {
+        id: "verdict/broken-replay",
+        fixtures: [],
+        runRules,
+      }).ensure(stepperRef),
+      names: { setup: "brokenSetup", fixtures: [] },
+      actors: { stepperRef },
+      servers: {},
+      failures: [],
+      landedFailures: [],
+      controls: [],
+      values: {},
+      steps: (s) => s.send(stepperRef, Stepper.E.Typed({ text: "10" })),
+    });
+
+    const replayFault = await faultOf(
+      propertyTest(badSamples, { profile: "usual", properties: [], seeds: [1] }),
+    );
+    const replayFailed = replayFault instanceof PropertyTestFailed ? replayFault : undefined;
+    expect(replayFailed).toBeDefined();
+    const printedStory = replayFailed?.result.failures[0]?.story ?? "";
+    expect(printedStory.length).toBeGreaterThan(0);
+
+    const scope = { Story, Fake, brokenSetup, stepperRef, Stepper };
+    // oxlint-disable-next-line typescript/no-implied-eval, no-new-func, typescript/no-unsafe-call -- replays printed Story text without generator (Host I17)
+    const rebuilt = new Function(...Object.keys(scope), `return ${printedStory}`)(
+      ...Object.values(scope),
+    ) as { readonly run: () => Promise<unknown> };
+    const directFault = await faultOf(rebuilt.run());
+    const directFailed = directFault instanceof StoryFailed ? directFault : undefined;
+    expect(directFailed?.verdict.broken[0]?.rule).toBe(replayFailed?.result.failures[0]?.rule);
+
+    // Plan Testing.O6: pending work past the horizon yields Inconclusive PropertyTestFailed.
+    const hangOp = transaction({
+      id: "VerdictHang/hang",
+      input: { id: Schema.String },
+      key: ["id"],
+      concurrency: "reject",
+      services: [],
+      commit: () => Effect.never,
+    });
+    const HangDef = definition({
+      id: "VerdictHang/Actor",
+      states: ["IDLE"],
+      events: { Start: {} },
+      internalEvents: { Done: Flow.uncertain({}) },
+      operations: ({ E }) => ({
+        hang: hangOp.outcomes({ success: E.Done, failure: {}, unknown: E.Done }),
+      }),
+    });
+    const HangMachine = machine(HangDef, ({ S, O }) => ({
+      default: S.IDLE,
+      on: { Start: { actions: [O.hang.commit(() => ({ id: "1" }))] }, Done: {} },
+    }));
+    const hangRef = actorRef(HangMachine, "h1");
+    const hangSetup = runtimeSetup({
+      app: app({ id: "hang-prop", machines: { h: HangMachine } }),
+    });
+    const hangSamples = samplesOf({
+      id: "verdict/inconclusive",
+      story: Story.app(hangSetup, { id: "verdict/inconclusive", fixtures: [], runRules }).ensure(
+        hangRef,
+      ),
+      names: { setup: "hangSetup", fixtures: [] },
+      actors: { hangRef },
+      servers: {},
+      failures: [],
+      landedFailures: [],
+      controls: [],
+      values: {},
+      steps: (s) => s.send(hangRef, HangDef.E.Start({})),
+    });
+
+    const incFault = await faultOf(
+      propertyTest(hangSamples, { profile: "usual", properties: [], seeds: [3] }),
+    );
+    const incFailed = incFault instanceof PropertyTestFailed ? incFault : undefined;
+    expect(incFailed).toBeDefined();
+    expect(Array.isArray(incFailed?.result.evidence)).toBe(true);
+    expect(incFailed?.result.failures[0]?.rule).toBe("inconclusive");
   });
 });
 
-describe("Host R13: CLI flow story run exit table and flow trace verdict printing", () => {
-  it("exits 0 on passed, 1 on broken rules / neverBroke / unfinished, 2 on script fault or rejected run, and trace prints verdict", async () => {
+describe("Host R13: CLI flow story run exit table, JSON status, and flow trace verdict printing", () => {
+  it("exits 0 on passed, 1 on broken rules / neverBroke / unfinished, 2 on script fault or rejected run, prints JSON statuses, and trace prints verdict", async () => {
     const root = mkdtempSync(join(tmpdir(), "flow-verdict-cli-"));
 
     try {
       const testingUrl = new URL("../../../src/host/testing/index.ts", import.meta.url).href;
       const rootUrl = new URL("../../../src/index.ts", import.meta.url).href;
+      const rulesUrl = new URL("../../../fixtures/rules.ts", import.meta.url).href;
       const looseUrl = new URL("../../../src/test/loose.ts", import.meta.url).href;
 
       writeFileSync(join(root, "package.json"), '{ "type": "module" }');
@@ -552,17 +832,26 @@ describe("Host R13: CLI flow story run exit table and flow trace verdict printin
         ].join("\n"),
       );
       writeFileSync(
-        join(root, "verdict.stories.ts"),
+        join(root, "pass-suite.stories.ts"),
         [
           `import { Story } from "${testingUrl}";`,
           `import { loose } from "${looseUrl}";`,
-          `import { BadItem, badRef, badSetup, Item, ItemMachine, itemRef, Looper, loopRef, MissingMachine, setup } from "./app.ts";`,
-          `export const passStory = Story.app(setup, { id: "cli/pass", fixtures: [], runRules: [] }).ensure(itemRef).send(itemRef, Item.E.Close({}));`,
-          `export const failRuleStory = Story.app(badSetup, { id: "cli/fail-rule", fixtures: [], runRules: [] }).ensure(badRef).send(badRef, BadItem.E.Break({}));`,
-          `export const failNeverBrokeStory = Story.app(setup, { id: "cli/fail-never-broke", fixtures: [], runRules: [] }).rules({ expectBroken: [ItemMachine.rules.NeverReopened] }).ensure(itemRef);`,
-          `export const unfinishedStory = Story.app(setup, { id: "cli/unfinished", fixtures: [], runRules: [] }).ensure(loopRef).send(loopRef, Looper.E.Go({}));`,
-          `export const faultStory = Story.app(setup, { id: "cli/fault", fixtures: [], runRules: [] }).ensure(itemRef).disposeRuntime().send(itemRef, Item.E.Close({}));`,
-          `export const rejectedStory = Story.app(setup, { id: "cli/rejected", fixtures: [], runRules: [] }).create(MissingMachine, loose({}));`,
+          `import { runRules } from "${rulesUrl}";`,
+          `import { Item, ItemMachine, itemRef, Looper, loopRef, MissingMachine, setup } from "./app.ts";`,
+          `export const passStory = Story.app(setup, { id: "cli/pass", fixtures: [], runRules }).ensure(itemRef).send(itemRef, Item.E.Close({}));`,
+          `export const failNeverBrokeStory = Story.app(setup, { id: "cli/fail-never-broke", fixtures: [], runRules }).rules({ expectBroken: [ItemMachine.rules.NeverReopened] }).ensure(itemRef);`,
+          `export const unfinishedStory = Story.app(setup, { id: "cli/unfinished", fixtures: [], runRules }).ensure(loopRef).send(loopRef, Looper.E.Go({}));`,
+          `export const faultStory = Story.app(setup, { id: "cli/fault", fixtures: [], runRules }).ensure(itemRef).disposeRuntime().send(itemRef, Item.E.Close({}));`,
+          `export const rejectedStory = Story.app(setup, { id: "cli/rejected", fixtures: [], runRules }).create(MissingMachine, loose({}));`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "bad-suite.stories.ts"),
+        [
+          `import { Story } from "${testingUrl}";`,
+          `import { runRules } from "${rulesUrl}";`,
+          `import { BadItem, badRef, badSetup } from "./app.ts";`,
+          `export const failRuleStory = Story.app(badSetup, { id: "cli/fail-rule", fixtures: [], runRules }).ensure(badRef).send(badRef, BadItem.E.Break({}));`,
         ].join("\n"),
       );
       writeFileSync(
@@ -570,20 +859,37 @@ describe("Host R13: CLI flow story run exit table and flow trace verdict printin
         [
           `import { defineConfig } from "${testingUrl}";`,
           `import { badCliApp, cliApp } from "./app.ts";`,
-          `export default defineConfig({ apps: [{ app: cliApp, stories: ["verdict.stories.ts"] }, { app: badCliApp, stories: ["verdict.stories.ts"] }] });`,
+          `export default defineConfig({ apps: [{ app: cliApp, stories: ["pass-suite.stories.ts"] }, { app: badCliApp, stories: ["bad-suite.stories.ts"] }] });`,
         ].join("\n"),
       );
 
-      const [passRun, failRuleRun, failNeverRun, unfinishedRun, faultRun, rejectedRun, traceFail] =
-        await Promise.all([
-          cli(["story", "run", "cli/pass", "--project-root", root]),
-          cli(["story", "run", "cli/fail-rule", "--project-root", root]),
-          cli(["story", "run", "cli/fail-never-broke", "--project-root", root]),
-          cli(["story", "run", "cli/unfinished", "--project-root", root]),
-          cli(["story", "run", "cli/fault", "--project-root", root]),
-          cli(["story", "run", "cli/rejected", "--project-root", root]),
-          cli(["trace", "cli/fail-rule", "--project-root", root]),
-        ]);
+      const [
+        passRun,
+        failRuleRun,
+        failNeverRun,
+        unfinishedRun,
+        faultRun,
+        rejectedRun,
+        traceFail,
+        passJson,
+        failRuleJson,
+        unfinishedJson,
+        faultJson,
+        checkJson,
+      ] = await Promise.all([
+        cli(["story", "run", "cli/pass", "--project-root", root]),
+        cli(["story", "run", "cli/fail-rule", "--project-root", root]),
+        cli(["story", "run", "cli/fail-never-broke", "--project-root", root]),
+        cli(["story", "run", "cli/unfinished", "--project-root", root]),
+        cli(["story", "run", "cli/fault", "--project-root", root]),
+        cli(["story", "run", "cli/rejected", "--project-root", root]),
+        cli(["trace", "cli/fail-rule", "--project-root", root]),
+        cli(["story", "run", "cli/pass", "--format", "json", "--project-root", root]),
+        cli(["story", "run", "cli/fail-rule", "--format", "json", "--project-root", root]),
+        cli(["story", "run", "cli/unfinished", "--format", "json", "--project-root", root]),
+        cli(["story", "run", "cli/fault", "--format", "json", "--project-root", root]),
+        cli(["check", "--format", "json", "--project-root", root]),
+      ]);
 
       expect(passRun.code).toBe(0);
       expect(failRuleRun.code).toBe(1);
@@ -592,6 +898,23 @@ describe("Host R13: CLI flow story run exit table and flow trace verdict printin
       expect(faultRun.code).toBe(2);
       expect(rejectedRun.code).toBe(2);
       expect(traceFail.stdout + traceFail.stderr).toContain("AlwaysOpen");
+
+      const parseJson = (res: { readonly stdout: string; readonly stderr: string }) =>
+        JSON.parse(res.stdout.trim() || res.stderr.trim()) as {
+          readonly status: string;
+          readonly data: { readonly summary?: { readonly errors: number } } | null;
+        };
+
+      expect(passJson.code).toBe(0);
+      expect(parseJson(passJson).status).toBe("completed");
+      expect(failRuleJson.code).toBe(1);
+      expect(parseJson(failRuleJson).status).toBe("failed");
+      expect(unfinishedJson.code).toBe(1);
+      expect(parseJson(unfinishedJson).status).toBe("incomplete");
+      expect(faultJson.code).toBe(2);
+      expect(parseJson(faultJson).status).toBe("failed");
+      expect(checkJson.code).toBe(0);
+      expect(parseJson(checkJson).data?.summary?.errors).toBe(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

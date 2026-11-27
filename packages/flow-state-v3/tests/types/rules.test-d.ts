@@ -23,8 +23,8 @@ import { RoomMachine } from "../../fixtures/home/machines/room.ts";
 // BodyTokens compatibility, widening, and depth-2 placed fragment tokens in Stories
 // (Types R9, I12, Q19; Rules O1, O3, O7, V1, V8).
 
-describe("Machine<D, N> and .rules(build) token inference without body capture (Types R9, Q19; Rules O1, O3, V1)", () => {
-  it("infers N from .rules(build) keys alone even from an annotated Machine<typeof D>, typing invariants, turns, context, operations and schedules without annotations", () => {
+describe("Machine<D, N, Bare> and .rules(build) token inference without body capture (Types R9, Q19; Rules O1, O3, V1)", () => {
+  it("infers N from .rules(build) keys alone from machine(), types callbacks without annotations, enforces Branded rule tokens, widens to Machine<D>, and refuses chaining twice", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: each exact positive sits under a directive the build deletes when it types */
     const typedHelper = ({ S, E }: BodyTokens<typeof Stepper>) => ({ S, E }) as const;
     expectTypeOf(typedHelper).returns.toEqualTypeOf<{
@@ -38,8 +38,8 @@ describe("Machine<D, N> and .rules(build) token inference without body capture (
     // @ts-expect-error Types Q19: BodyTokens has no turn token
     type _NoTurnInBodyTokens = Flow.BodyTokens<typeof Stepper>["turn"];
 
-    // Annotated as Machine<typeof Stepper> to verify N inference without body capture.
-    const plainStepper: Machine<typeof Stepper> = StepperMachine;
+    // Unannotated bare machine (Bare = true) infers N from `.rules(build)` keys without body capture.
+    const plainStepper = StepperMachine;
 
     // @ts-expect-error Types R9: Machine.rules is unbuilt; delete this line when it types
     const RuledStepper = plainStepper.rules(
@@ -71,24 +71,48 @@ describe("Machine<D, N> and .rules(build) token inference without body capture (
       }),
     );
 
-    expectTypeOf(RuledStepper.rules.UnitDirection).toEqualTypeOf<{
-      readonly "~rule": "Number/Stepper.UnitDirection";
-    }>();
-    expectTypeOf(RuledStepper.rules.PressDirection).toEqualTypeOf<{
-      readonly "~rule": "Number/Stepper.PressDirection";
-    }>();
+    // @ts-expect-error Types R9: RuleToken carries Branded<"rule"> + "~rule"; delete this line when it types
+    type StepperRuleToken<Id extends string> = Root.RuleToken<Id>;
+
+    expectTypeOf(RuledStepper.rules.UnitDirection).toEqualTypeOf<
+      StepperRuleToken<"Number/Stepper.UnitDirection">
+    >();
+    expectTypeOf(RuledStepper.rules.PressDirection).toEqualTypeOf<
+      StepperRuleToken<"Number/Stepper.PressDirection">
+    >();
+
+    type HasRuleTokenBrand =
+      {
+        readonly "~rule": "Number/Stepper.UnitDirection";
+      } extends StepperRuleToken<"Number/Stepper.UnitDirection">
+        ? false
+        : true;
+
+    // @ts-expect-error Types R9: RuleToken carries Branded<"rule">; delete this line when it types
+    expectTypeOf<HasRuleTokenBrand>().toEqualTypeOf<true>();
 
     type StepperRuleNames = "UnitDirection" | "RepeatActive" | "PressDirection" | "AnyTurnUnit";
 
-    // @ts-expect-error Types R9: RuledStepper.rules exact key union awaits Machine.rules; delete this line when it types
+    // @ts-expect-error Types R9: RuledStepper.rules exact keys await Machine.rules; delete this line when it types
     expectTypeOf<keyof typeof RuledStepper.rules>().toEqualTypeOf<StepperRuleNames>();
+    expectTypeOf(RuledStepper.rules).toEqualTypeOf<{
+      readonly [K in StepperRuleNames]: StepperRuleToken<`Number/Stepper.${K}`>;
+    }>();
 
-    // Widening pin (PT4, Types I12): Machine<D, N> assigns to Machine<D>, which drops N tokens.
+    // Widening pins (PT4, Types I12): both Machine<D, N, false> and Machine<D, never, true> assign to Machine<D>.
     const widened: Machine<typeof Stepper> = RuledStepper;
+    const widenedBare: Machine<typeof Stepper> = StepperMachine;
     expectTypeOf(widened).toEqualTypeOf<Machine<typeof Stepper>>();
+    expectTypeOf(widenedBare).toEqualTypeOf<Machine<typeof Stepper>>();
 
     // @ts-expect-error Types I12: widened Machine<typeof Stepper> has no specific rule tokens
     void widened.rules.UnitDirection;
+
+    // @ts-expect-error Types R9, I12: calling .rules() on widened Machine<typeof Stepper> (Bare = false) is refused
+    void widened.rules(() => ({ invariants: { Again: () => true } }));
+
+    // @ts-expect-error Types R9: bare StepperMachine.rules is callable, not a token map
+    void StepperMachine.rules.UnitDirection;
 
     // Turns rules can read `before.context` and `operations` on definitions with context and operations.
     // @ts-expect-error Rules O1: RoomMachine.rules is unbuilt; delete this line when it types
@@ -109,11 +133,11 @@ describe("Machine<D, N> and .rules(build) token inference without body capture (
       }),
     );
 
-    expectTypeOf(RuledRoomOp.rules.ConnectedOnline).toEqualTypeOf<{
-      readonly "~rule": "Home/Room.ConnectedOnline";
-    }>();
+    expectTypeOf(RuledRoomOp.rules.ConnectedOnline).toEqualTypeOf<
+      StepperRuleToken<"Home/Room.ConnectedOnline">
+    >();
 
-    // Terminals-only `.rules()` keeps Machine<D> metadata and refuses chaining `.rules()` twice.
+    // Terminals-only `.rules()` keeps Machine<D> metadata and locks `.rules` to empty token map (no call signature).
     // @ts-expect-error Types R9: terminals-only .rules() is unbuilt; delete this line when it types
     const TerminalOnly = PayMachine.rules(
       // @ts-expect-error Types R9: rules builder params await Machine.rules; delete this line when it types
@@ -123,21 +147,32 @@ describe("Machine<D, N> and .rules(build) token inference without body capture (
     );
 
     expectTypeOf(TerminalOnly.definition).toEqualTypeOf<typeof Pay>();
+    // @ts-expect-error Types R9: ruled machine .rules has empty key set; delete this line when it types
+    expectTypeOf<keyof typeof TerminalOnly.rules>().toEqualTypeOf<never>();
+    expectTypeOf(TerminalOnly.rules).toEqualTypeOf<Record<never, never>>();
   });
 
-  it("refuses duplicate rule names, cross-kind option mixups, wrong event payloads and context in invariants (Types R9, Rules V1)", () => {
+  it("refuses duplicate rule names within and across kinds, cross-kind option mixups, wrong event payloads and context in invariants (Types R9, Rules V1)", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: each refusal checks a distinct rule-builder violation */
     const ok = () => true;
 
     // @ts-expect-error Rules O3: duplicate rule name across invariants and turns is refused
     void StepperMachine.rules(() => ({ invariants: { Same: ok }, turns: { Same: ok } }));
 
+    /* oxlint-disable eslint/no-dupe-keys -- Rules O3, V1: pins TS1117 duplicate key refusal within one rule kind */
+    // @ts-expect-error Rules O3: duplicate rule name within invariants is refused
+    void StepperMachine.rules(() => ({ invariants: { Same: ok, ["Same"]: ok } }));
+
+    // @ts-expect-error Rules O3: duplicate rule name within turns is refused
+    void StepperMachine.rules(() => ({ turns: { Same: ok, ["Same"]: ok } }));
+    /* oxlint-enable eslint/no-dupe-keys */
+
     // @ts-expect-error Types R9: Machine.rules unbuilt; delete this line when it types
     void StepperMachine.rules(
       // @ts-expect-error Rules O1: builder params await Machine.rules; delete this line when it types
-      ({ turn }) => ({
+      ({ E, turn }) => ({
         // @ts-expect-error Rules O1: wrong event payload field in turn({ on }) is refused
-        turns: { B: turn({ on: Stepper.E.Press, check: ({ event }) => event.nope === 1 }) },
+        turns: { B: turn({ on: E.Press, check: ({ event }) => event.nope === 1 }) },
       }),
     );
 
@@ -162,7 +197,7 @@ describe("Machine<D, N> and .rules(build) token inference without body capture (
 });
 
 describe("shared builds with rules(source, build) (Types R9, Rules O3)", () => {
-  it("types a shared build from definition or machine and rejects attaching to another definition", () => {
+  it("types a shared build from definition or machine preserving tokens and rejects attaching to another definition", () => {
     /* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: shared rules(source, build) awaits build */
     // @ts-expect-error Rules O3: rules(definition, build) is unbuilt; delete this line when it types
     const sharedFromDef = Root.rules(Stepper, ({ S, E, turn }) => ({
@@ -182,24 +217,38 @@ describe("shared builds with rules(source, build) (Types R9, Rules O3)", () => {
       },
     }));
 
-    expectTypeOf(sharedFromMachine).not.toEqualTypeOf<never>();
+    // @ts-expect-error Types R9: RuleToken awaits build; delete this line when it types
+    type ExpectedToken<Id extends string> = Root.RuleToken<Id>;
 
-    const altMachine = machine(Stepper, ({ S }) => ({ default: S.IDLE }));
+    const altMachine1 = machine(Stepper, ({ S }) => ({ default: S.IDLE }));
     // @ts-expect-error Rules O3: .rules(sharedFromDef) attaches and preserves tokens; delete this line when it types
-    const altRuled = altMachine.rules(sharedFromDef);
+    const altFromDef = altMachine1.rules(sharedFromDef);
 
-    expectTypeOf(altRuled.rules.HeldInRepeat).toEqualTypeOf<{
-      readonly "~rule": "Number/Stepper.HeldInRepeat";
-    }>();
+    expectTypeOf(altFromDef.rules.HeldInRepeat).toEqualTypeOf<
+      ExpectedToken<"Number/Stepper.HeldInRepeat">
+    >();
+
+    const altMachine2 = machine(Stepper, ({ S }) => ({ default: S.HOLD_REPEAT }));
+    // @ts-expect-error Rules O3: .rules(sharedFromMachine) attaches and preserves tokens; delete this line when it types
+    const altFromMachine = altMachine2.rules(sharedFromMachine);
+
+    expectTypeOf(altFromMachine.rules.HoldIsUnit).toEqualTypeOf<
+      ExpectedToken<"Number/Stepper.HoldIsUnit">
+    >();
+    // @ts-expect-error Rules O3: exact key union from rules(machine, build); delete this line when it types
+    expectTypeOf<keyof typeof altFromMachine.rules>().toEqualTypeOf<"HoldIsUnit">();
 
     // @ts-expect-error Types R9: attaching Stepper's rules build to PayMachine is refused
     void PayMachine.rules(sharedFromDef);
   });
 });
 
-describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rules O7, V8)", () => {
+describe("rules on fragments and placed .each / .resumable / .resetOn tokens in Stories (Types R9; Rules O7, V8)", () => {
   it("a trait builder has E and turn and no S, terminals or in", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: Trait.rules unbuilt */
+    // @ts-expect-error Types R9: RuleToken awaits build; delete this line when it types
+    type FragToken<Id extends string> = Root.RuleToken<Id>;
+
     // @ts-expect-error Types R9: Trait.rules is unbuilt; delete this line when it types
     const RuledSensor = Sensor.rules(
       // @ts-expect-error Types R9: Trait builder params await Trait.rules; delete this line when it types
@@ -214,9 +263,9 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
       }),
     );
 
-    expectTypeOf(RuledSensor.rules.PausedStays).toEqualTypeOf<{
-      readonly "~rule": "Home/Sensor.PausedStays";
-    }>();
+    expectTypeOf(RuledSensor.rules.PausedStays).toEqualTypeOf<
+      FragToken<"Home/Sensor.PausedStays">
+    >();
 
     // @ts-expect-error Types R9: a trait has no states, so its builder has no `S`
     void Sensor.rules(({ S }) => ({ invariants: { Never: { in: S.ANY, check: () => true } } }));
@@ -228,6 +277,9 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
 
   it("a subroutine builder has its own S and E, hostEvents included, and not its host's S", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: Subroutine.rules unbuilt */
+    // @ts-expect-error Types R9: RuleToken awaits build; delete this line when it types
+    type SubToken<Id extends string> = Root.RuleToken<Id>;
+
     // @ts-expect-error Types R9: Subroutine.rules is unbuilt; delete this line when it types
     const RuledSub = ThreeDSecure.rules(
       // @ts-expect-error Types R9: Subroutine builder params await Subroutine.rules; delete this line when it types
@@ -243,21 +295,24 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
       }),
     );
 
-    expectTypeOf(RuledSub.rules.HelpCounted).toEqualTypeOf<{
-      readonly "~rule": "Shop/ThreeDSecure.HelpCounted";
-    }>();
+    expectTypeOf(RuledSub.rules.HelpCounted).toEqualTypeOf<
+      SubToken<"Shop/ThreeDSecure.HelpCounted">
+    >();
 
     // @ts-expect-error Types R9: a subroutine's `S` is its own, not its host's
     void ThreeDSecure.rules(({ S }) => ({ invariants: { X: { in: S.PAY, check: () => true } } }));
   });
 
-  it("Story.app, Story.machine and Story.fragment derive and validate placed fragment tokens at depth one and two", () => {
+  it("Story.app, Story.machine and Story.fragment derive and validate placed .each, .resumable and .resetOn tokens at depth one and two", () => {
     /* oxlint-disable flow-state/paired-refusals -- limit pins: placed-fragment rule tokens on Stories */
     const MiniSensor = trait(
       {
         id: "Types/MiniSensor",
         hostEvents: { Pause: {} },
-        memory: { paused: FlowBuilder.initial(Schema.Boolean, false) },
+        memory: {
+          id: FlowBuilder.input(Schema.String),
+          paused: FlowBuilder.initial(Schema.Boolean, false),
+        },
       },
       () => ({ on: { Pause: { updateMemory: () => ({ paused: true }) } } }),
     );
@@ -289,23 +344,39 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
       }),
     );
 
-    // Depth-1 placed fragment in a host definition & machine.
+    // Depth-1 placed `.each(...).resumable()` fragment in a host definition & machine.
     // @ts-expect-error Types R9: Trait.rules return type awaits build; delete this line when it types
     const HostDepth1Def = definition({
       id: "Types/HostDepth1",
       states: [
         "OFFLINE",
-        { ONLINE: FlowBuilder.state(["IDLE"], { traits: { probe: RuledSensor } }) },
+        {
+          ONLINE: FlowBuilder.state(["IDLE"], {
+            traits: {
+              probes: RuledSensor.each({ of: "sensors", by: "id", max: 4 }).resumable(),
+            },
+          }),
+        },
       ],
       events: { Pause: {} },
+      memory: {
+        sensors: FlowBuilder.initial(Schema.Array(Schema.Struct({ id: Schema.String })), []),
+      },
     });
 
     const HostDepth1Machine = machine(HostDepth1Def, ({ S, E }) => ({
       default: S.OFFLINE,
       states: {
         OFFLINE: {},
-        // @ts-expect-error Types R9: Trait.rules return type awaits build; delete this line when it types
-        ONLINE: { default: S.ONLINE.IDLE, on: { Pause: { raise: [E.probe.Pause] } } },
+        ONLINE: {
+          default: S.ONLINE.IDLE,
+          traits: {
+            // @ts-expect-error Types R9: .each/.resumable() ruled trait placement input awaits build; delete this line when it types
+            probes: { input: ({ item }) => ({ id: item.id }) },
+          },
+          // @ts-expect-error Types R9: .each/.resumable() ruled trait raise awaits build; delete this line when it types
+          on: { Pause: { raise: [E.probes.Pause] } },
+        },
       },
     }));
 
@@ -314,15 +385,19 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
       app: app({ id: "types-depth1", machines: { room: HostDepth1Machine } }),
     });
 
-    // Depth-2 placed fragment (`RuledUpload` -> `Depth2Composer` -> `HostDepth2Def`).
+    // Depth-2 placed `.resetOn(Schema.String)` fragment (`RuledUpload` -> `Depth2Composer` -> `HostDepth2Def`).
     const Depth2Composer = trait(
       {
         id: "Types/Composer",
         hostEvents: { StopAll: {} },
-        traits: { upload: RuledUpload },
+        traits: { upload: RuledUpload.resetOn(Schema.String) },
       },
-      // @ts-expect-error Types R9: Trait.rules return type awaits build; delete this line when it types
-      ({ E }) => ({ on: { StopAll: { raise: [E.upload.Stop] } } }),
+      ({ E }) => ({
+        // @ts-expect-error Types R9: .resetOn() config awaits ruled trait placement; delete this line when it types
+        traits: { upload: { resetOn: () => "slot" } },
+        // @ts-expect-error Types R9: raise on resetOn placed ruled trait awaits build; delete this line when it types
+        on: { StopAll: { raise: [E.upload.Stop] } },
+      }),
     );
 
     const HostDepth2Def = definition({
@@ -348,7 +423,7 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
       runRules: [],
     });
 
-    // @ts-expect-error Rules O7: Story.machine .rules({ expectBroken }) accepts placed depth-1 token; delete this line when it types
+    // @ts-expect-error Rules O7: Story.machine .rules({ expectBroken }) accepts .each().resumable() token; delete this line when it types
     void depth1MachineStory.rules({ expectBroken: [RuledSensor.rules.PausedStays] });
 
     const depth1AppStory = Testing.Story.app(depth1Setup, {
@@ -358,7 +433,7 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
       runRules: [],
     });
 
-    // @ts-expect-error Rules O7: Story.app .rules({ off }) accepts placed depth-1 token; delete this line when it types
+    // @ts-expect-error Rules O7: Story.app .rules({ off }) accepts .each().resumable() token; delete this line when it types
     void depth1AppStory.rules({ off: [RuledSensor.rules.PausedStays] });
 
     const depth2AppStory = Testing.Story.app(depth2Setup, {
@@ -368,7 +443,7 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
       runRules: [],
     });
 
-    // @ts-expect-error Rules O7: Story.app .rules accepts depth-2 placed token; delete this line when it types
+    // @ts-expect-error Rules O7: Story.app .rules accepts depth-2 .resetOn() placed token; delete this line when it types
     const judgedDepth2 = depth2AppStory.rules({ expectBroken: [RuledUpload.rules.StopSticks] });
     expectTypeOf(judgedDepth2.id).toEqualTypeOf<string>();
 
@@ -378,7 +453,7 @@ describe("rules on fragments and placed depth-2 tokens in Stories (Types R9; Rul
       runRules: [],
     });
 
-    // @ts-expect-error Rules O7: Story.machine .rules accepts depth-2 placed token; delete this line when it types
+    // @ts-expect-error Rules O7: Story.machine .rules accepts depth-2 .resetOn() placed token; delete this line when it types
     void depth2MachineStory.rules({ expectBroken: [RuledUpload.rules.StopSticks] });
 
     const fragStory = Testing.Story.fragment(RuledUpload, {
