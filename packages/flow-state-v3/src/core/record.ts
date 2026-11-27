@@ -6,7 +6,8 @@ import { parseOwner } from "./record-key.ts";
 import { FORMAT, type ScheduleMap } from "./record-shape.ts";
 import { stampOf } from "./stamp.ts";
 import { sameForm, type Selected } from "./slots.ts";
-import type { ActorId, ActorRecord, BookmarkLeaf, BookmarkMap } from "./world.ts";
+import type { ActorId, ActorRecord } from "./world.ts";
+import type { BookmarkLeaf, BookmarkMap } from "./stream-world.ts";
 import type { Instance } from "./instances.ts";
 
 /**

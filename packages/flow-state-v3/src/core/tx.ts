@@ -30,17 +30,19 @@ import {
   type Lane,
   Phase,
   rootOf,
+  type TicketId,
+  type Use,
+  waitOf,
+  type World,
+} from "./world.ts";
+import {
   type StreamHolder,
   type StreamSession,
   type StreamSessionId,
   type StreamSessionKey,
   StreamPhase,
   StreamTarget,
-  type TicketId,
-  type Use,
-  waitOf,
-  type World,
-} from "./world.ts";
+} from "./stream-world.ts";
 
 /**
  * What one step returns: the next world, its commands and its evidence, in order.

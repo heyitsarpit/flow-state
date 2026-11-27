@@ -17,17 +17,19 @@ import type { StreamSessions } from "./stream-session.ts";
 import { pick, type Tx } from "./tx.ts";
 import {
   actorKey,
-  EMPTY_BOOKMARK,
   type Incarnation,
   type Issue,
   IssueSource,
   type OwnedBy,
+  subjectOf,
+} from "./world.ts";
+import {
+  EMPTY_BOOKMARK,
   type StreamHolder,
   StreamPhase,
   type StreamSession,
   StreamTarget,
-  subjectOf,
-} from "./world.ts";
+} from "./stream-world.ts";
 
 const holderInTouchedScope = (holder: StreamHolder, scopes: Scopes) =>
   Scopes.$match(scopes, {

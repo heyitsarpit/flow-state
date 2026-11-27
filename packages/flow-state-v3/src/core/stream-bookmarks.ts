@@ -4,16 +4,15 @@ import { holderName } from "./entry-view.ts";
 import { type AddressKey, slotPathOf } from "./instances.ts";
 import { Change } from "./change.ts";
 import type { Tx } from "./tx.ts";
+import type { ActorId, Incarnation } from "./world.ts";
 import {
-  type ActorId,
   type BookmarkLeaf,
   type BookmarkMap,
   EMPTY_BOOKMARK,
-  type Incarnation,
   StreamPhase,
   type StreamHolder,
   StreamTarget,
-} from "./world.ts";
+} from "./stream-world.ts";
 
 export type StreamOp = Extract<Operation, { readonly _tag: "Stream" }>;
 

@@ -8,7 +8,7 @@ import {
 import type { Operation, Values } from "../core/compiled.ts";
 import { RuntimeDefaults } from "../core/defaults.ts";
 import { builder, entry } from "../entry.ts";
-import { StreamBatchItem, type StreamTarget } from "../core/world.ts";
+import { StreamBatchItem, type StreamTarget } from "../core/stream-world.ts";
 import {
   type MultiplexConfig,
   type MultiplexConnectContext,

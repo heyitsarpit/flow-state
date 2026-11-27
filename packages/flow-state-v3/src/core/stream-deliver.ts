@@ -14,16 +14,15 @@ import {
 } from "./stream-bookmarks.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
+import { type CallId, Command } from "./world.ts";
 import {
-  type CallId,
-  Command,
   type ReconnectCause,
   type StreamBatchItem,
   StreamFlapCause,
   StreamPhase,
   type StreamSession,
   StreamTarget,
-} from "./world.ts";
+} from "./stream-world.ts";
 
 export type ChunkDeliveryResult = {
   readonly ok: boolean;

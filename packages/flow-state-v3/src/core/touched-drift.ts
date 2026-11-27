@@ -1,7 +1,8 @@
 import { Option } from "effect";
 import { alarmActor } from "./alarms.ts";
 import { Releasing } from "./entry-view.ts";
-import { actorKey, StreamTarget, type World } from "./world.ts";
+import { actorKey, type World } from "./world.ts";
+import { StreamTarget } from "./stream-world.ts";
 
 // The actors of the entries one map replaced, added or removed between two worlds, by `actorsOf`.
 const changedIn = <K, V>(

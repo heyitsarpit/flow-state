@@ -9,7 +9,8 @@ import type { Failure } from "./timers.ts";
 import { routeOf, type Trigger } from "./trigger.ts";
 import type { Turn } from "./walk-types.ts";
 import type { AddressKey } from "./instances.ts";
-import type { ActorId, ActorRecord, BookmarkMap, StoredSource, Wiring } from "./world.ts";
+import type { ActorId, ActorRecord, StoredSource, Wiring } from "./world.ts";
+import type { BookmarkMap } from "./stream-world.ts";
 
 /**
  * Where an incarnation's `Begin` starts from: a fresh input, or the record an end kept.

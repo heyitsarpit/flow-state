@@ -22,7 +22,8 @@ import { readsOf } from "./reads.ts";
 import { writeCanonical } from "./codec.ts";
 import { create } from "./tree.ts";
 import type { Scheduled } from "./timers.ts";
-import type { ActivationId, BookmarkMap } from "./world.ts";
+import type { ActivationId } from "./world.ts";
+import type { BookmarkMap } from "./stream-world.ts";
 
 export {
   type Address,

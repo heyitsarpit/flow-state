@@ -7,9 +7,9 @@ import {
   type CallId,
   Command,
   type IncarnationId,
-  type StreamSessionId,
   type TicketId,
 } from "./world.ts";
+import type { StreamSessionId } from "./stream-world.ts";
 
 /**
  * What a host alarm stands for: one owner fact with a deadline, at most one alarm per fact.

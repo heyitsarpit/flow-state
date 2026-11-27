@@ -14,13 +14,8 @@ import { declaredIn } from "./schedule-plan.ts";
 import { readSelected, type Selected } from "./slots.ts";
 import { create } from "./tree.ts";
 import { Fate } from "./fate.ts";
-import {
-  type ActivationId,
-  type ActorId,
-  type ActorRecord,
-  actorKey,
-  type BookmarkLeaf,
-} from "./world.ts";
+import { type ActivationId, type ActorId, type ActorRecord, actorKey } from "./world.ts";
+import type { BookmarkLeaf } from "./stream-world.ts";
 import {
   type Address,
   type AddressKey,

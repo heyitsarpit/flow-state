@@ -1,19 +1,8 @@
 import { type Cause, Data, type Option } from "effect";
 import type { Operation, Values } from "./compiled.ts";
 import type { CleanupOf } from "./evidence.ts";
-import type {
-  ActorId,
-  CallId,
-  Marks,
-  StreamAck,
-  StreamBatchItem,
-  StreamSessionId,
-  StreamTarget,
-  Ticket,
-  TicketId,
-  Use,
-  Wiring,
-} from "./world.ts";
+import type { ActorId, CallId, Marks, Ticket, TicketId, Use, Wiring } from "./world.ts";
+import type { StreamAck, StreamBatchItem, StreamSessionId, StreamTarget } from "./stream-world.ts";
 
 /**
  * How a call ended, as the host classifies its fiber's Exit.

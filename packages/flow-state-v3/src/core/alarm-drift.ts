@@ -5,14 +5,8 @@ import { Releasing } from "./entry-view.ts";
 import { Life } from "./life.ts";
 import { alarmOf, dueRunsOf } from "./schedule-plan.ts";
 import { isInFlight } from "./tx.ts";
-import {
-  actorKey,
-  type Incarnation,
-  StreamPhase,
-  type StreamSessionId,
-  StreamTarget,
-  type World,
-} from "./world.ts";
+import { actorKey, type Incarnation, type World } from "./world.ts";
+import { StreamPhase, type StreamSessionId, StreamTarget } from "./stream-world.ts";
 
 const streamAlarmsFor = (world: World, open: boolean, sessionIds: Iterable<StreamSessionId>) => {
   if (!open) return [];

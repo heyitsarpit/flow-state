@@ -1,6 +1,6 @@
 import type { Cause } from "effect";
 import type { Values } from "../core/compiled.ts";
-import type { StreamTarget } from "../core/world.ts";
+import type { StreamTarget } from "../core/stream-world.ts";
 import { buildRuntime, internalsOf, type Runtime } from "./runtime.ts";
 
 /**
@@ -44,7 +44,7 @@ export { ConnectionRestored, Host, PageResume, type Hiding } from "./host.ts";
 
 export { Store } from "./store.ts";
 
-export { StreamTarget } from "../core/world.ts";
+export { StreamTarget } from "../core/stream-world.ts";
 
 export { isWriteRow } from "../core/rows.ts";
 

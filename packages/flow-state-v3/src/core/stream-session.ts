@@ -10,15 +10,13 @@ import {
   targetStoreOption,
 } from "./stream-bookmarks.ts";
 import type { Tx } from "./tx.ts";
+import { actorKey, type CallId, Command } from "./world.ts";
 import {
-  actorKey,
-  type CallId,
-  Command,
   type ReopenReason,
   StreamPhase,
   type StreamSession,
   StreamTarget,
-} from "./world.ts";
+} from "./stream-world.ts";
 
 const REPAIR_SPILL_THRESHOLD = 1024;
 

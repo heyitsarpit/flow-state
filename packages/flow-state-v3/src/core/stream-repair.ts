@@ -14,7 +14,8 @@ import {
 import type { StreamDelivery } from "./stream-deliver.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
-import { type CallId, Command, StreamPhase, type StreamSession, StreamTarget } from "./world.ts";
+import { type CallId, Command } from "./world.ts";
+import { StreamPhase, type StreamSession, StreamTarget } from "./stream-world.ts";
 
 const targetFields = (target: StreamTarget) => ({
   machine: StreamTarget.$is("ActorHolder")(target)

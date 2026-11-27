@@ -4,14 +4,8 @@ import { type Address, type AddressKey, withinAddress } from "./instances.ts";
 import type { EveryStreamRow, StreamRow } from "./rows.ts";
 import { localOpName } from "./stream-bookmarks.ts";
 import type { Machines } from "./tx.ts";
-import {
-  actorKey,
-  type Incarnation,
-  StreamPhase,
-  type StreamSession,
-  StreamTarget,
-  type World,
-} from "./world.ts";
+import { actorKey, type Incarnation, type World } from "./world.ts";
+import { StreamPhase, type StreamSession, StreamTarget } from "./stream-world.ts";
 
 const connectionOf = (phase: StreamPhase) =>
   StreamPhase.$match(phase, {

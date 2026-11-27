@@ -23,17 +23,14 @@ import { makeStreamPlacements } from "./stream-place.ts";
 import { makeStreamRepair } from "./stream-repair.ts";
 import { makeStreamSessions } from "./stream-session.ts";
 import { pick, type Tx } from "./tx.ts";
+import { type CallId, Command, OwnedBy, type Incarnation } from "./world.ts";
 import {
-  type CallId,
-  Command,
-  OwnedBy,
   StreamBatchItem,
   StreamPhase,
   type StreamSession,
   type StreamSessionId,
   StreamTarget,
-  type Incarnation,
-} from "./world.ts";
+} from "./stream-world.ts";
 
 export { streamSessionKey, type StreamTurnDeliver } from "./stream-bookmarks.ts";
 

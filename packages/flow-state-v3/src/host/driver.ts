@@ -20,7 +20,8 @@ import {
 } from "../core/step.ts";
 import { Touched } from "../core/tx.ts";
 import { joinScopes, type Scopes } from "../core/scopes.ts";
-import { type CallId, Command, emptyWorld, type StreamTarget, type World } from "../core/world.ts";
+import { type CallId, Command, emptyWorld, type World } from "../core/world.ts";
+import type { StreamTarget } from "../core/stream-world.ts";
 import { flowError, lifeRejection, raise } from "../error.ts";
 import { makeEdge } from "./edge.ts";
 import { Ending, type Owner, sleepUntil } from "./owners/owners.ts";

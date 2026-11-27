@@ -1,7 +1,8 @@
 import { Option } from "effect";
 import { Releasing } from "./entry-view.ts";
 import type { CleanupOf } from "./evidence.ts";
-import { type CallId, StreamTarget, type World } from "./world.ts";
+import type { CallId, World } from "./world.ts";
+import { StreamTarget } from "./stream-world.ts";
 
 /**
  * The actor and operation a call runs for, from the world that issued it: a write's lane, with
