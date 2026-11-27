@@ -1055,6 +1055,29 @@ tasks
             build review.
         acceptance
             - Every child accepted, and the seams between the children checked by the slice review.
+        comment     2026-11-27T08:33:36Z
+            **Requirements -> Builder (guidance, not contract)** (@task.V3.T114 + @task.V3.T106):
+            - **State & seams:** `storyCompiled` owns per-id `RulesDiffer` & start terminal proof; `verdictOf` folds
+              pure judgment (`RuleThrew`, `expectBroken`, `unfinished`, `CleanupLeft`, `UnusedWireRule`); `Story.run`
+              rejects broken verdicts as `StoryFailed { verdict, run }` vs `StoryScriptFault` + `FlowError.evidence`.
+              `.rules(build)` attaches rules + `.<Name>` `RuleToken`s on `Machine`/`Trait`/`Subroutine`; `runRules`
+              judges Story-only; `flow check` proves `TerminalLeft`/`RuleSubjectUnreachable`/`RulesBypassed`; resolve
+              @task.V3.T106 build choices 1–4.
+            - **T114:** `verdictOf`, `StoryFailed`/`StoryScriptFault`, `expectBroken`, `RuleThrew`, `UnusedWireRule`,
+              `CleanupLeft`, `storyCompiled`, `FlowError.evidence`, `PropertyTestFailed`, CLI `0`/`1`/`2` + `flow
+              trace`, delete `checked`/`StoryTurnLimit`.
+            - **T106:** `.rules(build)` + `rules()`, `runRules` (`Story.app`/`machine`+`props`/`fragment`),
+              @plan.Rules.V1–V8, refusals + unknown keys, `flow check`/`explain`, `ruleCoverage`, lint
+              `no-bare-export`/`rules-argument`, `breaches`->`broken`.
+            - **Start files:** `code:packages/flow-state-v3/src/{machine,fragment,flow}.ts`,
+              `src/host/testing/{run,steps,story,generate}.ts`, `src/host/cli/{check,main}.ts`,
+              `tools/flow-state-lint/`, `tests/rules/rules.ts`, `tests/types/{verdict,rules}.test-d.ts`.
+            - **Rulings/traps:** align @spec.Host on `PropertyTestFailed<typeof story>` (`result.evidence`),
+              `"UnusedWireRule"` (not `"UnusedWord"`), `TabOpen` in `Broken.tab`, `RuleToken` vs string `Broken.rule`,
+              `this:` subtype check on `.rules()`, `testsFromFixtures` (`vite.config`) importing `tests/rules/`.
+            - **Promote & proof:** fold `fixtures/*/pending/*` & `tests/pending/rules-verdict/*` (`25/25` red) into
+              permanent fixtures/tests; drop `; delete this line when it types` (`26` + `49` red pins; `4` + `16`
+              permanent refusals; `256/256` type tests).
 
     T138
         title       Slice: Lazy features and hydrate
