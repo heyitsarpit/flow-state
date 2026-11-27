@@ -623,3 +623,6 @@ note 2026-11-27T15:30:54Z
 note 2026-11-27T15:40:40Z
     T137 close re-review 1 (728eedfb7): ISSUES, 2 remaining blockers (B7 nested sub exit, B8 abandoned reachability).
     Routed to fix round 2.
+
+note 2026-11-27T15:57:33Z
+    T137 fix round 2 handed over at dcadbfcbb (P5.task 96b4dbf4): B7-B8 + nits fixed; check 0/0, 27637 pass / 53 T154.
