@@ -499,7 +499,8 @@ retry.
     Schema, placed with `keys`, `paused`, `restartOn`, `disarmOn` (`RateLimit`'s
     `pausedBy` while limited); an Effect `Schedule` as `schedule` (`RateLimit`'s exponential `Schedule`).
   - **step 7:** release versions, saved-shape reset, migration (release 2 of `Repo`).
-  - **step 11:** `delivers: "latest"`, `Feed.callback`, `dropAt` (S `headPushes` into `Repo`).
+  - **step 11:** `delivers: "latest"`, `Feed.callback`, `dropAt` (S `headPushes` into `Repo`). built:
+    `git/head-pushes-live`, `git/head-pushes-vs-poll`.
 - **Scenarios:**
   - [x] **RateLimit (@task.V3.T109, built):** a root trait on `Repo` whose
     exponential `Schedule` asks the client to sync again while limited: `sync/limit-backoff`. Samples `sync-limits`.
@@ -523,9 +524,8 @@ retry.
   - [x] **Edges:** E5: a retry-after of 0, 2^31 − 1 and 2^31 ms. built: `sync/retry-edges`; −1 is refused today and
     counts as 0 once @task.V3.T57 moves that check (Turn R14). E1: an empty repository name. built: `sync/empty-name`.
   - [x] **Combinations:** release 2 of `Repo`: cut: sync persists nothing (@spec.Records I12), so no release has a
-    record to read; persist turned off lives in wizard and transfers (@task.V3.T56). Pushes: left: @task.V3.T25,
-    needs streams.
-  - [ ] **Variety:** pushed against polled. left: @task.V3.T25, needs S `headPushes`.
+    record to read; persist turned off lives in wizard and transfers (@task.V3.T56). Pushes: built: `git/head-pushes-live`.
+  - [x] **Variety:** pushed against polled. built: `git/head-pushes-vs-poll`.
   - [x] `Repo` sends `SyncRepo` and `Pushed` to `Git/Sync`. No source. built: `sync/repo-commits` (Actors R16).
   - [x] Loop guard: two mirrors forwarding to each other stop at `RuntimeDefaults.loopGuard`; a chain of exactly the
     guard with a context update at each hop is never refused; an import of a branch name where a commit belongs is
@@ -605,7 +605,8 @@ kamp.us for rows restored after a failure.
   - **step 12:** `guarded` (a record version ends an unknown transfer); `entity`, `domain`,
     `read(...).list`/`.one`/`.byKey` (R `transfers` domain); `predicts`, repair, `basedOn` (a pending transfer
     predicted); `.gone` tombstones (a cancelled scheduled transfer); `pagedBy`, `more` (statement pages).
-  - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `notifications`).
+  - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `notifications`). built:
+    `bank/notifications-reconnect`, `bank/notifications-rewind`.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (account numbers redacted).
   - **@task.V3.T81:** an event field whose Schema transforms (`StandingOrder`'s `DateFromString` dates); construction
     refusals (builders in `stories/structure.ts`).
@@ -672,7 +673,8 @@ kamp.us for rows restored after a failure.
   - [ ] **Edges:** bigint cents as a key, named "$1n". left: @task.V3.T21, needs bigint key naming (Operations O1). E8:
     a reload mid-deposit. left: @task.V3.T21, needs `progress`.
   - [ ] **Combinations:** a read after a write (an older `balance` answer loses): left: @task.V3.T21, needs read
-    freshness. Notifications (step 11): left: @task.V3.T25.
+    freshness. Notifications (step 11): built:
+    `bank/notifications-reconnect`, `bank/notifications-rewind`.
   - [x] **Releases (step 7; `tests/transfers/releases.test.ts`):** `AutopayCustomer` renames, adds and
     reorders memory with reminders running; a newer build's group kept whole, across a dispose and a forget; retired
     holds forgotten, then three boots (L4); `OnDeviceSwitcher` stops saving the history (persist off);
@@ -1181,7 +1183,8 @@ Multi-room audio, grown with a household around today's player. Source: no sourc
     `schedules` with `armOn` (the position tick); `concurrency: "cancel"` (T `play`); endings, `Flow.uncertain`,
     `unknown` (`Music/Player`).
   - **step 1:** `send(ref, event)` (`Household` sends `Play` to grouped rooms).
-  - **step 11:** `delivers: "latest"`, `Feed.callback`, `dropAt` (S `speakerState` into `Speaker`).
+  - **step 11:** `delivers: "latest"`, `Feed.callback`, `dropAt` (S `speakerState` into `Speaker`). built:
+    `player/speaker-shared-delivery`, `player/speaker-release-overdue`, `player/speaker-ignore-abort`.
   - **@task.V3.T81:** an event field whose Schema transforms (`SleepTimer`'s `DurationFromMillis`), the third app.
 - **Scenarios:**
   - [x] Usual and stress (have). built: `player/usual`, `player/stress`, `player/stress-36`.
@@ -1322,7 +1325,8 @@ Product search with a results pager. Source: ui-sdk's async loads; kamp.us's sea
   - [ ] **Load:** L5: keystroke bursts; L3; L1: a thousand distinct keys collected by `gcTime`.
   - **Structure:**
     - [ ] S2: one read shared by 64 `ResultList`s under L5.
-    - [ ] S8: `subscribe.each` as facets change under L5. left: @task.V3.T25, needs `subscribe.each`.
+    - [ ] S8: `subscribe.each` as facets change under L5. left: no S row in `search` yet; `subscribe.each` itself is
+      built (@task.V3.T25, `home`).
     - [x] S2: `search/stress-many-lists` (64 `ResultList`s, local, under one read). built: @task.V3.T122.
     - [ ] S3: two search pages sharing no entries.
     - [ ] S6 × {page first, list first} under live reads; late answers dropped. Copies
@@ -1380,7 +1384,9 @@ A smart-home dashboard. Source: ui-sdk's toast pause reasons for `pausedBy`; Sup
     `readings`, refetched on focus); resource `subscribe.each` (R `readings` per sensor).
   - **step 11:** `delivers: "latest"`, `Feed.callback`, `dropAt` (S `liveReadings`); `reconnect`, `idleTime`,
     `Flapping`, `ReleaseOverdue` (S `liveReadings`); `Feed.live` proof, `missed` (`Unproven`, `Lost`, `Reset`) (S
-    `liveReadings`); `Feed.multiplex`, `DuplicateSession`, `UnplacedStream` (one connection for every room).
+    `liveReadings`); `Feed.multiplex`, `DuplicateSession`, `UnplacedStream` (one connection for every room). built:
+    `home/live-readings-duplicate-session`, `home/live-readings-silent`, `home/live-readings-release-overdue`, and
+    the 256-room and `missed` Stories in `tests/streams/step11-fixtures.test.ts`.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (schedule events).
 - **Scenarios:**
   - [x] **Fragments (@task.V3.T109, @task.V3.T110, built):** `Sensor`
@@ -1507,7 +1513,8 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     `predicts`, repair, `basedOn` (T `moveCard` predicts); `.gone` tombstones (a card deleted by another user);
     `pagedBy`, `more` (`cards` pages).
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `boardEvents`); `Feed.multiplex`,
-    `DuplicateSession`, `UnplacedStream` (one connection for every board).
+    `DuplicateSession`, `UnplacedStream` (one connection for every board). built: `kanban/board-events-multiplex`,
+    `kanban/board-unplaced-table`, `kanban/board-duplicate-session`.
   - **step 15:** `ContextCycle`, `MissingContextProvider` (a lazy entry that brings a context cycle); lazy entries `{
     id, load }`, adoption, dormant records (`CardDetail`); `EntryMismatch`, a failed load, a send to an unadopted entry
     (`CardDetail` adopted with the wrong id).
@@ -1572,7 +1579,7 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
   - **Usual:**
     - [ ] Step 4 rows (`cards`, `comments`, `addComment`, `deleteComment`): left: @task.V3.T109 and
       @task.V3.T110, needs `.each` (kanban's `Board` holds its columns and cards by it); `subscribe.each` rows left:
-      @task.V3.T25.
+      @task.V3.T109 and @task.V3.T110, needs `.each` cards (the board holds one `boardEvents` session).
     - [ ] A move confirmed. Copies [TLSyncClient.test.ts:1497][tl-client] "[CR3] a commit push_result confirms the
       pending push without changing the store".
     - [ ] A comment's temporary id becomes the server's. Copies
@@ -1688,7 +1695,8 @@ checked here).
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `messages`); `delivers: "latest"`,
     `Feed.callback`, `dropAt` (S `presence`); `reconnect`, `idleTime`, `Flapping`, `ReleaseOverdue` (S `messages`);
     `Feed.live` proof, `missed` (`Unproven`, `Lost`, `Reset`) (S `messages`); `Feed.multiplex`, `DuplicateSession`,
-    `UnplacedStream` (one connection for every thread).
+    `UnplacedStream` (one connection for every thread). built: `chat/messages-flapping-restore`,
+    `chat/messages-catchup-missed-overdue`, `chat/messages-poison-pill-refused`, `chat/presence-and-reply`.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (a sink).
   - **step 18:** `useActor` (React) (Strict Mode).
 - **Scenarios:**
@@ -1835,7 +1843,8 @@ migrations, kamp.us's draft storage, ui-sdk's tree tests.
     holds: cut: @plan.Pending D42.
   - **step 8:** `createActor`, `disposeActor` (`Outline`); resource `subscribe.each` (R `children` per outline branch).
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `ops`); `reconnect`, `idleTime`, `Flapping`,
-    `ReleaseOverdue` (S `ops`); `Feed.live` proof, `missed` (`Unproven`, `Lost`, `Reset`) (S `ops`).
+    `ReleaseOverdue` (S `ops`); `Feed.live` proof, `missed` (`Unproven`, `Lost`, `Reset`) (S `ops`). built:
+    `draft/ops-collaborate-and-save`, `draft/ops-fills-other-key`, `draft/ops-wipe-vs-clear`.
   - **step 13:** `StorageRefused`, `NoPersistence` (quota refuses a save); storage failures: corrupt, quota, slow read,
     non-durable (quota and a slow read).
   - **step 14:** multi-tab ownership (Web Lock, second tab) (a second tab).

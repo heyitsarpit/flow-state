@@ -939,3 +939,8 @@ note 2026-11-27T16:18:06Z
 note 2026-11-27T17:40:24Z
     Added @spec.EntityStore (EntityStore.spec + EntityStore.md) for T24/T125/T126 after 2-round Hydrogen review; Q1-Q6
     decided; synced Streams.spec onGap Lost.
+
+note 2026-11-28T00:00:00Z
+    @spec.Streams R1 (`reconnect.while` infers after `subscribe`), R7 (sessions keep no actor), R8 (a source's end is
+    told before cleanup), R14 (samples carry `StreamWord`); @spec.Records `FORMAT = 8` and bookmarks by operation
+    (@task.V3.T25).

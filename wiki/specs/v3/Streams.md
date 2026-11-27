@@ -94,47 +94,47 @@ or `// user-defined:`. Nothing outside `wiki/specs/v3/Streams.{spec,md}` is modi
 
 ### Transition Table A — `StreamSession` Phase (`src/core/streams.ts`)
 
-| Phase | Event / Condition | Next Phase | Actions / Side Effects |
-| --- | --- | --- | --- |
-| `Absent` | `0->1`, releasing exists | `Waiting { calls, Initial }` | Wait for all calls; `"Waiting"`. |
-| `Absent` | `0->1`, none releasing | `Connecting { call }` | Mint `CallId`, `OpenStream`, arm `StreamIdle`. |
-| `Waiting` | `StreamEnded` on releasing | `Wait` or `Connecting` | Drop `call`; preserve session reconnect fields. |
-| `Connecting` | `Feed.live({ proof })` | `Live` | `filled = true` (`"every"`); clear `resetPending`. |
-| `Connecting` | `Feed.live({ restartAt })` | `Live` | `at = restartAt`; emit `missed.Unproven`. |
-| `Connecting` | `Feed.live({ head })` / none | `Repairing` / `Live` | `Repairing` if `catchUp`; else `Unproven`. |
-| `Connecting` | `Feed.ping` | `Connecting` | Reset `StreamIdle` only (does not prove live). |
-| `Connecting` | Direct data chunk | `Repairing` or `Live` | Implicit unproved sync (if `catchUp`, buffer chunk). |
-| `Live` | Data (`"latest"` coalesced) | `Live` | Reset `StreamIdle`; Turn; `row.value = v`, `last`. |
-| `Live` | Data batch (`"every"`) | `Live` | Reset `StreamIdle`; sequential Turns (`tx.serving` + `I8`). |
-| `Live` | `Feed.ping` | `Live` | Reset `StreamIdle`; Ack; no Turn or Snapshot write. |
-| `Live` | `Feed.live` (hub re-sync) | `Live` / `Repairing` | Update `proof`/`at`, emit `Unproven` or repair. |
-| `Repairing` | Data chunk | `Repairing` | Append `buffered`; reset `StreamIdle`. |
-| `Repairing` | `Feed.live` mid-repair | `Repairing` / `Live` | Move prior `catchUpCall` to `releasing`; re-sync. |
-| `Repairing` | `CatchUp` `Feed.more` | `Repairing` | Deliver `pages`/`value`; advance `through`; next page. |
-| `Repairing` | `CatchUp` `Feed.done` | `Live` or `Repairing` | If `overflowed`, re-sync; else drain `> through`. |
-| `Repairing` | `CatchUp` `Feed.gone` | `Live { call, none }` | Optional items, `missed.Lost`, drain, keep head. |
-| `Repairing` | `catchUpCall` E/Defect/Int | `Reconn` / `Down` | Release BOTH calls; `Reconnecting` or `Down`. |
-| `Active` | `Feed.down` (with `reconnect`) | `Reconnecting` | Release BOTH; `cause="Down"`; arm reconnect; clear `v`. |
-| `Active` | `Feed.down` (no `reconnect`) | `Down { Closed }` | Release BOTH; clear `value`; `failure.Closed`. |
-| `Active` | Clean `StreamEnded` (`Done`) | `Down { Closed }` | Clear `StreamIdle`, `value`; emit `failure.Closed`. |
-| `Active` | Fatal `E` / `Defect` / `Int` | `Down { cause }` | Clear `StreamIdle`, `value`; keep `last`; emit tag. |
-| `Active` | `Alarm.StreamIdle` (@Q1 A) | `Reconnecting` | Release BOTH; clear `v`; `cause="Silent"`; step schedule. |
-| `Active` | `Input.PageResumed` (@Q2 A) | `Wait` / `Connecting` | Reconnect `pagehide` calls + `idleGraceMs` re-arm. |
-| `Reconnecting` | `StreamReconnect` due | `Wait` / `Connecting` | Keep session `attempt`/`series`/`cause`; open. |
-| `Reconnecting` | Schedule exhausted | `Flapping { cause }` | `cause="Silent"` -> `failure.Silent`, else `Flapping`. |
-| `Flapping` | `ConnectionRestored` (`!used`) | `Wait` / `Connecting` | `used=true`; reset `attempt`/`series`/`cause`. |
-| `Any` | `O.x.refetch` while held | `Wait` / `Connecting` | Forget bookmark; release; clr `v`; reset all counters. |
-| `Any` | `1->0` / Freeze / End | `Absent` | Cancel idle/reconn; move calls -> `World.releasing`. |
+| Phase          | Event / Condition              | Next Phase                   | Actions / Side Effects                                      |
+| -------------- | ------------------------------ | ---------------------------- | ----------------------------------------------------------- |
+| `Absent`       | `0->1`, releasing exists       | `Waiting { calls, Initial }` | Wait for all calls; `"Waiting"`.                            |
+| `Absent`       | `0->1`, none releasing         | `Connecting { call }`        | Mint `CallId`, `OpenStream`, arm `StreamIdle`.              |
+| `Waiting`      | `StreamEnded` on releasing     | `Wait` or `Connecting`       | Drop `call`; preserve session reconnect fields.             |
+| `Connecting`   | `Feed.live({ proof })`         | `Live`                       | `filled = true` (`"every"`); clear `resetPending`.          |
+| `Connecting`   | `Feed.live({ restartAt })`     | `Live`                       | `at = restartAt`; emit `missed.Unproven`.                   |
+| `Connecting`   | `Feed.live({ head })` / none   | `Repairing` / `Live`         | `Repairing` if `catchUp`; else `Unproven`.                  |
+| `Connecting`   | `Feed.ping`                    | `Connecting`                 | Reset `StreamIdle` only (does not prove live).              |
+| `Connecting`   | Direct data chunk              | `Repairing` or `Live`        | Implicit unproved sync (if `catchUp`, buffer chunk).        |
+| `Live`         | Data (`"latest"` coalesced)    | `Live`                       | Reset `StreamIdle`; Turn; `row.value = v`, `last`.          |
+| `Live`         | Data batch (`"every"`)         | `Live`                       | Reset `StreamIdle`; sequential Turns (`tx.serving` + `I8`). |
+| `Live`         | `Feed.ping`                    | `Live`                       | Reset `StreamIdle`; Ack; no Turn or Snapshot write.         |
+| `Live`         | `Feed.live` (hub re-sync)      | `Live` / `Repairing`         | Update `proof`/`at`, emit `Unproven` or repair.             |
+| `Repairing`    | Data chunk                     | `Repairing`                  | Append `buffered`; reset `StreamIdle`.                      |
+| `Repairing`    | `Feed.live` mid-repair         | `Repairing` / `Live`         | Move prior `catchUpCall` to `releasing`; re-sync.           |
+| `Repairing`    | `CatchUp` `Feed.more`          | `Repairing`                  | Deliver `pages`/`value`; advance `through`; next page.      |
+| `Repairing`    | `CatchUp` `Feed.done`          | `Live` or `Repairing`        | If `overflowed`, re-sync; else drain `> through`.           |
+| `Repairing`    | `CatchUp` `Feed.gone`          | `Live { call, none }`        | Optional items, `missed.Lost`, drain, keep head.            |
+| `Repairing`    | `catchUpCall` E/Defect/Int     | `Reconn` / `Down`            | Release BOTH calls; `Reconnecting` or `Down`.               |
+| `Active`       | `Feed.down` (with `reconnect`) | `Reconnecting`               | Release BOTH; `cause="Down"`; arm reconnect; clear `v`.     |
+| `Active`       | `Feed.down` (no `reconnect`)   | `Down { Closed }`            | Release BOTH; clear `value`; `failure.Closed`.              |
+| `Active`       | Clean `StreamEnded` (`Done`)   | `Down { Closed }`            | Clear `StreamIdle`, `value`; emit `failure.Closed`.         |
+| `Active`       | Fatal `E` / `Defect` / `Int`   | `Down { cause }`             | Clear `StreamIdle`, `value`; keep `last`; emit tag.         |
+| `Active`       | `Alarm.StreamIdle` (@Q1 A)     | `Reconnecting`               | Release BOTH; clear `v`; `cause="Silent"`; step schedule.   |
+| `Active`       | `Input.PageResumed` (@Q2 A)    | `Wait` / `Connecting`        | Reconnect `pagehide` calls + `idleGraceMs` re-arm.          |
+| `Reconnecting` | `StreamReconnect` due          | `Wait` / `Connecting`        | Keep session `attempt`/`series`/`cause`; open.              |
+| `Reconnecting` | Schedule exhausted             | `Flapping { cause }`         | `cause="Silent"` -> `failure.Silent`, else `Flapping`.      |
+| `Flapping`     | `ConnectionRestored` (`!used`) | `Wait` / `Connecting`        | `used=true`; reset `attempt`/`series`/`cause`.              |
+| `Any`          | `O.x.refetch` while held       | `Wait` / `Connecting`        | Forget bookmark; release; clr `v`; reset all counters.      |
+| `Any`          | `1->0` / Freeze / End          | `Absent`                     | Cancel idle/reconn; move calls -> `World.releasing`.        |
 
 ### Transition Table B — Bookmark & Mid-Batch Outcomes (`I8`)
 
-| Outcome at `#i` | `"every"` `bookmark.at` | Batch Action | Evidence & Diagnostics |
-| --- | --- | --- | --- |
-| `Accepted` | Advances to `#i` pos | Continue `#i+1` | `Turned` + `Published`; 1 slice `Later` mark. |
-| `Unhandled` | Advances atomically | Continue `#i+1` | `Act.Unhandled`; skipped messages never replay. |
-| `Denied` | Advances atomically | Continue `#i+1` | `Act.DeliveryDenied`; stream stays healthy (`I8`). |
-| `Refused` | Holds at `#i-1` | Halt, no Ack, release -> `Down` | `Act.Refused` + `failure.Defect`; tail unacked. |
-| `Discarded` | Unchanged (`#i-1`) | Discard `#i..K-1` + Ack | `DiscardedOnRelease` (stale gen / unplace). |
+| Outcome at `#i` | `"every"` `bookmark.at` | Batch Action                    | Evidence & Diagnostics                             |
+| --------------- | ----------------------- | ------------------------------- | -------------------------------------------------- |
+| `Accepted`      | Advances to `#i` pos    | Continue `#i+1`                 | `Turned` + `Published`; 1 slice `Later` mark.      |
+| `Unhandled`     | Advances atomically     | Continue `#i+1`                 | `Act.Unhandled`; skipped messages never replay.    |
+| `Denied`        | Advances atomically     | Continue `#i+1`                 | `Act.DeliveryDenied`; stream stays healthy (`I8`). |
+| `Refused`       | Holds at `#i-1`         | Halt, no Ack, release -> `Down` | `Act.Refused` + `failure.Defect`; tail unacked.    |
+| `Discarded`     | Unchanged (`#i-1`)      | Discard `#i..K-1` + Ack         | `DiscardedOnRelease` (stale gen / unplace).        |
 
 ---
 
@@ -837,16 +837,16 @@ bookmark** (@plan.EntityDomains.O1):
 Symbols: `N` = `.each` keys; `K` = `streamBatchYield` (`<= 64`); `P` = page items; `M` = repair buffer items; `P_inc` =
 incarnation placements; `F` = flapping sessions; `B_k` / `B_b` = bookmark count & bytes; `R_a` = actor releasing calls.
 
-| Operation | Time | Space | Mechanism & Caveats |
-| --- | --- | --- | --- |
-| Incoming `"latest"` chunk | `O(1)` | `O(1)` | Host coalesces values; 1 turn + 1 slice mark. |
-| `"every"` burst (`K <= 64`) | `O(K)` + `O(1)` | `O(K)` | Per-turn `admit`/`shownIn`; 1 host `publish`. |
-| Placement (`N` `.each` copies) | `O(N)` (was `O(N^2)`) | `O(N)` | Single inner `placements` draft + `byScope` push. |
-| Placement check on scope | `O(P_inc)` | `O(0)` | `placements.ts:28` scans `placementsOf` (target). |
-| Shared `(actor, op, key)` | `O(1)` | `O(1)` | Refcounted `StreamHolders`; 1 delivery per chunk. |
-| `catchUp` & tail dedupe | `O(P)` + `O(M)` | `O(M)` | Ordered page delivery + tail drain `> through`. |
-| Reload / restore (`B_k`) | `O(B_k + B_b)` | `O(B_k)` | Stage-2 per-leaf decode; corrupt reset `O(1)`. |
-| `O.x.get`, wake, `callIssues` | `O(1)`, `O(F)`, `O(R_a)` | `O(0)` | `Map`, `flappingSessions`, `releasingByActor`. |
+| Operation                      | Time                     | Space    | Mechanism & Caveats                               |
+| ------------------------------ | ------------------------ | -------- | ------------------------------------------------- |
+| Incoming `"latest"` chunk      | `O(1)`                   | `O(1)`   | Host coalesces values; 1 turn + 1 slice mark.     |
+| `"every"` burst (`K <= 64`)    | `O(K)` + `O(1)`          | `O(K)`   | Per-turn `admit`/`shownIn`; 1 host `publish`.     |
+| Placement (`N` `.each` copies) | `O(N)` (was `O(N^2)`)    | `O(N)`   | Single inner `placements` draft + `byScope` push. |
+| Placement check on scope       | `O(P_inc)`               | `O(0)`   | `placements.ts:28` scans `placementsOf` (target). |
+| Shared `(actor, op, key)`      | `O(1)`                   | `O(1)`   | Refcounted `StreamHolders`; 1 delivery per chunk. |
+| `catchUp` & tail dedupe        | `O(P)` + `O(M)`          | `O(M)`   | Ordered page delivery + tail drain `> through`.   |
+| Reload / restore (`B_k`)       | `O(B_k + B_b)`           | `O(B_k)` | Stage-2 per-leaf decode; corrupt reset `O(1)`.    |
+| `O.x.get`, wake, `callIssues`  | `O(1)`, `O(F)`, `O(R_a)` | `O(0)`   | `Map`, `flappingSessions`, `releasingByActor`.    |
 
 ### E. Builder Wiring Checklist (Verified Codebase Traps)
 

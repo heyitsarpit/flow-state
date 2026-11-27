@@ -25,7 +25,9 @@ requirements
                 or `gcTime`. `Feed` exports `live`, `ping`, `down`, `more`, `done`, `gone`, `callback`, and `multiplex`
                 (`@Q4`, `linger: 0` default, hub runtime in `src/host/`). User code cancels fetches/streams via
                 standard Effect `Effect.abortSignal` (`Effect<AbortSignal, never, Scope>`) inside `Stream.unwrap` (no
-                `Flow.abortSignal` wrapper is added).
+                `Flow.abortSignal` wrapper is added). An unannotated `reconnect.while(e)` takes `E` from `subscribe` and
+                `catchUp` only when they come before `reconnect` in the literal (TypeScript infers context-sensitive
+                members left to right); after them, `e` needs an annotation.
 
     R2  `outcomes`, `fills`, `FillsOtherKey`, and `O.x` stream handles
         source  @plan.Operations.O1, @plan.Operations.O4, @task.V3.T25, @convention.public-types.
@@ -141,7 +143,11 @@ requirements
                 into `Down { Interrupted }` (`failure.Interrupted`): instead `resumeAfterPagehide()` emits
                 `Input.PageResumed` so core reconnects interrupted stream sessions (`Waiting` if any releasing call
                 remains, else `Connecting`) and applies `@Q2` `idleGraceMs` re-arm (only non-`Open` close settles
-                unresumed `pagehideCalls` as `Interrupted`).
+                unresumed `pagehideCalls` as `Interrupted`). An active stream session does not keep its actor alive: a
+                free actor with sessions ends at its grace and its calls release as above (@spec.Actors R7)
+                [decided: agent builder 2026-11-28]. Why: a session never finishes, so counting it as work would keep
+                every free actor that places a stream alive for ever, losing its end; @plan.Runtime.O3 names stream
+                sessions among what keeps nothing. Reverse: count active sessions in `incarnations.ts#graces`.
 
     R8  Reconnect, `idleTime` (`Silent`), `Feed.down`, `Flapping`, and `ConnectionRestored`
         source  @plan.Operations.O4, @spec.Host, @task.V3.T25.
@@ -150,7 +156,13 @@ requirements
                 moves active `call` and `catchUpCall` into `World.releasing`, cancels `Alarm.StreamIdle`, clears
                 `"latest"` `row.value`, sets `reconnectCause` (`"Down" | "Error"`), and transitions to `Reconnecting`,
                 stepping `reconnect.schedule` (capped exponential backoff + deterministic hash jitter, via
-                `Alarm.StreamReconnect`). Without `reconnect`, `Feed.down(reason)` moves calls to `World.releasing` and
+                `Alarm.StreamReconnect`). A source's own end (its pull done or failed, not interrupted) reaches the
+                core when the pull ends, before the subscription's cleanup runs, so the call is in `World.releasing`
+                while the cleanup finishes: a reopen waits in `Waiting` and a cleanup past the bound reports
+                `ReleaseOverdue` (R7) [decided: agent builder 2026-11-28]. Why: told only at the call's exit, a
+                hanging cleanup left the session `Live` or `Repairing` on a dead upstream with no failure outcome,
+                reconnect or `ReleaseOverdue`. Reverse: tell a source's end only at its call's exit
+                (`driver.ts#call`). Without `reconnect`, `Feed.down(reason)` moves calls to `World.releasing` and
                 enters `Down` delivering `failure.Closed` (preserving `reason` in evidence `Act.StreamDown`).
                 Non-retried `E`, `Defect`, or `catchUp` interruption enters `Down` and emits `failure[Tag]`. Reaching
                 `idleTime` without data or `Feed.ping` fires `Alarm.StreamIdle`: per `@Q1`, active calls move to
@@ -258,7 +270,8 @@ requirements
         must    `Fake.stream(contract, config?)` (`flow-state/testing`) returns a Census-clean typed layer builder and
                 `StreamWord` words (`emit`, `live`, `ping`, `down`, `fail`, `close`, `catchUpPage`, `ignoreAbort`).
                 `Step.world`, `Story.world`, `MachineStory.world`, and `Story.app({ world })` widen to accept
-                `WorldWord | StreamWord` while `StreamWord` carries only typed/serialized fields (zero `Values`,
+                `WorldWord | StreamWord`, as do generated samples (`samples.ts` failures and controls), while 
+                `StreamWord` carries only typed/serialized fields (zero `Values`,
                 `unknown[]`, or `object`) so `ErasedIn` on `Fake` returns stays `never` without expanding
                 `TestingWorldWordMember`. Existing `Fake.network.offline()` interrupts fake streams and blocks
                 reconnects; `Fake.network.online()` fires internal `ConnectionRestored`. All `Alarm.StreamIdle`,
@@ -476,7 +489,7 @@ invariants
         `Command.OpenStream` (`0 -> 1`, `Alarm.StreamReconnect`, `ConnectionRestored`, `Input.PageResumed`, or
         `O.x.refetch`), if `world.releasing` holds ANY call (`call` or `catchUpCall`) matching that `sessionKey`, the
         session MUST enter `Waiting { releasingCalls, reopenReason }` (`ReadonlySet<CallId>`) until ALL such calls
-        settle via `StreamEnded`. Reconnect fields (`reconnectAttempt`, `reconnectSeries`, `reconnectCause`,
+        settle (each call's `Input.Settled`). Reconnect fields (`reconnectAttempt`, `reconnectSeries`, `reconnectCause`,
         `restoredRetryUsed`) reside on `StreamSession` so `Waiting`, `Connecting`, and `Repairing` never lose them.
         Replacement `catchUpCall` in `Repairing` likewise waits if a prior `catchUpCall` for that session remains in
         `world.releasing`. [@R3, @R6, @R7, @R8]
@@ -490,8 +503,9 @@ invariants
         stream calls. [@R7]
 
     I4  Generation fence across batches, signals, `StreamEnded`, and `pagehide` / `pageshow`. `Input.StreamBatch`, 
-        `Input.StreamEnded`, `Feed.multiplex`, and `pagehideCalls` all stamp `(session, generation, call)`. Pagehide
-        cancellations tagged for streams do NOT feed `StreamEnded(Interrupted)` -> `Down` across `bfcache`:
+        `Input.StreamEnded` (a source's own end, told before its cleanup, never an interrupt; R8), `Feed.multiplex`,
+        and `pagehideCalls` all stamp `(session, generation, call)`. Pagehide cancellations tagged for streams do NOT
+        settle as `Interrupted` -> `Down` across `bfcache`:
         `resumeAfterPagehide()` emits `Input.PageResumed` to reconnect them and apply `@Q2` grace. Inside
         `stepStreamBatch`, `(session, generation, call)` and live holders are re-checked BEFORE EACH chunk `i`:
         mid-batch unplace/refetch/re-key discards `i..K-1` as `DiscardedOnRelease`. [@R7, @R8, @R9, @R10]

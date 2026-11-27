@@ -233,7 +233,8 @@ model
             encoder, cancel, forget. Re-emitted in place.
         S6  marks: keys to write. Owner `persist.ts`. Writers setters, the turn's `apply`, `install`. Reader capture.
             Not saved.
-        S7  `FORMAT`: 6. Owner `record-format.ts`. Writer a build. Readers envelope codec, steps. In every envelope.
+        S7 `FORMAT`: 8 (stream bookmarks, @spec.Streams R11). Owner `record-format.ts`. Writer a build. Readers 
+            envelope codec, steps. In every envelope.
         S8  shape stamp: text per machine. Owner `core/stamp.ts` (`stampOf`). Writer compile. Readers envelope encoder,
             report code, hydrate's refusal. In every envelope.
         S9  a head's unknown: absent or `{ ending, kept }`. Owner the ledger (`Operations`). Writers boot derivation,
@@ -283,7 +284,7 @@ model
             slots: { [slot: string]: SlotShape };              // CHANGED: was context + seen + baselines
             graph: { [owner: string]: { [slot: string]: ProviderShape } };   // existing: providers' own wiring
             instances: { [address: string]: InstanceShape };   // NEW: by address; no id, no place
-            bookmarks?: { [contract: string]: { [keyText: string]: Json } };   // reserved for streams
+            bookmarks?: { [operation: string]: { [keyText: string]: Json } };   // streams (@spec.Streams R11)
         };
         type ScheduleMap = { [name: string]: TimerShape | ReadonlyArray<TimerShape> };   // keyed: key-text order
         type ProviderShape = { machine: string; name: string };
@@ -562,7 +563,7 @@ algorithm
         identity is owed, so nothing of it is read. Row 8 is the only relation in the format; it sits inside one
         record.
 
-    Format plan. One number, `FORMAT = 6`, for every kind. One table, total by type:
+    Format plan. One number, `FORMAT = 8`, for every kind. One table, total by type:
         // CHANGED: was `stepsTo`, a switch for actor records only (`actor-record.ts:348-370`).
         type RawGroup = { position?: Json; work?: Json; lanes: ReadonlyMap<string, Json>; owed?: Json };
         type GroupStep = (g: RawGroup, owner: OwnerText) => Result.Result<RawGroup, "Position" | "Work">;
@@ -676,7 +677,7 @@ algorithm
             under `Begin` / Waits.
         inside an instance, `memory` and `schedules`: the rows above, where ResetRecord means "this instance Dropped" /
             as above / as above / Waits.
-        `bookmarks` contract, key: Dropped / Dropped / Starts: none / Never.
+        `bookmarks` operation, key: Dropped / Dropped / Starts: none / Never.
         Work:
         `lanes` subject: Carried (`Unread`) / Carried (`Retired`) / Never / Waits. A subject is decoded once to its
             address, and every lane, row and carried part under it is placed by that address, never at the root
@@ -788,7 +789,7 @@ algorithm
                 on one
             entity record across identities is not saved (companion, open holes).
             Why: each B fails its trace in the companion (Q6). Reverse: the companion's B for that item.
-        - Bookmarks are a reserved map of the position. Streams have no design.
+        - Bookmarks are the position's map of stream positions by operation and key text (@spec.Streams R11, Q3).
         - A cache record carries no obligation: every failure is `Discard`.
 
     The definition fingerprint. One function, three uses. The stamp never admits anything; decode does.
