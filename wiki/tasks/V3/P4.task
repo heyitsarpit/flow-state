@@ -3029,7 +3029,7 @@ tasks
 
     T148
         title       Slice: Plan-to-types parity
-        status      in_progress
+        status      review
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -3420,10 +3420,39 @@ tasks
                #2a/nits #5,#8, rejected #2b(@spec.Operations.I15)/#4a-disposed; Adversary `424a33e7` accepted
                B2-stale/stopped, nit-kept B3-root/timers/cycle, rejected B2-resting (`Boot` wakes
                `Held`)/B2-refusal (@plan.Machines.O4).
+        comment     2026-11-27T00:54:15Z
+            Builder -> Close Reviewer (fix round 2 verified at clean HEAD 274355b27):
+            1. Checks & builds at 274355b27: `nub run check` 0 err / 0 warn (1211 files, effect-tsgo, plan-coverage
+               89/89, check:references 0/0); `check:toolchain`, `lint:rules`, `build`, `api-reference --check` +
+               `docs:build` exit 0.
+            2. Tests at 274355b27: `vp test --typecheck tests/types/ src/derive.test-d.ts` 243/243; unpiped `nub run
+               test` 27536 passed / 59 failed (58 pre-existing T154 + 1 5s-contended `cart-lines.test.ts`, passing 5/5
+               alone in 4.0s) / 16 skipped / 0 unhandled errors; `faults.test.ts` + `record-format.test.ts` (FORMAT 7,
+               `f8gv43`) 3/3.
+            3. Browser at 274355b27: Chrome alone 52/52 (hide-timing 50=36.00us/actor 1.80ms strictIDB=3.10ms,
+               200=14.50us/actor 2.90ms strictIDB=6.20ms); Safari skipped while display is locked.
+            4. B1-B4 red->green + convergence & nits (`b8ad9fd48` -> `274355b27`):
+               - B1: `snapshot.ts#actorLanesOf` + `lanes.ts#laneViewFrom` snapshot immutable actor lanes;
+                 `check(snapPending)` stays `Denied` after settle (`placements-and-check.test.ts`).
+               - B2: `snapshot.ts#withLifecycle` used in `publication.ts#final(None)`; `check(stoppedSnap)`
+                 succeeds (`runtime.test.ts`).
+               - B3: `snapshot.ts` quarantined `kept` aligns `shownState`/`shownMemory` with `instances` and shares
+                 `idleBacking` across resting/empty snapshots (`placements-and-check.test.ts`).
+               - B4: optional backwards-compatible `origin` on `record-shape.ts` (FORMAT 7 `f8gv43`), encoded in
+                 `record-work.ts` and restored in `admit-work.ts`/`ledger.ts`, preserves `Origin.Outcome()` on reloaded
+                 `StillUnknown`/`StorageFailure`+why (`operations-endings.test.ts`).
+               - Nits: `schedule-plan.ts#mergedRow`, `contract-reads.ts:2` type cycle removed,
+                 `snapshot-timers.ts#mergeTimerView` `pausedBy` merge, `cells.test.ts` outcome tests,
+                 `Operations.spec:852` + `specs.log`, `record-faults.ts`.
+            5. Hygiene `rg`: 0 Task IDs (`T148`-`T152`), 0 `; delete when built`, 0 outside
+               imports (`src`/`fixtures`/`tests`).
+            6. Reviewer focus: immutable `actorLanesOf` + unified `idleBacking`/`withLifecycle` across
+               `snapshot.ts`/`publication.ts`, and optional `origin` persistence preserving both Format-7
+               `Outcome.unknown` and legacy `ReadBack`.
 
     T149
         title       Unknown endings by reason and the whole mapper context
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3462,7 +3491,7 @@ tasks
               Requirements covered and the Invariants checked after every step.
     T150
         title       Write rows complete and typed, and a typed row lookup
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3518,7 +3547,7 @@ tasks
             keeps one key per operation, so a keyed read's other rows may be lost.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3558,7 +3587,7 @@ tasks
             code:packages/flow-state-v3/src/core/schedules.ts#rechecked passes only the root.
     T152
         title       Read placements typed and pinned, and the loose public types closed
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
         description
