@@ -279,7 +279,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
       draftFix.planWithOps,
     )!;
 
-    expect(whileSavingSnap.memory.collaborators.activeEditors).toEqual(["ada"]);
+    expect(whileSavingSnap.memory.collaborators?.activeEditors).toEqual(["ada"]);
     expect(whileSavingSnap.memory.ops.map((o) => o.patch)).toEqual(["+collab"]);
     expect(
       Option.map(
@@ -295,7 +295,10 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
       true,
     );
 
-    const docStorageKey = `actor/${actorKey(draftFix.planWithOps)}`;
+    const docStorageKey = `actor/${actorKey({
+      machine: draftFix.DocumentWithOps.id,
+      name: '{"id":"doc-1"}',
+    })}`;
 
     const clearedStored =
       wipeRun.checkpoints["cleared-in-place"]!.records.stored.get(docStorageKey);

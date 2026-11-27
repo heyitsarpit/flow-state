@@ -193,7 +193,7 @@ const stateKey = (s: ModelState) =>
   `${s.phase}|r=${String(s.releasing)}|a=${String(s.attempt)}|u=${String(s.restoredUsed)}|d=${String(s.sawData)}|c=${s.cause}|h=${String(s.holdOnClose)}`;
 
 const INITIAL_MODEL_STATE: ModelState = {
-  phase: "Absent",
+  phase: "Connecting",
   releasing: 0,
   attempt: 0,
   restoredUsed: false,
@@ -204,27 +204,26 @@ const INITIAL_MODEL_STATE: ModelState = {
 
 const exploreDepth4Traces = () => {
   const queue: Array<TraceNode> = [{ state: INITIAL_MODEL_STATE, steps: [] }];
+  const seenStates = new Set<string>([stateKey(INITIAL_MODEL_STATE)]);
   const seenEdges = new Set<string>();
   const tracesToExecute: Array<TraceNode> = [];
-  let visitedStates = 0;
 
   while (queue.length > 0) {
     const node = queue.shift()!;
 
-    visitedStates += 1;
     expect(node.state.phase === "Live" && node.state.releasing > 0).toBe(false);
     expect(node.state.attempt <= ORACLE_MAX_ATTEMPTS).toBe(true);
 
     if (node.steps.length >= 4) continue;
 
-    for (const action of ORACLE_ACTIONS) {
-      const next = STEP_MODEL[action](node.state);
+    const transitions = ORACLE_ACTIONS.flatMap((action) =>
+      Option.toArray(Option.map(STEP_MODEL[action](node.state), (value) => ({ action, value }))),
+    );
 
-      if (Option.isNone(next)) continue;
-
+    for (const { action, value } of transitions) {
       const child: TraceNode = {
-        state: next.value,
-        steps: [...node.steps, { action, expected: next.value }],
+        state: value,
+        steps: [...node.steps, { action, expected: value }],
       };
 
       const edgeKey = `${stateKey(node.state)}->${action}`;
@@ -234,11 +233,16 @@ const exploreDepth4Traces = () => {
         tracesToExecute.push(child);
       }
 
-      queue.push(child);
+      const childKey = stateKey(value);
+
+      if (!seenStates.has(childKey)) {
+        seenStates.add(childKey);
+        queue.push(child);
+      }
     }
   }
 
-  return { visitedStates, tracesToExecute };
+  return { visitedStates: seenStates.size, tracesToExecute };
 };
 
 const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
@@ -253,7 +257,7 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
     delivers: "every",
     position: "seq",
     reconnect: {
-      schedule: { base: Duration.millis(100), factor: 1, max: Duration.millis(100), attempts: 1 },
+      schedule: { base: Duration.seconds(20), factor: 1, max: Duration.seconds(20), attempts: 1 },
     },
     idleTime: Duration.seconds(5),
     subscribe: () => {
@@ -307,64 +311,129 @@ const runOracleTraces = async (tracesToExecute: ReadonlyArray<TraceNode>) => {
   const setup = runtimeSetup({ app: app({ id: "t1-oracle", machines: { m: TraceM } }) });
   const t1Ref = actorRef(TraceM, "t1");
 
-  type Chain = ReturnType<ReturnType<typeof Story.app>["ensure"]>;
+  type OracleWord = ReturnType<typeof fake.ignoreAbort>;
 
-  const applyStep: Record<ModelAction, (chain: Chain, seqNo: number) => Chain> = {
-    Place: (c) => c.send(t1Ref, TraceDef.E.Go()),
-    HoldAbort: (c) => c.world(fake.ignoreAbort({ room: "t1" })),
-    Unplace: (c) => c.send(t1Ref, TraceDef.E.Stop()),
-    CloseReleased: (c) => c.world(fake.close({ room: "t1" })),
-    LiveProof: (c) => c.world(fake.live({ room: "t1" }, { proof: "ok" })),
-    LiveHead: (c, seqNo) => c.world(fake.live({ room: "t1" }, { head: seqNo + 1 })),
-    CatchUpDone: (c, seqNo) =>
-      c.world(fake.catchUpPage({ room: "t1" }, Feed.done({ items: [], proof: "ok", through: seqNo }))),
-    Data: (c, seqNo) => c.world(fake.emit({ room: "t1" }, { seq: seqNo, text: "d" })),
-    DownErr: (c) => c.world(fake.down({ room: "t1" }, "drop")),
-    IdleTimeout: (c) => c.advance("6 seconds"),
-    ReconnectDue: (c) => c.advance("200 millis"),
-    Online: (c) => c.world(Fake.network.online()),
+  type StepOp =
+    | { readonly kind: "send"; readonly event: ReturnType<typeof TraceDef.E.Go> | ReturnType<typeof TraceDef.E.Stop> }
+    | { readonly kind: "world"; readonly word: OracleWord }
+    | { readonly kind: "advance"; readonly duration: Duration.Input };
+
+  const stepOps: Record<ModelAction, (seqNo: number) => StepOp> = {
+    Place: () => ({ kind: "send", event: TraceDef.E.Go() }),
+    HoldAbort: () => ({ kind: "world", word: fake.ignoreAbort({ room: "t1" }) }),
+    Unplace: () => ({ kind: "send", event: TraceDef.E.Stop() }),
+    CloseReleased: () => ({ kind: "world", word: fake.close({ room: "t1" }) }),
+    LiveProof: () => ({ kind: "world", word: fake.live({ room: "t1" }, { proof: "ok" }) }),
+    LiveHead: (seqNo) => ({ kind: "world", word: fake.live({ room: "t1" }, { head: seqNo + 1 }) }),
+    CatchUpDone: (seqNo) => ({
+      kind: "world",
+      word: fake.catchUpPage({ room: "t1" }, Feed.done({ items: [], proof: "ok", through: seqNo })),
+    }),
+    Data: (seqNo) => ({ kind: "world", word: fake.emit({ room: "t1" }, { seq: seqNo, text: "d" }) }),
+    DownErr: () => ({ kind: "world", word: fake.down({ room: "t1" }, "drop") }),
+    IdleTimeout: () => ({ kind: "advance", duration: "6 seconds" }),
+    ReconnectDue: () => ({ kind: "advance", duration: "25 seconds" }),
+    Online: () => ({ kind: "world", word: Fake.network.online() }),
+  };
+
+  const applyOp = <Names extends string, RuleIds extends string>(
+    chain: Story<Names, typeof TraceDef, RuleIds>,
+    op: StepOp,
+  ) => {
+    if (op.kind === "send") return chain.send(t1Ref, op.event);
+
+    if (op.kind === "world") return chain.world(op.word);
+
+    return chain.advance(op.duration);
+  };
+
+  const executeTrace = async (trace: TraceNode, idx: number) => {
+    const base = Story.app(setup, {
+      id: `streams/t1-depth4/${String(idx)}`,
+      fixtures: [fake.layer()],
+      runRules,
+    })
+      .ensure(t1Ref)
+      .send(t1Ref, TraceDef.E.Go());
+
+    let seqNo = 1;
+
+    const ops = trace.steps.map(({ action }) => {
+      const built = stepOps[action](seqNo);
+
+      if (action === "Data") seqNo += 1;
+
+      return built;
+    });
+
+    const c0 = applyOp(base, ops[0]!).checkpoint("s0");
+
+    if (ops.length === 1) {
+      const r = await c0.run();
+
+      return [r.checkpoints.s0.read(t1Ref)!];
+    }
+
+    const c1 = applyOp(c0, ops[1]!).checkpoint("s1");
+
+    if (ops.length === 2) {
+      const r = await c1.run();
+
+      return [r.checkpoints.s0.read(t1Ref)!, r.checkpoints.s1.read(t1Ref)!];
+    }
+
+    const c2 = applyOp(c1, ops[2]!).checkpoint("s2");
+
+    if (ops.length === 3) {
+      const r = await c2.run();
+
+      return [
+        r.checkpoints.s0.read(t1Ref)!,
+        r.checkpoints.s1.read(t1Ref)!,
+        r.checkpoints.s2.read(t1Ref)!,
+      ];
+    }
+
+    const c3 = applyOp(c2, ops[3]!).checkpoint("s3");
+    const r = await c3.run();
+
+    return [
+      r.checkpoints.s0.read(t1Ref)!,
+      r.checkpoints.s1.read(t1Ref)!,
+      r.checkpoints.s2.read(t1Ref)!,
+      r.checkpoints.s3.read(t1Ref)!,
+    ];
   };
 
   for (let idx = 0; idx < tracesToExecute.length; idx += 1) {
     const trace = tracesToExecute[idx]!;
-    let seqNo = 1;
-
-    let chain = Story.app(setup, {
-      id: `streams/t1-depth4/${String(idx)}`,
-      fixtures: [fake.layer()],
-      runRules,
-    }).ensure(t1Ref);
-
-    for (let s = 0; s < trace.steps.length; s += 1) {
-      const { action } = trace.steps[s]!;
-
-      chain = applyStep[action](chain, seqNo).checkpoint(`step_${String(s)}`);
-
-      if (action === "Data") seqNo += 1;
-    }
-
-    const run = await chain.run();
+    const snaps = await executeTrace(trace, idx);
 
     for (let s = 0; s < trace.steps.length; s += 1) {
       const { expected } = trace.steps[s]!;
-      const snap = run.checkpoints[`step_${String(s)}`]!.read(t1Ref)!;
-      const row = TraceDef.O.feed.get(snap.operations, { room: "t1" });
+      const row = TraceDef.O.feed.get(snaps[s]!.operations, { room: "t1" });
 
-      if (expected.phase === "Absent") {
-        expect(row).toEqual(Option.none());
-      } else {
-        expect(row).toEqual(Option.some(expect.objectContaining({ connection: expected.phase })));
-      }
+      const expectedRow =
+        expected.phase === "Absent"
+          ? Option.none()
+          : Option.some(expect.objectContaining({ connection: expected.phase }));
+
+      expect(row).toEqual(expectedRow);
     }
   }
 };
 
 describe("Streams T1, R7, R8, I4: Level-0 FSM oracle depth-4 runtime equivalence and PageResume bfcache recovery", () => {
-  it("Streams T1: Level-0 pure FSM model explores all reachable states up to depth 4 and matches real runtime execution on every covered state/transition trace", async () => {
+  it("Streams T1: Level-0 pure FSM model explores all reachable states up to depth 4 including Flapping and Online and matches real runtime execution", async () => {
     const { visitedStates, tracesToExecute } = exploreDepth4Traces();
+    const coveredActions = new Set(tracesToExecute.map((t) => t.steps.at(-1)!.action));
+    const coveredPhases = new Set(tracesToExecute.map((t) => t.state.phase));
 
-    expect(visitedStates).toBeGreaterThan(40);
-    expect(tracesToExecute.length).toBeGreaterThan(20);
+    expect(visitedStates).toBeGreaterThanOrEqual(12);
+    expect(coveredActions).toEqual(new Set(ORACLE_ACTIONS));
+    expect(coveredPhases).toEqual(
+      new Set(["Absent", "Waiting", "Connecting", "Live", "Repairing", "Reconnecting", "Flapping"]),
+    );
 
     await runOracleTraces(tracesToExecute);
   });
@@ -393,9 +462,9 @@ describe("Streams T1, R7, R8, I4: Level-0 FSM oracle depth-4 runtime equivalence
       delivers: "every",
       position: "seq",
       reconnect: {
-        schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(1), attempts: 2 },
+        schedule: { base: Duration.millis(50), factor: 1, max: Duration.millis(50), attempts: 2 },
       },
-      idleTime: Duration.seconds(5),
+      idleTime: Duration.seconds(2),
       subscribe: () => Stream.unwrap(Effect.map(BfStreamPort, (p) => p.open())),
     });
 
@@ -503,12 +572,12 @@ describe("Streams T1, R7, R8, I4: Level-0 FSM oracle depth-4 runtime equivalence
       tab.settle();
       expect(subscribeCounts.opens).toBe(1);
 
-      tab.perform(TestClock.adjust(Duration.millis(4900)));
+      tab.perform(TestClock.adjust(Duration.millis(1900)));
       fireHide("pagehide");
+      expect(subscribeCounts.opens).toBe(1);
+      expect(Option.getOrThrow(actor.getSnapshot()).memory.sawInterrupted).toBe(false);
 
-      tab.perform(TestClock.adjust(Duration.millis(2000)));
       fireShow();
-
       expect(subscribeCounts.opens).toBe(2);
 
       const resumedSnap = Option.getOrThrow(actor.getSnapshot());

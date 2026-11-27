@@ -395,6 +395,9 @@ export const joinEditorEvent = DocumentWithOps.E.JoinEditor({ name: "ada" });
  */
 export const saveCollabEvent = DocumentWithOps.E.SaveDoc({ body: "merged-draft" });
 
+const emptySaveEvent = DocumentWithOps.E.SaveDoc({ body: "" });
+const longSaveEvent = DocumentWithOps.E.SaveDoc({ body: "draft-section-".repeat(64) });
+
 /**
  * Sample event switching document key while retaining previous ops.
  */
@@ -425,7 +428,13 @@ export const draftOpsSamples = samplesOf({
     fakeDraftOps.fail({ docId: "doc-1" }, new OpsStreamError({ why: "closed" })),
   ],
   landedFailures: [],
-  values: { joinEditorEvent, saveCollabEvent, switchKeyKeepOpsEvent },
+  values: {
+    joinEditorEvent,
+    emptySaveEvent,
+    saveCollabEvent,
+    longSaveEvent,
+    switchKeyKeepOpsEvent,
+  },
   controls: [
     fakeDraftOps.live({ docId: "doc-1" }, { proof: "ok" }),
     fakeDraftOps.emit({ docId: "doc-1" }, { seq: 1, author: "ada", patch: "+a" }),
@@ -436,7 +445,9 @@ export const draftOpsSamples = samplesOf({
       .send(planWithOps, DocumentWithOps.E.LoadDoc())
       .send(planWithOps, DocumentWithOps.E.Open())
       .send(planWithOps, joinEditorEvent)
+      .send(planWithOps, emptySaveEvent)
       .send(planWithOps, saveCollabEvent)
+      .send(planWithOps, longSaveEvent)
       .send(planWithOps, switchKeyKeepOpsEvent)
       .send(planWithOps, DocumentWithOps.E.ClearOpsInPlace())
       .send(planWithOps, DocumentWithOps.E.ArchiveAndWipe())

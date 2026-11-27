@@ -11,7 +11,13 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../../fixtures/rules.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { actorKey, CATALOG, Evidence, findingsOf } from "../../../src/host/internals.ts";
+import {
+  actorKey,
+  CATALOG,
+  compiledOf,
+  Evidence,
+  findingsOf,
+} from "../../../src/host/internals.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -172,7 +178,7 @@ describe("Streams R1, R15, T6: stream() contract synchronous intake and SchemaSp
 
     const servicefulCodec = Schema.String.pipe(
       Schema.decodeTo(Schema.String, {
-        decode: SchemaGetter.transformEffect((s: string) => Effect.as(DummyService.asEffect(), s)),
+        decode: SchemaGetter.transformEffect((s: string) => Effect.as(DummyService, s)),
         encode: SchemaGetter.transform((s: string) => s),
       }),
     );
@@ -467,18 +473,8 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     const issuesTwo = run.end.read(refTwo)?.issues ?? [];
 
     expect(evidenceIssues.length).toBeGreaterThanOrEqual(2);
-    expect(
-      issuesOne.some(
-        (i) =>
-          i.code === "Defect" && i.source._tag === "Placement" && i.source.operation === "feed",
-      ),
-    ).toBe(true);
-    expect(
-      issuesTwo.some(
-        (i) =>
-          i.code === "Defect" && i.source._tag === "Placement" && i.source.operation === "eachFeed",
-      ),
-    ).toBe(true);
+    expect(issuesOne.some((i) => i.code === "Defect" && i.path.includes("feed"))).toBe(true);
+    expect(issuesTwo.some((i) => i.code === "Defect" && i.path.includes("eachFeed"))).toBe(true);
 
     expect("DuplicateSession" in CATALOG && CATALOG.DuplicateSession.report).toBe(true);
     expect("FillsOtherKey" in CATALOG && CATALOG.FillsOtherKey.report).toBe(true);
@@ -652,7 +648,9 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
         .ensure(ref)
         .run();
 
-      const stored = run.end.records.stored.get(`actor/${actorKey(ref)}`);
+      const stored = run.end.records.stored.get(
+        `actor/${actorKey({ machine: compiledOf(m).id, name: "id1" })}`,
+      );
 
       expect(stored).toBeDefined();
 

@@ -28,7 +28,16 @@ const EnvelopeMeta = Schema.fromJsonString(
 
 const decodeEnvelope = Schema.decodeUnknownSync(EnvelopeMeta);
 
-const actorStorageKey = (ref: Parameters<typeof actorKey>[0]) => `actor/${actorKey(ref)}`;
+const recordOf = (value: unknown) => {
+  if (Predicate.isObject(value)) return value;
+
+  const empty: { readonly [x: string]: unknown } = {};
+
+  return empty;
+};
+
+const actorStorageKey = (machine: string, name: string) =>
+  `actor/${actorKey({ machine, name })}`;
 
 describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark, UnencodableValue, and latest heard", () => {
   it("Streams R11, I7: keys bookmarks by [operation][keyText], suppresses unchanged post-reload latest via heard while delivering changed values, isolates CorruptBookmark on every only, and emits UnencodableValue without withholding actor", async () => {
@@ -173,7 +182,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
     });
 
     const run1 = await Story.app(baseSetup, {
-      id: "streams/bookmark-q3-and-q6b",
+      id: "streams/bookmark-keys-and-latest-heard",
       fixtures: [fakeEvery.layer(), fakeLatest.layer()],
       runRules,
     })
@@ -195,7 +204,9 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
     expect(run1.checkpoints["changed-delivered"]!.read(ref)?.memory.latestSeen).toBe(2);
     expect(run1.checkpoints["changed-delivered"]!.read(ref)?.memory.latestValue).toBe("changed");
 
-    const storedText = run1.checkpoints["before-reload"]!.records.stored.get(actorStorageKey(ref));
+    const storedText = run1.checkpoints["before-reload"]!.records.stored.get(
+      actorStorageKey(Def.id, "a"),
+    );
 
     expect(storedText).toBeDefined();
     const parsed = decodeEnvelope(storedText!);
@@ -240,7 +251,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
       fixtures: [fakeEvery.layer(), fakeLatest.layer()],
       runRules,
     })
-      .world(Fake.storage.put(actorStorageKey(ref), corruptedPayload))
+      .world(Fake.storage.put(actorStorageKey(Def.id, "a"), corruptedPayload))
       .ensure(ref)
       .world(fakeEvery.live({ streamId: "shared-key" }, { proof: "ok" }))
       .checkpoint("after-corrupt-boot")
@@ -259,7 +270,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
     );
 
     const afterNanStored = run2.checkpoints["after-unencodable-nan"]!.records.stored.get(
-      actorStorageKey(ref),
+      actorStorageKey(Def.id, "a"),
     );
 
     expect(afterNanStored).toBeDefined();
@@ -268,22 +279,16 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
     expect(afterNanEnv.body["memory"]).toEqual(
       expect.objectContaining({ untouchedNote: "keep-me" }),
     );
-    const afterNanBookmarks = afterNanEnv.body["bookmarks"];
 
-    expect(Predicate.isObject(afterNanBookmarks)).toBe(true);
+    const rawAfterNanBookmarks = afterNanEnv.body["bookmarks"];
+    const afterNanBookmarks = recordOf(rawAfterNanBookmarks);
+    const opAAfter = recordOf(afterNanBookmarks["opA"]);
+    const opBAfter = recordOf(afterNanBookmarks["opB"]);
+    const entryA = recordOf(opAAfter[canonicalSharedKey]);
 
-    if (Predicate.isObject(afterNanBookmarks)) {
-      const opAAfter = afterNanBookmarks["opA"];
-      const opBAfter = afterNanBookmarks["opB"];
-
-      expect(Predicate.isObject(opBAfter) && opBAfter[canonicalSharedKey]).toBeDefined();
-
-      if (Predicate.isObject(opAAfter)) {
-        const entryA = opAAfter[canonicalSharedKey];
-
-        if (Predicate.isObject(entryA)) expect(entryA["at"]).toBeUndefined();
-      }
-    }
+    expect(Predicate.isObject(rawAfterNanBookmarks)).toBe(true);
+    expect(opBAfter[canonicalSharedKey]).toBeDefined();
+    expect(entryA["at"]).toBeUndefined();
 
     expect(run2.end.read(ref)?.memory.untouchedNote).toBe("keep-me");
     expect(Feed).toBeDefined();
@@ -358,7 +363,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
       }),
       { id: "streams/format-7-compat", fixtures: [fake.layer()], runRules },
     )
-      .world(Fake.storage.put(actorStorageKey(ref), legacyRecord))
+      .world(Fake.storage.put(actorStorageKey(Def.id, "legacy"), legacyRecord))
       .ensure(ref)
       .world(fake.live({ id: "k1" }, { proof: "ok" }))
       .world(fake.emit({ id: "k1" }, { seq: 1, value: "upgraded" }))
@@ -367,7 +372,7 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
 
     expect(run.checkpoints["after"]!.read(ref)?.memory.label).toBe("upgraded");
     expect(run.end.read(ref)?.memory.label).toBe("upgraded");
-    const endRaw = run.end.records.stored.get(actorStorageKey(ref));
+    const endRaw = run.end.records.stored.get(actorStorageKey(Def.id, "legacy"));
 
     expect(endRaw).toBeDefined();
     expect(decodeEnvelope(endRaw!).format).toBe(8);
@@ -523,31 +528,37 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
     const storeLayer = Layer.succeed(
       Store,
       Store.of({
-        load: () => Effect.succeed(storeKeys),
-        write: (writes) =>
+        load: Effect.succeed(storeKeys),
+        write: (batch) =>
           Effect.sync(() => {
-            for (const [k, v] of writes) storeKeys.set(k, v);
+            for (const { key, value } of batch) {
+              if (Option.isSome(value)) storeKeys.set(key, value.value);
+              else storeKeys.delete(key);
+            }
           }),
-        fence: () => Effect.succeed(false),
+        clear: Effect.sync(() => {
+          storeKeys.clear();
+        }),
       }),
     );
 
     const runtime = runtimeSetup({
       app: app({ id: "store-listen-host", machines: { d: DummyMachine } }),
-      services: Layer.merge(storeLayer, layerIndexedDb()),
+      services: Layer.merge(layerIndexedDb(), storeLayer),
       scope: "store-listen-host",
       persistence: { captureMs: 0 },
     }).construct();
 
     const evidenceSeen: Array<unknown> = [];
-    const detach = attachInspector(runtime, { onEvidence: (ev) => void evidenceSeen.push(ev) });
+    const inspector = attachInspector(runtime, (ev) => void evidenceSeen.push(ev));
 
     try {
       await Effect.runPromise(runtime.ready());
 
       const deliveredBatches: Array<ReadonlyArray<Frame>> = [];
       const gaps: Array<string> = [];
-      const batchArrived = Deferred.makeUnsafe<void>();
+      const firstBatchArrived = Deferred.makeUnsafe<void>();
+      const secondBatchArrived = Deferred.makeUnsafe<void>();
 
       const target = Internals.StreamTarget.StoreListen({
         listenerId: "entity-listener-1",
@@ -560,7 +571,11 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
         input: { scope: "main" },
         onBatch: (batch: ReadonlyArray<Frame>) => {
           deliveredBatches.push(batch);
-          Deferred.doneUnsafe(batchArrived, Exit.void);
+          const count = deliveredBatches.flat().length;
+
+          if (count >= 2) Deferred.doneUnsafe(firstBatchArrived, Exit.void);
+
+          if (count >= 3) Deferred.doneUnsafe(secondBatchArrived, Exit.void);
         },
         onGap: (reason: string) => {
           gaps.push(reason);
@@ -574,13 +589,20 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
       Queue.offerUnsafe(activeQueue, EntityDelta.make({ entityId: "e2", name: "MissingVersion" }));
       Queue.offerUnsafe(activeQueue, EntityRow.make({ entityId: "e3", version: 2, name: "Grace" }));
 
-      await Effect.runPromise(Deferred.await(batchArrived));
+      await Effect.runPromise(Deferred.await(firstBatchArrived));
+
+      Queue.offerUnsafe(activeQueue, EntityDelete.make({ entityId: "e1", version: 2 }));
+      await Effect.runPromise(Deferred.await(secondBatchArrived));
 
       Queue.offerUnsafe(activeQueue, Feed.live({ restartAt: 0 }));
       await Effect.runPromise(Effect.yieldNow);
 
-      expect(deliveredBatches.length).toBeGreaterThanOrEqual(1);
-      expect(deliveredBatches.flat().map((d) => d.entityId)).toEqual(["e1", "e3"]);
+      expect(deliveredBatches.length).toBeGreaterThanOrEqual(2);
+      expect(deliveredBatches.flat().map((d) => [d._tag, d.entityId])).toEqual([
+        ["Entity.delta", "e1"],
+        ["Entity.row", "e3"],
+        ["Entity.delete", "e1"],
+      ]);
       expect(evidenceSeen.some((ev) => Predicate.isTagged(ev, "InvalidUpdate"))).toBe(true);
       expect(gaps).toContain("Unproven");
       expect([...storeKeys.keys()]).toEqual([]);
@@ -588,7 +610,7 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
       await Effect.runPromise(handle.stop());
       expect(gaps.length).toBeGreaterThanOrEqual(2);
     } finally {
-      detach();
+      inspector.dispose();
       await Effect.runPromise(runtime.dispose());
     }
   });

@@ -338,6 +338,8 @@ export const liveReadingsReleaseOverdueStory = Story.app(homeLiveReadingsSetup, 
   .world(fakeLiveReadings.close({ room: "kitchen" }))
   .checkpoint("settled");
 
+const emptyRoomsEvent = MultiRoomMonitor.E.SetRooms({ rooms: [] });
+
 /**
  * Generated sample seed for `liveReadings` and `roomAlerts`.
  */
@@ -365,7 +367,7 @@ export const homeLiveReadingsSamples = samplesOf({
     fakeLiveReadings.fail({ room: "kitchen" }, new ReadingsDown({ why: "socket-drop" })),
   ],
   landedFailures: [],
-  values: { setTwoRoomsEvent, connectKitchenEvent, toggleShadowRoomEvent },
+  values: { emptyRoomsEvent, setTwoRoomsEvent, connectKitchenEvent, toggleShadowRoomEvent },
   controls: [
     Sensors.warm({ room: "kitchen", celsius: 24 }),
     fakeLiveReadings.live({ room: "kitchen" }, { proof: "ok" }),
@@ -375,6 +377,7 @@ export const homeLiveReadingsSamples = samplesOf({
     story
       .ensure(kitchenReadingsRoom)
       .ensure(multiRoomMonitor)
+      .send(multiRoomMonitor, emptyRoomsEvent)
       .send(multiRoomMonitor, setTwoRoomsEvent)
       .send(kitchenReadingsRoom, connectKitchenEvent)
       .send(kitchenReadingsRoom, toggleShadowRoomEvent)

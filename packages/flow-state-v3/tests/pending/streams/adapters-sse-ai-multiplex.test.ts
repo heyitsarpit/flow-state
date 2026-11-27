@@ -1,6 +1,5 @@
 import {
   Cause,
-  Chunk,
   Deferred,
   Duration,
   Effect,
@@ -119,7 +118,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
       const pullFiber1 = await runtime.runPromise(
         Effect.forkDetach(
-          Effect.flatMap(NoticesApi.asEffect(), (api) =>
+          Effect.flatMap(NoticesApi, (api) =>
             Stream.runForEach(api.open({ account: "acct-1", from: Option.some(7) }), (chunk) =>
               Effect.sync(() => void receivedOne.push(chunk)),
             ),
@@ -150,7 +149,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
       const errFiber = await runtime.runPromise(
         Effect.forkDetach(
-          Effect.flatMap(NoticesApi.asEffect(), (api) =>
+          Effect.flatMap(NoticesApi, (api) =>
             Stream.runCollect(api.open({ account: "acct-1", from: Option.none() })),
           ),
         ),
@@ -165,19 +164,19 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       expect(onErrorExit).toEqual(Exit.fail(new FeedDownError({ reason: "connection-lost" })));
 
       const pageMore = await runtime.runPromise(
-        Effect.flatMap(NoticesApi.asEffect(), (api) =>
+        Effect.flatMap(NoticesApi, (api) =>
           api.page({ account: "acct-1", from: Option.some(8), next: Option.none() }),
         ),
       );
 
       const pageDone = await runtime.runPromise(
-        Effect.flatMap(NoticesApi.asEffect(), (api) =>
+        Effect.flatMap(NoticesApi, (api) =>
           api.page({ account: "acct-1", from: Option.some(8), next: Option.some("c1") }),
         ),
       );
 
       const page410 = await runtime.runPromise(
-        Effect.flatMap(NoticesApi.asEffect(), (api) =>
+        Effect.flatMap(NoticesApi, (api) =>
           api.page({ account: "acct-1", from: Option.some(7), next: Option.none() }),
         ),
       );
@@ -242,12 +241,12 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       const runtime = ManagedRuntime.make(ReplyStreamHttpLive("https://ai.example"));
 
       const items = await runtime.runPromise(
-        Effect.flatMap(ReplyStreamApi.asEffect(), (api) =>
+        Effect.flatMap(ReplyStreamApi, (api) =>
           Stream.runCollect(api.streamReply({ thread: "t1", runId: "r1", prompt: "hello" })),
         ),
       );
 
-      expect(Chunk.toReadonlyArray(items)).toEqual([
+      expect(items).toEqual([
         Feed.live({ proof: "r1" }),
         { seq: 1, kind: "text-delta", delta: "Hi" },
         { seq: 2, kind: "text-delta", delta: "Multi" },
@@ -273,7 +272,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       });
 
       const errExit = await runtime.runPromiseExit(
-        Effect.flatMap(ReplyStreamApi.asEffect(), (api) =>
+        Effect.flatMap(ReplyStreamApi, (api) =>
           Stream.runCollect(api.streamReply({ thread: "t1", runId: "r-err", prompt: "fail" })),
         ),
       );
@@ -301,7 +300,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
       const abortFiber = await runtime.runPromise(
         Effect.forkDetach(
-          Effect.flatMap(ReplyStreamApi.asEffect(), (api) =>
+          Effect.flatMap(ReplyStreamApi, (api) =>
             Stream.runCollect(
               api.streamReply({ thread: "t1", runId: "r-abort", prompt: "cancel" }),
             ),
@@ -385,8 +384,8 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       const rtA = ManagedRuntime.make(BoardSocketLive("wss://boards.example/ws"));
       const rtB = ManagedRuntime.make(BoardSocketLive("wss://boards.example/ws"));
 
-      const hubA = await rtA.runPromise(BoardSocket.asEffect());
-      const hubB = await rtB.runPromise(BoardSocket.asEffect());
+      const hubA = await rtA.runPromise(BoardSocket.use(Effect.succeed));
+      const hubB = await rtB.runPromise(BoardSocket.use(Effect.succeed));
 
       expect(hubA).not.toBe(hubB);
 
@@ -403,7 +402,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
       await Effect.runPromise(Effect.yieldNow);
       expect(sockets.length).toBe(1);
-      sockets[0]!.onopen();
+      sockets[0]!.onopen?.();
       expect(sockets[0]!.sent.some((s) => s.includes("roadmap"))).toBe(true);
 
       const fiberB = await rtA.runPromise(
@@ -417,10 +416,10 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       await Effect.runPromise(Effect.yieldNow);
       expect(sockets.length).toBe(1);
 
-      sockets[0]!.onmessage({
+      sockets[0]!.onmessage?.({
         data: '{"op":"sub-ack","board":"bugs","head":5}',
       });
-      sockets[0]!.onmessage({
+      sockets[0]!.onmessage?.({
         data: '{"op":"event","board":"roadmap","seq":1,"cardId":"c1","column":"doing"}',
       });
       await Effect.runPromise(Effect.yieldNow);
@@ -442,8 +441,8 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
       await Effect.runPromise(Effect.yieldNow);
       expect(sockets.length).toBe(2);
-      sockets[1]!.onopen();
-      sockets[1]!.onclose({ code: 1006 });
+      sockets[1]!.onopen?.();
+      sockets[1]!.onclose?.({ code: 1006 });
 
       const exitR2 = await rtA.runPromise(Fiber.await(fiberR2));
 
@@ -627,8 +626,10 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       const handle = coalesceRt.ensureActor(cRef);
       const published = Deferred.makeUnsafe<void>();
 
-      const unsub = handle.subscribe((snap) => {
-        if (snap.memory.lastV === 3) Deferred.doneUnsafe(published, Exit.void);
+      const unsub = handle.subscribe(() => {
+        Option.map(handle.getSnapshot(), (snap) => {
+          if (snap.memory.lastV === 3) Deferred.doneUnsafe(published, Exit.void);
+        });
       });
 
       await Effect.runPromise(Deferred.await(published));
@@ -685,13 +686,15 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       const secondPublished = Deferred.makeUnsafe<void>();
       let pullsAtFirstPublish = -1;
 
-      const unsubBp = bHandle.subscribe((snap) => {
-        if (snap.memory.seqs.includes(1) && pullsAtFirstPublish === -1) {
-          pullsAtFirstPublish = pulls.count;
-          Deferred.doneUnsafe(firstPublished, Exit.void);
-        }
+      const unsubBp = bHandle.subscribe(() => {
+        Option.map(bHandle.getSnapshot(), (snap) => {
+          if (snap.memory.seqs.includes(1) && pullsAtFirstPublish === -1) {
+            pullsAtFirstPublish = pulls.count;
+            Deferred.doneUnsafe(firstPublished, Exit.void);
+          }
 
-        if (snap.memory.seqs.includes(2)) Deferred.doneUnsafe(secondPublished, Exit.void);
+          if (snap.memory.seqs.includes(2)) Deferred.doneUnsafe(secondPublished, Exit.void);
+        });
       });
 
       await Effect.runPromise(Deferred.await(firstPublished));

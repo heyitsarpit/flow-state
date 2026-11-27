@@ -15,7 +15,7 @@ import {
   transaction,
 } from "../../src/index.ts";
 import type * as Testing from "../../src/host/testing/index.ts";
-import { Fake, Step, Story } from "../../src/host/testing/index.ts";
+import { Fake, samplesOf, Step, Story } from "../../src/host/testing/index.ts";
 
 const NoticeItem = Schema.Struct({
   seq: Schema.Number,
@@ -322,6 +322,9 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
     // @ts-expect-error T25 builds EveryStreamRow; delete this line when it types
     type AccountNoticeRow = Root.EveryStreamRow<StreamClosedError, { readonly account: string }>;
 
+    // @ts-expect-error T25 builds EveryStreamRow; delete this line when it types
+    type PlainNoticeRow = Root.EveryStreamRow<never, { readonly account: string }>;
+
     // @ts-expect-error T25 builds LatestStreamRow; delete this line when it types
     type UnkeyedStatusRow = Root.LatestStreamRow<{ readonly status: string }, never>;
 
@@ -508,30 +511,41 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
     const watcherRef = actorRef(WatcherMachine, "w1");
 
     const checkRows = (snap: Snapshot<typeof Watcher>, otherSnap: Snapshot<typeof OtherDef>) => {
-      const oneRow = Watcher.O.notices.get(snap.operations, { account: "a1" });
-      const unkeyedRow = Watcher.O.status.get(snap.operations);
-
-      expectTypeOf(oneRow).toEqualTypeOf<Option.Option<AccountNoticeRow>>();
-      expectTypeOf(unkeyedRow).toEqualTypeOf<Option.Option<UnkeyedStatusRow>>();
+      void otherSnap;
+      expectTypeOf(Watcher.O.notices.get(snap.operations, { account: "a1" })).toEqualTypeOf<
+        Option.Option<AccountNoticeRow>
+      >();
+      expectTypeOf(Watcher.O.status.get(snap.operations)).toEqualTypeOf<
+        Option.Option<UnkeyedStatusRow>
+      >();
+      expectTypeOf(Watcher.O.unpositioned.get(snap.operations, { account: "a1" })).toEqualTypeOf<
+        Option.Option<PlainNoticeRow>
+      >();
+      expectTypeOf(
+        Watcher.O.notices.bookmark(() => ({ key: { account: "a1" }, at: 0 })),
+      ).toEqualTypeOf(Watcher.O.notices.refetch(() => ({ account: "a1" })));
 
       expectTypeOf(snap.operations.notices).toEqualTypeOf<ReadonlyArray<AccountNoticeRow>>();
       expectTypeOf(snap.operations.status).toEqualTypeOf<ConcreteUnkeyedStatusRow | undefined>();
 
-      // Inverted (Streams R2, R15): today `notices`, `unpositioned`, and `status` inherit `any`
-      // from unbuilt `Root.stream`. Place `@ts-expect-error` on each line below when T25 builds
+      // Inverted (Streams R2, R15): uncomment each `@ts-expect-error` when T25 builds
       // `PlacedStreamHandle`:
-      return {
-        missingKeyGet: () => Watcher.O.notices.get(snap.operations),
-        wrongKeyGet: () => Watcher.O.notices.get(snap.operations, { nope: "a1" }),
-        extraKeyUnkeyedGet: () => Watcher.O.status.get(snap.operations, { extra: "x" }),
-        foreignOperationsGet: () => Watcher.O.notices.get(otherSnap.operations, { account: "a1" }),
-        latestNoBookmark: () => Watcher.O.status.bookmark(() => ({ at: 0 })),
-        unpositionedNoBookmark: () =>
-          Watcher.O.unpositioned.bookmark(() => ({ key: { account: "a1" }, at: 0 })),
-        missingKeyBookmark: () => Watcher.O.notices.bookmark(() => ({ at: 0 })),
-        wrongAtTypeBookmark: () =>
-          Watcher.O.notices.bookmark(() => ({ key: { account: "a1" }, at: "wrong" })),
-      };
+      // // @ts-expect-error Streams R2: .get on keyed stream requires explicit key
+      // void Watcher.O.notices.get(snap.operations);
+      // // @ts-expect-error Streams R2: .get rejects malformed key fields
+      // void Watcher.O.notices.get(snap.operations, { nope: "a1" });
+      // // @ts-expect-error Streams R2: unkeyed .get takes no key argument
+      // void Watcher.O.status.get(snap.operations, { extra: "x" });
+      // // @ts-expect-error Streams R2: .get rejects Operations from a different definition
+      // void Watcher.O.notices.get(otherSnap.operations, { account: "a1" });
+      // // @ts-expect-error Streams R2: latest stream has no .bookmark action
+      // void Watcher.O.status.bookmark;
+      // // @ts-expect-error Streams R2: unpositioned stream has no .bookmark action
+      // void Watcher.O.unpositioned.bookmark;
+      // // @ts-expect-error Streams R2: keyed .bookmark requires key field
+      // void Watcher.O.notices.bookmark(() => ({ at: 0 }));
+      // // @ts-expect-error Streams R2: .bookmark enforces declared position type for at
+      // void Watcher.O.notices.bookmark(() => ({ key: { account: "a1" }, at: "wrong" }));
     };
 
     // @ts-expect-error T25 builds stream; delete this line when it types
@@ -544,6 +558,19 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
       delivers: "every",
       position: "seq",
       subscribe: () => Stream.empty,
+    });
+
+    // @ts-expect-error T25 builds stream; delete this line when it types
+    const everyCatchUpPin = Root.stream({
+      id: "TypePin/everyCatchUp",
+      input: { account: Schema.String },
+      output: NoticeItem,
+      key: ["account"],
+      services: [],
+      delivers: "every",
+      position: "seq",
+      subscribe: () => Stream.empty,
+      catchUp: () => Stream.empty,
     });
 
     // @ts-expect-error T25 builds stream; delete this line when it types
@@ -565,6 +592,22 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
         fills: "log",
         value: Watcher.E.Got,
         missed: { Unproven: Watcher.E.Gap, Lost: Watcher.E.Gap, Reset: Watcher.E.Gap },
+        failure: {
+          Closed: Flow.ignore,
+          Silent: Flow.ignore,
+          Flapping: Flow.ignore,
+          Defect: Flow.ignore,
+          Interrupted: Flow.ignore,
+        },
+      })["~definition"],
+    ).toEqualTypeOf<"TypePin/Watcher" | undefined>();
+
+    expectTypeOf(
+      everyCatchUpPin.outcomes({
+        fills: "log",
+        value: Watcher.E.Got,
+        missed: { Unproven: Watcher.E.Gap, Lost: Watcher.E.Gap, Reset: Watcher.E.Gap },
+        pages: { more: Watcher.E.Got, done: Watcher.E.Got, gone: Watcher.E.Got },
         failure: {
           Closed: Flow.ignore,
           Silent: Flow.ignore,
@@ -625,10 +668,10 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
         },
         // Inverted (Streams R2): `everyPlainPin` and `everyServicePin` inherit `any` from
         // unbuilt `Root.stream` today. Uncomment each `@ts-expect-error Streams R2:` directive
-        // below once `T25` builds `Root.stream`:
+        // below when T25 builds `Root.stream`:
         operations: ({ E }) => ({
-          // INVERTED (uncomment `@ts-expect-error Streams R2` on T25 build): string field fails ValidFills
           badFillsType: everyServicePin.outcomes({
+            // INVERTED: // @ts-expect-error Streams R2: string field fails ValidFills
             fills: "bad",
             value: E.X,
             missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
@@ -641,47 +684,50 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
               Interrupted: E.Y,
             },
           }),
-          // INVERTED (uncomment `@ts-expect-error Streams R2` on T25 build): missing value on "every"
-          missingValue: everyPlainPin.outcomes({
-            fills: "okLog",
-            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-            failure: {
-              Closed: E.Y,
-              Silent: E.Y,
-              Flapping: E.Y,
-              Defect: E.Y,
-              Interrupted: E.Y,
-            },
-          }),
-          // INVERTED (uncomment `@ts-expect-error Streams R2` on T25 build): missing missed on "every"
-          missingMissed: everyPlainPin.outcomes({
-            fills: "okLog",
-            value: E.X,
-            failure: {
-              Closed: E.Y,
-              Silent: E.Y,
-              Flapping: E.Y,
-              Defect: E.Y,
-              Interrupted: E.Y,
-            },
-          }),
-          // INVERTED (uncomment `@ts-expect-error Streams R2` on T25 build): missing fills on "every"
-          missingFills: everyPlainPin.outcomes({
-            value: E.X,
-            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-            failure: {
-              Closed: E.Y,
-              Silent: E.Y,
-              Flapping: E.Y,
-              Defect: E.Y,
-              Interrupted: E.Y,
-            },
-          }),
-          // INVERTED (uncomment `@ts-expect-error Streams R2` on T25 build): missing Silent tag
+          missingValue:
+            // INVERTED: // @ts-expect-error Streams R2: missing value on "every"
+            everyPlainPin.outcomes({
+              fills: "okLog",
+              missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+              failure: {
+                Closed: E.Y,
+                Silent: E.Y,
+                Flapping: E.Y,
+                Defect: E.Y,
+                Interrupted: E.Y,
+              },
+            }),
+          missingMissed:
+            // INVERTED: // @ts-expect-error Streams R2: missing missed on "every"
+            everyPlainPin.outcomes({
+              fills: "okLog",
+              value: E.X,
+              failure: {
+                Closed: E.Y,
+                Silent: E.Y,
+                Flapping: E.Y,
+                Defect: E.Y,
+                Interrupted: E.Y,
+              },
+            }),
+          missingFills:
+            // INVERTED: // @ts-expect-error Streams R2: missing fills on "every"
+            everyPlainPin.outcomes({
+              value: E.X,
+              missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+              failure: {
+                Closed: E.Y,
+                Silent: E.Y,
+                Flapping: E.Y,
+                Defect: E.Y,
+                Interrupted: E.Y,
+              },
+            }),
           missingFeedTag: everyPlainPin.outcomes({
             fills: "okLog",
             value: E.X,
             missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+            // INVERTED: // @ts-expect-error Streams R2: missing Silent tag
             failure: {
               Closed: E.Y,
               Flapping: E.Y,
@@ -689,11 +735,11 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
               Interrupted: E.Y,
             },
           }),
-          // INVERTED (uncomment `@ts-expect-error Streams R2` on T25 build): missing StreamClosedError tag
           missingDeclaredErr: everyServicePin.outcomes({
             fills: "okLog",
             value: E.X,
             missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+            // INVERTED: // @ts-expect-error Streams R2: missing StreamClosedError tag
             failure: {
               Closed: E.Y,
               Silent: E.Y,
@@ -702,11 +748,11 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
               Interrupted: E.Y,
             },
           }),
-          // INVERTED (uncomment `@ts-expect-error Streams R2` on T25 build): pages without catchUp
           pagesWithoutCatchUp: everyPlainPin.outcomes({
             fills: "okLog",
             value: E.X,
             missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+            // INVERTED: // @ts-expect-error Streams R2: pages without catchUp
             pages: { more: E.X, done: E.Y },
             failure: {
               Closed: Flow.ignore,
@@ -719,14 +765,43 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
         }),
       });
 
-    // Inverted (Streams R2): place `@ts-expect-error Streams R2:` on each line below when T25 builds:
-    const badLatestMissed = () => latest.outcomes({ missed: { Unproven: Watcher.E.Gap } });
-    const badLatestFills = () => latest.outcomes({ fills: "log" });
-    const badLatestPages = () => latest.outcomes({ pages: { more: Watcher.E.Got } });
-
-    void badLatestMissed;
-    void badLatestFills;
-    void badLatestPages;
+    // Inverted (Streams R2): uncomment each call and directive below when T25 builds `Root.stream`:
+    // void latest.outcomes({
+    //   value: Watcher.E.Status,
+    //   // @ts-expect-error Streams R2: latest does not allow missed
+    //   missed: { Unproven: Watcher.E.Gap },
+    //   failure: {
+    //     Closed: Flow.ignore,
+    //     Silent: Flow.ignore,
+    //     Flapping: Flow.ignore,
+    //     Defect: Flow.ignore,
+    //     Interrupted: Flow.ignore,
+    //   },
+    // });
+    // void latest.outcomes({
+    //   // @ts-expect-error Streams R2: latest does not allow fills
+    //   fills: "log",
+    //   value: Watcher.E.Status,
+    //   failure: {
+    //     Closed: Flow.ignore,
+    //     Silent: Flow.ignore,
+    //     Flapping: Flow.ignore,
+    //     Defect: Flow.ignore,
+    //     Interrupted: Flow.ignore,
+    //   },
+    // });
+    // void latest.outcomes({
+    //   value: Watcher.E.Status,
+    //   // @ts-expect-error Streams R2: latest does not allow pages
+    //   pages: { more: Watcher.E.Got },
+    //   failure: {
+    //     Closed: Flow.ignore,
+    //     Silent: Flow.ignore,
+    //     Flapping: Flow.ignore,
+    //     Defect: Flow.ignore,
+    //     Interrupted: Flow.ignore,
+    //   },
+    // });
 
     void app({ id: "tp", machines: { w: WatcherMachine } });
     void runtimeSetup;
@@ -801,14 +876,13 @@ describe("Feed.*, Feed.multiplex, Fake.stream, and Story.world Census-clean pins
 
     expectTypeOf(goodLayer).toEqualTypeOf<Layer.Layer<NoticesService, never, Testing.FakeWorld>>();
 
-    const PinMachine = machine(
-      definition({
-        id: "FakePin/Actor",
-        states: ["READY"],
-        events: {},
-      }),
-      ({ S }) => ({ default: S.READY, states: { READY: {} } }),
-    );
+    const PinDef = definition({
+      id: "FakePin/Actor",
+      states: ["READY"],
+      events: {},
+    });
+
+    const PinMachine = machine(PinDef, ({ S }) => ({ default: S.READY, states: { READY: {} } }));
 
     const pinSetup = runtimeSetup({ app: app({ id: "fake-pin", machines: { a: PinMachine } }) });
     const baseStory = Story.app(pinSetup, { id: "fake-pin/base", fixtures: [], runRules: [] });
@@ -824,6 +898,20 @@ describe("Feed.*, Feed.multiplex, Fake.stream, and Story.world Census-clean pins
     expectTypeOf(baseStory.world(downWord)).toEqualTypeOf<typeof baseStory>();
     expectTypeOf(baseMachineStory.world(downWord)).toEqualTypeOf<typeof baseMachineStory>();
     expectTypeOf(Step.world({ words: [downWord] })).toEqualTypeOf(Step.world({ words: [] }));
+    expectTypeOf(
+      samplesOf({
+        id: "fake-pin/samples",
+        story: baseStory,
+        names: { setup: "pinSetup", fixtures: [] },
+        actors: {},
+        servers: {},
+        failures: [downWord],
+        landedFailures: [downWord],
+        controls: [downWord],
+        values: {},
+        steps: (story) => story,
+      }),
+    ).toEqualTypeOf<Testing.Samples<typeof PinDef>>();
     expectTypeOf(
       // @ts-expect-error T25 builds Fake.stream.emit; delete this line when it types
       Fake.stream(goodNoticesContract).emit({ account: "a1" }, { seq: 1, id: "1", body: "a" }),
@@ -853,6 +941,20 @@ describe("Feed.*, Feed.multiplex, Fake.stream, and Story.world Census-clean pins
       fixtures: [],
       runRules: [],
       world: [downWord],
+    });
+    void samplesOf({
+      id: "fake-pin/bad-samples",
+      story: baseStory,
+      names: { setup: "pinSetup", fixtures: [] },
+      actors: {},
+      servers: {},
+      // @ts-expect-error Streams R14: samplesOf refuses non-world strings in failures
+      failures: ["not-a-word"],
+      landedFailures: [],
+      // @ts-expect-error Streams R14: samplesOf refuses non-world strings in controls
+      controls: ["not-a-word"],
+      values: {},
+      steps: (story) => story,
     });
     void hubLayer;
 
@@ -1035,15 +1137,17 @@ describe("isWriteRow exclusion of stream rows (Streams R13, T5)", () => {
       // @ts-expect-error Streams R13: WriteRow has no connection field before narrowing
       void row.connection;
 
-      // INVERTED (Streams R13, T5): uncomment when T25 builds Internals.isWriteRow:
-      // if (Internals.isWriteRow(row)) {
-      //   expectTypeOf(row).toEqualTypeOf<WriteRowType>();
-      //   // @ts-expect-error Streams R13: isWriteRow narrows away stream rows (no connection field)
-      //   void row.connection;
-      //   return row;
-      // }
+      // @ts-expect-error T25 builds Internals.isWriteRow; delete this line when it types
+      if (Internals.isWriteRow(row)) {
+        // INVERTED (Streams R13, T5): uncomment when T25 builds Internals.isWriteRow:
+        // expectTypeOf(row).toEqualTypeOf<WriteRowType>();
+        // @ts-expect-error Streams R13: isWriteRow narrows away stream rows (no connection field)
+        void row.connection;
 
-      return row;
+        return row;
+      }
+
+      return undefined;
     };
 
     expectTypeOf(classifyRow)

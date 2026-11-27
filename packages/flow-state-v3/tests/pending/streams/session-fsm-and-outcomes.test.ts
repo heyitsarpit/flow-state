@@ -650,7 +650,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
     expect(run.evidence.some((e) => e._tag === "ReleaseOverdue")).toBe(true);
     expect(
       run.checkpoints["overdue"]!.read(ref)?.issues.some(
-        (i) => i.code === "ReleaseOverdue" && i.source._tag === "Call",
+        (i) => i.code === "ReleaseOverdue" && i.path.includes("feed"),
       ),
     ).toBe(true);
     expect(run.checkpoints["settled"]!.read(ref)?.issues).toEqual([]);
@@ -742,10 +742,8 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
 
     const disposalInspects: Array<boolean> = [];
 
-    const stopInspect = attachInspector(dispRt, {
-      onEvidence: (ev) => {
-        if (ev._tag === "ReleaseOverdue") disposalInspects.push(true);
-      },
+    const inspector = attachInspector(dispRt, (ev) => {
+      if (ev._tag === "ReleaseOverdue") disposalInspects.push(true);
     });
 
     try {
@@ -762,7 +760,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
           yield* Effect.yieldNow;
           yield* TestClock.adjust(Duration.sum(RuntimeDefaults.disposalBound, Duration.millis(50)));
 
-          const stalledWhileUnreleased = Option.isNone(fiber.pollUnsafe());
+          const stalledWhileUnreleased = fiber.pollUnsafe() === undefined;
 
           Deferred.doneUnsafe(releaseGate, Exit.void);
 
@@ -778,7 +776,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
       expect(disposalInspects.length).toBeGreaterThanOrEqual(1);
     } finally {
       Deferred.doneUnsafe(releaseGate, Exit.void);
-      stopInspect();
+      inspector.dispose();
       expect(Evidence).toBeDefined();
     }
   });
