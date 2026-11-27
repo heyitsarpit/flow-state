@@ -1016,7 +1016,7 @@ tasks
               T1–T6, T13, T15).
     T132
         title       Construction trust: intake
-        status      in_progress
+        status      review
         priority    high
 
 
@@ -1137,7 +1137,7 @@ tasks
             loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@task.V3.T131, @T132]
         satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
@@ -1328,3 +1328,34 @@ tasks
                Adversary (6) 2 accepted (#1, #6), 3 -> nit (#2 `freezeData`, #3 `cachedDecoder`, #5 `sealed`), 1
                rejected/nit (#4 `Symbol.for` proto spoof — intentional cross-copy `Q6` trade-off, `isFrozen` alignment
                nit). Plan outcomes (@plan.Diagnostics.O1, @plan.Runtime.O1): Partial (blocked by 1-6).
+        comment     2026-11-27T07:28:49Z
+            Builder -> Close Reviewer (`0394ef143`, fixes all B1-B6 blockers + 4 nits after `65ea92835`):
+            - Gates at `0394ef143`: `nub run check` (0 errors, 0 warnings, 1229 files),
+              `check:effect`/`check:plans`/`check:references` pass, `lint:rules` pass, `tests/types/` (244/244 pass),
+              `nub run build` + `api-reference --check` + `nub run docs:build` pass, targeted suite (221/221 pass),
+              unpiped `nub run test` (27585 passed, 54 pre-existing T154 + 2 contention timeouts
+              `lanes.test.ts`/`cart-lines.test.ts` passing 12/12 alone; 0 unhandled errors).
+            - B1 (`src/machine.ts`): `decodeReactions` lifts/decodes each `onContext`/`onProps` reaction once and feeds
+              `reactionFindings` + `reactionOf`; verified red->green 1-shot getter runtime test
+              in `authoring-gaps.test.ts`.
+            - B2 (`src/host/check.ts`): `decodePlainRecord` lifts `caseDoor` & `runMatch`, rejects Map/Set/Date/RegExp,
+              enforces `Object.hasOwn` on `cases`, hands `valRecord` to `handler`, wraps `isDoor`; verified red->green
+              in `doors.test.ts`.
+            - B3 (`src/host/emits.ts`): `admitEmitHandlers` lifts/validates handler trees upfront and checks
+              `Object.hasOwn` in `handlerAt`; verified red->green in `runtime-trust.test.ts`.
+            - B4 (`src/host/runtime.ts`, `src/host/owners/failure.ts`): `stoppedRuntimeFailure` puts `FlowError` in `E`
+              alongside `Die` on boot step defects, and `sequenceEffects` always runs `close.join` even if
+              `DisposeRuntime` `admit` throws; verified red->green in `runtime-trust.test.ts`.
+            - B5 (`src/fragment.ts`): passes `Predicate.isFunction(body) ? rooted : body` to `compiledFrom` (`WrongKind`
+              at `["body"]`); verified red->green in `authoring-gaps.test.ts`.
+            - B6 (`src/host/refs.ts`, `src/host/wiring.ts`, `src/host/runtime.ts`): `refInternalsOf` validates
+              `madeOf("ref")` before reading `machine`/`context` once; `faults.test.ts` & `runtime-trust.test.ts` pass.
+            - Nits 1-4: exact option caches in `core/boundary.ts` (`boundary.test.ts`), `made.ts` `Reflect.ownKeys`
+              array hardening + lazy subclass/Date/nested-collection sealing + `Object.isFrozen` (`made.test.ts`), and
+              `construction.ts`/`construction-events.ts` invalid `Flow.state`/`Flow.uncertain(Map)`
+              refusals (`authoring-gaps.test.ts`).
+            - `rg` gates: only delegated `~flow-state/{Story,Subject,Config}` in `src/host/testing/`, 0 Task IDs in
+              `packages/flow-state-v3/`, 0 outside imports in `src/`.
+            - Reviewer focus: `src/host/owners/failure.ts`+`src/host/runtime.ts`
+              (`stoppedRuntimeFailure`/`sequenceEffects`), `src/host/emits.ts` (`admitEmitHandlers`),
+              `src/host/check.ts` (`GuardOutcome`/`ReadRow`), and `src/machine.ts` (`decodeReactions`).
