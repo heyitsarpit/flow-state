@@ -81,6 +81,9 @@ export const makeStreamSignals = (
 
     const verdict = emitGap(next, op, wasResetPending ? "Reset" : "Unproven", deliverTurn);
 
+    if (verdict === "Moved")
+      return { stop: true, refused: false, session: next } satisfies SignalApplyResult;
+
     if (verdict === "Refused" || verdict === "Stopped") {
       failBatchWithDefect(next, op, deliverTurn);
 
@@ -118,6 +121,9 @@ export const makeStreamSignals = (
 
     if (wasResetPending) {
       const verdict = emitGap(next, op, "Reset", deliverTurn);
+
+      if (verdict === "Moved")
+        return { stop: true, refused: false, session: next } satisfies SignalApplyResult;
 
       if (verdict === "Refused" || verdict === "Stopped") {
         failBatchWithDefect(next, op, deliverTurn);

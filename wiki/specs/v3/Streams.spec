@@ -122,7 +122,13 @@ requirements
                 `O.x.refetch(k?)`
                 forgets the target bookmark(s), interrupts active `call`/`catchUpCall` into `World.releasing`, resets
                 `reconnectAttempt = 0`, `reconnectSeries = None`, `reconnectCause = None`, `restoredRetryUsed = false`,
-                clears `"latest"` `row.value`, and enters `Waiting` (if releasing) or `Connecting`.
+                clears `"latest"` `row.value`, and enters `Waiting` (if releasing) or `Connecting`. A refetch, unplace 
+                or
+                other move made by an outcome handler's turn during a delivery wins: the delivering step sees the
+                session's generation change and writes nothing more for the old call 
+                [decided: agent builder 2026-11-28].
+                Why: the delivery's stale copy overwrote the refetched session, so a refetch from a handler reopened
+                nothing. Reverse: queue handler refetches until the delivery step ends.
 
     R7  `ReleaseOverdue`, `disposalEnds`, `callIssues`, and `pagehide` / `bfcache`
         source  @plan.Operations.O4, @plan.Runtime.O6, @spec.Operations, @spec.Host, @task.V3.T25.

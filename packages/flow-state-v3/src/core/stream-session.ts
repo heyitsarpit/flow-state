@@ -251,6 +251,15 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
     return updated;
   };
 
+  const nextCatchUpPage = (
+    session: StreamSession,
+    fields: Omit<Extract<StreamPhase, { readonly _tag: "Repairing" }>, "_tag" | "catchUp">,
+  ) =>
+    tx.putStream({
+      ...session,
+      phase: StreamPhase.Repairing({ ...fields, catchUp: runCatchUp(session, fields.nextCursor) }),
+    });
+
   const catchUpSettled = (session: StreamSession, call: CallId) => {
     if (!StreamPhase.$is("Repairing")(session.phase)) return session;
 
@@ -287,7 +296,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
     setIdleAlarm,
     openSession,
     startRepairing,
-    runCatchUp,
+    nextCatchUpPage,
     catchUpSettled,
     catchUpReleased,
   };

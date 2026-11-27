@@ -25,6 +25,7 @@ import {
 
 export type ChunkDeliveryResult = {
   readonly ok: boolean;
+  readonly moved: boolean;
   readonly session: StreamSession;
 };
 
@@ -74,6 +75,16 @@ export const makeStreamDelivery = (
 
   const { releasePhaseCalls, clearSessionAlarms } = sessions;
 
+  const movedBy = (session: StreamSession, verdict: ReturnType<StreamTurnDeliver>) => {
+    if (verdict === "Refused" || verdict === "Stopped") return verdict;
+
+    const current = tx.world().streams.get(session.id);
+
+    return current === undefined || current.generation !== session.generation
+      ? ("Moved" as const)
+      : verdict;
+  };
+
   const mapAndDeliver = (
     session: StreamSession,
     mapping: Mapping,
@@ -86,7 +97,7 @@ export const makeStreamDelivery = (
     const actor = session.target.actor;
 
     if (Option.isNone(mapping.from))
-      return deliverTurn(actor, session.target.subject, mapping.event, {});
+      return movedBy(session, deliverTurn(actor, session.target.subject, mapping.event, {}));
 
     const mapped = callSlot(mapping.from.value, value, {
       input: session.input,
@@ -106,7 +117,40 @@ export const makeStreamDelivery = (
       return "Refused" as const;
     }
 
-    return deliverTurn(actor, session.target.subject, mapping.event, mapped.success);
+    return movedBy(
+      session,
+      deliverTurn(actor, session.target.subject, mapping.event, mapped.success),
+    );
+  };
+
+  const deliverMapped = (
+    session: StreamSession,
+    op: StreamOp,
+    mapping: Mapping,
+    // FLOW_STATE_ALLOW_UNKNOWN: stream item or page delivered through contract mapping.
+    value: unknown,
+    deliverTurn: StreamTurnDeliver,
+  ) => {
+    const verdict = mapAndDeliver(session, mapping, value, deliverTurn);
+
+    if (verdict === "Moved") return "Moved" as const;
+
+    if (verdict === "Refused" || verdict === "Stopped") {
+      failBatchWithDefect(session, op, deliverTurn);
+
+      return "Failed" as const;
+    }
+
+    if (verdict === "Denied" && StreamTarget.$is("ActorHolder")(session.target))
+      tx.act(
+        Act.DeliveryDenied({
+          actor: session.target.actor,
+          operation: session.operation,
+          event: mapping.event,
+        }),
+      );
+
+    return "Delivered" as const;
   };
 
   const emitGap = (
@@ -335,31 +379,23 @@ export const makeStreamDelivery = (
       deliverStoreEveryChunk(sNext, op, val);
       tx.putStream(sNext);
 
-      return { ok: true, session: sNext } satisfies ChunkDeliveryResult;
+      return { ok: true, moved: false, session: sNext } satisfies ChunkDeliveryResult;
     }
 
     if (Option.isNone(op.value)) {
       tx.putStream(sNext);
 
-      return { ok: true, session: sNext } satisfies ChunkDeliveryResult;
+      return { ok: true, moved: false, session: sNext } satisfies ChunkDeliveryResult;
     }
 
-    const verdict = mapAndDeliver(sNext, op.value.value, val, deliverTurn);
+    const delivered = deliverMapped(sNext, op, op.value.value, val, deliverTurn);
 
-    if (verdict === "Refused" || verdict === "Stopped") {
-      failBatchWithDefect(sNext, op, deliverTurn);
-
-      return { ok: false, session: sNext } satisfies ChunkDeliveryResult;
-    }
-
-    if (verdict === "Denied")
-      tx.act(
-        Act.DeliveryDenied({
-          actor: sNext.target.actor,
-          operation: sNext.operation,
-          event: op.value.value.event,
-        }),
-      );
+    if (delivered !== "Delivered")
+      return {
+        ok: delivered === "Moved",
+        moved: delivered === "Moved",
+        session: sNext,
+      } satisfies ChunkDeliveryResult;
 
     if (advanceBookmark) {
       const posVal = readPositionCursor(op, val);
@@ -374,7 +410,7 @@ export const makeStreamDelivery = (
 
     tx.putStream(sNext);
 
-    return { ok: true, session: sNext } satisfies ChunkDeliveryResult;
+    return { ok: true, moved: false, session: sNext } satisfies ChunkDeliveryResult;
   };
 
   const deliverLatestChunk = (
@@ -409,27 +445,19 @@ export const makeStreamDelivery = (
     }));
 
     if (!suppressed && Option.isSome(op.value)) {
-      const verdict = mapAndDeliver(updated, op.value.value, val, deliverTurn);
+      const delivered = deliverMapped(updated, op, op.value.value, val, deliverTurn);
 
-      if (verdict === "Refused" || verdict === "Stopped") {
-        failBatchWithDefect(updated, op, deliverTurn);
-
-        return { ok: false, session: updated } satisfies ChunkDeliveryResult;
-      }
-
-      if (verdict === "Denied" && StreamTarget.$is("ActorHolder")(updated.target))
-        tx.act(
-          Act.DeliveryDenied({
-            actor: updated.target.actor,
-            operation: updated.operation,
-            event: op.value.value.event,
-          }),
-        );
+      if (delivered !== "Delivered")
+        return {
+          ok: delivered === "Moved",
+          moved: delivered === "Moved",
+          session: updated,
+        } satisfies ChunkDeliveryResult;
     }
 
     tx.putStream(updated);
 
-    return { ok: true, session: updated } satisfies ChunkDeliveryResult;
+    return { ok: true, moved: false, session: updated } satisfies ChunkDeliveryResult;
   };
 
   const shouldReconnectError = (
@@ -450,6 +478,7 @@ export const makeStreamDelivery = (
     emitGap,
     emitFailure,
     mapAndDeliver,
+    deliverMapped,
     enterReconnectingOrFlapping,
     enterDown,
     failBatchWithDefect,

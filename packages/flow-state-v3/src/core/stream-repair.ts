@@ -1,5 +1,4 @@
 import { Option, Predicate, Result } from "effect";
-import { Act } from "./evidence-of.ts";
 import { CallResult } from "./input.ts";
 import { FeedFailure } from "./rows.ts";
 import {
@@ -45,13 +44,13 @@ export const makeStreamRepair = (
   delivery: StreamDelivery,
 ) => {
   const { readBookmark, writeBookmark } = bookmarks;
-  const { clearSessionAlarms, releaseActiveCall, setIdleAlarm, runCatchUp } = sessions;
+  const { clearSessionAlarms, releaseActiveCall, setIdleAlarm, nextCatchUpPage } = sessions;
 
   const {
     shouldReconnectError,
     enterDown,
     enterReconnectingOrFlapping,
-    mapAndDeliver,
+    deliverMapped,
     failBatchWithDefect,
     deliverEveryChunk,
     emitGap,
@@ -122,24 +121,10 @@ export const makeStreamRepair = (
     if (rawItems.length === 0) return Option.some(workingSession);
 
     if (Option.isSome(op.pages) && StreamTarget.$is("ActorHolder")(workingSession.target)) {
-      const verdict = mapAndDeliver(workingSession, op.pages.value, rawItems, deliverTurn);
-
-      if (verdict === "Refused" || verdict === "Stopped") {
-        failBatchWithDefect(workingSession, op, deliverTurn);
-
-        return Option.none<StreamSession>();
-      }
-
-      if (verdict === "Denied")
-        tx.act(
-          Act.DeliveryDenied({
-            actor: workingSession.target.actor,
-            operation: workingSession.operation,
-            event: op.pages.value.event,
-          }),
-        );
-
-      return Option.some(workingSession);
+      return deliverMapped(workingSession, op, op.pages.value, rawItems, deliverTurn) ===
+        "Delivered"
+        ? Option.some(workingSession)
+        : Option.none<StreamSession>();
     }
 
     let current = workingSession;
@@ -147,21 +132,12 @@ export const makeStreamRepair = (
     for (const item of rawItems) {
       const out = deliverEveryChunk(current, op, item, deliverTurn, false);
 
-      if (!out.ok) return Option.none<StreamSession>();
+      if (!out.ok || out.moved) return Option.none<StreamSession>();
       current = out.session;
     }
 
     return Option.some(current);
   };
-
-  const nextPage = (
-    session: StreamSession,
-    fields: Omit<Extract<StreamPhase, { readonly _tag: "Repairing" }>, "_tag" | "catchUp">,
-  ) =>
-    tx.putStream({
-      ...session,
-      phase: StreamPhase.Repairing({ ...fields, catchUp: runCatchUp(session, fields.nextCursor) }),
-    });
 
   const replayBufferedItems = (
     liveSession: StreamSession,
@@ -219,6 +195,8 @@ export const makeStreamRepair = (
     if (gapKind !== undefined) {
       const verdict = emitGap(liveSession, op, gapKind, deliverTurn);
 
+      if (verdict === "Moved") return;
+
       if (verdict === "Refused" || verdict === "Stopped") {
         failBatchWithDefect(liveSession, op, deliverTurn);
 
@@ -258,7 +236,7 @@ export const makeStreamRepair = (
         ? Option.some(page.next)
         : Option.none<string>();
 
-    nextPage(workingSession, {
+    nextCatchUpPage(workingSession, {
       call: repairPhase.call,
       nextCursor,
       through: Option.isSome(through) ? through : repairPhase.through,
@@ -285,7 +263,7 @@ export const makeStreamRepair = (
     }
 
     if (parsed.tag === "Done" && repairPhase.overflowed) {
-      nextPage(workingSession, {
+      nextCatchUpPage(workingSession, {
         call: repairPhase.call,
         nextCursor: Option.none(),
         through: parsed.lastPos,
