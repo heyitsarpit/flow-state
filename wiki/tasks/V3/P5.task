@@ -194,6 +194,28 @@ tasks
               Pinned two-sided under @convention.public-types (PT7).
             - Correctness: @spec.Streams applies in full (fixture apps, Story plus the Story of the wrong ending,
               two-sided type pins, a Story of the wrong ending per new runtime rule).
+        comment     2026-11-27T16:49:06Z
+            Requirements complete at `1f420eaf0`: 29 red tests (@spec.Streams `R1`–`R16`, `I1`–`I11`, `T1`–`T6`), 9
+            pending step-11 fixture files, and 35 `@ts-expect-error` / 12 `expectTypeOf` pins
+            in `code:packages/flow-state-v3/tests/types/streams.test-d.ts`.
+
+            - **Builder start & defaults:** Read `code:wiki/specs/v3/Streams.md` §4–5 first; implement
+              `contract-streams.ts`, `core/streams.ts`, `host/streams.ts`, `Fake.stream`, `FORMAT = 8` bookmarks, and
+              `StoreListen`; treat @spec.Streams.Q5 (`A`) and @spec.Streams.Q6 (`B`) as active defaults
+              until overridden.
+            - **Promotion map:** Promote `code:packages/flow-state-v3/fixtures/*/pending/*.ts` and
+              `code:packages/flow-state-v3/tests/pending/streams/*.ts` permanently; drop `pending` exclusions in
+              `code:vite.config.ts` and `code:packages/flow-state-v3/tsconfig.json`; remove `T25 builds` limit
+              directives in `streams.test-d.ts` and restore `@ts-expect-error` on `missingKeyGet`/`latestNoBookmark`.
+            - **Key seams & traps:** Resolve `AckStreamPull` in `sliceEnd()` AFTER `publication.publish()`; draft inner
+              `world.placements` once per `placeScopes`; export `isWriteRow` and `openStoreListen` via
+              `src/host/internals.ts` (`no-restricted-imports`); keep `Census` `ErasedIn = never` without
+              widening `TestingWorldWordMember`.
+            - **Verification & proofs:** `FLOW_PENDING=1 vp test run` on `tests/pending/streams` = `0/29` red; `vp lint`
+              clean of lint-bomb/flow-state traps across all 14 pending files; `nub run check` = `0/0`; `tests/types/` =
+              `260/260` pass (baseline `nub run test` has 54 pre-existing @task.V3.T154 failures in 8 CLI/catalog
+              files); real EventSource/ReadableStream/`Feed.multiplex` paths mocked at host boundaries in pending
+              step-11 proofs across all 7 apps + `UnplacedStream`.
     T24
         title       Entity store
         status      draft
