@@ -4,31 +4,22 @@ import { admitted } from "../core/intake.ts";
 import { RuntimeDefaults, TIMER_LIMIT_MS } from "../core/defaults.ts";
 import { makeScheduleSteps } from "./owners/schedule-steps.ts";
 import { Operation, operationOf } from "../core/compiled.ts";
-import { storeStreamOperationOf } from "../compiled-parts.ts";
 import { defect } from "../core/defect.ts";
 import type { Values } from "../core/compiled.ts";
 import { type CleanupOf, Evidence } from "../core/evidence.ts";
 import { admit, endedBy, isDisposed, isStopped, Verdict } from "../core/life.ts";
-import {
-  type CallResult,
-  type Env,
-  Input,
-  type Machines,
-  owesServe,
-  step,
-  stopped,
-} from "../core/step.ts";
+import { type Env, Input, type Machines, owesServe, step, stopped } from "../core/step.ts";
 import { Touched } from "../core/tx.ts";
 import { joinScopes, type Scopes } from "../core/scopes.ts";
 import { type CallId, Command, emptyWorld, type World } from "../core/world.ts";
-import type { StreamTarget } from "../core/stream-world.ts";
 import { flowError, lifeRejection, raise } from "../error.ts";
 import { makeEdge } from "./edge.ts";
 import { Ending, type Owner, sleepUntil } from "./owners/owners.ts";
-import { resultOf, sourceEndOf } from "./call-result.ts";
+import { resultOf } from "./call-result.ts";
 import { workOfCall } from "../core/call-work.ts";
 import { ConnectionRestored, Host, type Platform } from "./host.ts";
-import { streamCatchUpEffect, streamPullEffect, type StoreListenerCallbacks } from "./streams.ts";
+import { makePagehideCalls } from "./pagehide-calls.ts";
+import { makeStreamDriver } from "./stream-driver.ts";
 import { type Publication, unpublished } from "./publication.ts";
 import type { Store } from "./store.ts";
 
@@ -120,30 +111,13 @@ export const makeDriver = (options: {
   // lane, or a read's first holder; a failed cleanup's issue names it.
   const workOfTask = new Map<string, CleanupOf>();
   const activeCalls = new Map<string, CallId>();
-  const streamCallIds = new Set<CallId>();
-  const pagehideStreamCalls = new Set<CallId>();
-  const pagehideCalls = new Map<CallId, Option.Option<CallResult>>();
-  const pagehidePendingCleanups = new Set<string>();
-  const pendingStreamAcks: Array<Deferred.Deferred<void>> = [];
-  const storeListeners = new Map<string, StoreListenerCallbacks>();
   let onlineSubscribed = false;
   const isOpenLife = () => Verdict.$is("Run")(admit(world.life, Input.Run()));
 
-  const resolveStreamAcks = () => {
-    for (const ack of pendingStreamAcks.splice(0)) Deferred.doneUnsafe(ack, Exit.void);
-  };
-
-  const drainPagehideCalls = (clearCancelling: boolean) => {
-    if (clearCancelling) {
-      pagehidePendingCleanups.clear();
-      pagehideStreamCalls.clear();
-    }
-
-    for (const [id, result] of Array.from(pagehideCalls))
-      if (Option.isSome(result)) {
-        if (pagehideCalls.delete(id)) input(Input.Settled({ call: id, result: result.value }));
-      } else if (clearCancelling) pagehideCalls.delete(id);
-  };
+  const pagehide = makePagehideCalls({
+    settle: (call, result) => input(Input.Settled({ call, result })),
+    resumed: (calls) => input(Input.PageResumed({ calls })),
+  });
 
   const call = (
     kind: "read" | "write",
@@ -163,52 +137,27 @@ export const makeDriver = (options: {
     owner.fork(key, provided(Effect.suspend(effect)), (ending) => {
       activeCalls.delete(key);
       workOfTask.delete(key);
-      pagehidePendingCleanups.delete(key);
-      streamCallIds.delete(id);
+      streams.ended(id);
       const result = resultOf(kind)(ending);
-      const ph = pagehideCalls.get(id);
 
-      if (ph === undefined) {
+      if (!pagehide.ended(key, id, result, isOpenLife()))
         input(Input.Settled({ call: id, result }));
-
-        return;
-      }
-
-      if (!isOpenLife()) {
-        if (pagehideCalls.delete(id)) input(Input.Settled({ call: id, result }));
-
-        return;
-      }
-
-      pagehideCalls.set(id, Option.some(result));
     });
   };
+
+  const streams = makeStreamDriver({
+    world: () => world,
+    operationAt,
+    call: (id, effect) => call("read", work, id, effect),
+    input: (next) => input(next),
+    offer: (next, what) => offer(next, what),
+    runs: (next) => Verdict.$is("Run")(admit(world.life, next)),
+  });
 
   // A task that only wakes the core when it runs to its end: a sleep or a yield.
   // FLOW_STATE_ALLOW_UNKNOWN: whatever the task returns, which only its end matters.
   const onDone = (then: () => void) => (ending: Ending<unknown>) => {
     if (Ending.$is("Done")(ending)) then();
-  };
-
-  const streamOperationAt = (
-    machine: Option.Option<string>,
-    store: Option.Option<string>,
-    operation: string,
-  ) => {
-    if (Option.isSome(machine))
-      return Operation.$match(operationAt(machine.value, operation), {
-        Stream: (op) => op,
-        Write: () => defect(`${machine.value}.${operation} is not a stream`),
-        Read: () => defect(`${machine.value}.${operation} is not a stream`),
-      });
-
-    if (Option.isSome(store))
-      return (
-        world.storeOperations.get(store.value) ??
-        defect(`no store listener ${store.value} for ${operation}`)
-      );
-
-    return defect(`stream command ${operation} has neither machine nor store target`);
   };
 
   const perform = (command: Command) =>
@@ -232,17 +181,7 @@ export const makeDriver = (options: {
           Stream: () => defect(`${machine}.${operation} is not a read`),
         }),
       Interrupt: ({ call }) => {
-        const ph = pagehideCalls.get(call);
-
-        if (ph === undefined) {
-          work.cancel(`call/${call}`);
-
-          return;
-        }
-
-        if (pagehideCalls.delete(call) && Option.isSome(ph))
-          input(Input.Settled({ call, result: ph.value }));
-        else work.cancel(`call/${call}`);
+        if (!pagehide.interrupted(call)) work.cancel(`call/${call}`);
       },
       // The one wake replaces the last: a deadline past the host timer's limit would fire at once,
       // and the core never sets one.
@@ -257,52 +196,11 @@ export const makeDriver = (options: {
       Sleep: () => work.cancel("alarm"),
       Persist: ({ due, refused }) => edge.accept(due, refused),
       Write: ({ writes, marks, tickets, refused }) => edge.write(writes, marks, tickets, refused),
-      OpenStream: ({
-        session,
-        generation,
-        call: id,
-        attempt,
-        machine,
-        store,
-        operation,
-        input: given,
-        from,
-      }) => {
-        const op = streamOperationAt(machine, store, operation);
-        streamCallIds.add(id);
-        call("read", work, id, () =>
-          streamPullEffect(
-            op,
-            given,
-            from,
-            attempt,
-            (items, ack) => input(Input.StreamBatch({ session, generation, call: id, items, ack })),
-            (exit) =>
-              Option.match(sourceEndOf(exit), {
-                onNone: () => false,
-                onSome: (result) => {
-                  input(Input.StreamEnded({ session, generation, call: id, result }));
-
-                  return true;
-                },
-              }),
-          ),
-        );
-      },
-      RunCatchUp: ({ call: id, machine, store, operation, input: given, from, next }) => {
-        const op = streamOperationAt(machine, store, operation);
-        streamCallIds.add(id);
-        call("read", work, id, () => streamCatchUpEffect(op, given, from, next));
-      },
-      AckStreamPull: ({ ack }) => {
-        pendingStreamAcks.push(ack);
-      },
-      DeliverStoreBatch: ({ listenerId, items }) => {
-        storeListeners.get(listenerId)?.onBatch(items);
-      },
-      NotifyStoreGap: ({ listenerId, reason }) => {
-        storeListeners.get(listenerId)?.onGap(reason);
-      },
+      OpenStream: streams.open,
+      RunCatchUp: streams.catchUp,
+      AckStreamPull: streams.ack,
+      DeliverStoreBatch: streams.deliverStore,
+      NotifyStoreGap: streams.storeGap,
     });
 
   // One freezer for the Runtime's life, so a part it froze once is never walked again.
@@ -320,8 +218,7 @@ export const makeDriver = (options: {
     touched = Option.none();
     inbox.length = 0;
     asked.length = 0;
-    resolveStreamAcks();
-    storeListeners.clear();
+    streams.stop();
     Result.try(() => publication.final(Option.none(), world.life));
     Deferred.doneUnsafe(disposed, Exit.die(defect));
   };
@@ -399,7 +296,7 @@ export const makeDriver = (options: {
     if (isDisposed(world.life)) {
       pending.emitted.length = 0;
       pending.finished.length = 0;
-      resolveStreamAcks();
+      streams.resolveAcks();
 
       return publication.final(Option.some(world), world.life);
     }
@@ -409,7 +306,7 @@ export const makeDriver = (options: {
     pending.touched.clear();
     pending.emitted.length = 0;
     pending.finished.length = 0;
-    resolveStreamAcks();
+    streams.resolveAcks();
     inbox.push(...asked.splice(0));
   };
 
@@ -472,7 +369,7 @@ export const makeDriver = (options: {
   };
 
   const closePagehideCallsIfLeavingOpen = (wasOpen: boolean) => {
-    if (wasOpen && !isOpenLife() && !isStopped(world.life)) drainPagehideCalls(true);
+    if (wasOpen && !isOpenLife() && !isStopped(world.life)) pagehide.drain(true);
   };
 
   // Runs each queued input's step in order until the inbox is empty or a turn stops the Runtime.
@@ -549,7 +446,7 @@ export const makeDriver = (options: {
   };
 
   const offer = (next: Input, what: string) => {
-    drainPagehideCalls(true);
+    pagehide.drain(true);
     check(next, what);
     input(next);
   };
@@ -606,7 +503,7 @@ export const makeDriver = (options: {
           ? admitted(event.walk, event.names, payload)
           : Option.none<Values>();
 
-      drainPagehideCalls(true);
+      pagehide.drain(true);
       check(Input.Send({ actor, tag, payload }), `send ${tag} to ${actor.name}`);
 
       // An internal, unknown or invalid event throws InvalidEvent and starts no turn.
@@ -626,65 +523,12 @@ export const makeDriver = (options: {
     // The work a failed cleanup ran for, by where it ran: a call's actor and operation, or none.
     workAt: (at: ReadonlyArray<string>) => Option.fromUndefinedOr(workOfTask.get(at.at(-1) ?? "")),
     // Interrupts currently active operation calls on pagehide so cleanups run best-effort before tab death.
-    interruptCalls: () => {
-      for (const [key, id] of Array.from(activeCalls)) {
-        pagehidePendingCleanups.add(key);
-
-        if (streamCallIds.has(id)) pagehideStreamCalls.add(id);
-
-        if (!pagehideCalls.has(id)) pagehideCalls.set(id, Option.none());
-        work.cancel(key);
-      }
-    },
-    resumeAfterPagehide: () => {
-      const resumed = Array.from(pagehideStreamCalls);
-      pagehideStreamCalls.clear();
-
-      if (resumed.length > 0) input(Input.PageResumed({ calls: resumed }));
-      drainPagehideCalls(true);
-    },
-    hasPagehideCleanups: () => pagehidePendingCleanups.size > 0,
-    isPagehideCancel: (at: ReadonlyArray<string>) => pagehidePendingCleanups.has(at.at(-1) ?? ""),
-    openStoreListen: (req: {
-      readonly target: Extract<StreamTarget, { readonly _tag: "StoreListen" }>;
-      // FLOW_STATE_ALLOW_UNKNOWN: store listener takes a validated StreamContract object.
-      readonly stream: unknown;
-      readonly input: Values;
-      readonly callbacks: StoreListenerCallbacks;
-    }) => {
-      const compiled = storeStreamOperationOf(req.stream);
-      const parsed = admitted(compiled.walk.input, compiled.inputFields, req.input);
-
-      if (Option.isNone(parsed))
-        return raise(
-          flowError([
-            {
-              code: "InvalidUsage",
-              path: ["openStoreListen", compiled.contract],
-              details: { reason: "Arguments", name: "input" },
-            },
-          ]),
-        );
-
-      storeListeners.set(req.target.listenerId, req.callbacks);
-      offer(
-        Input.OpenStoreListen({ target: req.target, compiled, input: parsed.value }),
-        `openStoreListen ${req.target.listenerId}`,
-      );
-
-      return {
-        stop: () =>
-          Effect.sync(() => {
-            if (
-              Verdict.$is("Run")(
-                admit(world.life, Input.CloseStoreListen({ listenerId: req.target.listenerId })),
-              )
-            )
-              input(Input.CloseStoreListen({ listenerId: req.target.listenerId }));
-            storeListeners.delete(req.target.listenerId);
-          }),
-      };
-    },
+    interruptCalls: () =>
+      pagehide.hide(Array.from(activeCalls), streams.isStreamCall, (key) => work.cancel(key)),
+    resumeAfterPagehide: pagehide.resume,
+    hasPagehideCleanups: pagehide.hasCleanups,
+    isPagehideCancel: (at: ReadonlyArray<string>) => pagehide.isCancel(at.at(-1) ?? ""),
+    openStoreListen: streams.openStoreListen,
   };
 };
 
