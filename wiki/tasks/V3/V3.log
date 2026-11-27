@@ -503,3 +503,11 @@ note 2026-11-27T00:38:40Z
     T148 close re-review (b8ad9fd48, 18 min SHA-verified): ISSUES (4 blockers: mutable world.lanes in snapshot backing,
     final(None) missing shareSnapshotBacking, quarantined memory vs instances, reloaded UnknownEnding origin). Ruling
     (B4): add backwards-compatible optional origin on UnknownEnding (keep FORMAT 7). Routing fix round 2.
+
+note 2026-11-27T00:54:39Z
+    T148 fix round 2 handed over in review at 67fc4032f (code 274355b27, 15 min; 0 err/0 warn, 243/243 typecheck,
+    27536/58-T154/0-unhandled, Chrome 52/52); sending SHA-verified targeted close re-review 2.
+
+note 2026-11-27T01:00:50Z
+    T148 (T149-T152) PASS at 274355b27 (close re-review 2: 6 min SHA-verified; total 368 min logged in velocity.csv):
+    done; page T148-plan-to-types-parity written. All P4 Order slices complete; starting P4 completion audit.

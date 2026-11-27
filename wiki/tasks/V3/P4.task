@@ -3029,7 +3029,7 @@ tasks
 
     T148
         title       Slice: Plan-to-types parity
-        status      review
+        status      done
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -3449,10 +3449,30 @@ tasks
             6. Reviewer focus: immutable `actorLanesOf` + unified `idleBacking`/`withLifecycle` across
                `snapshot.ts`/`publication.ts`, and optional `origin` persistence preserving both Format-7
                `Outcome.unknown` and legacy `ReadBack`.
+        comment     2026-11-27T00:59:50Z
+            Close re-review 2 (274355b27 / HEAD 67fc4032f): PASS (0 blockers; 2 pre-existing nits; 0 code drift; hygiene
+            clean). Checks: `nub run check` 0 err/0 warn (1211 files, `effect-tsgo`, `plan-coverage` 89/89); typecheck
+            243/243; targeted runtime 217/217, `tests/restore/` 175/175, `record-work`/`admit-work`/`faults` 2/2.
+            Verified B1-B4 + nits:
+            - B1: `snapshot.ts#actorLanesOf` + `lanes.ts#laneViewFrom` isolate live `check()`
+              snapshots (`placements-and-check.test.ts`).
+            - B2: `snapshot.ts#withLifecycle` + `publication.ts#final` preserve stopped `check()`
+              backing (`runtime.test.ts:558-559`).
+            - B3: `snapshot.ts#idleBacking` + quarantined `shownState`/`shownMemory` match fresh
+              instances (`placements-and-check.test.ts`).
+            - B4: optional `origin` (`record-shape.ts`, `record-work.ts`, `admit-work.ts`, `ledger.ts`, FORMAT 7
+              `f8gv43` per `V3.log:504-505` ruling) preserves `Outcome.unknown` on
+              reload (`operations-endings.test.ts`).
+            - Nits fixed: `mergedRow`, `contract-reads.ts:2` cycle, `mergeTimerView`, `cells.test.ts`,
+              `Operations.spec:852`. Plan outcomes delivered: @plan.Operations.O3, @plan.Operations.O6,
+              @plan.Machines.O4, @plan.Machines.O5, @spec.Schedules.R8, @spec.Types (PT1-PT8, Q10-Q11). Sidecar
+              `cfe72450` (blind): #2-#4/#6/#7-hygiene confirmed; pre-existing nits `publication.ts:53-61` (`reuse`
+              visible-only) & `Operations.spec:727` (`ENDINGS.unknown`); #5 (`FORMAT` 7 digest) cleared by
+              ruling (`V3.log:504-505`).
 
     T149
         title       Unknown endings by reason and the whole mapper context
-        status      review
+        status      done
         priority    high
         parent      [@T148]
 
@@ -3491,7 +3511,7 @@ tasks
               Requirements covered and the Invariants checked after every step.
     T150
         title       Write rows complete and typed, and a typed row lookup
-        status      review
+        status      done
         priority    high
         parent      [@T148]
 
@@ -3547,7 +3567,7 @@ tasks
             keeps one key per operation, so a keyed read's other rows may be lost.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
-        status      review
+        status      done
         priority    high
         parent      [@T148]
 
@@ -3587,7 +3607,7 @@ tasks
             code:packages/flow-state-v3/src/core/schedules.ts#rechecked passes only the root.
     T152
         title       Read placements typed and pinned, and the loose public types closed
-        status      review
+        status      done
         priority    high
         parent      [@T148]
         description
