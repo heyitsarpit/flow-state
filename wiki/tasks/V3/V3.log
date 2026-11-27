@@ -517,3 +517,7 @@ note 2026-11-27T03:15:21Z
     [decided: user 2026-11-27] Resumed P5: @proposal.tab-takeover holds only @task.V3.T27/@task.V3.T28 and
     @proposal.react-instrumentation-bippy holds only @task.V3.T30/@task.V3.T49. Running awake Safari 52/52 check then P5
     R48 breakdown review.
+
+note 2026-11-27T03:16:42Z
+    Awake Safari 26.6 --attended PASS at 274355b27: 52/52 (4 files, 34.4s; [hide-timing] 200=15.00us/actor,
+    strictIDB=7.00ms). Starting P5 R48 breakdown review (pro + 2 flash sidecars).
