@@ -440,6 +440,21 @@ tasks
               `@ts-expect-error` (`53` `T25 builds`) + `37` `expectTypeOf`. Ready for Phase 2 build
               (`samples.ts:46-48,76-78` `WorldWord | StreamWord`, `RuntimeDefaults.streamIdleGrace`,
               `internals.ts` seam).
+        comment     2026-11-27T18:48:37Z
+            PASS (requirements re-review 4) on `afae84f45` (`51cae47fa`): both blockers from `3e8e78a19` are cleanly
+            resolved with 0 remaining issues, ready for Phase 2 build.
+
+            - **`Diagnostic.path` assertions fixed:** `contract-and-intake.test.ts:476-481` (`"placement feed"`,
+              `"placement eachFeed"`) and `session-fsm-and-outcomes.test.ts:654-656` (`Predicate.isString(p) &&
+              p.startsWith("call feed")`) match `snapshot.ts:96` / `world.ts:233-234`.
+            - **`streams.test-d.ts` `paired-refusals` & `TS2578` fixed:** standalone single-line `void
+              everyPlainPin.outcomes(...)` (`:684-691`) and `void latest.outcomes(...)` (`:736-741`) statements
+              alongside `everyServicePin.outcomes(...)` / `everyPlainPin.outcomes(...)` property pins (`:695,705,717`)
+              pair cleanly against positive `expectTypeOf` assertions without `unplaced`, `unpaired`, or multi-line
+              `TS2578` drift when `INVERTED` & `oxlint-disable` lift.
+            - **Verified checks:** `nub run check` (`0` errors/warnings), `tests/types/ --typecheck.only` (`261/261`
+              pass), and `FLOW_PENDING=1` on both touched test suites (`0/12` red strictly on `stream`/`v3.stream is not
+              a function`).
     T24
         title       Entity store
         status      draft
