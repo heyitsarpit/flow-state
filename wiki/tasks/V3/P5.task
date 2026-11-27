@@ -522,6 +522,11 @@ tasks
               review: pageshow drop accepted and fixed; clean end self-interrupt accepted and fixed (awaitCall);
               Success-after-report and pagehide-window low risk, noted. Style review: weak assert and pull gate
               accepted; boolean protocol, judge reuse and comments rejected.
+        comment     2026-11-27T21:56:24Z
+            Large files are split where a real seam between concerns exists, so nub run check returns to 0 warnings; a
+            file with no honest seam stays whole and its reason goes in the hand-over for the user
+            [decided: agent orchestrator 2026-11-28]. Why: the Epic requires zero warnings, and a split without a seam
+            breaks lint-bomb's cohesion rule. Reverse: accept the warnings per tools/lint-bomb/FLOW-STATE.md.
     T24
         title       Entity store
         status      draft

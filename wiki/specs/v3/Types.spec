@@ -711,7 +711,11 @@ invariants
         `provided`; the mint, `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in `core/boundary.ts`; the
         made-value door's kind brand and card (`made.ts#describe`, `made.ts#madeOf`); the Diagnostic's one class,
         whose type is the union narrowed by code (`error.ts`); and `compiled.ts#durationOf`, since Effect's
-        `Duration.fromInput` takes no unknown value. `refs.ts`'s `slotRefs` joins the list or goes once its spike is
+        `Duration.fromInput` takes no unknown value; and `stream-rows.ts#failureOfSession`, where a stream
+        session's erased failure becomes its row's `failure`, typed by the contract's token
+        [decided: agent builder 2026-11-28]. Why: the core keeps every contract's failure erased and the public
+        `AnyRow` pins its rows unwidened, so the row is typed once here. Reverse: widen `AnyRow` to an erased
+        stream row. `refs.ts`'s `slotRefs` joins the list or goes once its spike is
         run (Q12). `provided` serves `runPromise` too. The list is of `src/` production files, not `tests/` or
         `fixtures/`. [@R13] [decided: agent builder 2026-11-25] Why: each of the four added holds one class of cast
         no named crossing absorbs; `run-promise.ts#admitted` reuses `provided`. Reverse: absorb them into `door`.

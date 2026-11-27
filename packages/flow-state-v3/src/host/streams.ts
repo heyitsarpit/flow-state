@@ -7,6 +7,7 @@ import {
 } from "../contract-streams.ts";
 import type { Operation, Values } from "../core/compiled.ts";
 import { RuntimeDefaults } from "../core/defaults.ts";
+import { builder, entry } from "../entry.ts";
 import { StreamBatchItem, type StreamTarget } from "../core/world.ts";
 import {
   type MultiplexConfig,
@@ -43,9 +44,14 @@ export namespace Feed {
  * for Flow streams.
  */
 export const Feed = {
-  ...PureFeed,
-  callback: Stream.callback,
-  multiplex: multiplexHub,
+  live: entry("Feed.live", PureFeed.live),
+  ping: PureFeed.ping,
+  down: builder("Feed.down", PureFeed.down),
+  more: entry("Feed.more", PureFeed.more),
+  done: entry("Feed.done", PureFeed.done),
+  gone: entry("Feed.gone", PureFeed.gone),
+  callback: builder("Feed.callback", Stream.callback),
+  multiplex: builder("Feed.multiplex", multiplexHub),
 };
 
 const toSignalBatchItem = (

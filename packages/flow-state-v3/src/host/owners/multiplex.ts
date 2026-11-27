@@ -59,7 +59,7 @@ export type MultiplexKeySchema<K> =
 
 type MultiplexConnectFn<K, A, E, Pos, R> = (
   context: MultiplexConnectContext<K, A, E, Pos>,
-) => Effect.Effect<ErasedEffectValue, ErasedEffectValue, R | ScopeNs.Scope>;
+) => Effect.Effect<ErasedEffectValue, E, R | ScopeNs.Scope>;
 
 /**
  * Configuration passed to `Feed.multiplex`.
@@ -75,11 +75,6 @@ type KeyBucket<K, A, E, Pos> = {
   readonly key: K;
   readonly queues: Set<Queue.Queue<A | FeedSignal<Pos>, E | Cause.Done>>;
 };
-
-const providedConnect = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  // SAFETY: Effect Scope/environment is provided directly from the enclosing multiplex epoch Scope.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Scope requirements are fulfilled by epochScope
-  effect as Effect.Effect<A, E, Exclude<R, ScopeNs.Scope>>;
 
 type HubState = {
   epoch: number;
@@ -254,8 +249,8 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
       Effect.suspend(() => {
         const { myEpoch, ctrl, nextScope } = openEpoch();
 
-        const connectEffect = providedConnect(
-          config.connect({
+        const connectEffect = config
+          .connect({
             activeKeys: () => [...subscribers.values()].map((b) => b.key),
             add: (listener) => {
               if (myEpoch === state.epoch) addListeners.add(listener);
@@ -265,20 +260,18 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
             },
             emit: emitForEpoch(myEpoch),
             signal: ctrl.signal,
-          }),
-        ).pipe(
-          Scope.provide(nextScope),
-          Effect.catchCause((cause) =>
-            Effect.sync(() => {
-              if (myEpoch !== state.epoch) return;
+          })
+          .pipe(
+            Scope.provide(nextScope),
+            Effect.catchCause((cause) =>
+              Effect.sync(() => {
+                if (myEpoch !== state.epoch) return;
 
-              markFailedInEpoch();
-              // SAFETY: connect failures terminate subscriber queues directly via the Cause channel.
-              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- subscribers receive E on failure Cause
-              failCauseSubscribers(cause as Cause.Cause<E>);
-            }),
-          ),
-        );
+                markFailedInEpoch();
+                failCauseSubscribers(cause);
+              }),
+            ),
+          );
 
         return Effect.forkIn(connectEffect, nextScope, { startImmediately: true }).pipe(
           Effect.provideContext(hubContext),

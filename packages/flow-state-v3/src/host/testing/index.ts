@@ -50,7 +50,7 @@ export type {
   ServiceOf,
 } from "./fake.ts";
 
-export { isStreamWord, Step, StoryScriptFault, Tab } from "./steps.ts";
+export { Step, StoryScriptFault, Tab } from "./steps.ts";
 
 export type {
   At,

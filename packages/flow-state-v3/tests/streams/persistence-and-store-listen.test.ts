@@ -581,8 +581,8 @@ describe("Streams R13, R16, I11: isWriteRow exclusion and Entity Store StoreList
         target,
         stream: deltaStream,
         input: { scope: "main" },
-        onBatch: (batch: ReadonlyArray<Frame>) => {
-          deliveredBatches.push(batch);
+        onBatch: (batch) => {
+          deliveredBatches.push(Schema.decodeUnknownSync(Schema.Array(StoreListenFrame))(batch));
           const count = deliveredBatches.flat().length;
 
           if (count >= 2) Deferred.doneUnsafe(firstBatchArrived, Exit.void);

@@ -59,14 +59,15 @@ export { SubjectId } from "./testing/story.ts";
 /**
  * Opens an Entity Store listener stream inside an open Runtime using a {@link StreamTarget.StoreListen}.
  */
-export const openStoreListen = <A = unknown>(
+export const openStoreListen = (
   runtime: Runtime,
   options: {
     readonly target: Extract<StreamTarget, { readonly _tag: "StoreListen" }>;
     // FLOW_STATE_ALLOW_UNKNOWN: accepts any StreamContract definition validated inside driver.
     readonly stream: unknown;
     readonly input: Values;
-    readonly onBatch: (items: ReadonlyArray<A>) => void;
+    // FLOW_STATE_ALLOW_UNKNOWN: batch items are the contract output the core decoded, erased here.
+    readonly onBatch: (items: ReadonlyArray<unknown>) => void;
     readonly onGap: (reason: string) => void;
   },
 ) =>
@@ -75,10 +76,7 @@ export const openStoreListen = <A = unknown>(
     stream: options.stream,
     input: options.input,
     callbacks: {
-      // SAFETY: openStoreListen batches are decoded against the contract's output Schema inside core.
-      // FLOW_STATE_ALLOW_UNKNOWN: contract Schema output narrows opaque listener batch items.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- contract Schema output narrows opaque listener batch items
-      onBatch: (items) => options.onBatch(items as ReadonlyArray<A>),
+      onBatch: options.onBatch,
       onGap: options.onGap,
     },
   });

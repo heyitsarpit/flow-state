@@ -68,7 +68,8 @@ const castsOf = (file: string) => {
 // unseen; production's are the exact list of Types I4's named crossings below.
 // Two are Fake.http's: an endpoint's erased Schemas, and its routes' erased requests.
 // One is samplesOf's: its Story's erased steps and edges narrow to DefinitionsOf<S>.
-const MOST_IN_TESTING = 10;
+// Two are Fake.stream's: the stand-in service its hooks answer for, and its layer builder over R.
+const MOST_IN_TESTING = 12;
 
 // The casts the crossings door and slot absorb, and the kind-brand casts the made-value doors
 // absorb (Types R13, one point per class of cast).
@@ -158,7 +159,8 @@ describe("a type crosses into the erased core at named functions only (Types R13
 // Types I4's named crossings, by file and function: `door`, `slot`, `project`, `provided`; the
 // mint (`core/tx.ts#branded`); `tx.ts#draft` and `codec.ts`'s JSON entry; the seven in
 // `core/boundary.ts`; the made-value door's two (`made.ts`); the Diagnostic's one class
-// (`error.ts`, at module level); and Effect's Duration input (`compiled.ts#durationOf`).
+// (`error.ts`, at module level); Effect's Duration input (`compiled.ts#durationOf`); and a stream
+// session's erased failure on its row (`stream-rows.ts#failureOfSession`).
 // `refs.ts#slotRefs` waits on its spike (Types Q12), so it is neither required nor refused here.
 const NAMED_CROSSINGS = [
   "entry.ts#door",
@@ -178,6 +180,7 @@ const NAMED_CROSSINGS = [
   "made.ts#madeOf",
   "error.ts#(module)",
   "core/compiled.ts#durationOf",
+  "core/stream-rows.ts#failureOfSession",
 ];
 
 const WAITING_ON_SPIKE = ["host/refs.ts#slotRefs"];

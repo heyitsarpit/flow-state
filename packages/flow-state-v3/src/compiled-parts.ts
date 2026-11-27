@@ -207,9 +207,7 @@ export const storeStreamOperationOf = (streamContract: unknown) => {
     fills: Option.none(),
     subscribe: slot<StreamSubscribe>(`operations.${data.id}.subscribe`, internals.subscribe),
     catchUp: Option.map(internals.catchUp, (fn) =>
-      // SAFETY: validated StreamConfigSchema catchUp handler accepts (input, { from, next }).
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- contract intake validated callable shape
-      slot<StreamCatchUp>(`operations.${data.id}.catchUp`, fn as StreamCatchUp),
+      slot<StreamCatchUp>(`operations.${data.id}.catchUp`, fn),
     ),
     reconnect: Option.map(internals.reconnectSchedule, (rawSchedule) => ({
       while: Option.map(internals.reconnectWhile, (fn) =>
@@ -284,9 +282,7 @@ export const operationOf = (name: string, bound: Bound) => {
       fills: bound.fills,
       subscribe: slot<StreamSubscribe>(`operations.${name}.subscribe`, internals.subscribe),
       catchUp: Option.map(internals.catchUp, (fn) =>
-        // SAFETY: validated StreamConfigSchema catchUp handler accepts (input, { from, next }).
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- contract intake validated callable shape
-        slot<StreamCatchUp>(`operations.${name}.catchUp`, fn as StreamCatchUp),
+        slot<StreamCatchUp>(`operations.${name}.catchUp`, fn),
       ),
       reconnect: bound.hasReconnect
         ? Option.some({
