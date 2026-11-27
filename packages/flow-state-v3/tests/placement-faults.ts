@@ -27,8 +27,9 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/issues-of.ts",
-        find: "    if (Releasing.$is(\"Read\")(rel) && !world.alarms.has(alarmKey(Alarm.Release({ call }))))",
-        replace: "    if (Releasing.$is(\"Read\")(rel) && call !== alarmKey(Alarm.Release({ call })))",
+        find: '    if (Releasing.$is("Read")(rel) && !world.alarms.has(alarmKey(Alarm.Release({ call }))))',
+        replace:
+          '    if (Releasing.$is("Read")(rel) && call !== alarmKey(Alarm.Release({ call })))',
       },
     ],
   },

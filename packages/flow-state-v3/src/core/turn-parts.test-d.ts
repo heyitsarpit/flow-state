@@ -24,7 +24,7 @@ declare const published: EvidenceOf<"Published">;
 const scope = { state: "ON", memory: {}, context: {}, props: {}, copy: {} };
 
 describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", () => {
-  it("Changes R11: a Change is one of ten tags, and its why is a function of its tag", () => {
+  it("Changes R11: a Change is one of eleven tags, and its why is a function of its tag", () => {
     expectTypeOf(change._tag).toEqualTypeOf<
       | "Begin"
       | "Turn"
@@ -35,6 +35,7 @@ describe("the unions of the turn's parts (Changes R11, T14, Q5, realization)", (
       | "Settled"
       | "Use"
       | "Shown"
+      | "Bookmarks"
       | "End"
     >();
     expectTypeOf(whyOf(change)).toEqualTypeOf<Option.Option<Why>>();

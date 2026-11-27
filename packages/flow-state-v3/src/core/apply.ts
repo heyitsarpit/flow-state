@@ -204,6 +204,23 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       Settled: () => before,
       Use: () => before,
       Shown: () => before,
+      Bookmarks: ({ subject, bookmarks }) =>
+        Option.map(before, (incarnation) =>
+          install(
+            Option.match(subject, {
+              onNone: () => ({ ...incarnation, bookmarks }),
+              onSome: (at) => ({
+                ...incarnation,
+                instances: Option.match(Option.fromUndefinedOr(incarnation.instances.get(at)), {
+                  onNone: () => incarnation.instances,
+                  onSome: (instance) =>
+                    new Map(incarnation.instances).set(at, { ...instance, bookmarks }),
+                }),
+              }),
+            }),
+            true,
+          ),
+        ),
       End: ({ how }) => {
         const ending = ENDS[how._tag];
 
@@ -309,6 +326,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
       Settled: () => undefined,
       Use: () => undefined,
       Shown: () => undefined,
+      Bookmarks: () => undefined,
       End: ({ how }) => {
         const { rows } = ENDS[how._tag];
 
@@ -413,6 +431,7 @@ export const makeApply = (tx: Tx, parts: ApplierParts) => {
           return current;
         },
         Shown: () => current,
+        Bookmarks: () => current,
         End: () => current,
       }),
     );

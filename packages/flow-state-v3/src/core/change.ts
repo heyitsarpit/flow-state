@@ -8,7 +8,8 @@ import type { Firing } from "./schedule-decision.ts";
 import type { Failure } from "./timers.ts";
 import { routeOf, type Trigger } from "./trigger.ts";
 import type { Turn } from "./walk-types.ts";
-import type { ActorId, ActorRecord, StoredSource, Wiring } from "./world.ts";
+import type { AddressKey } from "./instances.ts";
+import type { ActorId, ActorRecord, BookmarkMap, StoredSource, Wiring } from "./world.ts";
 
 /**
  * Where an incarnation's `Begin` starts from: a fresh input, or the record an end kept.
@@ -76,6 +77,8 @@ export const ENDS = {
  * - `Use`: the actor's first use returned, or its last one was released.
  * - `Shown`: what its snapshot shows changed outside it: a released call of a key it holds passed
  *   the disposal bound.
+ * - `Bookmarks`: a stream moved the saved positions of the root (`subject` none) or of one
+ *   instance; it publishes nothing.
  * - `End`: the actor's live incarnation ends, by `how`.
  */
 export type Change = Data.TaggedEnum<{
@@ -93,6 +96,7 @@ export type Change = Data.TaggedEnum<{
   Settled: { firing: Firing; refusal: Option.Option<Failure> };
   Use: { returned: boolean };
   Shown: {};
+  Bookmarks: { subject: Option.Option<AddressKey>; bookmarks: BookmarkMap };
   End: { how: How };
 }>;
 
@@ -116,6 +120,7 @@ export const whyOf = (change: Change) =>
     Settled: () => Option.some<Why>("Other"),
     Use: () => Option.some<Why>("Other"),
     Shown: () => Option.some<Why>("Other"),
+    Bookmarks: () => Option.none<Why>(),
     End: () => Option.none<Why>(),
   });
 
@@ -134,6 +139,7 @@ export const publishesAlways = (change: Change) =>
     Settled: () => false,
     Use: () => false,
     Shown: () => true,
+    Bookmarks: () => false,
     End: () => false,
   });
 
@@ -151,6 +157,7 @@ export const PLACES = {
   Settled: false,
   Use: false,
   Shown: false,
+  Bookmarks: false,
   End: false,
 } as const satisfies Record<Change["_tag"], boolean>;
 

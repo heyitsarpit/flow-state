@@ -81,7 +81,11 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
       ),
   );
 
-  const streams = makeStreams(tx, persistence, releases);
+  // Bookmark moves go through the one applier, defined below and only called once a step runs.
+  const streams = makeStreams(tx, releases, (incarnation, change) => {
+    incarnations.apply(Option.some(incarnation), change);
+  });
+
   const lanes = makeLanes(tx, persistence, ledger, entries, streams);
   const answers = makeAnswers(tx, lanes, entries);
   const incarnations = makeIncarnations(tx, persistence, ledger, lanes, entries, streams);

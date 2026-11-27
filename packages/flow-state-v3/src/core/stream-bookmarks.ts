@@ -2,7 +2,7 @@ import { Equal, Option, Predicate } from "effect";
 import { Operation, type Values } from "./compiled.ts";
 import { holderName } from "./entry-view.ts";
 import { type AddressKey, slotPathOf } from "./instances.ts";
-import type { Persistence } from "./persist.ts";
+import { Change } from "./change.ts";
 import type { Tx } from "./tx.ts";
 import {
   type ActorId,
@@ -175,7 +175,10 @@ export const localOpName = (
     },
   });
 
-export const makeStreamBookmarks = (tx: Tx, persistence: Persistence) => {
+export const makeStreamBookmarks = (
+  tx: Tx,
+  apply: (incarnation: Incarnation, change: Change) => void,
+) => {
   const opOfTarget = (target: StreamTarget, opName: string) =>
     StreamTarget.$match(target, {
       ActorHolder: ({ actor }) =>
@@ -217,30 +220,18 @@ export const makeStreamBookmarks = (tx: Tx, persistence: Persistence) => {
 
     const localOp = localOpName(incarnation, target.subject, operation);
 
-    if (Option.isNone(target.subject)) {
-      const next = updatedBookmarkMap(incarnation.bookmarks, localOp, keyText, fn);
+    const current = Option.match(target.subject, {
+      onNone: () => Option.some(incarnation.bookmarks),
+      onSome: (at) =>
+        Option.map(Option.fromUndefinedOr(incarnation.instances.get(at)), (i) => i.bookmarks),
+    });
 
-      if (next === incarnation.bookmarks) return;
+    if (Option.isNone(current)) return;
 
-      tx.putIncarnation({ ...incarnation, bookmarks: next });
-      persistence.saveActor(target.actor);
+    const next = updatedBookmarkMap(current.value, localOp, keyText, fn);
 
-      return;
-    }
-
-    const at = target.subject.value;
-    const instance = incarnation.instances.get(at);
-
-    if (instance === undefined) return;
-
-    const next = updatedBookmarkMap(instance.bookmarks, localOp, keyText, fn);
-
-    if (next === instance.bookmarks) return;
-
-    const nextInstances = new Map(incarnation.instances);
-    nextInstances.set(at, { ...instance, bookmarks: next });
-    tx.putIncarnation({ ...incarnation, instances: nextInstances });
-    persistence.saveActor(target.actor);
+    if (next !== current.value)
+      apply(incarnation, Change.Bookmarks({ subject: target.subject, bookmarks: next }));
   };
 
   const scopeMemoryOf = (target: StreamTarget) => {

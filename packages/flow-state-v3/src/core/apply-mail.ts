@@ -79,6 +79,7 @@ export const makeMail =
       Lanes: () => undefined,
       Settled: () => undefined,
       Shown: () => undefined,
+      Bookmarks: () => undefined,
       Use: () => {
         if (Option.isSome(after)) {
           const incarnation = after.value;

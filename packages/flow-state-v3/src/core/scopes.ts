@@ -40,8 +40,8 @@ const firedIn = (firing: Firing, before: Option.Option<Incarnation>) =>
 /**
  * The scopes one change touched, derived once before the applier's rows: a turn's from its walk
  * (`Turn.touched`) and its firing; the root alone for an input or lane change, whose occasions
- * reach no instance; a settled firing's scope; nothing for a refusal, an unturned ending or a
- * publication; every scope for a start, an end or a use.
+ * reach no instance; a settled firing's scope; a bookmark move's own scope; nothing for a
+ * refusal, an unturned ending or a publication; every scope for a start, an end or a use.
  */
 export const scopesOf = (change: Change, before: Option.Option<Incarnation>) =>
   Change.$match(change, {
@@ -75,6 +75,11 @@ export const scopesOf = (change: Change, before: Option.Option<Incarnation>) =>
     Refused: () => Scopes.Some({ scopes: NONE }),
     Unturned: () => Scopes.Some({ scopes: NONE }),
     Shown: () => Scopes.Some({ scopes: NONE }),
+    Bookmarks: ({ subject }) =>
+      Option.match(subject, {
+        onNone: () => Scopes.Some({ scopes: ROOT_ONLY }),
+        onSome: (at) => Scopes.Some({ scopes: new Set([at]) }),
+      }),
   });
 
 /**

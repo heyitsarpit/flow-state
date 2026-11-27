@@ -1,10 +1,10 @@
 import { Option, Result } from "effect";
 import { Alarm } from "./alarms.ts";
+import type { Change } from "./change.ts";
 import { defect } from "./defect.ts";
 import { Releasing } from "./entry-view.ts";
 import { Act } from "./evidence-of.ts";
 import { CallResult, type Input } from "./input.ts";
-import type { Persistence } from "./persist.ts";
 import { readKeyOf } from "./placings.ts";
 import type { makeReleases } from "./releases.ts";
 import { FeedFailure } from "./rows.ts";
@@ -32,6 +32,7 @@ import {
   type StreamSession,
   type StreamSessionId,
   StreamTarget,
+  type Incarnation,
 } from "./world.ts";
 
 export { streamSessionKey, type StreamTurnDeliver } from "./stream-bookmarks.ts";
@@ -71,8 +72,12 @@ const sessionAcceptsCall = (
  * `streamHolders`, `streamsOfActor`, `flappingSessions`, `streamsByContractKey`, `storeOperations`,
  * `streamPlacementIssues`, and slice bookmarks on `Incarnation` / `Instance`.
  */
-export const makeStreams = (tx: Tx, persistence: Persistence, releases: StreamRelease) => {
-  const bookmarks = makeStreamBookmarks(tx, persistence);
+export const makeStreams = (
+  tx: Tx,
+  releases: StreamRelease,
+  apply: (incarnation: Incarnation, change: Change) => void,
+) => {
+  const bookmarks = makeStreamBookmarks(tx, apply);
   const sessions = makeStreamSessions(tx, bookmarks, releases);
   const delivery = makeStreamDelivery(tx, bookmarks, sessions);
   const repair = makeStreamRepair(tx, bookmarks, sessions, delivery);
