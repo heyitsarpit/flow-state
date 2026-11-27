@@ -117,12 +117,13 @@ export type BufferedItem = {
 };
 
 /**
- * A repairing session's catch-up: one running call, or a restart waiting for the call it
- * replaced to release (I2), after which a fresh one runs.
+ * A repairing session's catch-up: one running call, a restart waiting for the call it replaced
+ * to release (I2), or none while the page a call returned is being applied.
  */
 export type CatchUp = Data.TaggedEnum<{
   Running: { call: CallId };
   Restarting: { releasing: CallId };
+  Idle: {};
 }>;
 
 /**
@@ -137,6 +138,7 @@ export const runningCatchUp = (catchUp: CatchUp) =>
   CatchUp.$match(catchUp, {
     Running: ({ call }) => Option.some(call),
     Restarting: () => Option.none<CallId>(),
+    Idle: () => Option.none<CallId>(),
   });
 
 /**

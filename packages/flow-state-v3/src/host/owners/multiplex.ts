@@ -2,6 +2,7 @@ import {
   Cause,
   Duration,
   Effect,
+  Option,
   Queue,
   RcRef,
   type Schema,
@@ -203,7 +204,7 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
     };
 
     const unregisterSubscriber = (
-      conn: Connection<K>,
+      conn: Option.Option<Connection<K>>,
       keyText: string,
       queue: Queue.Queue<A | FeedSignal<Pos>, E | Cause.Done>,
     ) => {
@@ -216,8 +217,10 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
       if (bucket.queues.size > 0) return;
       subscribers.delete(keyText);
 
-      if (conn.open && !failed.has(conn))
-        for (const listener of conn.removeListeners) listener(bucket.key);
+      const live = Option.filter(conn, (c) => c.open && !failed.has(c));
+
+      if (Option.isSome(live))
+        for (const listener of live.value.removeListeners) listener(bucket.key);
     };
 
     // A failed connection is dropped from the cache once, so its last release closes it at once
@@ -244,17 +247,19 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
           Effect.gen(function* () {
             const keyText = encodeKey(key);
             const firstForKey = registerSubscriber(key, keyText, queue);
+            const held = { conn: Option.none<Connection<K>>() };
+
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => unregisterSubscriber(held.conn, keyText, queue)),
+            );
+
             const conn = yield* liveConnection;
+            held.conn = Option.some(conn);
 
             if (conn.fresh) conn.fresh = false;
             else if (firstForKey) for (const listener of conn.addListeners) listener(key);
 
-            yield* Effect.addFinalizer(() =>
-              Effect.andThen(
-                Effect.sync(() => unregisterSubscriber(conn, keyText, queue)),
-                replace(conn),
-              ),
-            );
+            yield* Effect.addFinalizer(() => replace(conn));
           }),
         ),
     };

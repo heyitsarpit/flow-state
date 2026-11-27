@@ -177,10 +177,11 @@ export const makeStreamSignals = (
         call,
         sig.head,
         Option.match(prior, { onNone: () => [], onSome: (p) => p.buffered }),
-        Option.map(prior, (p) =>
+        Option.flatMap(prior, (p) =>
           CatchUp.$match(p.catchUp, {
-            Running: ({ call: replaced }) => replaced,
-            Restarting: ({ releasing }) => releasing,
+            Running: ({ call: replaced }) => Option.some(replaced),
+            Restarting: ({ releasing }) => Option.some(releasing),
+            Idle: () => Option.none<CallId>(),
           }),
         ),
       );

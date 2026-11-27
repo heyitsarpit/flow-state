@@ -63,6 +63,7 @@ export const makeStreams = (
     releasePhaseCalls,
     clearSessionAlarms,
     openSession,
+    catchUpSettled,
     catchUpReleased,
   } = sessions;
 
@@ -208,7 +209,7 @@ export const makeStreams = (
       StreamPhase.$is("Repairing")(session.phase) &&
       Option.contains(runningCatchUp(session.phase.catchUp), call)
     ) {
-      repair.handleCatchUpSettled(session, op.value, result, deliverTurn);
+      repair.handleCatchUpSettled(catchUpSettled(session, call), op.value, result, deliverTurn);
 
       return true;
     }

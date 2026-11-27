@@ -1,6 +1,7 @@
 import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { buildRuntime, Host, tabClock } from "../../src/host/internals.ts";
 import { app, definition, Feed, Flow, machine, stream } from "../../src/index.ts";
 
@@ -127,6 +128,94 @@ describe("Streams I2, R3: a catch-up replaced in Repairing", () => {
     } finally {
       Deferred.doneUnsafe(secondLive, Exit.void);
       Deferred.doneUnsafe(firstReleaseGate, Exit.void);
+      tab.perform(runtime.dispose());
+    }
+  });
+
+  it("Streams I3, I8: a catch-up page whose delivery is refused ends the session Down once and leaves no settled call releasing", () => {
+    const tab = tabClock(
+      Host.of({
+        hidden: () => false,
+        onHidden: () => () => undefined,
+        sessionSeed: "9".padStart(32, "0"),
+        freezeValues: true,
+        workClock: Option.none(),
+        report: () => undefined,
+      }),
+      0,
+      () => {
+        throw new Error("refused page loop did not settle");
+      },
+    );
+
+    const PoisonDef = definition({
+      id: "CatchUpRestart/Poison",
+      states: ["READY"],
+      events: {},
+      internalEvents: { Got: { seq: Schema.Number }, Gap: {}, Err: { tag: Schema.String } },
+      memory: { errs: Flow.initial(Schema.Array(Schema.String), []) },
+      operations: ({ E }) => ({
+        feed: contract.outcomes({
+          fills: false,
+          value: E.Got.from((v) => ({ seq: v.seq })),
+          missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+          failure: {
+            Closed: E.Err.from(() => ({ tag: "Closed" })),
+            Silent: E.Err.from(() => ({ tag: "Silent" })),
+            Flapping: E.Err.from(() => ({ tag: "Flapping" })),
+            Defect: E.Err.from(() => ({ tag: "Defect" })),
+            Interrupted: E.Err.from(() => ({ tag: "Interrupted" })),
+          },
+        }),
+      }),
+    });
+
+    const Poison = machine(PoisonDef, ({ S, O }) => ({
+      default: S.READY,
+      states: { READY: { activities: [O.feed.subscribe(() => ({ room: "r1" }))] } },
+      on: {
+        Got: {
+          updateMemory: ({ event, memory }) => {
+            // oxlint-disable-next-line lint-bomb/no-throw-in-core -- the app's handler refuses the page's item
+            if (event.seq === 1) throw new Error("poison");
+
+            return memory;
+          },
+        },
+        Gap: {},
+        Err: { updateMemory: ({ event, memory }) => ({ errs: [...memory.errs, event.tag] }) },
+      },
+    }));
+
+    const layer = Layer.succeed(CatchPort, {
+      open: () => Stream.succeed(Feed.live({ head: 1 })).pipe(Stream.concat(Stream.never)),
+      catchUp: () =>
+        Effect.succeed(Feed.done({ items: [{ seq: 1, text: "x" }], proof: "ok", through: 1 })),
+    });
+
+    const { runtime } = buildRuntime(
+      { app: app({ id: "catch-up-poison", machines: { m: Poison } }), services: layer },
+      tab.platform,
+      () => undefined,
+      Option.none(),
+    );
+
+    const overdue: Array<string> = [];
+
+    const inspector = attachInspector(runtime, (ev) => {
+      if (ev._tag === "Issue" && ev.code === "ReleaseOverdue") overdue.push(ev.code);
+    });
+
+    try {
+      tab.perform(runtime.ready());
+      const actor = runtime.createActor(Poison, { input: {} });
+      tab.settle();
+      tab.perform(TestClock.adjust(Duration.seconds(6)));
+
+      expect(Option.getOrThrow(actor.getSnapshot()).memory.errs).toEqual(["Defect"]);
+      expect(overdue).toEqual([]);
+    } finally {
+      inspector.dispose();
       tab.perform(runtime.dispose());
     }
   });

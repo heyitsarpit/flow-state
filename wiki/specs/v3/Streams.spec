@@ -424,7 +424,7 @@ model
             Live: { call: CallId; proof: Option.Option<string> };
             Repairing: {
                 call: CallId;
-                catchUp: CatchUp;   // Running { call } | Restarting { releasing }
+                catchUp: CatchUp;   // Running { call } | Restarting { releasing } | Idle
                 nextCursor: Option.Option<string>;
                 through: Option.Option<Json>;
                 targetHead: Option.Option<Json>;
@@ -501,7 +501,9 @@ invariants
         `restoredRetryUsed`) reside on `StreamSession` so `Waiting`, `Connecting`, and `Repairing` never lose them.
         A replacement catch-up in `Repairing` likewise waits: `Feed.live({ head })` mid-repair releases the running
         catch-up and holds `catchUp: Restarting { releasing }` until that call settles, then runs one fresh
-        catch-up; `stream-session.ts` alone writes the slot [decided: agent builder 2026-11-28]. Why: the old
+        catch-up; a returned catch-up empties the slot (`Idle`) before its page is applied, so no ending of
+        that page releases the finished call; `stream-session.ts` alone writes the slot (table: @task.V3.T25)
+        [decided: agent builder 2026-11-28]. Why: the old
         `restartingCatchUp` was never set, so a second head started a catch-up beside a releasing one. Reverse:
         start the replacement at once and drop the I2 clause for catch-ups. [@R3, @R6, @R7, @R8]
 
