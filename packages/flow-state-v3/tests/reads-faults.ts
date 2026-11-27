@@ -133,7 +133,7 @@ export const readsFaults: ReadonlyArray<Fault> = [
     rule: "Operations R2, TimeoutIsUnknown",
     edits: [
       {
-        file: "src/host/driver.ts",
+        file: "src/host/call-result.ts",
         find: '      if (kind === "write" && Cause.isTimeoutError(error))',
         replace: '      if (kind === "write" && Cause.isTimeoutError(error) && Number.isNaN(0))',
       },
