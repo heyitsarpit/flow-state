@@ -619,3 +619,7 @@ note 2026-11-27T14:54:52Z
 
 note 2026-11-27T15:30:54Z
     T137 fix round 1 handed over at c09a9ca96 (P5.task fa81428c): B1-B6 + nits fixed; check 0/0, 27636 pass / 53 T154.
+
+note 2026-11-27T15:40:40Z
+    T137 close re-review 1 (728eedfb7): ISSUES, 2 remaining blockers (B7 nested sub exit, B8 abandoned reachability).
+    Routed to fix round 2.
