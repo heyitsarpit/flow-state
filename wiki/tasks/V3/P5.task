@@ -1196,6 +1196,19 @@ tasks
             - **Nits + Sidecar (1 blind flash):** Add bare `Machine` widening & 2nd turn in `BrokenOrder`. Sidecar: 17
               accepted/folded (F1–F4 + nits), 2 changed, 5 rejected (pre-promotion fixture split, R2 settled, builder
               double-`.rules()`). Hygiene clean (`0` Task IDs/outside reads).
+        comment     2026-11-27T09:38:51Z
+            Requirements re-review 3 (92865a0be): PASS (F1–F4 resolved, 0 blockers; 0/0 check, 7/7 verdict typecheck,
+            25/25 red).
+            - **Verified (`42713e48..92865a0be`):** `room-rules.ts:45` (`ValidTarget`),
+              `rules-judging-and-coverage.test.ts:226,434` (`PressOnlyWhenEnabled`, `ZebraTurn`/`AlphaTurn`),
+              `verdict.test-d.ts:180` mutable tuple, and `Schema.fromJsonString` / `fault: Error` lint fixes all
+              check out.
+            - **Builder note (non-blocking):** split `verdict-and-cleanup.test.ts` (`1049` lines > `1000`
+              `no-large-production-file` warn) before dropping `pending` ignore, and add direct double-`.rules()`
+              refusals once `.rules()` types.
+            - **Sidecar (1 blind flash):** 5 checks verified — 4 accepted (`room-rules`, coverage/order, `:180` tuple +
+              `1049`-line promotion warn), 1 rejected (`verdict.test-d.ts:249` `runRules` beside `props` error). Hygiene
+              clean (`0` Task IDs/outside reads).
 
     T138
         title       Slice: Lazy features and hydrate

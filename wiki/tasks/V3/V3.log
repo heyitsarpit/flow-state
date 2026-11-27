@@ -590,3 +590,11 @@ note 2026-11-27T09:25:04Z
 note 2026-11-27T09:30:16Z
     T137 requirements re-review 2 (5bbfb455c, 5 min): ISSUES (4 tiny test/fixture fixes: NeverRepeatsWhenDisabled, room
     ValidTarget>=0, Parameters tuple, pending lint traps). Routing fix round 3.
+
+note 2026-11-27T09:35:27Z
+    T137 requirements fix round 3 committed at 92865a0be (5 min; 5 files, Schema.fromJsonString decoders, 0/0 check);
+    sending fast re-review 3 to T137 reviewing lead.
+
+note 2026-11-27T09:39:24Z
+    T137 (T114 + T106) requirements PASS at 92865a0be (req 39m, 4 reviews 32m, 3 fixes 30m = 101m); starting fresh T137
+    building lead (pro).
