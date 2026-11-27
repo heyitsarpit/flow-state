@@ -16,6 +16,7 @@ import {
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../fixtures/rules.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -534,7 +535,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
   it("Streams R4, R9, R10, I1, I5, T3: 1,050-chunk burst delivers once per shared holder behind AckStreamPull backpressure and coalesces synchronous latest pulls into one turn", async () => {
     const { stream } = await import("../../src/index.ts");
 
-    const pulls = { count: 0 };
+    const order: Array<string | { readonly published: unknown }> = [];
     const gateTwo = Deferred.makeUnsafe<void>();
 
     const backpressureStream = stream({
@@ -549,9 +550,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
         Stream.concat(
           Stream.fromIterable([Feed.live({ proof: "ok" }), { seq: 1, token: "batch-1" }]),
           Stream.fromEffect(
-            Effect.sync(() => {
-              pulls.count += 1;
-            }).pipe(
+            Effect.sync(() => void order.push("pull 2")).pipe(
               Effect.andThen(Deferred.await(gateTwo)),
               Effect.as({ seq: 2, token: "batch-2" }),
             ),
@@ -676,29 +675,31 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
     try {
       await Effect.runPromise(bpRt.ready());
-      const bHandle = bpRt.ensureActor(actorRef(BpMachine, "b1"));
-      const firstPublished = Deferred.makeUnsafe<void>();
-      const secondPublished = Deferred.makeUnsafe<void>();
-      let pullsAtFirstPublish = -1;
 
-      const unsubBp = bHandle.subscribe(() => {
-        Option.map(bHandle.getSnapshot(), (snap) => {
-          if (snap.memory.seqs.includes(1) && pullsAtFirstPublish === -1) {
-            pullsAtFirstPublish = pulls.count;
-            Deferred.doneUnsafe(firstPublished, Exit.void);
-          }
-
-          if (snap.memory.seqs.includes(2)) Deferred.doneUnsafe(secondPublished, Exit.void);
-        });
+      const inspector = attachInspector(bpRt, (ev) => {
+        if (ev._tag === "Published") order.push({ published: ev.memory["seqs"] });
       });
 
-      await Effect.runPromise(Deferred.await(firstPublished));
-      expect(pullsAtFirstPublish).toBe(0);
-      expect(Option.getOrThrow(bHandle.getSnapshot()).memory.seqs).toEqual([1]);
+      const bHandle = bpRt.createActor(BpMachine, { input: {} });
+      const secondPublished = Deferred.makeUnsafe<void>();
+
+      const unsubBp = bHandle.subscribe(() => {
+        if (Option.exists(bHandle.getSnapshot(), (snap) => snap.memory.seqs.includes(2)))
+          Deferred.doneUnsafe(secondPublished, Exit.void);
+      });
+
+      expect(order).toEqual([{ published: [] }, { published: [1] }, "pull 2"]);
 
       Deferred.doneUnsafe(gateTwo, Exit.void);
       await Effect.runPromise(Deferred.await(secondPublished));
       unsubBp();
+      inspector.dispose();
+      expect(order.slice(0, 4)).toEqual([
+        { published: [] },
+        { published: [1] },
+        "pull 2",
+        { published: [1, 2] },
+      ]);
       expect(Option.getOrThrow(bHandle.getSnapshot()).memory.seqs).toEqual([1, 2]);
     } finally {
       await Effect.runPromise(bpRt.dispose());
