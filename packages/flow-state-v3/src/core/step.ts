@@ -226,6 +226,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     Run: () => undefined,
     CleanupFailed: ({ ending }) => tx.act(Act.CleanupFailed({ ending })),
     StreamBatch: (batch) => streams.stepStreamBatch(batch, serve.deliverStreamTurn),
+    StreamEnded: (ended) => streams.streamEnded(ended, open, serve.deliverStreamTurn),
     OpenStoreListen: (req) => streams.openStoreListen(req),
     CloseStoreListen: ({ listenerId }) => streams.closeStoreListen(listenerId),
     ConnectionRestored: () => streams.connectionRestored(),

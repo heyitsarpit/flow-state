@@ -395,6 +395,67 @@ export const makeStreams = (tx: Tx, persistence: Persistence, releases: StreamRe
       restartCatchUpOnRelease(call, session, session.phase);
   };
 
+  const endActive = (
+    session: StreamSession,
+    op: StreamOp,
+    result: CallResult,
+    open: boolean,
+    deliverTurn: StreamTurnDeliver,
+  ) => {
+    if (StreamPhase.$is("Repairing")(session.phase) && Option.isSome(session.phase.catchUpCall))
+      releaseActiveCall(session, session.phase.catchUpCall.value);
+
+    clearSessionAlarms(session);
+
+    const onError = (
+      reason: string,
+      // FLOW_STATE_ALLOW_UNKNOWN: feed failure value checked against user while predicate.
+      error: unknown,
+    ) => {
+      const check = shouldReconnectError(op, error);
+
+      if (Result.isFailure(check))
+        enterDown(
+          session,
+          op,
+          "Defect",
+          FeedFailure.Defect({ cause: check.failure }),
+          FeedFailure.Defect({ cause: check.failure }),
+          deliverTurn,
+        );
+      else if (check.success && open)
+        enterReconnectingOrFlapping(session, op, "Error", error, deliverTurn);
+      else enterDown(session, op, reason, error, error, deliverTurn);
+    };
+
+    CallResult.$match(result, {
+      Success: () =>
+        enterDown(session, op, "Closed", FeedFailure.Closed(), FeedFailure.Closed(), deliverTurn),
+      Defect: ({ cause }) => {
+        if (open) tx.act(Act.Defect());
+        enterDown(
+          session,
+          op,
+          "Defect",
+          FeedFailure.Defect({ cause }),
+          FeedFailure.Defect({ cause }),
+          deliverTurn,
+        );
+      },
+      Interrupted: () =>
+        enterDown(
+          session,
+          op,
+          "Interrupted",
+          FeedFailure.Interrupted(),
+          FeedFailure.Interrupted(),
+          deliverTurn,
+        ),
+      Failure: ({ reason, error }) => onError(reason, error),
+      Unknown: ({ reason, error }) => onError(reason, error),
+    });
+  };
+
   const settled = (
     call: CallId,
     result: CallResult,
@@ -429,67 +490,28 @@ export const makeStreams = (tx: Tx, persistence: Persistence, releases: StreamRe
       return true;
     }
 
-    if (StreamPhase.$is("Repairing")(session.phase) && Option.isSome(session.phase.catchUpCall))
-      releaseActiveCall(session, session.phase.catchUpCall.value);
-
-    clearSessionAlarms(session);
-
-    const onError = (
-      reason: string,
-      // FLOW_STATE_ALLOW_UNKNOWN: feed failure value checked against user while predicate.
-      error: unknown,
-    ) => {
-      const check = shouldReconnectError(op.value, error);
-
-      if (Result.isFailure(check))
-        enterDown(
-          session,
-          op.value,
-          "Defect",
-          FeedFailure.Defect({ cause: check.failure }),
-          FeedFailure.Defect({ cause: check.failure }),
-          deliverTurn,
-        );
-      else if (check.success && open)
-        enterReconnectingOrFlapping(session, op.value, "Error", error, deliverTurn);
-      else enterDown(session, op.value, reason, error, error, deliverTurn);
-    };
-
-    CallResult.$match(result, {
-      Success: () =>
-        enterDown(
-          session,
-          op.value,
-          "Closed",
-          FeedFailure.Closed(),
-          FeedFailure.Closed(),
-          deliverTurn,
-        ),
-      Defect: ({ cause }) => {
-        if (open) tx.act(Act.Defect());
-        enterDown(
-          session,
-          op.value,
-          "Defect",
-          FeedFailure.Defect({ cause }),
-          FeedFailure.Defect({ cause }),
-          deliverTurn,
-        );
-      },
-      Interrupted: () =>
-        enterDown(
-          session,
-          op.value,
-          "Interrupted",
-          FeedFailure.Interrupted(),
-          FeedFailure.Interrupted(),
-          deliverTurn,
-        ),
-      Failure: ({ reason, error }) => onError(reason, error),
-      Unknown: ({ reason, error }) => onError(reason, error),
-    });
+    endActive(session, op.value, result, open, deliverTurn);
 
     return true;
+  };
+
+  const streamEnded = (
+    input: Extract<Input, { readonly _tag: "StreamEnded" }>,
+    open: boolean,
+    deliverTurn: StreamTurnDeliver,
+  ) => {
+    const sessionOpt = Option.fromUndefinedOr(tx.world().streams.get(input.session));
+
+    if (!sessionAcceptsCall(sessionOpt, input.call, input.generation) || Option.isNone(sessionOpt))
+      return;
+
+    const session = sessionOpt.value;
+    const op = opOfTarget(session.target, session.operation);
+
+    if (Option.isNone(op)) return;
+
+    releaseActiveCall(session, input.call);
+    endActive(session, op.value, input.result, open, deliverTurn);
   };
 
   const alarmDue = (alarm: Alarm, deliverTurn: StreamTurnDeliver) => {
@@ -711,6 +733,7 @@ export const makeStreams = (tx: Tx, persistence: Persistence, releases: StreamRe
     stepStreamBatch,
     ownsCall,
     settled,
+    streamEnded,
     alarmDue,
     pageResumed,
     connectionRestored,

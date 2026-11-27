@@ -178,6 +178,7 @@ const table = {
     Stopped: drop,
   },
   StreamBatch: answer,
+  StreamEnded: answer,
   OpenStoreListen: call,
   CloseStoreListen: {
     Inert: drop,

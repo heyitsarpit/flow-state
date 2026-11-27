@@ -365,8 +365,7 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
 
     try {
       tab.perform(runtime.ready());
-      const ref = actorRef(M, "w");
-      const actor = runtime.ensureActor(ref);
+      const actor = runtime.createActor(M, { input: {} });
 
       tab.settle();
       expect(openedAttempts).toEqual([0]);

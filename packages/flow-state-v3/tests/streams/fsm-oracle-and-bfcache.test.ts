@@ -583,8 +583,7 @@ describe("Streams T1, R7, R8, I4: Level-0 FSM oracle depth-4 runtime equivalence
     try {
       tab.perform(runtime.ready());
 
-      const ref = actorRef(M, "bf");
-      const actor = runtime.ensureActor(ref);
+      const actor = runtime.createActor(M, { input: {} });
 
       tab.settle();
       expect(subscribeCounts.opens).toBe(1);

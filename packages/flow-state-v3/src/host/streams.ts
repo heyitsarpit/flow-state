@@ -1,4 +1,4 @@
-import { Context, Deferred, Effect, Option, Pull, Stream } from "effect";
+import { Context, Deferred, Effect, Exit, Option, Pull, Stream } from "effect";
 import {
   type CatchUpResult as PureCatchUpResult,
   type FeedSignal,
@@ -177,6 +177,9 @@ export const StreamHooks = Context.Reference<Option.Option<StreamTestHooks>>(
 /**
  * Effect executing one active `OpenStream` subscription via `Stream.toPull` with per-slice
  * `Deferred` demand backpressure until `AckStreamPull` resolves after `sliceEnd()` publication.
+ * The source's own end, done or failed, is told through `ended` before the subscription's
+ * cleanup runs, so the call releases while a slow cleanup finishes; an end `ended` declines (an
+ * interrupt) ends the call as before.
  */
 export const streamPullEffect = (
   op: Extract<Operation, { readonly _tag: "Stream" }>,
@@ -185,6 +188,8 @@ export const streamPullEffect = (
   from: Option.Option<unknown>,
   attempt: number,
   submitBatch: (items: ReadonlyArray<StreamBatchItem>, ack: Deferred.Deferred<void>) => void,
+  // FLOW_STATE_ALLOW_UNKNOWN: a source's failure is the contract's own error, classified by the driver.
+  ended: (exit: Exit.Exit<void, unknown>) => boolean,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -201,8 +206,9 @@ export const streamPullEffect = (
       const pull = yield* Stream.toPull(sourceStream);
 
       const stepPull = Pull.matchEffect(pull, {
-        onDone: () => Effect.succeed(false),
-        onFailure: (cause) => Effect.failCause(cause),
+        onDone: () => Effect.sync(() => (ended(Exit.void), false)),
+        onFailure: (cause) =>
+          ended(Exit.failCause(cause)) ? Effect.succeed(false) : Effect.failCause(cause),
         onSuccess: (chunk) =>
           Effect.gen(function* () {
             const batches = splitPullChunk(chunk, op.delivers);

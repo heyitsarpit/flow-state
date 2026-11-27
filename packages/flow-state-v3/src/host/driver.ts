@@ -24,7 +24,7 @@ import { type CallId, Command, emptyWorld, type StreamTarget, type World } from 
 import { flowError, lifeRejection, raise } from "../error.ts";
 import { OutcomeFailure, OutcomeUnknown, tagOf } from "../flow.ts";
 import { makeEdge } from "./edge.ts";
-import { defectCause, Ending, type Owner, sleepUntil } from "./owners/owners.ts";
+import { defectCause, Ending, judge, type Owner, sleepUntil } from "./owners/owners.ts";
 import { workOfCall } from "../core/call-work.ts";
 import { ConnectionRestored, Host, type Platform } from "./host.ts";
 import { streamCatchUpEffect, streamPullEffect, type StoreListenerCallbacks } from "./streams.ts";
@@ -296,8 +296,27 @@ export const makeDriver = (options: {
         const op = streamOperationAt(machine, store, operation);
         streamCallIds.add(id);
         call("read", work, id, () =>
-          streamPullEffect(op, given, from, attempt, (items, ack) =>
-            input(Input.StreamBatch({ session, generation, call: id, items, ack })),
+          streamPullEffect(
+            op,
+            given,
+            from,
+            attempt,
+            (items, ack) => input(Input.StreamBatch({ session, generation, call: id, items, ack })),
+            (exit) => {
+              const { ending } = judge(exit);
+
+              if (Ending.$is("Interrupted")(ending)) return false;
+              input(
+                Input.StreamEnded({
+                  session,
+                  generation,
+                  call: id,
+                  result: resultOf("read")(ending),
+                }),
+              );
+
+              return true;
+            },
           ),
         );
       },

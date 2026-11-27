@@ -107,6 +107,13 @@ export type Input = Data.TaggedEnum<{
     items: ReadonlyArray<StreamBatchItem>;
     ack: StreamAck;
   };
+  // A stream's pull ended on its own, told before its cleanup runs, so the call releases meanwhile.
+  StreamEnded: {
+    session: StreamSessionId;
+    generation: number;
+    call: CallId;
+    result: CallResult;
+  };
   // Opens an Entity Store listener stream session using StoreListen target (no ActorId/bookmark).
   OpenStoreListen: {
     target: Extract<StreamTarget, { readonly _tag: "StoreListen" }>;
