@@ -261,6 +261,7 @@ outcomes
         next event. The application is rendered below its FlowProvider, since StoryFrame supplies the Flow context.
         Eligibility uses production checks, including denial reasons and context. tab selects a tab's cut (@O7).
         Rendering a frame is not a restore or a replay.
+        How UI events reach Stories and the player, the frame Surface, controls, origin and reports: @plan.Presentation.
     O5  Models and replay (removed)
         Removed: model-based exploration is cut. Flow keeps one runtime; finding unwritten sequences stays with
         propertyTest (@O6) on the real Runtime.
@@ -394,6 +395,7 @@ outcomes
         control whose click would send the Story's next event, comparing the addressed event. A closed tab renders
         nothing and reports the gap. Fragment-alone Stories are not playable (a type error). Route changes run host
         code; only Flow work is inert.
+        How UI events reach Stories and the player, the frame Surface, controls, origin and reports: @plan.Presentation.
 verification
     V1  Type errors prove exact inputs, context, fixtures, checkpoint keys and the checkpoint
         reads' types.

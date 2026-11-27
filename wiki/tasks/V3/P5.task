@@ -93,6 +93,10 @@ comment 2026-11-27T03:24:07Z
     - Rulings needed: confirm T132 full-cycle #2 vs fold into T98, and T108 bippy wait vs V3.log:518.
     - Sidecars (2 flash): S1 (10) 9 accepted, 1 changed (T169/T49 `render` separate); S2 (17) 15 accepted, 2 changed (4
       Diagnostics R1 `it.fails` remain; keep T138 after T28).
+comment 2026-11-27T14:28:31Z
+    [decided: user 2026-11-27] The bippy half of the 2026-11-26 P5-start item is resolved: @proposal.ui-bridge is
+    accepted and the bippy proposal superseded; @task.V3.T30 and @task.V3.T49 are not held; @task.V3.T108 builds
+    @plan.Presentation. This also answers the "T108 bippy wait" ruling.
 tasks
     T169
         title       CLI prettification and code-mode outputs: flat --format json, step-grouped text and traceView
@@ -422,6 +426,10 @@ tasks
               @spec.Host.I6, @spec.Operations.R8, @spec.Operations.I11; the Invariants its tests check after every step
               are @spec.Host.I2, @spec.Host.I3, @spec.Host.I6 (tests T1, T6, T8), @spec.Operations.I4,
               @spec.Operations.I11, @spec.Operations.I22 (tests T1, T2, T4, T5).
+        comment     2026-11-27T14:27:20Z
+            [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
+            @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
+            instrumentation in the bindings or inspection. Reverse: a new proposal that puts UI work back into them.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
@@ -599,6 +607,10 @@ tasks
               @spec.Host.R3, @spec.Host.R15, @spec.Host.I3, @spec.Host.I4, @spec.Host.I24, @spec.Changes.R19,
               @spec.Changes.R20; the Invariants its tests check after every step are @spec.Host.I2 to @spec.Host.I4,
               @spec.Host.I6, @spec.Host.I24 (tests T1, T6, T8), @spec.Changes.I5, @spec.Changes.I14, @spec.Changes.I16.
+        comment     2026-11-27T14:27:18Z
+            [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
+            @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
+            instrumentation in the bindings or inspection. Reverse: a new proposal that puts UI work back into them.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
         status      in_progress
@@ -723,35 +735,55 @@ tasks
             judging, no Runtime switch or `RuleBroken`. Supersedes the `rules` block in `machine()` and the setup
             `rules` option. Why: see @plan.Rules O6. Reverse: the earlier description (git history).
     T108
-        title       Story presentation: StoryPlayer and definePresentation
+        title       Story presentation and the UI bridge: StoryPlayer, definePresentation, handle
         status      draft
         priority    high
         blocked_by  [@T30, @T29, @T49]
-        satisfies   [@plan.Testing.O9]
+        satisfies   [
+                    @plan.Testing.O9,
+                    @plan.Presentation.O1,
+                    @plan.Presentation.O2,
+                    @plan.Presentation.O3,
+                    @plan.Presentation.O4,
+                    @plan.Presentation.O5,
+                    @plan.Presentation.O6,
+                    @plan.Presentation.O7,
+                    @plan.Presentation.O8,
+                    @plan.Presentation.O9,
+                    @plan.Presentation.O10,
+                    @plan.Presentation.O11
+                    ]
         description
-            Build Story presentation from @plan.Testing.O9: `StoryPlayer` and `definePresentation` over the React
-            bindings @task.V3.T30 builds.
+            Build @plan.Presentation (the UI bridge and Story presentation) and @plan.Testing.O9 over the React bindings
+            @task.V3.T30 builds: `handle` (React and DOM forms, per-prop `{ send, also }`, `handle.declare`,
+            `handle.callback` with `sends`, `handle.skip`, `handle.presenting`), `.from` on event constructors,
+            `connect`, origin on sends, the frame Surface, `observe`, `StoryPlayer` and `definePresentation` with
+            autoplay and interactive playback, and `PlaybackReport`.
 
-            **Why now:** split from @task.V3.T30 (the user, 2026-11-20) so the bindings can proceed while presentation
-            waits on its proposal.
+            **Why now:** @proposal.ui-bridge was accepted (the user, 2026-11-27) and replaces the bippy proposal this
+            Task waited on.
 
-            **Read first:** @plan.Testing.O9, @plan.Testing.O4 (`StoryFrame`), the React instrumentation design (cited
-            in this Task's comments), code:wiki/plans/flow/references/checkout/app/presentation.ts.
+            **Read first:** @plan.Presentation, @plan.Testing.O4, @plan.Testing.O9, @plan.React,
+            code:wiki/plans/flow/references/checkout/app/presentation.ts,
+            code:codebases/base-ui/packages/react/src/merge-props/mergeProps.ts,
+            code:codebases/ui-sdk/packages/react/src/use-primitive.tsx.
 
-            **Risk:** this Task cannot proceed until the bippy proposal is accepted or rejected (the user, 2026-11-20).
-            Its acceptance is rewritten from the outcome: accepted adds the overlay features, controls and themes;
-            rejected leaves @plan.Testing.O9 as written.
+            **Risk:** `handle`, `.from`, `handle.skip` and `handle.presenting` ship in production bundles; only the
+            registry, `observe` and the player stay on `flow-state/testing`. Measure the bundle and the per-commit
+            ref cost.
         acceptance
-            - The bippy proposal is accepted or rejected by the user, and this acceptance is rewritten from the outcome
-              before any code.
+            - @plan.Presentation's outcomes hold in React and raw DOM, shown in real Chrome and Safari, on the inbox
+              example and the fixture views @plan.Presentation.O8 names.
             - `StoryPlayer` plays, steps and scrubs a recorded run without executing again; playback starts no Flow
-              work; scenes reject unknown checkpoints (@plan.Testing.O9, @plan.Testing.V9), shown in real Chrome
-              and Safari.
+              work; scenes reject unknown checkpoints (@plan.Testing.O9, @plan.Testing.V9).
+            - @plan.Presentation's verification V1 to V16 pass, each with its Story of the wrong ending.
+            - The Package.plan route name lists are amended for the new names (@plan.Presentation.O10) with the user's
+              yes before code.
             - Types: `definePresentation(story, { scenes })` takes scene checkpoints from the Story's literal checkpoint
-              names; a fragment-alone Story is a type error; `<StoryPlayer>` takes a run or a presentation
-              (@plan.Testing.O9). Snippet: `definePresentation(story, { scenes: [{ at: "paid", caption: "Paid" }] })`
-              types, and `{ at: "payed" }` is a type error (Testing O9). Pinned two-sided under
-              @convention.public-types (PT7).
+              names, and a fragment-alone Story is a type error; `handle(search, { onChange:
+              Search.E.QueryChanged.from((e) => ({ query: e.currentTarget.value })) })` types with no annotation, and a
+              `.from` returning fields that are not the event's is a type error; `handle.callback(actor, build, { sends
+              })` takes constructors of the actor's own events. Pinned two-sided under @convention.public-types (PT7).
             - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
               (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
               per new runtime rule).
@@ -781,8 +813,8 @@ tasks
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
             in `wiki/specs/specs.log`.
 
-            **Supersedes:** code:packages/flow-state-v3/tests/rules/rules.ts#checked (deleted: rules return `Broken`),
-            code:packages/flow-state-v3/src/host/testing/steps.ts#StoryFailed (renamed `StoryScriptFault`),
+            **Supersedes:** `packages/flow-state-v3/tests/rules/rules.ts` `checked` (deleted: rules return `Broken`),
+            code:packages/flow-state-v3/src/host/testing/steps.ts#StoryScriptFault (renamed from `StoryFailed`),
             code:packages/flow-state-v3/src/host/testing/generate.ts#propertyTest (runs every seed) and the exit table
             of code:packages/flow-state-v3/src/host/cli/main.ts (Host companion, section 4). Do not delete it before its
             replacement lands and the suite passes.
