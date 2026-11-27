@@ -10,7 +10,8 @@ import {
   runtimeSetup,
   stream,
 } from "../../../src/index.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { BoardsFake } from "../server/boards.ts";
 import { BoardsLive } from "../adapters/boards.ts";
 import { moveCard } from "../operations/writes.ts";
@@ -177,6 +178,7 @@ export const BoardWithEvents = definition({
     AddColumn: Listed.fields,
     ShowTable: {},
     ShowBoard: {},
+    ToggleAudit: {},
     MoveCard: { card: Schema.String, from: Schema.String, to: Schema.String, title: Schema.String },
   },
   internalEvents: {
@@ -192,6 +194,8 @@ export const BoardWithEvents = definition({
     columns: Flow.initial(Schema.Array(Listed), []),
     cardLocations: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
     remoteLog: Flow.initial(Schema.Array(BoardEvent), []),
+    auditCount: Flow.initial(Schema.Number, 0),
+    auditActive: Flow.initial(Schema.Boolean, false),
     notice: Flow.initial(Schema.String, ""),
   },
   operations: ({ E }) => ({
@@ -217,20 +221,42 @@ export const BoardWithEvents = definition({
         Interrupted: E.BoardFeedFailed.from(() => ({ why: "Interrupted" })),
       },
     }),
+    auditEvents: boardEvents.outcomes({
+      fills: false,
+      value: E.RemoteCardMoved.from((ev) => ev),
+      missed: {
+        Unproven: E.BoardGap.from(() => ({ kind: "audit-Unproven" })),
+        Lost: E.BoardGap.from(() => ({ kind: "audit-Lost" })),
+        Reset: E.BoardGap.from(() => ({ kind: "audit-Reset" })),
+      },
+      failure: {
+        BoardSocketLost: E.BoardFeedFailed.from((e) => ({ why: `audit:${String(e.code)}` })),
+        Closed: E.BoardFeedFailed.from(() => ({ why: "audit-Closed" })),
+        Silent: E.BoardFeedFailed.from(() => ({ why: "audit-Silent" })),
+        Flapping: E.BoardFeedFailed.from(() => ({ why: "audit-Flapping" })),
+        Defect: E.BoardFeedFailed.from(() => ({ why: "audit-Defect" })),
+        Interrupted: E.BoardFeedFailed.from(() => ({ why: "audit-Interrupted" })),
+      },
+    }),
   }),
   traits: { presence: Presence },
   context: { member: Flow.context(Workspace.M.member) },
 });
 
 /**
- * Board machine subscribing to `boardEvents` in `BOARD`, keeping stale/staggered remote events ordered with local `MoveCard`, and unplacing in `TABLE`.
+ * Board machine subscribing to `boardEvents` in `BOARD` (and optional shadow `auditEvents` for `DuplicateSession`), keeping staggered remote events ordered with local `MoveCard`, and unplacing in `TABLE`.
  */
 export const BoardWithEventsMachine = machine(BoardWithEvents, ({ S, O }) => ({
   default: S.BOARD,
   states: {
     BOARD: {
       traits: { lanes: { input: ({ item }) => ({ id: item.id, title: item.title }) } },
-      activities: [O.boardEvents.subscribe(({ memory }) => ({ board: memory.board }))],
+      activities: [
+        O.boardEvents.subscribe(({ memory }) => ({ board: memory.board })),
+        O.auditEvents.subscribe(({ memory }) => ({ board: memory.board }), {
+          when: ({ memory }) => memory.auditActive,
+        }),
+      ],
       on: { ShowTable: S.TABLE },
     },
     TABLE: {
@@ -243,6 +269,7 @@ export const BoardWithEventsMachine = machine(BoardWithEvents, ({ S, O }) => ({
         columns: [...memory.columns, { id: event.id, title: event.title }],
       }),
     },
+    ToggleAudit: { updateMemory: ({ memory }) => ({ auditActive: !memory.auditActive }) },
     MoveCard: {
       actions: [
         O.moveCard.commit(({ event, memory }) => ({
@@ -266,6 +293,7 @@ export const BoardWithEventsMachine = machine(BoardWithEvents, ({ S, O }) => ({
           { seq: event.seq, cardId: event.cardId, column: event.column },
         ],
         cardLocations: { ...memory.cardLocations, [event.cardId]: event.column },
+        auditCount: memory.auditActive ? memory.auditCount + 1 : memory.auditCount,
       }),
     },
     BoardGap: { updateMemory: ({ event }) => ({ notice: event.kind }) },
@@ -284,10 +312,10 @@ export const eventsWorkspace = actorRef(WorkspaceMachine, "main");
 export const eventsBoard = (id: string) => actorRef(BoardWithEventsMachine, { board: id });
 
 /**
- * Kanban app extended with multiplexed `boardEvents`.
+ * Kanban app extended with multiplexed `boardEvents` under the kanban app id.
  */
 export const kanbanEventsApp = app({
-  id: "kanban-events",
+  id: "kanban",
   machines: {
     workspace: WorkspaceMachine,
     boards: { machine: BoardWithEventsMachine, context: { member: eventsWorkspace } },
@@ -304,7 +332,7 @@ export const kanbanEventsSetup = runtimeSetup({
     BoardSocketLive("wss://boards.example/ws"),
     layerIndexedDb(),
   ),
-  scope: "kanban-events",
+  scope: "kanban",
   persistence: { captureMs: 0 },
 });
 
@@ -314,12 +342,12 @@ export const kanbanEventsSetup = runtimeSetup({
 export const fakeBoardEvents = Fake.stream(boardEvents);
 
 /**
- * Story: two boards share the stream factory key isolation and receive staggered remote changes while local moves run.
+ * Story: two boards share the multiplexed stream factory with key isolation and receive staggered remote changes while local moves run.
  */
 export const boardMultiplexAndMoveStory = Story.app(kanbanEventsSetup, {
   id: "kanban/board-events-multiplex",
   fixtures: [BoardsFake, fakeBoardEvents.layer(BoardSocket)],
-  runRules: [],
+  runRules,
 })
   .ensure(eventsBoard("roadmap"))
   .ensure(eventsBoard("bugs"))
@@ -338,7 +366,7 @@ export const boardMultiplexAndMoveStory = Story.app(kanbanEventsSetup, {
 export const boardUnplacedInTableStory = Story.app(kanbanEventsSetup, {
   id: "kanban/board-unplaced-table",
   fixtures: [BoardsFake, fakeBoardEvents.layer(BoardSocket)],
-  runRules: [],
+  runRules,
 })
   .ensure(eventsBoard("roadmap"))
   .send(eventsBoard("roadmap"), BoardWithEvents.E.ShowTable())
@@ -346,3 +374,50 @@ export const boardUnplacedInTableStory = Story.app(kanbanEventsSetup, {
   .send(eventsBoard("roadmap"), BoardWithEvents.E.ShowBoard())
   .world(fakeBoardEvents.live({ board: "roadmap" }, { proof: "ok" }))
   .checkpoint("back-in-board");
+
+/**
+ * Story of wrong ending: enabling a second operation on the same `(contract, key)` emits `DuplicateSession` while each session runs independently.
+ */
+export const boardDuplicateSessionStory = Story.app(kanbanEventsSetup, {
+  id: "kanban/board-duplicate-session",
+  fixtures: [BoardsFake, fakeBoardEvents.layer(BoardSocket)],
+  runRules,
+})
+  .ensure(eventsBoard("roadmap"))
+  .world(fakeBoardEvents.live({ board: "roadmap" }, { proof: "ok" }))
+  .send(eventsBoard("roadmap"), BoardWithEvents.E.ToggleAudit())
+  .checkpoint("duplicate-session");
+
+/**
+ * Generated sample seed for `boardEvents` multiplexing, `TABLE` unplacement, and `DuplicateSession`.
+ */
+export const kanbanEventsSamples = samplesOf({
+  id: "kanban-board-events",
+  story: Story.app(kanbanEventsSetup, {
+    id: "kanban-board-events/samples",
+    fixtures: [BoardsFake, fakeBoardEvents.layer(BoardSocket)],
+    runRules,
+  }),
+  names: {
+    setup: "kanbanEventsSetup",
+    fixtures: ["BoardsFake", "fakeBoardEvents.layer(BoardSocket)"],
+  },
+  actors: { roadmap: eventsBoard("roadmap") },
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  values: {},
+  controls: [
+    fakeBoardEvents.live({ board: "roadmap" }, { proof: "ok" }),
+    fakeBoardEvents.emit({ board: "roadmap" }, { seq: 1, cardId: "c2", column: "done" }),
+  ],
+  steps: (story) =>
+    story
+      .ensure(eventsBoard("roadmap"))
+      .send(
+        eventsBoard("roadmap"),
+        BoardWithEvents.E.MoveCard({ card: "c1", from: "todo", to: "doing", title: "Spec" }),
+      )
+      .send(eventsBoard("roadmap"), BoardWithEvents.E.ShowTable())
+      .send(eventsBoard("roadmap"), BoardWithEvents.E.ShowBoard()),
+});

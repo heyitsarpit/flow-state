@@ -1,14 +1,47 @@
-import { Chunk, Effect, Exit, Fiber, Layer, ManagedRuntime, Option, Schema, Stream } from "effect";
+import {
+  Chunk,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  ManagedRuntime,
+  Option,
+  Queue,
+  Ref,
+  Schema,
+  Stream,
+} from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../../src/index.ts";
+import { runRules } from "../../../fixtures/rules.ts";
 import { Fake, Story } from "../../../src/host/testing/index.ts";
+import {
+  actorRef,
+  app,
+  definition,
+  Flow,
+  machine,
+  runtimeSetup,
+  RuntimeDefaults,
+} from "../../../src/index.ts";
 
 describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SDK, Feed.multiplex, and AckStreamPull backpressure", () => {
-  it("Streams R3, R9, T2: real EventSource adapter emits Feed.live({ head }), guards empty lastEventId, catches malformed JSON safely with es.close(), closes on onerror, and handles HTTP 410 -> Feed.gone", async () => {
+  it("Streams R3, R9, T2: EventSource emits Feed.live({ head }), coerces non-empty lastEventId while ignoring empty, closes on malformed JSON and onerror -> FeedDownError, and maps HTTP 200/410 -> Feed.more/done/gone", async () => {
     const { Feed } = await import("../../../src/index.ts");
 
-    const { NoticesApi, NoticesEventSourceLive } =
+    const { FeedDownError, NoticeItem, NoticesApi, NoticesEventSourceLive } =
       await import("../../../fixtures/transfers/pending/notifications.ts");
+
+    const encodeCatchUpWire = Schema.encodeSync(
+      Schema.fromJsonString(
+        Schema.Struct({
+          items: Schema.Array(NoticeItem),
+          next: Schema.optionalKey(Schema.String),
+          proof: Schema.optionalKey(Schema.String),
+          through: Schema.Number,
+        }),
+      ),
+    );
 
     const created: Array<{
       readonly url: string;
@@ -44,17 +77,49 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       configurable: true,
     });
     Object.defineProperty(globalThis, "fetch", {
-      value: () => Promise.resolve(new Response("", { status: 410 })),
+      value: (url: string) => {
+        if (url.includes("cursor=c1")) {
+          return Promise.resolve(
+            new Response(
+              encodeCatchUpWire({
+                items: [{ seq: 9, id: "n9", body: "done" }],
+                proof: "p-end",
+                through: 9,
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+
+        if (url.includes("since=8")) {
+          return Promise.resolve(
+            new Response(
+              encodeCatchUpWire({
+                items: [{ seq: 8, id: "n8", body: "page1" }],
+                next: "c1",
+                through: 8,
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+
+        return Promise.resolve(new Response("", { status: 410 }));
+      },
       configurable: true,
     });
 
     try {
       const runtime = ManagedRuntime.make(NoticesEventSourceLive("https://notices.example"));
 
-      const pullFiber = await runtime.runPromise(
+      const receivedOne: Array<unknown> = [];
+
+      const pullFiber1 = await runtime.runPromise(
         Effect.forkDetach(
           Effect.flatMap(NoticesApi.asEffect(), (api) =>
-            Stream.runCollect(api.open({ account: "acct-1", from: Option.some(7) })),
+            Stream.runForEach(api.open({ account: "acct-1", from: Option.some(7) }), (chunk) =>
+              Effect.sync(() => void receivedOne.push(chunk)),
+            ),
           ),
         ),
       );
@@ -65,13 +130,48 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       expect(created[0]!.url).toContain("since=7");
 
       created[0]!.onopen();
-      created[0]!.onmessage({ data: '{"id":"n1","body":"hello"}', lastEventId: "" });
-      created[0]!.onmessage({ data: "{bad-json", lastEventId: "8" });
+      created[0]!.onmessage({ data: '{"id":"n1","body":"ignored-empty-id"}', lastEventId: "" });
+      created[0]!.onmessage({ data: '{"id":"n9","body":"from-header-id"}', lastEventId: "9" });
+      await Effect.runPromise(Effect.yieldNow);
 
-      const exit = await runtime.runPromise(Fiber.await(pullFiber));
+      expect(receivedOne).toEqual([
+        Feed.live({ head: 7 }),
+        { seq: 9, id: "n9", body: "from-header-id" },
+      ]);
+
+      created[0]!.onmessage({ data: "{bad-json", lastEventId: "10" });
+      const badJsonExit = await runtime.runPromise(Fiber.await(pullFiber1));
 
       expect(created[0]!.closed).toBe(true);
-      expect(Exit.isFailure(exit)).toBe(true);
+      expect(Exit.isFailure(badJsonExit)).toBe(true);
+
+      const errFiber = await runtime.runPromise(
+        Effect.forkDetach(
+          Effect.flatMap(NoticesApi.asEffect(), (api) =>
+            Stream.runCollect(api.open({ account: "acct-1", from: Option.none() })),
+          ),
+        ),
+      );
+
+      await Effect.runPromise(Effect.yieldNow);
+      expect(created.length).toBe(2);
+      created[1]!.onerror();
+      const onErrorExit = await runtime.runPromise(Fiber.await(errFiber));
+
+      expect(created[1]!.closed).toBe(true);
+      expect(onErrorExit).toEqual(Exit.fail(new FeedDownError({ reason: "connection-lost" })));
+
+      const pageMore = await runtime.runPromise(
+        Effect.flatMap(NoticesApi.asEffect(), (api) =>
+          api.page({ account: "acct-1", from: Option.some(8), next: Option.none() }),
+        ),
+      );
+
+      const pageDone = await runtime.runPromise(
+        Effect.flatMap(NoticesApi.asEffect(), (api) =>
+          api.page({ account: "acct-1", from: Option.some(8), next: Option.some("c1") }),
+        ),
+      );
 
       const page410 = await runtime.runPromise(
         Effect.flatMap(NoticesApi.asEffect(), (api) =>
@@ -79,7 +179,14 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
         ),
       );
 
+      expect(pageMore).toEqual(
+        Feed.more({ items: [{ seq: 8, id: "n8", body: "page1" }], next: "c1", through: 8 }),
+      );
+      expect(pageDone).toEqual(
+        Feed.done({ items: [{ seq: 9, id: "n9", body: "done" }], proof: "p-end", through: 9 }),
+      );
       expect(page410).toEqual(Feed.gone({ reason: "compacted" }));
+
       await runtime.dispose();
     } finally {
       Object.defineProperty(globalThis, "EventSource", {
@@ -90,7 +197,9 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
     }
   });
 
-  it("Streams R9, T2: real ReadableStream Vercel AI SDK adapter decodes CRLF + multi-line chunks, surfaces error chunk -> ai-error, and cancels fetch via Effect.abortSignal", async () => {
+  it("Streams R9, T2: ReadableStream AI SDK adapter joins multi-line data: blocks, flushes trailing EOF frame without blank line, emits error -> ai-error, and cancels fetch via Effect.abortSignal", async () => {
+    const { Feed } = await import("../../../src/index.ts");
+
     const { ReplyStreamApi, ReplyStreamHttpLive } =
       await import("../../../fixtures/chat/pending/reply-stream.ts");
 
@@ -107,13 +216,14 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
                   encoder.encode('data: {"type":"text-delta","delta":"Hi"}\r\n\r\n'),
                 );
                 controller.enqueue(
+                  encoder.encode('data: {"type":"text-delta",\ndata: "delta":"Multi"}\n\n'),
+                );
+                controller.enqueue(
                   encoder.encode(
                     'data: {"type":"tool-input-available","toolName":"search"}\r\n\r\n',
                   ),
                 );
-                controller.enqueue(
-                  encoder.encode('data: {"type":"finish","finishReason":"stop"}\r\n\r\n'),
-                );
+                controller.enqueue(encoder.encode('data: {"type":"finish","finishReason":"stop"}'));
                 controller.close();
               },
             }),
@@ -132,7 +242,13 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
         ),
       );
 
-      expect(Chunk.size(items)).toBeGreaterThanOrEqual(4);
+      expect(Chunk.toReadonlyArray(items)).toEqual([
+        Feed.live({ proof: "r1" }),
+        { seq: 1, kind: "text-delta", delta: "Hi" },
+        { seq: 2, kind: "text-delta", delta: "Multi" },
+        { seq: 3, kind: "tool-call", toolName: "search" },
+        { seq: 4, kind: "finish", reason: "stop" },
+      ]);
 
       Object.defineProperty(globalThis, "fetch", {
         value: () =>
@@ -191,26 +307,47 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
     }
   });
 
-  it("Streams R9, Q4 A, T2: scoped Feed.multiplex isolates two Runtimes, encodes key canonically, flushes active keys, supports late emit.live, bypasses linger on emit.fail, and enforces epoch fence", async () => {
+  it("Streams R9, Q4 A, T2: scoped Feed.multiplex isolates Runtimes, defaults linger: 0, delivers per-key emit.to + emit.live({ head }, key), bypasses linger on emit.fail, and fences stale epoch callbacks", async () => {
+    const { Feed } = await import("../../../src/index.ts");
+
     const { BoardSocket, BoardSocketLive } =
       await import("../../../fixtures/kanban/pending/board-events.ts");
-
-    const sockets: Array<{
-      closedCode: number;
-      sent: Array<string>;
-      onopen: () => void;
-      onmessage: (ev: { readonly data: string }) => void;
-      onclose: (ev: { readonly code: number }) => void;
-    }> = [];
 
     class MockWebSocket {
       static readonly OPEN = 1;
       readyState = 1;
       closedCode = 0;
       sent: Array<string> = [];
-      onopen: () => void = () => undefined;
-      onmessage: (ev: { readonly data: string }) => void = () => undefined;
-      onclose: (ev: { readonly code: number }) => void = () => undefined;
+      private _onopen: () => void = () => undefined;
+      private _onmessage: (ev: { readonly data: string }) => void = () => undefined;
+      private _onclose: (ev: { readonly code: number }) => void = () => undefined;
+
+      get onopen() {
+        return this._onopen;
+      }
+
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- implements WebSocket DOM cleanup setting sock.onopen = null
+      set onopen(cb: (() => void) | null) {
+        this._onopen = cb ?? (() => undefined);
+      }
+
+      get onmessage() {
+        return this._onmessage;
+      }
+
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- implements WebSocket DOM cleanup setting sock.onmessage = null
+      set onmessage(cb: ((ev: { readonly data: string }) => void) | null) {
+        this._onmessage = cb ?? (() => undefined);
+      }
+
+      get onclose() {
+        return this._onclose;
+      }
+
+      // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- implements WebSocket DOM cleanup setting sock.onclose = null
+      set onclose(cb: ((ev: { readonly code: number }) => void) | null) {
+        this._onclose = cb ?? (() => undefined);
+      }
 
       send(payload: string) {
         this.sent.push(payload);
@@ -220,6 +357,8 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
         this.closedCode = code;
       }
     }
+
+    const sockets: Array<MockWebSocket> = [];
 
     const trackedSocket = class extends MockWebSocket {
       constructor(_url: string) {
@@ -240,21 +379,100 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
       expect(hubA).not.toBe(hubB);
 
-      const fiberA = await rtA.runPromise(
+      const roadmapItems: Array<unknown> = [];
+      const bugsItems: Array<unknown> = [];
+
+      const fiberR = await rtA.runPromise(
+        Effect.forkDetach(
+          Stream.runForEach(hubA.stream({ board: "roadmap" }), (v) =>
+            Effect.sync(() => void roadmapItems.push(v)),
+          ),
+        ),
+      );
+
+      await Effect.runPromise(Effect.yieldNow);
+      expect(sockets.length).toBe(1);
+      sockets[0]!.onopen?.();
+      expect(sockets[0]!.sent.some((s) => s.includes("roadmap"))).toBe(true);
+
+      const fiberB = await rtA.runPromise(
+        Effect.forkDetach(
+          Stream.runForEach(hubA.stream({ board: "bugs" }), (v) =>
+            Effect.sync(() => void bugsItems.push(v)),
+          ),
+        ),
+      );
+
+      await Effect.runPromise(Effect.yieldNow);
+      expect(sockets.length).toBe(1);
+
+      const staleSocket0OnMessage = sockets[0]!.onmessage;
+
+      sockets[0]!.onmessage?.({
+        data: '{"op":"sub-ack","board":"bugs","head":5}',
+      });
+      sockets[0]!.onmessage?.({
+        data: '{"op":"event","board":"roadmap","seq":1,"cardId":"c1","column":"doing"}',
+      });
+      await Effect.runPromise(Effect.yieldNow);
+
+      expect(roadmapItems).toEqual([
+        Feed.live({ head: 0 }),
+        { seq: 1, cardId: "c1", column: "doing" },
+      ]);
+      expect(bugsItems).toEqual([Feed.live({ head: 5 })]);
+
+      await rtA.runPromise(Fiber.interrupt(fiberB));
+      await rtA.runPromise(Fiber.interrupt(fiberR));
+      await Effect.runPromise(Effect.yieldNow);
+      expect(sockets[0]!.closedCode).toBe(1000);
+
+      const fiberR2 = await rtA.runPromise(
         Effect.forkDetach(Stream.runCollect(hubA.stream({ board: "roadmap" }))),
       );
 
       await Effect.runPromise(Effect.yieldNow);
+      expect(sockets.length).toBe(2);
+      staleSocket0OnMessage?.({
+        data: '{"op":"event","board":"roadmap","seq":99,"cardId":"stale","column":"nope"}',
+      });
+      sockets[1]!.onopen?.();
+      sockets[1]!.onclose?.({ code: 1006 });
 
-      expect(sockets.length).toBe(1);
-      sockets[0]!.onopen();
-      expect(sockets[0]!.sent.some((s) => s.includes("roadmap"))).toBe(true);
+      const exitR2 = await rtA.runPromise(Fiber.await(fiberR2));
 
-      sockets[0]!.onclose({ code: 1006 });
+      expect(Exit.isFailure(exitR2)).toBe(true);
 
-      const exitA = await rtA.runPromise(Fiber.await(fiberA));
+      const LingerKey = Schema.Struct({ k: Schema.String });
+      const lingerClosedRef = Ref.makeUnsafe(false);
 
-      expect(Exit.isFailure(exitA)).toBe(true);
+      const lingerHub = await rtB.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const hub = yield* Feed.multiplex({
+              key: LingerKey,
+              linger: 200,
+              connect: ({ emit }) =>
+                Effect.gen(function* () {
+                  emit.live({ proof: "ok" });
+                  emit.fail(new Error("bypass-linger"));
+                  yield* Ref.set(lingerClosedRef, true);
+                }),
+            });
+
+            const f = yield* Effect.forkDetach(Stream.runCollect(hub.stream({ k: "a" })));
+            const res = yield* Fiber.await(f);
+
+            expect(Exit.isFailure(res)).toBe(true);
+
+            return hub;
+          }),
+        ),
+      );
+
+      expect(await rtB.runPromise(Ref.get(lingerClosedRef))).toBe(true);
+      expect(lingerHub).toBeDefined();
+
       await rtA.dispose();
       await rtB.dispose();
     } finally {
@@ -262,8 +480,174 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
     }
   });
 
-  it("Streams R4, R9, R10, I1, I5, T3: 1,000+ chunk burst maintains single in-flight StreamBatch behind post-publish AckStreamPull, coalesces latest pulls, and delivers once per shared holder (H > 1)", async () => {
-    const { stream } = await import("../../../src/index.ts");
+  it("Streams R4, R9, R10, I1, I5, T3: 1,050-chunk burst delivers once per shared holder behind AckStreamPull backpressure and coalesces synchronous latest pulls into one turn", async () => {
+    const { Feed, stream } = await import("../../../src/index.ts");
+
+    const pulls = { count: 0 };
+    const gateTwo = Deferred.makeUnsafe<void>();
+
+    const backpressureStream = stream({
+      id: "Perf/Backpressure",
+      input: { room: Schema.String },
+      output: { seq: Schema.Number, token: Schema.String },
+      key: ["room"],
+      services: [],
+      delivers: "every",
+      position: "seq",
+      subscribe: () =>
+        Stream.concat(
+          Stream.fromIterable([Feed.live({ proof: "ok" }), { seq: 1, token: "batch-1" }]),
+          Stream.fromEffect(
+            Effect.sync(() => {
+              pulls.count += 1;
+            }).pipe(
+              Effect.andThen(Deferred.await(gateTwo)),
+              Effect.as({ seq: 2, token: "batch-2" }),
+            ),
+          ),
+        ),
+    });
+
+    const latestCoalesce = stream({
+      id: "Perf/LatestCoalesce",
+      input: {},
+      output: { v: Schema.Number },
+      key: [],
+      services: [],
+      delivers: "latest",
+      subscribe: () =>
+        Feed.callback<{ readonly v: number } | Feed.Signal>((q) => {
+          Queue.offerUnsafe(q, Feed.live({ proof: "ok" }));
+          Queue.offerUnsafe(q, { v: 1 });
+          Queue.offerUnsafe(q, { v: 2 });
+          Queue.offerUnsafe(q, { v: 3 });
+
+          return Effect.void;
+        }),
+    });
+
+    const CoalesceDef = definition({
+      id: "Perf/CoalesceHost",
+      states: ["READY"],
+      events: {},
+      internalEvents: { Got: { v: Schema.Number }, Err: {} },
+      memory: {
+        turns: Flow.initial(Schema.Number, 0),
+        lastV: Flow.initial(Schema.Number, 0),
+      },
+      operations: ({ E }) => ({
+        latest: latestCoalesce.outcomes({
+          value: E.Got.from((x) => ({ v: x.v })),
+          failure: {
+            Closed: Flow.ignore,
+            Silent: Flow.ignore,
+            Flapping: Flow.ignore,
+            Defect: Flow.ignore,
+            Interrupted: Flow.ignore,
+          },
+        }),
+      }),
+    });
+
+    const CoalesceMachine = machine(CoalesceDef, ({ S, O }) => ({
+      default: S.READY,
+      states: { READY: { activities: [O.latest.subscribe(() => ({}))] } },
+      on: {
+        Got: {
+          updateMemory: ({ event, memory }) => ({ turns: memory.turns + 1, lastV: event.v }),
+        },
+        Err: {},
+      },
+    }));
+
+    const coalesceRt = runtimeSetup({
+      app: app({ id: "coalesce-rt", machines: { c: CoalesceMachine } }),
+    }).construct();
+
+    try {
+      await Effect.runPromise(coalesceRt.ready());
+      const cRef = actorRef(CoalesceMachine, "c1");
+      const handle = coalesceRt.ensureActor(cRef);
+      const published = Deferred.makeUnsafe<void>();
+
+      const unsub = handle.subscribe((snap) => {
+        if (snap.memory.lastV === 3) Deferred.doneUnsafe(published, Exit.void);
+      });
+
+      await Effect.runPromise(Deferred.await(published));
+      unsub();
+
+      const snap = Option.getOrThrow(handle.getSnapshot());
+
+      expect(snap.memory.turns).toBe(1);
+      expect(snap.memory.lastV).toBe(3);
+    } finally {
+      await Effect.runPromise(coalesceRt.dispose());
+    }
+
+    const BpDef = definition({
+      id: "Perf/BackpressureHost",
+      states: ["READY"],
+      events: {},
+      internalEvents: { Got: { seq: Schema.Number }, Gap: {}, Err: {} },
+      memory: { seqs: Flow.initial(Schema.Array(Schema.Number), []) },
+      operations: ({ E }) => ({
+        bp: backpressureStream.outcomes({
+          fills: false,
+          value: E.Got.from((i) => ({ seq: i.seq })),
+          missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+          failure: {
+            Closed: E.Err,
+            Silent: E.Err,
+            Flapping: E.Err,
+            Defect: E.Err,
+            Interrupted: E.Err,
+          },
+        }),
+      }),
+    });
+
+    const BpMachine = machine(BpDef, ({ S, O }) => ({
+      default: S.READY,
+      states: { READY: { activities: [O.bp.subscribe(() => ({ room: "bp" }))] } },
+      on: {
+        Got: { updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }) },
+        Gap: {},
+        Err: {},
+      },
+    }));
+
+    const bpRt = runtimeSetup({
+      app: app({ id: "bp-rt", machines: { b: BpMachine } }),
+    }).construct();
+
+    try {
+      await Effect.runPromise(bpRt.ready());
+      const bHandle = bpRt.ensureActor(actorRef(BpMachine, "b1"));
+      const firstPublished = Deferred.makeUnsafe<void>();
+      const secondPublished = Deferred.makeUnsafe<void>();
+      let pullsAtFirstPublish = -1;
+
+      const unsubBp = bHandle.subscribe((snap) => {
+        if (snap.memory.seqs.includes(1) && pullsAtFirstPublish === -1) {
+          pullsAtFirstPublish = pulls.count;
+          Deferred.doneUnsafe(firstPublished, Exit.void);
+        }
+
+        if (snap.memory.seqs.includes(2)) Deferred.doneUnsafe(secondPublished, Exit.void);
+      });
+
+      await Effect.runPromise(Deferred.await(firstPublished));
+      expect(pullsAtFirstPublish).toBe(0);
+      expect(Option.getOrThrow(bHandle.getSnapshot()).memory.seqs).toEqual([1]);
+
+      Deferred.doneUnsafe(gateTwo, Exit.void);
+      await Effect.runPromise(Deferred.await(secondPublished));
+      unsubBp();
+      expect(Option.getOrThrow(bHandle.getSnapshot()).memory.seqs).toEqual([1, 2]);
+    } finally {
+      await Effect.runPromise(bpRt.dispose());
+    }
 
     const burstStream = stream({
       id: "Perf/Burst",
@@ -325,14 +709,19 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
     const items = Array.from({ length: 1050 }, (_, i) => ({ seq: i + 1, token: "tok" }));
 
     const run = await Story.app(
-      runtimeSetup({ app: app({ id: "burst-1050", machines: { m: M } }), services: fake.layer() }),
-      { id: "streams/burst-1050-shared", fixtures: [fake.layer()], runRules: [] },
+      runtimeSetup({ app: app({ id: "burst-1050", machines: { m: M } }) }),
+      {
+        id: "streams/burst-1050-shared",
+        fixtures: [fake.layer()],
+        runRules,
+      },
     )
       .ensure(ref)
       .world(fake.live({ room: "shared" }, { proof: "ok" }))
       .world(fake.emit({ room: "shared" }, ...items))
       .run();
 
+    expect(RuntimeDefaults.streamBatchYield).toBe(64);
     expect(run.end.read(ref)?.memory.count).toBe(1050);
     expect(run.end.read(ref)?.memory.lastSeq).toBe(1050);
     expect(Layer).toBeDefined();

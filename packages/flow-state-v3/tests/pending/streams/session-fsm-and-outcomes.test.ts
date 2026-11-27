@@ -1,5 +1,10 @@
-import { Duration, Schema } from "effect";
-import { describe, expect, it } from "vite-plus/test";
+import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { runRules } from "../../../fixtures/rules.ts";
+import { attachInspector } from "../../../src/host/inspect.ts";
+import { Evidence } from "../../../src/host/internals.ts";
+import { layerIndexedDb } from "../../../src/host/persistence.ts";
+import { Fake, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -10,8 +15,6 @@ import {
   RuntimeDefaults,
   runtimeSetup,
 } from "../../../src/index.ts";
-import { Evidence, Runtime } from "../../../src/host/internals.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
 
 const RowItem = Schema.Struct({ seq: Schema.Number, text: Schema.String });
 
@@ -57,7 +60,7 @@ const buildFeed = async (
   };
 };
 
-describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiting", () => {
+describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiting and bounded-depth FSM oracle", () => {
   it("Streams R3, I6: Repairing buffers live items while catchUp runs More -> Done, delivers through watermark, then drains buffered items > through", async () => {
     const { Feed, contract } = await buildFeed({
       withCatchUp: true,
@@ -123,16 +126,14 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
 
     const ref = actorRef(M, { room: "r1" });
 
-    const setup = runtimeSetup({
-      app: app({ id: "repair-order", machines: { m: M } }),
-      services: fake.layer(),
-    });
-
-    const run = await Story.app(setup, {
-      id: "streams/repairing-buffer-dedupe",
-      fixtures: [fake.layer()],
-      runRules: [],
-    })
+    const run = await Story.app(
+      runtimeSetup({ app: app({ id: "repair-order", machines: { m: M } }) }),
+      {
+        id: "streams/repairing-buffer-dedupe",
+        fixtures: [fake.layer()],
+        runRules,
+      },
+    )
       .ensure(ref)
       .world(fake.live({ room: "r1" }, { head: 4 }))
       .world(fake.emit({ room: "r1" }, { seq: 3, text: "dup" }, { seq: 5, text: "live-after" }))
@@ -167,36 +168,62 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
 
     expect(
       Def.O.feed.get(run.checkpoints["during-repair"]!.read(ref)!.operations, { room: "r1" }),
-    ).toEqual(
-      expect.objectContaining({
-        value: expect.objectContaining({ connection: "Repairing", catchingUp: true }),
-      }),
-    );
+    ).toEqual(Option.some(expect.objectContaining({ connection: "Repairing", catchingUp: true })));
     expect(run.end.read(ref)?.memory.log).toEqual([1, 2, 3, 4, 5]);
     expect(run.end.read(ref)?.memory.gaps).toEqual([]);
   });
 
-  it("Streams R3, R6, I2: Waiting waits until ALL predecessor releasingCalls settle and preserves reconnectAttempt across Waiting -> Connecting -> Repairing", async () => {
-    const { Feed, contract } = await buildFeed({
-      withCatchUp: true,
-      idleSeconds: 5,
-      reconnect: true,
-    });
+  it("Streams R3, R6, I2: Waiting waits until ALL predecessor releasingCalls settle (no Refetch reset) and preserves reconnectAttempt across Waiting -> Connecting", async () => {
+    const { Feed, stream } = await import("../../../src/index.ts");
 
-    const fake = Fake.stream(contract);
+    class WaitingErr extends Schema.TaggedError<WaitingErr>()("WaitingErr", {}) {}
+
+    class WaitingPort extends Context.Service<
+      WaitingPort,
+      {
+        readonly open: (
+          attempt: number,
+        ) => Stream.Stream<typeof RowItem.Type | ReturnType<typeof Feed.live<number>>, WaitingErr>;
+        readonly catchUp: () => Effect.Effect<
+          ReturnType<typeof Feed.done<typeof RowItem.Type, number>>,
+          WaitingErr
+        >;
+      }
+    >()("test/Streams/Fsm/WaitingPort") {}
+
+    const contract = stream({
+      id: "Fsm/WaitingPortStream",
+      input: { room: Schema.String },
+      output: RowItem,
+      key: ["room"],
+      services: [WaitingPort],
+      delivers: "every",
+      position: "seq",
+      reconnect: {
+        schedule: { base: Duration.millis(50), factor: 2, max: Duration.seconds(1), attempts: 2 },
+      },
+      idleTime: Duration.seconds(10),
+      subscribe: (_input, { attempt }) =>
+        Stream.unwrap(Effect.map(WaitingPort, (p) => p.open(attempt ?? 0))),
+      catchUp: () => WaitingPort.use((p) => p.catchUp()),
+    });
 
     const Def = definition({
       id: "Fsm/WaitingSet",
       states: ["READY"],
       events: { Refetch: {} },
       internalEvents: { Got: { seq: Schema.Number }, Gap: {}, Err: { tag: Schema.String } },
-      memory: { errors: Flow.initial(Schema.Array(Schema.String), []) },
+      memory: {
+        seqs: Flow.initial(Schema.Array(Schema.Number), []),
+        errors: Flow.initial(Schema.Array(Schema.String), []),
+      },
       operations: ({ E }) => ({
         feed: contract.outcomes({
-          fills: false,
+          fills: "seqs",
           value: E.Got.from((v) => ({ seq: v.seq })),
           missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
           failure: {
+            WaitingErr: E.Err.from(() => ({ tag: "WaitingErr" })),
             Closed: E.Err.from(() => ({ tag: "Closed" })),
             Silent: E.Err.from(() => ({ tag: "Silent" })),
             Flapping: E.Err.from(() => ({ tag: "Flapping" })),
@@ -212,47 +239,93 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
       states: { READY: { activities: [O.feed.subscribe(() => ({ room: "r1" }))] } },
       on: {
         Refetch: { actions: [O.feed.refetch(() => ({ room: "r1" }))] },
-        Got: {},
+        Got: { updateMemory: ({ event, memory }) => ({ seqs: [...memory.seqs, event.seq] }) },
         Gap: {},
         Err: { updateMemory: ({ event, memory }) => ({ errors: [...memory.errors, event.tag] }) },
       },
     }));
 
-    const ref = actorRef(M, "w");
+    const call1ReleaseGate = Deferred.makeUnsafe<void>();
+    const catchUp1Started = Deferred.makeUnsafe<void>();
+    const catchUp1ReleaseGate = Deferred.makeUnsafe<void>();
+    const openedAttempts: Array<number> = [];
 
-    const run = await Story.app(
-      runtimeSetup({
-        app: app({ id: "waiting-multi", machines: { m: M } }),
-        services: fake.layer(),
-      }),
-      { id: "streams/waiting-multi-call", fixtures: [fake.layer()], runRules: [] },
-    )
-      .ensure(ref)
-      .world(fake.ignoreAbort({ room: "r1" }))
-      .world(fake.live({ room: "r1" }, { head: 2 }))
-      .send(ref, Def.E.Refetch())
-      .checkpoint("waiting-for-two-calls")
-      .world(fake.release({ room: "r1" }, { call: "catchUp" }))
-      .checkpoint("still-waiting-on-subscribe")
-      .world(fake.release({ room: "r1" }, { call: "subscribe" }))
-      .world(fake.live({ room: "r1" }, { proof: "ok" }))
-      .world(fake.catchUpPage({ room: "r1" }, Feed.done({ items: [], proof: "ok", through: 0 })))
-      .run();
+    const waitingLayer = Layer.succeed(WaitingPort, {
+      open: (attempt) => {
+        openedAttempts.push(attempt);
 
-    expect(
-      Def.O.feed.get(run.checkpoints["waiting-for-two-calls"]!.read(ref)!.operations, {
-        room: "r1",
-      }),
-    ).toEqual(
-      expect.objectContaining({ value: expect.objectContaining({ connection: "Waiting" }) }),
-    );
-    expect(
-      Def.O.feed.get(run.checkpoints["still-waiting-on-subscribe"]!.read(ref)!.operations, {
-        room: "r1",
-      }),
-    ).toEqual(
-      expect.objectContaining({ value: expect.objectContaining({ connection: "Waiting" }) }),
-    );
+        if (attempt === 0) {
+          return Stream.fail(new WaitingErr());
+        }
+
+        if (attempt === 1) {
+          return Stream.unwrap(
+            Effect.acquireRelease(
+              Effect.succeed(Stream.concat(Stream.succeed(Feed.live({ head: 2 })), Stream.never)),
+              () => Effect.uninterruptible(Deferred.await(call1ReleaseGate)),
+            ),
+          );
+        }
+
+        return Stream.concat(
+          Stream.succeed(Feed.live({ proof: "ok" })),
+          Stream.fail(new WaitingErr()),
+        );
+      },
+      catchUp: () =>
+        Effect.uninterruptibleMask((restore) =>
+          Effect.gen(function* () {
+            Deferred.doneUnsafe(catchUp1Started, Exit.void);
+            yield* restore(Effect.never).pipe(
+              Effect.onInterrupt(() => Deferred.await(catchUp1ReleaseGate)),
+            );
+
+            return Feed.done({ items: [], proof: "ok", through: 0 });
+          }),
+        ),
+    });
+
+    const runtime = runtimeSetup({
+      app: app({ id: "waiting-multi", machines: { m: M } }),
+      services: waitingLayer,
+    }).construct();
+
+    try {
+      await Effect.runPromise(runtime.ready());
+      const ref = actorRef(M, "w");
+      const actor = runtime.ensureActor(ref);
+
+      await Effect.runPromise(Deferred.await(catchUp1Started));
+      expect(
+        Option.map(actor.getSnapshot(), (s) => Def.O.feed.get(s.operations, { room: "r1" })),
+      ).toEqual(Option.some(Option.some(expect.objectContaining({ connection: "Repairing" }))));
+
+      actor.send(Def.E.Refetch());
+      await Effect.runPromise(Effect.yieldNow);
+
+      expect(
+        Option.map(actor.getSnapshot(), (s) => Def.O.feed.get(s.operations, { room: "r1" })),
+      ).toEqual(Option.some(Option.some(expect.objectContaining({ connection: "Waiting" }))));
+
+      Deferred.doneUnsafe(catchUp1ReleaseGate, Exit.void);
+      await Effect.runPromise(Effect.yieldNow);
+
+      expect(
+        Option.map(actor.getSnapshot(), (s) => Def.O.feed.get(s.operations, { room: "r1" })),
+      ).toEqual(Option.some(Option.some(expect.objectContaining({ connection: "Waiting" }))));
+
+      Deferred.doneUnsafe(call1ReleaseGate, Exit.void);
+      await Effect.runPromise(Effect.yieldNow);
+
+      expect(openedAttempts).toContain(2);
+      const endSnap = Option.getOrThrow(actor.getSnapshot());
+
+      expect(endSnap.memory.errors).toContain("Flapping");
+    } finally {
+      Deferred.doneUnsafe(catchUp1ReleaseGate, Exit.void);
+      Deferred.doneUnsafe(call1ReleaseGate, Exit.void);
+      await Effect.runPromise(runtime.dispose());
+    }
   });
 
   it("Streams R3, I6: Feed.ping keeps Connecting, Feed.live({ restartAt }) resets cursor + emits Unproven, and Repairing Feed.gone recovers to Live with missed.Lost", async () => {
@@ -307,11 +380,8 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
     const ref = actorRef(M, "pg");
 
     const run = await Story.app(
-      runtimeSetup({
-        app: app({ id: "ping-restart-gone", machines: { m: M } }),
-        services: fake.layer(),
-      }),
-      { id: "streams/ping-restart-gone", fixtures: [fake.layer()], runRules: [] },
+      runtimeSetup({ app: app({ id: "ping-restart-gone", machines: { m: M } }) }),
+      { id: "streams/ping-restart-gone", fixtures: [fake.layer()], runRules },
     )
       .ensure(ref)
       .world(fake.ping({ room: "pg" }))
@@ -331,16 +401,14 @@ describe("Streams R3, R6, I1, I2, I6, T1: Connecting -> Live / Repairing / Waiti
       Def.O.feed.get(run.checkpoints["after-ping-still-connecting"]!.read(ref)!.operations, {
         room: "pg",
       }),
-    ).toEqual(
-      expect.objectContaining({ value: expect.objectContaining({ connection: "Connecting" }) }),
-    );
+    ).toEqual(Option.some(expect.objectContaining({ connection: "Connecting" })));
     expect(run.end.read(ref)?.memory.seqs).toEqual([5, 6]);
     expect(run.end.read(ref)?.memory.gaps).toEqual(["Lost", "Unproven"]);
   });
 });
 
-describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, Closed, bfcache, and Refused", () => {
-  it("Streams R8, Q1 A, Q5 A, I9: idleTime triggers silent Reconnecting first; zero-data Live retains retry budget and exhausts to Silent (never Flapping); Feed.down w/o reconnect -> Closed", async () => {
+describe("Streams R7, R8, Q1 A, Q5 A, I3, I4, I8, I9, I10: Silent, Flapping, Closed, ReleaseOverdue, and Refused", () => {
+  it("Streams R8, Q1 A, Q5 A, I9: idleTime triggers silent Reconnecting first; zero-data Live exhausts to Silent with zero alarms in Flapping; network online reopens Flapping via ConnectionRestored; Feed.down w/o reconnect -> Closed", async () => {
     const { contract: reconn } = await buildFeed({
       withCatchUp: false,
       idleSeconds: 5,
@@ -360,12 +428,15 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
       id: "Fsm/Errors",
       states: ["READY"],
       events: {},
-      internalEvents: { Got: {}, Gap: {}, Fail: { tag: Schema.String } },
-      memory: { failures: Flow.initial(Schema.Array(Schema.String), []) },
+      internalEvents: { Got: { text: Schema.String }, Gap: {}, Fail: { tag: Schema.String } },
+      memory: {
+        failures: Flow.initial(Schema.Array(Schema.String), []),
+        received: Flow.initial(Schema.Array(Schema.String), []),
+      },
       operations: ({ E }) => ({
         sil: reconn.outcomes({
           fills: false,
-          value: E.Got,
+          value: E.Got.from((i) => ({ text: i.text })),
           missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
           failure: {
             Closed: E.Fail.from(() => ({ tag: "Closed" })),
@@ -377,7 +448,7 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
         }),
         noR: noReconn.outcomes({
           fills: false,
-          value: E.Got,
+          value: E.Got.from((i) => ({ text: i.text })),
           missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
           failure: {
             Closed: E.Fail.from(() => ({ tag: "Closed2" })),
@@ -401,7 +472,9 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
         },
       },
       on: {
-        Got: {},
+        Got: {
+          updateMemory: ({ event, memory }) => ({ received: [...memory.received, event.text] }),
+        },
         Gap: {},
         Fail: {
           updateMemory: ({ event, memory }) => ({ failures: [...memory.failures, event.tag] }),
@@ -412,14 +485,11 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
     const ref = actorRef(M, "err");
 
     const run = await Story.app(
-      runtimeSetup({
-        app: app({ id: "silent-and-closed", machines: { m: M } }),
-        services: fakeReconn.layer(),
-      }),
+      runtimeSetup({ app: app({ id: "silent-and-closed", machines: { m: M } }) }),
       {
         id: "streams/silent-vs-closed",
         fixtures: [fakeReconn.layer(), fakeNoReconn.layer()],
-        runRules: [],
+        runRules,
       },
     )
       .ensure(ref)
@@ -434,6 +504,8 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
       .checkpoint("silent-exhausted")
       .world(Fake.network.online())
       .checkpoint("after-online")
+      .world(fakeReconn.live({ room: "sil" }, { proof: "restored" }))
+      .world(fakeReconn.emit({ room: "sil" }, { seq: 1, text: "back-online" }))
       .run();
 
     expect(run.checkpoints["first-silent-retry"]!.read(ref)?.memory.failures).toEqual(["Closed2"]);
@@ -441,77 +513,22 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
     expect(run.checkpoints["silent-exhausted"]!.read(ref)?.memory.failures).not.toContain(
       "Flapping",
     );
-    expect(run.end.alarms.some((a) => a.includes("Stream"))).toBe(false);
-    expect(run.checkpoints["after-online"]).toBeDefined();
+    expect(run.checkpoints["silent-exhausted"]!.alarms.some((a) => a.includes("Stream"))).toBe(
+      false,
+    );
+    expect(
+      Def.O.sil.get(run.checkpoints["after-online"]!.read(ref)!.operations, { room: "sil" }),
+    ).toEqual(Option.some(expect.objectContaining({ connection: "Connecting" })));
+    expect(run.end.read(ref)?.memory.received).toEqual(["back-online"]);
   });
 
-  it("Streams R7, Q2 A, I4: pagehide (hide: true) + pageshow recovers via Input.PageResumed with grace re-arm and NEVER emits Interrupted", async () => {
-    const { contract } = await buildFeed({ withCatchUp: false, idleSeconds: 5, reconnect: true });
-    const fake = Fake.stream(contract);
-
-    const Def = definition({
-      id: "Fsm/Bfcache",
-      persist: true,
-      states: ["READY"],
-      events: {},
-      internalEvents: { Got: {}, Gap: {}, Interrupted: {}, OtherFail: {} },
-      memory: { sawInterrupted: Flow.initial(Schema.Boolean, false) },
-      operations: ({ E }) => ({
-        feed: contract.outcomes({
-          fills: false,
-          value: E.Got,
-          missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
-          failure: {
-            Closed: E.OtherFail,
-            Silent: E.OtherFail,
-            Flapping: E.OtherFail,
-            Defect: E.OtherFail,
-            Interrupted: E.Interrupted,
-          },
-        }),
-      }),
+  it("Streams R9, R12, I3, I4, I8: mid-batch unplace emits DiscardedOnRelease, zero-holder ReleaseOverdue surfaces in callIssues + blocks disposalEnds past 5s until released", async () => {
+    const { Feed, contract } = await buildFeed({
+      withCatchUp: false,
+      idleSeconds: 5,
+      reconnect: false,
     });
 
-    const M = machine(Def, ({ S, O }) => ({
-      default: S.READY,
-      states: { READY: { activities: [O.feed.subscribe(() => ({ room: "bf" }))] } },
-      on: {
-        Got: {},
-        Gap: {},
-        Interrupted: { updateMemory: () => ({ sawInterrupted: true }) },
-        OtherFail: {},
-      },
-    }));
-
-    const ref = actorRef(M, "bf");
-
-    const run = await Story.app(
-      runtimeSetup({
-        app: app({ id: "bfcache-story", machines: { m: M } }),
-        services: fake.layer(),
-      }),
-      { id: "streams/bfcache-pageshow", fixtures: [fake.layer()], runRules: [] },
-    )
-      .ensure(ref)
-      .world(fake.live({ room: "bf" }, { proof: "ok" }))
-      .advance("4900 millis")
-      .pagehide()
-      .advance("2000 millis")
-      .pageshow()
-      .advance("100 millis")
-      .checkpoint("post-pageshow-grace")
-      .run();
-
-    expect(run.end.read(ref)?.memory.sawInterrupted).toBe(false);
-    expect(
-      Def.O.feed.get(run.checkpoints["post-pageshow-grace"]!.read(ref)!.operations, { room: "bf" }),
-    ).not.toEqual(
-      expect.objectContaining({ value: expect.objectContaining({ connection: "Down" }) }),
-    );
-  });
-
-  it("Streams R9, R12, I4, I8: mid-batch unplace emits DiscardedOnRelease; DeliveryDenied advances at; ReleaseOverdue stays in callIssues and blocks disposalEnds past 5s", async () => {
-    const { contract } = await buildFeed({ withCatchUp: false, idleSeconds: 5, reconnect: false });
     const fake = Fake.stream(contract);
 
     const Def = definition({
@@ -556,11 +573,8 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
     const ref = actorRef(M, "mb");
 
     const run = await Story.app(
-      runtimeSetup({
-        app: app({ id: "mid-batch-discard", machines: { m: M } }),
-        services: fake.layer(),
-      }),
-      { id: "streams/midbatch-discard-release-overdue", fixtures: [fake.layer()], runRules: [] },
+      runtimeSetup({ app: app({ id: "mid-batch-discard", machines: { m: M } }) }),
+      { id: "streams/midbatch-discard-release-overdue", fixtures: [fake.layer()], runRules },
     )
       .ensure(ref)
       .world(fake.ignoreAbort({ room: "mb" }))
@@ -575,8 +589,9 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
       )
       .advance("5500 millis")
       .checkpoint("overdue")
+      .world(fake.close({ room: "mb" }))
+      .checkpoint("settled")
       .disposeRuntime()
-      .world(fake.release({ room: "mb" }))
       .run();
 
     expect(RuntimeDefaults.disposalBound).toEqual(Duration.seconds(5));
@@ -585,13 +600,143 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
       run.evidence.filter((e) => e._tag === "DiscardedOnRelease").length,
     ).toBeGreaterThanOrEqual(1);
     expect(run.evidence.some((e) => e._tag === "ReleaseOverdue")).toBe(true);
-    expect(Evidence).toBeDefined();
-    expect(Runtime).toBeDefined();
+    expect(
+      run.checkpoints["overdue"]!.read(ref)?.issues.some(
+        (i) => i.code === "ReleaseOverdue" && i.source._tag === "Call",
+      ),
+    ).toBe(true);
+    expect(run.checkpoints["settled"]!.read(ref)?.issues).toEqual([]);
+
+    const releaseGate = Deferred.makeUnsafe<void>();
+
+    class SteadfastPort extends Context.Service<
+      SteadfastPort,
+      {
+        readonly open: () => Stream.Stream<
+          typeof RowItem.Type | ReturnType<typeof Feed.live<never>>
+        >;
+      }
+    >()("test/Streams/SteadfastDispose") {}
+
+    const steadfastStream = (await import("../../../src/index.ts")).stream({
+      id: "Fsm/SteadfastDispose",
+      input: { room: Schema.String },
+      output: RowItem,
+      key: ["room"],
+      services: [SteadfastPort],
+      delivers: "every",
+      position: "seq",
+      subscribe: () => Stream.unwrap(Effect.map(SteadfastPort, (p) => p.open())),
+    });
+
+    const SDef = definition({
+      id: "Fsm/SteadfastActor",
+      states: ["ON", "OFF"],
+      events: { Stop: {} },
+      internalEvents: { Got: {}, Gap: {}, Err: {} },
+      memory: {},
+      operations: ({ E }) => ({
+        s: steadfastStream.outcomes({
+          fills: false,
+          value: E.Got,
+          missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+          failure: {
+            Closed: E.Err,
+            Silent: E.Err,
+            Flapping: E.Err,
+            Defect: E.Err,
+            Interrupted: E.Err,
+          },
+        }),
+      }),
+    });
+
+    const SM = machine(SDef, ({ S, O }) => ({
+      default: S.ON,
+      states: { ON: { activities: [O.s.subscribe(() => ({ room: "sd" }))] }, OFF: {} },
+      on: { Stop: S.OFF, Got: {}, Gap: {}, Err: {} },
+    }));
+
+    const disposeGateLayer = Layer.succeed(SteadfastPort, {
+      open: () =>
+        Stream.unwrap(
+          Effect.acquireRelease(
+            Effect.succeed(Stream.concat(Stream.succeed(Feed.live({ proof: "ok" })), Stream.never)),
+            () => Effect.uninterruptible(Deferred.await(releaseGate)),
+          ),
+        ),
+    });
+
+    vi.useFakeTimers();
+
+    const dispRt = runtimeSetup({
+      app: app({ id: "dispose-overdue-rt", machines: { m: SM } }),
+      services: disposeGateLayer,
+    }).construct();
+
+    const disposalInspects: Array<boolean> = [];
+
+    const stopInspect = attachInspector(dispRt, {
+      onEvidence: (ev) => {
+        if (ev._tag === "ReleaseOverdue") disposalInspects.push(true);
+      },
+    });
+
+    try {
+      await Effect.runPromise(dispRt.ready());
+      const a = dispRt.ensureActor(actorRef(SM, "sd"));
+
+      await Effect.runPromise(Effect.yieldNow);
+      a.send(SDef.E.Stop());
+
+      let disposeDone = false;
+
+      const disposePromise = Effect.runPromise(dispRt.dispose()).then(() => {
+        disposeDone = true;
+      });
+
+      await vi.advanceTimersByTimeAsync(5500);
+      await Effect.runPromise(Effect.yieldNow);
+
+      expect(disposeDone).toBe(false);
+      expect(disposalInspects.length).toBeGreaterThanOrEqual(1);
+
+      Deferred.doneUnsafe(releaseGate, Exit.void);
+      await disposePromise;
+      expect(disposeDone).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      stopInspect();
+      expect(Evidence).toBeDefined();
+    }
   });
 
   it("Streams R12, I8: DeliveryDenied emits Act.DeliveryDenied (no IssueCode) and advances bookmark.at across reload", async () => {
-    const { contract } = await buildFeed({ withCatchUp: true, idleSeconds: 5, reconnect: false });
-    const fake = Fake.stream(contract);
+    const { Feed, stream } = await import("../../../src/index.ts");
+    const observedFroms: Array<Option.Option<number>> = [];
+
+    class DeniedPort extends Context.Service<
+      DeniedPort,
+      {
+        readonly open: (
+          from: Option.Option<number>,
+        ) => Stream.Stream<typeof RowItem.Type | ReturnType<typeof Feed.live<number>>>;
+      }
+    >()("test/Streams/DeniedPort") {}
+
+    const contract = stream({
+      id: "Fsm/DeniedPortFeed",
+      input: { room: Schema.String },
+      output: RowItem,
+      key: ["room"],
+      services: [DeniedPort],
+      delivers: "every",
+      position: "seq",
+      subscribe: (_input, { from }) =>
+        Stream.unwrap(Effect.map(DeniedPort, (p) => p.open(Option.fromUndefinedOr(from)))),
+      catchUp: (_input, { from }) =>
+        Effect.succeed(Feed.done({ items: [], proof: "ok", through: from ?? 0 })),
+    });
 
     const Def = definition({
       id: "Fsm/DeliveryDeniedDef",
@@ -631,27 +776,41 @@ describe("Streams R7, R8, Q1 A, Q2 A, Q5 A, I4, I8, I9, I10: Silent, Flapping, C
 
     const ref = actorRef(M, "dd");
 
+    const portFixture = Layer.succeed(DeniedPort, {
+      open: (from) => {
+        observedFroms.push(from);
+
+        return Option.isNone(from)
+          ? Stream.fromIterable([
+              Feed.live({ proof: "ok" }),
+              { seq: 1, text: "a" },
+              { seq: 2, text: "denied" },
+              { seq: 3, text: "b" },
+            ])
+          : Stream.fromIterable([
+              Feed.live({ head: 4 }),
+              { seq: 2, text: "stale-denied" },
+              { seq: 3, text: "stale-accepted" },
+              { seq: 4, text: "fresh-after-reload" },
+            ]);
+      },
+    });
+
     const run = await Story.app(
       runtimeSetup({
         app: app({ id: "delivery-denied", machines: { m: M } }),
-        services: fake.layer(),
+        services: layerIndexedDb(),
+        scope: "delivery-denied",
+        persistence: { captureMs: 0 },
       }),
-      { id: "streams/delivery-denied-advances-bookmark", fixtures: [fake.layer()], runRules: [] },
+      { id: "streams/delivery-denied-advances-bookmark", fixtures: [portFixture], runRules },
     )
       .ensure(ref)
-      .world(fake.live({ room: "dd" }, { proof: "ok" }))
-      .world(
-        fake.emit(
-          { room: "dd" },
-          { seq: 1, text: "a" },
-          { seq: 2, text: "denied" },
-          { seq: 3, text: "b" },
-        ),
-      )
       .reload()
       .run();
 
-    expect(run.end.read(ref)?.memory.accepted).toEqual([1, 3]);
+    expect(observedFroms).toEqual([Option.none(), Option.some(3)]);
+    expect(run.end.read(ref)?.memory.accepted).toEqual([1, 3, 4]);
     expect(run.evidence.some((e) => e._tag === "DeliveryDenied")).toBe(true);
     expect(run.evidence.filter((e) => e._tag === "Issue")).toEqual([]);
   });

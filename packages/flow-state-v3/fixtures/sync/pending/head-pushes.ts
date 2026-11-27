@@ -12,7 +12,8 @@ import {
   send,
   stream,
 } from "../../../src/index.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { GitFake } from "../../services/git/server/layer.ts";
 import { GitLive } from "../../services/git/adapters/git.ts";
 import { RateLimit } from "../machines/rate-limit.ts";
@@ -225,10 +226,10 @@ export const RepoWithPushMachine = machine(RepoWithPush, ({ S, E, C, O }) => ({
 }));
 
 /**
- * Sync application configured with the push-enabled repository machine.
+ * Sync application configured with the push-enabled repository machine under the git app id.
  */
 export const syncPushApp = app({
-  id: "git-push",
+  id: "git",
   machines: { sync: SyncMachine, repo: RepoWithPushMachine },
 });
 
@@ -259,19 +260,23 @@ export const syncClientWithPush = actorRef(SyncMachine, "client");
 export const fakeHeadPushes = Fake.stream(headPushes);
 
 /**
- * Story: live head push updates `lastHead` and notifies `Git/Sync`, then clears `row.value` on disconnect while retaining `last`.
+ * Story: live head push updates `lastHead` and notifies `Git/Sync`, records `drop.at` on disconnect while retaining `last`, then clears `drop` on reconnect.
  */
 export const headPushesLiveUpdateStory = Story.app(syncPushSetup, {
   id: "git/head-pushes-live",
   fixtures: [GitFake, fakeHeadPushes.layer(SyncPushApi)],
-  runRules: [],
+  runRules,
 })
   .ensure(syncClientWithPush)
   .ensure(mainRepoWithPush)
   .world(fakeHeadPushes.live({ repo: "main" }, { proof: "s1" }))
   .world(fakeHeadPushes.emit({ repo: "main" }, { head: "commit-a" }))
   .world(fakeHeadPushes.emit({ repo: "main" }, { head: "commit-b" }))
-  .world(fakeHeadPushes.down({ repo: "main" }, "socket-drop"));
+  .advance("250 millis")
+  .world(fakeHeadPushes.down({ repo: "main" }, "socket-drop"))
+  .checkpoint("dropped")
+  .world(fakeHeadPushes.live({ repo: "main" }, { proof: "s2" }))
+  .checkpoint("reconnected");
 
 /**
  * Story: pushed update against polled remote head settles deterministically on reconnect.
@@ -279,11 +284,41 @@ export const headPushesLiveUpdateStory = Story.app(syncPushSetup, {
 export const headPushesVsPollStory = Story.app(syncPushSetup, {
   id: "git/head-pushes-vs-poll",
   fixtures: [GitFake, fakeHeadPushes.layer(SyncPushApi)],
-  runRules: [],
+  runRules,
 })
   .ensure(syncClientWithPush)
   .ensure(mainRepoWithPush)
   .world(fakeHeadPushes.live({ repo: "main" }, { proof: "s1" }))
   .world(fakeHeadPushes.emit({ repo: "main" }, { head: "commit-1" }))
   .send(syncClientWithPush, Sync.E.Peek({ repo: "main" }))
-  .send(mainRepoWithPush, RepoWithPush.E.Resubscribe());
+  .send(mainRepoWithPush, RepoWithPush.E.Resubscribe())
+  .world(fakeHeadPushes.live({ repo: "main" }, { proof: "s2" }));
+
+/**
+ * Generated sample seed for `headPushes` alongside polling `SyncMachine`.
+ */
+export const headPushesSamples = samplesOf({
+  id: "sync-head-pushes",
+  story: Story.app(syncPushSetup, {
+    id: "sync-head-pushes/samples",
+    fixtures: [GitFake, fakeHeadPushes.layer(SyncPushApi)],
+    runRules,
+  }),
+  names: { setup: "syncPushSetup", fixtures: ["GitFake", "fakeHeadPushes.layer(SyncPushApi)"] },
+  actors: { syncClientWithPush, mainRepoWithPush },
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  values: {},
+  controls: [
+    fakeHeadPushes.live({ repo: "main" }, { proof: "s1" }),
+    fakeHeadPushes.emit({ repo: "main" }, { head: "commit-a" }),
+    fakeHeadPushes.down({ repo: "main" }, "socket-drop"),
+  ],
+  steps: (story) =>
+    story
+      .ensure(syncClientWithPush)
+      .ensure(mainRepoWithPush)
+      .send(syncClientWithPush, Sync.E.Peek({ repo: "main" }))
+      .send(mainRepoWithPush, RepoWithPush.E.Resubscribe()),
+});

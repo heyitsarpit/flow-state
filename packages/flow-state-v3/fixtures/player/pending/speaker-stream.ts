@@ -11,7 +11,8 @@ import {
   runtimeSetup,
   stream,
 } from "../../../src/index.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { SpeakerFake } from "../server/layer.ts";
 import { SpeakerHttp } from "../adapters/speaker.ts";
 import { PlayerMachine } from "../machines/player.ts";
@@ -214,10 +215,10 @@ export const SpeakerMonitorMachine = machine(SpeakerMonitor, ({ S, O }) => ({
 }));
 
 /**
- * Music app extended with `SpeakerMachine` and `SpeakerMonitorMachine`.
+ * Music app extended with `SpeakerMachine` and `SpeakerMonitorMachine` under the music app id.
  */
 export const musicWithSpeakerApp = app({
-  id: "music-speaker",
+  id: "music",
   machines: {
     player: PlayerMachine,
     speaker: SpeakerMachine,
@@ -252,26 +253,29 @@ export const loungeSpeakerMonitor = actorRef(SpeakerMonitorMachine, { room: "lou
 export const fakeSpeakerState = Fake.stream(speakerState);
 
 /**
- * Story: two placements of the same `(actor, operation, key)` receive ONE delivery per chunk and survive dropping one holder (`2 -> 1`).
+ * Story: two placements of the same `(actor, operation, key)` receive ONE delivery per chunk and survive dropping one holder (`2 -> 1`), plus disconnect `drop.at`.
  */
 export const speakerSharedDeliveryStory = Story.app(musicWithSpeakerSetup, {
   id: "player/speaker-shared-delivery",
   fixtures: [SpeakerFake, fakeSpeakerState.layer(SpeakerStreamApi)],
-  runRules: [],
+  runRules,
 })
   .ensure(loungeSpeakerMonitor)
   .world(fakeSpeakerState.live({ room: "lounge" }, { proof: "s1" }))
   .world(fakeSpeakerState.emit({ room: "lounge" }, { trackId: "t1", playing: true, volume: 40 }))
   .send(loungeSpeakerMonitor, SpeakerMonitor.E.ToggleSecondHolder())
-  .world(fakeSpeakerState.emit({ room: "lounge" }, { trackId: "t2", playing: true, volume: 65 }));
+  .world(fakeSpeakerState.emit({ room: "lounge" }, { trackId: "t2", playing: true, volume: 65 }))
+  .advance("400 millis")
+  .world(fakeSpeakerState.down({ room: "lounge" }))
+  .checkpoint("dropped");
 
 /**
- * Story of wrong ending: unplaced stream refusing abort holds `ReleaseOverdue` past `5s` (`disposalBound`), emits `Act.ReleaseOverdue` + live `callIssues`, and blocks `disposalEnds` until released (`Streams R7`, `I3`).
+ * Story of wrong ending: unplaced stream refusing abort via `ignoreAbort` holds `ReleaseOverdue` past `5s` until `close` settles release.
  */
 export const speakerReleaseOverdueStory = Story.app(musicWithSpeakerSetup, {
   id: "player/speaker-release-overdue",
   fixtures: [SpeakerFake, fakeSpeakerState.layer(SpeakerStreamApi)],
-  runRules: [],
+  runRules,
 })
   .ensure(loungeSpeaker)
   .world(fakeSpeakerState.ignoreAbort({ room: "lounge" }))
@@ -279,4 +283,53 @@ export const speakerReleaseOverdueStory = Story.app(musicWithSpeakerSetup, {
   .send(loungeSpeaker, Speaker.E.Mute())
   .advance("6 seconds")
   .checkpoint("overdue")
-  .world(fakeSpeakerState.release({ room: "lounge" }));
+  .world(fakeSpeakerState.close({ room: "lounge" }))
+  .checkpoint("settled");
+
+/**
+ * Story: unplaced `ignoreAbort` stream keeps `ReleaseOverdue` live past `disposalBound` and reports it when disposal waits.
+ */
+export const speakerIgnoreAbortDisposeStory = Story.app(musicWithSpeakerSetup, {
+  id: "player/speaker-ignore-abort",
+  fixtures: [SpeakerFake, fakeSpeakerState.layer(SpeakerStreamApi)],
+  runRules,
+})
+  .ensure(loungeSpeaker)
+  .world(fakeSpeakerState.ignoreAbort({ room: "lounge" }))
+  .world(fakeSpeakerState.live({ room: "lounge" }, { proof: "s1" }))
+  .send(loungeSpeaker, Speaker.E.Mute())
+  .advance("6 seconds")
+  .checkpoint("still-overdue")
+  .world(fakeSpeakerState.close({ room: "lounge" }));
+
+/**
+ * Generated sample seed for `speakerState` shared-holder and disconnect scenarios.
+ */
+export const speakerStreamSamples = samplesOf({
+  id: "player-speaker",
+  story: Story.app(musicWithSpeakerSetup, {
+    id: "player-speaker/samples",
+    fixtures: [SpeakerFake, fakeSpeakerState.layer(SpeakerStreamApi)],
+    runRules,
+  }),
+  names: {
+    setup: "musicWithSpeakerSetup",
+    fixtures: ["SpeakerFake", "fakeSpeakerState.layer(SpeakerStreamApi)"],
+  },
+  actors: { loungeSpeaker, loungeSpeakerMonitor },
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  values: {},
+  controls: [
+    fakeSpeakerState.live({ room: "lounge" }, { proof: "s1" }),
+    fakeSpeakerState.emit({ room: "lounge" }, { trackId: "t1", playing: true, volume: 40 }),
+    fakeSpeakerState.down({ room: "lounge" }),
+  ],
+  steps: (story) =>
+    story
+      .ensure(loungeSpeaker)
+      .ensure(loungeSpeakerMonitor)
+      .send(loungeSpeaker, Speaker.E.Mute())
+      .send(loungeSpeaker, Speaker.E.Unmute()),
+});

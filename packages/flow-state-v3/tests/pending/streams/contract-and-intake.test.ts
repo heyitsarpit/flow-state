@@ -1,5 +1,9 @@
-import { Context, Duration, Effect, Schema, SchemaGetter, Stream } from "effect";
+import { Context, Duration, Effect, Option, Schema, SchemaGetter, Stream } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { runRules } from "../../../fixtures/rules.ts";
+import { layerIndexedDb } from "../../../src/host/persistence.ts";
+import { actorKey, CATALOG, findingsOf } from "../../../src/host/internals.ts";
+import { Fake, Story } from "../../../src/host/testing/index.ts";
 import {
   actorRef,
   app,
@@ -9,14 +13,6 @@ import {
   machine,
   runtimeSetup,
 } from "../../../src/index.ts";
-import {
-  CATALOG,
-  compiledOf,
-  Evidence,
-  findingsOf,
-  InternalsId,
-} from "../../../src/host/internals.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
 import { loose } from "../../../src/test/loose.ts";
 
 class DummyService extends Context.Service<DummyService, { readonly ping: Effect.Effect<void> }>()(
@@ -24,6 +20,15 @@ class DummyService extends Context.Service<DummyService, { readonly ping: Effect
 ) {}
 
 const Item = Schema.Struct({ seq: Schema.Number, text: Schema.String });
+
+const StoredEnvelopeCodec = Schema.fromJsonString(
+  Schema.Struct({
+    format: Schema.Number,
+    shape: Schema.optionalKey(Schema.String),
+  }),
+);
+
+const decodeEnvelope = Schema.decodeUnknownSync(StoredEnvelopeCodec);
 
 const failIntake = (run: () => unknown) => {
   try {
@@ -142,11 +147,39 @@ describe("Streams R1, R15, T6: stream() contract synchronous intake and SchemaSp
       ),
     );
 
+    const missingKeyErr = failIntake(() =>
+      v3.stream(
+        loose({
+          id: "Intake/MissingKey",
+          input: { room: Schema.String },
+          output: Item,
+          key: ["absent"],
+          services: [],
+          delivers: "latest",
+          subscribe: () => Stream.empty,
+        }),
+      ),
+    );
+
     const servicefulCodec = Schema.String.pipe(
       Schema.decodeTo(Schema.String, {
         decode: SchemaGetter.transformEffect((s: string) => Effect.as(DummyService.asEffect(), s)),
         encode: SchemaGetter.transform((s: string) => s),
       }),
+    );
+
+    const servicefulInputErr = failIntake(() =>
+      v3.stream(
+        loose({
+          id: "Intake/ServicefulInput",
+          input: { room: servicefulCodec },
+          output: Item,
+          key: ["room"],
+          services: [],
+          delivers: "latest",
+          subscribe: () => Stream.empty,
+        }),
+      ),
     );
 
     const servicefulOutputErr = failIntake(() =>
@@ -165,6 +198,8 @@ describe("Streams R1, R15, T6: stream() contract synchronous intake and SchemaSp
     );
 
     expect(optionalKeyErr).toBeInstanceOf(FlowError);
+    expect(missingKeyErr).toBeInstanceOf(FlowError);
+    expect(servicefulInputErr).toBeInstanceOf(FlowError);
     expect(servicefulOutputErr).toBeInstanceOf(FlowError);
   });
 });
@@ -329,7 +364,7 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     expect(findingsOf(goodCountDef)).toEqual([]);
   });
 
-  it("Streams R5, T6: throwing select or bad .each array emits IssueCode Defect via Placement without new IssueCode", async () => {
+  it("Streams R5, T6: throwing select or malformed .each key/array emits IssueCode Defect via Placement without new IssueCode", async () => {
     const v3 = await import("../../../src/index.ts");
 
     const feed = v3.stream({
@@ -345,11 +380,24 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
     const Def = definition({
       id: "Placement/BrokenSelect",
       states: ["ACTIVE"],
-      events: { TriggerBadSelect: {} },
+      events: { TriggerBadSelect: {}, TriggerBadEach: {} },
       internalEvents: { Got: { seq: Schema.Number } },
-      memory: { broken: Flow.initial(Schema.Boolean, false) },
+      memory: {
+        broken: Flow.initial(Schema.Boolean, false),
+        badEach: Flow.initial(Schema.Boolean, false),
+      },
       operations: ({ E }) => ({
         feed: feed.outcomes({
+          value: E.Got.from((v) => ({ seq: v.seq })),
+          failure: {
+            Closed: Flow.ignore,
+            Silent: Flow.ignore,
+            Flapping: Flow.ignore,
+            Defect: Flow.ignore,
+            Interrupted: Flow.ignore,
+          },
+        }),
+        eachFeed: feed.outcomes({
           value: E.Got.from((v) => ({ seq: v.seq })),
           failure: {
             Closed: Flow.ignore,
@@ -372,39 +420,66 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
 
               return { room: "r1" };
             }),
+            O.eachFeed.subscribe.each(({ memory }) =>
+              memory.badEach ? loose("not-an-array") : [{ room: "r2" }],
+            ),
           ],
         },
       },
-      on: { TriggerBadSelect: { updateMemory: () => ({ broken: true }) } },
+      on: {
+        TriggerBadSelect: { updateMemory: () => ({ broken: true }) },
+        TriggerBadEach: { updateMemory: () => ({ badEach: true }) },
+      },
     }));
 
     const brokenApp = app({ id: "placement-defect", machines: { a: BrokenMachine } });
     const fakeFeed = Fake.stream(feed);
-    const ref = actorRef(BrokenMachine, "one");
+    const refOne = actorRef(BrokenMachine, "one");
+    const refTwo = actorRef(BrokenMachine, "two");
 
-    const run = await Story.app(runtimeSetup({ app: brokenApp, services: fakeFeed.layer() }), {
+    const run = await Story.app(runtimeSetup({ app: brokenApp }), {
       id: "streams/placement-defect-story",
       fixtures: [fakeFeed.layer()],
-      runRules: [],
+      runRules,
     })
-      .ensure(ref)
+      .ensure(refOne)
+      .ensure(refTwo)
       .world(fakeFeed.live({ room: "r1" }, { proof: "ok" }))
-      .send(ref, Def.E.TriggerBadSelect())
+      .world(fakeFeed.live({ room: "r2" }, { proof: "ok" }))
+      .send(refOne, Def.E.TriggerBadSelect())
+      .send(refTwo, Def.E.TriggerBadEach())
       .run();
 
-    const placementIssues = run.evidence.filter(
-      (ev) =>
-        ev._tag === "Issue" && ev.issue.code === "Defect" && ev.issue.source._tag === "Placement",
+    const evidenceIssues = run.evidence.filter(
+      (ev) => ev._tag === "Issue" && ev.code === "Defect" && Option.isSome(ev.ending),
     );
 
-    expect(placementIssues.length).toBeGreaterThanOrEqual(1);
-    expect(CATALOG.codes).toContain("DuplicateSession");
-    expect(CATALOG.codes).toContain("FillsOtherKey");
-    expect(CATALOG.codes).toContain("CorruptBookmark");
-    expect(CATALOG.codes).toContain("UnencodableValue");
+    const issuesOne = run.end.read(refOne)?.issues ?? [];
+    const issuesTwo = run.end.read(refTwo)?.issues ?? [];
+
+    expect(evidenceIssues.length).toBeGreaterThanOrEqual(2);
+    expect(
+      issuesOne.some(
+        (i) =>
+          i.code === "Defect" && i.source._tag === "Placement" && i.source.operation === "feed",
+      ),
+    ).toBe(true);
+    expect(
+      issuesTwo.some(
+        (i) =>
+          i.code === "Defect" && i.source._tag === "Placement" && i.source.operation === "eachFeed",
+      ),
+    ).toBe(true);
+
+    expect("DuplicateSession" in CATALOG && CATALOG.DuplicateSession.report).toBe(true);
+    expect("FillsOtherKey" in CATALOG && CATALOG.FillsOtherKey.report).toBe(true);
+    expect("CorruptBookmark" in CATALOG && CATALOG.CorruptBookmark.report).toBe(true);
+    expect("UnencodableValue" in CATALOG && CATALOG.UnencodableValue.report).toBe(true);
+    expect("ReleaseOverdue" in CATALOG).toBe(true);
+    expect("InvalidUpdate" in CATALOG).toBe(true);
   });
 
-  it("Streams R6, R11, T6: DuplicateSession does not fail static checks/admission, and compiled stamp covers delivers/position/output", async () => {
+  it("Streams R6, R11, T6: DuplicateSession passes admission, and persisted signature/stamp changes when stream delivers/position/output changes", async () => {
     const v3 = await import("../../../src/index.ts");
 
     const f1 = v3.stream({
@@ -429,8 +504,18 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
       subscribe: () => Stream.empty,
     });
 
-    const makeDef = (s: typeof f1 | typeof f2) =>
-      definition({
+    const f3 = v3.stream({
+      id: "Stamp/Feed",
+      input: { room: Schema.String },
+      output: { seq: Schema.Number, body: Schema.String },
+      key: ["room"],
+      services: [],
+      delivers: "latest",
+      subscribe: () => Stream.empty,
+    });
+
+    const makeEveryMachine = (s: typeof f1 | typeof f2) => {
+      const D = definition({
         id: "Stamp/Host",
         persist: true,
         states: ["READY"],
@@ -465,12 +550,84 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
         }),
       });
 
-    const d1 = makeDef(f1);
-    const d2 = makeDef(f2);
+      expect(findingsOf(D)).toEqual([]);
 
-    expect(findingsOf(d1)).toEqual([]);
-    expect(compiledOf(d1)[InternalsId]).toBeDefined();
-    expect(Evidence).toBeDefined();
-    expect(compiledOf(d1)).not.toEqual(compiledOf(d2));
+      return machine(D, ({ S, O }) => ({
+        default: S.READY,
+        states: {
+          READY: {
+            activities: [
+              O.one.subscribe(() => ({ room: "r1" })),
+              O.two.subscribe(() => ({ room: "r1" })),
+            ],
+          },
+        },
+        on: { Got: {}, Gap: {}, Err: {} },
+      }));
+    };
+
+    const M1 = makeEveryMachine(f1);
+    const M2 = makeEveryMachine(f2);
+
+    const D3 = definition({
+      id: "Stamp/Host",
+      persist: true,
+      states: ["READY"],
+      events: {},
+      internalEvents: { Got: {}, Err: {} },
+      memory: {},
+      operations: ({ E }) => ({
+        one: f3.outcomes({
+          value: E.Got,
+          failure: {
+            Closed: E.Err,
+            Silent: E.Err,
+            Flapping: E.Err,
+            Defect: E.Err,
+            Interrupted: E.Err,
+          },
+        }),
+      }),
+    });
+
+    const M3 = machine(D3, ({ S, O }) => ({
+      default: S.READY,
+      states: { READY: { activities: [O.one.subscribe(() => ({ room: "r1" }))] } },
+      on: { Got: {}, Err: {} },
+    }));
+
+    const recordDigestFor = async (
+      m: typeof M1 | typeof M2 | typeof M3,
+      s: typeof f1 | typeof f2 | typeof f3,
+    ) => {
+      const ref = actorRef(m, "id1");
+      const fake = Fake.stream(s);
+
+      const run = await Story.app(
+        runtimeSetup({
+          app: app({ id: "stamp-probe", machines: { h: m } }),
+          services: layerIndexedDb(),
+          scope: "stamp-probe",
+          persistence: { captureMs: 0 },
+        }),
+        { id: `streams/stamp-probe/${s.delivers}`, fixtures: [fake.layer()], runRules },
+      )
+        .ensure(ref)
+        .run();
+
+      const stored = run.end.records.stored.get(`actor/${actorKey(ref)}`);
+
+      expect(stored).toBeDefined();
+
+      return decodeEnvelope(stored!).shape;
+    };
+
+    const digest1 = await recordDigestFor(M1, f1);
+    const digest2 = await recordDigestFor(M2, f2);
+    const digest3 = await recordDigestFor(M3, f3);
+
+    expect(digest1).toBeDefined();
+    expect(digest1).not.toBe(digest2);
+    expect(digest1).not.toBe(digest3);
   });
 });

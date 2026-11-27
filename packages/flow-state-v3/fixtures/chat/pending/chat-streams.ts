@@ -1,26 +1,32 @@
-import { Context, Duration, Effect, Layer, Option, Schema, Stream } from "effect";
+import { Layer, Schema } from "effect";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
 import {
   actorRef,
   app,
   definition,
-  Feed,
   Flow,
   machine,
   runtimeSetup,
-  stream,
+  trait,
 } from "../../../src/index.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { ChatLive } from "../adapters/chat.ts";
 import { UploadsLive } from "../adapters/uploads.ts";
 import { HistoryFake, MessagesFake, AssistantFake, UploadsFake } from "../server/layer.ts";
 import { history } from "../operations/reads.ts";
 import { ask, deleteMessage, send } from "../operations/writes.ts";
 import { Message } from "../services.ts";
-import { Account } from "../machines/account.ts";
-import { AccountMachine } from "../machines/account.ts";
+import { Account, AccountMachine } from "../machines/account.ts";
 import { Composer } from "../machines/composer.ts";
-import type { ChatStreamError } from "./errors.ts";
+import {
+  ChatMessagesStreamApi,
+  chatMessagesStream,
+  chatPresenceStream,
+  ChatStreamsLive,
+  PresenceStreamApi,
+  StreamedChatMessage,
+} from "./adapters.ts";
 import {
   chatReplyStream,
   ReplyChunk,
@@ -28,14 +34,18 @@ import {
   ReplyStreamHttpLive,
 } from "./reply-stream.ts";
 
-/**
- * Failure raised by chat streams and catch-up requests.
- */
 export { ChatStreamError } from "./errors.ts";
 
-/**
- * Normalized AI reply chunk schema, port, adapter, and contract.
- */
+export {
+  ChatMessagesStreamApi,
+  chatMessagesStream,
+  chatPresenceStream,
+  ChatStreamsLive,
+  PresenceState,
+  PresenceStreamApi,
+  StreamedChatMessage,
+} from "./adapters.ts";
+
 export {
   chatReplyStream,
   ReplyChunk,
@@ -44,122 +54,81 @@ export {
 } from "./reply-stream.ts";
 
 /**
- * One streamed chat message delivered with its monotonic sequence cursor.
+ * Presence trait placed inside `HubWithStreams` (`Presence` inside `Hub`), subscribing to live typing snapshots for the active thread.
  */
-export const StreamedChatMessage = Schema.Struct({
-  seq: Schema.Number,
-  id: Schema.String,
-  author: Schema.String,
-  text: Schema.String,
-});
-
-/**
- * Thread typing/presence snapshot pushed from the chat presence channel.
- */
-export const PresenceState = Schema.Struct({
-  typing: Schema.Array(Schema.String),
-});
-
-/**
- * Port streaming thread messages and catch-up pages.
- */
-export class ChatMessagesStreamApi extends Context.Service<
-  ChatMessagesStreamApi,
+export const ChatPresenceTrait = trait(
   {
-    readonly subscribe: (input: {
-      readonly thread: string;
-      readonly from: Option.Option<number>;
-    }) => Stream.Stream<typeof StreamedChatMessage.Type | Feed.Signal<number>, ChatStreamError>;
-    readonly catchUp: (input: {
-      readonly thread: string;
-      readonly from: Option.Option<number>;
-      readonly next: Option.Option<string>;
-    }) => Effect.Effect<
-      Feed.CatchUpResult<typeof StreamedChatMessage.Type, number>,
-      ChatStreamError
-    >;
-  }
->()("flow-state-v3/fixtures/chat/ChatMessagesStreamApi") {}
-
-/**
- * Port streaming latest typing presence per thread.
- */
-export class PresenceStreamApi extends Context.Service<
-  PresenceStreamApi,
-  {
-    readonly watch: (input: {
-      readonly thread: string;
-    }) => Stream.Stream<typeof PresenceState.Type | Feed.Signal, ChatStreamError>;
-  }
->()("flow-state-v3/fixtures/chat/PresenceStreamApi") {}
-
-/**
- * Fallback live layers for thread message and presence WebSocket/SSE streams.
- */
-export const ChatStreamsLive = Layer.merge(
-  Layer.succeed(ChatMessagesStreamApi, {
-    subscribe: () => Stream.succeed(Feed.live({ proof: "live" })),
-    catchUp: ({ from }) =>
-      Effect.succeed(
-        Feed.done({
-          items: [],
-          proof: "caught-up",
-          through: Option.getOrElse(from, () => 0),
-        }),
-      ),
-  }),
-  Layer.succeed(PresenceStreamApi, {
-    watch: () => Stream.succeed(Feed.live({ proof: "live" })),
+    id: "Chat/Presence",
+    hostEvents: {},
+    internalEvents: {
+      Updated: { typing: Schema.Array(Schema.String) },
+      Failed: { why: Schema.String },
+    },
+    memory: {
+      thread: Flow.input(Schema.String),
+      typing: Flow.initial(Schema.Array(Schema.String), []),
+      notice: Flow.initial(Schema.String, ""),
+    },
+    operations: ({ E }) => ({
+      presence: chatPresenceStream.outcomes({
+        value: E.Updated.from((p) => ({ typing: p.typing })),
+        failure: {
+          ChatStreamError: E.Failed.from((e) => ({ why: e.message })),
+          Closed: E.Failed.from(() => ({ why: "Closed" })),
+          Silent: Flow.ignore,
+          Flapping: Flow.ignore,
+          Defect: Flow.ignore,
+          Interrupted: Flow.ignore,
+        },
+      }),
+    }),
+  },
+  ({ O }) => ({
+    activities: [
+      O.presence.subscribe(({ memory }) => ({ thread: memory.thread }), {
+        when: ({ memory }) => memory.thread !== "",
+      }),
+    ],
+    on: {
+      Updated: { updateMemory: ({ event }) => ({ typing: event.typing }) },
+      Failed: { updateMemory: ({ event }) => ({ typing: [], notice: event.why }) },
+    },
   }),
 );
 
 /**
- * Positioned `"every"` stream of thread messages with catch-up, reconnect schedule, and idle detection.
+ * Sidebar hub with placed `Presence` trait and active thread selection.
  */
-export const chatMessagesStream = stream({
-  id: "Chat/messages",
-  input: { thread: Schema.String },
-  output: StreamedChatMessage,
-  key: ["thread"],
-  services: [ChatMessagesStreamApi],
-  delivers: "every",
-  position: "seq",
-  reconnect: {
-    while: (err) => err.reason !== "ai-error",
-    schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(2), attempts: 2 },
+export const HubWithStreams = definition({
+  id: "Chat/HubWithStreams",
+  states: ["IDLE", "OPEN"],
+  events: { Open: { thread: Schema.String }, Close: {} },
+  memory: { thread: Flow.initial(Schema.String, "") },
+  context: { who: Flow.context(Account.M.who) },
+  traits: { presence: ChatPresenceTrait },
+});
+
+/**
+ * Hub machine placing `ChatPresenceTrait` once a thread is open (`IDLE` keeps `presence` unplaced).
+ */
+export const HubWithStreamsMachine = machine(HubWithStreams, ({ S }) => ({
+  default: S.IDLE,
+  traits: { presence: { input: ({ memory }) => ({ thread: memory.thread }) } },
+  states: {
+    IDLE: {
+      on: { Open: { target: S.OPEN, updateMemory: ({ event }) => ({ thread: event.thread }) } },
+    },
+    OPEN: {
+      on: {
+        Open: { updateMemory: ({ event }) => ({ thread: event.thread }) },
+        Close: { target: S.IDLE, updateMemory: () => ({ thread: "" }) },
+      },
+    },
   },
-  idleTime: Duration.seconds(10),
-  subscribe: (input, { from }) =>
-    Stream.unwrap(
-      Effect.map(ChatMessagesStreamApi, (api) =>
-        api.subscribe({ thread: input.thread, from: Option.fromUndefinedOr(from) }),
-      ),
-    ),
-  catchUp: (input, { from, next }) =>
-    ChatMessagesStreamApi.use((api) =>
-      api.catchUp({
-        thread: input.thread,
-        from: Option.fromUndefinedOr(from),
-        next: Option.fromUndefinedOr(next),
-      }),
-    ),
-});
+}));
 
 /**
- * Latest-value typing presence stream per thread.
- */
-export const chatPresenceStream = stream({
-  id: "Chat/presence",
-  input: { thread: Schema.String },
-  output: PresenceState,
-  key: ["thread"],
-  services: [PresenceStreamApi],
-  delivers: "latest",
-  subscribe: (input) => Stream.unwrap(Effect.map(PresenceStreamApi, (api) => api.watch(input))),
-});
-
-/**
- * Thread definition extended with `messages`, `presence`, and AI `reply` streams.
+ * Thread definition extended with multiplexed `messages`, shadow `auditMessages`, and AI `reply` streams.
  */
 export const ThreadWithStreams = definition({
   id: "Chat/ThreadWithStreams",
@@ -167,6 +136,8 @@ export const ThreadWithStreams = definition({
   states: ["JOINING", "READY"],
   events: {
     Join: {},
+    Leave: {},
+    ToggleShadowMessages: {},
     AskReply: { runId: Schema.String, prompt: Schema.String },
     StopReply: {},
     SetPoison: { active: Schema.Boolean },
@@ -186,8 +157,6 @@ export const ThreadWithStreams = definition({
     LiveMessageArrived: { msg: StreamedChatMessage },
     MessagesGap: { kind: Schema.String },
     MessagesFailed: { why: Schema.String },
-    PresenceUpdated: { typing: Schema.Array(Schema.String) },
-    PresenceFailed: { why: Schema.String },
     ReplyChunkReceived: { chunk: ReplyChunk },
     ReplyGap: { kind: Schema.String },
     ReplyFailed: { why: Schema.String },
@@ -200,7 +169,7 @@ export const ThreadWithStreams = definition({
     undo: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
     answer: Flow.initial(Schema.String, ""),
     notice: Flow.initial(Schema.String, ""),
-    typing: Flow.initial(Schema.Array(Schema.String), []),
+    shadowMessages: Flow.initial(Schema.Boolean, false),
     replyTo: Flow.initial(Schema.String, ""),
     drafts: Flow.initial(Schema.Record(Schema.String, Schema.String), {}),
     activeRunId: Flow.initial(Schema.String, ""),
@@ -248,11 +217,13 @@ export const ThreadWithStreams = definition({
         Interrupted: E.MessagesFailed.from(() => ({ why: "Interrupted" })),
       },
     }),
-    presence: chatPresenceStream.outcomes({
-      value: E.PresenceUpdated.from((p) => ({ typing: p.typing })),
+    auditMessages: chatMessagesStream.outcomes({
+      fills: false,
+      value: E.LiveMessageArrived.from((msg) => ({ msg })),
+      missed: { Unproven: Flow.ignore, Lost: Flow.ignore, Reset: Flow.ignore },
       failure: {
-        ChatStreamError: E.PresenceFailed.from((e) => ({ why: e.message })),
-        Closed: E.PresenceFailed.from(() => ({ why: "Closed" })),
+        ChatStreamError: Flow.ignore,
+        Closed: Flow.ignore,
         Silent: Flow.ignore,
         Flapping: Flow.ignore,
         Defect: Flow.ignore,
@@ -280,7 +251,7 @@ export const ThreadWithStreams = definition({
 });
 
 /**
- * Thread machine subscribing to `messages`, `presence`, and optional AI `reply`, plus deterministic poison-pill defect guard for mid-batch `Refused` testing.
+ * Thread machine subscribing to multiplexed `messages`, shadow `auditMessages`, and AI `reply`, with poison-pill defect guard.
  */
 export const ThreadWithStreamsMachine = machine(ThreadWithStreams, ({ S, O }) => ({
   default: S.JOINING,
@@ -305,7 +276,9 @@ export const ThreadWithStreamsMachine = machine(ThreadWithStreams, ({ S, O }) =>
     READY: {
       activities: [
         O.messages.subscribe(({ memory }) => ({ thread: memory.thread })),
-        O.presence.subscribe(({ memory }) => ({ thread: memory.thread })),
+        O.auditMessages.subscribe(({ memory }) => ({ thread: memory.thread }), {
+          when: ({ memory }) => memory.shadowMessages,
+        }),
         O.reply.subscribe(
           ({ memory }) => ({
             thread: memory.thread,
@@ -315,9 +288,13 @@ export const ThreadWithStreamsMachine = machine(ThreadWithStreams, ({ S, O }) =>
           { when: ({ memory }) => memory.activeRunId !== "" },
         ),
       ],
+      on: { Leave: S.JOINING },
     },
   },
   on: {
+    ToggleShadowMessages: {
+      updateMemory: ({ memory }) => ({ shadowMessages: !memory.shadowMessages }),
+    },
     AskReply: {
       updateMemory: ({ event }) => ({
         activeRunId: event.runId,
@@ -346,10 +323,6 @@ export const ThreadWithStreamsMachine = machine(ThreadWithStreams, ({ S, O }) =>
     },
     MessagesGap: { updateMemory: ({ event }) => ({ notice: `msg-gap:${event.kind}` }) },
     MessagesFailed: { updateMemory: ({ event }) => ({ notice: `msg-fail:${event.why}` }) },
-    PresenceUpdated: { updateMemory: ({ event }) => ({ typing: event.typing }) },
-    PresenceFailed: {
-      updateMemory: ({ event }) => ({ typing: [], notice: `presence:${event.why}` }),
-    },
     ReplyChunkReceived: {
       updateMemory: ({ event, memory }) => ({
         chunks: [...memory.chunks, event.chunk],
@@ -372,17 +345,23 @@ export const ThreadWithStreamsMachine = machine(ThreadWithStreams, ({ S, O }) =>
 export const chatStreamsMe = actorRef(AccountMachine, "me");
 
 /**
+ * Sidebar hub actor ref hosting `ChatPresenceTrait`.
+ */
+export const chatStreamsHub = actorRef(HubWithStreamsMachine, "hub");
+
+/**
  * General thread actor ref for `ThreadWithStreamsMachine`.
  */
 export const generalStreamThread = actorRef(ThreadWithStreamsMachine, { thread: "general" });
 
 /**
- * Chat app extended with messages, presence, and AI reply streams.
+ * Chat app extended with hub presence, multiplexed thread messages, and AI reply streams under the chat app id.
  */
 export const chatStreamsApp = app({
-  id: "chat-streams",
+  id: "chat",
   machines: {
     account: AccountMachine,
+    hub: { machine: HubWithStreamsMachine, context: { who: chatStreamsMe } },
     thread: { machine: ThreadWithStreamsMachine, context: { author: chatStreamsMe } },
   },
 });
@@ -399,7 +378,7 @@ export const chatStreamsSetup = runtimeSetup({
     ReplyStreamHttpLive("https://ai.example"),
     layerIndexedDb(),
   ),
-  scope: "chat-streams",
+  scope: "chat",
   persistence: { captureMs: 0 },
 });
 
@@ -418,21 +397,23 @@ export const fakeChatPresence = Fake.stream(chatPresenceStream);
  */
 export const fakeChatReply = Fake.stream(chatReplyStream);
 
+const chatStreamFixtures = [
+  HistoryFake,
+  MessagesFake,
+  AssistantFake,
+  UploadsFake,
+  fakeChatMessages.layer(ChatMessagesStreamApi),
+  fakeChatPresence.layer(PresenceStreamApi),
+  fakeChatReply.layer(ReplyStreamApi),
+];
+
 /**
- * Story: retry budget exhausts -> `Flapping`, resets attempt counter only after data (`Q5 A`), and restores on `Fake.network.online()`.
+ * Story: retry budget exhausts to `Flapping`, resets attempt counter only after data progress, and restores on network recovery.
  */
 export const chatMessagesFlappingStory = Story.app(chatStreamsSetup, {
   id: "chat/messages-flapping-restore",
-  fixtures: [
-    HistoryFake,
-    MessagesFake,
-    AssistantFake,
-    UploadsFake,
-    fakeChatMessages.layer(ChatMessagesStreamApi),
-    fakeChatPresence.layer(PresenceStreamApi),
-    fakeChatReply.layer(ReplyStreamApi),
-  ],
-  runRules: [],
+  fixtures: chatStreamFixtures,
+  runRules,
 })
   .ensure(generalStreamThread)
   .send(generalStreamThread, ThreadWithStreams.E.Join())
@@ -449,20 +430,12 @@ export const chatMessagesFlappingStory = Story.app(chatStreamsSetup, {
   );
 
 /**
- * Story of wrong ending: a mid-batch `Change.Refused` halts before the offending item (`bookmark.at` stays `#0`) without emitting `AckStreamPull` (`Streams I8`, `R12`).
+ * Story of wrong ending: a mid-batch `Change.Refused` halts before the offending item (`bookmark.at` stays at `#0`) without issuing `AckStreamPull`.
  */
 export const chatPoisonPillRefusedStory = Story.app(chatStreamsSetup, {
   id: "chat/messages-poison-pill-refused",
-  fixtures: [
-    HistoryFake,
-    MessagesFake,
-    AssistantFake,
-    UploadsFake,
-    fakeChatMessages.layer(ChatMessagesStreamApi),
-    fakeChatPresence.layer(PresenceStreamApi),
-    fakeChatReply.layer(ReplyStreamApi),
-  ],
-  runRules: [],
+  fixtures: chatStreamFixtures,
+  runRules,
 })
   .ensure(generalStreamThread)
   .send(generalStreamThread, ThreadWithStreams.E.Join())
@@ -476,3 +449,88 @@ export const chatPoisonPillRefusedStory = Story.app(chatStreamsSetup, {
       { seq: 3, id: "m-3", author: "grace", text: "after-poison" },
     ),
   );
+
+/**
+ * Story: hub `Presence` places live presence with `drop.at`, `DuplicateSession` + `UnplacedStream` toggle on thread `messages`, and `ask -> reply -> reload -> resume -> stop`.
+ */
+export const chatPresenceAndReplyStory = Story.app(chatStreamsSetup, {
+  id: "chat/presence-and-reply",
+  fixtures: chatStreamFixtures,
+  runRules,
+})
+  .ensure(chatStreamsHub)
+  .ensure(generalStreamThread)
+  .send(chatStreamsHub, HubWithStreams.E.Open({ thread: "general" }))
+  .world(fakeChatPresence.live({ thread: "general" }, { proof: "ok" }))
+  .world(fakeChatPresence.emit({ thread: "general" }, { typing: ["ada"] }))
+  .advance("200 millis")
+  .world(fakeChatPresence.down({ thread: "general" }))
+  .checkpoint("presence-dropped")
+  .send(generalStreamThread, ThreadWithStreams.E.Join())
+  .send(generalStreamThread, ThreadWithStreams.E.ToggleShadowMessages())
+  .checkpoint("duplicate-session")
+  .send(generalStreamThread, ThreadWithStreams.E.AskReply({ runId: "run-1", prompt: "Summarize" }))
+  .world(fakeChatReply.live({ thread: "general", runId: "run-1" }, { proof: "ok" }))
+  .world(
+    fakeChatReply.emit(
+      { thread: "general", runId: "run-1" },
+      { seq: 1, kind: "text-delta", delta: "Hi " },
+    ),
+  )
+  .reload()
+  .world(fakeChatReply.live({ thread: "general", runId: "run-1" }, { head: 2 }))
+  .world(
+    fakeChatReply.emit(
+      { thread: "general", runId: "run-1" },
+      { seq: 2, kind: "text-delta", delta: "there" },
+    ),
+  )
+  .send(generalStreamThread, ThreadWithStreams.E.StopReply())
+  .send(generalStreamThread, ThreadWithStreams.E.Leave())
+  .checkpoint("unplaced-after-leave");
+
+/**
+ * Generated sample seed for chat multiplexed `messages`, hub `presence`, and AI `reply`.
+ */
+export const chatStreamsSamples = samplesOf({
+  id: "chat-streams",
+  story: Story.app(chatStreamsSetup, {
+    id: "chat-streams/samples",
+    fixtures: chatStreamFixtures,
+    runRules,
+  }),
+  names: {
+    setup: "chatStreamsSetup",
+    fixtures: [
+      "HistoryFake",
+      "MessagesFake",
+      "AssistantFake",
+      "UploadsFake",
+      "fakeChatMessages.layer(ChatMessagesStreamApi)",
+      "fakeChatPresence.layer(PresenceStreamApi)",
+      "fakeChatReply.layer(ReplyStreamApi)",
+    ],
+  },
+  actors: { chatStreamsHub, generalStreamThread },
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  values: {},
+  controls: [
+    fakeChatMessages.live({ thread: "general" }, { proof: "ok" }),
+    fakeChatMessages.emit(
+      { thread: "general" },
+      { seq: 1, id: "m-1", author: "grace", text: "hi" },
+    ),
+    fakeChatPresence.live({ thread: "general" }, { proof: "ok" }),
+    fakeChatPresence.emit({ thread: "general" }, { typing: ["grace"] }),
+  ],
+  steps: (story) =>
+    story
+      .ensure(chatStreamsHub)
+      .ensure(generalStreamThread)
+      .send(chatStreamsHub, HubWithStreams.E.Open({ thread: "general" }))
+      .send(generalStreamThread, ThreadWithStreams.E.Join())
+      .send(generalStreamThread, ThreadWithStreams.E.AskReply({ runId: "r1", prompt: "Hi" }))
+      .send(generalStreamThread, ThreadWithStreams.E.StopReply()),
+});

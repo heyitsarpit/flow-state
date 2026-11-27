@@ -21,7 +21,8 @@ import {
   stream,
 } from "../../../src/index.ts";
 import { layerIndexedDb } from "../../../src/host/persistence.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { BankFake } from "../server/layer.ts";
 import { BankLive } from "../adapters/bank.ts";
 import { Bills } from "../machines/customer.ts";
@@ -306,10 +307,10 @@ export const NotifiedCustomerMachine = machine(NotifiedCustomer, ({ S, O }) => (
 }));
 
 /**
- * Bank app extended with persisted `NotifiedCustomerMachine`.
+ * Bank app extended with persisted `NotifiedCustomerMachine` under the bank app id.
  */
 export const notifiedBankApp = app({
-  id: "bank-notifications",
+  id: "bank",
   machines: { transfers: TransfersMachine, customer: NotifiedCustomerMachine },
 });
 
@@ -323,7 +324,7 @@ export const notifiedBankSetup = runtimeSetup({
     NoticesEventSourceLive("https://bank.example/notices"),
     layerIndexedDb(),
   ),
-  scope: "bank-notifications",
+  scope: "bank",
   persistence: { captureMs: 0 },
 });
 
@@ -343,7 +344,7 @@ export const fakeNotifications = Fake.stream(notifications);
 export const notificationsReconnectStory = Story.app(notifiedBankSetup, {
   id: "bank/notifications-reconnect",
   fixtures: [BankFake, fakeNotifications.layer(NoticesApi)],
-  runRules: [],
+  runRules,
 })
   .ensure(notifiedCustomer)
   .send(notifiedCustomer, NotifiedCustomer.E.Choose({ account: "acct-1" }))
@@ -363,12 +364,12 @@ export const notificationsReconnectStory = Story.app(notifiedBankSetup, {
   );
 
 /**
- * Story: explicit bookmark rewind resets cursor back to requested sequence number.
+ * Story: explicit bookmark rewind resets cursor back to requested sequence number across reload.
  */
 export const notificationsBookmarkRewindStory = Story.app(notifiedBankSetup, {
   id: "bank/notifications-rewind",
   fixtures: [BankFake, fakeNotifications.layer(NoticesApi)],
-  runRules: [],
+  runRules,
 })
   .ensure(notifiedCustomer)
   .send(notifiedCustomer, NotifiedCustomer.E.Choose({ account: "acct-1" }))
@@ -376,4 +377,48 @@ export const notificationsBookmarkRewindStory = Story.app(notifiedBankSetup, {
   .world(fakeNotifications.emit({ account: "acct-1" }, { seq: 1, id: "n1", body: "One" }))
   .world(fakeNotifications.emit({ account: "acct-1" }, { seq: 2, id: "n2", body: "Two" }))
   .send(notifiedCustomer, NotifiedCustomer.E.Rewind({ account: "acct-1", seq: 0 }))
-  .reload();
+  .reload()
+  .world(fakeNotifications.live({ account: "acct-1" }, { head: 2 }))
+  .world(
+    fakeNotifications.catchUpPage(
+      { account: "acct-1" },
+      Feed.done({
+        items: [
+          { seq: 1, id: "n1", body: "One" },
+          { seq: 2, id: "n2", body: "Two" },
+        ],
+        proof: "ok",
+        through: 2,
+      }),
+    ),
+  );
+
+/**
+ * Generated sample seed for `notifications` account stream and rewind scenarios.
+ */
+export const notificationsSamples = samplesOf({
+  id: "transfers-notifications",
+  story: Story.app(notifiedBankSetup, {
+    id: "transfers-notifications/samples",
+    fixtures: [BankFake, fakeNotifications.layer(NoticesApi)],
+    runRules,
+  }),
+  names: {
+    setup: "notifiedBankSetup",
+    fixtures: ["BankFake", "fakeNotifications.layer(NoticesApi)"],
+  },
+  actors: { notifiedCustomer },
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  values: {},
+  controls: [
+    fakeNotifications.live({ account: "acct-1" }, { proof: "ok" }),
+    fakeNotifications.emit({ account: "acct-1" }, { seq: 1, id: "n1", body: "Opened" }),
+  ],
+  steps: (story) =>
+    story
+      .ensure(notifiedCustomer)
+      .send(notifiedCustomer, NotifiedCustomer.E.Choose({ account: "acct-1" }))
+      .send(notifiedCustomer, NotifiedCustomer.E.Resubscribe()),
+});

@@ -9,8 +9,10 @@ import {
   machine,
   runtimeSetup,
   stream,
+  trait,
 } from "../../../src/index.ts";
-import { Fake, Story } from "../../../src/host/testing/index.ts";
+import { Fake, samplesOf, Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
 import { DocsFake, ImagesFake } from "../server/layer.ts";
 import { DocsLive } from "../adapters/docs.ts";
 import { ImagesLive } from "../adapters/images.ts";
@@ -94,7 +96,38 @@ export const opsStream = stream({
 });
 
 /**
- * Document definition extended with `ops` stream (`fills: "ops"`), supporting key swap (`FillsOtherKey`) and wipe vs clear transitions.
+ * Collaborators trait placed inside `DocumentWithOps` (`Collaborators` inside `Document`), tracking active co-editors while editing.
+ */
+export const Collaborators = trait(
+  {
+    id: "Draft/Collaborators",
+    hostEvents: {
+      JoinEditor: { name: Schema.String },
+      LeaveEditor: { name: Schema.String },
+    },
+    memory: {
+      docId: Flow.input(Schema.String),
+      activeEditors: Flow.initial(Schema.Array(Schema.String), []),
+    },
+  },
+  () => ({
+    on: {
+      JoinEditor: {
+        updateMemory: ({ event, memory }) => ({
+          activeEditors: [...memory.activeEditors.filter((e) => e !== event.name), event.name],
+        }),
+      },
+      LeaveEditor: {
+        updateMemory: ({ event, memory }) => ({
+          activeEditors: memory.activeEditors.filter((e) => e !== event.name),
+        }),
+      },
+    },
+  }),
+);
+
+/**
+ * Document definition extended with `ops` stream (`fills: "ops"`), placed `Collaborators`, key swap (`FillsOtherKey`), and wipe vs clear transitions.
  */
 export const DocumentWithOps = definition({
   id: "Draft/DocumentWithOps",
@@ -104,13 +137,21 @@ export const DocumentWithOps = definition({
     {
       EDITING: Flow.state(
         {},
-        { traits: { parts: Section.each({ of: "sections", by: "id", max: 50 }).resumable() } },
+        {
+          traits: {
+            parts: Section.each({ of: "sections", by: "id", max: 50 }).resumable(),
+            collaborators: Collaborators,
+          },
+        },
       ),
     },
     "ARCHIVED",
   ],
   events: {
     Open: {},
+    LoadDoc: {},
+    SaveDoc: { body: Schema.String },
+    JoinEditor: { name: Schema.String },
     SwitchDocKey: { docId: Schema.String, clearOps: Schema.Boolean },
     ClearOpsInPlace: {},
     ArchiveAndWipe: {},
@@ -174,20 +215,52 @@ export const DocumentWithOps = definition({
 });
 
 /**
- * Document machine subscribing to `ops` while `EDITING`, exercising `FillsOtherKey`, `clear` vs `wipe`, and `pages` catch-up batch delivery.
+ * Document machine subscribing to `ops` while `EDITING`, exercising `Collaborators`, `save`, `FillsOtherKey`, `clear` vs `wipe`, and `pages` catch-up delivery.
  */
-export const DocumentWithOpsMachine = machine(DocumentWithOps, ({ S, O }) => ({
+export const DocumentWithOpsMachine = machine(DocumentWithOps, ({ S, O, E }) => ({
   default: S.LOADING,
   states: {
     LOADING: { on: { Open: S.EDITING } },
     EDITING: {
-      traits: { parts: { input: ({ item }) => ({ id: item.id, heading: item.heading }) } },
+      traits: {
+        parts: { input: ({ item }) => ({ id: item.id, heading: item.heading }) },
+        collaborators: { input: ({ memory }) => ({ docId: memory.activeDocKey }) },
+      },
       activities: [O.ops.subscribe(({ memory }) => ({ docId: memory.activeDocKey }))],
-      on: { ArchiveAndWipe: { target: S.ARCHIVED, updateMemory: () => ({ ops: [] }) } },
+      on: {
+        JoinEditor: {
+          raise: [E.collaborators.JoinEditor.from(({ event }) => ({ name: event.name }))],
+        },
+        ArchiveAndWipe: { target: S.ARCHIVED, updateMemory: () => ({ ops: [] }) },
+      },
     },
     ARCHIVED: { on: { Reopen: S.EDITING } },
   },
   on: {
+    LoadDoc: { actions: [O.document.lookup(({ memory }) => ({ id: memory.id }))] },
+    Loaded: {
+      updateMemory: ({ event }) => ({
+        title: event.title,
+        body: event.body,
+        revision: event.revision,
+      }),
+    },
+    LoadFailed: { updateMemory: () => ({ notice: "load-failed" }) },
+    SaveDoc: {
+      actions: [
+        O.save.commit(({ event, memory }) => ({
+          id: memory.id,
+          body: event.body,
+          revision: memory.revision,
+        })),
+      ],
+    },
+    Saved: {
+      updateMemory: ({ event }) => ({ body: event.body, revision: event.revision }),
+    },
+    Conflicted: { updateMemory: ({ event }) => ({ revision: event.revision, notice: "conflict" }) },
+    SaveUnsure: {},
+    SaveNotSent: { updateMemory: ({ event }) => ({ notice: event.why }) },
     SwitchDocKey: {
       updateMemory: ({ event, memory }) => ({
         activeDocKey: event.docId,
@@ -212,49 +285,18 @@ export const DocumentWithOpsMachine = machine(DocumentWithOps, ({ S, O }) => ({
 }));
 
 /**
- * Collaborators actor per document tracking active editor badges derived from the parent document.
- */
-export const Collaborators = definition({
-  id: "Draft/Collaborators",
-  persist: false,
-  states: ["ACTIVE"],
-  events: { JoinEditor: { name: Schema.String } },
-  internalEvents: {},
-  memory: {
-    docId: Flow.input(Schema.String),
-    activeEditors: Flow.initial(Schema.Array(Schema.String), []),
-  },
-  context: { docBody: Flow.context(DocumentWithOps.M.body) },
-});
-
-/**
- * Collaborators machine paired with `DocumentWithOpsMachine`.
- */
-export const CollaboratorsMachine = machine(Collaborators, ({ S }) => ({
-  default: S.ACTIVE,
-  on: {
-    JoinEditor: {
-      updateMemory: ({ event, memory }) => ({
-        activeEditors: [...memory.activeEditors, event.name],
-      }),
-    },
-  },
-}));
-
-/**
  * Draft document with ops actor ref.
  */
 export const planWithOps = actorRef(DocumentWithOpsMachine, { id: "doc-1" });
 
 /**
- * Draft app extended with collaborative `ops` and `Collaborators`.
+ * Draft app extended with collaborative `ops` and placed `Collaborators` under the draft app id.
  */
 export const draftOpsApp = app({
-  id: "draft-ops",
+  id: "draft",
   machines: {
     library: LibraryMachine,
     document: DocumentWithOpsMachine,
-    collaborators: { machine: CollaboratorsMachine, context: { docBody: planWithOps } },
   },
 });
 
@@ -269,7 +311,7 @@ export const draftOpsSetup = runtimeSetup({
     DraftOpsLive,
     layerIndexedDb(),
   ),
-  scope: "draft-ops",
+  scope: "draft",
   persistence: { captureMs: 0 },
 });
 
@@ -279,12 +321,29 @@ export const draftOpsSetup = runtimeSetup({
 export const fakeDraftOps = Fake.stream(opsStream);
 
 /**
- * Story of wrong ending: switching `activeDocKey` while `memory.ops` still holds key-A items emits `Act.Reported({ code: "FillsOtherKey" })` (`Streams R2`).
+ * Story: loading `document`, collaborating while saving concurrently (`JoinEditor`, local `SaveDoc`, collaborator `ops`), and missed gap recovery.
+ */
+export const draftCollaborateAndSaveStory = Story.app(draftOpsSetup, {
+  id: "draft/ops-collaborate-and-save",
+  fixtures: [DocsFake, ImagesFake, fakeDraftOps.layer(DraftOpsApi)],
+  runRules,
+})
+  .ensure(planWithOps)
+  .send(planWithOps, DocumentWithOps.E.LoadDoc())
+  .send(planWithOps, DocumentWithOps.E.Open())
+  .send(planWithOps, DocumentWithOps.E.JoinEditor({ name: "ada" }))
+  .world(fakeDraftOps.live({ docId: "doc-1" }, { proof: "ok" }))
+  .world(fakeDraftOps.emit({ docId: "doc-1" }, { seq: 1, author: "ada", patch: "+collab" }))
+  .send(planWithOps, DocumentWithOps.E.SaveDoc({ body: "merged-body" }))
+  .checkpoint("saved-with-collab");
+
+/**
+ * Story of wrong ending: switching `activeDocKey` while `memory.ops` retains key-A items emits `FillsOtherKey`.
  */
 export const draftFillsOtherKeyStory = Story.app(draftOpsSetup, {
   id: "draft/ops-fills-other-key",
   fixtures: [DocsFake, ImagesFake, fakeDraftOps.layer(DraftOpsApi)],
-  runRules: [],
+  runRules,
 })
   .ensure(planWithOps)
   .send(planWithOps, DocumentWithOps.E.Open())
@@ -294,12 +353,12 @@ export const draftFillsOtherKeyStory = Story.app(draftOpsSetup, {
   .checkpoint("switched-without-clearing");
 
 /**
- * Story: clearing `ops` while placed retains `filled: true`, whereas wiping `ops` while releasing (`ArchiveAndWipe`) clears `filled: false` so `Reopen` catches up (`Streams R2`).
+ * Story: clearing `ops` while placed retains `filled: true`, whereas wiping `ops` while releasing (`ArchiveAndWipe`) clears `filled: false` so `Reopen` catches up.
  */
 export const draftWipeVsClearStory = Story.app(draftOpsSetup, {
   id: "draft/ops-wipe-vs-clear",
   fixtures: [DocsFake, ImagesFake, fakeDraftOps.layer(DraftOpsApi)],
-  runRules: [],
+  runRules,
 })
   .ensure(planWithOps)
   .send(planWithOps, DocumentWithOps.E.Open())
@@ -320,3 +379,35 @@ export const draftWipeVsClearStory = Story.app(draftOpsSetup, {
       }),
     ),
   );
+
+/**
+ * Generated sample seed for collaborative `ops`, `Collaborators`, and `FillsOtherKey` transitions.
+ */
+export const draftOpsSamples = samplesOf({
+  id: "draft-ops",
+  story: Story.app(draftOpsSetup, {
+    id: "draft-ops/samples",
+    fixtures: [DocsFake, ImagesFake, fakeDraftOps.layer(DraftOpsApi)],
+    runRules,
+  }),
+  names: {
+    setup: "draftOpsSetup",
+    fixtures: ["DocsFake", "ImagesFake", "fakeDraftOps.layer(DraftOpsApi)"],
+  },
+  actors: { planWithOps },
+  servers: {},
+  failures: [],
+  landedFailures: [],
+  values: {},
+  controls: [
+    fakeDraftOps.live({ docId: "doc-1" }, { proof: "ok" }),
+    fakeDraftOps.emit({ docId: "doc-1" }, { seq: 1, author: "ada", patch: "+a" }),
+  ],
+  steps: (story) =>
+    story
+      .ensure(planWithOps)
+      .send(planWithOps, DocumentWithOps.E.Open())
+      .send(planWithOps, DocumentWithOps.E.ClearOpsInPlace())
+      .send(planWithOps, DocumentWithOps.E.ArchiveAndWipe())
+      .send(planWithOps, DocumentWithOps.E.Reopen()),
+});

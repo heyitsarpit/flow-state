@@ -53,35 +53,40 @@ const emitUiSseBlock = (
   queue: Queue.Queue<typeof ReplyChunk.Type | Feed.Signal<number>, ChatStreamError | Cause.Done>,
   seqState: { count: number },
 ) => {
+  const dataLines: Array<string> = [];
+
   for (const line of block.split("\n")) {
-    if (!line.startsWith("data: ")) continue;
-
-    const payload = line.slice(6).trim();
-
-    if (payload === "[DONE]" || payload === "") continue;
-
-    const decoded = decodeUiChunk(payload);
-
-    if (Result.isFailure(decoded)) {
-      Queue.failCauseUnsafe(queue, Cause.die(decoded.failure));
-
-      return false;
-    }
-
-    const ev = decoded.success;
-
-    if (ev.type === "error") {
-      Queue.failCauseUnsafe(
-        queue,
-        Cause.fail(new ChatStreamError({ reason: "ai-error", message: ev.errorText })),
-      );
-
-      return false;
-    }
-
-    seqState.count += 1;
-    Queue.offerUnsafe(queue, mapUiChunk(ev, seqState.count));
+    if (line.startsWith("data: ")) dataLines.push(line.slice(6));
+    else if (line.startsWith("data:")) dataLines.push(line.slice(5));
   }
+
+  if (dataLines.length === 0) return true;
+
+  const payload = dataLines.join("\n").trim();
+
+  if (payload === "[DONE]" || payload === "") return true;
+
+  const decoded = decodeUiChunk(payload);
+
+  if (Result.isFailure(decoded)) {
+    Queue.failCauseUnsafe(queue, Cause.die(decoded.failure));
+
+    return false;
+  }
+
+  const ev = decoded.success;
+
+  if (ev.type === "error") {
+    Queue.failCauseUnsafe(
+      queue,
+      Cause.fail(new ChatStreamError({ reason: "ai-error", message: ev.errorText })),
+    );
+
+    return false;
+  }
+
+  seqState.count += 1;
+  Queue.offerUnsafe(queue, mapUiChunk(ev, seqState.count));
 
   return true;
 };

@@ -1,4 +1,4 @@
-/* oxlint-disable flow-state/paired-refusals, import/namespace, lint-bomb/no-optional-domain-properties -- limit pins: unbuilt Stream words sit under build-lifted directives alongside permanent two-sided refusals */
+/* oxlint-disable flow-state/paired-refusals, import/namespace -- limit pins: unbuilt Stream words sit under build-lifted @ts-expect-error directives alongside permanent two-sided refusals */
 import { Context, Duration, Effect, Layer, Option, Schema, Scope, Stream } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import * as Root from "../../src/index.ts";
@@ -13,7 +13,7 @@ import {
   runtimeSetup,
 } from "../../src/index.ts";
 import type * as Testing from "../../src/host/testing/index.ts";
-import { Fake, Story } from "../../src/host/testing/index.ts";
+import { Fake, Step, Story } from "../../src/host/testing/index.ts";
 
 const NoticeItem = Schema.Struct({
   seq: Schema.Number,
@@ -23,10 +23,20 @@ const NoticeItem = Schema.Struct({
 
 const LatestSignalItem = Schema.Struct({ status: Schema.String });
 
+class StreamClosedError extends Schema.TaggedError<StreamClosedError>()("StreamClosedError", {
+  code: Schema.String,
+}) {}
+
+class HubLostError extends Schema.TaggedError<HubLostError>()("HubLostError", {
+  code: Schema.Number,
+}) {}
+
 class NoticesService extends Context.Service<
   NoticesService,
   {
-    readonly open: (input: { readonly account: string }) => Stream.Stream<typeof NoticeItem.Type>;
+    readonly open: (input: {
+      readonly account: string;
+    }) => Stream.Stream<typeof NoticeItem.Type, StreamClosedError>;
   }
 >()("test/Streams/NoticesService") {}
 
@@ -64,13 +74,18 @@ describe("stream contract construction and Schema/Key/Service constraints (Strea
       delivers: "every",
       position: "seq",
       reconnect: {
-        while: (err: Error) => err.message !== "fatal",
+        // @ts-expect-error T25 builds stream while param; delete this line when it types
+        while: (err) => err.code !== "fatal",
         schedule: { base: Duration.millis(100), factor: 2, max: Duration.seconds(2), attempts: 2 },
       },
       idleTime: Duration.seconds(15),
       // @ts-expect-error T25 builds stream subscribe param; delete this line when it types
       subscribe: ({ account }) =>
-        Stream.unwrap(Effect.map(NoticesService, (api) => api.open({ account }))),
+        Stream.unwrap(
+          Effect.map(NoticesService, (api) =>
+            Stream.map(api.open({ account }), ({ seq, body }) => ({ seq, body })),
+          ),
+        ),
       // @ts-expect-error T25 builds stream catchUp params; delete this line when it types
       catchUp: (_input, { from }) =>
         // @ts-expect-error T25 builds Feed.done; delete this line when it types
@@ -93,8 +108,8 @@ describe("stream contract construction and Schema/Key/Service constraints (Strea
       { readonly account: string },
       { readonly seq: number; readonly body: string },
       { readonly account: string },
-      never,
-      "test/Streams/NoticesService",
+      StreamClosedError,
+      NoticesService,
       "every",
       "seq",
       true
@@ -151,6 +166,18 @@ describe("stream contract construction and Schema/Key/Service constraints (Strea
       catchUp: () => Effect.die("unreachable"),
     });
 
+    // @ts-expect-error Streams R1: catchUp on "latest" stream is refused
+    Root.stream({
+      id: "Bad/LatestCatchUp",
+      input: {},
+      output: LatestSignalItem,
+      key: [],
+      services: [],
+      delivers: "latest",
+      subscribe: () => Stream.empty,
+      catchUp: () => Effect.die("unreachable"),
+    });
+
     // @ts-expect-error Streams R1: reconnect requires idleTime (must appear together or neither)
     Root.stream({
       id: "Bad/ReconnectOnly",
@@ -175,9 +202,20 @@ describe("stream contract construction and Schema/Key/Service constraints (Strea
       subscribe: () => Stream.empty,
     });
 
+    // @ts-expect-error Streams R1: serviceful Schema.Codec (RD !== never) is refused in input
+    Root.stream({
+      id: "Bad/InputServicefulCodec",
+      input: { id: servicefulCodec },
+      output: LatestSignalItem,
+      key: [],
+      services: [],
+      delivers: "latest",
+      subscribe: () => Stream.empty,
+    });
+
     // @ts-expect-error Streams R1: serviceful Schema.Codec (RD !== never) is refused in output
     Root.stream({
-      id: "Bad/ServicefulCodec",
+      id: "Bad/OutputServicefulCodec",
       input: {},
       output: { seq: Schema.Number, id: servicefulCodec },
       key: [],
@@ -197,9 +235,20 @@ describe("stream contract construction and Schema/Key/Service constraints (Strea
       subscribe: () => Stream.empty,
     });
 
+    // @ts-expect-error Streams R1: missing key field absent from input is refused
+    Root.stream({
+      id: "Bad/MissingKeyField",
+      input: { account: Schema.String },
+      output: NoticeItem,
+      key: ["absent"],
+      services: [],
+      delivers: "latest",
+      subscribe: () => Stream.empty,
+    });
+
     // @ts-expect-error Streams R1: undeclared service requirement in subscribe is refused
     Root.stream({
-      id: "Bad/MissingService",
+      id: "Bad/MissingServiceSubscribe",
       input: { account: Schema.String },
       output: NoticeItem,
       key: ["account"],
@@ -208,16 +257,59 @@ describe("stream contract construction and Schema/Key/Service constraints (Strea
       subscribe: () =>
         Stream.unwrap(Effect.map(NoticesService, (api) => api.open({ account: "a1" }))),
     });
+
+    // @ts-expect-error Streams R1: undeclared service requirement in catchUp is refused
+    Root.stream({
+      id: "Bad/MissingServiceCatchUp",
+      input: { account: Schema.String },
+      output: NoticeItem,
+      key: ["account"],
+      services: [],
+      delivers: "every",
+      position: "seq",
+      subscribe: () => Stream.empty,
+      catchUp: () =>
+        Effect.flatMap(OtherService, (svc) => svc.ping).pipe(
+          // @ts-expect-error T25 builds Feed.done; delete this line when it types
+          Effect.as(Root.Feed.done({ items: [], proof: "ok", through: 0 })),
+        ),
+    });
+
+    // @ts-expect-error Streams R1: subscribe yielding wrong item type is refused
+    Root.stream({
+      id: "Bad/SubscribeYieldType",
+      input: {},
+      output: LatestSignalItem,
+      key: [],
+      services: [],
+      delivers: "latest",
+      subscribe: () => Stream.succeed({ wrongField: 42 }),
+    });
+
+    // @ts-expect-error Streams R1: catchUp returning wrong Pos type is refused
+    Root.stream({
+      id: "Bad/CatchUpThroughType",
+      input: { account: Schema.String },
+      output: NoticeItem,
+      key: ["account"],
+      services: [],
+      delivers: "every",
+      position: "seq",
+      subscribe: () => Stream.empty,
+      catchUp: () =>
+        // @ts-expect-error T25 builds Feed.done; delete this line when it types
+        Effect.succeed(Root.Feed.done({ items: [], proof: "ok", through: "bad" })),
+    });
   });
 });
 
 describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyTokens/.Type (Streams R2, R13, R15)", () => {
   it("types EveryStreamRow, LatestStreamRow, O.x.get, O.x.subscribe.each, callable+token O.x.refetch, and O.x.bookmark with zero annotations", () => {
     // @ts-expect-error T25 builds EveryStreamRow; delete this line when it types
-    type AccountNoticeRow = Root.EveryStreamRow<OtherService, { readonly account: string }>;
+    type AccountNoticeRow = Root.EveryStreamRow<StreamClosedError, { readonly account: string }>;
 
     // @ts-expect-error T25 builds LatestStreamRow; delete this line when it types
-    type UnkeyedStatusRow = Root.LatestStreamRow<{ readonly status: string }, OtherService>;
+    type UnkeyedStatusRow = Root.LatestStreamRow<{ readonly status: string }, never>;
 
     // @ts-expect-error T25 builds FeedFailure; delete this line when it types
     type BuiltFeedFailure = Root.FeedFailure;
@@ -235,8 +327,10 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
         | "Reconnecting"
         | "Flapping"
         | "Down";
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- Streams R13: public stream row drop uses | undefined
       readonly drop: { readonly at: number } | undefined;
-      readonly failure: OtherService | ConcreteFeedFailureType | undefined;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- Streams R13: public stream row failure uses | undefined
+      readonly failure: StreamClosedError | ConcreteFeedFailureType | undefined;
       readonly catchingUp: boolean;
     }>();
 
@@ -251,9 +345,13 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
         | "Reconnecting"
         | "Flapping"
         | "Down";
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- Streams R13: public stream row drop uses | undefined
       readonly drop: { readonly at: number } | undefined;
-      readonly failure: OtherService | ConcreteFeedFailureType | undefined;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- Streams R13: public stream row failure uses | undefined
+      readonly failure: ConcreteFeedFailureType | undefined;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- Streams R13: latest stream value is undefined when not Live
       readonly value: { readonly status: string } | undefined;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- Streams R13: latest stream last is undefined before first value
       readonly last:
         | { readonly value: { readonly status: string }; readonly at: number }
         | undefined;
@@ -279,6 +377,17 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
     });
 
     // @ts-expect-error T25 builds stream; delete this line when it types
+    const unpositionedNotices = Root.stream({
+      id: "TypePin/unpositionedNotices",
+      input: { account: Schema.String },
+      output: NoticeItem,
+      key: ["account"],
+      services: [],
+      delivers: "every",
+      subscribe: () => Stream.empty,
+    });
+
+    // @ts-expect-error T25 builds stream; delete this line when it types
     const latest = Root.stream({
       id: "TypePin/status",
       input: {},
@@ -287,6 +396,12 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
       services: [],
       delivers: "latest",
       subscribe: () => Stream.succeed({ status: "ok" }),
+    });
+
+    const OtherDef = definition({
+      id: "TypePin/Other",
+      states: ["IDLE"],
+      events: {},
     });
 
     const Watcher = definition({
@@ -315,11 +430,24 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
           value: E.Got.from((item) => ({ summary: summarizeNotice(item) })),
           missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
           failure: {
+            StreamClosedError: E.Down,
             Closed: E.Down,
             Silent: E.Down,
             Flapping: E.Down,
             Defect: E.Down,
             Interrupted: E.Down,
+          },
+        }),
+        unpositioned: unpositionedNotices.outcomes({
+          fills: "log",
+          value: E.Got.from(() => ({ summary: "plain" })),
+          missed: { Unproven: E.Gap, Lost: E.Gap, Reset: E.Gap },
+          failure: {
+            Closed: Flow.ignore,
+            Silent: Flow.ignore,
+            Flapping: Flow.ignore,
+            Defect: Flow.ignore,
+            Interrupted: Flow.ignore,
           },
         }),
         status: latest.outcomes({
@@ -365,7 +493,7 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
     const WatcherMachine = machine(Watcher, buildBody);
     const watcherRef = actorRef(WatcherMachine, "w1");
 
-    const checkRows = (snap: Snapshot<typeof Watcher>) => {
+    const checkRows = (snap: Snapshot<typeof Watcher>, otherSnap: Snapshot<typeof OtherDef>) => {
       const oneRow = Watcher.O.notices.get(snap.operations, { account: "a1" });
       const unkeyedRow = Watcher.O.status.get(snap.operations);
 
@@ -375,23 +503,62 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
       expectTypeOf(snap.operations.notices).toEqualTypeOf<ReadonlyArray<AccountNoticeRow>>();
       expectTypeOf(snap.operations.status).toEqualTypeOf<ConcreteUnkeyedStatusRow | undefined>();
 
+      // Inverted (Streams R2, R15): today `notices`, `unpositioned`, and `status` inherit `any`
+      // from unbuilt `Root.stream`. Place `@ts-expect-error` on each line below when T25 builds
+      // `PlacedStreamHandle`:
       return {
         missingKeyGet: () => Watcher.O.notices.get(snap.operations),
+        wrongKeyGet: () => Watcher.O.notices.get(snap.operations, { nope: "a1" }),
+        extraKeyUnkeyedGet: () => Watcher.O.status.get(snap.operations, { extra: "x" }),
+        foreignOperationsGet: () => Watcher.O.notices.get(otherSnap.operations, { account: "a1" }),
         latestNoBookmark: () => Watcher.O.status.bookmark(() => ({ at: 0 })),
+        unpositionedNoBookmark: () =>
+          Watcher.O.unpositioned.bookmark(() => ({ key: { account: "a1" }, at: 0 })),
+        missingKeyBookmark: () => Watcher.O.notices.bookmark(() => ({ at: 0 })),
+        wrongAtTypeBookmark: () =>
+          Watcher.O.notices.bookmark(() => ({ key: { account: "a1" }, at: "wrong" })),
       };
     };
 
-    const _badFillsDef = () =>
+    const _badEveryOutcomes = () =>
       definition({
-        id: "TypePin/BadFills",
+        id: "TypePin/BadEveryOutcomes",
         states: ["A"],
         events: {},
         internalEvents: { X: {}, Y: {} },
-        memory: { bad: Flow.initial(Schema.String, "") },
+        memory: {
+          bad: Flow.initial(Schema.String, ""),
+          okLog: Flow.initial(Schema.Array(Schema.String), []),
+        },
         operations: ({ E }) => ({
-          // @ts-expect-error Streams R2: bad string memory field fails ValidFills constraint
-          notices: Root.stream({
-            id: "TypePin/noticesBad",
+          // @ts-expect-error Streams R2: string memory field fails ValidFills constraint
+          badFillsType: Root.stream({
+            id: "TypePin/everyBadFills",
+            input: { account: Schema.String },
+            output: NoticeItem,
+            key: ["account"],
+            services: [NoticesService],
+            delivers: "every",
+            position: "seq",
+            // @ts-expect-error T25 builds stream subscribe param; delete this line when it types
+            subscribe: ({ account }) =>
+              Stream.unwrap(Effect.map(NoticesService, (api) => api.open({ account }))),
+          }).outcomes({
+            fills: "bad",
+            value: E.X,
+            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+            failure: {
+              StreamClosedError: E.Y,
+              Closed: E.Y,
+              Silent: E.Y,
+              Flapping: E.Y,
+              Defect: E.Y,
+              Interrupted: E.Y,
+            },
+          }),
+          // @ts-expect-error Streams R2: missing value on "every" outcomes is refused
+          missingValue: Root.stream({
+            id: "TypePin/everyMissingVal",
             input: { account: Schema.String },
             output: NoticeItem,
             key: ["account"],
@@ -400,17 +567,132 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
             position: "seq",
             subscribe: () => Stream.empty,
           }).outcomes({
-            fills: "bad",
+            fills: "okLog",
+            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+            failure: {
+              Closed: E.Y,
+              Silent: E.Y,
+              Flapping: E.Y,
+              Defect: E.Y,
+              Interrupted: E.Y,
+            },
+          }),
+          // @ts-expect-error Streams R2: missing missed on "every" outcomes is refused
+          missingMissed: Root.stream({
+            id: "TypePin/everyMissingMissed",
+            input: { account: Schema.String },
+            output: NoticeItem,
+            key: ["account"],
+            services: [],
+            delivers: "every",
+            position: "seq",
+            subscribe: () => Stream.empty,
+          }).outcomes({
+            fills: "okLog",
+            value: E.X,
+            failure: {
+              Closed: E.Y,
+              Silent: E.Y,
+              Flapping: E.Y,
+              Defect: E.Y,
+              Interrupted: E.Y,
+            },
+          }),
+          // @ts-expect-error Streams R2: missing fills on "every" outcomes is refused
+          missingFills: Root.stream({
+            id: "TypePin/everyMissingFills",
+            input: { account: Schema.String },
+            output: NoticeItem,
+            key: ["account"],
+            services: [],
+            delivers: "every",
+            position: "seq",
+            subscribe: () => Stream.empty,
+          }).outcomes({
             value: E.X,
             missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
-            failure: { Closed: E.Y, Silent: E.Y, Flapping: E.Y, Defect: E.Y, Interrupted: E.Y },
+            failure: {
+              Closed: E.Y,
+              Silent: E.Y,
+              Flapping: E.Y,
+              Defect: E.Y,
+              Interrupted: E.Y,
+            },
+          }),
+          // @ts-expect-error Streams R2: missing FeedFailure tag (Silent) is refused
+          missingFeedTag: Root.stream({
+            id: "TypePin/everyMissingTag",
+            input: { account: Schema.String },
+            output: NoticeItem,
+            key: ["account"],
+            services: [],
+            delivers: "every",
+            position: "seq",
+            subscribe: () => Stream.empty,
+          }).outcomes({
+            fills: "okLog",
+            value: E.X,
+            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+            failure: {
+              Closed: E.Y,
+              Flapping: E.Y,
+              Defect: E.Y,
+              Interrupted: E.Y,
+            },
+          }),
+          // @ts-expect-error Streams R2: missing declared error tag StreamClosedError is refused
+          missingDeclaredErr: Root.stream({
+            id: "TypePin/everyMissingDeclaredErr",
+            input: { account: Schema.String },
+            output: NoticeItem,
+            key: ["account"],
+            services: [NoticesService],
+            delivers: "every",
+            position: "seq",
+            // @ts-expect-error T25 builds stream subscribe param; delete this line when it types
+            subscribe: ({ account }) =>
+              Stream.unwrap(Effect.map(NoticesService, (api) => api.open({ account }))),
+          }).outcomes({
+            fills: "okLog",
+            value: E.X,
+            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+            failure: {
+              Closed: E.Y,
+              Silent: E.Y,
+              Flapping: E.Y,
+              Defect: E.Y,
+              Interrupted: E.Y,
+            },
+          }),
+          // @ts-expect-error Streams R2: pages without catchUp is refused
+          pagesWithoutCatchUp: Root.stream({
+            id: "TypePin/everyPagesNoCatchUp",
+            input: { account: Schema.String },
+            output: NoticeItem,
+            key: ["account"],
+            services: [],
+            delivers: "every",
+            position: "seq",
+            subscribe: () => Stream.empty,
+          }).outcomes({
+            fills: "okLog",
+            value: E.X,
+            missed: { Unproven: E.Y, Lost: E.Y, Reset: E.Y },
+            pages: { more: E.X, done: E.Y },
+            failure: {
+              Closed: Flow.ignore,
+              Silent: Flow.ignore,
+              Flapping: Flow.ignore,
+              Defect: Flow.ignore,
+              Interrupted: Flow.ignore,
+            },
           }),
         }),
       });
 
-    // @ts-expect-error Streams R2: "latest" outcomes reject missed/fills/pages
+    // @ts-expect-error Streams R2: "latest" outcomes reject missed
     void Root.stream({
-      id: "TypePin/statusBad",
+      id: "TypePin/statusBadMissed",
       input: {},
       output: LatestSignalItem,
       key: [],
@@ -419,36 +701,83 @@ describe("StreamRow, O.x handles, Snapshot.operations, and zero-annotation BodyT
       subscribe: () => Stream.empty,
     }).outcomes({ missed: { Unproven: Watcher.E.Gap } });
 
+    // @ts-expect-error Streams R2: "latest" outcomes reject fills
+    void Root.stream({
+      id: "TypePin/statusBadFills",
+      input: {},
+      output: LatestSignalItem,
+      key: [],
+      services: [],
+      delivers: "latest",
+      subscribe: () => Stream.empty,
+    }).outcomes({ fills: "log" });
+
+    // @ts-expect-error Streams R2: "latest" outcomes reject pages
+    void Root.stream({
+      id: "TypePin/statusBadPages",
+      input: {},
+      output: LatestSignalItem,
+      key: [],
+      services: [],
+      delivers: "latest",
+      subscribe: () => Stream.empty,
+    }).outcomes({ pages: { more: Watcher.E.Got } });
+
     void app({ id: "tp", machines: { w: WatcherMachine } });
     void runtimeSetup;
     void watcherRef;
     void noticesLayer;
     void checkRows;
-    void _badFillsDef;
+    void _badEveryOutcomes;
   });
 });
 
-describe("Feed.*, Feed.multiplex, and Fake.stream Census-clean Story pins (Streams R9, R14, R15)", () => {
-  it("types Feed constructors, scoped Feed.multiplex, Fake.stream layer/world words, and refuses wrong services or payloads", () => {
+describe("Feed.*, Feed.multiplex, Fake.stream, and Story.world Census-clean pins (Streams R9, R14, R15)", () => {
+  it("types Feed constructors, scoped Feed.multiplex, Fake.stream layer/world words, and refuses wrong services, payloads, or world words", () => {
     const HubKey = Schema.Struct({ room: Schema.String });
+    const HubItem = Schema.Struct({ seq: Schema.Number, ok: Schema.Boolean });
+
+    class HubSocket extends Context.Service<
+      HubSocket,
+      // @ts-expect-error T25 builds Feed.MultiplexHub; delete this line when it types
+      Root.Feed.MultiplexHub<typeof HubKey.Type, typeof HubItem.Type, HubLostError, number>
+    >()("test/Streams/HubSocket") {}
 
     // @ts-expect-error T25 builds Feed.multiplex; delete this line when it types
-    const multiplexEffect = Root.Feed.multiplex({
+    const multiplexEffect = Root.Feed.multiplex<
+      typeof HubKey.Type,
+      typeof HubItem.Type,
+      HubLostError,
+      number
+    >({
       key: HubKey,
       linger: 0,
-      // @ts-expect-error T25 builds Feed.multiplex connect params; delete this line when it types
+      // @ts-expect-error T25 builds Feed.multiplex connect param; delete this line when it types
       connect: ({ activeKeys, add, remove, emit }) =>
         Effect.sync(() => {
-          for (const k of activeKeys()) emit.to(k, { ok: true });
+          for (const k of activeKeys()) emit.to(k, { seq: 1, ok: true });
           emit.live({ proof: "ok" });
           // @ts-expect-error T25 builds Feed.multiplex add key param; delete this line when it types
           add((k) => emit.live({ head: 1 }, k));
           remove(() => undefined);
-          emit.fail(new Error("closed"));
+          emit.fail(new HubLostError({ code: 1006 }));
         }),
     });
 
-    expectTypeOf(multiplexEffect).toExtend<Effect.Effect<unknown, never, Scope.Scope>>();
+    const hubLayer = Layer.effect(
+      HubSocket,
+      // @ts-expect-error T25 builds Feed.multiplex; delete this line when it types
+      Root.Feed.multiplex({ key: HubKey, linger: 0, connect: () => Effect.void }),
+    );
+
+    expectTypeOf(multiplexEffect).toEqualTypeOf<
+      Effect.Effect<
+        // @ts-expect-error T25 builds Feed.MultiplexHub; delete this line when it types
+        Root.Feed.MultiplexHub<typeof HubKey.Type, typeof HubItem.Type, HubLostError, number>,
+        never,
+        Scope.Scope
+      >
+    >();
 
     // @ts-expect-error T25 builds Fake.stream.layer; delete this line when it types
     const goodNoticesContract = Root.stream({
@@ -467,11 +796,90 @@ describe("Feed.*, Feed.multiplex, and Fake.stream Census-clean Story pins (Strea
 
     expectTypeOf(goodLayer).toEqualTypeOf<Layer.Layer<NoticesService, never, Testing.FakeWorld>>();
 
+    const PinMachine = machine(
+      definition({
+        id: "FakePin/Actor",
+        states: ["READY"],
+        events: {},
+      }),
+      ({ S }) => ({ default: S.READY, states: { READY: {} } }),
+    );
+
+    const pinSetup = runtimeSetup({ app: app({ id: "fake-pin", machines: { a: PinMachine } }) });
+    const baseStory = Story.app(pinSetup, { id: "fake-pin/base", fixtures: [], runRules: [] });
+    const baseMachineStory = Story.machine(PinMachine, { id: "fake-pin/machine", runRules: [] });
+
+    // @ts-expect-error T25 builds Fake.stream.down; delete this line when it types
+    const downWord = Fake.stream(goodNoticesContract).down({ account: "a1" });
+
+    // @ts-expect-error T25 builds StreamWord; delete this line when it types
+    expectTypeOf(downWord).toEqualTypeOf<Testing.StreamWord>();
+    void baseStory.world(downWord);
+    void baseMachineStory.world(downWord);
+    void Story.app(pinSetup, {
+      id: "fake-pin/init-world",
+      fixtures: [],
+      runRules: [],
+      world: [downWord],
+    });
+    void Step.world({ words: [downWord] });
+    void hubLayer;
+
+    // @ts-expect-error Streams R14: Story.world refuses invalid world words
+    void baseStory.world("not-a-world-word");
+
+    // @ts-expect-error Streams R14: MachineStory.world refuses invalid world words
+    void baseMachineStory.world({ nope: true });
+
+    // @ts-expect-error Streams R14: Step.world refuses invalid world words
+    void Step.world({ words: ["not-a-world-word"] });
+
     // @ts-expect-error Streams R14: Fake.stream.layer rejects service absent from contract
     void Fake.stream(goodNoticesContract).layer(OtherService);
 
-    // @ts-expect-error Streams R14: Fake.stream.emit rejects malformed key or item payload
-    void Fake.stream(goodNoticesContract).emit({ wrongKey: "x" }, { seq: "bad" });
+    // @ts-expect-error Streams R14: Fake.stream.emit rejects malformed key
+    void Fake.stream(goodNoticesContract).emit({ wrongKey: "x" }, { seq: 1, id: "1", body: "a" });
+
+    // @ts-expect-error Streams R14: Fake.stream.emit rejects malformed item payload
+    void Fake.stream(goodNoticesContract).emit({ account: "a1" }, { seq: "bad" });
+
+    // @ts-expect-error Streams R14: Fake.stream.fail rejects wrong key or wrong error
+    void Fake.stream(goodNoticesContract).fail({ wrongKey: "x" }, "bad-error");
+
+    // @ts-expect-error Streams R14: Fake.stream.down rejects wrong key
+    void Fake.stream(goodNoticesContract).down({ wrongKey: "x" });
+
+    // @ts-expect-error Streams R14: Fake.stream.live rejects wrong key
+    void Fake.stream(goodNoticesContract).live({ wrongKey: "x" });
+
+    // @ts-expect-error Streams R14: Fake.stream.catchUpPage rejects wrong key/items
+    void Fake.stream(goodNoticesContract).catchUpPage({ wrongKey: "x" }, { items: [] });
+
+    // @ts-expect-error T25 builds Feed.more; delete this line when it types
+    const goodMore = Root.Feed.more<typeof NoticeItem.Type, number>({
+      items: [{ seq: 1, id: "1", body: "ok" }],
+      cursor: "c2",
+      through: 1,
+    });
+
+    // @ts-expect-error T25 builds Feed.gone; delete this line when it types
+    const goodGone = Root.Feed.gone<typeof NoticeItem.Type, number>({
+      items: [{ seq: 2, id: "2", body: "ok" }],
+      through: 2,
+    });
+
+    // @ts-expect-error T25 builds Feed.live; delete this line when it types
+    const goodLive = Root.Feed.live<number>({ proof: "ok", head: 2 });
+
+    void goodMore;
+    void goodGone;
+    void goodLive;
+
+    // @ts-expect-error Streams R1: Feed.more refuses item/through position type mismatch
+    void Root.Feed.more<typeof NoticeItem.Type, number>({
+      items: [{ seq: "wrong", id: "1", body: "x" }],
+      through: "wrong",
+    });
 
     // @ts-expect-error Streams R1: Feed.done refuses item/through position type mismatch
     void Root.Feed.done<typeof NoticeItem.Type, number>({
@@ -480,6 +888,17 @@ describe("Feed.*, Feed.multiplex, and Fake.stream Census-clean Story pins (Strea
       through: "wrong",
     });
 
-    void Story;
+    // @ts-expect-error Streams R1: Feed.gone refuses missing or mismatched through position
+    void Root.Feed.gone<typeof NoticeItem.Type, number>({
+      items: [{ seq: 1, id: "1", body: "x" }],
+      through: "wrong",
+    });
+
+    // @ts-expect-error Streams R1: Feed.live refuses non-matching Pos head type
+    void Root.Feed.live<number>({ head: "wrong" });
+
+    void HubSocket;
+    void actorRef;
+    void runtimeSetup;
   });
 });
