@@ -1157,6 +1157,29 @@ tasks
             - **Sidecar (1 blind flash):** 29 findings — 17 accepted/folded (B1–B4 + nits), 5 changed to
               nit/pre-promotion (`shrinks`, seed-1 pass, `probesUsual`/`runRules[0]`, tmp lint bounds, `Subroutine`
               placement), 7 rejected (R2/R3/R6 settled, `NoRuleBroken`, out-of-loop `faults.ts`). Hygiene clean.
+        comment     2026-11-27T09:23:27Z
+            **Requirements -> Builder (R1–R7 aligned, re-review B1–B4 resolved)** (@task.V3.T114 + @task.V3.T106):
+            - **B1 + R7 (`rules()` & fixtures):** `rules(source, build)` takes `D | Machine<D>` only (@spec.Types.Q19,
+              @spec.Types.R9); `.rules(...)` called directly on `Trait`/`Subroutine` (`room-rules.ts`,
+              `order-checkout-rules.ts`). Fixed `stepper-rules.ts` (`PressOnlyWhenEnabled`/`DisabledTickStops`) and
+              `order-checkout-rules.ts` `""` `edgesOf` checks (`NoneHasEmptyIntent`, `ConfirmedSetsPaid`,
+              `ChallengeNoticeClear`, `AddressEnteredUpdatesLine1`, `BeginRequiresNonEmptyCart`).
+            - **B2 (`tests/types/` PT7):** `rules.test-d.ts` (`93` `@ts-expect-error`: `69` `; delete`, `24` permanent)
+              pins `widenedBare.rules(...)`, non-callable `RuledSensor`/`RuledSub` `.rules` locks,
+              `Root.rules(Trait|Subroutine)` refusals, with zero `paired-refusals` disables. `verdict.test-d.ts` (`44`
+              `@ts-expect-error`: `33` `; delete`, `11` permanent) pins
+              `PropertyTestFailed.result.{seed,completedRuns,failures}`, `(run, index)`, & `Story.rules({ expectBroken:
+              [{ rule, step, actor, where }] })`.
+            - **Builder double-`.rules()` pin:** Once `.rules()` stops returning `any`, add `// @ts-expect-error` before
+              direct second `.rules(...)` calls on `RuledStepper`/`TerminalOnly`/`RuledSensor`/`RuledSub`
+              in `rules.test-d.ts`.
+            - **B3 + B4 + nits (`tests/pending/rules-verdict/`):** Replay passes `runRules` in `scope`, checks
+              non-step-0 `FlowError.evidence`, cleanup `cause`, bare turns + exact invariant checks (`4`), `pairSweep`
+              `off`, standalone `Story.fragment` `.rules()`, `t2` preserved across `BumpAll`, multi-turn order, `trace`
+              exit/JSON, compound terminal internals, and zero masked lint (`no-object-type`/`no-clock`/unguarded `as`).
+            - **Verified baseline (0 `src/`/`tools/` edits):** `nub run check` 0/0 (`1232` files, `89/89` Plan
+              coverage); `vp test run --typecheck packages/flow-state-v3/tests/types/` `257/257`; `vp test run
+              packages/flow-state-v3/tests/pending/rules-verdict/` `0/25` red on exact unbuilt targets.
 
     T138
         title       Slice: Lazy features and hydrate

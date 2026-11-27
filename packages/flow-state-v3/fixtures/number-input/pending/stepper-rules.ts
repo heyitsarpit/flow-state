@@ -4,8 +4,9 @@ import { Stepper, StepperMachine } from "../machines/stepper.ts";
 import { runRules } from "../../rules.ts";
 
 /**
- * NUMBER-12 declared rules of the number stepper: repeating keeps a unit direction and never
- * enters `HOLD_REPEAT` while disabled, typing stays idle, and blurring returns to idle.
+ * NUMBER-12 declared rules of the number stepper: repeating keeps a unit direction, pressing
+ * never starts while disabled, ticking stops once disabled, typing stays idle, and blurring returns
+ * to idle.
  *
  * On promotion, chain `.rules(stepperRules)` onto `StepperMachine` directly in
  * `machines/stepper.ts` (removing any bare machine export) and pass `runRules` to `stories/stepper.ts`.
@@ -16,12 +17,16 @@ export const stepperRules = rules(Stepper, ({ S, E, turn }) => ({
       in: S.HOLD_REPEAT,
       check: ({ memory }) => memory.held.direction === 1 || memory.held.direction === -1,
     },
-    NeverRepeatsWhenDisabled: {
-      in: S.HOLD_REPEAT,
-      check: ({ props }) => !props.disabled,
-    },
   },
   turns: {
+    PressOnlyWhenEnabled: turn({
+      on: E.Press,
+      check: ({ before }) => !before.props.disabled,
+    }),
+    DisabledTickStops: turn({
+      on: E.Tick,
+      check: ({ before, after }) => !before.props.disabled || after.state === "HOLD_STOPPED",
+    }),
     TypedStaysIdle: turn({
       on: E.Typed,
       check: ({ after }) => after.state === "IDLE",
@@ -34,7 +39,7 @@ export const stepperRules = rules(Stepper, ({ S, E, turn }) => ({
 }));
 
 /**
- * Clean ruled stepper run: holds, releases, types, and blurs without breaking any rule.
+ * Clean ruled stepper run: holds, releases, types, disables safely, and blurs without breaking any rule.
  */
 export const stepperRuledUsual = Story.machine(StepperMachine.rules(stepperRules), {
   id: "number-input/ruled-usual",
@@ -44,6 +49,10 @@ export const stepperRuledUsual = Story.machine(StepperMachine.rules(stepperRules
   .send(Stepper.E.Press({ direction: 1, size: "step" }))
   .advance("400 millis")
   .checkpoint("repeating")
+  .props({ disabled: true })
+  .advance("60 millis")
+  .checkpoint("stopped-on-disable")
+  .props({ disabled: false })
   .send(Stepper.E.Release())
   .send(Stepper.E.Typed({ text: "12" }))
   .props({ value: 12 })

@@ -5,12 +5,12 @@ import * as testing from "../../src/host/testing/index.ts";
 import type { Evidence } from "../../src/host/inspect.ts";
 import type { Trace, TraceRecord } from "../../src/host/trace.ts";
 import { Stepper, StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
-import type { Pay } from "../../fixtures/services/shop/machines/pay.ts";
+import { Pay, PayMachine } from "../../fixtures/services/shop/machines/pay.ts";
 import { shopSetup } from "../../fixtures/shop/app.ts";
 import { ShopFake } from "../../fixtures/services/shop/server/layer.ts";
 import { Sensor } from "../../fixtures/home/machines/sensor.ts";
 import { Pager, PagerMachine } from "../../fixtures/search/machines/pager.ts";
-import type { ActorRef, FlowError, PropsPatchOf } from "../../src/index.ts";
+import { actorRef, type ActorRef, type FlowError, type PropsPatchOf } from "../../src/index.ts";
 
 // Two-sided pins for the run verdict, PropertyTestFailed, FlowError.evidence, StoryScriptFault,
 // runRules and ruleCoverage (Host R8, R11, R13, R14; Testing O1, O6; Rules O4, O5; Diagnostics O1).
@@ -45,8 +45,16 @@ describe("PropertyTestFailed keeps the Story's definitions on result.evidence (T
     type StepperPropFailed = Testing.PropertyTestFailed<typeof stepperStory>;
 
     const evidenceOfShop = (error: ShopPropFailed) => error.result.evidence;
+    const seedOfShop = (error: ShopPropFailed) => error.result.seed;
+    const runsOfShop = (error: ShopPropFailed) => error.result.completedRuns;
+    const failureSeedOfShop = (error: ShopPropFailed) => error.result.failures[0]?.seed;
+    const failureStoryOfShop = (error: ShopPropFailed) => error.result.failures[0]?.story;
 
     expectTypeOf(evidenceOfShop).returns.toEqualTypeOf<typeof shopRun.evidence>();
+    expectTypeOf(seedOfShop).returns.toEqualTypeOf<number>();
+    expectTypeOf(runsOfShop).returns.toEqualTypeOf<number>();
+    expectTypeOf(failureSeedOfShop).returns.toEqualTypeOf<number | undefined>();
+    expectTypeOf(failureStoryOfShop).returns.toEqualTypeOf<string | undefined>();
 
     const evidenceOfStepper = (error: StepperPropFailed) => error.result.evidence;
 
@@ -151,14 +159,26 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
 
     const noneHost: ReadonlyArray<HostBroken> = [];
 
-    const customRule = {
-      rule: "HostRule" as const,
-      broken: (run: Testing.StoryRun) => {
+    // @ts-expect-error Host R8: RunIndex is unbuilt; delete this line when it types
+    type HostRunIndex = Testing.RunIndex;
+
+    // @ts-expect-error Host R8: Testing.Rule is unbuilt; delete this line when it types
+    type HostRule<R extends string> = Testing.Rule<R>;
+
+    const customRule: HostRule<"HostRule"> = {
+      rule: "HostRule",
+      // @ts-expect-error Host R8: Rule.broken (run, index) params await Testing.Rule; delete this line when it types
+      broken: (run, index) => {
         void run;
+        void index;
 
         return noneHost;
       },
     };
+
+    expectTypeOf<Parameters<typeof customRule.broken>>().toEqualTypeOf<
+      readonly [run: Testing.StoryRun, index: HostRunIndex]
+    >();
 
     // @ts-expect-error Host R8: verdictOf is unbuilt; delete this line when it types
     const judged = testing.verdictOf(shopRun, [customRule], { expectBroken: [], off: [] });
@@ -242,6 +262,28 @@ describe("runRules on Story.app, Story.machine, Story.fragment and props preserv
 
     // @ts-expect-error Rules O4: .rules({ off: "all" }) on Story is unbuilt; delete this line when it types
     void appStory.rules({ off: "all" });
+
+    // @ts-expect-error Types R9: PayMachine.rules is unbuilt; delete this line when it types
+    const RuledPay = PayMachine.rules(({ S }) => ({
+      invariants: { HasPay: { in: S.IDLE, check: () => true } },
+    }));
+
+    const payActor = actorRef(PayMachine, "p1");
+
+    // @ts-expect-error Host R11: Story.rules({ expectBroken: [{ rule, step, actor, where }] }) is unbuilt; delete this line when it types
+    const payExpectStory = appStory.rules({
+      expectBroken: [
+        {
+          rule: RuledPay.rules.HasPay,
+          step: 1,
+          actor: payActor,
+          // @ts-expect-error Host R11: expectBroken.where callback param awaits Story.rules; delete this line when it types
+          where: (b) => b.step === 1 && b.at.includes("Shop/Pay"),
+        },
+      ],
+    });
+
+    expectTypeOf(payExpectStory.id).toEqualTypeOf<string>();
 
     // @ts-expect-error Host R8: Testing.Rule is unbuilt; delete this line when it types
     type AnyVerdictRule = Testing.Rule;

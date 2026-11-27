@@ -9,14 +9,15 @@ import { SensorsFake, ThermostatFake } from "../server/layer.ts";
 import { runRules } from "../../rules.ts";
 
 /**
- * Rules for `Home/Sensor`: fault count stays non-negative, pausing sets `paused`, and `Fault`
- * never decreases the fault count.
+ * Ruled `Home/Sensor` trait attached directly via `.rules(...)` (only `Definition` and
+ * `Machine` pass to `rules()`): fault count stays non-negative, pausing sets `paused`, and
+ * `Fault` never decreases the fault count.
  *
- * On promotion, chain `.rules(sensorRules)` directly onto `Sensor` in `machines/sensor.ts`
- * (replacing the bare `Sensor` export) so `Room`'s placed `.each(...).resumable()` probes run
- * judged without duplicating `Home/Room` or introducing a toy app.
+ * On promotion, chain `.rules(...)` directly onto `Sensor` in `machines/sensor.ts` (replacing
+ * any bare `Sensor` export) so `Room`'s placed `.each(...).resumable()` probes run judged without
+ * duplicating `Home/Room`.
  */
-export const sensorRules = rules(Sensor, ({ E, turn }) => ({
+export const RuledSensor = Sensor.rules(({ E, turn }) => ({
   invariants: {
     NonNegativeFaults: ({ memory }) => memory.faults >= 0,
   },

@@ -28,11 +28,11 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
           `export const AncestorDef = definition({ id: "CheckRules/Ancestor", states: ["READY", "DONE", { SUB: Sub }], events: { LeaveAncestor: {} } });`,
           `export const SchedDef = definition({ id: "CheckRules/Sched", states: ["READY", "DONE"], events: {}, internalEvents: { Tick: {} }, schedules: { alarm: {} } });`,
           `export const LateDef = definition({ id: "CheckRules/Late", states: ["READY", "DONE"], events: { Start: {} }, internalEvents: { Late: Flow.uncertain({}) }, operations: ({ E }) => ({ writeOp: writeOp.outcomes({ success: E.Late, failure: {}, unknown: E.Late }) }) });`,
-          `export const GuardDef = definition({ id: "CheckRules/Guard", states: ["READY", "DONE", "GHOST"], events: { Start: {}, LeaveAncestor: {}, DeadEv: {}, GuardedEv: {}, UnheardDeclaredEv: {} }, memory: { key: Flow.initial(Schema.String, "k") }, traits: { slot: Slot.resetOn(Schema.String) } });`,
+          `export const GuardDef = definition({ id: "CheckRules/Guard", states: ["READY", { DONE: ["SAVED", "ARCHIVED"] }, "GHOST"], events: { Start: {}, LeaveAncestor: {}, DeadEv: {}, GuardedEv: {}, UnheardDeclaredEv: {} }, memory: { key: Flow.initial(Schema.String, "k") }, traits: { slot: Slot.resetOn(Schema.String) } });`,
           `export const AncestorLeak = machine(AncestorDef, ({ S }) => ({ default: S.READY, on: { LeaveAncestor: S.READY }, states: { READY: {}, DONE: {}, SUB: { exits: { Done: S.READY } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
           `export const ScheduleLeak = machine(SchedDef, ({ S, E }) => ({ default: S.READY, states: { READY: {}, DONE: { schedules: { alarm: { schedule: "1 second", send: E.Tick } }, on: { Tick: S.READY } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
           `export const LateEndingLeak = machine(LateDef, ({ S, O }) => ({ default: S.READY, on: { Late: S.READY }, states: { READY: { on: { Start: { target: S.DONE, actions: [O.writeOp.commit(() => ({ id: "1" }))] } } }, DONE: {} } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
-          `export const GuardExcluded = machine(GuardDef, ({ S }) => ({ default: S.READY, traits: { slot: { resetOn: ({ memory }) => memory.key } }, on: { LeaveAncestor: [{ guard: [S.READY], target: S.READY }, {}] }, states: { READY: { on: { GuardedEv: { guard: [() => false || deny("Never")], target: S.READY } } }, DONE: { on: { Start: S.DONE } }, GHOST: { on: { DeadEv: S.READY } } } })).rules(({ S, E, turn }) => ({ invariants: { ReachableInv: { in: S.READY, check: () => true }, GhostOnly: { in: S.GHOST, check: () => true } }, turns: { GhostEv: turn({ on: E.DeadEv, check: () => true }), GuardedOk: turn({ on: E.GuardedEv, check: () => true }), UnheardTurn: turn({ on: E.UnheardDeclaredEv, check: () => true }) }, terminals: [S.DONE] }));`,
+          `export const GuardExcluded = machine(GuardDef, ({ S }) => ({ default: S.READY, traits: { slot: { resetOn: ({ memory }) => memory.key } }, on: { LeaveAncestor: [{ guard: [S.READY], target: S.READY }, {}] }, states: { READY: { on: { GuardedEv: { guard: [() => false || deny("Never")], target: S.READY } } }, DONE: { default: S.DONE.SAVED, states: { SAVED: { on: { Start: S.DONE.ARCHIVED } }, ARCHIVED: {} } }, GHOST: { on: { DeadEv: S.READY } } } })).rules(({ S, E, turn }) => ({ invariants: { ReachableInv: { in: S.READY, check: () => true }, GhostOnly: { in: S.GHOST, check: () => true } }, turns: { GhostEv: turn({ on: E.DeadEv, check: () => true }), GuardedOk: turn({ on: E.GuardedEv, check: () => true }), UnheardTurn: turn({ on: E.UnheardDeclaredEv, check: () => true }) }, terminals: [S.DONE] }));`,
           `export const badApp = app({ id: "bad-terminals", machines: { ancestor: AncestorLeak, sched: ScheduleLeak, late: LateEndingLeak } });`,
           `export const safeApp = app({ id: "safe-terminals", machines: { safe: GuardExcluded } });`,
         ].join("\n"),
@@ -220,11 +220,7 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
 
 describe("Types.spec lint rules: flow-state/no-bare-export and flow-state/rules-argument", () => {
   it("flags bare export on machine, trait, subroutine and named export { X } alongside .rules(...), and non-arrow/identifier .rules arguments, while keeping valid usage clean", () => {
-    const scratchDir = join(
-      packageRoot,
-      "tests",
-      `.tmp-lint-${String(process.pid)}-${String(Date.now())}`,
-    );
+    const scratchDir = join(packageRoot, "tests", `.tmp-lint-${String(process.pid)}`);
 
     mkdirSync(scratchDir, { recursive: true });
 

@@ -105,6 +105,7 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
 
     let stepTurnChecks = 0;
     let noopTurnChecks = 0;
+    let bareTurnChecks = 0;
     let invariantChecks = 0;
     const seenContext: Array<string | undefined> = [];
 
@@ -153,6 +154,11 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
             return after.memory.publicN !== before.memory.publicN;
           },
         }),
+        BareTurnSeesAcceptedOnly: ({ before, after }) => {
+          bareTurnChecks += 1;
+
+          return after.memory.secret >= before.memory.secret;
+        },
       },
     }));
 
@@ -188,15 +194,16 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     // Accepted Step & Noop turns judged; Denied, Unhandled, and reload NOT judged as turns.
     expect(stepTurnChecks).toBe(1);
     expect(noopTurnChecks).toBe(1);
-    // Invariants run on Begin, context change (Published why="Other"), Step publication, and reload restore.
+    expect(bareTurnChecks).toBe(2);
+    // Exact 4 publications: Begin, Other (Provider.Fill context wave), Step Turn->Published, reload Begin.
     const pubs = evidenceOf(run, "Published");
     expect(pubs.some((p) => p.why === "Other")).toBe(true);
-    expect(invariantChecks).toBeGreaterThanOrEqual(4);
+    expect(invariantChecks).toBe(4);
     expect(seenContext).toEqual(["FULL"]);
     expect(run.checkpoints.reloaded.read(consumer)?.state).toBe("READY");
   });
 
-  it("reports every broken rule at one publication/turn, invariants first then declaration order, not alphabetical (Rules V2, Host R8)", async () => {
+  it("reports every broken rule at one publication/turn, invariants first then declaration order across turns (Rules V2, Host R8)", async () => {
     const BrokenOrder = machine(Stepper, ({ S }) => ({
       default: S.IDLE,
       states: {
@@ -223,6 +230,7 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     const fault = await faultOf(
       Story.machine(BrokenOrder, { id: "rules/multi-break-order", runRules })
         .send(Stepper.E.Typed({ text: "1" }))
+        .send(Stepper.E.Typed({ text: "2" }))
         .run(),
     );
 
@@ -231,6 +239,9 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     expect(failed?.verdict.broken.map((b) => b.rule)).toEqual([
       BrokenOrder.rules.ZebraInv["~rule"],
       BrokenOrder.rules.AlphaInv["~rule"],
+      BrokenOrder.rules.ZebraInv["~rule"],
+      BrokenOrder.rules.AlphaInv["~rule"],
+      BrokenOrder.rules.FirstTurn["~rule"],
       BrokenOrder.rules.ZebraInv["~rule"],
       BrokenOrder.rules.AlphaInv["~rule"],
       BrokenOrder.rules.FirstTurn["~rule"],
@@ -372,6 +383,35 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
       c.outcome._tag === "Reached" ? c.outcome.breaches : [],
     );
     expect(reachedBroken.some((b) => b.includes("SendNeverMoves"))).toBe(true);
+
+    // pairSweep inherits Story `.rules({ off })` cleanly.
+    const offDepSamples = samplesOf({
+      id: "rules/dep-sweep-off",
+      story: Story.app(depSweepSetup, {
+        id: "rules/dep-sweep-off",
+        fixtures: [DepositsFake],
+        runRules,
+      })
+        .rules({ off: [BrokenDepositMachine.rules.SendNeverMoves] })
+        .ensure(depRef),
+      names: { setup: "depSweepSetup", fixtures: ["DepositsFake"] },
+      actors: { depRef },
+      servers: {},
+      failures: [],
+      landedFailures: [],
+      controls: [],
+      values: {},
+      steps: (s) => s.send(depRef, ChequeDeposit.E.Send({ parts: 1 })),
+    });
+    const offSwept = pairSweep(offDepSamples, {
+      properties: [],
+      seeds: [1, 2],
+      stopAt: ["Acknowledging"],
+    });
+    const offReachedBroken = offSwept.cells.flatMap((c) =>
+      c.outcome._tag === "Reached" ? c.outcome.breaches : [],
+    );
+    expect(offReachedBroken.some((b) => b.includes("SendNeverMoves"))).toBe(false);
 
     void depositCheque;
     void rentCheque;
@@ -595,11 +635,46 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit/freeze skippin
       },
     }));
 
-    // Step 1-2 add t1,t2 (entry skipped); Step 3 Remove t2 (exit skipped); Step 4-6 Offline/TickOffline/Online (frozen skip); Step 7 Reset (resetOn skipped); Step 8 BumpAll (only t1 broken!).
+    // Runtime `.rules({ expectBroken, off })` works on standalone `Story.fragment` too.
+    const FragRuntimeSwitch = trait(
+      {
+        id: "RulesTest/StandaloneSwitch",
+        hostEvents: {},
+        memory: { ok: Flow.initial(Schema.Boolean, false) },
+      },
+      () => ({}),
+    ).rules(() => ({
+      invariants: {
+        ExpectedFail: ({ memory }) => memory.ok,
+        OffFail: ({ memory }) => memory.ok,
+      },
+    }));
+
+    expect(() =>
+      Story.fragment(FragRuntimeSwitch, { id: "rules/frag-runtime-both", runRules }).rules({
+        expectBroken: [FragRuntimeSwitch.rules.ExpectedFail],
+        off: [FragRuntimeSwitch.rules.ExpectedFail],
+      }),
+    ).toThrow(StoryScriptFault);
+
+    const fragSwitched = await Story.fragment(FragRuntimeSwitch, {
+      id: "rules/frag-switch-pass",
+      runRules,
+    })
+      .rules({
+        expectBroken: [FragRuntimeSwitch.rules.ExpectedFail],
+        off: [FragRuntimeSwitch.rules.OffFail],
+      })
+      .run();
+    expect(fragSwitched.end).toBeDefined();
+
+    // Step 1-3 add t1,t2,t3 (entry skipped); Step 4 Remove t3 (exit skipped) while t1 & t2 stay alive;
+    // Step 5-7 Offline/TickOffline/Online (frozen skip); Step 8 Reset (resetOn skipped); Step 9 BumpAll (only t1 broken, t2 clean!).
     const baseStory = Story.machine(CopyHostMachine, { id: "rules/per-copy-exit-freeze", runRules })
       .send(CopyHost.E.Add({ id: "t1" }))
       .send(CopyHost.E.Add({ id: "t2" }))
-      .send(CopyHost.E.Remove({ id: "t2" }))
+      .send(CopyHost.E.Add({ id: "t3" }))
+      .send(CopyHost.E.Remove({ id: "t3" }))
       .send(CopyHost.E.GoOffline({}))
       .send(CopyHost.E.TickOffline({}))
       .send(CopyHost.E.GoOnline({}))
@@ -607,7 +682,7 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit/freeze skippin
 
     const cleanRun = await baseStory.run();
     expect(cleanRun.end).toBeDefined();
-    // Entry, Remove exit, freeze/resume, and resetOn did NOT invoke turns rules.
+    // Entry, Remove(t3) exit, freeze/resume, and resetOn did NOT invoke turns rules.
     expect(copyTurns).toBe(0);
     expect(resetSlotTurns).toBe(0);
     expect(resumableFreezeTurns).toBe(0);
@@ -623,11 +698,12 @@ describe("Rules V8: fragments, per-copy judging, entry/reset/exit/freeze skippin
     const copyFault = await faultOf(baseStory.send(CopyHost.E.BumpAll({})).run());
     const copyFailed = copyFault instanceof StoryFailed ? copyFault : undefined;
     expect(copyFailed).toBeDefined();
+    expect(copyFailed?.verdict.broken).toHaveLength(1);
     expect(copyFailed?.verdict.broken[0]?.at).toContain("t1");
+    expect(copyFailed?.verdict.broken[0]?.at).not.toContain("t2");
 
     // Host attempting to run bare Sensor alongside RuledSensor in the same run fails RulesDiffer.
-    const { sensorRules } = await import("../../../fixtures/home/pending/room-rules.ts");
-    const RuledSensor = Sensor.rules(sensorRules);
+    const { RuledSensor } = await import("../../../fixtures/home/pending/room-rules.ts");
     const RuledSensorRoomDef = definition({
       id: "RulesTest/RuledRoom",
       states: [
@@ -763,8 +839,16 @@ describe("Types R9, I13, R11: construction refusals never throw from .rules()", 
     expect(reasonsOf(badRulesName)).toContain("InvalidName");
     expect(reasonsOf(empty)).toContain("RulesEmpty");
     expect(reasonsOf(wrongSubj)).toContain("RulesWrongSubject");
-    expect(reasonsOf(emptyTerminals).length).toBeGreaterThan(0);
-    expect(reasonsOf(dupTerminals).length).toBeGreaterThan(0);
+    expect(
+      findingsOf(emptyTerminals).some(
+        (f) => f.severity === "error" && f.code === "InvalidConfiguration",
+      ),
+    ).toBe(true);
+    expect(
+      findingsOf(dupTerminals).some(
+        (f) => f.severity === "error" && f.code === "InvalidConfiguration",
+      ),
+    ).toBe(true);
     expect(reasonsOf(unknownKey)).toContain("UnknownField");
   });
 });
@@ -890,8 +974,8 @@ describe("Rules V4 & V7: ruleCoverage, NUMBER-12 declared rules, broken/brokenOf
     expect("breachesOf" in rulesModule).toBe(false);
     expect("breaches" in rulesModule.oneStart).toBe(false);
     expect("broken" in rulesModule.oneStart).toBe(true);
-    const firstFixtureRule: object | undefined = fixturesRules.runRules[0];
-    expect(firstFixtureRule !== undefined && "broken" in firstFixtureRule).toBe(true);
+    expect(fixturesRules.runRules.length).toBeGreaterThan(0);
+    expect(Object.keys(fixturesRules.runRules[0] ?? {})).toContain("broken");
   });
 
   it("NUMBER-12 ruled stepper passes while planted broken variant fails without expectBroken", async () => {

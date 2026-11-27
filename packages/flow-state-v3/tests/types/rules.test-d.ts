@@ -110,6 +110,8 @@ describe("Machine<D, N, Bare> and .rules(build) token inference without body cap
 
     // @ts-expect-error Types R9, I12: calling .rules() on widened Machine<typeof Stepper> (Bare = false) is refused
     void widened.rules(() => ({ invariants: { Again: () => true } }));
+    // @ts-expect-error Types R9, I12: calling .rules() on widened bare Machine<typeof Stepper> (Bare = false) is refused
+    void widenedBare.rules(() => ({ invariants: { Again: () => true } }));
 
     // @ts-expect-error Types R9: bare StepperMachine.rules is callable, not a token map
     void StepperMachine.rules.UnitDirection;
@@ -153,8 +155,58 @@ describe("Machine<D, N, Bare> and .rules(build) token inference without body cap
   });
 
   it("refuses duplicate rule names within and across kinds, cross-kind option mixups, wrong event payloads and context in invariants (Types R9, Rules V1)", () => {
-    /* oxlint-disable flow-state/paired-refusals -- limit pins: each refusal checks a distinct rule-builder violation */
     const ok = () => true;
+
+    // @ts-expect-error Types R9: RuleToken carries Branded<"rule">; delete this line when it types
+    type CheckedStepperToken<Id extends string> = Root.RuleToken<Id>;
+
+    // @ts-expect-error Types R9: Machine.rules unbuilt; delete this line when it types
+    const ValidStepper = StepperMachine.rules(
+      // @ts-expect-error Rules O1: builder params await Machine.rules; delete this line when it types
+      ({ S, E, turn }) => ({
+        invariants: {
+          ValidIn: {
+            in: S.IDLE,
+            // @ts-expect-error Rules O1: state param awaits Machine.rules; delete this line when it types
+            check: ({ state }) => state === "IDLE",
+          },
+        },
+        turns: {
+          ValidPress: turn({
+            on: E.Press,
+            // @ts-expect-error Rules O1: event param awaits Machine.rules; delete this line when it types
+            check: ({ event }) => event.direction === 1,
+          }),
+          // @ts-expect-error Rules O1: before/after params await Machine.rules; delete this line when it types
+          ValidBare: ({ before, after }) => before.state === after.state,
+        },
+      }),
+    );
+
+    expectTypeOf(ValidStepper.rules.ValidIn).toEqualTypeOf<
+      CheckedStepperToken<"Number/Stepper.ValidIn">
+    >();
+    expectTypeOf(ValidStepper.rules.ValidPress).toEqualTypeOf<
+      CheckedStepperToken<"Number/Stepper.ValidPress">
+    >();
+
+    // @ts-expect-error Rules O1: RoomMachine.rules unbuilt; delete this line when it types
+    const ValidRoom = RoomMachine.rules(
+      // @ts-expect-error Rules O1: builder params await Machine.rules; delete this line when it types
+      ({ E, turn }) => ({
+        turns: {
+          ValidCtx: turn({
+            on: E.Connected,
+            // @ts-expect-error Rules O1: before.context awaits RoomMachine.rules; delete this line when it types
+            check: ({ before }) => before.context.mode !== undefined,
+          }),
+        },
+      }),
+    );
+
+    expectTypeOf(ValidRoom.rules.ValidCtx).toEqualTypeOf<
+      CheckedStepperToken<"Home/Room.ValidCtx">
+    >();
 
     // @ts-expect-error Rules O3: duplicate rule name across invariants and turns is refused
     void StepperMachine.rules(() => ({ invariants: { Same: ok }, turns: { Same: ok } }));
@@ -240,6 +292,12 @@ describe("shared builds with rules(source, build) (Types R9, Rules O3)", () => {
 
     // @ts-expect-error Types R9: attaching Stepper's rules build to PayMachine is refused
     void PayMachine.rules(sharedFromDef);
+
+    // @ts-expect-error Types R9: rules() accepts Definition or Machine only, never a Trait
+    void Root.rules(Sensor, () => ({}));
+
+    // @ts-expect-error Types R9: rules() accepts Definition or Machine only, never a Subroutine
+    void Root.rules(ThreeDSecure, () => ({}));
   });
 });
 
@@ -266,6 +324,11 @@ describe("rules on fragments and placed .each / .resumable / .resetOn tokens in 
     expectTypeOf(RuledSensor.rules.PausedStays).toEqualTypeOf<
       FragToken<"Home/Sensor.PausedStays">
     >();
+    // @ts-expect-error Types R9: RuledSensor.rules exact key set awaits Trait.rules; delete this line when it types
+    expectTypeOf<keyof typeof RuledSensor.rules>().toEqualTypeOf<"PausedStays">();
+    expectTypeOf(RuledSensor.rules).toEqualTypeOf<{
+      readonly PausedStays: FragToken<"Home/Sensor.PausedStays">;
+    }>();
 
     // @ts-expect-error Types R9: a trait has no states, so its builder has no `S`
     void Sensor.rules(({ S }) => ({ invariants: { Never: { in: S.ANY, check: () => true } } }));
@@ -298,6 +361,12 @@ describe("rules on fragments and placed .each / .resumable / .resetOn tokens in 
     expectTypeOf(RuledSub.rules.HelpCounted).toEqualTypeOf<
       SubToken<"Shop/ThreeDSecure.HelpCounted">
     >();
+    // @ts-expect-error Types R9: RuledSub.rules exact key set awaits Subroutine.rules; delete this line when it types
+    expectTypeOf<keyof typeof RuledSub.rules>().toEqualTypeOf<"HelpCounted" | "AnsweredLeaves">();
+    expectTypeOf(RuledSub.rules).toEqualTypeOf<{
+      readonly HelpCounted: SubToken<"Shop/ThreeDSecure.HelpCounted">;
+      readonly AnsweredLeaves: SubToken<"Shop/ThreeDSecure.AnsweredLeaves">;
+    }>();
 
     // @ts-expect-error Types R9: a subroutine's `S` is its own, not its host's
     void ThreeDSecure.rules(({ S }) => ({ invariants: { X: { in: S.PAY, check: () => true } } }));

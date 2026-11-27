@@ -244,6 +244,22 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
 
     const withBreak = verdictOf(okRun, [extraRule], { expectBroken: [], off: [] });
     expect(withBreak.broken.map((b) => b.rule)).toContain("ExtraBreak");
+
+    // Re-judging a ruled StoryRun (which passed via expectBroken) detects its broken machine rule cleanly.
+    const BrokenStepper = await makeBrokenStepper();
+    const expectedRun = await Story.machine(BrokenStepper, {
+      id: "verdict/pure-ruled-broken",
+      props: { value: 5, min: 0, max: 20, step: 1 },
+      runRules,
+    })
+      .rules({ expectBroken: [{ rule: BrokenStepper.rules.TypedStaysIdle, step: 1 }] })
+      .send(Stepper.E.Typed({ text: "99" }))
+      .run();
+
+    const unswitchedRuledVerdict = verdictOf(expectedRun, [], { expectBroken: [], off: [] });
+    expect(unswitchedRuledVerdict.broken.map((b) => b.rule)).toContain(
+      BrokenStepper.rules.TypedStaysIdle["~rule"],
+    );
   });
 });
 
@@ -325,6 +341,46 @@ describe("Host R11, I14, I21: expectBroken matching and RuleThrew isolation", ()
       .run();
 
     expect(actorMatched.end).toBeDefined();
+
+    // Wrong actor or false where predicate fails both neverBroke and unmatched broken.
+    const otherCardRef = actorRef(CardHostMachine, "c2");
+    const wrongActorFault = await faultOf(
+      Story.app(cardSetup, {
+        id: "verdict/expect-wrong-actor",
+        fixtures: [ShopFake],
+        runRules,
+      })
+        .rules({
+          expectBroken: [{ rule: BrokenCard.rules.SubmitNeedsPaid, actor: otherCardRef }],
+        })
+        .ensure(cardRef)
+        .send(cardRef, CardHost.E.PayNow({ intentId: "pi_3", paymentMethodId: "pm_1" }))
+        .run(),
+    );
+    const wrongActorFailed = wrongActorFault instanceof StoryFailed ? wrongActorFault : undefined;
+    expect(wrongActorFailed?.verdict.neverBroke).toContain(
+      BrokenCard.rules.SubmitNeedsPaid["~rule"],
+    );
+    expect(wrongActorFailed?.verdict.broken).toHaveLength(1);
+
+    const wrongWhereFault = await faultOf(
+      Story.app(cardSetup, {
+        id: "verdict/expect-wrong-where",
+        fixtures: [ShopFake],
+        runRules,
+      })
+        .rules({
+          expectBroken: [{ rule: BrokenCard.rules.SubmitNeedsPaid, where: () => false }],
+        })
+        .ensure(cardRef)
+        .send(cardRef, CardHost.E.PayNow({ intentId: "pi_4", paymentMethodId: "pm_1" }))
+        .run(),
+    );
+    const wrongWhereFailed = wrongWhereFault instanceof StoryFailed ? wrongWhereFault : undefined;
+    expect(wrongWhereFailed?.verdict.neverBroke).toContain(
+      BrokenCard.rules.SubmitNeedsPaid["~rule"],
+    );
+    expect(wrongWhereFailed?.verdict.broken).toHaveLength(1);
 
     // Bare rule token matches multiple breaks of that rule (Host R11).
     const multiBare = await Story.machine(BrokenStepper, {
@@ -527,6 +583,37 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
     expect(cleanup).toBeDefined();
     expect(cleanup?.evidence.length).toBeGreaterThan(0);
     expect(cleanup?.summary).toMatch(/left|cleanup|task|dispos|aborted/iu);
+
+    // Failing cleanup finalizer names its failure cause in CleanupLeft.
+    const failingCleanupFixture = Layer.effect(
+      LeakSvc,
+      Effect.succeed({
+        ping: () =>
+          Effect.onExit(Deferred.await(Deferred.makeUnsafe<void>()), () =>
+            Effect.die(new Error("cleanup-cause-boom")),
+          ),
+      }),
+    );
+
+    const causeFault = await faultOf(
+      Story.app(setup, {
+        id: "verdict/cleanup-cause",
+        fixtures: [failingCleanupFixture],
+        runRules,
+      })
+        .ensure(ref)
+        .send(ref, LeakDef.E.Start({}))
+        .disposeRuntime()
+        .advance(RuntimeDefaults.disposalBound)
+        .run(),
+    );
+
+    const causeFailed = causeFault instanceof StoryFailed ? causeFault : undefined;
+    const cleanupCause = causeFailed?.verdict.broken.find((b) => b.rule === "CleanupLeft");
+    expect(causeFailed).toBeDefined();
+    expect(cleanupCause).toBeDefined();
+    expect(cleanupCause?.evidence.length).toBeGreaterThan(0);
+    expect(cleanupCause?.summary).toMatch(/cleanup-cause-boom|died|failed|cause/iu);
   });
 
   it("storyCompiled refuses RulesDiffer across bare/ruled, two differing builds, Story.machine fragments, forkReloads, pairSweep and proves terminals at start (Host I25)", async () => {
@@ -647,7 +734,17 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
     expect(terminalFailed?.verdict.broken.some((b) => b.rule === "TerminalLeft")).toBe(true);
   });
 
-  it("populates FlowError.evidence when a Story run rejects at runtime boundary (Diagnostics O1)", async () => {
+  it("populates FlowError.evidence with prior run evidence when rejecting mid-run at runtime boundary (Diagnostics O1)", async () => {
+    const Ok = definition({
+      id: "Verdict/PriorOk",
+      states: ["IDLE"],
+      events: { Ping: {} },
+      memory: { count: Flow.initial(Schema.Number, 0) },
+    });
+    const OkMachine = machine(Ok, ({ S }) => ({
+      default: S.IDLE,
+      on: { Ping: { updateMemory: ({ memory }) => ({ count: memory.count + 1 }) } },
+    }));
     const Missing = definition({
       id: "Verdict/MissingInput",
       states: ["IDLE"],
@@ -655,12 +752,15 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
       memory: { id: Flow.input(Schema.String) },
     });
     const MissingMachine = machine(Missing, ({ S }) => ({ default: S.IDLE }));
+    const okRef = actorRef(OkMachine, "ok-1");
     const setup = runtimeSetup({
-      app: app({ id: "missing-ev", machines: { m: MissingMachine } }),
+      app: app({ id: "missing-ev", machines: { ok: OkMachine, m: MissingMachine } }),
     });
 
     const fault = await faultOf(
       Story.app(setup, { id: "verdict/flow-err-ev", fixtures: [], runRules })
+        .ensure(okRef)
+        .send(okRef, Ok.E.Ping({}))
         .create(MissingMachine, loose({}))
         .run(),
     );
@@ -668,6 +768,9 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
     const flowErr = fault instanceof FlowError ? fault : undefined;
     expect(flowErr).toBeDefined();
     expect(Option.isSome(flowErr?.evidence ?? Option.none())).toBe(true);
+    const recorded = Option.getOrElse(flowErr?.evidence ?? Option.none(), () => []);
+    expect(recorded.some((e) => e._tag === "Turn")).toBe(true);
+    expect(recorded.some((e) => e._tag === "Published")).toBe(true);
   });
 });
 
@@ -737,12 +840,12 @@ describe("Testing O6, Host R14, I16, I17: propertyTest runs every seed, replays 
     const printedStory = replayFailed?.result.failures[0]?.story ?? "";
     expect(printedStory.length).toBeGreaterThan(0);
 
-    const scope = { Story, Fake, brokenSetup, stepperRef, Stepper };
-    // oxlint-disable-next-line typescript/no-implied-eval, no-new-func, typescript/no-unsafe-call -- replays printed Story text without generator (Host I17)
-    const rebuilt = new Function(...Object.keys(scope), `return ${printedStory}`)(
-      ...Object.values(scope),
-    ) as { readonly run: () => Promise<unknown> };
-    const directFault = await faultOf(rebuilt.run());
+    const scope = { Story, Fake, brokenSetup, stepperRef, Stepper, runRules };
+    // RETURN_TYPE: evaluated code has no type of its own; the text is a printed Story.
+    const pasted = (text: string): Story<string> =>
+      // oxlint-disable-next-line typescript/no-implied-eval, no-new-func, typescript/no-unsafe-call, typescript/no-unsafe-return -- Host I17: replays printed Story text as code
+      new Function(...Object.keys(scope), `return ${text}`)(...Object.values(scope));
+    const directFault = await faultOf(pasted(printedStory).run());
     const directFailed = directFault instanceof StoryFailed ? directFault : undefined;
     expect(directFailed?.verdict.broken[0]?.rule).toBe(replayFailed?.result.failures[0]?.rule);
 
@@ -871,6 +974,7 @@ describe("Host R13: CLI flow story run exit table, JSON status, and flow trace v
         faultRun,
         rejectedRun,
         traceFail,
+        tracePassJson,
         passJson,
         failRuleJson,
         unfinishedJson,
@@ -884,6 +988,7 @@ describe("Host R13: CLI flow story run exit table, JSON status, and flow trace v
         cli(["story", "run", "cli/fault", "--project-root", root]),
         cli(["story", "run", "cli/rejected", "--project-root", root]),
         cli(["trace", "cli/fail-rule", "--project-root", root]),
+        cli(["trace", "cli/pass", "--format", "json", "--project-root", root]),
         cli(["story", "run", "cli/pass", "--format", "json", "--project-root", root]),
         cli(["story", "run", "cli/fail-rule", "--format", "json", "--project-root", root]),
         cli(["story", "run", "cli/unfinished", "--format", "json", "--project-root", root]),
@@ -897,24 +1002,33 @@ describe("Host R13: CLI flow story run exit table, JSON status, and flow trace v
       expect(unfinishedRun.code).toBe(1);
       expect(faultRun.code).toBe(2);
       expect(rejectedRun.code).toBe(2);
-      expect(traceFail.stdout + traceFail.stderr).toContain("AlwaysOpen");
+      expect(traceFail.code).toBe(1);
+      expect(traceFail.stdout).toContain("AlwaysOpen");
+      expect(traceFail.stdout).toContain("Break");
 
-      const parseJson = (res: { readonly stdout: string; readonly stderr: string }) =>
-        JSON.parse(res.stdout.trim() || res.stderr.trim()) as {
+      const parseStdout = (res: { readonly stdout: string }) =>
+        JSON.parse(res.stdout) as {
           readonly status: string;
-          readonly data: { readonly summary?: { readonly errors: number } } | null;
+          readonly data: {
+            readonly events?: ReadonlyArray<{ readonly kind: string }>;
+            readonly summary?: { readonly errors: number };
+          } | null;
         };
+      const parseAny = (res: { readonly stdout: string; readonly stderr: string }) =>
+        JSON.parse(res.stdout.trim() || res.stderr.trim()) as { readonly status: string };
 
+      expect(tracePassJson.code).toBe(0);
+      expect((parseStdout(tracePassJson).data?.events ?? []).length).toBeGreaterThan(0);
       expect(passJson.code).toBe(0);
-      expect(parseJson(passJson).status).toBe("completed");
+      expect(parseStdout(passJson).status).toBe("completed");
       expect(failRuleJson.code).toBe(1);
-      expect(parseJson(failRuleJson).status).toBe("failed");
+      expect(parseStdout(failRuleJson).status).toBe("failed");
       expect(unfinishedJson.code).toBe(1);
-      expect(parseJson(unfinishedJson).status).toBe("incomplete");
+      expect(parseStdout(unfinishedJson).status).toBe("incomplete");
       expect(faultJson.code).toBe(2);
-      expect(parseJson(faultJson).status).toBe("failed");
+      expect(parseAny(faultJson).status).toBe("failed");
       expect(checkJson.code).toBe(0);
-      expect(parseJson(checkJson).data?.summary?.errors).toBe(0);
+      expect(parseStdout(checkJson).data?.summary?.errors).toBe(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
