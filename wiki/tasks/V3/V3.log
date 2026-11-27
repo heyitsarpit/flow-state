@@ -617,3 +617,7 @@ note 2026-11-27T18:04:02Z
 
 note 2026-11-27T18:14:00Z
     T25 req re-review 2 (4fa8ef023): ISSUES (3 groups). Ruling: widen samplesOf (samples.ts) to WorldWord | StreamWord.
+
+note 2026-11-27T18:33:15Z
+    T25 req fix round 3 handed over at 3ae32cd3f (P5.task ae29ee38c): 30 red tests, 86+37 pins, check 0/0. Routed to
+    lean re-review 3 (1 blind sidecar).
