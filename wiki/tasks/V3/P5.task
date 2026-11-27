@@ -1180,6 +1180,22 @@ tasks
             - **Verified baseline (0 `src/`/`tools/` edits):** `nub run check` 0/0 (`1232` files, `89/89` Plan
               coverage); `vp test run --typecheck packages/flow-state-v3/tests/types/` `257/257`; `vp test run
               packages/flow-state-v3/tests/pending/rules-verdict/` `0/25` red on exact unbuilt targets.
+        comment     2026-11-27T09:29:44Z
+            Requirements re-review 2 (5bbfb455c): ISSUES (4 small fixes, 2 nits; 0/0 check, 257/257 typecheck,
+            25/25 red).
+            - **F1:** `rules-judging-and-coverage.test.ts:431` references deleted `NeverRepeatsWhenDisabled`; replace
+              with an existing `stepperRules` rule (`PressOnlyWhenEnabled` or `DisabledTickStops`).
+            - **F2:** `room-rules.ts:44-48` (`ValidTarget`: `memory.target > 0`) breaks `home/stories/load.ts:72` &
+              `samples.ts:35` `edgesOf` `0` (`room.ts:145,237` accepts `0`); align rule with `RoomMachine`.
+            - **F3:** `verdict.test-d.ts:179-181` pins `Parameters<typeof customRule.broken>` as `readonly [...]`;
+              `Parameters` yields mutable `[run: Testing.StoryRun, index: HostRunIndex]`.
+            - **F4 (Masked lint):** Fix `no-unknown` (`verdict-and-cleanup.test.ts:50`,
+              `rules-judging-and-coverage.test.ts:51`), `no-optional-domain-properties`
+              (`verdict-and-cleanup.test.ts:1013-1014`), and unguarded `JSON.parse(...) as`
+              (`verdict-and-cleanup.test.ts:1010,1018`, `rules-static-check-and-lint.test.ts:65,94,197,283`).
+            - **Nits + Sidecar (1 blind flash):** Add bare `Machine` widening & 2nd turn in `BrokenOrder`. Sidecar: 17
+              accepted/folded (F1–F4 + nits), 2 changed, 5 rejected (pre-promotion fixture split, R2 settled, builder
+              double-`.rules()`). Hygiene clean (`0` Task IDs/outside reads).
 
     T138
         title       Slice: Lazy features and hydrate

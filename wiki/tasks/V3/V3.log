@@ -582,3 +582,11 @@ note 2026-11-27T09:14:50Z
     T137 requirements re-review (b8ecd2358, 11 min): ISSUES (4 blockers: fixture contradictions on edgesOf/HOLD_REPEAT,
     rules()/PT7 pins, I17 replay & test holes, pending lint traps). Ruling R7: keep rules(source, build) on D |
     Machine<D> per Types.spec:512 and use .rules() on Trait/Subroutine. Routing fix round 2.
+
+note 2026-11-27T09:25:04Z
+    T137 requirements fix round 2 committed at 5bbfb455c (10 min; 9 files, 137 type pins, 25/25 runtime reds, 0/0
+    check); sending fast re-review 2 to T137 reviewing lead.
+
+note 2026-11-27T09:30:16Z
+    T137 requirements re-review 2 (5bbfb455c, 5 min): ISSUES (4 tiny test/fixture fixes: NeverRepeatsWhenDisabled, room
+    ValidTarget>=0, Parameters tuple, pending lint traps). Routing fix round 3.
