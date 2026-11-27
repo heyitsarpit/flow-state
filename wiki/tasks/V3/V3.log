@@ -602,3 +602,7 @@ note 2026-11-27T09:39:24Z
 note 2026-11-27T10:25:57Z
     Amendment (2026-11-27, user): requirements leads run vp lint directly on new/edited pending/ test and fixture files
     before committing requirements.
+
+note 2026-11-27T14:40:43Z
+    Amendment (2026-11-27, user): building leads commit clean checkpoints at each logical milestone (~30-45 min,
+    whenever nub run check + affected tests pass) instead of holding one giant uncommitted diff.

@@ -292,6 +292,10 @@ instructions
       sidecars in one message; a mid-build checkpoint runs `nub run check` and the tests the change affects; the full
       default suite runs before the final checkpoint and at the close, alone, unpiped, counted by exit code and errors.
       A builder needing a ruling states it and keeps doing independent work.
+    - **Frequent checkpoint commits** [decided: user 2026-11-27] Building leads commit a clean checkpoint at each
+      logical milestone (~30–45 min, e.g. core API → host/judging → test migration → final gates) whenever `nub run
+      check` and affected tests pass, using `git commit -- <paths>`, instead of holding one giant uncommitted diff
+      until hand-over.
     - **CLI debugging** [decided: user 2026-11-26] When diagnosing Story failures, state diffs, or actor issues, use
       `flow check --app <id>`, `flow story run <story> --format json`, `flow trace <story> --step N --actor X --issues
       --format json`, or `traceView(run)` from `flow-state/testing` instead of hand-logging raw dumps (`--format text`
