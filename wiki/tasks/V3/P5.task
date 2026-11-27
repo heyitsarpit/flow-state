@@ -96,7 +96,7 @@ comment 2026-11-27T03:24:07Z
 tasks
     T169
         title       CLI prettification and code-mode outputs: flat --format json, step-grouped text and traceView
-        status      in_progress
+        status      review
         priority    high
         satisfies   [@plan.CommandLine.O1, @plan.CommandLine.O2, @plan.CommandLine.O3]
         description
@@ -157,6 +157,29 @@ tasks
               (`trace-own-path`) are updated; `nub run check` and `nub run test` pass.
             - Types: `traceView` in `flow-state/testing` and `render(trace, "text" | "raw" | "json")` are pinned
               two-sided in `tests/types/` under @convention.public-types.
+        comment     2026-11-27T04:29:39Z
+            Builder -> Close Reviewer handoff (`HEAD` c4461d337, tested after final edit).
+            - Gates @ c4461d337: `nub run check:fix` + `nub run check` 0 errors/0 warnings (1221 files, `effect-tsgo`,
+              89/89 `plan-coverage`, `check:references`); `nub run build` + `generate-api-reference.mjs --check` + `nub
+              run docs:build` exit 0.
+            - Tests @ c4461d337: `tests/types/` 243/243 passed (`--typecheck`); `nub run test` 27555 passed, 55 failed
+              (53 pre-existing deferred @task.V3.T154 failures in `catalog`, `construction-value`, `walk`, `explain`,
+              `graph`, `outputs`; 2 full-suite CPU-load timeouts on `lanes.test.ts:28` & `cart-lines.test.ts:32`
+              re-verified 12/12 passed in 4.1s), 0 unhandled errors.
+            - Added: `tests/cli/prettification.test.ts` (11 tests covering `step`/`now`/`Write.removes`/`Write.reason`,
+              `StoryTurnLimit`/`StoryFailed`/`FlowError` partial traces, `Flow.private` + `includePrivate`, `Redacted` +
+              `UNSAFE` escaping, `Issue.slot` closure stripping, `Turn.steps`/`Part`, compact truncation/`--limit`,
+              `traceView` == `flow trace --format json` parity, exit-2 JSON stderr envelopes, `story run`
+              failures/`next:` hints, `--app` & pluralization) and `tests/types/trace.test-d.ts` (two-sided pins
+              for `traceView`/`render`).
+            - Updated `tests/transfers/trace.test.ts` (`render(..., "raw")`, `"json"`, snapshot),
+              `tests/cli/cli.test.ts`, `tests/cli/check.test.ts`, `tests/tooling-faults.ts`, `tests/check-faults.ts`,
+              `tests/diagnostics-faults.ts`, `tests/rules/*.test.ts`.
+            - Hygiene (`rg`): 0 `src/core/` edits, 0 outside imports/reads, 0 `T169`/proposal strings,
+              constraint-only comments.
+            - Reviewer focus: inspect `src/host/trace-sanitize.ts` (iterative equality/truncation, `Redacted` +
+              `Flow.private` redaction, closure-suffix stripping) and `src/host/trace-view.ts` (`door` generic boundary,
+              plain-JS event parity with `src/host/cli/main.ts` exit-2 JSON envelopes).
     T25
         title       Streams
         status      draft
