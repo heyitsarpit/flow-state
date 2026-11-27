@@ -8,14 +8,18 @@ import { Diagnostic, type FlowError } from "./error.ts";
  */
 export type Format = "text" | "terse" | "json";
 
-// A control character (C0, DEL, C1), a line or paragraph separator, or a bidirectional control:
-// what forges a log line, moves a terminal's cursor or reorders what a reader sees.
-const UNSAFE =
+/**
+ * A control character (C0, DEL, C1), a line or paragraph separator, or a bidirectional control:
+ * what forges a log line, moves a terminal's cursor or reorders what a reader sees.
+ */
+export const UNSAFE =
   // oxlint-disable-next-line eslint/no-control-regex -- the escaper must match every control character to escape it
   /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
 
-// Every unsafe character as its \u escape: the only place Flow escapes, and only when printing.
-const escaped = (text: string) =>
+/**
+ * Every unsafe character as its `\u` escape: the only place Flow escapes, and only when printing.
+ */
+export const escaped = (text: string) =>
   text.replace(UNSAFE, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 const encode = Schema.encodeSync(Diagnostic);

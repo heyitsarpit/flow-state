@@ -166,20 +166,39 @@ export const configAt = Effect.fn("configAt")(function* (root: string) {
 });
 
 /**
+ * Builds an `InvalidUsage` error for an `--app` id not declared in `flow.config.ts`.
+ */
+export const unknownApp = (id: string) =>
+  flowError([
+    { code: "InvalidUsage", path: ["app", id], details: { reason: "Arguments", name: id } },
+  ]);
+
+/**
  * Reads `flow.config.ts` at a project root and returns every Story it lists, in config order:
  * each app's files, then the files of Stories with no app; within a glob, files in path order; within
- * a file, its exports in order.
+ * a file, its exports in order. When `appFilter` is given, only that app's Stories are globbed.
  */
-export const discover = Effect.fn("discover")(function* (root: string) {
+export const discover = Effect.fn("discover")(function* (
+  root: string,
+  appFilter: Option.Option<string> = Option.none(),
+) {
   const config = yield* configAt(root);
+
+  if (Option.isSome(appFilter) && !config.apps.some(({ app }) => app.id === appFilter.value))
+    return yield* unknownApp(appFilter.value);
 
   const groups = [
     ...config.apps.map(({ app, stories }) => ({ app: Option.some(app.id), stories })),
     { app: Option.none<string>(), stories: config.stories },
   ];
 
+  const activeGroups = Option.match(appFilter, {
+    onNone: () => groups,
+    onSome: (id) => groups.filter(({ app }) => Option.contains(app, id)),
+  });
+
   const found = (yield* Effect.forEach(
-    groups,
+    activeGroups,
     ({ app, stories }) => storiesIn(root, stories, app),
     { concurrency: 1 },
   )).flat();
@@ -188,7 +207,7 @@ export const discover = Effect.fn("discover")(function* (root: string) {
 
   if (twice !== undefined) return yield* failed("DuplicateStory", twice.id);
 
-  if (found.length === 0) return yield* failed("NoStory");
+  if (found.length === 0 && Option.isNone(appFilter)) return yield* failed("NoStory");
 
   return found;
 });

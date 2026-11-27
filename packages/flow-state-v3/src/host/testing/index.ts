@@ -68,3 +68,26 @@ export { FAULTS, PHASES, pairSweep } from "./sweep.ts";
 export type { Cell, Fault, PairSwept, Sequences } from "./sweep.ts";
 
 export { recordLiterals, writerDecodes } from "./records.ts";
+
+export { traceView } from "../trace-view.ts";
+
+export type { JsonPrimitive, JsonValue } from "../trace-sanitize.ts";
+
+export type {
+  JsonRecord,
+  StepRange,
+  TraceView,
+  TraceViewCheckpoint,
+  TraceViewCheckpointActor,
+  TraceViewDiff,
+  TraceViewDiffEntry,
+  TraceViewEvent,
+  TraceViewInstanceStep,
+  TraceViewIssueEnding,
+  TraceViewOptions,
+  TraceViewStep,
+  TraceViewSummary,
+  TraceViewTurnMember,
+  TraceViewTurnPart,
+  ViewableRun,
+} from "../trace-view.ts";

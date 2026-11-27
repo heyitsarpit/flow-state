@@ -221,9 +221,9 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/main.ts",
-        find: '    yield* document([render(ran.trace, "text").replace(/\\n$/, "")]);',
+        find: 'const rendered = render(ran.trace, "text", buildTextOptions(viewOptions, validLimit));',
         replace:
-          '    yield* document([render({ ...ran.trace, events: ran.trace.events.slice(0, -1) }, "text").replace(/\\n$/, "")]);',
+          'const rendered = render({ ...ran.trace, events: ran.trace.events.slice(0, -1) }, "text", buildTextOptions(viewOptions, validLimit));',
       },
     ],
   },
@@ -235,9 +235,8 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/main.ts",
-        find: "          ...(run.checkpoints[record.step.name]?.inspection.actors ?? []).map(",
-        replace:
-          "          ...(run.checkpoints[record.step.name]?.inspection.actors ?? []).slice(0, 0).map(",
+        find: "    const actors = Object.entries(cp.actors)",
+        replace: "    const actors = Object.entries(cp.actors).slice(0, 0)",
       },
     ],
   },
@@ -290,7 +289,7 @@ export const toolingFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: '    (index) => note({ kind: "call", index }),\n',
+        find: '    (index) => note({ kind: "call", step: stepAt, now: clockNow, index }),\n',
         replace: "    () => undefined,\n",
       },
     ],

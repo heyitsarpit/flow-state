@@ -44,31 +44,36 @@ describe("flow trace", () => {
 });
 
 describe("flow story run", () => {
+  const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
+
   for (const story of every)
     it(`CommandLine O2: story run ${story.id} prints the direct run's checkpoints`, async () => {
       const direct = await story.run();
-
-      const sequences = direct.trace.events.flatMap((e) =>
-        e.record._tag === "Step" && e.record.step._tag === "checkpoint"
-          ? [{ name: e.record.step.name, sequence: e.sequence }]
-          : [],
-      );
+      const view = testing.traceView(direct);
 
       const names = story.steps.flatMap((s) => (s._tag === "checkpoint" ? [s.name] : []));
-      expect(sequences.map((s) => s.name)).toEqual(names);
+      expect(view.checkpoints.map((cp) => cp.name)).toEqual(names);
 
-      const lines = sequences.flatMap(({ name, sequence }) => [
-        `checkpoint ${name} ${sequence}`,
-        ...(direct.checkpoints[name]?.inspection.actors ?? []).map(
-          ({ actor, snapshot }) => `  ${actor} ${snapshot.state}`,
-        ),
-      ]);
+      const s = view.summary;
+      const summary = `story ${story.id}  ok  (${s.steps} ${plural(s.steps, "step")}, ${s.turns} ${plural(s.turns, "turn")}, ${s.denials} ${plural(s.denials, "denial")}, ${s.issues} ${plural(s.issues, "issue")})`;
+      const width = view.checkpoints.reduce((max, cp) => Math.max(max, cp.name.length), 0);
+
+      const lines = view.checkpoints.map((cp) => {
+        const actors = Object.entries(cp.actors)
+          .map(([actor, snap]) => `${actor}=${snap.state}`)
+          .join(", ");
+
+        const unsettled = direct.checkpoints[cp.name]?.unsettled.length ?? 0;
+        const suffix = unsettled === 0 ? "" : ` (${unsettled} unsettled)`;
+
+        return `  checkpoint ${cp.name.padEnd(width)}  #${String(cp.seq).padEnd(3)}  @${cp.now}ms   ${actors}${suffix}`;
+      });
 
       const printed = await cli(["story", "run", story.id, ...at]);
 
       expect(printed).toEqual({
         code: 0,
-        stdout: [`story ${story.id}`, ...lines, ""].join("\n"),
+        stdout: [summary, ...lines, ""].join("\n"),
         stderr: "",
       });
     });

@@ -176,7 +176,7 @@ export const diagnosticsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/main.ts",
-        find: "    Effect.catchCause((_cause) => refused(commandDied)),",
+        find: "    Effect.catchCause((_cause) =>\n      wantsJson ? printFailureEnvelope(leafCommand, commandDied, null) : refused(commandDied),\n    ),",
         replace: "    Effect.catchCause((cause) => Effect.as(Console.error(String(cause)), 2)),",
       },
     ],

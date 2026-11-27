@@ -5,12 +5,13 @@ import { writeCanonical } from "../../core/codec.ts";
 import { CHECKS, type CheckReason, type WarningReason } from "../../core/checks.ts";
 import { appWarnings, machineWarnings } from "../../core/warnings.ts";
 import type { Machine } from "../../definition.ts";
-import { diagnosticOf, type Finding } from "../../error.ts";
-import { renderFinding, renderWords } from "../../render.ts";
+import { diagnosticOf, type Diagnostic, type Finding } from "../../error.ts";
+import { escaped, renderFinding, renderWords } from "../../render.ts";
 import type { App } from "../runtime.ts";
 import { constructionFindings, machineOf } from "../setup.ts";
 import type { Silence } from "../testing/config.ts";
-import { configAt } from "./discover.ts";
+import { writeJsonOut } from "./envelope.ts";
+import { configAt, unknownApp } from "./discover.ts";
 import { type Location, locator } from "./locate.ts";
 
 /**
@@ -97,18 +98,41 @@ const writtenAt = (location: Option.Option<Location>) =>
     ],
   });
 
+const plural = (count: number, word: string) => (count === 1 ? word : `${word}s`);
+
 /**
- * Checks every app a project's config lists: one line per finding, each with its severity, its
- * code and reason, its path, where it is written and what it says, after one line per app naming
- * its count of errors and warnings. Silenced warnings are not printed. Fails `ChecksFailed` when
- * any finding is an error.
+ * Options for running `flow check`: target project root, optional single-app filter, whether to
+ * print clean apps, and output format (`text` or `json`).
  */
-export const check = Effect.fn("check")(function* (projectRoot: string) {
+export type CheckOptions = {
+  readonly projectRoot: string;
+  readonly app: Option.Option<string>;
+  readonly all: boolean;
+  readonly format: "text" | "json";
+};
+
+/**
+ * Checks every app a project's config lists (or the single `--app` selected): summarizes totals,
+ * collapses clean apps unless `--all`, prints one line per finding in `text` mode or one JSON
+ * envelope in `json` mode, and fails `ChecksFailed` (exit 1) when any finding is an error.
+ */
+export const check = Effect.fn("check")(function* (options: CheckOptions) {
   const path = yield* Path.Path;
-  const root = path.resolve(projectRoot);
+  const root = path.resolve(options.projectRoot);
   const config = yield* configAt(root);
 
-  const apps = config.apps.map(({ app }) => ({
+  if (Option.isSome(options.app)) {
+    const targetApp = options.app.value;
+
+    if (!config.apps.some(({ app }) => app.id === targetApp)) return yield* unknownApp(targetApp);
+  }
+
+  const selectedApps = Option.match(options.app, {
+    onNone: () => config.apps,
+    onSome: (id) => config.apps.filter(({ app }) => app.id === id),
+  });
+
+  const apps = selectedApps.map(({ app }) => ({
     app,
     found: appFindings(app).filter(({ finding }) => !silenced(finding, config.silence)),
   }));
@@ -117,36 +141,127 @@ export const check = Effect.fn("check")(function* (projectRoot: string) {
     ? Option.some(yield* locator(root, path.join(root, "flow.config.ts")))
     : Option.none();
 
+  const locationOf = (
+    owner: Parameters<
+      NonNullable<typeof locate extends Option.Option<infer L> ? L : never>["of"]
+    >[0],
+    id: string,
+    findingPath: Finding["path"],
+  ) =>
+    Option.flatMap(locate, (at) =>
+      findingPath[0] === id
+        ? at.of(owner, findingPath.slice(1))
+        : Option.orElse(at.named(String(findingPath[0]), findingPath.slice(1)), () =>
+            at.of(owner, []),
+          ),
+    );
+
   const errorsOf = (found: ReadonlyArray<{ readonly finding: Finding }>) =>
     found.filter(({ finding }) => severityOf(finding) === "error").length;
 
-  const lines = apps.flatMap(({ app, found }) => [
-    renderWords([
-      "app",
-      app.id,
-      `${errorsOf(found)} errors,`,
-      `${found.length - errorsOf(found)} warnings`,
-    ]),
-    ...found.map(({ finding, owner, id }) =>
-      renderFinding(
-        diagnosticOf(finding, Option.none()),
-        severityOf(finding),
-        writtenAt(
-          Option.flatMap(locate, (at) =>
-            finding.path[0] === id
-              ? at.of(owner, finding.path.slice(1))
-              : Option.orElse(at.named(String(finding.path[0]), finding.path.slice(1)), () =>
-                  at.of(owner, []),
-                ),
-          ),
-        ),
-      ),
-    ),
+  const totalApps = apps.length;
+  const totalErrors = apps.reduce((sum, { found }) => sum + errorsOf(found), 0);
+  const totalFindings = apps.reduce((sum, { found }) => sum + found.length, 0);
+  const totalWarnings = totalFindings - totalErrors;
+  const cleanCount = apps.filter(({ found }) => found.length === 0).length;
+
+  if (options.format === "json") {
+    const allDiagnostics: Array<Diagnostic> = [];
+
+    const jsonApps = apps.map(({ app, found }) => {
+      const appErrors = errorsOf(found);
+      const appWarningsCount = found.length - appErrors;
+
+      const findings = found.map(({ finding, owner, id }) => {
+        const severity = severityOf(finding);
+        const loc = locationOf(owner, id, finding.path);
+        const diagnostic = diagnosticOf(finding, Option.none());
+
+        const reason =
+          finding.code === "InvalidConfiguration" && finding.details.reason !== undefined
+            ? finding.details.reason
+            : diagnostic.code;
+
+        allDiagnostics.push(diagnostic);
+
+        return {
+          severity,
+          code: diagnostic.code,
+          reason,
+          path: diagnostic.path.map(String).join("."),
+          file: Option.match(loc, { onNone: () => null, onSome: (l) => escaped(l.file) }),
+          line: Option.match(loc, {
+            onNone: () => null,
+            onSome: (l) => Option.getOrElse(l.line, () => null),
+          }),
+          export: Option.match(loc, { onNone: () => null, onSome: (l) => escaped(l.export) }),
+          summary: escaped(diagnostic.summary),
+          help: escaped(diagnostic.help),
+        };
+      });
+
+      return {
+        id: escaped(app.id),
+        errors: appErrors,
+        warnings: appWarningsCount,
+        findings,
+      };
+    });
+
+    yield* writeJsonOut(
+      "check",
+      "completed",
+      {
+        summary: { apps: totalApps, errors: totalErrors, warnings: totalWarnings },
+        apps: jsonApps,
+      },
+      allDiagnostics,
+    );
+
+    if (totalErrors > 0) return yield* new ChecksFailed({ errors: totalErrors });
+
+    return;
+  }
+
+  const hiddenNote =
+    !options.all && cleanCount > 0
+      ? ` (${cleanCount} clean ${plural(cleanCount, "app")} hidden; pass --all to list)`
+      : "";
+
+  const summaryLine = renderWords([
+    `${totalApps} ${plural(totalApps, "app")} checked:`,
+    `${totalErrors} ${plural(totalErrors, "error")},`,
+    `${totalWarnings} ${plural(totalWarnings, "warning")}${hiddenNote}`,
   ]);
+
+  const visibleApps = options.all ? apps : apps.filter(({ found }) => found.length > 0);
+
+  const lines = [
+    summaryLine,
+    ...visibleApps.flatMap(({ app, found }) => {
+      const appErrors = errorsOf(found);
+      const appWarningsCount = found.length - appErrors;
+
+      return [
+        renderWords([
+          "app",
+          app.id,
+          `${appErrors} ${plural(appErrors, "error")},`,
+          `${appWarningsCount} ${plural(appWarningsCount, "warning")}`,
+        ]),
+        ...found.map(
+          ({ finding, owner, id }) =>
+            `  ${renderFinding(
+              diagnosticOf(finding, Option.none()),
+              severityOf(finding),
+              writtenAt(locationOf(owner, id, finding.path)),
+            )}`,
+        ),
+      ];
+    }),
+  ];
 
   yield* Console.log(lines.join("\n"));
 
-  const errors = errorsOf(apps.flatMap(({ found }) => found));
-
-  if (errors > 0) return yield* new ChecksFailed({ errors });
+  if (totalErrors > 0) return yield* new ChecksFailed({ errors: totalErrors });
 });

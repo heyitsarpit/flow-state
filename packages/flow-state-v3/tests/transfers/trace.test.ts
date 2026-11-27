@@ -167,5 +167,7 @@ describe("A run's trace (Stories R16)", () => {
     const run = checked(await lostThenReload.run());
 
     await expect(render(run.trace, "text")).toMatchFileSnapshot("./lost-then-reload.trace.txt");
+    expect(render(run.trace, "raw")).toContain("   1 main:1 task ");
+    expect(render(run.trace, "json")).toContain(`"story":"${run.trace.storyId}"`);
   });
 });

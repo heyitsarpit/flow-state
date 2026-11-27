@@ -8,6 +8,7 @@ import {
   Layer,
   Option,
   Predicate,
+  Result,
 } from "effect";
 import { TestClock } from "effect/testing";
 import type { Evidence } from "../../core/evidence.ts";
@@ -15,7 +16,7 @@ import { sameValue } from "../../core/same.ts";
 import type { EvidenceIn } from "./select.ts";
 import { dependentsOf, Input } from "../../core/step.ts";
 import { LOCAL_PREFIX } from "../../core/identity.ts";
-import type { Values } from "../../core/compiled.ts";
+import { InternalsId, type Values } from "../../core/compiled.ts";
 import { checkedProps } from "../actor-handle.ts";
 import type { Life } from "../../core/life.ts";
 import { retain, Touched } from "../../core/tx.ts";
@@ -61,7 +62,7 @@ import {
   type Unsettled,
 } from "../runtime.ts";
 import type { OwnerRecord } from "../owners/owners.ts";
-import { type Trace, TraceRecord, traceOfOwner } from "../trace.ts";
+import { attachPrivateFields, type Trace, TraceRecord, traceOfOwner } from "../trace.ts";
 import { tabClock } from "./clock.ts";
 import {
   type AnyServer,
@@ -215,8 +216,19 @@ export type StoryRun<
 };
 
 type Noted =
-  | { readonly kind: "record"; readonly tab: TabOpen; readonly record: TraceRecord }
-  | { readonly kind: "call" | "batch"; readonly index: number };
+  | {
+      readonly kind: "record";
+      readonly step: number;
+      readonly now: number;
+      readonly tab: TabOpen;
+      readonly record: TraceRecord;
+    }
+  | {
+      readonly kind: "call" | "batch";
+      readonly step: number;
+      readonly now: number;
+      readonly index: number;
+    };
 
 /**
  * What a run boots each open of its tabs from: the setup's configuration with its services
@@ -307,7 +319,7 @@ const openPage = (
   lock: ScopeClaims,
   now: number,
   limits: Limits,
-  traced: (record: OwnerRecord) => void,
+  traced: (record: OwnerRecord, at: number) => void,
 ) => {
   const clock = tabClock(host, now, () => limits.fail("Settle"));
 
@@ -317,7 +329,7 @@ const openPage = (
     config,
     Context.add(Context.add(clock.platform, Store, store), ScopeLock, lock),
     (evidence) => limits.admit(evidence, clock.now()),
-    Option.some(traced),
+    Option.some((record) => traced(record, clock.now())),
   );
 
   return {
@@ -795,8 +807,20 @@ export const startRun = <Names extends string>(
   const turns = { instant: -1, count: 0 };
   // The world's one instant: every live open's clock is moved to it, a frozen one at its resume.
   let now = saved.now;
+  let clockNow = saved.now;
   const noted = [...saved.noted];
   const note = (event: Noted) => void noted.push(event);
+
+  const privateFields: Readonly<Record<string, ReadonlyArray<string>>> = Object.fromEntries(
+    Object.values(subject.config.app.machines).map((entry) => {
+      const compiled = compiledOf(machineOf(entry));
+
+      return [
+        compiled.id,
+        compiled[InternalsId].fields.filter((f) => f.private).map((f) => f.name),
+      ] as const;
+    }),
+  );
 
   // Every tab of the run by name, in opening order; the tab value each name is bound to.
   const pages = new Map<string, Page>();
@@ -816,25 +840,109 @@ export const startRun = <Names extends string>(
   const fakes = makeWorld(
     alive,
     () => stepAt,
-    (index) => note({ kind: "call", index }),
+    (index) => note({ kind: "call", step: stepAt, now: clockNow, index }),
     saved.servers,
   );
 
   const store = makeStore(
-    (index) => note({ kind: "batch", index }),
+    (index) => note({ kind: "batch", step: stepAt, now: clockNow, index }),
     () => stepAt,
     options.seed,
     saved.store,
   );
 
+  const buildTrace = () => {
+    const log = fakes.log();
+    const batches = store.batches();
+
+    const resolve = (event: Noted, sequence: number) => {
+      const at = (tab: TabOpen, record: TraceRecord) => ({
+        sequence,
+        step: event.step,
+        now: event.now,
+        tab,
+        record,
+      });
+
+      if (event.kind === "record") return Option.some(at(event.tab, event.record));
+
+      if (event.kind === "call")
+        return Option.map(Option.fromUndefinedOr(log[event.index]), ({ server, endpoint, entry }) =>
+          at(
+            entry.tab,
+            TraceRecord.Request({
+              server: server.name,
+              endpoint,
+              input: entry.input,
+              status: entry.status,
+            }),
+          ),
+        );
+
+      return Option.map(Option.fromUndefinedOr(batches[event.index]), (batch) =>
+        at(
+          batch.tab,
+          TraceRecord.Write({
+            purpose: batch.purpose,
+            keys: batch.keys,
+            removes: batch.removes,
+            acknowledges: batch.acknowledges,
+            status: batch.status,
+            reason: batch.status === "refused" ? Option.some(batch.reason) : Option.none(),
+          }),
+        ),
+      );
+    };
+
+    return attachPrivateFields(
+      {
+        storyId: id,
+        events: noted.flatMap((event, n) => Option.toArray(resolve(event, n + 1))),
+      },
+      privateFields,
+    );
+  };
+
+  // RETURN_TYPE: preserves the generic action return type across synchronous fault enrichment.
+  const withTraceContext = <A>(part: () => A): A =>
+    Result.match(
+      Result.try({
+        try: part,
+        catch: (fault) => {
+          if (fault instanceof StoryFailed && Option.isNone(fault.trace))
+            return new StoryFailed({
+              problem: fault.problem,
+              step: Option.some(stepAt),
+              now: Option.some(clockNow),
+              trace: Option.some(buildTrace()),
+            });
+
+          if (fault instanceof FlowError && !flowFaultMeta.has(fault))
+            flowFaultMeta.set(fault, { step: stepAt, now: clockNow, trace: buildTrace() });
+
+          return fault;
+        },
+      }),
+      {
+        onSuccess: (value) => value,
+        onFailure: (fault) => {
+          // oxlint-disable-next-line lint-bomb/no-throw-in-core -- rethrows the contextualized fault synchronously so startRun callers / attempt catch it
+          throw fault;
+        },
+      },
+    );
+
   const limits: Limits = {
     fail: (reason) => {
+      const limitAt = turns.instant >= 0 ? turns.instant : clockNow;
       // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a limit ends the run at once and rejects run(); it is never an app outcome
       throw new StoryTurnLimit({
         reason,
         step: stepAt,
         instant: turns.instant,
+        now: limitAt,
         evidence: [...evidence],
+        trace: buildTrace(),
       });
     },
     admit: (given, at) => {
@@ -902,15 +1010,32 @@ export const startRun = <Names extends string>(
       lockOf(opening),
       at,
       limits,
-      (record) => note({ kind: "record", tab: opening, record: traceOfOwner(record) }),
+      (record, instant) => {
+        clockNow = instant;
+        note({
+          kind: "record",
+          step: stepAt,
+          now: instant,
+          tab: opening,
+          record: traceOfOwner(record),
+        });
+      },
     );
 
     attachInspector(opened.built.runtime, (e) => {
+      const instant = opened.now();
+
+      clockNow = instant;
       evidence.push(e);
-      note({ kind: "record", tab: opening, record: TraceRecord.Runtime({ evidence: e }) });
+      note({
+        kind: "record",
+        step: stepAt,
+        now: instant,
+        tab: opening,
+        record: TraceRecord.Runtime({ evidence: e }),
+      });
 
       if (e._tag !== "Turn") return;
-      const instant = opened.now();
 
       if (instant !== turns.instant) Object.assign(turns, { instant, count: 0 });
       turns.count += 1;
@@ -1115,7 +1240,8 @@ export const startRun = <Names extends string>(
   const begin = (step: Step, tab: TabOpen) => {
     const n = steps.push(step) - 1;
     stepAt = n;
-    note({ kind: "record", tab, record: TraceRecord.Step({ index: n, step }) });
+    clockNow = now;
+    note({ kind: "record", step: n, now, tab, record: TraceRecord.Step({ index: n, step }) });
     Object.assign(turns, { instant: now, count: 0 });
 
     return n;
@@ -1222,7 +1348,7 @@ export const startRun = <Names extends string>(
       },
     });
 
-  opening();
+  withTraceContext(opening);
 
   // The default tab's Runtime is disposed once its life has left Open for good.
   const disposed = () =>
@@ -1548,6 +1674,7 @@ export const startRun = <Names extends string>(
       advance: ({ duration }) => {
         now += Duration.toMillis(Duration.fromInputUnsafe(duration));
         moveClocks();
+        clockNow = now;
       },
       reload: (reload) => {
         const page = pageAt("reload", reload.tab);
@@ -1642,42 +1769,6 @@ export const startRun = <Names extends string>(
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, lint-bomb/no-object-iteration-result-cast -- the checkpoints the steps named, keyed by name
     const checked = Object.fromEntries(checkpoints) as StoryRun<Names>["checkpoints"];
 
-    const log = fakes.log();
-    const batches = store.batches();
-
-    const resolve = (event: Noted, sequence: number) => {
-      const at = (tab: TabOpen, record: TraceRecord) => ({ sequence, tab, record });
-
-      if (event.kind === "record") return Option.some(at(event.tab, event.record));
-
-      if (event.kind === "call")
-        return Option.map(Option.fromUndefinedOr(log[event.index]), ({ server, endpoint, entry }) =>
-          at(
-            entry.tab,
-            TraceRecord.Request({
-              server: server.name,
-              endpoint,
-              input: entry.input,
-              status: entry.status,
-            }),
-          ),
-        );
-
-      return Option.map(Option.fromUndefinedOr(batches[event.index]), (batch) =>
-        at(
-          batch.tab,
-          TraceRecord.Write({
-            purpose: batch.purpose,
-            keys: batch.keys,
-            acknowledges: batch.acknowledges,
-            status: batch.status,
-          }),
-        ),
-      );
-    };
-
-    const events = noted.flatMap((event, n) => Option.toArray(resolve(event, n + 1)));
-
     // The end's cut reads the default tab, or the last tab opened once it is gone.
     const last = Option.getOrElse(
       Option.fromUndefinedOr(livePages().at(0)),
@@ -1691,7 +1782,7 @@ export const startRun = <Names extends string>(
         checkpoints: checked,
         end: cut(last),
         tabs: lives(),
-        trace: { storyId: id, events },
+        trace: buildTrace(),
         disposals: disposals.flatMap((exit) => Option.toArray(exit)),
         reports,
       },
@@ -1699,7 +1790,12 @@ export const startRun = <Names extends string>(
     };
   };
 
-  return { step, view, save, finish };
+  return {
+    step: (next: Step) => withTraceContext(() => step(next)),
+    view,
+    save: () => withTraceContext(save),
+    finish: () => withTraceContext(finish),
+  };
 };
 
 /**
@@ -1770,6 +1866,58 @@ export const runForked = (
  */
 export type RunFault = StoryFailed | StoryTurnLimit | FlowError;
 
+const flowFaultMeta = new WeakMap<
+  FlowError,
+  { readonly step: number; readonly now: number; readonly trace: Trace }
+>();
+
+export type RunFaultDetails = {
+  readonly kind: "StoryFailed" | "StoryTurnLimit" | "FlowError";
+  readonly code: string;
+  readonly summary: string;
+  readonly step: Option.Option<number>;
+  readonly now: Option.Option<number>;
+  readonly trace: Option.Option<Trace>;
+};
+
+/**
+ * Structured failure metadata extracted from any {@link RunFault}: its tag/code, summary,
+ * optional failing step index, virtual clock milliseconds and partial trace.
+ */
+// RETURN_TYPE: explicit RunFaultDetails contract keeps uniform Option shapes across all fault kinds.
+export const runFaultDetails = (fault: RunFault): RunFaultDetails => {
+  if (fault instanceof StoryTurnLimit)
+    return {
+      kind: "StoryTurnLimit",
+      code: "StoryTurnLimit",
+      summary: `turn limit reached (${fault.reason})`,
+      step: Option.some(fault.step),
+      now: Option.some(fault.now),
+      trace: Option.some(fault.trace),
+    };
+
+  if (fault instanceof StoryFailed)
+    return {
+      kind: "StoryFailed",
+      code: "StoryFailed",
+      summary: fault.problem,
+      step: fault.step,
+      now: fault.now,
+      trace: fault.trace,
+    };
+
+  const meta = flowFaultMeta.get(fault);
+
+  return {
+    kind: "FlowError",
+    code: fault.code,
+    summary: fault.diagnostics[0].summary,
+    step: meta === undefined ? Option.none() : Option.some(meta.step),
+    now: meta === undefined ? Option.none() : Option.some(meta.now),
+    trace: meta === undefined ? Option.none() : Option.some(meta.trace),
+  };
+};
+
 /**
  * Runs part of a run as an Effect: a script fault or limit fails it, an ensure or dispose the
  * Runtime refuses fails it with that FlowError; anything else thrown fails it as StoryFailed.
@@ -1780,7 +1928,12 @@ export const attempt = <A>(part: () => A) =>
     catch: (fault) =>
       fault instanceof StoryFailed || fault instanceof StoryTurnLimit || fault instanceof FlowError
         ? fault
-        : new StoryFailed({ problem: `the run threw: ${String(fault)}` }),
+        : new StoryFailed({
+            problem: `the run threw: ${String(fault)}`,
+            step: Option.none(),
+            now: Option.none(),
+            trace: Option.none(),
+          }),
   });
 
 /**

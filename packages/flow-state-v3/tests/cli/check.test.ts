@@ -26,14 +26,21 @@ const lineWith = (stdout: string, facts: ReadonlyArray<string | RegExp>) =>
 const LEAKS = [/\n\s+at /u, /#\d+/u, /\.(?:ts|js|mjs):\d+:\d+/u];
 
 describe("flow check over every fixture app (CommandLine O5; the catalog's step 10)", () => {
-  it("CommandLine O5: every fixture app checks clean: exit 0, one document on stdout, nothing on stderr", async () => {
-    const checked = await cli(["check", ...at(projectRoot)]);
+  it("CommandLine O5: every fixture app checks clean: exit 0, clean apps hidden by default, --all lists every app", async () => {
+    const [checked, all] = await Promise.all([
+      cli(["check", ...at(projectRoot)]),
+      cli(["check", "--all", ...at(projectRoot)]),
+    ]);
 
     expect(checked.code).toBe(0);
     expect(checked.stderr).toBe("");
     expect(checked.stdout.endsWith("\n")).toBe(true);
+    expect(checked.stdout).toContain("clean apps hidden; pass --all to list");
 
-    for (const m of manifests) expect(checked.stdout).toContain(m.app.id);
+    expect(all.code).toBe(0);
+    expect(all.stderr).toBe("");
+
+    for (const m of manifests) expect(all.stdout).toContain(m.app.id);
   });
 
   // Operations Q15's construction finding is a warning.

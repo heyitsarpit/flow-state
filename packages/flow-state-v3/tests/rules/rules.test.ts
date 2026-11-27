@@ -58,6 +58,8 @@ const crafted = async (records: ReadonlyArray<Placed>, calls: StoryRun["end"]["c
 
   const events = records.map((r, n) => ({
     sequence: n + 1,
+    step: 0,
+    now: 0,
     tab: mainTabAt(r.open),
     record:
       "evidence" in r
@@ -65,8 +67,10 @@ const crafted = async (records: ReadonlyArray<Placed>, calls: StoryRun["end"]["c
         : TraceRecord.Write({
             purpose: "flush",
             keys: [`actor/${who.machine}/${who.name}`],
+            removes: [],
             acknowledges: [],
             status: r.write,
+            reason: Option.none(),
           }),
   }));
 
@@ -504,12 +508,16 @@ describe("run rules over crafted runs, each rule seen firing", () => {
 
     const disposing = {
       sequence: 0,
+      step: 0,
+      now: 0,
       tab,
       record: TraceRecord.Step({ index: 0, step: Step.disposeRuntime({ forget: false }) }),
     };
 
     const disposed = {
       sequence: 0,
+      step: 0,
+      now: 0,
       tab,
       record: TraceRecord.Runtime({ evidence: Evidence.RuntimeDisposed() }),
     };
@@ -556,12 +564,16 @@ describe("run rules over crafted runs, each rule seen firing", () => {
 
     const disposing = {
       sequence: 0,
+      step: 0,
+      now: 0,
       tab,
       record: TraceRecord.Step({ index: 0, step: Step.disposeRuntime({ forget: false }) }),
     };
 
     const disposed = {
       sequence: 0,
+      step: 0,
+      now: 0,
       tab,
       record: TraceRecord.Runtime({ evidence: Evidence.RuntimeDisposed() }),
     };
@@ -653,6 +665,8 @@ describe("run rules over crafted runs, each rule seen firing", () => {
         events: [
           {
             sequence: 1,
+            step: 0,
+            now: 0,
             tab: mainTabAt(2),
             record: TraceRecord.Step({
               index: 0,
@@ -661,6 +675,8 @@ describe("run rules over crafted runs, each rule seen firing", () => {
           },
           {
             sequence: 2,
+            step: 0,
+            now: 0,
             tab: mainTabAt(2),
             record: TraceRecord.Runtime({
               evidence: Evidence.Reported({
@@ -810,6 +826,8 @@ describe("run rules over crafted runs, each rule seen firing", () => {
           storyId: "rules/owners",
           events: records.map((record, n) => ({
             sequence: n + 1,
+            step: 0,
+            now: 0,
             tab: mainTabAt(1),
             record,
           })),

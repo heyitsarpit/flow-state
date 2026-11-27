@@ -55,6 +55,8 @@ const keptThen = async (
       events: [
         {
           sequence: 1,
+          step: 0,
+          now: 0,
           tab: { name: "main", open: 1 },
           record: TraceRecord.Runtime({ evidence: kept }),
         },

@@ -253,6 +253,11 @@
           "name": "writerDecodes",
           "description": "Whether a saved record's JSON decodes, strictly, by the one Shape codec of its kind that the writer encodes with and the boot decodes with: an actor key's position, a work key's work, an entry key's saved read entry.",
           "href": "/reference/api#testing"
+        },
+        {
+          "name": "traceView",
+          "description": "Projects a finished Story run into the flat, sanitized plain-JS view shared with `flow trace --format json`.",
+          "href": "/reference/api#testing"
         }
       ]
     },

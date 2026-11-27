@@ -1,4 +1,4 @@
-import { Data, type Duration, type Schema } from "effect";
+import { Data, Option, type Duration, type Schema } from "effect";
 import type { StorageReason } from "../../core/catalog.ts";
 import type { MutationKind } from "./mutations.ts";
 import type { Values } from "../../core/compiled.ts";
@@ -8,6 +8,7 @@ import type { AnyDefinition, Envelope } from "../../definition.ts";
 import type { EventOf, Parts } from "../../derive.ts";
 import type { AnyServer } from "./fake.ts";
 import { builder, entry } from "../../entry.ts";
+import type { Trace } from "../trace-record.ts";
 
 /**
  * Where a wire word acts on a call: before the server's handler runs, or after it, on its answer.
@@ -296,7 +297,12 @@ export const Step = {
 /**
  * A run's fault of its script, not of the app: it rejects `run()`.
  */
-export class StoryFailed extends Data.TaggedError("StoryFailed")<{ readonly problem: string }> {
+export class StoryFailed extends Data.TaggedError("StoryFailed")<{
+  readonly problem: string;
+  readonly step: Option.Option<number>;
+  readonly now: Option.Option<number>;
+  readonly trace: Option.Option<Trace>;
+}> {
   override get message() {
     return this.problem;
   }
@@ -314,7 +320,9 @@ export class StoryTurnLimit extends Data.TaggedError("StoryTurnLimit")<{
   readonly reason: "Turns" | "Settle";
   readonly step: number;
   readonly instant: number;
+  readonly now: number;
   readonly evidence: ReadonlyArray<Evidence>;
+  readonly trace: Trace;
 }> {
   override get message() {
     return `step ${this.step} passed the ${this.reason} limit at ${this.instant} ms`;
@@ -324,7 +332,13 @@ export class StoryTurnLimit extends Data.TaggedError("StoryTurnLimit")<{
 /**
  * Stops a run on a fault of its script.
  */
-export const scriptFault = (problem: string) => {
+// RETURN_TYPE: never, so callers can invoke `scriptFault` directly inside any expression branch.
+export const scriptFault = (problem: string): never => {
   // oxlint-disable-next-line lint-bomb/no-throw-in-core -- a script fault ends the run at once and rejects run(); it is never an app outcome
-  throw new StoryFailed({ problem });
+  throw new StoryFailed({
+    problem,
+    step: Option.none(),
+    now: Option.none(),
+    trace: Option.none(),
+  });
 };

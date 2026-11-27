@@ -261,8 +261,8 @@ export const checkFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/cli/check.ts",
-        find: ": Option.orElse(at.named(String(finding.path[0]), finding.path.slice(1)), () =>",
-        replace: ': Option.orElse(at.named("", finding.path.slice(1)), () =>',
+        find: ": Option.orElse(at.named(String(findingPath[0]), findingPath.slice(1)), () =>",
+        replace: ': Option.orElse(at.named("", findingPath.slice(1)), () =>',
       },
     ],
   },
