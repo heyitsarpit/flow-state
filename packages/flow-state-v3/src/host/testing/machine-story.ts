@@ -10,7 +10,7 @@ import type { PropsPatchOf } from "../actor-handle.ts";
 import { app, configOf, runtimeSetup } from "../runtime.ts";
 import type { Snapshot } from "../snapshot.ts";
 import { type Cut, type RuleSwitch, run, type StoryRun, type Subject } from "./run.ts";
-import { Step, StepData, type WorldWord } from "./steps.ts";
+import { Step, StepData, type StreamWord, type WorldWord } from "./steps.ts";
 import {
   type Fixture,
   type ListedEmit,
@@ -51,7 +51,7 @@ export type MachineStory<
   send(event: EventOf<D>): MachineStory<Names, D, RuleIds>;
   props(values: PropsPatchOf<D>): MachineStory<Names, D, RuleIds>;
   emits(emits: ReadonlyArray<EmitEntryOf<D>>): MachineStory<Names, D, RuleIds>;
-  world(...words: ReadonlyArray<WorldWord>): MachineStory<Names, D, RuleIds>;
+  world(...words: ReadonlyArray<WorldWord | StreamWord>): MachineStory<Names, D, RuleIds>;
   advance(
     duration: Parameters<typeof StepData.advance>[0]["duration"],
   ): MachineStory<Names, D, RuleIds>;

@@ -38,6 +38,7 @@ import {
   scriptFault,
   Step,
   StepData,
+  type StreamWord,
   type Tab,
   type WorldWord,
 } from "./steps.ts";
@@ -433,7 +434,7 @@ export interface Story<
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties, lint-bomb/no-nullish-function-contracts -- the Runtime's public option: an omitted option keeps saved data
     options?: { readonly forget?: true },
   ) => Story<Names, Ds, RuleIds>;
-  readonly world: (...words: ReadonlyArray<WorldWord>) => Story<Names, Ds, RuleIds>;
+  readonly world: (...words: ReadonlyArray<WorldWord | StreamWord>) => Story<Names, Ds, RuleIds>;
   readonly advance: (duration: Duration.Input) => Story<Names, Ds, RuleIds>;
   // The default tab's reload with options, or a tab's.
   readonly reload: {
@@ -768,7 +769,7 @@ export const Story = {
         readonly fixtures: Fx & Covering<R, Fx>;
         readonly runRules: ReadonlyArray<Rule>;
         // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- the Plan's public word: an omitted option takes its default
-        readonly world?: ReadonlyArray<WorldWord>;
+        readonly world?: ReadonlyArray<WorldWord | StreamWord>;
       },
     ): Story<never, DefsOf<A>, RuleIdsOfApp<A>> => {
       const subject: Subject = {

@@ -127,6 +127,43 @@ export type WorldWord = Data.TaggedEnum<{
 export type ControlWord = Data.TaggedEnum.Value<WorldWord, "control">;
 
 /**
+ * One deterministic fake stream control or delivery word created by `Fake.stream(...)`.
+ */
+export type StreamWord = Data.TaggedEnum<{
+  streamEmit: { streamId: string; keyText: string; summary: string };
+  streamLive: { streamId: string; keyText: string; summary: string };
+  streamPing: { streamId: string; keyText: string };
+  streamDown: { streamId: string; keyText: string; summary: string };
+  streamFail: { streamId: string; keyText: string; summary: string };
+  streamClose: { streamId: string; keyText: string };
+  streamCatchUpPage: { streamId: string; keyText: string; summary: string };
+  streamIgnoreAbort: { streamId: string; keyText: string };
+}>;
+
+/**
+ * Constructors and matchers for {@link StreamWord}.
+ */
+export const StreamWord = Data.taggedEnum<StreamWord>();
+
+const STREAM_WORD_TAGS = {
+  streamEmit: true,
+  streamLive: true,
+  streamPing: true,
+  streamDown: true,
+  streamFail: true,
+  streamClose: true,
+  streamCatchUpPage: true,
+  streamIgnoreAbort: true,
+} satisfies Record<StreamWord["_tag"], true>;
+
+/**
+ * Whether a world word is a deterministic stream word created by `Fake.stream`.
+ */
+// RETURN_TYPE: type guard narrows WorldWord | StreamWord cleanly.
+export const isStreamWord = (word: WorldWord | StreamWord): word is StreamWord =>
+  word._tag in STREAM_WORD_TAGS;
+
+/**
  * Constructors and matchers for {@link WorldWord}.
  */
 export const WorldWord = Data.taggedEnum<WorldWord>();
@@ -146,7 +183,7 @@ export type Step = Data.TaggedEnum<{
   send: { actor: ActorId; event: Envelope };
   dispose: { actor: ActorId; how: "dispose" | "forget" };
   disposeRuntime: { forget: boolean };
-  world: { words: ReadonlyArray<WorldWord> };
+  world: { words: ReadonlyArray<WorldWord | StreamWord> };
   advance: { duration: Duration.Input };
   // A tab's death, then its next open; `lostAcked` is written only when the Story names it.
   // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- a dishonest death word: absent unless the Story writes it

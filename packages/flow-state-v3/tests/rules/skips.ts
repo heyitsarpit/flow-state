@@ -5,6 +5,7 @@ import {
   type Step,
   type StoryRun,
   StoryScriptFault,
+  type StreamWord,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
 
@@ -32,7 +33,7 @@ export const skippable = (fault: StoryScriptFault) => skippableProblem(fault.pro
 /**
  * The slot a world word acts on: an endpoint by its server and name, or the store.
  */
-export const slotOf = (word: WorldWord) =>
+export const slotOf = (word: WorldWord | StreamWord) =>
   word._tag === "wire" || word._tag === "cleanup"
     ? `${word.server.name}.${word.endpoint}`
     : "storage";
@@ -40,13 +41,13 @@ export const slotOf = (word: WorldWord) =>
 /**
  * Whether a word holds the next call or batch of its slot.
  */
-export const opens = (word: WorldWord) =>
+export const opens = (word: WorldWord | StreamWord) =>
   (word._tag === "wire" || word._tag === "storage") && word.word === "hold";
 
 /**
  * Whether a word answers its slot's oldest held call or batch.
  */
-export const closes = (word: WorldWord) =>
+export const closes = (word: WorldWord | StreamWord) =>
   (word._tag === "wire" && (word.word === "release" || word.word === "lose")) ||
   (word._tag === "storage" && (word.word === "release" || word.word === "refuseHeld"));
 
@@ -54,7 +55,7 @@ export const closes = (word: WorldWord) =>
  * Whether a word waits for a later call or batch: a put changes the store at once and waits for
  * nothing.
  */
-export const awaits = (word: WorldWord) =>
+export const awaits = (word: WorldWord | StreamWord) =>
   word._tag !== "control" && word._tag !== "stored" && !closes(word);
 
 /**
@@ -81,7 +82,7 @@ export const explained = (
   const firstLost = words.find(({ word }) => word._tag === "lockLost")?.n ?? Infinity;
 
   // A fake names an endpoint by its slot's position and its name, the store as itself.
-  const named = (slot: string, test: (word: WorldWord) => boolean) =>
+  const named = (slot: string, test: (word: WorldWord | StreamWord) => boolean) =>
     words.some(
       ({ word, n }) =>
         (n >= at || !reattach) &&

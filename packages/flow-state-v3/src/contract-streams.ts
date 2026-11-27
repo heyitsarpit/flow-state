@@ -260,7 +260,7 @@ export type ReconnectScheduleSpec =
  * Stream reconnect policy paired with `idleTime`.
  */
 export type ReconnectConfig<E> = {
-  readonly while?: (error: NoInfer<E>) => boolean;
+  readonly while?: (error: E) => boolean;
   readonly schedule?: ReconnectScheduleSpec;
 };
 
@@ -337,30 +337,36 @@ export type StreamContract<
       }) => Bound<"stream", R, I, K, Id, never, "reject", A, E, never, "latest", never, false>;
 };
 
-// Reconnect & idleTime must be provided together or omitted together.
-type ReconnectPair<E> =
+// Reconnect & idleTime must be provided together or omitted together while preserving single-path contextual inference on `while`.
+type ReconnectPair<E> = {
+  readonly reconnect?: ReconnectConfig<NoInfer<E>>;
+  readonly idleTime?: Duration.Input;
+} & (
   | {
-      readonly reconnect: ReconnectConfig<E>;
+      // FLOW_STATE_ALLOW_UNKNOWN: presence-only guard so ReconnectConfig<NoInfer<E>> stays the sole inference source for while.
+      readonly reconnect: unknown;
       readonly idleTime: Duration.Input;
     }
   | {
       readonly reconnect?: undefined;
       readonly idleTime?: undefined;
-    };
+    }
+);
 
-type StreamBaseConfig<
+type StreamFlatConfig<
   In extends SchemaSpec,
   Out extends SchemaSpec,
-  Key extends KeySpec<In>,
+  Key extends ReadonlyArray<string>,
   S extends Services,
   Del extends "every" | "latest",
   Pos extends string,
   SubE,
+  Extra,
 > = {
   readonly id: string;
   readonly input: In;
   readonly output: Out;
-  readonly key: Key;
+  readonly key: Key & KeySpec<NoInfer<In>>;
   readonly services: S;
   readonly delivers: Del;
   readonly subscribe: (
@@ -377,32 +383,41 @@ type StreamBaseConfig<
     SubE,
     ServiceIds<S>
   >;
-};
+} & Extra;
 
 type StreamOverloads = {
   <
     const In extends SchemaSpec,
     const Out extends SchemaSpec,
-    const Key extends KeySpec<In>,
+    const Key extends ReadonlyArray<string>,
     const S extends Services,
-    const Pos extends keyof SpecType<Out> & string,
-    SubE = never,
-    CatchUpE = never,
+    const Pos extends string,
+    SubE,
+    CatchUpE,
   >(
-    config: StreamBaseConfig<In, Out, Key, S, "every", Pos, SubE> & {
-      readonly position: Pos;
-      readonly catchUp: (
-        input: SpecType<In>,
-        cursor: {
-          readonly from: SpecType<Out>[keyof SpecType<Out> & Pos] | undefined;
-          readonly next: string | undefined;
-        },
-      ) => Effect.Effect<
-        CatchUpResult<SpecType<Out>, SpecType<Out>[keyof SpecType<Out> & Pos]>,
-        CatchUpE,
-        ServiceIds<S>
-      >;
-    } & ReconnectPair<SubE | CatchUpE>,
+    config: StreamFlatConfig<
+      In,
+      Out,
+      Key,
+      S,
+      "every",
+      Pos,
+      SubE,
+      {
+        readonly position: Pos & (keyof SpecType<NoInfer<Out>> & string);
+        readonly catchUp: (
+          input: SpecType<In>,
+          cursor: {
+            readonly from: SpecType<Out>[keyof SpecType<Out> & Pos] | undefined;
+            readonly next: string | undefined;
+          },
+        ) => Effect.Effect<
+          CatchUpResult<SpecType<Out>, SpecType<Out>[keyof SpecType<Out> & Pos]>,
+          CatchUpE,
+          ServiceIds<S>
+        >;
+      } & ReconnectPair<SubE | CatchUpE>
+    >,
   ): StreamContract<
     SpecType<In>,
     SpecType<Out>,
@@ -416,15 +431,24 @@ type StreamOverloads = {
   <
     const In extends SchemaSpec,
     const Out extends SchemaSpec,
-    const Key extends KeySpec<In>,
+    const Key extends ReadonlyArray<string>,
     const S extends Services,
-    const Pos extends keyof SpecType<Out> & string = never,
+    const Pos extends string = never,
     SubE = never,
   >(
-    config: StreamBaseConfig<In, Out, Key, S, "every", Pos, SubE> & {
-      readonly position?: Pos;
-      readonly catchUp?: undefined;
-    } & ReconnectPair<SubE>,
+    config: StreamFlatConfig<
+      In,
+      Out,
+      Key,
+      S,
+      "every",
+      Pos,
+      SubE,
+      {
+        readonly position?: Pos & (keyof SpecType<NoInfer<Out>> & string);
+        readonly catchUp?: undefined;
+      } & ReconnectPair<SubE>
+    >,
   ): StreamContract<
     SpecType<In>,
     SpecType<Out>,
@@ -438,14 +462,23 @@ type StreamOverloads = {
   <
     const In extends SchemaSpec,
     const Out extends SchemaSpec,
-    const Key extends KeySpec<In>,
+    const Key extends ReadonlyArray<string>,
     const S extends Services,
     SubE = never,
   >(
-    config: StreamBaseConfig<In, Out, Key, S, "latest", never, SubE> & {
-      readonly position?: undefined;
-      readonly catchUp?: undefined;
-    } & ReconnectPair<SubE>,
+    config: StreamFlatConfig<
+      In,
+      Out,
+      Key,
+      S,
+      "latest",
+      never,
+      SubE,
+      {
+        readonly position?: undefined;
+        readonly catchUp?: undefined;
+      } & ReconnectPair<SubE>
+    >,
   ): StreamContract<
     SpecType<In>,
     SpecType<Out>,

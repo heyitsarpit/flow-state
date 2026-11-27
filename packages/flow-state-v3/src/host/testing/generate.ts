@@ -17,6 +17,7 @@ import {
   Step,
   StepData,
   StoryScriptFault,
+  type StreamWord,
   Tab,
   type StepOf,
   WorldWord,
@@ -325,9 +326,9 @@ type Pools = {
   readonly edges: ReadonlyArray<Option.Option<Step>>;
   readonly actors: ReadonlyArray<Option.Option<Samples["actors"][number]>>;
   readonly endpoints: ReadonlyArray<Option.Option<Endpoint>>;
-  readonly failures: ReadonlyArray<Option.Option<WorldWord>>;
-  readonly landedFailures: ReadonlyArray<Option.Option<WorldWord>>;
-  readonly controls: ReadonlyArray<Option.Option<WorldWord>>;
+  readonly failures: ReadonlyArray<Option.Option<WorldWord | StreamWord>>;
+  readonly landedFailures: ReadonlyArray<Option.Option<WorldWord | StreamWord>>;
+  readonly controls: ReadonlyArray<Option.Option<WorldWord | StreamWord>>;
 };
 
 const slots = <A>(
@@ -383,7 +384,7 @@ const storage = (word: "hold" | "refuse" | "release" | "refuseHeld" | "refuseLoa
 const network = (word: "offline" | "online") =>
   StepData.world({ words: [WorldWord.network({ word })] });
 
-const control = (word: WorldWord) => StepData.world({ words: [word] });
+const control = (word: WorldWord | StreamWord) => StepData.world({ words: [word] });
 
 // Two quiet rounds in a row, so a release that wakes more work is followed by one more round.
 const QUIET_ROUNDS = 2;

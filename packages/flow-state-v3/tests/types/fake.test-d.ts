@@ -7,6 +7,7 @@ import {
   type FakeCleanupFailed,
   samplesOf,
   Story,
+  type StreamWord,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
 import { app, definition, machine, runtimeSetup } from "../../src/index.ts";
@@ -92,7 +93,7 @@ describe("Stories R8: a sample's failures are world words", () => {
 
     expectTypeOf(
       samplesOf({ ...common, id: "types/fake/failures", failures }).failures,
-    ).toEqualTypeOf<ReadonlyArray<WorldWord>>();
+    ).toEqualTypeOf<ReadonlyArray<WorldWord | StreamWord>>();
   });
 });
 

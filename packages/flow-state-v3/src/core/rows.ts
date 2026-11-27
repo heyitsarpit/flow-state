@@ -135,7 +135,7 @@ export type AnyRow = Row | ReadRow | StreamRow;
  * Whether a row is a write lane's: neither a tagged read row nor a stream row.
  */
 // RETURN_TYPE: a type guard, which inference does not write.
-export const isWriteRow = (row: AnyRow): row is Row =>
+export const isWriteRow = <T extends AnyRow>(row: T): row is Exclude<T, ReadRow | StreamRow> =>
   !Predicate.hasProperty(row, "_tag") && !Predicate.hasProperty(row, "kind");
 
 /**

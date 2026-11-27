@@ -61,8 +61,16 @@ import { copyIndexDrift } from "../../core/copy-drift.ts";
 import type { AnyDefinition } from "../../definition.ts";
 import { RuntimeDefaults } from "../../core/defaults.ts";
 import { FlowError, foreignActorRef, withFlowEvidence } from "../../error.ts";
-import { type Hiding, Host, type Ownership, ScopeLock, type ScopeClaims } from "../host.ts";
+import {
+  type Hiding,
+  ConnectionRestored,
+  Host,
+  type Ownership,
+  ScopeLock,
+  type ScopeClaims,
+} from "../host.ts";
 import { Store } from "../store.ts";
+import { StreamHooks, type StreamTestHooks } from "../streams.ts";
 import { attachInspector, inspect, type RuntimeCut } from "../inspect.ts";
 import {
   actorIdOf,
@@ -83,6 +91,7 @@ import {
   type CallEntry,
   type CallName,
   type EndpointHandle,
+  FakeLost,
   FakeWorld,
   makeWorld,
   noServers,
@@ -101,15 +110,18 @@ import { summaryText } from "./summary.ts";
 import { EdgePhase, type Waiting } from "../edge-table.ts";
 import {
   DEFAULT_TAB,
+  isStreamWord,
   scriptFault,
   type Step,
   StepData,
   type StepOf,
   StoryScriptFault,
+  type StreamWord,
   type Tab,
   type TabOpen,
   WorldWord,
 } from "./steps.ts";
+import { makeStreamFakeWorld } from "./stream-fake.ts";
 import {
   attachRunToolingMeta,
   type DriftIssue,
@@ -261,7 +273,7 @@ type Noted =
 export type Subject = {
   readonly config: RuntimeConfig;
   readonly fixtures: ReadonlyArray<Layer.Layer<never, unknown, FakeWorld>>;
-  readonly world: ReadonlyArray<WorldWord>;
+  readonly world: ReadonlyArray<WorldWord | StreamWord>;
   readonly runRules: ReadonlyArray<Rule>;
   readonly off: { readonly ids: ReadonlyArray<string>; readonly all: boolean };
   // A machine Story's one local actor, whose snapshot each checkpoint shows, or a fragment
@@ -346,6 +358,8 @@ const openPage = (
   now: number,
   limits: Limits,
   traced: (record: OwnerRecord, at: number) => void,
+  onlineListeners: Set<() => void>,
+  streamHooks: Option.Option<StreamTestHooks>,
 ) => {
   const clock = tabClock(host, now, () => limits.fail("Settle"));
 
@@ -353,7 +367,19 @@ const openPage = (
   // setup's services.
   const built = buildRuntime(
     config,
-    Context.add(Context.add(clock.platform, Store, store), ScopeLock, lock),
+    Context.add(
+      Context.add(
+        Context.add(Context.add(clock.platform, Store, store), ScopeLock, lock),
+        ConnectionRestored,
+        (listener) => {
+          onlineListeners.add(listener);
+
+          return () => void onlineListeners.delete(listener);
+        },
+      ),
+      StreamHooks,
+      streamHooks,
+    ),
     (evidence) => limits.admit(evidence, clock.now()),
     Option.some((record) => traced(record, clock.now())),
   );
@@ -788,6 +814,7 @@ type Page = {
   opened: Opened;
   checks: ReturnType<typeof makeChecks>;
   readonly listeners: Set<(why: Hiding) => void>;
+  readonly onlineListeners: Set<() => void>;
   locals: number;
   readonly uses: Map<string, Use>;
   readonly remade: Array<Remade>;
@@ -1425,6 +1452,8 @@ export const startRun = <Names extends string>(
     saved.servers,
   );
 
+  const streamFakes = makeStreamFakeWorld(() => new FakeLost());
+
   const store = makeStore(
     (index) => note({ kind: "batch", step: stepAt, now: clockNow, index }),
     () => stepAt,
@@ -1558,9 +1587,24 @@ export const startRun = <Names extends string>(
 
   const tabOf = (page: Page) => ({ name: page.tab.name, open: page.open });
 
-  const boot = (tab: Tab, open: number, at: number, hiding: Set<(why: Hiding) => void>) => {
+  const boot = (
+    tab: Tab,
+    open: number,
+    at: number,
+    hiding: Set<(why: Hiding) => void>,
+    onlineListeners: Set<() => void>,
+  ) => {
     const opening = { name: tab.name, open };
-    const world = Layer.succeed(FakeWorld, fakes.service(opening));
+    const baseWorld = fakes.service(opening);
+
+    const world = Layer.succeed(
+      FakeWorld,
+      FakeWorld.of({
+        ...baseWorld,
+        registerStream: streamFakes.registerStream,
+      }),
+    );
+
     const services = Layer.provide(Layer.mergeAll(Layer.empty, ...subject.fixtures), world);
     locks.booted = true;
 
@@ -1601,6 +1645,8 @@ export const startRun = <Names extends string>(
           record: traceOfOwner(record),
         });
       },
+      onlineListeners,
+      Option.some(streamFakes.hooks),
     );
 
     attachInspector(opened.built.runtime, (e) => {
@@ -1647,8 +1693,9 @@ export const startRun = <Names extends string>(
     kept: { readonly uses: Map<string, Use>; readonly remade: Array<Remade> },
   ) => {
     const listeners = new Set<(why: Hiding) => void>();
+    const onlineListeners = new Set<() => void>();
     booting = Option.some({ name: tab.name, open });
-    const opened = boot(tab, open, now, listeners);
+    const opened = boot(tab, open, now, listeners, onlineListeners);
     booting = Option.none();
 
     const page: Page = {
@@ -1658,6 +1705,7 @@ export const startRun = <Names extends string>(
       opened,
       checks: makeChecks(opened),
       listeners,
+      onlineListeners,
       locals: 0,
       uses: kept.uses,
       remade: kept.remade,
@@ -1683,7 +1731,13 @@ export const startRun = <Names extends string>(
     return page?.locals ?? 0;
   };
 
-  const apply = (word: WorldWord) =>
+  const apply = (word: WorldWord | StreamWord) => {
+    if (isStreamWord(word)) {
+      streamFakes.word(word);
+
+      return;
+    }
+
     WorldWord.$match(word, {
       storage: (w) => store.word(w.word, w.reason),
       stored: (w) => store.put(w.key, w.text),
@@ -1692,7 +1746,15 @@ export const startRun = <Names extends string>(
       wire: (w) => fakes.word(w),
       late: (w) => fakes.word(w),
       cleanup: (w) => fakes.word(w),
-      network: (w) => fakes.word(w),
+      network: (w) => {
+        fakes.word(w);
+        streamFakes.setOffline(w.word === "offline");
+
+        if (w.word === "online")
+          for (const page of pages.values())
+            if (page.life !== "Gone")
+              for (const listener of Array.from(page.onlineListeners)) listener();
+      },
       lockLost: ({ tab }) => {
         const page = pageAt("lose", tab);
 
@@ -1706,6 +1768,7 @@ export const startRun = <Names extends string>(
         locks.absent = true;
       },
     });
+  };
 
   // An ensure passes the Runtime's admission, as the public ensureActor does, with the ref's
   // context overrides; an ensure again after a reload passes it with the ones it was first given.
@@ -1797,6 +1860,7 @@ export const startRun = <Names extends string>(
     if (death.lostAcked !== undefined) store.lostAcked(open, death.lostAcked);
     store.buried(open);
     page.listeners.clear();
+    page.onlineListeners.clear();
     release(open);
     setLife(page.tab.name, "Gone");
   };

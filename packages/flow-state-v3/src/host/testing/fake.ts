@@ -31,6 +31,7 @@ import { sameValue } from "../../core/same.ts";
 import { StorageReason } from "../../core/catalog.ts";
 import { layerMemory } from "../platform/memory.ts";
 import type { MutationKind } from "./mutations.ts";
+import { makeFakeStream } from "./stream-fake.ts";
 import {
   type At,
   type Cleanup,
@@ -245,6 +246,7 @@ export class FakeWorld extends Context.Service<
     readonly serve: (server: AnyServer) => Readonly<Record<string, Erased>>;
     // A fault of the Story's world, such as a request no route serves: it ends the step.
     readonly fault: (problem: string) => void;
+    readonly registerStream: (contractId: string, keyFields: ReadonlyArray<string>) => void;
   }
 >()("flow-state/testing/FakeWorld") {}
 
@@ -664,6 +666,7 @@ export const makeWorld = (
             ]),
           ),
         fault: (problem) => void faults.push(problem),
+        registerStream: () => undefined,
       }),
     word: (word: WorldWord) =>
       WorldWord.$match(word, {
@@ -1171,4 +1174,5 @@ export const Fake = {
     offline: builder("Fake.network.offline", () => WorldWord.network({ word: "offline" })),
     online: builder("Fake.network.online", () => WorldWord.network({ word: "online" })),
   },
+  stream: makeFakeStream(FakeWorld),
 };

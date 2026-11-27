@@ -2,7 +2,7 @@ import { Duration, Option } from "effect";
 import { Evidence } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
 import { escaped } from "../render.ts";
-import { StepData, type Step, WorldWord } from "./testing/steps.ts";
+import { isStreamWord, StepData, type Step, StreamWord, WorldWord } from "./testing/steps.ts";
 import type { TraceEvent } from "./trace-record.ts";
 import {
   actorDisplayName,
@@ -129,26 +129,46 @@ export const sanitizeKey = (key: string, includeAll: boolean) =>
   !includeAll && isInternalRecordKey(key) ? (key.split("/")[0] ?? "record") : escaped(key);
 
 const sanitizeWorldWord = (
-  word: WorldWord,
+  word: WorldWord | StreamWord,
   mapString: (text: string) => string,
   includeAll: boolean,
 ) =>
-  WorldWord.$match(word, {
-    control: ({ server, control, input }) =>
-      `${escaped(server.name)}.${escaped(control)} ${compactTextValue(toJsonValue(input, mapString))}`,
-    wire: ({ server, endpoint, word: kind, at, times }) =>
-      `${escaped(server.name)}.${escaped(endpoint)} ${kind}${kind === "release" ? "" : ` at ${at}`}${times > 1 ? ` ${times} times` : ""}`,
-    late: ({ server, endpoint, after }) =>
-      `${escaped(server.name)}.${escaped(endpoint)} late ${Duration.toMillis(Duration.fromInputUnsafe(after))}ms`,
-    cleanup: ({ server, endpoint, outcome }) =>
-      `${escaped(server.name)}.${escaped(endpoint)} cleanup ${outcome}`,
-    storage: ({ word: kind, reason }) => `storage ${kind}${kind === "refuse" ? ` ${reason}` : ""}`,
-    stored: ({ key }) => `storage put ${sanitizeKey(key, includeAll)} <redacted>`,
-    mutated: ({ kind }) => `storage mutate ${kind}`,
-    network: ({ word: kind }) => `network ${kind}`,
-    lockLost: ({ tab }) => `lock lost ${escaped(tab.name)}`,
-    locksAbsent: () => "locks absent",
-  });
+  isStreamWord(word)
+    ? StreamWord.$match(word, {
+        streamEmit: ({ streamId, keyText }) =>
+          `stream emit ${escaped(streamId)} ${escaped(mapString(keyText))}`,
+        streamLive: ({ streamId, keyText }) =>
+          `stream live ${escaped(streamId)} ${escaped(mapString(keyText))}`,
+        streamPing: ({ streamId, keyText }) =>
+          `stream ping ${escaped(streamId)} ${escaped(mapString(keyText))}`,
+        streamDown: ({ streamId, keyText, summary }) =>
+          `stream down ${escaped(streamId)} ${escaped(mapString(keyText))}${summary === "" ? "" : ` ${escaped(mapString(summary))}`}`,
+        streamFail: ({ streamId, keyText, summary }) =>
+          `stream fail ${escaped(streamId)} ${escaped(mapString(keyText))} ${escaped(mapString(summary))}`,
+        streamClose: ({ streamId, keyText }) =>
+          `stream close ${escaped(streamId)} ${escaped(mapString(keyText))}`,
+        streamCatchUpPage: ({ streamId, keyText }) =>
+          `stream catchUpPage ${escaped(streamId)} ${escaped(mapString(keyText))}`,
+        streamIgnoreAbort: ({ streamId, keyText }) =>
+          `stream ignoreAbort ${escaped(streamId)} ${escaped(mapString(keyText))}`,
+      })
+    : WorldWord.$match(word, {
+        control: ({ server, control, input }) =>
+          `${escaped(server.name)}.${escaped(control)} ${compactTextValue(toJsonValue(input, mapString))}`,
+        wire: ({ server, endpoint, word: kind, at, times }) =>
+          `${escaped(server.name)}.${escaped(endpoint)} ${kind}${kind === "release" ? "" : ` at ${at}`}${times > 1 ? ` ${times} times` : ""}`,
+        late: ({ server, endpoint, after }) =>
+          `${escaped(server.name)}.${escaped(endpoint)} late ${Duration.toMillis(Duration.fromInputUnsafe(after))}ms`,
+        cleanup: ({ server, endpoint, outcome }) =>
+          `${escaped(server.name)}.${escaped(endpoint)} cleanup ${outcome}`,
+        storage: ({ word: kind, reason }) =>
+          `storage ${kind}${kind === "refuse" ? ` ${reason}` : ""}`,
+        stored: ({ key }) => `storage put ${sanitizeKey(key, includeAll)} <redacted>`,
+        mutated: ({ kind }) => `storage mutate ${kind}`,
+        network: ({ word: kind }) => `network ${kind}`,
+        lockLost: ({ tab }) => `lock lost ${escaped(tab.name)}`,
+        locksAbsent: () => "locks absent",
+      });
 
 const deathSummary = (inflight: string, hide: boolean, lostAcked: Option.Option<number>) =>
   `${inflight === "land" ? ", inflight land" : ""}${hide ? "" : ", crash"}${Option.match(lostAcked, { onNone: () => "", onSome: (n) => `, ${n} acknowledged lost` })}`;

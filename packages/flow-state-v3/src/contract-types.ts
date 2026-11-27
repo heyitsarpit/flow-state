@@ -390,6 +390,8 @@ export type SpecType<Spec extends SchemaSpec> =
  */
 export type KeySpec<In extends SchemaSpec> = ReadonlyArray<RequiredKeyOf<SpecType<In>> & string>;
 
+type SimplifyRecord<T> = { readonly [K in keyof T]: T[K] };
+
 /**
  * The picked key record of a stream contract given its decoded input type `InType` and key field tuple.
  */
@@ -397,7 +399,7 @@ export type StreamKeyRecord<InType, Key extends ReadonlyArray<string>> = [Key[nu
   never,
 ]
   ? Record<never, never>
-  : Pick<InType, Key[number] & keyof InType>;
+  : SimplifyRecord<Pick<InType, Key[number] & keyof InType>>;
 
 type IsValidFillsType<T> = [T] extends [never]
   ? false

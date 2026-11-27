@@ -7,7 +7,6 @@ import {
   Step,
   type Scripted,
   type StoryRun,
-  type WorldWord,
 } from "../../src/host/testing/index.ts";
 import { slices } from "../rules/sweep.ts";
 
@@ -36,9 +35,9 @@ const words = (story: Scripted<string>) =>
 // The median-length Story with each kind of world a reload must carry over: a held call, a held write,
 // the network down, a reload of its own, and time passed, so a fork opens at the saved time.
 const kinds: ReadonlyArray<(story: Scripted<string>) => boolean> = [
-  (s) => words(s).some((w: WorldWord) => w._tag === "wire" && w.word === "hold"),
-  (s) => words(s).some((w: WorldWord) => w._tag === "storage" && w.word === "hold"),
-  (s) => words(s).some((w: WorldWord) => w._tag === "network" && w.word === "offline"),
+  (s) => words(s).some((w) => w._tag === "wire" && w.word === "hold"),
+  (s) => words(s).some((w) => w._tag === "storage" && w.word === "hold"),
+  (s) => words(s).some((w) => w._tag === "network" && w.word === "offline"),
   (s) => s.steps.some((step) => step._tag === "reload"),
   (s) => s.steps.some((step) => step._tag === "advance"),
 ];

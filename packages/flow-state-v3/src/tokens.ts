@@ -367,7 +367,7 @@ export type PlacedStreamHandle<
   };
   // FLOW_STATE_ALLOW_UNKNOWN: bare token reads no event; keyed form infers handler event payload.
   readonly refetch: ActionToken<unknown, Id> &
-    (<Ev = unknown>(key: (input: SelectArg<M, Ev>) => K) => ActionToken<Ev, Id>);
+    (<Ev>(key: (input: SelectArg<M, Ev>) => K) => ActionToken<Ev, Id>);
   readonly get: [keyof K] extends [never]
     ? (
         operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
@@ -379,7 +379,7 @@ export type PlacedStreamHandle<
 } & ([BookmarkAtType<A, Pos>] extends [never]
   ? Record<never, never>
   : {
-      readonly bookmark: <Ev = unknown>(
+      readonly bookmark: <Ev>(
         select: (
           input: SelectArg<M, Ev>,
         ) => [keyof K] extends [never]

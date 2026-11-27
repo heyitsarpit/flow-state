@@ -50,9 +50,17 @@ export type {
   ServiceOf,
 } from "./fake.ts";
 
-export { Step, StoryScriptFault, Tab } from "./steps.ts";
+export { isStreamWord, Step, StoryScriptFault, Tab } from "./steps.ts";
 
-export type { At, Cleanup, ControlWord, Inflight, TabOpen, WorldWord } from "./steps.ts";
+export type {
+  At,
+  Cleanup,
+  ControlWord,
+  Inflight,
+  StreamWord,
+  TabOpen,
+  WorldWord,
+} from "./steps.ts";
 
 export type { Cut, Image, Reload, RunFault, StoryRun, TabLife, TabLives } from "./run.ts";
 

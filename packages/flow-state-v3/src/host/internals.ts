@@ -46,6 +46,8 @@ export { Store } from "./store.ts";
 
 export { StreamTarget } from "../core/world.ts";
 
+export { isWriteRow } from "../core/rows.ts";
+
 export { pageMove, runFrom, type View } from "./testing/run.ts";
 
 export { tabClock } from "./testing/clock.ts";

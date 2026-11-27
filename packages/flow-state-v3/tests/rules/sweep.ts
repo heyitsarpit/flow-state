@@ -11,6 +11,7 @@ import {
   StoryScriptFault,
   type Scripted,
   type StoryRun,
+  type StreamWord,
   type TabLife,
   type WorldWord,
 } from "../../src/host/testing/index.ts";
@@ -68,7 +69,7 @@ const windowsOf = (story: Scripted<string>, batches: ReadonlyArray<Batch>) => {
   const open = new Map<string, Array<number>>();
   const used = usedAt(story, batches);
 
-  const answered = (word: WorldWord, n: number) => {
+  const answered = (word: WorldWord | StreamWord, n: number) => {
     const slot = slotOf(word);
 
     if (opens(word)) open.set(slot, [...(open.get(slot) ?? []), n]);

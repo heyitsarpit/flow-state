@@ -8,7 +8,14 @@ import { OwnerRecord } from "./owners/owners.ts";
 import { printValue } from "./print.ts";
 import type { Batch } from "./testing/fake-store.ts";
 import type { CallEntry, CallName } from "./testing/fake.ts";
-import { type Step, StepData, type TabOpen as Tab, WorldWord } from "./testing/steps.ts";
+import {
+  isStreamWord,
+  type Step,
+  StepData,
+  StreamWord,
+  type TabOpen as Tab,
+  WorldWord,
+} from "./testing/steps.ts";
 
 /**
  * Internal metadata registry mapping a Story run's {@link Trace} to each machine's `Flow.private`
@@ -111,23 +118,37 @@ const listText = (label: string, items: ReadonlyArray<string>) =>
   items.length === 0 ? "" : ` ${label} [${items.join("; ")}]`;
 
 /**
- * Renders one {@link WorldWord} as plain text.
+ * Renders one {@link WorldWord} or {@link StreamWord} as plain text.
  */
-export const wordText = (word: WorldWord) =>
-  WorldWord.$match(word, {
-    control: ({ server, control, input }) => `${server.name}.${control} ${json(input)}`,
-    wire: ({ server, endpoint, word: kind, at, times }) =>
-      `${server.name}.${endpoint} ${kind}${kind === "release" ? "" : ` at ${at}`}${times > 1 ? ` ${times} times` : ""}`,
-    late: ({ server, endpoint, after }) =>
-      `${server.name}.${endpoint} late ${Duration.toMillis(Duration.fromInputUnsafe(after))} ms`,
-    cleanup: ({ server, endpoint, outcome }) => `${server.name}.${endpoint} cleanup ${outcome}`,
-    storage: ({ word: kind, reason }) => `storage ${kind}${kind === "refuse" ? ` ${reason}` : ""}`,
-    stored: ({ key, text }) => `storage put ${key} ${text}`,
-    mutated: ({ kind }) => `storage mutate ${kind}`,
-    network: ({ word: kind }) => `network ${kind}`,
-    lockLost: ({ tab }) => `lock lost ${tab.name}`,
-    locksAbsent: () => "locks absent",
-  });
+export const wordText = (word: WorldWord | StreamWord) =>
+  isStreamWord(word)
+    ? StreamWord.$match(word, {
+        streamEmit: ({ streamId, keyText }) => `stream ${streamId} emit ${keyText}`,
+        streamLive: ({ streamId, keyText }) => `stream ${streamId} live ${keyText}`,
+        streamPing: ({ streamId, keyText }) => `stream ${streamId} ping ${keyText}`,
+        streamDown: ({ streamId, keyText, summary }) =>
+          `stream ${streamId} down ${keyText}${summary === "" ? "" : ` ${summary}`}`,
+        streamFail: ({ streamId, keyText, summary }) =>
+          `stream ${streamId} fail ${keyText} ${summary}`,
+        streamClose: ({ streamId, keyText }) => `stream ${streamId} close ${keyText}`,
+        streamCatchUpPage: ({ streamId, keyText }) => `stream ${streamId} catchUpPage ${keyText}`,
+        streamIgnoreAbort: ({ streamId, keyText }) => `stream ${streamId} ignoreAbort ${keyText}`,
+      })
+    : WorldWord.$match(word, {
+        control: ({ server, control, input }) => `${server.name}.${control} ${json(input)}`,
+        wire: ({ server, endpoint, word: kind, at, times }) =>
+          `${server.name}.${endpoint} ${kind}${kind === "release" ? "" : ` at ${at}`}${times > 1 ? ` ${times} times` : ""}`,
+        late: ({ server, endpoint, after }) =>
+          `${server.name}.${endpoint} late ${Duration.toMillis(Duration.fromInputUnsafe(after))} ms`,
+        cleanup: ({ server, endpoint, outcome }) => `${server.name}.${endpoint} cleanup ${outcome}`,
+        storage: ({ word: kind, reason }) =>
+          `storage ${kind}${kind === "refuse" ? ` ${reason}` : ""}`,
+        stored: ({ key, text }) => `storage put ${key} ${text}`,
+        mutated: ({ kind }) => `storage mutate ${kind}`,
+        network: ({ word: kind }) => `network ${kind}`,
+        lockLost: ({ tab }) => `lock lost ${tab.name}`,
+        locksAbsent: () => "locks absent",
+      });
 
 // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- a dishonest death word: absent unless the Story writes it
 const deathText = (inflight: string, hide: boolean, lostAcked: number | undefined) =>

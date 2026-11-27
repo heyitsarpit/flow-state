@@ -1,4 +1,4 @@
-import { Deferred, Effect, Option, Pull, Stream } from "effect";
+import { Context, Deferred, Effect, Option, Pull, Stream } from "effect";
 import {
   type CatchUpResult as PureCatchUpResult,
   type FeedSignal,
@@ -144,6 +144,36 @@ export const splitPullChunk = (
   return slices;
 };
 
+// FLOW_STATE_ALLOW_UNKNOWN: erased stream override value/error types matched against compiled slots.
+type ErasedStreamValue = unknown;
+
+/**
+ * Runtime-scoped override hooks letting test harnesses replace `subscribe` and `catchUp` for
+ * registered stream contracts without leaking test dependencies into production code.
+ */
+export type StreamTestHooks = {
+  readonly pull: (
+    op: Extract<Operation, { readonly _tag: "Stream" }>,
+    input: Values,
+    from: Option.Option<ErasedStreamValue>,
+    attempt: number,
+  ) => Option.Option<Stream.Stream<ErasedStreamValue, ErasedStreamValue, ErasedStreamValue>>;
+  readonly catchUp: (
+    op: Extract<Operation, { readonly _tag: "Stream" }>,
+    input: Values,
+    from: Option.Option<ErasedStreamValue>,
+    next: Option.Option<string>,
+  ) => Option.Option<Effect.Effect<ErasedStreamValue, ErasedStreamValue, ErasedStreamValue>>;
+};
+
+/**
+ * Optional `StreamTestHooks` reference installed by test Stories per runtime platform.
+ */
+export const StreamHooks = Context.Reference<Option.Option<StreamTestHooks>>(
+  "flow-state/StreamHooks",
+  { defaultValue: () => Option.none() },
+);
+
 /**
  * Effect executing one active `OpenStream` subscription via `Stream.toPull` with per-slice
  * `Deferred` demand backpressure until `AckStreamPull` resolves after `sliceEnd()` publication.
@@ -158,9 +188,17 @@ export const streamPullEffect = (
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const pull = yield* Stream.toPull(
-        op.subscribe.run(input, { from: Option.getOrUndefined(from), attempt }),
+      const hooks = yield* StreamHooks;
+
+      const sourceStream = Option.match(
+        Option.flatMap(hooks, (h) => h.pull(op, input, from, attempt)),
+        {
+          onSome: (s) => s,
+          onNone: () => op.subscribe.run(input, { from: Option.getOrUndefined(from), attempt }),
+        },
       );
+
+      const pull = yield* Stream.toPull(sourceStream);
 
       const stepPull = Pull.matchEffect(pull, {
         onDone: () => Effect.succeed(false),
@@ -195,11 +233,16 @@ export const streamCatchUpEffect = (
   from: Option.Option<unknown>,
   next: Option.Option<string>,
 ) =>
-  Effect.suspend(() => {
-    if (Option.isNone(op.catchUp))
-      return Effect.die(new Error(`stream ${op.contract} lacks catchUp`));
+  Effect.gen(function* () {
+    const hooks = yield* StreamHooks;
+    const override = Option.flatMap(hooks, (h) => h.catchUp(op, input, from, next));
 
-    return op.catchUp.value.run(input, {
+    if (Option.isSome(override)) return yield* override.value;
+
+    if (Option.isNone(op.catchUp))
+      return yield* Effect.die(new Error(`stream ${op.contract} lacks catchUp`));
+
+    return yield* op.catchUp.value.run(input, {
       from: Option.getOrUndefined(from),
       next: Option.getOrUndefined(next),
     });

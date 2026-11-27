@@ -11,10 +11,12 @@ import type { AnyServer } from "./fake.ts";
 import type { Subject } from "./run.ts";
 import {
   DEFAULT_TAB,
+  isStreamWord,
   scriptFault,
   Step,
   StepData,
   type StepOf,
+  StreamWord,
   type Tab,
   WorldWord,
 } from "./steps.ts";
@@ -43,9 +45,9 @@ export type Samples<Ds extends AnyDefinition = AnyDefinition> = {
     readonly context: Wiring;
   }>;
   readonly servers: ReadonlyArray<{ readonly name: string; readonly server: AnyServer }>;
-  readonly failures: ReadonlyArray<WorldWord>;
-  readonly landedFailures: ReadonlyArray<WorldWord>;
-  readonly controls: ReadonlyArray<WorldWord>;
+  readonly failures: ReadonlyArray<WorldWord | StreamWord>;
+  readonly landedFailures: ReadonlyArray<WorldWord | StreamWord>;
+  readonly controls: ReadonlyArray<WorldWord | StreamWord>;
   readonly values: ReadonlyArray<{ readonly name: string; readonly value: EventIn<Ds> }>;
 };
 
@@ -73,9 +75,9 @@ type SamplesOptions<S> = {
   readonly names: { readonly setup: string; readonly fixtures: ReadonlyArray<string> };
   readonly actors: Readonly<Record<string, ActorRef<DefinitionsOf<S>>>>;
   readonly servers: Readonly<Record<string, { readonly "~server": AnyServer }>>;
-  readonly failures: ReadonlyArray<WorldWord>;
-  readonly landedFailures: ReadonlyArray<WorldWord>;
-  readonly controls: ReadonlyArray<WorldWord>;
+  readonly failures: ReadonlyArray<WorldWord | StreamWord>;
+  readonly landedFailures: ReadonlyArray<WorldWord | StreamWord>;
+  readonly controls: ReadonlyArray<WorldWord | StreamWord>;
   readonly values: Readonly<Record<string, EventIn<DefinitionsOf<S>>>>;
   readonly steps: (story: S) => ChainOf<S>;
 };
@@ -220,34 +222,58 @@ const actorCall = (
   ...rest: ReadonlyArray<string>
 ) => `.${word}(${[...actorArgument(samples, actor), ...rest].join(", ")})`;
 
-const printWord = (samples: Samples, word: WorldWord) =>
-  WorldWord.$match(word, {
-    control: ({ server, control, input }) =>
-      `${serverName(samples, server)}.${control}(${literal(input)})`,
-    wire: ({ server, endpoint, word: kind, at, times }) => {
-      const options = [
-        (kind === "hold" || kind === "drop") && at === "response" ? 'at: "response"' : "",
-        times > 1 ? `times: ${times}` : "",
-      ].filter((o) => o !== "");
-
-      const suffix = options.length === 0 ? "" : `{ ${options.join(", ")} }`;
-
-      return `${serverName(samples, server)}.${endpoint}.${kind}(${suffix})`;
-    },
-    late: ({ server, endpoint, after }) =>
-      `${serverName(samples, server)}.${endpoint}.late(${durationText(after)})`,
-    cleanup: ({ server, endpoint, outcome }) =>
-      `${serverName(samples, server)}.${endpoint}.cleanup(${literal(outcome)})`,
-    storage: ({ word: kind, reason }) =>
-      kind === "refuse" && reason !== "failed"
-        ? `Fake.storage.refuse({ reason: ${literal(reason)} })`
-        : `Fake.storage.${kind}()`,
-    stored: ({ key, text }) => `Fake.storage.put(${literal(key)}, ${literal(text)})`,
-    mutated: ({ kind }) => `Fake.storage.mutate(${literal(kind)})`,
-    network: ({ word: kind }) => `Fake.network.${kind}()`,
-    lockLost: ({ tab }) => `Fake.locks.lose(${tabArgument(tab)})`,
-    locksAbsent: () => "Fake.locks.absent()",
+const printStreamWord = (word: StreamWord) =>
+  StreamWord.$match(word, {
+    streamEmit: ({ streamId, keyText }) =>
+      `Fake.stream(${literal(streamId)}).emit(${literal(keyText)})`,
+    streamLive: ({ streamId, keyText }) =>
+      `Fake.stream(${literal(streamId)}).live(${literal(keyText)})`,
+    streamPing: ({ streamId, keyText }) =>
+      `Fake.stream(${literal(streamId)}).ping(${literal(keyText)})`,
+    streamDown: ({ streamId, keyText, summary }) =>
+      summary === ""
+        ? `Fake.stream(${literal(streamId)}).down(${literal(keyText)})`
+        : `Fake.stream(${literal(streamId)}).down(${literal(keyText)}, ${literal(summary)})`,
+    streamFail: ({ streamId, keyText, summary }) =>
+      `Fake.stream(${literal(streamId)}).fail(${literal(keyText)}, ${literal(summary)})`,
+    streamClose: ({ streamId, keyText }) =>
+      `Fake.stream(${literal(streamId)}).close(${literal(keyText)})`,
+    streamCatchUpPage: ({ streamId, keyText }) =>
+      `Fake.stream(${literal(streamId)}).catchUpPage(${literal(keyText)})`,
+    streamIgnoreAbort: ({ streamId, keyText }) =>
+      `Fake.stream(${literal(streamId)}).ignoreAbort(${literal(keyText)})`,
   });
+
+const printWord = (samples: Samples, word: WorldWord | StreamWord) =>
+  isStreamWord(word)
+    ? printStreamWord(word)
+    : WorldWord.$match(word, {
+        control: ({ server, control, input }) =>
+          `${serverName(samples, server)}.${control}(${literal(input)})`,
+        wire: ({ server, endpoint, word: kind, at, times }) => {
+          const options = [
+            (kind === "hold" || kind === "drop") && at === "response" ? 'at: "response"' : "",
+            times > 1 ? `times: ${times}` : "",
+          ].filter((o) => o !== "");
+
+          const suffix = options.length === 0 ? "" : `{ ${options.join(", ")} }`;
+
+          return `${serverName(samples, server)}.${endpoint}.${kind}(${suffix})`;
+        },
+        late: ({ server, endpoint, after }) =>
+          `${serverName(samples, server)}.${endpoint}.late(${durationText(after)})`,
+        cleanup: ({ server, endpoint, outcome }) =>
+          `${serverName(samples, server)}.${endpoint}.cleanup(${literal(outcome)})`,
+        storage: ({ word: kind, reason }) =>
+          kind === "refuse" && reason !== "failed"
+            ? `Fake.storage.refuse({ reason: ${literal(reason)} })`
+            : `Fake.storage.${kind}()`,
+        stored: ({ key, text }) => `Fake.storage.put(${literal(key)}, ${literal(text)})`,
+        mutated: ({ kind }) => `Fake.storage.mutate(${literal(kind)})`,
+        network: ({ word: kind }) => `Fake.network.${kind}()`,
+        lockLost: ({ tab }) => `Fake.locks.lose(${tabArgument(tab)})`,
+        locksAbsent: () => "Fake.locks.absent()",
+      });
 
 // A tab as printed code names it: none for the default tab, else the constant its declaration
 // line binds, named as the tab is, as a fixture declares `const second = Tab("second")`.
