@@ -346,6 +346,35 @@ tasks
               `@ts-expect-error` (`53` `T25 builds`) + `33` `expectTypeOf` + `8` `INVERTED` pins (`261/261`
               `tests/types/`, `0` `paired-refusals` on permanent pins), `0` non-TS lint errors across all 19 files, `nub
               run check` `0/0`, `nub run test` `27,641` pass / `53` @task.V3.T154 fails.
+        comment     2026-11-27T18:13:04Z
+            ISSUES (re-review 2) on `ae7f93fff` (`6b251d653`): major cleanup landed across `Waiting`, `DeliveryDenied`,
+            `Feed.multiplex`, `Feed.more`/`gone`, `Evidence.InvalidUpdate`, `SensorsFake`, `samplesOf`, and all 7
+            @convention.fixtures app compositions (`FLOW_PENDING=1` `0/30` fail, `tests/types/` `261/261`, `nub run
+            check` `0/0`), **but** remaining defects block build/close:
+
+            - **Harness & API mismatches (`test`):** `persistence-and-store-listen.test.ts:543,591` &
+              `session-fsm-and-outcomes.test.ts:745-749,781` call `attachInspector(rt, { onEvidence })` + `detach()` vs
+              callback + `.dispose()` (`inspect.ts:48-53`); `persistence-and-store-listen.test.ts:537` uses
+              `Layer.merge(storeLayer, layerIndexedDb())` so `layerIndexedDb()` (`indexeddb.ts:339-377`) overwrites
+              `storeLayer`; `persistence-and-store-listen.test.ts:275-285` nests `expect` inside
+              `if` (`no-expect-in-if`).
+            - **T1 oracle & bfcache defects (`test`):** `fsm-oracle-and-bfcache.test.ts:310,332-341,350` fails `tsc`
+              (`Chain` collapses to `AnyDefinition`/`Names = never`); `:18,165-174,218,256` makes `Online` (`Flapping`)
+              unreachable at depth `<= 4`; `:256-258,323` `IdleTimeout` advances `6s` past `100ms` reconnect; `:506-530`
+              advances `TestClock.adjust(2000)` *before* `fireShow()`, firing `StreamIdle` + `StreamReconnect` while
+              hidden instead of isolating `PageResume` / `streamIdleGrace`.
+            - **`PT7` / `paired-refusals` & `samplesOf` (`test`, `fixture`):** `tests/types/streams.test-d.ts:520-534`
+              wraps `INVERTED` `O.x.get`/`bookmark` calls in arrow properties (rejected by `paired-refusals.ts:93-98` +
+              no `expectTypeOf` on `get`/`bookmark`); `:630-720` puts multi-line `INVERTED` pins 4-15 lines above
+              `fills:`/`failure:`/`pages:` (`TS2578` risk; `:564` omits `pages:`); all 7 `samplesOf` pass `StreamWord`
+              into `failures`/`controls`, but `samples.ts:46-48,76-78` takes `WorldWord` only (unplanned in
+              @spec.Streams `R14` / `streams.test-d.ts`).
+            - **Nits:** `persistence-and-store-listen.test.ts:176` (`"streams/bookmark-q3-and-q6b"`), `:483,563`
+              (single-batch `StoreListen` trigger & unused `EntityDelete`), `streams.test-d.ts:1038-1044` (commented
+              `isWriteRow` narrowing), `samplesOf` `E1`/`E3` edges.
+            - **Sidecars:** S1 (blind) accepted except rejected `Stream.service` missing claim (`Stream.ts:391` exports
+              it), `disposal.ts` `5050ms` contradiction (`R7` updates `disposalEnds`), `no-unknown`/`no-host-apis` on
+              tests (`no-unknown.ts:739`, `bans.ts:174`), and `Waiting` `acquireRelease` claim; S2 accepted in full.
     T24
         title       Entity store
         status      draft
