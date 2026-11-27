@@ -333,7 +333,6 @@ export const makeStreams = (
           reconnectAttempt: 0,
           reconnectSeries: Option.none(),
           reconnectCause: Option.none(),
-          restoredRetryUsed: false,
         },
         op.value,
         "PageResume",

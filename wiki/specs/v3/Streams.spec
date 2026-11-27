@@ -129,7 +129,8 @@ requirements
         must    Leaving holds, fragment freeze, actor end (`core/actor-writes.ts#dropped`), or `disposeRuntime()` moves
                 active `call` and `catchUpCall` to `World.releasing` (`kind: "Stream"`), arms shared
                 `Alarm.Release({ call })` at `now + RuntimeDefaults.disposalBound` (`5s`), and emits
-                `Command.Interrupt({ call })`. `disposal.ts#disposalEnds` MUST include `world.releasing.size > 0` so
+                `Command.Interrupt({ call })`. `disposal.ts#disposalEnds` MUST wait while any `Stream` release remains 
+                in `world.releasing` so
                 runtime disposal never transitions to `Disposed` prematurely; `boundPassed()` emits
                 `Act.ReleaseOverdue` if calls still linger at `5s`, and `host/close.ts` shares the single `5s` bound
                 across its 2-stage close (`driver.ended` + `driver.work.end`) and deduplicates `Act.ReleaseOverdue`.
@@ -205,7 +206,8 @@ requirements
                 `no-effect-runtime` in `src/contract-streams.ts`): it runs inside an Effect `Scope` / Service `Layer`
                 per Runtime (zero module-level mutable state per `no-module-level-mutable-state`), keys subscribers
                 using the declared `key` Schema canonical text (zero `JSON.stringify` per `no-json-stringify`), exposes
-                `hub.stream(key)` for subscribers, fences callbacks with hub-level `epoch`, flushes registered keys on
+                `hub.stream(key)` for subscribers, holds its one connection in an Effect `RcRef` whose `idleTimeToLive`
+                is `linger`, fences each connection's callbacks once it closes or fails, flushes registered keys on
                 `onopen`, supports `emit.live(signal, key?)` for late-joining keys, and tears down immediately on
                 `emit.fail(err)` / socket failure bypassing non-zero `linger`.
 
@@ -505,7 +507,10 @@ invariants
 
     I3  Shared release-bound enforcement (`disposalEnds`, `callIssues`, zero duplicate timers). All interrupted 
         `call`/`catchUpCall` entries enter `World.releasing` and arm shared `Alarm.Release({ call })` at
-        `now + disposalBound`. `disposal.ts#disposalEnds` checks `world.releasing.size > 0`; `boundPassed()` reports
+        `now + disposalBound`. `disposal.ts#disposalEnds` waits on `Stream` releases only (a read's late cleanup goes 
+            to the host's report,
+        @spec.Actors R23) [decided: agent builder 2026-11-28]. Why: waiting on every release broke R23's read ending.
+        Reverse: wait on `world.releasing.size > 0` and drop R23's read case; `boundPassed()` reports
         overdue calls at `5s`; `host/close.ts` shares the single `5s` bound across `driver.ended` and `driver.work.end`
         without duplicating `Act.ReleaseOverdue`; `callIssues` reads `releasingByActor` so unplaced streams with 0
         holders still surface `ReleaseOverdue` on live actors until settled; `core/call-work.ts#workOfCall` resolves
@@ -704,7 +709,7 @@ composition
         Offers `StreamSession`, `StreamHolders`, `StreamRow`, `Feed`, `stream`, `Fake.stream`, and `StreamTarget`.
         Needs `@spec.Operations`: shared `core/releases.ts` (`World.releasing`, `Alarm.Release`, `releasingByActor`,
         `callIssues`, `workOfCall`, `RuntimeDefaults.disposalBound`); `disposal.ts#disposalEnds` & `boundPassed` wait
-        for `world.releasing.size > 0`; `CATALOG` adds `CorruptBookmark`, `FillsOtherKey`, and runtime
+        for its `Stream` releases; `CATALOG` adds `CorruptBookmark`, `FillsOtherKey`, and runtime
         `DuplicateSession` (`ReportCode`s), keeping `CHECKS` static-only without adding new `IssueCode`s.
         Needs `@spec.Changes`: `placings.ts` / `placements.ts` evaluate `Operation.Stream` with single per-life inner
         placements draft (`O(N)`); `serve.ts` runs chunk turns through `tx.serving` + `followUps`.

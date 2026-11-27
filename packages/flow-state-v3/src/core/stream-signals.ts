@@ -206,7 +206,8 @@ export const makeStreamSignals = (
     if (sig.kind === "Ping") {
       const updated: StreamSession = {
         ...session,
-        idleDueAt: setIdleAlarm(session, op, session.idleGraceApplied),
+        idleGraceApplied: false,
+        idleDueAt: setIdleAlarm(session, op, false),
       };
 
       tx.putStream(updated);

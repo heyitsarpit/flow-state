@@ -2,10 +2,8 @@ import {
   Cause,
   Duration,
   Effect,
-  Exit,
-  Fiber,
-  Option,
   Queue,
+  RcRef,
   type Schema,
   type Scope as ScopeNs,
   Scope,
@@ -76,81 +74,24 @@ type KeyBucket<K, A, E, Pos> = {
   readonly queues: Set<Queue.Queue<A | FeedSignal<Pos>, E | Cause.Done>>;
 };
 
-type HubState = {
-  epoch: number;
-  lingerSeq: number;
-  failedInEpoch: boolean;
-  epochScope: Option.Option<Scope.Closeable>;
-  epochAbort: Option.Option<AbortController>;
-  lingerFiber: Option.Option<Fiber.Fiber<void>>;
+// One connection of the hub: its key listeners, whether its first subscriber has come, and whether it is open.
+type Connection<K> = {
+  readonly addListeners: Set<(key: K) => void>;
+  readonly removeListeners: Set<(key: K) => void>;
+  fresh: boolean;
+  open: boolean;
 };
 
-/**
- * Builds a scoped multiplexed subscriber hub running inside `src/host/owners/`.
- */
 // RETURN_TYPE: preserves explicit generic signature over K, A, E, Pos, and Exclude<R, Scope.Scope>.
 export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = never>(
   config: MultiplexConfig<K, A, E, Pos, R>,
 ): Effect.Effect<MultiplexHub<K, A, E, Pos>, never, ScopeNs.Scope | Exclude<R, ScopeNs.Scope>> =>
   Effect.gen(function* () {
     const hubScope = yield* Effect.scope;
-    const hubContext = yield* Effect.context<Exclude<R, ScopeNs.Scope>>();
     const lingerMs = Math.max(0, config.linger ?? 0);
     const encodeKey = makeCanonicalKeyEncoder(config.key);
 
     const subscribers = new Map<string, KeyBucket<K, A, E, Pos>>();
-    const addListeners = new Set<(key: K) => void>();
-    const removeListeners = new Set<(key: K) => void>();
-
-    const state: HubState = {
-      epoch: 0,
-      lingerSeq: 0,
-      failedInEpoch: false,
-      epochScope: Option.none(),
-      epochAbort: Option.none(),
-      lingerFiber: Option.none(),
-    };
-
-    const bumpLinger = () => {
-      state.lingerSeq += 1;
-      const fiber = state.lingerFiber;
-      state.lingerFiber = Option.none();
-
-      return fiber;
-    };
-
-    const cancelLinger = () =>
-      Effect.suspend(() => {
-        const fiber = bumpLinger();
-
-        return Option.isSome(fiber) ? Fiber.interrupt(fiber.value) : Effect.void;
-      });
-
-    const resetEpochState = () => {
-      state.epoch += 1;
-      addListeners.clear();
-      removeListeners.clear();
-      const scopeToClose = state.epochScope;
-      const abort = state.epochAbort;
-      state.epochScope = Option.none();
-      state.epochAbort = Option.none();
-
-      return { scopeToClose, abort };
-    };
-
-    const closeEpoch = Effect.suspend(() => {
-      const { scopeToClose, abort } = resetEpochState();
-
-      if (Option.isSome(abort)) abort.value.abort();
-
-      return Option.isSome(scopeToClose) ? Scope.close(scopeToClose.value, Exit.void) : Effect.void;
-    });
-
-    const failSubscribers = (error: E) => {
-      const queues = [...subscribers.values()].flatMap((b) => [...b.queues]);
-
-      for (const q of queues) Queue.failCauseUnsafe(q, Cause.fail(error));
-    };
 
     const failCauseSubscribers = (cause: Cause.Cause<E>) => {
       const queues = [...subscribers.values()].flatMap((b) => [...b.queues]);
@@ -158,154 +99,95 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
       for (const q of queues) Queue.failCauseUnsafe(q, cause);
     };
 
-    yield* Scope.addFinalizer(
-      hubScope,
-      Effect.suspend(() =>
-        Effect.gen(function* () {
-          yield* cancelLinger();
-          const queues = [...subscribers.values()].flatMap((b) => [...b.queues]);
-          subscribers.clear();
+    const offerTo = (keyText: string, item: A | FeedSignal<Pos>) => {
+      const bucket = subscribers.get(keyText);
 
-          for (const q of queues) Queue.endUnsafe(q);
-          yield* closeEpoch;
-        }),
-      ),
-    );
+      if (bucket !== undefined) for (const q of bucket.queues) Queue.offerUnsafe(q, item);
+    };
 
-    // RETURN_TYPE: builds overloaded live signal emitter for a hub epoch.
-    function emitLive(myEpoch: number): MultiplexEmit<K, A, E, Pos>["live"] {
+    // RETURN_TYPE: builds overloaded live signal emitter for one connection.
+    function emitLive(conn: Connection<K>): MultiplexEmit<K, A, E, Pos>["live"] {
       function live(signalOpts: LiveOptions<Pos>): void;
       function live(signalOpts: LiveOptions<Pos>, key: K): void;
       // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- key is omitted when broadcasting live proof across all keys
       function live(signalOpts: LiveOptions<Pos>, key?: K) {
-        if (myEpoch !== state.epoch) return;
+        if (!conn.open || failed.has(conn)) return;
 
         const sig = PureFeed.live(signalOpts);
 
-        if (key !== undefined) {
-          const bucket = subscribers.get(encodeKey(key));
-
-          if (bucket === undefined) return;
-
-          for (const q of bucket.queues) Queue.offerUnsafe(q, sig);
-
-          return;
-        }
-
-        for (const bucket of subscribers.values())
-          for (const q of bucket.queues) Queue.offerUnsafe(q, sig);
+        if (key !== undefined) offerTo(encodeKey(key), sig);
+        else for (const keyText of subscribers.keys()) offerTo(keyText, sig);
       }
 
       return live;
     }
 
-    const markFailedInEpoch = () => {
-      state.failedInEpoch = true;
-      state.lingerSeq += 1;
-      state.epoch += 1;
-      addListeners.clear();
-      removeListeners.clear();
+    const failed = new WeakSet<Connection<K>>();
+
+    const failConnection = (conn: Connection<K>, ctrl: AbortController, cause: Cause.Cause<E>) => {
+      if (!conn.open || failed.has(conn)) return;
+
+      failed.add(conn);
+      ctrl.abort();
+      failCauseSubscribers(cause);
     };
 
-    // RETURN_TYPE: preserves explicit MultiplexEmit<K, A, E, Pos> parameter types on to/live/fail.
-    const emitForEpoch = (myEpoch: number): MultiplexEmit<K, A, E, Pos> => ({
-      to: (key, item) => {
-        if (myEpoch !== state.epoch) return;
+    // The one connection all keys share: opened by the first subscriber, closed once the last
+    // has gone for `linger`, and replaced when a subscriber finds it failed.
+    const connection = yield* RcRef.make({
+      acquire: Effect.gen(function* () {
+        const scope = yield* Effect.scope;
+        const ctrl = new AbortController();
 
-        const bucket = subscribers.get(encodeKey(key));
+        const conn: Connection<K> = {
+          addListeners: new Set(),
+          removeListeners: new Set(),
+          fresh: true,
+          open: true,
+        };
 
-        if (bucket === undefined) return;
+        yield* Scope.addFinalizer(
+          scope,
+          Effect.sync(() => {
+            conn.open = false;
+            ctrl.abort();
+          }),
+        );
 
-        for (const q of bucket.queues) Queue.offerUnsafe(q, item);
-      },
-      live: emitLive(myEpoch),
-      fail: (error) => {
-        if (myEpoch !== state.epoch) return;
-
-        markFailedInEpoch();
-
-        if (Option.isSome(state.epochAbort)) state.epochAbort.value.abort();
-
-        failSubscribers(error);
-      },
-    });
-
-    const openEpoch = () => {
-      state.epoch += 1;
-      const myEpoch = state.epoch;
-      state.failedInEpoch = false;
-      addListeners.clear();
-      removeListeners.clear();
-
-      const ctrl = new AbortController();
-      const nextScope = Scope.forkUnsafe(hubScope, "parallel");
-      state.epochScope = Option.some(nextScope);
-      state.epochAbort = Option.some(ctrl);
-
-      return { myEpoch, ctrl, nextScope };
-    };
-
-    const startEpoch = () =>
-      Effect.suspend(() => {
-        const { myEpoch, ctrl, nextScope } = openEpoch();
-
-        const connectEffect = config
+        yield* config
           .connect({
             activeKeys: () => [...subscribers.values()].map((b) => b.key),
-            add: (listener) => {
-              if (myEpoch === state.epoch) addListeners.add(listener);
+            add: (listener) => void conn.addListeners.add(listener),
+            remove: (listener) => void conn.removeListeners.add(listener),
+            emit: {
+              to: (key, item) => {
+                if (conn.open && !failed.has(conn)) offerTo(encodeKey(key), item);
+              },
+              live: emitLive(conn),
+              fail: (error) => failConnection(conn, ctrl, Cause.fail(error)),
             },
-            remove: (listener) => {
-              if (myEpoch === state.epoch) removeListeners.add(listener);
-            },
-            emit: emitForEpoch(myEpoch),
             signal: ctrl.signal,
           })
           .pipe(
-            Scope.provide(nextScope),
-            Effect.catchCause((cause) =>
-              Effect.sync(() => {
-                if (myEpoch !== state.epoch) return;
-
-                markFailedInEpoch();
-                failCauseSubscribers(cause);
-              }),
-            ),
+            Scope.provide(scope),
+            Effect.catchCause((cause) => Effect.sync(() => failConnection(conn, ctrl, cause))),
+            Effect.forkIn(scope, { startImmediately: true }),
           );
 
-        return Effect.forkIn(connectEffect, nextScope, { startImmediately: true }).pipe(
-          Effect.provideContext(hubContext),
-          Effect.asVoid,
-        );
-      });
+        return conn;
+      }),
+      idleTimeToLive: lingerMs > 0 ? Duration.millis(lingerMs) : undefined,
+    });
 
-    const reserveLingerSeq = () => {
-      const seq = state.lingerSeq + 1;
-      state.lingerSeq = seq;
+    yield* Scope.addFinalizer(
+      hubScope,
+      Effect.sync(() => {
+        const queues = [...subscribers.values()].flatMap((b) => [...b.queues]);
+        subscribers.clear();
 
-      return seq;
-    };
-
-    const scheduleLingerClose = () =>
-      Effect.suspend(() => {
-        const myLinger = reserveLingerSeq();
-
-        const timer = Effect.sleep(Duration.millis(lingerMs)).pipe(
-          Effect.andThen(
-            Effect.suspend(() =>
-              myLinger === state.lingerSeq && subscribers.size === 0 ? closeEpoch : Effect.void,
-            ),
-          ),
-          Effect.forkIn(hubScope),
-          Effect.provideContext(hubContext),
-        );
-
-        return Effect.map(timer, (fiber) =>
-          Effect.sync(() => {
-            state.lingerFiber = Option.some(fiber);
-          }),
-        ).pipe(Effect.flatten);
-      });
+        for (const q of queues) Queue.endUnsafe(q);
+      }),
+    );
 
     const registerSubscriber = (
       key: K,
@@ -313,58 +195,65 @@ export const multiplexHub = <K = never, A = never, E = never, Pos = never, R = n
       queue: Queue.Queue<A | FeedSignal<Pos>, E | Cause.Done>,
     ) => {
       const existing = subscribers.get(keyText);
-      const wasFirstForKey = existing === undefined;
 
       if (existing === undefined) subscribers.set(keyText, { key, queues: new Set([queue]) });
       else existing.queues.add(queue);
 
-      return { wasFirstForKey };
+      return existing === undefined;
     };
 
     const unregisterSubscriber = (
+      conn: Connection<K>,
       keyText: string,
       queue: Queue.Queue<A | FeedSignal<Pos>, E | Cause.Done>,
     ) => {
       const bucket = subscribers.get(keyText);
 
-      if (bucket === undefined) return { closedLast: false };
+      if (bucket === undefined) return;
 
       bucket.queues.delete(queue);
 
-      if (bucket.queues.size === 0) {
-        subscribers.delete(keyText);
+      if (bucket.queues.size > 0) return;
+      subscribers.delete(keyText);
 
-        if (!state.failedInEpoch) for (const listener of removeListeners) listener(bucket.key);
-      }
-
-      return { closedLast: subscribers.size === 0 };
+      if (conn.open && !failed.has(conn))
+        for (const listener of conn.removeListeners) listener(bucket.key);
     };
+
+    // A failed connection is dropped from the cache once, so its last release closes it at once
+    // (no linger) and the next subscriber opens a fresh one.
+    const replaced = new WeakSet<Connection<K>>();
+
+    const replace = (conn: Connection<K>) =>
+      Effect.suspend(() => {
+        if (!failed.has(conn) || replaced.has(conn)) return Effect.void;
+        replaced.add(conn);
+
+        return RcRef.invalidate(connection);
+      });
+
+    const liveConnection = Effect.flatMap(RcRef.get(connection), (conn) =>
+      failed.has(conn)
+        ? Effect.andThen(replace(conn), RcRef.get(connection))
+        : Effect.succeed(conn),
+    );
 
     const hub: MultiplexHub<K, A, E, Pos> = {
       stream: (key) =>
         Stream.callback<A | FeedSignal<Pos>, E>((queue) =>
           Effect.gen(function* () {
             const keyText = encodeKey(key);
-            const { wasFirstForKey } = registerSubscriber(key, keyText, queue);
+            const firstForKey = registerSubscriber(key, keyText, queue);
+            const conn = yield* liveConnection;
 
-            yield* cancelLinger();
-
-            const isStaleEpoch = state.failedInEpoch || Option.isNone(state.epochScope);
-
-            if (state.failedInEpoch && Option.isSome(state.epochScope)) yield* closeEpoch;
-
-            if (isStaleEpoch) yield* startEpoch();
-            else if (wasFirstForKey) for (const listener of addListeners) listener(key);
+            if (conn.fresh) conn.fresh = false;
+            else if (firstForKey) for (const listener of conn.addListeners) listener(key);
 
             yield* Effect.addFinalizer(() =>
-              Effect.gen(function* () {
-                const { closedLast } = unregisterSubscriber(keyText, queue);
-
-                if (!closedLast) return;
-
-                if (state.failedInEpoch || lingerMs <= 0) yield* closeEpoch;
-                else yield* scheduleLingerClose();
-              }),
+              Effect.andThen(
+                Effect.sync(() => unregisterSubscriber(conn, keyText, queue)),
+                replace(conn),
+              ),
             );
           }),
         ),
