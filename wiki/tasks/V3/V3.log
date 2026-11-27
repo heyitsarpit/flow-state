@@ -621,3 +621,7 @@ note 2026-11-27T18:14:00Z
 note 2026-11-27T18:33:15Z
     T25 req fix round 3 handed over at 3ae32cd3f (P5.task ae29ee38c): 30 red tests, 86+37 pins, check 0/0. Routed to
     lean re-review 3 (1 blind sidecar).
+
+note 2026-11-27T18:44:43Z
+    T25 req re-review 3 (3e8e78a19): ISSUES (2 tiny blockers: i.path.includes & streams.test-d.ts paired-refusals).
+    Routed to quick fix round 4.
