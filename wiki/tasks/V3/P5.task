@@ -1016,7 +1016,7 @@ tasks
               T1–T6, T13, T15).
     T132
         title       Construction trust: intake
-        status      review
+        status      in_progress
         priority    high
 
 
@@ -1137,7 +1137,7 @@ tasks
             loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
-        status      review
+        status      in_progress
         priority    high
         blocked_by  [@task.V3.T131, @T132]
         satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
@@ -1289,3 +1289,42 @@ tasks
               (`hasSafeSchemaChain` + sparse arrays), single-read intake in
               `src/contract.ts`/`src/fragment-ports.ts`/`src/definition.ts`, and
               `src/host/driver.ts`+`src/host/runtime.ts` stop/boot defect paths.
+        comment     2026-11-27T07:10:49Z
+            Close re-review (65ea92835, handoff 4b6d8c2ac): ISSUES (6 blockers, 0 drift). Gates at 65ea92835: nub run
+            check (0/0), lint:rules (12/12), tests/types (244/244), targeted runtime (274/274), rg 0 Task IDs/outside
+            imports; ~flow-state/{Story,Subject,Config} kept per ruling. Blockers (all Flow root-cause; verified red
+            with bun repros):
+            1) `src/machine.ts:130-149,170-172,236-237,278-279,351-352,448-450` (B1/B2, lost ending): `compileReady`
+               decodes `C.slot.change`/`P.prop.change` `spec` up to 3x
+               (`reactionKinds`/`reactionFindings`/`reactionOf`); a 1-shot getter throwing on read 2 is dropped at line
+               172 and falls back to `event: undefined` at line 450, compiling silently and losing the reaction at
+               runtime. Missed: no 1-shot `.change` getter runtime test.
+            2) `src/host/check.ts:80-99,134-159` (B4, wrong/doubled ending): `runMatch` indexes `cases[tag]` without
+               `Object.hasOwn` (`$match({_tag:"toString"},{})` returns `"[object Undefined]"`) and passes unlifted
+               `value` to `handler(value)` (double-reads `$match` getters); `caseDoor`
+               (`GuardOutcome.Denied`/`ReadRow.*`) skips `lift` (losing throwing-getter `cause` inside Schema error) and
+               `isPlainArg` accepts `Map`/`Set` (`Denied(new Map())` returns `{_tag:"Denied"}`). Missed:
+               `doors.test.ts:461` checked only `null`.
+            3) `src/host/actor-handle.ts:170-172` + `src/host/emits.ts:38-57,76-80` (B4, Runtime crash): `onEmit`
+               accepts `null`/trapped Proxies unread; `handlerAt` indexes outside `Result.try`, so the next emit crashes
+               `driver.drainInbox` and calls `stop(defect)`. Missed: `surface.test.ts` never emitted
+               after `onEmit(hostile)`.
+            4) `src/host/runtime.ts:405,506-508` (B4, untyped Die / lost forget): `boot` yields `driver.ended`
+               (`Exit.die`) on a `step()` defect instead of `FlowError` in `E`; `dispose({forget:true})` aborts at
+               `tryInput` if `admit` throws, skipping `close.join` (`cleared=0`, Scope leaked). Missed: tests threw
+               `admit` in `Boot` only, not `step()` or `dispose`.
+            5) `src/fragment.ts:288-316` (@spec.Types.R11): `fragmentOf` wraps `body` in `rooted` before `compiledFrom`,
+               so `trait`/`subroutine(..., null)` throws `Defect(BodyThrew)` after `declareFragment` instead of
+               `WrongKind` at `["body"]`. Missed: only `machine()` tested bad `body`.
+            6) `src/host/wiring.ts:157-161` + `src/host/runtime.ts:464-466` (B1/@spec.Operations.R10): `ownRef` reads
+               `ref.machine` twice and `ensureActor` once before `actorIdOf` checks `madeOf("ref")`, throwing
+               `CallFailed` on `ensureActor(null)` and reading `fakeRef.machine` 3x. Missed: ref hostile tests checked
+               `actorIdOf` directly. Nits: `src/core/boundary.ts:448-461` `cachedDecoder` cache key ignores
+               `onExcessProperty:"preserve"` / `errors:undefined`; `src/definition.ts:502` `freezeData(raw)` reads array
+               getters 2x via `at[i]`; `src/made.ts:129-187` `sealed`/`frozen` leaves nested pre-frozen `Map`/`Set`,
+               `SubMap`, and `Date` mutable, and `madeOf` skips `isFrozen`; `src/construction.ts:104-146` &
+               `src/construction-events.ts:40-46` silently treat invalid `Flow.state` args and `Flow.uncertain(new
+               Map())` as empty. Sidecars (2 flash): S1 Blind (6) 5 accepted (#1-5), 1 -> nit (#6 `freezeData`); S2
+               Adversary (6) 2 accepted (#1, #6), 3 -> nit (#2 `freezeData`, #3 `cachedDecoder`, #5 `sealed`), 1
+               rejected/nit (#4 `Symbol.for` proto spoof — intentional cross-copy `Q6` trade-off, `isFrozen` alignment
+               nit). Plan outcomes (@plan.Diagnostics.O1, @plan.Runtime.O1): Partial (blocked by 1-6).
