@@ -318,19 +318,22 @@ open
         Reverse: non-zero default linger, or keeping `multiplex` strictly as a userland pattern in docs.
         outcome  A: ships beside `Feed` with `linger: 0` default.
 
-    Q5  **Silent-loop prevention across `Live` with zero data (`Q1 A`)** [open: 2026-11-27; recommend A]: under `Q1 A`, 
+    Q5  **Silent-loop prevention across `Live` with zero data (`Q1 A`)** [decided: user 2026-11-27]: under `Q1 A`,
         if a server connects (`Feed.live() -> Live`) and then hangs with ZERO data frames until `Alarm.StreamIdle`,
         resetting `reconnectAttempt` immediately on entering `Live` would loop `Live -> Silent -> Reconnecting -> Live`
-        forever without ever delivering `failure.Silent`. Reset `reconnectAttempt`, `reconnectSeries`, and
-        `reconnectCause` ONLY once real data or `catchUp` progress arrives in `Live` (A), OR reset immediately on
-        entering `Live` (B)?
+        forever without ever delivering `failure.Silent`.
+        Why: resetting `reconnectAttempt`, `reconnectSeries`, and `reconnectCause` only once real data or `catchUp`
+        progress arrives in `Live` stops silent-connect loops so `failure.Silent` fires once the schedule exhausts.
+        Reverse: resetting reconnect counters immediately on entering `Live`.
+        outcome  A: reset `reconnectAttempt`/`reconnectSeries`/`reconnectCause` in `Live` only on data/catch-up.
 
-    Q6  **`"latest"` bookmark `heard` flag on reload** [open: 2026-11-27; recommend B]: `@plan.Operations.O4` (line 
-        341) and `@plan.Persistence.O2` (line 68) include `heard` on `"latest"` bookmarks (so an unchanged post-reload
-        confirmation avoids overwriting restored drafts, per `@plan.Persistence.O2` line 63), whereas `Streams` R4
-        resets `row.value = undefined` on every disconnect/reload. Omit `heard` so every post-reload `"latest"` frame
-        fires `outcomes.value` and amend both Plans (A), OR keep `heard` (`Equal.equals` suppressing unchanged
-        post-reload `value` once) per both Plans (B)?
+    Q6  **`"latest"` bookmark `heard` flag on reload** [decided: user 2026-11-27]: `@plan.Operations.O4` (line
+        341) and `@plan.Persistence.O2` (line 68) include `heard` on `"latest"` bookmarks so an unchanged post-reload
+        confirmation avoids overwriting restored drafts (`@plan.Persistence.O2` line 63).
+        Why: retaining `heard` (`Equal.equals` suppressing unchanged post-reload `value` once) stays aligned with both
+        Plans without amending them.
+        Reverse: omitting `heard` and amending `@plan.Operations.O4` and `@plan.Persistence.O2`.
+        outcome  B: retain `heard` on `"latest"` bookmarks to suppress unchanged `outcomes.value` re-firing on reload.
 
 model
     StreamsModel = Streams contract, session, target, release, alarm, and bookmark types.
@@ -761,14 +764,14 @@ coverage
     @R1    enforced_by [@I11]                         proven_by [@T5, @T6]
     @R2    enforced_by [@I11]                         proven_by [@T5, @T6]
     @R3    enforced_by [@I1, @I2, @I4, @I6]           proven_by [@T1, @T2, @T4]
-    @R4    enforced_by [@I5, @I8]                                                  open_by [@Q6]
+    @R4    enforced_by [@I5, @I8]                     proven_by [@T1, @T4, @T7]
     @R5    enforced_by [@I1, @I11]                    proven_by [@T1, @T3, @T4]
     @R6    enforced_by [@I1, @I2]                     proven_by [@T1, @T4, @T7]
     @R7    enforced_by [@I2, @I3, @I4]                proven_by [@T1, @T4, @T7]
-    @R8    enforced_by [@I2, @I9, @I10]                                            open_by [@Q5]
+    @R8    enforced_by [@I2, @I9, @I10]               proven_by [@T1, @T4]
     @R9    enforced_by [@I1, @I4, @I5, @I8]           proven_by [@T1, @T2, @T3]
     @R10   enforced_by [@I4, @I5, @I6, @I10, @I11]    proven_by [@T3]
-    @R11   enforced_by [@I7]                                                       open_by [@Q6]
+    @R11   enforced_by [@I7]                          proven_by [@T1, @T4, @T7]
     @R12   enforced_by [@I7, @I8]                     proven_by [@T1, @T4, @T7]
     @R13   enforced_by [@I11]                         proven_by [@T1, @T4, @T5]
     @R14   enforced_by [@I10]                         proven_by [@T1, @T4, @T5]
