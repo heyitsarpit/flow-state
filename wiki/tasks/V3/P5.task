@@ -318,6 +318,34 @@ tasks
               (`file-scope.ts:7-23` exempts tests) and kept `idleGraceMs` vs `streamIdleGrace` as naming alignment; S-B
               accepted (`Inverted` noted as pre-build placeholder like `host-world.test-d.ts:2`, while `Feed.*`
               `paired-refusals` and `Feed.more`/`gone` fields block).
+        comment     2026-11-27T18:03:31Z
+            Re-review 1 blockers resolved in commit ae7f93fff (0 src edits; all red checks, fixtures, and PT7
+            pins verified):
+            - **Rulings applied:** `RuntimeDefaults.streamIdleGrace` (@spec.Streams R8, not `idleGraceMs`); internal
+              `StreamTarget.StoreListen` + `openStoreListen` on `code:packages/flow-state-v3/src/host/internals.ts` (not
+              public API) with tagged `Entity.delta`/`row`/`delete` frames.
+            - **Harness & proof fixes:** unwrapped `encodeCanonical` `Result` before `Fake.storage.put`; added
+              `.checkpoint("after")` & `SensorsFake`; switched to `Evidence.InvalidUpdate`; fixed `Waiting`
+              (`tabClock` + `TestClock`, zero `Refetch`), `T1` depth-4 BFS equivalence, `bfcache` (`tabClock` +
+              `PageResume` + `streamIdleGrace`), `DeliveryDenied` reload, `Feed.multiplex`
+              (`epoch`/`linger`/`ai-error`), `UnencodableValue`, `position` `signatureOf`, and
+              `MockWebSocket` narrowing.
+            - **Catalog & PT7 parity:** kept existing machines in all 7 forked apps + populated `samplesOf`
+              `failures`/`values`; extracted `code:packages/flow-state-v3/fixtures/chat/pending/presence.ts`; added
+              `DuplicateSession`, `UnplacedStream`, `presence-dropped` (`drop.at`), `ask` +
+              `catchUp`/`missed`/`ReleaseOverdue`, `Collaborators` save race, `wiped-on-release`, `.disposeRuntime()`;
+              fixed `Feed.more` (`next`), `Feed.gone` (`reason`), `Fake.stream`/`Feed.*` positive `expectTypeOf`
+              (`paired-refusals`), and `isWriteRow` pins; stripped `Q*`/`Step-11` from test titles.
+            - **Builder hand-over:** implement `stream()`, `Feed.*`, pure core FSM, host runtime/SSE/AI/multiplex
+              adapters, `Fake.stream`, `FORMAT = 8` bookmarks, post-`publish()` `AckStreamPull`, and
+              `code:packages/flow-state-v3/src/host/internals.ts` exports (`StreamTarget`, `openStoreListen`,
+              `isWriteRow`, `buildRuntime`, `PageResume`, `tabClock`). Then flip `INVERTED` & remove `T25 builds`
+              directives in `code:packages/flow-state-v3/tests/types/streams.test-d.ts`, promote `pending/`, and drop
+              `pending` ignores in `code:vite.config.ts` and `code:packages/flow-state-v3/tsconfig.json`.
+            - **Baseline:** `0/30` red (`FLOW_PENDING=1`: `4+6+2+4+6+8`), 12 fixture files (7 apps), `92`
+              `@ts-expect-error` (`53` `T25 builds`) + `33` `expectTypeOf` + `8` `INVERTED` pins (`261/261`
+              `tests/types/`, `0` `paired-refusals` on permanent pins), `0` non-TS lint errors across all 19 files, `nub
+              run check` `0/0`, `nub run test` `27,641` pass / `53` @task.V3.T154 fails.
     T24
         title       Entity store
         status      draft
