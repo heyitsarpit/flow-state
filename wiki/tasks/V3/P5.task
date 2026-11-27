@@ -277,6 +277,47 @@ tasks
               `@ts-expect-error` + `9` `expectTypeOf` + `8` `Inverted` pins (`260/260` `tests/types/`), `0` non-TS lint
               issues on 17 pending files, `nub run check` `0/0`, `nub run test` `27,640` pass / `53` baseline
               @task.V3.T154 fails.
+        comment     2026-11-27T17:37:45Z
+            ISSUES (re-review 1) on `a38cc33ab` (`2456e6808`): rulings (`ignoreAbort`, `home` `"latest"` +
+            `Feed.multiplex`, `runRules`, stripped fixture Spec IDs) landed cleanly, and `FLOW_PENDING=1` fails `0/30`
+            cleanly (`tests/types/` `260/260`, `nub run check` `0/0`), **but** remaining test/type/harness defects still
+            block build/close (`vp lint --no-ignore` still checks `1/18` files; `vite.config.ts:414`).
+
+            - **Test/harness mismatches (`test`):** `persistence-and-store-listen.test.ts:231-242,310-331` passes raw
+              `Result` from `encodeCanonical` (`codec.ts:354`) to `Fake.storage.put` (`fake.ts:1145`); `:337` reads
+              `run.checkpoints["after"]` with zero checkpoints; `step11-fixtures.test.ts:127-130,155-158` omits
+              `SensorsFake` required by `homeLiveReadingsApp` (`reads.ts:12`); `contract-and-intake.test.ts:479` &
+              `persistence-and-store-listen.test.ts:537` expect `CATALOG`/`Reported` `"InvalidUpdate"` instead of
+              `Evidence.InvalidUpdate` (`evidence-of.ts:245`, @spec.Streams `R16`); `:438-548` invents unspecified
+              `internals.openStoreListen` + untagged deltas; `adapters-sse-ai-multiplex.test.ts:395,411,414,436,439,440`
+              uses `?.(` on non-nullish `MockWebSocket` getters (`typescript/no-unnecessary-condition`);
+              `fsm-oracle-and-bfcache.test.ts:379` uses `RuntimeDefaults.idleGraceMs` vs @spec.Streams `R8`
+              `streamIdleGrace` (`defaults.ts:34-42`) and mixes `vi.useFakeTimers()` + DOM globals with
+              `Effect.yieldNow` instead of `tabClock` + `PageResume`.
+            - **Contradictions & hollow Spec checks (`test`):** `session-fsm-and-outcomes.test.ts:176-328` calls
+              `Def.E.Refetch()` (`303`) while claiming `"(no Refetch reset)"` and asserting `openedAttempts` `2` /
+              `Flapping` (contradicts `R6` reset); `fsm-oracle-and-bfcache.test.ts:19-252` runs a toy BFS and a 1-step
+              `Story` with zero depth-4 runtime trace equivalence (`T1`), and `:361-381` never proves `idleGraceMs`
+              re-arms `Alarm.StreamIdle`; `session-fsm-and-outcomes.test.ts:786-812` appends `seq: 3` after denied `seq:
+              2` before `.reload()`, masking `DeliveryDenied` advance; `adapters-sse-ai-multiplex.test.ts:276,436-475`
+              skips hub `epoch` fence (`signal.aborted` returns early), proves no `linger` bypass (`Ref.set` in
+              `connect`), nor checks `reason: "ai-error"`; `UnencodableValue`
+              (`persistence-and-store-listen.test.ts:258`) skips write proof and `signatureOf`
+              (`contract-and-intake.test.ts:485-515`) never isolates `position` alone.
+            - **Type pins (`test`):** `tests/types/streams.test-d.ts:861,866-869,892-895` passes `Feed.more` `cursor` vs
+              @spec.Streams `next` (`365`) and omits required `Feed.gone` `reason` (`367`); `858-899` lacks positive
+              `expectTypeOf` pins so `paired-refusals` will fail after deleting `36` `T25 builds` lines; `506-520`
+              defers `8` `Inverted` `@ts-expect-error`s; `534-689` directive spacing risks `TS2578`; `isWriteRow` has 0
+              type pins (`T5`).
+            - **Fixtures & catalog (`fixture`):** All 7 pending fixtures fork apps dropping existing machines with empty
+              `failures`/`values` in `samplesOf`; `step11-fixtures.test.ts:192-230` skips `presence-dropped` `drop.at`,
+              `Collaborators`/`save`/`cleared-in-place` vs `wipe`; `speakerIgnoreAbortDisposeStory` (`303`) lacks
+              `.disposeRuntime()`; `draftCollaborateAndSaveStory:336-337` doesn't race `save`; `chat` skips `ask` +
+              `catchUp`/`missed`/`ReleaseOverdue`; `Q*`/`Step-11` tags remain in pending test names.
+            - **Sidecar dispositions:** S-A (blind) accepted except rejected `no-unknown` on `.test.ts`
+              (`file-scope.ts:7-23` exempts tests) and kept `idleGraceMs` vs `streamIdleGrace` as naming alignment; S-B
+              accepted (`Inverted` noted as pre-build placeholder like `host-world.test-d.ts:2`, while `Feed.*`
+              `paired-refusals` and `Feed.more`/`gone` fields block).
     T24
         title       Entity store
         status      draft
