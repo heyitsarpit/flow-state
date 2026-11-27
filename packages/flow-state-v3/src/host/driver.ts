@@ -1,5 +1,5 @@
 import { asItIs, makeFreezer } from "../core/frozen.ts";
-import { Cause, Clock, Context, Deferred, Duration, Effect, Exit, Option, Result } from "effect";
+import { Clock, Context, Deferred, Duration, Effect, Exit, Option, Result } from "effect";
 import { admitted } from "../core/intake.ts";
 import { RuntimeDefaults, TIMER_LIMIT_MS } from "../core/defaults.ts";
 import { makeScheduleSteps } from "./owners/schedule-steps.ts";
@@ -10,7 +10,7 @@ import type { Values } from "../core/compiled.ts";
 import { type CleanupOf, Evidence } from "../core/evidence.ts";
 import { admit, endedBy, isDisposed, isStopped, Verdict } from "../core/life.ts";
 import {
-  CallResult,
+  type CallResult,
   type Env,
   Input,
   type Machines,
@@ -22,9 +22,9 @@ import { Touched } from "../core/tx.ts";
 import { joinScopes, type Scopes } from "../core/scopes.ts";
 import { type CallId, Command, emptyWorld, type StreamTarget, type World } from "../core/world.ts";
 import { flowError, lifeRejection, raise } from "../error.ts";
-import { OutcomeFailure, OutcomeUnknown, tagOf } from "../flow.ts";
 import { makeEdge } from "./edge.ts";
-import { defectCause, Ending, judge, type Owner, sleepUntil } from "./owners/owners.ts";
+import { Ending, type Owner, sleepUntil } from "./owners/owners.ts";
+import { resultOf, sourceEndOf } from "./call-result.ts";
 import { workOfCall } from "../core/call-work.ts";
 import { ConnectionRestored, Host, type Platform } from "./host.ts";
 import { streamCatchUpEffect, streamPullEffect, type StoreListenerCallbacks } from "./streams.ts";
@@ -39,32 +39,6 @@ export const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   // SAFETY: the boot provides every service the machines' contracts list, which is every `R` a caller names.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- services are erased in Compiled and the Runtime, and provided by the Runtime's fibers
   effect as Effect.Effect<A, E>;
-
-/**
- * How a call ended, as the core hears it: Flow's own marks, then a plain error as a failure; an
- * interrupted call is Interrupted, its cleanup's failure being its Owner's. A write's
- * `Cause.TimeoutError` is unknown, since a write that timed out may still have happened; a read's
- * is a failure like any other.
- */
-// FLOW_STATE_ALLOW_UNKNOWN: a call's value and error are the contract's own.
-const resultOf = (kind: "read" | "write") => (ending: Ending<unknown>) =>
-  Ending.$match(ending, {
-    Done: ({ value }) => CallResult.Success({ value }),
-    Died: (died) => CallResult.Defect({ cause: defectCause(died) }),
-    Interrupted: () => CallResult.Interrupted(),
-    Failed: ({ error }) => {
-      if (error instanceof OutcomeUnknown)
-        return CallResult.Unknown({ reason: tagOf(error.error), error: error.error });
-
-      if (error instanceof OutcomeFailure)
-        return CallResult.Failure({ reason: tagOf(error.error), error: error.error });
-
-      if (kind === "write" && Cause.isTimeoutError(error))
-        return CallResult.Unknown({ reason: "TimeoutError", error });
-
-      return CallResult.Failure({ reason: tagOf(error), error });
-    },
-  });
 
 /**
  * The one impure loop: it owns the world, runs each step, and performs the step's commands with
@@ -302,21 +276,15 @@ export const makeDriver = (options: {
             from,
             attempt,
             (items, ack) => input(Input.StreamBatch({ session, generation, call: id, items, ack })),
-            (exit) => {
-              const { ending } = judge(exit);
+            (exit) =>
+              Option.match(sourceEndOf(exit), {
+                onNone: () => false,
+                onSome: (result) => {
+                  input(Input.StreamEnded({ session, generation, call: id, result }));
 
-              if (Ending.$is("Interrupted")(ending)) return false;
-              input(
-                Input.StreamEnded({
-                  session,
-                  generation,
-                  call: id,
-                  result: resultOf("read")(ending),
-                }),
-              );
-
-              return true;
-            },
+                  return true;
+                },
+              }),
           ),
         );
       },
