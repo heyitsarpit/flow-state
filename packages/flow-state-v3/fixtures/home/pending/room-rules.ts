@@ -34,8 +34,8 @@ export const RuledSensor = Sensor.rules(({ E, turn }) => ({
 }));
 
 /**
- * Rules for `Home/Room`: online rooms keep a positive target temperature, and `Connected` lands in
- * `ONLINE` reading the house's current mode context.
+ * Rules for `Home/Room`: online rooms keep a finite non-negative target temperature, and `Connected`
+ * lands in `ONLINE` reading the house's current mode context.
  *
  * On promotion, chain `.rules(roomRules)` directly onto `RoomMachine` in `machines/room.ts` and
  * pass `runRules` to `probesStory` in `stories/fragments.ts`.
@@ -44,7 +44,7 @@ export const roomRules = rules(Room, ({ S, E, turn }) => ({
   invariants: {
     ValidTarget: {
       in: S.ONLINE,
-      check: ({ memory }) => memory.target > 0,
+      check: ({ memory }) => Number.isFinite(memory.target) && memory.target >= 0,
     },
   },
   turns: {

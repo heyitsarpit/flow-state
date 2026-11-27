@@ -45,10 +45,10 @@ import { runRules } from "../../../fixtures/rules.ts";
 import * as rulesModule from "../../rules/rules.ts";
 import { loose } from "../../../src/test/loose.ts";
 
-const faultOf = (run: Promise<unknown>) =>
+const faultOf = <A>(run: Promise<A>) =>
   run.then(
     () => undefined,
-    (fault: unknown) => fault,
+    (fault: Error) => fault,
   );
 
 // Planted faulty Stepper kept strictly in tests/ rather than fixtures/.
@@ -223,7 +223,8 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
         AlphaInv: () => false,
       },
       turns: {
-        FirstTurn: turn({ on: E.Typed, check: () => false }),
+        ZebraTurn: turn({ on: E.Typed, check: () => false }),
+        AlphaTurn: turn({ on: E.Typed, check: () => false }),
       },
     }));
 
@@ -241,10 +242,12 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
       BrokenOrder.rules.AlphaInv["~rule"],
       BrokenOrder.rules.ZebraInv["~rule"],
       BrokenOrder.rules.AlphaInv["~rule"],
-      BrokenOrder.rules.FirstTurn["~rule"],
+      BrokenOrder.rules.ZebraTurn["~rule"],
+      BrokenOrder.rules.AlphaTurn["~rule"],
       BrokenOrder.rules.ZebraInv["~rule"],
       BrokenOrder.rules.AlphaInv["~rule"],
-      BrokenOrder.rules.FirstTurn["~rule"],
+      BrokenOrder.rules.ZebraTurn["~rule"],
+      BrokenOrder.rules.AlphaTurn["~rule"],
     ]);
   });
 
@@ -428,7 +431,7 @@ describe("Rules V3: Story.rules({ expectBroken, off }) switching and Validation"
       props: { value: 5, min: 0, max: 20, step: 1, disabled: false },
       runRules,
     })
-      .rules({ expectBroken: [RuledStepper.rules.NeverRepeatsWhenDisabled] })
+      .rules({ expectBroken: [RuledStepper.rules.PressOnlyWhenEnabled] })
       .send(Stepper.E.Press({ direction: 1, size: "step" }))
       .advance("400 millis");
 

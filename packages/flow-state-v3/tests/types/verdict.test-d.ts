@@ -177,7 +177,7 @@ describe("Verdict, Broken, Expect and verdictOf closed union (Host R8, R11, Rule
     };
 
     expectTypeOf<Parameters<typeof customRule.broken>>().toEqualTypeOf<
-      readonly [run: Testing.StoryRun, index: HostRunIndex]
+      [run: Testing.StoryRun, index: HostRunIndex]
     >();
 
     // @ts-expect-error Host R8: verdictOf is unbuilt; delete this line when it types

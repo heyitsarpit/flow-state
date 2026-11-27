@@ -44,10 +44,10 @@ import { runRules } from "../../../fixtures/rules.ts";
 import { cli } from "../../cli/run.ts";
 import { loose } from "../../../src/test/loose.ts";
 
-const faultOf = (run: Promise<unknown>) =>
+const faultOf = <A>(run: Promise<A>) =>
   run.then(
     () => undefined,
-    (fault: unknown) => fault,
+    (fault: Error) => fault,
   );
 
 // Planted faulty Stepper for verdict tests: Typed enters HOLD_DELAY instead of staying IDLE.
@@ -1006,29 +1006,42 @@ describe("Host R13: CLI flow story run exit table, JSON status, and flow trace v
       expect(traceFail.stdout).toContain("AlwaysOpen");
       expect(traceFail.stdout).toContain("Break");
 
-      const parseStdout = (res: { readonly stdout: string }) =>
-        JSON.parse(res.stdout) as {
-          readonly status: string;
-          readonly data: {
-            readonly events?: ReadonlyArray<{ readonly kind: string }>;
-            readonly summary?: { readonly errors: number };
-          } | null;
-        };
-      const parseAny = (res: { readonly stdout: string; readonly stderr: string }) =>
-        JSON.parse(res.stdout.trim() || res.stderr.trim()) as { readonly status: string };
+      const decodeTracePass = Schema.decodeUnknownSync(
+        Schema.fromJsonString(
+          Schema.Struct({
+            status: Schema.String,
+            data: Schema.Struct({
+              events: Schema.Array(Schema.Struct({ kind: Schema.String })),
+            }),
+          }),
+        ),
+      );
+      const decodeCliStatus = Schema.decodeUnknownSync(
+        Schema.fromJsonString(Schema.Struct({ status: Schema.String })),
+      );
+      const decodeCheckSummary = Schema.decodeUnknownSync(
+        Schema.fromJsonString(
+          Schema.Struct({
+            status: Schema.String,
+            data: Schema.Struct({ summary: Schema.Struct({ errors: Schema.Number }) }),
+          }),
+        ),
+      );
 
       expect(tracePassJson.code).toBe(0);
-      expect((parseStdout(tracePassJson).data?.events ?? []).length).toBeGreaterThan(0);
+      expect(decodeTracePass(tracePassJson.stdout).data.events.length).toBeGreaterThan(0);
       expect(passJson.code).toBe(0);
-      expect(parseStdout(passJson).status).toBe("completed");
+      expect(decodeCliStatus(passJson.stdout).status).toBe("completed");
       expect(failRuleJson.code).toBe(1);
-      expect(parseStdout(failRuleJson).status).toBe("failed");
+      expect(decodeCliStatus(failRuleJson.stdout).status).toBe("failed");
       expect(unfinishedJson.code).toBe(1);
-      expect(parseStdout(unfinishedJson).status).toBe("incomplete");
+      expect(decodeCliStatus(unfinishedJson.stdout).status).toBe("incomplete");
       expect(faultJson.code).toBe(2);
-      expect(parseAny(faultJson).status).toBe("failed");
+      expect(decodeCliStatus(faultJson.stdout.trim() || faultJson.stderr.trim()).status).toBe(
+        "failed",
+      );
       expect(checkJson.code).toBe(0);
-      expect(parseStdout(checkJson).data?.summary?.errors).toBe(0);
+      expect(decodeCheckSummary(checkJson.stdout).data.summary.errors).toBe(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

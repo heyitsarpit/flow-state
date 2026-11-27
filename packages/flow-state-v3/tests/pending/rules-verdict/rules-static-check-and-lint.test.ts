@@ -3,8 +3,34 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { cli } from "../../cli/run.ts";
+
+const CheckFinding = Schema.Struct({ reason: Schema.String, severity: Schema.String });
+
+const BadCheckJson = Schema.fromJsonString(
+  Schema.Struct({
+    data: Schema.Struct({
+      summary: Schema.Struct({ errors: Schema.Number }),
+      apps: Schema.Array(Schema.Struct({ findings: Schema.Array(CheckFinding) })),
+    }),
+  }),
+);
+
+const AppsCheckJson = Schema.fromJsonString(
+  Schema.Struct({
+    data: Schema.Struct({
+      apps: Schema.Array(Schema.Struct({ findings: Schema.Array(CheckFinding) })),
+    }),
+  }),
+);
+
+const LintJson = Schema.fromJsonString(
+  Schema.Struct({
+    diagnostics: Schema.Array(Schema.Struct({ code: Schema.String, filename: Schema.String })),
+  }),
+);
 
 const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -62,17 +88,7 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       expect(badChecked.stdout).toContain("CheckRules/Sub");
 
       expect(badJson.code).toBe(1);
-      const parsedBad = JSON.parse(badJson.stdout) as {
-        readonly data: {
-          readonly summary: { readonly errors: number };
-          readonly apps: ReadonlyArray<{
-            readonly findings: ReadonlyArray<{
-              readonly reason: string;
-              readonly severity: string;
-            }>;
-          }>;
-        };
-      };
+      const parsedBad = Schema.decodeUnknownSync(BadCheckJson)(badJson.stdout);
       expect(parsedBad.data.summary.errors).toBeGreaterThanOrEqual(4);
       expect(
         parsedBad.data.apps[0]?.findings.every(
@@ -91,16 +107,7 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       expect(safeChecked.stdout).not.toContain("LikelyStuck");
 
       expect(safeJson.code).toBe(0);
-      const parsedSafe = JSON.parse(safeJson.stdout) as {
-        readonly data: {
-          readonly apps: ReadonlyArray<{
-            readonly findings: ReadonlyArray<{
-              readonly reason: string;
-              readonly severity: string;
-            }>;
-          }>;
-        };
-      };
+      const parsedSafe = Schema.decodeUnknownSync(AppsCheckJson)(safeJson.stdout);
       expect(
         parsedSafe.data.apps[0]?.findings.some(
           (f) => f.reason === "RuleSubjectUnreachable" && f.severity === "warning",
@@ -194,16 +201,7 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
       ]);
       expect(checked.code).toBe(0);
       expect(checked.stdout).toContain("RulesBypassed");
-      const parsedJson = JSON.parse(checkedJson.stdout) as {
-        readonly data: {
-          readonly apps: ReadonlyArray<{
-            readonly findings: ReadonlyArray<{
-              readonly reason: string;
-              readonly severity: string;
-            }>;
-          }>;
-        };
-      };
+      const parsedJson = Schema.decodeUnknownSync(AppsCheckJson)(checkedJson.stdout);
       expect(
         parsedJson.data.apps.some((a) =>
           a.findings.some((f) => f.reason === "RulesBypassed" && f.severity === "warning"),
@@ -280,9 +278,7 @@ describe("Types.spec lint rules: flow-state/no-bare-export and flow-state/rules-
         timeout: 60_000,
       });
 
-      const parsed = JSON.parse(lint.stdout) as {
-        readonly diagnostics: ReadonlyArray<{ readonly code: string; readonly filename: string }>;
-      };
+      const parsed = Schema.decodeUnknownSync(LintJson)(lint.stdout);
 
       const badCodes = parsed.diagnostics
         .filter((d) => d.filename.endsWith("bad-rules.ts"))
