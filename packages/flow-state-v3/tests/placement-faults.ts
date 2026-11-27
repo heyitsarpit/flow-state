@@ -27,8 +27,8 @@ export const placementFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/issues-of.ts",
-        find: "      .filter(([call]) => !world.alarms.has(alarmKey(Alarm.Release({ call }))))",
-        replace: "      .filter(([call]) => call !== alarmKey(Alarm.Release({ call })))",
+        find: "    if (Releasing.$is(\"Read\")(rel) && !world.alarms.has(alarmKey(Alarm.Release({ call }))))",
+        replace: "    if (Releasing.$is(\"Read\")(rel) && call !== alarmKey(Alarm.Release({ call })))",
       },
     ],
   },
@@ -39,7 +39,7 @@ export const placementFaults: ReadonlyArray<Fault> = [
     rule: "Operations R8, I11",
     edits: [
       {
-        file: "src/core/entry-releases.ts",
+        file: "src/core/releases.ts",
         find: "    tx.dropReleasing(call);\n",
         replace: "",
       },
@@ -52,7 +52,7 @@ export const placementFaults: ReadonlyArray<Fault> = [
     rule: "Operations I22",
     edits: [
       {
-        file: "src/core/entry-releases.ts",
+        file: "src/core/releases.ts",
         find: "    tx.clearAlarm(Alarm.Release({ call }));\n",
         replace: "",
       },
@@ -65,8 +65,8 @@ export const placementFaults: ReadonlyArray<Fault> = [
     rule: "Operations R8, Releases",
     edits: [
       {
-        file: "src/core/entry-releases.ts",
-        find: "        tx.command(Command.Interrupt({ call }));\n",
+        file: "src/core/releases.ts",
+        find: "    tx.command(Command.Interrupt({ call }));\n",
         replace: "",
       },
     ],
@@ -78,8 +78,8 @@ export const placementFaults: ReadonlyArray<Fault> = [
     rule: "Operations Releases (evidence Released)",
     edits: [
       {
-        file: "src/core/entry-releases.ts",
-        find: "    tx.act(Act.ReadReleased({ operation: releasing.operation }));\n",
+        file: "src/core/releases.ts",
+        find: "      tx.act(Act.ReadReleased({ operation: releasing.operation }));\n",
         replace: "",
       },
     ],
@@ -91,7 +91,7 @@ export const placementFaults: ReadonlyArray<Fault> = [
     rule: "Operations Releases (evidence ReleaseOverdue)",
     edits: [
       {
-        file: "src/core/entry-releases.ts",
+        file: "src/core/releases.ts",
         find: "        tx.act(Act.ReleaseOverdue());\n",
         replace: "",
       },

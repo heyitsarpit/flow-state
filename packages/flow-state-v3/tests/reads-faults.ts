@@ -365,9 +365,8 @@ export const readsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/entry-writes.ts",
-        find: "        tx.act(Act.InvalidUpdate({ actor, operation: operation.name }));\n      else for",
-        replace:
-          "        tx.act(Act.InvalidUpdate({ actor, operation: operation.name }));\n      if (isReadWrites(writes)) for",
+        find: "      else for (const { at, ws } of byEntry(writes, actor))",
+        replace: "      if (isReadWrites(writes)) for (const { at, ws } of byEntry(writes, actor))",
       },
     ],
   },

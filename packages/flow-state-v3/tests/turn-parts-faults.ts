@@ -108,8 +108,8 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/serve.ts",
-        find: "      for (const event of front) serveOne(event);",
-        replace: "      for (const event of front) tx.enqueue(event);",
+        find: "front = tx.takeFront())\n      for (const event of front) serveOne(event);",
+        replace: "front = tx.takeFront())\n      for (const event of front) tx.enqueue(event);",
       },
     ],
   },

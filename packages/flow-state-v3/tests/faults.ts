@@ -208,9 +208,9 @@ const planted: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/core/serve.ts",
-        find: "      Refused: ({ code, slot }) => applied(refusalOf(trigger, { code, slot })),",
+        find: "      Refused: ({ code, slot }) => {\n        applied(refusalOf(trigger, { code, slot }));",
         replace:
-          "      Refused: ({ code, slot }) => {\n        tx.act(Act.Turned({ actor: incarnation.actor, event: tag, from: incarnation.state, to: incarnation.state, parts: [], members: [] }));\n\n        return applied(refusalOf(trigger, { code, slot }));\n      },",
+          "      Refused: ({ code, slot }) => {\n        tx.act(Act.Turned({ actor: incarnation.actor, event: tag, from: incarnation.state, to: incarnation.state, parts: [], steps: [], skipped: [], members: [] }));\n        applied(refusalOf(trigger, { code, slot }));",
       },
     ],
   },

@@ -215,8 +215,8 @@ export const hostWorldFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/testing/run.ts",
-        find: "    page.listeners.clear();\n    release(open);",
-        replace: "    page.listeners.clear();",
+        find: "    page.onlineListeners.clear();\n    release(open);",
+        replace: "    page.onlineListeners.clear();",
       },
       {
         file: "src/host/testing/run.ts",
