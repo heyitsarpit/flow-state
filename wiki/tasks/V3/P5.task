@@ -613,7 +613,7 @@ tasks
             instrumentation in the bindings or inspection. Reverse: a new proposal that puts UI work back into them.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
-        status      review
+        status      done
         priority    high
         parent      [@T137]
         blocked_by  [@task.V3.T109, @task.V3.T110, @T98, @T114, @task.V3.T113, @task.V3.T22]
@@ -808,7 +808,7 @@ tasks
 
     T114
         title       Run verdict: what fails a run
-        status      review
+        status      done
         priority    medium
         parent      [@T137]
 
@@ -1098,7 +1098,7 @@ tasks
               @spec.Types.I14 (tests T4, T7–T9).
     T137
         title       Slice: Intake and rules
-        status      review
+        status      done
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
