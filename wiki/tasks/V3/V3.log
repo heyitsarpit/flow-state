@@ -521,3 +521,7 @@ note 2026-11-27T03:15:21Z
 note 2026-11-27T03:16:42Z
     Awake Safari 26.6 --attended PASS at 274355b27: 52/52 (4 files, 34.4s; [hide-timing] 200=15.00us/actor,
     strictIDB=7.00ms). Starting P5 R48 breakdown review (pro + 2 flash sidecars).
+
+note 2026-11-27T03:25:19Z
+    P5 R48 review done (8 min): un-parented T132/T27/T30, tombstoned T139. Opened @task.V3.T169 (no-runtime-state per Q2
+    A); starting T169 building lead (pro).
