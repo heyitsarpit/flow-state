@@ -616,3 +616,6 @@ note 2026-11-27T14:54:52Z
     T137 close review (c384ef771, 8 min SHA-verified): ISSUES (6 reproduced-red Flow blockers: rules(Machine)
     internals.definition, O(changed) nested parent invariant, ruleCoverage Story.fragment/UnplacedSlot, walkCompiled
     RulesDiffer, reachability/TerminalLeft schedules & Write.unknown/exits, compile-rules lift()). Routing fix round.
+
+note 2026-11-27T15:30:54Z
+    T137 fix round 1 handed over at c09a9ca96 (P5.task fa81428c): B1-B6 + nits fixed; check 0/0, 27636 pass / 53 T154.
