@@ -216,6 +216,49 @@ tasks
               `260/260` pass (baseline `nub run test` has 54 pre-existing @task.V3.T154 failures in 8 CLI/catalog
               files); real EventSource/ReadableStream/`Feed.multiplex` paths mocked at host boundaries in pending
               step-11 proofs across all 7 apps + `UnplacedStream`.
+        comment     2026-11-27T16:59:23Z
+            ISSUES on `1f420eaf0` (`57e29108d`): red-test API mismatches, spec/catalog gaps, broken PT7 pins, and unrun
+            pending lint block build/close. Verified: `FLOW_PENDING=1` `0/29` fail, `tests/types/` `260/260`, `nub run
+            check` `0/0`, `vp lint` checked `1/15` files (`vite.config.ts:414` excludes `pending`).
+
+            - **Broken test/harness APIs (`test`, `fixture`):** `session-fsm-and-outcomes.test.ts:498-500` calls
+              nonexistent `Story.pagehide`/`pageshow` (`story.ts:422-479`) and only checks `!== "Down"` (`505-510`);
+              `contract-and-intake.test.ts:395-404` reads nonexistent `Evidence.Issue.issue.source` (`evidence.ts:201`)
+              and `CATALOG.codes` (`catalog.ts:115`); `internals.{Runtime,isWriteRow,openStoreListen}` are missing
+              (`internals.ts:1-47`); `persistence-and-store-listen.test.ts:158-170,186,248-252` uses bare `actorKey` vs
+              `"actor/" + actorKey` (`persist.ts:35`), omits `{ format, body }` `PositionFields`
+              (`record-shape.ts:103-110,334-344`), and uses `"sharedKey"` vs `'{"streamId":"shared-key"}'`; 10 inline
+              Stories pass `FakeWorld` `fake.layer()` to `runtimeSetup` (`setup.ts:76,89-96`) and omit `persistence`
+              before `.reload()` (`635-654`); `session-fsm-and-outcomes.test.ts:435,444` asserts no Stream alarms after
+              `Fake.network.online()` (contradicts `R8`); `235,237,579` + `speaker-stream.ts:282` call unplanned
+              `fake.release(...)` (absent from @spec.Streams `R14`).
+            - **Hollow Spec coverage (`test`):** `persistence-and-store-listen.test.ts:279-302` (`StoreListen`) never
+              opens a session or checks `onBatch`/`onGap`/`InvalidUpdate`; `adapters-sse-ai-multiplex.test.ts:194-339`
+              omits default `linger: 0`, `emit.fail` bypass, `onmessage` (`emit.live`/`to`/`epoch`), `latest`
+              coalescing, post-`publish()` `AckStreamPull`, `streamBatchYield`, and `EventSource.onerror`
+              (`reply-stream.ts:51-85` fails multi-line `data:` joins); `contract-and-intake.test.ts:474` compares
+              `compiledOf` vs `signatureOf`/`stampOf` (`stamp.ts:60-97`); `Waiting` (`233`) resets via `Refetch`,
+              `ReleaseOverdue` (`576-589`) omits `disposalEnds`/`callIssues`, `DeliveryDenied` (`651`) omits post-reload
+              checks, and `T1` Level-0 model + `Q6 B` changed-value post-reload delivery are absent.
+            - **Step-11 catalog parity & @convention.fixtures (`fixture`):** `home/pending/live-readings.ts:126-153`
+              uses `every` + `position: "seq"` vs @convention.fixture-catalog (`109-113`, `1381-1383`) `"latest"` +
+              `dropAt` + `Feed.multiplex`, stubs `catchUp`, and omits `UnplacedStream`. All 7 fixtures fork new app ids
+              (`runRules: []`, zero `samples`), omit `dropAt` (`sync`, `player`, `home`, `chat`), `kanban`
+              `DuplicateSession`, `chat` `Presence ◂ Hub`/`DuplicateSession`/`UnplacedStream`/`reply` Stories, `draft`
+              `Collaborators ◂ Document` + save journey, and embed Spec/Q ids (`speaker-stream.ts:269`,
+              `chat-streams.ts:422,452`, `ops-stream.ts:282,297`). Unrun:
+              `headPushesVsPollStory`, `notificationsBookmarkRewindStory`.
+            - **Broken `PT7`/`PT8` pins & unrun lint (`test`, `tooling`):** `tests/types/streams.test-d.ts:378-381`
+              drops `@ts-expect-error` on `missingKeyGet`/`latestNoBookmark` under `line 1` `oxlint-disable`; `line 97`
+              checks string service id vs `NoticesService` (`contract-types.ts:27-30`); `217,220,372,373,376` expect
+              `OtherService` on `E = never`; `451` uses `toExtend` without `toEqualTypeOf`; `67` annotates `(err:
+              Error)`; missing `@ts-expect-error` across `input` codec, `catchUp`, `"every"` outcomes, `get`/`bookmark`,
+              `Feed.more`/`gone`, `*Story.world`.
+            - **Sidecars & rulings:** S1 (blind), S2 (`T7` faults changed to phase-exit; `no-unknown` on `:451` rejected
+              per `sourceRoots`), S3 accepted; S4 accepted except rejected false missing-file import claim on
+              `speaker-stream.ts`/`chat-streams.ts` (`12` `expectTypeOf` = `11` calls + import). **Rulings:** (1) add
+              `Fake.stream.release` to `R14` or switch to `ignoreAbort`; (2) confirm `home/liveReadings` `"latest"` +
+              `Feed.multiplex` per catalog; (3) test `bfcache` via `Host.onHidden("pagehide")` + `PageResume`.
     T24
         title       Entity store
         status      draft
