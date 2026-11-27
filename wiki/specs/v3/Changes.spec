@@ -317,7 +317,7 @@ model
         | Lanes{subject: Address}
         | Settled{firing: Firing, refusal: Option<Failure>}
         | Use{returned: boolean}
-        | Bookmarks{subject: Option<Address>, bookmarks: BookmarkMap}   // a stream's saved positions
+        | Bookmarks{subject: Option<Address>, bookmarks: BookmarkMap}
         | End{how: Grace, Disposed, Forgotten or RuntimeDisposed}
 
     Origin = Fresh{input, props} or Restored{record}.
