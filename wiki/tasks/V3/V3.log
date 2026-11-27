@@ -1,13 +1,5 @@
 log V3
 
-note 2026-11-23T19:37:40Z
-    T109 acceptance amended (the user, 2026-11-23): fragments get a typed face like a definition. Builder paused
-    mid-slice at a8eaf814 (98 of 118 checks green); resumed with rulings on its five decisions.
-
-note 2026-11-23T20:07:38Z
-    [decided: user 2026-11-24] Plan-to-types parity slice @task.V3.T148 (T149 to T152) added to P4 before the host
-    slices, from the 2026-11-24 type audit.
-
 note 2026-11-24T03:11:02Z
     [decided: user 2026-11-24] Channels Q1 (@plan.Pending D44) and Q3 names accepted; Fragments' raised limits and
     thinner load sweep accepted, @task.V3.T117 wins them back.
@@ -511,3 +503,7 @@ note 2026-11-27T00:54:39Z
 note 2026-11-27T01:00:50Z
     T148 (T149-T152) PASS at 274355b27 (close re-review 2: 6 min SHA-verified; total 368 min logged in velocity.csv):
     done; page T148-plan-to-types-parity written. All P4 Order slices complete; starting P4 completion audit.
+
+note 2026-11-27T01:01:07Z
+    Evicted 2 notes older than 2026-11-24 (naive eviction, the user, 2026-11-26); commit
+    1aa54b30a holds them.
