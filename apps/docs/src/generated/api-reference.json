@@ -17,6 +17,16 @@
           "href": "/reference/api#core"
         },
         {
+          "name": "stream",
+          "description": "Declares a reactive stream contract (`\"every\"` event log or `\"latest\"` coalesced value).",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "Feed",
+          "description": "Signal constructors, catch-up helpers, `Feed.callback`, and scoped `Feed.multiplex` adapters for Flow streams.",
+          "href": "/reference/api#core"
+        },
+        {
           "name": "definition",
           "description": "Declares a machine's structure: its states, events, memory and operations.",
           "href": "/reference/api#core"
@@ -114,6 +124,11 @@
         {
           "name": "ReadRow",
           "description": "Constructors and matchers for ReadRow.",
+          "href": "/reference/api#core"
+        },
+        {
+          "name": "FeedFailure",
+          "description": "Constructors and matchers for FeedFailure.",
           "href": "/reference/api#core"
         }
       ]

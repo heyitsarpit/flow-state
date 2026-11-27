@@ -272,25 +272,6 @@ const pick = (tokens: Values, names: ReadonlyArray<string>) =>
 
 export type { TokenInternals } from "./state-tokens.ts";
 
-/**
- * Declares a machine's structure: its states, events, memory and operations.
- *
- * **When to use**
- *
- * In a `*.definition.ts` file. `machine(definition, body)` then writes its handlers.
- *
- * **Details**
- *
- * `states` is an ordered list of leaf names and single-key compounds (`{ ON: ["PLAYING",
- * "PAUSED"] }`). Each memory field starts from one source: `Flow.input`, `Flow.initial`, or
- * absence for an optional key. Inert: it starts no actor, work, timer or storage access, and runs
- * no default; `operations` runs once, with the internal events' tokens.
- *
- * **Gotchas**
- *
- * - An invalid declaration throws one FlowError listing every violation found, in declaration
- *   order, each with its path.
- */
 type StreamFillsCheck<O, Mem> = {
   readonly [K in keyof O]: O[K] extends { readonly kind: "stream" }
     ? BoundFills<O[K]> extends ValidFills<Mem> | false
@@ -311,6 +292,25 @@ type DefinitionFillsCheck<O, Mem> = [
   ? Record<never, never>
   : { readonly operations: (tokens: never) => StreamFillsCheck<O, Mem> };
 
+/**
+ * Declares a machine's structure: its states, events, memory and operations.
+ *
+ * **When to use**
+ *
+ * In a `*.definition.ts` file. `machine(definition, body)` then writes its handlers.
+ *
+ * **Details**
+ *
+ * `states` is an ordered list of leaf names and single-key compounds (`{ ON: ["PLAYING",
+ * "PAUSED"] }`). Each memory field starts from one source: `Flow.input`, `Flow.initial`, or
+ * absence for an optional key. Inert: it starts no actor, work, timer or storage access, and runs
+ * no default; `operations` runs once, with the internal events' tokens.
+ *
+ * **Gotchas**
+ *
+ * - An invalid declaration throws one FlowError listing every violation found, in declaration
+ *   order, each with its path.
+ */
 export const definition = door<
   // RETURN_TYPE: the exported Definition keeps every literal type for S, E and O.
   <
