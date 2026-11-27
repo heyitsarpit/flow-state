@@ -512,3 +512,8 @@ note 2026-11-27T01:12:04Z
     Phase P4 done: completion audit PASS WITH NOTES at 274355b27 (61/61 Order tasks done, R11/R33 PASS). Stopped at P5
     start (R21) for user decisions (@proposal.tab-takeover, @proposal.react-instrumentation-bippy) and awake Safari
     52/52 check.
+
+note 2026-11-27T03:15:21Z
+    [decided: user 2026-11-27] Resumed P5: @proposal.tab-takeover holds only @task.V3.T27/@task.V3.T28 and
+    @proposal.react-instrumentation-bippy holds only @task.V3.T30/@task.V3.T49. Running awake Safari 52/52 check then P5
+    R48 breakdown review.
