@@ -613,7 +613,7 @@ tasks
             instrumentation in the bindings or inspection. Reverse: a new proposal that puts UI work back into them.
     T106
         title       Rules with `.rules(build)`: invariants, turns and terminals, judged by Story tooling, with coverage
-        status      in_progress
+        status      review
         priority    high
         parent      [@T137]
         blocked_by  [@task.V3.T109, @task.V3.T110, @T98, @T114, @task.V3.T113, @task.V3.T22]
@@ -808,7 +808,7 @@ tasks
 
     T114
         title       Run verdict: what fails a run
-        status      in_progress
+        status      review
         priority    medium
         parent      [@T137]
 
@@ -1098,7 +1098,7 @@ tasks
               @spec.Types.I14 (tests T4, T7–T9).
     T137
         title       Slice: Intake and rules
-        status      in_progress
+        status      review
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -1314,6 +1314,27 @@ tasks
               deferred to hardening per `P5.task`), `5` nits accepted (`Types.spec` `RuleName`/`CHECKS` &
               `Host.spec:531,861` Spec sync, `trait` `in` `UnknownField`,
               `StoryExpect.where`, `SilenceSchema`/`explain`/`instances.ts`).
+        comment     2026-11-27T15:29:59Z
+            Fix-round Builder -> Close Reviewer (`c09a9ca96`, clean working tree):
+            - **B1–B6 fixed & red->green (`28/28` `tests/rules-verdict/`):** B1 `src/rules.ts` (`rules(Machine)` reads
+              `source.definition`); B2 `judge.ts` (`dirtyInstanceKeys` ancestor walk); B3 `judge.ts`+`coverage.ts`
+              (`slotAt` `${at}/${slot.name}`, `placed` set, `UnseenState` on placed slots); B4 `verdict.ts`
+              (`visitedCompiled: Set<Compiled>`); B5 `reachability.ts`+`rules-check.ts` (root/ancestor schedules,
+              `Write.unknown`, `slot.callbacks`/`exits`, trait root leaves, `externalEvents` vs `public`); B6
+              `compile-rules*` (`lift`).
+            - **Nits folded:** `judge.ts` `this===undefined` & `where` throws->`RuleThrew`, `endedSnapshotsOf` removed,
+              `isPlainRecord` proto, `trait` `in` actual key, `SilenceSchema` matches `Silence`, intra-app
+              `RulesBypassed` + `check-faults.ts` sync, `explain.ts` prefers ruled + escapes terminals, lint alias/var
+              cases, `Types.spec`/`Host.spec` synced (`specs.log`). Note: kept `StoryExpect.where` on `Broken` (`Ids` in
+              `where` makes `Story` invariant and breaks `715` widenings).
+            - **Gates (`c09a9ca96`):** `check:fix && check` `0/0` (`100/100` Plan); `lint:rules` `14/14`; `build` +
+              `api-reference` + `docs:build` exit `0`; `--typecheck tests/{types,package,surface,faults}` `343/343` (`0`
+              errors); `nub run test` `27,636` pass / `53` fail (exact @task.V3.T154 baseline, `0` unhandled errors).
+              `rg` clean (`0` Task IDs/outside reads). Browsers unchanged from `c384ef771` (`Chrome 52/52`, `Safari
+              52/52`; zero `src/react/` or `src/host/platform/` edits).
+            - **Reviewer focus:** Check `judge.ts` `dirtyInstanceKeys`/`placed` + `coverage.ts` unseen reasons +
+              `verdict.ts` `visitedCompiled`, and `reachability.ts` trait root leaf `""` + `rules-check.ts`
+              `externalEvents` matching.
 
     T138
         title       Slice: Lazy features and hydrate
