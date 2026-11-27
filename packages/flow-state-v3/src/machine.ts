@@ -24,7 +24,6 @@ import { emitTokensOf } from "./emit-tokens.ts";
 import { defect } from "./core/defect.ts";
 import { eventsOf, fieldOf, mappingOf, memoryCodec, operationOf } from "./compiled-parts.ts";
 import type { ActorId } from "./core/world.ts";
-import type { Change } from "./tokens.ts";
 import { slotReadsOf } from "./flow.ts";
 import { type AnyBody, type BodyFunction, walkOf } from "./compile-body.ts";
 import { indexOf } from "./compile-index.ts";
@@ -40,6 +39,7 @@ const BODY_KEYS = ["default", "on", "onContext", "states"];
  * What a reaction keeps for the core: the raw change spec captured unread at builder time.
  */
 export type ChangeInternals = {
+  readonly slot: string;
   // FLOW_STATE_ALLOW_UNKNOWN: authored change spec captured unread at builder time; read safely during compilation.
   readonly spec: unknown;
 };
@@ -59,7 +59,7 @@ const changeTokens = (slots: ReadonlyArray<string>, owner: symbol) =>
       {
         // FLOW_STATE_ALLOW_UNKNOWN: the authored spec, captured unread and decoded with the body.
         change: builder("C.change", (spec: unknown) =>
-          made("change", owner, { slot }, { spec } satisfies ChangeInternals),
+          made("change", owner, { slot }, { slot, spec } satisfies ChangeInternals),
         ),
       },
     ]),
@@ -125,67 +125,92 @@ type BodyOf<D, B> = [D] extends [AnyDefinition]
   ? (tokens: BodyTokens<D>) => [MachineBody<D>] extends [B] ? B : B & Exact<B, MachineBody<D>>
   : never;
 
-// The kinds of a reaction this machine's C made: a when that is no function and an event that is
-// no event token, judged with the body's kinds.
-const reactionKinds = (
+type DecodedReaction = {
+  readonly slot: string;
+  readonly at: ReadonlyArray<string | number>;
+  readonly foreign: boolean;
+  readonly when: Option.Option<UntrustedValue>;
+  readonly event: Option.Option<UntrustedValue>;
+  readonly findings: ReadonlyArray<Finding>;
+  readonly causes: ReadonlyArray<UntrustedValue>;
+};
+
+// Decodes each reaction's spec at most once so getters are never re-read or silently dropped.
+// RETURN_TYPE: explicit DecodedReaction element unifies foreign and decoded branches cleanly.
+const decodeReactions = (
   reactions: ReadonlyArray<UntrustedValue>,
   key: "onContext" | "onProps",
   owner: symbol,
-  thrownValues: Array<UntrustedValue>,
-) =>
-  reactions.flatMap((change, i) =>
-    Result.match(madeOf<ChangeInternals>("change", Option.some(owner))(change, [key, i]), {
-      onFailure: () => [],
-      onSuccess: ({ internals: { spec } }) =>
-        Result.match(decodeChangeSpec(spec, [key, i]), {
-          onSuccess: () => [],
-          onFailure: ({ findings, thrown }) => {
-            if (Option.isSome(thrown)) thrownValues.push(thrown.value);
+): ReadonlyArray<DecodedReaction> =>
+  reactions.map((change, i) => {
+    const at = [key, i];
 
-            return findings;
-          },
+    return Result.match(madeOf<ChangeInternals>("change", Option.some(owner))(change, at), {
+      onFailure: () => ({
+        slot: "",
+        at,
+        foreign: true,
+        when: Option.none(),
+        event: Option.none(),
+        findings: [],
+        causes: [],
+      }),
+      onSuccess: ({ internals: { slot: slotName, spec } }) =>
+        Result.match(decodeChangeSpec(spec, at), {
+          onSuccess: ({ when, event }) => ({
+            slot: slotName,
+            at,
+            foreign: false,
+            when,
+            event: Option.some(event),
+            findings: [],
+            causes: [],
+          }),
+          onFailure: ({ findings, thrown }) => ({
+            slot: slotName,
+            at,
+            foreign: false,
+            when: Option.none(),
+            event: Option.none(),
+            findings,
+            causes: Option.toArray(thrown),
+          }),
         }),
-    }),
-  );
+    });
+  });
 
 // Each reaction's refusal: one this machine's C did not make, an event of another definition or
 // one no state handles, and a second reaction of one slot sending one event, since a reaction is
 // named by its slot and event and its saved baseline finds it by them.
 const reactionFindings = (
   compile: Compile,
-  reactions: ReadonlyArray<{
-    readonly change: Change;
-    readonly at: ReadonlyArray<string | number>;
-  }>,
-  owner: symbol,
+  reactions: ReadonlyArray<DecodedReaction>,
   handles: (tag: string) => boolean,
 ) => {
   const named = new Set<string>();
 
-  return reactions.flatMap(({ change, at }) => {
-    const card = madeOf<ChangeInternals>("change", Option.some(owner))(change, at);
+  return reactions.flatMap((reaction) => {
+    if (reaction.foreign) return [invalid(reaction.at, "ForeignToken", { about: "change" })];
 
-    if (Result.isFailure(card)) return [invalid(at, "ForeignToken", { about: "change" })];
+    if (Option.isNone(reaction.event)) return [];
 
-    const decoded = decodeChangeSpec(card.success.internals.spec, at);
-
-    if (Result.isFailure(decoded)) return [];
-
-    const ending = endingOf(decoded.success.event);
+    const ending = endingOf(reaction.event.value);
 
     if (Option.isNone(ending)) return [];
 
     const tag = ending.value.event;
-    const name = `${change.slot}.${tag}`;
+    const name = `${reaction.slot}.${tag}`;
     const twice = named.has(name);
 
     named.add(name);
 
-    if (!compile.sends.has(ending.value.token)) return [invalid([...at, "event"], "ForeignToken")];
+    if (!compile.sends.has(ending.value.token))
+      return [invalid([...reaction.at, "event"], "ForeignToken")];
 
-    if (!handles(tag)) return [invalid([...at, "event"], "UnhandledEvent", { name: tag })];
+    if (!handles(tag)) return [invalid([...reaction.at, "event"], "UnhandledEvent", { name: tag })];
 
-    if (twice) return [invalid(at, "DuplicateReaction", { name: change.slot, other: tag })];
+    if (twice)
+      return [invalid(reaction.at, "DuplicateReaction", { name: reaction.slot, other: tag })];
 
     return [];
   });
@@ -229,12 +254,18 @@ const compileReady = (
   bodyErrors: ReadonlyArray<Finding>,
 ) => {
   const { declaration, tree, tokens, histories } = internals;
-  const bodyCauses: Array<UntrustedValue> = [];
+  const contextReactions = decodeReactions(config.onContext ?? [], "onContext", reactor);
+  const propReactions = decodeReactions(config.onProps ?? [], "onProps", propsReactor);
+
+  const bodyCauses: Array<UntrustedValue> = [
+    ...contextReactions.flatMap((r) => r.causes),
+    ...propReactions.flatMap((r) => r.causes),
+  ];
 
   const kinds = inDeclarationOrder(BODY_KEYS, [
     ...bodyErrors,
-    ...reactionKinds(config.onContext ?? [], "onContext", reactor, bodyCauses),
-    ...reactionKinds(config.onProps ?? [], "onProps", propsReactor, bodyCauses),
+    ...contextReactions.flatMap((r) => r.findings),
+    ...propReactions.flatMap((r) => r.findings),
     ...placementFindings(declaration.schedules, config),
   ]);
 
@@ -267,16 +298,11 @@ const compileReady = (
   const slots = slotsOf(compile, definitionInternalsOf(definition).slots, config);
   const fragment = Option.map(extras, (e) => e.facts(compile, config));
 
-  const reactionsAt = (key: "onContext" | "onProps") =>
-    (config[key] ?? []).map((change, i) => ({ change, at: [key, i] }));
-
-  const reactions = reactionsAt("onContext");
-  const propReactions = reactionsAt("onProps");
   const handled = (tag: string) => index.handledTags.has(tag);
 
   compile.findings.push(
-    ...reactionFindings(compile, reactions, reactor, handled),
-    ...reactionFindings(compile, propReactions, propsReactor, handled),
+    ...reactionFindings(compile, contextReactions, handled),
+    ...reactionFindings(compile, propReactions, handled),
     ...leavingFindings([walked.root, ...walked.nodes.map((n) => n.on)], slots),
   );
 
@@ -348,7 +374,7 @@ const compileReady = (
         fields,
         walk: walkerOf(memoryJson),
         identity: walkerOf(nameSchemaOf(fields)),
-        reactions: reactions.map(reactionOf),
+        reactions: contextReactions.map(reactionOf),
         propReactions: propReactions.map(reactionOf),
       },
     },
@@ -416,12 +442,18 @@ export const compiledFrom = (
   return AdmittedBody.$match(admitBody(written.success), {
     Defective: ({ findings, thrown }) => Construction.Refused({ findings, cause: thrown }),
     Partial: ({ findings, copy }) => {
-      const partialCauses: Array<UntrustedValue> = [];
+      const contextRx = decodeReactions(listField(copy, "onContext"), "onContext", reactor);
+      const propsRx = decodeReactions(listField(copy, "onProps"), "onProps", propsReactor);
+
+      const partialCauses = [
+        ...contextRx.flatMap((r) => r.causes),
+        ...propsRx.flatMap((r) => r.causes),
+      ];
 
       const [firstPartial, ...morePartial] = inDeclarationOrder(BODY_KEYS, [
         ...findings,
-        ...reactionKinds(listField(copy, "onContext"), "onContext", reactor, partialCauses),
-        ...reactionKinds(listField(copy, "onProps"), "onProps", propsReactor, partialCauses),
+        ...contextRx.flatMap((r) => r.findings),
+        ...propsRx.flatMap((r) => r.findings),
         ...placementFindings(declaration.schedules, copy),
       ]);
 
@@ -437,27 +469,15 @@ export const compiledFrom = (
 
 // A reaction compiled at its place: the slot or prop it watches, its when and its event.
 // RETURN_TYPE: the Compiled shape this part builds.
-const reactionOf = ({
-  change,
-  at,
-}: {
-  readonly change: Change;
-  readonly at: ReadonlyArray<string | number>;
-}): Reaction => {
-  const { spec } = internalsOf<ChangeInternals>("change", change);
-  const decoded = decodeChangeSpec(spec, at);
-
-  const { when, event } = Result.getOrElse(decoded, () => ({
-    when: Option.none(),
-    event: undefined,
-  }));
-
-  const place = at.join(".");
+const reactionOf = (reaction: DecodedReaction): Reaction => {
+  const place = reaction.at.join(".");
 
   return {
-    slot: change.slot,
-    when: Option.map(Option.filter(when, isPlainCallback), (w) => slot<When>(`${place}.when`, w)),
-    event: mappingOf(event, `${place}.event`),
+    slot: reaction.slot,
+    when: Option.map(Option.filter(reaction.when, isPlainCallback), (w) =>
+      slot<When>(`${place}.when`, w),
+    ),
+    event: mappingOf(Option.getOrUndefined(reaction.event), `${place}.event`),
   };
 };
 

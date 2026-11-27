@@ -78,23 +78,42 @@ const UnknownRecord = Schema.Record(Schema.String, Schema.Unknown);
 const decodeRecord = (value: RawArg) => Schema.decodeUnknownResult(UnknownRecord)(value);
 
 const isPlainArg = (value: RawArg) =>
-  Predicate.isObject(value) && !Array.isArray(value) && !Predicate.isFunction(value);
+  Predicate.isObject(value) &&
+  !Array.isArray(value) &&
+  !Predicate.isFunction(value) &&
+  !(
+    value instanceof Map ||
+    value instanceof Set ||
+    Predicate.isDate(value) ||
+    Predicate.isRegExp(value)
+  );
+
+const decodePlainRecord = (name: string, raw: RawArg) => {
+  const lifted = lift(raw, [name]);
+
+  if (Result.isFailure(lifted))
+    return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+  if (lifted.success.cycles.length > 0 || !isPlainArg(lifted.success.value))
+    return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
+
+  const record = decodeRecord(lifted.success.value);
+
+  if (Result.isFailure(record))
+    return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
+
+  return record.success;
+};
 
 const caseDoor = <F extends Callable>(name: string, tag: string) =>
   door<F>(
     name,
-    // FLOW_STATE_ALLOW_UNKNOWN: untrusted constructor argument verified before spreading.
+    // FLOW_STATE_ALLOW_UNKNOWN: untrusted constructor argument lifted and verified before spreading.
     (args: unknown) => {
-      if (!isPlainArg(args))
-        return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
-
-      const record = decodeRecord(args);
-
-      if (Result.isFailure(record))
-        return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
+      const record = decodePlainRecord(name, args);
 
       // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- safe wrapper around Data.taggedEnum case objects
-      return { ...record.success, _tag: tag };
+      return { ...record, _tag: tag };
     },
   );
 
@@ -108,46 +127,32 @@ const isDoor = <F extends Callable>(name: string) =>
 
       const checkTag = Predicate.isTagged(tag);
 
-      return entry(`${name}()`, (value: unknown) => checkTag(value));
+      return entry(
+        `${name}()`,
+        // FLOW_STATE_ALLOW_UNKNOWN: untrusted candidate checked inside Result.try so getter defects throw FlowError.
+        (value: unknown) =>
+          Result.getOrElse(
+            Result.try({
+              try: () => checkTag(value),
+              catch: (thrown) =>
+                flowErrorOf(
+                  [{ code: "Defect", path: [name], details: { reason: "ReadThrew" } }],
+                  thrown,
+                ),
+            }),
+            raise,
+          ),
+      );
     },
   );
-
-const decodeCases = (name: string, rawCases: RawArg) => {
-  if (!isPlainArg(rawCases))
-    return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
-
-  const lifted = lift(rawCases, [name]);
-
-  if (Result.isFailure(lifted))
-    return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
-
-  const record = decodeRecord(lifted.success.value);
-
-  if (Result.isFailure(record) || lifted.success.cycles.length > 0)
-    return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
-
-  return record.success;
-};
 
 const isCaseFn = (value: RawArg): value is (v: RawArg) => RawArg => Predicate.isFunction(value);
 
 const runMatch = (name: string, value: RawArg, cases: Readonly<Record<string, RawArg>>) => {
-  if (!isPlainArg(value))
-    return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
+  const valRecord = decodePlainRecord(name, value);
+  const tag = Object.hasOwn(valRecord, "_tag") ? valRecord["_tag"] : undefined;
 
-  const lifted = lift(value, [name]);
-
-  if (Result.isFailure(lifted))
-    return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
-
-  const valRecord = decodeRecord(lifted.success.value);
-
-  if (Result.isFailure(valRecord) || lifted.success.cycles.length > 0)
-    return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
-
-  const tag = valRecord.success["_tag"];
-
-  if (!Predicate.isString(tag))
+  if (!Predicate.isString(tag) || !Object.hasOwn(cases, tag))
     return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
 
   const handler = cases[tag];
@@ -155,7 +160,7 @@ const runMatch = (name: string, value: RawArg, cases: Readonly<Record<string, Ra
   if (!isCaseFn(handler))
     return raise(flowError([invalid([name], "WrongKind", { about: "configuration" })]));
 
-  return handler(value);
+  return handler(valRecord);
 };
 
 const matchDoor = <F extends Callable>(name: string) =>
@@ -163,14 +168,14 @@ const matchDoor = <F extends Callable>(name: string) =>
     name,
     // FLOW_STATE_ALLOW_UNKNOWN: overloaded match(cases)(value) or match(value, cases) verified once.
     (first: unknown, ...rest: ReadonlyArray<unknown>) => {
-      if (rest.length === 0 || rest[0] === undefined) {
-        const cases = decodeCases(name, first);
+      if (rest.length === 0) {
+        const cases = decodePlainRecord(name, first);
 
         // FLOW_STATE_ALLOW_UNKNOWN: matched value validated cleanly inside returned entry.
         return entry(`${name}()`, (value: unknown) => runMatch(name, value, cases));
       }
 
-      return runMatch(name, first, decodeCases(name, rest[0]));
+      return runMatch(name, first, decodePlainRecord(name, rest[0]));
     },
   );
 

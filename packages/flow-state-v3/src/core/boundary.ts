@@ -442,14 +442,44 @@ const typedOf = <T>(parsed: Parsed): Result.Result<T, Cause.Cause<SchemaIssue.Is
       )
     : Result.fail(parsed.cause);
 
-const parserStrictCache = new WeakMap<SchemaAST.AST, (input: Value) => Parsed>();
-const parserIgnoreCache = new WeakMap<SchemaAST.AST, (input: Value) => Parsed>();
+const makePair = () => ({
+  all: new WeakMap<SchemaAST.AST, (input: Value) => Parsed>(),
+  first: new WeakMap<SchemaAST.AST, (input: Value) => Parsed>(),
+});
+
+const parserCaches = {
+  error: makePair(),
+  ignore: makePair(),
+  preserve: makePair(),
+};
+
+const cacheFor = (parseOptions: SchemaAST.ParseOptions) => {
+  const rawExcess: Value = parseOptions.onExcessProperty;
+
+  const group = (() => {
+    if (rawExcess === undefined || rawExcess === "error") return parserCaches.error;
+
+    if (rawExcess === "ignore") return parserCaches.ignore;
+
+    if (rawExcess === "preserve") return parserCaches.preserve;
+
+    return undefined;
+  })();
+
+  if (group === undefined) return undefined;
+
+  if (parseOptions.errors === "all") return group.all;
+
+  if (parseOptions.errors === undefined) return group.first;
+
+  return undefined;
+};
 
 const cachedDecoder = (ast: SchemaAST.AST, parseOptions: SchemaAST.ParseOptions) => {
-  if (parseOptions.errors !== undefined && parseOptions.errors !== "all")
-    return compile(ast, parseOptions);
+  const cache = cacheFor(parseOptions);
 
-  const cache = parseOptions.onExcessProperty === "ignore" ? parserIgnoreCache : parserStrictCache;
+  if (cache === undefined) return compile(ast, parseOptions);
+
   const hit = cache.get(ast);
 
   if (hit !== undefined) return hit;

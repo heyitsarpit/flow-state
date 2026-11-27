@@ -76,6 +76,12 @@ const emptyCompound = (at: ReadonlyArray<string | number>) => invalid(at, "Empty
 
 const NOTHING_PLACED: ReadonlyArray<readonly [string, Container]> = [];
 
+const isPlainRecord = (x: CauseValue): x is Readonly<Record<string, CauseValue>> =>
+  Predicate.isObject(x) &&
+  !Array.isArray(x) &&
+  !Predicate.isFunction(x) &&
+  !(x instanceof Map || x instanceof Set || Predicate.isDate(x) || Predicate.isRegExp(x));
+
 // The slots a `Flow.state` marker places: its traits by name, each a made value.
 // FLOW_STATE_ALLOW_UNKNOWN: raw placed options lifted once at compile time.
 const traitsOf = (
@@ -84,6 +90,8 @@ const traitsOf = (
   findings: Array<Finding>,
   causes: Array<unknown>,
 ) => {
+  if (rawOptions === undefined) return NOTHING_PLACED;
+
   const lifted = lift(rawOptions, [...at, "traits"]);
 
   if (Result.isFailure(lifted)) {
@@ -93,7 +101,7 @@ const traitsOf = (
     return NOTHING_PLACED;
   }
 
-  if (lifted.success.cycles.length > 0) {
+  if (lifted.success.cycles.length > 0 || !isPlainRecord(lifted.success.value)) {
     findings.push(invalid([...at, "traits"], "WrongKind", { about: "states" }));
 
     return NOTHING_PLACED;
@@ -101,14 +109,18 @@ const traitsOf = (
 
   const options = lifted.success.value;
 
-  const traits =
-    Predicate.isObject(options) && Predicate.hasProperty(options, "traits") ? options.traits : {};
+  if (!Predicate.hasProperty(options, "traits") || options.traits === undefined)
+    return NOTHING_PLACED;
 
-  return Predicate.isObject(traits)
-    ? Object.entries(traits).flatMap(([slot, p]) =>
-        Predicate.isObject(p) ? [[slot, p] as const] : [],
-      )
-    : NOTHING_PLACED;
+  if (!isPlainRecord(options.traits)) {
+    findings.push(invalid([...at, "traits"], "WrongKind", { about: "states" }));
+
+    return NOTHING_PLACED;
+  }
+
+  return Object.entries(options.traits).flatMap(([slot, p]) =>
+    Predicate.isObject(p) ? [[slot, p] as const] : [],
+  );
 };
 
 // A compound's value as its child list and what sits on the state: a list, a `Flow.state` marker
@@ -139,10 +151,18 @@ const liftPlacedChildren = (
     return emptyChildren;
   }
 
-  return Option.getOrElse(
-    Schema.decodeUnknownOption(ChildrenArray)(liftedKids.success.value),
-    () => emptyChildren,
-  );
+  if (isPlainRecord(liftedKids.success.value) && Object.keys(liftedKids.success.value).length === 0)
+    return emptyChildren;
+
+  const decoded = Schema.decodeUnknownOption(ChildrenArray)(liftedKids.success.value);
+
+  if (Option.isNone(decoded)) {
+    findings.push(invalid(at, "WrongKind", { about: "states" }));
+
+    return emptyChildren;
+  }
+
+  return decoded.value;
 };
 
 // A state list's element as its children (none for a leaf) and its traits, or a subroutine.
@@ -178,13 +198,19 @@ const valueOf = (
     };
   }
 
-  const arrayKids = Option.getOrElse(
-    Schema.decodeUnknownOption(ChildrenArray)(value),
-    () => emptyChildren,
-  );
+  const arrayKids = Schema.decodeUnknownOption(ChildrenArray)(value);
+
+  if (Option.isNone(arrayKids)) {
+    findings.push(invalid(at, "WrongKind", { about: "states" }));
+
+    return {
+      kids: Option.none<ReadonlyArray<CauseValue>>(),
+      placed: NOTHING_PLACED,
+    };
+  }
 
   return {
-    kids: Option.some<ReadonlyArray<CauseValue>>(arrayKids),
+    kids: Option.some<ReadonlyArray<CauseValue>>(arrayKids.value),
     placed: NOTHING_PLACED,
   };
 };
@@ -201,11 +227,13 @@ const entriesOf = (
       { name: element, kids: Option.none<ReadonlyArray<CauseValue>>(), placed: NOTHING_PLACED },
     ];
 
-  if (Predicate.isObject(element))
+  if (isPlainRecord(element))
     return Object.entries(element).map(([name, value]) => ({
       name,
       ...valueOf(name, value, [...at, name], findings, causes),
     }));
+
+  findings.push(invalid(at, "WrongKind", { about: "states" }));
 
   return [];
 };

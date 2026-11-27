@@ -350,8 +350,8 @@ export const contextFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/wiring.ts",
-        find: "    if (machines.get(compiledOf(ref.machine).id) !== ref.machine)",
-        replace: "    if (machines.get(compiledOf(ref.machine).id) === undefined)",
+        find: "    if (machines.get(providerId) !== providerMachine)",
+        replace: "    if (machines.get(providerId) === undefined)",
       },
     ],
   },

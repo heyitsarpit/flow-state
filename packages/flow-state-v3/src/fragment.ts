@@ -313,7 +313,9 @@ const fragmentOf = (kind: "trait" | "subroutine", raw: unknown, body: BodyFuncti
     }),
   };
 
-  const compiled = builtOrRaise(compiledFrom(definition, rooted, Option.some(extras)));
+  const checkedBody = Predicate.isFunction(body) ? rooted : body;
+
+  const compiled = builtOrRaise(compiledFrom(definition, checkedBody, Option.some(extras)));
 
   const { each, resumable, resetOn, plain } = placementsOf({ fragment: compiled, events: hosted });
 

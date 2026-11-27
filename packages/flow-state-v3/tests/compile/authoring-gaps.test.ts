@@ -756,4 +756,147 @@ describe("construction trust across operations, builders, fragments, and app ent
       ),
     ).toBe(true);
   });
+
+  it("Operations R10, Types R11: C.*.change reads its spec once at compile and runtime, fragment bad body is WrongKind, and invalid Flow.state/uncertain/array getters refuse cleanly", () => {
+    const secondRead = new Error("read twice");
+    let rxWhenReads = 0;
+    let rxEventReads = 0;
+
+    const BumpCounter = definition({
+      id: "Gaps/BumpCounter",
+      states: ["READY"],
+      events: { Bump: {} },
+      memory: { count: Flow.initial(Schema.Number, 0) },
+    });
+
+    const bumpCounterM = machine(BumpCounter, ({ S }) => ({
+      default: S.READY,
+      on: { Bump: { updateMemory: ({ memory }) => ({ count: memory.count + 1 }) } },
+    }));
+
+    const Watcher = definition({
+      id: "Gaps/Watcher",
+      states: ["IDLE", "HEARD"],
+      events: {},
+      internalEvents: { Changed: {} },
+      context: { count: Flow.context(BumpCounter.M.count) },
+    });
+
+    const watcherM = machine(Watcher, ({ S, E, C }) =>
+      loose({
+        default: S.IDLE,
+        onContext: [
+          C.count.change(
+            loose({
+              get when() {
+                rxWhenReads += 1;
+
+                if (rxWhenReads > 1) throw secondRead;
+
+                return (next: number) => next > 0;
+              },
+              get event() {
+                rxEventReads += 1;
+
+                if (rxEventReads > 1) throw secondRead;
+
+                return E.Changed;
+              },
+            }),
+          ),
+        ],
+        states: {
+          IDLE: { on: { Changed: S.HEARD } },
+        },
+      }),
+    );
+
+    const rxApp = runtimeSetup({
+      app: app({
+        id: "Gaps/RxApp",
+        machines: { counter: bumpCounterM, watcher: watcherM },
+      }),
+    }).construct();
+
+    Effect.runSync(rxApp.ready());
+    const counter = rxApp.ensureActor(actorRef(bumpCounterM, "c"));
+
+    const watcher = rxApp.ensureActor(
+      actorRef(watcherM, "w", { context: { count: actorRef(bumpCounterM, "c") } }),
+    );
+
+    expect(rxWhenReads).toBe(1);
+    expect(rxEventReads).toBe(1);
+
+    counter.send(BumpCounter.E.Bump());
+
+    expect(Option.match(watcher.getSnapshot(), { onNone: () => "", onSome: (s) => s.state })).toBe(
+      "HEARD",
+    );
+
+    expect(refusal(() => trait({ id: "Gaps/BadTraitBody", events: {} }, loose(null)))).toEqual([
+      ["InvalidConfiguration", "WrongKind", "body"],
+    ]);
+
+    expect(
+      refusal(() =>
+        subroutine({ id: "Gaps/BadSubBody", states: ["IDLE"], hostEvents: {} }, loose(123)),
+      ),
+    ).toEqual([["InvalidConfiguration", "WrongKind", "body"]]);
+
+    let stateArrReads = 0;
+
+    const oneShotStates = Object.defineProperty([loose(undefined)], 0, {
+      enumerable: true,
+      get: () => {
+        stateArrReads += 1;
+
+        if (stateArrReads > 1) throw secondRead;
+
+        return "ON";
+      },
+    });
+
+    const d = definition(loose({ id: "Gaps/OneShotArray", states: oneShotStates, events: {} }));
+
+    expect(d.id).toBe("Gaps/OneShotArray");
+    expect(stateArrReads).toBe(1);
+
+    expect(
+      refusal(() =>
+        definition(
+          loose({
+            id: "Gaps/BadFlowState",
+            states: [{ A: Flow.state(loose(123), { traits: {} }) }],
+            events: {},
+          }),
+        ),
+      ).some(([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind"),
+    ).toBe(true);
+
+    expect(
+      refusal(() =>
+        definition(
+          loose({
+            id: "Gaps/BadCompound",
+            states: [{ A: loose(123) }],
+            events: {},
+          }),
+        ),
+      ).some(([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind"),
+    ).toBe(true);
+
+    expect(
+      refusal(() =>
+        definition(
+          loose({
+            id: "Gaps/BadUncertainMap",
+            states: ["ON"],
+            events: {},
+            internalEvents: { Bad: Flow.uncertain(loose(new Map())) },
+          }),
+        ),
+      ).some(([code, reason]) => code === "InvalidConfiguration" && reason === "WrongKind"),
+    ).toBe(true);
+  });
 });

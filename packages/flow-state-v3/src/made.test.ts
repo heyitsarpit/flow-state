@@ -31,5 +31,36 @@ describe("made trust and sealing", () => {
 
     expect(() => sealedContainer.map.set("b", 2)).toThrow();
     expect(() => sealedContainer.set.add("y")).toThrow();
+
+    // Nested pre-frozen Map/Set inside Map/Set, SubMap, pre-frozen Date, and mutable spoof check.
+    const nestedMap = frozen(new Map([["inner", preFrozenMap]]));
+    const firstNested = nestedMap.get("inner");
+    expect(firstNested).toBeDefined();
+    expect(() => firstNested?.set("b", 2)).toThrow();
+
+    const nestedSet = frozen(new Set([preFrozenSet]));
+    const firstSet = [...nestedSet][0];
+    expect(() => firstSet?.add("z")).toThrow();
+
+    class SubMap extends Map<string, number> {}
+
+    const sub = frozen({ s: new SubMap([["k", 1]]) });
+    expect(sub.s instanceof SubMap).toBe(true);
+    expect(() => sub.s.set("x", 2)).toThrow();
+
+    // oxlint-disable-next-line flow-state/no-clock, lint-bomb/no-object-freeze -- tests pre-frozen Date immutability
+    const frozenDate = Object.freeze(new Date(0));
+    const dateHolder = frozen({ d: frozenDate });
+    expect(() => dateHolder.d.setTime(1000)).toThrow();
+
+    const spoofProto = { [MadeTypeId]: MadeTypeId };
+
+    const unfrozenSpoof = {
+      [InternalsId]: { kind: "definition", owner: Symbol("spoof"), internals: {} },
+    };
+
+    Reflect.setPrototypeOf(unfrozenSpoof, spoofProto);
+
+    expect(madeOf("definition")(unfrozenSpoof, [])._tag).toBe("Failure");
   });
 });

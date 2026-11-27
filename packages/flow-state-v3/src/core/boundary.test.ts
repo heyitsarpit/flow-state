@@ -1,6 +1,7 @@
 import { Arbitrary, Effect, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { walkerOf } from "./boundary.ts";
+import { loose } from "../test/loose.ts";
+import { parserOf, walkerOf } from "./boundary.ts";
 import { sameValue } from "./same.ts";
 
 // FLOW_STATE_ALLOW_UNKNOWN: a generated Schema's values, compared by shape.
@@ -188,5 +189,30 @@ describe("a value deeper than the call stack (Codec R6)", () => {
     expect(Result.map(walker.decode(input), levels)).toEqual(Result.succeed(depth));
     expect(Result.map(walker.encode(input), levels)).toEqual(Result.succeed(depth));
     expect(walker.is(input)).toBe(true);
+  });
+
+  it("parserOf caches strict, ignore, preserve, and first-error parseOptions separately without collision", () => {
+    const Box = Schema.Struct({ a: Schema.Number, b: Schema.Number });
+    const strictAll = parserOf(Box, { onExcessProperty: "error", errors: "all" });
+    const strictFirst = parserOf(Box, { onExcessProperty: "error", errors: undefined });
+    const ignored = parserOf(Box, { onExcessProperty: "ignore", errors: "all" });
+    const preserved = parserOf(Box, loose({ onExcessProperty: "preserve", errors: "all" }));
+
+    expect(Result.isFailure(strictAll({ a: 1, b: 2, extra: 3 }))).toBe(true);
+    expect(ignored({ a: 1, b: 2, extra: 3 })).toEqual(Result.succeed({ a: 1, b: 2 }));
+    expect(preserved({ a: 1, b: 2, extra: 3 })).toEqual(Result.succeed({ a: 1, b: 2 }));
+
+    const allFailed = strictAll({ a: "bad", b: "bad" });
+    const firstFailed = strictFirst({ a: "bad", b: "bad" });
+    expect(Result.isFailure(allFailed)).toBe(true);
+    expect(Result.isFailure(firstFailed)).toBe(true);
+
+    if (Result.isFailure(allFailed) && Result.isFailure(firstFailed)) {
+      const issuesCount = (cause: typeof allFailed.failure) =>
+        cause.reasons.flatMap((r) => (r._tag === "Fail" ? [r.error] : [])).length;
+
+      expect(issuesCount(allFailed.failure)).toBe(1);
+      expect(String(allFailed.failure)).not.toEqual(String(firstFailed.failure));
+    }
   });
 });

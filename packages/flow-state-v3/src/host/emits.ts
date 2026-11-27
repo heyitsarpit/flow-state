@@ -1,8 +1,9 @@
-import { Cause, Option, Predicate, Result } from "effect";
+import { Cause, Option, Predicate, Result, Schema } from "effect";
 import type { Values } from "../core/compiled.ts";
 import type { EvidenceOf } from "../core/evidence.ts";
 import { LOCAL_PREFIX } from "../core/identity.ts";
-import { flowErrorOf } from "../error.ts";
+import { lift } from "../core/intake.ts";
+import { flowError, flowErrorOf, invalid, raise } from "../error.ts";
 import { addressOf } from "../core/instances.ts";
 import { type ActorId, actorKey } from "../core/world.ts";
 
@@ -23,9 +24,60 @@ type Heard = (
 type Listener = { readonly handlers: EmitHandlers };
 
 // A slot's record of handlers in an `onEmit` record.
-// FLOW_STATE_ALLOW_UNKNOWN: an authored record's value, recognised as a record.
+// FLOW_STATE_ALLOW_UNKNOWN: an authored record's value, recognised as a plain record.
 // RETURN_TYPE: a type guard states the record it narrows to.
-const isRecord = (x: unknown): x is EmitHandlers => Predicate.isObject(x);
+const isRecord = (x: unknown): x is EmitHandlers =>
+  Predicate.isObject(x) &&
+  !Array.isArray(x) &&
+  !Predicate.isFunction(x) &&
+  !(x instanceof Map || x instanceof Set || Predicate.isDate(x) || Predicate.isRegExp(x));
+
+// FLOW_STATE_ALLOW_UNKNOWN: external record structure decoded via Schema.Record at onEmit entry.
+const HandlerRecordSchema = Schema.Record(Schema.String, Schema.Unknown);
+
+const decodeHandlerRecord = (
+  // FLOW_STATE_ALLOW_UNKNOWN: raw object record validated before entering emit listener sets.
+  candidate: unknown,
+  path: ReadonlyArray<string | number>,
+) =>
+  Result.getOrElse(
+    Result.mapError(Schema.decodeUnknownResult(HandlerRecordSchema)(candidate), () =>
+      flowError([invalid(path, "WrongKind", { about: "emit" })]),
+    ),
+    raise,
+  );
+
+const validateHandlerTree = (root: EmitHandlers, path: ReadonlyArray<string | number>) => {
+  const stack: Array<EmitHandlers> = [root];
+
+  for (let current = stack.pop(); current !== undefined; current = stack.pop())
+    for (const [slotKey, entryValue] of Object.entries(current)) {
+      if (entryValue === undefined || Predicate.isFunction(entryValue)) continue;
+
+      if (!isRecord(entryValue))
+        return raise(flowError([invalid([...path, slotKey], "WrongKind", { about: "emit" })]));
+
+      stack.push(decodeHandlerRecord(entryValue, [...path, slotKey]));
+    }
+};
+
+// Lifts and validates an `onEmit` record once upfront so a malformed or hostile record fails immediately.
+// FLOW_STATE_ALLOW_UNKNOWN: untrusted caller value admitted cleanly into a plain lifted record.
+const admitEmitHandlers = (actor: ActorId, raw: unknown) => {
+  const path = [actor.machine, actor.name, "onEmit"] as const;
+  const lifted = lift(raw, path);
+
+  if (Result.isFailure(lifted))
+    return raise(flowErrorOf([lifted.failure.finding], lifted.failure.thrown));
+
+  if (lifted.success.cycles.length > 0 || !isRecord(lifted.success.value))
+    return raise(flowError([invalid(path, "WrongKind", { about: "emit" })]));
+
+  const root = decodeHandlerRecord(lifted.success.value, path);
+  validateHandlerTree(root, path);
+
+  return root;
+};
 
 // A handler of an `onEmit` record: the record was typed by the actor's own emits, so a function
 // under an emit's name hears that emit's payload.
@@ -40,7 +92,9 @@ const handlerAt = (handlers: EmitHandlers, address: string, name: string) =>
     const scope = segments.reduce<Option.Option<EmitHandlers>>(
       (at, segment) =>
         Option.flatMap(at, (record) =>
-          Option.filter(Option.fromUndefinedOr(record[segment.slot]), isRecord),
+          Object.hasOwn(record, segment.slot)
+            ? Option.filter(Option.fromUndefinedOr(record[segment.slot]), isRecord)
+            : Option.none(),
         ),
       Option.some(handlers),
     );
@@ -48,11 +102,13 @@ const handlerAt = (handlers: EmitHandlers, address: string, name: string) =>
     const keys = segments.flatMap((s) => Option.toArray(s.key));
 
     return Option.flatMap(scope, (record) =>
-      Option.map(Option.filter(Option.fromUndefinedOr(record[name]), isHeard), (handler) => ({
-        handler,
-        root: segments.length === 0,
-        heard: { key: keys.at(-1), keys },
-      })),
+      Object.hasOwn(record, name)
+        ? Option.map(Option.filter(Option.fromUndefinedOr(record[name]), isHeard), (handler) => ({
+            handler,
+            root: segments.length === 0,
+            heard: { key: keys.at(-1), keys },
+          }))
+        : Option.none(),
     );
   });
 
@@ -74,7 +130,7 @@ export const makeEmits = (report: (cause: Cause.Cause<unknown>) => void) => {
   const sets = new Map<string, ReadonlyArray<Listener>>();
 
   const listen = (actor: ActorId, handlers: EmitHandlers) => {
-    const listener: Listener = { handlers };
+    const listener: Listener = { handlers: admitEmitHandlers(actor, handlers) };
     const key = actorKey(actor);
     sets.set(key, [...(sets.get(key) ?? []), listener]);
 

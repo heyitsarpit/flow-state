@@ -461,8 +461,62 @@ describe("the testing route's doors (Operations R10, I19)", () => {
     for (const run of [
       () => Flow.GuardOutcome.$match(loose(null), loose({})),
       () => Flow.ReadRow.$match(loose(null), loose({})),
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts untrusted prototype key refusal
+      () => Flow.GuardOutcome.$match(loose({ _tag: "toString" }), loose({})),
+      // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts untrusted prototype key refusal
+      () => Flow.ReadRow.$match(loose({ _tag: "valueOf" }), loose({})),
+      () => Flow.GuardOutcome.Denied(loose(new Map())),
+      () => Flow.ReadRow.Pending(loose(new Map())),
     ])
       expect(() => run()).toThrow(Flow.FlowError);
+
+    const caseBoom = new Error("case getter boom");
+
+    expect(() =>
+      Flow.GuardOutcome.Denied(
+        loose({
+          get reasons() {
+            throw caseBoom;
+          },
+        }),
+      ),
+    ).toThrow(Flow.FlowError);
+
+    try {
+      Flow.GuardOutcome.Denied(
+        loose({
+          get reasons() {
+            throw caseBoom;
+          },
+        }),
+      );
+    } catch (err) {
+      expect(err instanceof Flow.FlowError && err.cause === caseBoom).toBe(true);
+    }
+
+    let matchReads = 0;
+
+    const matched = Flow.GuardOutcome.$match(
+      loose({
+        // oxlint-disable-next-line lint-bomb/no-hand-tagged-literal -- asserts 1-shot getter on tagged argument
+        _tag: "Denied",
+        get reasons() {
+          matchReads += 1;
+
+          if (matchReads > 1) throw secondRead;
+
+          return [{ code: "Nope" }];
+        },
+      }),
+      {
+        Allowed: () => 0,
+        Denied: ({ reasons }) => reasons.length,
+        Unhandled: () => -1,
+      },
+    );
+
+    expect(matchReads).toBe(1);
+    expect(matched).toBe(1);
   });
 });
 

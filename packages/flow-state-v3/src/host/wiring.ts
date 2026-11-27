@@ -7,7 +7,7 @@ import type { Machine } from "../definition.ts";
 import { type Finding, flowError, foreignActorRef, raise } from "../error.ts";
 import { type Actor, isHandle, linkOf } from "./actor-handle.ts";
 import type { Driver } from "./driver.ts";
-import { actorIdOf, type ActorRef } from "./refs.ts";
+import { actorIdOf, type ActorRef, refInternalsOf } from "./refs.ts";
 import { compiledOf } from "../compiled-of.ts";
 
 // A context graph admission refuses: thrown before any work.
@@ -22,7 +22,7 @@ export const overridesBy = (
   ref: ActorRef,
   identity: (slot: string, provider: ActorRef) => ActorId,
 ): Wiring => {
-  const entries = Object.entries(ref.context);
+  const entries = Object.entries(refInternalsOf(ref).context);
   const own = new Map(entries.map(([slot, p]) => [slot, identity(slot, p)] as const));
 
   const graph = new Map(entries.flatMap(([, p]) => [...overridesBy(p, identity)]));
@@ -59,22 +59,28 @@ export const makeWiring = (
 
   // The identity a provider ref names, once its machine is one this app runs.
   const providerOf = (consumer: string, slot: string, ref: ActorRef) => {
-    if (!machines.has(compiledOf(ref.machine).id)) return raise(missing(consumer, slot));
+    const providerMachine = refInternalsOf(ref).machine;
+    const providerId = compiledOf(providerMachine).id;
 
-    if (machines.get(compiledOf(ref.machine).id) !== ref.machine)
+    if (!machines.has(providerId)) return raise(missing(consumer, slot));
+
+    if (machines.get(providerId) !== providerMachine)
       return raise(
         refused({
           code: "ForeignActorRef",
           path: [consumer, "context", slot],
-          details: { reason: "ProviderNotInApp", name: compiledOf(ref.machine).id },
+          details: { reason: "ProviderNotInApp", name: providerId },
         }),
       );
 
     return actorIdOf(ref);
   };
 
-  const overridesOf = (ref: ActorRef) =>
-    overridesBy(ref, (slot, provider) => providerOf(compiledOf(ref.machine).id, slot, provider));
+  const overridesOf = (ref: ActorRef) => {
+    const consumerId = compiledOf(refInternalsOf(ref).machine).id;
+
+    return overridesBy(ref, (slot, provider) => providerOf(consumerId, slot, provider));
+  };
 
   // The provider one slot binds to: the ref's override, else the entry's default, of the machine
   // the slot declares; with the overrides the default's ref gives.
@@ -155,9 +161,12 @@ export const makeAdmission = (
   const { wiringOf, overridesOf, refused } = makeWiring(machines, defaults);
 
   const ownRef = (ref: ActorRef) => {
-    if (machines.get(compiledOf(ref.machine).id) === ref.machine) return actorIdOf(ref);
+    const targetMachine = refInternalsOf(ref).machine;
+    const targetId = compiledOf(targetMachine).id;
 
-    return foreignActorRef([compiledOf(ref.machine).id], compiledOf(ref.machine).id, "Runtime");
+    if (machines.get(targetId) === targetMachine) return actorIdOf(ref);
+
+    return foreignActorRef([targetId], targetId, "Runtime");
   };
 
   const identityOf = (target: Actor | ActorRef) => {

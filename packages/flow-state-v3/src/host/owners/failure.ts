@@ -1,9 +1,9 @@
-import { Array as Arr, Cause, Option } from "effect";
+import { Array as Arr, Cause, Effect, Exit, Option } from "effect";
 import {
   type Diagnostic,
   diagnosticOf,
   type Finding,
-  type FlowError,
+  FlowError,
   flowErrorOver,
 } from "../../error.ts";
 import { defect } from "../../core/defect.ts";
@@ -102,3 +102,52 @@ export const runFailure = (cause: Cause.Cause<unknown>) => {
 
   return Option.getOrElse(failure, () => defect("a run's failure has no diagnostic"));
 };
+
+/**
+ * Converts a stopped Runtime's exit into a `FlowError` failure while preserving its original die cause.
+ */
+// RETURN_TYPE: preserves FlowError in the typed failure channel alongside the driver's stopped cause.
+export const stoppedRuntimeFailure = (
+  ended: Effect.Effect<void>,
+  // FLOW_STATE_ALLOW_UNKNOWN: maps raw stop defects into the host's FlowError failure.
+  onDefect: (defect: unknown) => FlowError,
+): Effect.Effect<never, FlowError> =>
+  Effect.gen(function* () {
+    const exit = yield* Effect.exit(ended);
+
+    if (Exit.isFailure(exit)) {
+      // FLOW_STATE_ALLOW_UNKNOWN: inspects any Cause failure value before converting raw defects.
+      const existing: Option.Option<unknown> = Cause.findErrorOption(exit.cause);
+
+      const error = Option.match(existing, {
+        onSome: (err) => (err instanceof FlowError ? err : onDefect(err)),
+        onNone: () => onDefect(Cause.squash(exit.cause)),
+      });
+
+      return yield* Effect.failCause(Cause.combine(Cause.fail(error), exit.cause));
+    }
+
+    return yield* Effect.fail(onDefect(new Error("runtime stopped")));
+  });
+
+/**
+ * Runs both effects in sequence even if the first fails, combining both failures cleanly.
+ */
+// RETURN_TYPE: unifies the error channel as FlowError across both lifecycle cleanup effects.
+export const sequenceEffects = (
+  first: Effect.Effect<void, FlowError>,
+  second: Effect.Effect<void, FlowError>,
+): Effect.Effect<void, FlowError> =>
+  Effect.gen(function* () {
+    const firstExit = yield* Effect.exit(first);
+    const secondExit = yield* Effect.exit(second);
+
+    return yield* Exit.match(secondExit, {
+      onFailure: (cause) =>
+        Exit.isFailure(firstExit)
+          ? Effect.failCause(Cause.combine(firstExit.cause, cause))
+          : Effect.failCause(cause),
+      onSuccess: () =>
+        Exit.isFailure(firstExit) ? Effect.failCause(firstExit.cause) : Effect.void,
+    });
+  });

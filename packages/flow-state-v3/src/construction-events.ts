@@ -20,6 +20,12 @@ type ResolvedEventEntry = {
   readonly findings: ReadonlyArray<Finding>;
 };
 
+const isPlainEventRecord = (x: CauseValue): x is Readonly<Record<string, CauseValue>> =>
+  Predicate.isObject(x) &&
+  !Array.isArray(x) &&
+  !Predicate.isFunction(x) &&
+  !(x instanceof Map || x instanceof Set || Predicate.isDate(x) || Predicate.isRegExp(x));
+
 const eventFieldsOf = (
   fields: EventFields,
   at: ReadonlyArray<string | number>,
@@ -37,12 +43,7 @@ const eventFieldsOf = (
     return Result.fail(lifted.failure.finding);
   }
 
-  if (
-    lifted.success.cycles.length > 0 ||
-    !Predicate.isObject(lifted.success.value) ||
-    Array.isArray(lifted.success.value) ||
-    Predicate.isFunction(lifted.success.value)
-  )
+  if (lifted.success.cycles.length > 0 || !isPlainEventRecord(lifted.success.value))
     return Result.fail(invalid(at, "WrongKind", { about: "events" }));
 
   return Result.succeed(lifted.success.value);

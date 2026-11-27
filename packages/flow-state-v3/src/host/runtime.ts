@@ -29,10 +29,11 @@ import {
 import { door, entry, entryEffect } from "../entry.ts";
 import { setupIntake } from "../config.ts";
 import { makeDriver, type Driver } from "./driver.ts";
-import { actorIdOf, type ActorRef } from "./refs.ts";
+import { actorIdOf, type ActorRef, refInternalsOf } from "./refs.ts";
 import { defect } from "../core/defect.ts";
 import { browserPlatform } from "./platform/browser.ts";
 import { Ending, makeOwner, makeRuntimeReport, type Traced, awaitTask } from "./owners/owners.ts";
+import { sequenceEffects, stoppedRuntimeFailure } from "./owners/failure.ts";
 import { makeRunPromise } from "./run-promise.ts";
 import { makeAdmission } from "./wiring.ts";
 import { Host, type Platform, storedAtBoot } from "./host.ts";
@@ -401,8 +402,10 @@ export const buildRuntime = <R = never, A extends App = App>(
     const verdict = driver.verdict(opened);
     yield* tryInput("ready", opened);
 
-    // A boot step that failed with a defect stopped the Runtime: ready fails with that defect.
-    if (isStopped(driver.world().life)) return yield* driver.ended;
+    // A boot step that failed with a defect stopped the Runtime: ready fails with both its
+    // typed FlowError in E and that defect cause.
+    if (isStopped(driver.world().life))
+      return yield* stoppedRuntimeFailure(driver.ended, (cause) => callFailure("ready", cause));
 
     if (Verdict.$is("Reject")(verdict)) return yield* Effect.fail(rejected(verdict.code));
 
@@ -461,9 +464,11 @@ export const buildRuntime = <R = never, A extends App = App>(
   const runtime: Runtime<R, A> = {
     ready: entryEffect("ready", ready),
     // Before ready succeeds, no handle exists: the core's life rejects the ensure.
-    ensureActor: entry("ensureActor", <D extends AnyDefinition>(ref: ActorRef<D>) =>
-      handles.shared(ref.machine, resolved.ensureRef(ref, Option.none())),
-    ),
+    ensureActor: entry("ensureActor", <D extends AnyDefinition>(ref: ActorRef<D>) => {
+      const checked = refInternalsOf(ref);
+
+      return handles.shared(checked.machine, resolved.ensureRef(ref, Option.none()));
+    }),
     createActor: entry(
       "createActor",
       <D extends AnyDefinition>(
@@ -503,9 +508,11 @@ export const buildRuntime = <R = never, A extends App = App>(
 
           if (forgetting) close.wantForget();
           emits.clear();
-          yield* tryInput("dispose", Input.DisposeRuntime());
 
-          return yield* close.join(forgetting);
+          return yield* sequenceEffects(
+            tryInput("dispose", Input.DisposeRuntime()),
+            close.join(forgetting),
+          );
         }),
     ),
     unsettledWrites: entry("unsettledWrites", <Ds extends DefsOf<A>>() => unsettledOf<Ds>(driver)),

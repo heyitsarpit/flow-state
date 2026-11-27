@@ -116,19 +116,34 @@ const sealedOf = (proto: Container, sample: Held) =>
     ),
   );
 
-const SEALED: ReadonlyArray<readonly [Container, Container]> = [
-  [Map.prototype, sealedOf(Map.prototype, new Map())],
-  [Set.prototype, sealedOf(Set.prototype, new Set())],
-  // oxlint-disable-next-line flow-state/no-clock -- a sample Date names the methods a Date changes by; no time is read
-  [Date.prototype, sealedOf(Date.prototype, new Date(0))],
-];
+const sealedProtos = new WeakSet<Container>();
+const sealedByProto = new WeakMap<Container, Container>();
+
+const sealedProtoFor = (value: Container) => {
+  if (!(value instanceof Map || value instanceof Set || Predicate.isDate(value)))
+    return Option.none<Container>();
+
+  const proto: Held = Object.getPrototypeOf(value);
+
+  if (!isContainer(proto) || sealedProtos.has(proto)) return Option.none<Container>();
+
+  const cached = sealedByProto.get(proto);
+
+  if (cached !== undefined) return Option.some(cached);
+
+  const built = sealedOf(proto, value);
+  sealedProtos.add(built);
+  sealedByProto.set(proto, built);
+
+  return Option.some(built);
+};
 
 // Freezes one container of a face: a Map, a Set or a Date first takes the sealed prototype of its
 // kind.
 const sealOne = (value: Container) => {
-  const sealed = SEALED.find(([proto]) => Object.getPrototypeOf(value) === proto);
+  const sealed = sealedProtoFor(value);
 
-  if (sealed !== undefined && Object.isExtensible(value)) withPrototype(value, sealed[1]);
+  if (Option.isSome(sealed) && Object.isExtensible(value)) withPrototype(value, sealed.value);
 
   // oxlint-disable-next-line lint-bomb/no-object-freeze -- a made value's face is immutable data by contract
   Object.freeze(value);
@@ -137,24 +152,24 @@ const sealOne = (value: Container) => {
 const unsealedCollection = (value: Held) => {
   if (!(Predicate.isObject(value) && !Object.isExtensible(value))) return Option.none<Container>();
 
-  const sealed = SEALED.find(([proto]) => Object.getPrototypeOf(value) === proto);
+  const sealed = sealedProtoFor(value);
 
-  if (sealed === undefined || Object.getPrototypeOf(value) === sealed[1])
-    return Option.none<Container>();
+  if (Option.isNone(sealed)) return Option.none<Container>();
 
-  if (value instanceof Map) {
-    const copy = new Map(value.entries());
-    withPrototype(copy, sealed[1]);
+  if (value instanceof Map)
+    return Option.some(withPrototype(new Map(value.entries()), sealed.value));
 
-    return Option.some(copy);
-  }
+  if (value instanceof Set)
+    return Option.some(withPrototype(new Set(value.values()), sealed.value));
 
-  if (value instanceof Set) {
-    const copy = new Set(value.values());
-    withPrototype(copy, sealed[1]);
-
-    return Option.some(copy);
-  }
+  if (Predicate.isDate(value))
+    return Option.some(
+      withPrototype(
+        // oxlint-disable-next-line flow-state/no-clock -- clones a caller's pre-frozen Date by timestamp; no clock is read
+        new Date(value.getTime()),
+        sealed.value,
+      ),
+    );
 
   return Option.none<Container>();
 };
@@ -171,19 +186,48 @@ const hardenOneProp = (at: Readable, prop: PropertyKey, dataOnly: boolean) => {
   if (Option.isSome(cloned)) Reflect.set(at, prop, cloned.value);
 };
 
-const hardenWritableCollections = (at: Readable, dataOnly: boolean) => {
-  if (Array.isArray(at)) {
-    for (let i = 0; i < at.length; i += 1) {
-      const cloned = unsealedCollection(at[i]);
-      const desc = Object.getOwnPropertyDescriptor(at, i);
+const hardenCollectionEntries = (at: Container) => {
+  if (at instanceof Map) {
+    const items: ReadonlyArray<readonly [Held, Held]> = [...at.entries()];
 
-      if (Option.isSome(cloned) && desc?.writable === true) Reflect.set(at, i, cloned.value);
-    }
+    const hasUnsealed = items.some(
+      ([k, v]) => Option.isSome(unsealedCollection(k)) || Option.isSome(unsealedCollection(v)),
+    );
+
+    if (!hasUnsealed) return;
+
+    const nextEntries = items.map(
+      ([k, v]) =>
+        [
+          Option.getOrElse(unsealedCollection(k), () => k),
+          Option.getOrElse(unsealedCollection(v), () => v),
+        ] as const,
+    );
+
+    at.clear();
+
+    for (const [k, v] of nextEntries) at.set(k, v);
 
     return;
   }
 
+  if (at instanceof Set) {
+    const items: ReadonlyArray<Held> = [...at.values()];
+
+    if (!items.some((v) => Option.isSome(unsealedCollection(v)))) return;
+
+    const nextValues = items.map((v) => Option.getOrElse(unsealedCollection(v), () => v));
+
+    at.clear();
+
+    for (const v of nextValues) at.add(v);
+  }
+};
+
+const hardenWritableCollections = (at: Readable, dataOnly: boolean) => {
   for (const prop of Reflect.ownKeys(at)) hardenOneProp(at, prop, dataOnly);
+
+  if (Object.isExtensible(at)) hardenCollectionEntries(at);
 };
 
 // What one container of a face holds, once it is frozen; nothing for Effect's own values and for
@@ -192,14 +236,14 @@ const hardenWritableCollections = (at: Readable, dataOnly: boolean) => {
 const heldBy = (root: Container, at: Readable, dataOnly: boolean): ReadonlyArray<Held> => {
   if (Schema.isSchema(at) || Effect.isEffect(at) || (at !== root && MadeTypeId in at)) return [];
 
+  hardenWritableCollections(at, dataOnly);
+  sealOne(at);
+
   const entries: Array<Held> = [];
 
   if (at instanceof Map) entries.push(...at.keys(), ...at.values());
 
   if (at instanceof Set) entries.push(...at);
-
-  hardenWritableCollections(at, dataOnly);
-  sealOne(at);
 
   return [
     ...entries,
@@ -361,7 +405,8 @@ export const madeOf =
   // RETURN_TYPE: the value's card, or the one finding that refuses it.
   (value: Held, path: ReadonlyArray<string | number>): Result.Result<Card<I>, Finding> => {
     const read = Result.try(() => {
-      if (!(isContainer(value) && MadeTypeId in value)) return Option.none<Card<Held>>();
+      if (!(isContainer(value) && MadeTypeId in value && Object.isFrozen(value)))
+        return Option.none<Card<Held>>();
 
       const card = cardOf(value);
 

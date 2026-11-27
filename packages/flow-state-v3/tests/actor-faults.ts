@@ -393,8 +393,8 @@ export const actorFaults: ReadonlyArray<Fault> = [
     edits: [
       {
         file: "src/host/wiring.ts",
-        find: "    if (machines.get(compiledOf(ref.machine).id) === ref.machine) return actorIdOf(ref);",
-        replace: "    if (ref.machine !== undefined) return actorIdOf(ref);",
+        find: "    if (machines.get(targetId) === targetMachine) return actorIdOf(ref);",
+        replace: "    if (targetMachine !== undefined) return actorIdOf(ref);",
       },
     ],
   },

@@ -5,7 +5,7 @@ import type { ActorRef, AnyDefinition, Machine } from "../definition.ts";
 import type { Parts } from "../derive.ts";
 import type { ContextRefs } from "./context-refs.ts";
 import { entry } from "../entry.ts";
-import { flowError, raise, refuse } from "../error.ts";
+import { flowError, raise } from "../error.ts";
 import { made, madeOf } from "../made.ts";
 import { compiledOf } from "../compiled-of.ts";
 
@@ -82,6 +82,13 @@ export type Shared<D extends AnyDefinition> = string extends keyof Parts<D>["Pro
 // The owner of every ref: a ref names its actor by its machine and value, never by owner.
 const REFS = Symbol("flow-state/ref");
 
+type RefInternals<D extends AnyDefinition = AnyDefinition> = {
+  readonly machine: Machine<D>;
+  // FLOW_STATE_ALLOW_UNKNOWN: a ref's value is the caller's, checked where the ref is used.
+  readonly value: unknown;
+  readonly context: Readonly<Record<string, ActorRef>>;
+};
+
 /**
  * A ref as `actorRef` makes it: its machine, its value and its context refs by slot.
  */
@@ -91,7 +98,24 @@ export const refOf = <D extends AnyDefinition>(
   // FLOW_STATE_ALLOW_UNKNOWN: a ref's value is the caller's, checked where the ref is used.
   value: unknown,
   context: Readonly<Record<string, ActorRef>>,
-): ActorRef<D> => made("ref", REFS, { machine, value, context: { ...context } }, {});
+): ActorRef<D> => {
+  const copiedContext = { ...context };
+
+  return made("ref", REFS, { machine, value, context: copiedContext }, {
+    machine,
+    value,
+    context: copiedContext,
+  } satisfies RefInternals<D>);
+};
+
+/**
+ * Validates and extracts a ref's frozen internals once before reading `machine`, `value`, or `context`.
+ */
+// RETURN_TYPE: preserves D from the checked ActorRef while reading its frozen internals card.
+export const refInternalsOf = <D extends AnyDefinition>(ref: ActorRef<D>): RefInternals<D> =>
+  Result.getOrElse(madeOf<RefInternals<D>>("ref")(ref, ["ref"]), (finding) =>
+    raise(flowError([finding])),
+  ).internals;
 
 // A ref's context refs as the runtime reads them: a ref by slot name. The typed form checks each
 // ref's provider.
@@ -106,11 +130,10 @@ const slotRefs = <Cx>(refs: ContextRefs<Cx>) =>
  */
 // RETURN_TYPE: the core's ActorId, which every input that names an actor takes.
 export const actorIdOf = (ref: ActorRef): ActorId => {
-  refuse(Result.match(madeOf("ref")(ref, ["ref"]), { onFailure: (f) => [f], onSuccess: () => [] }));
+  const { machine, value } = refInternalsOf(ref);
+  const compiled = compiledOf(machine);
 
-  const compiled = compiledOf(ref.machine);
-
-  return Result.match(refName(compiled, ref.value), {
+  return Result.match(refName(compiled, value), {
     onSuccess: (name) => ({ machine: compiled.id, name }),
     onFailure: (field) =>
       raise(
