@@ -1363,6 +1363,29 @@ tasks
               pre-existing @task.V3.T154). Spec/Edge (`b0d1259f`): `1` blocker (`B7`) accepted + nits
               (`Types.spec:510-520,833,847` & `Host.spec:323,531,936` sync, `compile-rules.ts`
               `turnFn`/`terminals:[]`/`Blocked` tokens).
+        comment     2026-11-27T15:56:28Z
+            Fix-round 2 Builder -> Close Reviewer (`dcadbfcbb`, clean working tree):
+            - **B7–B8 fixed & red->green (`372/372` types+package+surface+faults+rules-verdict):** B7 `rules-check.ts`
+              (`proveSubroutineExitsForTerminal` uses `altCanFireFromLeaf` + `altLeavesTerminal`, proven red on nested
+              subroutine exit taking `exits.OuterOut` while preserving `[S.WORK]` guard exclusion); B8
+              `reachability.ts` + `rules-check.ts` (`slotEffectiveNotifies` merges `Abandon.Notify` on
+              `.each`/`.resetOn`/non-resumable `Left`, fixing `.each` abandonment `TerminalLeft` in `DONE` and
+              eliminating false `RuleSubjectUnreachable` on `whenAbandoned`-only paths).
+            - **Nits folded:** `coverage.ts` + `fragment-story.ts` (`syntheticHosts` `WeakSet` replaces `Story/` prefix;
+              `off` excludes `unseen`); `rules.ts`/`compile-rules*` (shared `toRawBuildFn`, trapped callable `Proxy` ->
+              `Defect` `ReadThrew`, `WeakSet` turn sentinel, prior `MissingDefault` retained on `.rules()`);
+              `fragment.ts` (preserves prior findings/cause); `explain.ts` (`escaped` on verdict/JSON); lint
+              (`no-bare-export` + `rules-argument` reject `{}`, catch `.resumable()`/`swVar`); `Types.spec`/`Host.spec`
+              synced (`specs.log`).
+            - **Gates (`dcadbfcbb`):** `check:fix && check` 0/0 (`1,250` lint/type, `1,262` formatted, `effect-tsgo`,
+              `100/100` Plan); `lint:rules` 14/14; `build` + `api-reference --check` + `docs:build` exit 0; `--typecheck
+              tests/{types,package,surface,faults,rules-verdict}` 372/372 (`0` errors); `nub run test` `27,637` pass /
+              `53` fail (exact @task.V3.T154 baseline, `16` skipped, `0` unhandled errors). `rg` clean (`0` Task
+              IDs/outside reads).
+            - **Reviewer focus:** Check `reachability.ts` (`slotCanAbandon` + `slotEffectiveNotifies`),
+              `rules-check.ts` (`proveSubroutineExitsForTerminal`
+              + `canAbandonSlotInTerminal`), `compile-rules-decode.ts` (`readPlainCallback`/`INVALID_TURN_SPECS`), and
+                `coverage.ts` `syntheticHosts`.
 
     T138
         title       Slice: Lazy features and hydrate
