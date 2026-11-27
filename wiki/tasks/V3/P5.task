@@ -427,6 +427,19 @@ tasks
             - **Sidecar (1 blind `flash`):** accepted findings on `i.path.includes(...)` and
               `streams.test-d.ts:688-715,755-756`; rejected claim that `streams.test-d.ts:769-804` (`latest.outcomes`)
               pairs cleanly (`missed`/`fills`/`pages` lack `latest.outcomes` positives).
+        comment     2026-11-27T18:47:31Z
+            Final round-4 fixes resolved in commit afae84f45 (0 src edits; clean working tree):
+            - Fixed `Diagnostic.path` assertions in `contract-and-intake.test.ts` (`"placement feed"`, `"placement
+              eachFeed"`) and `session-fsm-and-outcomes.test.ts` (`Predicate.isString(p) && p.startsWith("call feed")`).
+            - Fixed `INVERTED` directive placement in `code:packages/flow-state-v3/tests/types/streams.test-d.ts`:
+              extracted `everyPlainPin.outcomes(...)` and `latest.outcomes(...)` negative calls into standalone `void`
+              statements pairing cleanly with positive `expectTypeOf` assertions (`0` `paired-refusals` issues even with
+              all `INVERTED` blocks lifted).
+            - **Verified checks:** `nub run check` `0/0`, `vp lint` unmasked `0/0`, `tests/types/` `261/261`,
+              `FLOW_PENDING=1` on touched files `0/12` red (`0/30` suite baseline in `3ae32cd3f`), `86` active
+              `@ts-expect-error` (`53` `T25 builds`) + `37` `expectTypeOf`. Ready for Phase 2 build
+              (`samples.ts:46-48,76-78` `WorldWord | StreamWord`, `RuntimeDefaults.streamIdleGrace`,
+              `internals.ts` seam).
     T24
         title       Entity store
         status      draft
