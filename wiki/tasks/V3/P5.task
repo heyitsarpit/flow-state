@@ -1016,7 +1016,7 @@ tasks
               T1–T6, T13, T15).
     T132
         title       Construction trust: intake
-        status      in_progress
+        status      review
         priority    high
 
 
@@ -1137,7 +1137,7 @@ tasks
             loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
-        status      in_progress
+        status      review
         priority    high
         blocked_by  [@task.V3.T131, @T132]
         satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
@@ -1200,3 +1200,23 @@ tasks
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R10, @spec.Operations.I19, @spec.Types.R13, @spec.Types.I4; the Invariants its tests
               check after every step are @spec.Operations.I19 (tests T5, T6), @spec.Types.I4 (tests T7, T9).
+        comment     2026-11-27T05:55:04Z
+            Builder -> Close Reviewer handoff (`6c74e7abbc6fd7c7552b4df9b5148a8f90601e0c`). Checklist complete across
+            @task.V3.T132 (`core/lift.ts`, `core/intake.ts`) and @task.V3.T98: single-read O(N) `lift` & `intake`,
+            unread builder capture across root + testing routes, `surface.ts` root/testing/inert-data/Map/Set walk,
+            `driver.ts#run()` catch-all, 14 planted-fault updates (`faults.test.ts` 2/2). All 4 `Diagnostics R1`
+            `it.fails` tests in `tests/compile/authoring-gaps.test.ts` flipped green (+7 new boundary/proxy tests;
+            `intake.test.ts` + `doors.test.ts` + `surface.test.ts` + `runtime.test.ts` catch-all added). Gates at
+            `6c74e7ab`: `nub run check` 0 errors/0 warnings (1,224 files, `effect-tsgo`, `check:plans`,
+            `check:references`), `nub run build` + `nub run docs:build` + `api-reference --check` exit 0, `tests/types/`
+            243/243 passed. `nub run test`: 27,572 passed, 0 errors, 16 skipped, 55 failed (54 pre-existing
+            @task.V3.T154 CLI/catalog/construction-value/silent-drops + `tests/shop/cart-lines.test.ts` 5s timeout under
+            parallel contention; alone 5/5 in 4.2s). `rg` gates (`src/`): 0 `~owner`/`~flow`
+            (`~flow-state/{Story,Subject,Config}` only in `host/testing/`), 0 `HandleId`, 0 `T98`/`T132` in package, 0
+            outside imports. Reviewer focus (4-flash close):
+            1) Check `core/lift.ts` + `core/intake.ts` (`readShallowFields` keeping `Tab`/`Step` identity in
+               `story.ts`/`steps.ts`, cycle->`WrongKind` defect fallback, prototype copying, `freezeData` single-read
+               in `made.ts`).
+            2) Check `doors.test.ts` & `surface.test.ts` testing/inert-data sweep, deferred
+               `TokenBuild`/`ChangeInternals` in `handles.ts`/`compile-body.ts`, and `driver.ts#run()` catch-all
+               vs `runtime.test.ts`.
