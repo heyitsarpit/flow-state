@@ -319,12 +319,12 @@ model
         `getSnapshot`: none; returns `Option<Snapshot<D, "outside">>` from S2, never from the world
         an emit listener (`onEmit`): `(payload, { key, keys })` for a fragment emit, `(payload)` at the root;
             `version` to the binding only
-        an invariant rule's `check`: `{ state, memory, props, operations, schedules }` of one publication, taken from
-            `project(incarnation)` (the outside view, `Flow.private` dropped), read by `verdictOf` from the run's
-            evidence [proposed: the user's decided list in
-            the rules plan; only a turns rule also reads `context`]
-        a turns rule's `check`: `{ event, before, after }`: the `Turn`'s trigger, decoded; `project` of the previous
-            and this incarnation
+        an invariant rule's `check`: `{ state, memory, props, operations, schedules }` on a machine (or without
+            `props` on a subroutine, `{ memory, operations, schedules }` on a trait), including `Flow.private`
+            fields for rules, read by `verdictOf` from the run's trace evidence [only a machine turns `before` also
+            reads `context`]
+        a turns rule's `check`: `{ event, before, after }` for `turn({ on, check })` or `{ before, after }` for a bare
+            turns callback: the `Turn`'s trigger, decoded, with previous and current memory (`Flow.private` included)
         a project run rule's `broken`: the finished `StoryRun` and its `RunIndex` (by actor, by kind, built once)
         a fixture server handler: the decoded request; the fake clock's `now` through Effect `Clock` only
         `useView`'s selector: the memo snapshot
@@ -933,8 +933,8 @@ algorithm
         under the trace, so the text form and the test agree. `RunRejected` today wraps a script fault
         (`cli/main.ts:14, 49`); it now means only `compiledOf` raised, and a script fault is its own row. The JSON
         `status`: passed is `completed`, a failed verdict `failed`, unfinished `incomplete`; `equal` and `different`
-        belong to trace comparison, not to a run. `story describe`, `graph` and `explain` are @task.V3.T22's commands
-        over the Model; no row here builds them.
+        belong to trace comparison, not to a run. `flow explain` also prints declared invariants, turns rules and
+        terminals for a machine or fragment id; `story describe` and `graph` belong to @task.V3.T22.
 
     The sweep and the generator. Sweep (`sweep.ts:176-265`): the five flags of one cell become one phase.
         Phases: Replay{prefix}; Given{stood}; AwaitRefusal{before}; Fired; Quiet{outcome}.

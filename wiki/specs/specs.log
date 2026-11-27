@@ -928,3 +928,6 @@ note 2026-11-27T13:14:39Z
 
 note 2026-11-27T15:18:43Z
     Types.spec (RuleName, CHECKS) and Host.spec (531 storyCompiled, 861 expectBroken) synced with build (@task.V3.T137).
+
+note 2026-11-27T15:49:09Z
+    Types.spec (510-520, 833, 847) and Host.spec (323, 531, 936) synced with rules build (@task.V3.T137).

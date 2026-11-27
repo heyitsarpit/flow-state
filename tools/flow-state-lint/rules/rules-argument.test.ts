@@ -27,8 +27,9 @@ const files: Record<string, { text: ReadonlyArray<string>; fires: ReadonlyArray<
       "const varStory = Story.app(setup, { id: 'v', fixtures: [], runRules: [] });",
       "const okVarStory = varStory.rules({ off: 'all' });",
       "const badVarStory = varStory.rules(cond ? { off: 'all' } : { off: [] });", // fires
+      "export const EmptyObjBox = machine(Box, ({ S }) => ({ default: S.A })).rules({});", // fires
     ],
-    fires: [2, 3, 4, 5, 12, 14, 16, 19],
+    fires: [2, 3, 4, 5, 12, 14, 16, 19, 20],
   },
 };
 

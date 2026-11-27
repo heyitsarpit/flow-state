@@ -1,5 +1,6 @@
 import { type Duration, Option, Predicate, Schema } from "effect";
 import { is } from "../../config.ts";
+import { compiledOption } from "../../compiled-of.ts";
 import { type Denial, InternalsId, Source, type Values } from "../../core/compiled.ts";
 import { defect } from "../../core/defect.ts";
 import { type AnyDefinition, erasedDefinition } from "../../definition.ts";
@@ -11,6 +12,7 @@ import { erasedMachine } from "../../machine.ts";
 import { type Branded, type Container, internalsOf, isMade } from "../../made.ts";
 import type { RuleIdsOfFragment } from "../../rules.ts";
 import { actorIdOf, actorRef, app, configOf, runtimeSetup } from "../runtime.ts";
+import { markSyntheticFragmentHost } from "./coverage.ts";
 import type { Cut, StoryRun } from "./run.ts";
 import { type Step, StepData } from "./steps.ts";
 import { type NewName, type Story, storyOf, type StoryRulesOptions } from "./story.ts";
@@ -317,6 +319,8 @@ export const fragmentStory = door<
     options: { readonly id: string; readonly runRules: ReadonlyArray<Rule> },
   ) => {
     const { machine, ref, slot } = hostOf(fragment);
+
+    Option.map(compiledOption(machine), markSyntheticFragmentHost);
 
     const setup = runtimeSetup({
       app: app({ id: `story-${options.id}`, machines: { alone: machine } }),

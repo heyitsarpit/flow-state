@@ -7,6 +7,7 @@ import {
   endingEventsOfOp,
   levelsForLeaf,
   type ReachState,
+  slotEffectiveNotifies,
 } from "./reachability.ts";
 import { atOrBelow } from "./tree.ts";
 
@@ -116,6 +117,11 @@ const proveTerminalOnLeaf = (
 const altLeavesTerminal = (alt: Alternative, terminal: string) =>
   Option.isSome(alt.exit) || targetLeavesTerminal(alt.target, terminal);
 
+const canAbandonSlotInTerminal = (slot: Compiled["slots"][number], terminal: string) =>
+  Option.isSome(slot.each) ||
+  Option.isSome(slot.reset) ||
+  (slot.at !== "" && !slot.resumable && slot.at !== terminal);
+
 const proveOneSlotCallbacks = (
   compiled: Compiled,
   slot: Compiled["slots"][number],
@@ -129,8 +135,14 @@ const proveOneSlotCallbacks = (
     Option.some(reach.raises.get(slot.name) ?? new Set<string>()),
   );
 
+  const notifies = slotEffectiveNotifies(
+    slot,
+    subReach.notifies,
+    canAbandonSlotInTerminal(slot, terminal),
+  );
+
   for (const [cbName, cbAlts] of slot.callbacks) {
-    if (!subReach.notifies.has(cbName)) continue;
+    if (!notifies.has(cbName)) continue;
 
     for (const alt of cbAlts) {
       if (altCanFireFromLeaf(alt, leaf) && altLeavesTerminal(alt, terminal)) {
@@ -157,13 +169,14 @@ const proveSlotCallbacksForTerminal = (
 const proveSubroutineExitsForTerminal = (
   compiled: Compiled,
   terminal: string,
+  leaf: string,
   proofs: Array<TerminalProof>,
 ) => {
   for (const slot of compiled.slots) {
-    if (!slot.subroutine || slot.at === "" || !atOrBelow(slot.at, terminal)) continue;
+    if (!slot.subroutine || slot.at === "" || !atOrBelow(leaf, slot.at)) continue;
 
     for (const [exitName, alts] of slot.exits) {
-      if (alts.some((alt) => targetLeavesTerminal(alt.target, terminal))) {
+      if (alts.some((alt) => altCanFireFromLeaf(alt, leaf) && altLeavesTerminal(alt, terminal))) {
         proofs.push(makeProof(compiled, terminal, `${slot.fragment.id} (${exitName})`));
       }
     }
@@ -197,10 +210,9 @@ const proveOwnTerminals = (
       if (node.children.length === 0 && atOrBelow(leaf, terminal)) {
         proveTerminalOnLeaf(compiled, terminal, leaf, externalEvents, reach.activeOps, own);
         proveSlotCallbacksForTerminal(compiled, reach, terminal, leaf, own);
+        proveSubroutineExitsForTerminal(compiled, terminal, leaf, own);
       }
     }
-
-    proveSubroutineExitsForTerminal(compiled, terminal, own);
   }
 
   pushUniqueProofs(own, proofs);

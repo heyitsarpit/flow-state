@@ -131,6 +131,63 @@ describe("Rules V5, V6, O8: flow check terminals, RuleSubjectUnreachable, RulesB
     }
   });
 
+  it("B7 & B8: proves TerminalLeft on nested subroutine exit taking parent exit and on abandoned .each trait callback; avoids false RuleSubjectUnreachable on whenAbandoned paths", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flow-check-b7-b8-"));
+
+    try {
+      const testingUrl = new URL("../../src/host/testing/index.ts", import.meta.url).href;
+      const rootUrl = new URL("../../src/index.ts", import.meta.url).href;
+
+      writeFileSync(join(root, "package.json"), '{ "type": "module" }');
+      writeFileSync(
+        join(root, "app.ts"),
+        [
+          `import { Schema } from "effect";`,
+          `import { app, definition, Flow, machine, subroutine, trait } from "${rootUrl}";`,
+          `const InnerSub = subroutine({ id: "CheckRules/B7Inner", states: ["ASKING"], default: "ASKING", hostEvents: { Done: {} }, exits: { Out: Flow.exit({}) } }, ({ exits }) => ({ states: { ASKING: { on: { Done: exits.Out } } } }));`,
+          `export const OuterLeakSub = subroutine({ id: "CheckRules/B7Outer", states: ["WORK", { DONE: InnerSub }], default: "WORK", hostEvents: { EnterDone: {}, TriggerInner: {} }, exits: { OuterOut: Flow.exit({}) } }, ({ S, E, exits }) => ({ states: { WORK: { on: { EnterDone: S.DONE } }, DONE: { on: { TriggerInner: { raise: [E.DONE.Done] } }, exits: { Out: exits.OuterOut } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
+          `export const OuterHost = machine(definition({ id: "CheckRules/B7Host", states: ["READY", { RUN: OuterLeakSub }, "LEFT"], events: { Start: {}, Go: {}, Fire: {} } }), ({ S, E }) => ({ default: S.READY, states: { READY: { on: { Start: S.RUN } }, RUN: { on: { Go: { raise: [E.RUN.EnterDone] }, Fire: { raise: [E.RUN.TriggerInner] } }, exits: { OuterOut: S.LEFT } }, LEFT: {} } }));`,
+          `export const OuterSafeSub = subroutine({ id: "CheckRules/B7OuterSafe", states: ["WORK", { DONE: InnerSub }], default: "WORK", hostEvents: { EnterDone: {}, TriggerInner: {} }, exits: { OuterOut: Flow.exit({}) } }, ({ S, E, exits }) => ({ states: { WORK: { on: { EnterDone: S.DONE } }, DONE: { on: { TriggerInner: { raise: [E.DONE.Done] } }, exits: { Out: [{ guard: [S.WORK], target: exits.OuterOut }, {}] } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
+          `export const OuterSafeHost = machine(definition({ id: "CheckRules/B7SafeHost", states: ["READY", { RUN: OuterSafeSub }, "LEFT"], events: { Start: {}, Go: {}, Fire: {} } }), ({ S, E }) => ({ default: S.READY, states: { READY: { on: { Start: S.RUN } }, RUN: { on: { Go: { raise: [E.RUN.EnterDone] }, Fire: { raise: [E.RUN.TriggerInner] } }, exits: { OuterOut: S.LEFT } }, LEFT: {} } }));`,
+          `const AbandonTrait = trait({ id: "CheckRules/B8Trait", hostEvents: {}, memory: { id: Flow.input(Schema.String) }, callbacks: { dropped: Flow.callback({}) } }, ({ callbacks }) => ({ whenAbandoned: [callbacks.dropped] }));`,
+          `export const EachAbandonLeak = machine(definition({ id: "CheckRules/B8EachLeak", states: ["READY", "DONE"], events: { EnterDone: {}, DropItem: {} }, memory: { items: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), [{ id: "1" }]) }, traits: { watchers: AbandonTrait.each({ of: "items", by: "id", max: 5 }) } }), ({ S }) => ({ default: S.READY, traits: { watchers: { callbacks: { dropped: { target: S.READY } } } }, states: { READY: { on: { EnterDone: S.DONE } }, DONE: { on: { DropItem: { updateMemory: () => ({ items: [] }) } } } } })).rules(({ S }) => ({ terminals: [S.DONE] }));`,
+          `export const EachAbandonReach = machine(definition({ id: "CheckRules/B8EachReach", states: ["READY", "RECOVERED"], events: { DropItem: {} }, memory: { items: Flow.initial(Schema.Array(Schema.Struct({ id: Schema.String })), [{ id: "1" }]) }, traits: { watchers: AbandonTrait.each({ of: "items", by: "id", max: 5 }) } }), ({ S }) => ({ default: S.READY, traits: { watchers: { callbacks: { dropped: { target: S.RECOVERED } } } }, states: { READY: { on: { DropItem: { updateMemory: () => ({ items: [] }) } } }, RECOVERED: {} } })).rules(({ S }) => ({ invariants: { RecInv: { in: S.RECOVERED, check: () => true } } }));`,
+          `export const b7App = app({ id: "b7-leak", machines: { host: OuterHost } });`,
+          `export const b8LeakApp = app({ id: "b8-leak", machines: { leak: EachAbandonLeak } });`,
+          `export const b7b8SafeApp = app({ id: "b7-b8-safe", machines: { safeExit: OuterSafeHost, safeAbandon: EachAbandonReach } });`,
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(root, "flow.config.ts"),
+        [
+          `import { defineConfig } from "${testingUrl}";`,
+          `import { b7App, b8LeakApp, b7b8SafeApp } from "./app.ts";`,
+          `export default defineConfig({ apps: [{ app: b7App, stories: [] }, { app: b8LeakApp, stories: [] }, { app: b7b8SafeApp, stories: [] }] });`,
+        ].join("\n"),
+      );
+
+      const [b7Checked, b8Checked, safeChecked] = await Promise.all([
+        cli(["check", "--app", "b7-leak", "--project-root", root]),
+        cli(["check", "--app", "b8-leak", "--project-root", root]),
+        cli(["check", "--app", "b7-b8-safe", "--project-root", root]),
+      ]);
+
+      expect(b7Checked.code).toBe(1);
+      expect(b7Checked.stdout).toContain("TerminalLeft");
+      expect(b7Checked.stdout).toContain("CheckRules/B7Inner");
+
+      expect(b8Checked.code).toBe(1);
+      expect(b8Checked.stdout).toContain("TerminalLeft");
+      expect(b8Checked.stdout).toContain("CheckRules/B8Trait");
+
+      expect(safeChecked.code).toBe(0);
+      expect(safeChecked.stdout).not.toContain("TerminalLeft");
+      expect(safeChecked.stdout).not.toContain("RuleSubjectUnreachable");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("refuses unknown rules keys, empty terminals, and duplicate terminals in flow check (Types R9, Rules V5)", async () => {
     const root = mkdtempSync(join(tmpdir(), "flow-check-refusals-"));
 

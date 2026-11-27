@@ -153,6 +153,49 @@ describe("Types R9, I13, R11: construction refusals never throw from .rules()", 
     // `trait` invariant object with invalid key reports the actual unknown key, and starting a runtime turns Defect into FlowError.
     const badTraitObj = BaseTrait.rules(() => loose({ invariants: { BadObj: { bogus: 1 } } }));
     expect(findingsOf(badTraitObj).some((f) => f.path.includes("bogus"))).toBe(true);
+
+    // Trapped callable Proxy turns Proxy trap throws into Defect ReadThrew (never WrongKind); turn record with literal ~invalidSpec key reports UnknownField; `.rules()` on a Refused fragment keeps prior findings.
+    const trappedFn = new Proxy(() => true, {
+      has() {
+        throw new Error("fn-proxy-trap");
+      },
+    });
+
+    const trappedFnArg = loose(trappedFn);
+    const trappedTop = base.rules(trappedFnArg);
+    expect(
+      findingsOf(trappedTop).some((f) => f.code === "Defect" && f.details.reason === "ReadThrew"),
+    ).toBe(true);
+    const trappedInv = base.rules(() => ({ invariants: { Trapped: loose(trappedFn) } }));
+    expect(
+      findingsOf(trappedInv).some((f) => f.code === "Defect" && f.details.reason === "ReadThrew"),
+    ).toBe(true);
+
+    const keyTurn = base.rules(({ E, turn }) =>
+      loose({
+        turns: { LitKey: turn(loose({ "~invalidSpec": 1, on: E.Press, check: () => true })) },
+      }),
+    );
+
+    expect(
+      findingsOf(keyTurn).some(
+        (f) =>
+          f.code === "InvalidConfiguration" &&
+          f.details.reason === "UnknownField" &&
+          f.path.includes("~invalidSpec"),
+      ),
+    ).toBe(true);
+
+    const refusedMachine = machine(Stepper, () => loose({})).rules(() => ({
+      invariants: { Ok: () => true },
+    }));
+
+    expect(
+      findingsOf(refusedMachine).some(
+        (f) => f.code === "InvalidConfiguration" && f.details.reason === "MissingDefault",
+      ),
+    ).toBe(true);
+
     await expect(
       (async () =>
         Story.app(
@@ -388,6 +431,38 @@ describe("Rules V4 & V7: ruleCoverage, NUMBER-12 declared rules, broken/brokenOf
         .find((u) => u.rule === StandaloneFrag.rules.ClosedInv["~rule"])
         ?.reason.startsWith("UnseenState:"),
     ).toBe(true);
+
+    // Off in run 1 + active-unseen in run 2 keeps rule in unseen without duplicating into cov.off.
+    const offClosedRun = await Story.fragment(StandaloneFrag, { id: "cov/off-closed", runRules })
+      .rules({ off: [StandaloneFrag.rules.ClosedInv] })
+      .enter({})
+      .run();
+
+    const mixedOffCov = ruleCoverage([offClosedRun, fragRun]);
+    expect(mixedOffCov.unseen.some((u) => u.rule === StandaloneFrag.rules.ClosedInv["~rule"])).toBe(
+      true,
+    );
+    expect(mixedOffCov.off).not.toContain(StandaloneFrag.rules.ClosedInv["~rule"]);
+
+    // User machine whose id literally starts with "Story/" is never conflated with Story.fragment stand-ins.
+    const UserNamedStoryDef = definition({
+      id: "Story/UserCustom",
+      states: [{ IN: StandaloneFrag }],
+      events: {},
+    });
+
+    const UserNamedStoryHost = machine(UserNamedStoryDef, ({ S }) => ({ default: S.IN }));
+
+    const userNamedRun = await Story.app(
+      runtimeSetup({ app: app({ id: "cov-story-prefix", machines: { u: UserNamedStoryHost } }) }),
+      { id: "cov/story-prefix", fixtures: [], runRules },
+    )
+      .ensure(actorRef(UserNamedStoryHost, "u1"))
+      .run();
+
+    const userNamedCov = ruleCoverage([userNamedRun]);
+    expect(userNamedCov.noRules).toContain("Story/UserCustom");
+    expect(userNamedCov.entries.some((e) => e.at === "Story/UserCustom/IN")).toBe(true);
 
     const clean = await stepperRuledUsual.run();
     expect(clean.end).toBeDefined();

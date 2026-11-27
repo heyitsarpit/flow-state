@@ -59,11 +59,13 @@ export const formatVerdictLines = (verdict: Verdict) => {
   const lines: Array<string> = [];
 
   for (const b of verdict.broken) {
-    lines.push(`  broken ${b.rule} (step ${b.step}, at ${b.at}): ${b.summary}`);
+    lines.push(
+      `  broken ${escaped(b.rule)} (step ${b.step}, at ${escaped(b.at)}): ${escaped(b.summary)}`,
+    );
   }
 
   for (const nb of verdict.neverBroke) {
-    lines.push(`  neverBroke ${nb}`);
+    lines.push(`  neverBroke ${escaped(nb)}`);
   }
 
   if (Option.isSome(verdict.unfinished)) {
@@ -72,10 +74,10 @@ export const formatVerdictLines = (verdict: Verdict) => {
 
   if (Option.isSome(verdict.inconclusive)) {
     const label = Horizon.$match(verdict.inconclusive.value, {
-      Pending: ({ pending }) => `pending (${pending.join(", ")})`,
+      Pending: ({ pending }) => `pending (${pending.map(escaped).join(", ")})`,
       NoEvidence: () => "no evidence",
       Unshared: () => "unshared fixtures",
-      Arbitrary: ({ reason }) => reason,
+      Arbitrary: ({ reason }) => escaped(reason),
     });
 
     lines.push(`  inconclusive: ${label}`);
@@ -243,11 +245,11 @@ export const explain = Effect.fn("explain")(function* (options: {
       rules: {
         invariants: rules.invariants.map((inv) => ({
           name: escaped(inv.name),
-          in: Option.getOrElse(inv.state, () => null),
+          in: Option.match(inv.state, { onNone: () => null, onSome: escaped }),
         })),
         turns: rules.turns.map((trn) => ({
           name: escaped(trn.name),
-          on: Option.getOrElse(trn.on, () => null),
+          on: Option.match(trn.on, { onNone: () => null, onSome: escaped }),
         })),
         terminals: rules.terminals.map(escaped),
       },

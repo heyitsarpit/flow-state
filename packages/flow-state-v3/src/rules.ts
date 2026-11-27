@@ -1,11 +1,11 @@
 import { Option, Predicate, Result } from "effect";
 import type { Compiled, Values } from "./core/compiled.ts";
-import { isPlainCallback } from "./core/intake.ts";
+import { isPlainCallback, probeMade } from "./core/intake.ts";
 import { declarationOf } from "./declaration-of.ts";
 import type { AnyDefinition, Operations, SnapshotOperations, Tokens } from "./definition.ts";
 import type { Parts } from "./derive.ts";
 import { door } from "./entry.ts";
-import { flowError, invalid, raise } from "./error.ts";
+import { flowError, flowErrorOf, invalid, raise } from "./error.ts";
 import type { EventToken } from "./event-tokens.ts";
 import type { FragmentDecl, Placement, SlotsOf } from "./fragment-types.ts";
 import { slot } from "./handles.ts";
@@ -343,8 +343,11 @@ const resolveSource = (
   return { owner: defCard2.success.owner, id: readStringId(innerDef) };
 };
 
+/**
+ * Converts a validated callback function into an opaque callable `RawBuildFn` slot runner.
+ */
 // FLOW_STATE_ALLOW_UNKNOWN: converts a validated plain callback into its RawBuildFn signature cleanly.
-const toRawBuildFn = (fn: RuleSourceIdentity) => slot<RawBuildFn>("rules.build", fn).run;
+export const toRawBuildFn = (fn: RuleSourceIdentity) => slot<RawBuildFn>("rules.build", fn).run;
 
 const buildSharedRules = (
   // FLOW_STATE_ALLOW_UNKNOWN: accepts Definition or Machine at the public door.
@@ -353,6 +356,19 @@ const buildSharedRules = (
   build: unknown,
 ) => {
   const resolved = resolveSource(source);
+
+  if (Predicate.isFunction(build)) {
+    const probed = probeMade(build);
+
+    if (Result.isFailure(probed)) {
+      return raise(
+        flowErrorOf(
+          [{ code: "Defect", path: ["build"], details: { reason: "ReadThrew" } }],
+          probed.failure,
+        ),
+      );
+    }
+  }
 
   if (!isPlainCallback(build))
     return raise(flowError([invalid(["build"], "WrongKind", { about: "rules" })]));

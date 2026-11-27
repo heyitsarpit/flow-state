@@ -335,14 +335,24 @@ const fragmentOf = (kind: "trait" | "subroutine", raw: unknown, body: BodyFuncti
           const outcome = compileRules(kind, definition, owner, rawBuild);
 
           if (!outcome.ok) {
-            return buildFragment(compiled, outcome.findings, outcome.cause, Option.some([]));
+            return buildFragment(
+              compiled,
+              [...findings, ...outcome.findings],
+              Option.orElse(cause, () => outcome.cause),
+              Option.some([]),
+            );
           }
 
           const nextCompiled = { ...compiled, rules: Option.some(outcome.compiled) };
 
           recordRuleSource(nextCompiled, outcome.identity);
 
-          return buildFragment(nextCompiled, [], Option.none(), Option.some(outcome.names));
+          return buildFragment(
+            nextCompiled,
+            findings,
+            cause,
+            Option.some(findings.length > 0 ? [] : outcome.names),
+          );
         }),
       onSome: (names) => ruleTokensMap(owner, definition.id, names),
     });

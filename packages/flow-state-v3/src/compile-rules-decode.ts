@@ -1,12 +1,17 @@
 import { Option, Predicate, Result } from "effect";
 import { checkName } from "./construction.ts";
 import type { Values } from "./core/compiled.ts";
-import { isPlainCallback, lift, type ReadFailure } from "./core/intake.ts";
+import { isPlainCallback, lift, probeMade, type ReadFailure } from "./core/intake.ts";
 import type { AnyDefinition } from "./definition.ts";
 import { type Finding, invalid } from "./error.ts";
 import { slot } from "./handles.ts";
 import { made, madeOf } from "./made.ts";
-import { type RawBuildFn, readSharedRulesInternals, type RuleSourceIdentity } from "./rules.ts";
+import {
+  type RawBuildFn,
+  readSharedRulesInternals,
+  type RuleSourceIdentity,
+  toRawBuildFn,
+} from "./rules.ts";
 import type { TokenInternals } from "./state-tokens.ts";
 
 export type RawTurnSpec = {
@@ -27,6 +32,7 @@ export type BuildEvaluation =
 
 export const RAW_TURNS = new WeakMap<Values, RawTurnSpec>();
 const TURN_READ_FAILURES = new WeakMap<RawTurnSpec, ReadFailure>();
+const INVALID_TURN_SPECS = new WeakSet<RawTurnSpec>();
 export const TOP_KEYS_WITH_TERMINALS = new Set(["invariants", "turns", "terminals"]);
 export const TOP_KEYS_TRAIT = new Set(["invariants", "turns"]);
 export const RULE_OBJ_KEYS = new Set(["in", "check"]);
@@ -49,6 +55,8 @@ export const isPlainRecord = (
 export const readFailureOfSpec = (spec: RawTurnSpec) =>
   Option.fromUndefinedOr(TURN_READ_FAILURES.get(spec));
 
+export const isInvalidTurnSpec = (spec: RawTurnSpec) => INVALID_TURN_SPECS.has(spec);
+
 // FLOW_STATE_ALLOW_UNKNOWN: runtime descriptor handed to .rules(...) from turn({...}).
 const turnFn = (spec: unknown) => {
   const token = made("rule", Symbol("flow-state/turn-rule"), { "~rule": "" }, {});
@@ -64,7 +72,10 @@ const turnFn = (spec: unknown) => {
   }
 
   if (lifted.success.cycles.length > 0 || !isPlainRecord(lifted.success.value)) {
-    RAW_TURNS.set(token, { "~invalidSpec": spec });
+    const badSpec: RawTurnSpec = {};
+
+    INVALID_TURN_SPECS.add(badSpec);
+    RAW_TURNS.set(token, badSpec);
 
     return token;
   }
@@ -74,10 +85,37 @@ const turnFn = (spec: unknown) => {
   return token;
 };
 
-const toRawBuildFn = (fn: RuleSourceIdentity) => slot<RawBuildFn>("rules.build", fn).run;
-
 export const toCheckFn = (fn: RuleSourceIdentity) =>
   slot<(input: Values) => boolean>("rules.check", fn).run;
+
+export const readPlainCallback = (
+  // FLOW_STATE_ALLOW_UNKNOWN: raw callback checked without collapsing Proxy `in` traps to WrongKind.
+  value: unknown,
+  path: ReadonlyArray<string | number>,
+  about: "rule" | "rules",
+  findings: Array<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defects kept whole until Construction.Refused.
+  causes: Array<unknown>,
+) => {
+  if (Predicate.isFunction(value)) {
+    const probed = probeMade(value);
+
+    if (Result.isFailure(probed)) {
+      findings.push({ code: "Defect", path, details: { reason: "ReadThrew" } });
+      causes.push(probed.failure);
+
+      return Option.none<RuleSourceIdentity>();
+    }
+  }
+
+  if (!isPlainCallback(value)) {
+    findings.push(invalid(path, "WrongKind", { about }));
+
+    return Option.none<RuleSourceIdentity>();
+  }
+
+  return Option.some(value);
+};
 
 export const validateRuleName = (
   name: string,
@@ -166,6 +204,8 @@ export const readCheckCallback = (
   value: unknown,
   entryPath: ReadonlyArray<string | number>,
   findings: Array<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown Proxy traps kept whole as construction defect causes.
+  causes: Array<unknown>,
 ) => {
   if (value === undefined) {
     findings.push(invalid([...entryPath, "check"], "MissingField", { about: "rule" }));
@@ -173,13 +213,7 @@ export const readCheckCallback = (
     return Option.none<RuleSourceIdentity>();
   }
 
-  if (!isPlainCallback(value)) {
-    findings.push(invalid([...entryPath, "check"], "WrongKind", { about: "rule" }));
-
-    return Option.none<RuleSourceIdentity>();
-  }
-
-  return Option.some(value);
+  return readPlainCallback(value, [...entryPath, "check"], "rule", findings, causes);
 };
 
 // RETURN_TYPE: preserves non-empty tuple invariant checked before return.
@@ -218,15 +252,22 @@ export const evaluateBuild = (
 
     buildFn = shared.value.internals.buildFn;
     identity = shared.value.internals.identity;
-  } else if (isPlainCallback(rawBuild)) {
-    buildFn = toRawBuildFn(rawBuild);
-    identity = rawBuild;
   } else {
-    return {
-      ok: false,
-      findings: [invalid([id, "rules"], "WrongKind", { about: "rules" })],
-      cause: Option.none(),
-    };
+    const localFindings: Array<Finding> = [];
+    // FLOW_STATE_ALLOW_UNKNOWN: captures Proxy `in` trap failures thrown by `probeMade`.
+    const localCauses: Array<unknown> = [];
+    const cbOpt = readPlainCallback(rawBuild, [id, "rules"], "rules", localFindings, localCauses);
+
+    if (Option.isNone(cbOpt)) {
+      return {
+        ok: false,
+        findings: nonEmptyFindings(localFindings),
+        cause: Option.fromUndefinedOr(localCauses[0]),
+      };
+    }
+
+    buildFn = toRawBuildFn(cbOpt.value);
+    identity = cbOpt.value;
   }
 
   const tokens: Values =

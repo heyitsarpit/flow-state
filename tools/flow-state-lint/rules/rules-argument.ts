@@ -39,7 +39,7 @@ const isStoryChain = (node: ESTree.Node): boolean => {
 const isStorySwitchArg = (node: ESTree.Node) => {
   const unwrapped = bare(node);
 
-  if (unwrapped.type !== "ObjectExpression") return false;
+  if (unwrapped.type !== "ObjectExpression" || unwrapped.properties.length === 0) return false;
 
   return unwrapped.properties.every(
     (p) =>

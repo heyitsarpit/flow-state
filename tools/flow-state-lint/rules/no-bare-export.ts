@@ -13,13 +13,14 @@ const bare = (node: ESTree.Node): ESTree.Node =>
     : node;
 
 const STORY_SWITCH_KEYS = new Set(["expectBroken", "off"]);
+const PLACEMENT_METHODS = new Set(["resumable", "each", "resetOn"]);
 
 const isStorySwitchArg = (node: ESTree.Node | undefined) => {
   if (node === undefined) return false;
 
   const unwrapped = bare(node);
 
-  if (unwrapped.type !== "ObjectExpression") return false;
+  if (unwrapped.type !== "ObjectExpression" || unwrapped.properties.length === 0) return false;
 
   return unwrapped.properties.every(
     (p) =>
@@ -28,6 +29,48 @@ const isStorySwitchArg = (node: ESTree.Node | undefined) => {
       ((p.key.type === "Identifier" && STORY_SWITCH_KEYS.has(p.key.name)) ||
         (p.key.type === "Literal" && STORY_SWITCH_KEYS.has(String(p.key.value)))),
   );
+};
+
+const isStoryExpr = (node: ESTree.Node, storyVars: ReadonlySet<string>): boolean => {
+  const current = bare(node);
+
+  if (current.type === "Identifier") return storyVars.has(current.name);
+
+  if (current.type === "MemberExpression") return isStoryExpr(current.object, storyVars);
+
+  if (current.type === "CallExpression") {
+    if (
+      current.callee.type === "MemberExpression" &&
+      current.callee.object.type === "Identifier" &&
+      current.callee.object.name === "Story"
+    ) {
+      return true;
+    }
+
+    return isStoryExpr(current.callee, storyVars);
+  }
+
+  return false;
+};
+
+const unwrapPlacementAlias = (node: ESTree.Node): string | undefined => {
+  const current = bare(node);
+
+  if (current.type === "Identifier") return current.name;
+
+  if (
+    current.type === "CallExpression" &&
+    current.callee.type === "MemberExpression" &&
+    !current.callee.computed
+  ) {
+    const prop = propertyName(current.callee);
+
+    if (prop !== undefined && PLACEMENT_METHODS.has(prop)) {
+      return unwrapPlacementAlias(current.callee.object);
+    }
+  }
+
+  return undefined;
 };
 
 const declarationTargets = (decl: ESTree.VariableDeclarator): string | undefined =>
@@ -51,6 +94,8 @@ export const noBareExportRule = defineRule({
     const exportsByName = new Map<string, Array<ESTree.Node>>();
     const ruledNames = new Set<string>();
     const aliases = new Map<string, string>();
+    const storyVars = new Set<string>();
+    const switchVars = new Set<string>();
 
     const recordExport = (name: string, node: ESTree.Node) => {
       const existing = exportsByName.get(name);
@@ -79,16 +124,30 @@ export const noBareExportRule = defineRule({
         exportsByName.clear();
         ruledNames.clear();
         aliases.clear();
+        storyVars.clear();
+        switchVars.clear();
         enabled = relativePath(context.filename) !== undefined;
 
         return enabled;
       },
       VariableDeclarator(node: ESTree.VariableDeclarator) {
-        if (node.id.type === "Identifier" && node.init !== null) {
-          const target = bare(node.init);
+        if (node.id.type !== "Identifier" || node.init === null) return;
 
-          if (target.type === "Identifier") aliases.set(node.id.name, target.name);
+        if (isStoryExpr(node.init, storyVars)) {
+          storyVars.add(node.id.name);
+
+          return;
         }
+
+        if (isStorySwitchArg(node.init)) {
+          switchVars.add(node.id.name);
+
+          return;
+        }
+
+        const aliased = unwrapPlacementAlias(node.init);
+
+        if (aliased !== undefined) aliases.set(node.id.name, aliased);
       },
       ExportNamedDeclaration(node: ESTree.ExportNamedDeclaration) {
         if (node.declaration?.type === "VariableDeclaration") {
@@ -123,11 +182,23 @@ export const noBareExportRule = defineRule({
           return;
         }
 
-        if (isStorySwitchArg(node.arguments[0])) return;
+        if (isStoryExpr(node.callee.object, storyVars)) return;
+
+        const firstArg = node.arguments[0];
+
+        if (isStorySwitchArg(firstArg)) return;
 
         const target = bare(node.callee.object);
 
-        if (target.type === "Identifier") ruledNames.add(target.name);
+        if (target.type === "Identifier") {
+          const argNode = firstArg === undefined ? undefined : bare(firstArg);
+
+          if (argNode !== undefined && argNode.type === "Identifier" && switchVars.has(argNode.name)) {
+            return;
+          }
+
+          ruledNames.add(target.name);
+        }
       },
       "Program:exit"() {
         const canonicalRuled = new Set<string>();

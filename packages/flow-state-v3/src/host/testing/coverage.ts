@@ -63,6 +63,15 @@ export type RunRuleSummary = {
 };
 
 const runSummaries = new WeakMap<StoryRun<never, AnyDefinition, unknown>, RunRuleSummary>();
+const syntheticHosts = new WeakSet<Compiled>();
+
+/**
+ * Marks a stand-in wrapper machine compiled by `Story.fragment` so coverage treats its slot as a
+ * primary standalone subject rather than a nested host placement.
+ */
+export const markSyntheticFragmentHost = (compiled: Compiled) => {
+  syntheticHosts.add(compiled);
+};
 
 /**
  * Associates internal rule-evaluation metadata with a finished {@link StoryRun}.
@@ -140,7 +149,7 @@ export const collectDeclaredCoverage = (
   const seenAt = new Set<string>();
 
   for (const compiled of machines.values()) {
-    const syntheticHost = compiled.id.startsWith("Story/") && compiled.slots.length > 0;
+    const syntheticHost = syntheticHosts.has(compiled);
 
     if (seenAt.has(compiled.id)) continue;
     seenAt.add(compiled.id);
@@ -248,7 +257,13 @@ const classifyEntries = (acc: CoverageAcc) => {
   }
 
   for (const offId of acc.offSeen) {
-    if (!offOnly.includes(offId) && !entries.some((e) => e.rule === offId)) offOnly.push(offId);
+    if (
+      !offOnly.includes(offId) &&
+      !entries.some((e) => e.rule === offId) &&
+      !unseen.some((u) => u.rule === offId)
+    ) {
+      offOnly.push(offId);
+    }
   }
 
   return { entries, unseen, offOnly };

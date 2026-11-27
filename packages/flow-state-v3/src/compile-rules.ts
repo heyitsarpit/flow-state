@@ -3,6 +3,7 @@ import { Construction } from "./compiled-of.ts";
 import {
   evaluateBuild,
   type Findings,
+  isInvalidTurnSpec,
   isPlainRecord,
   nonEmptyFindings,
   RAW_TURNS,
@@ -10,6 +11,7 @@ import {
   readCheckCallback,
   readEventToken,
   readFailureOfSpec,
+  readPlainCallback,
   readStateToken,
   rejectUnknownRuleKeys,
   RULE_OBJ_KEYS,
@@ -25,7 +27,6 @@ import type {
   CompiledTurnRule,
   Values,
 } from "./core/compiled.ts";
-import { isPlainCallback } from "./core/intake.ts";
 import type { AnyDefinition } from "./definition.ts";
 import { type Finding, invalid } from "./error.ts";
 import { slot } from "./handles.ts";
@@ -52,6 +53,8 @@ const compileOneInvariant = (
   name: string,
   entry: Values,
   findings: Array<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defects kept whole until Construction.Refused.
+  causes: Array<unknown>,
 ) => {
   const entryPath = [id, "rules", "invariants", name];
 
@@ -77,7 +80,7 @@ const compileOneInvariant = (
         Option.none<string>())
       : readStateToken(entry.in, owner, [...entryPath, "in"], findings);
 
-  const checkOpt = readCheckCallback(entry.check, entryPath, findings);
+  const checkOpt = readCheckCallback(entry.check, entryPath, findings, causes);
 
   if (Option.isNone(stateOpt) || Option.isNone(checkOpt))
     return Option.none<CompiledInvariantRule>();
@@ -101,6 +104,8 @@ const compileInvariants = (
   raw: unknown,
   seenNames: Set<string>,
   findings: Array<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defects kept whole until Construction.Refused.
+  causes: Array<unknown>,
 ) => {
   if (raw === undefined) return [];
 
@@ -117,15 +122,22 @@ const compileInvariants = (
     validateRuleName(name, entryPath, findings);
     seenNames.add(name);
 
-    if (isPlainCallback(entry)) {
-      out.push({
-        id: `${id}.${name}`,
-        name,
-        state: Option.none(),
-        check: slot<(input: Values) => boolean>(`rules.invariants.${name}`, toCheckFn(entry)),
-      });
+    if (Predicate.isFunction(entry)) {
+      const checked = readPlainCallback(entry, entryPath, "rule", findings, causes);
+
+      if (Option.isSome(checked)) {
+        out.push({
+          id: `${id}.${name}`,
+          name,
+          state: Option.none(),
+          check: slot<(input: Values) => boolean>(
+            `rules.invariants.${name}`,
+            toCheckFn(checked.value),
+          ),
+        });
+      }
     } else if (isPlainRecord(entry)) {
-      const compiled = compileOneInvariant(kind, id, owner, name, entry, findings);
+      const compiled = compileOneInvariant(kind, id, owner, name, entry, findings, causes);
 
       if (Option.isSome(compiled)) out.push(compiled.value);
     } else {
@@ -158,7 +170,7 @@ const compileOneTurnDescriptor = (
     return Option.none<CompiledTurnRule>();
   }
 
-  if ("~invalidSpec" in spec) {
+  if (isInvalidTurnSpec(spec)) {
     findings.push(invalid(entryPath, "WrongKind", { about: "rule" }));
 
     return Option.none<CompiledTurnRule>();
@@ -172,7 +184,7 @@ const compileOneTurnDescriptor = (
         Option.none<string>())
       : readEventToken(spec.on, owner, [...entryPath, "on"], findings);
 
-  const checkOpt = readCheckCallback(spec.check, entryPath, findings);
+  const checkOpt = readCheckCallback(spec.check, entryPath, findings, causes);
 
   if (Option.isNone(onOpt) || Option.isNone(checkOpt)) return Option.none<CompiledTurnRule>();
 
@@ -182,6 +194,37 @@ const compileOneTurnDescriptor = (
     on: onOpt,
     check: slot<(input: Values) => boolean>(`rules.turns.${name}.check`, toCheckFn(checkOpt.value)),
   });
+};
+
+const compileOneTurnEntry = (
+  id: string,
+  owner: symbol,
+  name: string,
+  entryPath: ReadonlyArray<string | number>,
+  // FLOW_STATE_ALLOW_UNKNOWN: raw entry inside `turns` record checked for function or descriptor shape.
+  entry: unknown,
+  findings: Array<Finding>,
+  // FLOW_STATE_ALLOW_UNKNOWN: thrown defects kept whole until Construction.Refused.
+  causes: Array<unknown>,
+) => {
+  if (Predicate.isFunction(entry)) {
+    return Option.map(readPlainCallback(entry, entryPath, "rule", findings, causes), (cb) => ({
+      id: `${id}.${name}`,
+      name,
+      on: Option.none<string>(),
+      check: slot<(input: Values) => boolean>(`rules.turns.${name}`, toCheckFn(cb)),
+    }));
+  }
+
+  const spec = Predicate.isObject(entry) ? RAW_TURNS.get(entry) : undefined;
+
+  if (spec === undefined) {
+    findings.push(invalid(entryPath, "WrongKind", { about: "rule" }));
+
+    return Option.none<CompiledTurnRule>();
+  }
+
+  return compileOneTurnDescriptor(id, owner, name, spec, findings, causes);
 };
 
 const compileTurns = (
@@ -213,24 +256,7 @@ const compileTurns = (
       seenNames.add(name);
     }
 
-    if (isPlainCallback(entry)) {
-      out.push({
-        id: `${id}.${name}`,
-        name,
-        on: Option.none(),
-        check: slot<(input: Values) => boolean>(`rules.turns.${name}`, toCheckFn(entry)),
-      });
-      continue;
-    }
-
-    const spec = Predicate.isObject(entry) ? RAW_TURNS.get(entry) : undefined;
-
-    if (spec === undefined) {
-      findings.push(invalid(entryPath, "WrongKind", { about: "rule" }));
-      continue;
-    }
-
-    const compiled = compileOneTurnDescriptor(id, owner, name, spec, findings, causes);
+    const compiled = compileOneTurnEntry(id, owner, name, entryPath, entry, findings, causes);
 
     if (Option.isSome(compiled)) out.push(compiled.value);
   }
@@ -324,6 +350,7 @@ export const compileRules = (
     rawResult.invariants,
     seenNames,
     findings,
+    causes,
   );
 
   const compiledTurns = compileTurns(id, owner, rawResult.turns, seenNames, findings, causes);

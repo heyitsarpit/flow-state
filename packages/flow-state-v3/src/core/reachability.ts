@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import {
+  Abandon,
   Action,
   type Alternative,
   type Compiled,
@@ -290,6 +291,33 @@ const applySlotExits = (
   return changed;
 };
 
+const slotCanAbandon = (slot: FragmentSlot) =>
+  Option.isSome(slot.each) || Option.isSome(slot.reset) || (slot.at !== "" && !slot.resumable);
+
+/**
+ * Merges a placed fragment's reachable `notify` callbacks with `whenAbandoned` `Abandon.Notify`
+ * ports when the host placement can abandon the slot (`each`, `resetOn`, or non-resumable `Left`).
+ */
+export const slotEffectiveNotifies = (
+  slot: FragmentSlot,
+  subNotifies: ReadonlySet<string>,
+  canAbandon: boolean,
+) => {
+  if (!canAbandon || Option.isNone(slot.fragment.fragment)) return subNotifies;
+
+  const abandoned = slot.fragment.fragment.value.abandoned;
+
+  if (abandoned.length === 0) return subNotifies;
+
+  const merged = new Set(subNotifies);
+
+  for (const item of abandoned) {
+    if (Abandon.$is("Notify")(item)) merged.add(item.notify.callback);
+  }
+
+  return merged;
+};
+
 // RETURN_TYPE: mutual recursion with computeReachability prevents automatic inference.
 const expandSlotCallbacks = (compiled: Compiled, state: ReachState): boolean => {
   let changed = false;
@@ -302,7 +330,9 @@ const expandSlotCallbacks = (compiled: Compiled, state: ReachState): boolean => 
       Option.some(state.raises.get(slot.name) ?? new Set<string>()),
     );
 
-    if (applySlotCallbacks(compiled, slot, subReach.notifies, state)) changed = true;
+    const notifies = slotEffectiveNotifies(slot, subReach.notifies, slotCanAbandon(slot));
+
+    if (applySlotCallbacks(compiled, slot, notifies, state)) changed = true;
 
     if (applySlotExits(compiled, slot, subReach.exits, state)) changed = true;
   }

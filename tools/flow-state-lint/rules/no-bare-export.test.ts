@@ -28,10 +28,19 @@ const files: Record<string, { text: ReadonlyArray<string>; fires: ReadonlyArray<
       "export const RuledAliasTarget = AliasTarget.rules(() => ({ invariants: { Ok: () => true } }));",
       "const UnruledAliasTarget = machine(Box, ({ S }) => ({ default: S.A }));",
       "export const SafeAliasExport = UnruledAliasTarget;",
+      "const BarePlacedSub = subroutine({ id: 'PS', states: ['A'], default: 'A', hostEvents: {} }, () => ({ states: { A: {} } }));",
+      "export const ExportedPlacedBare = BarePlacedSub.resumable();", // fires
+      "export const RuledPlacedSub = BarePlacedSub.rules(() => ({ invariants: { Ok: () => true } }));",
+      "const BareEmptyObj = machine(Box, ({ S }) => ({ default: S.A }));",
+      "export { BareEmptyObj };", // fires
+      "export const RuledEmptyObj = BareEmptyObj.rules({});",
       "export const storyItem = Story.machine(DirectRuled, { id: 's', runRules: [] });",
       "storyItem.rules({ off: 'all' });",
+      "const swVar = { off: 'all' };",
+      "export const storyVarSw = Story.machine(DirectRuled, { id: 'sv', runRules: [] });",
+      "storyVarSw.rules(swVar);",
     ],
-    fires: [1, 4, 6, 8, 16, 17],
+    fires: [1, 4, 6, 8, 16, 17, 22, 25],
   },
 };
 

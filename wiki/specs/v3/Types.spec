@@ -507,18 +507,23 @@ model
                 K extends I ? { readonly "~error": "a rule name is used twice" } : Turn<D> }
             readonly terminals?: ReadonlyArray<StateToken<D>>
         }
-        type RuleToken<Id extends string> = Brand.Brand<"flow-state/rule"> & { readonly "~rule": Id } // Id: `${definition id}.${Name}`
+        type RuleToken<Id extends string> = Branded<"rule"> & { readonly "~rule": Id } // Id: `${definition id}.${Name}`
         declare const rules: <D, const I extends string = never, const T extends string = never>(
-            source: D | Machine<D>, build: Build<D, I, T>) => Build<D, I, T> // scoped to D | Machine<D> (Trait & Subroutine use .rules() directly)
+            source: D | (Branded<"machine"> & { readonly definition: D }),
+            build: (tokens: MachineRuleTokens<D>) => MachineRulesResult<D, I, T>
+        ) => RulesBuild<D, I | T> // scoped to D | Machine<D> (Trait & Subroutine use .rules() directly)
         ```
 
-        What each builder gets. A machine: `S`, `E` and `turn`. A trait: `E` and `turn`, no `terminals`, no `in`. A
-        subroutine: its own `S`, `E` (with `hostEvents`) and `turn`. `turn({ on, check })` is typed by the definition:
-        `event` is the payload of `on`, `before.memory` and `after.memory` the definition's memory; a bare function
-        `({ before, after }) => ...` is also a turns rule, with no `event`. One token id per rule, the definition's:
-        `Shop/Order.PaidHasReceipt`, `Ui/Upload.CancelSticks`; a placement is not part of the id (`Host` names it
-        beside the rule). `rules(Order, build)` returns the build itself, so one build is shared by machines of one
-        definition and keeps its tokens.
+        What each builder gets. A machine: `S`, `E` and `turn` (check snapshots: `{ state, memory, props,
+        operations, schedules }`; `turn` `before` adds `context`). A trait: `E` and `turn`, no `terminals`, no `in`
+        (snapshots: `{ memory, operations, schedules }`). A subroutine: its own `S`, `E` (with `hostEvents`) and
+        `turn` (snapshots: `{ state, memory, operations, schedules }`). `turn({ on, check })` is typed by the
+        definition: `event` is the payload of `on`, `before.memory` and `after.memory` the definition's memory; a
+        bare function `({ before, after }) => ...` is also a turns rule, with no `event`. One token id per rule, the
+        definition's: `Shop/Order.PaidHasReceipt`, `Ui/Upload.CancelSticks`; a placement is not part of the id
+        (`Host` names it beside the rule). `rules(source, build)` returns a `RulesBuild`, so one build is shared by
+        machines of one definition and keeps its tokens; `.rules()` returns `Machine<D, N, false>` / `Trait` /
+        `Subroutine`.
 
         Spiked on toy definitions under `strict` and `exactOptionalPropertyTypes` (TypeScript 7.0.2; not yet on the real
         package): names are inferred from the keys alone; `event` is typed through `turn` and a wrong payload field is
@@ -838,18 +843,17 @@ algorithm
         export type Reason = keyof typeof CHECKS;
         ```
 
-        A `construction` row with severity `error` is what makes a machine `Refused`; a `graph` row never does; a
-        `story` row refuses a Story's start (`Host`'s `storyCompiled`), never a machine and never a Runtime.
-        **`RulesDiffer` stage** [decided: agent writer 2026-11-22] Why: `RulesDiffer` concerns two values of one run, 
-            and no other stage fits
-        (@proposal.external-rules). Reverse: a `construction` row that `storyCompiled` raises.
-        `UnhandledEvent` as a graph row means: a declared event that no state and no root handler names;
-        `handledTags` is machine-wide, as `machine.ts` is today. The reaction finding is renamed `ReactionUnhandled`,
-        so `UnhandledEvent` has one meaning and one severity; `DelayOutOfRange` is a construction row only.
-        Terminals are proved by `flow check` over the edge graph, and again by `storyCompiled` when a Story starts
-        (once per ruled value, memoised); no run judges them; the finding is `TerminalLeft`. Every row has a fixture
-        `CATALOG` (`Operations`) names run-time codes; its `InvalidConfiguration.reasons` is `keyof typeof CHECKS`,
-        derived, never copied.
+        A `definition` or `machine` error row makes the construction `Refused` (except graph checks such as
+        `TerminalLeft`, which fail `flow check` and `storyCompiled` without refusing machine construction); a `warning`
+        row only reports; a `story` row refuses a Story's start (`Host`'s `storyCompiled`), never a machine and never a
+        Runtime. **`RulesDiffer` stage** [decided: agent writer 2026-11-22] Why: `RulesDiffer` concerns two values
+        of one run, and no other stage fits (@proposal.external-rules). Reverse: a `machine` row that `storyCompiled`
+        raises. `UnhandledEvent` (`warning("machine")`) means a declared event handled by no state or root handler;
+        `ReactionUnhandled` is a `machine` error row when an `onContext` reaction sends an event no state handles;
+        `DelayOutOfRange` is a `machine` error row only. Terminals are proved by `flow check` over the edge graph,
+        and again by `storyCompiled` when a Story starts (once per ruled value, memoised); no run judges them; the
+        finding is `TerminalLeft`. Every row has a fixture test. `CATALOG` (`Operations`) names run-time codes; its
+        `InvalidConfiguration.reasons` is `keyof typeof CHECKS`, derived, never copied.
 
     machine(definition, body):                       # door; erased inside
         if body is not a function: raise WrongKind
