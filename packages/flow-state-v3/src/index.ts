@@ -3,6 +3,27 @@
  */
 export { resource, transaction } from "./contract.ts";
 
+export { stream } from "./contract-streams.ts";
+
+export {
+  Feed,
+  type MultiplexConfig,
+  type MultiplexConnectContext,
+  type MultiplexEmit,
+  type MultiplexHub,
+} from "./host/streams.ts";
+
+export type {
+  CatchUpResult,
+  FeedSignal,
+  LiveOptions,
+  ReconnectBackoff,
+  ReconnectConfig,
+  ReconnectScheduleSpec,
+  StreamContext,
+  StreamContract,
+} from "./contract-streams.ts";
+
 export type {
   Ending,
   MapperContext,
@@ -64,7 +85,13 @@ export { RuntimeDefaults } from "./core/defaults.ts";
 
 export { ReadRow } from "./host/check.ts";
 
-export type { EveryStreamRow, LatestStreamRow, StreamRow, WriteRow } from "./core/rows.ts";
+export {
+  FeedFailure,
+  type EveryStreamRow,
+  type LatestStreamRow,
+  type StreamRow,
+  type WriteRow,
+} from "./core/rows.ts";
 
 export type {
   Actor,

@@ -73,19 +73,42 @@ export type FeedSignal<Pos = never> = FeedSignalBody<Pos> & {
 };
 
 /**
- * Page result returned by a positioned `"every"` stream's `catchUp` effect.
+ * Non-enumerable brand symbol marking {@link CatchUpResult} page objects returned by `Feed.more`,
+ * `Feed.done`, and `Feed.gone`.
  */
-export type CatchUpResult<A, Pos = never> = Data.TaggedEnum<{
+export const CatchUpResultId: unique symbol = Symbol.for("flow-state/CatchUpResult");
+
+type CatchUpResultBody<A, Pos = never> = Data.TaggedEnum<{
   More: { items: ReadonlyArray<A>; next: string; through?: Pos };
   Done: { items: ReadonlyArray<A>; proof?: string; through?: Pos };
   Gone: { reason: string; items?: ReadonlyArray<A>; through?: Pos };
 }>;
 
 interface CatchUpResultType extends Data.TaggedEnum.WithGenerics<2> {
-  readonly taggedEnum: CatchUpResult<this["A"], this["B"]>;
+  readonly taggedEnum: CatchUpResultBody<this["A"], this["B"]>;
 }
 
 const CatchUpTag = Data.taggedEnum<CatchUpResultType>();
+
+/**
+ * Page result returned by a positioned `"every"` stream's `catchUp` effect.
+ */
+export type CatchUpResult<A, Pos = never> = CatchUpResultBody<A, Pos> & {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- non-enumerable symbol marker present on Feed constructors
+  readonly [CatchUpResultId]?: true;
+};
+
+// RETURN_TYPE: intersects CatchUpResultId symbol brand onto TaggedEnum body without cast.
+const markCatchUp = <A, Pos>(value: CatchUpResultBody<A, Pos>): CatchUpResult<A, Pos> => {
+  Object.defineProperty(value, CatchUpResultId, {
+    value: true,
+    enumerable: false,
+    configurable: false,
+    writable: false,
+  });
+
+  return value;
+};
 
 /**
  * Options passed to `Feed.live(...)`.
@@ -165,22 +188,24 @@ export const PureFeed = {
   /**
    * Returns an intermediate `catchUp` page with another cursor token (`next`) and items.
    */
-  more: <A, Pos = never>(result: {
+  more: <A = never, Pos = never>(result: {
     readonly items: ReadonlyArray<A>;
     readonly next: string;
     readonly through?: Pos;
   }) =>
-    result.through === undefined
-      ? CatchUpTag.More<A, Pos>({ items: result.items, next: result.next })
-      : CatchUpTag.More<A, Pos>({
-          items: result.items,
-          next: result.next,
-          through: result.through,
-        }),
+    markCatchUp(
+      result.through === undefined
+        ? CatchUpTag.More<A, Pos>({ items: result.items, next: result.next })
+        : CatchUpTag.More<A, Pos>({
+            items: result.items,
+            next: result.next,
+            through: result.through,
+          }),
+    ),
   /**
    * Returns the final `catchUp` page with final items, optional `proof`, and `through` position.
    */
-  done: <A, Pos = never>(result: {
+  done: <A = never, Pos = never>(result: {
     readonly items: ReadonlyArray<A>;
     readonly proof?: string;
     readonly through?: Pos;
@@ -191,7 +216,7 @@ export const PureFeed = {
 
     if (result.through !== undefined) body.through = result.through;
 
-    return CatchUpTag.Done<A, Pos>(body);
+    return markCatchUp(CatchUpTag.Done<A, Pos>(body));
   },
   /**
    * Signals that retained catch-up history before `through` is gone, emitting `missed.Lost` along
@@ -208,7 +233,7 @@ export const PureFeed = {
 
     if (result.through !== undefined) body.through = result.through;
 
-    return CatchUpTag.Gone<A, Pos>(body);
+    return markCatchUp(CatchUpTag.Gone<A, Pos>(body));
   },
 } as const;
 

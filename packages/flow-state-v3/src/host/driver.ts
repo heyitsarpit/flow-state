@@ -4,6 +4,7 @@ import { admitted } from "../core/intake.ts";
 import { RuntimeDefaults, TIMER_LIMIT_MS } from "../core/defaults.ts";
 import { makeScheduleSteps } from "./owners/schedule-steps.ts";
 import { Operation, operationOf } from "../core/compiled.ts";
+import { storeStreamOperationOf } from "../compiled-parts.ts";
 import { defect } from "../core/defect.ts";
 import type { Values } from "../core/compiled.ts";
 import { type CleanupOf, Evidence } from "../core/evidence.ts";
@@ -19,13 +20,14 @@ import {
 } from "../core/step.ts";
 import { Touched } from "../core/tx.ts";
 import { joinScopes, type Scopes } from "../core/scopes.ts";
-import { type CallId, Command, emptyWorld, type World } from "../core/world.ts";
+import { type CallId, Command, emptyWorld, type StreamTarget, type World } from "../core/world.ts";
 import { flowError, lifeRejection, raise } from "../error.ts";
 import { OutcomeFailure, OutcomeUnknown, tagOf } from "../flow.ts";
 import { makeEdge } from "./edge.ts";
 import { defectCause, Ending, type Owner, sleepUntil } from "./owners/owners.ts";
 import { workOfCall } from "../core/call-work.ts";
-import { Host, type Platform } from "./host.ts";
+import { ConnectionRestored, Host, type Platform } from "./host.ts";
+import { streamCatchUpEffect, streamPullEffect, type StoreListenerCallbacks } from "./streams.ts";
 import { type Publication, unpublished } from "./publication.ts";
 import type { Store } from "./store.ts";
 
@@ -143,12 +145,24 @@ export const makeDriver = (options: {
   // lane, or a read's first holder; a failed cleanup's issue names it.
   const workOfTask = new Map<string, CleanupOf>();
   const activeCalls = new Map<string, CallId>();
+  const streamCallIds = new Set<CallId>();
+  const pagehideStreamCalls = new Set<CallId>();
   const pagehideCalls = new Map<CallId, Option.Option<CallResult>>();
   const pagehidePendingCleanups = new Set<string>();
+  const pendingStreamAcks: Array<Deferred.Deferred<void>> = [];
+  const storeListeners = new Map<string, StoreListenerCallbacks>();
+  let onlineSubscribed = false;
   const isOpenLife = () => Verdict.$is("Run")(admit(world.life, Input.Run()));
 
+  const resolveStreamAcks = () => {
+    for (const ack of pendingStreamAcks.splice(0)) Deferred.doneUnsafe(ack, Exit.void);
+  };
+
   const drainPagehideCalls = (clearCancelling: boolean) => {
-    if (clearCancelling) pagehidePendingCleanups.clear();
+    if (clearCancelling) {
+      pagehidePendingCleanups.clear();
+      pagehideStreamCalls.clear();
+    }
 
     for (const [id, result] of Array.from(pagehideCalls))
       if (Option.isSome(result)) {
@@ -175,6 +189,7 @@ export const makeDriver = (options: {
       activeCalls.delete(key);
       workOfTask.delete(key);
       pagehidePendingCleanups.delete(key);
+      streamCallIds.delete(id);
       const result = resultOf(kind)(ending);
       const ph = pagehideCalls.get(id);
 
@@ -198,6 +213,27 @@ export const makeDriver = (options: {
   // FLOW_STATE_ALLOW_UNKNOWN: whatever the task returns, which only its end matters.
   const onDone = (then: () => void) => (ending: Ending<unknown>) => {
     if (Ending.$is("Done")(ending)) then();
+  };
+
+  const streamOperationAt = (
+    machine: Option.Option<string>,
+    store: Option.Option<string>,
+    operation: string,
+  ) => {
+    if (Option.isSome(machine))
+      return Operation.$match(operationAt(machine.value, operation), {
+        Stream: (op) => op,
+        Write: () => defect(`${machine.value}.${operation} is not a stream`),
+        Read: () => defect(`${machine.value}.${operation} is not a stream`),
+      });
+
+    if (Option.isSome(store))
+      return (
+        world.storeOperations.get(store.value) ??
+        defect(`no store listener ${store.value} for ${operation}`)
+      );
+
+    return defect(`stream command ${operation} has neither machine nor store target`);
   };
 
   const perform = (command: Command) =>
@@ -246,11 +282,39 @@ export const makeDriver = (options: {
       Sleep: () => work.cancel("alarm"),
       Persist: ({ due, refused }) => edge.accept(due, refused),
       Write: ({ writes, marks, tickets, refused }) => edge.write(writes, marks, tickets, refused),
-      OpenStream: () => undefined,
-      RunCatchUp: () => undefined,
-      AckStreamPull: () => undefined,
-      DeliverStoreBatch: () => undefined,
-      NotifyStoreGap: () => undefined,
+      OpenStream: ({
+        session,
+        generation,
+        call: id,
+        attempt,
+        machine,
+        store,
+        operation,
+        input: given,
+        from,
+      }) => {
+        const op = streamOperationAt(machine, store, operation);
+        streamCallIds.add(id);
+        call("read", work, id, () =>
+          streamPullEffect(op, given, from, attempt, (items, ack) =>
+            input(Input.StreamBatch({ session, generation, call: id, items, ack })),
+          ),
+        );
+      },
+      RunCatchUp: ({ call: id, machine, store, operation, input: given, from, next }) => {
+        const op = streamOperationAt(machine, store, operation);
+        streamCallIds.add(id);
+        call("read", work, id, () => streamCatchUpEffect(op, given, from, next));
+      },
+      AckStreamPull: ({ ack }) => {
+        pendingStreamAcks.push(ack);
+      },
+      DeliverStoreBatch: ({ listenerId, items }) => {
+        storeListeners.get(listenerId)?.onBatch(items);
+      },
+      NotifyStoreGap: ({ listenerId, reason }) => {
+        storeListeners.get(listenerId)?.onGap(reason);
+      },
     });
 
   // One freezer for the Runtime's life, so a part it froze once is never walked again.
@@ -268,6 +332,8 @@ export const makeDriver = (options: {
     touched = Option.none();
     inbox.length = 0;
     asked.length = 0;
+    resolveStreamAcks();
+    storeListeners.clear();
     Result.try(() => publication.final(Option.none(), world.life));
     Deferred.doneUnsafe(disposed, Exit.die(defect));
   };
@@ -345,6 +411,7 @@ export const makeDriver = (options: {
     if (isDisposed(world.life)) {
       pending.emitted.length = 0;
       pending.finished.length = 0;
+      resolveStreamAcks();
 
       return publication.final(Option.some(world), world.life);
     }
@@ -354,6 +421,7 @@ export const makeDriver = (options: {
     pending.touched.clear();
     pending.emitted.length = 0;
     pending.finished.length = 0;
+    resolveStreamAcks();
     inbox.push(...asked.splice(0));
   };
 
@@ -501,7 +569,19 @@ export const makeDriver = (options: {
   return {
     input,
     offer,
-    listen: edge.listen,
+    listen: () => {
+      edge.listen();
+
+      if (!onlineSubscribed) {
+        onlineSubscribed = true;
+        work.finalize(
+          Context.get(
+            options.platform,
+            ConnectionRestored,
+          )(() => input(Input.ConnectionRestored())),
+        );
+      }
+    },
     verdict: (next: Input) => admit(world.life, next),
     // The Runtime's failure, once its life is Stopped: the defect that stopped it.
     ended: Deferred.await(disposed),
@@ -562,13 +642,66 @@ export const makeDriver = (options: {
       for (const [key, id] of Array.from(activeCalls)) {
         pagehidePendingCleanups.add(key);
 
+        if (streamCallIds.has(id)) pagehideStreamCalls.add(id);
+
         if (!pagehideCalls.has(id)) pagehideCalls.set(id, Option.none());
         work.cancel(key);
       }
     },
-    resumeAfterPagehide: () => drainPagehideCalls(true),
+    resumeAfterPagehide: () => {
+      const resumed: Array<CallId> = [];
+
+      for (const id of Array.from(pagehideStreamCalls)) {
+        pagehideStreamCalls.delete(id);
+        pagehideCalls.delete(id);
+        resumed.push(id);
+      }
+
+      if (resumed.length > 0) input(Input.PageResumed({ calls: resumed }));
+      drainPagehideCalls(true);
+    },
     hasPagehideCleanups: () => pagehidePendingCleanups.size > 0,
     isPagehideCancel: (at: ReadonlyArray<string>) => pagehidePendingCleanups.has(at.at(-1) ?? ""),
+    openStoreListen: (req: {
+      readonly target: Extract<StreamTarget, { readonly _tag: "StoreListen" }>;
+      // FLOW_STATE_ALLOW_UNKNOWN: store listener takes a validated StreamContract object.
+      readonly stream: unknown;
+      readonly input: Values;
+      readonly callbacks: StoreListenerCallbacks;
+    }) => {
+      const compiled = storeStreamOperationOf(req.stream);
+      const parsed = admitted(compiled.walk.input, compiled.inputFields, req.input);
+
+      if (Option.isNone(parsed))
+        return raise(
+          flowError([
+            {
+              code: "InvalidUsage",
+              path: ["openStoreListen", compiled.contract],
+              details: { reason: "Arguments", name: "input" },
+            },
+          ]),
+        );
+
+      storeListeners.set(req.target.listenerId, req.callbacks);
+      offer(
+        Input.OpenStoreListen({ target: req.target, compiled, input: parsed.value }),
+        `openStoreListen ${req.target.listenerId}`,
+      );
+
+      return {
+        stop: () =>
+          Effect.sync(() => {
+            if (
+              Verdict.$is("Run")(
+                admit(world.life, Input.CloseStoreListen({ listenerId: req.target.listenerId })),
+              )
+            )
+              input(Input.CloseStoreListen({ listenerId: req.target.listenerId }));
+            storeListeners.delete(req.target.listenerId);
+          }),
+      };
+    },
   };
 };
 

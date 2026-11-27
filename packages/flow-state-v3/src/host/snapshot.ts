@@ -16,6 +16,7 @@ import { create } from "../core/tree.ts";
 import { actorLifecycleOf, type Lifecycle, restingLifecycleOf } from "../core/life.ts";
 import { type AnyRow, idleWriteRow, isWriteRow } from "../core/rows.ts";
 import { readRowsOf } from "../core/read-rows.ts";
+import { streamRowsOf } from "../core/stream-rows.ts";
 import type { Machines } from "../core/tx.ts";
 import type { DetailsOf } from "../core/catalog.ts";
 import type { IssueCode } from "../core/vocabulary.ts";
@@ -316,6 +317,7 @@ export const snapshotIn = (
             new Map<string, ReadonlyMap<string, AnyRow>>([
               ...operationsOf(world, machines, actor),
               ...readRowsOf(world, machines, live),
+              ...streamRowsOf(world, machines, live),
             ]),
           ),
           {

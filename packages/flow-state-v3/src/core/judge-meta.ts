@@ -4,6 +4,7 @@ import type { Compiled, Values } from "./compiled.ts";
 import { Evidence } from "./evidence.ts";
 import { type AddressKey, type Instance, slotPathOf } from "./instances.ts";
 import { readRowsForScope, readRowsOf } from "./read-rows.ts";
+import { streamRowsForScope, streamRowsOf } from "./stream-rows.ts";
 import type { AnyRow } from "./rows.ts";
 import { operationsOf } from "./schedule-plan.ts";
 import type { Machines, Tx } from "./tx.ts";
@@ -119,7 +120,10 @@ const captureInstanceOps = (
 
   const merged = mergeOps(
     operationsOf(world, machines, incarnation.actor, prefix, scope),
-    readRowsForScope(world, machines, incarnation, prefix, instance.address),
+    new Map<string, ReadonlyMap<string, AnyRow>>([
+      ...readRowsForScope(world, machines, incarnation, prefix, instance.address),
+      ...streamRowsForScope(world, machines, incarnation, prefix, instance.address),
+    ]),
   );
 
   return merged.size === 0
@@ -146,7 +150,10 @@ export const captureActorOps = (
     Option.isSome(compiled.rules) && compiled.operations.size > 0
       ? mergeOps(
           operationsOf(world, machines, incarnation.actor),
-          readRowsOf(world, machines, incarnation),
+          new Map<string, ReadonlyMap<string, AnyRow>>([
+            ...readRowsOf(world, machines, incarnation),
+            ...streamRowsOf(world, machines, incarnation),
+          ]),
         )
       : EMPTY_SCOPE_OPS;
 

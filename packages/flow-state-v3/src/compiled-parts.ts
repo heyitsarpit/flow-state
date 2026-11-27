@@ -15,6 +15,8 @@ import {
   type SavedCodec,
   type ServiceKeys,
   Source,
+  type StreamCatchUp,
+  type StreamSubscribe,
   type Values,
   type Writes,
 } from "./core/compiled.ts";
@@ -203,12 +205,11 @@ export const storeStreamOperationOf = (streamContract: unknown) => {
     delivers: internals.delivers,
     position: internals.position,
     fills: Option.none(),
-    subscribe: slot<(...args: ReadonlyArray<never>) => unknown>(
-      `operations.${data.id}.subscribe`,
-      internals.subscribe,
-    ),
+    subscribe: slot<StreamSubscribe>(`operations.${data.id}.subscribe`, internals.subscribe),
     catchUp: Option.map(internals.catchUp, (fn) =>
-      slot<(...args: ReadonlyArray<never>) => unknown>(`operations.${data.id}.catchUp`, fn),
+      // SAFETY: validated StreamConfigSchema catchUp handler accepts (input, { from, next }).
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- contract intake validated callable shape
+      slot<StreamCatchUp>(`operations.${data.id}.catchUp`, fn as StreamCatchUp),
     ),
     reconnect: Option.map(internals.reconnectSchedule, (rawSchedule) => ({
       while: Option.map(internals.reconnectWhile, (fn) =>
@@ -281,12 +282,11 @@ export const operationOf = (name: string, bound: Bound) => {
       delivers: internals.delivers,
       position: internals.position,
       fills: bound.fills,
-      subscribe: slot<(...args: ReadonlyArray<never>) => unknown>(
-        `operations.${name}.subscribe`,
-        internals.subscribe,
-      ),
+      subscribe: slot<StreamSubscribe>(`operations.${name}.subscribe`, internals.subscribe),
       catchUp: Option.map(internals.catchUp, (fn) =>
-        slot<(...args: ReadonlyArray<never>) => unknown>(`operations.${name}.catchUp`, fn),
+        // SAFETY: validated StreamConfigSchema catchUp handler accepts (input, { from, next }).
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- contract intake validated callable shape
+        slot<StreamCatchUp>(`operations.${name}.catchUp`, fn as StreamCatchUp),
       ),
       reconnect: bound.hasReconnect
         ? Option.some({

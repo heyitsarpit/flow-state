@@ -1,4 +1,5 @@
 import { Duration, Option, Predicate, Result, Schedule, Schema, SchemaAST } from "effect";
+import { encodeCanonical } from "./core/codec.ts";
 import { codecsOf, ErasedEndingSchema, ServiceKeySchema } from "./contract.ts";
 import type { ErasedEnding, Fields, SchemaSpec } from "./contract-types.ts";
 import { flowError, invalid, raise, refuseWithCause } from "./error.ts";
@@ -307,6 +308,18 @@ export const specToCodecs = (spec: SchemaSpec, key: ReadonlyArray<string>) => {
     face: { ...codecs.face, inputJson },
     textOfKey: codecs.textOfKey,
   };
+};
+
+export const makeCanonicalKeyEncoder = (spec: SchemaSpec) => {
+  const { json } = specToCodecs(spec, []);
+
+  return (
+    // FLOW_STATE_ALLOW_UNKNOWN: external subscriber key encoded via contract Schema before canonicalizing.
+    key: unknown,
+  ) =>
+    Result.getOrThrow(
+      Result.flatMap(Schema.encodeUnknownResult(json)(key), (encoded) => encodeCanonical(encoded)),
+    );
 };
 
 const checkBackoffFactorAndAttempts = (id: string, b: Schema.Schema.Type<typeof BackoffSchema>) => {

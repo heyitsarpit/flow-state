@@ -10,6 +10,7 @@ import { RuntimeDefaults } from "./defaults.ts";
 import type { Tx } from "./tx.ts";
 import { type ActorId, actorKey, Mail, byStart, type TicketId, type World } from "./world.ts";
 import type { Persistence } from "./persist.ts";
+import { Releasing } from "./entry-view.ts";
 import { onWire } from "./lane-phases.ts";
 import type { LaneSteps } from "./lanes.ts";
 import type { EntrySteps } from "./entries.ts";
@@ -154,7 +155,7 @@ export const makeDisposal = (
     if (
       [...tx.world().lanes.values()].some(onWire) ||
       tx.world().displaced.size > 0 ||
-      tx.world().releasing.size > 0
+      [...tx.world().releasing.values()].some(Releasing.$is("Stream"))
     )
       return;
 

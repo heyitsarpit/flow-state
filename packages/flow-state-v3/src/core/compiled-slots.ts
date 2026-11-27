@@ -1,4 +1,4 @@
-import { Data, type Effect, Option, Predicate, Result, type Schema } from "effect";
+import { Data, type Effect, Option, Predicate, Result, type Schema, type Stream } from "effect";
 import type { Walker } from "./boundary.ts";
 
 /**
@@ -239,6 +239,34 @@ export type Writes = (success: {
  */
 // FLOW_STATE_ALLOW_UNKNOWN: a contract's value, error and services are typed at the contract; the runtime only runs it.
 export type Lookup = (input: Values) => Effect.Effect<unknown, unknown, unknown>;
+
+/**
+ * A stream contract's subscribe handler, invoked by the host driver with decoded input, cursor,
+ * and open attempt count.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: stream items, errors and services are typed at the contract; the host runs it.
+export type StreamSubscribe = (
+  input: Values,
+  cursor: {
+    // FLOW_STATE_ALLOW_UNKNOWN: cursor position value matches contract position schema.
+    readonly from: unknown;
+    readonly attempt: number;
+  },
+) => Stream.Stream<unknown, unknown, unknown>;
+
+/**
+ * A stream contract's catch-up handler, invoked by the host driver during cursor repair.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: catch-up items, errors and services are typed at the contract; the host runs it.
+export type StreamCatchUp = (
+  input: Values,
+  cursor: {
+    // FLOW_STATE_ALLOW_UNKNOWN: cursor position value matches contract position schema.
+    readonly from: unknown;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- catchUp cursor protocol passes string | undefined matching Effect Stream API
+    readonly next: string | undefined;
+  },
+) => Effect.Effect<unknown, unknown, unknown>;
 
 /**
  * An operation's walkers: its input's JSON form, and its key's text from a value's key fields

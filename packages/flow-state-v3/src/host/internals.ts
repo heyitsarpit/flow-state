@@ -1,5 +1,7 @@
 import type { Cause } from "effect";
-import { internalsOf, type Runtime } from "./runtime.ts";
+import type { Values } from "../core/compiled.ts";
+import type { StreamTarget } from "../core/world.ts";
+import { buildRuntime, internalsOf, type Runtime } from "./runtime.ts";
 
 /**
  * Flow's internals that its own tests and bench read: no package route exports them.
@@ -36,12 +38,45 @@ export { EdgePhase, Occasion, transition } from "./edge.ts";
 
 export type { NotSentWhy } from "../core/cells.ts";
 
-export { Host, type Hiding } from "./host.ts";
+export { buildRuntime };
+
+export { ConnectionRestored, Host, PageResume, type Hiding } from "./host.ts";
 
 export { Store } from "./store.ts";
 
+export { StreamTarget } from "../core/world.ts";
+
 export { pageMove, runFrom, type View } from "./testing/run.ts";
+
+export { tabClock } from "./testing/clock.ts";
 
 export { digestOf } from "./testing/image.ts";
 
 export { SubjectId } from "./testing/story.ts";
+
+/**
+ * Opens an Entity Store listener stream inside an open Runtime using a {@link StreamTarget.StoreListen}.
+ */
+export const openStoreListen = <A = unknown>(
+  runtime: Runtime,
+  options: {
+    readonly target: Extract<StreamTarget, { readonly _tag: "StoreListen" }>;
+    // FLOW_STATE_ALLOW_UNKNOWN: accepts any StreamContract definition validated inside driver.
+    readonly stream: unknown;
+    readonly input: Values;
+    readonly onBatch: (items: ReadonlyArray<A>) => void;
+    readonly onGap: (reason: string) => void;
+  },
+) =>
+  internalsOf(runtime).driver.openStoreListen({
+    target: options.target,
+    stream: options.stream,
+    input: options.input,
+    callbacks: {
+      // SAFETY: openStoreListen batches are decoded against the contract's output Schema inside core.
+      // FLOW_STATE_ALLOW_UNKNOWN: contract Schema output narrows opaque listener batch items.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- contract Schema output narrows opaque listener batch items
+      onBatch: (items) => options.onBatch(items as ReadonlyArray<A>),
+      onGap: options.onGap,
+    },
+  });

@@ -33,6 +33,8 @@ import {
   type SavedCodec,
   type SelectInput,
   type Slot,
+  type StreamCatchUp,
+  type StreamSubscribe,
   callSlot,
   Target,
   type UpdateInput,
@@ -66,6 +68,8 @@ export {
   type SavedCodec,
   type SelectInput,
   type Slot,
+  type StreamCatchUp,
+  type StreamSubscribe,
   Target,
   type UpdateInput,
   type Values,
@@ -502,10 +506,8 @@ export type Operation = Data.TaggedEnum<{
     delivers: "every" | "latest";
     position: Option.Option<string>;
     fills: Option.Option<string>;
-    // FLOW_STATE_ALLOW_UNKNOWN: stream subscribe callback runs in host driver.
-    subscribe: Slot<(...args: ReadonlyArray<never>) => unknown>;
-    // FLOW_STATE_ALLOW_UNKNOWN: optional catchUp effect factory for positioned repair.
-    catchUp: Option.Option<Slot<(...args: ReadonlyArray<never>) => unknown>>;
+    subscribe: Slot<StreamSubscribe>;
+    catchUp: Option.Option<Slot<StreamCatchUp>>;
     reconnect: Option.Option<{
       // FLOW_STATE_ALLOW_UNKNOWN: optional user reconnect predicate checked against feed error.
       readonly while: Option.Option<Slot<(error: unknown) => boolean>>;

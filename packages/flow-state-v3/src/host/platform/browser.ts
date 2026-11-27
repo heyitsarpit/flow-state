@@ -1,6 +1,13 @@
 import { Cause, Context, Effect, Option, Predicate } from "effect";
 import { FlowError, flowErrorOf } from "../../error.ts";
-import { type Hiding, Host, PageResume, ScopeLock, type ScopeClaims } from "../host.ts";
+import {
+  ConnectionRestored,
+  type Hiding,
+  Host,
+  PageResume,
+  ScopeLock,
+  type ScopeClaims,
+} from "../host.ts";
 
 // A fresh 128-bit seed per boot from the platform's entropy, as 32 hex digits, so no two boots
 // mint equal Attempt ids.
@@ -47,19 +54,22 @@ const onHidden = (listener: (why: Hiding) => void) =>
     },
   });
 
-const onPageshow = (listener: () => void) =>
+const onWindowEvent = (eventName: string) => (listener: () => void) =>
   Option.match(page(), {
     onNone: () => () => undefined,
     onSome: (document) =>
       Option.match(pagehideTarget(document), {
         onNone: () => () => undefined,
         onSome: (target) => {
-          target.addEventListener("pageshow", listener);
+          target.addEventListener(eventName, listener);
 
-          return () => target.removeEventListener("pageshow", listener);
+          return () => target.removeEventListener(eventName, listener);
         },
       }),
   });
+
+const onPageshow = onWindowEvent("pageshow");
+const onOnline = onWindowEvent("online");
 
 // An error reported as the page reports an uncaught one; a server with no `reportError` logs it
 // to the console's error stream instead, as a page with no listener shows one, so a report never
@@ -131,7 +141,11 @@ const platformOf = (options: {
   readonly workClock: Host["Service"]["workClock"];
 }) =>
   Context.add(
-    Context.add(Context.make(ScopeLock, scopeLock), PageResume, onPageshow),
+    Context.add(
+      Context.add(Context.make(ScopeLock, scopeLock), PageResume, onPageshow),
+      ConnectionRestored,
+      onOnline,
+    ),
     Host,
     Host.of({
       hidden: () => Option.exists(page(), (document) => document.visibilityState === "hidden"),

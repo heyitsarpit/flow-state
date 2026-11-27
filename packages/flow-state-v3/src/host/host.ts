@@ -90,6 +90,14 @@ export const PageResume = Context.Reference<(listener: () => void) => () => void
 );
 
 /**
+ * Subscription hook for a host connection coming back online (`online`).
+ */
+export const ConnectionRestored = Context.Reference<(listener: () => void) => () => void>(
+  "flow-state/ConnectionRestored",
+  { defaultValue: () => () => () => undefined },
+);
+
+/**
  * What a Runtime runs over: the Host, with `Clock` and `Scheduler` where they are not Effect's
  * defaults.
  */
