@@ -610,3 +610,7 @@ note 2026-11-27T17:31:21Z
 note 2026-11-27T17:38:50Z
     T25 req re-review 1 (ab2af31dd): ISSUES (4 groups). Rulings: RuntimeDefaults.streamIdleGrace; internal
     StreamTarget.StoreListen seam.
+
+note 2026-11-27T18:04:02Z
+    T25 req fix round 2 handed over at ae7f93fff (P5.task 6b251d653): 30 red tests, 92+33+8 pins, 261/261 types, check
+    0/0. Routed to re-review 2.
