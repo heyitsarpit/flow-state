@@ -222,10 +222,11 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
 
   it("Streams R8, R12, I8, R16, T4: chat streams recover Flapping on online, halt poison pill on Refused, host Presence under Hub with drop.at, verify T ask + S reply reload, and cover catchUp/missed/ReleaseOverdue", async () => {
     const chatFix = await import("../../fixtures/chat/streams/chat-streams.ts");
-    const flapRun = await chatFix.chatMessagesFlappingStory.run();
-    const poisonRun = await chatFix.chatPoisonPillRefusedStory.run();
-    const fullRun = await chatFix.chatPresenceAndReplyStory.run();
-    const catchUpOverdueRun = await chatFix.chatMessagesCatchUpMissedAndOverdueStory.run();
+    const chatStories = await import("../../fixtures/chat/streams/chat-stream-stories.ts");
+    const flapRun = await chatStories.chatMessagesFlappingStory.run();
+    const poisonRun = await chatStories.chatPoisonPillRefusedStory.run();
+    const fullRun = await chatStories.chatPresenceAndReplyStory.run();
+    const catchUpOverdueRun = await chatStories.chatMessagesCatchUpMissedAndOverdueStory.run();
 
     expect(
       flapRun.end.read(chatFix.generalStreamThread)?.memory.messages.map((m) => m.id),
