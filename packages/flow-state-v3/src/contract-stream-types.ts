@@ -13,6 +13,7 @@ import type {
   SpecType,
   StreamKeyRecord,
 } from "./contract-types.ts";
+import type { BoundFills, ValidFills } from "./contract.ts";
 import type { Ignore } from "./flow.ts";
 import type { CatchUpResult, FeedSignal } from "./feed.ts";
 
@@ -269,3 +270,27 @@ export type StreamOverloads = {
     false
   >;
 };
+
+type StreamFillsCheck<O, Mem> = {
+  readonly [K in keyof O]: O[K] extends { readonly kind: "stream" }
+    ? BoundFills<O[K]> extends ValidFills<Mem> | false
+      ? O[K]
+      : never
+    : O[K];
+};
+
+/**
+ * A definition's check of its stream operations' `fills`: each must name a memory field it may
+ * fill, or the definition's `operations` is refused at compile time.
+ */
+export type DefinitionFillsCheck<O, Mem> = [
+  {
+    readonly [K in keyof O]: O[K] extends { readonly kind: "stream" }
+      ? BoundFills<O[K]> extends ValidFills<Mem> | false
+        ? never
+        : K
+      : never;
+  }[keyof O],
+] extends [never]
+  ? Record<never, never>
+  : { readonly operations: (tokens: never) => StreamFillsCheck<O, Mem> };

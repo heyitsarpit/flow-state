@@ -1,6 +1,7 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import type { Values } from "./core/compiled.ts";
-import type { Bound, BoundFills, BoundInternals, Fields, ValidFills } from "./contract.ts";
+import type { Bound, BoundInternals, Fields, ValidFills } from "./contract.ts";
+import type { DefinitionFillsCheck } from "./contract-stream-types.ts";
 import { tokensOf } from "./events.ts";
 import { readHandle, streamHandle, writeHandle } from "./handles.ts";
 import { admitConfig, inDeclarationOrder, operationsOfConfig } from "./config.ts";
@@ -271,26 +272,6 @@ const pick = (tokens: Values, names: ReadonlyArray<string>) =>
   Object.fromEntries(names.map((name) => [name, tokens[name]]));
 
 export type { TokenInternals } from "./state-tokens.ts";
-
-type StreamFillsCheck<O, Mem> = {
-  readonly [K in keyof O]: O[K] extends { readonly kind: "stream" }
-    ? BoundFills<O[K]> extends ValidFills<Mem> | false
-      ? O[K]
-      : never
-    : O[K];
-};
-
-type DefinitionFillsCheck<O, Mem> = [
-  {
-    readonly [K in keyof O]: O[K] extends { readonly kind: "stream" }
-      ? BoundFills<O[K]> extends ValidFills<Mem> | false
-        ? never
-        : K
-      : never;
-  }[keyof O],
-] extends [never]
-  ? Record<never, never>
-  : { readonly operations: (tokens: never) => StreamFillsCheck<O, Mem> };
 
 /**
  * Declares a machine's structure: its states, events, memory and operations.
