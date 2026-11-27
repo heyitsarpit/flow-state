@@ -19,6 +19,12 @@ const frozen = [
   "tools/oxlint/**",
 ];
 
+// Requirements written ahead of the Streams API they need: fixtures and tests using Stream
+// members the package does not export yet. Excluded from default typecheck/lint/test until built;
+// run directly via `FLOW_PENDING=1 ./node_modules/.bin/vp test run` and `vp lint --no-ignore`.
+const pending = [`${production}/fixtures/*/pending/**`, `${production}/tests/pending/**`];
+const pendingRun = process.env["FLOW_PENDING"] === "1";
+
 // The stress runs (stress Stories, their reload sweeps, generated stress seeds) live in
 // `*.stress.test.ts` files: left out by default, and the only files run under FLOW_STRESS=1
 // (`nub run test:stress`). tools/stress/select.test.ts checks both selections.
@@ -405,10 +411,10 @@ export default defineConfig({
         },
       },
     ],
-    ignorePatterns: frozen,
+    ignorePatterns: [...frozen, ...pending],
   },
   fmt: {
-    ignorePatterns: frozen,
+    ignorePatterns: [...frozen, ...pending],
   },
   test: {
     // What matters first: tools/reporter/compact-reporter.ts. Pass `--reporter=verbose` for every name.
@@ -421,12 +427,14 @@ export default defineConfig({
       ...frozenTests,
       `${production}/**/*.browser.test.ts`,
       ...(stressRun ? [] : [stressTests]),
+      ...(pendingRun ? [] : pending),
     ],
     // Type tests (`*.test-d.ts`) run in the default suite: the package's tsc checks them, and an
     // exact `expectTypeOf` that fails is a failed test.
     typecheck: {
       enabled: !stressRun,
       include: [`${production}/**/*.test-d.ts`],
+      exclude: pending,
       tsconfig: `${production}/tsconfig.json`,
     },
     coverage: {
