@@ -82,6 +82,7 @@ export const makeStreams = (tx: Tx, persistence: Persistence, releases: StreamRe
 
   const {
     releaseActiveCall,
+    awaitEndingCall,
     releasePhaseCalls,
     clearSessionAlarms,
     setIdleAlarm,
@@ -510,7 +511,7 @@ export const makeStreams = (tx: Tx, persistence: Persistence, releases: StreamRe
 
     if (Option.isNone(op)) return;
 
-    releaseActiveCall(session, input.call);
+    awaitEndingCall(session, input.call);
     endActive(session, op.value, input.result, open, deliverTurn);
   };
 
@@ -563,28 +564,23 @@ export const makeStreams = (tx: Tx, persistence: Persistence, releases: StreamRe
   };
 
   const reopenWaitingOnResume = (call: CallId) => {
-    const rel = releases.ended(call);
+    const rel = tx.world().releasing.get(call);
 
-    if (Option.isNone(rel) || !Releasing.$is("Stream")(rel.value)) return;
+    if (rel === undefined || !Releasing.$is("Stream")(rel)) return;
 
-    const rSid = tx.world().streamByKey.get(rel.value.session);
+    const rSid = tx.world().streamByKey.get(rel.session);
     const session = rSid === undefined ? undefined : tx.world().streams.get(rSid);
 
     if (session === undefined || !StreamPhase.$is("Waiting")(session.phase)) return;
 
-    const rem = new Set(session.phase.releasingCalls);
-    rem.delete(call);
-
-    if (rem.size === 0) {
-      const op = opOfTarget(session.target, session.operation);
-
-      if (Option.isSome(op)) openSession(session, op.value, "PageResume", true);
-    } else
-      tx.putStream({
-        ...session,
-        idleGraceApplied: true,
-        phase: StreamPhase.Waiting({ releasingCalls: rem, reopenReason: "PageResume" }),
-      });
+    tx.putStream({
+      ...session,
+      idleGraceApplied: true,
+      phase: StreamPhase.Waiting({
+        releasingCalls: session.phase.releasingCalls,
+        reopenReason: "PageResume",
+      }),
+    });
   };
 
   const pageResumed = (calls: ReadonlyArray<CallId>) => {

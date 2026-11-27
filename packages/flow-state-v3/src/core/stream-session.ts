@@ -62,19 +62,21 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
     return found;
   };
 
-  const releaseActiveCall = (session: StreamSession, call: CallId) => {
-    releases.releaseCall(
-      call,
-      Releasing.Stream({
-        session: session.keyTextKey,
-        actor: targetActorOption(session.target),
-        store: targetStoreOption(session.target),
-        operation: session.operation,
-        keyText: session.keyText,
-        since: tx.env.now,
-      }),
-    );
-  };
+  const releasingOf = (session: StreamSession) =>
+    Releasing.Stream({
+      session: session.keyTextKey,
+      actor: targetActorOption(session.target),
+      store: targetStoreOption(session.target),
+      operation: session.operation,
+      keyText: session.keyText,
+      since: tx.env.now,
+    });
+
+  const releaseActiveCall = (session: StreamSession, call: CallId) =>
+    releases.releaseCall(call, releasingOf(session));
+
+  const awaitEndingCall = (session: StreamSession, call: CallId) =>
+    releases.awaitCall(call, releasingOf(session));
 
   const releasePhaseCalls = (session: StreamSession) => {
     StreamPhase.$match(session.phase, {
@@ -247,6 +249,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
   return {
     releasingCallsFor,
     releaseActiveCall,
+    awaitEndingCall,
     releasePhaseCalls,
     clearSessionAlarms,
     setIdleAlarm,

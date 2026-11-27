@@ -537,6 +537,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
 
     const order: Array<string | { readonly published: unknown }> = [];
     const gateTwo = Deferred.makeUnsafe<void>();
+    const secondPull = Deferred.makeUnsafe<void>();
 
     const backpressureStream = stream({
       id: "Perf/Backpressure",
@@ -550,7 +551,10 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
         Stream.concat(
           Stream.fromIterable([Feed.live({ proof: "ok" }), { seq: 1, token: "batch-1" }]),
           Stream.fromEffect(
-            Effect.sync(() => void order.push("pull 2")).pipe(
+            Effect.sync(() => {
+              order.push("pull 2");
+              Deferred.doneUnsafe(secondPull, Exit.void);
+            }).pipe(
               Effect.andThen(Deferred.await(gateTwo)),
               Effect.as({ seq: 2, token: "batch-2" }),
             ),
@@ -688,6 +692,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
           Deferred.doneUnsafe(secondPublished, Exit.void);
       });
 
+      await Effect.runPromise(Deferred.await(secondPull));
       expect(order).toEqual([{ published: [] }, { published: [1] }, "pull 2"]);
 
       Deferred.doneUnsafe(gateTwo, Exit.void);

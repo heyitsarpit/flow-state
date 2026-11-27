@@ -9,19 +9,24 @@ import { type ActorId, actorKey, type CallId, Command } from "./world.ts";
 /**
  * Shared release owner for interrupted Read and Stream calls: moves active calls into
  * `World.releasing`, indexes actor-owned releases in `releasingByActor`, arms the shared
- * `Alarm.Release` bound, settles releases on end, and surfaces overdue calls at the bound.
+ * `Alarm.Release` bound, settles releases on end, and surfaces overdue calls at the bound. A call
+ * already ending on its own is awaited under the same bound without an interrupt.
  */
 export const makeReleases = (
   tx: Tx,
   holdersOf: (key: EntryKey) => ReadonlyMap<string, Holder>,
   holderActor: (h: Holder) => Option.Option<ActorId>,
 ) => {
-  const releaseCall = (call: CallId, releasing: Releasing) => {
+  const awaitCall = (call: CallId, releasing: Releasing) => {
     tx.putReleasing(call, releasing);
     tx.setAlarm(
       Alarm.Release({ call }),
       tx.env.now + Duration.toMillis(RuntimeDefaults.disposalBound),
     );
+  };
+
+  const releaseCall = (call: CallId, releasing: Releasing) => {
+    awaitCall(call, releasing);
     tx.command(Command.Interrupt({ call }));
   };
 
@@ -68,5 +73,5 @@ export const makeReleases = (
       },
     });
 
-  return { releaseCall, ended, releaseDue };
+  return { awaitCall, releaseCall, ended, releaseDue };
 };
