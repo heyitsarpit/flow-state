@@ -1523,3 +1523,38 @@ tasks
               (`packages/flow-state-v3/tests/`, `fixtures/`) for how things are done now. Tests cover
               @spec.Operations.R10, @spec.Operations.I19, @spec.Types.R13, @spec.Types.I4; the Invariants its tests
               check after every step are @spec.Operations.I19 (tests T5, T6), @spec.Types.I4 (tests T7, T9).
+
+    T170
+        title       CLI prettification round 2: tsc + oxc hybrid text outputs across all commands
+        status      draft
+        priority    medium
+        description
+            Restyle all `flow` CLI text outputs (`check`, `story list`, `story run`, `trace`, `explain`, `--help`, and
+            CLI error envelopes) into the user-approved `tsc` + `oxc` hybrid format.
+
+            **Read first:** reference mockups in `wiki/plans/flow/references/cli-formats/` (`01-check.txt`,
+            `02-story-list.txt`, `03-story-run.txt`, `04-trace.txt`, `05-explain.txt`, `06-help-and-errors.txt`),
+            `code:packages/flow-state-v3/src/host/cli/main.ts`, `code:packages/flow-state-v3/src/host/cli/check.ts`,
+            `code:packages/flow-state-v3/src/host/cli/explain.ts`, `code:packages/flow-state-v3/src/host/trace.ts`.
+
+            **Approach:**
+            - Apply the unified visual hierarchy across all CLI text renderers (~92-100 col, monochrome-safe with TTY
+              ANSI color support, honoring `NO_COLOR`): aligned `tsc` anchor lines (`× error` / `! warn ` + fixed-width
+              code + clickable `file:line`), lightweight Oxc rail framing (`│` / `╰─ help:` / `╰─ next:`), compact
+              `section · counts` headers, and a single `────` footer divider.
+            - In `flow trace`, place warning/error markers (`!` / `×`) directly on the left rail column (`  !  #77 ...`)
+              instead of inside the rail (`  │  ! #77 ...`).
+            - Keep `--format json` envelopes (`{ version: 1, command, status, data, diagnostics }`) and `traceView(run)`
+              unchanged; update `tests/cli/` and trace text snapshots to match the new text format.
+
+            May change: `packages/flow-state-v3/src/host/cli/`, `packages/flow-state-v3/src/host/trace.ts`,
+            `packages/flow-state-v3/tests/cli/`, `packages/flow-state-v3/tests/transfers/`.
+        acceptance
+            - `flow check`, `flow story list`, `flow story run`, `flow trace`, `flow explain`, `--help`, and CLI error
+              outputs render in the approved `tsc` + `oxc` hybrid format matching
+              `wiki/plans/flow/references/cli-formats/01-check.txt` through `06-help-and-errors.txt`.
+            - `flow trace` places `!` and `×` markers directly on the left rail gutter (`  !  #seq ...` / `  ×
+              #seq ...`).
+            - ANSI color is applied only on TTY stdout/stderr when `NO_COLOR` is unset; plain monochrome output remains
+              aligned and scannable; `--format json` is untouched.
+            - `nub run check` (0 errors, 0 warnings) and `nub run test` pass with updated CLI/trace tests.

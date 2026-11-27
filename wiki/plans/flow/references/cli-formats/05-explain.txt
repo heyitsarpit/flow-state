@@ -1,0 +1,36 @@
+# `flow explain` — tsc + oxc hybrid format (~92-100 col, monochrome-safe)
+# Variants: machine with invariants + turns + terminals, machine with no terminals,
+# machine/fragment with no declared rules.
+# ANSI TTY: bold machine/fragment id and rule names, cyan kind labels (`invariant`/`turn`/
+# `terminals`), dim `│`/`╰─`/`────`/`·`/scope qualifiers (`in ...`, `on ...`), green `✓`.
+
+=== VIEW 1: INVARIANTS, TURNS & TERMINALS (flow explain Shop/CheckoutFlow) ===
+
+Shop/CheckoutFlow · 1 invariant, 2 turns, 1 terminal
+  │ invariant  ChallengeNoticeClear        in CHALLENGE
+  │ turn       AddressEnteredUpdatesLine1  on AddressEntered
+  │ turn       BeginRequiresNonEmptyCart   on Begin
+  ╰─ terminals  DONE
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained Shop/CheckoutFlow
+
+
+=== VIEW 2: INVARIANTS & TURNS, NO TERMINALS (flow explain Home/Room) ===
+
+Home/Room · 1 invariant, 1 turn, 0 terminals
+  │ invariant  ValidTarget      in ONLINE
+  │ turn       ConnectedOnline  on Connected
+  ╰─ terminals  none
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained Home/Room
+
+
+=== VIEW 3: NO DECLARED RULES (flow explain Checkout/Pay) ===
+
+Checkout/Pay · 0 rules
+  ╰─ no invariants, turn rules, or terminals declared
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ explained Checkout/Pay

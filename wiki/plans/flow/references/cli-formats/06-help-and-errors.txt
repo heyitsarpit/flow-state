@@ -1,0 +1,89 @@
+# `flow --help` & CLI / Config Errors — tsc + oxc hybrid format (~92-100 col, monochrome-safe)
+# Variants: top-level `--help`, subcommand `--help`, usage errors (`InvalidUsage`), config load
+# errors (`ConfigLoadFailed`), and runtime/command defect (`Defect`).
+# ANSI TTY: bold section headings/command names/error codes, bold red `×`, cyan flags/`help:`,
+# dim `│`/`╰─`/`────`/`·`/flag choices.
+
+=== VIEW 1: TOP-LEVEL HELP (flow --help) ===
+
+flow · 0.0.0
+  ╰─ flow <subcommand> [flags]
+
+subcommands
+  │ check          Check every app the config lists and print each finding
+  │ explain        Print declared rules and terminals for a machine or fragment id
+  │ story          List and run Stories (list, run)
+  ╰─ trace         Run a Story once and print its trace
+
+global flags
+  │ --help, -h               Show help information
+  │ --version, -v            Show version information
+  │ --wizard                 Start wizard mode for a command
+  │ --completions <shell>    Print shell completion script (bash, zsh, fish, powershell, sh, pwsh)
+  ╰─ --log-level <level>     Minimum log level (all, trace, debug, info, warn, error, fatal, none)
+
+
+=== VIEW 2: SUBCOMMAND HELP (flow trace --help) ===
+
+flow trace · Run a Story once and print its trace
+  ╰─ flow trace [flags] <story-id>
+
+arguments
+  ╰─ story-id <string>       The Story's own id
+
+flags
+  │ --project-root <string>  The folder that holds flow.config.ts (default: ".")
+  │ --format <text|json>     Output format: text or json (default: "text")
+  │ --step <string>          Filter trace to one step (<n>) or closed range (<from>..<to>)
+  │ --actor <string>         Filter trace to events matching an actor substring
+  │ --issues                 Show only issue, denial, dropped, refused or failed events
+  │ --all                    Include internal/routine plumbing events
+  │ --full                   Include full sanitized memory on every published event
+  ╰─ --limit <integer>       Maximum trace body lines in text mode, 0 for unlimited (default: 200)
+
+
+=== VIEW 3: UNKNOWN STORY (flow story run shop/nope, exit 2) ===
+
+  × InvalidUsage  UnknownStory  story.shop/nope
+  │ no Story has the id shop/nope
+  ╰─ help: Name a Story flow story list names.
+
+
+=== VIEW 4: UNKNOWN SUBCOMMAND (flow stroy list, exit 2) ===
+
+  × InvalidUsage  Arguments  cli
+  │ unknown subcommand "stroy"
+  ╰─ help: Run flow --help for the commands and their flags.
+
+
+=== VIEW 5: INVALID FLAG VALUE (flow trace shop/usual --step 5..2, exit 2) ===
+
+  × InvalidUsage  Arguments  cli
+  │ the command's arguments are not valid (5..2)
+  ╰─ help: Run flow --help for the commands and their flags.
+
+
+=== VIEW 6: CONFIG ERRORS (ConfigLoadFailed, exit 2) ===
+
+  × ConfigLoadFailed  Missing  flow.config.ts
+  │ the project root has no package.json
+  ╰─ help: Run the CLI from the project's root, or give --project-root.
+
+  × ConfigLoadFailed  NotAConfig  flow.config.ts
+  │ flow.config.ts does not export a defineConfig result as its default
+  ╰─ help: Export defineConfig({ apps, stories }) as the default.
+
+  × ConfigLoadFailed  DuplicateStory  flow.config.ts
+  │ two Stories have the id errors/twice
+  ╰─ help: Give every Story its own id.
+
+  × ConfigLoadFailed  OutsideRoot  flow.config.ts
+  │ linked.ts is outside the project root
+  ╰─ help: List only files under the project root.
+
+
+=== VIEW 7: COMMAND DEFECT (Defect, exit 2 — never prints stack or fiber id) ===
+
+  × Defect  CommandDied  flow
+  │ the command failed on a defect in the project's code or in Flow
+  ╰─ help: Run the project's Stories with the test runner to see what threw.

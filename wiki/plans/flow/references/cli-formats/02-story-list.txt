@@ -1,0 +1,69 @@
+# `flow story list` — tsc + oxc hybrid format (~92-100 col, monochrome-safe)
+# Variants: multi-app (grouped by app, incl. standalone stories), single-app (--app), empty
+# ANSI TTY: bold app/section headers and counts, dim `│`/`╰─`/`────`/`·`/summary notes,
+# green `✓` on summary footer.
+
+=== VIEW 1: MULTI-APP (flow story list) ===
+
+cells · 9 stories
+  │ cells/empty-ids
+  │ cells/long-key
+  │ cells/disposed-on-wire
+  │ cells/never-sent-disposed
+  │ cells/never-sent-disposed-landed
+  │ cells/reloaded-on-wire
+  │ cells/long
+  │ cells/stress-56
+  ╰─ cells/usual
+
+number-input · 6 stories
+  │ number-input/stress-36
+  │ number-input/order-closed-refused
+  │ number-input/load-order-many
+  │ number-input/order-restocked
+  │ number-input/order-unstocked
+  ╰─ number-input/order-usual
+
+palette · 12 stories
+  │ palette/empty-query-order
+  │ palette/typing-under-held-store
+  │ palette/frames-8
+  │ palette/two-palettes
+  │ palette/load-told-burst
+  │ palette/told-failed
+  │ palette/told-ran
+  │ palette/told-reloaded
+  │ palette/large-list
+  │ palette/stress-36
+  │ palette/stress
+  ╰─ palette/usual
+
+standalone · 2 stories
+  │ notes/draft-autosave
+  ╰─ notes/offline-queue
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ 29 stories listed · 3 apps, 2 standalone
+
+
+=== VIEW 2: SINGLE-APP FILTERED (flow story list --app number-input) ===
+
+number-input · 6 stories
+  │ number-input/stress-36
+  │ number-input/order-closed-refused
+  │ number-input/load-order-many
+  │ number-input/order-restocked
+  │ number-input/order-unstocked
+  ╰─ number-input/order-usual
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ 6 stories listed · app number-input
+
+
+=== VIEW 3: SINGLE-APP EMPTY (flow story list --app billing) ===
+
+billing · 0 stories
+  ╰─ no stories listed for app billing
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ 0 stories listed · app billing

@@ -1,0 +1,86 @@
+# `flow story run` — tsc + oxc hybrid format (~92-100 col, monochrome-safe)
+# Variants: pass (with checkpoints), pass (multi-actor + unsettled), pass (0 checkpoints),
+# verdict FAILED (broken + neverBroke), verdict INCOMPLETE, run refused (StoryRunRefused).
+# ANSI TTY: bold story ids/rule names/labels, green `✓`, bold red `× FAILED`/`× broken`,
+# bold yellow `! INCOMPLETE`/`! unsettled`/`! neverBroke`/`! unfinished`/`! inconclusive`,
+# dim `│`/`╰─`/`────`/`·`/`#seq`/`@ms`, cyan `next:`/`help:`.
+
+=== VIEW 1: PASS WITH CHECKPOINTS (flow story run shop/usual) ===
+
+story shop/usual · ✓ ok  (31 steps, 21 turns, 0 denials, 0 issues)
+  │ checkpoint paid      #78   @5000ms   Checkout/Pay/checkout-1=PAID
+  │ checkpoint declined  #121  @7000ms   Checkout/Pay/checkout-1=CARD
+  │ checkpoint retried   #189  @8500ms   Checkout/Pay/checkout-1=PAID
+  │ checkpoint left      #256  @8500ms   Checkout/Pay/checkout-1=LEFT
+  ╰─ checkpoint end       #272  @12500ms  Checkout/Pay/checkout-1=LEFT
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ shop/usual passed · 5 checkpoints
+
+
+=== VIEW 2: PASS WITH MULTI-ACTOR CHECKPOINTS & UNSETTLED WORK ===
+(flow story run shop/payment-runtime-disposed)
+
+story shop/payment-runtime-disposed · ✓ ok  (13 steps, 8 turns, 0 denials, 0 issues)
+  │ checkpoint paying    #107  @0ms      ! 1 unsettled
+  │   Shop/Shopper/main=GUEST, Shop/Cart/{"owner":"main"}=OPEN,
+  │   Checkout/Pay/checkout-1=IDLE, Shop/CheckoutFlow/{"cartId":"main"}=PAY
+  ╰─ checkpoint disposed  #115  @0ms      ! 1 unsettled
+      Shop/Shopper/main=GUEST, Shop/Cart/{"owner":"main"}=OPEN,
+      Checkout/Pay/checkout-1=IDLE, Shop/CheckoutFlow/{"cartId":"main"}=PAY
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ shop/payment-runtime-disposed passed · 2 checkpoints (2 with unsettled work)
+
+
+=== VIEW 3: PASS WITH NO CHECKPOINTS (flow story run shop/three-tabs-checkout) ===
+
+story shop/three-tabs-checkout · ✓ ok  (12 steps, 5 turns, 0 denials, 0 issues)
+
+────────────────────────────────────────────────────────────────────────────────────────────
+✓ shop/three-tabs-checkout passed · 0 checkpoints
+
+
+=== VIEW 4: VERDICT FAILED (broken rules + neverBroke, exit 1) ===
+
+story shop/checkout-with-rules · × FAILED
+  × broken      ChallengeNoticeClear  step 6 · Checkout/Pay/checkout-1
+  │ notice remained non-empty when entering CHALLENGE
+  ╰─ next: flow trace shop/checkout-with-rules --step 5..6
+
+  ! neverBroke  BeginRequiresNonEmptyCart
+  │ declared in expectBroken, but never broke during a completed quiet run
+  ╰─ help: Remove BeginRequiresNonEmptyCart from expectBroken, or exercise the failing path.
+
+────────────────────────────────────────────────────────────────────────────────────────────
+× shop/checkout-with-rules failed · 1 broken rule, 1 neverBroke
+
+
+=== VIEW 5: VERDICT INCOMPLETE (unfinished + inconclusive horizon, exit 1) ===
+
+story shop/stress-pulse-burst · ! INCOMPLETE
+  ! unfinished    Settle
+  │ settle limit reached before queued work drained
+  ╰─ next: flow trace shop/stress-pulse-burst --issues
+
+  ! inconclusive  pending (Shop/Cart.add, Checkout/Pay.confirm)
+  │ pending operations prevented final verdict evaluation
+  ╰─ help: Advance virtual time or release held endpoints before finishing the Story.
+
+────────────────────────────────────────────────────────────────────────────────────────────
+! shop/stress-pulse-burst incomplete · unfinished: Settle
+
+
+=== VIEW 6: RUN REFUSED (StoryScriptFault / runtime FlowError, exit 2) ===
+
+story shop/address-draft · × FAILED at step 5 (@3000ms)
+  × StoryScriptFault
+  │ checkpoint "confirmed" was reached with Shop/CheckoutFlow in ADDRESS, expected PAY
+  │ recent:
+  │   #68   turn Shop/CheckoutFlow/{"cartId":"main"} AddressEntered  ADDRESS -> SHIPPING.METHOD
+  │   #69   callback Shop/AddressForm.onDraft of form at Shop/CheckoutFlow/{"cartId":"main"}
+  │   #70   diff line1="" -> "12 Canal St", form={line1:"", edits:0} -> null
+  ╰─ next: flow trace shop/address-draft --step 4..5
+
+────────────────────────────────────────────────────────────────────────────────────────────
+× shop/address-draft aborted · step 5 (@3000ms)
