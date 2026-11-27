@@ -1335,6 +1335,34 @@ tasks
             - **Reviewer focus:** Check `judge.ts` `dirtyInstanceKeys`/`placed` + `coverage.ts` unseen reasons +
               `verdict.ts` `visitedCompiled`, and `reachability.ts` trait root leaf `""` + `rules-check.ts`
               `externalEvents` matching.
+        comment     2026-11-27T15:40:03Z
+            **Close re-review 1 (`c09a9ca96`, SHA-verified `0` drift): ISSUES (`2` remaining `Flow` blockers)**
+            - **B1–B6 verified resolved & green (`1065/1065` `rules/`+`rules-verdict/`, `14/14` typecheck, `check`
+              `0/0`, `lint:rules` `14/14`, `0` missing fault `find` strings):** `rules(Machine)`, ancestor
+              `dirtyInstanceKeys`, `Story.fragment` `ruleCoverage` & unseen reasons, `walkCompiled` `visitedCompiled`,
+              `lift()` getter/cycle safety, plus folded `this`/`where`/intra-app `RulesBypassed`/lint/`Specs` fixes.
+              `StoryExpect.where` (`Broken`) ruling verified sound (`Ids` breaks `StoryRulesOptions` variance;
+              `census.test-d.ts` clean).
+            - **Remaining blockers (both reproduced red on `c09a9ca96`, `Flow` root cause):**
+              1. **B7 (`src/core/rules-check.ts:157-171`):** `proveSubroutineExitsForTerminal` checks
+                 `targetLeavesTerminal(alt.target, terminal)` instead of `altLeavesTerminal(alt, terminal)` (+
+                 `altCanFireFromLeaf`), missing `TerminalLeft` when a nested subroutine inside a parent subroutine
+                 terminal takes `exits.X` (`alt.exit` `Some`, `alt.target` `None`). Missed by
+                 single-level `SubExitLeak`.
+              2. **B8 (`src/core/reachability.ts:169-174, 294-311`):** `computeReachability` ignores
+                 `compiled.fragment.value.abandoned` (`Abandon.Notify`), missing `TerminalLeft` when an abandoned trait
+                 callback leaves a terminal (reproduced on `.each` abandonment in `DONE`) and causing false
+                 `RuleSubjectUnreachable` on `whenAbandoned`-only paths. Missed by `CallbackLeak` using handler
+                 `notify` only.
+            - **Outcomes:** Delivered @plan.Testing.O6, @plan.Testing.O8, @plan.CommandLine.O3, @plan.Rules.O1,
+              @plan.Rules.O3, @plan.Rules.O4, @plan.Rules.O5, @plan.Rules.O6; partial @plan.Rules.O2, @plan.Rules.O7,
+              @plan.Rules.O8 (`TerminalLeft`/reachability above). Hygiene clean (`0` Task IDs, `0` `; delete`).
+            - **Sidecar dispositions:** Blind (`76425a5d`): `2` blockers (`B7`, `B8`) accepted + nits (`coverage.ts`
+              `off`/`unseen` overlap & `Story/` prefix, trapped Proxy fn `WrongKind` vs `ReadThrew`, dup `toRawBuildFn`,
+              `explain.ts` escaping/usage, lint `{}`/`.resumable()`/swVar); `1` rejected (`tests/cli/explain.test.ts` is
+              pre-existing @task.V3.T154). Spec/Edge (`b0d1259f`): `1` blocker (`B7`) accepted + nits
+              (`Types.spec:510-520,833,847` & `Host.spec:323,531,936` sync, `compile-rules.ts`
+              `turnFn`/`terminals:[]`/`Blocked` tokens).
 
     T138
         title       Slice: Lazy features and hydrate
