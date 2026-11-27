@@ -59,8 +59,8 @@ export const recordFaults: ReadonlyArray<Fault> = [
     [RESTORE, "tests/transfers/durability.test.ts"],
     "a saved ending carries no channel",
     WORK,
-    "        ending: { channel: row.channel, reason: row.reason, ...valueOf(value) },",
-    "        ending: { reason: row.reason, ...valueOf(value) },",
+    "        ending: {\n          channel: row.channel,\n          reason: row.reason,\n          ...endingOriginOf(row),\n          ...valueOf(value),\n        },",
+    "        ending: {\n          reason: row.reason,\n          ...endingOriginOf(row),\n          ...valueOf(value),\n        },",
   ),
   fault(
     "owed-record-keyed-kept",

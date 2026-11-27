@@ -1,4 +1,4 @@
-import { Option, Predicate, Result } from "effect";
+import { Deferred, Effect, Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
@@ -135,6 +135,134 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
     if (quarantinedSnap !== undefined) {
       expect(Public.check(quarantinedSnap, Gate.E.Fire())._tag).toBe("Allowed");
     }
+  });
+
+  it("Machines O4: live check(oldSnap, event) stays immutable after write lane settles", async () => {
+    const started = Deferred.makeUnsafe<void>();
+    const gate = Deferred.makeUnsafe<void>();
+
+    const payOp = Public.transaction({
+      id: "Check/Pay",
+      input: {},
+      key: [],
+      concurrency: "reject",
+      services: [],
+      commit: () =>
+        Effect.gen(function* () {
+          Deferred.doneUnsafe(started, Effect.succeed(undefined));
+          yield* Deferred.await(gate);
+
+          return { ok: true };
+        }),
+    });
+
+    const StaleDef = Public.definition({
+      id: "Check/Stale",
+      states: ["READY"],
+      events: { StartPay: {}, Go: {} },
+      internalEvents: { Paid: {}, Failed: {}, Unsure: Public.Flow.uncertain({}) },
+      operations: ({ E }) => ({
+        pay: payOp.outcomes({
+          success: E.Paid,
+          failure: {},
+          unknown: E.Unsure,
+        }),
+      }),
+    });
+
+    const StaleMachine = Public.machine(StaleDef, ({ S, O }) => ({
+      default: S.READY,
+      on: {
+        StartPay: { actions: [O.pay.commit(() => ({}))] },
+        Go: [{ guard: [O.pay.idle(() => ({}))], target: S.READY }],
+      },
+    }));
+
+    const ref = Public.actorRef(StaleMachine, "s1");
+
+    const rt = Public.runtimeSetup({
+      app: Public.app({ id: "check/stale", machines: { stale: StaleMachine } }),
+    }).construct();
+
+    await Effect.runPromise(rt.ready());
+    const handle = rt.ensureActor(ref);
+    handle.send(StaleDef.E.StartPay());
+    await Effect.runPromise(Deferred.await(started));
+
+    const snapPending = Option.getOrThrow(handle.getSnapshot());
+    const beforeSettle = Public.check(snapPending, StaleDef.E.Go());
+
+    expect(beforeSettle._tag).toBe("Denied");
+
+    const settled = Promise.withResolvers<void>();
+
+    const stopSub = handle.subscribe(() => {
+      const snap = handle.getSnapshot();
+
+      if (Option.isSome(snap) && !snap.value.operations.pay.pending) settled.resolve();
+    });
+
+    Deferred.doneUnsafe(gate, Effect.succeed(undefined));
+    await settled.promise;
+    stopSub();
+
+    const snapAfter = Option.getOrThrow(handle.getSnapshot());
+
+    expect(Public.check(snapAfter, StaleDef.E.Go())._tag).toBe("Allowed");
+    expect(Public.check(snapPending, StaleDef.E.Go())._tag).toBe("Denied");
+    await Effect.runPromise(rt.dispose());
+  });
+
+  it("Machines O4: quarantined snapshot aligns state and memory with fresh instances", async () => {
+    const Sub = Public.trait(
+      {
+        id: "Check/Sub",
+        memory: { x: Public.Flow.initial(Schema.String, "sub-init") },
+      },
+      () => ({}),
+    );
+
+    const Host = Public.definition({
+      id: "Check/HostQuarantine",
+      persist: true,
+      states: [{ ACTIVE: Public.Flow.state({}, { traits: { sub: Sub } }) }],
+      events: { Ping: {} },
+    });
+
+    const HostMachine = Public.machine(Host, ({ S }) => ({
+      default: S.ACTIVE,
+      states: {
+        ACTIVE: {
+          on: { Ping: S.ACTIVE },
+        },
+      },
+    }));
+
+    const hostRef = Public.actorRef(HostMachine, "h1");
+
+    const hostSetup = Public.runtimeSetup({
+      app: Public.app({ id: "check/host-quarantine", machines: { host: HostMachine } }),
+      scope: "check-host",
+      persistence: { captureMs: 0 },
+      services: layerIndexedDb(),
+    });
+
+    const run = checked(
+      await Story.app(hostSetup, { id: "check/quarantine-sub", fixtures: [] })
+        .ensure(hostRef)
+        .checkpoint("live")
+        .world(Fake.storage.put("actor/Check/HostQuarantine/h1", '{"format":1}'))
+        .reload({ reattach: false })
+        .checkpoint("quarantined")
+        .run(),
+    );
+
+    const liveSnap = run.checkpoints.live.read(hostRef);
+    const quarantinedSnap = run.checkpoints.quarantined.read(hostRef);
+
+    expect(quarantinedSnap?.lifecycle).toBe("quarantined");
+    expect(quarantinedSnap?.state).toBe(liveSnap?.state);
+    expect(quarantinedSnap?.memory).toEqual(liveSnap?.memory);
   });
 
   it("Operations R11, I23: initial unkeyed select enters Placement.Unkeyed Defect without calling service and recovers once keyed", async () => {

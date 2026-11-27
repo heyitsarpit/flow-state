@@ -6,7 +6,7 @@ import type { Machines } from "../core/tx.ts";
 import { type ActorId, actorKey, type World } from "../core/world.ts";
 import { flowErrorOf } from "../error.ts";
 import type { Emits } from "./emits.ts";
-import { outsideOf, type Snapshot, snapshotIn } from "./snapshot.ts";
+import { outsideOf, type Snapshot, snapshotIn, withLifecycle } from "./snapshot.ts";
 
 /**
  * What the turns since the last publication left for the next one: the actors they touched, or
@@ -223,20 +223,15 @@ export const makePublication = (options: {
             ),
           onNone: () =>
             [...memo].map(([key, shown]) => {
-              const inside = Option.map(shown.inside, (s) => ({
-                ...s,
-                lifecycle: actorLifecycleOf(stoppedAs),
-              }));
+              const lifecycle = actorLifecycleOf(stoppedAs);
+              const inside = Option.map(shown.inside, (s) => withLifecycle(s, lifecycle));
 
               return {
                 key,
                 shown: Option.some({
                   actor: shown.actor,
                   inside,
-                  outside: Option.map(shown.outside, (s) => ({
-                    ...s,
-                    lifecycle: actorLifecycleOf(stoppedAs),
-                  })),
+                  outside: Option.map(shown.outside, (s) => withLifecycle(s, lifecycle)),
                 }),
               };
             }),

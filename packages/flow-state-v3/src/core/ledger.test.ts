@@ -375,7 +375,12 @@ describe("the owed ledger's five functions (WriteLanes algorithm ledger)", () =>
   it("start: Waiting rows queue and Kept rows take their one try, adopted current from the root (Turn R20)", () => {
     const s = stepOver(emptyWorld(true));
     s.ledger.owe(ending(Option.some("L")));
-    s.ledger.restore([{ row: { ...ending(Option.some("M")), kept: true }, derived: false }]);
+    s.ledger.restore([
+      {
+        row: { ...ending(Option.some("M")), kept: true, origin: Origin.ReadBack() },
+        derived: false,
+      },
+    ]);
 
     for (const incarnation of live(s.tx.world()).incarnations.values())
       s.tx.putIncarnation(incarnation);

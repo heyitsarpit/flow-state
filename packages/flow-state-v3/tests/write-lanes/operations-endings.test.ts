@@ -1,6 +1,7 @@
-import { Data, Option, Predicate, Result, Schema } from "effect";
+import { Data, Effect, Layer, Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { checked } from "../rules/rules.ts";
+import { Store } from "../../src/host/persistence.ts";
 import { Story, turnsOf } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -327,6 +328,174 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     expect(after?.memory.channel).toBe("Outcome");
     expect(after?.memory.tag).toBe("Cancelled");
     expect(after?.memory.detail).toBe("bank-aborted");
+  });
+
+  it("Operations O3: reloaded Outcome.unknown with StillUnknown or StorageFailure+why preserves Outcome origin", async () => {
+    const Colliding = Data.taggedEnum<
+      Data.TaggedEnum<{
+        StillUnknown: { failure: string };
+        StorageFailure: { why: string; detail: string };
+      }>
+    >();
+
+    const store = new Map<string, string>();
+    let writesCount = Promise.withResolvers<void>();
+
+    const storeLayer = Layer.succeed(
+      Store,
+      Store.of({
+        load: Effect.sync(() => new Map(store)),
+        write: (writes) =>
+          Effect.sync(() => {
+            for (const w of writes)
+              Option.match(w.value, {
+                onNone: () => store.delete(w.key),
+                onSome: (text) => store.set(w.key, text),
+              });
+
+            if ([...store.values()].some((text) => text.includes("wire-"))) writesCount.resolve();
+          }),
+        clear: Effect.sync(() => store.clear()),
+      }),
+    );
+
+    const makePersistMachine = (throwOnOutcome: boolean, mode: "still" | "storage") => {
+      const unknownValue =
+        mode === "still"
+          ? Colliding.StillUnknown({ failure: "wire-still-payload" })
+          : Colliding.StorageFailure({ why: "StorageFailure", detail: "wire-storage-payload" });
+
+      const op = transaction({
+        id: "ops-endings/collide-reload-op",
+        input: {},
+        key: [],
+        concurrency: "reject",
+        services: [],
+        commit: () => Outcome.unknown(unknownValue),
+      });
+
+      const Def = definition({
+        id: "ops-endings/CollideReload",
+        persist: true,
+        states: ["READY"],
+        events: { Go: {} },
+        internalEvents: {
+          GotOutcome: Flow.uncertain({ tag: Schema.String, detail: Schema.String }),
+          GotStillUnknown: Flow.uncertain({}),
+          GotStorageFailure: Flow.uncertain({}),
+          GotOther: Flow.uncertain({}),
+        },
+        memory: {
+          channel: Flow.initial(Schema.String, "none"),
+          tag: Flow.initial(Schema.String, ""),
+          detail: Flow.initial(Schema.String, ""),
+        },
+        operations: ({ E }) => ({
+          op: op.outcomes({
+            success: E.GotOther,
+            failure: {},
+            unknown: {
+              Outcome: E.GotOutcome.from((u) => {
+                if (throwOnOutcome) throw new Error("save-kept-row");
+
+                const err = u.error;
+                const tag = Predicate.hasProperty(err, "_tag") ? String(err._tag) : "";
+                let detail = "";
+
+                if (Predicate.hasProperty(err, "failure")) detail = String(err.failure);
+                else if (Predicate.hasProperty(err, "detail")) detail = String(err.detail);
+
+                return { tag, detail };
+              }),
+              StillUnknown: E.GotStillUnknown,
+              StorageFailure: E.GotStorageFailure,
+              otherwise: E.GotOther,
+            },
+          }),
+        }),
+      });
+
+      const M = machine(Def, ({ S, O }) => ({
+        default: S.READY,
+        on: {
+          Go: { actions: [O.op.commit(() => ({}))] },
+          GotOutcome: {
+            updateMemory: ({ event }) => ({
+              channel: "Outcome",
+              tag: event.tag,
+              detail: event.detail,
+            }),
+          },
+          GotStillUnknown: {
+            updateMemory: () => ({ channel: "StillUnknown", tag: "StillUnknown", detail: "" }),
+          },
+          GotStorageFailure: {
+            updateMemory: () => ({ channel: "StorageFailure", tag: "StorageFailure", detail: "" }),
+          },
+          GotOther: { updateMemory: () => ({ channel: "other", tag: "", detail: "" }) },
+        },
+      }));
+
+      return { Def, M };
+    };
+
+    for (const [mode, actorName, expectedTag, expectedDetail] of [
+      ["still", "a-still", "StillUnknown", "wire-still-payload"],
+      ["storage", "a-storage", "StorageFailure", "wire-storage-payload"],
+    ] as const) {
+      store.clear();
+      writesCount = Promise.withResolvers<void>();
+      const first = makePersistMachine(true, mode);
+      const ref = actorRef(first.M, actorName);
+
+      const rt1 = runtimeSetup({
+        app: app({ id: "ops-endings/collide-reload", machines: { c: first.M } }),
+        scope: "collide-reload",
+        persistence: { captureMs: 0 },
+        services: storeLayer,
+      }).construct();
+
+      await Effect.runPromise(rt1.ready());
+      rt1.ensureActor(ref).send(first.Def.E.Go());
+      await writesCount.promise;
+      await Effect.runPromise(rt1.dispose());
+
+      const second = makePersistMachine(false, mode);
+      const ref2 = actorRef(second.M, actorName);
+
+      const rt2 = runtimeSetup({
+        app: app({ id: "ops-endings/collide-reload", machines: { c: second.M } }),
+        scope: "collide-reload",
+        persistence: { captureMs: 0 },
+        services: storeLayer,
+      }).construct();
+
+      await Effect.runPromise(rt2.ready());
+      const handle2 = rt2.ensureActor(ref2);
+      const delivered = Promise.withResolvers<void>();
+      const snap0 = Option.getOrThrow(handle2.getSnapshot());
+
+      if (snap0.memory.channel !== "none") {
+        delivered.resolve();
+      } else {
+        const stopSub = handle2.subscribe(() => {
+          const snap = handle2.getSnapshot();
+
+          if (Option.isSome(snap) && snap.value.memory.channel !== "none") {
+            stopSub();
+            delivered.resolve();
+          }
+        });
+      }
+
+      await delivered.promise;
+      const afterReload = Option.getOrThrow(handle2.getSnapshot());
+
+      expect(afterReload.memory.channel).toBe("Outcome");
+      expect(afterReload.memory.tag).toBe(expectedTag);
+      expect(afterReload.memory.detail).toBe(expectedDetail);
+      await Effect.runPromise(rt2.dispose());
+    }
   });
 
   it("Operations O6: O.x.get reads ReadRow from BalanceCard snapshot", async () => {

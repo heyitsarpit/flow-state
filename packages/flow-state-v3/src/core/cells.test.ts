@@ -206,6 +206,21 @@ const rows: ReadonlyArray<{
       Cancelling: "Answer unknown Cancelled",
     },
   },
+  {
+    cue: "answered-outcome-unknown",
+    sent: false,
+    of: Cue.Answered({
+      channel: "unknown",
+      reason: "Cancelled",
+      value: { why: "api" },
+      outcome: true,
+    }),
+    expected: {
+      ...allOf("Impossible"),
+      OnWire: "Answer unknown Cancelled",
+      Cancelling: "Answer unknown Cancelled",
+    },
+  },
   // a definite failure after an earlier send of the Attempt is unknown StillUnknown (R2, I36).
   {
     cue: "answered-failure-after-send",
@@ -282,6 +297,29 @@ describe("the write lane's table (WriteLanes algorithm cell)", () => {
       [...new Set(rows.map((r) => r.of._tag))].toSorted(),
       Object.keys(table).toSorted(),
     );
+  });
+
+  it("Move.Answer preserves outcome=true only on OnWire outcome unknowns, clearing StillUnknown/Cancelling", () => {
+    const onWireOutcome = cell(
+      stateOf("OnWire", false),
+      Cue.Answered({ channel: "unknown", reason: "Cancelled", value: { k: 1 }, outcome: true }),
+    );
+
+    assert.equal(Move.$is("Answer")(onWireOutcome) && onWireOutcome.outcome, true);
+
+    const cancellingOutcome = cell(
+      stateOf("Cancelling", false),
+      Cue.Answered({ channel: "unknown", reason: "Cancelled", value: { k: 1 }, outcome: true }),
+    );
+
+    assert.equal(Move.$is("Answer")(cancellingOutcome) && cancellingOutcome.outcome, false);
+
+    const stillUnknown = cell(
+      stateOf("OnWire", true),
+      Cue.Answered({ channel: "failure", reason: "Declined", value: 1, outcome: false }),
+    );
+
+    assert.equal(Move.$is("Answer")(stillUnknown) && stillUnknown.outcome, false);
   });
 });
 

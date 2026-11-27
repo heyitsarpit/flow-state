@@ -29,6 +29,7 @@ import {
   type CallId,
   type CarriedPart,
   type Incarnation,
+  type Lane,
   laneId,
   type LaneId,
   OwnedBy,
@@ -51,12 +52,12 @@ const policyOf = (operation: Operation) =>
   Operation.$is("Write")(operation) ? operation.concurrency : "reject";
 
 /**
- * A guard or member's view of one write lane from a world and its incarnation: `Idle`, `InFlight`,
- * or `Held` with its retry count.
+ * A guard or member's view of one write lane from an immutable map of lanes and an incarnation:
+ * `Idle`, `InFlight`, or `Held` with its retry count.
  */
-export const laneViewIn =
+export const laneViewFrom =
   (
-    world: World,
+    lanes: ReadonlyMap<LaneId, Lane>,
     machines: Machines,
     incarnation: Incarnation,
     admit: (value: Values) => Values,
@@ -74,11 +75,9 @@ export const laneViewIn =
               ? Option.map(keyTextOf(op, admit(Option.getOrElse(key, () => ({})))), (text) =>
                   laneId(incarnation.actor, op.name, text, scoped.subject),
                 )
-              : Option.filter(own, (laneKey) => world.lanes.get(laneKey)?.operation === op.name);
+              : Option.filter(own, (laneKey) => lanes.get(laneKey)?.operation === op.name);
 
-            return Option.flatMap(id, (laneKey) =>
-              Option.fromUndefinedOr(world.lanes.get(laneKey)),
-            );
+            return Option.flatMap(id, (laneKey) => Option.fromUndefinedOr(lanes.get(laneKey)));
           },
         ),
       ),
@@ -88,6 +87,18 @@ export const laneViewIn =
           isInFlight(l) ? LaneView.InFlight() : LaneView.Held({ retryCount: l.head.retryCount }),
       },
     );
+
+/**
+ * A guard or member's view of one write lane from a world and its incarnation: `Idle`, `InFlight`,
+ * or `Held` with its retry count.
+ */
+export const laneViewIn = (
+  world: World,
+  machines: Machines,
+  incarnation: Incarnation,
+  admit: (value: Values) => Values,
+  own: Option.Option<LaneId> = Option.none(),
+) => laneViewFrom(world.lanes, machines, incarnation, admit, own);
 
 /**
  * Write lanes as one table: each member, turn end, answer, admitted or kept ending and disposal

@@ -1,7 +1,7 @@
 import { Option, Predicate, Result, type Schema } from "effect";
 import { Canonical, toCanonicalJson, writeCanonical } from "./codec.ts";
 import type { Compiled, Operation, Values } from "./compiled.ts";
-import { Delivery, type Owed, toIdentity } from "./ledger.ts";
+import { Delivery, Origin, type Owed, toIdentity } from "./ledger.ts";
 import { keyTextOfLane } from "./record-key.ts";
 import { laneJson, lanesOf, rowsOf } from "./record-work-body.ts";
 import { textOf } from "./record.ts";
@@ -71,9 +71,19 @@ const restOf = (operation: Operation, input: Values) =>
 const valueOf = (value: Option.Option<Json>) =>
   Option.match(value, { onNone: () => ({}), onSome: (v) => ({ value: v }) });
 
+const endingOriginOf = (row: Pick<Owed, "channel" | "origin">) =>
+  row.channel === "unknown"
+    ? Origin.$match(row.origin, {
+        Outcome: () => ({ origin: "outcome" as const }),
+        Decided: () => ({ origin: "decided" as const }),
+        ReadBack: () => ({}),
+        Placeholder: () => ({}),
+      })
+    : {};
+
 // An ending as a row saves it; a value with no canonical form is saved as the ending a crash before
 // its save would have restored: its Attempt's unknown Restored.
-const endingJson = (row: Pick<Owed, "channel" | "reason" | "value">) =>
+const endingJson = (row: Pick<Owed, "channel" | "reason" | "origin" | "value">) =>
   Option.match(
     row.value === undefined
       ? Option.some(Option.none<Json>())
@@ -81,7 +91,12 @@ const endingJson = (row: Pick<Owed, "channel" | "reason" | "value">) =>
     {
       onNone: () => ({ ending: { channel: "unknown", reason: "Restored" }, lost: true }),
       onSome: (value) => ({
-        ending: { channel: row.channel, reason: row.reason, ...valueOf(value) },
+        ending: {
+          channel: row.channel,
+          reason: row.reason,
+          ...endingOriginOf(row),
+          ...valueOf(value),
+        },
         lost: false,
       }),
     },

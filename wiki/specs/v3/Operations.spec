@@ -849,7 +849,8 @@ algorithm
 
         an ending's mail:                                       -- serve.ts
             row = ledger.tried(actor, id); none -> return
-            payload = mapping.from(row.value, { input: row.input, key: pick(row.input, keyFields) })   -- callSlot
+            payload = mapping.from(row.value, { input: row.input, attempt: row.attempt, progress, key: pick(row.input, 
+                keyFields) }) -- callSlot
             throw   -> apply(Change.Refused { source: Ending{..}, failure, ending: some(row) })
             else    -> runTurn(...) -> Change.Turn | Change.Refused | Change.Unturned, each with the row
             -- the applier: C2, C3, C4 (ledger.afterTry), C5, C6 publish, C7

@@ -1,5 +1,5 @@
 import type { Schema } from "effect";
-import type { Ending, FailureOf, FailureTag } from "./contract.ts";
+import type { Ending, FailureOf, FailureTag } from "./contract-types.ts";
 import type { Ignore } from "./flow.ts";
 
 /**

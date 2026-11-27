@@ -67,7 +67,13 @@ type Shown = TimerView | ReadonlyArray<KeyedView>;
 const mergeTimerView = (prev: TimerView, next: TimerView) => {
   if ("dueAt" in prev && "dueAt" in next) return prev.dueAt <= next.dueAt ? prev : next;
 
-  if ("dueAt" in next && !("dueAt" in prev)) return next;
+  if ("left" in prev && "left" in next)
+    return {
+      left: Math.min(prev.left, next.left),
+      pausedBy: [...new Set([...prev.pausedBy, ...next.pausedBy])],
+    };
+
+  if ("dueAt" in next) return next;
 
   return prev;
 };

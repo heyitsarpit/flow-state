@@ -465,7 +465,10 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
    */
   const restore = (
     rows: ReadonlyArray<{
-      readonly row: Omit<Ending, "life" | "route"> & { readonly kept: boolean };
+      readonly row: Omit<Ending, "life" | "route"> & {
+        readonly kept: boolean;
+        readonly origin: Origin;
+      };
       readonly derived: boolean;
     }>,
   ) => {
@@ -478,7 +481,6 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
         life: Option.none(),
         route: Route.Current(),
         id: tx.mint("owed"),
-        origin: Origin.ReadBack(),
         delivery: kept ? Delivery.Kept() : Delivery.Waiting(),
         refusal: Option.none(),
       };

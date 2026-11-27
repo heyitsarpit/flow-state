@@ -120,6 +120,38 @@ export const instanceScoped = (incarnation: Incarnation, instance: Instance) =>
 export const instanceWithId = (incarnation: Incarnation, id: ActivationId) =>
   Option.fromUndefinedOr([...incarnation.instances.values()].find((i) => i.id === id));
 
+const mergedPolicyFields = (existing: Row, next: Row, base: Row) => {
+  if (!("uncertain" in existing && "uncertain" in next)) return base;
+
+  const policy = {
+    ...base,
+    uncertain: existing.uncertain || next.uncertain,
+    waiting: existing.waiting || next.waiting,
+  };
+
+  if (existing.outstanding !== undefined && next.outstanding !== undefined)
+    return { ...policy, outstanding: existing.outstanding + next.outstanding };
+
+  return policy;
+};
+
+// RETURN_TYPE: merges concurrent .each copy rows into the shared Row union.
+const mergedRow = (existing: Row, next: Row): Row => {
+  const winner = next.pending ? next : existing;
+
+  const retryCount = next.pending
+    ? next.retryCount
+    : Math.max(existing.retryCount, next.retryCount);
+
+  let row: Row = { pending: existing.pending || next.pending, retryCount };
+
+  if (winner.attempt !== undefined) row = { ...row, attempt: winner.attempt };
+
+  if (winner.progress !== undefined) row = { ...row, progress: winner.progress };
+
+  return mergedPolicyFields(existing, next, row);
+};
+
 /**
  * The rows of an actor's write lanes, by operation and key text: what a snapshot shows and what a
  * schedule's `keys` and pause reasons read.
@@ -154,7 +186,9 @@ const putOperationRow = (
   );
 
   const byKey = rows.get(name) ?? new Map<string, Row>();
-  byKey.set(keyText.value, rowOf(lane, operation));
+  const row = rowOf(lane, operation);
+  const existing = byKey.get(keyText.value);
+  byKey.set(keyText.value, existing === undefined ? row : mergedRow(existing, row));
   rows.set(name, byKey);
 };
 

@@ -1,7 +1,7 @@
 import { Brand, Option, Schema } from "effect";
 import { asItIs } from "../core/frozen.ts";
 import { begunInstances } from "../core/instance-steps.ts";
-import { laneViewIn } from "../core/lanes.ts";
+import { laneViewFrom } from "../core/lanes.ts";
 import { pendingOwners } from "../core/serve.ts";
 import { LaneView } from "../core/turn.ts";
 import { savedScheduleIssues } from "../core/schedule-issues.ts";
@@ -24,13 +24,21 @@ import {
   type ActorId,
   actorKey,
   type Issue,
+  type Lane,
+  type LaneId,
   sourceText,
   type World,
 } from "../core/world.ts";
 import { fateText, notPersisted, type Unread, unreadCode } from "../core/fate.ts";
 import type { AnyDefinition, Operations } from "../definition.ts";
 import { diagnosticOf, type Finding } from "../error.ts";
-import { backed, check, GuardOutcome, shareSnapshotBacking } from "./check.ts";
+import {
+  backed,
+  check,
+  GuardOutcome,
+  shareSnapshotBacking,
+  type SnapshotBacking,
+} from "./check.ts";
 import type { Driver } from "./driver.ts";
 import {
   liveTimersOf,
@@ -217,6 +225,37 @@ const freshBacking = (compiled: Compiled, memory: Values) => {
   return { activations, instances };
 };
 
+const actorLanesOf = (world: World, actor: ActorId) => {
+  const lanes = new Map<LaneId, Lane>();
+
+  for (const id of world.lanesOfActor.get(actorKey(actor)) ?? []) {
+    const lane = world.lanes.get(id);
+
+    if (lane !== undefined) lanes.set(id, lane);
+  }
+
+  return lanes;
+};
+
+// RETURN_TYPE: fixes the shared SnapshotBacking signature across resting and empty snapshots.
+const idleBacking = (
+  compiled: Compiled,
+  state: string,
+  activations: ReadonlyArray<ActivationId>,
+  memory: Values,
+  instances: SnapshotBacking["instances"],
+): SnapshotBacking => ({
+  compiled,
+  state,
+  activations,
+  history: new Map(),
+  memory,
+  context: {},
+  instances,
+  lane: () => LaneView.Idle(),
+  owns: () => false,
+});
+
 /**
  * The outside snapshot of a fresh local or shared actor before its incarnation begins: its initial
  * leaf state, memory from its input, defaults merged with initial props and its host lifecycle.
@@ -243,17 +282,7 @@ export const initialSnapshot = (
         lifecycle,
         props: { ...compiled.props.defaults, ...definedProps },
       }),
-      Option.some({
-        compiled,
-        state: compiled.initial,
-        activations,
-        history: new Map(),
-        memory,
-        context: {},
-        instances,
-        lane: () => LaneView.Idle(),
-        owns: () => false,
-      }),
+      Option.some(idleBacking(compiled, compiled.initial, activations, memory, instances)),
     ),
   );
 };
@@ -274,12 +303,8 @@ export const snapshotIn = (
 
   if (live !== undefined) {
     const context = Object.fromEntries([...live.context].map(([slot, s]) => [slot, s.value]));
-
-    const pending = pendingOwners(
-      [...world.lanes.values()].filter(
-        (l) => l.actor.machine === actor.machine && l.actor.name === actor.name,
-      ),
-    );
+    const actorLanes = actorLanesOf(world, actor);
+    const pending = pendingOwners([...actorLanes.values()]);
 
     return Option.some(
       backed(
@@ -311,7 +336,7 @@ export const snapshotIn = (
           memory: live.memory,
           context,
           instances: live.instances,
-          lane: laneViewIn(world, machines, live, asItIs),
+          lane: laneViewFrom(actorLanes, machines, live, asItIs),
           owns: (activation) => pending.has(activation),
         })),
       ),
@@ -331,17 +356,15 @@ export const snapshotIn = (
           issues: savedScheduleIssues(machines, record).map((issue) => issueOf(actor, issue)),
           schedules: savedTimersOf(record.schedules),
         }),
-        Option.map(Option.fromUndefinedOr(compiled), (c) => ({
-          compiled: c,
-          state: record.state,
-          activations: activationsFor(c, record.state),
-          history: new Map(),
-          memory: record.memory,
-          context: {},
-          instances: record.instances,
-          lane: () => LaneView.Idle(),
-          owns: () => false,
-        })),
+        Option.map(Option.fromUndefinedOr(compiled), (c) =>
+          idleBacking(
+            c,
+            record.state,
+            activationsFor(c, record.state),
+            record.memory,
+            record.instances,
+          ),
+        ),
       ),
     );
 
@@ -359,22 +382,12 @@ export const snapshotIn = (
     return Option.some(
       backed(
         shown({
-          state: compiled.initial,
-          memory,
+          state: shownState(compiled.initial, instances),
+          memory: shownMemory(compiled, memory, instances),
           lifecycle: restingLifecycleOf(world.life, "quarantined"),
           issues: [unreadOf(actor, kept.value)],
         }),
-        Option.some({
-          compiled,
-          state: compiled.initial,
-          activations,
-          history: new Map(),
-          memory,
-          context: {},
-          instances,
-          lane: () => LaneView.Idle(),
-          owns: () => false,
-        }),
+        Option.some(idleBacking(compiled, compiled.initial, activations, memory, instances)),
       ),
     );
   }
@@ -387,20 +400,18 @@ export const snapshotIn = (
         props: x.props,
         lifecycle: restingLifecycleOf(world.life, "disposed"),
       }),
-      Option.map(Option.fromUndefinedOr(compiled), (c) => ({
-        compiled: c,
-        state: x.state,
-        activations: activationsFor(c, x.state),
-        history: new Map(),
-        memory: x.memory,
-        context: {},
-        instances: new Map(),
-        lane: () => LaneView.Idle(),
-        owns: () => false,
-      })),
+      Option.map(Option.fromUndefinedOr(compiled), (c) =>
+        idleBacking(c, x.state, activationsFor(c, x.state), x.memory, new Map()),
+      ),
     ),
   );
 };
+
+/**
+ * Copies `snapshot` with a new `lifecycle` while preserving its guard-evaluation backing.
+ */
+export const withLifecycle = (snapshot: Snapshot, lifecycle: Lifecycle) =>
+  shareSnapshotBacking(snapshot, { ...snapshot, lifecycle });
 
 /**
  * A snapshot as a handle shows it: the machine's Flow.private fields dropped; Stories and

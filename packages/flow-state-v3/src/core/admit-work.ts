@@ -1,6 +1,6 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import type { Compiled, Operation, Values } from "./compiled.ts";
-import type { Owed } from "./ledger.ts";
+import { Origin, type Owed } from "./ledger.ts";
 import { keyFieldsOf, namesOf, operationAt, subjectNamed } from "./record-names.ts";
 import { type Address, addressKey, type AddressKey } from "./instances.ts";
 import { restoredHeadLane } from "./lane-moves.ts";
@@ -31,10 +31,7 @@ type Key = { readonly [field: string]: Json };
  * A saved row as the boot reads it back: owed to its identity, delivered current from the active
  * leaf, Kept or waiting for the identity's next start.
  */
-export type RestoredRow = Omit<
-  Owed,
-  "id" | "delivery" | "life" | "origin" | "refusal" | "route"
-> & {
+export type RestoredRow = Omit<Owed, "id" | "delivery" | "life" | "refusal" | "route"> & {
   readonly kept: boolean;
 };
 
@@ -100,10 +97,21 @@ const inputOf = (operation: Operation, key: Key, text: string, rest: Json) =>
 const endingReads = (ending: SavedEnding) =>
   ending.channel !== "notSent" || Schema.is(Decline)(ending.reason);
 
+const endingOriginOf = (ending: SavedEnding) => {
+  if (ending.channel !== "unknown") return Origin.ReadBack();
+
+  if (ending.origin === "outcome") return Origin.Outcome();
+
+  if (ending.origin === "decided") return Origin.Decided();
+
+  return Origin.ReadBack();
+};
+
 const endingOf = (ending: SavedEnding) => ({
   channel: ending.channel,
   reason: ending.reason,
   value: ending.value,
+  origin: endingOriginOf(ending),
 });
 
 // Where a lane entry sits: its subject as saved and as decoded, its contract and its key text.
@@ -177,6 +185,7 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
         channel: "notSent",
         reason: "Restored",
         value: { why: "Restored" },
+        origin: Origin.ReadBack(),
         input: Option.some(input),
       }) satisfies RestoredRow,
   );
@@ -207,6 +216,7 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
               channel: "unknown",
               reason: "Restored",
               value: undefined,
+              origin: Origin.ReadBack(),
               input: Option.some(input),
             },
           ],
@@ -239,6 +249,7 @@ const restored = (actor: ActorId, operation: Operation, where: Where, lane: Read
                         channel: "unknown" as const,
                         reason: "Restored",
                         value: undefined,
+                        origin: Origin.ReadBack(),
                         kept: false,
                       }),
                       onSome: (u) => ({ ...endingOf(u.ending), kept: u.kept }),

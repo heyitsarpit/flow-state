@@ -4,6 +4,7 @@ import { describe, it } from "vite-plus/test";
 import {
   actorRef,
   app,
+  check,
   definition,
   deny,
   Flow,
@@ -554,6 +555,8 @@ describe("a Runtime a defect stopped (Actors R25)", () => {
       Option.map(counter.getSnapshot(), (s) => s.lifecycle),
       Option.some("stopped"),
     );
+    const stoppedSnap = Option.getOrThrow(counter.getSnapshot());
+    assert.equal(check(stoppedSnap, Tally.E.Bump({ by: 1 }))._tag, "Allowed");
     await Effect.runPromiseExit(runtime.dispose());
   });
 

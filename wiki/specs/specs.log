@@ -914,3 +914,6 @@ note 2026-11-26T22:04:01Z
 note 2026-11-27T00:12:56Z
     Synced @spec.Types overview Q10/Q19 (`Exact` body check, literal `ScheduleMetadata.name`) and @spec.Operations
     `MapperContext`/`Placement.Unkeyed` `select` `Defect` (@task.V3.T148).
+
+note 2026-11-27T00:46:53Z
+    Synced @spec.Operations line 852 ending mapper context with attempt and progress.

@@ -146,6 +146,7 @@ export type Position = typeof Position.Type;
 export const SavedEnding = Schema.Struct({
   channel: Schema.Literals(["success", "failure", "unknown", "notSent"]),
   reason: Schema.String,
+  origin: Schema.optionalKey(Schema.Literals(["decided", "outcome"])),
   value: Schema.optionalKey(Schema.Json),
 });
 
@@ -175,10 +176,11 @@ const UnencodableEnding = Schema.Struct({
   value: Schema.Struct({ why: Decline }),
 }).check(ownReason);
 
-// An unknown as the writer saves it: its reason, and its value unless Flow made it.
+// An unknown as the writer saves it: its reason, its origin when known, and its value unless Flow made it.
 const UnknownEnding = Schema.Struct({
   channel: Schema.Literal("unknown"),
   reason: Schema.String,
+  origin: Schema.optionalKey(Schema.Literals(["decided", "outcome"])),
   value: Schema.optionalKey(Schema.Json),
 });
 
