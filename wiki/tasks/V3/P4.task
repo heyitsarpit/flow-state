@@ -3029,7 +3029,7 @@ tasks
 
     T148
         title       Slice: Plan-to-types parity
-        status      in_progress
+        status      review
         priority    high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
@@ -3363,10 +3363,44 @@ tasks
                #4,#5,#7,#10-manifest, nit-downgraded #2,#8,#9, rejected #1 (`schedules-metadata.test-d.ts`), #3-main
                (`placements-check.test-d.ts`), #6 (R4); Adversary (`74a30501`) accepted #2,#3,#4,#7,
                nit-downgraded #1,#5,#6.
+        comment     2026-11-27T00:19:32Z
+            Builder -> Close Reviewer (fix round verified at clean HEAD b8ad9fd48):
+            1. Checks & builds at b8ad9fd48: `nub run check` 0 err / 0 warn (1211 files, effect-tsgo, plan-coverage
+               89/89, check:references 0/0); `check:toolchain`, `lint:rules`, `build`, `api-reference --check` +
+               `docs:build` all exit 0.
+            2. Tests at b8ad9fd48: `vp test --typecheck tests/types/ src/derive.test-d.ts` 243/243 passed; unpiped `nub
+               run test` 27522 passed / 60 failed (58 pre-existing T154 + 2 5s-contended `lanes.test.ts` &
+               `cart-lines.test.ts` passing 12/12 alone in 4.2s) / 16 skipped / 0 unhandled errors;
+               `tests/faults.test.ts` 2/2; `told.test.ts` + `manifests.test.ts` 29/29.
+            3. Browser at b8ad9fd48: Chrome alone 52/52 (hide-timing 50=34.00us/actor 1.70ms strictIDB=2.90ms,
+               200=16.00us/actor 3.20ms strictIDB=6.40ms); Safari skipped while display is locked.
+            4. B1-B5 + nits fixed (`536a30003` -> `b8ad9fd48`, red tests written before B1-B4 fixes):
+               - B1: `Origin.Outcome` + `SYSTEM_UNKNOWN_TAGS`/`UNKNOWN_BUILDERS` in
+                 `answers.ts`/`cells.ts`/`lanes.ts`/`lane-moves.ts`/`serve.ts`/`vocabulary.ts`/`operation-checks.ts`
+                 preserve colliding `Outcome.unknown` tags/payloads (`operations-endings.test.ts`).
+               - B2: `src/host/check.ts` refuses foreign/internal events (`InvalidEvent` `NotPublic`) and `snapshot.ts`
+                 passes `chain.length` activations on resting/kept/ended snapshots (`placements-and-check.test.ts`).
+               - B3: `schedule-plan.ts`/`schedules.ts`/`address.ts` filter `operationsOf` by `withinAddress(scope,
+                 subjectOf(owner))`, isolating `.each` schedule siblings
+                 (`schedules-runtime.test.ts`, `fixtures/home/`).
+               - B4: `fragment-types.ts` uses `Parts<D>`, unified `Exactly`/`Empty` in `derive.ts`, concrete
+                 `FragmentStoryRun`/`Storied` in `fragment-story.ts`, unioned `SlotSchedulesOf` in
+                 `select.ts#ScheduleRecordsOf` (`placements-check.test-d.ts`, `census.test-d.ts`,
+                 `operations-endings.test-d.ts`, `schedule-readers.test-d.ts`).
+               - B5 + nits: split large files + `.test-d.ts` in `file-scope.ts` (0 warnings in `check`), swept
+                 `menuCheckStory` in `told.test.ts` (`command-palette/index.ts` documents `MachineStory` exclusion per
+                 `manifests.test.ts:29-38`), synced `Types.md` & `Operations.spec` + `specs.log`, delegated
+                 `incarnations.ts` moves, `read-rows.ts#slotOperationsOf`, `snapshot-timers.ts#shownBy` merge.
+            5. Hygiene `rg`: 0 Task IDs (`T148`-`T152`), 0 `; delete when built`, 0 outside
+               imports (`src`/`fixtures`/`tests`).
+            6. Reviewer focus: `Origin.Outcome` across `cells.ts` -> `lane-moves.ts` -> `serve.ts` (including
+               `StillUnknown` clearing `outcome: false`) and `address.ts#withinAddress` scoping in `schedule-plan.ts`;
+               `menuCheckStory` stays `Story.machine` (swept in `told.test.ts`) because `manifests.test.ts:36` rejects
+               `props`-bearing stories from `manifest.stories`.
 
     T149
         title       Unknown endings by reason and the whole mapper context
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3405,7 +3439,7 @@ tasks
               Requirements covered and the Invariants checked after every step.
     T150
         title       Write rows complete and typed, and a typed row lookup
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3461,7 +3495,7 @@ tasks
             keeps one key per operation, so a keyed read's other rows may be lost.
     T151
         title       Schedule metadata named and typed, and nested placements allowed
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
 
@@ -3501,7 +3535,7 @@ tasks
             code:packages/flow-state-v3/src/core/schedules.ts#rechecked passes only the root.
     T152
         title       Read placements typed and pinned, and the loose public types closed
-        status      in_progress
+        status      review
         priority    high
         parent      [@T148]
         description
