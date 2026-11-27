@@ -422,8 +422,7 @@ model
             Live: { call: CallId; proof: Option.Option<string> };
             Repairing: {
                 call: CallId;
-                catchUpCall: Option.Option<CallId>;
-                restartingCatchUp: Option.Option<CallId>;
+                catchUp: CatchUp;   // Running { call } | Restarting { releasing }
                 nextCursor: Option.Option<string>;
                 through: Option.Option<Json>;
                 targetHead: Option.Option<Json>;
@@ -498,8 +497,11 @@ invariants
         session MUST enter `Waiting { releasingCalls, reopenReason }` (`ReadonlySet<CallId>`) until ALL such calls
         settle (each call's `Input.Settled`). Reconnect fields (`reconnectAttempt`, `reconnectSeries`, `reconnectCause`,
         `restoredRetryUsed`) reside on `StreamSession` so `Waiting`, `Connecting`, and `Repairing` never lose them.
-        Replacement `catchUpCall` in `Repairing` likewise waits if a prior `catchUpCall` for that session remains in
-        `world.releasing`. [@R3, @R6, @R7, @R8]
+        A replacement catch-up in `Repairing` likewise waits: `Feed.live({ head })` mid-repair releases the running
+        catch-up and holds `catchUp: Restarting { releasing }` until that call settles, then runs one fresh
+        catch-up; `stream-session.ts` alone writes the slot [decided: agent builder 2026-11-28]. Why: the old
+        `restartingCatchUp` was never set, so a second head started a catch-up beside a releasing one. Reverse:
+        start the replacement at once and drop the I2 clause for catch-ups. [@R3, @R6, @R7, @R8]
 
     I3  Shared release-bound enforcement (`disposalEnds`, `callIssues`, zero duplicate timers). All interrupted 
         `call`/`catchUpCall` entries enter `World.releasing` and arm shared `Alarm.Release({ call })` at
@@ -587,7 +589,8 @@ operations
 
     stepStreamEnded(tx, sessionId, generation, call, exit) -> void
         ensures  Checks `releases.ended(call)` first: releases `Alarm.Release`, updates any `Waiting.releasingCalls`
-                 (or `Repairing.restartingCatchUp`) and opens once empty. Else verifies `(sessionId, generation, call)`
+                 (or a `Repairing` catch-up `Restarting` on it) and opens once empty. Else verifies `(sessionId, 
+                 generation, call)`
                  (`I4`) and handles active `call` (`Done` -> `Closed` | retryable `E` -> `Reconnecting`/`Flapping` |
                  fatal -> `Down`) or `catchUpCall` (`More` | `Done` | `Gone` | error/`Defect`/`Interrupted`). [@R3,
                  @R6, @R7, @R8]
@@ -640,7 +643,7 @@ algorithm
             `{ restartAt }`: sets `at`, `missed.Unproven`; `{ head }` / unproved: `Repairing` if `catchUp` else 
                 `Unproven`.
         Repairing Data chunk                         Repairing                   Buffer; reset `StreamIdle`.
-        Repairing `Feed.live` mid-repair             Repairing / Live            Release `catchUpCall` -> re-sync.
+        Repairing `Feed.live` mid-repair             Repairing / Live            Release catch-up; `{ head }` waits.
         Repairing `CatchUp` `Feed.more`              Repairing                   Deliver `pages`/`value`; next.
         Repairing `CatchUp` `Feed.done` (!overflowed) Live { call, proof }       Deliver, `at`, drain `> through`.
         Repairing `CatchUp` `Feed.done` (overflowed) Repairing                   Wait prior release, new CatchUp.

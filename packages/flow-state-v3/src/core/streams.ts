@@ -25,6 +25,7 @@ import { makeStreamSignals } from "./stream-signals.ts";
 import { pick, type Tx } from "./tx.ts";
 import { type CallId, Command, OwnedBy, type Incarnation } from "./world.ts";
 import {
+  runningCatchUp,
   StreamPhase,
   type StreamSession,
   type StreamSessionId,
@@ -56,8 +57,14 @@ export const makeStreams = (
 
   const { opOfTarget } = bookmarks;
 
-  const { releaseActiveCall, awaitEndingCall, releasePhaseCalls, clearSessionAlarms, openSession } =
-    sessions;
+  const {
+    releaseCatchUp,
+    awaitEndingCall,
+    releasePhaseCalls,
+    clearSessionAlarms,
+    openSession,
+    catchUpReleased,
+  } = sessions;
 
   const { enterReconnectingOrFlapping, enterDown, shouldReconnectError } = delivery;
 
@@ -76,45 +83,6 @@ export const makeStreams = (
     return (
       (rel !== undefined && Releasing.$is("Stream")(rel)) || tx.world().streamCallOwner.has(call)
     );
-  };
-
-  const restartCatchUpOnRelease = (
-    call: CallId,
-    session: StreamSession,
-    phase: Extract<StreamPhase, { readonly _tag: "Repairing" }>,
-  ) => {
-    const nextCall = tx.mint("call");
-    const bm = bookmarks.readBookmark(session.target, session.operation, session.keyText);
-
-    const updated: StreamSession = {
-      ...session,
-      phase: { ...phase, catchUpCall: Option.some(nextCall), restartingCatchUp: Option.none() },
-    };
-
-    tx.putStream(updated);
-
-    const machine = StreamTarget.$is("ActorHolder")(updated.target)
-      ? Option.some(updated.target.actor.machine)
-      : Option.none<string>();
-
-    const store = StreamTarget.$is("StoreListen")(updated.target)
-      ? Option.some(updated.target.listenerId)
-      : Option.none<string>();
-
-    tx.command(
-      Command.RunCatchUp({
-        session: updated.id,
-        generation: updated.generation,
-        call: nextCall,
-        machine,
-        store,
-        operation: updated.operation,
-        input: updated.input,
-        from: bm.at,
-        next: phase.nextCursor,
-      }),
-    );
-    void call;
   };
 
   const handleReleasedStreamSettled = (
@@ -148,11 +116,7 @@ export const makeStreams = (
       return;
     }
 
-    if (
-      StreamPhase.$is("Repairing")(session.phase) &&
-      Option.contains(session.phase.restartingCatchUp, call)
-    )
-      restartCatchUpOnRelease(call, session, session.phase);
+    catchUpReleased(session, call);
   };
 
   const endActive = (
@@ -162,8 +126,7 @@ export const makeStreams = (
     open: boolean,
     deliverTurn: StreamTurnDeliver,
   ) => {
-    if (StreamPhase.$is("Repairing")(session.phase) && Option.isSome(session.phase.catchUpCall))
-      releaseActiveCall(session, session.phase.catchUpCall.value);
+    if (StreamPhase.$is("Repairing")(session.phase)) releaseCatchUp(session, session.phase.catchUp);
 
     clearSessionAlarms(session);
 
@@ -243,7 +206,7 @@ export const makeStreams = (
 
     if (
       StreamPhase.$is("Repairing")(session.phase) &&
-      Option.contains(session.phase.catchUpCall, call)
+      Option.contains(runningCatchUp(session.phase.catchUp), call)
     ) {
       repair.handleCatchUpSettled(session, op.value, result, deliverTurn);
 

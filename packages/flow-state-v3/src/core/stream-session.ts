@@ -12,6 +12,8 @@ import {
 import type { Tx } from "./tx.ts";
 import { actorKey, type CallId, Command } from "./world.ts";
 import {
+  type BufferedItem,
+  CatchUp,
   type ReopenReason,
   StreamPhase,
   type StreamSession,
@@ -76,15 +78,19 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
   const awaitEndingCall = (session: StreamSession, call: CallId) =>
     releases.awaitCall(call, releasingOf(session));
 
+  const releaseCatchUp = (session: StreamSession, catchUp: CatchUp) => {
+    if (CatchUp.$is("Running")(catchUp)) releaseActiveCall(session, catchUp.call);
+  };
+
   const releasePhaseCalls = (session: StreamSession) => {
     StreamPhase.$match(session.phase, {
       Waiting: () => undefined,
       Connecting: ({ call }) => releaseActiveCall(session, call),
       Live: ({ call }) => releaseActiveCall(session, call),
-      Repairing: ({ call, catchUpCall }) => {
+      Repairing: ({ call, catchUp }) => {
         releaseActiveCall(session, call);
 
-        if (Option.isSome(catchUpCall)) releaseActiveCall(session, catchUpCall.value);
+        releaseCatchUp(session, catchUp);
       },
       Reconnecting: () => undefined,
       Flapping: () => undefined,
@@ -192,29 +198,46 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
     return next;
   };
 
+  const runCatchUp = (session: StreamSession, next: Option.Option<string>) => {
+    const call = tx.mint("call");
+    const bookmark = readBookmark(session.target, session.operation, session.keyText);
+    const { machine, store } = targetHostFields(session.target);
+
+    tx.command(
+      Command.RunCatchUp({
+        session: session.id,
+        generation: session.generation,
+        call,
+        machine,
+        store,
+        operation: session.operation,
+        input: session.input,
+        from: bookmark.at,
+        next,
+      }),
+    );
+
+    return CatchUp.Running({ call });
+  };
+
   const startRepairing = (
     session: StreamSession,
     op: StreamOp,
     call: CallId,
     // FLOW_STATE_ALLOW_UNKNOWN: optional target cursor advertised by Feed.live({ head }).
     targetHead: Option.Option<unknown>,
-    initialBuffered: ReadonlyArray<{
-      // FLOW_STATE_ALLOW_UNKNOWN: buffered item decoded by stream output Schema at delivery.
-      readonly value: unknown;
-      // FLOW_STATE_ALLOW_UNKNOWN: buffered item position cursor checked at repair completion.
-      readonly pos: Option.Option<unknown>;
-    }> = [],
+    initialBuffered: ReadonlyArray<BufferedItem>,
+    replacing: Option.Option<CallId>,
   ) => {
-    const bookmark = readBookmark(session.target, session.operation, session.keyText);
-    const catchUpCall = tx.mint("call");
-
     const updated: StreamSession = {
       ...session,
       idleDueAt: setIdleAlarm(session, op, session.idleGraceApplied),
       phase: StreamPhase.Repairing({
         call,
-        catchUpCall: Option.some(catchUpCall),
-        restartingCatchUp: Option.none(),
+        catchUp: Option.match(replacing, {
+          onNone: () => runCatchUp(session, Option.none()),
+          onSome: (releasing) => CatchUp.Restarting({ releasing }),
+        }),
         nextCursor: Option.none(),
         through: Option.none(),
         targetHead,
@@ -225,34 +248,34 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
 
     tx.putStream(updated);
 
-    const { machine, store } = targetHostFields(session.target);
-
-    tx.command(
-      Command.RunCatchUp({
-        session: session.id,
-        generation: session.generation,
-        call: catchUpCall,
-        machine,
-        store,
-        operation: session.operation,
-        input: session.input,
-        from: bookmark.at,
-        next: Option.none(),
-      }),
-    );
-
     return updated;
+  };
+
+  const catchUpReleased = (session: StreamSession, call: CallId) => {
+    if (!StreamPhase.$is("Repairing")(session.phase)) return;
+
+    const phase = session.phase;
+
+    if (!CatchUp.$is("Restarting")(phase.catchUp) || phase.catchUp.releasing !== call) return;
+
+    tx.putStream({
+      ...session,
+      phase: { ...phase, catchUp: runCatchUp(session, phase.nextCursor) },
+    });
   };
 
   return {
     releasingCallsFor,
     releaseActiveCall,
+    releaseCatchUp,
     awaitEndingCall,
     releasePhaseCalls,
     clearSessionAlarms,
     setIdleAlarm,
     openSession,
     startRepairing,
+    runCatchUp,
+    catchUpReleased,
   };
 };
 

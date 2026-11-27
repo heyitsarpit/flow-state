@@ -14,17 +14,8 @@ import {
 import type { StreamDelivery } from "./stream-deliver.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
-import { type CallId, Command } from "./world.ts";
+import type { CallId } from "./world.ts";
 import { StreamPhase, type StreamSession, StreamTarget } from "./stream-world.ts";
-
-const targetFields = (target: StreamTarget) => ({
-  machine: StreamTarget.$is("ActorHolder")(target)
-    ? Option.some(target.actor.machine)
-    : Option.none<string>(),
-  store: StreamTarget.$is("StoreListen")(target)
-    ? Option.some(target.listenerId)
-    : Option.none<string>(),
-});
 
 const parseCatchUpPage = (
   // FLOW_STATE_ALLOW_UNKNOWN: raw catchUp result value inspected via Predicate helpers.
@@ -54,7 +45,7 @@ export const makeStreamRepair = (
   delivery: StreamDelivery,
 ) => {
   const { readBookmark, writeBookmark } = bookmarks;
-  const { clearSessionAlarms, releaseActiveCall, setIdleAlarm } = sessions;
+  const { clearSessionAlarms, releaseActiveCall, setIdleAlarm, runCatchUp } = sessions;
 
   const {
     shouldReconnectError,
@@ -163,30 +154,14 @@ export const makeStreamRepair = (
     return Option.some(current);
   };
 
-  const requestNextCatchUpPage = (
-    nextSession: StreamSession,
-    nextCall: CallId,
-    nextCursor: Option.Option<string>,
-  ) => {
-    tx.putStream(nextSession);
-
-    const bm = readBookmark(nextSession.target, nextSession.operation, nextSession.keyText);
-    const { machine, store } = targetFields(nextSession.target);
-
-    tx.command(
-      Command.RunCatchUp({
-        session: nextSession.id,
-        generation: nextSession.generation,
-        call: nextCall,
-        machine,
-        store,
-        operation: nextSession.operation,
-        input: nextSession.input,
-        from: bm.at,
-        next: nextCursor,
-      }),
-    );
-  };
+  const nextPage = (
+    session: StreamSession,
+    fields: Omit<Extract<StreamPhase, { readonly _tag: "Repairing" }>, "_tag" | "catchUp">,
+  ) =>
+    tx.putStream({
+      ...session,
+      phase: StreamPhase.Repairing({ ...fields, catchUp: runCatchUp(session, fields.nextCursor) }),
+    });
 
   const replayBufferedItems = (
     liveSession: StreamSession,
@@ -283,25 +258,14 @@ export const makeStreamRepair = (
         ? Option.some(page.next)
         : Option.none<string>();
 
-    const nextCall = tx.mint("call");
-
-    requestNextCatchUpPage(
-      {
-        ...workingSession,
-        phase: StreamPhase.Repairing({
-          call: repairPhase.call,
-          catchUpCall: Option.some(nextCall),
-          restartingCatchUp: Option.none(),
-          nextCursor,
-          through: Option.isSome(through) ? through : repairPhase.through,
-          targetHead: repairPhase.targetHead,
-          buffered: repairPhase.buffered,
-          overflowed: repairPhase.overflowed,
-        }),
-      },
-      nextCall,
+    nextPage(workingSession, {
+      call: repairPhase.call,
       nextCursor,
-    );
+      through: Option.isSome(through) ? through : repairPhase.through,
+      targetHead: repairPhase.targetHead,
+      buffered: repairPhase.buffered,
+      overflowed: repairPhase.overflowed,
+    });
   };
 
   const dispatchCatchUpOutcome = (
@@ -321,25 +285,14 @@ export const makeStreamRepair = (
     }
 
     if (parsed.tag === "Done" && repairPhase.overflowed) {
-      const nextCall = tx.mint("call");
-
-      requestNextCatchUpPage(
-        {
-          ...workingSession,
-          phase: StreamPhase.Repairing({
-            call: repairPhase.call,
-            catchUpCall: Option.some(nextCall),
-            restartingCatchUp: Option.none(),
-            nextCursor: Option.none(),
-            through: parsed.lastPos,
-            targetHead: repairPhase.targetHead,
-            buffered: [],
-            overflowed: false,
-          }),
-        },
-        nextCall,
-        Option.none(),
-      );
+      nextPage(workingSession, {
+        call: repairPhase.call,
+        nextCursor: Option.none(),
+        through: parsed.lastPos,
+        targetHead: repairPhase.targetHead,
+        buffered: [],
+        overflowed: false,
+      });
 
       return;
     }

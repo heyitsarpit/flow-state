@@ -11,7 +11,7 @@ import {
 import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
 import type { CallId } from "./world.ts";
-import { type StreamBatchItem, StreamPhase, type StreamSession } from "./stream-world.ts";
+import { CatchUp, type StreamBatchItem, StreamPhase, type StreamSession } from "./stream-world.ts";
 
 import type { StreamDelivery } from "./stream-deliver.ts";
 
@@ -37,7 +37,7 @@ export const makeStreamSignals = (
 ) => {
   const { readBookmark, writeBookmark } = bookmarks;
 
-  const { releaseActiveCall, releasePhaseCalls, setIdleAlarm, startRepairing } = sessions;
+  const { releaseCatchUp, releasePhaseCalls, setIdleAlarm, startRepairing } = sessions;
 
   const { emitGap, enterReconnectingOrFlapping, enterDown, failBatchWithDefect } = delivery;
 
@@ -45,8 +45,8 @@ export const makeStreamSignals = (
     StreamPhase.$match(session.phase, {
       Connecting: ({ call }) => Option.some(call),
       Live: ({ call }) => Option.some(call),
-      Repairing: ({ call, catchUpCall }) => {
-        if (Option.isSome(catchUpCall)) releaseActiveCall(session, catchUpCall.value);
+      Repairing: ({ call, catchUp }) => {
+        releaseCatchUp(session, catchUp);
 
         return Option.some(call);
       },
@@ -167,11 +167,23 @@ export const makeStreamSignals = (
       );
 
     if (Option.isSome(op.catchUp) && op.delivers === "every") {
-      const priorBuffered = StreamPhase.$is("Repairing")(session.phase)
-        ? session.phase.buffered
-        : [];
+      const prior = StreamPhase.$is("Repairing")(session.phase)
+        ? Option.some(session.phase)
+        : Option.none();
 
-      const next = startRepairing(session, op, call, sig.head, priorBuffered);
+      const next = startRepairing(
+        session,
+        op,
+        call,
+        sig.head,
+        Option.match(prior, { onNone: () => [], onSome: (p) => p.buffered }),
+        Option.map(prior, (p) =>
+          CatchUp.$match(p.catchUp, {
+            Running: ({ call: replaced }) => replaced,
+            Restarting: ({ releasing }) => releasing,
+          }),
+        ),
+      );
 
       return { stop: false, refused: false, session: next } satisfies SignalApplyResult;
     }

@@ -2,6 +2,7 @@ import { Option } from "effect";
 import type { Operation } from "./compiled.ts";
 import { actorKey, type CallId, type World } from "./world.ts";
 import {
+  runningCatchUp,
   type StreamHolder,
   StreamPhase,
   type StreamSession,
@@ -32,8 +33,7 @@ const sessionCallIds = (phase: StreamPhase) =>
     Waiting: () => EMPTY_STREAM_CALLS,
     Connecting: ({ call }) => [call],
     Live: ({ call }) => [call],
-    Repairing: ({ call, catchUpCall }) =>
-      Option.isSome(catchUpCall) ? [call, catchUpCall.value] : [call],
+    Repairing: ({ call, catchUp }) => [call, ...Option.toArray(runningCatchUp(catchUp))],
     Reconnecting: () => EMPTY_STREAM_CALLS,
     Flapping: () => EMPTY_STREAM_CALLS,
     Down: () => EMPTY_STREAM_CALLS,

@@ -136,7 +136,7 @@ export const makeStreamBatches = (
       if (op.delivers === "every" && Option.isSome(op.catchUp)) {
         const pos = readPositionCursor(op, val);
 
-        startRepairing(session, op, call, Option.none(), [{ value: val, pos }]);
+        startRepairing(session, op, call, Option.none(), [{ value: val, pos }], Option.none());
 
         return Option.none<StreamSession>();
       }

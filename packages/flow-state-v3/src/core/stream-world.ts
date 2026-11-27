@@ -117,6 +117,29 @@ export type BufferedItem = {
 };
 
 /**
+ * A repairing session's catch-up: one running call, or a restart waiting for the call it
+ * replaced to release (I2), after which a fresh one runs.
+ */
+export type CatchUp = Data.TaggedEnum<{
+  Running: { call: CallId };
+  Restarting: { releasing: CallId };
+}>;
+
+/**
+ * Constructors and matchers for {@link CatchUp}.
+ */
+export const CatchUp = Data.taggedEnum<CatchUp>();
+
+/**
+ * The catch-up call a slot has in flight: a running one, none while a restart waits.
+ */
+export const runningCatchUp = (catchUp: CatchUp) =>
+  CatchUp.$match(catchUp, {
+    Running: ({ call }) => Option.some(call),
+    Restarting: () => Option.none<CallId>(),
+  });
+
+/**
  * Current lifecycle phase of a {@link StreamSession}.
  */
 export type StreamPhase = Data.TaggedEnum<{
@@ -125,8 +148,7 @@ export type StreamPhase = Data.TaggedEnum<{
   Live: { call: CallId; proof: Option.Option<string> };
   Repairing: {
     call: CallId;
-    catchUpCall: Option.Option<CallId>;
-    restartingCatchUp: Option.Option<CallId>;
+    catchUp: CatchUp;
     nextCursor: Option.Option<string>;
     // FLOW_STATE_ALLOW_UNKNOWN: catch-up cursor position typed by contract position Schema.
     through: Option.Option<unknown>;
