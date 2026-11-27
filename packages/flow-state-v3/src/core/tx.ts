@@ -1,9 +1,11 @@
 import { Brand, Data, Option, Result, Struct } from "effect";
 import { RuntimeDefaults } from "./defaults.ts";
 import { makeTxAlarms } from "./alarms.ts";
-import type { Compiled, Operation, StepSchedule, Values } from "./compiled.ts";
+import type { Compiled, StepSchedule, Values } from "./compiled.ts";
 import { defect } from "./defect.ts";
 import { makeTxEntries } from "./entry-tx.ts";
+import { makeTxStreams } from "./stream-tx.ts";
+import { makeTxLanes } from "./lane-tx.ts";
 import { addTouchedReaders } from "./read-rows.ts";
 import { makeFollowing } from "./following.ts";
 import { makeMailbox } from "./mailbox.ts";
@@ -18,12 +20,10 @@ import {
   actorKey,
   type ArmingId,
   type AttemptId,
-  type LaneId,
   byStart,
   type CallId,
   type ChainId,
   Command,
-  type Displaced,
   type Incarnation,
   type IncarnationId,
   type Issue,
@@ -32,17 +32,9 @@ import {
   rootOf,
   type TicketId,
   type Use,
-  waitOf,
   type World,
 } from "./world.ts";
-import {
-  type StreamHolder,
-  type StreamSession,
-  type StreamSessionId,
-  type StreamSessionKey,
-  StreamPhase,
-  StreamTarget,
-} from "./stream-world.ts";
+import type { StreamSessionId } from "./stream-world.ts";
 
 /**
  * What one step returns: the next world, its commands and its evidence, in order.
@@ -354,65 +346,15 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
       .flatMap((key) => Option.toArray(Option.fromUndefinedOr(world.incarnations.get(key))))
       .toSorted(byStart);
 
-  const unwait = (id: LaneId, lane: Lane) => {
-    const wait = waitOf(lane);
-
-    if (Option.isSome(wait) && world.laneOfWait.get(wait.value) === id)
-      draft("laneOfWait").delete(wait.value);
-  };
-
-  const putLane = (id: LaneId, lane: Lane) => {
-    const key = actorKey(lane.actor);
-    const before = world.lanes.get(id);
-    draft("lanes").set(id, lane);
-    dirty.add(key);
-    moved.add(key);
-
-    if (before === undefined) addTo("lanesOfActor", key, id);
-    else unwait(id, before);
-
-    const wait = waitOf(lane);
-
-    if (Option.isSome(wait)) draft("laneOfWait").set(wait.value, id);
-  };
-
-  const dropLane = (id: LaneId) => {
-    const before = world.lanes.get(id);
-
-    if (before === undefined) return;
-
-    const key = actorKey(before.actor);
-    draft("lanes").delete(id);
-    dirty.add(key);
-    moved.add(key);
-    removeFrom("lanesOfActor", key, id);
-    unwait(id, before);
-  };
-
-  const putDisplaced = (key: string, displaced: Displaced) => {
-    draft("displaced").set(key, displaced);
-    touched.add(actorKey(displaced.actor));
-  };
-
-  const dropDisplaced = (key: string) => {
-    const before = world.displaced.get(key);
-
-    if (before === undefined) return;
-    draft("displaced").delete(key);
-    touched.add(actorKey(before.actor));
-  };
-
-  const lanesOf = (actor: ActorId) =>
-    [...(world.lanesOfActor.get(actorKey(actor)) ?? [])].flatMap((id) =>
-      Option.toArray(
-        Option.map(Option.fromUndefinedOr(world.lanes.get(id)), (l) => [id, l] as const),
-      ),
-    );
-
-  const laneWaiting = (wait: string) =>
-    Option.flatMap(Option.fromUndefinedOr(world.laneOfWait.get(wait)), (id) =>
-      Option.map(Option.fromUndefinedOr(world.lanes.get(id)), (lane) => [id, lane] as const),
-    );
+  const lanesTx = makeTxLanes({
+    world: () => world,
+    draft: (field) => draft(field),
+    addTo,
+    removeFrom,
+    dirty: (key) => void dirty.add(key),
+    moved: (key) => void moved.add(key),
+    touchActor: (key) => void touched.add(key),
+  });
 
   const putUses = (actor: ActorId, uses: ReadonlyArray<Use>) => {
     const key = actorKey(actor);
@@ -426,124 +368,14 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     dirty.add(key);
   };
 
-  const EMPTY_STREAM_CALLS: ReadonlyArray<CallId> = [];
-
-  const sessionCallIds = (phase: StreamPhase) =>
-    StreamPhase.$match(phase, {
-      Waiting: () => EMPTY_STREAM_CALLS,
-      Connecting: ({ call }) => [call],
-      Live: ({ call }) => [call],
-      Repairing: ({ call, catchUpCall }) =>
-        Option.isSome(catchUpCall) ? [call, catchUpCall.value] : [call],
-      Reconnecting: () => EMPTY_STREAM_CALLS,
-      Flapping: () => EMPTY_STREAM_CALLS,
-      Down: () => EMPTY_STREAM_CALLS,
-    });
-
-  const contractScopeKey = (session: StreamSession) =>
-    StreamTarget.$match(session.target, {
-      ActorHolder: ({ actor, subject }) =>
-        `${actorKey(actor)}\u0000${Option.getOrElse(subject, () => "")}\u0000${session.contract}\u0000${session.keyText}`,
-      StoreListen: ({ scopeKey }) =>
-        `store\u0000${scopeKey}\u0000${session.contract}\u0000${session.keyText}`,
-    });
-
-  const syncStreamCalls = (
-    id: StreamSessionId,
-    before: Option.Option<StreamSession>,
-    next: StreamPhase,
-  ) => {
-    const prevCalls = Option.match(before, {
-      onNone: () => [],
-      onSome: (s) => sessionCallIds(s.phase),
-    });
-
-    const nextCalls = sessionCallIds(next);
-
-    if (prevCalls.length === 0 && nextCalls.length === 0) return;
-    const owners = draft("streamCallOwner");
-
-    for (const c of prevCalls) if (!nextCalls.includes(c)) owners.delete(c);
-
-    for (const c of nextCalls) owners.set(c, id);
-  };
-
-  const syncStreamFlapping = (
-    id: StreamSessionId,
-    before: Option.Option<StreamSession>,
-    next: StreamPhase,
-  ) => {
-    if (StreamPhase.$is("Flapping")(next)) draft("flappingSessions").set(id, id);
-    else if (Option.exists(before, (s) => StreamPhase.$is("Flapping")(s.phase)))
-      draft("flappingSessions").delete(id);
-  };
-
-  const putStream = (session: StreamSession) => {
-    const before = Option.fromUndefinedOr(world.streams.get(session.id));
-    draft("streams").set(session.id, session);
-    draft("streamByKey").set(session.keyTextKey, session.id);
-
-    syncStreamCalls(session.id, before, session.phase);
-    syncStreamFlapping(session.id, before, session.phase);
-
-    if (Option.isNone(before)) {
-      if (StreamTarget.$is("ActorHolder")(session.target))
-        addTo("streamsOfActor", actorKey(session.target.actor), session.id);
-      addTo("streamsByContractKey", contractScopeKey(session), session.id);
-    }
-
-    if (StreamTarget.$is("ActorHolder")(session.target))
-      touched.add(actorKey(session.target.actor));
-  };
-
-  const dropStream = (id: StreamSessionId) => {
-    const before = world.streams.get(id);
-
-    if (before === undefined) return;
-    draft("streams").delete(id);
-    draft("streamByKey").delete(before.keyTextKey);
-
-    const prevCalls = sessionCallIds(before.phase);
-
-    if (prevCalls.length > 0) {
-      const owners = draft("streamCallOwner");
-
-      for (const c of prevCalls) owners.delete(c);
-    }
-
-    if (StreamPhase.$is("Flapping")(before.phase)) draft("flappingSessions").delete(id);
-
-    if (StreamTarget.$is("ActorHolder")(before.target)) {
-      const key = actorKey(before.target.actor);
-      removeFrom("streamsOfActor", key, id);
-      touched.add(key);
-    }
-
-    removeFrom("streamsByContractKey", contractScopeKey(before), id);
-  };
-
-  const setStreamHolders = (key: StreamSessionKey, holders: ReadonlyMap<string, StreamHolder>) => {
-    if (holders.size === 0) draft("streamHolders").delete(key);
-    else draft("streamHolders").set(key, holders);
-  };
-
-  const clearStreams = () => {
-    own("streams", new Map());
-    own("streamByKey", new Map());
-    own("streamCallOwner", new Map());
-    own("streamHolders", new Map());
-    own("streamsOfActor", new Map());
-    own("flappingSessions", new Map());
-    own("streamsByContractKey", new Map());
-  };
-
-  const putStoreOperation = (
-    listenerId: string,
-    compiled: Extract<Operation, { readonly _tag: "Stream" }>,
-  ) => void draft("storeOperations").set(listenerId, compiled);
-
-  const dropStoreOperation = (listenerId: string) =>
-    void draft("storeOperations").delete(listenerId);
+  const streamsTx = makeTxStreams({
+    world: () => world,
+    draft: (field) => draft(field),
+    own: (field) => own(field, new Map()),
+    addTo,
+    removeFrom,
+    touchActor: (key) => void touched.add(key),
+  });
 
   const entriesTx = makeTxEntries({
     world: () => world,
@@ -657,20 +489,20 @@ export const makeTx = (machines: Machines, world0: World, env: Env) => {
     putIncarnation,
     dropIncarnation,
     consumersOf,
-    putLane,
-    dropLane,
-    putDisplaced,
-    dropDisplaced,
-    lanesOf,
-    laneWaiting,
+    putLane: lanesTx.putLane,
+    dropLane: lanesTx.dropLane,
+    putDisplaced: lanesTx.putDisplaced,
+    dropDisplaced: lanesTx.dropDisplaced,
+    lanesOf: lanesTx.lanesOf,
+    laneWaiting: lanesTx.laneWaiting,
     putUses,
     dropUses,
-    putStream,
-    dropStream,
-    setStreamHolders,
-    clearStreams,
-    putStoreOperation,
-    dropStoreOperation,
+    putStream: streamsTx.putStream,
+    dropStream: streamsTx.dropStream,
+    setStreamHolders: streamsTx.setStreamHolders,
+    clearStreams: streamsTx.clearStreams,
+    putStoreOperation: streamsTx.putStoreOperation,
+    dropStoreOperation: streamsTx.dropStoreOperation,
     ...entriesTx.ops,
     touchActor: (actor: ActorId) => void touched.add(actorKey(actor)),
     ...alarms,

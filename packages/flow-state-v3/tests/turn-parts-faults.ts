@@ -146,7 +146,7 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes I13",
     edits: [
       {
-        file: "src/core/tx.ts",
+        file: "src/core/lane-tx.ts",
         find: '    if (before === undefined) addTo("lanesOfActor", key, id);',
         replace: "    if (before === undefined) void key;",
       },
@@ -159,7 +159,7 @@ export const turnPartsFaults: ReadonlyArray<Fault> = [
     rule: "Changes I13",
     edits: [
       {
-        file: "src/core/tx.ts",
+        file: "src/core/lane-tx.ts",
         find: '    if (Option.isSome(wait)) draft("laneOfWait").set(wait.value, id);',
         replace: "    void wait;",
       },

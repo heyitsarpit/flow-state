@@ -13,7 +13,7 @@ export const stepFaults: ReadonlyArray<Fault> = [
     rule: "Turn realization",
     edits: [
       {
-        file: "src/core/tx.ts",
+        file: "src/core/lane-tx.ts",
         find: '    if (Option.isSome(wait)) draft("laneOfWait").set(wait.value, id);',
         replace: "",
       },
@@ -26,7 +26,7 @@ export const stepFaults: ReadonlyArray<Fault> = [
     rule: "Turn realization",
     edits: [
       {
-        file: "src/core/tx.ts",
+        file: "src/core/lane-tx.ts",
         find: '    if (before === undefined) addTo("lanesOfActor", key, id);',
         replace: "    if (before === undefined) void addTo;",
       },
