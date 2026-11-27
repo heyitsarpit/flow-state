@@ -163,21 +163,26 @@ tasks
               two-sided in `tests/types/` under @convention.public-types.
     T25
         title       Streams
-        status      draft
+        status      in_progress
         priority    high
 
         blocked_by  [@task.V3.T21, @task.V3.T92, @task.V3.T56, @T98]
         satisfies   [@plan.Operations.O1, @plan.Operations.O4, @plan.Persistence.O4, @plan.Runtime.O6]
         description
-            Write the streams Spec, then build streams on production with a real EventSource path. Adds `Fake.stream` on
-            `Fake.server`; a Story shows `UnplacedStream`.
+            Build streams on production with a real EventSource path, following @spec.Streams and its design companion
+            code:wiki/specs/v3/Streams.md. Adds `Fake.stream` on `Fake`; a Story shows `UnplacedStream`.
 
             Stream sessions use @task.V3.T21's release-within-the-bound rule and `ReleaseOverdue`, not a second copy.
 
-            **Read first:** @plan.Operations.O4.
+            **Read first:** @spec.Streams, code:wiki/specs/v3/Streams.md, @plan.Operations.O4, @spec.Operations,
+            @spec.Records, @spec.Host, @spec.Types.
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; where building shows a rule is wrong or unclear, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
         acceptance
-            - The streams Spec's Requirements hold on production, shown by Story tests and run rules, with a fixture
-              that uses a stream.
+            - @spec.Streams Requirements (`R1`–`R16`) and Invariants (`I1`–`I11`) hold on production, shown by Story
+              tests (`T1`–`T7`) and run rules, with fixtures that use streams.
             - Fixtures first (@convention.fixtures): step 11 of @convention.fixture-catalog: `sync`, `transfers`,
               `player`, `home`, `kanban`, `chat`, `draft` gain the features, scenarios and sources of their rows; each
               scenario red before the build, and the step's cells marked used at the close.
@@ -187,9 +192,8 @@ tasks
               (@plan.Operations.O4). Snippet: a `stream` with `output: { seq: Schema.Number, body: Schema.String }` and
               `position: "seq"` types with no annotation, and `position: "sequence"` is a type error (Operations O4).
               Pinned two-sided under @convention.public-types (PT7).
-            - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
-              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
-              per new runtime rule).
+            - Correctness: @spec.Streams applies in full (fixture apps, Story plus the Story of the wrong ending,
+              two-sided type pins, a Story of the wrong ending per new runtime rule).
     T24
         title       Entity store
         status      draft

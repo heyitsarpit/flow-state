@@ -591,3 +591,6 @@ note 2026-11-27T16:08:27Z
 note 2026-11-27T16:08:46Z
     Evicted 10 notes older than 2026-11-24 (naive eviction, the user, 2026-11-26); commit
     4e5ac058a holds them.
+
+note 2026-11-27T16:18:06Z
+    Committed @spec.Streams + Streams.md, linked to @task.V3.T25, and started T25 requirements lead (full cycle).
