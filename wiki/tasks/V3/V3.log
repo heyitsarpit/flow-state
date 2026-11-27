@@ -565,3 +565,11 @@ note 2026-11-27T07:37:38Z
     T98 + T132 close re-review 2 (0394ef143, 8 min SHA-verified): ISSUES (3 blockers: fragment.ts rooted pre-admitBody
     read, refs.ts/identity.ts refOf/nameOfValue/options.context, construction.ts Flow.state traits/typo & boundary.ts
     onExcessProperty cache). Routing fix round 3.
+
+note 2026-11-27T07:50:56Z
+    T98 + T132 fix round 3 handed over in review at f33b5a75 (code 161fb937, 13 min; 0 err/0 warn, 244/244 typecheck,
+    27586/54-T154/0-unhandled); sending SHA-verified targeted close re-review 3.
+
+note 2026-11-27T07:54:56Z
+    T98 + T132 PASS at 161fb937 (219m total: 74m build, 30m 4-flash close reviews, 115m 3 fixes; logged in
+    velocity.csv): done; page T98-construction-trust written; 0 Diagnostics R1 it.fails remain.

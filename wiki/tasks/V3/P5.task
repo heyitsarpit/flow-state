@@ -1016,7 +1016,7 @@ tasks
               T1–T6, T13, T15).
     T132
         title       Construction trust: intake
-        status      review
+        status      done
         priority    high
 
 
@@ -1137,7 +1137,7 @@ tasks
             loose Actors I29 and Records R14 citations; a trailing space at Records.spec:682.
     T98
         title       Raw-throw class: one general solution for construction trust and public refusals
-        status      review
+        status      done
         priority    high
         blocked_by  [@task.V3.T131, @T132]
         satisfies   [@plan.Diagnostics.O1, @plan.Runtime.O1]
@@ -1409,3 +1409,22 @@ tasks
               ids; 0 outside refs.
             - **Reviewer focus:** `subroutine`/`actorRef`/`Flow.state` single-read & excess-key paths; `parserOf` cache
               partitioning, `frozen` collections, and `dispose` admission.
+        comment     2026-11-27T07:53:56Z
+            Close re-review 3 (161fb937, handoff f33b5a75): PASS (0 blockers, 0 drift). Gates at 161fb937: nub run check
+            (0/0, 1229 files; 89/89 Plan outcomes; check:references 237 files 0/0), lint:rules (12/12), tests/types
+            (244/244), targeted runtime (242/242), zero Diagnostics R1 `it.fails`, rg 0 Task IDs/outside imports;
+            ~flow-state/{Story,Subject,Config} kept per ruling. Fix3 verified fixed: B1
+            `src/fragment.ts`+`src/machine.ts` (`subroutine` 1-shot `default` & `()=>null` `WrongKind`); B2
+            `src/core/identity.ts`+`src/host/refs.ts` (`madeOf("machine")` upfront, single-read `actorRef`
+            value/options); B3 `src/construction.ts`+`src/placement.ts` (`Flow.state` strict options/traits) &
+            `src/core/boundary.ts` (`cacheFor` isolated `unset` & unknown `ParseOptions`); all 5 nits (`emits.ts` nested
+            path, `wiring.ts`/`events.ts` `Object.hasOwn`, `setup.ts` `admitDisposeForget`, `lift.ts` bare
+            `URL`/`URLSearchParams`, `made.ts` root `unsealedCollection`). Non-blocking nits: `src/host/setup.ts:589`
+            `admitDisposeForget` admits `Date`/`RegExp`/`URL` as `forget=false`; `src/host/emits.ts:169` `tell` throw
+            path omits `e.address` slot keys; `src/core/identity.ts:50` `input[field.name]`;
+            `src/host/runtime-trust.test.ts:176,200,225,249` & `tests/compile/authoring-gaps.test.ts:902,938`
+            review-round comments (`B1:`/`B2:`/`B3:`/`Nit:`) should use Spec refs. Sidecar (1 blind flash,
+            a662f080..161fb937): 8 findings -> 4 changed to nits (#2 `setup.ts`, #4 `emits.ts#tell`, #7
+            `identity.ts`/`hasOwn`, #8 test-comment hygiene), 4 rejected (#1 lazy `actorRef` context per
+            `context.test.ts`, #3 `actorRef(M,fn)` deferred check, #5 `Flow.state` requires `traits`, #6 frozen-parent
+            `Map` impossible in JS). Plan outcomes delivered: @plan.Diagnostics.O1, @plan.Runtime.O1.
