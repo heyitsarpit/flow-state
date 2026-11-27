@@ -1,0 +1,709 @@
+spec EntityStore
+status        proposed
+basis         From-scratch holistic Spec resolving @task.V3.T24, @task.V3.T125 (H12) and @task.V3.T126 (H8), with
+              user decisions Q1-Q6 [decided: user 2026-11-27], composing with @spec.Records (R9, R15, R16, R18),
+              @spec.Streams (StoreListen), @spec.Operations, @spec.Changes, @spec.Types, and @spec.Host; revisable when
+              building shows it wrong, logged in wiki/specs/specs.log.
+location      packages/flow-state-v3/src
+provides      entity, domain, read, write, listen, and, or, not, eq, oneOf, contains, between, overlaps, gt, gte, lt,
+              lte, isNull, serverMatches, asc, desc, CacheKey, SavedEntity, SavedClaim, EntityRefRows, EntityView,
+              EntityDeleted, domainPropertyOptions
+derives_from  [
+              @plan.EntityDomains.O1,
+              @plan.EntityDomains.O2,
+              @plan.EntityDomains.O3,
+              @plan.EntityDomains.O4,
+              @plan.EntityDomains.O5,
+              @plan.Operations.O1,
+              @plan.Persistence.O2,
+              @plan.Persistence.O5,
+              @plan.Persistence.O6,
+              @plan.ServerRendering.O3,
+              @plan.ServerRendering.O5,
+              @plan.LazyFeatures.O2,
+              @plan.LazyFeatures.O3,
+              @plan.Testing.O6,
+              @task.V3.T24,
+              @task.V3.T125,
+              @task.V3.T126
+              ]
+
+requirements
+    R1  Single confirmed base per record and field
+        source  @plan.EntityDomains.O1, @plan.Operations.O1.
+        must    One Runtime store holds at most one confirmed record state per (entity, keyText), partitioned per
+                non-primary-key field (value, version?, position?, confirmedAt). Answer entries for .one, .list, and
+                .pagedBy hold membership (keys + cursor + staleness), never duplicate field blobs. Views join confirmed
+                base with live predictions in deterministic order; value outcomes and memory capture confirmed data
+                only.
+
+    R2  Optimistic claims live solely in lane heads
+        source  @plan.Persistence.O2, @task.V3.T126 (H8).
+        must    Predicted field changes and deletes never persist in EntityStore records. Active claims live strictly
+                inside their owning Head.claims (keys, kind, touched fields, optional basedOn; never predicted values).
+                Deleting, cancelling, superseding, leaving, or forgetting a lane head removes all its claims in the
+                same Tx step so no gone head ever strands an unconfirmed field. Displaced attempts carry no claims.
+
+    R3  Total reference table for entity records and claims
+        source  @task.V3.T125 (H12), @plan.Persistence.O5.
+        must    Every field and map of EntityRecord (SavedEntity Held and Tombstone) and SavedClaim maps to exactly one
+                row in EntityRefRows across {doesNotRead, lacksName, recordLacks, notLoaded}, verified statically by
+                type over RefMapsOf and dynamically by mutation over the format alphabet. Cache decode failures resolve
+                strictly to Discard or DroppedField (or Waits/Dormant when unadopted); entity records never reset on
+                unrelated machine state or memory changes.
+
+    R4  Versioned tombstone guard and single RuntimeDefaults GC eviction
+        source  @plan.EntityDomains.O1.
+        must    Confirmed deletes on versioned entities leave a Tombstone retaining version until at least
+                RuntimeDefaults.entityGcTime while blocking any stale read or frame at equal or lower version from
+                resurrecting the record. Confirmed unversioned deletes persist no tombstone across reloads and hold an
+                in-memory tombstone only while pre-delete lookups remain in flight. Held records and Tombstones persist
+                no at clock (Q1); on boot/restore unheld records set unheldSince := now and collect after
+                RuntimeDefaults.entityGcTime.
+
+    R5  Cross-identity record queues and deterministic reload order
+        source  @plan.EntityDomains.O1, @task.V3.T126 (H8).
+        must    Predicting writes across actors serialize per target (entity, keyText) once heading their lane 
+                (WaitRecord
+                when behind slot 0; never while in lane.queue), acquiring multi-record queues atomically in canonical
+                (entityId, keyText) order. Waiting heads in WaitRecord persist queued drafts without Head.claims
+                (restoring NotSent { Restored }); only slot-0 Out (SavedHead.hold) or Held heads persist claims. On
+                reload, restored Held claims sort deterministically by canonical identity key and coalesce one forced
+                repair per target without losing per-Attempt uncertainty marks.
+
+    R6  Pure frozen prediction overlay and basedOn rebase
+        source  @plan.EntityDomains.O1.
+        must    Prediction callbacks receive frozen base records and inputs, must be deterministic (verified twice when
+                checkReplays is on), and replay in ascending mintSeq order over each new confirmed base. A never-sent
+                WaitRecord head rebases each target's basedOn only when an earlier-minted same-base write succeeds
+                monotonically without intervening base conflicts. Per-field throws or schema rejections become
+                Uncomputed with PredictionFault fallback; top-level callback throws emit PredictionFault / Defect
+                without overlay while preserving server write execution.
+
+    R7  Three-valued filter evaluation and total key-ended order
+        source  @plan.EntityDomains.O1.
+        must    Filter evaluation answers Yes, No, or Maybe over declared AST combinators without scanning unrelated
+                records. Ordering requires full primaryKey tie-breakers (allowing byCodeUnits on primaryKey tails only),
+                forbids version fields, checks finite numbers, valid Dates, booleans, and key fields (forbidding
+                non-PK strings), skips null/non-finite/Date ties silently, and downgrades confirmed ordering conflicts
+                to server-ranked with HiddenOrder evidence.
+
+    R8  Conservative, bounded, non-cascading repair
+        source  @plan.EntityDomains.O1, @plan.EntityDomains.O5.
+        must    Base deltas match candidate active answers and trigger repair strictly per answer kind
+                (one/unorderedList/orderedList/serverRankedList/derived/alsoChanges) when before-after evaluation does
+                not stay definitely unchanged. Repair responses update copies and mark downstream affected answers stale
+                without scheduling secondary repairs (zero cascade). Active repairs bound to
+                RuntimeDefaults.repairSlots (4, Q6); paged chains rebuild atomically 1..P in one slot and settle early 
+                if
+                page k < P returns nextCursor === null.
+
+    R9  Forced repair, uncertain/quiet marks, and guarded proof
+        source  @plan.EntityDomains.O1.
+        must    Unknown write endings keep live predictions (until reload or forced repair), hold the record queue, mark
+                claimed records uncertain per Attempt, and force one coalesced prioritized repair without timers (asking
+                up to RuntimeDefaults.forcedRepairMaxAsks = 3 before RepairOverdue). Released, ignored, or yielded
+                unknowns free the queue and demote uncertain marks to quiet on a subsequent read or frame; quiet marks
+                persist until Attempt retry succeeds or guarded proof strictly exceeds basedOn.
+
+    R10  Stream listen batches, unechoed doubt, and gap handling
+        source  @plan.EntityDomains.O1.
+        must    listen(stream) requires a stream declaring delivers: "every" and registers as StreamTarget.StoreListen
+                without a persisted bookmark. Incoming batches enforce runtime version presence on Entity.delta
+                (dropping only the offending delta frame with VersionRequiredOnDelta and Act.InvalidUpdate without
+                requiring ActorId), drop whole batches on mapper throw (Act.InvalidUpdate + Defect), apply Entity.row
+                omitted-field removals and Entity.delete frames, track unechoed doubt via schemaEquivalence, and cover
+                Unproven, Lost, Reset, End, and Release gaps.
+
+    R11  Internal version comparator, SSR hydrate merge, and lazy domain admission
+        source  @plan.EntityDomains.O3, @plan.ServerRendering.O3, @plan.ServerRendering.O5, @plan.LazyFeatures.O2,
+                @plan.LazyFeatures.O3, @task.V3.T24.
+        must    Provide internal pure value comparator compareEntityVersion (incoming, stored) inside core for
+                @task.V3.T115 hydrate merges (statically rejecting string versions with InvalidVersionField). Hydrate
+                omits sensitive fields, predictions, tombstones, and uncertain marks while merging field versions. Lazy
+                domain adoption executes atomically via admit, verifies no duplicate contracts/entities/loaders, wakes
+                dormant entities and dormant claims together, and rolls back wholly on failure.
+
+    R12  Public types, zero-annotation inference, and census compliance
+        source  @task.V3.T24, @plan.EntityDomains.O1.
+        must    entity, domain, Domain.outcomes, read, write, listen, Entity.Record.Type, Entity.Key, Entity.Order,
+                O.Domain.entry handles via operations: ({ E }) => ..., Snapshot readers, cp.entity, and
+                domainPropertyOptions infer wholly from config literals with zero user annotations, normalize PK tuples,
+                enforce excess-key and version restrictions, forbid call-site optimistic/setData/clear on domain ops,
+                and pass census.test-d.ts with zero erased types.
+
+    R13  Passive snapshots, checkpoints, property tests, and audit
+        source  @plan.EntityDomains.O2, @plan.EntityDomains.O4, @plan.Testing.O6.
+        must    Entity.get(snapshot, key, pick?), Domain.entry.get, and Story cp.entity read passively without mutating
+                state or triggering work, expose redacted digests in exported evidence, and support audit refetch
+                verification and domainPropertyOptions oracle checking with zero-drift deterministic replay.
+
+    R14  Proportional runtime cost and single-pass memoization
+        source  @plan.EntityDomains.O5.
+        must    Record lookups, prediction projections, delta matching via nested equality-bucket Maps, heap-ordered
+                repair scheduling, single-Tx bulk install, and Actor/Snapshot memoization run without quadratic scans or
+                template-key allocation so unchanged cards retain exact referential identity across updates.
+
+    R15  Closed failure isolation on store defects
+        source  @plan.EntityDomains.O1.
+        must    Internal EntityStore invariants are defended structurally; any fatal store module failure marks the
+                entity store disabled, declines subsequent domain writes entering queues as NotSent { ModuleDisabled }
+                until reload, and preserves actor lane safety.
+
+    R16  Step-12 fixture proof and unified catalog diagnostics
+        source  @task.V3.T24.
+        must    Every static check and runtime/evidence code derives strictly from CHECKS and CATALOG; step-12 domain
+                features prove end-to-end across transfers, kanban (1,024 single-column cards, 8 boards), and chat.
+
+open
+    Q1  **No per-entity `gcTime` option or persisted `at` on entity records** [decided: user 2026-11-27]: keep 
+        `Records.spec:345-346` `Held` and `Tombstone` free of persisted `at`, omit `gcTime` on `entity(...)`, and
+        govern both unheld confirmed records and versioned tombstones via one `RuntimeDefaults.entityGcTime` (defaulting
+        boot-restored unheld clocks `unheldSince := now`).
+        Why: avoids competing expiration clocks against `resource.gcTime` and preserves existing `Records.spec` shapes.
+        Reverse: add `gcTime?` on `entity(...)` and store `at: Schema.Finite` inside `SavedEntity`.
+        outcome  B: single `RuntimeDefaults.entityGcTime`; no `entity.gcTime` option and no persisted `at`.
+
+    Q2  **`FORMAT = 9` after `Streams` `8` and no `DisplacedAttempt.claims`** [decided: user 2026-11-27]: widen 
+        `envelopeOf` to `[6, 7, 8, 9]`, keep persisted claims strictly inside `Head.claims` + `EntityRecord` at
+        `FORMAT = 9`, and omit `DisplacedAttempt.claims`.
+        Why: `core/cells.ts:285,287` never moves `O.x.cancel()` on `OnWire`/`Held` into `displaced`, and `admit-work.ts`
+        restores `displaced` without a `Lane`; keeping claims on `Head` avoids dead persistence paths.
+        Reverse: persist optional `claims` inside `DisplacedAttempt`.
+        outcome  B (coordinated `FORMAT = 9`): `Head.claims` + `EntityRecord` only; drop `DisplacedAttempt.claims`.
+
+    Q3  **Confirmed base + `uncertain: true` on restored `Held` heads** [decided: user 2026-11-27]: restored `Held` 
+        claims carry no saved prediction values (`Records.spec:783`) and invoke no callbacks on boot or `O.x.retry`
+        (`Records.spec I14`), surfacing confirmed base plus `uncertain: true` and `unconfirmed` flags until forced
+        repair or retry settles.
+        Why: strictly preserves install silence and `retry` determinism without regenerating unconfirmed estimates.
+        Reverse: re-invoke pure `predicts` lazily after boot over restored base from `head.input`.
+        outcome  A: confirmed base + `uncertain: true` + `unconfirmed` per touched field; zero boot/retry predictions.
+
+    Q4  **First-class `Entity.order` helper and `Entity.Order.Type`** [decided: user 2026-11-27]: provide 
+        `Entity.order((r, { asc, desc }) => [...])` on the entity face enforcing total `primaryKey` tail ordering at
+        helper creation plus `typeof Entity.Order.Type` for shared module boundaries.
+        Why: closes `dispatch-desk` `ticket.domain.ts:45-46` ergonomics gap with zero manual parameter annotations.
+        Reverse: expose type-only `EntityOrder<E>` requiring per-helper annotation.
+        outcome  A: `Entity.order(...)` builder + `typeof Entity.Order.Type`.
+
+    Q5  **Accept both `Bound` ops and `Domain` objects inside `operations: ({ E }) => ...`** 
+        [decided: user 2026-11-27]: keep `definition.ts:152` `operations: ({ E }) => ({ ... })` callback shape and
+        allow its returned record to contain both standalone `Bound` operations and `Domain` / `Domain.outcomes(...)`
+        bindings cleanly, statically rejecting duplicate domain names or flattened collisions.
+        Why: keeps one unified `operations` capability site while binding domain endings cleanly to machine `E.*`.
+        Reverse: introduce a separate `domains` field alongside `operations`.
+        outcome  A: `operations: ({ E }) => ...` accepts `Bound` ops and `Domain` / `Domain.outcomes({ ... })`.
+
+    Q6  **Provisional `repairSlots = 4` and `forcedRepairMaxAsks = 3`** [decided: user 2026-11-27]: set default 
+        `RuntimeDefaults.repairSlots = 4` and `RuntimeDefaults.forcedRepairMaxAsks = 3` (bench-calibrated against 
+        step-12
+        `kanban` and `dispatch-desk`).
+        Why: prevents single-slot starvation across multi-panel boards while bounding wire repair traffic cleanly.
+        Reverse: serialize all repairs with `repairSlots = 1`.
+        outcome  A: `RuntimeDefaults.repairSlots = 4`, `RuntimeDefaults.forcedRepairMaxAsks = 3`.
+
+model
+    WorldAdditions = pure EntityStore state, nested indexes, and Mark.Entity extensions in World
+        ```ts
+        // lint-bomb clean: no *Shape symbols, no delimiter template BucketKey, Schema.optionalKey / Option only
+        type WorldEntityFields = {
+            readonly entities: Map<EntityKey, EntityState>;
+            readonly domains: Map<DomainId, CompiledDomain>;
+            readonly entityAnswers: Map<AnswerKey, AnswerRecord>;
+            readonly claimsByRecord: Map<EntityKey, ReadonlyArray<ActiveClaim>>;
+            readonly claimsRev: Map<EntityKey, number>;
+            readonly answersByRecord: Map<EntityKey, ReadonlySet<AnswerKey>>;
+            readonly answersByEntity: Map<EntityId, EntityAnswerIndex>;
+            readonly derivedByEntity: Map<EntityId, Map<FieldKeyOrWild, ReadonlySet<AnswerKey>>>;
+            readonly recordQueues: Map<EntityKey, ReadonlyArray<RecordQueueEntry>>;
+            readonly marksByRecord: Map<EntityKey, ReadonlyArray<EntityMark>>;
+            readonly forcedRepairs: Map<EntityKey, ForcedRepairState>;
+            readonly repairQueue: RepairHeap;
+            readonly repairInFlight: Map<AnswerKey, InFlightRepair>;
+            readonly unechoed: Map<EntityKey, Map<FieldName, UnechoedWrite>>;
+            readonly dormantCache: Map<EntityKey, DormantCacheEntry>;
+            readonly dormantClaims: Map<EntityKey, ReadonlyArray<DormantClaim>>;
+            readonly nextMintSeq: number;
+            // UnechoedWrite.writeSeq shares tx.mintPosition() (world.counter) with askedAtSeq
+            readonly storeDisabled: Option<DefectInfo>;
+        };
+        type EntityAnswerIndex = {
+            // nested Maps obey flow-state/no-id-text (zero delimited key strings)
+            readonly eqBuckets: Map<FieldName, Map<CanonicalKey, ReadonlySet<AnswerKey>>>;
+            readonly broadAnswers: ReadonlySet<AnswerKey>;
+            readonly allAnswers: ReadonlySet<AnswerKey>;
+        };
+        ```
+
+    PersistentStructures = CacheKey separation (preserving RecordKey.owner), SavedEntry untouched, and FORMAT = 9
+        ```ts
+        // RecordKey stays { Actor | Work | Lane | Owed } owning .owner; CacheKey parses cache prefixes separately
+        type CacheKey = Data.TaggedEnum<{
+            Entry: { contract: string; text: string };
+            Entity: { entity: string; keyText: string };
+        }>;
+        // FORMAT = 9; envelopeOf allows [6, 7, 8, 9]; SavedEntry keeps { data, at } intact for v6-v8 compatibility
+        type SavedEntityField = { readonly value: Json; readonly version?: Json }; // Schema.optionalKey in TS codec
+        type SavedEntity = Data.TaggedEnum<{
+            Held: { fields: Readonly<Record<string, SavedEntityField>> };
+            Tombstone: { version: Json };
+        }>;
+        // Persisted only in Head.claims; DisplacedAttempt has NO .claims (Q2)
+        type SavedClaim =
+            | { readonly kind: "Patch"; readonly entity: string; readonly keyText: string;
+                readonly fields: NonEmptyReadonlyArray<string>; readonly basedOn?: Json }
+            | { readonly kind: "Delete"; readonly entity: string; readonly keyText: string;
+                readonly fields: readonly []; readonly basedOn?: Json };
+        // Non-head Lane branch in record-shape.ts:227-230 widens to support WaitRecord queued heads cleanly:
+        // { queue: Array(Json), displaced: Array(DisplacedAttempt) } with (queue.length > 0 || displaced.length > 0)
+        ```
+
+    RuntimeState = in-memory confirmed entities, claims, marks, and evaluation types
+        ```ts
+        type EntityState = Data.TaggedEnum<{
+            Present: {
+                entity: EntityId; keyText: string; keyValues: Values;
+                fields: Map<FieldName, ConfirmedField>;
+                unheldSince: Option<number>; deletedEpoch: number; entityRev: number;
+            };
+            Tombstone: {
+                entity: EntityId; keyText: string; keyValues: Values;
+                version: Option<unknown>; deletedAt: number; deleteStartedAt: number;
+                inflightBeforeDelete: ReadonlySet<CallId>; unheldSince: Option<number>; entityRev: number;
+            };
+        }>;
+        type ConfirmedField = {
+            readonly value: unknown; readonly version: Option<unknown>;
+            readonly position: Option<number>; readonly confirmedAt: number;
+        };
+        type ActiveClaim = {
+            readonly owner: ClaimOwner; readonly attempt: AttemptId; readonly mintSeq: number;
+            readonly entityKey: EntityKey; readonly kind: "Patch" | "Delete";
+            readonly fields: ReadonlyArray<string>; readonly basedOn: Option<unknown>;
+            readonly origin: "Live" | "Restored" | "Dormant";
+            readonly patches: ReadonlyArray<CompiledPatch>;
+        };
+        type DormantClaim = {
+            readonly owner: ClaimOwner; readonly attempt: AttemptId; readonly mintSeq: number;
+            readonly claim: SavedClaim;
+        };
+        type ClaimOwner = {
+            readonly actor: ActorId; readonly subject: Address;
+            readonly operation: string; readonly laneKeyText: string;
+        };
+        type EntityMark = Data.TaggedEnum<{
+            Held: {
+                attempt: AttemptId; owner: ClaimOwner; fields: ReadonlyArray<string>;
+                basedOn: Option<unknown>; repairedEpoch: number;
+            };
+            Quiet: {
+                attempt: AttemptId; owner: ClaimOwner; operation: string; contract: string;
+                businessKeys: Values; fields: ReadonlyArray<string>; basedOn: Option<unknown>;
+                isRemoval: boolean; sinceLandingSeq: number;
+            };
+        }>;
+        type UnechoedWrite = {
+            readonly expected: unknown; readonly writeSeq: number;
+            readonly unsettledCount: number; readonly doubted: boolean;
+        };
+        type VersionOrder = "Greater" | "Equal" | "Lower" | "Incomparable";
+        type EvalOutcome = "Yes" | "No" | "Maybe";
+        ```
+
+    EntityRefRows = exhaustive decode table over SavedEntity and SavedClaim across Records.spec Cell vocabulary
+        (doesNotRead | lacksName | recordLacks | notLoaded) with Cell in
+        { Dropped, Carried, Starts, ResetRecord, Waits, Discard, Never }:
+        1. cache.Entry.{contract,key,data,at}   -> Discard | Discard | Never | Waits
+        2. cache.Entity.{entity,keyText}        -> Discard | Discard | Never | Waits
+        3. cache.Entity.Held.fields[f].value    -> Dropped | Dropped | Starts | Never
+        4. cache.Entity.Held.fields[f].version  -> Dropped | Dropped | Starts | Never
+        5. cache.Entity.Tombstone.version       -> Discard | Discard | Discard | Waits
+        6. work.claims[i].{entity,keyText}      -> Dropped | Dropped | Never | Waits
+        7. work.claims[i].{kind,fields[f]}      -> Dropped | Dropped | Never | Never
+        8. work.claims[i].basedOn               -> Dropped | Dropped | Starts | Never
+        Post-actions per row:
+        - Row 1 (Entry): preserved { data, at }; gcTime expired -> Discard; else Starts stale.
+        - Row 2 (Entity): PK present in Held.fields -> Discard (Records I8); notLoaded -> Waits(Dormant) zero callbacks.
+        - Row 3 (Held.fields[f].value): unheld boot initializes unheldSince := now (Q1); after drops, Held.fields: {}
+            is valid iff entity declares 0 non-PK fields, else EmptyHeld -> Discard + EntityDiscarded.
+        - Row 4 (Held.fields[f].version): lacksName clears field version := None (stale); recordLacks sets None if
+            entity declares version, else absent.
+        - Row 5 (Tombstone.version): unversioned entities NEVER persist Tombstone -> recordLacks always Discard.
+        - Row 6 (claims.{entity,keyText}): notLoaded -> Waits(DormantClaim keyed in world.dormantClaims).
+        - Row 7 (claims.{kind,fields}): Patch strips lacksName fields; empty remaining Patch drops claim (never []).
+        - Row 8 (claims.basedOn): decode/name loss clears basedOn := None (Starts(None)); forced repair still runs.
+
+invariants
+    I1  Confirmed data lives once: no Read Entry blob duplicates fields of an entity registered in domains; Answer 
+        records store only ordered EntityKeys, pagination cursor, and freshness metadata. [@R1, @R14]
+
+    I2  Claims live exclusively inside Head.claims (zero claims in DisplacedAttempt per Q2) and world.claimsByRecord is 
+        strictly derived from active live Heads + dormantClaims; removing, superseding, cancelling, leaving, or
+        forgetting any Head clears its claims in the same step. [@R2, @R5]
+
+    I3  No persisted SavedEntity or SavedClaim field escapes EntityRefRows: exhaustive type key mapping over RefMapsOf 
+        rejects unmapped schema fields at compile time, and cells use strictly Records.spec Cell members. [@R3]
+
+    I4  Held.fields never contains primaryKey fields (Records.spec I8); Held.fields: {} decodes cleanly iff entity 
+        declares 0 non-PK fields and always Discards (EmptyHeld) iff entity declares >= 1 non-PK field. [@R1, @R3]
+
+    I5  Per-field version monotonicity: confirmed fields never transition to a strictly Lower version; a Tombstone on a 
+        versioned entity blocks any Present confirmation with version <= tombstone.version while live. [@R1, @R4]
+
+    I6  Cross-identity queue exclusivity: at most one dispatched Attempt owns slot 0 of any RecordQueue; queued Heads 
+        in slot >= 1 carry Phase.WaitRecord with started = None and persist inside Lane.queue without Head.claims until
+        slot-0 promotion across all target queues. [@R2, @R5]
+
+    I7  Canonical deterministic overlay order: live predictions apply in strictly ascending numeric mintSeq (never 
+        string AttemptId comparison); restored/dormant claims carry no prediction values (Q3) and merge marks 
+        deterministically
+        by byCodeUnits(actorKey, subject, op, laneKeyText, attemptId). [@R5, @R6]
+
+    I8  Install silence (Records I14): boot, lazy adoption, and hydrate execute Schema decode and version compare only; 
+        zero user callbacks (predicts, mappers, selectors) fire during admit/install or O.x.retry. [@R3, @R11]
+
+    I9  Pure prediction isolation: frozen store records and inputs throw on mutation inside predicts under Story/dev; 
+        checkReplays produces identical patch/delete outputs across two invocations. [@R6, @R15]
+
+    I10  Zero repair cascade: responses tagged isRepair update EntityStore fields, settle confirmed holds, and mark 
+         downstream newly affected answers stale, never scheduling secondary answer repairs (confirming-read lookup for
+        unconfirmed fields excluded). [@R8]
+
+    I11  Repair slot cap: background repairs run prioritized via canonical RepairHeap bounded by 
+         RuntimeDefaults.repairSlots (4); paged chain rebuilds run pages 1..P sequentially in one slot, settle early on
+        nextCursor === null, and swap atomically. [@R8]
+
+    I12  Bounded forced repair and persistent uncertainty: unknown write holds hold RecordQueue strictly until boot or 
+         turn forced repair settles (never releasing if slot-0 is actively WaitRecord or !Phase.$is("Held")(head.phase)
+        — Acknowledging/Unsent/Withdrawing/Recapturing/Resending/OnWire/Cancelling), ask up to forcedRepairMaxAsks (3)
+        before RepairOverdue, and clear only on retry or guarded proof past basedOn. [@R9]
+
+    I13  Version enforcement on StreamListen: Entity.delta without valid runtime version drops only that delta frame 
+         (never partial fields) emitting VersionRequiredOnDelta + Act.InvalidUpdate without requiring ActorId; mapper
+        throws or undeclared entity drop whole batch with Act.InvalidUpdate + Defect. [@R10]
+
+    I14  Zero prediction/claim/tombstone/sensitive leak on hydrate: Server dehydrate excludes claims, predictions, 
+         tombstones, uncertain marks, and Schema-sensitive fields; hydrate merges via internal compareEntityVersion
+        (incoming, stored). [@R11]
+
+    I15  Lazy adoption atomicity: adopting a lazy domain checks all id/entity/byKey collisions and reconciles dormant 
+         entities and dormant claims (clearing/preserving already-heard Held without re-owing Restored) in one Tx cut,
+        rolling back completely on refusal. [@R11]
+
+    I16  Erased-type quarantine: every callable exported on Entity, Domain, Snapshot, Story, and domainPropertyOptions 
+         satisfies ErasedIn = never in census.test-d.ts. [@R12, @R13]
+
+    I17  Closed defect safety: once storeDisabled is set, queued writes entering RecordQueue decline NotSent { 
+         ModuleDisabled } cleanly without corrupting actor lanes or persistence. [@R15]
+
+    I18  Snapshot reference stability: publications propagate actor/scope Tx.Touched sets and check entity/store 
+         revision alongside sameValue in publication.ts#reuse (or expose entityRev on Snapshot) so Entity.get updates
+        are never swallowed by sameValue ignoring WeakMap/symbol backing; Entity.get caches by (entityRev, claimsRev,
+        pickKey) keeping exact identity across untouched cards. [@R13, @R14]
+
+    I19  Conservative evaluator soundness: evalWhere returns Yes or No only when all read fields exist and operators 
+         are definite; every orderBy tail covers full primaryKey (byCodeUnits allowed on PK tails only), skips
+        non-finite/null/Date ties, and downgrades conflicts to server-ranked with HiddenOrder evidence. [@R7]
+
+    I20  Catalog completeness and step-12 coherence: every entity static check derives from CHECKS and runtime/evidence 
+         diagnostic from CATALOG, verified across step-12 transfers, kanban (1,024 cards / 8 boards), and chat. [@R16]
+
+operations
+    entity(config)
+        requires  unique id in app; fields is non-empty Schema.Struct; primaryKey (PK | nonEmptyArray) subsets fields;
+                  optional version names single non-PK field (not string).
+        ensures   returns frozen branded Entity face carrying Record, Key, Order, order, patch, delete, fields, delta,
+                  row, pick, and get builders; zero work started.
+        fails     InvalidConfiguration on duplicate id, empty primaryKey, unknown field, version in PK, or string 
+                  version.
+
+    domain(id, entries)
+        requires  unique domain id; each read has output Schema; write uses output Schema for .one/.list and .confirms
+                  when deleting versioned records without full row; listen requires a stream declaring delivers:
+                  "every"; each operation in at most one domain/entry; <= 1 .byKey loader per entity across App.
+        ensures   returns frozen Domain face providing Domain.outcomes(...) (plus direct bare read/listen Domain
+                  binding) into definition operations: ({ E }) => ... and Domain.entry.get readers.
+        fails     InvalidConfiguration on duplicate operation, two .byKey loaders, un-covered inputs, invalid orderBy
+                  tail, UndeclaredEntity, DeleteVersionMissing, ListenRequiresEvery, or InvalidWriteKeySelection.
+
+    bootAndAdmitEntities(source, stored, now)
+        requires  source in { Boot, Adopt(entry), Hydrate(token) }; compiled live + lazy catalogs.
+        ensures   decodes CacheKey.Entity and Head.claims strictly via EntityRefRows; sets unheldSince := now on boot 
+                  (Q1);
+                  stashes lazy-only bytes in dormantCache/dormantClaims; keeps already-heard Held (hold === "Held" &&
+                  unknown === None) without re-owing unknown Restored while installing ActiveClaim + Held mark + forced
+                  repair cleanly; preserves zero user callbacks (I8).
+        fails     field/entity corruption resolves to FieldDropped or Discard (EntityDiscarded); lazy collision aborts
+                  Adopt atomically with zero mutation.
+
+    joinRecordQueue(attempt, owner, targets)
+        requires  attempt promoted from lane.queue; storeDisabled is none; canonical sorted targets.
+        ensures   enqueues attempt in each target RecordQueue; when behind slot 0 stays WaitRecord (started = None)
+                  persisted only inside Lane.queue; computes initial predicts overlay isolating per-field throws
+                  (PredictionFault + Uncomputed fallback) and top-level throws (no overlay, still dispatches); on
+                  front of ALL targets rebases valid targets, sets started, persists Ack with Head.claims, enters
+                  Phase.OnWire, and creates UnechoedWrite trackers (writeSeq := tx.mintPosition() from world.counter)
+                  for unversioned targets.
+        fails     NotSent { ModuleDisabled } if storeDisabled; emits PredictionFault/Defect without blocking write.
+
+    settleWrite(attempt, channel, ending, landedAt)
+        requires  attempt currently owns lane.head (or WaitRecord superseded/cancelled/left).
+        ensures   1. Success: decodes .one/.list or .confirms rows; confirms per-field judge; recomputes consolidated
+                  deltas over pre-prediction and post-settlement bases; triggers repair checks; retires confirmed
+                  predictions + older claims; decrements UnechoedWrite.unsettledCount (clearing UnechoedWrite when
+                  unsettledCount === 0 && !doubted); pops RecordQueues and wakes slot-0 waiters; clears Held mark ONLY
+                  for this Attempt.
+                  2. Definite Failure / NotSent / Superseded / Cancel / Leave: drops claims & predictions, decrements
+                  UnechoedWrite.unsettledCount (if dispatched) and clears UnechoedWrite on non-application when
+                  unsettledCount === 0, pops RecordQueues, wakes slot-0 waiters, preserves confirmed base.
+                  3. Unknown (including Cancelling -> Answered with unknown Cancelled): keeps Held mark + live
+                  predictions, holds RecordQueue, schedules prioritized coalesced forced repair via requestForcedRepair
+                  (skipping new ForcedRepair Lookup when Life.Disposing is active).
+        fails     InvalidUpdate / Defect on schema mismatch; sets storeDisabled if store invariant fails.
+
+    applyReadResponse(answerKey, input, result, isRepair, isPagedStep, askedAtSeq, landedAt)
+        requires  active answer entry; result from lookup.
+        ensures   Success: extracts entities + verifies conservative order (HiddenOrder fallback); checks confirmJudge
+                  (compareEntityVersion(incoming, stored) -> position -> schemaEquivalence); clears UnechoedWrite doubt
+                  (and clears entry when unsettledCount === 0) when askedAtSeq > writeSeq (shared world.counter);
+                  updates confirmed/unconfirmed fields (scheduling confirming lookup on vanished unconfirmed target
+                  outside cascade rule I10); computes deltas and enqueues repairs iff !isRepair, else marks newly
+                  affected answers stale only (zero cascade); proves Quiet marks past basedOn; resets forcedRepair ask
+                  count; early-settles paged rebuild when nextCursor === null at k < P.
+                  Failure(.gone on .byKey): writes Tombstone at read position + returns failure unchanged.
+                  Failure(other): preserves previous stale answer; forcedRepair increments ask count -> RepairOverdue.
+
+    applyListenBatch(listenerId, scopeKey, frames, now)
+        requires  active StreamTarget.StoreListen registration.
+        ensures   runs pure mapping inside Result.try; throws or undeclared entity drop whole batch (Act.InvalidUpdate +
+                  Defect); missing Entity.delta version drops only offending delta frame whole (VersionRequiredOnDelta +
+                  Act.InvalidUpdate); Entity.row sets omitted non-PK optional fields confirmed absent; enforces
+                  Tombstone version guard and schemaEquivalence unversioned unechoed-write doubt; matches affected
+                  answers via eqBuckets or fallback scan of allAnswers(entityId) when partial Entity.delta omits an
+                  indexed field whose before/after value is unknown.
+
+    applyListenGap(listenerId, scopeKey, kind, now)
+        requires  kind in { Unproven, Lost, Reset, End, Release }.
+        ensures   resolves covered answers via .covers({ record, input }) over confirmed + live predictions + Maybe or
+                  delivered keys; on Unproven/Lost/Reset marks covered non-PK fields unconfirmed until post-gap read
+                  lands and suspends Quiet mark hiding during open gap; enqueues subscribed answers in repairQueue and
+                  marks unsubscribed answers stale.
+
+    collectDue(entityKey, now)
+        requires  Alarm.CollectEntity fires (or entityGcTime <= 0 step-end pass).
+        ensures   deletes EntityState + clears indexes, unechoed, and claimsRev + emits Mark.Entity deletion if still
+                  unheld and now - unheldSince >= RuntimeDefaults.entityGcTime.
+
+    disposeEntityStore(phase)
+        requires  disposal.ts#started() (Life.Disposing) or disposal.ts#end() (Life.Disposed).
+        ensures   1. started(): stops new ForcedRepair Lookups, clears RepairHeap (repairQueue), and clears
+                  Alarm.CollectEntity — preserving world.entities / claimsByRecord / recordQueues / marksByRecord so
+                  OnWire writes can still settle during Life.Disposing.
+                  2. end(): clears world.entities, claimsByRecord, claimsRev, recordQueues, marksByRecord,
+                  forcedRepairs, repairInFlight, unechoed, derived answer indexes, and dormant stashes.
+
+    forgetActor(actor)
+        requires  Forget(actor) executes via incarnations.dispose(actor, true).
+        ensures   drops actor domain lanes + removes claimsByRecord, recordQueues, marksByRecord, and dormantClaims
+                  owned by actor, popping woken slot-0 waiters safely.
+
+    retargetHeldLane(oldOwner, newOwner)
+        requires  lane adoption transfers a Held lane between actors.
+        ensures   rewrites ClaimOwner on claimsByRecord, marksByRecord, and recordQueues from oldOwner to newOwner
+                  atomically alongside ledger and lane maps.
+
+algorithm
+    EntityVersionJudge = compareEntityVersion(entityMeta)(incomingVer, storedVer) -> VersionOrder
+        - Both None -> Incomparable; Some vs None -> Greater; None vs Some -> Lower; finite number / valid Date
+            (getTime()) / bigint -> exact numeric order (NaN / non-finite / invalid Date -> Incomparable).
+        - judgeField(entityMeta, storedField, incomingVal, incomingVer, incomingPos, isRepair):
+            1. If Tombstone: versioned incomingVer <= tombstone.version -> Stale; incomingVer > tombstone.version ->
+                Resurrect Present; unversioned incomingPos <= tombstone.deleteStartedAt -> Stale.
+            2. Compare (incomingVer, storedField.version):
+                a. Greater -> apply incoming; clear unechoed doubt; check guarded quiet proofs; delta if value changed.
+                b. Lower -> drop Stale; if !isRepair -> mark stale + enqueue repair; else mark stale only.
+                c. Equal -> if !schemaEquivalence(incomingVal, stored.value) -> ContestedField (position winner or 
+                    stale +
+                    refetch); else refresh position/confirmedAt.
+                d. Incomparable -> if incomingPos < stored.position drop Stale; else apply incoming & clear matching 
+                    echo.
+
+    OverlayReplay = pure overlay folding ascending mintSeq claims C[0..m-1] over confirmed R:
+        - Tombstone / Absent: Patch over Absent preserves claim without displaying fields until base lands; Delete claim
+            hides Present record (Entity.get returns typed EntityDeleted).
+        - Present R: fold live C[i] in mintSeq order (restored/dormant claims emit confirmed base + uncertain: true +
+            unconfirmed without calling predicts per Q3):
+                - Constant/patch: schema.is check -> fail yields Uncomputed fallback.
+                - Function (beneath, input) => v: frozen beneath + input (replayed twice under checkReplays); per-field
+                    mismatch, throw, or mutation -> PredictionFault + Uncomputed showing beneath; top-level throw ->
+                    PredictionFault without overlay (write still dispatches).
+                - Confirmed settlement on field F retires strictly older claims touching F per record.
+
+    ThreeValuedWhereAndRepair = evalWhere(expr, recView, input) -> Yes | No | Maybe:
+        - Absent field -> Maybe. Absent optional input without default -> identity under root/And, dropped bound in
+            Between/Overlaps, Maybe under Or/Not. Null input / empty oneOf / invalid comparator / Date ms tie /
+            serverMatches -> Maybe.
+        - Candidate matching via eqBuckets + broadAnswers: when a partial Entity.delta omits an indexed field whose
+            before/after value is unknown, falls back to scanning allAnswers(entityId) not ruled out by known fields
+            (O(A_entity * E_ast) worst case) so Maybe answers in eqBuckets are never missed.
+        - Base delta (beforeView, afterView) against active answer A triggers repair iff ANY holds and !isRepair:
+            1. Answer kind is "one": deleted (Yes -> Absent).
+            2. Answer kind is "unorderedList": membership(before) !== membership(after) OR (Maybe involved AND
+                (record existence changed OR any condition-referenced path changed)).
+            3. Answer kind is "orderedList": membership/Maybe changed OR (stays Yes AND any orderBy field changed).
+            4. Answer kind is "serverRankedList": membership/Maybe changed OR (stays Yes AND non-unaffected field
+                changed).
+            5. Answer kind is "derived": membership/Maybe changed OR watched field changed (or first list sighting).
+            6. Answer targeted by explicit alsoChanges(Entity.all / Entity.where / Entity.fields): Entity.fields marks
+                fields unconfirmed, schedules confirming read, and repairs ONLY lists inspecting those fields in
+                where or orderBy.
+
+    MultiRecordQueueRebase = canonical queue release + H8 deterministic reload ordering:
+        - Any Write settling without Unknown (Success / DefiniteFailure / NotSent / CommitLatest / Cancel / Leave) pops
+            all joined RecordQueues and wakes next waiters.
+        - When waiter N enters front of ALL its targets [K_0..K_j] with hold !== "Held" and started === None: inspect
+            each target T against intervening committed writes / StoreListen deltas; rebase N.basedOn[T] ONLY if all
+            intervening monotonic transitions started from N's original base and arrived from earlier mintSeq writers;
+            re-run N.predicts over latest base, persist Ack + Head.claims, transition Phase.OnWire.
+        - On reload (H8): saved.hold === "Out" heads restore Phase.Held + unknown Restored; already-heard Held heads
+            (hold === "Held" && unknown === None) restore ActiveClaim + Held mark without re-owing Restored; dormant
+            claims enter world.dormantClaims; sort restored claims by byCodeUnits(actorKey, subject, op, laneKeyText,
+            attemptId); coalesce one prioritized forced repair per target EntityKey holding RecordQueue until forced
+            repair settles.
+
+composition
+    flow
+        Offers & Needs seams integrating EntityStore into existing codebase files without breaking invariants.
+
+        - **Offers** `CacheKey` (`Entry | Entity` escaping `%`, `/`, `|`), `SavedEntity` (`Held | Tombstone`),
+            `SavedClaim` (`Patch | Delete`), and `EntityRefRows`: total decode codecs without altering 
+                `RecordKey.owner`.
+        - **Offers** `entity`, `domain`, `Domain.outcomes`, `read`, `write`, `listen`, query/order AST combinators,
+            `Entity.get`, `Domain.entry.get`, `cp.entity`, and `domainPropertyOptions`: inferred zero-annotation API.
+        - **Offers** `StoreListen` `onBatch` / `onGap` and internal `compareEntityVersion(incoming, stored)` for T115.
+
+        Required codebase & Spec amendments on merge:
+        - `Records` / `record-key.ts` & `record-shape.ts`: extract `CacheKey`, keep `SavedEntry` (`{ data, at }`), bump
+            `FORMAT = 9`, widen `envelopeOf` to `[6, 7, 8, 9]`, widen non-head `Lane` schema for `WaitRecord`, add
+            `EntityRecord` to `bodiesDigest`, add `Mark.Entity` to `world.ts`/`persist.ts`, amend `Records.spec:265-266`
+            (`CacheKey`), `Records.spec:334` (`SavedClaim.kind`), `Records.spec:344-347` (`SavedEntry` kept without
+            `_tag: "Entry"`, `SavedEntity.Tombstone` required `version`), `Records.spec:694` (`claims` `notLoaded` ->
+            `Waits`), and `Records.spec:697-698` (`EmptyHeld` `Discard` & `Tombstone.version` `Discard`).
+        - `Records` / `lanes.ts`, `lane-moves.ts`, `admit-work.ts`, `incarnations.ts`, `lane-adopt.ts`, `disposal.ts`,
+            `alarm-drift.ts`, `vocabulary.ts`: `WaitRecord` `started = None` + `sendPromoted` guard, no
+            `Displaced.claims`, already-heard `Held` preserve `unknown: None`, `Forget(actor)` drops actor domain
+            lanes/claims/queues, `retargetHeldLane` re-owners claims/marks/queues, `disposal.ts#started()` stops new
+            `ForcedRepair` `Lookup`s / clears `RepairHeap` / clears `Alarm.CollectEntity` while `disposal.ts#end()`
+            clears `world.entities` / `claimsByRecord` / `recordQueues` / `marksByRecord`, `CollectEntity` drift
+            parity, add `"ModuleDisabled"` to `Decline`.
+        - `Streams` / `evidence-of.ts` & `evidence.ts`: widen `Act.InvalidUpdate` & `CleanupOf` target for
+            `StoreListen` without `ActorId`, handle `delivers: "every"` + `MissedTag` including `Lost`.
+        - `Operations` & `contract.ts` / `definition.ts`: add `output?`, `guarded?`, `{ basedOn }` on `Transaction` /
+            `CommitContextOf`; accept `Domain` / `Domain.outcomes(...)` alongside `Bound` ops in `operations: ({ E }) 
+                =>`;
+            forbid `.optimistic`/`.setData`/`.clear` on `O.Domain.entry`.
+        - `Changes`, `Types`, `Host` & `vite.config.ts`: propagate actor/scope `Tx.Touched`, check entity/store revision
+            alongside `sameValue` in `host/publication.ts#reuse` (or expose entityRev on `Snapshot`), type `Entity.get`
+            / `Domain.entry.get` via pure core/root `EntitySnapshot` + shared core symbol hook (zero `src/host/` imports
+            in `src/entity.ts` / `src/domain.ts`, obeying `hostFromCore`), wire `cp.entity`, extend `census.test-d.ts`
+            allowlists/paths if needed, add `no-optional-domain-properties` overrides only on new public builder option
+            files.
+
+rules
+    Static   checks (CHECKS)
+             DuplicateEntityId, DuplicateDomainId, DuplicateDomainOperation, DuplicateByKeyLoader, UndeclaredEntity,
+             GoneWithoutKey, InvalidVersionField, DeleteVersionMissing, VersionInFilter, VersionInOrder,
+             VersionInPatch, IncompleteOrderTail, UncoveredReadInput, UndeclaredPredictTarget, InvalidWriteKeySelection,
+             CallSiteOptimisticOnDomain, DomainWriteCancelConcurrency, ListenRequiresEvery, ListenUnversionedWarn,
+             GuardedUnbound, GuardedWithoutVersion, GuardedWithoutTarget
+    Runtime  & Evidence codes (CATALOG)
+             Stale, ContestedField, HiddenOrder, VersionRequiredOnDelta, SchemaValidation, Defect, StorageFailure,
+             InvalidConfiguration, PredictionFault, RecordHeld, RepairOverdue, GuardContradicted, ModuleDisabled,
+             EntityDiscarded, FieldDropped
+
+realization typescript
+    Modules under packages/flow-state-v3/src/
+        src/entity.ts, src/entity-types.ts         entity(...), Entity builders/views/order, EntitySnapshot boundary
+        src/domain.ts, src/domain-types.ts         domain(...), Domain.outcomes, read/write/listen, query AST
+        src/core/entity-record.ts                  CacheKey, SavedEntity, SavedClaim, WaitRecord lane, EntityRefRows
+        src/core/entity-version.ts                 internal compareEntityVersion + schemaEquivalence (used by T115)
+        src/core/entity-eval.ts                    3-valued evalWhere, HiddenOrder check, nested Map eqBuckets
+        src/core/entity-snapshot.ts                core EntitySnapshot reader symbol hook (hostFromCore clean)
+        src/core/entity-store.ts                   World EntityStore engine, RepairHeap, queues, marks, GC/disposal
+        src/core/entity-listen.ts                  StoreListen onBatch / onGap + schemaEquivalence unechoed tracker
+        src/host/snapshot-entities.ts              Entity.get / Domain.entry.get projection + (entityRev, claimsRev,
+            pickKey) memo reuse
+        src/host/testing/domain-testing.ts         cp.entity, domainPropertyOptions, audit refetch verifier
+
+    Core constraints
+        Pure and synchronous inside src/core/: no Effect runtime, promises, timers, JSON.stringify, runtime typeof, or
+        module-level mutable state. Obey all lint-bomb rules: zero *Shape TS identifiers, zero delimited id strings,
+        Schema.optionalKey/Option inside models, frozen views via core/frozen.ts under Story/dev.
+        Zero erased types exported from src/index.ts or src/host/testing/index.ts per census.test-d.ts.
+
+coverage
+    @R1    enforced_by [@I1, @I4, @I5]      proven_by [@T1, @T2]
+    @R2    enforced_by [@I2]                proven_by [@T3, @T4]
+    @R3    enforced_by [@I3, @I4]           proven_by [@T1]
+    @R4    enforced_by [@I5]                proven_by [@T2]
+    @R5    enforced_by [@I2, @I6, @I7]      proven_by [@T3, @T4]
+    @R6    enforced_by [@I7, @I9]           proven_by [@T4, @T5]
+    @R7    enforced_by [@I19]               proven_by [@T6]
+    @R8    enforced_by [@I10, @I11]         proven_by [@T7]
+    @R9    enforced_by [@I12]               proven_by [@T8]
+    @R10   enforced_by [@I13]               proven_by [@T9]
+    @R11   enforced_by [@I8, @I14, @I15]    proven_by [@T10]
+    @R12   enforced_by [@I16]               proven_by [@T11]
+    @R13   enforced_by [@I18]               proven_by [@T11, @T12]
+    @R14   enforced_by [@I18]               proven_by [@T7, @T12]
+    @R15   enforced_by [@I9, @I17]          proven_by [@T5]
+    @R16   enforced_by [@I20]               proven_by [@T12]
+
+tests
+    T1  RefRows totality and alphabet mutation (T125 H12): compile-time RefMapsOf check plus runtime mutation test 
+        flipping every field of SavedEntity (Held, Tombstone), SavedClaim, CacheKey, and WaitRecord Lane verifies exact
+            Discard/Dropped/Waits(Dormant)/Starts/EmptyHeld behavior across 0-field and >=1-field entities. [@I3, @I4]
+    T2  Tombstone GC & single RuntimeDefaults clock (Q1): versioned delete blocks <= version reads and StoreListen 
+        frames until RuntimeDefaults.entityGcTime expiry; unversioned delete guards in-flight lookups with zero
+            persisted tombstone; boot sets unheldSince := now and respects entityGcTime <= 0 deferral; 
+                disposal.ts#started()
+            stops ForcedRepair Lookups and clears RepairHeap + CollectEntity while preserving OnWire settlement until
+            disposal.ts#end() clears world.entities/claimsByRecord/recordQueues/marksByRecord. [@I5]
+    T3  Cross-identity H8 reload, Forget, retargetHeldLane & already-heard Held recovery: two actors hold/write same 
+        entity; crash, WaitRecord restore (NotSent Restored), already-heard Held restore without re-owing Restored,
+            retargetHeldLane owner transfer, and Forget(actor) lane/claim cleanup. [@I2, @I6, @I7]
+    T4  Multi-record deadlock freedom, numeric mintSeq & basedOn rebase: (A, B) vs (B, A) swaps serialize cleanly; 
+        mintSeq > 9 compares numerically against < 10; multi-target [K, L] rebases only on uniform monotonic earlier
+            success; O.x.retry() overlaps ForcedRepair safely without unblocking active slot 0. [@I6, @I9]
+    T5  Pure overlay & checkReplays fault isolation: mutating frozen beneath/input, per-field throw, top-level predicts 
+        throw, or schema rejection emits PredictionFault / Uncomputed without dropping server writes or setting false
+            state. [@I9, @I17]
+    T6  Three-valued filter golden table & HiddenOrder downgrade: verifies every operator/null/uncarried/absent-input 
+        cell; number/Date conflict raises HiddenOrder -> server-ranked; Date ms ties skip; PK string tie-break works
+            while non-PK string ordering fails InvalidConfiguration. [@I19]
+    T7  Oracle propertyTest, counterfactual repair, eqBuckets fallback & early paged settle (Q6): kanban/dispatch-desk 
+        oracle verifies unorderedList/orderedList/alsoChanges rules, partial Entity.delta omitting unknown indexed
+            fields falling back to allAnswers(entityId), repairSlots=4 heap order, zero cascade, confirming-read 
+                fallback,
+            and early paged settle when page k < P returns nextCursor === null. [@I10, @I11]
+    T8  Forced repair, unknown release, quiet demotion, and guarded proof (Q6): ask budget=3 -> RepairOverdue, 
+        Cancelling -> Answered (Cancelled) repair, .covers({ record, input }) suspension across gaps, GuardContradicted
+            voiding. [@I12]
+    T9  StoreListen doubt, delivers: "every", & missing-version drop: listen rejects non-"every" streams 
+        (ListenRequiresEvery); missing Entity.delta version drops only that frame (Act.InvalidUpdate +
+            VersionRequiredOnDelta, no ActorId); mapper throw drops whole batch (Defect); Entity.row clears omitted 
+                optional
+            fields; UnechoedWrite uses tx.mintPosition() shared with askedAtSeq and cleans up on non-success settlement 
+                and
+            collectDue. [@I13]
+    T10  Lazy adoption atomic rollback, SSR hydrate & internal comparator: colliding lazy entity/loader rolls back 
+         cleanly; dormant claim wakes once domain adopts; hydrate excludes sensitive/claims/tombstones via internal
+             compareEntityVersion (incoming, stored). [@I8, @I14, @I15]
+    T11  Public type pins & census (PT1-PT8): positive expectTypeOf beside every @ts-expect-error for Entity (all, 
+         where, Record.Type, Order, EntityView with missing/predicted), Domain.outcomes, O.Domain.entry via
+             operations: ({ E }) => ..., Entity.get with const S over EntitySnapshot (hostFromCore clean) + publication
+             entityRev reactivity, cp.entity, domainPropertyOptions, ErasedIn = never in census.test-d.ts. [@I16]
+    T12  Step-12 fixtures & 1,024-card benchmark: transfers (Statement, paged, .gone, POST_DELETE_FAILED reversal), 
+         kanban (S2 1,024 cards in one column, S3 8 distinct board domains, excluding step-15 CardDetail S7), and chat
+             (history pages, send serialize idempotency, guarded edit, .gone tombstone). [@I18, @I20]

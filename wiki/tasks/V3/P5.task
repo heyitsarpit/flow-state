@@ -332,24 +332,30 @@ tasks
                     @plan.Persistence.O6
                     ]
         description
-            Write the entities Spec, then build the entity store on production from @plan.EntityDomains.
+            Build the entity store on production from @plan.EntityDomains, following @spec.EntityStore and its design
+            companion code:wiki/specs/v3/EntityStore.md.
 
-            **Read first:** @plan.EntityDomains.O1, @plan.EntityDomains.O2.
+            **Read first:** @spec.EntityStore, code:wiki/specs/v3/EntityStore.md, @plan.EntityDomains.O1,
+            @plan.EntityDomains.O2, @spec.Records, @spec.Streams.
+
+            The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
+            contract; where building shows a rule is wrong or unclear, fix the Spec and log the change
+            in `wiki/specs/specs.log`.
         acceptance
-            - The entities Spec's Requirements hold on production, shown by Story tests and run rules, with a fixture
-              that uses an entity domain.
-            - Exposes the per-field version comparator @task.V3.T115's merge table reads (a value, not shared state).
-            - Fixtures first (@convention.fixtures): step 12of @convention.fixture-catalog: `transfers`, `kanban`,
+            - @spec.EntityStore Requirements (`R1`–`R16`) and Invariants (`I1`–`I20`) hold on production, shown by Story
+              tests (`T1`–`T12`) and run rules, with fixtures that use entity domains.
+            - Exposes the internal per-field version comparator (`compareEntityVersion`) @task.V3.T115's merge table
+              reads (a pure value, not shared state).
+            - Fixtures first (@convention.fixtures): step 12 of @convention.fixture-catalog: `transfers`, `kanban`,
               `chat` gain the features, scenarios and sources of their rows; each scenario red before the build, and the
               step's cells marked used at the close.
             - Types: `entity({ id, fields, primaryKey, version? })` takes `primaryKey` and `version` as keys of
               `fields`; its face has a record Schema with `.Type`; `domain(id, entries)` types `O.Domain.entry` handles
               like operation handles (@plan.EntityDomains.O1). Snippet: `(card: typeof Card.Record.Type) => card.title`
-              for `entity({ id: "Kanban/Card", fields: { id: Schema.String, title: Schema.String }, primaryKey: "id" })`
-              (`Record` name open). Pinned two-sided under @convention.public-types (PT7).
-            - Correctness: no v3 Spec covers this yet; when its Spec exists, the Epic's Correctness item applies in full
-              (fixture app, Story plus the Story of the wrong ending, two-sided type pins, a Story of the wrong ending
-              per new runtime rule).
+              for `entity({ id: "Kanban/Card", fields: { id: Schema.String, title: Schema.String }, primaryKey: "id"
+              })`. Pinned two-sided under @convention.public-types (PT7).
+            - Correctness: @spec.EntityStore applies in full (fixture apps, Story plus the Story of the wrong ending,
+              two-sided type pins, a Story of the wrong ending per new runtime rule).
     T27
         title       Multi-tab
         status      draft
@@ -1091,18 +1097,15 @@ tasks
 
             **Why now:** the first half of @task.V3.T24, split by state (@spec.Records.R18).
 
-            **Read first:** @spec.Records `algorithm` (Reference table, Data layer records); @spec.Records.R9,
-            @spec.Records.R15, @spec.Records.R18, @spec.Records.I8, @spec.Records.I10 (code:wiki/specs/v3/Records.md).
+            **Read first:** @spec.EntityStore (`R1`, `R3`, `R4`, `EntityRefRows`, code:wiki/specs/v3/EntityStore.md),
+            @spec.Records `algorithm` (Reference table, Data layer records); @spec.Records.R9, @spec.Records.R15,
+            @spec.Records.R18, @spec.Records.I8, @spec.Records.I10 (code:wiki/specs/v3/Records.md).
 
             The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
             in `wiki/specs/specs.log`.
 
-            **Supersedes:** none; the entity record is new code (Records companion, hole H12: its reference rows
-            are thin).
-
-            **Risk:** the entity record's reference rows are thin (companion `Records.md`, open hole H12); this Task
-            runs skill:to-design first.
+            **Supersedes:** none; the entity record is new code (H12 resolved in @spec.EntityStore).
         acceptance
             - The entity record's reference table is total, shown by the type and by a mutation test over its alphabet.
             - Types: none. Both this Task and @task.V3.T126 build internal entity records; "shown by the type" here is
@@ -1130,17 +1133,15 @@ tasks
 
             **Why now:** the second half of @task.V3.T24 (@spec.Records.R18).
 
-            **Read first:** @spec.Records `algorithm` (Data layer records); @spec.Records.R16, @spec.Records.R18,
-            @spec.Records.I6, @spec.Records.I7, @spec.Records.I11 (code:wiki/specs/v3/Records.md).
+            **Read first:** @spec.EntityStore (`R2`, `R5`, `R6`, `RecordQueue`, code:wiki/specs/v3/EntityStore.md),
+            @spec.Records `algorithm` (Data layer records); @spec.Records.R16, @spec.Records.R18, @spec.Records.I6,
+            @spec.Records.I7, @spec.Records.I11 (code:wiki/specs/v3/Records.md).
 
             The linked Spec is pre-coding analysis: follow it as best-guess guidance for how to build, not a strict
             contract; it should help a lot. Where building shows it wrong, fix the Spec and log the change
             in `wiki/specs/specs.log`.
 
-            **Supersedes:** none; claims in the lane head are new code (Records companion, hole H8).
-
-            **Risk:** the order of Attempts on one entity record across identities is not saved (companion `Records.md`,
-            open hole H8); this Task runs skill:to-design first.
+            **Supersedes:** none; claims in the lane head are new code (H8 resolved in @spec.EntityStore).
         acceptance
             - A claim whose head is gone never leaves a field unconfirmed, shown by a reload sequence test.
             - Types: none. It builds internal entity records, as @task.V3.T125 does; no public word is added.

@@ -808,8 +808,8 @@ bookmark** (@plan.EntityDomains.O1):
   missing its required version drops cleanly and reports `Act.InvalidUpdate` / `Defect` (`Act.InvalidUpdate` and
   `CleanupOf` accept optional/store target rather than requiring `ActorId`); unversioned frames differing from unechoed
   store writes enter Entity Store doubt until confirmed.
-- **Gap lifecycle (`onGap`):** Emits `Unproven`, `Reset`, end, or release (`1 -> 0`) so Entity Store refetches covered
-  answers that have subscribers and marks remaining covered answers stale.
+- **Gap lifecycle (`onGap`):** Emits `Unproven`, `Lost`, `Reset`, end, or release (`1 -> 0`) so Entity Store refetches
+  covered answers that have subscribers and marks remaining covered answers stale.
 
 ### C. Eliminating Quadratic Placement Clones & Truthful Batch Costs
 

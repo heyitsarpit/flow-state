@@ -286,8 +286,8 @@ requirements
                 persisted bookmark** (`@plan.EntityDomains.O1`), delivers frames via `onBatch` (including unechoed-write
                 doubt checks and missing-version frame drops reporting `Act.InvalidUpdate` / `Defect`, where
                 `Act.InvalidUpdate` and `CleanupOf` allow optional/store target without requiring `ActorId`), and
-                notifies `onGap` on `Unproven`, `Reset`, end, or release so Entity Store refetches covered answers with
-                subscribers and marks the rest stale while sharing one session/reconnect/release engine.
+                notifies `onGap` on `Unproven`, `Lost`, `Reset`, end, or release so Entity Store refetches covered
+                answers with subscribers and marks the rest stale while sharing one session/reconnect/release engine.
 
 open
     Q1  **Silent recovery before outcomes (`idleTime` + `Silent`)** [decided: user 2026-11-27]: when `idleTime` expires 
@@ -318,8 +318,8 @@ open
         Reverse: non-zero default linger, or keeping `multiplex` strictly as a userland pattern in docs.
         outcome  A: ships beside `Feed` with `linger: 0` default.
 
-    Q5  **Silent-loop prevention across `Live` with zero data (`Q1 A`)** [decided: user 2026-11-27]: under `Q1 A`,
-        if a server connects (`Feed.live() -> Live`) and then hangs with ZERO data frames until `Alarm.StreamIdle`,
+    Q5  **Silent-loop prevention across `Live` with zero data (`Q1 A`)** [decided: user 2026-11-27]: under `Q1 A`, if a 
+        server connects (`Feed.live() -> Live`) and then hangs with ZERO data frames until `Alarm.StreamIdle`,
         resetting `reconnectAttempt` immediately on entering `Live` would loop `Live -> Silent -> Reconnecting -> Live`
         forever without ever delivering `failure.Silent`.
         Why: resetting `reconnectAttempt`, `reconnectSeries`, and `reconnectCause` only once real data or `catchUp`
@@ -327,8 +327,8 @@ open
         Reverse: resetting reconnect counters immediately on entering `Live`.
         outcome  A: reset `reconnectAttempt`/`reconnectSeries`/`reconnectCause` in `Live` only on data/catch-up.
 
-    Q6  **`"latest"` bookmark `heard` flag on reload** [decided: user 2026-11-27]: `@plan.Operations.O4` (line
-        341) and `@plan.Persistence.O2` (line 68) include `heard` on `"latest"` bookmarks so an unchanged post-reload
+    Q6  **`"latest"` bookmark `heard` flag on reload** [decided: user 2026-11-27]: `@plan.Operations.O4` (line 341) and 
+        `@plan.Persistence.O2` (line 68) include `heard` on `"latest"` bookmarks so an unchanged post-reload
         confirmation avoids overwriting restored drafts (`@plan.Persistence.O2` line 63).
         Why: retaining `heard` (`Equal.equals` suppressing unchanged post-reload `value` once) stays aligned with both
         Plans without amending them.
