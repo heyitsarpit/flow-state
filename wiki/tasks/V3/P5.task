@@ -552,6 +552,37 @@ tasks
             - Reviewer focus: core/streams.ts streamEnded and reopenWaitingOnResume with world.releasing;
               host/pagehide-calls.ts (no browser run: hide.browser not run); Change.Bookmarks scope naming;
               Feed.live/more/done/gone now entries.
+        comment     2026-11-27T22:58:47Z
+            ISSUES on `29d4ca0cb`: two findings red on current code. Verified: tests/streams 32/32, tests/types 261/261,
+            `nub run check` 0/0, `hide.browser` 2/2 in Chrome; R7 matches @plan.Runtime O3, R8 ends each source once;
+            the 14-module split is by concern and moves no behaviour.
+
+              - **Stream ended Interrupted across bfcache (`R7`, `I4`):** a public `send` (or `offer`) between pagehide
+                and pageshow ends the session `Down { Interrupted }`, and pageshow reopens nothing. Root cause:
+                `host/driver.ts:449,506` calls `pagehide.drain(true)`, and `host/pagehide-calls.ts:18-27` then clears
+                `streamCalls` and settles the parked stream call as `Interrupted`. Repro: the bfcache test in
+                `tests/streams/fsm-oracle-and-bfcache.test.ts`, with a public event sent after `fireHide("pagehide")`,
+                gives `sawInterrupted` true and 1 open (green without the send). Missed because no Story sends an input
+                while the page is hidden.
+              - **Replacement catch-up runs over a releasing one (`I2`):** a second `Feed.live({ head })` in `Repairing`
+                interrupts the catch-up and starts the next one at once. Root cause: `core/stream-signals.ts:44-50`
+                releases the old `catchUpCall`, and `core/stream-session.ts:195-220` mints a new `RunCatchUp` with
+                `restartingCatchUp: none`. No path ever sets that field, so `core/streams.ts:80-118`
+                `restartCatchUpOnRelease` is dead code. Repro: a catch-up whose interrupt waits on a gate, then a second
+                live signal: 2 catch-ups start where 1 is expected. Missed because the Waiting test covers only a
+                session reopen, and the T7 fault `stream-waiting-single-call` was never planted.
+              - **Nits:** `core/streams.ts:369-373` PageResume resets `restoredRetryUsed`, against `I9`;
+                `idleGraceApplied` stays set across pings until data comes, against `Q2`'s one re-arm; `disposal.ts:157`
+                checks only Stream releases, while R7/I3 say `size > 0`; the `Feed.multiplex` linger is built by hand
+                where Effect's `RcMap` `idleTimeToLive` already does it; the specs.log note is stamped `00:00:00Z`; the
+                catalog's S8 "left" names no Task.
+              - **For the user:** none of T7's planted faults exist, though acceptance names `T1`–`T7`. Requirements
+                review 1 moved them to phase exit with no deferral tag.
+              - **Sidecars:** blind: 2 accepted (nits), 4 changed (nits, plus T7 sent to the user), 4 rejected
+                (disposed-branch ack, internal placeholder field, offline is covered at `stream-fake.ts:286`, missing
+                lookup pins). Adversary: 2 accepted (both blockers); 5 rejected: a hung cleanup waiting is I2 plus
+                `ReleaseOverdue`; `Scope.close` is uninterruptible; a fenced `StreamEnded` settles through releasing; I8
+                halts without ack; the disposal finding repeats the blind one.
     T24
         title       Entity store
         status      draft
