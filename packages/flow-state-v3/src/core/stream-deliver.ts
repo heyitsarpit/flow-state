@@ -12,6 +12,7 @@ import {
   targetEvidenceActor,
   targetStoreOption,
 } from "./stream-bookmarks.ts";
+import type { StreamMoves } from "./stream-moves.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
 import { Command } from "./world.ts";
@@ -23,11 +24,11 @@ import {
   StreamTarget,
 } from "./stream-world.ts";
 
-export type ChunkDeliveryResult = {
-  readonly ok: boolean;
-  readonly moved: boolean;
-  readonly session: StreamSession;
-};
+/**
+ * How one delivery step ends for its call: `Continue` delivers the next item, `Stop` ends the old
+ * call's delivery because a move released it, and `Halt` stops without the ack after a refusal.
+ */
+export type StepEnd = ReturnType<StreamDelivery["deliverStep"]>;
 
 type ReconnectSeriesType =
   StreamSession["reconnectSeries"] extends Option.Option<infer S> ? S : never;
@@ -69,23 +70,14 @@ export const makeStreamDelivery = (
   tx: Tx,
   bookmarks: StreamBookmarks,
   sessions: StreamSessions,
+  moves: StreamMoves,
 ) => {
   const { setAlarm } = tx;
   const { readBookmark, writeBookmark } = bookmarks;
 
-  const { releasePhaseCalls, clearSessionAlarms } = sessions;
+  const { releasePhaseCalls, clearSessionAlarms, stillDelivering } = sessions;
 
-  const movedBy = (session: StreamSession, verdict: ReturnType<StreamTurnDeliver>) => {
-    if (verdict === "Refused" || verdict === "Stopped") return verdict;
-
-    const current = tx.world().streams.get(session.id);
-
-    return current === undefined || current.generation !== session.generation
-      ? ("Moved" as const)
-      : verdict;
-  };
-
-  const mapAndDeliver = (
+  const mapAndTurn = (
     session: StreamSession,
     mapping: Mapping,
     // FLOW_STATE_ALLOW_UNKNOWN: stream item or failure payload typed at contract outcome mapper.
@@ -97,7 +89,7 @@ export const makeStreamDelivery = (
     const actor = session.target.actor;
 
     if (Option.isNone(mapping.from))
-      return movedBy(session, deliverTurn(actor, session.target.subject, mapping.event, {}));
+      return deliverTurn(actor, session.target.subject, mapping.event, {});
 
     const mapped = callSlot(mapping.from.value, value, {
       input: session.input,
@@ -117,28 +109,26 @@ export const makeStreamDelivery = (
       return "Refused" as const;
     }
 
-    return movedBy(
-      session,
-      deliverTurn(actor, session.target.subject, mapping.event, mapped.success),
-    );
+    return deliverTurn(actor, session.target.subject, mapping.event, mapped.success);
   };
 
-  const deliverMapped = (
+  const deliverStep = (
     session: StreamSession,
     op: StreamOp,
     mapping: Mapping,
-    // FLOW_STATE_ALLOW_UNKNOWN: stream item or page delivered through contract mapping.
+    // FLOW_STATE_ALLOW_UNKNOWN: stream item, page or gap delivered through contract mapping.
     value: unknown,
     deliverTurn: StreamTurnDeliver,
+    land: () => void,
   ) => {
-    const verdict = mapAndDeliver(session, mapping, value, deliverTurn);
-
-    if (verdict === "Moved") return "Moved" as const;
+    const verdict = moves.during(() => mapAndTurn(session, mapping, value, deliverTurn), land);
 
     if (verdict === "Refused" || verdict === "Stopped") {
-      failBatchWithDefect(session, op, deliverTurn);
+      Option.map(stillDelivering(session), (current) =>
+        failBatchWithDefect(current, op, deliverTurn),
+      );
 
-      return "Failed" as const;
+      return "Halt" as const;
     }
 
     if (verdict === "Denied" && StreamTarget.$is("ActorHolder")(session.target))
@@ -150,8 +140,10 @@ export const makeStreamDelivery = (
         }),
       );
 
-    return "Delivered" as const;
+    return Option.isSome(stillDelivering(session)) ? ("Continue" as const) : ("Stop" as const);
   };
+
+  const noLanding = () => undefined;
 
   const emitGap = (
     session: StreamSession,
@@ -162,14 +154,14 @@ export const makeStreamDelivery = (
     if (StreamTarget.$is("StoreListen")(session.target)) {
       tx.command(Command.NotifyStoreGap({ listenerId: session.target.listenerId, reason: kind }));
 
-      return "Accepted" as const;
+      return "Continue" as const;
     }
 
     const mapping = op.missed.get(kind);
 
-    if (mapping === undefined || Option.isNone(mapping)) return "Accepted" as const;
+    if (mapping === undefined || Option.isNone(mapping)) return "Continue" as const;
 
-    return mapAndDeliver(session, mapping.value, {}, deliverTurn);
+    return deliverStep(session, op, mapping.value, {}, deliverTurn, noLanding);
   };
 
   const emitFailure = (
@@ -183,14 +175,14 @@ export const makeStreamDelivery = (
     if (StreamTarget.$is("StoreListen")(session.target)) {
       tx.command(Command.NotifyStoreGap({ listenerId: session.target.listenerId, reason: tag }));
 
-      return "Accepted" as const;
+      return;
     }
 
     const mapping = op.failure.get(tag);
 
-    if (mapping === undefined || Option.isNone(mapping)) return "Accepted" as const;
+    if (mapping === undefined || Option.isNone(mapping)) return;
 
-    return mapAndDeliver(session, mapping.value, payload, deliverTurn);
+    moves.during(() => mapAndTurn(session, mapping.value, payload, deliverTurn), noLanding);
   };
 
   const nextReconnectDelay = (session: StreamSession, schedule: ReconnectSchedule) =>
@@ -364,7 +356,6 @@ export const makeStreamDelivery = (
     // FLOW_STATE_ALLOW_UNKNOWN: stream item checked and delivered through contract mapping.
     val: unknown,
     deliverTurn: StreamTurnDeliver,
-    advanceBookmark: boolean,
   ) => {
     const sNext: StreamSession = {
       ...session,
@@ -375,29 +366,17 @@ export const makeStreamDelivery = (
       idleGraceApplied: false,
     };
 
+    tx.putStream(sNext);
+
     if (StreamTarget.$is("StoreListen")(sNext.target)) {
       deliverStoreEveryChunk(sNext, op, val);
-      tx.putStream(sNext);
 
-      return { ok: true, moved: false, session: sNext } satisfies ChunkDeliveryResult;
+      return "Continue" as const;
     }
 
-    if (Option.isNone(op.value)) {
-      tx.putStream(sNext);
+    if (Option.isNone(op.value)) return "Continue" as const;
 
-      return { ok: true, moved: false, session: sNext } satisfies ChunkDeliveryResult;
-    }
-
-    const delivered = deliverMapped(sNext, op, op.value.value, val, deliverTurn);
-
-    if (delivered !== "Delivered")
-      return {
-        ok: delivered === "Moved",
-        moved: delivered === "Moved",
-        session: sNext,
-      } satisfies ChunkDeliveryResult;
-
-    if (advanceBookmark) {
+    return deliverStep(sNext, op, op.value.value, val, deliverTurn, () => {
       const posVal = readPositionCursor(op, val);
 
       writeBookmark(sNext.target, sNext.operation, sNext.keyText, (b) => ({
@@ -406,11 +385,7 @@ export const makeStreamDelivery = (
         filled: true,
         resetPending: false,
       }));
-    }
-
-    tx.putStream(sNext);
-
-    return { ok: true, moved: false, session: sNext } satisfies ChunkDeliveryResult;
+    });
   };
 
   const deliverLatestChunk = (
@@ -443,21 +418,11 @@ export const makeStreamDelivery = (
       last: Option.some({ value: val, at: tx.env.now }),
       heard: true,
     }));
-
-    if (!suppressed && Option.isSome(op.value)) {
-      const delivered = deliverMapped(updated, op, op.value.value, val, deliverTurn);
-
-      if (delivered !== "Delivered")
-        return {
-          ok: delivered === "Moved",
-          moved: delivered === "Moved",
-          session: updated,
-        } satisfies ChunkDeliveryResult;
-    }
-
     tx.putStream(updated);
 
-    return { ok: true, moved: false, session: updated } satisfies ChunkDeliveryResult;
+    if (suppressed || Option.isNone(op.value)) return "Continue" as const;
+
+    return deliverStep(updated, op, op.value.value, val, deliverTurn, noLanding);
   };
 
   const shouldReconnectError = (
@@ -477,8 +442,7 @@ export const makeStreamDelivery = (
   return {
     emitGap,
     emitFailure,
-    mapAndDeliver,
-    deliverMapped,
+    deliverStep,
     enterReconnectingOrFlapping,
     enterDown,
     failBatchWithDefect,

@@ -2,7 +2,8 @@ import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Strea
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { buildRuntime, Host, tabClock } from "../../src/host/internals.ts";
-import { app, definition, Feed, Flow, machine, stream } from "../../src/index.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import { actorRef, app, definition, Feed, Flow, machine, stream } from "../../src/index.ts";
 
 const RowItem = Schema.Struct({ seq: Schema.Number, text: Schema.String });
 
@@ -337,5 +338,64 @@ describe("Streams R6, I4: a handler's move during one delivery step", () => {
 
     expect(counts.opens).toBe(2);
     expect(seqs).toEqual([1]);
+  });
+
+  it("Streams R6, R11: a handler's refetch, then a reload: the saved bookmark is the reopened stream's, so the reload delivers nothing twice", () => {
+    const froms: Array<Option.Option<number>> = [];
+    const store = Fake.storage.layer();
+    const M = roomMachine("refetch", 2);
+    const ref = actorRef(M, "room");
+
+    const port = Layer.succeed(MovePort, {
+      open: (from) =>
+        Stream.sync(() => {
+          froms.push(from);
+
+          return Feed.live({ proof: "ok" });
+        }).pipe(Stream.concat(Stream.fromIterable(after(from))), Stream.concat(Stream.never)),
+      catchUp: () => Effect.succeed(Feed.done({ items: [], proof: "ok", through: 0 })),
+    });
+
+    const boot = () => {
+      const tab = tabClock(
+        Host.of({
+          hidden: () => false,
+          onHidden: () => () => undefined,
+          sessionSeed: "rl".padStart(32, "0"),
+          freezeValues: true,
+          workClock: Option.none(),
+          report: () => undefined,
+        }),
+        0,
+        () => {
+          throw new Error("reload loop did not settle");
+        },
+      );
+
+      const { runtime } = buildRuntime(
+        {
+          app: app({ id: "handler-moves-reload", machines: { m: M } }),
+          services: Layer.merge(port, store),
+          scope: "reload",
+          persistence: { captureMs: 0 },
+        },
+        tab.platform,
+        () => undefined,
+        Option.none(),
+      );
+
+      tab.perform(runtime.ready());
+      const actor = runtime.ensureActor(ref);
+      tab.settle();
+      tab.perform(TestClock.adjust(Duration.millis(50)));
+      const seqs = Option.getOrThrow(actor.getSnapshot()).memory.seqs;
+      tab.perform(runtime.dispose());
+
+      return seqs;
+    };
+
+    expect(boot()).toEqual([1, 2, 1, 2, 3]);
+    expect(boot()).toEqual([1, 2, 1, 2, 3]);
+    expect(froms).toEqual([Option.none(), Option.none(), Option.some(3)]);
   });
 });

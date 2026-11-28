@@ -12,7 +12,7 @@ import {
 } from "./stream-bookmarks.ts";
 import type { StreamDelivery } from "./stream-deliver.ts";
 import type { StreamSignals } from "./stream-signals.ts";
-import type { StreamSessions } from "./stream-session.ts";
+import { sessionAcceptsCall, type StreamSessions } from "./stream-session.ts";
 import type { Tx } from "./tx.ts";
 import { type CallId, Command } from "./world.ts";
 import { StreamBatchItem, StreamPhase, type StreamSession } from "./stream-world.ts";
@@ -27,29 +27,6 @@ export const releasingEvidenceActor = (rel: Extract<Releasing, { readonly _tag: 
     machine: "__store__",
     name: Option.getOrElse(rel.store, () => "store"),
   }));
-
-/**
- * Whether a session still takes reports from a call of a generation: only its active call does.
- */
-export const sessionAcceptsCall = (
-  sessionOpt: Option.Option<StreamSession>,
-  call: CallId,
-  generation: number,
-) =>
-  Option.exists(
-    sessionOpt,
-    (session) =>
-      session.generation === generation &&
-      StreamPhase.$match(session.phase, {
-        Connecting: ({ call: active }) => active === call,
-        Live: ({ call: active }) => active === call,
-        Repairing: ({ call: active }) => active === call,
-        Waiting: () => false,
-        Reconnecting: () => false,
-        Flapping: () => false,
-        Down: () => false,
-      }),
-  );
 
 /**
  * One host pull batch into its session: the generation and holders are checked before each item,
@@ -172,19 +149,16 @@ export const makeStreamBatches = (
     if (StreamPhase.$is("Repairing")(session.phase)) {
       processRepairingData(session, session.phase, op, val);
 
-      return true;
+      return "Continue" as const;
     }
 
     const updated = advanceOpenSessionForData(session, op, val);
 
-    if (Option.isNone(updated)) return true;
+    if (Option.isNone(updated)) return "Continue" as const;
 
-    const out =
-      op.delivers === "latest"
-        ? deliverLatestChunk(updated.value, op, val, deliverTurn)
-        : deliverEveryChunk(updated.value, op, val, deliverTurn, true);
-
-    return out.ok;
+    return op.delivers === "latest"
+      ? deliverLatestChunk(updated.value, op, val, deliverTurn)
+      : deliverEveryChunk(updated.value, op, val, deliverTurn);
   };
 
   const stepSignalItem = (
@@ -250,9 +224,9 @@ export const makeStreamBatches = (
         deliverTurn,
       );
 
-    return processBatchData(session, opOpt.value, tx.env.admit(item.value), deliverTurn)
-      ? ("Continue" as const)
-      : ("Halted" as const);
+    return processBatchData(session, opOpt.value, tx.env.admit(item.value), deliverTurn) === "Halt"
+      ? ("Halted" as const)
+      : ("Continue" as const);
   };
 
   const stepStreamBatch = (

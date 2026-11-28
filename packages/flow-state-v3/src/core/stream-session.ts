@@ -42,6 +42,29 @@ const collectReleasingCalls = (
     if (Releasing.$is("Stream")(rel) && rel.session === sessionKey) into.add(call);
 };
 
+/**
+ * Whether a session still takes reports from a call of a generation: only its active call does.
+ */
+export const sessionAcceptsCall = (
+  sessionOpt: Option.Option<StreamSession>,
+  call: CallId,
+  generation: number,
+) =>
+  Option.exists(
+    sessionOpt,
+    (session) =>
+      session.generation === generation &&
+      StreamPhase.$match(session.phase, {
+        Connecting: ({ call: active }) => active === call,
+        Live: ({ call: active }) => active === call,
+        Repairing: ({ call: active }) => active === call,
+        Waiting: () => false,
+        Reconnecting: () => false,
+        Flapping: () => false,
+        Down: () => false,
+      }),
+  );
+
 export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases: StreamRelease) => {
   const { setAlarm, clearAlarm } = tx;
   const { readBookmark } = bookmarks;
@@ -273,6 +296,24 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
     return updated;
   };
 
+  const stillDelivering = (session: StreamSession) => {
+    const now = Option.fromUndefinedOr(tx.world().streams.get(session.id));
+
+    return StreamPhase.$match(session.phase, {
+      Connecting: ({ call }) => Option.some(call),
+      Live: ({ call }) => Option.some(call),
+      Repairing: ({ call }) => Option.some(call),
+      Waiting: () => Option.none<CallId>(),
+      Reconnecting: () => Option.none<CallId>(),
+      Flapping: () => Option.none<CallId>(),
+      Down: () => Option.none<CallId>(),
+    }).pipe(
+      Option.flatMap((call) =>
+        sessionAcceptsCall(now, call, session.generation) ? now : Option.none(),
+      ),
+    );
+  };
+
   const catchUpReleased = (session: StreamSession, call: CallId) => {
     if (!StreamPhase.$is("Repairing")(session.phase)) return;
 
@@ -299,6 +340,7 @@ export const makeStreamSessions = (tx: Tx, bookmarks: StreamBookmarks, releases:
     nextCatchUpPage,
     catchUpSettled,
     catchUpReleased,
+    stillDelivering,
   };
 };
 

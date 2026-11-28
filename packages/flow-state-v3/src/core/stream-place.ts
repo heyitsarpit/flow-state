@@ -12,6 +12,7 @@ import {
   type StreamOp,
 } from "./stream-bookmarks.ts";
 import { resolvePlacementInput } from "./stream-place-input.ts";
+import type { StreamMoves } from "./stream-moves.ts";
 import type { StreamSessions } from "./stream-session.ts";
 import { pick, type Tx } from "./tx.ts";
 import { actorKey, type Incarnation, type Issue, subjectOf } from "./world.ts";
@@ -33,9 +34,10 @@ export const makeStreamPlacements = (
   tx: Tx,
   bookmarks: StreamBookmarks,
   sessions: StreamSessions,
+  moves: StreamMoves,
 ) => {
   const { writeBookmark, scopeMemoryOf } = bookmarks;
-  const { clearSessionAlarms, releasePhaseCalls, openSession } = sessions;
+  const { openSession } = sessions;
 
   const holderStillMatches = (
     operations: ReadonlyMap<string, Operation>,
@@ -79,19 +81,15 @@ export const makeStreamPlacements = (
       const mem = scopeMemoryOf(session.target);
       const fillsField = op.value.fills.value;
 
-      if (Option.isSome(mem) && Array.isArray(mem.value[fillsField])) {
-        if (mem.value[fillsField].length === 0)
-          writeBookmark(session.target, session.operation, session.keyText, (b) => ({
-            ...b,
-            filled: false,
-          }));
-        else unplacedKeyTextsByOp.set(session.operation, session.keyText);
-      }
+      if (
+        Option.isSome(mem) &&
+        Array.isArray(mem.value[fillsField]) &&
+        mem.value[fillsField].length > 0
+      )
+        unplacedKeyTextsByOp.set(session.operation, session.keyText);
     }
 
-    clearSessionAlarms(session);
-    releasePhaseCalls(session);
-    tx.dropStream(session.id);
+    moves.unplace(session, true);
   };
 
   const dropNonMatchingHolders = (
@@ -398,11 +396,7 @@ export const makeStreamPlacements = (
 
     tx.setStreamHolders(session.keyTextKey, nextHolders);
 
-    if (nextHolders.size === 0) {
-      clearSessionAlarms(session);
-      releasePhaseCalls(session);
-      tx.dropStream(session.id);
-    }
+    if (nextHolders.size === 0) moves.unplace(session, false);
   };
 
   const releaseAllMatching = (

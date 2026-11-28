@@ -15,12 +15,13 @@ import {
   type StreamOp,
   type StreamTurnDeliver,
 } from "./stream-bookmarks.ts";
-import { makeStreamBatches, sessionAcceptsCall } from "./stream-batch.ts";
+import { makeStreamBatches } from "./stream-batch.ts";
 import { makeStreamDelivery } from "./stream-deliver.ts";
+import { makeStreamMoves } from "./stream-moves.ts";
 import { makeStreamPlacements } from "./stream-place.ts";
 import { makeStreamRefetch } from "./stream-refetch.ts";
 import { makeStreamRepair } from "./stream-repair.ts";
-import { makeStreamSessions } from "./stream-session.ts";
+import { makeStreamSessions, sessionAcceptsCall } from "./stream-session.ts";
 import { makeStreamSignals } from "./stream-signals.ts";
 import { pick, type Tx } from "./tx.ts";
 import { type CallId, Command, OwnedBy, type Incarnation } from "./world.ts";
@@ -48,10 +49,11 @@ export const makeStreams = (
 ) => {
   const bookmarks = makeStreamBookmarks(tx, apply);
   const sessions = makeStreamSessions(tx, bookmarks, releases);
-  const delivery = makeStreamDelivery(tx, bookmarks, sessions);
-  const repair = makeStreamRepair(tx, bookmarks, sessions, delivery);
-  const placements = makeStreamPlacements(tx, bookmarks, sessions);
   const refetches = makeStreamRefetch(tx, bookmarks, sessions);
+  const moves = makeStreamMoves(tx, bookmarks, sessions, refetches);
+  const delivery = makeStreamDelivery(tx, bookmarks, sessions, moves);
+  const repair = makeStreamRepair(tx, bookmarks, sessions, delivery);
+  const placements = makeStreamPlacements(tx, bookmarks, sessions, moves);
   const signals = makeStreamSignals(tx, bookmarks, sessions, delivery);
   const { stepStreamBatch } = makeStreamBatches(tx, bookmarks, sessions, delivery, signals);
 
@@ -447,7 +449,8 @@ export const makeStreams = (
 
   return {
     ...placements,
-    ...refetches,
+    refetch: moves.refetch,
+    setBookmark: refetches.setBookmark,
     runtimeEnds,
     stepStreamBatch,
     ownsCall,

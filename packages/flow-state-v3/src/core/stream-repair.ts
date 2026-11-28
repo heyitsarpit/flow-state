@@ -44,14 +44,15 @@ export const makeStreamRepair = (
   delivery: StreamDelivery,
 ) => {
   const { readBookmark, writeBookmark } = bookmarks;
-  const { clearSessionAlarms, releaseActiveCall, setIdleAlarm, nextCatchUpPage } = sessions;
+
+  const { clearSessionAlarms, releaseActiveCall, setIdleAlarm, nextCatchUpPage, stillDelivering } =
+    sessions;
 
   const {
     shouldReconnectError,
     enterDown,
     enterReconnectingOrFlapping,
-    deliverMapped,
-    failBatchWithDefect,
+    deliverStep,
     deliverEveryChunk,
     emitGap,
   } = delivery;
@@ -111,32 +112,65 @@ export const makeStreamRepair = (
     });
   };
 
+  const advanceCatchUpBookmark = (
+    workingSession: StreamSession,
+    // FLOW_STATE_ALLOW_UNKNOWN: optional last position computed from catchUp page or items.
+    lastPos: Option.Option<unknown>,
+    itemCount: number,
+  ) => {
+    if (Option.isNone(lastPos) && itemCount === 0) return;
+
+    writeBookmark(workingSession.target, workingSession.operation, workingSession.keyText, (b) => ({
+      ...b,
+      at: Option.isSome(lastPos) ? lastPos : b.at,
+      filled: true,
+      resetPending: false,
+    }));
+  };
+
+  const deliverEach = (
+    session: StreamSession,
+    op: StreamOp,
+    // FLOW_STATE_ALLOW_UNKNOWN: items delivered verbatim to outcome handlers.
+    items: ReadonlyArray<unknown>,
+    deliverTurn: StreamTurnDeliver,
+  ) => {
+    for (const item of items) {
+      const current = stillDelivering(session);
+
+      if (Option.isNone(current)) return "Stop" as const;
+
+      const end = deliverEveryChunk(current.value, op, item, deliverTurn);
+
+      if (end !== "Continue") return end;
+    }
+
+    return "Continue" as const;
+  };
+
   const deliverCatchUpItems = (
     workingSession: StreamSession,
     op: StreamOp,
-    // FLOW_STATE_ALLOW_UNKNOWN: catchUp page items delivered verbatim to outcome handlers.
-    rawItems: ReadonlyArray<unknown>,
+    parsed: ReturnType<typeof parseCatchUpPage>,
     deliverTurn: StreamTurnDeliver,
   ) => {
-    if (rawItems.length === 0) return Option.some(workingSession);
+    const land = () =>
+      advanceCatchUpBookmark(workingSession, parsed.lastPos, parsed.rawItems.length);
 
-    if (Option.isSome(op.pages) && StreamTarget.$is("ActorHolder")(workingSession.target)) {
-      return deliverMapped(workingSession, op, op.pages.value, rawItems, deliverTurn) ===
-        "Delivered"
-        ? Option.some(workingSession)
-        : Option.none<StreamSession>();
+    if (parsed.rawItems.length === 0) {
+      land();
+
+      return "Continue" as const;
     }
 
-    let current = workingSession;
+    if (Option.isSome(op.pages) && StreamTarget.$is("ActorHolder")(workingSession.target))
+      return deliverStep(workingSession, op, op.pages.value, parsed.rawItems, deliverTurn, land);
 
-    for (const item of rawItems) {
-      const out = deliverEveryChunk(current, op, item, deliverTurn, false);
+    const end = deliverEach(workingSession, op, parsed.rawItems, deliverTurn);
 
-      if (!out.ok || out.moved) return Option.none<StreamSession>();
-      current = out.session;
-    }
+    if (end === "Continue") land();
 
-    return Option.some(current);
+    return end;
   };
 
   const replayBufferedItems = (
@@ -146,20 +180,20 @@ export const makeStreamRepair = (
     // FLOW_STATE_ALLOW_UNKNOWN: final watermark cursor checked against buffered item positions.
     watermark: Option.Option<unknown>,
     deliverTurn: StreamTurnDeliver,
-  ) => {
-    for (const item of buffered) {
-      if (
-        Option.isSome(watermark) &&
-        Option.isSome(item.pos) &&
-        !isAfterPosition(item.pos.value, watermark.value)
-      )
-        continue;
-
-      const out = deliverEveryChunk(liveSession, op, item.value, deliverTurn, true);
-
-      if (!out.ok) return;
-    }
-  };
+  ) =>
+    deliverEach(
+      liveSession,
+      op,
+      buffered
+        .filter(
+          (item) =>
+            Option.isNone(watermark) ||
+            Option.isNone(item.pos) ||
+            isAfterPosition(item.pos.value, watermark.value),
+        )
+        .map((item) => item.value),
+      deliverTurn,
+    );
 
   const finishRepairToLive = (
     workingSession: StreamSession,
@@ -192,35 +226,10 @@ export const makeStreamRepair = (
       ? ("Lost" as const)
       : Option.getOrUndefined(Option.liftPredicate("Reset" as const, () => wasResetPending));
 
-    if (gapKind !== undefined) {
-      const verdict = emitGap(liveSession, op, gapKind, deliverTurn);
-
-      if (verdict === "Moved") return;
-
-      if (verdict === "Refused" || verdict === "Stopped") {
-        failBatchWithDefect(liveSession, op, deliverTurn);
-
-        return;
-      }
-    }
+    if (gapKind !== undefined && emitGap(liveSession, op, gapKind, deliverTurn) !== "Continue")
+      return;
 
     replayBufferedItems(liveSession, op, buffered, watermark, deliverTurn);
-  };
-
-  const advanceCatchUpBookmark = (
-    workingSession: StreamSession,
-    // FLOW_STATE_ALLOW_UNKNOWN: optional last position computed from catchUp page or items.
-    lastPos: Option.Option<unknown>,
-    itemCount: number,
-  ) => {
-    if (Option.isNone(lastPos) && itemCount === 0) return;
-
-    writeBookmark(workingSession.target, workingSession.operation, workingSession.keyText, (b) => ({
-      ...b,
-      at: Option.isSome(lastPos) ? lastPos : b.at,
-      filled: true,
-      resetPending: false,
-    }));
   };
 
   const continueCatchUpMore = (
@@ -315,33 +324,32 @@ export const makeStreamRepair = (
     const parsed = parseCatchUpPage(page, op);
     const bookmarkBefore = readBookmark(session.target, session.operation, session.keyText);
 
-    const delivered = deliverCatchUpItems(
-      {
-        ...session,
-        reconnectAttempt: 0,
-        reconnectSeries: Option.none(),
-        reconnectCause: Option.none(),
-        restoredRetryUsed: false,
-        idleGraceApplied: false,
-        idleDueAt: setIdleAlarm(session, op, session.idleGraceApplied),
-      },
-      op,
-      parsed.rawItems,
-      deliverTurn,
-    );
+    const working: StreamSession = {
+      ...session,
+      reconnectAttempt: 0,
+      reconnectSeries: Option.none(),
+      reconnectCause: Option.none(),
+      restoredRetryUsed: false,
+      idleGraceApplied: false,
+      idleDueAt: setIdleAlarm(session, op, session.idleGraceApplied),
+    };
 
-    if (Option.isNone(delivered)) return;
+    tx.putStream(working);
 
-    advanceCatchUpBookmark(delivered.value, parsed.lastPos, parsed.rawItems.length);
-    dispatchCatchUpOutcome(
-      delivered.value,
-      op,
-      repairPhase,
-      page,
-      parsed,
-      bookmarkBefore,
-      deliverTurn,
-    );
+    if (deliverCatchUpItems(working, op, parsed, deliverTurn) !== "Continue") return;
+
+    const current = stillDelivering(working);
+
+    if (Option.isSome(current))
+      dispatchCatchUpOutcome(
+        current.value,
+        op,
+        repairPhase,
+        page,
+        parsed,
+        bookmarkBefore,
+        deliverTurn,
+      );
   };
 
   return { handleCatchUpSettled };

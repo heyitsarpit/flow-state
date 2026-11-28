@@ -13,7 +13,7 @@ import type { Tx } from "./tx.ts";
 import type { CallId } from "./world.ts";
 import { CatchUp, type StreamBatchItem, StreamPhase, type StreamSession } from "./stream-world.ts";
 
-import type { StreamDelivery } from "./stream-deliver.ts";
+import type { StepEnd, StreamDelivery } from "./stream-deliver.ts";
 
 /**
  * What applying one feed signal left: whether the batch stops, whether a turn was refused, and the
@@ -39,7 +39,14 @@ export const makeStreamSignals = (
 
   const { releaseCatchUp, releasePhaseCalls, setIdleAlarm, startRepairing } = sessions;
 
-  const { emitGap, enterReconnectingOrFlapping, enterDown, failBatchWithDefect } = delivery;
+  const { emitGap, enterReconnectingOrFlapping, enterDown } = delivery;
+
+  const signalEnd = (session: StreamSession, end: StepEnd) =>
+    ({
+      stop: end !== "Continue",
+      refused: end === "Halt",
+      session,
+    }) satisfies SignalApplyResult;
 
   const activeCallForLiveSignal = (session: StreamSession) =>
     StreamPhase.$match(session.phase, {
@@ -79,18 +86,7 @@ export const makeStreamSignals = (
 
     tx.putStream(next);
 
-    const verdict = emitGap(next, op, wasResetPending ? "Reset" : "Unproven", deliverTurn);
-
-    if (verdict === "Moved")
-      return { stop: true, refused: false, session: next } satisfies SignalApplyResult;
-
-    if (verdict === "Refused" || verdict === "Stopped") {
-      failBatchWithDefect(next, op, deliverTurn);
-
-      return { stop: true, refused: true, session: next } satisfies SignalApplyResult;
-    }
-
-    return { stop: false, refused: false, session: next } satisfies SignalApplyResult;
+    return signalEnd(next, emitGap(next, op, wasResetPending ? "Reset" : "Unproven", deliverTurn));
   };
 
   const applyLiveProof = (
@@ -119,20 +115,7 @@ export const makeStreamSignals = (
 
     tx.putStream(next);
 
-    if (wasResetPending) {
-      const verdict = emitGap(next, op, "Reset", deliverTurn);
-
-      if (verdict === "Moved")
-        return { stop: true, refused: false, session: next } satisfies SignalApplyResult;
-
-      if (verdict === "Refused" || verdict === "Stopped") {
-        failBatchWithDefect(next, op, deliverTurn);
-
-        return { stop: true, refused: true, session: next } satisfies SignalApplyResult;
-      }
-    }
-
-    return { stop: false, refused: false, session: next } satisfies SignalApplyResult;
+    return signalEnd(next, wasResetPending ? emitGap(next, op, "Reset", deliverTurn) : "Continue");
   };
 
   const applyLiveSignal = (

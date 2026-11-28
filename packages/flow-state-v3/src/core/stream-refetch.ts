@@ -151,3 +151,8 @@ export const makeStreamRefetch = (tx: Tx, bookmarks: StreamBookmarks, sessions: 
 
   return { refetch, setBookmark };
 };
+
+/**
+ * The steps of {@link makeStreamRefetch}.
+ */
+export type StreamRefetch = ReturnType<typeof makeStreamRefetch>;
