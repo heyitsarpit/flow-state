@@ -701,6 +701,10 @@ tasks
             constants (no fixture until T171). Traps: a fresh module registry (vi.resetModules) stands in for a second
             process; the CLI projects are tests/pending/inspection/projects/cards and cards-keyed (a test key); Model
             event names compared as strings carry a lint disable with reason.
+        comment     2026-11-28T22:01:32Z
+            [decided: agent orchestrator 2026-11-29] defineConfig({ digestKey }) is accepted as the project key Q4
+            names, with NoDigestKey, TraceSections, TraceFilters, Digested and DigestedEvidence. Why: the revised Q4
+            ruling needs a config home. Reverse: an environment variable only.
     T29
         title       The rest of Story and Fake, and `story describe`
         status      draft
