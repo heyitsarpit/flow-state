@@ -614,6 +614,49 @@ tasks
             - Catalog: step 13 cells U for pa and dr; shop slow read and draft quota scenarios [x].
             - Reviewer focus: react-bridge.ts bridgeAttach and boot-queue.ts offer/drain (ordering, withdraw, refusal
               routing); indexeddb.ts Link table and answerInOrder; run.ts pageAttach/pageSend on a booting tab.
+        comment     2026-11-28T12:43:43Z
+            Close review (reviewing lead, at fbfdf8650): ISSUES, 1 blocker. `nub run check` is 0/0. The slice's own
+            tests pass, 127 of 127: restore/indexeddb, memory-store, store-contract, session/boot-queue,
+            shop/booting-tab, draft and shop storage, surface, the adapter unit test and the persistence type pins. I
+            took the builder's full-suite and browser stamps as given.
+            - Blocker, code:packages/flow-state-v3/src/host/testing/run.ts (`detach`, also `props` and `dispose`): only
+              `ensure`, `create` and `send` go through the boot queue (pageAttach, pageSend). On a booting tab, `detach`
+              feeds Release straight to the driver, and the life table drops Release while Booting (core/life.ts). The
+              queued Ensure then runs at the drain, so the actor ends live with a `story` use that the Story deleted
+              from `page.uses`. Nothing releases it, and a reload doesn't re-ensure it. That breaks R18 ("a Story's
+              actor words on a booting tab are pre-attach words") with a made-up live use. Repro: openTab(t =>
+              t.ensure(cart).detach(cart)) while the load is held, then release. Fix: queue detach as its owner's word
+              (withdraw a still-queued attach, as React's shared unmount does), and queue `props` and `dispose` too, or
+              refuse them on a booting tab as a script fault. Add a Story of the wrong ending.
+            - Rulings accepted:
+              - (1) AddInFlight is the correct ending. The cart allows one add in flight
+                (fixtures/shop/machines/cart.ts:111), and R18's drain is one synchronous pass, so a second queued Add is
+                refused just as a fast double click on a booted page is. The Story didn't bend the code, and the catalog
+                row matches. Optional: a Story of two queued adds showing the AddInFlight denial.
+              - (2) An attach placed at its handle's first word keeps every send in the order made across handles; only
+                the actor's creation moves earlier. The Spec row and specs.log say so.
+              - (3) A1 holds. D1 is Safari's behaviour, and the real bfcache case on Safari is its evidence. Chrome
+                aborts the transaction and answers by the request's error name.
+            - Endings: a failed ready, a disposal while booting and a death all drop the queue (runtime.ts drop on start
+              failure and boot, and at dispose; run.ts at the death). Nothing replays after a reload
+              (`shop/booting-tab-reloaded`). The adapter's connection table and answerInOrder match S18 and I32.
+              answerInOrder is a hand-rolled FIFO, but the answers arrive as synchronous callbacks, so Effect's async
+              Queue doesn't fit. No outside imports or temporary names.
+            - Nits:
+              - boot-queue.ts `drain` runs a Send without the Result.try the Attach gets, so one queued word's defect
+                fails ready and drops every later word, where after ready it would throw to its caller.
+              - bridgeAttach: if runAttach throws after the ensure, `refused` sets Unqueued and the component's use is
+                never released.
+              - indexeddb.ts cites "Host S18" in a comment (Spec ids stay out of src).
+              - Several non-doc comments in indexeddb.ts and memory.ts.
+            - Sidecars:
+              - Blind, 11 findings: 1 accepted (the S18 id), 2 changed into nits (Send unguarded, comments), 4 rejected,
+                4 confirmations. Rejected: Drained parking matches the amended row; DOMException is what IndexedDB
+                raises; a scope close interrupts the load; a throwing addEventListener is unreachable.
+              - Race adversary, 7 findings: 1 accepted (the blocker; verified in run.ts and life.ts, though a probe
+                couldn't separate it because the restored cart stays live by its owed work), 2 changed into nits, 4
+                rejected (the Send defect duplicated the blind nit; StrictMode's double send is React's own after ready
+                too; a render that never commits matches the table; Safari D1 lands no puts).
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
@@ -1319,15 +1362,15 @@ tasks
             - Every child accepted, and the seams between the children checked by the slice review.
 
     T138
-        title       Slice: Lazy features and hydrate
-        status      tombstone
-        priority    high
+        title           Slice: Lazy features and hydrate
+        status          tombstone
+        priority        high
         description
             Execution slice: its children run together through one requirements phase, requirements review, build and
             build review.
         acceptance
             - Every child accepted, and the seams between the children checked by the slice review.
-        comment     2026-11-28T02:36:32Z
+        comment         2026-11-28T02:36:32Z
             [decided: user 2026-11-28] The requirements lead settles Lazy Q7 and Hydrate H4 as part of the requirements
             phase (no separate design pass), and checks whether @task.V3.T115 depends on @task.V3.T28's boot queue
             before the build. Why: the user folded the design pass into requirements. Reverse: a separate design pass.
