@@ -404,13 +404,13 @@ describe("Streams R6, I4: a handler's move during one delivery step", () => {
 
     class LatestPort extends Context.Service<
       LatestPort,
-      { readonly open: () => Stream.Stream<{ v: string } | ReturnType<typeof Feed.live<number>>> }
+      { readonly open: () => Stream.Stream<{ readonly v: string } | Feed.Signal> }
     >()("test/Streams/HandlerMoves/LatestPort") {}
 
     const latest = stream({
       id: "HandlerMoves/Latest",
       input: { room: Schema.String },
-      output: Schema.Struct({ v: Schema.String }),
+      output: { v: Schema.String },
       key: ["room"],
       services: [LatestPort],
       delivers: "latest",
@@ -429,7 +429,13 @@ describe("Streams R6, I4: a handler's move during one delivery step", () => {
       operations: ({ E }) => ({
         feed: latest.outcomes({
           value: E.Got.from((x) => ({ v: x.v })),
-          failure: { Closed: E.Err, Defect: E.Err, Interrupted: E.Err },
+          failure: {
+            Closed: E.Err,
+            Silent: E.Err,
+            Flapping: E.Err,
+            Defect: E.Err,
+            Interrupted: E.Err,
+          },
         }),
       }),
     });
