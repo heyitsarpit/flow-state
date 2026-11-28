@@ -557,6 +557,22 @@ tasks
             (requirements only). Risk: the trial page is served by the browser run's Vite server at
             /packages/flow-state-v3/tests/browser/bfcache-trial.html; if that path does not load, fix the path there,
             not A1. Earlier hand-over items stand.
+        comment     2026-11-28T11:46:59Z
+            Small re-review of the D1 port (527de64b6, reviewing lead): ISSUES, 1 small blocker. On Safari, the case
+            exercises D1 against the production adapter: the batch is issued from `layerIndexedDb` in `pagehide`,
+            `persisted` is asserted, and the answer and the disk are read in the resumed context. That half is sound.
+            - Blocker, store.browser.test.ts:245: when the page comes back fresh rather than from the cache (Chrome may
+              evict it; persisted is asserted only off Chrome), `bfcache-trial.ts` reports `answer: "none"`, while
+              Chrome lands the pagehide batch (RESULTS D2), so landed is 20. That is a correct ending (a dead page's
+              batch landed with no answer), but `answer === "landed" ? landed === 20 : landed === 0` fails it, so the
+              Chrome close run can go red for the wrong reason. Fix: when `!trial.persisted`, assert only atomicity
+              (`landed` is 0 or 20) and that the answer isn't `closed`; keep today's rule for a page restored from
+              the cache.
+            - Path note for the builder's close run: vitest is spawned from the repo root (tools/browser/run.ts:100,
+              `test.root` is the repo root), so `/packages/flow-state-v3/tests/browser/bfcache-trial.html` should
+              resolve. If Vitest's browser server doesn't serve HTML (custom app type), the page arrives raw and its
+              module `.ts` is still transformed. Confirm on the first run that `__trialReady` appears; if not, serve the
+              page from vitest.config.ts.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
