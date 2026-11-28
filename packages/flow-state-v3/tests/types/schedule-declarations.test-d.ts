@@ -27,6 +27,8 @@ describe("a definition declares its schedules (Types R8; Schedules R16)", () => 
       | "guard"
       | "optional"
       | "ignore"
+      | "NotSent"
+      | "Unknown"
     >();
 
     expectTypeOf<"ignore" extends keyof typeof Flow ? true : false>().toEqualTypeOf<true>();

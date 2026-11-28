@@ -332,6 +332,9 @@ type SchemaMethod =
 
 type PublicSchemaMember =
   | `Diagnostic.${SchemaMethod}`
+  // Operations R17: Flow's endings are Schemas, whose members are Effect's own.
+  | `Flow.NotSent.${string}`
+  | `Flow.Unknown.${string}`
   | "GuardOutcome.$match"
   | "ReadRow.$match"
   | "FeedFailure.$match";

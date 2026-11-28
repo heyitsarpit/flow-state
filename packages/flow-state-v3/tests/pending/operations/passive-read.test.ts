@@ -1,0 +1,41 @@
+import { Result } from "effect";
+import { describe, expect, it } from "vite-plus/test";
+import { headShown, pushesClient } from "../../../fixtures/lanes/pending/pushes.ts";
+import { remoteHead } from "../../../fixtures/services/git/operations/reads.ts";
+import { FlowError } from "../../../src/index.ts";
+
+// Operations R19, I31: `resource.get(snapshot, input)` reads the entry a snapshot's store held,
+// starts and holds nothing, and throws for a key with no form.
+
+describe("a passive read (Operations R19, I31)", () => {
+  it("Operations R19: a snapshot taken once the head was read gives its row; one taken while asked gives that revision's", async () => {
+    const run = await headShown.run();
+    const asked = run.checkpoints.asked.read(pushesClient);
+    const shown = run.checkpoints.shown.read(pushesClient);
+    const flow = { repo: "flow" };
+
+    const row = shown === undefined ? undefined : remoteHead.get(shown, flow);
+
+    expect([row?._tag, row?.data, row?.predicted]).toEqual(["Ready", { head: "a1b2c3" }, false]);
+    expect(asked === undefined ? undefined : remoteHead.get(asked, flow)?._tag).toBe("Pending");
+  });
+
+  it("Operations R19 (must-not): a key the snapshot's store has no entry for gives undefined", async () => {
+    const run = await headShown.run();
+    const shown = run.checkpoints.shown.read(pushesClient);
+
+    expect(shown === undefined ? "none" : remoteHead.get(shown, { repo: "docs" })).toBeUndefined();
+  });
+
+  it("Operations R19: an input whose key has no valid form throws one FlowError", async () => {
+    const run = await headShown.run();
+    const shown = run.checkpoints.shown.read(pushesClient);
+
+    const read = Result.try({
+      try: () => (shown === undefined ? undefined : remoteHead.get(shown, { repo: "\uD800" })),
+      catch: (e) => e,
+    });
+
+    expect(Result.isFailure(read) && read.failure instanceof FlowError).toBe(true);
+  });
+});

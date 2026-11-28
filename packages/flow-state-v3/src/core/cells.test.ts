@@ -380,3 +380,70 @@ describe("sentBefore (WriteLanes I36)", () => {
       );
     });
 });
+
+// Operations R16, I27: a call a cancel interrupted ends by its fiber's Exit, so only the
+// interruption winning is unknown Cancelled. Inverted until the Cancelling cell delivers a definite
+// answer as it is; the rows above that read "Answer unknown Cancelled" on Cancelling flip with it.
+// A Story cannot yet put the call's answer in the mailbox ahead of the interrupt.
+describe("the definite answer beats the cancel (Operations R16, I27)", () => {
+  const answered = (state: LaneState, cue: Cue) => {
+    const move = cell(state, cue);
+
+    return Move.$is("Answer")(move) ? `${move.channel} ${move.reason}` : move._tag;
+  };
+
+  it.fails("Operations I27: a success answered before the interrupt is owed as a success", () => {
+    assert.equal(
+      answered(
+        stateOf("Cancelling"),
+        Cue.Answered({ channel: "success", reason: "success", value: 1, outcome: false }),
+      ),
+      "success success",
+    );
+  });
+
+  it.fails("Operations I27: a first send's failure answered first is owed as that failure", () => {
+    assert.equal(
+      answered(
+        stateOf("Cancelling"),
+        Cue.Answered({ channel: "failure", reason: "Declined", value: 1, outcome: false }),
+      ),
+      "failure Declined",
+    );
+  });
+
+  it.fails("Operations I27: a failure after an unknown send is StillUnknown, as on the wire", () => {
+    assert.equal(
+      answered(
+        stateOf("Cancelling", true),
+        Cue.Answered({ channel: "failure", reason: "Declined", value: 1, outcome: false }),
+      ),
+      "unknown StillUnknown",
+    );
+  });
+
+  it.fails("Operations I27: the call's own unknown is owed as its own", () => {
+    assert.equal(
+      answered(
+        stateOf("Cancelling"),
+        Cue.Answered({ channel: "unknown", reason: "NoResponse", value: {}, outcome: true }),
+      ),
+      "unknown NoResponse",
+    );
+  });
+
+  it("Operations I27: the interruption winning ends unknown Cancelled", () => {
+    assert.equal(
+      answered(
+        stateOf("Cancelling"),
+        Cue.Answered({
+          channel: "unknown",
+          reason: "Interrupted",
+          value: undefined,
+          outcome: false,
+        }),
+      ),
+      "unknown Cancelled",
+    );
+  });
+});

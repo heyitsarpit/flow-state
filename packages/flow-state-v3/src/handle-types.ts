@@ -1,5 +1,5 @@
 import type { Option } from "effect";
-import type { Concurrency, ReadWrite, Values } from "./core/compiled.ts";
+import type { Attempt, Concurrency, ReadWrite, Values } from "./core/compiled.ts";
 import type { AnyRow, EveryStreamRow, LatestStreamRow, ReadRow, WriteRow } from "./core/rows.ts";
 import type {
   BoundConcurrency,
@@ -47,6 +47,10 @@ export type WriteHandle<
   // FLOW_STATE_ALLOW_UNKNOWN: as above.
   readonly cancel: ActionToken<unknown, Id> & {
     <Ev>(key: (input: SelectArg<M, Ev>) => K): ActionToken<Ev, Id>;
+    <Ev>(
+      key: (input: SelectArg<M, Ev>) => K,
+      options: CancelOptions<M, Ev, I, K>,
+    ): ActionToken<Ev, Id>;
     // FLOW_STATE_ALLOW_UNKNOWN: as above.
     (options: { readonly onDispose: false }): ActionToken<unknown, Id>;
   };
@@ -73,6 +77,25 @@ export type WriteHandle<
         operations: ReadonlyMap<N, ReadonlyMap<string, AnyRow>>,
         key: K,
       ) => Option.Option<WriteRow<I, K, P, C>>;
+};
+
+/**
+ * A keyed cancel's option: `attempt`, the one Attempt it may act on, read from the turn's memory
+ * and event.
+ *
+ * **When to use**
+ *
+ * When the cancel comes from something shown earlier, such as a notice about one Attempt, so a
+ * cancel that arrives after that Attempt ended never acts on a newer one.
+ *
+ * **Details**
+ *
+ * The cancel acts only when the Attempt heads the lane the key names; otherwise it changes
+ * nothing and records `CancelMissed`. `null` names no Attempt.
+ */
+export type CancelOptions<M, Ev, I, K> = {
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's public word: a handle select that names no Attempt misses
+  readonly attempt: (input: SelectArg<M, Ev>) => Attempt<I, K> | null;
 };
 
 /**

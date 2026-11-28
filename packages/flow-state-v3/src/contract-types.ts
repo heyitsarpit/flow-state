@@ -10,6 +10,7 @@ import type {
   Values,
 } from "./core/compiled.ts";
 import type { Exactly } from "./derive.ts";
+import type { ReadRow } from "./core/rows.ts";
 import type { LookedUp, Placed, ReadEndings } from "./contract-reads.ts";
 import type { Flow, Ignore, OutcomeFailure, OutcomeUnknown } from "./flow.ts";
 import type { DomainEntry } from "./core/entity-meta.ts";
@@ -441,6 +442,24 @@ export type KeyRecord<F extends Fields, Key extends ReadonlyArray<string>> = Pic
 >;
 
 /**
+ * Any actor's snapshot, as a passive read takes it: the store revision it was published at.
+ */
+export type SnapshotOfAny = { readonly state: string };
+
+/**
+ * The Schema of a write's Attempt: its id, operation, key, input, re-sends and whether an earlier
+ * send may have applied, decoded with the write's own input and key Schemas.
+ */
+export type AttemptSchema<F extends Fields, Key extends ReadonlyArray<string>> = Schema.Struct<{
+  readonly id: Schema.brand<Schema.String, "flow-state/AttemptId">;
+  readonly operation: Schema.String;
+  readonly key: Schema.Struct<Pick<F, Key[number] & keyof F>>;
+  readonly input: Schema.Struct<F>;
+  readonly retryCount: Schema.Number;
+  readonly mayHaveApplied: Schema.Boolean;
+}>;
+
+/**
  * The services an operations record's contracts require: the union of each bound contract's
  * Effect requirement.
  */
@@ -557,6 +576,11 @@ export type Transaction<
   readonly concurrency: C;
   readonly services: Services;
   readonly idempotency: Idempotency<F>;
+  /**
+   * The Schema of this write's Attempt: what memory, an event or saved data holds to name one
+   * Attempt, as a cancel's `attempt` option reads it.
+   */
+  readonly Attempt: AttemptSchema<F, Key>;
   readonly commit: (
     input: StructType<F>,
     context: CommitContextOf<F, Key, P>,
@@ -632,6 +656,23 @@ export type Resource<
   readonly staleTime: Duration.Input;
   readonly gcTime: Duration.Input;
   readonly lookup: (input: StructType<F>) => Effect.Effect<A, E, R>;
+  /**
+   * Reads this resource's entry for an input as a snapshot's store held it: the row `O.x.get`
+   * would show, or `undefined` when that store had no entry for the key.
+   *
+   * **When to use**
+   *
+   * In a view, to show data another actor read, without placing or asking anything.
+   *
+   * **Gotchas**
+   *
+   * - It creates, holds, refreshes and starts nothing; an input whose key has no valid form throws.
+   */
+  readonly get: (
+    snapshot: SnapshotOfAny,
+    input: StructType<F>,
+    // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's read: undefined for a key the snapshot's store has no entry for
+  ) => ReadRow<A, E, KeyRecord<F, Key>> | undefined;
   readonly outcomes: <
     Id extends string = string,
     const X extends ReadEndings<

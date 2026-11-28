@@ -2,9 +2,9 @@ import { Context, Duration, type Effect, Option, Predicate, Result, Schema, Stru
 import { type Walker, walkerOf } from "./core/boundary.ts";
 import { DurationObject, FieldSchema, intakeWithCause, isPlainCallback } from "./core/intake.ts";
 import { writeJson } from "./core/codec.ts";
-import type { OutputSchema } from "./contract-reads.ts";
+import { attemptSchemaOf } from "./contract-attempt.ts";
 import type { Concurrency, ReadWrite, SavedCodec, Values } from "./core/compiled.ts";
-import type { PersistOptions } from "./contract-reads.ts";
+import type { OutputSchema, PersistOptions } from "./contract-reads.ts";
 import { door, entry } from "./entry.ts";
 import { endingOf, jsonStructOf } from "./events.ts";
 import { flowError, invalid, raise, refuseWithCause } from "./error.ts";
@@ -382,6 +382,7 @@ export const transaction = door<
       services: safe.services,
       idempotency: safe.idempotency ?? "attempt",
       guarded: safe.guarded ?? false,
+      Attempt: attemptSchemaOf(safe.input, safe.key),
       commit: entry(`${safe.id}.commit`, safe.commit),
       outcomes: entry(
         `${safe.id}.outcomes`,
@@ -498,6 +499,7 @@ export const resource = door<
       staleTime: safe.staleTime,
       gcTime: safe.gcTime,
       lookup: entry(`${safe.id}.lookup`, safe.lookup),
+      get: entry(`${safe.id}.get`, (_snapshot: Values, _input: Values) => undefined),
       // FLOW_STATE_ALLOW_UNKNOWN: key and value validated by the contract's Schema.
       set: entry(`${safe.id}.set`, (key: Values, value: unknown) => ({
         contract: safe.id,

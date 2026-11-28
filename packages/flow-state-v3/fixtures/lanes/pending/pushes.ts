@@ -1,0 +1,149 @@
+import { Layer } from "effect";
+import { actorRef, app, runtimeSetup } from "../../../src/index.ts";
+import { layerIndexedDb } from "../../../src/host/persistence.ts";
+import { Story } from "../../../src/host/testing/index.ts";
+import { runRules } from "../../rules.ts";
+import { GitLive } from "../../services/git/adapters/git.ts";
+import { Git } from "../../services/git/server/git.ts";
+import { GitFake } from "../../services/git/server/layer.ts";
+import { Pushes, PushesMachine } from "../machines/pushes.ts";
+
+/**
+ * The lanes app with the push queue alone, until the queue joins the grown app.
+ */
+export const lanesPushes = app({ id: "lanes", machines: { pushes: PushesMachine } });
+
+/**
+ * The push queue's real setup: the Git host over HTTP, persisted, each capture written at once.
+ */
+export const lanesPushesSetup = runtimeSetup({
+  app: lanesPushes,
+  services: Layer.merge(GitLive("https://git.example"), layerIndexedDb()),
+  scope: "lanes",
+  persistence: { captureMs: 0 },
+});
+
+/**
+ * The push queue the stories use.
+ */
+export const pushesClient = actorRef(PushesMachine, "pushes-1");
+
+const pushesStory = (id: string) =>
+  Story.app(lanesPushesSetup, { id, fixtures: [GitFake], runRules }).ensure(pushesClient);
+
+const flow = { repo: "flow" };
+
+const docs = { repo: "docs" };
+
+/**
+ * A push's answer is lost and a second push waits behind it. The first is sent again and lands,
+ * so the second goes out; the user then gives up from the first push's notice, still on screen.
+ * The give-up misses: the second push lands, never cancelled.
+ */
+export const staleGiveUp = pushesStory("lanes/pushes-stale-give-up")
+  .world(Git.sync.drop({ at: "response" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h2" }))
+  .world(Git.sync.hold({ times: 2 }))
+  .send(pushesClient, Pushes.E.Again(flow))
+  .world(Git.sync.release())
+  .checkpoint("second on the wire")
+  .send(pushesClient, Pushes.E.GiveUp(flow))
+  .checkpoint("given up")
+  .world(Git.sync.release())
+  .advance("1 second")
+  .checkpoint("end");
+
+/**
+ * A push's answer is lost and a second push waits behind it; the user gives up from the notice:
+ * the first push is let go and the second goes out and lands.
+ */
+export const giveUpHeld = pushesStory("lanes/pushes-give-up-held")
+  .world(Git.sync.drop({ at: "response" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h2" }))
+  .send(pushesClient, Pushes.E.GiveUp(flow))
+  .advance("1 second")
+  .checkpoint("end");
+
+/**
+ * A push's answer is lost and the tab reloads; the restored push is sent again and lands, a new
+ * push goes out, and the user gives up from the notice saved before the reload. The give-up
+ * misses: the new push lands, never cancelled.
+ */
+export const staleAfterReload = pushesStory("lanes/pushes-stale-after-reload")
+  .world(Git.sync.drop({ at: "response" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .checkpoint("unsure")
+  .reload()
+  .checkpoint("restored")
+  .send(pushesClient, Pushes.E.Again(flow))
+  .world(Git.sync.hold())
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h3" }))
+  .send(pushesClient, Pushes.E.GiveUp(flow))
+  .checkpoint("given up")
+  .world(Git.sync.release())
+  .advance("1 second")
+  .checkpoint("end");
+
+/**
+ * Two repositories' pushes both lose their answers, docs first; the notice shows the flow push,
+ * and a give-up names docs: it misses, and the docs push stays held.
+ */
+export const otherRepository = pushesStory("lanes/pushes-other-repository")
+  .world(Git.sync.drop({ at: "response" }))
+  .send(pushesClient, Pushes.E.Push({ ...docs, head: "d1" }))
+  .world(Git.sync.drop({ at: "response" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .send(pushesClient, Pushes.E.GiveUp(docs))
+  .checkpoint("given up");
+
+/**
+ * A push's answer is lost; it is sent again and lands, and the user gives up from the old notice
+ * with nothing left to push: the give-up misses and changes nothing.
+ */
+export const nothingLeft = pushesStory("lanes/pushes-nothing-left")
+  .world(Git.sync.drop({ at: "response" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .send(pushesClient, Pushes.E.Again(flow))
+  .checkpoint("landed")
+  .send(pushesClient, Pushes.E.GiveUp(flow))
+  .checkpoint("given up");
+
+/**
+ * A push is on the wire, laying its head over the remote head shown, and the user stops it: the
+ * interruption wins, the push ends unsure, and the head it laid stays shown, marked predicted,
+ * until its ending is decided, not dropped back the moment it is stopped.
+ */
+export const stopOnWire = pushesStory("lanes/pushes-stop-on-wire")
+  .advance("1 second")
+  .world(Git.sync.hold())
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "pushing" }))
+  .checkpoint("pushing")
+  .send(pushesClient, Pushes.E.Stop(flow))
+  .advance("1 second")
+  .checkpoint("stopped");
+
+/**
+ * The queue while idle, then unsure, for asking whether a dismiss would be taken in each.
+ */
+export const dismissStates = pushesStory("lanes/pushes-dismiss-states")
+  .checkpoint("idle")
+  .world(Git.sync.drop({ at: "response" }))
+  .send(pushesClient, Pushes.E.Push({ ...flow, head: "h1" }))
+  .checkpoint("unsure");
+
+/**
+ * The remote head is asked when the queue opens, its answer held, and shown once it lands.
+ */
+export const headShown = Story.app(lanesPushesSetup, {
+  id: "lanes/pushes-head-shown",
+  fixtures: [GitFake],
+  runRules,
+})
+  .world(Git.remoteHead.hold())
+  .ensure(pushesClient)
+  .checkpoint("asked")
+  .world(Git.remoteHead.release())
+  .advance("1 second")
+  .checkpoint("shown");

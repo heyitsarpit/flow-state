@@ -1,7 +1,7 @@
 import { Data, Effect, Option, Predicate, Result, Schema } from "effect";
 import { lift, safeIsSchema } from "./core/intake.ts";
 import type { Denial, Read, Values } from "./core/compiled.ts";
-import type { Unknown as CoreUnknown } from "./core/vocabulary.ts";
+import type { Decline, Unknown as CoreUnknown } from "./core/vocabulary.ts";
 import { builder, door } from "./entry.ts";
 import { type Branded, madeMarker, madeOf, type Container } from "./made.ts";
 import { type Finding, invalid } from "./error.ts";
@@ -346,6 +346,46 @@ type Select = (...args: ReadonlyArray<never>) => unknown;
 const isSelect = (given: unknown): given is Select => Predicate.isFunction(given);
 
 /**
+ * The ending of a commit Flow never sent, by why: a tagged union by `_tag` and its Schema.
+ *
+ * **When to use**
+ *
+ * Match a `notSent:` ending by its tag, or keep one in memory or saved data.
+ */
+const NotSent = Schema.TaggedUnion({
+  Cancelled: {},
+  Restored: {},
+  Rejected: {},
+  StorageFailure: {},
+  Disposed: {},
+  NoPersistence: {},
+  Unencodable: {},
+} satisfies Record<Decline, Schema.Struct.Fields>);
+
+/**
+ * Every unknown ending, by reason: a tagged union by `_tag` and its Schema. `Outcome` holds the
+ * commit's own `Outcome.unknown` error, `StillUnknown` a definite failure after an unknown send.
+ *
+ * **When to use**
+ *
+ * Match an `unknown:` ending by its tag, or keep one in memory or saved data.
+ */
+const Unknown = Schema.TaggedUnion({
+  // FLOW_STATE_ALLOW_UNKNOWN: an Outcome.unknown error payload, typed at the contract.
+  Outcome: { error: Schema.Unknown },
+  // FLOW_STATE_ALLOW_UNKNOWN: a StillUnknown definite failure payload, typed at the contract.
+  StillUnknown: { failure: Schema.Unknown },
+  // FLOW_STATE_ALLOW_UNKNOWN: a Defect carries the Effect Cause of whatever the commit threw.
+  Defect: { cause: Schema.Cause(Schema.Unknown, Schema.Unknown) },
+  Cancelled: {},
+  Restored: {},
+  Interrupted: {},
+  StorageFailure: {},
+  Disposed: {},
+  Abandoned: {},
+} satisfies Record<CoreUnknown["_tag"], Schema.Struct.Fields>);
+
+/**
  * Flow's markers for definitions and schedules.
  *
  * **When to use**
@@ -416,6 +456,8 @@ export const Flow = {
   ),
   optional: builder("Flow.optional", optionalOf),
   ignore,
+  NotSent,
+  Unknown,
 };
 
 /**
@@ -427,6 +469,11 @@ export namespace Flow {
    * The eight ways a write's outcome can be uncertain.
    */
   export type Unknown = CoreUnknown;
+
+  /**
+   * The ways a commit ends without being sent.
+   */
+  export type NotSent = typeof NotSent.Type;
 
   /**
    * Marker ignoring an ending (`Flow.ignore`).
