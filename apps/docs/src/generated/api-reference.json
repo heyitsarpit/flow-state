@@ -414,12 +414,27 @@
       "entries": [
         {
           "name": "attachInspector",
-          "description": "Attaches a callback to a Runtime's evidence.",
+          "description": "Attaches a callback or a bounded buffer to a Runtime's evidence.",
           "href": "/reference/api#inspect"
         },
         {
           "name": "inspect",
-          "description": "Reads a Runtime's state as a RuntimeCut.",
+          "description": "Reads a Runtime's state as a RuntimeCut, or an app's structure as a Model.",
+          "href": "/reference/api#inspect"
+        },
+        {
+          "name": "Model",
+          "description": "An app's structure as plain readonly data: what `inspect(app)` returns.",
+          "href": "/reference/api#inspect"
+        },
+        {
+          "name": "trace",
+          "description": "Exports, imports and projects Story Traces.",
+          "href": "/reference/api#inspect"
+        },
+        {
+          "name": "render",
+          "description": "Prints a Model as text, its canonical JSON or Mermaid.",
           "href": "/reference/api#inspect"
         }
       ]
