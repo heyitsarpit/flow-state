@@ -79,8 +79,11 @@ try {
 
   const checked = run("flow check over the fixtures", bin, ["check", "--project-root", pkg], { cwd: consumer });
   const summary = checked.split("\n").find((line) => / apps? checked · \d+ errors?, /u.test(line));
+  const apps = Number(/(\d+) apps? checked/u.exec(summary ?? "")?.[1] ?? 0);
 
-  if (summary === undefined || !summary.includes(" checked · 0 errors,")) throw new Error("flow check found errors");
+  if (apps === 0) throw new Error("flow check found no apps");
+
+  if (!summary.includes(" checked · 0 errors,")) throw new Error("flow check found errors");
 
   console.log(`packed consumer: ${routes.length} routes import, flow --help and flow check pass`);
   console.log(summary);

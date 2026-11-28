@@ -1,9 +1,18 @@
 // @effect-diagnostics unstableApiUsage:off -- help and invocation errors are presented through effect/cli's Presenter, which Effect marks unstable.
-import { Console, Effect, Match, Option, Predicate } from "effect";
+import { Config, Console, Effect, Match, Option, Predicate, Stdio } from "effect";
 import { CliOutput, type HelpDoc, TerminalCapabilities } from "effect/cli";
 import type { Diagnostic, FlowError } from "../../error.ts";
 import { escaped } from "../../render.ts";
-import { framed, markOf, type Paint, paintOf, railList, sectionHeader } from "../text-layout.ts";
+import {
+  framed,
+  markOf,
+  type Paint,
+  paintOf,
+  sectionHeader,
+  WIDTH,
+  widthOf,
+  wrapWords,
+} from "../text-layout.ts";
 
 /**
  * The paint for this process's output: ANSI colour on a terminal that can show it, and never
@@ -13,6 +22,30 @@ export const currentPaint = Effect.gen(function* () {
   const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
 
   return paintOf(canColor);
+});
+
+/**
+ * The paint for stderr, decided by stderr alone: colour only on a terminal, never under
+ * `NO_COLOR` or `TERM=dumb`, whatever stdout is; with no Stdio service, no colour.
+ */
+export const errorPaint = Effect.gen(function* () {
+  const stdio = yield* Effect.serviceOption(Stdio.Stdio);
+
+  const terminal = yield* Option.match(stdio, {
+    onNone: () => Effect.succeed(false),
+    onSome: (io) => io.stderrIsTerminal,
+  });
+
+  const { noColor, term } = yield* Effect.orDie(
+    Config.all({
+      noColor: Config.option(Config.String("NO_COLOR")),
+      term: Config.option(Config.String("TERM")),
+    }),
+  );
+
+  const muted = Option.exists(noColor, (value) => value !== "") || Option.contains(term, "dumb");
+
+  return paintOf(terminal && !muted);
 });
 
 // FLOW_STATE_ALLOW_UNKNOWN: a detail's value is what its code's Schema holds: text, a number or null.
@@ -87,18 +120,22 @@ const flagName = (flag: HelpDoc.FlagDoc) => {
   return flag.type === "boolean" ? names : `${names} <${valueOf(flag)}>`;
 };
 
+// effect/cli's own flags whose wording help gives in Flow's voice: the text before the choices.
+const WORDING = new Map([["log-level", "Minimum log level"]]);
+
 // A flag's description, its choices listed once: dropped when its value name already lists them.
 const flagText = (flag: HelpDoc.FlagDoc) =>
-  Option.getOrElse(flag.description, () => "").replace(
-    / ?\(choices: ([^)]*)\)/u,
-    (_, list: string) => (list.split(", ").join("|") === valueOf(flag) ? "" : ` (${list})`),
-  );
+  Option.getOrElse(flag.description, () => "")
+    .replace(/^[^(]*?(?= ?\(choices: |$)/u, (head) => WORDING.get(flag.name) ?? head)
+    .replace(/ ?\(choices: ([^)]*)\)/u, (_, list: string) =>
+      list.split(", ").join("|") === valueOf(flag) ? "" : ` (${list})`,
+    );
 
 const FLAG_COLUMN = 25;
 const COMMAND_COLUMN = 15;
 
-// A help section: its rows on a rail, the second column aligned though `╰─` is one column wider
-// than `│`.
+// A help section: its rows on a rail, the text column aligned though `╰─` is one column wider than
+// `│`, and each text wrapped to the output's width under its own column.
 const helpSection = (
   title: string,
   rows: ReadonlyArray<readonly [string, string]>,
@@ -107,13 +144,20 @@ const helpSection = (
 ) => {
   if (rows.length === 0) return [];
 
-  const width = Math.max(minimum, ...rows.map(([name]) => name.length + 2));
+  const width = Math.max(minimum, ...rows.map(([name]) => widthOf(name) + 2));
+  const column = 4 + width;
 
-  const aligned = rows.map(([name, text], index) =>
-    `${name.padEnd(index === rows.length - 1 ? width - 1 : width)}${text}`.trimEnd(),
-  );
+  const lines = rows.flatMap(([name, text], index) => {
+    const last = index === rows.length - 1;
+    const head = last ? paint.dim("  ╰─ ") : `${paint.dim("  │")} `;
+    const indent = last ? " ".repeat(column) : `${paint.dim("  │")}${" ".repeat(column - 3)}`;
+    const [first = "", ...rest] = wrapWords(text, WIDTH - column);
+    const pad = " ".repeat(Math.max(0, column - (last ? 5 : 4) - widthOf(name)));
 
-  return ["", paint.bold(title), ...railList(aligned, paint)];
+    return [`${head}${name}${pad}${first}`.trimEnd(), ...rest.map((line) => `${indent}${line}`)];
+  });
+
+  return ["", paint.bold(title), ...lines];
 };
 
 /**
@@ -140,7 +184,7 @@ export const helpText = (doc: HelpDoc.HelpDoc, version: string, paint: Paint) =>
 
   return [
     sectionHeader(title, root ? version : doc.description, paint),
-    ...railList([doc.usage], paint),
+    `${paint.dim("  ╰─ ")}${doc.usage}`,
     ...helpSection("subcommands", subcommands, COMMAND_COLUMN, paint),
     ...helpSection("arguments", args, FLAG_COLUMN, paint),
     ...helpSection("flags", flags, FLAG_COLUMN, paint),
@@ -159,7 +203,9 @@ export const textPresenterLayer = (version: string) =>
           Match.tagsExhaustive({
             Help: ({ helpDoc }) => Console.log(helpText(helpDoc, version, paint)),
             InvalidInvocation: ({ errors }) =>
-              Console.error(invocationBlock(errors[0]?.message ?? "invalid invocation", paint)),
+              Effect.flatMap(errorPaint, (stderr) =>
+                Console.error(invocationBlock(errors[0]?.message ?? "invalid invocation", stderr)),
+              ),
             Version: (shown) => CliOutput.defaultPresenter.present(shown),
           }),
         ),

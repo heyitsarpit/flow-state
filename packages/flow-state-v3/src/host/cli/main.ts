@@ -25,7 +25,7 @@ import {
   writeJsonOut,
 } from "./envelope.ts";
 import { refusalText, storyListText, storyRunPassText } from "./story-text.ts";
-import { currentPaint, diagnosticBlocks, textPresenterLayer } from "./text.ts";
+import { currentPaint, diagnosticBlocks, errorPaint, textPresenterLayer } from "./text.ts";
 
 class StoryRunRefused extends Data.TaggedError("StoryRunRefused")<{
   readonly command: string;
@@ -54,7 +54,7 @@ const commandDied = flowError([
 
 // Every diagnostic of a refusal, printed for people on stderr, the exit code 2.
 const refused = (error: FlowError) =>
-  Effect.flatMap(currentPaint, (paint) =>
+  Effect.flatMap(errorPaint, (paint) =>
     Effect.as(Console.error(diagnosticBlocks(error, paint)), 2),
   );
 
@@ -430,7 +430,7 @@ export const main = (argv: ReadonlyArray<string>) => {
     Effect.catchTag("StoryRunRefused", ({ command: cmd, error, data, text }) =>
       wantsJson
         ? printFailureEnvelope(cmd, error, data)
-        : Effect.flatMap(currentPaint, (paint) => Effect.as(Console.error(text(paint)), 2)),
+        : Effect.flatMap(errorPaint, (paint) => Effect.as(Console.error(text(paint)), 2)),
     ),
     Effect.catchTag("FlowError", (error) =>
       wantsJson ? printFailureEnvelope(leafCommand, error, null) : refused(error),

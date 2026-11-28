@@ -831,6 +831,10 @@ describe("text outputs in one layout (CommandLine O1)", () => {
       '  │ --format <text|json>     Output format: text or json (default: "text")\n',
     );
     expect(traced.stdout).not.toContain("global flags");
+    expect(root.stdout).toContain("  ╰─ --log-level <level>     Minimum log level (all, trace,");
+    expect(
+      [...root.stdout.split("\n"), ...traced.stdout.split("\n")].filter((line) => line.length > 92),
+    ).toEqual([]);
   });
 
   it("CommandLine O3: a refused invocation and a refused Story print one framed Diagnostic on stderr", async () => {
@@ -868,6 +872,14 @@ describe("text outputs in one layout (CommandLine O1)", () => {
       coloured.stdout.includes(ESC),
       data.stdout.includes(ESC),
     ]).toEqual([false, true, false]);
+
+    const [toFile, toTerminal] = await Promise.all([
+      cli(["stroy", "list", ...at(projectRoot)], { color: true }),
+      cli(["stroy", "list", ...at(projectRoot)], { color: true, stderrTerminal: true }),
+    ]);
+
+    // Stdout a terminal and stderr a file: the file holds no colour codes; stderr a terminal does.
+    expect([toFile.stderr.includes(ESC), toTerminal.stderr.includes(ESC)]).toEqual([false, true]);
     expect(
       coloured.stdout.replaceAll(new RegExp(`${ESC.replace("[", "\\[")}\\d+m`, "gu"), ""),
     ).toBe(plain.stdout);

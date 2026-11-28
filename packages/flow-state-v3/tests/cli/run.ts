@@ -29,9 +29,13 @@ const text = (lines: ReadonlyArray<unknown>) =>
 
 /**
  * Runs `flow` over `argv` with a real file system glob and file reads and a test console: its exit code and
- * everything it wrote to stdout and stderr. The terminal shows no colour unless `color` says it does.
+ * everything it wrote to stdout and stderr. Stdout shows colour only when `color` says it does, and
+ * stderr only when `stderrTerminal` says it is a terminal.
  */
-export const cli = async (argv: ReadonlyArray<string>, { color = false } = {}) => {
+export const cli = async (
+  argv: ReadonlyArray<string>,
+  { color = false, stderrTerminal = false } = {},
+) => {
   const environment = Layer.mergeAll(
     FileSystem.layerNoop({
       readFileString: (file) =>
@@ -80,7 +84,7 @@ export const cli = async (argv: ReadonlyArray<string>, { color = false } = {}) =
         ),
     }),
     Path.layer,
-    Stdio.layerTest({}),
+    Stdio.layerTest({ stderrIsTerminal: Effect.succeed(stderrTerminal) }),
     Layer.succeed(
       Terminal.Terminal,
       Terminal.make({

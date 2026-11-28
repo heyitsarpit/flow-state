@@ -1,4 +1,6 @@
+// @effect-diagnostics unstableApiUsage:off -- text is measured with effect/cli's displayWidth, which Effect marks unstable.
 import { Option } from "effect";
+import { CliOutput } from "effect/cli";
 
 /**
  * How text output is coloured: ANSI on a colour terminal, identity everywhere else.
@@ -97,6 +99,15 @@ export const footer = (mark: Mark, summary: string, paint: Paint) => [
   `${markOf(mark, paint)} ${summary}`,
 ];
 
+// Printable ASCII: one column a character, measured without segmenting.
+const ASCII = /^[\x20-\x7e]*$/u;
+
+/**
+ * The columns text takes in a terminal: a wide character two, a combining mark none.
+ */
+export const widthOf = (text: string) =>
+  ASCII.test(text) ? text.length : CliOutput.displayWidth(text);
+
 /**
  * Words packed greedily onto lines of at most `width` columns; a word longer than a line keeps a
  * line of its own, never split.
@@ -106,7 +117,8 @@ export const wrapWords = (text: string, width: number) => {
   let current = "";
 
   for (const word of present(text.split(" "))) {
-    if (current !== "" && current.length + 1 + word.length <= width) current = `${current} ${word}`;
+    if (current !== "" && widthOf(current) + 1 + widthOf(word) <= width)
+      current = `${current} ${word}`;
     else {
       if (current !== "") lines.push(current);
 
@@ -232,9 +244,9 @@ const packer = (firstWidth: number, restWidth: number) => {
   return {
     lines,
     fitsAlone: (piece: string) =>
-      piece.length <= (current === "" && lines.length === 0 ? firstWidth : restWidth),
+      widthOf(piece) <= (current === "" && lines.length === 0 ? firstWidth : restWidth),
     fitsAfter: (piece: string, joiner: string) =>
-      current !== "" && current.length + joiner.length + piece.length <= room(),
+      current !== "" && widthOf(current) + joiner.length + widthOf(piece) <= room(),
     append: (piece: string, joiner: string) => {
       current = `${current}${joiner}${piece}`;
     },
