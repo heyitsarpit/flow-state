@@ -154,7 +154,7 @@ const wordsOf = (stand: Stand) => {
     Archived: { title: `Archived ${stand.title}`, description: "", kind: "success" },
     Refused: {
       title: `Couldn't archive ${stand.title}`,
-      description: stand._tag === "Refused" ? stand.reason : "",
+      description: Archive.isAnyOf(["Refused"])(stand) ? stand.reason : "",
       kind: "error",
     },
     Unsure: { title: `Not sure ${stand.title} was archived`, description: "", kind: "error" },

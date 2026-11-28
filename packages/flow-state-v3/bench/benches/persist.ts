@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import type { Story } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 
 // What a run wrote: its landed batches, the keys they wrote, and the store's keys and text length at the end.
 const writesOf = async (story: Story<string>) => {
@@ -8,7 +9,7 @@ const writesOf = async (story: Story<string>) => {
   const ms = performance.now() - start;
 
   const landed = run.trace.events.flatMap(({ record }) =>
-    record._tag === "Write" && record.status === "landed" ? [record] : [],
+    TraceRecord.$is("Write")(record) && record.status === "landed" ? [record] : [],
   );
 
   const stored = [...run.end.records.stored.values()];

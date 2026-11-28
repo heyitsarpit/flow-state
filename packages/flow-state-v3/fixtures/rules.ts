@@ -1,12 +1,13 @@
 import { Equal, Option, Predicate, Schema } from "effect";
-import type {
-  Batch,
-  Broken,
-  Cut,
-  Rule,
-  RunIndex,
-  StoryRun,
-  TabOpen,
+import {
+  Step,
+  type Batch,
+  type Broken,
+  type Cut,
+  type Rule,
+  type RunIndex,
+  type StoryRun,
+  type TabOpen,
 } from "../src/host/testing/index.ts";
 
 const DEFAULT_TAB: TabOpen = { name: "main", open: 1 };
@@ -65,7 +66,7 @@ const ownedRowsSaved: Rule<"WriteAhead I20"> = {
     const checkpointStep = new Map<string, number>();
 
     for (const [i, step] of run.steps.entries())
-      if (step._tag === "checkpoint") checkpointStep.set(step.name, i);
+      if (Step.$is("checkpoint")(step)) checkpointStep.set(step.name, i);
 
     const endStep = Math.max(0, run.steps.length - 1);
 
@@ -85,7 +86,7 @@ const publishedPlainData: Rule<"Turn R24"> = {
     const found: Array<Broken<"Turn R24">> = [];
 
     for (const e of published) {
-      if (e._tag !== "Published") continue;
+      if (!Predicate.isTagged(e, "Published")) continue;
 
       const valid = Object.values(e.memory).every(
         (v) => isJsonValue(v) || v === undefined || isApplicationValue(v),
@@ -95,7 +96,7 @@ const publishedPlainData: Rule<"Turn R24"> = {
         const actor = `${e.actor.machine}/${e.actor.name}`;
 
         const traceEv = run.trace.events.find(
-          (ev) => ev.record._tag === "Runtime" && ev.record.evidence === e,
+          (ev) => Predicate.isTagged(ev.record, "Runtime") && ev.record.evidence === e,
         );
 
         found.push(
@@ -174,12 +175,14 @@ type MintedEvidence = Extract<StoryRun["evidence"][number], { readonly _tag: "Mi
 type CallWithMeta = StoryRun["end"]["calls"][number];
 
 const collectMintedAttempts = (run: StoryRun, index: RunIndex) => {
-  const mints = (index.byKind.get("Minted") ?? []).flatMap((e) => (e._tag === "Minted" ? [e] : []));
+  const mints = (index.byKind.get("Minted") ?? []).flatMap((e) =>
+    Predicate.isTagged(e, "Minted") ? [e] : [],
+  );
 
   const putIds = run.steps.flatMap((step) =>
-    step._tag === "world"
+    Step.$is("world")(step)
       ? step.words.flatMap((w) =>
-          w._tag === "stored" ? (w.text.match(/att-[\da-f]+-\d+/gu) ?? []) : [],
+          Predicate.isTagged(w, "stored") ? (w.text.match(/att-[\da-f]+-\d+/gu) ?? []) : [],
         )
       : [],
   );
@@ -296,18 +299,19 @@ const START_TAGS = new Set(["Published", "Unparked", "Ended", "Reported"]);
 
 const startsWindow = (e: StoryRun["evidence"][number], current: boolean) => {
   const startsInstance =
-    e._tag === "Turn" && e.steps.some((s) => s._tag === "Start" || s._tag === "Thaw");
+    Predicate.isTagged(e, "Turn") &&
+    e.steps.some((s) => Predicate.isTagged(s, "Start") || Predicate.isTagged(s, "Thaw"));
 
-  if (e._tag === "Incarnated" || startsInstance) return true;
+  if (Predicate.isTagged(e, "Incarnated") || startsInstance) return true;
 
   return START_TAGS.has(e._tag) ? current : false;
 };
 
 const unparkedBreakAt = (run: StoryRun, e: StoryRun["evidence"][number], n: number) => {
-  if (e._tag !== "Unparked") return [];
+  if (!Predicate.isTagged(e, "Unparked")) return [];
 
   const traceEv = run.trace.events.find(
-    (ev) => ev.record._tag === "Runtime" && ev.record.evidence === e,
+    (ev) => Predicate.isTagged(ev.record, "Runtime") && ev.record.evidence === e,
   );
 
   return [

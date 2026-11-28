@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Predicate, Schema } from "effect";
 import type { Bench } from "./declare.ts";
 import { NOT_RUN, type Options, TIERS, TIMED_OUT, tierOf } from "./options.ts";
 import { FailedReport, Report, TimedOutReport } from "./report.ts";
@@ -228,9 +228,9 @@ const workerRun = Effect.fn("workerRun")(function* (
 
 // One bench's reports from its workers: the first failure, or workers that did different work.
 const gather = (reports: ReadonlyArray<Report>) => {
-  const runs = reports.flatMap((r) => (r._tag === "Done" ? [r] : []));
+  const runs = reports.flatMap((r) => (Predicate.isTagged(r, "Done") ? [r] : []));
   const work = new Set(runs.map((r) => `${countersText(r.counters)}|${countersText(r.shape)}`));
-  const failed = reports.flatMap((r) => (r._tag === "Done" ? [] : [r.problem]));
+  const failed = reports.flatMap((r) => (Predicate.isTagged(r, "Done") ? [] : [r.problem]));
 
   if (work.size > 1) failed.push(`the workers did different work: ${[...work].join(" / ")}`);
 
@@ -271,7 +271,7 @@ export const measure = Effect.fn("measure")(function* (
   const complete = (reports: ReadonlyArray<Report>, id: string) => {
     const own = reports.filter((r) => r.id === id);
 
-    return capped.any && own.filter((r) => r._tag === "Done").length < batch.workers
+    return capped.any && own.filter((r) => Predicate.isTagged(r, "Done")).length < batch.workers
       ? [...own, ...notRun([id])]
       : own;
   };

@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import { type Done, Report } from "./report.ts";
 
 /**
@@ -80,7 +80,9 @@ const sharedStartup = (spawned: ReadonlyArray<Spawned>) =>
   spawned
     .filter((s) => s.benches.length > 1)
     .reduce((total, s) => {
-      const firsts = s.reports.flatMap((r) => (r._tag === "Done" ? [of(r, "startedAt")] : []));
+      const firsts = s.reports.flatMap((r) =>
+        Predicate.isTagged(r, "Done") ? [of(r, "startedAt")] : [],
+      );
 
       return total + (firsts.length === 0 ? 0 : Math.min(...firsts));
     }, 0);
@@ -99,7 +101,8 @@ export const timingLines = (spawned: ReadonlyArray<Spawned>, runMs: number) => {
 
   for (const s of spawned)
     for (const r of s.reports)
-      if (r._tag === "Done") byBench.set(r.id, [...(byBench.get(r.id) ?? []), entryOf(s, r)]);
+      if (Predicate.isTagged(r, "Done"))
+        byBench.set(r.id, [...(byBench.get(r.id) ?? []), entryOf(s, r)]);
 
   const lines = [...byBench.entries()]
     .map(([id, entries]) => lineOf(id, entries))

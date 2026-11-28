@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import type { Story, StoryRun } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import type { Subject } from "../declare.ts";
 import { timeStory, type TurnRecord } from "../time.ts";
 
@@ -40,7 +41,7 @@ export const storySubject = async (story: Story<string>) => {
       };
     },
     proof: async () => {
-      const turns = (await tested()).evidence.filter((e) => e._tag === "Turn");
+      const turns = (await tested()).evidence.filter(Evidence.$is("Turn"));
       const [timed] = await timeStory(story, 1);
       const got = (timed?.turns ?? []).map(turnText).join("\n");
       const want = turns.map(turnText).join("\n");
@@ -56,7 +57,7 @@ export const storySubject = async (story: Story<string>) => {
 
       return {
         steps: story.steps.length,
-        turns: run.evidence.filter((e) => e._tag === "Turn").length,
+        turns: run.evidence.filter(Evidence.$is("Turn")).length,
         actors: run.end.inspection.actors.length,
       };
     },

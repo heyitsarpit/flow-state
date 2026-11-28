@@ -5,7 +5,9 @@ import { Busy, CardDeclined, Intent, NoResponse, Order, ServerError } from "../s
 const Challenge = Schema.TaggedStruct("Challenge", {});
 const LandThenFail = Schema.TaggedStruct("LandThenFail", {});
 
-const Turn = Schema.Union([Busy, CardDeclined, Challenge, LandThenFail]);
+const Turn = Schema.toTaggedUnion("_tag")(
+  Schema.Union([Busy, CardDeclined, Challenge, LandThenFail]),
+);
 
 // The endpoints a crash control can name: each one below.
 const Crashable = Schema.Literals([
@@ -52,13 +54,13 @@ const confirm = (truth: Truth, intentId: string, key: string) => {
   if (next === undefined)
     return { truth: capture(truth, intentId, key), exit: Exit.succeed(captured) };
 
-  if (next._tag === "Challenge")
+  if (Turn.isAnyOf(["Challenge"])(next))
     return {
       truth: { ...rest, intents: { ...rest.intents, [intentId]: "requires_action" } },
       exit: Exit.succeed({ status: "requires_action", clientSecret: "cs" }),
     };
 
-  if (next._tag === "LandThenFail")
+  if (Turn.isAnyOf(["LandThenFail"])(next))
     return {
       truth: capture(rest, intentId, key),
       exit: Exit.fail(ServerError.make({})),

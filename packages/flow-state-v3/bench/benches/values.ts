@@ -1,7 +1,7 @@
 import { Option, Result } from "effect";
 import type { Story } from "../../src/host/testing/index.ts";
 import type { App } from "../../src/index.ts";
-import { InternalsId } from "../../src/host/internals.ts";
+import { Evidence, InternalsId } from "../../src/host/internals.ts";
 import { compiledOf } from "../../src/host/internals.ts";
 
 type Walk = (typeof WALKS)[number];
@@ -36,7 +36,7 @@ const memoriesOf = async (app: App, story: Story<string>) => {
   const last = new Map<string, Pair[]>();
 
   for (const e of run.evidence) {
-    if (e._tag !== "Published") continue;
+    if (!Evidence.$is("Published")(e)) continue;
     const memory = e.memory;
 
     const pairs = (fields.get(e.actor.machine) ?? []).flatMap((f) =>

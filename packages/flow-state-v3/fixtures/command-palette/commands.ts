@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Option, Predicate, Schema } from "effect";
 
 /**
  * One command: its value (its key), its label and search keywords, its shortcuts, whether it is
@@ -140,9 +140,9 @@ const scoreOf = (scores: Ranking, query: string) => (c: Command) => {
 };
 
 const inEntry = (e: Entry) => {
-  if (e._tag === "Group") return e.items;
+  if (Predicate.isTagged(e, "Group")) return e.items;
 
-  return e._tag === "Command" ? [e] : [];
+  return Predicate.isTagged(e, "Command") ? [e] : [];
 };
 
 /**
@@ -191,7 +191,7 @@ const byScore = (a: Scored, b: Scored) => b.score - a.score || a.at - b.at;
 const tidy = (entries: ReadonlyArray<Entry>) =>
   entries.filter(
     (e, i) =>
-      e._tag !== "Separator" ||
+      !Predicate.isTagged(e, "Separator") ||
       (i > 0 && i < entries.length - 1 && entries[i + 1]?._tag !== "Separator"),
   );
 
@@ -214,9 +214,14 @@ const scoredGroup = (g: Group, score: (c: Command) => number, at: number) => {
 };
 
 const scoredEntry = (score: (c: Command) => number) => (entry: Entry, at: number) => {
-  if (entry._tag === "Group") return scoredGroup(entry, score, at);
+  if (Predicate.isTagged(entry, "Group")) return scoredGroup(entry, score, at);
 
-  return { entry, score: entry._tag === "Command" ? score(entry) : 1, at, moved: false };
+  return {
+    entry,
+    score: Predicate.isTagged(entry, "Command") ? score(entry) : 1,
+    at,
+    moved: false,
+  };
 };
 
 /**
@@ -227,11 +232,13 @@ const scoredEntry = (score: (c: Command) => number) => (entry: Entry, at: number
 export const ranked = (entries: ReadonlyArray<Entry>, query: string, scores: Ranking) => {
   if (query.trim() === "") return entries;
   const all = entries.map(scoredEntry(scoreOf(scores, query)));
-  const kept = all.filter((s) => s.entry._tag !== "Separator" && s.score > 0);
+  const kept = all.filter((s) => !Predicate.isTagged(s.entry, "Separator") && s.score > 0);
   const sorted = kept.toSorted(byScore);
   const moved = all.some((s) => s.moved) || sorted.some((s, i) => s !== kept[i]);
 
   if (moved) return sorted.map((s) => s.entry);
 
-  return tidy(all.filter((s) => s.entry._tag === "Separator" || s.score > 0).map((s) => s.entry));
+  return tidy(
+    all.filter((s) => Predicate.isTagged(s.entry, "Separator") || s.score > 0).map((s) => s.entry),
+  );
 };

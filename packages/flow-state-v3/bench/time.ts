@@ -1,4 +1,4 @@
-import type { Evidence } from "../src/host/inspect.ts";
+import { Evidence } from "../src/host/internals.ts";
 import type { Story } from "../src/host/testing/index.ts";
 
 /**
@@ -15,7 +15,7 @@ type Timed = {
   readonly sent: number;
 };
 
-const isTurn = (evidence: Evidence) => evidence._tag === "Turn";
+const isTurn = (evidence: Evidence) => Evidence.$is("Turn")(evidence);
 
 /**
  * Runs a Story through `run()` a fixed number of times, one after another, and times each run.
@@ -41,7 +41,7 @@ export const timeStory = async (story: Story<string>, times: number) => {
       ms,
       turns: run.evidence.filter(isTurn),
       evidence: run.evidence.length,
-      sent: run.evidence.filter((e) => e._tag === "Sent").length,
+      sent: run.evidence.filter(Evidence.$is("Sent")).length,
     });
   }
 
