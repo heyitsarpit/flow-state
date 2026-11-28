@@ -1889,8 +1889,8 @@ export const startRun = <Names extends string>(
     if (death.lostAcked !== undefined) store.lostAcked(open, death.lostAcked);
     store.buried(open);
     page.listeners.clear();
-    page.onlineListeners.clear();
     page.showListeners.clear();
+    page.onlineListeners.clear();
     release(open);
     setLife(page.tab.name, "Gone");
   };

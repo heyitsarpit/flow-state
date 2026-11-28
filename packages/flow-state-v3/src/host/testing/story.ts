@@ -36,6 +36,7 @@ import {
   type Inflight,
   isTab,
   type PageTransition,
+  persistedOf,
   scriptFault,
   Step,
   StepData,
@@ -702,7 +703,7 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
         (given: Tab | PageTransition = PLAIN, more: PageTransition = PLAIN) => {
           const { tab, options } = page(given, more);
 
-          return next(StepData.hide({ tab, persisted: options.persisted }));
+          return next(StepData.hide({ tab, persisted: persistedOf(options) }));
         },
       ),
       show: entry(
@@ -710,7 +711,7 @@ export const storyOf = <Ds extends AnyDefinition = AnyDefinition, RuleIds extend
         (given: Tab | PageTransition = PLAIN, more: PageTransition = PLAIN) => {
           const { tab, options } = page(given, more);
 
-          return next(StepData.show({ tab, persisted: options.persisted }));
+          return next(StepData.show({ tab, persisted: persistedOf(options) }));
         },
       ),
       freeze: entry("Story.freeze", (tab = DEFAULT_TAB) => next(StepData.freeze({ tab }))),

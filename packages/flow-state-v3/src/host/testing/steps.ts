@@ -1,4 +1,4 @@
-import { Data, Option, Result, Schema, type Duration } from "effect";
+import { Data, Option, Predicate, Result, Schema, type Duration } from "effect";
 import { intakeWithCause, readShallowFields } from "../../core/intake.ts";
 import type { StorageReason } from "../../core/catalog.ts";
 import { type Finding, invalid, refuseWithCause } from "../../error.ts";
@@ -372,17 +372,17 @@ export const Step = {
       options: Partial<Omit<Extract<Step, { readonly _tag: "reload" }>, "_tag">> = {},
     ) => reloadStepOf(options),
   ),
-  hide: builder(
+  hide: entry(
     "Step.hide",
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab and a plain hide
     (tab: Tab = DEFAULT_TAB, transition: PageTransition = { persisted: false }) =>
-      StepData.hide({ tab, persisted: transition.persisted }),
+      StepData.hide({ tab, persisted: persistedOf(transition) }),
   ),
-  show: builder(
+  show: entry(
     "Step.show",
     // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the page word's default tab and a plain show
     (tab: Tab = DEFAULT_TAB, transition: PageTransition = { persisted: false }) =>
-      StepData.show({ tab, persisted: transition.persisted }),
+      StepData.show({ tab, persisted: persistedOf(transition) }),
   ),
   checkpoint: entry("Step.checkpoint", StepData.checkpoint),
   $is: entry("Step.$is", StepData.$is),
@@ -409,6 +409,13 @@ export const Step = {
  * ```
  */
 export type PageTransition = { readonly persisted: boolean };
+
+/**
+ * Whether a page transition a Story word was handed is persisted: only `persisted: true` is.
+ */
+// FLOW_STATE_ALLOW_UNKNOWN: a transition as a caller handed it, read before it is trusted.
+export const persistedOf = (transition: unknown) =>
+  Predicate.hasProperty(transition, "persisted") && transition.persisted === true;
 
 /**
  * A run's fault of its script, not of the app: it rejects `run()` before any verdict.
