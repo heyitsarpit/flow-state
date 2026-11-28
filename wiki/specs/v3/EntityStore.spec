@@ -93,7 +93,8 @@ requirements
                 records. Ordering requires full primaryKey tie-breakers (allowing byCodeUnits on primaryKey tails only),
                 forbids version fields, checks finite numbers, valid Dates, booleans, and key fields (forbidding
                 non-PK strings), skips null/non-finite/Date ties silently, and downgrades confirmed ordering conflicts
-                to server-ranked with HiddenOrder evidence.
+                to server-ranked with HiddenOrder evidence. A list is ordered by `.orderBy`, unordered by
+                `.unordered()`, and server-ranked otherwise (Q8).
 
     R8  Conservative, bounded, non-cascading repair
         source  @plan.EntityDomains.O1, @plan.EntityDomains.O5.
@@ -216,21 +217,24 @@ open
         Reverse: serialize all repairs with `repairSlots = 1`.
         outcome  A: `RuntimeDefaults.repairSlots = 4`, `RuntimeDefaults.forcedRepairMaxAsks = 3`.
 
-    Q7  **An unbound sent hold yields to a waiting write?** [open: 2026-11-28; recommend A] @plan.EntityDomains.O1 says 
-        an unbound sent hold (a `Held` lane of an identity no live actor binds) yields once
-        a ready write waits behind it on a record: released, `unknown { Abandoned }` parked for whoever adopts the
-        identity, its mark given up. The Spec said nothing, so a waiter behind an overdue forced repair waits until
-        news. A: yield as the Plan says (new reason `Abandoned`). B: no yield; the waiter waits for the forced repair
-        or news. Recommended: A, since B can stall a live actor's write behind a forgotten identity. Until decided,
-        `RecordQueueTable` has no yield row, I12 reads as written, and the requirements pin neither reading.
+    Q7  **An unbound sent hold yields to a waiting write** [decided: agent orchestrator 2026-11-28]: an unbound sent 
+        hold (a `Held` lane of an identity no live actor binds) yields once a ready write waits behind it on a record:
+        it is released, its ending `unknown { Abandoned }` (a new `Unknown` reason) is parked for whoever adopts the
+        identity, and its uncertain mark stays, as @plan.EntityDomains.O1 says: the record reads uncertain until a
+        read asked after the yield lands (`MarkTable`). `RecordQueueTable` has the row.
+        Why: the server may have applied that write, so the record keeps saying uncertain until a fresh read, and a
+        live write never stalls behind a forgotten identity.
+        Reverse: no yield; the waiter waits for the forced repair or news.
+        outcome  A: yield, `unknown { Abandoned }` parked, the mark stays.
 
-    Q8  **How does a list read say it is unordered?** [open: 2026-11-28; recommend A] The repair rules name ordered, 
-        unordered and server-ranked lists (`ThreeValuedWhereAndRepair` 2-4), and `.orderBy` and
-        `.unaffectedBy` say two of them, but no builder says "unordered". A: a list with no `.orderBy` is
-        server-ranked (it repairs on any field change, the safe default) and a new `.unordered()` says it repairs
-        only on enter or leave. B: a list with no `.orderBy` is unordered and server-ranked needs `.unaffectedBy`
-        or `serverMatches`. Recommended: A, since B under-repairs a list whose order the author forgot. Until
-        decided, the step-12 fixtures declare no unordered list and the requirements pin neither reading.
+    Q8  **A list with no `.orderBy` is server-ranked; `.unordered()` says unordered** 
+        [decided: agent orchestrator 2026-11-28]: `.orderBy` makes an ordered list; a new `.unordered()` makes an
+        unordered one, repairing only on enter or leave (`ThreeValuedWhereAndRepair` 2); a list with neither is
+        server-ranked, repairing on any field change (4), narrowed by `.unaffectedBy`. `.unordered()` with
+        `.orderBy` or `.unaffectedBy`, or on a `.one` read, is refused.
+        Why: an author who forgets `.orderBy` gets the safe behaviour.
+        Reverse: no `.orderBy` means unordered, and server-ranked needs `.unaffectedBy`.
+        outcome  A: no `.orderBy` is server-ranked; `.unordered()` is new.
 
 model
     WorldAdditions = pure EntityStore state, nested indexes, and Mark.Entity extensions in World
@@ -407,7 +411,7 @@ invariants
         nextCursor === null, and swap atomically. [@R8]
 
     I12  Bounded forced repair and persistent uncertainty: unknown write holds hold RecordQueue until boot or turn 
-         forced repair settles, or the head is released or forgotten (`RecordQueueTable`) (never releasing if
+         forced repair settles, or the head is released, forgotten or yields (`RecordQueueTable`) (never releasing if
         slot-0 is actively WaitRecord or !Phase.$is("Held")(head.phase) — Acknowledging/Unsent/Withdrawing/
         Recapturing/Resending/OnWire/Cancelling), ask up to forcedRepairMaxAsks (3) before RepairOverdue,
         and clear only on retry or guarded proof past basedOn. [@R9]
@@ -702,7 +706,9 @@ algorithm
         Held (dormant identity)   boot, not adopted                     a dormant claim: uncertain on its record (I7)
             but holds no queue and asks no repair; at adoption it is restored as the reload row says.
         any                       disposal end                          cleared with the World.
-        No row yields an unbound hold to a waiter until Q7 is decided.
+        Held, unbound (no live    a ready write waits behind it on a    released (Q7): entries freed at once, its
+            actor binds the identity) record ending `unknown { Abandoned }` parked for whoever
+            adopts the identity, its claims kept until its forced repair settles (R2), its mark stays (`MarkTable`).
 
     ForcedRepairTable = `world.forcedRepairs` per record (owner: `core/entity-store.ts`)
         [decided: agent requirements 2026-11-28]. Why: interrupted asks counted as failures (three pagehides gave a
@@ -743,7 +749,7 @@ algorithm
         Held                    its own Attempt succeeds                       removed.
         Held                    a read, forced repair, failure, StillUnknown,  unchanged.
             a later write's success, a frame, time.
-        Held                    release, ignore, a cancel's end, forget        Held { givenUpAt: now }: uncertain, and
+        Held                    release, ignore, a cancel's end, forget, yield Held { givenUpAt: now }: uncertain, and
             asks one read (a running forced repair serves).
         Held { givenUpAt: s }   a read or repair asked at or after s lands,    Quiet: unconfirmed on the fields its
             the forced repair running at s lands, or a later success           prediction touched.
@@ -837,7 +843,8 @@ composition
             lanes/claims/queues, `retargetHeldLane` re-owners claims/marks/queues, `disposal.ts#started()` stops new
             `ForcedRepair` `Lookup`s / clears `RepairHeap` / clears `Alarm.CollectEntity` while `disposal.ts#end()`
             clears `world.entities` / `claimsByRecord` / `recordQueues` / `marksByRecord`, `CollectEntity` drift
-            parity, add `"ModuleDisabled"` to `Decline`.
+            parity, add `"ModuleDisabled"` to `Decline` and `Abandoned` to `Unknown` (Q7; `Flow.Unknown`'s pins in
+            `tests/types/operations-endings.test-d.ts` gain both).
         - `Streams` / `evidence-of.ts` & `evidence.ts`: widen `Act.InvalidUpdate` & `CleanupOf` target for
             `StoreListen` without `ActorId`, handle `delivers: "every"` + `MissedTag` including `Lost`.
         - `Streams` / `stream-deliver.ts` & `streams.ts`: a `StoreListen` chunk, gap, failure or close calls

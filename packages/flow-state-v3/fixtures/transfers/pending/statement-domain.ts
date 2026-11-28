@@ -4,6 +4,7 @@ import {
   actorRef,
   app,
   definition,
+  and,
   domain,
   eq,
   Flow,
@@ -34,6 +35,20 @@ export const statementPage = resource({
   staleTime: "1 minute",
   gcTime: "10 minutes",
   lookup: (input) => StatementApi.use((api) => api.page(input)),
+});
+
+/**
+ * An account's transfers to one payee: a set the bank returns in no order.
+ */
+export const payeeTransfers = resource({
+  id: "Bank/payeeTransfers",
+  input: { account: Schema.String, payee: Schema.String },
+  output: Schema.Array(Transfer.Record),
+  key: ["account", "payee"],
+  services: [StatementApi],
+  staleTime: "1 minute",
+  gcTime: "10 minutes",
+  lookup: (input) => StatementApi.use((api) => api.byPayee(input)),
 });
 
 /**
@@ -87,7 +102,8 @@ export const cancelScheduled = transaction({
 });
 
 /**
- * What the statement's operations mean for its transfers: an account's pages newest first, one
+ * What the statement's operations mean for its transfers: an account's pages newest first, its
+ * transfers to one payee as a set that repairs only when a transfer joins or leaves it, one
  * transfer (gone once cancelled elsewhere), an amount edit predicted on the transfer, and a cancel
  * that hides it at once and leaves a tombstone at the version the bank gives.
  */
@@ -97,6 +113,12 @@ export const BankStatement = domain("Bank", {
     .where(({ record, input }) => eq(record.account, input.account))
     .orderBy(statementOrder)
     .pagedBy("cursor", ({ output }) => output.nextCursor),
+  payee: read(payeeTransfers)
+    .list(Transfer, ({ output }) => output)
+    .where(({ record, input }) =>
+      and(eq(record.account, input.account), eq(record.payee, input.payee)),
+    )
+    .unordered(),
   transfer: read(transferById)
     .one(Transfer)
     .byKey(({ input }) => ({ id: input.id }))
@@ -120,6 +142,7 @@ export const Statement = definition({
   states: ["SHOWN"],
   events: {
     More: {},
+    ShowPayee: { payee: Schema.String },
     Open: { id: Schema.String },
     Edit: { id: Schema.String, cents: Schema.Number },
     RetryEdit: { id: Schema.String },
@@ -138,6 +161,7 @@ export const Statement = definition({
   },
   memory: {
     account: Flow.input(Schema.String),
+    payee: Flow.initial(Schema.String, ""),
     opened: Flow.initial(Schema.String, ""),
     error: Flow.initial(Schema.String, ""),
   },
@@ -175,11 +199,15 @@ export const StatementMachine = machine(Statement, ({ S, O }) => ({
     SHOWN: {
       activities: [
         O.Bank.statement.subscribe(({ memory }) => ({ account: memory.account, cursor: null })),
+        O.Bank.payee.subscribe(({ memory }) => ({ account: memory.account, payee: memory.payee }), {
+          when: ({ memory }) => memory.payee !== "",
+        }),
       ],
     },
   },
   on: {
     More: { actions: [O.Bank.statement.more(({ memory }) => ({ account: memory.account }))] },
+    ShowPayee: { updateMemory: ({ event }) => ({ payee: event.payee }) },
     Open: { actions: [O.Bank.transfer.lookup(({ event }) => ({ id: event.id }))] },
     Edit: {
       actions: [O.Bank.editScheduled.commit(({ event }) => ({ id: event.id, cents: event.cents }))],

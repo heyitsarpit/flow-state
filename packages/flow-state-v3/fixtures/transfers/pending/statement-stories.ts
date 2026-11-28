@@ -112,6 +112,24 @@ export const reversalFailed = Story.app(bankStatementSetup, {
   .checkpoint("restored");
 
 /**
+ * Story: the transfers to one payee, a set: a new amount on one of them repairs nothing, since the
+ * set's condition reads no amount; a cancelled one leaving the set repairs it.
+ */
+export const payeeSet = Story.app(bankStatementSetup, {
+  id: "transfers/payee-set",
+  fixtures,
+  runRules,
+})
+  .world(Statements.schedule({ account: "acct-1", count: 10 }))
+  .ensure(statement)
+  .send(statement, Statement.E.ShowPayee({ payee: "payee 1" }))
+  .checkpoint("shown")
+  .send(statement, Statement.E.Edit({ id: "acct-1-t1", cents: 4321 }))
+  .checkpoint("edited")
+  .send(statement, Statement.E.Cancel({ id: "acct-1-t6" }))
+  .checkpoint("cancelled");
+
+/**
  * Generated sample seed for the statement domain: pages, opens, edits and cancels, with lost and
  * refused answers and another device's changes.
  */

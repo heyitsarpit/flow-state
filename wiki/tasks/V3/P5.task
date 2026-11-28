@@ -415,6 +415,27 @@ tasks
                write, the actor unmounts and ends by grace, the oldest same-input sibling adopts the Held lane; the
                record stays uncertain across the handover and the adopter's retry succeeding ends the mark. No new
                Story word.
+        comment     2026-11-28T02:35:39Z
+            Requirements fix round 2 → re-review: three blockers fixed and Q7/Q8 recorded; 116 red Stories
+            (`FLOW_PENDING=1` 0/116, each for a missing word), type tests 272/272, `nub run check` 0/0, pending lint
+            clean of non-type rules.
+
+            1. R2 pin (`step-order.test.ts`, give-up in the unknown's own handler): `lose` lets the server apply the +5,
+               the forced repair reads 105 at version 2, the released claim goes, t2's +7 on the wire replays: 112,
+               version 2, quiet, predicted.
+            2. ContestedField: Spec judge 2c names one outcome (tagged, logged): the stored value stays shown and the
+               first response asked after the contest settles it, counted once. The Story holds the refetch (100 while
+               contested), then shows the server's 300 at version 2, one ContestedField.
+            3. T3 handover: a real home in `tests/pending/entities/held-lane-handover.test.ts`, driven by the existing
+               React binding (happy-dom) as `tests/react/react-adoption.test.ts` does: unmount, end by grace, the oldest
+               same-input sibling adopts; the record stays uncertain and the adopter's retry ends the mark. No new
+               Story word.
+            4. Q7 = A, Q8 = A as `[decided: agent orchestrator 2026-11-28]` in @spec.EntityStore (user to review),
+               logged. Q7: `RecordQueueTable` yield row, `unknown { Abandoned }` (new `Flow.Unknown` reason; the builder
+               updates `operations-endings.test-d.ts`), the mark stays uncertain until a read after the yield; Story of
+               the wrong ending `ledger/unbound-hold-yields` (disposed teller's held write, live write sent, Abandoned
+               told on adopt). Q8: no `.orderBy` is server-ranked, new `.unordered()`; transfers' payee set uses it
+               (`transfers/payee-set`), Stories for both kinds, two-sided PT7 pins for `.unordered()` and `Abandoned`.
     T27
         title       Multi-tab
         status      draft

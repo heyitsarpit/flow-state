@@ -64,7 +64,7 @@ export class CancelFailed extends Schema.TaggedError<CancelFailed>()("CancelFail
 }) {}
 
 /**
- * The statement service: pages, one transfer, a scheduled transfer's amount edited and a scheduled
+ * The statement service: pages, an account's transfers to one payee (in no order), one transfer, a scheduled transfer's amount edited and a scheduled
  * transfer cancelled, each change carrying its idempotency key and the version it expects.
  */
 export class StatementApi extends Context.Service<
@@ -73,6 +73,10 @@ export class StatementApi extends Context.Service<
     readonly page: (
       input: typeof StatementAt.Type,
     ) => Effect.Effect<typeof StatementPage.Type, NoAnswer>;
+    readonly byPayee: (input: {
+      readonly account: string;
+      readonly payee: string;
+    }) => Effect.Effect<ReadonlyArray<typeof Transfer.Record.Type>, NoAnswer>;
     readonly transfer: (input: {
       readonly id: string;
     }) => Effect.Effect<typeof Transfer.Record.Type, TransferGone | NoAnswer>;

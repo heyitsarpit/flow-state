@@ -203,7 +203,7 @@ export const Teller = definition({
   internalEvents: {
     Adjusted: { account: Schema.String, balance: Schema.Number },
     AdjustRefused: { reason: Schema.String },
-    AdjustUnsure: Flow.uncertain({ account: Schema.String }),
+    AdjustUnsure: Flow.uncertain({ account: Schema.String, reason: Schema.String }),
     Transferred: {},
     TransferUnsure: Flow.uncertain({}),
     Gone: { id: Schema.String },
@@ -215,6 +215,7 @@ export const Teller = definition({
     followUp: Flow.initial(Schema.Boolean, false),
     onUnsure: Flow.initial(Schema.Literals(["tell", "retry", "giveUp"]), "tell"),
     log: Flow.initial(Schema.Array(Schema.String), []),
+    reasons: Flow.initial(Schema.Array(Schema.String), []),
   },
   operations: ({ E }) => ({
     Ledger: Ledger.outcomes({
@@ -222,7 +223,10 @@ export const Teller = definition({
       adjust: {
         success: E.Adjusted.from((a) => ({ account: a.id, balance: a.balance })),
         failure: { Refused: E.AdjustRefused.from((e) => ({ reason: e.reason })) },
-        unknown: E.AdjustUnsure.from((_, { input }) => ({ account: input.account })),
+        unknown: E.AdjustUnsure.from((u, { input }) => ({
+          account: input.account,
+          reason: u._tag,
+        })),
       },
       transfer: {
         success: E.Transferred,
@@ -233,7 +237,10 @@ export const Teller = definition({
       closeAccount: {
         success: Flow.ignore,
         failure: { Refused: Flow.ignore },
-        unknown: E.AdjustUnsure.from((_, { input }) => ({ account: input.account })),
+        unknown: E.AdjustUnsure.from((u, { input }) => ({
+          account: input.account,
+          reason: u._tag,
+        })),
       },
     }),
   }),
@@ -290,16 +297,25 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
     AdjustUnsure: [
       {
         guard: [({ memory }) => memory.onUnsure === "retry"],
-        updateMemory: ({ memory, event }) => ({ log: [...memory.log, `unsure ${event.account}`] }),
+        updateMemory: ({ memory, event }) => ({
+          log: [...memory.log, `unsure ${event.account}`],
+          reasons: [...memory.reasons, event.reason],
+        }),
         actions: [O.Ledger.adjust.retry(({ event }) => ({ account: event.account }))],
       },
       {
         guard: [({ memory }) => memory.onUnsure === "giveUp"],
-        updateMemory: ({ memory, event }) => ({ log: [...memory.log, `unsure ${event.account}`] }),
+        updateMemory: ({ memory, event }) => ({
+          log: [...memory.log, `unsure ${event.account}`],
+          reasons: [...memory.reasons, event.reason],
+        }),
         actions: [O.Ledger.adjust.cancel(({ event }) => ({ account: event.account }))],
       },
       {
-        updateMemory: ({ memory, event }) => ({ log: [...memory.log, `unsure ${event.account}`] }),
+        updateMemory: ({ memory, event }) => ({
+          log: [...memory.log, `unsure ${event.account}`],
+          reasons: [...memory.reasons, event.reason],
+        }),
       },
     ],
     Gone: { updateMemory: ({ memory, event }) => ({ log: [...memory.log, `gone ${event.id}`] }) },

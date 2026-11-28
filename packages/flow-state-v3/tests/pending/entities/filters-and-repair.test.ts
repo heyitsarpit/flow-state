@@ -167,6 +167,56 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
     expect(searched).toHaveLength(2);
   });
 
+  it("ThreeValuedWhereAndRepair 2, Q8: an `.unordered()` set repairs only when a record joins or leaves it, never for a field its condition does not read", async () => {
+    const { payeeSet } = await import("../../../fixtures/transfers/pending/statement-stories.ts");
+    const { Statements } = await import("../../../fixtures/transfers/pending/statement-server.ts");
+
+    const run = await payeeSet.run();
+    const asked = (cut: typeof run.end) => cut.read(Statements.byPayee).length;
+
+    expect(asked(run.checkpoints.shown)).toBe(1);
+    expect(asked(run.checkpoints.edited)).toBe(1);
+    expect(asked(run.checkpoints.cancelled)).toBe(2);
+  });
+
+  it("ThreeValuedWhereAndRepair 4, Q8: a list with no `.orderBy` and no `.unordered()` is server-ranked and repairs on any field change", async () => {
+    const { Story } = await import("../../../src/host/testing/index.ts");
+    const { runRules } = await import("../../../fixtures/rules.ts");
+
+    const { kanbanCardsSetup, columnOf, ColumnCards } =
+      await import("../../../fixtures/kanban/pending/cards-domain.ts");
+
+    const { Cards, CardsFake } = await import("../../../fixtures/kanban/pending/cards-server.ts");
+    const { fakeCardEvents } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
+    const { BoardsFake } = await import("../../../fixtures/kanban/server/boards.ts");
+    const { BoardSocket } = await import("../../../fixtures/kanban/streams/board-events.ts");
+
+    const todo = columnOf("roadmap", "todo");
+
+    const run = await Story.app(kanbanCardsSetup, {
+      id: "kanban/search-server-ranked",
+      fixtures: [BoardsFake, CardsFake, fakeCardEvents.layer(BoardSocket)],
+      runRules,
+    })
+      .world(Cards.seed({ board: "roadmap", column: "todo", count: 4 }))
+      .ensure(todo)
+      .send(todo, ColumnCards.E.Search({ text: "Card" }))
+      .world(fakeCardEvents.live({ board: "roadmap" }, { proof: "ok" }))
+      .checkpoint("searched")
+      .world(
+        fakeCardEvents.emit(
+          { board: "roadmap" },
+          { seq: 50, cardId: "roadmap-todo-1", column: "done" },
+        ),
+      )
+      .checkpoint("changed")
+      .run();
+
+    expect(run.checkpoints.changed.read(Cards.search).length).toBe(
+      run.checkpoints.searched.read(Cards.search).length + 1,
+    );
+  });
+
   it("EntityStore I10: a repair's response updates copies and marks newly affected answers stale but starts no further lookup", async () => {
     const { cardPagesRepaired } = await import("../../../fixtures/kanban/pending/cards-stories.ts");
     const { Cards } = await import("../../../fixtures/kanban/pending/cards-server.ts");

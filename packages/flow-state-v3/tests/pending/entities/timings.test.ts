@@ -140,6 +140,37 @@ describe("a write's timings against the store (EntityStore RecordQueueTable, T4,
   });
 });
 
+describe("an unbound hold yields (EntityStore Q7, RecordQueueTable)", () => {
+  it("Story of the wrong ending, Q7: a live write never stalls behind an unbound hold; the hold yields, unknown { Abandoned } is told to the identity when it is adopted again, and the record stays uncertain", async () => {
+    const { ledgerStory, teller, Teller, Account, LedgerServer } = await import("./ledger.ts");
+
+    const run = await ledgerStory("ledger/unbound-hold-yields")
+      .ensure(teller("t1"))
+      .ensure(teller("t2"))
+      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .world(LedgerServer.account.never())
+      .world(LedgerServer.adjust.drop())
+      .send(teller("t1"), Teller.E.Adjust({ account: "a", by: 5 }))
+      .dispose(teller("t1"))
+      .send(teller("t2"), Teller.E.Adjust({ account: "a", by: 7 }))
+      .checkpoint("yielded")
+      .ensure(teller("t1"))
+      .checkpoint("adopted")
+      .run();
+
+    expect(run.checkpoints.yielded.read(LedgerServer.adjust).map((c) => c.input.by)).toEqual([
+      5, 7,
+    ]);
+    expect(run.checkpoints.yielded.entity(Account, { id: "a" })).toEqual(
+      expect.objectContaining({ uncertain: true }),
+    );
+    expect(run.checkpoints.adopted.read(teller("t1"))?.memory.reasons).toEqual([
+      "Outcome",
+      "Abandoned",
+    ]);
+  });
+});
+
 describe("forget, hide and reload mid-write (EntityStore RecordQueueTable)", () => {
   it("RecordQueueTable (WaitRecord, forget): forgetting the waiting teller removes its write before it is sent; the next writer goes after the holder", async () => {
     const { ledgerStory, teller, Teller, LedgerServer } = await import("./ledger.ts");

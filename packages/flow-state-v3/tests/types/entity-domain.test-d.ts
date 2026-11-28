@@ -274,6 +274,54 @@ describe("snapshot reads and the Story checkpoint (EntityStore R13, I16, I18, T1
   });
 });
 
+describe("`.unordered()` and the new unknown reason (EntityStore Q7, Q8, PT7)", () => {
+  it("Q8: `.unordered()` makes an unordered list; with `.orderBy` or on a `.one` read it is refused", () => {
+    // @ts-expect-error EntityStore builds entity; delete this line when it types
+    const Card = Root.entity({
+      id: "Types/Card",
+      fields: CardFields,
+      primaryKey: "id",
+      version: "revision",
+    });
+
+    // @ts-expect-error EntityStore builds Entity.order; delete this line when it types
+    const cardOrder = Card.order((card, { asc }) => [asc(card.position), asc(card.id)]);
+
+    // @ts-expect-error EntityStore builds read; delete this line when it types
+    const listed = Root.read(page).list(Card, ({ output }) => output.cards);
+
+    // @ts-expect-error EntityStore builds read.where; delete this line when it types
+    const filtered = listed.where(({ record, input }) =>
+      // @ts-expect-error EntityStore builds and; delete this line when it types
+      Root.and(Root.eq(record.board, input.board), Root.eq(record.column, input.column)),
+    );
+
+    const unordered = filtered.unordered();
+
+    expectTypeOf(unordered).toEqualTypeOf<
+      // @ts-expect-error EntityStore builds DomainReadEntry; delete this line when it types
+      Root.DomainReadEntry<"Types/cards", "Types/Card", typeof page, "unorderedList">
+    >();
+    // @ts-expect-error EntityStore builds read.unordered; delete this line when it types
+    expectTypeOf(unordered).not.toBeAny();
+
+    // INVERTED: // @ts-expect-error EntityStore Q8: an ordered list cannot also be unordered
+    void filtered.orderBy(cardOrder).unordered();
+    // INVERTED: // @ts-expect-error EntityStore Q8: a `.one` read has no order to drop
+    // @ts-expect-error EntityStore builds read; delete this line when it types
+    void Root.read(page).one(Card).unordered();
+  });
+
+  it("Q7: Flow.Unknown gains Abandoned, a reason with no payload", () => {
+    // @ts-expect-error EntityStore builds unknown { Abandoned }; delete this line when it types
+    expectTypeOf<Extract<Root.Flow.Unknown, { readonly _tag: "Abandoned" }>>().not.toBeNever();
+    // @ts-expect-error EntityStore builds unknown { Abandoned }; delete this line when it types
+    expectTypeOf<Extract<Root.Flow.Unknown, { readonly _tag: "Abandoned" }>>().toEqualTypeOf<{
+      readonly _tag: "Abandoned";
+    }>();
+  });
+});
+
 describe("domain property tests (EntityStore R13, T11; Plan EntityDomains O4)", () => {
   it("domainPropertyOptions gives the options propertyTest takes, erasing no type", () => {
     // @ts-expect-error EntityStore builds domainPropertyOptions; delete this line when it types

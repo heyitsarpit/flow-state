@@ -606,7 +606,8 @@ kamp.us for rows restored after a failure.
     `read(...).list`/`.one`/`.byKey` (R `transfers` domain); `predicts`, repair, `basedOn` (a pending transfer
     predicted); `.gone` tombstones (a cancelled scheduled transfer); `pagedBy`, `more` (statement pages). Red at
     requirements in `fixtures/transfers/pending/statement-*.ts`; `Statement` is shared, named by account, until a Story
-    can drive a local actor (@task.V3.T76); the POST_DELETE_FAILED finding is `transfers/reversal-failed`.
+    can drive a local actor (@task.V3.T76); the POST_DELETE_FAILED finding is `transfers/reversal-failed`; a
+    payee's transfers are the `.unordered()` set (`transfers/payee-set`).
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `notifications`). built:
     `bank/notifications-reconnect`, `bank/notifications-rewind`.
   - **step 16:** `inspect`, `trace.export`/`trace.import`, sinks, redaction (account numbers redacted).
@@ -1515,7 +1516,7 @@ kamp.us's optimistic lists, ui-sdk's menu, combobox and toast tests.
     `predicts`, repair, `basedOn` (T `moveCard` predicts); `.gone` tombstones (a card deleted by another user);
     `pagedBy`, `more` (`cards` pages). Red at requirements in `fixtures/kanban/pending/cards-*.ts`: `Board`'s
     `operations` and move call are the one edit; S3 reshaped to 8 boards over the cards domain and its ranked
-    search, sharing `Kanban/Card` (`kanban/cards-eight-boards`); an unordered list waits on @spec.EntityStore Q8.
+    search, sharing `Kanban/Card` (`kanban/cards-eight-boards`); the ranked search is the server-ranked list.
   - **step 11:** `stream` `delivers: "every"`, `position`, `catchUp` (S `boardEvents`); `Feed.multiplex`,
     `DuplicateSession`, `UnplacedStream` (one connection for every board). built: `kanban/board-events-multiplex`,
     `kanban/board-unplaced-table`, `kanban/board-duplicate-session`.

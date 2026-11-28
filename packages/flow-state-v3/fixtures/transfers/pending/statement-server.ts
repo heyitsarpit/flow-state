@@ -64,6 +64,17 @@ export const Statements = Fake.server("Statements", {
         };
       },
     }),
+    byPayee: Fake.call({
+      request: { account: Schema.String, payee: Schema.String },
+      success: Schema.Array(Transfer.Record),
+      failure: Schema.Never,
+      handle: (truth: StatementTruth, { account, payee }) => ({
+        truth,
+        exit: Exit.succeed(
+          Object.values(truth.transfers).filter((t) => t.account === account && t.payee === payee),
+        ),
+      }),
+    }),
     transfer: Fake.call({
       request: { id: Schema.String },
       success: Transfer.Record,
@@ -164,6 +175,7 @@ export const StatementFake = Layer.effect(
   Effect.map(Statements, (statements) =>
     StatementApi.of({
       page: (input) => statements.page(input),
+      byPayee: (input) => statements.byPayee(input),
       transfer: (input) => statements.transfer(input),
       edit: (input, { idempotencyKey, ifMatch }) =>
         statements.edit({ ...input, key: idempotencyKey, ifMatch: Option.getOrNull(ifMatch) }),
