@@ -171,10 +171,22 @@ export type EntityStoreState = {
   // Sent heads of forgotten identities, by their call: each holds its record queues until its
   // answer lands.
   readonly settling: ReadonlyMap<CallId, { readonly id: LaneId; readonly lane: Lane }>;
-  // The answers a repair runs on, at most `repairSlots`, and those waiting for a slot, in order.
-  readonly repairing: ReadonlySet<string>;
+  // The answers a repair runs on, at most `repairSlots`, by their first page's entry, and those
+  // waiting for a slot, in order.
+  readonly repairing: ReadonlyMap<string, RepairRun>;
   readonly repairWaiting: ReadonlyArray<string>;
   readonly rev: number;
+};
+
+/**
+ * One answer's running repair (`RepairChainTable`): the page entry asked now, which page of how
+ * many it is, and whether a change landed that restarts it from the first page.
+ */
+export type RepairRun = {
+  readonly asking: string;
+  readonly page: number;
+  readonly pages: number;
+  readonly restart: boolean;
 };
 
 /**
@@ -199,6 +211,8 @@ export type StoreCall = {
   readonly input: Values;
   readonly records: ReadonlyArray<EntityKey>;
   readonly asked: number;
+  // A paged answer's rebuild: the entry of the page asked, which takes its data.
+  readonly page: Option.Option<string>;
 };
 
 /**
@@ -214,7 +228,7 @@ export const emptyEntityStore = (): EntityStoreState => ({
   unechoed: new Map(),
   settling: new Map(),
   unheld: new Map(),
-  repairing: new Set(),
+  repairing: new Map(),
   repairWaiting: [],
   rev: 0,
 });

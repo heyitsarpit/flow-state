@@ -1,4 +1,4 @@
-import { Duration, Option, Predicate, Result, Schema } from "effect";
+import { Duration, Option, Predicate, Result, Schema, Struct } from "effect";
 import { Alarm } from "./alarms.ts";
 import { RuntimeDefaults } from "./defaults.ts";
 import { CallResult } from "./input.ts";
@@ -13,7 +13,7 @@ import type {
   Instruction,
 } from "./entity-meta.ts";
 import { evalWhere, fieldsRead } from "./entity-eval.ts";
-import type { EntryKey } from "./entry-view.ts";
+import { type EntryKey, entryKeyOf } from "./entry-view.ts";
 import { FieldPatch, Instruction as Instr } from "./entity-meta.ts";
 import { asItIs } from "./frozen.ts";
 import {
@@ -28,6 +28,7 @@ import {
   ForcedRepair,
   isEntityRecordKey,
   type QueueEntry,
+  type RepairRun,
   type StoreCall,
   savedEntityOf,
   savedEntityText,
@@ -36,6 +37,7 @@ import { compareEntityVersion, schemaEquivalent } from "./entity-version.ts";
 import {
   domainWriteOf,
   instructionKeys,
+  pagesOf,
   predictionsOf,
   recordView,
   registryOf,
@@ -94,6 +96,8 @@ export const makeEntityStore = (
   persistence: Persistence,
   wake: (lane: LaneId) => void,
   invalidate: (entry: EntryKey) => void,
+  // FLOW_STATE_ALLOW_UNKNOWN: a page's data is the read's own value.
+  writePage: (entry: EntryKey, value: unknown) => void,
 ) => {
   const registry = () => registryOf(tx.machines);
   const state = () => tx.world().entityStore;
@@ -366,6 +370,8 @@ export const makeEntityStore = (
         }),
       ),
     );
+
+    if (!source.repair) repairFor([{ entity: meta.id, ek, before: valuesOf(before), after: Option.none() }]);
   };
 
   /**
@@ -435,12 +441,12 @@ export const makeEntityStore = (
     if (read === undefined) return;
 
     // A repair's response updates records but repairs nothing more (zero cascade).
-    const repair = state().repairing.has(entry);
-
-    if (repair) repaired(entry);
+    const run = runAsking(entry);
 
     Option.map(outcome.value, (value) => readLanded(read, input, value, asked));
     Option.map(outcome.failure, (reason) => readFailed(read, input, reason, asked));
+
+    if (run !== undefined) repaired(run[0], run[1], read, input, outcome.value);
   };
 
   // ── repairs (`ThreeValuedWhereAndRepair`, `RepairChainTable`).
@@ -491,10 +497,31 @@ export const makeEntityStore = (
     return KINDS[read.kind]();
   };
 
-  // A base change's repairs: each placed answer it affects is invalidated, at most `repairSlots`
-  // at once; one already repairing gets its one trailing refetch from the entry's table.
+  // The entry a read's answer at an input is kept under, made by the read's own operation.
+  const entryOf = (read: DomainRead, input: Values) =>
+    Option.flatMap(Option.fromUndefinedOr(registry().readOps.get(read.contract)), (at) =>
+      Option.flatMap(
+        Option.fromUndefinedOr(tx.machines.get(at.machine)?.operations.get(at.operation)),
+        (op) =>
+          Option.map(op.walk.keyText(Struct.pick(input, op.keyFields)), (text) =>
+            entryKeyOf(read.contract, text),
+          ),
+      ),
+    );
+
+  // An answer's first page: a paged read's chain is repaired as one answer from it.
+  const firstPageOf = (read: DomainRead, key: EntryKey, input: Values) =>
+    Option.match(read.pagedBy, {
+      onNone: () => key,
+      onSome: ({ field }) => Option.getOrElse(entryOf(read, { ...input, [field]: null }), () => key),
+    });
+
+  // A base change's repairs: each placed answer it affects is repaired, at most `repairSlots` at
+  // once (`RepairChainTable`).
   const repairFor = (deltas: ReadonlyArray<Delta>) => {
     if (deltas.length === 0) return;
+
+    const due = new Set<EntryKey>();
 
     for (const [key, entry] of tx.world().entries) {
       const read = registry().reads.get(entry.contract);
@@ -509,13 +536,21 @@ export const makeEntityStore = (
       );
 
       if (deltas.some((d) => d.entity === read.entity.id && affects(read, entry.key, records, d)))
-        startRepair(key);
+        due.add(firstPageOf(read, key, entry.key));
     }
+
+    for (const key of due) startRepair(key);
   };
 
+  // A repair is due on an answer: one running gets its trailing refetch, or a paged rebuild starts
+  // again from page 1 once the page it asks lands; with no free slot it waits its turn.
   const startRepair = (key: EntryKey) => {
-    if (state().repairing.has(key)) {
-      invalidate(key);
+    const running = state().repairing.get(key);
+
+    if (running !== undefined) {
+      if (running.pages > 1)
+        set({ ...state(), repairing: new Map(state().repairing).set(key, { ...running, restart: true }) });
+      else invalidate(key);
 
       return;
     }
@@ -527,20 +562,93 @@ export const makeEntityStore = (
       return;
     }
 
-    set({ ...state(), repairing: new Set(state().repairing).add(key) });
+    const entry = tx.world().entries.get(key);
+    const read = entry === undefined ? undefined : registry().reads.get(entry.contract);
+    const pages =
+      entry === undefined || read === undefined
+        ? 1
+        : Math.max(1, pagesOf(tx.world(), tx.machines, read, entry.key).length);
+
+    set({
+      ...state(),
+      repairing: new Map(state().repairing).set(key, { asking: key, page: 1, pages, restart: false }),
+    });
     invalidate(key);
   };
 
-  // A repair's response landed: its slot frees for the oldest waiting repair.
-  const repaired = (key: EntryKey) => {
-    const repairing = new Set(state().repairing);
-    repairing.delete(key);
+  // A rebuild starts again from its first page.
+  const restartRun = (first: string, run: RepairRun) => {
+    set({
+      ...state(),
+      repairing: new Map(state().repairing).set(first, { ...run, asking: first, page: 1, restart: false }),
+    });
+    invalidate(first as EntryKey);
+  };
 
-    const [next, ...rest] = state().repairWaiting;
+  // A page after the first is asked by the store, placed or not: the chain it belongs to is held.
+  const askPage = (read: DomainRead, key: EntryKey) =>
+    Option.map(Option.fromUndefinedOr(tx.world().entries.get(key)), (entry) =>
+      Option.map(Option.fromUndefinedOr(registry().readOps.get(read.contract)), ({ machine, operation }) => {
+        const call = tx.mint("call");
+
+        tx.command(Command.Lookup({ call, machine, operation, input: entry.key }));
+        putCall(
+          call,
+          Option.some({
+            contract: read.contract,
+            input: entry.key,
+            records: [],
+            asked: tx.mintPosition(),
+            page: Option.some(key),
+          }),
+        );
+      }),
+    );
+
+  // The repair whose page an entry is: its first page's key and its run.
+  const runAsking = (entry: EntryKey) =>
+    [...state().repairing].find(([, run]) => run.asking === entry);
+
+  /**
+   * A page a repair asked landed or failed: the rebuild asks the next page, starts again from page
+   * 1 after a change, or settles at the last page, at a page with no next one, or at a failure,
+   * which leaves the previous chain stale.
+   */
+  // FLOW_STATE_ALLOW_UNKNOWN: a page's output is the contract's own.
+  const repaired = (first: string, run: RepairRun, read: DomainRead, input: Values, output: Option.Option<unknown>) => {
+    const next = Option.flatMap(output, (out) =>
+      Option.flatMap(read.pagedBy, ({ field, next: cursorOf }) =>
+        Option.flatMap(
+          Option.fromNullishOr(Result.getOrElse(Result.try(() => cursorOf.run({ output: out, input })), () => null)),
+          (cursor) => entryOf(read, { ...input, [field]: cursor }),
+        ),
+      ),
+    );
+
+    if (run.restart && Option.isSome(output)) {
+      restartRun(first, run);
+
+      return;
+    }
+
+    if (Option.isSome(next) && run.page < run.pages && tx.world().entries.has(next.value)) {
+      set({
+        ...state(),
+        repairing: new Map(state().repairing).set(first, { ...run, asking: next.value, page: run.page + 1 }),
+      });
+      askPage(read, next.value);
+
+      return;
+    }
+
+    const repairing = new Map(state().repairing);
+    repairing.delete(first);
+
+    const [waiting, ...rest] = state().repairWaiting;
 
     set({ ...state(), repairing, repairWaiting: rest });
 
-    if (next !== undefined) startRepair(next as EntryKey);
+    if (waiting !== undefined) startRepair(waiting as EntryKey);
   };
 
   // ── claims and record queues.
@@ -935,7 +1043,10 @@ export const makeEntityStore = (
         const call = tx.mint("call");
 
         tx.command(Command.Lookup({ call, machine, operation, input }));
-        putCall(call, Option.some({ contract, input, records: [ek], asked: tx.mintPosition() }));
+        putCall(
+          call,
+          Option.some({ contract, input, records: [ek], asked: tx.mintPosition(), page: Option.none() }),
+        );
       }),
     );
   };
@@ -1009,7 +1120,7 @@ export const makeEntityStore = (
           const asked = tx.mintPosition();
 
           tx.command(Command.Lookup({ call, machine, operation, input }));
-          putCall(call, Option.some({ contract, input, records: [ek], asked }));
+          putCall(call, Option.some({ contract, input, records: [ek], asked, page: Option.none() }));
           putForced(ek, Option.some(ForcedRepair.Asking({ asks, askedAt: asked })));
         }),
     });
@@ -1129,6 +1240,12 @@ export const makeEntityStore = (
 
     if (read === undefined) return true;
 
+    if (Option.isSome(asked.page)) {
+      pageSettled(asked.page.value as EntryKey, read, asked, result);
+
+      return true;
+    }
+
     CallResult.$match(result, {
       Success: ({ value }) => readLanded(read, asked.input, value, asked.asked),
       Failure: ({ reason }) => {
@@ -1147,6 +1264,28 @@ export const makeEntityStore = (
     });
 
     return true;
+  };
+
+  // A rebuilt page answered: its records installed and its entry written, then the rebuild goes on;
+  // a failure settles it, the previous chain stale; an interrupted page starts it again.
+  const pageSettled = (key: EntryKey, read: DomainRead, asked: StoreCall, result: CallResult) => {
+    const run = runAsking(key);
+
+    if (run === undefined) return;
+
+    const [first, current] = run;
+
+    CallResult.$match(result, {
+      Success: ({ value }) => {
+        readLanded(read, asked.input, value, asked.asked);
+        writePage(key, value);
+        repaired(first, current, read, asked.input, Option.some(value));
+      },
+      Failure: () => repaired(first, current, read, asked.input, Option.none()),
+      Unknown: () => repaired(first, current, read, asked.input, Option.none()),
+      Defect: () => repaired(first, current, read, asked.input, Option.none()),
+      Interrupted: () => restartRun(first, current),
+    });
   };
 
   const failedAsk = (asked: StoreCall) => {

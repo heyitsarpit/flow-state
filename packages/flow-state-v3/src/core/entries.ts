@@ -510,8 +510,16 @@ export const makeEntries = (
    */
   const invalidateEntry = (key: EntryKey) => apply(key, Cue.Invalidate());
 
+  /**
+   * The entity store rebuilt a page of a paged answer: the page's entry takes the landed data, as
+   * a commit's `writes` gives it.
+   */
+  // FLOW_STATE_ALLOW_UNKNOWN: a page's data is the read's own value.
+  const writePage = (key: EntryKey, value: unknown) => apply(key, Cue.Written({ value }));
+
   return {
     invalidateEntry,
+    writePage,
     lookup: slots.lookup,
     place,
     unplace,

@@ -76,6 +76,7 @@ export const step = (machines: Machines, world0: World, input: Input, env: Env) 
     persistence,
     (lane) => lanes.recordFree(lane),
     (entry) => entries.invalidateEntry(entry),
+    (entry, value) => entries.writePage(entry, value),
   );
   const entries = makeEntries(tx, ledger, persistence, store);
 

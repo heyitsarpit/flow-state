@@ -124,7 +124,7 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
       .ensure(teller("t1"))
       .send(teller("t1"), Teller.E.Watch({ branch: "north", min: 0 }))
       .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
-      .send(teller("t1"), Teller.E.Look({ id: "a" }))
+      .send(teller("t1"), Teller.E.WatchAccount({ id: "a" }))
       .checkpoint("looked")
       .world(
         fakeFeed.emit(
@@ -236,7 +236,7 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
 
     const run = await watching
       .world(fakeFeed.live({ branch: "north" }, { proof: "ok" }))
-      .world(LedgerServer.branch.hold({ times: 8 }))
+      .world(LedgerServer.branch.hold({ times: 5 }))
       .world(
         fakeFeed.emit(
           { branch: "north" },
@@ -317,13 +317,15 @@ describe("one answer's repair chain (EntityStore RepairChainTable)", () => {
     const { Cards, fakeCardEvents, story } = await pagedStory("kanban/rebuild-fails");
 
     const run = await story
-      .world(Cards.list.drop({ at: 2 }))
+      .world(Cards.list.hold())
       .world(
         fakeCardEvents.emit(
           { board: "roadmap" },
           { seq: 300, cardId: "roadmap-todo-5", column: "done" },
         ),
       )
+      .world(Cards.list.drop())
+      .world(Cards.list.release())
       .checkpoint("failed")
       .run();
 

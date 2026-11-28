@@ -211,6 +211,7 @@ export const Teller = definition({
   events: {
     Watch: { branch: Schema.String, min: Schema.Number },
     Look: { id: Schema.String },
+    WatchAccount: { id: Schema.String },
     LookTag: { id: Schema.String },
     Adjust: { account: Schema.String, by: Schema.Number },
     RetryAdjust: { account: Schema.String },
@@ -238,6 +239,7 @@ export const Teller = definition({
     min: Flow.initial(Schema.Number, 0),
     followUp: Flow.initial(Schema.Boolean, false),
     ranked: Flow.initial(Schema.String, ""),
+    watched: Flow.initial(Schema.String, ""),
     onUnsure: Flow.initial(Schema.Literals(["tell", "retry", "giveUp"]), "tell"),
     log: Flow.initial(Schema.Array(Schema.String), []),
     reasons: Flow.initial(Schema.Array(Schema.String), []),
@@ -282,6 +284,9 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
         O.Ledger.ranked.subscribe(({ memory }) => ({ branch: memory.ranked }), {
           when: ({ memory }) => memory.ranked !== "",
         }),
+        O.Ledger.account.subscribe(({ memory }) => ({ id: memory.watched }), {
+          when: ({ memory }) => memory.watched !== "",
+        }),
         O.Ledger.feed.subscribe(({ memory }) => ({ branch: memory.branch }), {
           when: ({ memory }) => memory.branch !== "",
         }),
@@ -292,6 +297,7 @@ export const TellerMachine = machine(Teller, ({ S, O }) => ({
     Watch: { updateMemory: ({ event }) => ({ branch: event.branch, min: event.min }) },
     FollowUp: { updateMemory: () => ({ followUp: true }) },
     WatchRanked: { updateMemory: ({ event }) => ({ ranked: event.branch }) },
+    WatchAccount: { updateMemory: ({ event }) => ({ watched: event.id }) },
     RetryOnUnsure: { updateMemory: () => ({ onUnsure: "retry" as const }) },
     GiveUpOnUnsure: { updateMemory: () => ({ onUnsure: "giveUp" as const }) },
     Close: { actions: [O.Ledger.closeAccount.commit(({ event }) => event)] },
