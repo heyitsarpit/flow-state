@@ -1,5 +1,7 @@
 import { Option, Predicate } from "effect";
+import { Evidence } from "../../src/host/internals.ts";
 import type { Batch, Rule, StoryRun } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { makeRule } from "./broken.ts";
 import { ownerText } from "./prefix.ts";
 
@@ -19,8 +21,8 @@ const placesOf = (run: StoryRun) => {
   const minted = new Map<string, number>();
 
   for (const { sequence, record } of run.trace.events)
-    if (record._tag === "Write") issued.push(sequence);
-    else if (record._tag === "Runtime" && record.evidence._tag === "Minted")
+    if (TraceRecord.$is("Write")(record)) issued.push(sequence);
+    else if (TraceRecord.$is("Runtime")(record) && Evidence.$is("Minted")(record.evidence))
       minted.set(record.evidence.attempt, sequence);
 
   return { issued, minted };
@@ -89,7 +91,7 @@ export const acknowledgedBeforeSent: Rule = makeRule("WriteAhead I15", (run) => 
   const { persisting, ackBatches, workBatches } = indexBatchRecords(batches);
 
   const owners = new Map(
-    run.evidence.flatMap((e) => (e._tag === "Minted" ? [[e.attempt, e.actor] as const] : [])),
+    run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [[e.attempt, e.actor] as const] : [])),
   );
 
   const { issued, minted } = placesOf(run);

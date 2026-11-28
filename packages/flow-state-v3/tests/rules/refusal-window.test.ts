@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { buildRunIndex } from "../../src/host/testing/index.ts";
 import { house } from "../../fixtures/home/app.ts";
 import { House } from "../../fixtures/home/machines/house.ts";
@@ -17,8 +18,8 @@ describe("a refused turn after a committed one is judged on its own (Turn I14; S
       .send(house, House.E.StartVacation({ until: 2 ** 31 }))
       .run();
 
-    const refusal = run.evidence.findLastIndex((e) => e._tag === "Issue");
-    const published = run.evidence.findIndex((e, n) => n > refusal && e._tag === "Published");
+    const refusal = run.evidence.findLastIndex(Evidence.$is("Issue"));
+    const published = run.evidence.findIndex((e, n) => n > refusal && Evidence.$is("Published")(e));
     const without = run.evidence.filter((_, n) => n !== published);
     const brokenRun = { ...run, evidence: without };
 

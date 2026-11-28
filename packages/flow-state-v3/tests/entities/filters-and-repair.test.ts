@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../src/host/testing/index.ts";
 import { millis } from "./views.ts";
@@ -91,7 +92,7 @@ describe("three-valued conditions (EntityStore R7, I19, T6)", () => {
       .checkpoint("listed")
       .run();
 
-    expect(run.evidence.filter((e) => e._tag === "HiddenOrder")).toEqual([
+    expect(run.evidence.filter((e) => Evidence.$is("HiddenOrder")(e))).toEqual([
       expect.objectContaining({ records: expect.arrayContaining(["a", "b"]) }),
     ]);
   });
@@ -379,7 +380,7 @@ describe("repair per answer kind, never cascading (EntityStore R8, I10, T7)", ()
     expect(run.checkpoints["read-again"].read(LedgerServer.ranked).length).toBe(
       run.checkpoints.quiet.read(LedgerServer.ranked).length + 2,
     );
-    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
+    expect(run.evidence.filter((e) => Evidence.$is("ContestedField")(e))).toHaveLength(1);
     expect(run.checkpoints.contested.entity(Account, { id: "b" })).toEqual(
       expect.objectContaining({ balance: 50, version: 1 }),
     );

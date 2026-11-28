@@ -1,4 +1,4 @@
-import { Effect, Exit, Layer, Option, Schema } from "effect";
+import { Effect, Exit, Layer, Option, Schema, Cause } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { authApp } from "../../fixtures/sign-in/app.ts";
 import { AuthApi } from "../../fixtures/sign-in/services.ts";
@@ -20,7 +20,7 @@ const failedStart = async () => {
 
   return Exit.isFailure(exit)
     ? exit.cause.reasons.flatMap((r) =>
-        r._tag === "Fail" && r.error instanceof FlowError ? [r.error] : [],
+        Cause.isFailReason(r) && r.error instanceof FlowError ? [r.error] : [],
       )[0]
     : undefined;
 };

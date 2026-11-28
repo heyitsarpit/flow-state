@@ -1,4 +1,5 @@
 import { expect } from "vite-plus/test";
+import { Evidence, StepData } from "../../src/host/internals.ts";
 import { Step, type Scripted, type StoryRun } from "../../src/host/testing/index.ts";
 import { render, TraceRecord } from "../../src/host/trace.ts";
 import { type Machine, RuntimeDefaults } from "../../src/index.ts";
@@ -9,7 +10,7 @@ const disposals = (run: StoryRun, open: number) =>
     (e) =>
       e.tab.open === open &&
       TraceRecord.$is("Runtime")(e.record) &&
-      e.record.evidence._tag === "RuntimeDisposed",
+      Evidence.$is("RuntimeDisposed")(e.record.evidence),
   ).length;
 
 /**
@@ -26,9 +27,9 @@ export const played = async <Names extends string, C>(
 
   expect(render(again.trace, "text")).toBe(render(run.trace, "text"));
 
-  const reloads = story.steps.filter((s) => s._tag === "reload").length;
-  const last = story.steps.findLastIndex((s) => s._tag === "reload");
-  const disposed = story.steps.slice(last + 1).some((s) => s._tag === "disposeRuntime");
+  const reloads = story.steps.filter((s) => StepData.$is("reload")(s)).length;
+  const last = story.steps.findLastIndex((s) => StepData.$is("reload")(s));
+  const disposed = story.steps.slice(last + 1).some((s) => StepData.$is("disposeRuntime")(s));
 
   const bound = Step.advance({ duration: RuntimeDefaults.disposalBound });
 

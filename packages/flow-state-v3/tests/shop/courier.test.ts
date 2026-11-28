@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { CheckoutFlow } from "../../fixtures/shop/machines/checkout-flow.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
@@ -29,7 +30,7 @@ describe("the courier's longest line (Machines O1, O4)", () => {
       expect.objectContaining({ line1: LINE_35, edits: 1 }),
     );
     expect(typed).toHaveLength(1);
-    expect(run.evidence.filter((e) => e._tag === "Issue")).not.toEqual([]);
+    expect(run.evidence.filter(Evidence.$is("Issue"))).not.toEqual([]);
   });
 
   it("Machines O1, O4: the filling reads the checkout's own memory: with express chosen, a line the standard courier took is refused and a 30-character one taken", async () => {
@@ -46,7 +47,7 @@ describe("the courier's longest line (Machines O1, O4)", () => {
     // The 35-character line under express is a refused turn: the first and the 30-character
     // lines are the only typing turns, and the refusal is an Issue.
     expect(turnsOf(run, CheckoutFlow.E.AddressTyped)).toHaveLength(2);
-    expect(run.evidence.filter((e) => e._tag === "Issue")).not.toEqual([]);
+    expect(run.evidence.filter(Evidence.$is("Issue"))).not.toEqual([]);
   });
 
   it("Machines O1, Testing O1: the form alone takes every line; with the stand-in host saying no it takes none", async () => {

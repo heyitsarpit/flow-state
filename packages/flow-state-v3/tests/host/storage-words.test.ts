@@ -3,6 +3,8 @@ import { account, bankSetup, savings } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { Fake, Story, type StoryRun, Tab } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { runRules } from "../../fixtures/rules.ts";
 
 const second = Tab("second");
@@ -252,7 +254,7 @@ describe("a commit queued before the store closed is never sent unacknowledged (
     expect(run.end.calls.filter((c) => c.endpoint === "sync")).toHaveLength(1);
     expect(
       run.trace.events.flatMap((e) =>
-        e.record._tag === "Runtime" && e.record.evidence._tag === "Ended"
+        TraceRecord.$is("Runtime")(e.record) && Evidence.$is("Ended")(e.record.evidence)
           ? [`${e.record.evidence.channel} ${e.record.evidence.reason}`]
           : [],
       ),

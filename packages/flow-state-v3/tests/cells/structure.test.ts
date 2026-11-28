@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { cellsCheckout } from "../../fixtures/cells/app.ts";
 import { Shop } from "../../fixtures/services/shop/server/shop.ts";
 import { emptyIds, longKey } from "../../fixtures/cells/stories/edges.ts";
@@ -13,7 +14,7 @@ import { evidenceOf, type StoryRun } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 describe("the cell disposed or reloaded mid-pay (fixtures.md S6 under L3)", () => {
   it("Actors R22: a charge on the wire past the disposal's bound ends unknown, and the next incarnation is unsure", async () => {
@@ -30,9 +31,7 @@ describe("the cell disposed or reloaded mid-pay (fixtures.md S6 under L3)", () =
     const run = await played(disposedOnWire);
 
     expect(endings(run)).toEqual(["unknown Disposed", "unknown Restored"]);
-    expect(evidenceOf(run, Cells.E.PayUnsure).filter((e) => e._tag === "Delivered")).toHaveLength(
-      1,
-    );
+    expect(evidenceOf(run, Cells.E.PayUnsure).filter(Evidence.$is("Delivered"))).toHaveLength(1);
   });
 
   it("Actors R22: a charge never sent, waiting for its acknowledgement, ends NotSent Disposed", async () => {
@@ -48,19 +47,15 @@ describe("the cell disposed or reloaded mid-pay (fixtures.md S6 under L3)", () =
     const run = await played(neverSentDisposed);
 
     expect(endings(run)).toEqual(["notSent Disposed", "unknown Restored"]);
-    expect(evidenceOf(run, Cells.E.PayUnsure).filter((e) => e._tag === "Delivered")).toHaveLength(
-      1,
-    );
-    expect(evidenceOf(run, Cells.E.PayNotSent).filter((e) => e._tag === "Delivered")).toEqual([]);
+    expect(evidenceOf(run, Cells.E.PayUnsure).filter(Evidence.$is("Delivered"))).toHaveLength(1);
+    expect(evidenceOf(run, Cells.E.PayNotSent).filter(Evidence.$is("Delivered"))).toEqual([]);
   });
 
   it("Actors R22, Records I12: a charge never sent whose disposal's write lands is heard NotSent Disposed after the reload, its one ending, never unknown Restored", async () => {
     const run = await played(neverSentDisposedLanded);
 
     expect(endings(run)).toEqual(["notSent Disposed"]);
-    expect(evidenceOf(run, Cells.E.PayNotSent).filter((e) => e._tag === "Delivered")).toHaveLength(
-      1,
-    );
+    expect(evidenceOf(run, Cells.E.PayNotSent).filter(Evidence.$is("Delivered"))).toHaveLength(1);
   });
 
   it("WriteAhead R14: a charge on the wire at a reload is heard unknown Restored", async () => {

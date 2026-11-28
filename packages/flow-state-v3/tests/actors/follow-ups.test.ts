@@ -1,6 +1,7 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import {
   type ActorRef,
   actorRef,
@@ -101,7 +102,7 @@ const settledChain = (firstCopies: 1 | 2) => {
 
   return {
     values: handles.map((h) => Option.map(h.getSnapshot(), (s) => s.memory.n)),
-    issues: seen.filter((e) => e._tag === "Issue"),
+    issues: seen.filter((e) => Evidence.$is("Issue")(e)),
   };
 };
 

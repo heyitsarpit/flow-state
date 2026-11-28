@@ -4,6 +4,7 @@ import { attachInspector } from "../../src/host/inspect.ts";
 import { layerIndexedDb, Store, StorageFailure } from "../../src/host/persistence.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { loose } from "../../src/test/loose.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const Draft = definition({
   id: "StoreProvision/Draft",
@@ -76,7 +77,7 @@ describe("the boot's order with the Store among the services (Actors R3, Q3)", (
     }).construct();
 
     attachInspector(runtime, (e) => {
-      if (e._tag === "Incarnated") order.push("actor started");
+      if (Evidence.$is("Incarnated")(e)) order.push("actor started");
     });
 
     await Effect.runPromise(runtime.ready());

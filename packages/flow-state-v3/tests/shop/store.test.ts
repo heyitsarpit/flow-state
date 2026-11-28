@@ -37,7 +37,7 @@ import {
   guestBrowse,
   signOutMidCheckout,
 } from "../../fixtures/shop/stories/usual.ts";
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
 import { CartBadge } from "../../fixtures/shop/machines/cart-badge.ts";
 import { CheckoutFlow } from "../../fixtures/shop/machines/checkout-flow.ts";
@@ -177,7 +177,7 @@ describe("cart lines: latest per line, refusals per line (WriteLanes R4, R7)", (
     const run = await played(sameCartTwice);
 
     expect(
-      run.evidence.filter((e) => e._tag === "Incarnated" && e.actor.machine === "Shop/Cart"),
+      run.evidence.filter((e) => Evidence.$is("Incarnated")(e) && e.actor.machine === "Shop/Cart"),
     ).toHaveLength(1);
     expect(run.checkpoints.again.read(mainCart)?.memory.lines).toEqual({ l1: line("v1", 1) });
   });

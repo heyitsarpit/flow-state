@@ -5,6 +5,7 @@ import { under } from "../fragments.ts";
 import { played } from "../rules/played.ts";
 import { MenuAction } from "../../fixtures/kanban/machines/menu-action.ts";
 import { evidenceOf } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // The kanban card menu: a local actor a view makes per card, OPEN holding its short-lived fields
 // in the `MenuNav` trait, a running archive in the `MenuAction` subroutine and "Move to" in the
@@ -47,7 +48,7 @@ describe("the card menu opens, chooses and closes", () => {
     ]);
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Denied" ? [`${e.event} ${e.reasons.join(",")}`] : [],
+        Evidence.$is("Denied")(e) ? [`${e.event} ${e.reasons.join(",")}`] : [],
       ),
     ).toEqual(["Pick SameBoard"]);
     expect(at(run, "moved")).toBe("CLOSED.IDLE");
@@ -61,7 +62,7 @@ describe("the card menu opens, chooses and closes", () => {
     expect(at(run, "read-only")).toBe("OPEN.MAIN");
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Denied" ? [`${e.event} ${e.reasons.join(",")}`] : [],
+        Evidence.$is("Denied")(e) ? [`${e.event} ${e.reasons.join(",")}`] : [],
       ),
     ).toEqual(["Pick ReadOnly", "Move ReadOnly", "Choose Archive,ReadOnly", "Open Disabled"]);
     expect(at(run, "disabled")).toBe("CLOSED.IDLE");
@@ -129,7 +130,7 @@ describe("gestures and buttons (Schedules R11, R12)", () => {
     expect(at(run, "disabled")).toBe("CLOSED.IDLE");
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Denied" ? [`${e.event} ${e.reasons.join(",")}`] : [],
+        Evidence.$is("Denied")(e) ? [`${e.event} ${e.reasons.join(",")}`] : [],
       ),
     ).toEqual(["PressDown Mouse"]);
   });
@@ -206,8 +207,8 @@ describe("the card menu under load (Changes I1, I2, I11)", () => {
     expect(run.checkpoints.settled.unsettled).toEqual([]);
     expect(["CLOSED.IDLE", "OPEN.MAIN"]).toContain(at(run, "settled"));
     expect(calls(run, "archive").length).toBeGreaterThan(10);
-    expect(run.evidence.filter((e) => e._tag === "Emitted" && e.name === "Chose")).toHaveLength(
-      calls(run, "archive").length,
-    );
+    expect(
+      run.evidence.filter((e) => Evidence.$is("Emitted")(e) && e.name === "Chose"),
+    ).toHaveLength(calls(run, "archive").length);
   });
 });

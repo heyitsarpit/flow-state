@@ -5,7 +5,7 @@ import {
   manyChecksCleanupsFail,
   statusCheckCleanupDies,
 } from "../../fixtures/shop/stories/cleanups.ts";
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { render } from "../../src/host/trace.ts";
 
 // The checkout's intent check whose abort hook throws (Actors R23; Operations R9, I17; Diagnostics
@@ -16,7 +16,7 @@ import { render } from "../../src/host/trace.ts";
 // once.
 
 const cleanupsFailed = (records: ReadonlyArray<Evidence>) =>
-  records.flatMap((e) => (e._tag === "Issue" && e.code === "CleanupFailed" ? [e] : []));
+  records.flatMap((e) => (Evidence.$is("Issue")(e) && e.code === "CleanupFailed" ? [e] : []));
 
 // Who each CleanupFailed names: the actor and operation of a work cleanup, or none.
 const named = (records: ReadonlyArray<Evidence>) =>

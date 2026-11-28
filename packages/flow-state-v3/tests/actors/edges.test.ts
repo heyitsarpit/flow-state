@@ -1,6 +1,7 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Data, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import {
   actorRef,
   app,
@@ -72,7 +73,7 @@ const ready = () => {
 };
 
 const endings = (seen: ReadonlyArray<Evidence>) =>
-  seen.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  seen.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 describe("edges of persistence and names", () => {
   it("Actors R6, WriteAhead R16: a local actor never persists, so its commit is sent even in a Runtime without persistence", () => {
@@ -83,7 +84,7 @@ describe("edges of persistence and names", () => {
 
     local.send(Draft.E.Save({ text: "a" }));
 
-    expect(seen.filter((e) => e._tag === "Sent").map((e) => e.operation)).toEqual(["save"]);
+    expect(seen.filter((e) => Evidence.$is("Sent")(e)).map((e) => e.operation)).toEqual(["save"]);
     expect(endings(seen)).toEqual([]);
   });
 

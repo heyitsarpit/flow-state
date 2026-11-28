@@ -3,6 +3,7 @@ import { account } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 
 // Who owns the host's tasks (Actors R22, R23; Operations, Releases; WriteLanes R12): every call,
 // timer and store write runs under the Runtime's work Owner. A read belongs to its entry and a
@@ -31,7 +32,7 @@ describe("the host's tasks run under the Runtime's work (Actors R22, R23)", () =
     const run = await disposedMidWrite();
 
     const owners = new Set(
-      run.trace.events.flatMap((e) => (e.record._tag === "Task" ? [e.record.owner] : [])),
+      run.trace.events.flatMap((e) => (TraceRecord.$is("Task")(e.record) ? [e.record.owner] : [])),
     );
 
     expect([...owners].filter((o) => o !== "work")).toEqual([]);

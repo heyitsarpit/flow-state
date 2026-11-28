@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { saveCleanupDies } from "../../fixtures/sign-in/stories/structure.ts";
+import { Evidence, StepData, WorldWord } from "../../src/host/internals.ts";
 import { contextStories, reactionTurnsOf, reload } from "./reloads.ts";
 import { fixtureStories, judgedSkip, skipBound } from "./sweep.ts";
 
@@ -25,7 +26,9 @@ describe("the reload sweep judges what it skips (Stories R13, R18)", () => {
   const held = fixtureStories.find((story) => {
     const at = (word: string) =>
       story.steps.findIndex(
-        (s) => s._tag === "world" && s.words.some((w) => w._tag === "storage" && w.word === word),
+        (s) =>
+          StepData.$is("world")(s) &&
+          s.words.some((w) => WorldWord.$is("storage")(w) && w.word === word),
       );
 
     return at("hold") > 0 && at("release") > at("hold");
@@ -33,7 +36,9 @@ describe("the reload sweep judges what it skips (Stories R13, R18)", () => {
 
   const holdAt =
     held?.steps.findIndex(
-      (s) => s._tag === "world" && s.words.some((w) => w._tag === "storage" && w.word === "hold"),
+      (s) =>
+        StepData.$is("world")(s) &&
+        s.words.some((w) => WorldWord.$is("storage")(w) && w.word === "hold"),
     ) ?? 0;
 
   it("Stories R13: skipBound gives the positions a reload may skip at: inside a storage hold's window, never before the first word", async () => {
@@ -52,7 +57,7 @@ describe("the reload sweep judges what it skips (Stories R13, R18)", () => {
     // A run broken before the skip: its evidence cut to one publication, which no turn began.
     const broken = {
       ...real,
-      evidence: real.evidence.filter((e) => e._tag === "Published").slice(0, 1),
+      evidence: real.evidence.filter(Evidence.$is("Published")).slice(0, 1),
     };
 
     const judged = (run: typeof real) =>

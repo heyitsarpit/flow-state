@@ -20,6 +20,7 @@ import {
 } from "../../src/index.ts";
 import { LIMITS } from "../limits.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // A publish of a folder tree, keyed on the tree itself: its key is as deep as its input.
 const publish = transaction({
@@ -79,10 +80,10 @@ const shelfSetup = runtimeSetup({
 });
 
 const ended = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 const reported = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Reported" ? [`${e.code} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Reported")(e) ? [`${e.code} ${e.reason}`] : []));
 
 describe("commit inputs and lane keys of any depth (Codec R1, R4; WriteLanes R12)", () => {
   for (const depth of [PAST_STACK, DEEP])

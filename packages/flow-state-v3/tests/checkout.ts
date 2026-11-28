@@ -8,8 +8,8 @@ import { ShopLive } from "../fixtures/services/shop/adapters/shop.ts";
 import { RuntimeDefaults, runtimeSetup } from "../src/index.ts";
 import { shopStory } from "../fixtures/shop/stories/usual.ts";
 import { runRules } from "../fixtures/rules.ts";
-import type { Evidence } from "../src/host/inspect.ts";
-import { type Cut, Story, type StoryRun, type WorldWord } from "../src/host/testing/index.ts";
+import { Evidence } from "../src/host/internals.ts";
+import { type Cut, Story, type StoryRun, type WorldWord, Step } from "../src/host/testing/index.ts";
 import { TraceRecord } from "../src/host/trace.ts";
 import { layerIndexedDb } from "../src/host/persistence.ts";
 
@@ -121,7 +121,7 @@ export const before = (run: StoryRun, checkpoint: string) => {
   const at = run.trace.events.findIndex(
     (e) =>
       TraceRecord.$is("Step")(e.record) &&
-      e.record.step._tag === "checkpoint" &&
+      Step.$is("checkpoint")(e.record.step) &&
       e.record.step.name === checkpoint,
   );
 
@@ -137,7 +137,7 @@ export const before = (run: StoryRun, checkpoint: string) => {
  */
 export const endings = (records: ReadonlyArray<Evidence>, operation: string) =>
   records.flatMap((e) =>
-    e._tag === "Ended" && e.operation === operation
+    Evidence.$is("Ended")(e) && e.operation === operation
       ? [{ channel: e.channel, reason: e.reason }]
       : [],
   );
@@ -152,25 +152,25 @@ export const lastReason = (records: ReadonlyArray<Evidence>, operation: string) 
  * The issue codes reported, in order.
  */
 export const issues = (records: ReadonlyArray<Evidence>) =>
-  records.flatMap((e) => (e._tag === "Issue" ? [e.code] : []));
+  records.flatMap((e) => (Evidence.$is("Issue")(e) ? [e.code] : []));
 
 /**
  * How many lane facts of a kind were recorded.
  */
 export const laneFacts = (records: ReadonlyArray<Evidence>, kind: string) =>
-  records.filter((e) => e._tag === "Lane" && e.kind === kind).length;
+  records.filter((e) => Evidence.$is("Lane")(e) && e.kind === kind).length;
 
 /**
  * The reasons of each denial, in order.
  */
 export const denials = (records: ReadonlyArray<Evidence>) =>
-  records.flatMap((e) => (e._tag === "Denied" ? [e.reasons] : []));
+  records.flatMap((e) => (Evidence.$is("Denied")(e) ? [e.reasons] : []));
 
 /**
  * How many Runtime disposals ended.
  */
 export const disposals = (records: ReadonlyArray<Evidence>) =>
-  records.filter((e) => e._tag === "RuntimeDisposed").length;
+  records.filter(Evidence.$is("RuntimeDisposed")).length;
 
 /**
  * One millisecond short of the Runtime's disposal bound: a Story advances by it, then by

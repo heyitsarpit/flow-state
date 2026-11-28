@@ -15,10 +15,10 @@ import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { FlowError } from "../../src/index.ts";
 import { LIMITS } from "../limits.ts";
 import { played } from "../rules/played.ts";
-import { compiledOf } from "../../src/host/internals.ts";
+import { compiledOf, Evidence } from "../../src/host/internals.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 // A burst well past any mailbox a real client builds, sent while one turn runs.
 const BURST = 20_000;
@@ -47,7 +47,7 @@ describe("the lane policies with deep queues (fixtures.md L2)", () => {
     let burst = true;
 
     attachInspector(runtime, (e) => {
-      if (e._tag !== "Turn") return;
+      if (!Evidence.$is("Turn")(e)) return;
       turns += 1;
 
       if (!burst) return;
@@ -77,7 +77,9 @@ describe("lanes follow identities and keys (fixtures.md S3, S6; Operations O1)",
 
     expect(syncs(run.checkpoints.settled)).toBe(2);
     expect(
-      run.evidence.flatMap((e) => (e._tag === "Delivered" ? [`${e.actor.name} ${e.event}`] : [])),
+      run.evidence.flatMap((e) =>
+        Evidence.$is("Delivered")(e) ? [`${e.actor.name} ${e.event}`] : [],
+      ),
     ).toEqual(["serialize-1 Unsure", `serialize-2 Synced`]);
   });
 

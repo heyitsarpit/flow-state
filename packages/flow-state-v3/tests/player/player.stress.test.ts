@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { Player } from "../../fixtures/player/machines/player.ts";
 import { stress } from "../../fixtures/player/stories/usual.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
@@ -10,7 +11,7 @@ describe("player: stress", () => {
   it("forty listens publish only leaf states, and every tick turns from PLAYING (Turn R1, I1, R14)", async () => {
     const run = await played(stress);
 
-    const states = run.evidence.flatMap((e) => (e._tag === "Published" ? [e.state] : []));
+    const states = run.evidence.flatMap((e) => (Evidence.$is("Published")(e) ? [e.state] : []));
 
     const ticks = turnsOf(run, Player.E.Tick).map((e) => e.from);
 

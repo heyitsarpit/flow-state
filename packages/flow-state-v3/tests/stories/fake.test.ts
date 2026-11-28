@@ -8,9 +8,10 @@ import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, Story, StoryScriptFault, type StoryRun } from "../../src/host/testing/index.ts";
 import { runRules } from "../../fixtures/rules.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 const Truth = Schema.Struct({ limit: Schema.Number });
 

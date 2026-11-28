@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { type Batch, generate, type Step, type StoryRun } from "../../src/host/testing/index.ts";
-import { CATALOG } from "../../src/host/internals.ts";
+import { type Batch, generate, Step, type StoryRun } from "../../src/host/testing/index.ts";
+import { CATALOG, Evidence } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { manifests } from "../../fixtures/index.ts";
 
 // Three and four tabs under Persistence O7 as written (Host R7, R16, R17, I11, I27): a Second
@@ -21,7 +22,9 @@ const statusOf = (b: Batch) => (b.status === "refused" ? b.reason : b.status);
 // The endings one tab's Runtimes heard, from that tab's records in the trace.
 const endingsOf = (run: StoryRun<string>, name: string) =>
   run.trace.events.flatMap((e) =>
-    e.tab.name === name && e.record._tag === "Runtime" && e.record.evidence._tag === "Ended"
+    e.tab.name === name &&
+    TraceRecord.$is("Runtime")(e.record) &&
+    Evidence.$is("Ended")(e.record.evidence)
       ? [`${e.record.evidence.channel} ${e.record.evidence.reason}`]
       : [],
   );
@@ -141,7 +144,7 @@ describe("four tabs in mixed lives (Host R5, R7, I11)", () => {
 describe("a tab dies among three live ones (Host I11)", () => {
   it("Host I11: nothing of the dead tab is written after its death", async () => {
     const run = await (await transfers()).deathAmongThree.run();
-    const death = run.steps.findIndex((s) => s._tag === "closeTab");
+    const death = run.steps.findIndex(Step.$is("closeTab"));
 
     expect(batchesOf(run, "main").filter((b) => b.step > death)).toEqual([]);
   });
@@ -177,8 +180,8 @@ describe("a Second tab tells the app (Persistence O7; Diagnostics)", () => {
       (e) =>
         e.tab.name === "second" &&
         e.tab.open === 1 &&
-        e.record._tag === "Runtime" &&
-        e.record.evidence._tag === "Reported" &&
+        TraceRecord.$is("Runtime")(e.record) &&
+        Evidence.$is("Reported")(e.record.evidence) &&
         e.record.evidence.code === "SecondTabNoPersistence",
     );
 
@@ -191,7 +194,9 @@ describe("generated runs draw up to four tabs (the user, Host R17)", () => {
 
   // The tabs a generated run's steps name.
   const tabsIn = (steps: ReadonlyArray<Step>) =>
-    new Set(steps.flatMap((s) => (s._tag === "openTab" || s._tag === "inTab" ? [s.tab.name] : [])));
+    new Set(
+      steps.flatMap((s) => (Step.$is("openTab")(s) || Step.$is("inTab")(s) ? [s.tab.name] : [])),
+    );
 
   it("Host R17: stress runs over seeds 1 to 20 open a second tab in some run and never more than three besides the default", () => {
     const counts =

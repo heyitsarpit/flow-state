@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { isDeleted } from "./views.ts";
@@ -52,10 +53,10 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     expect(run.checkpoints.dropped.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 100 }),
     );
-    expect(run.evidence.filter((e) => e._tag === "VersionRequiredOnDelta")).toHaveLength(1);
+    expect(run.evidence.filter((e) => Evidence.$is("VersionRequiredOnDelta")(e))).toHaveLength(1);
     const { Option } = await import("effect");
 
-    expect(run.evidence.filter((e) => e._tag === "InvalidUpdate")).toEqual([
+    expect(run.evidence.filter((e) => Evidence.$is("InvalidUpdate")(e))).toEqual([
       expect.objectContaining({ store: Option.some("Ledger:feed") }),
     ]);
     expect(run.checkpoints.applied.entity(Account, { id: "a" })).toEqual(
@@ -246,8 +247,8 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     expect(run.checkpoints.after.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 130 }),
     );
-    expect(run.evidence.some((e) => e._tag === "InvalidUpdate")).toBe(true);
-    expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("InvalidUpdate")(e))).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("Issue")(e) && e.code === "Defect")).toBe(true);
   });
 
   it("EntityStore R10, Streams R16, wrong ending: a listen keeps no saved position, so a reload never resumes it from a stale one; its frames apply after the reload", async () => {
@@ -327,7 +328,7 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     expect(run.checkpoints.after.entity(Account, { id: "b" })).toEqual(
       expect.objectContaining({ balance: 80, version: 2 }),
     );
-    expect(run.evidence.some((e) => e._tag === "InvalidUpdate")).toBe(false);
+    expect(run.evidence.some((e) => Evidence.$is("InvalidUpdate")(e))).toBe(false);
   });
 
   it("EntityStore R10, I13, ListenTable (batch), wrong ending: a frame naming an entity the listen does not list refuses its whole batch, so neither balance beside it moves", async () => {
@@ -362,8 +363,8 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     expect(run.checkpoints.refused.entity(Account, { id: "b" })).toEqual(
       expect.objectContaining({ balance: 50, version: 1 }),
     );
-    expect(run.evidence.filter((e) => e._tag === "InvalidUpdate")).toHaveLength(1);
-    expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
+    expect(run.evidence.filter((e) => Evidence.$is("InvalidUpdate")(e))).toHaveLength(1);
+    expect(run.evidence.some((e) => Evidence.$is("Issue")(e) && e.code === "Defect")).toBe(true);
   });
 
   it("EntityStore R10, I13, ListenTable (batch), wrong ending: a frame the listen cannot carry refuses its whole batch, so the sender's balance in the same batch never moves", async () => {
@@ -395,8 +396,8 @@ describe("listen frames (EntityStore R10, I13, ListenTable)", () => {
     expect(run.checkpoints.refused.entity(Account, { id: "b" })).toEqual(
       expect.objectContaining({ balance: 50, version: 1 }),
     );
-    expect(run.evidence.filter((e) => e._tag === "InvalidUpdate")).toHaveLength(1);
-    expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
+    expect(run.evidence.filter((e) => Evidence.$is("InvalidUpdate")(e))).toHaveLength(1);
+    expect(run.evidence.some((e) => Evidence.$is("Issue")(e) && e.code === "Defect")).toBe(true);
     expect(run.checkpoints.next.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 130, version: 3 }),
     );

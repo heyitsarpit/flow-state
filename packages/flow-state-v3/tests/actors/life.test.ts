@@ -1,8 +1,9 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Ref, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Story } from "../../src/host/testing/index.ts";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import {
   actorRef,
   app,
@@ -140,7 +141,7 @@ const readyCode = (runtime: { readonly ready: () => Effect.Effect<void, FlowErro
 const lamp = Layer.succeed(Lamp, Lamp.of({ on: Effect.void }));
 
 const disposals = (seen: ReadonlyArray<Evidence>) =>
-  seen.filter((e) => e._tag === "RuntimeDisposed").length;
+  seen.filter((e) => Evidence.$is("RuntimeDisposed")(e)).length;
 
 // A Runtime whose bootstrap waits for its Lamp until the row answers it, so its life stays Booting.
 const booting = () => {

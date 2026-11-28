@@ -1,7 +1,7 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { isDeleted, isTombstone, SavedHeld, SavedTombstone } from "./views.ts";
-import { encodeCanonical } from "../../src/host/internals.ts";
+import { Evidence, encodeCanonical } from "../../src/host/internals.ts";
 import { Fake, type Cut } from "../../src/host/testing/index.ts";
 
 // Confirmed records, their saved form and the reference table (EntityStore R1, R3, R4, I1, I3-I5,
@@ -105,7 +105,7 @@ describe("confirmed records (EntityStore R1, I1, I4, I5; Records R18, I8)", () =
     expect(run.checkpoints["older-landed"].entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 300, version: 2 }),
     );
-    expect(run.evidence.some((e) => e._tag === "Stale")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("Stale")(e))).toBe(true);
   });
 
   it("EntityStore R1 (value outcomes see confirmed data only), Records I12: a prediction is never saved and never fires a value outcome", async () => {
@@ -252,16 +252,18 @@ describe("the reference table over saved entity records and claims (EntityStore 
     expect(
       Object.keys(fieldsOf(savedEntities(run.checkpoints.booted).get(key)?.body)).toSorted(),
     ).toEqual(["branch", "owner", "version"]);
-    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "FieldDropped")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "FieldDropped")).toBe(
+      true,
+    );
   });
 
   it("EntityRefRows row 3, I4 (EmptyHeld): every field dropped from an entity that declares non-key fields discards the record with EntityDiscarded", async () => {
     const { key, run } = await mutated((b) => ({ ...b, fields: {} }));
 
     expect(run.checkpoints.booted.records.stored.has(key)).toBe(false);
-    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "EntityDiscarded")).toBe(
-      true,
-    );
+    expect(
+      run.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "EntityDiscarded"),
+    ).toBe(true);
   });
 
   it("EntityRefRows row 2, I4, Records I8: a primary-key field inside Held.fields discards the record", async () => {
@@ -386,6 +388,8 @@ describe("the reference table over saved entity records and claims (EntityStore 
       .run();
 
     expect(run.checkpoints.booted.read(teller("t1"))?.memory.log ?? []).not.toContain("unsure a");
-    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "FieldDropped")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "FieldDropped")).toBe(
+      true,
+    );
   });
 });

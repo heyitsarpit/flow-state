@@ -1,7 +1,8 @@
+import { Evidence } from "../../src/host/internals.ts";
 import assert from "node:assert/strict";
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { Story, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -495,7 +496,7 @@ describe("context waves (Actors R19, I27; Turn R22)", () => {
     const read = Option.getOrThrow(handle.getSnapshot());
     expect(read.context).toEqual({ user: "boom", broken: 0 });
     expect(read.issues.map((d) => d.path[2])).toEqual(["context broken"]);
-    expect(seen.filter((e) => e._tag === "Issue")).toHaveLength(1);
+    expect(seen.filter((e) => Evidence.$is("Issue")(e))).toHaveLength(1);
     expect(Option.map(session.getSnapshot(), (s) => s.memory.user)).toEqual(Option.some("boom"));
   });
 
@@ -541,7 +542,7 @@ describe("issues by source (Turn R25; Actors R19)", () => {
 
     for (const user of ["boom1", "boom2", "boom3"]) session.send(Session.E.SignIn({ user }));
 
-    expect(seen.filter((e) => e._tag === "Issue")).toHaveLength(1);
+    expect(seen.filter((e) => Evidence.$is("Issue")(e))).toHaveLength(1);
   });
 });
 
@@ -639,7 +640,7 @@ describe("the return's wave (Actors R9, R18; Turn R22)", () => {
       .checkpoint("back")
       .run();
 
-    const turns = run.evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : []));
+    const turns = run.evidence.flatMap((e) => (Evidence.$is("Turn")(e) ? [e.event] : []));
     expect(turns).toEqual(["SignIn", "Seen", "Ping"]);
     expect(run.checkpoints.back.read(keptWatcher)?.memory.seen).toBe("ada");
   });
@@ -690,8 +691,10 @@ describe("the return's wave (Actors R9, R18; Turn R22)", () => {
   // that returned it.
   const afterReload = (run: StoryRun) =>
     run.evidence
-      .slice(run.evidence.findIndex((e) => e._tag === "Incarnated" && e.actor.name === "main"))
-      .flatMap((e) => (e._tag === "Turn" ? [e.event] : []));
+      .slice(
+        run.evidence.findIndex((e) => Evidence.$is("Incarnated")(e) && e.actor.name === "main"),
+      )
+      .flatMap((e) => (Evidence.$is("Turn")(e) ? [e.event] : []));
 
   it("Actors R9, R18: a consumer that ended before a reload, returned after its provider changed, gets one wave before the send", async () => {
     const run = await Story.app(kept, {

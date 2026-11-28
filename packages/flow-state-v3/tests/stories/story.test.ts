@@ -33,9 +33,10 @@ import { countingHostTimers } from "./timers.ts";
 import { runRules } from "../../fixtures/rules.ts";
 import { brokenOf } from "../rules/rules.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const endings = (evidence: StoryRun["evidence"]) =>
-  evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 const faultOf = (run: Promise<unknown>) =>
   run.then(
@@ -263,7 +264,7 @@ describe("Story", () => {
     ).toBe("Turns");
 
     const turns =
-      fault instanceof StoryFailed ? fault.run.evidence.filter((e) => e._tag === "Turn").length : 0;
+      fault instanceof StoryFailed ? fault.run.evidence.filter(Evidence.$is("Turn")).length : 0;
 
     expect(turns).toBe(10_000);
   });

@@ -1,5 +1,7 @@
 import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { TraceRecord } from "../../src/host/trace.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { authGrownSetup, mainSession } from "../../fixtures/sign-in/app.ts";
 import { ProfileApi, Unanswered } from "../../fixtures/sign-in/services.ts";
 import { AuthFake } from "../../fixtures/sign-in/server/layer.ts";
@@ -26,16 +28,16 @@ const CatchingProfileFake = Layer.effect(
 
 // The run's CleanupFailed Issues.
 const cleanupIssues = (run: StoryRun) =>
-  run.evidence.filter((e) => e._tag === "Issue" && e.code === "CleanupFailed").length;
+  run.evidence.filter((e) => Evidence.$is("Issue")(e) && e.code === "CleanupFailed").length;
 
 // One Owner's records in the trace: each task's phase and whether its cleanup failed, and each
 // report's closer and causes.
 const recordsOf = (run: StoryRun, owner: (name: string) => boolean) =>
   run.trace.events.flatMap(({ record }) => {
-    if (record._tag === "Task" && owner(record.owner))
+    if (TraceRecord.$is("Task")(record) && owner(record.owner))
       return [`${record.key.split("/")[0]} ${record.phase} ${record.failed}`];
 
-    if (record._tag === "Report" && owner(record.owner))
+    if (TraceRecord.$is("Report")(record) && owner(record.owner))
       return [`report ${record.heardBy} ${record.causes}`];
 
     return [];

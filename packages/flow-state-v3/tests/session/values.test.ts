@@ -32,6 +32,7 @@ import {
 } from "../../fixtures/session/stories/values.ts";
 import { Step, type StoryRun } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
+import { Evidence, StepData } from "../../src/host/internals.ts";
 
 const reload = Step.reload({ reattach: true, inflight: "abort" });
 
@@ -106,7 +107,10 @@ describe("every value a selector returns, across reloads (Actors R9, R19)", () =
 describe("a reaction's baseline across a reload (Turn R22; Restore R2)", () => {
   it("Turn R22: a when reading memory: a memory-only change re-runs nothing, and the next change of the slot is judged by the new memory, a reload between included", async () => {
     const live = await played(digestQuiet);
-    const at = digestQuiet.steps.findIndex((s) => s._tag === "checkpoint" && s.name === "raised");
+
+    const at = digestQuiet.steps.findIndex(
+      (s) => StepData.$is("checkpoint")(s) && s.name === "raised",
+    );
 
     const reloaded = await digestQuiet.run({ steps: digestQuiet.steps.toSpliced(at, 0, reload) });
 
@@ -163,7 +167,7 @@ describe("saved records of context consumers (Restore R5; Codec R3)", () => {
 
 const reported = (run: StoryRun, code: string) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Reported" && e.code === code ? [Option.getOrElse(e.record, () => "-")] : [],
+    Evidence.$is("Reported")(e) && e.code === code ? [Option.getOrElse(e.record, () => "-")] : [],
   );
 
 describe("a large selection (Actors R18; Codec R1)", () => {
@@ -266,7 +270,7 @@ describe("a document 100,000 levels deep (Codec R1, R6; Actors R18)", () => {
         ),
       ).toEqual([1, 1, 2, 2]);
       expect(reported(run, "UnencodableValue")).toEqual([]);
-      expect(run.evidence.filter((e) => e._tag === "Issue")).toEqual([]);
+      expect(run.evidence.filter(Evidence.$is("Issue"))).toEqual([]);
     },
     LIMITS.deepSelection,
   );

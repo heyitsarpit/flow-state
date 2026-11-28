@@ -2,6 +2,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { Effect, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { Story } from "../../src/host/testing/index.ts";
 
@@ -151,7 +152,7 @@ describe("Strict Mode's effect, cleanup, effect is attach, detach, attach (React
     expect([...run.checkpoints.after.published.values()].map((s) => s.memory)).toEqual([
       { count: 1 },
     ]);
-    expect(run.evidence.filter((e) => e._tag === "Incarnated")).toHaveLength(1);
-    expect(run.evidence.filter((e) => e._tag === "Finished")).toEqual([]);
+    expect(run.evidence.filter(Evidence.$is("Incarnated"))).toHaveLength(1);
+    expect(run.evidence.filter(Evidence.$is("Finished"))).toEqual([]);
   });
 });

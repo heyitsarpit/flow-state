@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { plan } from "../../fixtures/draft/app.ts";
 import { Document, DocumentMachine } from "../../fixtures/draft/machines/document.ts";
 import { Docs } from "../../fixtures/draft/server/docs.ts";
@@ -22,8 +23,7 @@ const Warned = Schema.Struct({
 const warnings = (run: StoryRun<string>) =>
   run.evidence.flatMap((e) => Option.toArray(Schema.decodeUnknownOption(Warned)(e)));
 
-const finished = (run: StoryRun<string>) =>
-  run.evidence.filter((e) => e._tag === "Finished").length;
+const finished = (run: StoryRun<string>) => run.evidence.filter(Evidence.$is("Finished")).length;
 
 const notes = actorRef(DocumentMachine, { id: "doc-2" });
 

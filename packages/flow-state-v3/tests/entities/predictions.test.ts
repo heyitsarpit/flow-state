@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { isDeleted } from "./views.ts";
 
@@ -57,7 +58,7 @@ describe("predictions (EntityStore R6, I9, T5, OverlayReplay)", () => {
         predicted: new Set(["body", "words"]),
       }),
     );
-    expect(run.evidence.some((e) => e._tag === "PredictionFault")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("PredictionFault")(e))).toBe(true);
     expect(run.checkpoints.predicted.read(NotesServer.save)).toHaveLength(1);
   });
 
@@ -75,7 +76,7 @@ describe("predictions (EntityStore R6, I9, T5, OverlayReplay)", () => {
     expect(run.checkpoints.predicted.entity(Note, { id: "n1" })).toEqual(
       expect.objectContaining({ words: 2, uncomputed: new Set(["words"]) }),
     );
-    expect(run.evidence.filter((e) => e._tag === "PredictionFault")).toHaveLength(1);
+    expect(run.evidence.filter((e) => Evidence.$is("PredictionFault")(e))).toHaveLength(1);
     expect(run.checkpoints.predicted.read(NotesServer.stamp)).toHaveLength(1);
   });
 
@@ -93,7 +94,7 @@ describe("predictions (EntityStore R6, I9, T5, OverlayReplay)", () => {
     expect(run.checkpoints.predicted.entity(Note, { id: "n1" })).toEqual(
       expect.objectContaining({ body: "one two", predicted: new Set() }),
     );
-    expect(run.evidence.some((e) => e._tag === "PredictionFault")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("PredictionFault")(e))).toBe(true);
     expect(run.checkpoints.predicted.read(NotesServer.save)).toHaveLength(1);
   });
 

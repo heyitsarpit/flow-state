@@ -13,6 +13,7 @@ import {
 } from "../../fixtures/session/stories/values.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { LIMITS } from "../limits.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 export const DEEP_TIMEOUT = LIMITS.deepValue;
 
@@ -21,7 +22,7 @@ export const VIEW = "actor/Workspace/NestView/view";
 
 export const unencodable = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Reported" && e.code === "UnencodableValue"
+    Evidence.$is("Reported")(e) && e.code === "UnencodableValue"
       ? [Option.getOrElse(e.record, () => "-")]
       : [],
   );
@@ -103,7 +104,7 @@ export const kindValueTests = (cases: ReadonlyArray<readonly [KindName, "past" |
         );
         expect(run.checkpoints.reloaded.read(mainNests)?.memory.title).toBe("renamed");
         expect(unencodable(run)).toEqual([]);
-        expect(run.evidence.filter((e) => e._tag === "Issue")).toEqual([]);
+        expect(run.evidence.filter(Evidence.$is("Issue"))).toEqual([]);
       },
       DEEP_TIMEOUT,
     );

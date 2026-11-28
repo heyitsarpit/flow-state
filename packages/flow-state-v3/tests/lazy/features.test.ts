@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { explainerOpened } from "../../fixtures/wizard/stories/explainer.ts";
 import { coverExplainer } from "../../fixtures/wizard/machines/explainer.ts";
 import { lazyDetailOpened, secondCard } from "../../fixtures/kanban/stories/lazy-detail.ts";
@@ -10,7 +11,7 @@ import { entriesOf } from "./entries.ts";
 
 const notAdopted = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "SendTargetAbsent" && e.reason === "NotAdopted" ? [e.event] : [],
+    Evidence.$is("SendTargetAbsent")(e) && e.reason === "NotAdopted" ? [e.event] : [],
   );
 
 describe("the wizard's explainer (Host R20; Records R9; LazyFeatures O2, O3)", () => {

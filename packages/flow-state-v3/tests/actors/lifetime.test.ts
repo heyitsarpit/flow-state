@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Duration } from "effect";
 import { expect, it } from "vite-plus/test";
 import { checkout } from "../../fixtures/shop/app.ts";
@@ -7,7 +8,7 @@ import { before, coalescedStory, type Records, START, state } from "../checkout.
 import { RuntimeDefaults } from "../../src/index.ts";
 import { played } from "../rules/played.ts";
 
-const finished = (records: Records) => records.filter((e) => e._tag === "Finished").length;
+const finished = (records: Records) => records.filter((e) => Evidence.$is("Finished")(e)).length;
 
 it("ACT-01/free-actor-ends: an actor with a use does not end; a free one ends by its grace's end (Actors R8, I10, I37)", async () => {
   const run = await played(

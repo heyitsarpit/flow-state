@@ -21,6 +21,7 @@ import {
 } from "../checkout.ts";
 import { played } from "../rules/played.ts";
 import { reloadOnWire } from "./reload-on-wire.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const LEAVE = Pay.E.Leave();
 
@@ -142,15 +143,15 @@ describe("PAY-07 (WriteLanes R16, WriteLanes R7)", () => {
     const step = before(run, "placed").slice(before(run, "before").length);
 
     expect(denials(step)).toEqual([["LateMayNotLeave"]]);
-    expect(step.filter((e) => e._tag === "Turn")).toEqual([]);
+    expect(step.filter(Evidence.$is("Turn"))).toEqual([]);
     expect(run.checkpoints.placed.read(checkout)?.memory).toEqual(memory(run.checkpoints.before));
     expect(placeRow(run.checkpoints.before)?.pending).toBe(true);
     expect(placeRow(run.checkpoints.placed)).toBeUndefined();
     expect(run.checkpoints.placed.inspection.owed.map((o) => o.operation)).not.toContain("place");
     expect(
-      evidenceOf(run, Pay.E.Placed).filter((e) => e._tag === "Delivered" && step.includes(e)),
+      evidenceOf(run, Pay.E.Placed).filter((e) => Evidence.$is("Delivered")(e) && step.includes(e)),
     ).toHaveLength(1);
-    expect(step.filter((e) => e._tag === "Published")).toHaveLength(1);
+    expect(step.filter(Evidence.$is("Published"))).toHaveLength(1);
   });
 });
 

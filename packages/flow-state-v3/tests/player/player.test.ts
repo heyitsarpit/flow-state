@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { player } from "../../fixtures/player/app.ts";
 import { Speaker } from "../../fixtures/player/server/speaker.ts";
 import { usual } from "../../fixtures/player/stories/usual.ts";
@@ -17,7 +18,7 @@ describe("the usual player Story", () => {
       device: "living-room",
     };
 
-    expect(run.evidence.find((e) => e._tag === "Published")).toEqual(
+    expect(run.evidence.find(Evidence.$is("Published"))).toEqual(
       expect.objectContaining({ state: "OFF", memory }),
     );
     expect(labelOf(memory)).toBe("lounge: living-room");

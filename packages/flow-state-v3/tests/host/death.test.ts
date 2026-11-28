@@ -13,6 +13,7 @@ import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { AccountsFake, BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { planRent } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, Story, type Cut, type StoryRun, Tab } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
 import { runRules } from "../../fixtures/rules.ts";
 
@@ -266,7 +267,7 @@ describe("a dead open is never answered (Host I11)", () => {
     const run = await story.closeTab().world(Bank.transfer.release()).run();
 
     expect(run.end.read(Bank.transfer).map((c) => c.status)).toEqual(["handled"]);
-    expect(run.evidence.slice(heard).filter((e) => e._tag === "Ended")).toEqual([]);
+    expect(run.evidence.slice(heard).filter(Evidence.$is("Ended"))).toEqual([]);
   });
 
   it("Host I11: the dead open's hide listeners are cleared: hiding the next open issues only that open's batches", async () => {

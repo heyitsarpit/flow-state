@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
 import { LIMITS, playedFragments, sweptClean, under } from "../fragments.ts";
 
@@ -130,7 +131,7 @@ describe("a payment on the wire when the tab closes (Changes R16; Restore R3)", 
     const run = await playedFragments((await stories()).paymentTabClosed);
 
     const ended = run.evidence.flatMap((e) =>
-      e._tag === "Ended" && e.operation === "card.pay" ? [`${e.channel} ${e.reason}`] : [],
+      Evidence.$is("Ended")(e) && e.operation === "card.pay" ? [`${e.channel} ${e.reason}`] : [],
     );
 
     expect((await flowAt(run.checkpoints.paying))?.memory.card).toMatchObject({
@@ -150,7 +151,7 @@ describe("a payment on the wire when the Runtime is disposed (Changes R16, Runti
 
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Ended" && e.operation === "card.pay" ? [`${e.channel} ${e.reason}`] : [],
+        Evidence.$is("Ended")(e) && e.operation === "card.pay" ? [`${e.channel} ${e.reason}`] : [],
       ),
     ).toEqual([]);
     expect(run.checkpoints.paying.calls.map((c) => c.endpoint)).toContain("confirm");

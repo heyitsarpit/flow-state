@@ -2,10 +2,10 @@ import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { palette } from "../../fixtures/command-palette/app.ts";
 import { stress } from "../../fixtures/command-palette/stories/usual.ts";
-import type { Evidence } from "../../src/host/inspect.ts";
 import { publishedOf } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
 import { pendingAt } from "./cuts.ts";
+import { Evidence, StepData } from "../../src/host/internals.ts";
 
 type Ledger = {
   readonly commandOf: ReadonlyMap<string, string>;
@@ -52,9 +52,9 @@ const published = (l: Ledger, at: number, errors: Readonly<Record<string, string
 type Errors = ReadonlyMap<Evidence, Readonly<Record<string, string>>>;
 
 const recorded = (l: Ledger, e: Evidence, at: number, errors: Errors) => {
-  if (e._tag === "Minted") return minted(l, e.attempt, String(e.key["command"]));
+  if (Evidence.$is("Minted")(e)) return minted(l, e.attempt, String(e.key["command"]));
 
-  if (e._tag === "Ended" && Option.isSome(e.attempt))
+  if (Evidence.$is("Ended")(e) && Option.isSome(e.attempt))
     return endedFor(l, e.attempt.value, e.channel);
 
   return Option.match(Option.fromUndefinedOr(errors.get(e)), {
@@ -84,13 +84,14 @@ describe("command palette: stress (Restore R3, WriteLanes I13, I15)", () => {
     const { twice, strays, most } = audited(run.evidence);
 
     const ended = (channel: string, reason: string) =>
-      run.evidence.filter((e) => e._tag === "Ended" && e.channel === channel && e.reason === reason)
-        .length;
+      run.evidence.filter(
+        (e) => Evidence.$is("Ended")(e) && e.channel === channel && e.reason === reason,
+      ).length;
 
     expect(twice).toEqual([]);
     expect(strays).toEqual([]);
     expect(most).toBeGreaterThan(1);
-    expect(stress.steps.filter((s) => s._tag === "reload").length).toBeGreaterThan(2);
+    expect(stress.steps.filter(StepData.$is("reload")).length).toBeGreaterThan(2);
     expect(ended("unknown", "Restored")).toBeGreaterThan(0);
     expect(ended("failure", "CommandFailed")).toBeGreaterThan(0);
     expect(ended("success", "success")).toBeGreaterThan(10);

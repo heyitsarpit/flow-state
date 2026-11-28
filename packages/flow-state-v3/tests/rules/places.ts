@@ -1,5 +1,7 @@
 import { Option } from "effect";
+import { Evidence, StepData } from "../../src/host/internals.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { nameOf } from "./deliveries.ts";
 
 /**
@@ -38,7 +40,9 @@ export const openOrder = (run: StoryRun, tab: TabOpenOf) => {
  */
 export const placesOf = (run: StoryRun) =>
   run.trace.events.flatMap((e) =>
-    e.record._tag === "Runtime" ? [{ open: openOrder(run, e.tab), sequence: e.sequence }] : [],
+    TraceRecord.$is("Runtime")(e.record)
+      ? [{ open: openOrder(run, e.tab), sequence: e.sequence }]
+      : [],
   );
 
 // Each open's landed batches, in trace order: each one's sequence and its keys without their kind.
@@ -48,7 +52,7 @@ const landedOf = (run: StoryRun) => {
   const landed: Landed = new Map();
 
   for (const e of run.trace.events)
-    if (e.record._tag === "Write" && e.record.status === "landed") {
+    if (TraceRecord.$is("Write")(e.record) && e.record.status === "landed") {
       const open = openOrder(run, e.tab);
       const batches = landed.get(open) ?? [];
       landed.set(open, batches);
@@ -109,9 +113,9 @@ const stepOfEvidence = (run: StoryRun) => {
   let step = -1;
 
   for (const e of run.trace.events) {
-    if (e.record._tag === "Step") step = e.record.index;
+    if (TraceRecord.$is("Step")(e.record)) step = e.record.index;
 
-    if (e.record._tag === "Runtime") steps.push(step);
+    if (TraceRecord.$is("Runtime")(e.record)) steps.push(step);
   }
 
   return steps;
@@ -130,11 +134,11 @@ export const atStart = (run: StoryRun) => {
   for (const [at, e] of run.evidence.entries()) {
     const step = steps[at] ?? -1;
 
-    if (e._tag === "Incarnated") started.set(nameOf(e.actor), step);
+    if (Evidence.$is("Incarnated")(e)) started.set(nameOf(e.actor), step);
 
     if (
-      e._tag === "Ended" &&
-      (started.get(nameOf(e.actor)) === step || run.steps[step]?._tag === "reload")
+      Evidence.$is("Ended")(e) &&
+      (started.get(nameOf(e.actor)) === step || StepData.$is("reload")(run.steps[step]))
     )
       found.add(at);
   }

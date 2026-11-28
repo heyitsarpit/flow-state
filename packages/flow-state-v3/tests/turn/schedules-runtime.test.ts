@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { findingsOf } from "../../src/host/internals.ts";
+import { Evidence, findingsOf } from "../../src/host/internals.ts";
 import {
   eachCopiesNoLeakStory,
   HostWithUnits,
@@ -72,8 +72,10 @@ describe("Machines O5, Schedules R7, R8, Changes R23: ScheduleMetadata, nested p
 
     expect(unitPaused.beats).toBe(0);
     expect(unitResumed.beats).toBeGreaterThanOrEqual(1);
-    expect(run.evidence.some((e) => e._tag === "Paused" && e.schedule === "beat")).toBe(true);
-    expect(run.evidence.some((e) => e._tag === "Resumed" && e.schedule === "beat")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("Paused")(e) && e.schedule === "beat")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("Resumed")(e) && e.schedule === "beat")).toBe(
+      true,
+    );
   });
 
   it("Schedules R7, Changes R23: .each copies isolate operations checks so copy study does not pause on copy kitchen's pending write", async () => {

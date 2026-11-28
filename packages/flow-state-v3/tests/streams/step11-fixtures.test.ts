@@ -1,7 +1,7 @@
 import { Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../fixtures/rules.ts";
-import { actorKey } from "../../src/host/internals.ts";
+import { actorKey, Evidence } from "../../src/host/internals.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import { actorRef, app, definition, FeedFailure, machine, runtimeSetup } from "../../src/index.ts";
 
@@ -80,9 +80,9 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
         ?.issues.some((i) => i.code === "ReleaseOverdue"),
     ).toBe(true);
     expect(overdueRun.checkpoints["settled"].read(playerFix.loungeSpeaker)?.issues).toEqual([]);
-    expect(overdueRun.evidence.some((e) => e._tag === "Issue" && e.code === "ReleaseOverdue")).toBe(
-      true,
-    );
+    expect(
+      overdueRun.evidence.some((e) => Evidence.$is("Issue")(e) && e.code === "ReleaseOverdue"),
+    ).toBe(true);
     expect(
       ignoreAbortRun.checkpoints["still-overdue"]
         .read(playerFix.loungeSpeaker)
@@ -101,7 +101,7 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     const overdueRun = await homeFix.liveReadingsReleaseOverdueStory.run();
 
     expect(
-      dupRun.evidence.some((e) => e._tag === "Reported" && e.code === "DuplicateSession"),
+      dupRun.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "DuplicateSession"),
     ).toBe(true);
     expect(dupRun.end.read(homeFix.kitchenReadingsRoom)?.memory.lastCelsius).toBe(22.5);
     expect(
@@ -217,9 +217,9 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
         ),
       ),
     ).toBe(true);
-    expect(dRun.evidence.some((e) => e._tag === "Reported" && e.code === "DuplicateSession")).toBe(
-      true,
-    );
+    expect(
+      dRun.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "DuplicateSession"),
+    ).toBe(true);
     expect(dRun.end.read(board("roadmap"))?.memory.auditCount).toBe(1);
   });
 
@@ -243,8 +243,10 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(poisonRun.end.entity(ChatMessage, { id: "m-3" })).toEqual(
       expect.objectContaining({ text: "after-poison" }),
     );
-    expect(poisonRun.evidence.filter((e) => e._tag === "InvalidUpdate")).toHaveLength(1);
-    expect(poisonRun.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
+    expect(poisonRun.evidence.filter(Evidence.$is("InvalidUpdate"))).toHaveLength(1);
+    expect(poisonRun.evidence.some((e) => Evidence.$is("Issue")(e) && e.code === "Defect")).toBe(
+      true,
+    );
     expect(
       fullRun.checkpoints["presence-live"].read(chatFix.chatStreamsHub)?.memory.presence,
     ).toEqual(expect.objectContaining({ typing: ["ada"] }));
@@ -311,9 +313,9 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
     expect(collabRun.end.read(draftFix.planWithOps)?.memory.ops.map((o) => o.author)).toEqual([
       "ada",
     ]);
-    expect(fillsRun.evidence.some((e) => e._tag === "Reported" && e.code === "FillsOtherKey")).toBe(
-      true,
-    );
+    expect(
+      fillsRun.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "FillsOtherKey"),
+    ).toBe(true);
 
     const docStorageKey = `actor/${actorKey({
       machine: draftFix.DocumentWithOps.id,
@@ -359,7 +361,9 @@ describe("Streams R16, T4: Fixture Scenarios across all 7 apps and UnplacedStrea
         }),
       ),
     );
-    expect(poisonRun.evidence.some((e) => e._tag === "Issue" && e.code === "Defect")).toBe(true);
+    expect(poisonRun.evidence.some((e) => Evidence.$is("Issue")(e) && e.code === "Defect")).toBe(
+      true,
+    );
 
     const refusedStored = poisonRun.checkpoints["refused"].records.stored.get(docStorageKey);
 

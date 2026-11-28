@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { checkout, mainCart, mainShopper } from "../../fixtures/shop/app.ts";
 import { Pay } from "../../fixtures/services/shop/machines/pay.ts";
 import { Cart, CartMachine } from "../../fixtures/shop/machines/cart.ts";
@@ -43,7 +44,7 @@ const checkoutBlocked = sessionStory("shop/session-shopper-checkout")
   .checkpoint("freed");
 
 const sends = (run: StoryRun<string>, operation: string) =>
-  run.evidence.filter((e) => e._tag === "Sent" && e.operation === operation).length;
+  run.evidence.filter((e) => Evidence.$is("Sent")(e) && e.operation === operation).length;
 
 const unsaved = sessionStory("shop/session-shopper")
   .ensure(sessionCart)

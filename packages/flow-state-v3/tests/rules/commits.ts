@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence, StepData, WorldWord } from "../../src/host/internals.ts";
 import type { Rule, StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { makeRule } from "./broken.ts";
@@ -10,15 +10,17 @@ import { knownAt, openOrder, placesOf } from "./places.ts";
 // or accounted for as a new Attempt, an ending with no Attempt (a decline, or a queued commit's
 // end) or a queued commit superseded.
 const admittedBy = (e: Evidence) =>
-  e._tag === "Turn" ? e.members.filter((m) => m.kind === "commit").map((m) => m.operation) : [];
+  Evidence.$is("Turn")(e)
+    ? e.members.filter((m) => m.kind === "commit").map((m) => m.operation)
+    : [];
 
 const accountedBy = (e: Evidence) => {
-  if (e._tag === "Minted") return [e.operation];
+  if (Evidence.$is("Minted")(e)) return [e.operation];
 
-  if (e._tag === "Ended" && e.channel === "notSent" && Option.isNone(e.attempt))
+  if (Evidence.$is("Ended")(e) && e.channel === "notSent" && Option.isNone(e.attempt))
     return [e.operation];
 
-  return e._tag === "Lane" && e.kind === "Superseded" && Option.isNone(e.attempt)
+  return Evidence.$is("Lane")(e) && e.kind === "Superseded" && Option.isNone(e.attempt)
     ? [e.operation]
     : [];
 };
@@ -75,7 +77,7 @@ const restoredNotSentOf = (run: StoryRun) => {
 
   const restored = Map.groupBy(
     [...run.evidence.entries()].flatMap(([at, e]) =>
-      e._tag === "Ended" && e.channel === "notSent" && e.reason === "Restored"
+      Evidence.$is("Ended")(e) && e.channel === "notSent" && e.reason === "Restored"
         ? Option.toArray(e.attempt).map((attempt) => ({
             attempt,
             at,
@@ -100,9 +102,9 @@ const restoredNotSentOf = (run: StoryRun) => {
 // Every text a world step put in the store, with the open and step that put it.
 const putsOf = (run: StoryRun) =>
   run.trace.events.flatMap(({ tab, record }) =>
-    TraceRecord.$is("Step")(record) && record.step._tag === "world"
+    TraceRecord.$is("Step")(record) && StepData.$is("world")(record.step)
       ? record.step.words.flatMap((w) =>
-          w._tag === "stored"
+          WorldWord.$is("stored")(w)
             ? [{ key: w.key, open: openOrder(run, tab), index: record.index }]
             : [],
         )
@@ -115,9 +117,9 @@ const addTo = (map: Map<string, Set<number>>, key: string, open: number) =>
 // Each Attempt's actor, the opens each Attempt was ended or left in, and the opens each identity
 // started in. A head superseded before its send, or released, leaves its lane with no ending.
 const leftBy = (e: Evidence) => {
-  if (e._tag === "Ended") return Option.toArray(e.attempt);
+  if (Evidence.$is("Ended")(e)) return Option.toArray(e.attempt);
 
-  return e._tag === "Lane" && (e.kind === "Superseded" || e.kind === "Released")
+  return Evidence.$is("Lane")(e) && (e.kind === "Superseded" || e.kind === "Released")
     ? Option.toArray(e.attempt)
     : [];
 };
@@ -133,7 +135,7 @@ const opensOf = (run: StoryRun) => {
   // record (Restore I16, Persistence O7): what the store owes is neither heard nor lost there.
   const unloaded = new Set(
     [...run.evidence.entries()].flatMap(([at, e]) =>
-      e._tag === "Reported" &&
+      Evidence.$is("Reported")(e) &&
       ((e.code === "StorageFailure" && e.reason === "load") || e.code === "SecondTabNoPersistence")
         ? [places[at]?.open ?? 0]
         : [],
@@ -143,12 +145,12 @@ const opensOf = (run: StoryRun) => {
   for (const [at, e] of run.evidence.entries()) {
     const open = places[at]?.open ?? 0;
 
-    if (e._tag === "Minted") {
+    if (Evidence.$is("Minted")(e)) {
       owner.set(e.attempt, nameOf(e.actor));
       operation.set(e.attempt, e.operation);
     }
 
-    if (e._tag === "Incarnated" && !unloaded.has(open)) addTo(started, nameOf(e.actor), open);
+    if (Evidence.$is("Incarnated")(e) && !unloaded.has(open)) addTo(started, nameOf(e.actor), open);
 
     for (const attempt of leftBy(e)) addTo(ended, attempt, open);
   }
@@ -170,7 +172,7 @@ const unreadBy = (run: StoryRun, places: ReturnType<typeof placesOf>) => {
   const unread = new Map<string, Set<number>>();
 
   for (const [at, e] of run.evidence.entries())
-    if (e._tag === "Reported" && UNREAD.has(e.code) && Option.isSome(e.record))
+    if (Evidence.$is("Reported")(e) && UNREAD.has(e.code) && Option.isSome(e.record))
       addTo(unread, e.record.value, places[at]?.open ?? 0);
 
   return unread;
@@ -195,7 +197,8 @@ export const everyCommitEndsOnce: Rule = makeRule("WriteLanes I27", (run) => {
   let actor = "";
 
   for (const [at, e] of run.evidence.entries()) {
-    if (e._tag === "Turn" || e._tag === "Minted" || e._tag === "Ended") actor = nameOf(e.actor);
+    if (Evidence.$is("Turn")(e) || Evidence.$is("Minted")(e) || Evidence.$is("Ended")(e))
+      actor = nameOf(e.actor);
 
     if (!knownAt(run, places, at, last, actor)) continue;
 
@@ -207,7 +210,7 @@ export const everyCommitEndsOnce: Rule = makeRule("WriteLanes I27", (run) => {
   const lastOpen = places[last]?.open;
 
   const disposed = run.evidence.some(
-    (e, at) => e._tag === "RuntimeDisposed" && places[at]?.open === lastOpen,
+    (e, at) => Evidence.$is("RuntimeDisposed")(e) && places[at]?.open === lastOpen,
   );
 
   // A replaced lookup is also Superseded with no Attempt: only operations that commit count.

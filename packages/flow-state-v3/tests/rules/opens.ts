@@ -1,4 +1,5 @@
 import type { StoryRun } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 
 /**
  * The tab open each evidence record of a run came from, as `name:open`, by its index: a run of
@@ -7,5 +8,5 @@ import type { StoryRun } from "../../src/host/testing/index.ts";
  */
 export const opensOfEvidence = (run: StoryRun<string>) =>
   run.trace.events.flatMap((e) =>
-    e.record._tag === "Runtime" ? [`${e.tab.name}:${String(e.tab.open)}`] : [],
+    TraceRecord.$is("Runtime")(e.record) ? [`${e.tab.name}:${String(e.tab.open)}`] : [],
   );

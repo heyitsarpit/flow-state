@@ -24,6 +24,7 @@ import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { evidenceOf, Fake, type StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { reportsWithReasons } from "./opens.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 500 });
 
@@ -35,12 +36,12 @@ const inOpen = (run: StoryRun, open: number) =>
 
 const reports = (run: StoryRun, open: number) =>
   inOpen(run, open).flatMap((e) =>
-    e._tag === "Reported" ? [`${e.code} ${Option.getOrElse(e.record, () => "-")}`] : [],
+    Evidence.$is("Reported")(e) ? [`${e.code} ${Option.getOrElse(e.record, () => "-")}`] : [],
   );
 
 const heard = (run: StoryRun, open: number, operation: string) =>
   inOpen(run, open).flatMap((e) =>
-    e._tag === "Delivered" && e.operation === operation ? [e.event] : [],
+    Evidence.$is("Delivered")(e) && e.operation === operation ? [e.event] : [],
   );
 
 const batchesIn = (run: StoryRun, open: number) =>
@@ -93,7 +94,7 @@ describe("displaced Attempts still on the wire at a reload (WriteAhead I17; Writ
     const run = await displacedOnWire().run();
 
     expect(
-      run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
+      run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : [])),
     ).toEqual(["unknown Restored", "unknown Restored", "unknown Restored"]);
   });
 });
@@ -105,7 +106,7 @@ describe("a head across several reloads (Records R16, T5)", () => {
     const run = await outTransfer.reload().advance("1 second").reload().advance("1 second").run();
 
     const restored = [2, 3].flatMap((open) =>
-      inOpen(run, open).filter((e) => e._tag === "Ended" && e.reason === "Restored"),
+      inOpen(run, open).filter((e) => Evidence.$is("Ended")(e) && e.reason === "Restored"),
     );
 
     expect(restored).toHaveLength(1);
@@ -125,12 +126,12 @@ describe("delivery order at restore (Restore R3, I5)", () => {
 
     const transferOf = new Map(
       run.evidence.flatMap((e) =>
-        e._tag === "Minted" ? [[e.attempt, String(e.key["transferId"])] as const] : [],
+        Evidence.$is("Minted")(e) ? [[e.attempt, String(e.key["transferId"])] as const] : [],
       ),
     );
 
     const restored = inOpen(run, 2).flatMap((e) =>
-      e._tag === "Ended" && e.reason === "Restored"
+      Evidence.$is("Ended")(e) && e.reason === "Restored"
         ? [transferOf.get(Option.getOrElse(e.attempt, () => ""))]
         : [],
     );
@@ -329,7 +330,7 @@ describe("records whose key and content disagree (Records R4, Stage 1, I17)", ()
     expect(restored.read(mainCart)?.memory.lines).toEqual({
       l1: { quantity: 1, variantId: "v1" },
     });
-    expect(inOpen(run, 2).filter((e) => e._tag === "Delivered")).toEqual([]);
+    expect(inOpen(run, 2).filter(Evidence.$is("Delivered"))).toEqual([]);
 
     expect(restored.inspection.owed).toEqual([]);
     expect(restored.inspection.lanes).toEqual([]);
@@ -450,7 +451,7 @@ describe("what a reload gives the next tab (Persistence O4; Restore R1, R3, I7)"
     const run = await resent();
 
     const incarnations = (open: number) =>
-      inOpen(run, open).flatMap((e) => (e._tag === "Published" ? [e.incarnation] : []));
+      inOpen(run, open).flatMap((e) => (Evidence.$is("Published")(e) ? [e.incarnation] : []));
 
     expect(incarnations(1).length > 0).toBe(true);
     expect(incarnations(2).length > 0).toBe(true);
@@ -459,8 +460,8 @@ describe("what a reload gives the next tab (Persistence O4; Restore R1, R3, I7)"
 
   it("Restore R1, I7: the owed unknown of the lost transfer is heard before the send made right after the reload runs", async () => {
     const run = await resent();
-    const unsure = evidenceOf(run, Transfers.E.Unsure).filter((e) => e._tag === "Delivered");
-    const sends = evidenceOf(run, Transfers.E.Send).filter((e) => e._tag === "Turn");
+    const unsure = evidenceOf(run, Transfers.E.Unsure).filter(Evidence.$is("Delivered"));
+    const sends = evidenceOf(run, Transfers.E.Send).filter(Evidence.$is("Turn"));
 
     expect(unsure).toHaveLength(1);
     expect(sends).toHaveLength(2);

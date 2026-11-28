@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { LIMITS } from "../limits.ts";
 import { Step, type Scripted } from "../../src/host/testing/index.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { brokenOf } from "./rules.ts";
 import { openFor } from "./sweep.ts";
 
@@ -30,7 +31,7 @@ export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted
           expect(brokenOf(other)).toEqual([]);
 
           const mints = (run: typeof first) =>
-            run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+            run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : []));
 
           expect(mints(other).filter((id) => mints(first).includes(id))).toEqual([]);
         },
@@ -45,7 +46,9 @@ export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted
 
           const writers = new Map(
             first.evidence.flatMap((e) =>
-              e._tag === "Minted" ? [[`${e.actor.machine}/${e.actor.name}`, e.actor] as const] : [],
+              Evidence.$is("Minted")(e)
+                ? [[`${e.actor.machine}/${e.actor.name}`, e.actor] as const]
+                : [],
             ),
           );
 
@@ -61,7 +64,7 @@ export const underAnotherWorld = (which: string, stories: ReadonlyArray<Scripted
               ensureOf(
                 actor,
                 story.steps.flatMap((s) =>
-                  s._tag === "ensure" && `${s.actor.machine}/${s.actor.name}` === key
+                  StepEnum.$is("ensure")(s) && `${s.actor.machine}/${s.actor.name}` === key
                     ? [s.context]
                     : [],
                 )[0] ?? new Map(),

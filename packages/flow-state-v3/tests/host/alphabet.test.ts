@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
-import { generate, type Step } from "../../src/host/testing/index.ts";
+import { generate, Step } from "../../src/host/testing/index.ts";
+import { WorldWord } from "../../src/host/internals.ts";
 
 // The one host-event alphabet (Testing O6): every environmental event is a word of
 // the Story, as data, with the resource it acts on, whether the page hears it, and whether the
@@ -101,10 +102,10 @@ describe("generated runs draw the honest alphabet by default (Testing O6)", () =
 
   // Every host word the stress runs drew, read from the generated Story's own steps.
   const wordsIn = (step: Step) => {
-    if (step._tag === "closeTab" || step._tag === "reload") return deathWords(step);
+    if (Step.$is("closeTab")(step) || Step.$is("reload")(step)) return deathWords(step);
 
-    if (step._tag === "world")
-      return step.words.flatMap((w) => (w._tag === "storage" ? [w.word] : []));
+    if (Step.$is("world")(step))
+      return step.words.flatMap((w) => (WorldWord.$is("storage")(w) ? [w.word] : []));
 
     return PAGE.has(step._tag) ? [step._tag] : [];
   };

@@ -27,6 +27,7 @@ import {
   StoryScriptFault,
   verdictOf,
 } from "../../src/host/testing/index.ts";
+import { Evidence, CellOutcome } from "../../src/host/internals.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Stepper, StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
 import { Sensor } from "../../fixtures/home/machines/sensor.ts";
@@ -210,7 +211,7 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     expect(noopTurnChecks).toBe(1);
     expect(bareTurnChecks).toBe(2);
     // Exact 5 publications: Begin, Other (Provider.Fill context wave), Step Turn->Published, Denied Issue->Published, reload Begin.
-    const pubs = run.evidence.filter((e) => e._tag === "Published");
+    const pubs = run.evidence.filter((e) => Evidence.$is("Published")(e));
     expect(pubs.some((p) => p.why === "Other")).toBe(true);
     expect(invariantChecks).toBe(5);
     expect(seenContext).toEqual(["FULL"]);
@@ -413,7 +414,7 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     });
 
     const reachedBroken = swept.cells.flatMap((c) =>
-      c.outcome._tag === "Reached" ? c.outcome.breaches : [],
+      CellOutcome.$is("Reached")(c.outcome) ? c.outcome.breaches : [],
     );
 
     expect(reachedBroken.some((b) => b.includes("SendNeverMoves"))).toBe(true);
@@ -443,7 +444,7 @@ describe("Rules V2: invariants and turns judge everywhere inside Stories (Host R
     });
 
     const offReachedBroken = offSwept.cells.flatMap((c) =>
-      c.outcome._tag === "Reached" ? c.outcome.breaches : [],
+      CellOutcome.$is("Reached")(c.outcome) ? c.outcome.breaches : [],
     );
 
     expect(offReachedBroken.some((b) => b.includes("SendNeverMoves"))).toBe(false);

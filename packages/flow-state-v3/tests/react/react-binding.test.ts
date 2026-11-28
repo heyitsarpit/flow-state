@@ -3,10 +3,11 @@ import { Deferred, Effect, Layer, Option, Ref, Schema } from "effect";
 import * as React from "react";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { StepperMachine } from "../../fixtures/number-input/machines/stepper.ts";
 import { Pager, PagerMachine } from "../../fixtures/search/machines/pager.ts";
 import { Org, OrgMachine } from "../../fixtures/session/machines/org.ts";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { Store } from "../../src/host/persistence.ts";
 import { Fake } from "../../src/host/testing/index.ts";
 import {
@@ -605,7 +606,7 @@ describe("minimal React binding conditions & useSyncExternalStore (React O1–O4
     let pagerTurns = 0;
 
     const inspector = attachInspector(rt, (e: Evidence) => {
-      if (e._tag === "Turn" && e.actor.machine === Pager.id) pagerTurns += 1;
+      if (Evidence.$is("Turn")(e) && e.actor.machine === Pager.id) pagerTurns += 1;
     });
 
     let preSnapTotal: number | undefined;

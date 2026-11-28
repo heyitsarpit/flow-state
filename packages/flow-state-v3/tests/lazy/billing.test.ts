@@ -7,6 +7,7 @@ import {
   billingRenamedWhileDormant,
   billingUnreadable,
 } from "../../fixtures/session/stories/billing.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { acmeBilling } from "../../fixtures/session/machines/billing.ts";
 import { globex } from "../../fixtures/session/app.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
@@ -18,7 +19,7 @@ import { entriesOf, storedOf } from "./entries.ts";
 
 const notAdopted = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "SendTargetAbsent" && e.reason === "NotAdopted" ? [e.event] : [],
+    Evidence.$is("SendTargetAbsent")(e) && e.reason === "NotAdopted" ? [e.event] : [],
   );
 
 describe("a dormant feature's records (Records T10; Host R20, I35, I37; LazyFeatures O3)", () => {
@@ -88,9 +89,9 @@ describe("an adopted feature stays adopted (Host R20; LazyFeatures O2)", () => {
     const run = await billingClosedStaysAdopted.run();
 
     expect(notAdopted(run)).toEqual([]);
-    expect(run.evidence.flatMap((e) => (e._tag === "SendTargetAbsent" ? [e.reason] : []))).toEqual([
-      "NoRecord",
-    ]);
+    expect(
+      run.evidence.flatMap((e) => (Evidence.$is("SendTargetAbsent")(e) ? [e.reason] : [])),
+    ).toEqual(["NoRecord"]);
     expect(entriesOf(run.checkpoints.sent.inspection)["Workspace/Billing"]).toBe("Adopted");
     expect(run.checkpoints.sent.inspection.actors).toEqual([
       expect.objectContaining({ actor: "Workspace/Org/acme" }),

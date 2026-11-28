@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { manifests, type Reach } from "../../fixtures/index.ts";
+import { Evidence, CellOutcome } from "../../src/host/internals.ts";
 import {
   FAULTS,
   generate,
@@ -136,21 +137,21 @@ export const sweepChecks = (samples: Samples, reachable: Reach, tier: "usual" | 
   );
 
   const unreached = cells.flatMap((c) =>
-    c.outcome._tag === "Unreached" &&
+    CellOutcome.$is("Unreached")(c.outcome) &&
     !(seedDecides(reachable, c.fault) && whyUnreachable(reachable, c.phase, c.fault) === "")
       ? [`${c.phase} × ${c.fault}: ${whyUnreachable(reachable, c.phase, c.fault) || c.outcome.why}`]
       : [],
   );
 
   const broken = cells.flatMap((c) =>
-    c.outcome._tag === "Reached" && c.outcome.breaches.length > 0
+    CellOutcome.$is("Reached")(c.outcome) && c.outcome.breaches.length > 0
       ? [`${c.phase} × ${c.fault}:\n${c.outcome.breaches.join("\n")}\n${c.outcome.story}`]
       : [],
   );
 
   const drive = generate(samples, { drawing: "drive", seed: 1 });
 
-  expect(drive.run.evidence.some((e) => e._tag === "Turn")).toBe(true);
+  expect(drive.run.evidence.some((e) => Evidence.$is("Turn")(e))).toBe(true);
   expect(cells).toHaveLength(PHASES.length * FAULTS.length);
   expect(broken).toEqual([]);
   expect(unreached).toEqual(expected);

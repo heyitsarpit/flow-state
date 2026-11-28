@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { composerStory, savedWriting } from "../../fixtures/chat/stories/fragments.ts";
 import { general, me } from "../../fixtures/chat/grown-app.ts";
 import { Fake } from "../../src/host/testing/index.ts";
@@ -38,13 +39,15 @@ const booted = (id: string, store: ReadonlyArray<readonly [string, string]>) =>
 // The boot's reports for the thread's work record.
 const workReports = (run: Awaited<ReturnType<typeof booted>>) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Reported" && Option.contains(e.record, WORK) ? [`${e.code}: ${e.reason}`] : [],
+    Evidence.$is("Reported")(e) && Option.contains(e.record, WORK)
+      ? [`${e.code}: ${e.reason}`]
+      : [],
   );
 
 // The upload endings the boot delivered, anywhere.
 const uploadsHeard = (run: Awaited<ReturnType<typeof booted>>) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Delivered" && e.operation.endsWith("upload") ? [e.event] : [],
+    Evidence.$is("Delivered")(e) && e.operation.endsWith("upload") ? [e.event] : [],
   );
 
 describe("a saved subject that fails to parse (Restore R3; Records R11)", () => {

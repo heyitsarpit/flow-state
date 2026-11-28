@@ -4,9 +4,10 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, type Cut, type StoryRun, type WorldWord } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 const statuses = (cut: Cut) => cut.read(Bank.transfer).map((c) => c.status);
 

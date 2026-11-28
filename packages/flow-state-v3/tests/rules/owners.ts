@@ -1,6 +1,7 @@
 import { Option } from "effect";
+import { Evidence } from "../../src/host/internals.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
-import type { TraceRecord } from "../../src/host/trace.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { makeRule } from "./broken.ts";
 
 type Task = Extract<TraceRecord, { readonly _tag: "Task" }>;
@@ -45,8 +46,8 @@ const taskOf = (open: string, into: Open, at: number, task: Task) => {
 };
 
 const isCleanupIssue = (record: TraceRecord) =>
-  record._tag === "Runtime" &&
-  record.evidence._tag === "Issue" &&
+  TraceRecord.$is("Runtime")(record) &&
+  Evidence.$is("Issue")(record.evidence) &&
   record.evidence.code === "CleanupFailed";
 
 // Each open by its tab's name and open count: tabs count their opens apart.
@@ -65,8 +66,8 @@ const opensOf = (run: StoryRun) => {
 
     opens.set(open, into);
 
-    if (record._tag === "Task") taskOf(open, into, sequence, record);
-    else if (record._tag === "Report") into.reports.push({ at: sequence, report: record });
+    if (TraceRecord.$is("Task")(record)) taskOf(open, into, sequence, record);
+    else if (TraceRecord.$is("Report")(record)) into.reports.push({ at: sequence, report: record });
     else if (isCleanupIssue(record)) into.issues += 1;
   }
 

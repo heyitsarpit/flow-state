@@ -6,6 +6,7 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { Fake, Story, type StoryRun } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { runRules } from "../../fixtures/rules.ts";
 
 // The fake servers as hostile as a real network (Testing O3): answers late, never, twice,
@@ -19,7 +20,7 @@ const bank = (id: string) =>
   Story.app(bankSetup, { id, fixtures: [BankFake], runRules }).ensure(account);
 
 const endings = (run: StoryRun<string>) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 describe("wire words (Testing O3)", () => {
   it("Testing O3: late(d) answers d after the call, on the calling tab's clock", async () => {

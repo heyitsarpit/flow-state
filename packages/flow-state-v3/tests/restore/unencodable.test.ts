@@ -18,6 +18,7 @@ import {
   runtimeSetup,
 } from "../../src/index.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const sync = transaction({
   id: "Restore/sync",
@@ -111,7 +112,7 @@ const notesStory = (id: string) => Story.app(notesSetup, { id, fixtures: [GitFak
 const KEY = "actor/Restore/Notes/mine";
 
 const reported = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Reported" ? [`${e.code} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Reported")(e) ? [`${e.code} ${e.reason}`] : []));
 
 const savedCount = (run: StoryRun<string>, checkpoint: string) => {
   const text = run.checkpoints[checkpoint]?.records.stored.get(KEY);
@@ -180,11 +181,13 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
       .checkpoint("sent")
       .run();
 
-    const silent = run.evidence.filter((e) => e._tag === "Lane" && e.kind === "StorageSilent");
+    const silent = run.evidence.filter(
+      (e) => Evidence.$is("Lane")(e) && e.kind === "StorageSilent",
+    );
 
     expect(silent).toEqual([]);
     expect(
-      run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
+      run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : [])),
     ).toEqual(["notSent StorageFailure", "success success"]);
     expect(run.checkpoints.refused.read(Git.sync)).toEqual([]);
     expect(run.checkpoints.sent.read(Git.sync)).toHaveLength(1);
@@ -203,7 +206,7 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
       .run();
 
     expect(
-      run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
+      run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : [])),
     ).toEqual(["notSent StorageFailure"]);
     expect(run.checkpoints.refused.read(Git.sync)).toEqual([]);
     expect(savedCount(run, "refused")).toBe(1);
@@ -218,7 +221,7 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
       .run();
 
     expect(
-      run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
+      run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : [])),
     ).toEqual(["notSent Unencodable"]);
     expect(reported(run)).toEqual([]);
     expect(run.checkpoints.after.read(Git.sync)).toEqual([]);
@@ -233,7 +236,7 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
       .run();
 
     expect(
-      run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
+      run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : [])),
     ).toEqual(["notSent Unencodable"]);
     expect(run.checkpoints.after.read(Git.sync)).toEqual([]);
   });
@@ -253,7 +256,7 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
       .run();
 
     const ended = run.evidence.flatMap((e) =>
-      e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [],
+      Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : [],
     );
 
     expect(ended).toEqual(Array.from({ length: 12 }, () => "success success"));
@@ -306,7 +309,7 @@ describe("an actor record that cannot encode (Actors R8; WriteAhead R4; Codec R1
         [...run.checkpoints.held.records.stored.keys()].some((k) => k.startsWith("work/")),
       ).toBe(true);
       expect(
-        run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
+        run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : [])),
       ).toEqual(["success success", "unknown Restored"]);
       expect(reported(run)).toEqual([]);
     },

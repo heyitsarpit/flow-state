@@ -7,12 +7,13 @@ import { Team, TeamMachine } from "../../fixtures/session/machines/team.ts";
 import { IdentityFake } from "../../fixtures/session/server/layer.ts";
 import { SettingsPage, SettingsShell } from "../../fixtures/session/settings-view.tsx";
 import { TeamBadge, WorkspaceHeader } from "../../fixtures/session/workspace-view.tsx";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { Store, StorageFailure, type StoreScope } from "../../src/host/persistence.ts";
 import { Fake } from "../../src/host/testing/index.ts";
 import { actorRef, type FlowError, runtimeSetup } from "../../src/index.ts";
 import { FlowProvider, useActorByRef } from "../../src/react/index.ts";
 import { Boundary, pauseMs, renderInDom, waitUntil } from "../react/dom.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // The boot queue (Host R18, I30, I31, T10): every pre-attach word of a Runtime waits in one queue,
 // in the order made across handles, and drains once at ready, after the Boot step. Expected
@@ -275,7 +276,7 @@ describe("a queued word outlives its handle's unmount, never its page (Host R18,
     const gate = Deferred.makeUnsafe<void>();
     const runtime = setupOver("boot-disposed", memory, gate).construct();
     const turns: Array<Evidence> = [];
-    attachInspector(runtime, (e) => void (e._tag === "Turn" ? turns.push(e) : undefined));
+    attachInspector(runtime, (e) => void (Evidence.$is("Turn")(e) ? turns.push(e) : undefined));
 
     const view = await renderInDom(
       React.createElement(
@@ -354,10 +355,13 @@ describe("a failed storage read with a sign-in queued (Host R18; Persistence O5;
 
       const notice = view.container.querySelector("[data-notice]")?.getAttribute("data-notice");
       expect(notice).toBe("NoPersistence");
-      const failure = seen.findIndex((e) => e._tag === "Reported" && e.code === "StorageFailure");
+
+      const failure = seen.findIndex(
+        (e) => Evidence.$is("Reported")(e) && e.code === "StorageFailure",
+      );
 
       const signIn = seen.findIndex(
-        (e) => e._tag === "Turn" && e.actor.machine === "Workspace/Session",
+        (e) => Evidence.$is("Turn")(e) && e.actor.machine === "Workspace/Session",
       );
 
       expect(failure).toBeGreaterThanOrEqual(0);
@@ -382,7 +386,7 @@ describe("a ready that fails drops the queue (Host R18, I31)", () => {
 
     const turns: Array<Evidence> = [];
 
-    attachInspector(runtime, (e) => void (e._tag === "Turn" ? turns.push(e) : undefined));
+    attachInspector(runtime, (e) => void (Evidence.$is("Turn")(e) ? turns.push(e) : undefined));
 
     const view = await renderInDom(
       React.createElement(

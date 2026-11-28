@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { millis } from "./views.ts";
 
@@ -159,7 +160,7 @@ describe("install silence (EntityStore I8; Records R17, I14)", () => {
       .checkpoint("booted")
       .run();
 
-    expect(run.evidence.filter((e) => e._tag === "PredictionFault")).toHaveLength(1);
+    expect(run.evidence.filter((e) => Evidence.$is("PredictionFault")(e))).toHaveLength(1);
     expect(run.checkpoints.booted.entity(Note, { id: "n1" })).toEqual(
       expect.objectContaining({ words: 2, uncertain: true, predicted: new Set() }),
     );

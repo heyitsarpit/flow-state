@@ -28,6 +28,7 @@ import {
   turnsOf,
 } from "../../src/host/testing/index.ts";
 import type { TraceRecord } from "../../src/host/trace.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import {
   actorRef,
   app,
@@ -388,7 +389,7 @@ describe("Stories T2: the words that erased the app carry it", () => {
   });
 
   it("Stories R16: a dropped send's sender names a machine of the app", () => {
-    const [dropped] = evidenceOf(run, Pay.E.go).filter((e) => e._tag === "SendTargetAbsent");
+    const [dropped] = evidenceOf(run, Pay.E.go).filter((e) => Evidence.$is("SendTargetAbsent")(e));
 
     expectTypeOf(dropped?.sender).toEqualTypeOf<
       Option.Option<{ readonly machine: Machines; readonly name: string }> | undefined
@@ -401,14 +402,14 @@ describe("Stories T2: the words that erased the app carry it", () => {
     const samples = shopSamples("types/public/steps");
     const generated = generate(samples, { drawing: "usual", seed: 1 });
 
-    const [fromRun] = run.steps.flatMap((s) => (s._tag === "send" ? [s.actor.machine] : []));
+    const [fromRun] = run.steps.flatMap((s) => (Step.$is("send")(s) ? [s.actor.machine] : []));
 
     const [fromSamples] = samples.steps.flatMap((s) =>
-      s._tag === "send" ? [s.actor.machine] : [],
+      Step.$is("send")(s) ? [s.actor.machine] : [],
     );
 
     const [fromGenerated] = generated.steps.flatMap((s) =>
-      s._tag === "send" ? [s.actor.machine] : [],
+      Step.$is("send")(s) ? [s.actor.machine] : [],
     );
 
     expectTypeOf(fromRun).toEqualTypeOf<Machines | undefined>();

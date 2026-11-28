@@ -12,7 +12,7 @@ import { lanesStory } from "../../fixtures/lanes/stories/usual.ts";
 import { Git } from "../../fixtures/services/git/server/git.ts";
 import { lostThenReload } from "../../fixtures/transfers/stories/usual.ts";
 import type { ActorKey, AttemptId, RuntimeCut } from "../../src/host/inspect.ts";
-import { Evidence } from "../../src/host/internals.ts";
+import { Evidence, StepData } from "../../src/host/internals.ts";
 import {
   buildRunIndex,
   type Cut,
@@ -411,7 +411,7 @@ describe("run rules over the fake store's batches", () => {
       .run();
 
     const batches = run.end.records.batches;
-    const minted = run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+    const minted = run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : []));
 
     const unacknowledged = run.end.calls.flatMap((c) =>
       Object.values(c.input).filter(
@@ -443,7 +443,10 @@ describe("run rules over the fake store's batches", () => {
 // A real run with its evidence record `at` repeated `times` times (0 removes it), in its evidence
 // and its trace alike, so each record keeps its place.
 const repeatedAt = (run: StoryRun, at: number, times: number) => {
-  const runtime = run.trace.events.flatMap((e, n) => (e.record._tag === "Runtime" ? [n] : []));
+  const runtime = run.trace.events.flatMap((e, n) =>
+    TraceRecord.$is("Runtime")(e.record) ? [n] : [],
+  );
+
   const n = runtime[at] ?? -1;
   const event = run.trace.events[n];
   const record = run.evidence[at];
@@ -544,7 +547,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       (e) =>
         e.tab.open === 1 &&
         TraceRecord.$is("Runtime")(e.record) &&
-        e.record.evidence._tag === "Sent",
+        Evidence.$is("Sent")(e.record.evidence),
     );
 
     // Calls after the first open's first turn: a turn may have invoked them.
@@ -552,7 +555,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       (e) =>
         e.tab.open === 1 &&
         TraceRecord.$is("Runtime")(e.record) &&
-        e.record.evidence._tag === "Turn",
+        Evidence.$is("Turn")(e.record.evidence),
     );
 
     const afterTurn = firstOpen.filter((e) => run.trace.events.indexOf(e) > firstTurn);
@@ -598,7 +601,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
         (e) =>
           e.tab.open === 1 &&
           TraceRecord.$is("Runtime")(e.record) &&
-          e.record.evidence._tag === "Turn",
+          Evidence.$is("Turn")(e.record.evidence),
       )
       .slice(0, 1);
 
@@ -626,7 +629,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
       .run();
 
     const begun = run.trace.events.findIndex(
-      (e) => TraceRecord.$is("Step")(e.record) && e.record.step._tag === "disposeRuntime",
+      (e) => TraceRecord.$is("Step")(e.record) && StepData.$is("disposeRuntime")(e.record.step),
     );
 
     const chunks = run.trace.events.filter(
@@ -634,7 +637,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
     );
 
     const turn = run.trace.events.filter(
-      (e) => TraceRecord.$is("Runtime")(e.record) && e.record.evidence._tag === "Turn",
+      (e) => TraceRecord.$is("Runtime")(e.record) && Evidence.$is("Turn")(e.record.evidence),
     );
 
     const events = run.trace.events;
@@ -710,7 +713,7 @@ describe("run rules over crafted runs, each rule seen firing", () => {
   it("WriteLanes I27: an Attempt minted twice for one admitted commit is a breach; the run as it ran is not", async () => {
     const run = await lostThenReload.run();
     expect(brokenOf(run)).toEqual([]);
-    const minted = run.evidence.findIndex((e) => e._tag === "Minted");
+    const minted = run.evidence.findIndex(Evidence.$is("Minted"));
 
     expect(minted >= 0).toBe(true);
     expect(brokenOfRule(everyCommitEndsOnce, repeatedAt(run, minted, 2))).toHaveLength(1);
@@ -720,7 +723,10 @@ describe("run rules over crafted runs, each rule seen firing", () => {
   it("WriteAhead I17: an acknowledged Attempt no later open hears is a breach; heard as unknown Restored it is not", async () => {
     const run = await lostThenReload.run();
     expect(brokenOf(run)).toEqual([]);
-    const restored = run.evidence.findIndex((e) => e._tag === "Ended" && e.reason === "Restored");
+
+    const restored = run.evidence.findIndex(
+      (e) => Evidence.$is("Ended")(e) && e.reason === "Restored",
+    );
 
     expect(restored >= 0).toBe(true);
     expect(brokenOfRule(acknowledgedHeardAgain, repeatedAt(run, restored, 0))).toHaveLength(1);
@@ -730,12 +736,15 @@ describe("run rules over crafted runs, each rule seen firing", () => {
   it("WriteAhead I17: an acknowledged Attempt a later open hears as notSent Restored is a breach: it may have applied", async () => {
     const run = await lostThenReload.run();
     expect(brokenOf(run)).toEqual([]);
-    const restored = run.evidence.findIndex((e) => e._tag === "Ended" && e.reason === "Restored");
+
+    const restored = run.evidence.findIndex(
+      (e) => Evidence.$is("Ended")(e) && e.reason === "Restored",
+    );
 
     const notSent = {
       ...run,
       evidence: run.evidence.map((e, n) =>
-        n === restored && e._tag === "Ended" ? { ...e, channel: "notSent" as const } : e,
+        n === restored && Evidence.$is("Ended")(e) ? { ...e, channel: "notSent" as const } : e,
       ),
     };
 

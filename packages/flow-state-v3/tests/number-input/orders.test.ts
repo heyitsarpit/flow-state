@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { basket } from "../../fixtures/number-input/order-app.ts";
 import { Orders } from "../../fixtures/number-input/server/orders.ts";
 import { MOST_LINES, OrderForm } from "../../fixtures/number-input/machines/order-form.ts";
@@ -46,7 +47,7 @@ describe("an order form fed by its steppers", () => {
 
     expect(lines(run.checkpoints.saved)).toHaveLength(MOST_LINES);
     expect(lines(run.checkpoints.saved)?.every((l) => l.quantity === 0)).toBe(true);
-    expect(evidenceOf(run, OrderForm.E.Add).filter((e) => e._tag === "Denied")).toHaveLength(1);
+    expect(evidenceOf(run, OrderForm.E.Add).filter(Evidence.$is("Denied"))).toHaveLength(1);
   });
 
   it("a change before its line's stock is read is refused, and one after lands within the stock", async () => {
@@ -54,7 +55,9 @@ describe("an order form fed by its steppers", () => {
 
     expect(lines(run.checkpoints.stocked)).toEqual([{ product: "pears", quantity: 3 }]);
     expect(
-      evidenceOf(run, OrderForm.E.Quantity).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
+      evidenceOf(run, OrderForm.E.Quantity).flatMap((e) =>
+        Evidence.$is("Denied")(e) ? e.reasons : [],
+      ),
     ).toEqual(["Unstocked"]);
   });
 
@@ -63,7 +66,7 @@ describe("an order form fed by its steppers", () => {
 
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Ended" && e.operation === "saveOrder" ? [`${e.channel} ${e.reason}`] : [],
+        Evidence.$is("Ended")(e) && e.operation === "saveOrder" ? [`${e.channel} ${e.reason}`] : [],
       ),
     ).toEqual(["unknown Disposed"]);
     expect(run.checkpoints.closed.read(Orders.save).map((c) => c.status)).toEqual(["handled"]);

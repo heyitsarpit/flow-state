@@ -1,6 +1,7 @@
 import { Context, Effect, Exit, Layer, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Fake, Story } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import {
   actorRef,
   app,
@@ -163,11 +164,11 @@ const kept = desk("Ending/Kept", false);
 const withdrawn = desk("Ending/Withdrawn", true);
 
 const sent = (run: Awaited<ReturnType<typeof played>>) =>
-  run.evidence.filter((e) => e._tag === "Sent" && e.operation === "slips.post").length;
+  run.evidence.filter((e) => Evidence.$is("Sent")(e) && e.operation === "slips.post").length;
 
 const endings = (run: Awaited<ReturnType<typeof played>>) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Ended" && e.operation === "slips.post" ? [`${e.channel} ${e.reason}`] : [],
+    Evidence.$is("Ended")(e) && e.operation === "slips.post" ? [`${e.channel} ${e.reason}`] : [],
   );
 
 describe("a write issued in the turn that ends its copy (Changes R16, R17)", () => {
@@ -338,7 +339,7 @@ const filed = tray("Ending/Filed");
 
 const ended = (run: Awaited<ReturnType<typeof played>>, operation: string) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Ended" && e.operation === operation ? [`${e.channel} ${e.reason}`] : [],
+    Evidence.$is("Ended")(e) && e.operation === operation ? [`${e.channel} ${e.reason}`] : [],
   );
 
 describe("the last will: a listed cancel releases only work commanded in earlier turns (Changes R16, End table)", () => {

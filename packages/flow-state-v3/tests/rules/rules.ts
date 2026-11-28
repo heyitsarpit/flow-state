@@ -11,7 +11,8 @@ import { unchangedPartsKept } from "./memory.ts";
 import { emitsAfterPublication } from "./emits.ts";
 import { owingRestoredLive } from "./owing.ts";
 import { forgetEndsEpoch, keptBytesKept, prefixMovesOn, storeIsAnImage } from "./prefix.ts";
-import type { Evidence, EvidenceOf } from "../../src/host/inspect.ts";
+import { Evidence, StepData, WorldWord } from "../../src/host/internals.ts";
+import type { EvidenceOf } from "../../src/host/inspect.ts";
 import {
   type Broken,
   buildRunIndex,
@@ -54,7 +55,7 @@ export const endingDeliveredOnce: Rule = makeRule("WriteLanes I15", (run) => {
 
   const releasedAt = new Map(
     run.evidence.flatMap((e, at) =>
-      e._tag === "Lane" && e.kind === "Released" && Option.isSome(e.attempt)
+      Evidence.$is("Lane")(e) && e.kind === "Released" && Option.isSome(e.attempt)
         ? [[e.attempt.value, at] as const]
         : [],
     ),
@@ -196,18 +197,20 @@ export const endingChannels: Rule = makeRule("WriteLanes I3", (run) => {
   // In a run where a world step put text in the store, an Attempt the run never minted came
   // from that text: whether it was sent is outside the fault model (Records R20), so it is
   // judged as one that may have been.
-  const minted = new Set(run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : [])));
+  const minted = new Set(
+    run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : [])),
+  );
 
   const put = run.trace.events.some(
     ({ record }) =>
       TraceRecord.$is("Step")(record) &&
-      record.step._tag === "world" &&
-      record.step.words.some((w) => w._tag === "stored"),
+      StepData.$is("world")(record.step) &&
+      record.step.words.some((w) => WorldWord.$is("stored")(w)),
   );
 
   const sent = new Set<string>(
     run.evidence.flatMap((e) =>
-      put && e._tag === "Ended" && Option.isSome(e.attempt) && !minted.has(e.attempt.value)
+      put && Evidence.$is("Ended")(e) && Option.isSome(e.attempt) && !minted.has(e.attempt.value)
         ? [e.attempt.value]
         : [],
     ),
@@ -218,9 +221,9 @@ export const endingChannels: Rule = makeRule("WriteLanes I3", (run) => {
   const found: Array<string> = [];
 
   for (const [at, e] of run.evidence.entries()) {
-    if (e._tag === "Sent") sent.add(e.attempt);
+    if (Evidence.$is("Sent")(e)) sent.add(e.attempt);
 
-    if (e._tag !== "Ended") continue;
+    if (!Evidence.$is("Ended")(e)) continue;
     found.push(...endedWrong(e, at, sent, starting.has(at)));
 
     if (e.channel !== "unknown" || Option.isNone(e.attempt)) continue;
@@ -268,7 +271,7 @@ const idFieldsOf = (calls: ReadonlyArray<Call>, minted: ReadonlySet<string>) => 
  *   judged.
  */
 export const oneIdOneInput: Rule = makeRule("WriteLanes I6", (run) => {
-  const mints = run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+  const mints = run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : []));
 
   // An Attempt a record the Story put names counts as minted by that record's writer: a forged
   // record that decodes is the user's data (Records R20).
@@ -304,12 +307,12 @@ export const oneIdOneInput: Rule = makeRule("WriteLanes I6", (run) => {
 });
 
 const outcomeActor = (e: Evidence) =>
-  e._tag === "Turn" ||
-  e._tag === "Unhandled" ||
-  e._tag === "Denied" ||
-  e._tag === "Delivered" ||
-  e._tag === "Incarnated" ||
-  e._tag === "Finished"
+  Evidence.$is("Turn")(e) ||
+  Evidence.$is("Unhandled")(e) ||
+  Evidence.$is("Denied")(e) ||
+  Evidence.$is("Delivered")(e) ||
+  Evidence.$is("Incarnated")(e) ||
+  Evidence.$is("Finished")(e)
     ? Option.some(nameOf(e.actor))
     : Option.none<string>();
 
@@ -329,7 +332,7 @@ const OTHER: ReadonlyArray<Why> = ["Other"];
 const whysOfStart = (e: Evidence) => WHYS_OF_START[e._tag] ?? OTHER;
 
 const turnText = (e: Evidence, at: number) =>
-  e._tag === "Turn"
+  Evidence.$is("Turn")(e)
     ? `${nameOf(e.actor)}'s turn on ${e.event} from ${e.from} to ${e.to} (evidence ${at})`
     : `the ${e._tag} turn at evidence ${at}`;
 
@@ -348,7 +351,7 @@ export const publishedOnce: Rule = makeRule("Turn I9", (run) => [
         run.evidence.findIndex((e) => isTurnStart(e, run.evidence)),
       ),
     )
-    .filter((e) => e._tag === "Published")
+    .filter(Evidence.$is("Published"))
     .map(() => "Turn I9: a snapshot was published before any turn began"),
   ...run.evidence.flatMap((e, at) => {
     if (!isTurnStart(e, run.evidence)) return [];
@@ -357,7 +360,7 @@ export const publishedOnce: Rule = makeRule("Turn I9", (run) => [
     // A refusal names no actor: its one snapshot, published right after it, does (Changes C6).
     const actor = Option.orElse(isContextIssue(e) ? consumerOf(records) : outcomeActor(e), () =>
       Option.fromUndefinedOr(
-        records.flatMap((r) => (r._tag === "Published" ? [nameOf(r.actor)] : [])).at(0),
+        records.flatMap((r) => (Evidence.$is("Published")(r) ? [nameOf(r.actor)] : [])).at(0),
       ),
     );
 
@@ -368,14 +371,14 @@ export const publishedOnce: Rule = makeRule("Turn I9", (run) => [
 
     const published = records.filter(
       (r) =>
-        r._tag === "Published" &&
+        Evidence.$is("Published")(r) &&
         Option.match(whys, { onNone: () => true, onSome: (w) => w.includes(r.why) }) &&
         Option.getOrElse(actor, () => nameOf(r.actor)) === nameOf(r.actor),
     ).length;
 
     if (published > 1) return [`Turn I9: ${turnText(e, at)} published ${published} times`];
 
-    return e._tag === "Turn" && published === 0
+    return Evidence.$is("Turn")(e) && published === 0
       ? [`Turn I9: ${turnText(e, at)} was accepted and published nothing`]
       : [];
   }),
@@ -389,7 +392,7 @@ const invokedWhileDisposing = (
   out: boolean,
   where: string,
 ) => {
-  if (TraceRecord.$is("Runtime")(record) && record.evidence._tag === "Sent")
+  if (TraceRecord.$is("Runtime")(record) && Evidence.$is("Sent")(record.evidence))
     return [
       `Actors I30: ${record.evidence.operation} ${record.evidence.attempt} was sent from ${where}`,
     ];
@@ -409,11 +412,11 @@ const noteRecorded = (
   tags: Set<string>,
   out: Set<string>,
 ) => {
-  if (evidence._tag === "RuntimeDisposed" || disposing) tags.add(evidence._tag);
+  if (Evidence.$is("RuntimeDisposed")(evidence) || disposing) tags.add(evidence._tag);
 
-  if (evidence._tag === "Sent" && !disposing) out.add(evidence.attempt);
+  if (Evidence.$is("Sent")(evidence) && !disposing) out.add(evidence.attempt);
 
-  if (evidence._tag === "Ended" && Option.isSome(evidence.attempt))
+  if (Evidence.$is("Ended")(evidence) && Option.isSome(evidence.attempt))
     out.delete(evidence.attempt.value);
 };
 
@@ -435,7 +438,9 @@ export const nothingInvokedDisposing: Rule = makeRule("Actors I30", (run) => {
 
   return run.trace.events.flatMap(({ tab, record }) => {
     const open = `${tab.name}:${String(tab.open)}`;
-    const disposing = TraceRecord.$is("Step")(record) && record.step._tag === "disposeRuntime";
+
+    const disposing =
+      TraceRecord.$is("Step")(record) && StepData.$is("disposeRuntime")(record.step);
 
     if (disposing && !disposingFrom.has(open)) disposingFrom.set(open, record.index);
     const from = disposingFrom.get(open);
@@ -480,7 +485,7 @@ const isApplicationValue = (v: unknown) => {
  */
 export const publishedPlainData: Rule = makeRule("Turn R24", (run) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Published" &&
+    Evidence.$is("Published")(e) &&
     !Object.values(e.memory).every(
       (v) => isJsonValue(v) || v === undefined || isApplicationValue(v),
     )

@@ -1,12 +1,13 @@
 import { Effect, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { runtimeSetup } from "../../src/index.ts";
 import { AppCommands } from "../../fixtures/command-palette/adapters/commands.ts";
 import { menuCheckStory } from "../../fixtures/command-palette/stories/menu-check.ts";
 import { played } from "../rules/played.ts";
 import { sweptClean } from "../fragments.ts";
 import { emitBreaches } from "../rules/emits.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // The shared palette tells the page what ran; the view's own menu tells it what was chosen.
 // Expected results: Changes R1, R5, R7, R19, I5, I14; Host R3, I4 (deliver once per publication,
@@ -45,7 +46,7 @@ describe("the palette tells the page what ran (Changes R19, I5, I14)", () => {
     const run = await played((await stories()).toldStories.toldBurst);
 
     expect(emitBreaches(run)).toEqual([]);
-    expect(run.evidence.filter((e) => e._tag === "Emitted")).toHaveLength(64);
+    expect(run.evidence.filter(Evidence.$is("Emitted"))).toHaveLength(64);
   });
 
   it("Changes I14: a reload at sampled steps of the palette's and the menu's Stories breaks no run rule and tells nothing more", async () => {
@@ -191,7 +192,9 @@ describe("listeners (Host R3, I4; Runtime O3)", () => {
     menu.send(Broken.E.Enter());
 
     expect(calls).toEqual([]);
-    expect(evidence.filter((e) => e._tag === "Turn" || e._tag === "Emitted")).toEqual([]);
-    expect(evidence.some((e) => e._tag === "Issue")).toBe(true);
+    expect(evidence.filter((e) => Evidence.$is("Turn")(e) || Evidence.$is("Emitted")(e))).toEqual(
+      [],
+    );
+    expect(evidence.some(Evidence.$is("Issue"))).toBe(true);
   });
 });

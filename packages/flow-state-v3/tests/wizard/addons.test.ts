@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence, PartCause, StepShown } from "../../src/host/internals.ts";
 import { type Cut, evidenceOf, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
 import { Addon, AddonNote } from "../../fixtures/wizard/machines/addon.ts";
 import { Quote } from "../../fixtures/wizard/machines/quote.ts";
@@ -19,7 +20,7 @@ const addonsAt = async (cut: Cut) =>
 const idsAt = (run: StoryRun, address: string) => [
   ...new Set(
     run.evidence.flatMap((e) =>
-      e._tag === "Published"
+      Evidence.$is("Published")(e)
         ? e.instances.filter((i) => i.address === address).map((i) => i.id)
         : [],
     ),
@@ -48,7 +49,9 @@ describe("add-ons placed on the cover (Changes R12, R13; the instances table)", 
         ["Start", "addons[legal]/note"],
       ],
     ]);
-    expect(added.flatMap((t) => t.parts.filter((p) => p.cause._tag === "Abandoned"))).toEqual([]);
+    expect(
+      added.flatMap((t) => t.parts.filter((p) => PartCause.$is("Abandoned")(p.cause))),
+    ).toEqual([]);
   });
 
   it("Changes R15: after the list is put in reverse, a level for one add-on reaches the copies in the list's new order", async () => {
@@ -59,10 +62,9 @@ describe("add-ons placed on the cover (Changes R12, R13; the instances table)", 
       ["legal", "basic", "", ""],
       ["breakdown", "roadside", "", "keys at the desk"],
     ]);
-    expect(sorted?.parts.flatMap((p) => (p.cause._tag === "Raise" ? [p.address] : []))).toEqual([
-      "addons[legal]",
-      "addons[breakdown]",
-    ]);
+    expect(
+      sorted?.parts.flatMap((p) => (PartCause.$is("Raise")(p.cause) ? [p.address] : [])),
+    ).toEqual(["addons[legal]", "addons[breakdown]"]);
   });
 
   it("Changes R16, I3: a new level starts the add-on's note again with a new id, and the old note hands its text back", async () => {
@@ -85,7 +87,9 @@ describe("add-ons placed on the cover (Changes R12, R13; the instances table)", 
     const run = await playedFragments((await stories()).quoteAddons);
     const [removed] = turnsOf(run, Quote.E.RemoveAddon);
 
-    expect(removed?.steps.map((s) => (s._tag === "End" ? [s.address, s.cause] : []))).toEqual([
+    expect(
+      removed?.steps.map((s) => (StepShown.$is("End")(s) ? [s.address, s.cause] : [])),
+    ).toEqual([
       ["addons[legal]/note", "HostEnded"],
       ["addons[legal]", "KeyGone"],
     ]);

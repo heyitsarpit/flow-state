@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { account } from "../../fixtures/transfers/app.ts";
 import { TransfersMachine } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
@@ -14,7 +15,7 @@ import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { switchedOn } from "../switches.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 const row = (cut: Cut, transferId: string) => {
   const snapshot = cut.read(account);
@@ -101,12 +102,12 @@ describe("transfers", () => {
 
   it("Turn I9: an accepted transition with all its parts publishes exactly once, one that changes nothing included", async () => {
     const run = await heldAtDisposal.run();
-    const last = run.evidence.findLastIndex((e) => e._tag === "Turn");
+    const last = run.evidence.findLastIndex(Evidence.$is("Turn"));
 
     expect(run.evidence[last]).toEqual(expect.objectContaining({ event: "Unsure", from: "READY" }));
     // The reload's start publishes its Begin; the turn itself publishes once.
     expect(
-      run.evidence.slice(last + 1).filter((e) => e._tag === "Published" && e.why === "Turn"),
+      run.evidence.slice(last + 1).filter((e) => Evidence.$is("Published")(e) && e.why === "Turn"),
     ).toHaveLength(1);
   });
 });

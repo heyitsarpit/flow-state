@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { playedFragments } from "../fragments.ts";
 import { Option } from "effect";
 import type { Cut } from "../../src/host/testing/index.ts";
@@ -37,7 +38,7 @@ describe("a reset value changed by a release (Restore R2, I19)", () => {
     const run = await playedFragments(resetAtBoot(first.checkpoints.saved.records.stored));
 
     const reports = run.evidence.flatMap((e) =>
-      e._tag === "Reported" && e.code === "InstanceReset" ? [e] : [],
+      Evidence.$is("Reported")(e) && e.code === "InstanceReset" ? [e] : [],
     );
 
     expect(reports).toHaveLength(1);

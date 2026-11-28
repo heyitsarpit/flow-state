@@ -1,17 +1,17 @@
 import { Equal, Predicate } from "effect";
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { isRefusal, isTurnStart, nameOf } from "./deliveries.ts";
 import type { Rule } from "../../src/host/testing/index.ts";
 import { makeRule } from "./broken.ts";
 import { opensOfEvidence } from "./opens.ts";
 
-const memoryOf = (e: Evidence) => (e._tag === "Published" ? e.memory : {});
+const memoryOf = (e: Evidence) => (Evidence.$is("Published")(e) ? e.memory : {});
 
 type Memory = ReturnType<typeof memoryOf>;
 
 // The turns that run no update of their own: an Unhandled, Denied or refused one.
 const runsNoUpdate = (e: Evidence, evidence: ReadonlyArray<Evidence>) =>
-  e._tag === "Unhandled" || e._tag === "Denied" || isRefusal(e, evidence);
+  Evidence.$is("Unhandled")(e) || Evidence.$is("Denied")(e) || isRefusal(e, evidence);
 
 // A memory whose every field is the same value as before is the same object.
 const memoryKept = (before: Memory, now: Memory) =>
@@ -40,11 +40,11 @@ export const unchangedPartsKept: Rule = makeRule("Turn I30", (run) => {
     // Each tab's open runs its own Runtime: an actor's snapshots are judged within one open.
     const open = opens[at] ?? "";
 
-    if (e._tag === "Incarnated") last.delete(`${open} ${nameOf(e.actor)}`);
+    if (Evidence.$is("Incarnated")(e)) last.delete(`${open} ${nameOf(e.actor)}`);
 
     if (isTurnStart(e, run.evidence)) quiet = runsNoUpdate(e, run.evidence);
 
-    if (e._tag !== "Published") return [];
+    if (!Evidence.$is("Published")(e)) return [];
     const who = nameOf(e.actor);
     const before = last.get(`${open} ${who}`);
     const now = memoryOf(e);

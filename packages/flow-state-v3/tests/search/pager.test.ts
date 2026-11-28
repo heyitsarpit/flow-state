@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { actorRef, definition, Flow, FlowError, runtimeSetup, trait } from "../../src/index.ts";
 import { results } from "../../fixtures/search/operations/reads.ts";
 import { played } from "../rules/played.ts";
@@ -34,7 +35,7 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     expect(emitBreaches(run)).toEqual([]);
 
     const published = run.evidence.flatMap((e) =>
-      e._tag === "Published" && e.actor.machine === "Search/Pager" ? [[e.why, e.memory]] : [],
+      Evidence.$is("Published")(e) && e.actor.machine === "Search/Pager" ? [[e.why, e.memory]] : [],
     );
 
     const afterGo = published.slice(published.findIndex(([why]) => why === "Turn") + 1);
@@ -71,7 +72,7 @@ describe("the pager (Changes R8, R20, I16; Machines O7)", () => {
     const run = await played((await stories()).pagerStories.pagerBurst);
 
     expect(run.checkpoints.emptied.memory.page).toBe(0);
-    expect(run.evidence.filter((e) => e._tag === "PropsChanged")).toHaveLength(95);
+    expect(run.evidence.filter(Evidence.$is("PropsChanged"))).toHaveLength(95);
   });
 
   it("Changes I14, Testing O1: a reload at sampled steps of the pager Stories breaks no run rule; the pager comes back from the Story's props as last set", async () => {

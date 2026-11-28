@@ -2,7 +2,7 @@ import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Strea
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
 import { attachInspector } from "../../src/host/inspect.ts";
-import { buildRuntime, Host, PageResume, tabClock } from "../../src/host/internals.ts";
+import { buildRuntime, Host, PageResume, tabClock, Evidence } from "../../src/host/internals.ts";
 import { app, definition, Feed, Flow, machine, RuntimeDefaults, stream } from "../../src/index.ts";
 
 const RowItem = Schema.Struct({ seq: Schema.Number, text: Schema.String });
@@ -129,7 +129,7 @@ const hangingCleanup = () => {
   );
 
   const inspector = attachInspector(runtime, (ev) => {
-    if (ev._tag === "Issue" && ev.code === "ReleaseOverdue") overdue.push(ev.code);
+    if (Evidence.$is("Issue")(ev) && ev.code === "ReleaseOverdue") overdue.push(ev.code);
   });
 
   tab.perform(runtime.ready());

@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { checkoutOwed, unreadOwed } from "../../fixtures/shop/stories/usual.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
@@ -8,7 +9,7 @@ const reports = (run: StoryRun, open: number) =>
   run.trace.events.flatMap((e) =>
     e.tab.open === open &&
     TraceRecord.$is("Runtime")(e.record) &&
-    e.record.evidence._tag === "Reported"
+    Evidence.$is("Reported")(e.record.evidence)
       ? [`${e.record.evidence.code} ${Option.getOrElse(e.record.evidence.record, () => "-")}`]
       : [],
   );

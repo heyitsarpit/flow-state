@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import assert from "node:assert/strict";
 import { Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
@@ -18,7 +19,7 @@ import {
 
 const absent = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "SendTargetAbsent" ? [`${e.actor.name} ${e.event} ${e.reason}`] : [],
+    Evidence.$is("SendTargetAbsent")(e) ? [`${e.actor.name} ${e.event} ${e.reason}`] : [],
   );
 
 const send = (transferId: string) => Transfers.E.Send({ transferId, cents: 100 });
@@ -58,7 +59,7 @@ describe("the send table (Actors R16, I25)", () => {
 
     expect(absent(run)).toEqual([]);
     expect(turnsOf(run, Transfers.E.Send).map((t) => t.actor.name)).toEqual(["acct-1", "acct-1"]);
-    expect(run.evidence.filter((e) => e._tag === "Incarnated")).toHaveLength(2);
+    expect(run.evidence.filter((e) => Evidence.$is("Incarnated")(e))).toHaveLength(2);
     expect(run.checkpoints.later.inspection.actors).toEqual([]);
   });
 
@@ -109,7 +110,7 @@ describe("no mailbox cap (Actors R14, I22)", () => {
 
     // A listener that sends the burst in one step: it queues behind the step that runs.
     attachInspector(runtime, (e) => {
-      if (!burst || e._tag !== "Turn") return;
+      if (!burst || !Evidence.$is("Turn")(e)) return;
       burst = false;
 
       for (let n = 0; n < BURST; n += 1)

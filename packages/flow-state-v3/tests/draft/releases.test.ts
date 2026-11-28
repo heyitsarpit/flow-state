@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { Docs } from "../../fixtures/draft/server/docs.ts";
 import {
   revisionOver,
@@ -90,7 +91,7 @@ describe("many documents across a release that changes no saved name (Records R1
   it("Records R10, model Dirty: the boot over every document the first release saved writes nothing, and each document reads as saved", async () => {
     const { stored, run } = await across();
 
-    expect(inOpen(run, 2).filter((e) => e._tag === "Reported")).toEqual([]);
+    expect(inOpen(run, 2).filter(Evidence.$is("Reported"))).toEqual([]);
     expect(run.checkpoints.booted.records.batches).toEqual([]);
     expect(run.checkpoints.restored.read(sharedDocumentOf(MANY - 1))?.memory.body).toBe(
       `draft ${String(MANY - 1)}`,

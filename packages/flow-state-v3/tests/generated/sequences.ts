@@ -1,6 +1,7 @@
 import { Formatter, Option } from "effect";
 import { expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { pairSweep, type Samples, type StoryRun } from "../../src/host/testing/index.ts";
 import { LIMITS } from "../limits.ts";
 import { rules } from "../rules/rules.ts";
@@ -78,7 +79,7 @@ const reaching = (samples: Samples) => {
       for (const [name, test] of probes) if (!matched.has(name) && test(run)) matched.add(name);
 
       for (const e of run.evidence)
-        if (e._tag === "Minted")
+        if (Evidence.$is("Minted")(e))
           minted.set(
             e.operation,
             (minted.get(e.operation) ?? new Set()).add(Formatter.formatJson(e.key)),

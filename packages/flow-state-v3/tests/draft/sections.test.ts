@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
-import { type Cut, generate, type StoryRun } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
+import { Evidence } from "../../src/host/internals.ts";
+import { type Cut, generate, type StoryRun, Step } from "../../src/host/testing/index.ts";
 import { uploadNotice } from "../../fixtures/draft/machines/image-upload.ts";
 import { brokenOf } from "../rules/rules.ts";
 import { playedFragments, sweptClean } from "../fragments.ts";
@@ -138,7 +140,9 @@ describe("a copy's lane kept under its subject when its identity starts again (W
 
     expect(
       run.trace.events.flatMap((e) =>
-        e.tab.open === 2 && e.record._tag === "Runtime" && e.record.evidence._tag === "Ended"
+        e.tab.open === 2 &&
+        TraceRecord.$is("Runtime")(e.record) &&
+        Evidence.$is("Ended")(e.record.evidence)
           ? [
               `${e.record.evidence.operation} ${e.record.evidence.channel} ${e.record.evidence.reason}`,
             ]
@@ -152,16 +156,16 @@ describe("a copy's lane kept under its subject when its identity starts again (W
 const releasedBy = (run: StoryRun, checkpoint: string) => {
   const at = run.trace.events.findIndex(
     (e) =>
-      e.record._tag === "Step" &&
-      e.record.step._tag === "checkpoint" &&
+      TraceRecord.$is("Step")(e.record) &&
+      Step.$is("checkpoint")(e.record.step) &&
       e.record.step.name === checkpoint,
   );
 
   return run.trace.events
     .slice(0, at)
     .flatMap((e) =>
-      e.record._tag === "Runtime" &&
-      e.record.evidence._tag === "Lane" &&
+      TraceRecord.$is("Runtime")(e.record) &&
+      Evidence.$is("Lane")(e.record.evidence) &&
       e.record.evidence.kind === "Released"
         ? Option.toArray(e.record.evidence.attempt)
         : [],
@@ -178,24 +182,24 @@ const noticeAt = async (cut: Cut, section: string) =>
 
 const putEndings = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Ended" && e.operation === "parts.picture.putImage"
+    Evidence.$is("Ended")(e) && e.operation === "parts.picture.putImage"
       ? [`${e.channel} ${e.reason}`]
       : [],
   );
 
 const putsIn = (run: StoryRun, open: number) =>
   run.trace.events.flatMap((e) =>
-    e.tab.open === open && e.record._tag === "Runtime" ? [e.record.evidence] : [],
+    e.tab.open === open && TraceRecord.$is("Runtime")(e.record) ? [e.record.evidence] : [],
   );
 
 const putsMinted = (run: StoryRun, open: number) =>
   putsIn(run, open).flatMap((e) =>
-    e._tag === "Minted" && e.operation === "parts.picture.putImage" ? [e.attempt] : [],
+    Evidence.$is("Minted")(e) && e.operation === "parts.picture.putImage" ? [e.attempt] : [],
   );
 
 const putsHeard = (run: StoryRun, open: number) =>
   putsIn(run, open).flatMap((e) =>
-    e._tag === "Delivered" && e.operation === "parts.picture.putImage"
+    Evidence.$is("Delivered")(e) && e.operation === "parts.picture.putImage"
       ? Option.toArray(e.attempt)
       : [],
   );
@@ -241,7 +245,7 @@ describe("a released put is heard by no section (WriteLanes R16, I15; Changes R1
     expect(await putIssues(run.checkpoints.removed)).toEqual([]);
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Recorded" && e.operation === "parts.picture.putImage" ? [e.why] : [],
+        Evidence.$is("Recorded")(e) && e.operation === "parts.picture.putImage" ? [e.why] : [],
       ),
     ).toContain("letGo");
     expect(brokenOf(run)).toEqual([]);

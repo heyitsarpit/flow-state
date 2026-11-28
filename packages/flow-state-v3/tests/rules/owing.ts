@@ -1,5 +1,7 @@
 import { Option, Schema } from "effect";
+import { Evidence, StepData } from "../../src/host/internals.ts";
 import type { Cut, Rule, StoryRun } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { putBy } from "./records.ts";
 import { makeRule } from "./broken.ts";
 
@@ -11,7 +13,7 @@ const cutAfter = (run: StoryRun<string>, n: number) => {
 
   if (next === undefined) return Option.some(run.end);
 
-  return next._tag === "checkpoint" ? checkpointCut(run, next.name) : Option.none();
+  return StepData.$is("checkpoint")(next) ? checkpointCut(run, next.name) : Option.none();
 };
 
 // The fields of a lane record that make its identity Owing (Restore model; WriteAhead R5).
@@ -58,16 +60,19 @@ const sleepingOwed = (cut: Cut, n: number, put: ReadonlySet<string>) => {
 // Whether the boot of the reload at step `n` found the store unreadable: it reported StorageFailure
 // naming no record, so the tab runs on with no persistence and restores nothing (Restore R9).
 const loadRefused = (run: StoryRun, n: number) => {
-  const from = run.trace.events.findIndex((e) => e.record._tag === "Step" && e.record.index === n);
+  const from = run.trace.events.findIndex(
+    (e) => TraceRecord.$is("Step")(e.record) && e.record.index === n,
+  );
+
   const after = run.trace.events.slice(from + 1);
-  const to = after.findIndex((e) => e.record._tag === "Step");
+  const to = after.findIndex((e) => TraceRecord.$is("Step")(e.record));
 
   return (
     from >= 0 &&
     (to < 0 ? after : after.slice(0, to)).some(
       (e) =>
-        e.record._tag === "Runtime" &&
-        e.record.evidence._tag === "Reported" &&
+        TraceRecord.$is("Runtime")(e.record) &&
+        Evidence.$is("Reported")(e.record.evidence) &&
         e.record.evidence.code === "StorageFailure" &&
         Option.isNone(e.record.evidence.record),
     )
@@ -89,7 +94,7 @@ const loadRefused = (run: StoryRun, n: number) => {
  */
 export const owingRestoredLive: Rule = makeRule("Restore I1", (run) =>
   run.steps.flatMap((step, n) =>
-    step._tag === "reload" && !loadRefused(run, n)
+    StepData.$is("reload")(step) && !loadRefused(run, n)
       ? Option.match(cutAfter(run, n), {
           onNone: () => [],
           onSome: (cut) => sleepingOwed(cut, n, putBy(run)),

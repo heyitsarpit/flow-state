@@ -4,7 +4,7 @@ import { checkout } from "../../fixtures/shop/app.ts";
 import { PayMachine } from "../../fixtures/services/shop/machines/pay.ts";
 import { Shop } from "../../fixtures/services/shop/server/shop.ts";
 import { busyRefused, long, lostConfirm, usual } from "../../fixtures/shop/stories/usual.ts";
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 
 const payment = (cut: Cut) => {
@@ -17,7 +17,7 @@ const payment = (cut: Cut) => {
 
 const payEndings = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Ended" && e.operation === "pay" ? [`${e.channel} ${e.reason}`] : [],
+    Evidence.$is("Ended")(e) && e.operation === "pay" ? [`${e.channel} ${e.reason}`] : [],
   );
 
 describe("Pay across a reload", () => {
@@ -94,7 +94,7 @@ describe("a refused ending turn", () => {
     const run = await busyRefused.run();
     const { refused, reloaded } = run.checkpoints;
 
-    const issues = run.evidence.flatMap((e) => (e._tag === "Issue" ? [e.code] : []));
+    const issues = run.evidence.flatMap((e) => (Evidence.$is("Issue")(e) ? [e.code] : []));
 
     expect(issues).toEqual(["InvalidTurn", "InvalidTurn", "InvalidTurn"]);
     expect(refused.read(checkout)?.state).toBe("PAYING");
@@ -108,17 +108,21 @@ describe("a refused ending turn", () => {
 
   it("Turn I14: a refused turn publishes exactly one issue-only snapshot, with state and memory as they were", async () => {
     const run = await busyRefused.run();
-    const refusal = run.evidence.findIndex((e) => e._tag === "Issue");
-    const delivered = run.evidence.findLastIndex((e, i) => i < refusal && e._tag === "Delivered");
-    const before = run.evidence.findLast((e, i) => i < delivered && e._tag === "Published");
+    const refusal = run.evidence.findIndex(Evidence.$is("Issue"));
+
+    const delivered = run.evidence.findLastIndex(
+      (e, i) => i < refusal && Evidence.$is("Delivered")(e),
+    );
+
+    const before = run.evidence.findLast((e, i) => i < delivered && Evidence.$is("Published")(e));
 
     const published = run.evidence
       .slice(delivered + 1, refusal + 2)
-      .filter((e) => e._tag === "Published");
+      .filter(Evidence.$is("Published"));
 
     // The refusal's own publication says why: it is no turn's (Changes C6).
     const shown = (e: Evidence) =>
-      e._tag === "Published"
+      Evidence.$is("Published")(e)
         ? Option.some({ state: e.state, memory: e.memory, why: e.why })
         : Option.none();
 

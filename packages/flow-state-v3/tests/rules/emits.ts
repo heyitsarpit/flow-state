@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import type { Rule } from "../../src/host/testing/index.ts";
 import type { Runtime } from "../../src/index.ts";
 import { makeRule } from "./broken.ts";
@@ -28,15 +28,16 @@ type EmittedRead = {
 type Read = TurnRead | PublishedRead | EmittedRead | { readonly _tag: string };
 
 // RETURN_TYPE: a type guard states the record it narrows to.
-const isTurn = (e: Read): e is TurnRead => e._tag === "Turn" && "parts" in e && "actor" in e;
+const isTurn = (e: Read): e is TurnRead =>
+  Predicate.isTagged(e, "Turn") && "parts" in e && "actor" in e;
 
 // RETURN_TYPE: a type guard states the record it narrows to.
 const isPublished = (e: Read): e is PublishedRead =>
-  e._tag === "Published" && "why" in e && "actor" in e;
+  Predicate.isTagged(e, "Published") && "why" in e && "actor" in e;
 
 // RETURN_TYPE: a type guard states the record it narrows to.
 const isEmitted = (e: Read): e is EmittedRead =>
-  e._tag === "Emitted" && "name" in e && "actor" in e;
+  Predicate.isTagged(e, "Emitted") && "name" in e && "actor" in e;
 
 const same = (a: Who, b: Who) => a.machine === b.machine && a.name === b.name;
 

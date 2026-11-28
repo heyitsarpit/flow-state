@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { loungeCard } from "../../fixtures/home/app.ts";
 import { Sensors } from "../../fixtures/home/server/sensors.ts";
 import {
@@ -33,7 +34,7 @@ describe("the thermometer card (Operations O2, Q2; R8)", () => {
       "handled",
     ]);
     expect(run.checkpoints.disposed.now - run.checkpoints.reading.now).toBe(0);
-    expect(run.evidence.filter((e) => e._tag === "RuntimeDisposed")).toHaveLength(1);
+    expect(run.evidence.filter(Evidence.$is("RuntimeDisposed"))).toHaveLength(1);
   });
 
   it("Changes Q9 (deciding), Operations R8, I11, I22: a Release and a Schedule alarm at one instant: the card is back, holds the key, and shows one ReleaseOverdue until the reading ends, whichever alarm is taken first (the Release writes no state)", async () => {

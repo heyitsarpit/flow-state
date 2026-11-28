@@ -1,4 +1,5 @@
 import type { Broken, Rule, RunIndex, StoryRun, TabOpen } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 
 const DEFAULT_TAB: TabOpen = { name: "main", open: 1 };
 
@@ -18,7 +19,7 @@ export const toBroken = <R extends string>(
 
   const runtimeEvent =
     evIndex >= 0
-      ? run.trace.events.filter((e) => e.record._tag === "Runtime").at(evIndex)
+      ? run.trace.events.filter((e) => TraceRecord.$is("Runtime")(e.record)).at(evIndex)
       : undefined;
 
   const stepNum = runtimeEvent?.step ?? (stepMatch ? Number(stepMatch[1]) : 0);

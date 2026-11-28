@@ -9,6 +9,7 @@ import {
 import { palette } from "../../fixtures/command-palette/app.ts";
 import { Commands } from "../../fixtures/command-palette/server/commands.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const EVERY = ["calendar", "emoji", "calculator", "profile", "theme", "light", "dark", "settings"];
 
@@ -57,4 +58,6 @@ export const callsAt = (cut: Cut) => cut.read(Commands.run).map((c) => c.input.c
  * Each denial of the run as its event and reasons.
  */
 export const denials = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Denied" ? [`${e.event} ${e.reasons.join(",")}`] : []));
+  run.evidence.flatMap((e) =>
+    Evidence.$is("Denied")(e) ? [`${e.event} ${e.reasons.join(",")}`] : [],
+  );

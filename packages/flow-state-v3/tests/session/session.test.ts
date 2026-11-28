@@ -26,10 +26,11 @@ import { IdentityLive } from "../../fixtures/session/adapters/identity.ts";
 import { buildRunIndex } from "../../src/host/testing/index.ts";
 import { app, FlowError, runtimeSetup } from "../../src/index.ts";
 import { publishedOnce } from "../rules/rules.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const reports = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Reported" ? [`${e.code} ${Option.getOrElse(e.record, () => "-")}`] : [],
+    Evidence.$is("Reported")(e) ? [`${e.code} ${Option.getOrElse(e.record, () => "-")}`] : [],
   );
 
 describe("context trees across a reload (Actors R18; WriteAhead R4; Restore R2)", () => {

@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { LIMITS } from "../limits.ts";
 import { Duration, Effect, Option, Predicate, Schedule, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
@@ -125,11 +126,11 @@ describe("paused timers (Turn R27, R19; Machines O8)", () => {
     const run = await played(usual);
 
     const paused = run.evidence.flatMap((e) =>
-      e._tag === "Paused" ? [[e.schedule, e.key, e.reasons, e.left] as const] : [],
+      Evidence.$is("Paused")(e) ? [[e.schedule, e.key, e.reasons, e.left] as const] : [],
     );
 
     const resumed = run.evidence.flatMap((e) =>
-      e._tag === "Resumed" ? [[e.schedule, e.key, e.dueAt] as const] : [],
+      Evidence.$is("Resumed")(e) ? [[e.schedule, e.key, e.dueAt] as const] : [],
     );
 
     expect(paused).toEqual([
@@ -215,7 +216,7 @@ describe("armOn and disarmOn by token (Turn R14)", () => {
     expect(run.checkpoints.restarted.read(lounge)?.memory.boosts).toBe(0);
     expect(run.checkpoints.cancelled.read(lounge)?.memory.boosts).toBe(0);
     expect(run.checkpoints.ended.read(lounge)?.memory.boosts).toBe(1);
-    expect(evidenceOf(run, Room.E.CancelBoost).filter((e) => e._tag === "Unhandled")).toEqual([]);
+    expect(evidenceOf(run, Room.E.CancelBoost).filter(Evidence.$is("Unhandled"))).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { Data, Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { attachInspector, type EvidenceOf } from "../../src/host/inspect.ts";
 import type { Scripted } from "../../src/host/testing/index.ts";
 import { type FlowError, runtimeSetup } from "../../src/index.ts";
@@ -92,7 +93,7 @@ describe("the screen and the session tell the page (Changes R19, I5; Host R3)", 
       const run = await played(story);
 
       expect(emitBreaches(run)).toEqual([]);
-      recorded += run.evidence.filter((e) => e._tag === "Emitted").length;
+      recorded += run.evidence.filter(Evidence.$is("Emitted")).length;
     }
 
     expect(recorded).toBe(13);
@@ -106,10 +107,10 @@ describe("the screen and the session tell the page (Changes R19, I5; Host R3)", 
 describe("signing in again tells the page (Changes Emits: a fragment emit holds its address)", () => {
   it("Changes R19: each refusal asks again under the step's slot; the yes tells the page to go on in the turn the step exits", async () => {
     const run = await played(toldStories.toldReauth);
-    const passed = run.evidence.findIndex((e) => e._tag === "Emitted" && e.name === "Passed");
-    const turn = run.evidence.slice(0, passed).findLast((e) => e._tag === "Turn");
+    const passed = run.evidence.findIndex((e) => Evidence.$is("Emitted")(e) && e.name === "Passed");
+    const turn = run.evidence.slice(0, passed).findLast(Evidence.$is("Turn"));
 
-    expect(turn?._tag === "Turn" ? turn.steps : []).toContainEqual(
+    expect(Evidence.$is("Turn")(turn) ? turn.steps : []).toContainEqual(
       Data.taggedEnum<EvidenceOf<"Turn">["steps"][number]>().End({
         address: "REAUTH",
         cause: "Exit",
@@ -170,9 +171,10 @@ describe("a listener reads the screen state of its turn's publication (Host R3, 
 
     session.onEmit({ SignedOut: ({ why }) => void heard.push(why) });
     attachInspector(runtime, (e) => {
-      if (e._tag === "Emitted") recorded.push(e.name);
+      if (Evidence.$is("Emitted")(e)) recorded.push(e.name);
 
-      if (e._tag === "Turn" && e.actor.machine === AuthSession.id) disposal = runtime.dispose();
+      if (Evidence.$is("Turn")(e) && e.actor.machine === AuthSession.id)
+        disposal = runtime.dispose();
     });
     session.send(AuthSession.E.SignOut());
     await Effect.runPromise(disposal);

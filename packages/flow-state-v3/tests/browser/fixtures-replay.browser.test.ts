@@ -318,18 +318,14 @@ describe("all 16 fixtures each alone in Chrome & Safari over React + IndexedDB",
         manifest.samples[0]!.story;
 
       const subject = sourceStory[Internals.SubjectId];
-      const reloadIdx = steps.findIndex((s) => s._tag === "reload");
+      const reloadIdx = steps.findIndex(Internals.StepData.$is("reload"));
       const preReloadSteps = reloadIdx >= 0 ? steps.slice(0, reloadIdx) : steps;
 
-      const sends = preReloadSteps.filter(
-        (s): s is Extract<Internals.Step, { readonly _tag: "send" }> => s._tag === "send",
-      );
+      const sends = preReloadSteps.filter(Internals.StepData.$is("send"));
 
       expect(sends.length >= 1).toBe(true);
 
-      const ensures = preReloadSteps.filter(
-        (s): s is Extract<Internals.Step, { readonly _tag: "ensure" }> => s._tag === "ensure",
-      );
+      const ensures = preReloadSteps.filter(Internals.StepData.$is("ensure"));
 
       const ensuredActors = resolveEnsuredActors(
         subject.config.app.machines,

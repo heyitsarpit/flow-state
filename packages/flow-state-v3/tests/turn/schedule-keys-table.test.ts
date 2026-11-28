@@ -1,7 +1,8 @@
 import { Option, Predicate, Schedule, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { Story, type StoryRun } from "../../src/host/testing/index.ts";
+import { Step, Story, type StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import {
   actorRef,
   app,
@@ -368,7 +369,7 @@ const indexOf = (run: StoryRun, checkpoint: string) =>
   run.trace.events.findIndex(
     (e) =>
       TraceRecord.$is("Step")(e.record) &&
-      e.record.step._tag === "checkpoint" &&
+      Step.$is("checkpoint")(e.record.step) &&
       e.record.step.name === checkpoint,
   );
 
@@ -423,7 +424,7 @@ const outcomeOf = (run: StoryRun, n: number) => {
 
       const record = e.record.evidence;
 
-      if (record._tag === "Paused" && record.actor.name === name)
+      if (Evidence.$is("Paused")(record) && record.actor.name === name)
         return [
           [
             idOf(Option.getOrUndefined(record.key)) === "j" ? "j" : "k",
@@ -433,7 +434,7 @@ const outcomeOf = (run: StoryRun, n: number) => {
           ] as const,
         ];
 
-      if (record._tag === "Resumed" && record.actor.name === name)
+      if (Evidence.$is("Resumed")(record) && record.actor.name === name)
         return [
           [
             idOf(Option.getOrUndefined(record.key)) === "j" ? "j" : "k",

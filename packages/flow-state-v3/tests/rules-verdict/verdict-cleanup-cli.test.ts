@@ -29,6 +29,7 @@ import {
   StoryFailed,
   StoryScriptFault,
 } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { account, bankSetup } from "../../fixtures/transfers/app.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import {
@@ -499,8 +500,8 @@ describe("Testing O3, O8 & Host I25, Diagnostics O1: UnusedWireRule, CleanupLeft
     expect(flowErr).toBeDefined();
     expect(Option.isSome(flowErr?.evidence ?? Option.none())).toBe(true);
     const recorded = Option.getOrElse(flowErr?.evidence ?? Option.none(), () => []);
-    expect(recorded.some((e) => e._tag === "Turn")).toBe(true);
-    expect(recorded.some((e) => e._tag === "Published")).toBe(true);
+    expect(recorded.some(Evidence.$is("Turn"))).toBe(true);
+    expect(recorded.some(Evidence.$is("Published"))).toBe(true);
   });
 });
 

@@ -1,4 +1,5 @@
 import { expect } from "vite-plus/test";
+import { Evidence } from "../src/host/internals.ts";
 import { buildRunIndex, Step, type Scripted, type StoryRun } from "../src/host/testing/index.ts";
 import { played } from "./rules/played.ts";
 import { sampledPositions } from "./rules/shards.ts";
@@ -63,14 +64,14 @@ export const sweptClean = async (
  */
 export const repairsOf = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "ListRepair" ? [{ address: e.address, keys: e.keys }] : [],
+    Evidence.$is("ListRepair")(e) ? [{ address: e.address, keys: e.keys }] : [],
   );
 
 /**
  * The `InstanceReset` reports of a run.
  */
 export const instanceResets = (run: StoryRun) =>
-  run.evidence.filter((e) => e._tag === "Reported" && e.code === "InstanceReset");
+  run.evidence.filter((e) => Evidence.$is("Reported")(e) && e.code === "InstanceReset");
 
 /**
  * Whether a state is at or below a path, as a host's state is while its subroutine runs

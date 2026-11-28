@@ -19,6 +19,7 @@ import {
 } from "../checkout.ts";
 import { played } from "../rules/played.ts";
 import { expectResent, toResend } from "./resend.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const declined = Shop.decline({ code: "card_declined" });
 
@@ -158,7 +159,7 @@ describe("payment endings", () => {
 
     const booted = before(run, "booted").slice(before(run, "asleep").length);
 
-    expect(booted.filter((e) => e._tag === "Incarnated")).toHaveLength(0);
+    expect(booted.filter(Evidence.$is("Incarnated"))).toHaveLength(0);
   });
 
   it("PAY-23: a challenge with no client secret writes no memory and keeps the hold (Turn R2, WriteLanes R8)", async () => {

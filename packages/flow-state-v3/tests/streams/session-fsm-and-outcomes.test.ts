@@ -677,10 +677,12 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
 
     expect(RuntimeDefaults.disposalBound).toEqual(Duration.seconds(5));
     expect(run.end.read(ref)?.memory.seen).toEqual([1]);
-    expect(
-      run.evidence.filter((e) => e._tag === "DiscardedOnRelease").length,
-    ).toBeGreaterThanOrEqual(1);
-    expect(run.evidence.some((e) => e._tag === "Issue" && e.code === "ReleaseOverdue")).toBe(true);
+    expect(run.evidence.filter(Evidence.$is("DiscardedOnRelease")).length).toBeGreaterThanOrEqual(
+      1,
+    );
+    expect(run.evidence.some((e) => Evidence.$is("Issue")(e) && e.code === "ReleaseOverdue")).toBe(
+      true,
+    );
     expect(
       run.checkpoints["overdue"]
         .read(ref)
@@ -780,7 +782,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
     const disposalInspects: Array<boolean> = [];
 
     const inspector = attachInspector(dispRt, (ev) => {
-      if (ev._tag === "Issue" && ev.code === "ReleaseOverdue") disposalInspects.push(true);
+      if (Evidence.$is("Issue")(ev) && ev.code === "ReleaseOverdue") disposalInspects.push(true);
     });
 
     try {
@@ -918,7 +920,7 @@ describe("Streams R7, R8, I3, I4, I8, I9, I10: Silent, Flapping, Closed, Release
     expect(observedFroms).toEqual([Option.none(), Option.some(2)]);
     expect(run.checkpoints["before-reload"].read(ref)?.memory.accepted).toEqual([1]);
     expect(run.end.read(ref)?.memory.accepted).toEqual([1, 3]);
-    expect(run.evidence.some((e) => e._tag === "DeliveryDenied")).toBe(true);
-    expect(run.evidence.filter((e) => e._tag === "Issue")).toEqual([]);
+    expect(run.evidence.some(Evidence.$is("DeliveryDenied"))).toBe(true);
+    expect(run.evidence.filter(Evidence.$is("Issue"))).toEqual([]);
   });
 });

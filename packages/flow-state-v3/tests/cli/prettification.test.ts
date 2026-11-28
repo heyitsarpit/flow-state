@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Duration, Effect, Option, Redacted, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { manifests } from "../../fixtures/index.ts";
 import { addressDraft } from "../../fixtures/shop/stories/fragments.ts";
 import { threeTabsCheckout } from "../../fixtures/shop/stories/tabs.ts";
@@ -113,7 +114,9 @@ describe("trace capture & partial rejection context", () => {
 
     const turned = ran.trace.events.find(
       (e) =>
-        TraceRecord.$is("Runtime")(e.record) && e.record.evidence._tag === "Turn" && e.now === 250,
+        TraceRecord.$is("Runtime")(e.record) &&
+        Evidence.$is("Turn")(e.record.evidence) &&
+        e.now === 250,
     );
 
     expect(fireTurns).toHaveLength(1);

@@ -7,6 +7,8 @@ import { commentStories } from "../../fixtures/kanban/stories/comments.ts";
 import { brokenOf } from "../rules/rules.ts";
 import { played } from "../rules/played.ts";
 import { sweptClean } from "../fragments.ts";
+import { Evidence, StepData } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 
 // A card's comment box, closed by its panel in the turn it posts. Expected results: Changes R16
 // and its End table as the last-will rule reads it (a listed cancel releases only work in flight
@@ -14,7 +16,7 @@ import { sweptClean } from "../fragments.ts";
 // the next instance of its subject, or recorded).
 
 const sent = (run: Awaited<ReturnType<typeof played>>) =>
-  run.evidence.filter((e) => e._tag === "Sent" && e.operation === "box.addComment").length;
+  run.evidence.filter((e) => Evidence.$is("Sent")(e) && e.operation === "box.addComment").length;
 
 describe("save and close (Changes R16, R17: the last will)", () => {
   it("Changes R16: a comment posted in the turn its box is closed goes out despite the listed cancel; the reopened box hears its answer. Wrong ending: withdrawn unsent", async () => {
@@ -34,7 +36,9 @@ describe("save and close (Changes R16, R17: the last will)", () => {
     expect(run.checkpoints.released.read(Boards).comments).not.toContain("One more thing");
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Ended" && e.operation === "box.addComment" ? [`${e.channel} ${e.reason}`] : [],
+        Evidence.$is("Ended")(e) && e.operation === "box.addComment"
+          ? [`${e.channel} ${e.reason}`]
+          : [],
       ),
     ).toContain("unknown Cancelled");
   });
@@ -43,7 +47,9 @@ describe("save and close (Changes R16, R17: the last will)", () => {
     const run = await played(commentStories.commentStaleThenClose);
 
     const endings = run.evidence.flatMap((e) =>
-      e._tag === "Ended" && e.operation === "box.addComment" ? [`${e.channel} ${e.reason}`] : [],
+      Evidence.$is("Ended")(e) && e.operation === "box.addComment"
+        ? [`${e.channel} ${e.reason}`]
+        : [],
     );
 
     expect(endings).toEqual(["unknown Cancelled", "success success"]);
@@ -55,16 +61,16 @@ describe("save and close (Changes R16, R17: the last will)", () => {
 
     const discarded = run.trace.events.findIndex(
       (e) =>
-        e.record._tag === "Step" &&
-        e.record.step._tag === "checkpoint" &&
+        TraceRecord.$is("Step")(e.record) &&
+        StepData.$is("checkpoint")(e.record.step) &&
         e.record.step.name === "discarded",
     );
 
     const released = run.trace.events
       .slice(0, discarded)
       .flatMap((e) =>
-        e.record._tag === "Runtime" &&
-        e.record.evidence._tag === "Lane" &&
+        TraceRecord.$is("Runtime")(e.record) &&
+        Evidence.$is("Lane")(e.record.evidence) &&
         e.record.evidence.kind === "Released" &&
         e.record.evidence.operation === "box.addComment"
           ? Option.toArray(e.record.evidence.attempt)
@@ -72,7 +78,7 @@ describe("save and close (Changes R16, R17: the last will)", () => {
       );
 
     const minted = run.evidence.flatMap((e) =>
-      e._tag === "Minted" && e.operation === "box.addComment" ? [e.attempt] : [],
+      Evidence.$is("Minted")(e) && e.operation === "box.addComment" ? [e.attempt] : [],
     );
 
     expect(released).toEqual(minted.slice(0, 1));
@@ -93,7 +99,9 @@ describe("save and close (Changes R16, R17: the last will)", () => {
 
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Ended" && e.operation === "box.addComment" ? [`${e.channel} ${e.reason}`] : [],
+        Evidence.$is("Ended")(e) && e.operation === "box.addComment"
+          ? [`${e.channel} ${e.reason}`]
+          : [],
       ),
     ).toEqual(["notSent Unencodable"]);
     expect(run.checkpoints.closed.read(firstCard)?.memory.box).toBeUndefined();

@@ -1,6 +1,7 @@
 import { Duration, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { LIMITS } from "../limits.ts";
+import { StepData, WorldWord } from "../../src/host/internals.ts";
 import {
   generate,
   type Generated,
@@ -12,7 +13,7 @@ import { samples } from "./fixtures.ts";
 const SEEDS = Array.from({ length: 20 }, (_, n) => n + 1);
 
 const millisOf = (step: Step) =>
-  step._tag === "advance" ? Duration.toMillis(Duration.fromInputUnsafe(step.duration)) : 0;
+  StepData.$is("advance")(step) ? Duration.toMillis(Duration.fromInputUnsafe(step.duration)) : 0;
 
 // The virtual time at which a step began: every advance before it.
 const timeAt = (steps: ReadonlyArray<Step>, at: number) =>
@@ -23,7 +24,7 @@ const burstsOf = (steps: ReadonlyArray<Step>) => {
   const runs: Array<number> = [];
 
   for (const [n, s] of steps.entries())
-    runs.push(s._tag === "send" && steps[n - 1] === s ? (runs.pop() ?? 0) + 1 : 1);
+    runs.push(StepData.$is("send")(s) && steps[n - 1] === s ? (runs.pop() ?? 0) + 1 : 1);
 
   return runs;
 };
@@ -38,7 +39,7 @@ const WRITE_MIX = Object.fromEntries(
 );
 
 const wordsOf = (run: { readonly steps: ReadonlyArray<Step> }) =>
-  run.steps.flatMap((s) => (s._tag === "world" ? s.words : []));
+  run.steps.flatMap((s) => (StepData.$is("world")(s) ? s.words : []));
 
 const share = (part: number, whole: number) => (whole === 0 ? 0 : part / whole);
 
@@ -110,13 +111,17 @@ describe("generated runs: the usual profile", () => {
       const { steps, words, calls } = usual();
       expect(
         steps.filter(
-          (s) => s._tag === "reload" || s._tag === "disposeRuntime" || s._tag === "dispose",
+          (s) =>
+            StepData.$is("reload")(s) ||
+            StepData.$is("disposeRuntime")(s) ||
+            StepData.$is("dispose")(s),
         ),
       ).toEqual([]);
       expect(
         words.filter(
           (w) =>
-            w._tag === "storage" || (w._tag === "wire" && (w.word === "drop" || w.word === "lose")),
+            WorldWord.$is("storage")(w) ||
+            (WorldWord.$is("wire")(w) && (w.word === "drop" || w.word === "lose")),
         ),
       ).toEqual([]);
       expect(calls.filter((c) => c.status.startsWith("dropped"))).toEqual([]);
@@ -204,8 +209,8 @@ describe("generated runs: the stress profile", () => {
       const steps = runs.flatMap((r) => r.steps);
       const bursts = runs.flatMap((r) => burstsOf(r.steps)).filter((n) => n >= 50);
 
-      expect(steps.some((s) => s._tag === "reload")).toBe(true);
-      expect(steps.some((s) => s._tag === "disposeRuntime")).toBe(true);
+      expect(steps.some((s) => StepData.$is("reload")(s))).toBe(true);
+      expect(steps.some((s) => StepData.$is("disposeRuntime")(s))).toBe(true);
       expect(bursts.length).toBeGreaterThan(0);
       expect(bursts.filter((n) => n > 2000)).toEqual([]);
     },

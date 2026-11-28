@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import type { Cut } from "../../src/host/testing/index.ts";
@@ -35,7 +36,7 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
       expect.objectContaining({ balance: 112, uncertain: true, predicted: new Set(["balance"]) }),
     );
     expect(run.checkpoints.asking.read(LedgerServer.adjust)).toHaveLength(1);
-    expect(run.evidence.some((e) => e._tag === "RecordHeld")).toBe(true);
+    expect(run.evidence.some((e) => Evidence.$is("RecordHeld")(e))).toBe(true);
     expect(run.checkpoints.landed.read(LedgerServer.adjust)).toHaveLength(2);
     expect((await asks(run.checkpoints.landed)) - (await asks(run.checkpoints.asking))).toBe(0);
   });
@@ -53,7 +54,7 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
       .run();
 
     expect((await asks(run.checkpoints.overdue)) - 1).toBe(3);
-    expect(run.evidence.filter((e) => e._tag === "RepairOverdue")).toHaveLength(1);
+    expect(run.evidence.filter((e) => Evidence.$is("RepairOverdue")(e))).toHaveLength(1);
     expect(run.checkpoints.overdue.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ uncertain: true }),
     );
@@ -77,7 +78,7 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
       .checkpoint("resumed")
       .run();
 
-    expect(run.evidence.some((e) => e._tag === "RepairOverdue")).toBe(false);
+    expect(run.evidence.some((e) => Evidence.$is("RepairOverdue")(e))).toBe(false);
     // The Look's read, then the forced ask and one ask per resume, as the sibling Story counts.
     expect((await asks(run.checkpoints.resumed)) - 1).toBe(4);
   });
@@ -96,7 +97,7 @@ describe("the forced repair (EntityStore R9, I12, ForcedRepairTable)", () => {
       .checkpoint("resumed")
       .run();
 
-    expect(run.evidence.some((e) => e._tag === "RepairOverdue")).toBe(false);
+    expect(run.evidence.some((e) => Evidence.$is("RepairOverdue")(e))).toBe(false);
     expect(run.checkpoints.resumed.read(LedgerServer.account).map((c) => c.input.id)).toEqual([
       "a",
       "a",

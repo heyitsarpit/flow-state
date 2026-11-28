@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { StepData } from "../../src/host/internals.ts";
 import { HOST_EVENTS, pairSweep, type StoryRun } from "../../src/host/testing/index.ts";
 import { rules } from "../rules/rules.ts";
 import { depthsHold, depthTwoRows } from "./sequences.ts";
@@ -48,7 +49,7 @@ describe("the pair sweep's depth 2 is its sequences' first depth (Records R13)",
       broken: (run: StoryRun) => {
         runs.push(run);
 
-        return run.steps.some((s) => s._tag === "dispose")
+        return run.steps.some((s) => StepData.$is("dispose")(s))
           ? [
               {
                 rule: "Probe R1",

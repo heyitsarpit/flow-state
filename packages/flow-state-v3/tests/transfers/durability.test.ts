@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { account } from "../../fixtures/transfers/app.ts";
 import {
   acct1Record,
@@ -25,7 +26,7 @@ const inOpen = (run: StoryRun, open: number) =>
 
 const reports = (run: StoryRun, open: number) =>
   inOpen(run, open).flatMap((e) =>
-    e._tag === "Reported" ? [`${e.code} ${Option.getOrElse(e.record, () => "-")}`] : [],
+    Evidence.$is("Reported")(e) ? [`${e.code} ${Option.getOrElse(e.record, () => "-")}`] : [],
   );
 
 const OwedRows = Schema.fromJsonString(
@@ -57,12 +58,12 @@ const receipts = (cut: Cut) =>
 const heardDone = (run: StoryRun, open: number) =>
   new Set(
     inOpen(run, open).flatMap((e) =>
-      e._tag === "Delivered" && e.operation === "transfer" ? Option.toArray(e.attempt) : [],
+      Evidence.$is("Delivered")(e) && e.operation === "transfer" ? Option.toArray(e.attempt) : [],
     ),
   ).size;
 
 const refused = (run: StoryRun, open: number) =>
-  inOpen(run, open).filter((e) => e._tag === "Issue" && e.code === "InvalidTurn").length;
+  inOpen(run, open).filter((e) => Evidence.$is("Issue")(e) && e.code === "InvalidTurn").length;
 
 describe("large owed values (Codec R1, R5; WriteAhead I21)", () => {
   it("Codec R1, R5: every receipt is saved whole, 2.9 MB in one owed record, nothing is reported, and the account hears all fourteen after a reload with no refused turn", async () => {

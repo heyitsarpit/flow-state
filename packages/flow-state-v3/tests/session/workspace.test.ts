@@ -40,7 +40,7 @@ import { Team } from "../../fixtures/session/machines/team.ts";
 import { attachInspector } from "../../src/host/inspect.ts";
 import { FlowError } from "../../src/index.ts";
 import { played } from "../rules/played.ts";
-import { compiledOf } from "../../src/host/internals.ts";
+import { compiledOf, Evidence, StepData } from "../../src/host/internals.ts";
 
 // The fields read off a stored avatar record; a change to its format fails the decode.
 const AvatarRecord = Schema.fromJsonString(
@@ -208,7 +208,9 @@ describe("the workspace's structures (fixtures.md S2, S6, S7; E1, E2)", () => {
 
     const badges = run.evidence.filter(
       (e) =>
-        stepOf.get(e) === last && e._tag === "Published" && e.actor.machine === "Workspace/Badge",
+        stepOf.get(e) === last &&
+        Evidence.$is("Published")(e) &&
+        e.actor.machine === "Workspace/Badge",
     );
 
     expect({
@@ -223,7 +225,10 @@ describe("the workspace's structures (fixtures.md S2, S6, S7; E1, E2)", () => {
   it("Changes I17: the Runtime's disposal ends each badge before its team, the team before its session, the session before its organisation", async () => {
     const run = await wall.disposeRuntime().run();
 
-    const ended = run.evidence.flatMap((e) => (e._tag === "Finished" ? [e.actor.machine] : []));
+    const ended = run.evidence.flatMap((e) =>
+      Evidence.$is("Finished")(e) ? [e.actor.machine] : [],
+    );
+
     const last = (machine: string) => ended.lastIndexOf(machine);
     const first = (machine: string) => ended.indexOf(machine);
 
@@ -242,7 +247,7 @@ describe("the workspace's structures (fixtures.md S2, S6, S7; E1, E2)", () => {
 
   it("Changes R21, I7: each avatar's context update is served with its reaction's turn, in one step, with no other actor's record between them", async () => {
     const run = await avatarWall.run();
-    const signIn = run.steps.findIndex((s) => s._tag === "send");
+    const signIn = run.steps.findIndex(StepData.$is("send"));
     const stepOf = new Map<unknown, number>();
     let at = -1;
 
@@ -256,10 +261,10 @@ describe("the workspace's structures (fixtures.md S2, S6, S7; E1, E2)", () => {
     const nameOf = (e: (typeof after)[number]) => ("actor" in e ? e.actor.name : "");
 
     const apart = Array.from({ length: 65 }, (_, n) => `avatar-${String(n)}`).flatMap((name) => {
-      const update = after.findIndex((e) => e._tag === "Published" && nameOf(e) === name);
+      const update = after.findIndex((e) => Evidence.$is("Published")(e) && nameOf(e) === name);
 
       const reaction = after.findIndex(
-        (e, i) => i > update && e._tag === "Turn" && nameOf(e) === name,
+        (e, i) => i > update && Evidence.$is("Turn")(e) && nameOf(e) === name,
       );
 
       const between = after
@@ -308,7 +313,7 @@ describe("one badge's mailbox (fixtures.md L2; Actors R14)", () => {
     let burst = true;
 
     attachInspector(runtime, (e) => {
-      if (!burst || e._tag !== "Turn") return;
+      if (!burst || !Evidence.$is("Turn")(e)) return;
       burst = false;
 
       for (let n = 0; n < BURST; n += 1)

@@ -14,7 +14,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { runRules } from "../../fixtures/rules.ts";
 import { attachInspector } from "../../src/host/inspect.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
-import { actorKey, encodeCanonical, Store } from "../../src/host/internals.ts";
+import { actorKey, encodeCanonical, Store, Evidence } from "../../src/host/internals.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -272,14 +272,14 @@ describe("Streams R11, R12, I7: FORMAT = 8 bookmark persistence, CorruptBookmark
       .reload()
       .run();
 
-    expect(run2.evidence.some((e) => e._tag === "Reported" && e.code === "CorruptBookmark")).toBe(
-      true,
-    );
+    expect(
+      run2.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "CorruptBookmark"),
+    ).toBe(true);
     expect(run2.checkpoints["after-corrupt-boot"].read(ref)?.memory.gapsA).toContain("Reset");
     expect(run2.checkpoints["after-corrupt-boot"].read(ref)?.memory.gapsB).toEqual([]);
-    expect(run2.evidence.some((e) => e._tag === "Reported" && e.code === "UnencodableValue")).toBe(
-      true,
-    );
+    expect(
+      run2.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "UnencodableValue"),
+    ).toBe(true);
 
     const afterNanStored = run2.checkpoints["after-unencodable-nan"].records.stored.get(
       actorStorageKey(Def.id, "a"),

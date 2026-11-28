@@ -13,9 +13,8 @@ import {
   type StoryRun,
   type StreamWord,
   type TabLife,
-  type WorldWord,
 } from "../../src/host/testing/index.ts";
-import { machineOf, pageMove } from "../../src/host/internals.ts";
+import { machineOf, pageMove, StepData, WorldWord } from "../../src/host/internals.ts";
 import {
   awaits,
   closes,
@@ -44,7 +43,8 @@ export const fixtureStories: ReadonlyArray<Scripted<string>> = manifests.flatMap
 // took is absent.
 const usedAt = (story: Scripted<string>, batches: ReadonlyArray<Batch>) => {
   const armed = wordsOf(story).filter(
-    ({ word }) => word._tag === "storage" && (word.word === "hold" || word.word === "refuse"),
+    ({ word }) =>
+      WorldWord.$is("storage")(word) && (word.word === "hold" || word.word === "refuse"),
   );
 
   const used = new Map<number, number>();
@@ -79,9 +79,9 @@ const windowsOf = (story: Scripted<string>, batches: ReadonlyArray<Batch>) => {
   };
 
   return story.steps.flatMap((step, n) => {
-    if (step._tag === "world") return step.words.flatMap((word) => answered(word, n));
+    if (StepData.$is("world")(step)) return step.words.flatMap((word) => answered(word, n));
 
-    if (step._tag !== "reload") return [];
+    if (!StepData.$is("reload")(step)) return [];
     const holds = open.get("storage") ?? [];
     const ended = holds.filter((from) => (used.get(from) ?? n) < n);
     open.set(
@@ -127,7 +127,7 @@ export const heldSlotsAt = (story: Scripted<string>, batches: ReadonlyArray<Batc
  * closes it for good, so a reload of it is judged only before that step.
  */
 export const openFor = (story: Scripted<string>, reload: Reload) => {
-  const closed = story.steps.findIndex((s) => s._tag === "closeTab" && s.tab === reload.tab);
+  const closed = story.steps.findIndex((s) => StepData.$is("closeTab")(s) && s.tab === reload.tab);
 
   return closed === -1 ? story.steps.length : closed;
 };
@@ -164,7 +164,8 @@ export const skipBound = (
 
   // A reload after a lock was lost takes the default tab's lock again, so the Story's later lost
   // locks may find another tab not holding it.
-  const firstLost = wordsOf(story).find(({ word }) => word._tag === "lockLost")?.n ?? Infinity;
+  const firstLost =
+    wordsOf(story).find(({ word }) => WorldWord.$is("lockLost")(word))?.n ?? Infinity;
 
   return new Set(
     Array.from({ length: story.steps.length + 1 }, (_, at) => at).filter(
@@ -185,7 +186,7 @@ const firstUnanswered = (story: Scripted<string>) => {
   for (const { word, n } of wordsOf(story)) {
     const slot = slotOf(word);
 
-    if (word._tag === "wire" && opens(word)) open.set(slot, [...(open.get(slot) ?? []), n]);
+    if (WorldWord.$is("wire")(word) && opens(word)) open.set(slot, [...(open.get(slot) ?? []), n]);
     else if (closes(word)) open.get(slot)?.shift();
   }
 
@@ -317,7 +318,7 @@ const persisted = new Set(
  * keeps its emits steps compared (Changes I14).
  */
 export const startsOver = (step: Step, reload: Reload) =>
-  step._tag === "emits" &&
+  StepData.$is("emits")(step) &&
   (!reload.reattach || step.actor.name.startsWith("~") || !persisted.has(step.actor.machine));
 
 // The page words that move a tab's life and leave it open; the tab table says where each goes.
@@ -340,9 +341,9 @@ export const shownAfterReload = (steps: ReadonlyArray<Step>, reload: Reload) => 
   return steps.filter((step) => {
     if (!own || !("tab" in step) || step.tab !== reload.tab) return true;
 
-    if (step._tag === "reload") life = "Shown";
+    if (StepData.$is("reload")(step)) life = "Shown";
 
-    if (step._tag === "closeTab") own = false;
+    if (StepData.$is("closeTab")(step)) own = false;
 
     if (!isMove(step._tag)) return true;
 

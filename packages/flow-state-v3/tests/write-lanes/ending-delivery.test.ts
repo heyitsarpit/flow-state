@@ -6,6 +6,7 @@ import { shopStory } from "../../fixtures/shop/stories/usual.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { before, endings, issues, memory, type Records, state, VISA } from "../checkout.ts";
 import { played } from "../rules/played.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const cart = (intentId: string) => Pay.E.Start({ cartId: `cart-${intentId}`, intentId });
 
@@ -13,7 +14,7 @@ const restored = (run: StoryRun) =>
   endings(run.evidence, "pay").filter((e) => e.reason === "Restored").length;
 
 const tries = (records: Records, operation: string) =>
-  records.filter((e) => e._tag === "Delivered" && e.operation === operation).length;
+  records.filter((e) => Evidence.$is("Delivered")(e) && e.operation === operation).length;
 
 // A refused ending turn: the shop turns the charge away as busy with a delay past 2^31 - 1 ms, which the
 // WAITING retry cannot arm.

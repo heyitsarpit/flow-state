@@ -1,7 +1,7 @@
 import { Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
-import { machineOf } from "../../src/host/internals.ts";
+import { machineOf, StepData } from "../../src/host/internals.ts";
 
 // The rows that hold the samples to the user's coverage rule: every send meets its event Schema's
 // edges, and a machine Story's props patches are samples a generated run draws (Stories R3).
@@ -65,7 +65,9 @@ describe("fixtures first (the user's coverage rule): each built public feature a
         ...samples.edges,
         ...(stress?.steps ?? []),
         ...(stress?.edges ?? []),
-      ].flatMap((step) => (step._tag === "send" ? fieldsOf(step.actor.machine, step.event) : []));
+      ].flatMap((step) =>
+        StepData.$is("send")(step) ? fieldsOf(step.actor.machine, step.event) : [],
+      );
 
       const met = new Set(fields.filter((f) => f.met).map((f) => f.name));
       const missing = new Set(fields.filter((f) => !f.met && f.owed).map((f) => f.name));
@@ -84,7 +86,9 @@ describe("a props patch is a step a generated run draws (Stories R3)", () => {
       .flatMap((m) => m.samples)
       .flatMap((s) => s.steps)
       .flatMap((step) =>
-        step._tag === "props" && step.actor.machine === machine ? Object.values(step.patch) : [],
+        StepData.$is("props")(step) && step.actor.machine === machine
+          ? Object.values(step.patch)
+          : [],
       );
 
   it("Stories R3: Search/Pager's samples send props patches with its edges: total 0, size 2^53, total -1 (refused) and an explicit undefined", () => {

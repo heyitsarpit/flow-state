@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { pushesClient } from "../../fixtures/lanes/app.ts";
 import { Pushes } from "../../fixtures/lanes/machines/pushes.ts";
 import {
@@ -103,9 +104,9 @@ describe("a cancel aimed at one Attempt hits only that Attempt (Operations R16, 
   it("Operations R16, I26: a missed cancel keeps a carried lane on its key: a new push of that key is turned away (wrong ending: the carried lane is let go and the push is sent)", async () => {
     const run = await played(carriedKept);
 
-    expect(run.evidence.some((e) => e._tag === "Reported" && e.code === "ObligationCarried")).toBe(
-      true,
-    );
+    expect(
+      run.evidence.some((e) => Evidence.$is("Reported")(e) && e.code === "ObligationCarried"),
+    ).toBe(true);
     expect(endings(run.evidence, "push").map((e) => `${e.channel} ${e.reason}`)).toEqual([
       "notSent Rejected",
     ]);

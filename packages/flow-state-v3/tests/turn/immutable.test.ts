@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { Story } from "../../src/host/testing/index.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // A Date read from its text, as a Schema reads one.
 const dateAt = Schema.decodeUnknownSync(Schema.toCodecJson(Schema.Date));
@@ -98,7 +99,7 @@ describe("admitted values are immutable (Turn R24)", () => {
       expect(memory?.due).toEqual(dateAt("1970-01-01T00:00:00.000Z"));
     }
 
-    expect(run.evidence.flatMap((e) => (e._tag === "Issue" ? [e.code] : []))).toEqual([
+    expect(run.evidence.flatMap((e) => (Evidence.$is("Issue")(e) ? [e.code] : []))).toEqual([
       "Defect",
       "Defect",
       "Defect",

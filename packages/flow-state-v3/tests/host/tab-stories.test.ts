@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { mainFlow } from "../../fixtures/shop/app.ts";
-import type { Batch, StoryRun } from "../../src/host/testing/index.ts";
+import { Step, type Batch, type StoryRun } from "../../src/host/testing/index.ts";
 
 // Each row imports its fixture inside the test, so a Story whose words are not built yet fails
 // its own rows only.
@@ -39,7 +39,7 @@ describe("transfers/zombie-tab (Host R7)", () => {
 
   it("Host R16: the owner's records are never overwritten by the resumed tab: no batch of it lands after it resumes", async () => {
     const run = await (await transfers()).zombieTab.run();
-    const resumed = run.steps.findIndex((s) => s._tag === "resume");
+    const resumed = run.steps.findIndex(Step.$is("resume"));
 
     expect(
       run.end.records.batches.filter(

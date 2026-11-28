@@ -540,7 +540,7 @@ describe("the edge's table (Host R6; the edge algorithm)", () => {
     for (const row of ROWS) {
       const { phase } = stepOf(row);
 
-      if (phase._tag !== "Out") continue;
+      if (!EdgePhase.$is("Out")(phase)) continue;
 
       if (Option.exists(phase.waiting, (w) => w.tickets.length === 0) && Option.isNone(phase.at))
         broken.push(row.cell);
@@ -566,7 +566,7 @@ describe("at most one batch behind a held head (Host R16, I28)", () => {
 
     expect(Option.isNone(result.issue)).toBe(true);
     expect(
-      result.phase._tag === "Out"
+      EdgePhase.$is("Out")(result.phase)
         ? [result.phase.flying.length, Option.isSome(result.phase.waiting)]
         : [],
     ).toEqual([2, true]);
@@ -581,7 +581,7 @@ describe("at most one batch behind a held head (Host R16, I28)", () => {
     const result = transition(full, Occasion.HeadLanded(), page(false));
 
     expect(Option.map(result.issue, (w) => [...w.again])).toEqual(Option.some(["k2"]));
-    expect(result.phase._tag === "Out" ? result.phase.flying.length : 0).toBe(2);
+    expect(EdgePhase.$is("Out")(result.phase) ? result.phase.flying.length : 0).toBe(2);
   });
 
   it("Host R16: at a pagehide the one waiting batch issues behind the head and takes the death's fate", () => {

@@ -2,6 +2,7 @@ import { Deferred, Effect, Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
 import { Fake, Story } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { loose } from "../../src/test/loose.ts";
 import * as Public from "../../src/index.ts";
 import { Menu } from "../../fixtures/command-palette/machines/menu.ts";
@@ -19,7 +20,7 @@ import {
 describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped refetch evidence, empty set(), and Unkeyed", () => {
   it("Machines O4, Changes R22: check(snapshot, event) reads props from snapshot via readsOf and never mutates or runs a turn", async () => {
     const run = await menuCheckStory.run();
-    const turnsBefore = run.evidence.filter((e) => e._tag === "Turn").length;
+    const turnsBefore = run.evidence.filter(Evidence.$is("Turn")).length;
 
     const highlightedSnap = run.checkpoints.afterMoveSecond;
     const shrunkSnap = run.checkpoints.afterPropsShrinkOutOfRange;
@@ -31,12 +32,12 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
 
     expect(denied._tag).toBe("Denied");
 
-    if (denied._tag === "Denied") {
+    if (Public.GuardOutcome.$is("Denied")(denied)) {
       expect(denied.reasons.some((r) => r.code === "NothingHighlighted")).toBe(true);
     }
 
     expect(shrunkSnap.memory.highlighted).toBeNull();
-    expect(run.evidence.filter((e) => e._tag === "Turn").length).toBe(turnsBefore);
+    expect(run.evidence.filter(Evidence.$is("Turn")).length).toBe(turnsBefore);
 
     const foreignOutcome = Result.try({
       try: () => Public.check(highlightedSnap, loose(CachedSearch.E.Leave())),
@@ -282,7 +283,8 @@ describe("Machines O4, Changes R22, Operations R3, R5, O6: check(s, e), dropped 
     const run = await droppedRefetchStory.run();
 
     const nonTurnEvidence = run.evidence.filter(
-      (e) => e._tag !== "Incarnated" && e._tag !== "Published" && e._tag !== "Turn",
+      (e) =>
+        !Evidence.$is("Incarnated")(e) && !Evidence.$is("Published")(e) && !Evidence.$is("Turn")(e),
     );
 
     expect(run.checkpoints.afterDroppedRefetch.calls).toEqual([]);

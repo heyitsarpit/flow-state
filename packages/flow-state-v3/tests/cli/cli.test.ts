@@ -51,7 +51,7 @@ describe("flow story run", () => {
       const direct = await story.run();
       const view = testing.traceView(direct);
 
-      const names = story.steps.flatMap((s) => (s._tag === "checkpoint" ? [s.name] : []));
+      const names = story.steps.flatMap((s) => (testing.Step.$is("checkpoint")(s) ? [s.name] : []));
       expect(view.checkpoints.map((cp) => cp.name)).toEqual(names);
 
       const s = view.summary;

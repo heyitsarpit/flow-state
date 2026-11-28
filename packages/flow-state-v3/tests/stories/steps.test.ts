@@ -5,11 +5,13 @@ import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory, deadline, usual } from "../../fixtures/transfers/stories/usual.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { ONE_MILLI, SHORT_OF_BOUND } from "../checkout.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
-const turns = (run: StoryRun) => run.evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : []));
+const turns = (run: StoryRun) =>
+  run.evidence.flatMap((e) => (Evidence.$is("Turn")(e) ? [e.event] : []));
 
 const actorRecords = (cut: Cut) =>
   [...cut.records.stored.keys()].filter((k) => k.startsWith("actor/"));
@@ -79,7 +81,7 @@ describe("Story step words", () => {
     const run = await sent.disposeRuntime().checkpoint("disposed").run();
 
     expect(run.checkpoints.disposed.inspection.lifecycle).toBe("Disposed");
-    expect(run.evidence.filter((e) => e._tag === "RuntimeDisposed")).toHaveLength(1);
+    expect(run.evidence.filter(Evidence.$is("RuntimeDisposed"))).toHaveLength(1);
     expect(run.checkpoints.disposed.read(account)?.memory).toEqual({ notice: "sent r1" });
   });
 

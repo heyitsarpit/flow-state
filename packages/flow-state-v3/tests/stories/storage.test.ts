@@ -4,12 +4,13 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, type StoryRun } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 const minted = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : []));
 
 describe("Fake storage words", () => {
   it("hold keeps the acknowledging write out, and no call is made until release lands it (Stories R11, I13; WriteAhead R13)", async () => {

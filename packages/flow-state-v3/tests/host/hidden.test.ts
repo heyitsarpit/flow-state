@@ -5,6 +5,8 @@ import { AccountsFake, BankFake } from "../../fixtures/transfers/server/layer.ts
 import { Customer } from "../../fixtures/transfers/machines/customer.ts";
 import { quietStory } from "../../fixtures/transfers/stories/visibility.ts";
 import { type Cut, Fake, Story, type StoryRun, Tab } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
 import { runRules } from "../../fixtures/rules.ts";
 
@@ -96,7 +98,9 @@ describe("a load that never answers (WriteAhead R12)", () => {
       .run();
 
     const reported = run.trace.events.flatMap(({ tab, record }) =>
-      tab.name === "second" && record._tag === "Runtime" && record.evidence._tag === "Reported"
+      tab.name === "second" &&
+      TraceRecord.$is("Runtime")(record) &&
+      Evidence.$is("Reported")(record.evidence)
         ? [record.evidence.code]
         : [],
     );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { manifests } from "../../fixtures/index.ts";
-import { compiledOf } from "../../src/host/internals.ts";
+import { compiledOf, Evidence } from "../../src/host/internals.ts";
 import { switchedOn } from "../switches.ts";
 
 // The Stories of the wrong ending for `UnhandledEvent` (CommandLine O5): an operation's ending
@@ -35,7 +35,7 @@ const dropped = async (story: (typeof stories)[number]) => {
   const run = await story.run();
 
   return run.evidence.flatMap((e) => {
-    if (e._tag !== "Unhandled") return [];
+    if (!Evidence.$is("Unhandled")(e)) return [];
 
     const compiled = machines.get(e.actor.machine);
     const internal = compiled?.events.get(e.event)?.public === false;
@@ -58,7 +58,7 @@ describe("no fixture drops what it sends (CommandLine O5)", () => {
         const run = await story.run();
 
         // oxlint-disable-next-line flow-state/no-event-name-filter -- each Story's ending is named in the table above, across four machines
-        const turned = run.evidence.some((e) => e._tag === "Turn" && e.event === event);
+        const turned = run.evidence.some((e) => Evidence.$is("Turn")(e) && e.event === event);
 
         return [story.id, turned] as const;
       }),

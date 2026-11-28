@@ -1,11 +1,12 @@
 import { Effect, Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { runtimeSetup } from "../../src/index.ts";
 import { AppCommands } from "../../fixtures/command-palette/adapters/commands.ts";
 import { command } from "../../fixtures/command-palette/commands.ts";
 import { played } from "../rules/played.ts";
 import { emitBreaches } from "../rules/emits.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // The view's own command menu: its commands, auto-highlight, wait and visibility are props.
 // Expected results: Changes R6, R8, R20, R21, I16 and its Props paragraph (a props update writes
@@ -60,8 +61,12 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
 
     evidence.length = 0;
     menu.setProps({ commands: shorter });
-    const first = evidence.map((e) => (e._tag === "Published" ? `Published ${e.why}` : e._tag));
-    const memory = evidence.flatMap((e) => (e._tag === "Published" ? [e.memory] : []));
+
+    const first = evidence.map((e) =>
+      Evidence.$is("Published")(e) ? `Published ${e.why}` : e._tag,
+    );
+
+    const memory = evidence.flatMap((e) => (Evidence.$is("Published")(e) ? [e.memory] : []));
     evidence.length = 0;
     menu.setProps({ commands: [command("cut", "Cut")] });
 
@@ -78,7 +83,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
 
     menu.onEmit({ Chose: ({ command: c }) => void chose.push(c) });
     attachInspector(runtime, (e) => {
-      if (!first || e._tag !== "Turn") return;
+      if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
       menu.send(Menu.E.Move({ by: 1 }));
       menu.setProps({ commands: [command("cut", "Cut"), command("paste", "Paste")] });
@@ -86,7 +91,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     });
     menu.send(Menu.E.Typed({ text: "" }));
 
-    expect(evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : []))).toEqual([
+    expect(evidence.flatMap((e) => (Evidence.$is("Turn")(e) ? [e.event] : []))).toEqual([
       "Typed",
       "Move",
       "Listed",
@@ -129,7 +134,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     let first = true;
 
     attachInspector(runtime, (e) => {
-      if (!first || e._tag !== "Turn") return;
+      if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
       menu.setProps({ commands: [] });
       runtime.disposeActor(menu);
@@ -147,7 +152,7 @@ describe("a menu's props (Changes R8, R20, I16; Machines O1, O7, O8)", () => {
     let first = true;
 
     attachInspector(runtime, (e) => {
-      if (!first || e._tag !== "Turn") return;
+      if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
       runtime.disposeActor(menu);
       menu.setProps({ commands: [] });
@@ -167,14 +172,14 @@ describe("props reactions (Changes Props: each reaction of a changed prop, in de
     let first = true;
 
     attachInspector(runtime, (e) => {
-      if (!first || e._tag !== "Turn") return;
+      if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
       menu.setProps({ commands: [command("cut", "Cut")], open: false });
       menu.send(Menu.E.Enter());
     });
     menu.send(Menu.E.Typed({ text: "c" }));
 
-    expect(evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : []))).toEqual([
+    expect(evidence.flatMap((e) => (Evidence.$is("Turn")(e) ? [e.event] : []))).toEqual([
       "Typed",
       "Listed",
       "Hidden",
@@ -221,7 +226,10 @@ describe("props reactions (Changes Props: each reaction of a changed prop, in de
     const gauge = runtime.createActor(GaugeMachine, { input: {} });
     const turns: Array<string> = [];
 
-    attachInspector(runtime, (e) => void (e._tag === "Turn" ? turns.push(e.event) : undefined));
+    attachInspector(
+      runtime,
+      (e) => void (Evidence.$is("Turn")(e) ? turns.push(e.event) : undefined),
+    );
     gauge.setProps({ low: -1, high: 1 });
 
     expect(turns).toEqual(["Moved"]);
@@ -265,7 +273,7 @@ describe("props under load (fixtures.md L5; Changes R8, R20, R21)", () => {
     attachInspector(runtime, (e) => {
       evidence.push(e);
 
-      if (!first || e._tag !== "Turn") return;
+      if (!first || !Evidence.$is("Turn")(e)) return;
       first = false;
 
       for (const list of lists) menu.setProps({ commands: list });
@@ -273,11 +281,13 @@ describe("props under load (fixtures.md L5; Changes R8, R20, R21)", () => {
     });
     menu.send(Menu.E.Typed({ text: "" }));
 
-    expect(evidence.filter((e) => e._tag === "PropsChanged")).toHaveLength(100);
+    expect(evidence.filter(Evidence.$is("PropsChanged"))).toHaveLength(100);
     expect(Option.map(menu.getSnapshot(), (s) => s.props.commands.length)).toEqual(
       Option.some(100),
     );
-    expect(evidence.flatMap((e) => (e._tag === "Turn" ? [e.event] : [])).at(-1)).toBe("Enter");
+    expect(evidence.flatMap((e) => (Evidence.$is("Turn")(e) ? [e.event] : [])).at(-1)).toBe(
+      "Enter",
+    );
   });
 });
 
@@ -299,7 +309,7 @@ describe("every reader of memory reads the props of the same snapshot (Changes R
     expect(run.checkpoints["on copy"].memory.highlighted).toBe("copy");
     expect(run.checkpoints.shrunk.memory.highlighted).toBe(null);
     expect(run.checkpoints.same.memory).toEqual(run.checkpoints.shrunk.memory);
-    expect(run.evidence.filter((e) => e._tag === "PropsChanged")).toHaveLength(1);
+    expect(run.evidence.filter(Evidence.$is("PropsChanged"))).toHaveLength(1);
     expect(emitBreaches(run)).toEqual([]);
   });
 

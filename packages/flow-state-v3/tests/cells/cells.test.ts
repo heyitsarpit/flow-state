@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { CellsMachine } from "../../fixtures/cells/machines/cells.ts";
 import { cellsCheckout } from "../../fixtures/cells/app.ts";
 import { Shop } from "../../fixtures/services/shop/server/shop.ts";
@@ -18,7 +19,7 @@ describe("the usual and long Cells Stories", () => {
   it("an abort with nothing sent does nothing, and an abort while unsure releases the hold (WriteLanes R14, R8)", async () => {
     const run = await usual.run();
     const { paid, unsure, aborted, end } = run.checkpoints;
-    const released = run.evidence.filter((e) => e._tag === "Lane" && e.kind === "Released");
+    const released = run.evidence.filter((e) => Evidence.$is("Lane")(e) && e.kind === "Released");
 
     expect(paid.read(cellsCheckout)?.state).toBe("PAID");
     expect(unsure.read(cellsCheckout)?.state).toBe("UNSURE");

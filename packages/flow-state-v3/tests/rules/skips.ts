@@ -1,12 +1,11 @@
 import { Option, Result } from "effect";
-import { runFrom, SubjectId, type View } from "../../src/host/internals.ts";
+import { runFrom, StepData, SubjectId, type View, WorldWord } from "../../src/host/internals.ts";
 import {
   type Scripted,
   type Step,
   type StoryRun,
   StoryScriptFault,
   type StreamWord,
-  type WorldWord,
 } from "../../src/host/testing/index.ts";
 
 // Why a reload variant may skip, and what it recorded before it did: the words a Story's world
@@ -34,7 +33,7 @@ export const skippable = (fault: StoryScriptFault) => skippableProblem(fault.pro
  * The slot a world word acts on: an endpoint by its server and name, or the store.
  */
 export const slotOf = (word: WorldWord | StreamWord) =>
-  word._tag === "wire" || word._tag === "cleanup"
+  WorldWord.$is("wire")(word) || WorldWord.$is("cleanup")(word)
     ? `${word.server.name}.${word.endpoint}`
     : "storage";
 
@@ -42,28 +41,28 @@ export const slotOf = (word: WorldWord | StreamWord) =>
  * Whether a word holds the next call or batch of its slot.
  */
 export const opens = (word: WorldWord | StreamWord) =>
-  (word._tag === "wire" || word._tag === "storage") && word.word === "hold";
+  (WorldWord.$is("wire")(word) || WorldWord.$is("storage")(word)) && word.word === "hold";
 
 /**
  * Whether a word answers its slot's oldest held call or batch.
  */
 export const closes = (word: WorldWord | StreamWord) =>
-  (word._tag === "wire" && (word.word === "release" || word.word === "lose")) ||
-  (word._tag === "storage" && (word.word === "release" || word.word === "refuseHeld"));
+  (WorldWord.$is("wire")(word) && (word.word === "release" || word.word === "lose")) ||
+  (WorldWord.$is("storage")(word) && (word.word === "release" || word.word === "refuseHeld"));
 
 /**
  * Whether a word waits for a later call or batch: a put changes the store at once and waits for
  * nothing.
  */
 export const awaits = (word: WorldWord | StreamWord) =>
-  word._tag !== "control" && word._tag !== "stored" && !closes(word);
+  !WorldWord.$is("control")(word) && !WorldWord.$is("stored")(word) && !closes(word);
 
 /**
  * Every world word of a Story, each with the step it is in.
  */
 export const wordsOf = (story: Scripted<string>) =>
   story.steps.flatMap((step, n) =>
-    step._tag === "world" ? step.words.map((word) => ({ word, n })) : [],
+    StepData.$is("world")(step) ? step.words.map((word) => ({ word, n })) : [],
   );
 
 /**
@@ -79,7 +78,7 @@ export const explained = (
   reattach: boolean,
 ) => {
   const words = wordsOf(story);
-  const firstLost = words.find(({ word }) => word._tag === "lockLost")?.n ?? Infinity;
+  const firstLost = words.find(({ word }) => WorldWord.$is("lockLost")(word))?.n ?? Infinity;
 
   // A fake names an endpoint by its slot's position and its name, the store as itself.
   const named = (slot: string, test: (word: WorldWord | StreamWord) => boolean) =>
@@ -87,7 +86,7 @@ export const explained = (
       ({ word, n }) =>
         (n >= at || !reattach) &&
         (slot === "the store"
-          ? word._tag === "storage"
+          ? WorldWord.$is("storage")(word)
           : "endpoint" in word && slot.endsWith(`.${word.endpoint}`)) &&
         test(word),
     );
@@ -102,7 +101,7 @@ export const explained = (
 
     if (unused !== null)
       return named(unused[2] ?? "the store", (word) =>
-        "word" in word ? word.word === (unused[1] ?? unused[3]) : word._tag === "cleanup",
+        "word" in word ? word.word === (unused[1] ?? unused[3]) : WorldWord.$is("cleanup")(word),
       );
 
     return part.startsWith("NotHolder: ") && at > firstLost;
@@ -112,11 +111,11 @@ export const explained = (
 // Whether a world step finds held what its releasing words act on: a word that finds nothing held
 // is the fault a reload makes a variant skip at.
 const findsHeld = (view: View, step: Step) =>
-  step._tag !== "world" ||
+  !StepData.$is("world")(step) ||
   step.words.every(
     (word) =>
       !closes(word) ||
-      (word._tag === "wire"
+      (WorldWord.$is("wire")(word)
         ? view.held.some((h) => h.server === word.server && h.endpoint === word.endpoint)
         : view.inflight.length > 0),
   );

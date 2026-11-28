@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Option } from "effect";
 import {
   Step,
@@ -38,7 +39,7 @@ export const readerOf = (story: Story) => {
  * with an expected one, never to filter by name.
  */
 export const turnNamesOf = (run: StoryRun, is: (actor: Who) => boolean) =>
-  run.evidence.flatMap((e) => (e._tag === "Turn" && is(e.actor) ? [e.event] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Turn")(e) && is(e.actor) ? [e.event] : []));
 
 /**
  * The events an actor's turns ran on any of the given tokens of its definition, in the run's order.
@@ -50,20 +51,20 @@ export const turnsAmong = <R extends ActorRef>(
 ) => {
   const picked = new Set(tokens.flatMap((token) => turnsOf(run, token, { actor: ref })));
 
-  return run.evidence.flatMap((e) => (e._tag === "Turn" && picked.has(e) ? [e.event] : []));
+  return run.evidence.flatMap((e) => (Evidence.$is("Turn")(e) && picked.has(e) ? [e.event] : []));
 };
 
 /**
  * How many incarnations of an actor began in the run.
  */
 export const incarnationsOf = (run: StoryRun, is: (actor: Who) => boolean) =>
-  run.evidence.filter((e) => e._tag === "Incarnated" && is(e.actor)).length;
+  run.evidence.filter((e) => Evidence.$is("Incarnated")(e) && is(e.actor)).length;
 
 /**
  * How many incarnations of an actor ended in the run.
  */
 export const endsOf = (run: StoryRun, is: (actor: Who) => boolean) =>
-  run.evidence.filter((e) => e._tag === "Finished" && is(e.actor)).length;
+  run.evidence.filter((e) => Evidence.$is("Finished")(e) && is(e.actor)).length;
 
 /**
  * Every send the run dropped, in order: its target, event and reason, and the sender it was
@@ -71,7 +72,7 @@ export const endsOf = (run: StoryRun, is: (actor: Who) => boolean) =>
  */
 export const droppedSends = (run: StoryRun) =>
   run.evidence.flatMap((e) =>
-    e._tag === "SendTargetAbsent"
+    Evidence.$is("SendTargetAbsent")(e)
       ? [
           {
             actor: e.actor,

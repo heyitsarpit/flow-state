@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { mainBadge, mainCart, mainFlow, mainShopper, checkout } from "../../fixtures/shop/app.ts";
@@ -32,7 +33,6 @@ import {
   unsureAccountRemoved,
 } from "../../fixtures/transfers/stories/usual.ts";
 import { forgetWithHolds } from "../../fixtures/transfers/stories/structure.ts";
-import type { Evidence } from "../../src/host/inspect.ts";
 import type { ActorRef } from "../../src/index.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { before } from "../checkout.ts";
@@ -51,12 +51,12 @@ const listed = (machine: string, name: string, bound: boolean, operation: string
   });
 
 const cleanupFailed = (records: ReadonlyArray<Evidence>) =>
-  records.filter((e) => e._tag === "Issue" && e.code === "CleanupFailed");
+  records.filter((e) => Evidence.$is("Issue")(e) && e.code === "CleanupFailed");
 
 // The records each boot report of an unbound lane names.
 const unbound = (records: ReadonlyArray<Evidence>) =>
   records.flatMap((e) =>
-    e._tag === "Reported" && e.code === "UnboundLane" ? Option.toArray(e.record) : [],
+    Evidence.$is("Reported")(e) && e.code === "UnboundLane" ? Option.toArray(e.record) : [],
   );
 
 // The evidence between two checkpoints.
@@ -66,12 +66,14 @@ const between = (run: StoryRun, from: string, to: string) =>
 const undecodable = (records: ReadonlyArray<Evidence>, key: string) =>
   records.filter(
     (e) =>
-      e._tag === "Reported" && e.code === "RecordUndecodable" && Option.contains(e.record, key),
+      Evidence.$is("Reported")(e) &&
+      e.code === "RecordUndecodable" &&
+      Option.contains(e.record, key),
   );
 
 // The order in which the identities' terminal evidence came, by machine.
 const finishedOrder = (records: ReadonlyArray<Evidence>) =>
-  records.flatMap((e) => (e._tag === "Finished" ? [e.actor.machine] : []));
+  records.flatMap((e) => (Evidence.$is("Finished")(e) ? [e.actor.machine] : []));
 
 const machineOf = (ref: ActorRef) => compiledOf(ref.machine).id;
 
@@ -104,7 +106,7 @@ const forgetsRetiredHold = async (
   const afterwards = run.evidence.slice(before(run, forgotten).length);
 
   expect(undecodable(before(run, "booted"), key)).toHaveLength(1);
-  expect(forgetting.filter((e) => e._tag === "HoldForgotten")).toHaveLength(1);
+  expect(forgetting.filter((e) => Evidence.$is("HoldForgotten")(e))).toHaveLength(1);
   expect(undecodable(afterwards, key)).toEqual([]);
   expect(run.checkpoints["reloaded"]?.records.stored.has(key)).toBe(false);
 };
@@ -127,9 +129,9 @@ describe("forget with holds, the child first, after a burst (Actors R20, R21, R2
       "work/Bank/Transfers/acct-1",
       "work/Bank/Transfers/acct-1",
     ]);
-    expect(afterwards.filter((e) => e._tag === "HoldForgotten" || e._tag === "Delivered")).toEqual(
-      [],
-    );
+    expect(
+      afterwards.filter((e) => Evidence.$is("HoldForgotten")(e) || Evidence.$is("Delivered")(e)),
+    ).toEqual([]);
   });
 });
 
@@ -221,7 +223,7 @@ describe("cleanup failures (Actors R23, I33)", () => {
     const run = await syncCleanupFails.run();
 
     const disposed = run.evidence.findIndex(
-      (e) => e._tag === "Ended" && e.channel === "unknown" && e.reason === "Disposed",
+      (e) => Evidence.$is("Ended")(e) && e.channel === "unknown" && e.reason === "Disposed",
     );
 
     expect(disposed).toBeGreaterThanOrEqual(0);
@@ -234,7 +236,7 @@ describe("cleanup failures (Actors R23, I33)", () => {
     const run = await interruptCleanupFails.run();
 
     const disposed = run.evidence.findIndex(
-      (e) => e._tag === "Ended" && e.channel === "unknown" && e.reason === "Disposed",
+      (e) => Evidence.$is("Ended")(e) && e.channel === "unknown" && e.reason === "Disposed",
     );
 
     expect(disposed).toBeGreaterThanOrEqual(0);

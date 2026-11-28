@@ -13,9 +13,10 @@ import {
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { played } from "../rules/played.ts";
 import { memoryAt, shownAt } from "./cuts.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const reports = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Reported" ? [e.code] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Reported")(e) ? [e.code] : []));
 
 describe("page frames deep (fixtures.md S1 with S9)", () => {
   it("S1 x 8 with S9: eight pages opened one in another are kept through a reload at the deepest, and Back steps out of each", async () => {

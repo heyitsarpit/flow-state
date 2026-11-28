@@ -14,6 +14,7 @@ import { render } from "../../src/host/trace.ts";
 import { FlowError } from "../../src/index.ts";
 import { DEEP_TIMEOUT, depthOf, kindValueTests, unencodable, VIEW } from "./deep-cases.ts";
 import { loose } from "../../src/test/loose.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // A folder tree `depth` deep whose innermost kid is a number: a payload its Schema refuses.
 const brokenFolder = (depth: number) => {
@@ -59,7 +60,7 @@ describe("values of any depth (Codec R1, R4, R6; Actors R18, R19)", () => {
         expect(depthOf(view("reloaded")?.["pinned"])).toBeGreaterThan(depth - 1);
         expect(run.checkpoints.pinned.records.stored.get(VIEW)).toBeDefined();
         expect(unencodable(run)).toEqual([]);
-        expect(run.evidence.filter((e) => e._tag === "Issue")).toEqual([]);
+        expect(run.evidence.filter(Evidence.$is("Issue"))).toEqual([]);
         expect(render(run.trace, "text")).toContain("send Workspace/Nests/main Import");
       },
       DEEP_TIMEOUT,

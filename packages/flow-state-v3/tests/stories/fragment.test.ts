@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { evidenceOf, Story } from "../../src/host/testing/index.ts";
 import { runRules } from "../../fixtures/rules.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // `Story.fragment` runs a trait or a subroutine alone in a stand-in host (Testing O1: enter, leave,
 // public events and `hostEvents` sendable; notifications, `whenAbandoned`'s included, are callback
@@ -34,7 +35,7 @@ describe("Story.fragment (Testing O1)", () => {
       .checkpoint("left")
       .run();
 
-    expect(run.evidence.filter((e) => e._tag === "Exited")).toEqual([]);
+    expect(run.evidence.filter(Evidence.$is("Exited"))).toEqual([]);
     expect(evidenceOf(run, ThreeDSecure.callbacks.onLeftOpen).map((e) => e.callback)).toEqual([
       "onLeftOpen",
     ]);

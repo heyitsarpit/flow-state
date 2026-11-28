@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { isDeleted } from "./views.ts";
@@ -118,7 +119,7 @@ describe("a write's timings against the store (EntityStore RecordQueueTable, T4,
     expect(run.checkpoints.after.read(LedgerServer.adjust).map((c) => c.input.ifMatch)).toEqual([
       1, 1,
     ]);
-    expect(run.evidence.filter((e) => e._tag === "GuardContradicted")).toHaveLength(1);
+    expect(run.evidence.filter((e) => Evidence.$is("GuardContradicted")(e))).toHaveLength(1);
   });
 
   it("ForcedRepairTable (Asking, loader answers .gone): a close whose answer is lost is settled by the tombstone the forced ask writes; one ask, no RepairOverdue, the queue frees", async () => {
@@ -135,7 +136,7 @@ describe("a write's timings against the store (EntityStore RecordQueueTable, T4,
       .run();
 
     expect(run.checkpoints.settled.read(LedgerServer.account)).toHaveLength(2);
-    expect(run.evidence.some((e) => e._tag === "RepairOverdue")).toBe(false);
+    expect(run.evidence.some((e) => Evidence.$is("RepairOverdue")(e))).toBe(false);
     expect(isDeleted(run.checkpoints.settled.entity(Account, { id: "a" }))).toBe(true);
     expect(run.checkpoints.settled.read(LedgerServer.adjust)).toHaveLength(1);
   });
@@ -455,7 +456,7 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
     expect(run.checkpoints.settled.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 300, version: 2 }),
     );
-    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
+    expect(run.evidence.filter((e) => Evidence.$is("ContestedField")(e))).toHaveLength(1);
   });
 
   it("ContestTable (Contested, Greater; then Lower): a version 2 frame during the contest applies and ends it; the version 1 refetch landing after is Stale and never lowers the field (I5)", async () => {
@@ -490,8 +491,8 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
     expect(run.checkpoints["refetch-landed"].entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 300, version: 2 }),
     );
-    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
-    expect(run.evidence.some((e) => e._tag === "Stale")).toBe(true);
+    expect(run.evidence.filter((e) => Evidence.$is("ContestedField")(e))).toHaveLength(1);
+    expect(run.evidence.some((e) => Evidence.$is("Stale")(e))).toBe(true);
   });
 
   it("ContestTable (Contested, Equal from a frame): a second differing frame at the same version is absorbed; one contest, one refetch, and the refetch settles it", async () => {
@@ -530,6 +531,6 @@ describe("gaps and contests (EntityStore ListenTable, EntityVersionJudge 2c)", (
     expect(run.checkpoints.settled.entity(Account, { id: "a" })).toEqual(
       expect.objectContaining({ balance: 100, version: 1 }),
     );
-    expect(run.evidence.filter((e) => e._tag === "ContestedField")).toHaveLength(1);
+    expect(run.evidence.filter((e) => Evidence.$is("ContestedField")(e))).toHaveLength(1);
   });
 });

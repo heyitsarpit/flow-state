@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { renewalPay, subscription } from "../../fixtures/shop/app.ts";
 import {
   renewalBusyPay,
@@ -121,7 +122,7 @@ describe("the weekly subscription renews through its Pay (Actors R16; Runtime O4
 
     const reported = run.evidence
       .slice(before(run, "disposed").length, before(run, "opened").length)
-      .filter((e) => e._tag === "Reported" && e.code === "RecordUndecodable");
+      .filter((e) => Evidence.$is("Reported")(e) && e.code === "RecordUndecodable");
 
     expect(disposed.records.batches.map((b) => b.status)).toContain("held");
     expect(droppedSends(run)).toEqual([

@@ -4,9 +4,10 @@ import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
 import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { type Cut, Fake, type StoryRun } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 // What a dead tab could change if it ran again: the Runtime's cut and the store's records.
 const runtimeSide = (cut: Cut) => ({ inspection: cut.inspection, stored: cut.records.stored });
@@ -20,7 +21,7 @@ describe("A tab's opens", () => {
       .send(account, Transfers.E.Send({ transferId: "t2", cents: 500 }))
       .run();
 
-    const minted = run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+    const minted = run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : []));
 
     expect(minted).toHaveLength(2);
     expect(minted[0]).toContain(Buffer.from("main:1").toString("hex"));

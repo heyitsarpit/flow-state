@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { account } from "../../fixtures/transfers/app.ts";
 import { TransfersMachine } from "../../fixtures/transfers/machines/transfers.ts";
 import { Bank } from "../../fixtures/transfers/server/bank.ts";
@@ -38,7 +39,7 @@ const shown = (e: TraceEvent) =>
     ],
     Write: ({ purpose, keys, status }) => [[e.tab.open, "write", purpose, kinds(keys), status]],
     Runtime: ({ evidence }) =>
-      evidence._tag === "Ended"
+      Evidence.$is("Ended")(evidence)
         ? [[e.tab.open, "ending", evidence.operation, evidence.channel, evidence.reason]]
         : [],
     Task: () => [],
@@ -135,7 +136,7 @@ describe("A run's trace (Stories R16)", () => {
     );
 
     const attempts = trace.events.flatMap((e) =>
-      TraceRecord.$is("Runtime")(e.record) && e.record.evidence._tag === "Ended"
+      TraceRecord.$is("Runtime")(e.record) && Evidence.$is("Ended")(e.record.evidence)
         ? [e.record.evidence.attempt]
         : [],
     );

@@ -8,7 +8,7 @@ import {
 } from "../../fixtures/shop/stories/context.ts";
 import { BURST, LARGE, largePulse, pulseBurst } from "../../fixtures/shop/stories/load.ts";
 import { mixedProviderPulse, unhandledPulse } from "../../fixtures/shop/stories/structure.ts";
-import { dataView } from "../../src/host/internals.ts";
+import { dataView, Evidence } from "../../src/host/internals.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
 import { LIMITS } from "../limits.ts";
 import { played } from "../rules/played.ts";
@@ -96,7 +96,7 @@ describe("the mini-cart reads its cart through context slots (Actors R18, Turn R
 
     // The mini-cart before the reload heard the add's wish; only the turns after it count.
     const reloaded = run.evidence.findLastIndex(
-      (e) => e._tag === "Incarnated" && e.actor.name === mainPulse.value,
+      (e) => Evidence.$is("Incarnated")(e) && e.actor.name === mainPulse.value,
     );
 
     expect(

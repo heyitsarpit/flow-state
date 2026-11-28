@@ -12,7 +12,7 @@ import {
 } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { Fake, Story, type StoryRun, Tab, turnsOf } from "../../src/host/testing/index.ts";
 import {
   actorRef,
@@ -27,6 +27,8 @@ import {
   runtimeSetup,
   transaction,
 } from "../../src/index.ts";
+import { Evidence, StepData } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 
 // Write lanes on the production runtime (WriteLanes R8, R9, R10, R14, I3, I20, I26; Actors R4,
 // R15, R22, R23, I24; Records R16): a ring's commit calls a bell over a port fake, so each call
@@ -367,12 +369,14 @@ const story = (id: string) => Story.app(bellsSetup, { id, fixtures: [BellFake], 
 
 // Every Attempt minted, in order.
 const minted = (run: StoryRun<string>) =>
-  run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : []));
 
 // An Attempt's endings, as `channel reason`.
 const endingsOf = (run: StoryRun<string>, attempt: string) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Ended" && Option.contains(e.attempt, attempt) ? [`${e.channel} ${e.reason}`] : [],
+    Evidence.$is("Ended")(e) && Option.contains(e.attempt, attempt)
+      ? [`${e.channel} ${e.reason}`]
+      : [],
   );
 
 // The tags of an Attempt's records, and of the Runtime's, among `tags`, in order.
@@ -393,8 +397,8 @@ const tagsOf = (run: StoryRun<string>, attempt: string, tags: ReadonlyArray<stri
 const deliveredIn = (run: StoryRun<string>, open: number, attempt: string) =>
   run.trace.events.flatMap(({ tab, record }) =>
     tab.open === open &&
-    record._tag === "Runtime" &&
-    record.evidence._tag === "Delivered" &&
+    TraceRecord.$is("Runtime")(record) &&
+    Evidence.$is("Delivered")(record.evidence) &&
     Option.contains(record.evidence.attempt, attempt)
       ? [record.evidence.event]
       : [],
@@ -402,13 +406,13 @@ const deliveredIn = (run: StoryRun<string>, open: number, attempt: string) =>
 
 const sentIn = (run: StoryRun<string>, open: number) =>
   run.trace.events.flatMap(({ tab, record }) =>
-    tab.open === open && record._tag === "Runtime" && record.evidence._tag === "Sent"
+    tab.open === open && TraceRecord.$is("Runtime")(record) && Evidence.$is("Sent")(record.evidence)
       ? [record.evidence.attempt]
       : [],
   );
 
 const issues = (run: StoryRun<string>) =>
-  run.evidence.flatMap((e) => (e._tag === "Issue" ? [e.code] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Issue")(e) ? [e.code] : []));
 
 const ran = (run: StoryRun<string>, n: number) =>
   Option.exists(Option.fromUndefinedOr(run.disposals[n]), Exit.isSuccess);
@@ -471,11 +475,11 @@ describe("write lanes on the production runtime", () => {
 
     const at = (tag: string) =>
       run.trace.events.findIndex(
-        (e) => e.record._tag === "Runtime" && e.record.evidence._tag === tag,
+        (e) => TraceRecord.$is("Runtime")(e.record) && e.record.evidence._tag === tag,
       );
 
     const lastAdvance = run.trace.events.findLastIndex(
-      (e) => e.record._tag === "Step" && e.record.step._tag === "advance",
+      (e) => TraceRecord.$is("Step")(e.record) && StepData.$is("advance")(e.record.step),
     );
 
     expect(ran(run, 0)).toBe(true);
@@ -512,7 +516,9 @@ describe("write lanes on the production runtime", () => {
       .send(side, Gate.E.Ring())
       .run();
 
-    expect(run.evidence.flatMap((e) => (e._tag === "Lane" ? [e.kind] : []))).toEqual(["Released"]);
+    expect(run.evidence.flatMap((e) => (Evidence.$is("Lane")(e) ? [e.kind] : []))).toEqual([
+      "Released",
+    ]);
     expect(run.end.calls.length).toBe(2);
   });
 
@@ -536,7 +542,7 @@ describe("write lanes on the production runtime", () => {
     expect(run.end.calls.length).toBe(1);
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Ended" && Option.isNone(e.attempt) ? [`${e.channel} ${e.reason}`] : [],
+        Evidence.$is("Ended")(e) && Option.isNone(e.attempt) ? [`${e.channel} ${e.reason}`] : [],
       ),
     ).toEqual(["notSent Rejected"]);
   });
@@ -551,13 +557,13 @@ describe("write lanes on the production runtime", () => {
       .run();
 
     const declined = run.evidence.flatMap((e) => {
-      if (e._tag === "Issue") return [e.code];
+      if (Evidence.$is("Issue")(e)) return [e.code];
 
-      return e._tag === "Delivered" ? [e.event] : [];
+      return Evidence.$is("Delivered")(e) ? [e.event] : [];
     });
 
     expect(
-      run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : [])),
+      run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : [])),
     ).toEqual(["notSent NoPersistence"]);
     expect(declined).toEqual(["NotRung", "InvalidTurn", "NotRung", "InvalidTurn", "NotRung"]);
     expect(turnsOf(run, Stuck.E.NotRung).length > 0).toBe(true);
@@ -574,9 +580,9 @@ describe("write lanes on the production runtime", () => {
       .run();
 
     const seen = run.evidence.flatMap((e) => {
-      if (e._tag === "Issue") return [e.code];
+      if (Evidence.$is("Issue")(e)) return [e.code];
 
-      return e._tag === "Delivered" ? [e.event] : [];
+      return Evidence.$is("Delivered")(e) ? [e.event] : [];
     });
 
     expect(seen).toEqual(["Seen", "InvalidTurn", "Seen", "InvalidTurn"]);
@@ -647,11 +653,12 @@ describe("write lanes on the production runtime", () => {
       .run();
 
     const lastAdvance = run.trace.events.findLastIndex(
-      (e) => e.record._tag === "Step" && e.record.step._tag === "advance",
+      (e) => TraceRecord.$is("Step")(e.record) && StepData.$is("advance")(e.record.step),
     );
 
     const disposed = run.trace.events.findIndex(
-      (e) => e.record._tag === "Runtime" && e.record.evidence._tag === "RuntimeDisposed",
+      (e) =>
+        TraceRecord.$is("Runtime")(e.record) && Evidence.$is("RuntimeDisposed")(e.record.evidence),
     );
 
     expect(ran(run, 0)).toBe(true);
@@ -734,6 +741,6 @@ describe("the Runtime API across its disposal (Actors R4, R22)", () => {
 
     expect(booted).toBe("RuntimeDisposed");
     expect(released).toEqual(["bell"]);
-    expect(seen.some((e) => e._tag === "Incarnated")).toBe(false);
+    expect(seen.some(Evidence.$is("Incarnated"))).toBe(false);
   });
 });

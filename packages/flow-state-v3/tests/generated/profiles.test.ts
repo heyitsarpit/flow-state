@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { generate, print } from "../../src/host/testing/index.ts";
 import { samples as pay } from "../../fixtures/shop/stories/usual.ts";
 
@@ -14,6 +15,6 @@ describe("generated runs: seeds (Testing O6)", () => {
     expect(again.steps).toEqual(one.steps);
     expect(print(pay, "x", again.steps)).toBe(print(pay, "x", one.steps));
     expect(other.steps).not.toEqual(one.steps);
-    expect(one.run.evidence.filter((e) => e._tag === "Turn").length).toBeGreaterThan(10);
+    expect(one.run.evidence.filter((e) => Evidence.$is("Turn")(e)).length).toBeGreaterThan(10);
   });
 });

@@ -462,7 +462,7 @@ describe("Streams R2, R5, R6, T6: outcomes(), fills validation, Placement Defect
       .run();
 
     const evidenceIssues = run.evidence.filter(
-      (ev) => ev._tag === "Issue" && ev.code === "UserClosure" && Option.isSome(ev.ending),
+      (ev) => Evidence.$is("Issue")(ev) && ev.code === "UserClosure" && Option.isSome(ev.ending),
     );
 
     const issuesOne = run.end.read(refOne)?.issues ?? [];

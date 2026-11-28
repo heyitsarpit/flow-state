@@ -66,13 +66,13 @@ export const textOf = (attempt: Option.Option<string>) => Option.getOrElse(attem
  * A context or onContext defect, raised by a context update and published by its consumer.
  */
 export const isContextIssue = (e: Evidence) =>
-  e._tag === "Issue" &&
+  Evidence.$is("Issue")(e) &&
   Option.exists(e.slot, (slot) => slot.startsWith("context.") || slot.startsWith("onContext."));
 
 // A schedule's keys, restartOn and pause reasons run after a committed turn (Turn R27), so their
 // defect is an issue of a turn that stands, never a refusal.
 const isScheduleCheckIssue = (e: Evidence) =>
-  e._tag === "Issue" &&
+  Evidence.$is("Issue")(e) &&
   Option.exists(e.slot, (slot) => /\.schedules\.[^.]+\.(?:keys|restartOn|paused\..+)$/u.test(slot));
 
 // A schedule's arming decided after a committed turn (a key appearing, a restart) raises an issue
@@ -81,7 +81,7 @@ const isScheduleCheckIssue = (e: Evidence) =>
 const SCHEDULE_SLOT = /\.schedules\.[^.]+\.schedule$/u;
 
 const isScheduleSlotIssue = (e: Evidence) =>
-  e._tag === "Issue" && Option.exists(e.slot, (s) => SCHEDULE_SLOT.test(s));
+  Evidence.$is("Issue")(e) && Option.exists(e.slot, (s) => SCHEDULE_SLOT.test(s));
 
 const turnIssues = new WeakMap<ReadonlyArray<Evidence>, ReadonlySet<Evidence>>();
 
@@ -112,13 +112,13 @@ export const noteSteps = (run: StoryRun) => {
 // whose schedules wake before it first publishes, and a refused firing, whose schedules settle
 // before it publishes; its Published closes it.
 const stillOpen = (open: boolean, e: Evidence) =>
-  e._tag === "Turn" ||
-  e._tag === "Incarnated" ||
-  e._tag === "Issue" ||
-  (open && e._tag !== "Published");
+  Evidence.$is("Turn")(e) ||
+  Evidence.$is("Incarnated")(e) ||
+  Evidence.$is("Issue")(e) ||
+  (open && !Evidence.$is("Published")(e));
 
 // An issue no delivered ending's turn raised: a schedule's decision never names an ending.
-const unowned = (e: Evidence) => e._tag === "Issue" && Option.isNone(e.ending);
+const unowned = (e: Evidence) => Evidence.$is("Issue")(e) && Option.isNone(e.ending);
 
 const sameStep = (step: Option.Option<number>, turnedIn: Option.Option<number>) =>
   Option.isSome(step) && Option.contains(turnedIn, step.value);
@@ -150,7 +150,7 @@ const scheduleIssuesAfterTurns = (evidence: ReadonlyArray<Evidence>) => {
     if ((open || (sameStep(step, turnedIn) && unowned(e))) && isScheduleSlotIssue(e)) found.add(e);
 
     open = stillOpen(open, e);
-    turnedIn = e._tag === "Turn" ? step : turnedIn;
+    turnedIn = Evidence.$is("Turn")(e) ? step : turnedIn;
   }
 
   return found;
@@ -158,22 +158,25 @@ const scheduleIssuesAfterTurns = (evidence: ReadonlyArray<Evidence>) => {
 
 // A refused turn names the callback slot it refused at; a call's Defect names none.
 export const isRefusal = (e: Evidence, evidence: ReadonlyArray<Evidence>) =>
-  e._tag === "Issue" &&
+  Evidence.$is("Issue")(e) &&
   REFUSALS.has(e.code) &&
   (e.code !== "Defect" || Option.isSome(e.slot)) &&
   !isScheduleCheckIssue(e) &&
   !issuesOfTurns(evidence).has(e);
 
 export const isOutcome = (e: Evidence, evidence: ReadonlyArray<Evidence>) =>
-  e._tag === "Turn" || e._tag === "Unhandled" || e._tag === "Denied" || isRefusal(e, evidence);
+  Evidence.$is("Turn")(e) ||
+  Evidence.$is("Unhandled")(e) ||
+  Evidence.$is("Denied")(e) ||
+  isRefusal(e, evidence);
 
 export const isTurnStart = (e: Evidence, evidence: ReadonlyArray<Evidence>) =>
   isOutcome(e, evidence) ||
-  e._tag === "Delivered" ||
-  e._tag === "Incarnated" ||
-  e._tag === "PropsChanged" ||
-  e._tag === "Finished" ||
-  e._tag === "RuntimeDisposed";
+  Evidence.$is("Delivered")(e) ||
+  Evidence.$is("Incarnated")(e) ||
+  Evidence.$is("PropsChanged")(e) ||
+  Evidence.$is("Finished")(e) ||
+  Evidence.$is("RuntimeDisposed")(e);
 
 const take = (list: Array<Ending>, last: boolean) =>
   Option.fromUndefinedOr(last ? list.pop() : list.shift());
@@ -221,7 +224,7 @@ const rowsOf = (ledger: Ledger, attempt: string) => {
 const justOwed = (ledger: Ledger, at: number, attempt: string) => {
   const before = ledger.evidence[at - 1];
 
-  return before?._tag === "Ended" && Option.contains(before.attempt, attempt);
+  return Evidence.$is("Ended")(before) && Option.contains(before.attempt, attempt);
 };
 
 const owed = (ledger: Ledger, e: EvidenceOf<"Ended">, at: number) =>
@@ -409,7 +412,7 @@ export const turnRecords = (evidence: ReadonlyArray<Evidence>, from: number) => 
  */
 export const consumerOf = (records: ReadonlyArray<Evidence>) =>
   Option.fromUndefinedOr(
-    records.flatMap((r) => (r._tag === "Published" ? [nameOf(r.actor)] : []))[0],
+    records.flatMap((r) => (Evidence.$is("Published")(r) ? [nameOf(r.actor)] : []))[0],
   );
 
 /**

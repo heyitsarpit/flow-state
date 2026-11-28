@@ -1,5 +1,6 @@
 import { Formatter } from "effect";
 import { manifests } from "../../fixtures/index.ts";
+import { Evidence, StepData, WorldWord } from "../../src/host/internals.ts";
 import type { Samples, Step, StoryRun } from "../../src/host/testing/index.ts";
 
 /**
@@ -35,17 +36,19 @@ export const probe = (test: (run: StoryRun) => boolean) => {
 };
 
 const isHold = (step: Step) =>
-  step._tag === "world" &&
+  StepData.$is("world")(step) &&
   step.words.some(
-    (w) => (w._tag === "wire" && w.word === "hold") || (w._tag === "storage" && w.word === "hold"),
+    (w) =>
+      (WorldWord.$is("wire")(w) && w.word === "hold") ||
+      (WorldWord.$is("storage")(w) && w.word === "hold"),
   );
 
 const isRelease = (step: Step) =>
-  step._tag === "world" &&
+  StepData.$is("world")(step) &&
   step.words.some(
     (w) =>
-      (w._tag === "wire" && (w.word === "release" || w.word === "lose")) ||
-      (w._tag === "storage" && (w.word === "release" || w.word === "refuseHeld")),
+      (WorldWord.$is("wire")(w) && (w.word === "release" || w.word === "lose")) ||
+      (WorldWord.$is("storage")(w) && (w.word === "release" || w.word === "refuseHeld")),
   );
 
 // The steps after the last hold with no release after it: what ran while something was out.
@@ -68,13 +71,15 @@ const keyOf = (actor: { readonly machine: string; readonly name: string }) =>
  * Actors R21: an actor forgotten while a call or a batch is held.
  */
 export const forgetWithHoldOut = (run: StoryRun) =>
-  whileHeld(run.steps).some((s) => s._tag === "dispose" && s.how === "forget");
+  whileHeld(run.steps).some((s) => StepData.$is("dispose")(s) && s.how === "forget");
 
 /**
  * Runtime life L5: two sends to one actor while the first's answer is held.
  */
 export const sendsWhileHeld = (run: StoryRun) => {
-  const sends = whileHeld(run.steps).flatMap((s) => (s._tag === "send" ? [keyOf(s.actor)] : []));
+  const sends = whileHeld(run.steps).flatMap((s) =>
+    StepData.$is("send")(s) ? [keyOf(s.actor)] : [],
+  );
 
   return sends.some((k, n) => sends.indexOf(k) !== n);
 };
@@ -85,7 +90,7 @@ export const sendsWhileHeld = (run: StoryRun) => {
  */
 export const disposedInOrder =
   (samples: Samples, order: "child first" | "parent first") => (run: StoryRun) => {
-    const disposed = run.steps.flatMap((s) => (s._tag === "dispose" ? [keyOf(s.actor)] : []));
+    const disposed = run.steps.flatMap((s) => (StepData.$is("dispose")(s) ? [keyOf(s.actor)] : []));
 
     return samples.actors.some(({ actor, context }) =>
       [...context.values()]
@@ -106,7 +111,9 @@ export const disposedInOrder =
  * children in one step.
  */
 export const hostStartsWithChildren = (run: StoryRun) =>
-  run.evidence.some((e) => e._tag === "Published" && e.why === "Begin" && e.instances.length > 0);
+  run.evidence.some(
+    (e) => Evidence.$is("Published")(e) && e.why === "Begin" && e.instances.length > 0,
+  );
 
 /**
  * The most distinct lane keys the run minted Attempts under for one operation.
@@ -116,7 +123,7 @@ export const keysPerOperation = (runs: ReadonlyArray<StoryRun>) => {
 
   for (const run of runs)
     for (const e of run.evidence)
-      if (e._tag === "Minted")
+      if (Evidence.$is("Minted")(e))
         keys.set(
           e.operation,
           (keys.get(e.operation) ?? new Set()).add(Formatter.formatJson(e.key)),

@@ -1,5 +1,5 @@
 import { Data, Option } from "effect";
-import { runFrom, SubjectId } from "../../src/host/internals.ts";
+import { Evidence, runFrom, SubjectId, PartCause, StepShown } from "../../src/host/internals.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 import { manifests } from "../../fixtures/index.ts";
 import {
@@ -96,7 +96,7 @@ export const lifecyclesOf = async (samples: Samples) => {
   ];
 
   const copies = plain.evidence.some(
-    (e) => e._tag === "Turn" && e.steps.some((s) => s._tag === "Start"),
+    (e) => Evidence.$is("Turn")(e) && e.steps.some((s) => StepShown.$is("Start")(s)),
   );
 
   // A samples set whose sends save nothing gives a refusal no write to take.
@@ -145,13 +145,15 @@ export const lifecyclesOf = async (samples: Samples) => {
   const freezing = (from: number) =>
     stepped.find(
       ({ step, evidence }) =>
-        step > from && evidence._tag === "Turn" && evidence.steps.some((s) => s._tag === "Freeze"),
+        step > from &&
+        Evidence.$is("Turn")(evidence) &&
+        evidence.steps.some((s) => StepShown.$is("Freeze")(s)),
     )?.step ?? -1;
 
   // The steps whose turns minted a copy's write: an operation at a path below the root.
   const copyWrites = new Set(
     stepped.flatMap(({ step, evidence }) =>
-      evidence._tag === "Minted" && evidence.operation.includes(".") ? [step] : [],
+      Evidence.$is("Minted")(evidence) && evidence.operation.includes(".") ? [step] : [],
     ),
   );
 
@@ -261,11 +263,11 @@ export const imaged = ({ samples, name, steps }: Lifecycle) => {
  */
 export const unended = (run: StoryRun) => {
   const ended = new Set(
-    run.evidence.flatMap((e) => (e._tag === "Ended" ? Option.toArray(e.attempt) : [])),
+    run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? Option.toArray(e.attempt) : [])),
   );
 
   return run.evidence.flatMap((e) =>
-    e._tag === "Sent" && !ended.has(e.attempt)
+    Evidence.$is("Sent")(e) && !ended.has(e.attempt)
       ? [`Actors I41: ${e.operation} ${e.attempt} never ended`]
       : [],
   );
@@ -298,8 +300,6 @@ export const copyHearings = (run: StoryRun) => {
     ),
   );
 };
-
-type Evidence = StoryRun["evidence"][number];
 
 // What a run's evidence tells of its copies: how many times a copy started at each address, the
 // copy each write was minted by, the Attempts released, and each delivery with the copy that heard
@@ -339,10 +339,11 @@ const minterOf = (seen: Seen, operation: string) => {
 // A turn: the copies it starts are counted, and a delivery just before it is heard by its source.
 const noteTurn = (seen: Seen, e: Extract<Evidence, { readonly _tag: "Turn" }>) => {
   for (const step of e.steps)
-    if (step._tag === "Start")
+    if (StepShown.$is("Start")(step))
       seen.starts.set(step.address, (seen.starts.get(step.address) ?? 0) + 1);
 
-  const source = copyAt(seen, e.parts.find((p) => p.cause._tag === "Source")?.address ?? "");
+  const source = copyAt(seen, e.parts.find((p) => PartCause.$is("Source")(p.cause))?.address ?? "");
+
   seen.parts.splice(0, seen.parts.length, ...e.parts.map((p) => p.address));
   seen.heard.push(...seen.delivered.map((attempt) => [attempt, source] as const));
   seen.delivered.splice(0);
@@ -358,10 +359,10 @@ const noteDelivered = (seen: Seen, e: Extract<Evidence, { readonly _tag: "Delive
   seen.delivered.splice(0, seen.delivered.length, ...Option.toArray(e.attempt));
 
 const noteHearing = (seen: Seen, e: Evidence) => {
-  if (e._tag === "Turn") noteTurn(seen, e);
-  else if (e._tag === "Minted") noteMinted(seen, e);
-  else if (e._tag === "Lane") noteLane(seen, e);
-  else if (e._tag === "Delivered") noteDelivered(seen, e);
+  if (Evidence.$is("Turn")(e)) noteTurn(seen, e);
+  else if (Evidence.$is("Minted")(e)) noteMinted(seen, e);
+  else if (Evidence.$is("Lane")(e)) noteLane(seen, e);
+  else if (Evidence.$is("Delivered")(e)) noteDelivered(seen, e);
 };
 
 // One delivery's verdict: heard by another scope, or by a later copy though released.

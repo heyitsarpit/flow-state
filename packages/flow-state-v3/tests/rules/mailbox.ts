@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { nameOf } from "./deliveries.ts";
 import type { Rule } from "../../src/host/testing/index.ts";
 import { makeRule } from "./broken.ts";
@@ -11,9 +11,9 @@ const openOf = (attempt: string) => attempt.slice(0, attempt.lastIndexOf("-"));
 // The Attempt whose ending leaves its queue unheard: one recorded as evidence, or one refused,
 // which is redelivered after the mail already queued.
 const leaving = (e: Evidence) => {
-  if (e._tag === "Recorded") return e.attempt;
+  if (Evidence.$is("Recorded")(e)) return e.attempt;
 
-  if (e._tag === "Issue") return Option.flatMap(e.ending, (ending) => ending.attempt);
+  if (Evidence.$is("Issue")(e)) return Option.flatMap(e.ending, (ending) => ending.attempt);
 
   return Option.none<string>();
 };
@@ -47,9 +47,10 @@ export const mailboxOrder: Rule = makeRule("Actors I19", (run) => {
   return run.evidence.flatMap((e, at) => {
     Option.match(leaving(e), { onNone: () => undefined, onSome: remove });
 
-    if (e._tag === "Parked") Option.match(e.attempt, { onNone: () => undefined, onSome: remove });
+    if (Evidence.$is("Parked")(e))
+      Option.match(e.attempt, { onNone: () => undefined, onSome: remove });
 
-    if (e._tag === "Unparked")
+    if (Evidence.$is("Unparked")(e))
       Option.match(e.attempt, {
         onNone: () => undefined,
         onSome: (attempt) => {
@@ -59,13 +60,13 @@ export const mailboxOrder: Rule = makeRule("Actors I19", (run) => {
         },
       });
 
-    if (e._tag === "Ended")
+    if (Evidence.$is("Ended")(e))
       Option.match(e.attempt, {
         onNone: () => undefined,
         onSome: (attempt) => void owner.set(attempt, nameOf(e.actor)),
       });
 
-    if (e._tag === "Ended")
+    if (Evidence.$is("Ended")(e))
       Option.match(e.attempt, {
         onNone: () => undefined,
         onSome: (attempt) => {
@@ -75,7 +76,7 @@ export const mailboxOrder: Rule = makeRule("Actors I19", (run) => {
         },
       });
 
-    if (e._tag !== "Delivered" || Option.isNone(e.attempt)) return [];
+    if (!Evidence.$is("Delivered")(e) || Option.isNone(e.attempt)) return [];
 
     const who = nameOf(e.actor);
     const delivered = e.attempt.value;

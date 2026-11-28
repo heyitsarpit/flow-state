@@ -1,5 +1,6 @@
 import { Formatter } from "effect";
-import type { Evidence, EvidenceOf } from "../../src/host/inspect.ts";
+import { Evidence, PartCause, StepShown } from "../../src/host/internals.ts";
+import type { EvidenceOf } from "../../src/host/inspect.ts";
 import type { Rule } from "../../src/host/testing/index.ts";
 import { makeRule } from "./broken.ts";
 
@@ -29,9 +30,9 @@ type Turn = EvidenceOf<"Turn">;
 type Records = ReadonlyArray<Evidence>;
 
 const published = (evidence: Records) =>
-  evidence.flatMap((e) => (e._tag === "Published" ? [e] : []));
+  evidence.flatMap((e) => (Evidence.$is("Published")(e) ? [e] : []));
 
-const turns = (evidence: Records) => evidence.flatMap((e) => (e._tag === "Turn" ? [e] : []));
+const turns = (evidence: Records) => evidence.flatMap((e) => (Evidence.$is("Turn")(e) ? [e] : []));
 
 const hostOf = (address: string) => address.split("/").slice(0, -1).join("/");
 
@@ -89,13 +90,14 @@ const idBreaches = (evidence: Records) => {
   const ended = new Set<string>();
 
   return evidence.flatMap((e) => {
-    if (e._tag === "Turn") {
-      for (const s of e.steps) if (s._tag === "End") ended.add(`${actorText(e)}@${s.address}`);
+    if (Evidence.$is("Turn")(e)) {
+      for (const s of e.steps)
+        if (StepShown.$is("End")(s)) ended.add(`${actorText(e)}@${s.address}`);
 
       return [];
     }
 
-    if (e._tag !== "Published") return [];
+    if (!Evidence.$is("Published")(e)) return [];
 
     return e.instances.flatMap((i) => {
       const actor = actorText(e);
@@ -120,8 +122,11 @@ const abandonedBreaches = (oracles: Readonly<Record<string, Oracle>>) => (eviden
   turns(evidence).flatMap((t) => {
     const oracle = oracles[t.actor.machine];
 
-    const abandoned = t.parts.flatMap((p) => (p.cause._tag === "Abandoned" ? [p.cause.of] : []));
-    const ends = t.steps.flatMap((s) => (s._tag === "End" ? [s] : []));
+    const abandoned = t.parts.flatMap((p) =>
+      PartCause.$is("Abandoned")(p.cause) ? [p.cause.of] : [],
+    );
+
+    const ends = t.steps.flatMap((s) => (StepShown.$is("End")(s) ? [s] : []));
 
     const owed = ends.flatMap((s) =>
       TOLD.has(s.cause)
@@ -142,19 +147,19 @@ const scopeBreaches = (evidence: Records) => {
   const lastLive = new Map<string, ReadonlyArray<string>>();
 
   return evidence.flatMap((e) => {
-    if (e._tag === "Published") {
+    if (Evidence.$is("Published")(e)) {
       lastLive.set(actorText(e), liveOf(e));
 
       return [];
     }
 
-    if (e._tag !== "Turn") return [];
+    if (!Evidence.$is("Turn")(e)) return [];
 
     const live = lastLive.get(actorText(e)) ?? [];
-    const started = e.steps.flatMap((s) => (s._tag === "Start" ? [s.address] : []));
+    const started = e.steps.flatMap((s) => (StepShown.$is("Start")(s) ? [s.address] : []));
 
     return e.parts.flatMap((p) =>
-      p.cause._tag === "Abandoned" ||
+      PartCause.$is("Abandoned")(p.cause) ||
       p.address === "" ||
       live.includes(p.address) ||
       started.includes(p.address)
@@ -167,8 +172,9 @@ const scopeBreaches = (evidence: Records) => {
 // Changes I11: no End after the turn's stable round began.
 const roundBreaches = (evidence: Records) =>
   turns(evidence).flatMap((t) => {
-    const stable = t.steps.findIndex((s) => s._tag === "Freeze" || s._tag === "Thaw");
-    const lateEnd = stable >= 0 && t.steps.slice(stable).some((s) => s._tag === "End");
+    const stable = t.steps.findIndex((s) => StepShown.$is("Freeze")(s) || StepShown.$is("Thaw")(s));
+
+    const lateEnd = stable >= 0 && t.steps.slice(stable).some((s) => StepShown.$is("End")(s));
 
     return lateEnd
       ? [`Changes I11: ${t.actor.name}'s turn ends an instance after its stable round`]

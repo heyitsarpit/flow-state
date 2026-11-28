@@ -93,7 +93,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
       await act(async () => {
         await pauseMs(GRACE_WAIT_MS);
       });
-      const finishedWhileInFlight = events.filter((e) => e._tag === "Finished");
+      const finishedWhileInFlight = events.filter(Internals.Evidence.$is("Finished"));
       expect(finishedWhileInFlight).toEqual([]);
       expect(
         mounted.container.querySelector('[data-slot="second"]')?.getAttribute("data-uncertain"),
@@ -104,7 +104,10 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
         await pauseMs(30);
       });
 
-      const savedEmits = events.filter((e) => e._tag === "Emitted" && e.name === "Saved");
+      const savedEmits = events.filter(
+        (e) => Internals.Evidence.$is("Emitted")(e) && e.name === "Saved",
+      );
+
       expect(savedEmits).toHaveLength(1);
       const ownerName = savedEmits[0]?._tag === "Emitted" ? savedEmits[0].actor.name : "";
       expect(ownerName.startsWith("~")).toBe(true);
@@ -117,7 +120,7 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
       });
 
       const finishedAfterSettle = events.filter(
-        (e) => e._tag === "Finished" && e.actor.name === ownerName,
+        (e) => Internals.Evidence.$is("Finished")(e) && e.actor.name === ownerName,
       );
 
       expect(finishedAfterSettle).toHaveLength(1);
@@ -464,7 +467,9 @@ describe("local identity lane adoption oldest-first (React O2, O3)", () => {
     ).toBe(false);
     expect(
       run.evidence.some(
-        (e) => e._tag === "Finished" && Internals.actorKey(e.actor) === Internals.actorKey(first),
+        (e) =>
+          Internals.Evidence.$is("Finished")(e) &&
+          Internals.actorKey(e.actor) === Internals.actorKey(first),
       ),
     ).toBe(true);
   });

@@ -9,6 +9,7 @@ import { attachInspector } from "../../src/host/inspect.ts";
 import { RuntimeDefaults, runtimeSetup } from "../../src/index.ts";
 import { LIMITS } from "../limits.ts";
 import { pauseMs } from "../react/dom.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // The platform stores (Host R19, I32-I34, T11). Node has no IndexedDB, so `layerIndexedDb` runs
 // over a stand-in of the parts it uses: an `indexedDB` whose open answers when the case says, and
@@ -323,7 +324,7 @@ describe("the Store connection table on layerIndexedDb (Host R19, I32, I34)", ()
 
         attachInspector(
           runtime,
-          (e) => void (e._tag === "Reported" ? reports.push(e.code) : undefined),
+          (e) => void (Evidence.$is("Reported")(e) ? reports.push(e.code) : undefined),
         );
 
         const booting = Effect.runFork(runtime.ready());

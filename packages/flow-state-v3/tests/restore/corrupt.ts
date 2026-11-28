@@ -13,6 +13,8 @@ import {
 import { canonicalText, putBy, writtenForm } from "../rules/records.ts";
 import { brokenOf } from "../rules/rules.ts";
 import { reports } from "./opens.ts";
+import { Evidence, StepData } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 
 // One field of a real saved record corrupted at a time, by a mutation chosen from the JSON alone
 // (Records `tests`, Alphabet), never from a list of the format's fields. Each mutant is classed by
@@ -274,16 +276,16 @@ const failedBoot: Boot = {
 // RETURN_TYPE: a failed run gives the same Boot, so both name it.
 const bootOf = (run: StoryRun<string>, open: number): Boot => {
   const later = run.trace.events.flatMap((e) =>
-    e.tab.open >= open && e.record._tag === "Runtime" ? [e.record.evidence] : [],
+    e.tab.open >= open && TraceRecord.$is("Runtime")(e.record) ? [e.record.evidence] : [],
   );
 
-  const minted = new Set(later.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : [])));
+  const minted = new Set(later.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : [])));
 
   // An Attempt minted after the boot is the app's own new work, not something the store owed; so is
   // a read's ending, which has no Attempt: what a read lands follows its key, which a corrupt
   // provider's fresh start may change for every identity that reads it as context.
   const ended = later.flatMap((e) =>
-    e._tag === "Ended" && Option.exists(e.attempt, (a) => !minted.has(a)) ? [e] : [],
+    Evidence.$is("Ended")(e) && Option.exists(e.attempt, (a) => !minted.has(a)) ? [e] : [],
   );
 
   return {
@@ -304,12 +306,12 @@ const bootAfter = async (
   story: Story<string>,
   put: { readonly key: string; readonly text: string },
 ) => {
-  const open = story.steps.filter((step) => step._tag === "reload").length + 2;
+  const open = story.steps.filter(StepData.$is("reload")).length + 2;
 
   const ensures = story.steps.filter(
     (step, i, all) =>
-      step._tag === "ensure" &&
-      all.findIndex((s) => s._tag === "ensure" && keyOf(s.actor) === keyOf(step.actor)) === i,
+      StepData.$is("ensure")(step) &&
+      all.findIndex((s) => StepData.$is("ensure")(s) && keyOf(s.actor) === keyOf(step.actor)) === i,
   );
 
   const run = await story

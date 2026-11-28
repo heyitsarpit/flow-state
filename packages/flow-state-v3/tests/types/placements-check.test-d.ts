@@ -16,9 +16,11 @@ import {
   transaction,
 } from "../../src/index.ts";
 import type { RuntimeCut } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import {
   evidenceOf,
   type FragmentStory,
+  Step,
   Story,
   type StoryRun,
   type TabOpen as Tab,
@@ -271,7 +273,7 @@ describe("Machines O4: check(snapshot, event) evaluates guards from snapshot wit
     // @ts-expect-error Machines O4: refuses non-Snapshot value
     expectTypeOf(p.check({}, enter)).toEqualTypeOf<ExpectedGuardOutcome>();
 
-    expectTypeOf(p.check(menuSnap, enter)._tag === "Allowed").toEqualTypeOf<boolean>();
+    expectTypeOf(p.GuardOutcome.$is("Allowed")(p.check(menuSnap, enter))).toEqualTypeOf<boolean>();
   });
 });
 
@@ -286,12 +288,16 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
     // @ts-expect-error Types R1: misspelled Evidence tag is never
     expectTypeOf<Extract<Ev, { readonly _tag: "Publshed" }>["_tag"]>().toEqualTypeOf<"Published">();
 
-    const published = hostRun.evidence.flatMap((e) => (e._tag === "Published" ? [e] : []));
-    const emitted = hostRun.evidence.flatMap((e) => (e._tag === "Emitted" ? [e] : []));
-    const propsChanged = hostRun.evidence.flatMap((e) => (e._tag === "PropsChanged" ? [e] : []));
-    const minted = hostRun.evidence.flatMap((e) => (e._tag === "Minted" ? [e] : []));
-    const paused = hostRun.evidence.flatMap((e) => (e._tag === "Paused" ? [e] : []));
-    const resumed = hostRun.evidence.flatMap((e) => (e._tag === "Resumed" ? [e] : []));
+    const published = hostRun.evidence.flatMap((e) => (Evidence.$is("Published")(e) ? [e] : []));
+    const emitted = hostRun.evidence.flatMap((e) => (Evidence.$is("Emitted")(e) ? [e] : []));
+
+    const propsChanged = hostRun.evidence.flatMap((e) =>
+      Evidence.$is("PropsChanged")(e) ? [e] : [],
+    );
+
+    const minted = hostRun.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e] : []));
+    const paused = hostRun.evidence.flatMap((e) => (Evidence.$is("Paused")(e) ? [e] : []));
+    const resumed = hostRun.evidence.flatMap((e) => (Evidence.$is("Resumed")(e) ? [e] : []));
 
     type ExpMem =
       | {
@@ -331,10 +337,10 @@ describe("Types R1, G1-G6: Evidence, StepData, PlacedState, Fragment faces, and 
   });
 
   it("StepOf<Ds> narrows create, props, send, and emits payloads instead of Values", () => {
-    const created = hostRun.steps.flatMap((s) => (s._tag === "create" ? [s] : []));
-    const patched = hostRun.steps.flatMap((s) => (s._tag === "props" ? [s] : []));
-    const sentSteps = hostRun.steps.flatMap((s) => (s._tag === "send" ? [s] : []));
-    const emittedSteps = hostRun.steps.flatMap((s) => (s._tag === "emits" ? [s] : []));
+    const created = hostRun.steps.flatMap((s) => (Step.$is("create")(s) ? [s] : []));
+    const patched = hostRun.steps.flatMap((s) => (Step.$is("props")(s) ? [s] : []));
+    const sentSteps = hostRun.steps.flatMap((s) => (Step.$is("send")(s) ? [s] : []));
+    const emittedSteps = hostRun.steps.flatMap((s) => (Step.$is("emits")(s) ? [s] : []));
 
     type HostStep = (typeof hostRun.steps)[number];
 

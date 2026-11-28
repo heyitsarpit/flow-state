@@ -1,5 +1,7 @@
 import { Option, Predicate, Result, Schema } from "effect";
+import { Evidence, StepData, WorldWord } from "../../src/host/internals.ts";
 import { type Cut, type Rule, type StoryRun, writerDecodes } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { makeRule } from "./broken.ts";
 
 const JsonText = Schema.fromJsonString(Schema.Json);
@@ -99,8 +101,8 @@ export const writtenForm = (key: string, text: string) => {
 export const putBy = (run: StoryRun) =>
   new Set(
     run.steps.flatMap((step) =>
-      step._tag === "world"
-        ? step.words.flatMap((w) => (w._tag === "stored" ? [`${w.key}\n${w.text}`] : []))
+      StepData.$is("world")(step)
+        ? step.words.flatMap((w) => (WorldWord.$is("stored")(w) ? [`${w.key}\n${w.text}`] : []))
         : [],
     ),
   );
@@ -152,7 +154,7 @@ const breachesAt = (cut: Cut, at: string, put: ReadonlySet<string>) => {
  */
 export const onlyActorsWithheld: Rule = makeRule("WriteAhead I21", (run) =>
   run.evidence.flatMap((e) =>
-    e._tag === "Reported" &&
+    Evidence.$is("Reported")(e) &&
     e.code === "UnencodableValue" &&
     Option.exists(e.record, (key) => key.startsWith("work/") && e.reason.startsWith("withheld:"))
       ? [
@@ -178,12 +180,15 @@ export const recordKinds: Rule = makeRule("Records I2", (run) => {
 
 // The Runtime evidence of the step at index `n`, in order.
 const evidenceOfStep = (run: StoryRun, n: number) => {
-  const from = run.trace.events.findIndex((e) => e.record._tag === "Step" && e.record.index === n);
+  const from = run.trace.events.findIndex(
+    (e) => TraceRecord.$is("Step")(e.record) && e.record.index === n,
+  );
+
   const after = from < 0 ? [] : run.trace.events.slice(from + 1);
-  const to = after.findIndex((e) => e.record._tag === "Step");
+  const to = after.findIndex((e) => TraceRecord.$is("Step")(e.record));
 
   return (to < 0 ? after : after.slice(0, to)).flatMap((e) =>
-    e.record._tag === "Runtime" ? [e.record.evidence] : [],
+    TraceRecord.$is("Runtime")(e.record) ? [e.record.evidence] : [],
   );
 };
 
@@ -195,13 +200,15 @@ const evidenceOfStep = (run: StoryRun, n: number) => {
 // Whether a run's Story makes its local actors of a machine again at each reload, from their props:
 // a machine Story's subject, made fresh, never from the store.
 const remadeBy = (run: StoryRun, machine: string) =>
-  run.steps.some((s) => s._tag === "create" && s.remade && s.machine === machine);
+  run.steps.some((s) => StepData.$is("create")(s) && s.remade && s.machine === machine);
 
 export const localNeverRestored: Rule = makeRule("WriteAhead I3", (run) =>
   run.steps.flatMap((step, n) =>
-    step._tag === "reload"
+    StepData.$is("reload")(step)
       ? evidenceOfStep(run, n).flatMap((e) =>
-          e._tag === "Incarnated" && e.actor.name.startsWith("~") && !remadeBy(run, e.actor.machine)
+          Evidence.$is("Incarnated")(e) &&
+          e.actor.name.startsWith("~") &&
+          !remadeBy(run, e.actor.machine)
             ? [
                 `WriteAhead I3: the boot of the reload at step ${n} incarnated ${e.actor.machine}/${e.actor.name}, a local actor, from the store`,
               ]

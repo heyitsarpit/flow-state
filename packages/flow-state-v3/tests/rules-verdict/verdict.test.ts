@@ -12,6 +12,7 @@ import {
   trait,
   transaction,
 } from "../../src/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { Story, StoryFailed, StoryScriptFault, verdictOf } from "../../src/host/testing/index.ts";
 import * as testing from "../../src/host/testing/index.ts";
 import { account, bankSetup } from "../../fixtures/transfers/app.ts";
@@ -160,7 +161,7 @@ describe("Host R8, R9, I13, I15, I23: verdictOf, StoryFailed and StoryScriptFaul
     const turnsFailed = turnsFault instanceof StoryFailed ? turnsFault : undefined;
     expect(turnsFailed).toBeDefined();
     expect(Option.getOrUndefined(turnsFailed?.verdict.unfinished ?? Option.none())).toBe("Turns");
-    expect(turnsFailed?.run.evidence.filter((e) => e._tag === "Turn").length).toBe(10_000);
+    expect(turnsFailed?.run.evidence.filter(Evidence.$is("Turn")).length).toBe(10_000);
     expect(turnsFailed?.run.trace.events.length).toBeGreaterThan(0);
 
     const settleFault = await faultOf(

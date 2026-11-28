@@ -9,6 +9,7 @@ import {
   type StoryRun,
 } from "../../src/host/testing/index.ts";
 import { slices } from "../rules/sweep.ts";
+import { StepData, WorldWord } from "../../src/host/internals.ts";
 
 // What a cut shows, read once it is taken.
 const seen = (cut: Cut) => ({
@@ -30,16 +31,16 @@ const shown = (run: StoryRun<string>) => ({
 const failed = (fault: unknown) => ({ failed: String(fault) });
 
 const words = (story: Scripted<string>) =>
-  story.steps.flatMap((step) => (step._tag === "world" ? step.words : []));
+  story.steps.flatMap((step) => (StepData.$is("world")(step) ? step.words : []));
 
 // The median-length Story with each kind of world a reload must carry over: a held call, a held write,
 // the network down, a reload of its own, and time passed, so a fork opens at the saved time.
 const kinds: ReadonlyArray<(story: Scripted<string>) => boolean> = [
-  (s) => words(s).some((w) => w._tag === "wire" && w.word === "hold"),
-  (s) => words(s).some((w) => w._tag === "storage" && w.word === "hold"),
-  (s) => words(s).some((w) => w._tag === "network" && w.word === "offline"),
-  (s) => s.steps.some((step) => step._tag === "reload"),
-  (s) => s.steps.some((step) => step._tag === "advance"),
+  (s) => words(s).some((w) => WorldWord.$is("wire")(w) && w.word === "hold"),
+  (s) => words(s).some((w) => WorldWord.$is("storage")(w) && w.word === "hold"),
+  (s) => words(s).some((w) => WorldWord.$is("network")(w) && w.word === "offline"),
+  (s) => s.steps.some(StepData.$is("reload")),
+  (s) => s.steps.some(StepData.$is("advance")),
 ];
 
 const chosen = [

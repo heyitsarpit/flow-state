@@ -1,7 +1,7 @@
 import { Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
-import { buildRuntime, Host, tabClock } from "../../src/host/internals.ts";
+import { buildRuntime, Host, tabClock, Evidence } from "../../src/host/internals.ts";
 import { Fake } from "../../src/host/testing/index.ts";
 import { actorRef, app, definition, Feed, Flow, machine, stream } from "../../src/index.ts";
 
@@ -967,7 +967,8 @@ describe("Streams R6, I4: a handler's move during one delivery step", () => {
       { app: app({ id: "handler-moves-cut-page", machines: { m: M } }), services: layer },
       tab.platform,
       (evidence) => {
-        for (const e of evidence) if (e._tag === "DiscardedOnRelease") discarded.push(e.count);
+        for (const e of evidence)
+          if (Evidence.$is("DiscardedOnRelease")(e)) discarded.push(e.count);
       },
       Option.none(),
     );

@@ -10,6 +10,7 @@ import {
   sendForm,
   account,
 } from "../../fixtures/transfers/app.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import { centsEdges, longId, twoSpellings } from "../../fixtures/transfers/stories/edges.ts";
 import { manyAccounts, owedAtBoot } from "../../fixtures/transfers/stories/load.ts";
 import {
@@ -27,7 +28,7 @@ import { played } from "../rules/played.ts";
 import { loose } from "../../src/test/loose.ts";
 
 const endings = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Ended" ? [`${e.channel} ${e.reason}`] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Ended")(e) ? [`${e.channel} ${e.reason}`] : []));
 
 describe("the bank around the account: a customer and a transfer form", () => {
   it("Actors R18, R19; Reads R6: the form reads its customer's account, checks its balance, and is denied an amount over it", async () => {
@@ -79,9 +80,7 @@ describe("many accounts (fixtures.md L1, S3 under L4)", () => {
   it("WriteLanes R10, WriteAhead R14: a second reload delivers no second unknown Restored for a Held head that already heard one", async () => {
     const run = await played(owedAtBoot);
 
-    expect(evidenceOf(run, Transfers.E.Unsure).filter((e) => e._tag === "Delivered")).toHaveLength(
-      64,
-    );
+    expect(evidenceOf(run, Transfers.E.Unsure).filter(Evidence.$is("Delivered"))).toHaveLength(64);
   });
 });
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { palette } from "../../fixtures/command-palette/app.ts";
 import { largeListSaved } from "../../fixtures/command-palette/stories/usual.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 const RECORD = "actor/Palette/Palette/palette-1";
 
@@ -22,7 +23,7 @@ describe("a palette with a long list (Actors R8; WriteAhead R4; Codec R1)", () =
 
     expect(savedCommands(saved)).toBe(1000);
     expect(savedCommands(unsaved)).toBe(10_000);
-    expect(run.evidence.filter((e) => e._tag === "Reported")).toEqual([]);
+    expect(run.evidence.filter(Evidence.$is("Reported"))).toEqual([]);
     expect(reloaded.read(palette)?.memory.commands).toHaveLength(10_000);
     expect(savedCommands(run.checkpoints["saved again"])).toBe(1000);
   });

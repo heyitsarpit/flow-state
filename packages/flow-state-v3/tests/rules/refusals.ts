@@ -1,5 +1,5 @@
 import { Equal, Option } from "effect";
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import type { Rule, StoryRun } from "../../src/host/testing/index.ts";
 import { makeRule } from "./broken.ts";
 import {
@@ -12,24 +12,27 @@ import {
 } from "./deliveries.ts";
 
 const sameSnapshot = (a: Evidence, b: Evidence) =>
-  a._tag === "Published" &&
-  b._tag === "Published" &&
+  Evidence.$is("Published")(a) &&
+  Evidence.$is("Published")(b) &&
   a.state === b.state &&
   Equal.equals(a.memory, b.memory);
 
 const startsWork = (r: Evidence, evidence: ReadonlyArray<Evidence>) =>
-  r._tag === "Turn" || r._tag === "Minted" || r._tag === "Sent" || isRefusal(r, evidence);
+  Evidence.$is("Turn")(r) ||
+  Evidence.$is("Minted")(r) ||
+  Evidence.$is("Sent")(r) ||
+  isRefusal(r, evidence);
 
 // The actor whose work a record starts: a Turn's or a Minted's own, a Sent's from the Minted of its
 // Attempt; none for a refusal, which names no actor.
 const workerOf = (run: StoryRun, r: Evidence) => {
-  if (r._tag === "Turn" || r._tag === "Minted") return Option.some(nameOf(r.actor));
+  if (Evidence.$is("Turn")(r) || Evidence.$is("Minted")(r)) return Option.some(nameOf(r.actor));
 
-  if (r._tag !== "Sent") return Option.none<string>();
+  if (!Evidence.$is("Sent")(r)) return Option.none<string>();
 
-  const minted = run.evidence.find((m) => m._tag === "Minted" && m.attempt === r.attempt);
+  const minted = run.evidence.find((m) => Evidence.$is("Minted")(m) && m.attempt === r.attempt);
 
-  return minted?._tag === "Minted" ? Option.some(nameOf(minted.actor)) : Option.none<string>();
+  return Evidence.$is("Minted")(minted) ? Option.some(nameOf(minted.actor)) : Option.none<string>();
 };
 
 // An event's refused turn: what follows its issue until the next turn starts, judged on the refused
@@ -42,7 +45,7 @@ const refusedEventTurn = (run: StoryRun, at: number, issue: Evidence) => {
   const refused = isContextIssue(issue)
     ? consumer
     : Option.fromUndefinedOr(
-        records.flatMap((r) => (r._tag === "Published" ? [nameOf(r.actor)] : [])).at(0),
+        records.flatMap((r) => (Evidence.$is("Published")(r) ? [nameOf(r.actor)] : [])).at(0),
       );
 
   const wrong = records.filter(
@@ -60,7 +63,7 @@ const refusedEventTurn = (run: StoryRun, at: number, issue: Evidence) => {
   // the consumer's start or update that read it.
   const published = records.filter(
     (r) =>
-      r._tag === "Published" &&
+      Evidence.$is("Published")(r) &&
       (isContextIssue(issue)
         ? Option.contains(consumer, nameOf(r.actor))
         : r.why !== "Turn" &&
@@ -88,7 +91,7 @@ const refusedEventTurn = (run: StoryRun, at: number, issue: Evidence) => {
  */
 export const refusedTurnIssueOnly: Rule = makeRule("Turn I14", (run) =>
   run.evidence.flatMap((e, at) => {
-    if (e._tag !== "Issue" || !isRefusal(e, run.evidence)) return [];
+    if (!Evidence.$is("Issue")(e) || !isRefusal(e, run.evidence)) return [];
 
     if (Option.isNone(e.ending)) return refusedEventTurn(run, at, e);
 
@@ -99,7 +102,7 @@ export const refusedTurnIssueOnly: Rule = makeRule("Turn I14", (run) =>
     const start = run.evidence.findLastIndex(
       (r, i) =>
         i < at &&
-        r._tag === "Delivered" &&
+        Evidence.$is("Delivered")(r) &&
         r.operation === operation &&
         textOf(r.attempt) === textOf(attempt),
     );
@@ -109,20 +112,20 @@ export const refusedTurnIssueOnly: Rule = makeRule("Turn I14", (run) =>
 
     const before = Option.fromUndefinedOr(
       run.evidence.findLast(
-        (r, i) => i < start && r._tag === "Published" && nameOf(r.actor) === who,
+        (r, i) => i < start && Evidence.$is("Published")(r) && nameOf(r.actor) === who,
       ),
     );
 
     const wrong = records.filter(
       (r) =>
-        r._tag === "Turn" ||
-        r._tag === "Minted" ||
-        r._tag === "Sent" ||
+        Evidence.$is("Turn")(r) ||
+        Evidence.$is("Minted")(r) ||
+        Evidence.$is("Sent")(r) ||
         isRefusal(r, run.evidence) ||
-        (r._tag === "Published" && !Option.exists(before, (b) => sameSnapshot(b, r))),
+        (Evidence.$is("Published")(r) && !Option.exists(before, (b) => sameSnapshot(b, r))),
     );
 
-    const published = records.filter((r) => r._tag === "Published").length;
+    const published = records.filter((r) => Evidence.$is("Published")(r)).length;
     const turn = `${who}'s refused turn on its ${operation} ending (evidence ${at})`;
     const found: Array<string> = [];
 

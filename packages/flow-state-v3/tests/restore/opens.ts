@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 /**
  * The Runtime evidence of one open of the tab, in order.
@@ -15,7 +16,7 @@ export const inOpen = (run: StoryRun<string>, open: number) =>
  */
 export const reports = (run: StoryRun<string>, open: number) =>
   inOpen(run, open).flatMap((e) =>
-    e._tag === "Reported" ? [`${e.code} ${Option.getOrElse(e.record, () => "-")}`] : [],
+    Evidence.$is("Reported")(e) ? [`${e.code} ${Option.getOrElse(e.record, () => "-")}`] : [],
   );
 
 /**
@@ -23,7 +24,7 @@ export const reports = (run: StoryRun<string>, open: number) =>
  */
 export const reportsWithReasons = (run: StoryRun<string>, open: number) =>
   inOpen(run, open).flatMap((e) =>
-    e._tag === "Reported"
+    Evidence.$is("Reported")(e)
       ? [{ code: e.code, record: Option.getOrElse(e.record, () => "-"), reason: e.reason }]
       : [],
   );
@@ -33,7 +34,7 @@ export const reportsWithReasons = (run: StoryRun<string>, open: number) =>
  */
 export const heard = (run: StoryRun<string>, open: number, operation: string) =>
   inOpen(run, open).flatMap((e) =>
-    e._tag === "Delivered" && e.operation === operation ? [e.event] : [],
+    Evidence.$is("Delivered")(e) && e.operation === operation ? [e.event] : [],
   );
 
 /**
@@ -41,7 +42,7 @@ export const heard = (run: StoryRun<string>, open: number, operation: string) =>
  */
 export const endedIn = (run: StoryRun<string>, open: number) =>
   inOpen(run, open).flatMap((e) =>
-    e._tag === "Ended"
+    Evidence.$is("Ended")(e)
       ? [`${e.channel} ${e.reason} ${Option.getOrElse(e.attempt, () => "-")}`]
       : [],
   );

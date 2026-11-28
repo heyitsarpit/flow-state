@@ -328,7 +328,7 @@ describe("Compile R14: a definition's Event Schema decodes to its own events", (
     expectTypeOf(event._tag).toEqualTypeOf<"Ad" | "Go">();
 
     // @ts-expect-error Compile R14: Zzz is no event of the definition
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the wrong line the tag union refuses
+    // oxlint-disable-next-line typescript/no-unnecessary-condition, lint-bomb/no-tag-literal-comparison -- the wrong line the tag union refuses
     void (event._tag === "Zzz");
   });
 });

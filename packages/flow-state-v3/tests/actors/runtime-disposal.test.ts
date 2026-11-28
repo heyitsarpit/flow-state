@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { RuntimeDefaults } from "../../src/index.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { cellsCheckout } from "../../fixtures/cells/app.ts";
@@ -182,8 +183,11 @@ describe("PAY-15 disposal on Cells (Actors R22, I29; Restore I6)", () => {
       .advance(RuntimeDefaults.disposalBound)
       .run();
 
-    const ended = run.evidence.findIndex((e) => e._tag === "RuntimeDisposed");
-    const failed = run.evidence.findIndex((e) => e._tag === "Issue" && e.code === "StorageFailure");
+    const ended = run.evidence.findIndex((e) => Evidence.$is("RuntimeDisposed")(e));
+
+    const failed = run.evidence.findIndex(
+      (e) => Evidence.$is("Issue")(e) && e.code === "StorageFailure",
+    );
 
     expect(ended >= 0).toBe(true);
     expect(failed >= 0 && failed < ended).toBe(true);
@@ -410,9 +414,9 @@ describe("a commit queued behind a Held head (Actors I38)", () => {
 
     expect(disposedSyncs(before(run, "disposed"))).toHaveLength(1);
     expect(disposals(before(run, "disposed"))).toBe(1);
-    expect(evidenceOf(run, Serialize.E.NotSent).filter((e) => e._tag === "Delivered")).toHaveLength(
-      1,
-    );
+    expect(
+      evidenceOf(run, Serialize.E.NotSent).filter((e) => Evidence.$is("Delivered")(e)),
+    ).toHaveLength(1);
     expect(run.checkpoints.reloaded.inspection.owed).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import { Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { Stepper } from "../../fixtures/number-input/machines/stepper.ts";
 import { fieldStories } from "../../fixtures/number-input/stories/stepper.ts";
 import { turnsOf } from "../../src/host/testing/index.ts";
@@ -13,7 +14,9 @@ import { played } from "../rules/played.ts";
 // and each of the number input's ported cases, NUMBER-1 to NUMBER-12, kept.
 
 const denials = (run: Awaited<ReturnType<typeof played>>) =>
-  run.evidence.flatMap((e) => (e._tag === "Denied" ? [`${e.event} ${e.reasons.join(",")}`] : []));
+  run.evidence.flatMap((e) =>
+    Evidence.$is("Denied")(e) ? [`${e.event} ${e.reasons.join(",")}`] : [],
+  );
 
 describe("the stepper's ported cases on props and emits (NUMBER-1 to NUMBER-12)", () => {
   it("NUMBER-9: a held + asks for a step at once, at 400 ms, then every 60 ms, the view applying none yet; the wheel settles 300 ms after its last turn; typing asks for the difference", async () => {
@@ -98,7 +101,7 @@ describe("the stepper's ported cases on props and emits (NUMBER-1 to NUMBER-12)"
     const run = await played(fieldStories.stress);
 
     const asked = run.evidence.flatMap((e) =>
-      e._tag === "Emitted" && e.name === "Change" && Predicate.hasProperty(e.payload, "by")
+      Evidence.$is("Emitted")(e) && e.name === "Change" && Predicate.hasProperty(e.payload, "by")
         ? [e.payload.by]
         : [],
     );

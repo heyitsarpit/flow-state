@@ -13,6 +13,7 @@ import { Toaster } from "../../fixtures/kanban/machines/toaster.ts";
 import { sweptClean } from "../fragments.ts";
 import { played } from "../rules/played.ts";
 import { timersOf } from "../timers.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // The kanban toaster: a shared actor listing toasts, each placed as a `Toast` copy, one keyed
 // `expire` timer per toast held by named reasons. Expected results: Schedules R8 (timers are
@@ -67,7 +68,7 @@ const held = (id: string, left: number, pausedBy: ReadonlyArray<string>) => ({
 // by its timer at most once between its Shown and the next Shown of its id.
 const firedTwice = (run: StoryRun) => {
   const emitted = run.evidence.flatMap((e) =>
-    e._tag === "Emitted" && Predicate.hasProperty(e.payload, "id")
+    Evidence.$is("Emitted")(e) && Predicate.hasProperty(e.payload, "id")
       ? [{ name: e.name, id: String(e.payload.id) }]
       : [],
   );
@@ -96,7 +97,7 @@ describe("the toaster's queue", () => {
       expect.objectContaining({ id: "a" }),
     ]);
     expect(ids(run.checkpoints.closed)).toEqual([]);
-    expect(evidenceOf(run, Toaster.E.Update).filter((e) => e._tag === "Denied")).toHaveLength(1);
+    expect(evidenceOf(run, Toaster.E.Update).filter(Evidence.$is("Denied"))).toHaveLength(1);
   });
 
   it("a toast with no length of its own shows for the member's length; an error is announced at once; a loading toast stays until updated, then counts from the update", async () => {
@@ -115,7 +116,7 @@ describe("the toaster's queue", () => {
 
     expect(
       evidenceOf(run, Preferences.E.SetToasts).flatMap((e) =>
-        e._tag === "Denied" ? e.reasons : [],
+        Evidence.$is("Denied")(e) ? e.reasons : [],
       ),
     ).toEqual(["NoneVisible", "NegativeLength"]);
 
@@ -244,7 +245,7 @@ describe("the archive and its undo (Changes R17; Schedules R12)", () => {
     expect(ids(run.checkpoints.kept)).toEqual(["t1"]);
     expect(memoryAt(run.checkpoints.kept).pressed).toEqual([]);
     expect(expireAt(run.checkpoints.kept)).toEqual([held("t1", 4000, ["Undoing"])]);
-    expect(evidenceOf(run, Toaster.E.Release).filter((e) => e._tag === "Denied")).toEqual([]);
+    expect(evidenceOf(run, Toaster.E.Release).filter(Evidence.$is("Denied"))).toEqual([]);
     expect(ids(run.checkpoints.waiting)).toEqual(["t1"]);
     expect(expireAt(run.checkpoints.waiting)).toEqual([held("t1", 4000, ["Undoing"])]);
     expect(memoryAt(run.checkpoints.restored).toasts).toEqual([
@@ -337,11 +338,11 @@ describe("when an undo is offered (Changes R17; Schedules R6)", () => {
     ]);
     expect(expireAt(run.checkpoints.archived)).toEqual([due("t1", 7000)]);
     expect(
-      evidenceOf(run, Toaster.E.Undo).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
+      evidenceOf(run, Toaster.E.Undo).flatMap((e) => (Evidence.$is("Denied")(e) ? e.reasons : [])),
     ).toEqual(["NothingToUndo"]);
     expect(
       [Toaster.E.Update, Toaster.E.Show, Toaster.E.Archived, Toaster.E.Archive].map((token) =>
-        evidenceOf(run, token).flatMap((e) => (e._tag === "Denied" ? e.reasons : [])),
+        evidenceOf(run, token).flatMap((e) => (Evidence.$is("Denied")(e) ? e.reasons : [])),
       ),
     ).toEqual([
       ["AboutACard"],
@@ -400,7 +401,7 @@ describe("when an undo is offered (Changes R17; Schedules R6)", () => {
     ]);
     expect(
       [Toaster.E.Undo, Toaster.E.Dismiss, Toaster.E.Release].map(
-        (token) => evidenceOf(run, token).filter((e) => e._tag === "Denied").length,
+        (token) => evidenceOf(run, token).filter(Evidence.$is("Denied")).length,
       ),
     ).toEqual([2, 1, 0]);
     expect(run.checkpoints.restored.read(Workspaces.restore)).toHaveLength(1);
@@ -414,12 +415,12 @@ describe("the toaster under load and at its edges (Schedules I5, I7, I15; Change
 
     expect(S.toasterBurst.steps.length).toBeGreaterThanOrEqual(BURST);
     expect(
-      run.evidence.filter((e) => e._tag === "Emitted" && e.name === "Shown").length,
+      run.evidence.filter((e) => Evidence.$is("Emitted")(e) && e.name === "Shown").length,
     ).toBeGreaterThanOrEqual(40);
     expect(firedTwice(run)).toEqual([]);
-    expect(run.evidence.filter((e) => e._tag === "Emitted" && e.name === "Dismissed").length).toBe(
-      run.evidence.filter((e) => e._tag === "Emitted" && e.name === "Shown").length,
-    );
+    expect(
+      run.evidence.filter((e) => Evidence.$is("Emitted")(e) && e.name === "Dismissed").length,
+    ).toBe(run.evidence.filter((e) => Evidence.$is("Emitted")(e) && e.name === "Shown").length);
     expect(counting(run.checkpoints.burst) <= 3).toBe(true);
     expect(ids(run.checkpoints.quiet)).toEqual([]);
     expect(expireAt(run.checkpoints.quiet)).toEqual([]);
@@ -465,7 +466,7 @@ describe("the toaster under load and at its edges (Schedules I5, I7, I15; Change
     expect(ids(run.checkpoints.empty)).toEqual([]);
     expect(
       [Toaster.E.Dismiss, Toaster.E.Press, Toaster.E.Update].map((token) =>
-        evidenceOf(run, token).some((e) => e._tag === "Denied"),
+        evidenceOf(run, token).some(Evidence.$is("Denied")),
       ),
     ).toEqual([true, true, true]);
     expect(ids(run.checkpoints["ran out"])).toEqual(["past", "longest"]);
@@ -481,7 +482,7 @@ describe("the toaster under load and at its edges (Schedules I5, I7, I15; Change
     expect(issuesAt(run.checkpoints["still standing"])).toEqual([
       'schedule expire {"id":"past"} states.READY.schedules.expire.schedule',
     ]);
-    expect(run.evidence.filter((e) => e._tag === "Issue")).toHaveLength(1);
+    expect(run.evidence.filter(Evidence.$is("Issue"))).toHaveLength(1);
   });
 
   it("Changes I14: a reload at sampled steps of the toaster's Stories breaks no run rule", async () => {

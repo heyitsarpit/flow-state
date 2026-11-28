@@ -22,6 +22,7 @@ import { Fake, type Cut, Story } from "../../src/host/testing/index.ts";
 import { endings, laneFacts, type Records } from "../checkout.ts";
 import { played } from "../rules/played.ts";
 import { runRules } from "../../fixtures/rules.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 type Phase =
   | "Idle"
@@ -215,7 +216,7 @@ describe("a commit meets each phase under each policy (WriteLanes R7, R8, algori
 });
 
 const delivered = (records: Records) =>
-  records.filter((e) => e._tag === "Delivered" && e.operation === "sync").length;
+  records.filter((e) => Evidence.$is("Delivered")(e) && e.operation === "sync").length;
 
 it("cancel: an interrupted Attempt with no cancel pending on it is recorded, never delivered; one a cancel was pending on is delivered (WriteLanes R7, R10, I15)", async () => {
   const onWire = await played(meeting("cancel", "OnWire"));

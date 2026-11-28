@@ -90,7 +90,7 @@ describe("Stories R16, Turn R23: evidence a selector returns names its definitio
   });
 
   it("a turn's operations and a delivery's event", () => {
-    const delivered = evidenceOf(run, D.E.go).filter((e) => e._tag === "Delivered");
+    const delivered = evidenceOf(run, D.E.go).filter(Evidence.$is("Delivered"));
 
     expectTypeOf(turnsOf(run, D.E.go)[0]?.members[0]?.operation).toEqualTypeOf<
       "place" | undefined
@@ -109,7 +109,7 @@ describe("Stories R16, Turn R23: evidence a selector returns names its definitio
     evidenceOf(run, D.E.go).filter(
       // @ts-expect-error Stories R16: stpo is no event of D
       // oxlint-disable-next-line flow-state/no-event-name-filter, typescript/no-unnecessary-condition -- the wrong line typed event names refuse
-      (e) => e._tag === "Delivered" && e.event === "stpo",
+      (e) => Evidence.$is("Delivered")(e) && e.event === "stpo",
     );
   });
 
@@ -121,7 +121,7 @@ describe("Stories R16, Turn R23: evidence a selector returns names its definitio
     // @ts-expect-error Turn R23: `too` is no field of a turn
     turnsOf(run, D.E.go).filter((t) => t.too === "A");
     // @ts-expect-error Turn R23: Delivred is no evidence tag
-    evidenceOf(run, D.E.go).filter((e) => e._tag === "Delivred");
+    evidenceOf(run, D.E.go).filter(Evidence.$is("Delivred"));
   });
 });
 

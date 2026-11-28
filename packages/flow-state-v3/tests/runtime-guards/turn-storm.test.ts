@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { account } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import {
@@ -33,7 +34,7 @@ const storms = (run: StoryRun<string>) =>
   run.evidence.flatMap((e) => Option.toArray(Schema.decodeUnknownOption(Storm)(e)));
 
 const sends = (run: StoryRun<string>) =>
-  run.evidence.filter((e) => e._tag === "Sent" && e.operation === "transfer").length;
+  run.evidence.filter((e) => Evidence.$is("Sent")(e) && e.operation === "transfer").length;
 
 const spin = patientStory("transfers/declined-spin")
   .ensure(patientForm)

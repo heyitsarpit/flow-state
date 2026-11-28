@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { account, savings } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
@@ -12,6 +12,7 @@ import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../sr
 import { type Cut, Fake, Story } from "../../src/host/testing/index.ts";
 import { laneFacts } from "../checkout.ts";
 import { layerIndexedDb } from "../../src/host/persistence.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // The fields of an actor record and a lane record these tests read (Codec R5).
 // An actor record's schedules (Records R12, format 6): by state path, then name, each timer with
@@ -34,7 +35,8 @@ const armedIn = (record: typeof ActorRecord.Type) =>
   Object.values(record.body.schedules)
     .flatMap((byName) => Object.values(byName))
     .flatMap((entry) => ("arming" in entry ? [entry] : entry))
-    .filter((t) => t.arming._tag === "Due" || t.arming._tag === "Held").length;
+    .filter((t) => Predicate.isTagged(t.arming, "Due") || Predicate.isTagged(t.arming, "Held"))
+    .length;
 
 // A work record's heads (Records Types HeadShape): out or Held, with the retryCount it carries.
 const WorkRecord = Schema.fromJsonString(
@@ -257,7 +259,7 @@ describe("what a step touched is written (WriteAhead I21)", () => {
       Option.map(actorRecord(cut, "actor/WriteAhead/Lamp/hall"), armedIn);
 
     expect(schedulesAt(run.checkpoints.armed)).toEqual(Option.some(1));
-    expect(run.evidence.some((e) => e._tag === "Unhandled")).toBe(true);
+    expect(run.evidence.some(Evidence.$is("Unhandled"))).toBe(true);
     expect(schedulesAt(run.checkpoints.fired)).toEqual(Option.some(0));
   });
 });

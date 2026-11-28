@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { Option, Predicate } from "effect";
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence } from "../../src/host/internals.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
 
@@ -155,7 +155,7 @@ export const alarmsMatch = (cut: Cut, where: string) => {
  */
 export const onePublication = (run: StoryRun<string>) => [
   ...run.evidence.flatMap((e, at) => {
-    if (e._tag !== "Turn") return [];
+    if (!Evidence.$is("Turn")(e)) return [];
 
     const key = keyOf(e.actor);
     const rest = run.evidence.slice(at + 1);
@@ -173,7 +173,7 @@ export const onePublication = (run: StoryRun<string>) => [
         ];
   }),
   ...run.evidence.flatMap((e, at) => {
-    if (e._tag !== "Published" || e.why !== "Turn") return [];
+    if (!Evidence.$is("Published")(e) || e.why !== "Turn") return [];
 
     const key = keyOf(e.actor);
     const earlier = run.evidence.slice(0, at);
@@ -248,7 +248,7 @@ export const consumersEndFirst = (
   bound: ReadonlyMap<string, ReadonlyArray<string>>,
 ) => {
   const finished = s.evidence.flatMap((e) =>
-    e._tag === "Finished" ? Option.toArray(actorKeyOf(e)) : [],
+    Evidence.$is("Finished")(e) ? Option.toArray(actorKeyOf(e)) : [],
   );
 
   return [...bound].flatMap(([consumer, providers]) =>

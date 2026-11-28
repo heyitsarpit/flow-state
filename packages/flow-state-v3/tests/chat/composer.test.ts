@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Option } from "effect";
+import { Evidence } from "../../src/host/internals.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import {
   droppedOracles,
@@ -42,7 +43,7 @@ const uploadLanes = (cut: Cut) =>
 
 // The codes a run's boots reported.
 const reportedCodes = (run: StoryRun) =>
-  run.evidence.flatMap((e) => (e._tag === "Reported" ? [e.code] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Reported")(e) ? [e.code] : []));
 
 const laneOf = (cut: Cut, ref: string) =>
   Object.entries(uploadLanes(cut)).flatMap(([key, state]) => (key.includes(ref) ? [state] : []));
@@ -167,17 +168,17 @@ describe("a disposed thread's released upload across a reload (WriteLanes R16, I
     const run = await playedFragments((await stories()).uploadDisposedReattached);
 
     const minted = run.evidence.flatMap((e) =>
-      e._tag === "Minted" && e.operation.endsWith("upload") ? [e.attempt] : [],
+      Evidence.$is("Minted")(e) && e.operation.endsWith("upload") ? [e.attempt] : [],
     );
 
     const released = run.evidence.flatMap((e) =>
-      e._tag === "Lane" && e.kind === "Released" && e.operation.endsWith("upload")
+      Evidence.$is("Lane")(e) && e.kind === "Released" && e.operation.endsWith("upload")
         ? Option.toArray(e.attempt)
         : [],
     );
 
     const unsent = run.evidence.flatMap((e) =>
-      e._tag === "Ended" && e.channel === "notSent" && e.operation.endsWith("upload")
+      Evidence.$is("Ended")(e) && e.channel === "notSent" && e.operation.endsWith("upload")
         ? [e.reason]
         : [],
     );
@@ -215,7 +216,7 @@ describe("a slot the definition no longer declares (Changes End table, Dropped; 
     );
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Ended" && e.reason === "Cancelled" ? [`${e.channel} ${e.reason}`] : [],
+        Evidence.$is("Ended")(e) && e.reason === "Cancelled" ? [`${e.channel} ${e.reason}`] : [],
       ),
     ).toEqual([]);
     expect(laneOf(run.checkpoints.booted, "photo")).toEqual([]);

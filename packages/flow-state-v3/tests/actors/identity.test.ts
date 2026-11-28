@@ -1,9 +1,10 @@
+import { Evidence } from "../../src/host/internals.ts";
 import assert from "node:assert/strict";
 import { Duration, Effect, Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Fake, Story } from "../../src/host/testing/index.ts";
 import { loose } from "../../src/test/loose.ts";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import {
   actorRef,
   app,
@@ -310,12 +311,12 @@ describe("a handle follows its identity (Actors R6, R9)", () => {
     note.send(Note.E.Write({ text: "a" }));
     await Effect.runPromise(Effect.sleep(PAST_GRACE));
 
-    expect(seen.filter((e) => e._tag === "Finished")).toHaveLength(1);
+    expect(seen.filter((e) => Evidence.$is("Finished")(e))).toHaveLength(1);
 
     note.send(Note.E.Write({ text: "b" }));
 
     expect(Option.map(note.getSnapshot(), (s) => s.memory.body)).toEqual(Option.some("ab"));
-    expect(seen.filter((e) => e._tag === "Incarnated")).toHaveLength(2);
+    expect(seen.filter((e) => Evidence.$is("Incarnated")(e))).toHaveLength(2);
     await Effect.runPromise(runtime.dispose());
   });
 });

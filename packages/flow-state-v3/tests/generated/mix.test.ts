@@ -11,6 +11,8 @@ import {
   samplesOf,
   Story,
 } from "../../src/host/testing/index.ts";
+import { Evidence, StepData } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { rules } from "../rules/rules.ts";
 import { LIMITS } from "../limits.ts";
 import { mix, stressMix } from "./fixtures.ts";
@@ -62,27 +64,23 @@ const part = (id: string) => {
 };
 
 // The fixtures one trace record names: a call's server, a batch's keys, or evidence's actor.
-const ownersOf = (record: Generated["run"]["trace"]["events"][number]["record"]) => {
-  switch (record._tag) {
-    case "Request":
-      return owner.server(record.server);
-    case "Write":
-      return record.keys.flatMap(owner.key);
-    case "Runtime":
-      return "actor" in record.evidence ? owner.machine(record.evidence.actor.machine) : [];
-    case "Step":
-    case "Task":
-    case "Report":
-      return [];
-  }
-};
+const ownersOf = (record: Generated["run"]["trace"]["events"][number]["record"]) =>
+  TraceRecord.$match(record, {
+    Request: (request) => owner.server(request.server),
+    Write: (write) => write.keys.flatMap(owner.key),
+    Runtime: ({ evidence }) => ("actor" in evidence ? owner.machine(evidence.actor.machine) : []),
+    Step: () => [],
+    Task: () => [],
+    Report: () => [],
+  });
 
 // The fixtures each step of a run touched, by the step's kind: its evidence, calls and batches.
 const touchedBy = (g: Generated) => {
   const touched: Array<{ readonly kind: Step["_tag"]; readonly owners: Set<string> }> = [];
 
   for (const { record } of g.run.trace.events) {
-    if (record._tag === "Step") touched.push({ kind: record.step._tag, owners: new Set() });
+    if (TraceRecord.$is("Step")(record))
+      touched.push({ kind: record.step._tag, owners: new Set() });
 
     for (const id of ownersOf(record)) touched.at(-1)?.owners.add(id);
   }
@@ -96,21 +94,24 @@ const disposalsOf = (g: Generated) => {
   const events = g.run.trace.events;
 
   return events.flatMap((e, n) => {
-    if (e.record._tag !== "Step" || e.record.step._tag !== "disposeRuntime") return [];
+    if (!TraceRecord.$is("Step")(e.record) || !StepData.$is("disposeRuntime")(e.record.step))
+      return [];
     const open = events.filter((x) => x.tab.open === e.tab.open);
     const at = open.indexOf(e);
 
     const started = open
       .slice(0, at)
       .flatMap((x) =>
-        x.record._tag === "Runtime" && x.record.evidence._tag === "Incarnated"
+        TraceRecord.$is("Runtime")(x.record) && Evidence.$is("Incarnated")(x.record.evidence)
           ? owner.machine(x.record.evidence.actor.machine)
           : [],
       );
 
     const turns = open
       .slice(at + 1)
-      .filter((x) => x.record._tag === "Runtime" && x.record.evidence._tag === "Turn");
+      .filter(
+        (x) => TraceRecord.$is("Runtime")(x.record) && Evidence.$is("Turn")(x.record.evidence),
+      );
 
     return [{ step: n, live: distinct(started), turnsAfter: turns.length }];
   });
@@ -139,7 +140,9 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
     const restarted = runs.map((g) =>
       distinct(
         g.run.trace.events.flatMap((e) =>
-          e.tab.open > 1 && e.record._tag === "Runtime" && e.record.evidence._tag === "Incarnated"
+          e.tab.open > 1 &&
+          TraceRecord.$is("Runtime")(e.record) &&
+          Evidence.$is("Incarnated")(e.record.evidence)
             ? owner.machine(e.record.evidence.actor.machine)
             : [],
         ),
@@ -192,7 +195,7 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
     "Testing O6: a send to a closed screen opens it once, then sends: no ensure repeats back to back, and an opened screen's send follows its ensure",
     () => {
       const keyOf = (step: Step) =>
-        step._tag === "ensure" || step._tag === "send"
+        StepData.$is("ensure")(step) || StepData.$is("send")(step)
           ? `${step.actor.machine}/${step.actor.name}`
           : "";
 
@@ -200,9 +203,9 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
         g.steps.flatMap((step, n) => {
           const next = g.steps[n + 1];
 
-          if (step._tag !== "ensure" || next === undefined) return [];
+          if (!StepData.$is("ensure")(step) || next === undefined) return [];
 
-          return next._tag === "ensure" && keyOf(next) === keyOf(step)
+          return StepData.$is("ensure")(next) && keyOf(next) === keyOf(step)
             ? [`${keyOf(step)} ensured twice at ${n}`]
             : [];
         }),
@@ -212,7 +215,9 @@ describe("an app mix: several fixtures in one Runtime (Testing O6)", () => {
         g.steps.flatMap((step, n) => {
           const next = g.steps[n + 1];
 
-          return step._tag === "ensure" && next?._tag === "send" && keyOf(next) === keyOf(step)
+          return StepData.$is("ensure")(step) &&
+            StepData.$is("send")(next) &&
+            keyOf(next) === keyOf(step)
             ? [n]
             : [];
         }),

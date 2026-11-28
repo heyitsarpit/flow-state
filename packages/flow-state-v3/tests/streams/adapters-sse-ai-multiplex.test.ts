@@ -28,6 +28,7 @@ import {
   runtimeSetup,
   RuntimeDefaults,
 } from "../../src/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SDK, Feed.multiplex, and AckStreamPull backpressure", () => {
   it("Streams R3, R9, T2: EventSource emits Feed.live({ head }), coerces non-empty lastEventId while ignoring empty, closes on malformed JSON and onerror -> FeedDownError, and maps HTTP 200/410 -> Feed.more/done/gone", async () => {
@@ -681,7 +682,7 @@ describe("Streams R1, R3, R9, T2, T3: real EventSource SSE, ReadableStream AI SD
       await Effect.runPromise(bpRt.ready());
 
       const inspector = attachInspector(bpRt, (ev) => {
-        if (ev._tag === "Published") order.push({ published: ev.memory["seqs"] });
+        if (Evidence.$is("Published")(ev)) order.push({ published: ev.memory["seqs"] });
       });
 
       const bHandle = bpRt.createActor(BpMachine, { input: {} });

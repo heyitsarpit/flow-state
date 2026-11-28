@@ -4,6 +4,7 @@ import { cancelClient } from "../../fixtures/lanes/app.ts";
 import { stressDisplacedPastItems } from "../../fixtures/lanes/stories/usual.ts";
 import type { StoryRun } from "../../src/host/testing/index.ts";
 import { LIMITS } from "../limits.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 // The displaced Attempts of every lane a work record holds.
 const Work = Schema.fromJsonString(
@@ -26,7 +27,7 @@ const displacedIn = (text: string) =>
     .flatMap((byKey) => Object.values(byKey))
     .reduce((n, lane) => n + lane.displaced.length, 0);
 
-const ended = (run: StoryRun) => run.evidence.filter((e) => e._tag === "Ended").length;
+const ended = (run: StoryRun) => run.evidence.filter(Evidence.$is("Ended")).length;
 
 describe("a cancel lane with thousands of displaced Attempts (Codec R1; WriteAhead I21)", () => {
   it(

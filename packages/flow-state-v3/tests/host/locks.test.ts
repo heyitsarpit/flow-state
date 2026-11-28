@@ -3,6 +3,8 @@ import { account, bankSetup } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import { BankFake } from "../../fixtures/transfers/server/layer.ts";
 import { Fake, Story, type StoryRun, Tab } from "../../src/host/testing/index.ts";
+import { Evidence } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { runRules } from "../../fixtures/rules.ts";
 
 const second = Tab("second");
@@ -24,7 +26,9 @@ const batchesOf = (run: StoryRun<string>, name: string) =>
 // The endings one tab's Runtimes heard, from that tab's records in the trace.
 const endings = (run: StoryRun<string>, name = "second") =>
   run.trace.events.flatMap((e) =>
-    e.tab.name === name && e.record._tag === "Runtime" && e.record.evidence._tag === "Ended"
+    e.tab.name === name &&
+    TraceRecord.$is("Runtime")(e.record) &&
+    Evidence.$is("Ended")(e.record.evidence)
       ? [`${e.record.evidence.channel} ${e.record.evidence.reason}`]
       : [],
   );

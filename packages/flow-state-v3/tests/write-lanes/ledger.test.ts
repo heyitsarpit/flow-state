@@ -1,6 +1,6 @@
 import { Context, Data, Deferred, Effect, Exit, Layer, Option, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { attachInspector, type Evidence } from "../../src/host/inspect.ts";
+import { attachInspector } from "../../src/host/inspect.ts";
 import { layerIndexedDb, Store } from "../../src/host/persistence.ts";
 import { Fake, Story, type StoryRun, turnsOf } from "../../src/host/testing/index.ts";
 import {
@@ -15,6 +15,8 @@ import {
   runtimeSetup,
   transaction,
 } from "../../src/index.ts";
+import { Evidence, StepData } from "../../src/host/internals.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 
 // The owed ledger on the production runtime (WriteLanes R2, R5, R6, R9, R10, I26, I27, I29, I31
 // to I36; Actors R8, R13, R15, R22, I24, I40, I41; WriteAhead R5, R10, R13, I24; Restore R1, R3,
@@ -343,33 +345,37 @@ const PAST_DRAIN = RuntimeDefaults.drainYield + 50;
 const knocksCommitted = (run: StoryRun<string>) =>
   run.evidence.reduce(
     (n, e) =>
-      e._tag === "Turn"
+      Evidence.$is("Turn")(e)
         ? n + e.members.filter((m) => m.operation === "knock" && m.kind === "commit").length
         : n,
     0,
   );
 
 const minted = (run: StoryRun<string>) =>
-  run.evidence.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []));
+  run.evidence.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : []));
 
 // The records of one open of the default tab, in order.
 const evidenceIn = (run: StoryRun<string>, open: number) =>
   run.trace.events.flatMap(({ tab, record }) =>
-    tab.name === "main" && tab.open === open && record._tag === "Runtime" ? [record.evidence] : [],
+    tab.name === "main" && tab.open === open && TraceRecord.$is("Runtime")(record)
+      ? [record.evidence]
+      : [],
   );
 
 const deliveredIn = (evidence: ReturnType<typeof evidenceIn>) =>
   evidence.flatMap((e) =>
-    e._tag === "Delivered" ? [`${Option.getOrElse(e.attempt, () => "-")} ${e.event}`] : [],
+    Evidence.$is("Delivered")(e) ? [`${Option.getOrElse(e.attempt, () => "-")} ${e.event}`] : [],
   );
 
 const endingsOf = (evidence: ReturnType<typeof evidenceIn>, attempt: string) =>
   evidence.flatMap((e) =>
-    e._tag === "Ended" && Option.contains(e.attempt, attempt) ? [`${e.channel} ${e.reason}`] : [],
+    Evidence.$is("Ended")(e) && Option.contains(e.attempt, attempt)
+      ? [`${e.channel} ${e.reason}`]
+      : [],
   );
 
 const sent = (evidence: ReturnType<typeof evidenceIn>) =>
-  evidence.flatMap((e) => (e._tag === "Sent" ? [e.attempt] : []));
+  evidence.flatMap((e) => (Evidence.$is("Sent")(e) ? [e.attempt] : []));
 
 describe("the owed ledger on the production runtime", () => {
   it("WriteLanes I31, R10, Records R16: two endings refused twice on one lane are two Kept rows; after a reload the Attempt's final answer replaces its unknown, tried once per start and heard once", async () => {
@@ -435,7 +441,9 @@ describe("the owed ledger on the production runtime", () => {
 
     expect(heard(evidenceIn(run, 1)).rang).toBe(1);
     expect(
-      run.evidence.filter((e) => e._tag === "Delivered" && Option.contains(e.attempt, attempt)),
+      run.evidence.filter(
+        (e) => Evidence.$is("Delivered")(e) && Option.contains(e.attempt, attempt),
+      ),
     ).toHaveLength(1);
   });
 
@@ -457,9 +465,11 @@ describe("the owed ledger on the production runtime", () => {
         run.evidence.filter(p).length;
 
       expect([
-        count((e) => e._tag === "Minted"),
-        count((e) => e._tag === "Recorded" && e.why === "letGo"),
-        count((e) => e._tag === "Ended" && e.channel === "notSent" && e.reason === "Rejected"),
+        count(Evidence.$is("Minted")),
+        count((e) => Evidence.$is("Recorded")(e) && e.why === "letGo"),
+        count(
+          (e) => Evidence.$is("Ended")(e) && e.channel === "notSent" && e.reason === "Rejected",
+        ),
       ]).toEqual([mints, letGo, rejected]);
     });
 
@@ -519,7 +529,7 @@ describe("the owed ledger on the production runtime", () => {
     const [attempt = ""] = minted(run);
     const second = evidenceIn(run, 2);
 
-    expect(second.filter((e) => e._tag === "Incarnated").length).toBe(1);
+    expect(second.filter(Evidence.$is("Incarnated")).length).toBe(1);
     expect(endingsOf(second, attempt)).toEqual(["success success"]);
     expect(sent(second)).toEqual([attempt]);
   });
@@ -589,12 +599,12 @@ describe("the owed ledger on the production runtime", () => {
     const [onB = "", onA = ""] = minted(run);
 
     const from = run.trace.events.findIndex(
-      (e) => e.record._tag === "Step" && e.record.step._tag === "checkpoint",
+      (e) => TraceRecord.$is("Step")(e.record) && StepData.$is("checkpoint")(e.record.step),
     );
 
     const after = run.trace.events
       .slice(from)
-      .flatMap((e) => (e.record._tag === "Runtime" ? [e.record.evidence] : []));
+      .flatMap((e) => (TraceRecord.$is("Runtime")(e.record) ? [e.record.evidence] : []));
 
     expect(deliveredIn(after)).toEqual([`${onA} Rang`, `${onB} Rang`]);
   });
@@ -661,7 +671,7 @@ describe("the owed ledger on the production runtime", () => {
     expect(run.end.calls).toEqual([]);
     expect(
       run.evidence.flatMap((e) =>
-        e._tag === "Ended" && Option.isNone(e.attempt) ? [`${e.channel} ${e.reason}`] : [],
+        Evidence.$is("Ended")(e) && Option.isNone(e.attempt) ? [`${e.channel} ${e.reason}`] : [],
       ),
     ).toEqual(["notSent Rejected"]);
   });
@@ -711,13 +721,13 @@ describe("the owed ledger on the production runtime", () => {
 
     const afterTold = (run: StoryRun<string>) => {
       const from = run.trace.events.findIndex(
-        (e) => e.record._tag === "Step" && e.record.step._tag === "checkpoint",
+        (e) => TraceRecord.$is("Step")(e.record) && StepData.$is("checkpoint")(e.record.step),
       );
 
       return deliveredIn(
         run.trace.events
           .slice(from)
-          .flatMap((e) => (e.record._tag === "Runtime" ? [e.record.evidence] : [])),
+          .flatMap((e) => (TraceRecord.$is("Runtime")(e.record) ? [e.record.evidence] : [])),
       );
     };
 
@@ -725,7 +735,7 @@ describe("the owed ledger on the production runtime", () => {
       [[], [], []],
     );
     expect(
-      evidenceIn(reloaded, 2).filter((e) => e._tag === "Parked" || e._tag === "Ended"),
+      evidenceIn(reloaded, 2).filter((e) => Evidence.$is("Parked")(e) || Evidence.$is("Ended")(e)),
     ).toEqual([]);
   });
 
@@ -812,7 +822,7 @@ const opensOf = (served: Parameters<typeof runtimeSetup>[0]["app"]) => {
 const knocksCommittedIn = (seen: ReadonlyArray<Evidence>) =>
   seen.reduce(
     (n, e) =>
-      e._tag === "Turn"
+      Evidence.$is("Turn")(e)
         ? n + e.members.filter((m) => m.operation === "knock" && m.kind === "commit").length
         : n,
     0,
@@ -875,7 +885,7 @@ describe("the owed ledger across a step's drain (Actors I41; WriteLanes I27, I29
     await Effect.runPromise(first.runtime.dispose());
 
     const second = await opens.open();
-    const woken = second.seen.filter((e) => e._tag === "Incarnated").length;
+    const woken = second.seen.filter(Evidence.$is("Incarnated")).length;
     const again = second.runtime.ensureActor(c1);
     await quiet();
 
@@ -908,11 +918,11 @@ describe("the owed ledger across a step's drain (Actors I41; WriteLanes I27, I29
     chain.send(Chain.E.Go());
     await quiet();
 
-    const attempt = b.seen.flatMap((e) => (e._tag === "Minted" ? [e.attempt] : []))[0] ?? "";
+    const attempt = b.seen.flatMap((e) => (Evidence.$is("Minted")(e) ? [e.attempt] : []))[0] ?? "";
 
     expect(
       b.seen.flatMap((e) =>
-        e._tag === "Ended" && Option.contains(e.attempt, attempt)
+        Evidence.$is("Ended")(e) && Option.contains(e.attempt, attempt)
           ? [`${e.channel} ${e.reason}`]
           : [],
       ),

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { Option, Predicate } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { manifests } from "../../fixtures/index.ts";
 import { switchedOn } from "../switches.ts";
 import {
@@ -163,7 +164,7 @@ describe("values leave the process redacted (Inspection O5; CommandLine O3)", ()
       const run = await story.run();
 
       const requests = run.trace.events.flatMap(({ record }) =>
-        record._tag === "Request"
+        TraceRecord.$is("Request")(record)
           ? [{ endpoint: `${record.server}.${record.endpoint}`, leaves: leavesOf(record.input) }]
           : [],
       );

@@ -20,6 +20,7 @@ import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
 import { Fake, type Story, type StoryRun } from "../../src/host/testing/index.ts";
 import { canonicalText } from "../rules/records.ts";
 import { heard, inOpen, reports, reportsWithReasons } from "./opens.ts";
+import { StepData, WorldWord } from "../../src/host/internals.ts";
 
 const JsonText = Schema.fromJsonString(Schema.Json);
 
@@ -176,7 +177,7 @@ describe("a position's wiring of a provider that keeps its own record (Records I
       ),
     );
 
-    const open = usual.steps.filter((step) => step._tag === "reload").length + 2;
+    const open = usual.steps.filter(StepData.$is("reload")).length + 2;
     const run = await usual.world(Fake.storage.put(key, forged)).reload().run();
 
     // The whole entry is dropped, by its provider's own record, not slot by slot.
@@ -344,7 +345,7 @@ describe("an obligation whose saved names no longer read is carried (Records ref
   });
 
   it("Records reference table, lanes contract (Retired): a lane of a contract no machine declares is carried byte for byte beside the rows its identity still hears", async () => {
-    const opens = answeredWhileDisposing.steps.filter((s) => s._tag === "reload").length + 1;
+    const opens = answeredWhileDisposing.steps.filter(StepData.$is("reload")).length + 1;
     const ended = (await answeredWhileDisposing.run()).end.records.stored;
     const key = "work/Lanes/serialize/serialize-1";
     const saved = ended.get(key);
@@ -574,7 +575,7 @@ describe("the forged records the fixtures' samples put in the store (fixtures.md
     const texts = manifests
       .flatMap((m) => m.samples)
       .filter((set) => set.id.endsWith("-records"))
-      .flatMap((set) => set.failures.flatMap((w) => (w._tag === "stored" ? [w.text] : [])));
+      .flatMap((set) => set.failures.flatMap((w) => (WorldWord.$is("stored")(w) ? [w.text] : [])));
 
     expect(texts.length).toBeGreaterThan(10);
 
@@ -590,7 +591,7 @@ describe("an install fires nothing (Records R17, I14)", () => {
       named(session.stories, "usual"),
       named(wizard.stories, "usual"),
     ]) {
-      const open = story.steps.filter((step) => step._tag === "reload").length + 2;
+      const open = story.steps.filter(StepData.$is("reload")).length + 2;
       const run = await story.reload({ reattach: false }).run();
 
       expect(run.end.records.stored.size).toBeGreaterThan(0);

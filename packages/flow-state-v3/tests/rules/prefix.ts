@@ -1,6 +1,7 @@
 import { Option } from "effect";
-import { digestOf } from "../../src/host/internals.ts";
+import { digestOf, Evidence, StepData, WorldWord } from "../../src/host/internals.ts";
 import type { Image, Rule, StoryRun, TabOpen } from "../../src/host/testing/index.ts";
+import { TraceRecord } from "../../src/host/trace.ts";
 import { makeRule } from "./broken.ts";
 
 // The committed-prefix run rules (Records I4, I20): what the store holds is the image of one
@@ -26,7 +27,7 @@ export const ownerText = (actor: { readonly machine: string; readonly name: stri
 // batch, the one way a kept key leaves besides the store's clear.
 const forgotten = (run: StoryRun) =>
   run.steps.flatMap((step, n) =>
-    step._tag === "dispose" && step.how === "forget"
+    StepData.$is("dispose")(step) && step.how === "forget"
       ? [`actor/${ownerText(step.actor)}`, `work/${ownerText(step.actor)}`].map(
           (key) => [key, n] as const,
         )
@@ -38,8 +39,8 @@ const keptByOpen = (run: StoryRun) => {
   const kept = new Map<string, Set<string>>();
 
   const reports = run.trace.events.flatMap(({ tab, record }) =>
-    record._tag === "Runtime" &&
-    record.evidence._tag === "Reported" &&
+    TraceRecord.$is("Runtime")(record) &&
+    Evidence.$is("Reported")(record.evidence) &&
     keeps(record.evidence.reason)
       ? Option.toArray(record.evidence.record).map((key) => [openOf(tab), key] as const)
       : [],
@@ -84,12 +85,15 @@ export const keptBytesKept: Rule = makeRule("Records I4", (run) => {
 // or a damaged disk (a put or a mutation), or a dishonest word (a wipe, a death that lost what it
 // acknowledged).
 const foreign = (step: StoryRun["steps"][number]) =>
-  (step._tag === "world" &&
+  (StepData.$is("world")(step) &&
     step.words.some(
       (w) =>
-        w._tag === "stored" || w._tag === "mutated" || (w._tag === "storage" && w.word === "wipe"),
+        WorldWord.$is("stored")(w) ||
+        WorldWord.$is("mutated")(w) ||
+        (WorldWord.$is("storage")(w) && w.word === "wipe"),
     )) ||
-  ((step._tag === "reload" || step._tag === "closeTab") && step.lostAcked !== undefined);
+  ((StepData.$is("reload")(step) || StepData.$is("closeTab")(step)) &&
+    step.lostAcked !== undefined);
 
 // Whether an image is judged: only before the first foreign or dishonest word. Past it the store
 // holds records no cut of this World wrote (another release's format, carried parts, legacy keys),
@@ -143,8 +147,10 @@ export const forgetEndsEpoch: Rule = makeRule("Records I20 (forget)", (run) =>
 
 // Whether a step starts progress again: a death that lost what the store acknowledged, or a wipe.
 const dishonest = (step: StoryRun["steps"][number]) =>
-  ((step._tag === "reload" || step._tag === "closeTab") && step.lostAcked !== undefined) ||
-  (step._tag === "world" && step.words.some((w) => w._tag === "storage" && w.word === "wipe"));
+  ((StepData.$is("reload")(step) || StepData.$is("closeTab")(step)) &&
+    step.lostAcked !== undefined) ||
+  (StepData.$is("world")(step) &&
+    step.words.some((w) => WorldWord.$is("storage")(w) && w.word === "wipe"));
 
 /**
  * Records I20 (progress): over an honest store the cut the store holds never moves back: each

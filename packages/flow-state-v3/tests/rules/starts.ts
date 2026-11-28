@@ -1,4 +1,4 @@
-import type { Evidence } from "../../src/host/inspect.ts";
+import { Evidence, StepShown } from "../../src/host/internals.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { makeRule } from "./broken.ts";
 
@@ -33,7 +33,8 @@ const START_REPORTS: ReadonlySet<Evidence["_tag"]> = new Set<Evidence["_tag"]>([
 // A turn that starts or thaws an instance: the delivery point of the rows held for its address
 // (Changes Holders), which it queues right after its record.
 const startsInstance = (e: StoryRun["evidence"][number]) =>
-  e._tag === "Turn" && e.steps.some((s) => s._tag === "Start" || s._tag === "Thaw");
+  Evidence.$is("Turn")(e) &&
+  e.steps.some((s) => StepShown.$is("Start")(s) || StepShown.$is("Thaw")(s));
 
 /**
  * Actors R10, I40: a start is the one delivery point, so a row leaves Waiting (Unparked) only in
@@ -44,10 +45,10 @@ export const oneStart = makeRule("Actors R10", (run) => {
   let starting = false;
 
   return run.evidence.flatMap((e, n) => {
-    if (e._tag === "Incarnated" || startsInstance(e)) starting = true;
+    if (Evidence.$is("Incarnated")(e) || startsInstance(e)) starting = true;
     else if (!START_REPORTS.has(e._tag)) starting = false;
 
-    return e._tag === "Unparked" && !starting
+    return Evidence.$is("Unparked")(e) && !starting
       ? [`Actors R10: record ${n} unparks ${e.operation} outside a start`]
       : [];
   });

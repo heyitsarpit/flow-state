@@ -9,7 +9,7 @@ import { nestedConflictingTeam } from "../../fixtures/session/stories/values.ts"
 import { sessionFirst } from "../../fixtures/sign-in/stories/structure.ts";
 import { syncFirst } from "../../fixtures/sync/stories/structure.ts";
 import { customerFirst } from "../../fixtures/transfers/stories/structure.ts";
-import { InternalsId } from "../../src/host/internals.ts";
+import { Evidence, InternalsId } from "../../src/host/internals.ts";
 import {
   forkReloads,
   type RunFault,
@@ -46,7 +46,7 @@ const consumers = new Set(
 const reactionTurns = (run: StoryRun) =>
   run.evidence.filter(
     (e) =>
-      e._tag === "Turn" &&
+      Evidence.$is("Turn")(e) &&
       // oxlint-disable-next-line flow-state/no-event-name-filter -- a rule over every app's machines: the names come from their compiled reactions, so no token exists to name
       reactionEvents.has(`${e.actor.machine} ${e.event}`),
   ).length;

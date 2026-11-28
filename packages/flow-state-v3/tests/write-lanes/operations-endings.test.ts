@@ -19,6 +19,7 @@ import { BalanceCard } from "../../fixtures/transfers/machines/balance-card.ts";
 import { depositTracked } from "../../fixtures/transfers/operations/deposit-contracts.ts";
 import { card } from "../../fixtures/transfers/app.ts";
 import { readAfterWrite } from "../../fixtures/transfers/stories/balance.ts";
+import { Evidence } from "../../src/host/internals.ts";
 
 describe("Operations O3: unknown: record form routes each Unknown reason tag and requires otherwise", () => {
   it("Operations O3: routes Outcome with progress, Restored after reload, Cancelled -> ignore, Interrupted, StillUnknown, Defect, and StorageFailure", async () => {
@@ -35,11 +36,11 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     const afterCancel = run.checkpoints.afterCancelledIgnore.read(reasonsActor);
 
     expect(afterCancel?.memory.lastLog).toBe("unknown:Outcome");
-    expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
+    expect(run.evidence.filter(Evidence.$is("Unhandled"))).toEqual([]);
     expect(
       run.evidence.some(
         (e) =>
-          e._tag === "Ended" &&
+          Evidence.$is("Ended")(e) &&
           e.operation === "depositTracked" &&
           e.channel === "unknown" &&
           e.reason === "Cancelled",
@@ -199,7 +200,7 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
     expect(doneSnap?.memory.lastLog).toBe("done:dep-done");
     expect(doneSnap?.memory.lastAttemptId.length).toBeGreaterThan(0);
 
-    const totalTurns = run.evidence.filter((e) => e._tag === "Turn").length;
+    const totalTurns = run.evidence.filter(Evidence.$is("Turn")).length;
 
     // 4 Deposit command turns + 1 DepositDone + 2 RejectSend command turns + 1 RejectNotSent + 1 SendDone = 9 turns;
     // Declined, StorageFailure notSent, and Disposed take 0 turns.
@@ -220,28 +221,30 @@ describe("Operations O3: unknown: record form routes each Unknown reason tag and
       }),
     ]);
 
-    expect(run.evidence.filter((e) => e._tag === "Unhandled")).toEqual([]);
+    expect(run.evidence.filter(Evidence.$is("Unhandled"))).toEqual([]);
     expect(
       run.evidence.some(
-        (e) => e._tag === "Ended" && e.operation === "depositTracked" && e.channel === "failure",
-      ),
-    ).toBe(true);
-    expect(
-      run.evidence.some(
-        (e) => e._tag === "Ended" && e.operation === "depositTracked" && e.channel === "notSent",
+        (e) =>
+          Evidence.$is("Ended")(e) && e.operation === "depositTracked" && e.channel === "failure",
       ),
     ).toBe(true);
     expect(
       run.evidence.some(
         (e) =>
-          e._tag === "Ended" &&
+          Evidence.$is("Ended")(e) && e.operation === "depositTracked" && e.channel === "notSent",
+      ),
+    ).toBe(true);
+    expect(
+      run.evidence.some(
+        (e) =>
+          Evidence.$is("Ended")(e) &&
           e.operation === "depositTracked" &&
           e.channel === "unknown" &&
           e.reason === "Disposed",
       ),
     ).toBe(true);
     expect(
-      run.evidence.filter((e) => e._tag === "Delivered" && e.operation === "depositTracked"),
+      run.evidence.filter((e) => Evidence.$is("Delivered")(e) && e.operation === "depositTracked"),
     ).toHaveLength(1);
     expect(turnsOf(run, DepositReasons.E.DepositDone)).toHaveLength(1);
   });

@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { stressManyReceipts } from "../../fixtures/transfers/stories/usual.ts";
 import type { Cut, StoryRun } from "../../src/host/testing/index.ts";
 import { TraceRecord } from "../../src/host/trace.ts";
@@ -32,9 +33,9 @@ describe("many owed rows (Codec R1, R5; WriteAhead I21)", () => {
 
       expect(owedParts(owed)).toEqual([OWED]);
       expect(rows(owed)).toHaveLength(1300);
-      expect(inOpen(run, 1).filter((e) => e._tag === "Reported")).toEqual([]);
+      expect(inOpen(run, 1).filter(Evidence.$is("Reported"))).toEqual([]);
       expect(
-        inOpen(run, 2).filter((e) => e._tag === "Delivered" && e.operation === "transfer"),
+        inOpen(run, 2).filter((e) => Evidence.$is("Delivered")(e) && e.operation === "transfer"),
       ).toHaveLength(1300);
     },
     LIMITS.durability,

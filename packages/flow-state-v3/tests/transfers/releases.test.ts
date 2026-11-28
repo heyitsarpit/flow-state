@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { account } from "../../fixtures/transfers/app.ts";
 import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import {
@@ -205,9 +206,9 @@ describe("a store a newer build wrote (Records R6, Fates Kept(Newer), I4, I11)",
     expect(run.checkpoints.booted.read(account)?.lifecycle).toBe("quarantined");
     expect(issue?.code).toBe("RecordKept");
     expect(issue?.help.includes("kept byte for byte")).toBe(true);
-    expect(run.evidence.flatMap((e) => (e._tag === "SendTargetAbsent" ? [e.reason] : []))).toEqual([
-      "RecordKept",
-    ]);
+    expect(
+      run.evidence.flatMap((e) => (Evidence.$is("SendTargetAbsent")(e) ? [e.reason] : [])),
+    ).toEqual(["RecordKept"]);
   });
 
   it("Records Fates Kept(Newer), exits (forget): forgetting the kept account removes both keys of its group, and every other key keeps its bytes", async () => {
@@ -280,7 +281,7 @@ describe("holds of a contract the release no longer has, forgotten and reloaded 
   it("Actors R21: forget drops each of the three holds with its own HoldForgotten, not one for the contract that carried them", async () => {
     const run = await forgotten();
 
-    expect(inOpen(run, 2).filter((e) => e._tag === "HoldForgotten")).toHaveLength(3);
+    expect(inOpen(run, 2).filter(Evidence.$is("HoldForgotten"))).toHaveLength(3);
   });
 });
 

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { Evidence } from "../../src/host/internals.ts";
 import { manifests } from "../../fixtures/index.ts";
 import { switchedOn } from "../switches.ts";
 import {
@@ -103,7 +104,7 @@ describe("one edge per alternative (CommandLine O1)", () => {
 
     const missing = runs.flatMap((run) =>
       run.evidence.flatMap((e) =>
-        e._tag === "Turn"
+        Evidence.$is("Turn")(e)
           ? e.parts.flatMap((part) => {
               const owners = placed.get(e.actor.machine) ?? [e.actor.machine];
 
@@ -122,7 +123,7 @@ describe("one edge per alternative (CommandLine O1)", () => {
     );
 
     expect(
-      runs.some((run) => run.evidence.some((e) => e._tag === "Turn" && e.parts.length > 0)),
+      runs.some((run) => run.evidence.some((e) => Evidence.$is("Turn")(e) && e.parts.length > 0)),
     ).toBe(true);
     expect([...new Set(missing)]).toEqual([]);
   });

@@ -1,3 +1,4 @@
+import { Evidence } from "../../src/host/internals.ts";
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { Story } from "../../src/host/testing/index.ts";
@@ -127,7 +128,10 @@ describe("issues name their schedule (Diagnostics R5)", () => {
       .checkpoint("created")
       .run();
 
-    const slots = run.evidence.flatMap((e) => (e._tag === "Issue" ? Option.toArray(e.slot) : []));
+    const slots = run.evidence.flatMap((e) =>
+      Evidence.$is("Issue")(e) ? Option.toArray(e.slot) : [],
+    );
+
     expect(slots).toHaveLength(1);
     expect(slots[0]).toContain("broken");
     expect(run.checkpoints.created.read(alarm)?.issues[0]?.details["slot"]).toContain("broken");
