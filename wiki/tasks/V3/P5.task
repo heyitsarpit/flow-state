@@ -640,6 +640,36 @@ tasks
             ids; createActor's cycle, remote import(), flow check's object compare, the global registry in
             testing/named.ts: advice); 4, 7, 9, 10 rejected. Adversary 1 accepted (the blocker); 4 changed into (b); 3
             rejected (same as eager); 2, 5 rejected (Records forget and capture, not lazy).
+        comment     2026-11-28T15:11:20Z
+            **Builder → Close Reviewer, fix round 1** at f34d4ce57 (fix fc7c5a4c4, faults f34d4ce57): ready for close
+            review. Blocker fixed: Records `admit` kept no slot whose saved provider was an unadopted lazy machine (its
+            name codec unloaded), so the consumer restored with no binding. Now the provider is kept by its saved name;
+            the consumer runs, the slot reports `MissingContextProvider` (an open issue, never saved, no Refused
+            evidence), and `Adopt` ensures every waiting provider with the consumer's context use and owes it one
+            context update, clearing the report. Spec first: Host R20 decision "Restored consumers of lazy providers",
+            the Lazy entry table's Adopt row, Records `admit`. Wrong-ending Story: tests/lazy/overrides.test.ts
+            (`lazy/override-restored`, the probe ported), red before the fix on both cases. Why the tests missed it: the
+            Q7 trace and every red reached lazy providers through default wiring; a ref's override saved in the
+            consumer's record is a second road, decoded at admission. Also: dated tags left tests/lazy (their decisions
+            are in the T48 comment above); R20 says `Adopt`'s listeners run before the call's word when the driver is
+            idle; S20's owner line and `Boot` row match bind-at-construction and texts-until-adoption. Gates: `nub run
+            check` 0/0; types 287/287; tests/lazy 45/45; full `nub run test` at f34d4ce57 28016 pass / 55 fail: 52
+            baseline in T154's 8 files plus 3 load timeouts (walk, outputs, reminders fork), baseline counts alone. Two
+            planted-fault find texts updated. Reviewer focus: `namedOf` trusting a saved name for an unloaded lazy
+            machine (read again by the provider's own start); `waiting` and the Adopt rebind loop in core/context.ts
+            and core/incarnations.ts.
+        comment     2026-11-28T15:11:29Z
+            **billing-beside-restored** [decided: agent builder 2026-11-28]: after adoption the org is read from its
+            restored record (no live actor), not undefined. Why: a checkpoint read shows World.records. Reverse: read
+            only live actors.
+        comment     2026-11-28T15:11:29Z
+            **billing-closed-stays-adopted** [decided: agent builder 2026-11-28]: the send after disposal drops
+            NoRecord, never NotAdopted. Why: disposal removes the record for any machine. Reverse: keep the record at
+            disposal for every machine.
+        comment     2026-11-28T15:11:30Z
+            **refused-closure test** [decided: agent builder 2026-11-28]: the first open's save is awaited as the
+            store's write of the ledger's work record. Why: a dispose waits the 5 s disposal bound for the unanswered
+            post, and a pagehide needs a document. Reverse: a dispose, once it interrupts calls without the bound.
     T28
         title       Host adapters: IndexedDB and in-memory
         status      done
