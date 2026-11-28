@@ -1,6 +1,14 @@
 import { Option } from "effect";
 import { invalid } from "../error.ts";
-import { Abandon, type Alternative, type Compiled, Target } from "./compiled.ts";
+import {
+  Abandon,
+  Action,
+  type Alternative,
+  type Compiled,
+  type Level,
+  type Operation,
+  Target,
+} from "./compiled.ts";
 import { fanOutNeverHandled } from "./fan-out.ts";
 import { proveCompiledRules } from "./rules-check.ts";
 
@@ -140,6 +148,72 @@ const keyOmitsInput = (compiled: Compiled) => {
   });
 };
 
+// The events an operation's endings map: a write's every channel, a read's success and failures.
+const endingEvents = (operation: Operation) => {
+  const mapped = (() => {
+    switch (operation._tag) {
+      case "Write":
+        return [
+          operation.success,
+          ...operation.failure.values(),
+          operation.notSent,
+          ...operation.unknown.tags.values(),
+          operation.unknown.otherwise,
+        ];
+      case "Read":
+        return [operation.success, ...operation.failure.values()];
+      case "Stream":
+        return [];
+    }
+  })();
+
+  return new Set(mapped.flatMap((mapping) => Option.toArray(mapping).map((m) => m.event)));
+};
+
+// An action that asks the operation again: a commit, a retry, a lookup or a refetch of it.
+const asks = (operation: string) =>
+  Action.$match({
+    Commit: (a) => a.operation === operation,
+    Retry: (a) => a.operation === operation,
+    Lookup: (a) => a.operation === operation,
+    Refetch: (a) => a.operation === operation,
+    Cancel: () => false,
+    Bookmark: () => false,
+    Invalidate: () => false,
+    Clear: () => false,
+    Send: () => false,
+  });
+
+// Handlers of an operation's ending whose every alternative asks it again, one of them unguarded:
+// one warning per handler, at its place.
+const asksForever = (compiled: Compiled) => {
+  const levels: ReadonlyArray<Level> = [
+    compiled.root,
+    ...[...compiled.states.values()].map((node) => node.on),
+  ];
+
+  return [...compiled.operations.values()].flatMap((operation) => {
+    const events = endingEvents(operation);
+
+    return levels.flatMap((level) =>
+      [...level].flatMap(([event, alternatives]) =>
+        events.has(event) &&
+        alternatives.length > 0 &&
+        alternatives.every((a) => a.actions.some(asks(operation.name))) &&
+        alternatives.some((a) => a.guards.length === 0)
+          ? [
+              invalid(
+                [compiled.id, ...segmentsOf(alternatives[0]?.at ?? "").slice(0, -1)],
+                "AsksForever",
+                { name: event, other: operation.name },
+              ),
+            ]
+          : [],
+      ),
+    );
+  });
+};
+
 // A machine and every fragment it places, below it at any depth, each once.
 const placedIn = (compiled: Compiled) => {
   const all = [compiled];
@@ -154,7 +228,8 @@ const placedIn = (compiled: Compiled) => {
  * Every warning a built machine's Compiled gives, read from its declarations alone: a fan-out
  * raise no copy handles, a subroutine exit no reachable state takes, a saved actor's listed cancel
  * of its own write, and a saved read kept no time. A fragment placed twice warns once, at its own
- * id.
+ * id. A handler of an operation's ending whose every alternative asks it again, one unguarded,
+ * warns that it asks forever.
  */
 export const machineWarnings = (compiled: Compiled) => {
   const ruleProof = proveCompiledRules(compiled);
@@ -172,6 +247,7 @@ export const machineWarnings = (compiled: Compiled) => {
       ),
       ...unreachableExits(at),
       ...ownedCancels(at, compiled.persist),
+      ...asksForever(at),
     ]),
     ...ruleProof.errors,
     ...ruleProof.warnings,

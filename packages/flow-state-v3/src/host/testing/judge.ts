@@ -588,6 +588,8 @@ const handleRuntimeEvidence = (
     Reported: ignore,
     HoldForgotten: ignore,
     SlowWork: ignore,
+    TurnStorm: ignore,
+    EndedWithWork: ignore,
     DiscardedOnRelease: ignore,
     DeliveryDenied: ignore,
     Stale: ignore,

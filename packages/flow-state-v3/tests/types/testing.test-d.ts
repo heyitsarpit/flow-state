@@ -62,6 +62,7 @@ type Warned =
   | "FanOutNeverHandled"
   | "ExitUnreachable"
   | "CancelOnOwnedLane"
+  | "AsksForever"
   | "SavedNeverKept"
   | "SharedTransaction"
   | "KeyOmitsInput";

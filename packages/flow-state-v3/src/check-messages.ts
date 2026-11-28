@@ -342,6 +342,11 @@ const CHECK_MESSAGES = {
       `${where(path)} cancels ${name ?? "an operation"}, saved work of this actor's own lane, when the instance is abandoned, so the actor's disposal drops it`,
       "Cancel it in the actions of the event that abandons the work, or list it with onDispose: false.",
     ),
+  AsksForever: (path, { name, other }) =>
+    said(
+      `${where(path)} handles ${name ?? "an ending"} of ${other ?? "an operation"} by asking it again on every path, one of them unguarded, so a failure that repeats asks forever`,
+      "Give up on some path, such as after a count of tries in memory, or wait for the user or a schedule before asking again.",
+    ),
   SavedNeverKept: (path, { name }) =>
     said(
       `${name ?? where(path)} is saved on the device but kept no gcTime once unheld, so its saved entry never installs`,

@@ -174,6 +174,10 @@ const formatEventWith = ({ all, full }: TextFormatContext) =>
       holdForgotten: (e) =>
         `hold forgotten ${e.op} of ${actorDisplayName(e.actor, all)}: ${e.record}`,
       slowWork: (e) => `slow ${e.work} ${e.input}: ${e.ms}ms (budget ${e.budgetMs}ms)`,
+      turnStorm: (e) =>
+        `turn storm ${e.op} of ${actorDisplayName(e.actor, all)}: ${e.failures} failing endings for one input`,
+      endedWithWork: (e) =>
+        `ended with work ${actorDisplayName(e.actor, all)}: ${e.work} ${e.op} stopped`,
       listRepair: (e) => {
         const keys = e.keys.length === 0 ? "" : ` dropped [${e.keys.join(", ")}]`;
 

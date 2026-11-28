@@ -1,10 +1,10 @@
 import { entityDetail } from "../core/evidence.ts";
 import { Option } from "effect";
-import { Evidence, MemberTarget, type Part, StepShown } from "../core/evidence.ts";
-import { PartCause } from "../core/walk-types.ts";
+import { Evidence, type Part } from "../core/evidence.ts";
 import { actorKey } from "../core/world.ts";
 import type { AnyDefinition } from "../definition.ts";
 import { escaped } from "../render.ts";
+import { computeDiff, memberTargetPlain, partCauseLabel, stepShownPlain } from "./trace-parts.ts";
 import { type Aliases, sanitizeKey } from "./trace-labels.ts";
 import type {
   JsonRecord,
@@ -19,7 +19,6 @@ import type {
   TraceViewTurnPart,
 } from "./trace-event-types.ts";
 import {
-  sameJsonValue,
   stripClosureSuffix,
   stripPrivateFields,
   toJsonRecord,
@@ -37,53 +36,6 @@ export type {
   TraceViewIssueEnding,
   TraceViewTurnMember,
   TraceViewTurnPart,
-};
-
-const partCauseLabel = (why: PartCause) =>
-  PartCause.$match(why, {
-    Source: () => "source",
-    Raise: ({ from }) => `raise:${from}`,
-    Notify: ({ from }) => `notify:${from}`,
-    Exit: ({ from }) => `exit:${from}`,
-    Abandoned: ({ of }) => `abandoned:${escaped(of)}`,
-  });
-
-// RETURN_TYPE: closes StepShown literal kinds into TraceViewInstanceStep.
-const stepShownPlain = (stepShown: StepShown): TraceViewInstanceStep =>
-  StepShown.$match(stepShown, {
-    Start: ({ address }) => ({ kind: "start" as const, address: escaped(address), reason: null }),
-    // oxlint-disable-next-line flow-state/owners-only -- reading EndCause enum on core Evidence DTO, not an Owner Task Cause
-    End: ({ address, cause }) => ({
-      kind: "end" as const,
-      address: escaped(address),
-      reason: cause,
-    }),
-    Freeze: ({ address }) => ({ kind: "freeze" as const, address: escaped(address), reason: null }),
-    Thaw: ({ address }) => ({ kind: "thaw" as const, address: escaped(address), reason: null }),
-  });
-
-const memberTargetPlain = (target: MemberTarget, mapString: (text: string) => string) =>
-  MemberTarget.$match(target, {
-    Only: () => ({ target: "only" as const, key: null }),
-    Key: ({ key }) => ({ target: "key" as const, key: toJsonValue(key, mapString) }),
-    Nothing: () => ({ target: "nothing" as const, key: null }),
-  });
-
-const computeDiff = (previous: Option.Option<JsonRecord>, next: JsonRecord) => {
-  if (Option.isNone(previous)) return {};
-
-  const prev = previous.value;
-  const entries: Array<readonly [string, TraceViewDiffEntry]> = [];
-
-  for (const key of new Set([...Object.keys(prev), ...Object.keys(next)])) {
-    const prevVal = prev[key] ?? null;
-    const nextVal = next[key] ?? null;
-
-    if (Object.hasOwn(prev, key) !== Object.hasOwn(next, key) || !sameJsonValue(prevVal, nextVal))
-      entries.push([key, { from: prevVal, to: nextVal }]);
-  }
-
-  return Object.fromEntries(entries);
 };
 
 // RETURN_TYPE: widens per-variant literal kinds to the exported TraceViewEvent union.
@@ -388,6 +340,20 @@ export const buildEvidenceEvent = (
       input,
       ms,
       budgetMs,
+    }),
+    TurnStorm: ({ actor, operation, failures }) => ({
+      ...base,
+      kind: "turnStorm" as const,
+      actor: escaped(actorKey(actor)),
+      op: escaped(operation),
+      failures,
+    }),
+    EndedWithWork: ({ actor, work, operation }) => ({
+      ...base,
+      kind: "endedWithWork" as const,
+      actor: escaped(actorKey(actor)),
+      work,
+      op: escaped(operation),
     }),
     ListRepair: ({ actor, address, keys }) => ({
       ...base,

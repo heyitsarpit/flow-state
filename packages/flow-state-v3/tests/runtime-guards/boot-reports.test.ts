@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
-import { mainCart, mainShopper } from "../../../fixtures/shop/app.ts";
-import { Cart } from "../../../fixtures/shop/machines/cart.ts";
-import { Shopper } from "../../../fixtures/shop/machines/shopper.ts";
-import { currencyOver } from "../../../fixtures/shop/pending/guards.ts";
-import { Carts } from "../../../fixtures/shop/server/carts.ts";
-import { storeStory } from "../../../fixtures/shop/stories/usual.ts";
-import { tonedAccount, tonedOver } from "../../../fixtures/transfers/pending/guards.ts";
-import { threeOut } from "../../../fixtures/transfers/stories/releases.ts";
-import { bankStory } from "../../../fixtures/transfers/stories/usual.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
-import { heard, reports, reportsWithReasons } from "../../restore/opens.ts";
+import { mainCart, mainShopper } from "../../fixtures/shop/app.ts";
+import { Cart } from "../../fixtures/shop/machines/cart.ts";
+import { Shopper } from "../../fixtures/shop/machines/shopper.ts";
+import { currencyOver } from "../../fixtures/shop/stories/guards.ts";
+import { Carts } from "../../fixtures/shop/server/carts.ts";
+import { storeStory } from "../../fixtures/shop/stories/usual.ts";
+import { tonedAccount, tonedOver } from "../../fixtures/transfers/stories/guards.ts";
+import { threeOut } from "../../fixtures/transfers/stories/releases.ts";
+import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import { heard, reports, reportsWithReasons } from "../restore/opens.ts";
 
 // Boot reports of a hold whose record does not read and of an old identity (Records R22, I21).
 // Expected results: a reset position with held heads reports one HoldWithoutRecord on its work

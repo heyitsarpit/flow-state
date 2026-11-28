@@ -1,14 +1,14 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { mainCart, mainShopper } from "../../../fixtures/shop/app.ts";
-import { Cart } from "../../../fixtures/shop/machines/cart.ts";
-import { Shopper } from "../../../fixtures/shop/machines/shopper.ts";
-import { storeStory } from "../../../fixtures/shop/stories/usual.ts";
-import { sectioned } from "../../../fixtures/draft/grown-app.ts";
-import { uploadNotice } from "../../../fixtures/draft/machines/image-upload.ts";
-import { sectionsStory, withImage } from "../../../fixtures/draft/stories/fragments.ts";
-import { Fake } from "../../../src/host/testing/index.ts";
-import { heard, reports, reportsWithReasons } from "../../restore/opens.ts";
+import { mainCart, mainShopper } from "../../fixtures/shop/app.ts";
+import { Cart } from "../../fixtures/shop/machines/cart.ts";
+import { Shopper } from "../../fixtures/shop/machines/shopper.ts";
+import { storeStory } from "../../fixtures/shop/stories/usual.ts";
+import { sectioned } from "../../fixtures/draft/grown-app.ts";
+import { uploadNotice } from "../../fixtures/draft/machines/image-upload.ts";
+import { sectionsStory, withImage } from "../../fixtures/draft/stories/fragments.ts";
+import { Fake } from "../../src/host/testing/index.ts";
+import { heard, reports, reportsWithReasons } from "../restore/opens.ts";
 
 // A saved copy lacking an input field (Records R23, I22): a cart of two lines whose saved copy of
 // l1 lacks `variantId`, as a build whose line kept no variant left it. Expected results: that copy
@@ -128,7 +128,8 @@ describe("a saved copy lacking an input field (Records R23, I22)", () => {
 // A copy holding work (Records R23, R16): the plan's Risks section uploads chart-1, the put on
 // the wire, and the saved picture copy lacks `size`, as a build whose upload kept no size left
 // it. Expected results: the picture copy is started again at the same address and hears the put's
-// unknown Restored once; the put is not carried unheard.
+// unknown Restored once; the put is not carried unheard. Started anew, the copy runs its entry's
+// upload again, so it ends stored.
 const imageOut = withImage("draft/image-missing-input").checkpoint("out");
 
 const DOCUMENT = 'actor/Draft/Document/{"id":"doc-1"}';
@@ -149,7 +150,7 @@ describe("a saved copy lacking an input field while its upload is out (Records R
       .run();
 
     expect([stored.has(DOCUMENT), stored.has(DOCUMENT_WORK)]).toEqual([true, true]);
-    expect(heard(run, 2, "putImage").filter((e) => e === "Unsure")).toHaveLength(1);
+    expect(heard(run, 2, "parts.picture.putImage").filter((e) => e === "Unsure")).toHaveLength(1);
     expect(reports(run, 2).filter((r) => r.startsWith("ObligationCarried"))).toEqual([]);
     expect(reports(run, 2).filter((r) => r === `RestoreMissingInput ${DOCUMENT}`)).toHaveLength(1);
 
@@ -158,6 +159,6 @@ describe("a saved copy lacking an input field while its upload is out (Records R
       ?.memory.parts.find((p: { key: string }) => p.key === "risks");
 
     expect(risks?.picture?.size).toBe(2048);
-    expect(risks?.picture?.notice).toBe(uploadNotice.unsure);
+    expect(risks?.picture?.notice).toBe(uploadNotice.stored);
   });
 });

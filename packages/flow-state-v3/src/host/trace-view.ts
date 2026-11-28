@@ -176,6 +176,8 @@ const stepKindCount = (evidence: Evidence) => {
     Published: () => "other" as const,
     HoldForgotten: () => "other" as const,
     SlowWork: () => "other" as const,
+    TurnStorm: () => "other" as const,
+    EndedWithWork: () => "other" as const,
     ListRepair: () => "other" as const,
     Exited: () => "other" as const,
     Called: () => "other" as const,

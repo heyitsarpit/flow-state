@@ -1,6 +1,6 @@
 import { Brand, Data, Option, type Schema } from "effect";
 import { laneText, ownerText } from "./record-key.ts";
-import type { Ledger, OwedId } from "./ledger.ts";
+import type { Ledger, OwedId, Storm } from "./ledger.ts";
 import { type Claim, emptyEntityStore, type EntityStoreState } from "./entity-record.ts";
 import { Life } from "./life.ts";
 import type { OpenIssueCode } from "./vocabulary.ts";
@@ -554,6 +554,8 @@ export type World = {
   readonly records: ReadonlyMap<string, ActorRecord>;
   readonly lanes: ReadonlyMap<LaneId, Lane>;
   readonly owed: Ledger;
+  readonly storms: ReadonlyMap<string, ReadonlyMap<string, Storm>>;
+  readonly warned: ReadonlyMap<string, ActorId>;
   readonly entries: ReadonlyMap<EntryKey, Entry>;
   readonly slots: ReadonlyMap<IncarnationId, ReadonlyMap<string, Held<ReadSlot>>>;
   readonly placements: ReadonlyMap<IncarnationId, ReadonlyMap<string, Held<Placement>>>;
@@ -578,6 +580,7 @@ export type World = {
   readonly persistence: boolean;
   readonly marked: Marks;
   readonly withheld: ReadonlyMap<string, ActorId>;
+  readonly nonDurable: ReadonlyMap<string, ActorId>;
   readonly kept: ReadonlyMap<string, Unread>;
   readonly dormant: ReadonlyMap<string, string>;
   readonly carried: ReadonlyMap<string, Carried>;
@@ -648,12 +651,15 @@ export const emptyWorld = (persistence: boolean): World => ({
   persistence,
   marked: new Map(),
   withheld: new Map(),
+  nonDurable: new Map(),
   kept: new Map(),
   dormant: new Map(),
   carried: new Map(),
   legacy: new Map(),
   ended: new Map(),
   localInputs: new Map(),
+  storms: new Map(),
+  warned: new Map(),
   provider: { uses: 0, dueAt: Option.none() },
   life: Life.Inert(),
   lanesOfActor: new Map(),

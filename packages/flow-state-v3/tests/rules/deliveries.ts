@@ -341,6 +341,8 @@ const follow = (ledger: Ledger, e: Evidence, at: number) =>
     SendTargetAbsent: nothing,
     HoldForgotten: nothing,
     SlowWork: nothing,
+    TurnStorm: nothing,
+    EndedWithWork: nothing,
     Emitted: nothing,
     PropsChanged: nothing,
     DiscardedOnRelease: nothing,

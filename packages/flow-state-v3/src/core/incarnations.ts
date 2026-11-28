@@ -265,6 +265,7 @@ export const makeIncarnations = (
 
     tx.drop("records", key);
     tx.drop("localInputs", key);
+    tx.drop("storms", key);
     tx.dropUses(actor);
 
     if (

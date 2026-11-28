@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { cli } from "../../cli/run.ts";
+import { cli } from "../cli/run.ts";
 
 // AsksForever (Operations R18, I32): `flow check` warns of a handler of an operation's ending whose
 // every path asks that operation again, one of them unguarded. Expected results: the eager form's

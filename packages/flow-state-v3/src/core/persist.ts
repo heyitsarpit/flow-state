@@ -9,6 +9,7 @@ import { encodeWork } from "./record-work.ts";
 import { workPartsOf } from "./work-drift.ts";
 import { keyText, ownerText, parseKey, RecordKey } from "./record-key.ts";
 import { RuntimeDefaults } from "./defaults.ts";
+import { nonDurablePaths, reportNonDurable } from "./non-durable.ts";
 import type { Tx } from "./tx.ts";
 import {
   type ActorId,
@@ -520,9 +521,28 @@ export const makePersistence = (tx: Tx) => {
    *
    * An identity whose actor record cannot encode writes none of its records: its keys stay marked,
    * it is reported once as it starts to wait, and a ticket its sends await is refused. A record
-   * written over a kept one is kept no more.
+   * written over a kept one is kept no more. While a saved identity's wiring reaches a provider
+   * that is not saved, the capture writes nothing: every mark stays and every ticket is refused.
    */
   const capture = (tickets: ReadonlyArray<Ticket>, again: Marks) => {
+    const blocked = nonDurablePaths(tx.machines, tx.world(), persisted);
+
+    reportNonDurable(tx, blocked);
+
+    if (blocked.size > 0) {
+      tx.replace("marked", new Map([...again, ...tx.world().marked]));
+      tx.command(
+        Command.Write({
+          writes: [],
+          marks: new Map(),
+          tickets: [],
+          refused: tickets.map((t) => t.id),
+        }),
+      );
+
+      return;
+    }
+
     const projected = byIdentity(again).map((keys) => ({
       keys,
       written: Result.all(keys.map(([key, m]) => writeOf(key, m))),

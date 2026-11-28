@@ -1,16 +1,16 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { account } from "../../../fixtures/transfers/app.ts";
-import { Transfers } from "../../../fixtures/transfers/machines/transfers.ts";
+import { account } from "../../fixtures/transfers/app.ts";
+import { Transfers } from "../../fixtures/transfers/machines/transfers.ts";
 import {
   PatientTransfers,
   PatientTransfersMachine,
   patientForm,
   patientStory,
-} from "../../../fixtures/transfers/pending/guards.ts";
-import { bankStory } from "../../../fixtures/transfers/stories/usual.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
-import { actorRef, RuntimeDefaults } from "../../../src/index.ts";
+} from "../../fixtures/transfers/stories/guards.ts";
+import { bankStory } from "../../fixtures/transfers/stories/usual.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
+import { actorRef, RuntimeDefaults } from "../../src/index.ts";
 
 // A second form of the same machine: its rows are its own.
 const otherForm = actorRef(PatientTransfersMachine, "other");

@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
-import { checkout, mainCart, mainShopper } from "../../../fixtures/shop/app.ts";
-import { Pay } from "../../../fixtures/services/shop/machines/pay.ts";
-import { Cart } from "../../../fixtures/shop/machines/cart.ts";
-import { Shopper } from "../../../fixtures/shop/machines/shopper.ts";
+import { checkout, mainCart, mainShopper } from "../../fixtures/shop/app.ts";
+import { Pay } from "../../fixtures/services/shop/machines/pay.ts";
+import { Cart } from "../../fixtures/shop/machines/cart.ts";
+import { Shopper } from "../../fixtures/shop/machines/shopper.ts";
 import {
   SessionShopper,
   sessionCart,
   sessionShopper,
   sessionStory,
-} from "../../../fixtures/shop/pending/guards.ts";
-import { storeStory } from "../../../fixtures/shop/stories/usual.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
-import { heard, reports, reportsWithReasons } from "../../restore/opens.ts";
+} from "../../fixtures/shop/stories/guards.ts";
+import { storeStory } from "../../fixtures/shop/stories/usual.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
+import { endedIn, heard, reports, reportsWithReasons } from "../restore/opens.ts";
 
 // A saved cart bound to a shopper that is not saved (Host R22, I40). Expected results: while the
 // cart is in the World no capture writes: the store keeps its last complete capture (here, none),
@@ -26,7 +26,8 @@ const CHECKOUT = "actor/Checkout/Pay/checkout-1";
 const VISA = Pay.E.PayRequested({ paymentMethodId: "visa" });
 
 // The checkout, saved and reading no shopper, pays while the cart blocks every capture, and again
-// once the cart is disposed.
+// once the cart is disposed. A paid checkout ignores another pay, so the second pay is heard only
+// because the first was declined unsent.
 const checkoutBlocked = sessionStory("shop/session-shopper-checkout")
   .ensure(sessionCart)
   .ensure(checkout)
@@ -86,7 +87,9 @@ describe("a saved cart bound to a shopper that is not saved (Host R22, I40)", ()
     const run = await checkoutBlocked.run();
 
     expect(run.checkpoints.blocked.records.stored.has(CHECKOUT)).toBe(false);
+    expect(run.checkpoints.blocked.records.stored.size).toBe(0);
     expect(heard(run, 1, "pay")[0]).toBe("PayNotSent");
+    expect(endedIn(run, 1).filter((e) => e.startsWith("notSent StorageFailure "))).toHaveLength(1);
     expect(run.checkpoints.blocked.read(checkout)?.memory.notice).toBe(
       "Your payment wasn't sent. You haven't been charged.",
     );
@@ -98,6 +101,7 @@ describe("a saved cart bound to a shopper that is not saved (Host R22, I40)", ()
     expect(run.checkpoints.freed.records.stored.has(CHECKOUT)).toBe(true);
     expect(run.checkpoints.freed.records.stored.has(CART)).toBe(false);
     expect(sends(run, "pay")).toBe(1);
+    expect(heard(run, 1, "pay")).toEqual(["PayNotSent", "Confirmed"]);
   });
 
   it("Host R22: after the reload the cart starts fresh: it holds no line the refused captures saw", async () => {

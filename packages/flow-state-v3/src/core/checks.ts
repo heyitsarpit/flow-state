@@ -78,6 +78,7 @@ export const CHECKS = {
   FanOutNeverHandled: warning("machine"),
   ExitUnreachable: warning("machine"),
   CancelOnOwnedLane: warning("machine"),
+  AsksForever: warning("machine"),
   SavedNeverKept: warning("machine"),
   RuleSubjectUnreachable: warning("machine"),
   KeyOmitsInput: warning("definition"),

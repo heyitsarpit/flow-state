@@ -1,4 +1,5 @@
 import { Option } from "effect";
+import { Request } from "./entry-view.ts";
 import { Origin, type Change } from "./change.ts";
 import type { ContextSteps } from "./context.ts";
 import { defect } from "./defect.ts";
@@ -114,7 +115,57 @@ export const makeActorWrites = (
 
   // An actor's end is a drop: each instance applies the cancels its fragment lists for it, no
   // callback runs, and its handles read what it leaves: its instances ended with it.
-  const dropped = (incarnation: Incarnation, ending: { readonly keepsRecord: boolean }) => {
+  // The live work an end stops, by kind and operation: a read whose request is out for a waiting
+  // lookup or a placement, and an open stream session.
+  const liveWork = (incarnation: Incarnation) => {
+    const world = tx.world();
+
+    const lookups = [...(world.slots.get(incarnation.id)?.values() ?? [])].flatMap(
+      ({ holder, value }) => (value.waiting ? [holder.operation] : []),
+    );
+
+    const placed = [...(world.placements.get(incarnation.id)?.values() ?? [])].flatMap(
+      ({ holder, value }) =>
+        value._tag === "Placed" &&
+        Request.$is("Running")(world.entries.get(value.entry)?.request ?? Request.Idle())
+          ? [holder.operation]
+          : [],
+    );
+
+    const streams = [...(world.streamsOfActor.get(actorKey(incarnation.actor)) ?? [])].flatMap(
+      (id) => {
+        const session = world.streams.get(id);
+
+        return session !== undefined && session.phase._tag !== "Waiting" ? [session.operation] : [];
+      },
+    );
+
+    return [
+      ...[...lookups, ...placed].map((operation) => ({ work: "read" as const, operation })),
+      ...streams.map((operation) => ({ work: "stream" as const, operation })),
+    ];
+  };
+
+  // The first end of a machine's actor that stops live work of a kind is told, once per Runtime.
+  const warnWork = (incarnation: Incarnation) => {
+    const { actor } = incarnation;
+
+    for (const { work, operation } of liveWork(incarnation)) {
+      const key = `${work} ${actor.machine}`;
+
+      if (!tx.world().warned.has(key)) {
+        tx.put("warned", key, actor);
+        tx.act(Act.EndedWithWork({ actor, work, operation }));
+      }
+    }
+  };
+
+  const dropped = (
+    incarnation: Incarnation,
+    ending: { readonly keepsRecord: boolean; readonly warns: boolean },
+  ) => {
+    if (ending.warns) warnWork(incarnation);
+
     for (const instance of incarnation.instances.values())
       for (const operation of releasesOf(instance, true))
         parts.release(incarnation, instance, operation);

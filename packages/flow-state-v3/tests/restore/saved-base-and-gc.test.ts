@@ -6,11 +6,11 @@ import { draftStory } from "../../fixtures/draft/stories/usual.ts";
 import type { Cut } from "../../src/host/testing/index.ts";
 import { claimsIn } from "../entities/views.ts";
 
-// Two Persistence claims with one test each before (@plan.Persistence.O3, O4): a domain write's
+// Two saved-record claims with one test each before: a domain write's
 // lane record saves its `basedOn` per record when a version was known at mint, and the restored
 // doubt's re-send keeps it (Records R16, R18; EntityStore R2); a write minted with no version
 // known saves none. Restored unobserved entries start `gcTime` at `ready`, not at their saved
-// `at` (Operations Entry store; Records Occasions that do not compare).
+// `at` (Operations R12, I24; Records Occasions that do not compare).
 
 const Envelope = Schema.fromJsonString(
   Schema.Struct({ format: Schema.Number, body: Schema.Unknown }),
@@ -23,7 +23,7 @@ const savedClaims = (cut: Cut) =>
     key.startsWith("work/") ? claimsIn(decode(text).body) : [],
   );
 
-describe("a domain write's saved base (Persistence O3, O4; Records R16, R18)", () => {
+describe("a domain write's saved base (Records R16, R18)", () => {
   it("Records R16, R18: an adjust sent on version 1 keeps basedOn 1 in its saved head across a reload, and the restored doubt's re-send asks the server if-match 1", async () => {
     const { ledgerStory, teller, Teller, LedgerServer } = await import("../entities/ledger.ts");
 
@@ -81,8 +81,8 @@ const unobserved = draftStory("draft/saved-entry-unobserved")
   .advance("2 hours")
   .checkpoint("a day after ready");
 
-describe("restored unobserved entries (Persistence O4; Operations Entry store)", () => {
-  it("Persistence O4: a restored entry nothing observes starts its gcTime at ready: kept 35 hours after its save, 23 after ready, and gone a day after ready", async () => {
+describe("restored unobserved entries (Operations R12, I24)", () => {
+  it("Operations R12, I24: a restored entry nothing observes starts its gcTime at ready: kept 35 hours after its save, 23 after ready, and gone a day after ready", async () => {
     const run = await unobserved.run();
 
     expect(saved(run.checkpoints.ready)).toHaveLength(1);

@@ -1,4 +1,5 @@
-import { type Brand, Data, Option } from "effect";
+import { type Brand, Data, Option, Result } from "effect";
+import { RuntimeDefaults } from "./defaults.ts";
 import { Act } from "./evidence-of.ts";
 import type { RecordedWhy } from "./evidence.ts";
 import type { Persistence } from "./persist.ts";
@@ -161,6 +162,12 @@ export type Heard = Data.TaggedEnum<{ Unmapped: {}; Heard: {}; Refused: { refusa
 export const Heard = Data.taggedEnum<Heard>();
 
 /**
+ * One identity's run of failing endings of one operation: the canonical text of the input they
+ * ended for, and how many failed in a row. Never saved.
+ */
+export type Storm = { readonly input: string; readonly failures: number };
+
+/**
  * Each identity's owed rows, in the order they were owed. Only this module writes one.
  */
 export type Ledger = ReadonlyMap<string, ReadonlyArray<Owed>>;
@@ -190,6 +197,15 @@ export const IN_MAILBOX = {
   Kept: false,
   Held: false,
 } as const satisfies Record<Delivery["_tag"], boolean>;
+
+// The endings a storm counts: a call's own, decided or read as its outcome; never one a boot read
+// back or a placeholder.
+const STORMS = {
+  Decided: true,
+  Outcome: true,
+  ReadBack: false,
+  Placeholder: false,
+} as const satisfies Record<Origin["_tag"], boolean>;
 
 const isSaved = (row: Pick<Owed, "delivery">) => SAVED_DELIVERY[row.delivery._tag];
 
@@ -293,6 +309,39 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
     saved(row, Delivery.Waiting());
   };
 
+  // The run an ending extends or breaks: a failure or unknown for the run's input extends it, and
+  // reaching the count is told once; a success, a notSent, a cancel or another input breaks it.
+  const counted = (ending: Ending) => {
+    const key = actorKey(ending.actor);
+    const runs = tx.world().storms.get(key) ?? new Map<string, Storm>();
+    const operation = tx.machines.get(ending.actor.machine)?.operations.get(ending.operation);
+
+    const input = Option.flatMap(
+      Option.all([ending.input, Option.fromUndefinedOr(operation)]),
+      ([i, o]) => Option.map(Result.getSuccess(o.walk.input.text(i)), (c) => c.text),
+    );
+
+    const failing =
+      (ending.channel === "failure" || ending.channel === "unknown") &&
+      ending.reason !== "Cancelled";
+
+    const next = new Map(runs);
+
+    if (!failing || Option.isNone(input)) next.delete(ending.operation);
+    else {
+      const run = runs.get(ending.operation);
+      const failures = run?.input === input.value ? run.failures + 1 : 1;
+
+      next.set(ending.operation, { input: input.value, failures });
+
+      if (failures === RuntimeDefaults.turnStorm)
+        tx.act(Act.TurnStorm({ actor: ending.actor, operation: ending.operation, failures }));
+    }
+
+    if (next.size === 0) tx.drop("storms", key);
+    else tx.put("storms", key, next);
+  };
+
   const added = (ending: Ending, origin: Origin) => {
     const row: Owed = {
       ...ending,
@@ -333,6 +382,8 @@ export const makeLedger = (tx: Tx, persistence: Persistence) => {
       if (ending.channel === "unknown") return unheard.value.id;
       close(unheard.value, Closed.Recorded({ why: "replaced" }));
     }
+
+    if (STORMS[origin._tag]) counted(ending);
 
     return added(ending, origin);
   };

@@ -446,6 +446,26 @@ export const MESSAGES: { readonly [C in Code]: Wording<C> } = {
       `the work record ${where(path)} is held by no actor`,
       "Ensure its actor, or cancel the work from its owner.",
     ),
+  HoldWithoutRecord: (path, { name }) =>
+    said(
+      `the work record ${where(path)} holds ${name ?? "work"} whose actor's record was reset, so no saved actor owns it`,
+      "Ensure the actor: it starts fresh and hears what the work owes.",
+    ),
+  OldVersionActor: (path) =>
+    said(
+      `${where(path)} was saved under an earlier identity of its machine, whose name this build no longer reads`,
+      "Nothing to do: the bytes are kept; roll back to read them, or forget the scope to remove them.",
+    ),
+  RestoreMissingInput: (path, { name }) =>
+    said(
+      `a saved copy in ${where(path)} lacks ${name ?? "an input field"}, so it starts again from its host`,
+      "Give the new input field a default, or expect the copy to start fresh after this release.",
+    ),
+  NonDurableContextProvider: (path, { name }) =>
+    said(
+      `${where(path)} reads ${name ?? "a context provider"}, which is not saved, so nothing is saved while it is bound`,
+      "Declare the provider with persist: true, or do not persist the actor that reads it.",
+    ),
   ObligationCarried: (path) =>
     said(
       `the boot carries ${where(path)}'s work part unread`,

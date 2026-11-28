@@ -83,6 +83,8 @@ export type Act = Data.TaggedEnum<{
   WriteFailed: {};
   CleanupFailed: { ending: Option.Option<CleanupOf> };
   HoldForgotten: { actor: ActorId; operation: string; record: string };
+  TurnStorm: { actor: ActorId; operation: string; failures: number };
+  EndedWithWork: { actor: ActorId; work: "read" | "stream"; operation: string };
   Lane: {
     actor: ActorId;
     operation: string;
@@ -267,6 +269,8 @@ export const evidenceOf = (act: Act): ReadonlyArray<Evidence> =>
       Evidence.Issue({ code: "CleanupFailed", ending, slot: Option.none() }),
     ],
     HoldForgotten: (forgotten) => [Evidence.HoldForgotten(forgotten)],
+    TurnStorm: (storm) => [Evidence.TurnStorm(storm)],
+    EndedWithWork: (ended) => [Evidence.EndedWithWork(ended)],
     Reported: (report) => [Evidence.Reported(report)],
     Stale: (e) => [Evidence.Stale(e)],
     ContestedField: (e) => [Evidence.ContestedField(e)],

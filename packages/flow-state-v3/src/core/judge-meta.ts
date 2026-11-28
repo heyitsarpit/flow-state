@@ -234,6 +234,8 @@ const CARRIES_JUDGE_META = {
   Reported: false,
   HoldForgotten: false,
   SlowWork: false,
+  TurnStorm: false,
+  EndedWithWork: false,
   Finished: false,
   DiscardedOnRelease: false,
   DeliveryDenied: false,

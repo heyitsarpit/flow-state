@@ -232,6 +232,10 @@ export type Evidence = Data.TaggedEnum<{
   Reported: Reported;
   HoldForgotten: { actor: Who; operation: string; record: string };
   SlowWork: { work: "turn" | "capture"; input: Input["_tag"]; ms: number; budgetMs: number };
+  // An operation's endings for one input failed `RuntimeDefaults.turnStorm` times in a row.
+  TurnStorm: { actor: Who; operation: string; failures: number };
+  // An actor's end stopped live work of its machine: told once per machine and kind.
+  EndedWithWork: { actor: Who; work: "read" | "stream"; operation: string };
   DiscardedOnRelease: {
     actor: Who;
     store: Option.Option<string>;

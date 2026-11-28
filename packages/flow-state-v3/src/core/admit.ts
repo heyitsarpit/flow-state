@@ -80,6 +80,21 @@ const stampOfText = (text: string) =>
       : Option.none(),
   );
 
+// Whether the definition that wrote a key is not this build's, by its stamp.
+const otherStamp = (
+  machines: ReadonlyMap<string, Compiled>,
+  stored: ReadonlyMap<string, string>,
+  key: string,
+) => {
+  const compiled = Option.flatMap(parseKey(key), (k) =>
+    Option.fromUndefinedOr(machines.get(k.owner.machine)),
+  );
+
+  const stamp = Option.flatMap(Option.fromUndefinedOr(stored.get(key)), stampOfText);
+
+  return Option.isSome(compiled) && Option.isSome(stamp) && stamp.value !== stampOf(compiled.value);
+};
+
 // A record that failed to read is reported RecordShapeChanged when the definition that wrote it is
 // not this build's, by its stamp, and RecordUndecodable otherwise.
 // RETURN_TYPE: a ReportCode, so both codes widen to the evidence's union.
@@ -87,16 +102,20 @@ const failedCode = (
   machines: ReadonlyMap<string, Compiled>,
   stored: ReadonlyMap<string, string>,
   key: string,
+): ReportCode => (otherStamp(machines, stored, key) ? "RecordShapeChanged" : "RecordUndecodable");
+
+// A name that does not read under another definition's stamp is an old identity's: each key is
+// reported OldVersionActor, but a work key holding a lane, which is reported UnboundLane.
+// RETURN_TYPE: a ReportCode, whichever stamp decides it.
+const nameCode = (
+  machines: ReadonlyMap<string, Compiled>,
+  stored: ReadonlyMap<string, string>,
+  holdsLane: ReadonlySet<string>,
+  key: string,
 ): ReportCode => {
-  const compiled = Option.flatMap(parseKey(key), (k) =>
-    Option.fromUndefinedOr(machines.get(k.owner.machine)),
-  );
+  if (!otherStamp(machines, stored, key)) return "RecordUndecodable";
 
-  const stamp = Option.flatMap(Option.fromUndefinedOr(stored.get(key)), stampOfText);
-
-  return Option.isSome(compiled) && Option.isSome(stamp) && stamp.value !== stampOf(compiled.value)
-    ? "RecordShapeChanged"
-    : "RecordUndecodable";
+  return holdsLane.has(key) ? "UnboundLane" : "OldVersionActor";
 };
 
 // Each fate's one report code: a record this build does not read by design is kept, one of a
@@ -105,6 +124,7 @@ const failedCode = (
 const codeOf = (
   machines: ReadonlyMap<string, Compiled>,
   stored: ReadonlyMap<string, string>,
+  holdsLane: ReadonlySet<string>,
   key: string,
   fate: Fate,
 ): ReportCode =>
@@ -115,6 +135,8 @@ const codeOf = (
       if (why === "Newer" || why === "Orphan") return "RecordKept";
 
       if (why === "NotPersisted") return "RecordNotPersisted";
+
+      if (why === "Name") return nameCode(machines, stored, holdsLane, key);
 
       return why === "Foreign" ? "RecordUndecodable" : failedCode(machines, stored, key);
     },
@@ -177,7 +199,7 @@ const positionShare = (
 ) =>
   Result.match(resolvePosition(machines, compiled, named.actor, named.input, position.body, lazy), {
     onFailure: (q) => ({ ...nothing, kept: [[position.key, q]] }) satisfies Share,
-    onSuccess: ({ record, dropped, corruptBookmarks }) => {
+    onSuccess: ({ record, dropped, corruptBookmarks, missing }) => {
       // A stamp alone never makes a record dirty: the text is compared under its own stamp.
       const again = encodePosition(machines, compiled, record, position.shape);
       const same = Result.isSuccess(again) && Option.contains(position.text, again.success);
@@ -189,6 +211,13 @@ const positionShare = (
           code: "FieldDropped",
           record: position.key,
           reason: `dropped ${listed(dropped)}`,
+        });
+
+      if (missing.length > 0)
+        reported.push({
+          code: "RestoreMissingInput",
+          record: position.key,
+          reason: `restarted ${listed(missing)}`,
         });
 
       if (corruptBookmarks.length > 0)
@@ -203,7 +232,7 @@ const positionShare = (
         records: [record],
         reports: reported,
         dirty:
-          dropped.length === 0 && corruptBookmarks.length === 0 && same
+          dropped.length === 0 && corruptBookmarks.length === 0 && missing.length === 0 && same
             ? []
             : [[position.key, Mark.Actor({ actor: named.actor })]],
       } satisfies Share;
@@ -229,16 +258,53 @@ const carriedReport = (key: string, carried: Carried) =>
         },
       ];
 
+// How a group's position side read: restored, reset, or absent (none saved, or kept unread).
+type PositionRead = "live" | "reset" | "absent";
+
+// Held heads no restored actor owns: HoldWithoutRecord when the position was reset, else
+// UnboundLane.
+// RETURN_TYPE: a report list, so each branch's code widens to a ReportCode.
+const heldReport = (
+  key: string,
+  position: PositionRead,
+  heads: ReadonlyArray<string>,
+): ReadonlyArray<RecordReport> => {
+  if (heads.length === 0 || position === "live") return [];
+
+  if (position === "absent")
+    return [{ code: "UnboundLane", record: key, reason: "no actor record holds it" }];
+
+  return [
+    {
+      code: "HoldWithoutRecord",
+      record: key,
+      reason: `its actor's record was reset; held: ${heads.join(", ")}`,
+    },
+  ];
+};
+
 // A group's work: its lanes and rows, what it carries, reported, and its key marked when its saved
 // form changes; an identity whose position is restored is woken when owed.
 // RETURN_TYPE: a Share, so its pairs are typed as the admission joins them.
-const workShare = (compiled: Compiled, actor: ActorId, live: boolean, work: SavedWork): Share => {
+const workShare = (
+  compiled: Compiled,
+  actor: ActorId,
+  position: PositionRead,
+  work: SavedWork,
+): Share => {
   const read = resolveWork(compiled, actor, work.body, work.stepped);
 
-  const unbound: ReadonlyArray<RecordReport> =
-    read.lanes.length > 0 && !live
-      ? [{ code: "UnboundLane", record: work.key, reason: "no actor record holds it" }]
-      : [];
+  const heads = read.lanes.map(([, lane]) => {
+    const operation = compiled.operations.get(lane.operation);
+
+    const key = Option.flatMap(Option.fromUndefinedOr(operation), (o) =>
+      o.walk.keyText(lane.head.input),
+    );
+
+    return `${operation?.contract ?? lane.operation} ${Option.getOrElse(key, () => "")}`;
+  });
+
+  const unbound = heldReport(work.key, position, heads);
 
   return {
     ...nothing,
@@ -251,7 +317,7 @@ const workShare = (compiled: Compiled, actor: ActorId, live: boolean, work: Save
       ...droppedReport(work.key, read.droppedClaims),
     ],
     dirty: read.dirty || work.older ? [[work.key, Mark.Work({ actor })]] : [],
-    owing: read.rows.length > 0 && live ? [actor] : [],
+    owing: read.rows.length > 0 && position === "live" ? [actor] : [],
   };
 };
 
@@ -278,6 +344,14 @@ const byMachine = (machines: ReadonlyMap<string, Compiled>, key: string, fate: F
       return compiled.persist ? fate : Fate.Kept({ why: "NotPersisted", detail: "persist: false" });
     },
   });
+
+// The position side's read, from its share.
+// RETURN_TYPE: a PositionRead, so each branch's literal is one union.
+const positionOf = (position: Share): PositionRead => {
+  if (position.records.length > 0) return "live";
+
+  return position.kept.some(([, fate]) => Fate.$is("Reset")(fate)) ? "reset" : "absent";
+};
 
 // Stage 2 for one group: its machine first, then its name, then each side through the reference
 // table.
@@ -312,7 +386,7 @@ const groupShare = (
 
   const work = Option.match(group.work, {
     onNone: () => nothing,
-    onSome: (w) => workShare(compiled, actor, position.records.length > 0, w),
+    onSome: (w) => workShare(compiled, actor, positionOf(position), w),
   });
 
   const legacy: Share = {
@@ -353,6 +427,14 @@ export const admit = (
 ) => {
   const { groups, kept: settled } = structure(machines, stored);
 
+  const holdsLane = new Set(
+    groups.flatMap((group) =>
+      Option.toArray(group.work).flatMap((w) =>
+        Object.keys(w.body.lanes).length > 0 ? [w.key] : [],
+      ),
+    ),
+  );
+
   const share = groups
     .map((group) => groupShare(machines, lazy, settled, group))
     .reduce(joined, nothing);
@@ -361,7 +443,10 @@ export const admit = (
     [...settled, ...share.kept].map(([key, judged]) => {
       const fate = byMachine(machines, key, judged);
 
-      return [key, { fate, code: codeOf(machines, stored, key, fate) } satisfies Unread] as const;
+      return [
+        key,
+        { fate, code: codeOf(machines, stored, holdsLane, key, fate) } satisfies Unread,
+      ] as const;
     }),
   );
 

@@ -330,6 +330,18 @@ export type TraceViewEvent<
         readonly budgetMs: number;
       }
     | {
+        readonly kind: "turnStorm";
+        readonly actor: string;
+        readonly op: string;
+        readonly failures: number;
+      }
+    | {
+        readonly kind: "endedWithWork";
+        readonly actor: string;
+        readonly work: "read" | "stream";
+        readonly op: string;
+      }
+    | {
         readonly kind: "listRepair";
         readonly actor: string;
         readonly address: string;

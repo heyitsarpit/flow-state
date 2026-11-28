@@ -1,11 +1,11 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { plan } from "../../../fixtures/draft/app.ts";
-import { Document, DocumentMachine } from "../../../fixtures/draft/machines/document.ts";
-import { Docs } from "../../../fixtures/draft/server/docs.ts";
-import { documentStory } from "../../../fixtures/draft/stories/document.ts";
-import type { StoryRun } from "../../../src/host/testing/index.ts";
-import { actorRef } from "../../../src/index.ts";
+import { plan } from "../../fixtures/draft/app.ts";
+import { Document, DocumentMachine } from "../../fixtures/draft/machines/document.ts";
+import { Docs } from "../../fixtures/draft/server/docs.ts";
+import { documentStory } from "../../fixtures/draft/stories/document.ts";
+import type { StoryRun } from "../../src/host/testing/index.ts";
+import { actorRef } from "../../src/index.ts";
 
 // EndedWithWork (Host R23, I41): two documents opened while their loads are held, both left, past
 // the grace. Expected results: both end, each read is stopped, and one EndedWithWork names the

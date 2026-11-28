@@ -244,6 +244,7 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
   const read = new Map<AddressKey, Instance>();
   const schedules = new Map<string, ScheduleMap>();
   const dropped: Array<string> = [];
+  const missing: Array<string> = [];
   const corruptBookmarks: Array<string> = [];
 
   const depthOf = (address: Option.Option<Address>) =>
@@ -273,6 +274,15 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
     }
 
     const { slot, segments, memory } = found.value;
+
+    const lacking = slot.fragment[InternalsId].fields.filter(
+      (f) => Source.$is("Input")(f.source) && !(f.name in body.memory),
+    );
+
+    if (lacking.length > 0) {
+      missing.push(`${text} lacks ${lacking.map((f) => f.name).join(", ")}`);
+      continue;
+    }
 
     const leaf =
       body.state !== undefined && slot.fragment.states.get(body.state)?.children.length === 0;
@@ -306,7 +316,7 @@ const instancesOf = (compiled: Compiled, saved: Position["instances"]) => {
     });
   }
 
-  return { value: read, schedules, dropped, corruptBookmarks };
+  return { value: read, schedules, dropped, missing, corruptBookmarks };
 };
 
 // The id a read instance holds until its start mints one.
@@ -512,6 +522,7 @@ export const resolvePosition = (
             ...rootBookmarks.dropped,
           ],
           corruptBookmarks: [...rootBookmarks.corruptBookmarks, ...instances.corruptBookmarks],
+          missing: instances.missing,
         };
       }),
   });

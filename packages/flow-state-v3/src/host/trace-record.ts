@@ -237,6 +237,10 @@ const evidenceText = (evidence: Evidence) =>
       `hold forgotten ${operation} of ${actorKey(actor)}: ${record}`,
     SlowWork: ({ work, input, ms, budgetMs }) =>
       `slow ${work} ${input}: ${ms} ms, budget ${budgetMs} ms`,
+    TurnStorm: ({ actor, operation, failures }) =>
+      `turn storm ${operation} of ${actorKey(actor)}: ${failures} failing endings for one input`,
+    EndedWithWork: ({ actor, work, operation }) =>
+      `ended with work ${actorKey(actor)}: ${work} ${operation} stopped`,
     ListRepair: ({ actor, address, keys }) =>
       `list repair ${address} at ${actorKey(actor)}${listText("dropped", keys)}`,
     Exited: ({ actor, address, fragment, exit }) =>

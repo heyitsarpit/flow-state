@@ -38,18 +38,41 @@ export const How = Data.taggedEnum<How>();
 /**
  * What an actor's end does, by how: whether its incarnation is dropped and its record kept, what
  * its owed rows do (wait for the next start, close, or stay as the disposal left them), whether
- * its providers are released, and whether its mailbox is dropped.
+ * its providers are released, whether its mailbox is dropped, and whether stopping live work is
+ * warned of (`EndedWithWork`).
  */
 export const ENDS = {
-  Grace: { drops: true, keepsRecord: true, rows: "wait", releases: true, dropsMail: false },
-  Disposed: { drops: true, keepsRecord: false, rows: "wait", releases: true, dropsMail: true },
-  Forgotten: { drops: true, keepsRecord: false, rows: "close", releases: true, dropsMail: true },
+  Grace: {
+    drops: true,
+    keepsRecord: true,
+    rows: "wait",
+    releases: true,
+    dropsMail: false,
+    warns: true,
+  },
+  Disposed: {
+    drops: true,
+    keepsRecord: false,
+    rows: "wait",
+    releases: true,
+    dropsMail: true,
+    warns: false,
+  },
+  Forgotten: {
+    drops: true,
+    keepsRecord: false,
+    rows: "close",
+    releases: true,
+    dropsMail: true,
+    warns: false,
+  },
   RuntimeDisposed: {
     drops: false,
     keepsRecord: false,
     rows: "kept",
     releases: false,
     dropsMail: false,
+    warns: false,
   },
 } as const satisfies Record<
   How["_tag"],
@@ -59,6 +82,7 @@ export const ENDS = {
     readonly rows: "wait" | "close" | "kept";
     readonly releases: boolean;
     readonly dropsMail: boolean;
+    readonly warns: boolean;
   }
 >;
 

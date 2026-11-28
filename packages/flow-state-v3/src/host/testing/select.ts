@@ -321,6 +321,8 @@ const NAMES_EVENT = {
   Reported: false,
   HoldForgotten: false,
   SlowWork: false,
+  TurnStorm: false,
+  EndedWithWork: false,
   ListRepair: false,
   Exited: false,
   Called: false,

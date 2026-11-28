@@ -1,10 +1,10 @@
 import { Effect, Schema } from "effect";
-import { app, definition, Flow, machine, transaction } from "../../../../../src/index.ts";
-import { TransfersMachine } from "../../../../../fixtures/transfers/machines/transfers.ts";
+import { app, definition, Flow, machine, transaction } from "../../../../src/index.ts";
+import { TransfersMachine } from "../../../../fixtures/transfers/machines/transfers.ts";
 import {
   EagerTransfersMachine,
   PatientTransfersMachine,
-} from "../../../../../fixtures/transfers/pending/guards.ts";
+} from "../../../../fixtures/transfers/stories/guards.ts";
 
 // The bank's transfer forms beside its account, and a release whose own failure tag spells a Flow
 // reason. `flow check` warns of the eager form's decline handler alone (AsksForever): the patient

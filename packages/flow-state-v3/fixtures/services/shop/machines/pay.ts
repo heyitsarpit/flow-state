@@ -171,7 +171,8 @@ const withCard = ({
  *
  * The real machine's 3-D Secure alternatives (a `requires_action` intent, which goes to its
  * CHALLENGE state) are outside this subset; each keeps its place, its guard and its actions and
- * stays, so every other alternative's place matches the real Pay's.
+ * stays, so every other alternative's place matches the real Pay's. A paid checkout ignores
+ * another pay, as the real one shows no pay button once paid.
  */
 export const PayMachine = machine(Pay, ({ S, E, O }) => ({
   default: S.IDLE,
@@ -418,6 +419,7 @@ export const PayMachine = machine(Pay, ({ S, E, O }) => ({
           }),
         },
         Done: { target: S.IDLE },
+        PayRequested: {},
       },
     },
     STUCK: { on: { CheckAgain: { target: S.UNSURE } } },

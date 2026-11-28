@@ -25,6 +25,8 @@ const ISSUE_KINDS = new Set<string>([
   "listRepair",
   "holdForgotten",
   "slowWork",
+  "turnStorm",
+  "endedWithWork",
   "reported",
 ]);
 
