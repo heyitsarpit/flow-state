@@ -468,6 +468,43 @@ tasks
             and answers out of issue order (new rule); rejected one connection per build (R16 by design), the unbounded
             load and the hung write (existing rules). Fixture sweep: shop and draft quota already expressible, built as
             guards; the slow read is the second tab behind a held write.
+        comment     2026-11-28T11:27:37Z
+            Requirements review (reviewing lead): ISSUES, 6 blocking. The 11 reds fail for the stated reasons
+            (FLOW_PENDING=1, re-run); pins compile, none under @ts-expect-error; lint clean.
+            - B1 tests/pending/adapters/indexeddb.test.ts:240-294 (RQ19) asserts only answer order, never that the first
+              batch lands: an adapter that refuses every call `closed` once Closed passes, which is R19's own wrong
+              ending (an acknowledged head ends NotSent while it landed). Assert the first exit succeeds and its
+              records load.
+            - B2 indexeddb.test.ts:316-326 (RQ20) asserts only that ready and dispose finished. I34's report at
+              `storageSilent` and ready's RuntimeDisposed are unasserted, so an open moved into the load but outside the
+              silence watch passes. Assert both.
+            - B3 I31's death half and T10's "remount after a death" have no check. Story words now write the queue
+              through testing/run.ts, whose Tab outlives a reload, so a queue kept on the Tab replays after a reload (a
+              doubled ending). Add a shop Story: adds queued on a booting tab, that tab reloads before the release, and
+              the next boot's cart has none of them.
+            - B4 booting-tab.test.ts:14 filters out `l1`, so R18's "a restored ending runs before a queued send" (I30's
+              first clause) is never checked: a drain before the Boot step that loses the restored line passes. Assert
+              the exact lines from Records' restore plus R18.
+            - B5 RQ14 is unwritten: a second `layerMemory()` boots empty, and a dying write keeps the draft. Both can be
+              written today (Fake.storage.layer, a failing Store Layer like gatedStore). Acceptance A3 requires each
+              scenario to be checked before the build.
+            - B6 Real resources: the requirements name no real D1 run, though A1 requires D1 in real Safari, and
+              store.browser.test.ts:45 claims D1 but has no D1 case. Name the close run (a bfcache batch refused
+              `aborted`: Safari by hand per RESULTS section 1, or WebKit if it can) and a real blocked open, or record
+              why the stand-in is the only evidence.
+            - Nits: Host T10's wrong ending names Checkout/AddLine, but the test uses renames, so fix T10. Ready failing
+              (BootFailed) is unreached. boot-queue.test.ts:246 should assert RuntimeDisposed. RQ17 leaves its reason
+              unasserted. "step 13" sits in test comments (shop/storage.test.ts:7, draft/storage.test.ts:5,
+              booting-tab.test.ts:7); drop it and the "Today" lines at promotion. PT8's tsconfig line is stale
+              (public-types.md:135). boot-queue.test.ts:281 uses a `_tag` if-chain. The drains wait on
+              wall-clock pauseMs.
+            - Orchestrator's calls hold. Fake.storage.layer is entry(layerMemory) with F's type, so the pins check the
+              same function until the route switch. B3 and B5 need no new Fake word.
+            - Sidecars: spec-checker 13 findings (4 accepted into B1-B5, 3 changed into nits, 6 rejected). Adversary 18
+              (3 accepted into B2, B3, B6, 6 changed into nits, 9 rejected). Rejected: Opening and Making cells nothing
+              can reach (no connection yet; requests are made synchronously); the fence reason (abort gives fenced, D1
+              complete gives aborted, the retry fences); the open-at-build gap (that is RQ20's red); no per-word ending
+              on a drop (send returns void, and ready's failure is the report).
     T49
         title       Inspection and the flow-state/inspect route
         status      draft
