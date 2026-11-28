@@ -677,3 +677,8 @@ note 2026-11-28T15:13:51Z
 note 2026-11-28T15:13:52Z
     @task.V3.T48 done: close re-review PASS (a7ddf8b19); page T48-lazy-features. Next slice: @task.V3.T172 (Operations
     claims).
+
+note 2026-11-28T16:31:45Z
+    @task.V3.T172 requirements committed (d3ba01e47): Operations R16-R19, 15 claims, 20 reds; a stale give-up cancels
+    the next push today. Orchestrator ruled 5 calls on T172; handler/guard design-or-cut goes to the user. Review
+    started.

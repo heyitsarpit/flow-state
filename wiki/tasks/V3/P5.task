@@ -1586,6 +1586,24 @@ tasks
               (`push.Attempt` today); Q23 handler/guard cut or design; the DuplicatePlacement vs Streams call above; the
               catalog matrix claims `CancelMissed` used in 4 apps, built nowhere; UserClosure vs `Defect` on a
               throwing select.
+        comment     2026-11-28T16:31:23Z
+            [decided: agent orchestrator 2026-11-28] The notSent: mapper receives a Flow.NotSent value tagged by _tag,
+            as @plan.Operations says and Operations R17 makes it a value; the 62 fixture mappers move in the build. Why:
+            one ending shape. Reverse: keep { why }.
+        comment     2026-11-28T16:31:24Z
+            [decided: agent orchestrator 2026-11-28] A write handle's Attempt Schema is named push.Attempt
+            (handle.Attempt). Why: locality, the Schema sits on the handle it decodes for. Reverse: a top-level export.
+        comment     2026-11-28T16:31:24Z
+            [decided: agent orchestrator 2026-11-28] DuplicatePlacement holds as the Plan says: player's
+            SpeakerMonitorMachine moves to one placement (or a keyed .each) in the build, keeping its shared-session
+            Story if a valid shape expresses it, else recording it as left. Why: the check guards double sessions.
+            Reverse: exempt the fixture.
+        comment     2026-11-28T16:31:25Z
+            [decided: agent orchestrator 2026-11-28] A select that throws reports UserClosure, as the Plan says, in
+            T172's build with a Story. Why: user code failing is a UserClosure, not a Flow defect. Reverse: keep Defect.
+        comment     2026-11-28T16:31:25Z
+            [decided: agent orchestrator 2026-11-28] The fixture catalog's CancelMissed rows read pending T172 until the
+            build lands, then built. Why: the catalog claimed a code built nowhere. Reverse: none.
 
     T173
         title       Runtime and boot guards
