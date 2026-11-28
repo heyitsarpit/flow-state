@@ -956,3 +956,8 @@ note 2026-11-28T00:37:02Z
 note 2026-11-28T00:46:30Z
     @spec.Streams state table: a restartAt mid-repair replays the buffer past the new `at`; an overflowed buffer repairs
     again on a proof or restartAt (@task.V3.T25).
+
+note 2026-11-28T01:15:54Z
+    @spec.EntityStore: one step order (store first, ending after) and state tables for queues, forced repair, marks,
+    repair chains and listen frames; frames apply in their landing step; forget gives marks up; Q7 (yield) open for the
+    user (@task.V3.T24).

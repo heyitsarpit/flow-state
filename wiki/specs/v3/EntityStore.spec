@@ -94,17 +94,21 @@ requirements
                 (one/unorderedList/orderedList/serverRankedList/derived/alsoChanges) when before-after evaluation does
                 not stay definitely unchanged. Repair responses update copies and mark downstream affected answers stale
                 without scheduling secondary repairs (zero cascade). Active repairs bound to
-                RuntimeDefaults.repairSlots (4, Q6); paged chains rebuild atomically 1..P in one slot and settle early 
-                if
-                page k < P returns nextCursor === null.
+                RuntimeDefaults.repairSlots (4, Q6); paged chains rebuild atomically 1..P in one slot and settle early
+                if page k < P returns nextCursor === null. Each answer has one repair in flight and at most one
+                trailing refetch; a matching change mid-rebuild restarts the chain from page 1; a failed page keeps
+                the previous chain, stale with the failure; an interrupted page is no failure (`RepairChainTable`).
 
     R9  Forced repair, uncertain/quiet marks, and guarded proof
         source  @plan.EntityDomains.O1.
         must    Unknown write endings keep live predictions (until reload or forced repair), hold the record queue, mark
                 claimed records uncertain per Attempt, and force one coalesced prioritized repair without timers (asking
-                up to RuntimeDefaults.forcedRepairMaxAsks = 3 before RepairOverdue). Released, ignored, or yielded
-                unknowns free the queue and demote uncertain marks to quiet on a subsequent read or frame; quiet marks
-                persist until Attempt retry succeeds or guarded proof strictly exceeds basedOn.
+                up to RuntimeDefaults.forcedRepairMaxAsks = 3 before RepairOverdue). An interrupted ask (pagehide,
+                disposal) is not a failed ask; a record with no carrier settles its forced repair at once. Released,
+                ignored or forgotten unknowns free the queue and give the mark up; a read or repair asked at or after
+                the give-up, or a later success carrying every field, makes it quiet, and a frame demotes nothing;
+                quiet marks persist until guarded proof strictly exceeds basedOn. Every row is in `RecordQueueTable`,
+                `ForcedRepairTable` and `MarkTable`.
 
     R10  Stream listen batches, unechoed doubt, and gap handling
         source  @plan.EntityDomains.O1.
@@ -113,7 +117,9 @@ requirements
                 (dropping only the offending delta frame with VersionRequiredOnDelta and Act.InvalidUpdate without
                 requiring ActorId), drop whole batches on mapper throw (Act.InvalidUpdate + Defect), apply Entity.row
                 omitted-field removals and Entity.delete frames, track unechoed doubt via schemaEquivalence, and cover
-                Unproven, Lost, Reset, End, and Release gaps.
+                Unproven, Lost, Reset, End, and Release gaps. A batch and a gap apply in the core step the chunk or
+                gap lands, positioned there, never through a host round trip; a session failure is an End gap and a
+                listener's close a Release gap (`ListenTable`).
 
     R11  Internal version comparator, SSR hydrate merge, and lazy domain admission
         source  @plan.EntityDomains.O3, @plan.ServerRendering.O3, @plan.ServerRendering.O5, @plan.LazyFeatures.O2,
@@ -202,6 +208,14 @@ open
         Why: prevents single-slot starvation across multi-panel boards while bounding wire repair traffic cleanly.
         Reverse: serialize all repairs with `repairSlots = 1`.
         outcome  A: `RuntimeDefaults.repairSlots = 4`, `RuntimeDefaults.forcedRepairMaxAsks = 3`.
+
+    Q7  **An unbound sent hold yields to a waiting write?** [open: 2026-11-28; recommend A] @plan.EntityDomains.O1 says 
+        an unbound sent hold (a `Held` lane of an identity no live actor binds) yields once
+        a ready write waits behind it on a record: released, `unknown { Abandoned }` parked for whoever adopts the
+        identity, its mark given up. The Spec said nothing, so a waiter behind an overdue forced repair waits until
+        news. A: yield as the Plan says (new reason `Abandoned`). B: no yield; the waiter waits for the forced repair
+        or news. Recommended: A, since B can stall a live actor's write behind a forgotten identity. Until decided,
+        `RecordQueueTable` has no yield row, I12 reads as written, and the requirements pin neither reading.
 
 model
     WorldAdditions = pure EntityStore state, nested indexes, and Mark.Entity extensions in World
@@ -296,6 +310,7 @@ model
             Held: {
                 attempt: AttemptId; owner: ClaimOwner; fields: ReadonlyArray<string>;
                 basedOn: Option<unknown>; repairedEpoch: number;
+                givenUpAt: Option<number>; // the world.counter position of a release, ignore or forget
             };
             Quiet: {
                 attempt: AttemptId; owner: ClaimOwner; operation: string; contract: string;
@@ -339,8 +354,10 @@ invariants
         records store only ordered EntityKeys, pagination cursor, and freshness metadata. [@R1, @R14]
 
     I2  Claims live exclusively inside Head.claims (zero claims in DisplacedAttempt per Q2) and world.claimsByRecord is 
-        strictly derived from active live Heads + dormantClaims; removing, superseding, cancelling, leaving, or
-        forgetting any Head clears its claims in the same step. [@R2, @R5]
+        strictly derived from active live Heads + dormantClaims + the claims of a head released while its forced
+        repair runs (kept in memory until that repair settles, as @plan.EntityDomains.O1 says a release removes
+        nothing); removing, superseding, cancelling, leaving, or forgetting any Head clears its claims in the same
+        step. [@R2, @R5]
 
     I3  No persisted SavedEntity or SavedClaim field escapes EntityRefRows: exhaustive type key mapping over RefMapsOf 
         rejects unmapped schema fields at compile time, and cells use strictly Records.spec Cell members. [@R3]
@@ -374,10 +391,11 @@ invariants
          RuntimeDefaults.repairSlots (4); paged chain rebuilds run pages 1..P sequentially in one slot, settle early on
         nextCursor === null, and swap atomically. [@R8]
 
-    I12  Bounded forced repair and persistent uncertainty: unknown write holds hold RecordQueue strictly until boot or 
-         turn forced repair settles (never releasing if slot-0 is actively WaitRecord or !Phase.$is("Held")(head.phase)
-        — Acknowledging/Unsent/Withdrawing/Recapturing/Resending/OnWire/Cancelling), ask up to forcedRepairMaxAsks (3)
-        before RepairOverdue, and clear only on retry or guarded proof past basedOn. [@R9]
+    I12  Bounded forced repair and persistent uncertainty: unknown write holds hold RecordQueue until boot or turn 
+         forced repair settles, or the head is released or forgotten (`RecordQueueTable`) (never releasing if
+        slot-0 is actively WaitRecord or !Phase.$is("Held")(head.phase) — Acknowledging/Unsent/Withdrawing/
+        Recapturing/Resending/OnWire/Cancelling), ask up to forcedRepairMaxAsks (3) before RepairOverdue,
+        and clear only on retry or guarded proof past basedOn. [@R9]
 
     I13  Version enforcement on StreamListen: Entity.delta without valid runtime version drops only that delta frame 
          (never partial fields) emitting VersionRequiredOnDelta + Act.InvalidUpdate without requiring ActorId; mapper
@@ -443,8 +461,8 @@ operations
                   persisted only inside Lane.queue; computes initial predicts overlay isolating per-field throws
                   (PredictionFault + Uncomputed fallback) and top-level throws (no overlay, still dispatches); on
                   front of ALL targets rebases valid targets, sets started, persists Ack with Head.claims, enters
-                  Phase.OnWire, and creates UnechoedWrite trackers (writeSeq := tx.mintPosition() from world.counter)
-                  for unversioned targets.
+                  Phase.Acknowledging, then Phase.OnWire when the Ack lands, and creates UnechoedWrite trackers
+                  (writeSeq := tx.mintPosition() from world.counter) for unversioned targets.
         fails     NotSent { ModuleDisabled } if storeDisabled; emits PredictionFault/Defect without blocking write.
 
     settleWrite(attempt, channel, ending, landedAt)
@@ -460,6 +478,10 @@ operations
                   3. Unknown (including Cancelling -> Answered with unknown Cancelled): keeps Held mark + live
                   predictions, holds RecordQueue, schedules prioritized coalesced forced repair via requestForcedRepair
                   (skipping new ForcedRepair Lookup when Life.Disposing is active).
+                  4. Every ending runs in `EntityStepOrder`: the store's effects first, the machine's ending after.
+                  A predicted field a success does not carry stays unconfirmed and schedules one confirming read (an
+                  affected answer already refetching, else the loader, else the first active answer carrying it, in
+                  canonical order); with no carrier the prediction ends and the field is dropped.
         fails     InvalidUpdate / Defect on schema mismatch; sets storeDisabled if store invariant fails.
 
     applyReadResponse(answerKey, input, result, isRepair, isPagedStep, askedAtSeq, landedAt)
@@ -475,7 +497,8 @@ operations
                   Failure(other): preserves previous stale answer; forcedRepair increments ask count -> RepairOverdue.
 
     applyListenBatch(listenerId, scopeKey, frames, now)
-        requires  active StreamTarget.StoreListen registration.
+        requires  active StreamTarget.StoreListen registration; called by `core/stream-deliver.ts` inside the step
+                  the chunk lands (no `Command.DeliverStoreBatch` round trip).
         ensures   runs pure mapping inside Result.try; throws or undeclared entity drop whole batch (Act.InvalidUpdate +
                   Defect); missing Entity.delta version drops only offending delta frame whole (VersionRequiredOnDelta +
                   Act.InvalidUpdate); Entity.row sets omitted non-PK optional fields confirmed absent; enforces
@@ -484,7 +507,9 @@ operations
                   indexed field whose before/after value is unknown.
 
     applyListenGap(listenerId, scopeKey, kind, now)
-        requires  kind in { Unproven, Lost, Reset, End, Release }.
+        requires  kind in { Unproven, Lost, Reset, End, Release }, called inside the step the gap lands; a session
+                  failure (`Closed`, `Silent`, `Flapping`, `Defect`, `Interrupted`, a declared failure) arrives as
+                  End and a listener's close as Release (`ListenTable`).
         ensures   resolves covered answers via .covers({ record, input }) over confirmed + live predictions + Maybe or
                   delivered keys; on Unproven/Lost/Reset marks covered non-PK fields unconfirmed until post-gap read
                   lands and suspends Quiet mark hiding during open gap; enqueues subscribed answers in repairQueue and
@@ -498,15 +523,18 @@ operations
     disposeEntityStore(phase)
         requires  disposal.ts#started() (Life.Disposing) or disposal.ts#end() (Life.Disposed).
         ensures   1. started(): stops new ForcedRepair Lookups, clears RepairHeap (repairQueue), and clears
-                  Alarm.CollectEntity — preserving world.entities / claimsByRecord / recordQueues / marksByRecord so
-                  OnWire writes can still settle during Life.Disposing.
+                  Alarm.CollectEntity — preserving world.entities / claimsByRecord / marksByRecord and the
+                  recordQueues entries of sent heads so OnWire writes can still settle during Life.Disposing (every
+                  unsent head ended NotSent { Disposed } as disposal started, so none is promoted later).
                   2. end(): clears world.entities, claimsByRecord, claimsRev, recordQueues, marksByRecord,
                   forcedRepairs, repairInFlight, unechoed, derived answer indexes, and dormant stashes.
 
     forgetActor(actor)
         requires  Forget(actor) executes via incarnations.dispose(actor, true).
-        ensures   drops actor domain lanes + removes claimsByRecord, recordQueues, marksByRecord, and dormantClaims
-                  owned by actor, popping woken slot-0 waiters safely.
+        ensures   drops actor domain lanes + removes claimsByRecord, recordQueues and dormantClaims owned by actor,
+                  popping woken slot-0 waiters safely; each `Held` mark of the actor is given up, never deleted
+                  (`MarkTable`) [decided: agent requirements 2026-11-28]. Why: deleting it showed a record whose write
+                  may have applied as certain. Reverse: delete the actor's marks with its lanes.
 
     retargetHeldLane(oldOwner, newOwner)
         requires  lane adoption transfers a Held lane between actors.
@@ -572,6 +600,183 @@ algorithm
             attemptId); coalesce one prioritized forced repair per target EntityKey holding RecordQueue until forced
             repair settles.
 
+    EntityStepOrder = one order for every store input in one core step (owner: `core/entity-store.ts`)
+        [decided: agent requirements 2026-11-28]. Why: nothing owned the order, so a success whose handler commits
+        on the same record could predict over the old base and jump a waiter. Reverse: route the ending first.
+        Inputs: a write's ending, a read's response or failure, a listen batch or gap, a forced repair's answer,
+        a boot or adoption install; each input is its own step, so two writes settle in two steps. Within the step,
+        in this order:
+        1. Judge and install confirmed fields and tombstones (`EntityVersionJudge`), consolidating deltas per record.
+        2. Retire what the input ends: confirmed fields retire older claims per record; a settled Attempt's claims
+            go; a predicted field the success does not carry stays unconfirmed and schedules its confirming read.
+        3. Pop the record queues the input frees, then promote waiters in ascending `mintSeq`; each promoted waiter
+            rebases (`MultiRecordQueueRebase`) and runs `predicts` over the base step 1 left, and its Ack with
+            `Head.claims` is written by this step's capture.
+        4. Marks: clear, give up, demote and prove (`MarkTable`) against the base step 1 left; a frame may prove a
+            quiet mark but demotes nothing.
+        5. Repairs: match deltas for the pre-prediction and at-settlement bases, push `RepairHeap` in canonical order,
+            request or settle forced repairs (`ForcedRepairTable`).
+        6. Route the write's ending to its machine. Moves its handler makes (commit, retry, cancel, leave, forget)
+            run after steps 1-5, see the new base, and join record queues behind every waiter step 3 promoted.
+        7. One capture and one publication carry steps 1-6; no persisted or published cut shows a part of them.
+        Case: A (card c1 at revision 4) succeeds with revision 5; W, another actor's write, waits behind A; A's
+        success handler commits B on c1. Ending first: B predicts over revision 4 and may be sent before W with
+        `ifMatch: 4`, ending in a conflict. Store first: W rebases to 5 and goes, B joins behind W. Store first.
+
+    RecordQueueTable = a domain write's head across its record queues (owner: `core/entity-store.ts`; the lane owns
+        `Phase`) [decided: agent requirements 2026-11-28]. Why: the rows were spread over prose and some inputs had
+        none. Reverse: none wanted; a row that proves wrong is fixed here.
+        State                     Input                                 Next / store effect
+        Draft (in `lane.queue`)   heads its lane                        WaitRecord, or Acknowledging when first in
+            every target; joins each target queue in canonical order; `predicts` over the base (not persisted).
+        Draft                     heads its lane, `storeDisabled`       ends NotSent { ModuleDisabled }; joins nothing.
+        Draft                     cancel / supersede / leave / forget   the lane's ending; it holds no store state.
+        Draft                     reload / disposal start               NotSent { Restored } / { Disposed } by the lane.
+        Draft / WaitRecord        `storeDisabled` set                   ends NotSent { ModuleDisabled } in that step;
+            entries popped. A sent head ends by its lane; the store records nothing more for it.
+        WaitRecord                first in every target                 Acknowledging; rebase, re-run `predicts`, Ack
+            with `Head.claims`.
+        WaitRecord                supersede / cancel / leave            removed (Superseded / NotSent { Cancelled } /
+            the lane's leave); entries popped, claims gone, no repair, waiters promoted.
+        WaitRecord                forget / disposal start               removed as the lane's forget or NotSent
+            { Disposed } says; entries popped, claims gone.
+        WaitRecord                reload                                its saved queued `rest` ends NotSent
+            { Restored } (`Records` Lanes and rows); nothing of it is in the store.
+        Acknowledging             Ack lands                             OnWire; `UnechoedWrite` per unversioned target.
+        Acknowledging             Ack refused                           NotSent { StorageFailure }; claims gone,
+            entries popped, waiters promoted, no repair.
+        Acknowledging             pagehide                              unchanged; the edge's capture rules land or
+            refuse the Ack (Host), then the row above applies.
+        Acknowledging             reload                                what the store holds decides: the Ack not
+            landed restores the earlier capture (a queued `rest`: NotSent { Restored }); landed: as OnWire.
+        OnWire                    pagehide                              unchanged; the queue stays held until the
+            parked ending settles when the page resumes (pageshow or a public call) or leaves.
+        OnWire                    reload                                `hold: "Out"` restores Held with unknown
+            { Restored } (`Records` Lanes and rows); then the Held reload row.
+        OnWire                    success                               removed; `EntityStepOrder`.
+        OnWire                    definite failure / NotSent            removed; predictions and claims gone, no repair.
+        any phase                 the lane ends or keeps the Attempt    the row of the ending the lane gives (cancel,
+            on cancel, leave, forget, disposal                          leave, forget, disposal): a never-sent end
+            (NotSent { Cancelled }, Superseded) pops at once; Cancelling holds the queue until its call answers, and
+            an answer of unknown { Cancelled } takes the unknown row; a sent head a forget or disposal leaves
+            settling keeps its entries until its ending. Store effects follow the Attempt's ending, never the channel.
+        OnWire                    unknown (any reason)                  Held, slot-0 hold: live predictions kept, a
+            `Held` mark per Attempt, forced repair requested (none while `Life.Disposing`).
+        Held (hold)               forced repair settles                 Held; each target's queue is released when
+            its slot 0 is this `Held` head, and stays held otherwise (I12); predictions end, the claim stays for the
+            mark and the saved head.
+        Held (hold)               forced repair fails                   unchanged; `ForcedRepairTable`.
+        Held                      retry, first in every target          Recapturing (its Ack), Resending, then OnWire;
+            no prediction, no rebase; a running forced repair settles without releasing the queue.
+        Held                      retry, behind another holder          waits in the queue; sent when first, no
+            prediction, no rebase (a sent write is never rebased).
+        Held                      release / ignore / a cancel's end     head removed; entries freed at once; the mark
+            is given up; its claims stay in memory and predictions end with the forced repair if it still runs
+            (I2); its `UnechoedWrite` count drops and the entry clears when the given-up mark's read lands.
+        Held                      forget                                lane dropped (`HoldForgotten`); claims gone,
+            entries freed, the mark given up, never deleted; `UnechoedWrite` as release.
+        Held                      reload                                restored (`MultiRecordQueueRebase`): restored
+            claim, `Held` mark, one coalesced forced repair holding the queue until it settles.
+        Held (dormant identity)   boot, not adopted                     a dormant claim: uncertain on its record (I7)
+            but holds no queue and asks no repair; at adoption it is restored as the reload row says.
+        any                       disposal end                          cleared with the World.
+        No row yields an unbound hold to a waiter until Q7 is decided.
+
+    ForcedRepairTable = `world.forcedRepairs` per record (owner: `core/entity-store.ts`)
+        [decided: agent requirements 2026-11-28]. Why: interrupted asks counted as failures (three pagehides gave a
+        false `RepairOverdue`), and a record no answer carries held its queue forever. Reverse: count every settled
+        ask; hold until news.
+        State              Input                                         Next / effect
+        absent             an unknown on the record, a restored unknown  Asking { asks: 1 }: one prioritized Lookup
+            through an affected answer, else the loader, else the first active answer carrying the record.
+        absent             as above, no carrier                          absent: settles at once without a Lookup;
+            the queue is released, predictions end, the touched fields are dropped so the next reader fetches; the
+            mark stays.
+        Asking { n }       the Lookup places the record                  absent; base updated; held queues released
+            per `RecordQueueTable`; ask count reset.
+        Asking { n }       the Lookup fails, n < forcedRepairMaxAsks     Asking { n + 1 }: asked again.
+        Asking { n }       the Lookup fails, n = forcedRepairMaxAsks     Overdue; `RepairOverdue`; hold and mark stay.
+        Asking { n }       the Lookup is interrupted (pagehide)          Asking { n }; asked again when its parked
+            ending settles as the page resumes; not a failed ask.
+        Asking / Overdue   another read asked after the unknown places   absent, as its own Lookup placing it would;
+            the record                                                   the ask count resets.
+        Asking { n }       news (below)                                  unchanged: news joins the running ask.
+        Overdue            news                                          Asking { asks: 1 }.
+        any                `Life.Disposing`                              no new Lookup; a running one may settle;
+            the saved `Held` head restores it at the next boot.
+        any                disposal end                                  cleared.
+        News: a new unknown on the record (a re-send's StillUnknown included), a give-up that leaves a mark, an
+        answer the store cannot place, a newer value landing past a running repair, a reload's restored unknown.
+
+    MarkTable = `world.marksByRecord` per record and Attempt (owner: `core/entity-store.ts`)
+        [decided: agent requirements 2026-11-28]. Why: R9 let a frame demote a given-up mark, which the Plan forbids,
+        and forget deleted marks. Reverse: none wanted.
+        State                   Input                                          Next
+        Held                    its own Attempt succeeds                       removed.
+        Held                    a read, forced repair, failure, StillUnknown,  unchanged.
+            a later write's success, a frame, time.
+        Held                    release, ignore, a cancel's end, forget        Held { givenUpAt: now }: uncertain, and
+            asks one read (a running forced repair serves).
+        Held { givenUpAt: s }   a read or repair asked at or after s lands,    Quiet: unconfirmed on the fields its
+            or a later success (landing order) carrying every field            prediction touched.
+        Held { givenUpAt: s }   a frame                                        unchanged.
+        Quiet                   guarded proof (version strictly past basedOn,  removed.
+            on its targets, or a later success of the contract with the same business keys).
+        Quiet                   an equal version, a refusal                    unchanged.
+        Quiet                   a live `.covers` session, no open gap, filter  hidden, not ended; a removal is never
+            reading no field the write changed                                 hidden; an open gap shows it.
+        Held                    reload                                         rebuilt from the saved `Held` head.
+        Held { givenUpAt }, Quiet  reload                                      gone: no saved shape holds a mark
+            (Q1, Q2), and restored records start stale while covered answers with subscribers refetch (restore).
+        any                     disposal end                                   cleared.
+
+    RepairChainTable = one answer's repair (owner: `core/entity-store.ts`) [decided: agent requirements 2026-11-28].
+        Why: R8 said nothing of a change or a failure mid-rebuild, or of a second request. Reverse: none wanted.
+        State                   Input                                          Next / effect
+        idle                    a repair is due                                Running when a slot is free, in
+            `RepairHeap` order (I11).
+        Running                 a repair is due again (not a paged matching    one trailing refetch, started when the
+            change)                                                            running one settles (never two).
+        Running                 its response, or page P, lands                 idle, chain swapped; then the trailing
+            refetch if one is due.
+        Running (paged)         a matching change before page P lands          restart from page 1; the old chain
+            stays served stale.
+        Running (paged)         page k < P answers `nextCursor: null`          settle: swap pages 1..k, drop k+1..P.
+        Running                 a page or response fails                       idle; the previous chain stays, stale
+            with the failure; then the trailing refetch if one is due.
+        Running                 a page is interrupted (pagehide)               restart from page 1 when its parked
+            ending settles; not a failure.
+        Running                 the answer's last subscriber leaves            idle; marked stale.
+        any                     `Life.Disposing`                               `RepairHeap` cleared; no new page.
+
+    ListenTable = a `StoreListen` batch or gap against the store (owner: `core/entity-listen.ts`)
+        [decided: agent requirements 2026-11-28]. Why: batches reached the store by a host command and a later
+        input, so a frame was positioned after reads it preceded, and failure and close reasons had no row.
+        Reverse: keep `Command.DeliverStoreBatch` with the landing step's position carried in it.
+        Case: an unversioned frame (title "B") lands at step N; a `.one` read asked at N+1 lands at N+2 with "C";
+        through the host the frame applies at N+3, positioned after the read, and shows "B". In the core at N, the
+        read started after it and "C" stands. In the core.
+        Record state            Frame                                          Effect
+        absent                  `Entity.delta` / `Entity.row`                  Present, unheld (GC after
+            entityGcTime), so a lookup started before it cannot install an older field.
+        absent                  `Entity.delete`                                versioned: Tombstone at its version;
+            unversioned: an in-memory tombstone only while lookups started before it are in flight.
+        Present                 delta / row / delete                           `EntityVersionJudge`; deltas match.
+        Tombstone               any                                            the tombstone guard (`judgeField` 1).
+        claims live             any                                            base updated, predictions replayed over
+            it; no repair from predictions.
+        forced repair Asking    a newer value                                  news: joins the running ask.
+        paged repair Running    a matching change                              `RepairChainTable` restart.
+        unversioned, unechoed   differs from the write                         doubted, not applied; one confirming
+            read is scheduled (`UnechoedWrite`).
+        unversioned, unechoed   equal to the write (`schemaEquivalence`)        applied; the echo clears the doubt.
+        gap open (Unproven)     any                                            applied; covered fields stay unconfirmed
+            until a read asked after the gap lands on that record; a second gap moves the bar to itself.
+        Gap: Unproven / Lost / Reset mark covered non-key fields unconfirmed and suspend Quiet hiding; End and Release
+        mark nothing; each refetches covered answers with subscribers and marks the rest stale. A session failure
+        (`Closed`, `Silent`, `Flapping`, `Defect`, `Interrupted`, a declared failure) is End; a listener's close is
+        Release. A hidden page is no store state: the store applies what the session delivers, when it delivers it.
+
 composition
     flow
         Offers & Needs seams integrating EntityStore into existing codebase files without breaking invariants.
@@ -599,6 +804,9 @@ composition
             parity, add `"ModuleDisabled"` to `Decline`.
         - `Streams` / `evidence-of.ts` & `evidence.ts`: widen `Act.InvalidUpdate` & `CleanupOf` target for
             `StoreListen` without `ActorId`, handle `delivers: "every"` + `MissedTag` including `Lost`.
+        - `Streams` / `stream-deliver.ts` & `streams.ts`: a `StoreListen` chunk, gap, failure or close calls
+            `applyListenBatch` / `applyListenGap` in its own step (`ListenTable`); `Command.DeliverStoreBatch` and
+            `Command.NotifyStoreGap` stop being the store's path.
         - `Operations` & `contract.ts` / `definition.ts`: add `output?`, `guarded?`, `{ basedOn }` on `Transaction` /
             `CommitContextOf`; accept `Domain` / `Domain.outcomes(...)` alongside `Bound` ops in `operations: ({ E }) 
                 =>`;
@@ -675,7 +883,9 @@ tests
             retargetHeldLane owner transfer, and Forget(actor) lane/claim cleanup. [@I2, @I6, @I7]
     T4  Multi-record deadlock freedom, numeric mintSeq & basedOn rebase: (A, B) vs (B, A) swaps serialize cleanly; 
         mintSeq > 9 compares numerically against < 10; multi-target [K, L] rebases only on uniform monotonic earlier
-            success; O.x.retry() overlaps ForcedRepair safely without unblocking active slot 0. [@I6, @I9]
+            success; O.x.retry() overlaps ForcedRepair safely without unblocking active slot 0; `EntityStepOrder`:
+            a success whose handler commits on the same record queues behind the promoted waiter; every
+            `RecordQueueTable` row (Ack refused, pagehide while OnWire, retry behind another holder). [@I6, @I9]
     T5  Pure overlay & checkReplays fault isolation: mutating frozen beneath/input, per-field throw, top-level predicts 
         throw, or schema rejection emits PredictionFault / Uncomputed without dropping server writes or setting false
             state. [@I9, @I17]
@@ -686,17 +896,20 @@ tests
         oracle verifies unorderedList/orderedList/alsoChanges rules, partial Entity.delta omitting unknown indexed
             fields falling back to allAnswers(entityId), repairSlots=4 heap order, zero cascade, confirming-read 
                 fallback,
-            and early paged settle when page k < P returns nextCursor === null. [@I10, @I11]
+            and early paged settle when page k < P returns nextCursor === null; `RepairChainTable` (trailing
+            refetch, restart on a matching change, failed and interrupted pages). [@I10, @I11]
     T8  Forced repair, unknown release, quiet demotion, and guarded proof (Q6): ask budget=3 -> RepairOverdue, 
         Cancelling -> Answered (Cancelled) repair, .covers({ record, input }) suspension across gaps, GuardContradicted
-            voiding. [@I12]
+            voiding; `ForcedRepairTable` (no carrier, interrupted asks across pagehide, news joining, Overdue) and
+            `MarkTable` (a frame demotes nothing, forget gives up, reload drops given-up marks). [@I12]
     T9  StoreListen doubt, delivers: "every", & missing-version drop: listen rejects non-"every" streams 
         (ListenRequiresEvery); missing Entity.delta version drops only that frame (Act.InvalidUpdate +
             VersionRequiredOnDelta, no ActorId); mapper throw drops whole batch (Defect); Entity.row clears omitted 
                 optional
             fields; UnechoedWrite uses tx.mintPosition() shared with askedAtSeq and cleans up on non-success settlement 
                 and
-            collectDue. [@I13]
+            collectDue; `ListenTable` (frame for an absent record, frame mid-repair, failure as End, close as
+            Release, positioned at its landing step). [@I13]
     T10  Lazy adoption atomic rollback, SSR hydrate & internal comparator: colliding lazy entity/loader rolls back 
          cleanly; dormant claim wakes once domain adopts; hydrate excludes sensitive/claims/tombstones via internal
              compareEntityVersion (incoming, stored). [@I8, @I14, @I15]

@@ -309,7 +309,9 @@ const readBoardList = (snap: EntitySnapshot) =>
 
 ## 2. State Inventory & Single-Owner Rules
 
-Every mutable field in `World` (`packages/flow-state-v3/src/core/world.ts`) has one owning module inside `src/core/`:
+Every mutable field in `World` (`packages/flow-state-v3/src/core/world.ts`) has one owning module inside `src/core/`.
+The order of writes within one step is @spec.EntityStore `EntityStepOrder`; the rows per state are its
+`RecordQueueTable`, `ForcedRepairTable`, `MarkTable`, `RepairChainTable` and `ListenTable`:
 
 - **`world.entities`** (`Map<EntityKey, EntityState>`, owner: `entity-store.ts`, persisted as `SavedEntity`): mutated
   only by `admitEntity`, `confirmField`, `confirmDelete`, `collectDue`, `disposeEntityStore` (`disposal.ts#end()`).
@@ -433,9 +435,9 @@ Per Q2 (`[decided: user 2026-11-27]`), `core/cells.ts:285,287` never moves `Canc
   keeps `Held` + live mark + coalesced forced repair cleanly (distinct from `entry-view.ts:335` `"removed"`
   projection on finished local cancellation).
 - **`Forget` & `retargetHeldLane`:** `incarnations.ts:248-275` (`dispose(actor, true)`) explicitly drops domain lanes
-  and purges `claimsByRecord`, `recordQueues`, `marksByRecord`, and `dormantClaims` owned by `actor`, waking slot-0
-  waiters. `lane-adopt.ts:243-274` (`retargetHeldLane`) re-owners `ClaimOwner` across `claimsByRecord`, `marksByRecord`,
-  and `recordQueues` atomically.
+  and purges `claimsByRecord`, `recordQueues` and `dormantClaims` owned by `actor`, waking slot-0 waiters; the actor's
+  `Held` marks are given up, never deleted (@spec.EntityStore `MarkTable`). `lane-adopt.ts:243-274`
+  (`retargetHeldLane`) re-owners `ClaimOwner` across `claimsByRecord`, `marksByRecord`, and `recordQueues` atomically.
 
 ### 4.2 Two-Stage Serialization, `WaitRecord` Lane Persistence & Multi-Target Rebase
 
@@ -747,11 +749,11 @@ restored/dormant claims across `H_tot`.
   - `chat`: `history` resource (`messages` domain with `pagedBy`/`more`, `.byKey`), `send` (`serialize`, `idempotency:
     ["clientId"]`), `deleteMessage`, `.gone` tombstones, `guarded` edit.
 
-| Question | Confirmed Decision (`[decided: user 2026-11-27]`) | Impact |
-| --- | --- | --- |
-| `Q1` | **B**: Drop `entity({ gcTime? })` & persisted `at` | One `entityGcTime`; no `at` on `Records.spec:346-347` |
-| `Q2` | **B (`FORMAT = 9`)**: Drop `DisplacedAttempt.claims` | Claims in `Head.claims`; `envelopeOf` `[6, 7, 8, 9]` |
-| `Q3` | **A**: Restored `Held` shows base + `uncertain: true` | Zero callbacks on boot/`retry` (`Records.spec I14`) |
-| `Q4` | **A**: `Entity.order` + `typeof Entity.Order.Type` | Zero-annotation shared `.orderBy` helpers |
-| `Q5` | **A**: `operations: ({ E }) =>` accepts `Bound`/`Domain` | `Domain.outcomes` binds `E.*`; bare read allowed |
-| `Q6` | **A**: `repairSlots = 4`, `forcedRepairMaxAsks = 3` | Bench-calibrated defaults on step-12 fixtures |
+| Question | Confirmed Decision (`[decided: user 2026-11-27]`)        | Impact                                                |
+| -------- | -------------------------------------------------------- | ----------------------------------------------------- |
+| `Q1`     | **B**: Drop `entity({ gcTime? })` & persisted `at`       | One `entityGcTime`; no `at` on `Records.spec:346-347` |
+| `Q2`     | **B (`FORMAT = 9`)**: Drop `DisplacedAttempt.claims`     | Claims in `Head.claims`; `envelopeOf` `[6, 7, 8, 9]`  |
+| `Q3`     | **A**: Restored `Held` shows base + `uncertain: true`    | Zero callbacks on boot/`retry` (`Records.spec I14`)   |
+| `Q4`     | **A**: `Entity.order` + `typeof Entity.Order.Type`       | Zero-annotation shared `.orderBy` helpers             |
+| `Q5`     | **A**: `operations: ({ E }) =>` accepts `Bound`/`Domain` | `Domain.outcomes` binds `E.*`; bare read allowed      |
+| `Q6`     | **A**: `repairSlots = 4`, `forcedRepairMaxAsks = 3`      | Bench-calibrated defaults on step-12 fixtures         |
