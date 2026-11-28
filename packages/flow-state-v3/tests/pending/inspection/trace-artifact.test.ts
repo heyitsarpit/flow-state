@@ -1,4 +1,5 @@
-import { Formatter, Result, Schema } from "effect";
+import { Result, Schema } from "effect";
+import { FlowError } from "../../../src/index.ts";
 import { encodeCanonical } from "../../../src/host/internals.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { inspect, trace } from "../../../src/host/inspect.ts";
@@ -36,23 +37,27 @@ const documentOf = (bytes: Uint8Array) =>
   );
 
 const reencoded = (document: Readonly<Record<string, unknown>>) =>
-  encoder.encode(Formatter.formatJson(document));
+  encoder.encode(Result.getOrThrow(encodeCanonical(document)));
 
-const codeOf = (bytes: Uint8Array) =>
-  Result.match(trace.import(bytes), {
-    onSuccess: () => "imported",
-    onFailure: (error) => error.code,
-  });
+// What import answers: "imported", or the refusing FlowError's code and its first reason.
+const refusalOf = (bytes: Uint8Array) => {
+  try {
+    trace.import(bytes);
 
-const reasonOf = (bytes: Uint8Array) =>
-  Result.match(trace.import(bytes), {
-    onSuccess: () => "imported",
-    onFailure: (error) => {
-      const details = error.diagnostics[0].details;
+    return { code: "imported", reason: "none" };
+  } catch (error) {
+    if (!(error instanceof FlowError))
+      return { code: `not a FlowError: ${String(error)}`, reason: "none" };
 
-      return "reason" in details ? String(details.reason) : "no reason";
-    },
-  });
+    const details = error.diagnostics[0].details;
+
+    return { code: error.code, reason: "reason" in details ? String(details.reason) : "none" };
+  }
+};
+
+const codeOf = (bytes: Uint8Array) => refusalOf(bytes).code;
+
+const reasonOf = (bytes: Uint8Array) => refusalOf(bytes).reason;
 
 describe("export and import round-trip (Inspection R11, I9)", () => {
   it("Inspection R11: the export holds the Trace's header members, the story and app ids and a sha256 fingerprint", async () => {
@@ -67,7 +72,7 @@ describe("export and import round-trip (Inspection R11, I9)", () => {
 
   it("Inspection R11, I9: export, import, export gives equal bytes; the second export digests nothing again", async () => {
     const first = await exported();
-    const imported = Result.getOrThrow(trace.import(first));
+    const imported = trace.import(first);
 
     expect(decoder.decode(trace.export(imported))).toBe(decoder.decode(first));
   });
@@ -133,6 +138,34 @@ describe("import refuses each invalid vector with its code (Inspection R11)", ()
 });
 
 describe("projections (Inspection R13)", () => {
+  it("Inspection R13: sections list the closed set, and the card's transitions hold its two turns; an actor filter keeps them", async () => {
+    const run = (await cardRedacted.run()).trace;
+    const sections = trace.sections(run);
+
+    expect(Object.keys(sections).toSorted()).toEqual(
+      [
+        "adoption",
+        "diagnostics",
+        "emits",
+        "endings",
+        "hydration",
+        "lanes",
+        "lifecycle",
+        "repairs",
+        "resources",
+        "restore",
+        "schedules",
+        "sends",
+        "transitions",
+      ].toSorted(),
+    );
+    expect(sections.transitions).toHaveLength(2);
+    expect(trace.sections(run, { actor: "Shop/CardEntry" }).transitions).toEqual(
+      sections.transitions,
+    );
+    expect(trace.sections(run, { actor: "Bank/Payees" }).transitions).toEqual([]);
+  });
+
   it("Inspection R13: a Trace compared with itself is Equal; with another app's run it fails ArtifactIdentityMismatch", async () => {
     const card = (await cardRedacted.run()).trace;
     const payee = (await payeesRedacted.run()).trace;

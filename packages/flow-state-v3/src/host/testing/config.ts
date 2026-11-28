@@ -91,6 +91,8 @@ export const defineConfig = entry(
     readonly stories?: ReadonlyArray<string>;
     // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted option silences nothing
     readonly silence?: Silence;
+    // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted key digests Stories under a per-process key
+    readonly digestKey?: string;
   }): Config => {
     const parsed = intakeWithCause(DefineConfigSchema, config, [], "configuration");
 

@@ -7,7 +7,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 const SOURCE = new URL("../../src/", import.meta.url);
 
-const IMPORT = /^\s*(?:import|export)\b[^;]*?from\s*"([^"]+)"|\bimport\(\s*"([^"]+)"\s*\)/gmu;
+const IMPORT =
+  /^\s*(?:import|export)\b[^;]*?from\s*"([^"]+)"|\bimport\(\s*"([^"]+)"\s*\)|^\s*import\s*"([^"]+)"/gmu;
 
 // Comments and single-quoted texts (messages quoting code); the formatter writes every import
 // specifier in double quotes.
@@ -24,11 +25,17 @@ const resolved = (from: string, specifier: string) =>
     ? new URL(specifier, new URL(from, SOURCE)).href.slice(SOURCE.href.length)
     : specifier;
 
-// The modules one source file imports, statically or dynamically; a package import is a leaf.
+// The specifiers a source text imports: from-imports, re-exports, dynamic and bare imports.
+const specifiersIn = (text: string) =>
+  [...text.replace(COMMENT, "").matchAll(IMPORT)].map(
+    (match) => match[1] ?? match[2] ?? match[3] ?? "",
+  );
+
+// The modules one source file imports; a package import is a leaf.
 const importsOf = (path: string) =>
   path.endsWith(".ts") || path.endsWith(".tsx")
-    ? [...readFileSync(new URL(path, SOURCE), "utf8").replace(COMMENT, "").matchAll(IMPORT)].map(
-        (match) => resolved(path, match[1] ?? match[2] ?? ""),
+    ? specifiersIn(readFileSync(new URL(path, SOURCE), "utf8")).map((found) =>
+        resolved(path, found),
       )
     : [];
 
@@ -57,5 +64,17 @@ describe("inspection stays out of production bundles (Inspection R15, C2)", () =
 
   it("Inspection R15: the walk is not blind: the testing route does reach the inspect module", () => {
     expect([...reach("host/testing/index.ts").keys()]).toContain("host/inspect.ts");
+  });
+
+  it("Inspection R15: the walk sees every import form, a bare side-effect import included", () => {
+    const text = [
+      'import { a } from "./a.ts";',
+      'export { b } from "./b.ts";',
+      'import "./c.ts";',
+      'const d = () => import("./d.ts");',
+      '// import "./not-me.ts";',
+    ].join("\n");
+
+    expect(specifiersIn(text)).toEqual(["./a.ts", "./b.ts", "./c.ts", "./d.ts"]);
   });
 });

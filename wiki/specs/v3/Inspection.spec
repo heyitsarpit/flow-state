@@ -43,13 +43,18 @@ requirements
                 Layer, service or live state. Its ids are `string` (a tool's view across apps, a stated widening
                 under @convention.public-types PT4). It lists: the app id; each entry with its id and `loading`;
                 per machine its id, persisted flag, Schemas (memory, props, events, emits, each by field name),
-                states (path, parent, default child), transitions (source state, event, place, target, guards,
-                actions naming the operation each commits or reads, emits), schedules (name, state, `key` and
-                `restartOn` as declared on the definition, each pause reason by name), placements, outcome edges
-                (operation, outcome, event), context reads and its fragments under their instance names (kind,
-                `.each`, emits, operations); every operation (contract, verb, concurrency, key fields, services by
-                key); each entity domain as recorded (field names, markers, never functions); the static actor-send
-                graph; and `appFingerprint`.
+                states (path, parent, default child, terminal), transitions (source state, event, place, target
+                and whether it is by history, guards, actions naming the operation each commits or reads, whether
+                it updates memory, raises, the count of sends whose target is chosen at run time, emits), schedules
+                (name, state, `key` fields or null and whether `restartOn` is declared, each pause reason by name),
+                placements, outcome edges (operation, outcome, event), context reads (slot, provider machine, the
+                fields read, the event a change raises), its fragments under their instance names (definition id,
+                kind, `.each` with what it copies and its max, exits, callbacks, guards, emits, operations) and its
+                rules (invariants with their state, turn rules, terminals); every operation (contract, verb,
+                concurrency, key fields, input fields, idempotency `"attempt"` or its fields, services by key);
+                each entity domain as recorded (field names, markers, never functions); the static actor-send
+                graph; the check's warnings (code, what each names); and `appFingerprint`. These are what
+                `flow graph` prints (@task.V3.T154), so the graph reads the Model alone.
                 Case: sign-in's `AuthSession`: its schedule lists `key`, `restartOn` and the pause reasons by name, and
                 its emits list `SignedIn` with its fields; the wrong ending is a schedule shown without its pause
                 reasons or emits missing because no turn ran.
@@ -70,7 +75,9 @@ requirements
                 facts adapter the CLI's check shares. When complete facts for a guard that can deny are not given,
                 `inspect(app)` rejects with one `FlowError` `TypeFactsUnavailable` naming each such guard's place,
                 never an empty list read as exhaustive. A guard that cannot deny (state, idle and port guards)
-                needs no facts. How a caller outside source tooling supplies facts is open (Q1).
+                needs no facts. The internal `inspectWith(app, facts)` reads the Model with the facts
+                `typeFactsOf(files)` reads from source; the CLI and Flow's tests use it, and neither is on a
+                public route (Q1).
                 Case: `inspect(authApp)` with no facts: rejects `TypeFactsUnavailable` naming the session's code guard;
                 the wrong ending is a Model whose guard lists `denyCodes: []`.
 
@@ -155,17 +162,23 @@ requirements
                 Every way out redacts: inspector records (callback and buffer), the `Snapshot` record, exported
                 traces, every trace print (`render(trace, "text" | "raw" | "json")`, `traceView`, the CLI's text and
                 json with checkpoints), FlowError summaries and details, Story failure and verdict summaries, and
-                `render(model)`. A value under a Schema annotated `sensitive: true` or a
+                `render(model)`, `trace.summary` and `trace.compare`. A value under a Schema annotated `sensitive: 
+                true` or a
                 `Schema.Redacted` node, at any depth of an event, input, memory, props, context, key, output,
                 error, stream value or entity field, leaves as `"hmac:"` plus 64 lowercase hex characters of
                 HMAC-SHA-256 over its canonical bytes. The key is 32 random bytes per Runtime, never exported or
-                persisted. A Story run's key is private to the process, equal when the same Story runs again with
-                the same seed, and not derived from the seed alone. A value with no canonical form leaves as
+                persisted. A Story run's key is the project's `digestKey` from `flow.config.ts`, which the config
+                reads from the environment and never commits; with none, a key drawn once per process, and the
+                CLI warns `NoDigestKey` once that digests will not repeat across runs. A key derived from the
+                Story id or seed is forbidden, since both are public (Q4). A value with no canonical form leaves as
                 `{ unencodable: <Schema identifier> }`. In exported traces every entity and resource value and every
                 Story fake truth and request input leaves as field names with digests, sensitive or not.
                 Machine ids, versions, kinds, sequences, state paths, tags and codes are never redacted; an actor
                 name, key or idempotency value made from a sensitive field leaves as its digest. A `Redactable`'s own
-                `redact()` is never consulted. A Story's printed source (samples, sweeps) is not a way out (Q11).
+                `redact()` is never consulted. A sensitive record key leaves as its digest. A Story's printed
+                source (samples, sweeps) is not a way out (Q11). An Error's message is a Cause's, which never
+                leaves the process (@spec.Diagnostics R9). No fixture has a sensitive constant in a domain
+                condition until the entity domains (@task.V3.T171), so `render(model)`'s constant rule has no red.
                 Case: the checkout's card number `4242 4242 4242 4242`: raw in `read(ref)` and the checkpoint's
                 `inspection`; `hmac:` plus 64 hex in the buffer, the callback, the export and `render(trace,
                 "json")`; the wrong ending is the number, its last four digits or `<redacted>` text anywhere out.
@@ -176,7 +189,8 @@ requirements
                 events, uniquely named checkpoints, `outcome` (`"completed"` or `"failed"`), `end` (null when the
                 run failed before end capture), `failure` and `cleanup`; it keeps every event. `trace.export(trace)`
                 is synchronous, needs no App, and returns the canonical bytes of the redacted Trace.
-                `trace.import(bytes)` is synchronous and returns `Result<Trace, FlowError>`, checking in order: the
+                `trace.import(bytes)` is synchronous, returns the Trace, and throws one `FlowError`, checking in
+                order: the
                 codec (`CodecMalformed` with its reason, `CodecSchemaMismatch` with path and summary, never data);
                 kind, version and a closed schema (`InvalidTraceRecord` for an unknown or omitted member); identity
                 fields; strictly increasing sequences; lane and field correlations; lifecycle `active`, then
@@ -206,7 +220,7 @@ requirements
         must    `trace.summary(trace)` gives counts, a per-actor timeline and the outcome. `trace.sections(trace,
                 filters?)` gives the closed list of sections: transitions, sends, emits, schedules, lifecycle,
                 resources, lanes, endings, repairs, restore, hydration, adoption, diagnostics; filters are data
-                (actor, attempt, read, entity key with sequence, issues only). `trace.compare(a, b)` answers
+                (`actor`, `attempt`, `read`, `entity` key with sequence, `issuesOnly`). `trace.compare(a, b)` answers
                 `Equal`, `Different` (naming the first fact that differs) or fails `ArtifactIdentityMismatch` when
                 `appId`, `appFingerprint` or `version` differ. `trace.coverage(model, traces)` lists declared
                 transitions, deny codes, outcome edges, schedules and sends no Trace exercised. A selector absent
@@ -235,7 +249,8 @@ requirements
     R15  Inspection stays out of production bundles
         source  @plan.Inspection.C2.
         must    `src/index.ts`, `src/react/index.ts` and `src/host/persistence.ts` reach, through their static and
-                dynamic imports, no module of the inspect route (`src/host/inspect*.ts`), the trace records and
+                dynamic and bare (`import "x"`) imports, no module of the inspect route (`src/host/inspect*.ts`), the 
+                trace records and
                 printers (`src/host/trace*.ts`), the type-facts reader (`oxc-parser`) or the CLI (`src/host/cli/`).
                 The shared codec (`src/core/codec.ts`, @spec.Codec) is not an inspection module.
                 Case: a root import that pulls `host/inspect.ts` through the testing route: the check names the chain.
@@ -251,15 +266,16 @@ requirements
                 (a Flow defect).
 
 open
-    Q1  How a caller outside source tooling supplies type facts [open] R4 makes a bare `inspect(app)` reject for any 
-        app with a `deny` guard, which is most fixture apps. The
-        Plan defers "supplying type facts outside source tooling" (@plan.Inspection Q1). Recommended: an
-        internal `inspectWith(app, facts)` beside the public `inspect(app)`, with `typeFactsOf(files)` reading
-        the app's source once (the CLI's adapter); Flow's tests and `flow graph` use it. The orchestrator decides.
+    Q1  Type facts outside source tooling [decided: agent orchestrator 2026-11-29] An internal `inspectWith(app, 
+        facts)` and `typeFactsOf(files)` (`src/host/inspect-facts.ts`, re-exported by
+        `src/host/internals.ts`) serve the CLI and Flow's tests; a bare `inspect(app)` keeps D2.
+        Why: most fixture apps carry deny guards. Reverse: relax D2.
 
     Q2  Sink records carry `{ sequence, evidence }` [decided: agent requirements 2026-11-29] Evidence has no sequence 
         today; a sink record is `InspectorRecord`, tagged `Evidence { sequence, evidence }`,
-        `Missed { through }`, `Snapshot { sequence, cut }` or `SinkFailed { after, diagnostic }`.
+        `Missed { through }`, `Snapshot { sequence, cut }` or `SinkFailed { after, diagnostic }`. `evidence` and `cut` 
+            are
+        their digested JSON forms (`DigestedEvidence`, `Digested`); `Snapshot.sequence` equals `Missed.through`.
         Why: R7 needs one sequence on every record and R9 needs the two late-attach records; a field on every core
         evidence variant would touch every writer. Reverse: add `sequence` to each `Evidence` variant.
 
@@ -267,12 +283,11 @@ open
         records }` as the Plan says; a gap in sequences is the omission's mark.
         Why: sequences are gap-proof and no second count can drift from them. Reverse: add `dropped` to snapshot.
 
-    Q4  The Story digest key is process-private and repeat-stable [open] Recommended: a Story run's key is HMAC-SHA-256 
-        under a 32-byte secret drawn once per process, over the Story id and
-        seed. Two runs of one Story and seed in one process export equal bytes; another process gives other
-        digests, which differs from the Plan's "repeated traces are identical" across machines. Why: "not
-        derivable from the public seed" rules out a key from the seed or a constant in the package. The other
-        option: a project key from `flow.config.ts`, kept out of the repository. The orchestrator decides.
+    Q4  The Story digest key is the project's [decided: agent orchestrator 2026-11-29] `defineConfig({ digestKey })` 
+        reads it from the environment; with none, a per-process random key and one `NoDigestKey`
+        warning; a live Runtime draws a fresh key. A fresh module registry stands in for a second process in
+        the pin. Why: repeat-stable without a key derivable from the public Story id and seed. Reverse:
+        per-process only.
 
     Q5  An imported Trace is not redacted twice [decided: agent requirements 2026-11-29] `trace.import`'s Trace is 
         marked as already redacted (in a private WeakSet, as `Flow.private` fields are
@@ -280,10 +295,8 @@ open
         Why: otherwise export, import, export digests the digests and R11's round trip fails. Reverse: carry a
         `redacted` member in the artifact schema.
 
-    Q6  `trace.import` returns a Result [open] Recommended, against the Plan's "rejects": the acceptance asks for a 
-        typed failure, and a thrown FlowError reaches the caller as `unknown`;
-        untrusted bytes failing is expected, so it is a value. The other option: throw the FlowError, as `app()`
-        does. A Plan change needs the user.
+    Q6  `trace.import` throws as the Plan says [decided: agent orchestrator 2026-11-29] Why: a Result is a Plan change 
+        left for the user. Reverse: a Result once the user agrees.
 
     Q7  Flag definitions [decided: agent requirements 2026-11-29] R14's six new definitions are read from the names and 
         @plan.Diagnostics.O2's "read the session's facts".
@@ -401,6 +414,8 @@ tests
         attach, a throwing callback beside a buffer. [@R8, @R9]
     T5  Redaction (`redaction.test.ts`): the checkout card and the transfer account number on every way out, raw in 
         process; repeat-stable Story digests. [@R10]
+    T10  Digest key (`digest-key.test.ts`): the project key repeats across two module registries; none warns
+            `NoDigestKey` once and does not repeat. [@R10]
     T6  Trace artifact (`trace-artifact.test.ts`): round trip, every invalid import vector with its code. [@R11]
     T7  Render and projections (`render.test.ts`): text, json, mermaid; summary, compare's three results, coverage. 
         [@R12, @R13]

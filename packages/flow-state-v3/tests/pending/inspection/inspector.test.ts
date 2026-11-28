@@ -22,6 +22,14 @@ const booted = async () => {
 const sequencesOf = (records: ReadonlyArray<InspectorRecord>) =>
   records.flatMap((record) => ("sequence" in record ? [record.sequence] : []));
 
+// The sequences of the evidence records alone, without the late-attach records.
+const evidenceSequencesOf = (records: ReadonlyArray<InspectorRecord>) =>
+  records.flatMap((record) => ("evidence" in record ? [record.sequence] : []));
+
+// The whole numbers from `first` to `last`.
+const range = (first: number, last: number) =>
+  Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => first + index);
+
 const tagsOf = (records: ReadonlyArray<InspectorRecord>) => records.map((record) => record._tag);
 
 const codeOf = (run: () => unknown) => {
@@ -53,17 +61,20 @@ const fiveTurns = (runtime: Awaited<ReturnType<typeof booted>>) => {
 
 describe("a bounded buffer keeps the newest records (Inspection R8, I7)", () => {
   it("Inspection R8: capacity 2 keeps the last two records, in sequence order, and the gap shows in the sequences", async () => {
-    const runtime = await booted();
+    const runtime = cardShopSetup.construct();
     const buffer = attachInspector(runtime, { capacity: 2 });
+    const everything = attachInspector(runtime, { capacity: 4096 });
+    await Effect.runPromise(runtime.ready());
     fiveTurns(runtime);
     await buffer.drain();
+    await everything.drain();
 
-    const sequences = sequencesOf(buffer.snapshot().records);
+    const all = evidenceSequencesOf(everything.snapshot().records);
 
-    expect(sequences.length).toBe(2);
-    expect(sequences[1]).toBe((sequences[0] ?? 0) + 1);
-    expect(sequences[0]).toBeGreaterThan(2);
+    expect(all.length).toBeGreaterThan(4);
+    expect(evidenceSequencesOf(buffer.snapshot().records)).toEqual(all.slice(-2));
     await buffer.dispose();
+    await everything.dispose();
     await Effect.runPromise(runtime.dispose());
   });
 
@@ -208,10 +219,13 @@ describe("sink refusals and late attachment (Inspection R9)", () => {
     const buffer = attachInspector(runtime, { capacity: 64 });
     await buffer.drain();
     const records = buffer.snapshot().records;
-    const first = records[0];
+    const [missed, snapshot, next] = records;
+    const through = missed !== undefined && "through" in missed ? missed.through : -1;
 
-    expect(tagsOf(records).slice(0, 2)).toEqual(["Missed", "Snapshot"]);
-    expect(first !== undefined && "through" in first ? first.through : 0).toBeGreaterThan(0);
+    expect(tagsOf(records).slice(0, 3)).toEqual(["Missed", "Snapshot", "Evidence"]);
+    expect(through).toBeGreaterThan(0);
+    expect(snapshot !== undefined && "cut" in snapshot ? snapshot.sequence : -1).toBe(through);
+    expect(next !== undefined && "evidence" in next ? next.sequence : -1).toBe(through + 1);
     await buffer.dispose();
     await Effect.runPromise(runtime.dispose());
   });
@@ -229,10 +243,15 @@ describe("sink refusals and late attachment (Inspection R9)", () => {
     const buffer = attachInspector(runtime, { capacity: 64 });
     fiveTurns(runtime);
     await buffer.drain();
-    const failedRecords = tagsOf(buffer.snapshot().records).filter((tag) => tag === "SinkFailed");
+    const records = buffer.snapshot().records;
+    const failedRecords = tagsOf(records).filter((tag) => tag === "SinkFailed");
+    const kept = evidenceSequencesOf(records);
+    const missed = records[0] !== undefined && "through" in records[0] ? records[0].through : -1;
 
     expect(calls).toBe(3);
     expect(failedRecords.length).toBe(1);
+    expect(kept.length).toBeGreaterThan(4);
+    expect(kept).toEqual(range(missed + 1, kept.at(-1) ?? -1));
     expect(await rejectionOf(Promise.resolve().then(() => failing.dispose()))).toBe(
       "InspectorSinkFailed",
     );

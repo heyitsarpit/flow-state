@@ -2,10 +2,15 @@ import { Effect, Formatter, Predicate, Redacted } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { attachInspector, inspect, trace } from "../../../src/host/inspect.ts";
 import { render, TraceRecord } from "../../../src/host/trace.ts";
+import { fileURLToPath } from "node:url";
+import { traceView } from "../../../src/host/testing/index.ts";
+import { cli } from "../../cli/run.ts";
 import {
   CARD_NUMBER,
   CARDHOLDER,
   cardRedacted,
+  otherSavedCardRemoved,
+  savedCardRemoved,
   cardShopSetup,
   checkoutCard,
   enteredCard,
@@ -161,5 +166,75 @@ describe("the digest key (Inspection R10, Q4)", () => {
 
     expect(a.length).toBeGreaterThan(0);
     expect(a.filter((digest) => b.includes(digest))).toEqual([]);
+  });
+});
+
+const cards = fileURLToPath(new URL("./projects/cards", import.meta.url));
+
+describe("prints with checkpoints, summaries and comparisons redact (Inspection R10, I8)", () => {
+  it("Inspection R10: traceView(run), which prints the checkpoints, carries no raw value", async () => {
+    const card = await cardRedacted.run();
+    const payee = await payeesRedacted.run();
+
+    expect(leaksIn(textOf(traceView(card)))).toEqual([]);
+    expect(leaksIn(textOf(traceView(payee)))).toEqual([]);
+  });
+
+  it("Inspection R10: the CLI's trace json, checkpoints included, carries no raw value", async () => {
+    const out = await cli([
+      "trace",
+      "shop/card-redacted",
+      "--format",
+      "json",
+      "--project-root",
+      cards,
+    ]);
+
+    expect(out.code).toBe(0);
+    expect(leaksIn(`${out.stdout}${out.stderr}`)).toEqual([]);
+    expect(out.stdout.match(DIGEST)?.length).toBeGreaterThan(0);
+  });
+
+  it("Inspection R10: an actor named by a sensitive input leaves as a digest in the export, the prints and the summary", async () => {
+    const run = await savedCardRemoved.run();
+
+    expect(leaksIn(render(run.trace, "text", { all: true }))).toEqual([]);
+    expect(leaksIn(textOf(traceView(run)))).toEqual([]);
+    expect(leaksIn(decoded(trace.export(run.trace)))).toEqual([]);
+    expect(leaksIn(textOf(trace.summary(run.trace)))).toEqual([]);
+  });
+
+  it("Inspection R10: a comparison of two holders' runs names the difference without either holder", async () => {
+    const answer = trace.compare(
+      (await savedCardRemoved.run()).trace,
+      (await otherSavedCardRemoved.run()).trace,
+    );
+
+    const text = textOf(answer);
+
+    expect(text.includes("Different")).toBe(true);
+    expect(leaksIn(text)).toEqual([]);
+    expect(text.includes("Grace Hopper")).toBe(false);
+  });
+
+  it("Inspection R10: a sensitive record key (the nicknames by account number) leaves as a digest", async () => {
+    const run = await payeesRedacted.run();
+
+    expect(leaksIn(render(run.trace, "text", { all: true, full: true }))).toEqual([]);
+    expect(leaksIn(decoded(trace.export(run.trace)))).toEqual([]);
+  });
+
+  it("Inspection R10: the CLI's story run prints no raw value in its events or summary", async () => {
+    const out = await cli([
+      "story",
+      "run",
+      "shop/saved-card-removed",
+      "--format",
+      "json",
+      "--project-root",
+      cards,
+    ]);
+
+    expect(leaksIn(`${out.stdout}${out.stderr}`)).toEqual([]);
   });
 });

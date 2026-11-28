@@ -1094,3 +1094,7 @@ note 2026-11-29T02:00:00Z
 note 2026-11-29T12:00:00Z
     @spec.Inspection R1-R16 new (inspect, cut, sinks, digests, Trace artifact, render, projections, flags, bundle
     guard, codes). Why: no Spec covered @plan.Inspection; sidecar gaps folded in. Open: Q1, Q4, Q6 (@task.V3.T49).
+
+note 2026-11-29T14:00:00Z
+    @spec.Inspection: Q1 inspectWith, Q4 project digestKey with NoDigestKey, Q6 import throws (orchestrator rulings);
+    R2 gains what `flow graph` prints; R10 names every print path. Why: T49 requirements review (@task.V3.T49).

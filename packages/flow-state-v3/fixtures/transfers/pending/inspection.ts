@@ -7,7 +7,7 @@ const AccountNumber = Schema.String.annotate({ sensitive: true });
 
 /**
  * A payee the account holder saves: the account number is annotated sensitive at every depth it
- * sits, in the event, in memory and inside the list of saved payees.
+ * sits, in the event, in memory, inside the list of saved payees and as a key of the nicknames.
  */
 export const Payees = definition({
   id: "Bank/Payees",
@@ -18,6 +18,7 @@ export const Payees = definition({
       Schema.Array(Schema.Struct({ name: Schema.String, accountNumber: AccountNumber })),
       [],
     ),
+    nicknames: Flow.initial(Schema.Record(AccountNumber, Schema.String), {}),
   },
 });
 
@@ -30,6 +31,7 @@ export const PayeesMachine = machine(Payees, ({ S }) => ({
     Saved: {
       updateMemory: ({ event, memory }) => ({
         payees: [...memory.payees, { name: event.name, accountNumber: event.accountNumber }],
+        nicknames: { ...memory.nicknames, [event.accountNumber]: event.name },
       }),
     },
   },

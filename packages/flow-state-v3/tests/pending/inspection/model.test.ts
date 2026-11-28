@@ -1,6 +1,10 @@
 import { Formatter, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { inspect, Model, render } from "../../../src/host/inspect.ts";
+import { inspectWith, typeFactsOf } from "../../../src/host/internals.ts";
+import { storeChecked } from "../../../fixtures/shop/grown-app.ts";
 import { app, definition, Flow, FlowError, machine } from "../../../src/index.ts";
 import { workspace } from "../../../fixtures/session/app.ts";
 import { workspaceBilling } from "../../../fixtures/session/stories/billing.ts";
@@ -31,6 +35,20 @@ const refusal = async (pending: Promise<Model>) => {
 };
 
 const bytes = (model: Model) => render(model, "json");
+
+// Every TypeScript source under the fixture folders named, as absolute paths.
+const sourcesOf = (...folders: ReadonlyArray<string>) =>
+  folders.flatMap((folder) => {
+    const root = fileURLToPath(new URL(`../../../fixtures/${folder}/`, import.meta.url));
+
+    return readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts") && !file.includes("pending"))
+      .map((file) => `${root}${file}`);
+  });
+
+const signInFacts = () => typeFactsOf(sourcesOf("sign-in"));
+
+const shopFacts = () => typeFactsOf(sourcesOf("shop", "services/shop"));
 
 // A machine whose every closure counts its calls.
 const calls = { closures: 0 };
@@ -136,7 +154,7 @@ describe("inspect(app) reads an app without running it (Inspection R1, I1)", () 
 
 describe("the Model lists the structure (Inspection R2)", () => {
   it("Inspection R2: AuthSession's idle schedule lists restartOn and its pause reasons by name, and its emits list SignedOut with its field", async () => {
-    const model = await inspect(authIdle);
+    const model = await inspectWith(authIdle, await signInFacts());
     const session = model.machines.find((m) => m.id === "Auth/Session");
 
     expect(session?.schedules.map((s) => s.name)).toContain("idle");
@@ -195,6 +213,15 @@ describe("deny codes come from type facts or inspection refuses (Inspection R4, 
     expect(answer.codes).toEqual(["TypeFactsUnavailable"]);
   });
 
+  it("Inspection R4, Q1: inspectWith(app, facts) lists each guard's deny codes from the type facts", async () => {
+    const model = await inspectWith(authIdle, await signInFacts());
+    const session = model.machines.find((m) => m.id === "Auth/Session");
+    const codes = session?.transitions.flatMap((t) => t.guards.flatMap((g) => g.denyCodes)) ?? [];
+
+    expect(codes).toContain("HasHandle");
+    expect(codes).toContain("Edited");
+  });
+
   it("Inspection R4: an app whose guards cannot deny needs no facts", async () => {
     const model = await inspect(app({ id: "inspect/spied", machines: { spied: SpiedMachine } }));
 
@@ -210,5 +237,85 @@ describe("render prints a Model deterministically (Inspection R12)", () => {
     expect(/Workspace\/Billing.*lazy/u.test(render(model, "text"))).toBe(true);
     expect(render(model, "mermaid").match(/stateDiagram-v2/gu)?.length).toBe(model.machines.length);
     expect(render(model, "text")).toBe(render(model, "text"));
+  });
+});
+
+// What `flow graph` prints as Now (CLI mockups 11 and 12 over the grown shop): the Model carries
+// each fact, so the graph reads one source.
+describe("the Model carries what the graph prints (Inspection R2)", () => {
+  const checkoutOf = (model: Model) => model.machines.find((m) => m.id === "Shop/CheckoutFlow");
+
+  it("Inspection R2: terminal states, history targets, raises and run-time send counts", async () => {
+    const checkout = checkoutOf(await inspectWith(storeChecked, await shopFacts()));
+
+    const at = (from: string, event: string) =>
+      // oxlint-disable-next-line flow-state/no-event-name-filter -- the Model is a tool's string view; its event names are data
+      checkout?.transitions.find((t) => t.from === from && t.event === event);
+
+    expect(checkout?.states.find((state) => state.path === "DONE")?.terminal).toBe(true);
+    expect([at("PAY", "Back")?.target, at("PAY", "Back")?.history]).toEqual(["SHIPPING", true]);
+    expect(at("PAY", "PayByCard")?.raises).toEqual(["card.Submit"]);
+    expect(at("PAY", "PayWith")?.sends).toBe(2);
+    expect(at("ADDRESS", "AddressEntered")?.updatesMemory).toBe(true);
+  });
+
+  it("Inspection R2: fragments list their id, exits, callbacks, guards and .each with its max", async () => {
+    const model = await inspectWith(storeChecked, await shopFacts());
+
+    const fragment = (machine: string, name: string) =>
+      model.machines.find((m) => m.id === machine)?.fragments.find((f) => f.name === name);
+
+    expect(fragment("Shop/CheckoutFlow", "CHALLENGE")).toMatchObject({
+      id: "Shop/ThreeDSecure",
+      kind: "subroutine",
+      exits: ["Passed", "Declined", "TimedOut"],
+    });
+    expect(fragment("Shop/CheckoutFlow", "form")).toMatchObject({
+      callbacks: ["onDraft"],
+      guards: ["allowed"],
+    });
+    expect(fragment("Shop/Cart", "cartLines")).toMatchObject({
+      each: { of: "lines", max: 200 },
+      callbacks: ["onCleared"],
+    });
+  });
+
+  it("Inspection R2: rules, context-read fields with their change events, and the operation's input and idempotency", async () => {
+    const model = await inspectWith(storeChecked, await shopFacts());
+    const checkout = checkoutOf(model);
+
+    expect(checkout?.rules).toEqual({
+      invariants: [{ name: "ChallengeNoticeClear", state: "CHALLENGE" }],
+      turns: ["AddressEnteredUpdatesLine1", "BeginRequiresNonEmptyCart"],
+      terminals: ["DONE"],
+    });
+    expect(checkout?.contextReads).toContainEqual({
+      slot: "count",
+      machine: "Shop/Cart",
+      fields: ["lines"],
+      onChange: "CartChanged",
+    });
+    expect(
+      model.operations.find((op) => op.machine === "Shop/CheckoutFlow" && op.name === "card.pay"),
+    ).toMatchObject({
+      contract: "Checkout/pay",
+      keyFields: ["intentId"],
+      inputFields: ["intentId", "paymentMethodId"],
+      idempotency: "attempt",
+      concurrency: "reject",
+    });
+  });
+
+  it("Inspection R2: the check's warnings are in the Model, each with what it names", async () => {
+    const model = await inspectWith(storeChecked, await shopFacts());
+
+    expect(model.warnings).toContainEqual({
+      code: "SharedTransaction",
+      subjects: ["Checkout/pay"],
+    });
+    expect(model.warnings).toContainEqual({
+      code: "CancelOnOwnedLane",
+      subjects: ["Shop/CardForm"],
+    });
   });
 });

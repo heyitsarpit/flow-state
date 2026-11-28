@@ -21,6 +21,7 @@ import { Model } from "./inspect-model.ts";
 import type { Trace } from "./trace-record.ts";
 import { defect } from "../core/defect.ts";
 import type { Diagnostic, FlowError } from "../error.ts";
+import type { JsonValue } from "./trace-sanitize.ts";
 import { door } from "../entry.ts";
 import type { BoundKeyedBy } from "../contract.ts";
 import type { AnyDefinition } from "../definition.ts";
@@ -45,11 +46,21 @@ import {
  * Every value a record carries is redacted: a sensitive value is `hmac:` plus 64 hex characters.
  */
 export type InspectorRecord = Data.TaggedEnum<{
-  Evidence: { sequence: number; evidence: Evidence };
+  Evidence: { sequence: number; evidence: DigestedEvidence };
   Missed: { through: number };
-  Snapshot: { sequence: number; cut: RuntimeCut };
+  Snapshot: { sequence: number; cut: Digested };
   SinkFailed: { after: number; diagnostic: Diagnostic };
 }>;
+
+/**
+ * A value as it leaves the process: plain JSON, each sensitive value a `hmac:` digest.
+ */
+export type Digested = { readonly [field: string]: JsonValue };
+
+/**
+ * An evidence record as it leaves the process: its tag, and its fields as {@link Digested} data.
+ */
+export type DigestedEvidence = { readonly _tag: Evidence["_tag"] } & Digested;
 
 /**
  * A bounded buffer of a Runtime's inspector records.
@@ -339,11 +350,51 @@ export type TraceSummary = {
 };
 
 /**
+ * The closed list of a Trace's sections, each the sequences of the events it holds.
+ */
+export type TraceSections = {
+  readonly [
+    S in
+      | "transitions"
+      | "sends"
+      | "emits"
+      | "schedules"
+      | "lifecycle"
+      | "resources"
+      | "lanes"
+      | "endings"
+      | "repairs"
+      | "restore"
+      | "hydration"
+      | "adoption"
+      | "diagnostics"
+  ]: ReadonlyArray<number>;
+};
+
+/**
+ * What a section projection keeps: each filter is data, and an omitted one keeps everything.
+ */
+export type TraceFilters = {
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every actor
+  readonly actor?: string;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every attempt
+  readonly attempt?: string;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every read
+  readonly read?: string;
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every entity
+  readonly entity?: { readonly key: string; readonly sequence: number };
+  // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- an omitted filter keeps every event
+  readonly issuesOnly?: boolean;
+};
+
+/**
  * The Trace tools: export and import, and the projections.
  */
 export type TraceTools = {
   readonly export: (run: Trace) => Uint8Array;
-  readonly import: (bytes: Uint8Array) => Result.Result<Trace, FlowError>;
+  readonly import: (bytes: Uint8Array) => Trace;
+  // oxlint-disable-next-line lint-bomb/no-nullish-function-contracts -- the Plan's filters are optional data; none keeps every event
+  readonly sections: (run: Trace, filters?: TraceFilters) => TraceSections;
   readonly summary: (run: Trace) => TraceSummary;
   readonly compare: (a: Trace, b: Trace) => Result.Result<TraceComparison, FlowError>;
   readonly coverage: (model: Model, runs: ReadonlyArray<Trace>) => TraceCoverage;
@@ -359,12 +410,13 @@ export type TraceTools = {
  * **Details**
  *
  * `export` returns the canonical bytes of the redacted Trace; `import` validates bytes and returns
- * the Trace, or the one FlowError that refused them. Both are synchronous and need no App.
+ * the Trace, or throws the one FlowError that refused them. Both are synchronous and need no App.
  * Projections read Traces and run no application code.
  */
 export const trace: TraceTools = {
   export: (run) => defect(`trace.export(${run.storyId}) is not built`),
   import: (bytes) => defect(`trace.import of ${String(bytes.length)} bytes is not built`),
+  sections: (run) => defect(`trace.sections(${run.storyId}) is not built`),
   summary: (run) => defect(`trace.summary(${run.storyId}) is not built`),
   compare: (a, b) => defect(`trace.compare(${a.storyId}, ${b.storyId}) is not built`),
   coverage: (model, runs) =>

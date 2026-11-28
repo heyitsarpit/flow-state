@@ -1,4 +1,4 @@
-import type { Result } from "effect";
+import { Redacted, type Result } from "effect";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 import {
   attachInspector,
@@ -11,9 +11,13 @@ import {
   trace,
   type TraceComparison,
   type TraceCoverage,
+  type TraceFilters,
+  type TraceSections,
   type TraceSummary,
+  type DigestedEvidence,
 } from "../../src/host/inspect.ts";
 import type { Trace } from "../../src/host/trace.ts";
+import type { JsonValue } from "../../src/host/testing/index.ts";
 import type { FlowError } from "../../src/index.ts";
 import { workspace, workspaceSetup } from "../../fixtures/session/app.ts";
 
@@ -68,8 +72,9 @@ describe("Inspection R1, R2: inspect(app) is a Promise of the exported Model Sch
     expectTypeOf<Machine["schedules"][number]>().toEqualTypeOf<{
       readonly name: string;
       readonly state: string;
-      readonly keyed: boolean;
-      readonly restartOn: ReadonlyArray<string>;
+      // oxlint-disable-next-line lint-bomb/no-optional-domain-properties -- pins the Model Schema's NullOr: plain JSON for tools
+      readonly key: ReadonlyArray<{ readonly name: string; readonly sensitive: boolean }> | null;
+      readonly restartOn: boolean;
       readonly pauseReasons: ReadonlyArray<string>;
     }>();
     expectTypeOf<Machine["transitions"][number]["guards"][number]["denyCodes"]>().toEqualTypeOf<
@@ -120,17 +125,63 @@ describe("Inspection R8: attachInspector's buffered form", () => {
       Extract<InspectorRecord, { readonly _tag: "Missed" }>["through"]
     >().toEqualTypeOf<number>();
   });
+
+  it("Inspection R10: a record's evidence is its digested form, not the raw Evidence", () => {
+    type Carried = Extract<InspectorRecord, { readonly _tag: "Evidence" }>["evidence"];
+
+    expectTypeOf<Carried>().toEqualTypeOf<DigestedEvidence>();
+    expectTypeOf<Carried["holder"]>().toEqualTypeOf<JsonValue>();
+
+    const card = (record: Carried) => record["cardNumber"];
+
+    const read = (record: Carried) => {
+      expectTypeOf(card(record)).toEqualTypeOf<JsonValue | undefined>();
+      expectTypeOf(Redacted.value(Redacted.make("4242"))).toEqualTypeOf<string>();
+
+      // @ts-expect-error Inspection R10: a digested field is JSON, so Redacted.value cannot read it
+      void Redacted.value(card(record));
+    };
+
+    void read;
+  });
 });
 
 describe("Inspection R11, R13: trace.export, trace.import and the projections", () => {
-  it("export returns bytes; import returns a Result whose failure is a FlowError, not unknown", () => {
+  it("export returns bytes; import returns the Trace and refuses by throwing, as the Plan says", () => {
     expectTypeOf(trace.export).toEqualTypeOf<(run: Trace) => Uint8Array>();
-    expectTypeOf(trace.import).toEqualTypeOf<
-      (bytes: Uint8Array) => Result.Result<Trace, FlowError>
-    >();
+    expectTypeOf(trace.import).toEqualTypeOf<(bytes: Uint8Array) => Trace>();
 
     // @ts-expect-error Inspection R11: import reads bytes, not text
     void trace.import("{}");
+  });
+
+  it("sections takes a Trace and optional data filters and returns the closed section list", () => {
+    expectTypeOf(trace.sections).parameter(1).toEqualTypeOf<TraceFilters | undefined>();
+    expectTypeOf(trace.sections).returns.toEqualTypeOf<TraceSections>();
+    expectTypeOf<keyof TraceSections>().toEqualTypeOf<
+      | "transitions"
+      | "sends"
+      | "emits"
+      | "schedules"
+      | "lifecycle"
+      | "resources"
+      | "lanes"
+      | "endings"
+      | "repairs"
+      | "restore"
+      | "hydration"
+      | "adoption"
+      | "diagnostics"
+    >();
+
+    const project = (run: Trace) => {
+      expectTypeOf(trace.sections(run, { issuesOnly: true })).toEqualTypeOf<TraceSections>();
+
+      // @ts-expect-error Inspection R13: the issues filter is named issuesOnly
+      void trace.sections(run, { issues: true });
+    };
+
+    void project;
   });
 
   it("compare answers a TraceComparison or a FlowError; coverage and summary are plain data", () => {
