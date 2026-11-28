@@ -462,6 +462,15 @@ tasks
             - Claims named by @proposal.plan-delivery-audit (row 28): buffered `attachInspector` (`drain`, `snapshot`,
               capacity codes), `render`, trace projections, `appFingerprint`, `TypeFactsUnavailable` (@plan.Inspection).
               Each holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (items 3, 10-12, row 14): `inspect(runtime)` carries the
+              whole cut (evidence sequence, clock, work with `waitsFor`, props, revision, mailbox depth, paused `left`,
+              placements, incarnations, issues, resource entries, stream sessions, domain answers, persistence status,
+              lazy entries, hydration provenance); sensitive values leave as `hmac:` keyed digests with a repeat-stable
+              Story key; `attachInspector` redacts on the way out; stream session flags `ValuesWhileDown`,
+              `RegistrationChurn`, `ProofWithoutPosition`, `PingsWithoutLive`, `IdleWithoutPing`, `FillsUntouched`;
+              codes `InvalidInspectorCapacity`, `InspectorAlreadyAttached`, `InspectorSinkFailed`, `InvalidTraceRecord`,
+              `InvalidLifecycleTransition`, `InvalidStoryEvidence`, `ArtifactIdentityMismatch`, `EvidenceUnavailable`.
+              Each holds, or is moved out with a recorded reason.
         comment     2026-11-27T14:27:20Z
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
@@ -536,6 +545,8 @@ tasks
               with a recorded reason.
             - Claims named by @proposal.plan-delivery-audit (owned items): `Fake.call`, `Fake.control` and `Fake.http`
               finished as @plan.Testing states. Each holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (weak evidence): a test forces propertyTest's
+              1,000-candidate bound. Each holds, or is moved out with a recorded reason.
         comment     2026-11-25T02:01:02Z
             [decided: user 2026-11-25] "accepted": @proposal.cli-commands-audit Q4, Q5 A and Q8: trace --view refusals;
             Evidence Denied.at and guard and a schedule Turn.cause now, Emitted.listeners later with the Host; machine
@@ -647,6 +658,9 @@ tasks
               holds, or is moved out with a recorded reason.
             - Claims named by @proposal.plan-delivery-audit (owned items): the `<Hydrate>` component
               (@plan.ServerRendering). It holds, or is moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (items 1, 6): `InvalidProps` as a `SchemaValidation`
+              reason; a selector exception is cached beside the snapshot it read, not re-run on unchanged data, and
+              retried on a relevant change. Each holds, or is moved out with a recorded reason.
         comment     2026-11-27T14:27:18Z
             [decided: user 2026-11-27] No longer held by @proposal.react-instrumentation-bippy: it is superseded by
             @proposal.ui-bridge, which only @task.V3.T108 builds. Why: the accepted design needs no React
@@ -974,6 +988,11 @@ tasks
             - Claims named by @proposal.plan-delivery-audit (row 20): a `sensitive: true` annotation is treated like
               `Schema.Redacted` and kept off the client base (@plan.FlowState, @plan.ServerRendering). It holds, or is
               moved out with a recorded reason.
+            - Claims named by @proposal.plan-delivery-audit-2 (row 14, item 18): codes `DehydratePersistentSetup`,
+              `DehydrateUnsettled`, `ConcurrentCapture`, `DehydrateCommitInFlight`, `HydrateOutsideProvider`,
+              `HydrationCrossRequest`, `HydrationScopeMismatch`, `HydrationIncompatible`, `HydrationMalformed`,
+              `HydrationRejected`, each in `CATALOG` with its class pinned (`HydrateOutsideProvider` and
+              `HydrationCrossRequest` as Defect). Each holds, or is moved out with a recorded reason.
         comment     2026-11-28T12:43:13Z
             [decided: user 2026-11-28] "split that part off separately into the later entity task": T115 designs the
             whole merge table as one owner module and builds every non-entity row (actors, resources, stream rows, lazy
