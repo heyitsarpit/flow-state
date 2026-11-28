@@ -1,3 +1,4 @@
+import { commands } from "vite-plus/test/browser";
 import {
   Cause,
   Context,
@@ -21,6 +22,19 @@ import { storeContract } from "../../src/host/testing/index.ts";
 import { actorRef, app, definition, Flow, machine, runtimeSetup } from "../../src/index.ts";
 
 storeContract("layerIndexedDb in a real browser", layerIndexedDb(), { describe, it });
+
+declare module "vitest/internal/browser" {
+  // oxlint-disable-next-line lint-bomb/use-consistent-type-definitions -- Vitest's commands are declared by merging into its interface
+  interface BrowserCommands {
+    readonly bfcacheTrial: (path: string) => Promise<string>;
+  }
+}
+
+// What the bfcache trial page reports once back: whether it came from the cache, its pagehide
+// batch's answer, and how many of the batch's 20 keys the disk holds.
+const Trial = Schema.fromJsonString(
+  Schema.Struct({ persisted: Schema.Boolean, answer: Schema.String, landed: Schema.Number }),
+);
 
 const set = (key: string, text: string) => ({ key, value: Option.some(text) });
 
@@ -218,6 +232,19 @@ describe("the IndexedDB adapter in a real browser (Persistence O1; WriteAhead R1
         expect((yield* later.load).get("b")).toBe("1");
       }),
     ));
+
+  it("Safari D1, Host R19, I33 (Story of the wrong ending; real bfcache): a batch issued in pagehide as the page enters the back-forward cache is answered truthfully once it returns: landed only with every key on disk, else refused aborted", async () => {
+    const trial = Schema.decodeUnknownSync(Trial)(
+      await commands.bfcacheTrial("/packages/flow-state-v3/tests/browser/bfcache-trial.html"),
+    );
+
+    // Safari keeps the page, with its connection, in the cache (prototypes/safari RESULTS, item 4).
+    if (!navigator.userAgent.includes("Chrome")) expect(trial.persisted).toBe(true);
+    // Wrong ending: `landed` with nothing on disk (D1 today, on `oncomplete` alone), or `closed`,
+    // which closes the edge for good.
+    expect(trial.answer === "landed" ? trial.landed === 20 : trial.landed === 0).toBe(true);
+    expect(["landed", "aborted", "none"]).toContain(trial.answer);
+  });
 
   it("Host R19, I34: an open another connection blocks leaves the build at once, and the load it waits in is interrupted when its scope closes", async () => {
     const holder = await Effect.runPromise(rawOpen("blocked-real"));

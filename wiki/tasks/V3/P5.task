@@ -544,6 +544,19 @@ tasks
             - Sidecar (blind, 12 findings): 3 changed into the nits above. Rejected 4: two describe the intended reds,
               the real clock is accepted above, and D1's single-key batch leaves atomicity to the existing R12 100-key
               case. 5 were confirmations.
+        comment     2026-11-28T11:45:46Z
+            Fix round 2 hand-over (Requirements -> Builder): the real Safari D1 case is in
+            tests/browser/store.browser.test.ts, ported from prototypes/safari item5/item5b against the production
+            layerIndexedDb. tools/browser/provider.ts gains the page command bfcacheTrial (Safari over WebDriver, Chrome
+            over DevTools): in a tab of its own it opens tests/browser/bfcache-trial.html?trial=arm (claims a scope,
+            issues a 20-key batch in pagehide), navigates to ?trial=next, goes history.back(), and returns what the
+            restored page reports: persisted, the batch's answer, the keys on disk. The case requires persisted in
+            Safari and a truthful answer: landed only with all 20 keys on disk, else aborted (wrong ending: landed with
+            nothing on disk, or closed). TOTAL is 55. The close's Safari run: node tools/browser/run.ts --only safari
+            (alone, as @task.V3.T111's runs; add --attended for the display-bound hide cases). Not run in this round
+            (requirements only). Risk: the trial page is served by the browser run's Vite server at
+            /packages/flow-state-v3/tests/browser/bfcache-trial.html; if that path does not load, fix the path there,
+            not A1. Earlier hand-over items stand.
     T49
         title       Inspection and the flow-state/inspect route
         status      draft

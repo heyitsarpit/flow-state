@@ -11,7 +11,9 @@
 //
 // The page commands `hidePage` and `showPage` hide and show the tab the tests run in: Chrome by
 // opening a second tab in front of it and closing it again, Safari by a WebDriver new tab and a
-// switch back.
+// switch back. `bfcacheTrial` drives a page through the back-forward cache in a tab of its own, as
+// prototypes/safari item5b did: it opens the page armed, navigates it away and back, and returns what
+// the page wrote to `window.__trial` once it came back.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +27,42 @@ const SAFARIDRIVER = "/usr/bin/safaridriver";
 const SAFARI = "Safari.app/Contents/MacOS/Safari";
 const WEBDRIVER_PORT = 47823;
 
-type Page = { readonly hide: () => Promise<void>; readonly show: () => Promise<void> };
+type Page = {
+  readonly hide: () => Promise<void>;
+  readonly show: () => Promise<void>;
+  readonly trial: (path: string) => Promise<string>;
+};
+
+// How a trial drives its own tab: load a URL, and evaluate an expression there for its value.
+type Drive = {
+  readonly go: (url: string) => Promise<void>;
+  readonly run: (expression: string) => Promise<unknown>;
+};
+
+// Waits until `expression` is true in the trial's tab, up to `ms`; an evaluation that fails while the
+// tab navigates counts as not yet.
+const until = async (drive: Drive, expression: string, ms: number) => {
+  for (let waited = 0; waited < ms; waited += 50) {
+    if ((await drive.run(expression).catch(() => false)) === true) return;
+    await wait(50);
+  }
+  throw new Error(`the trial page never had ${expression}`);
+};
+
+// item5b's steps: the page armed, then `location.href` to the next page, then `history.back()`;
+// the page that comes back writes its answer to `window.__trial`.
+const bfcacheSteps = async (drive: Drive, origin: string, path: string) => {
+  await drive.go(`${origin}${path}?trial=arm`);
+  await until(drive, "window.__trialReady === true", 10_000);
+  await drive.run(`void (location.href = ${JSON.stringify(`${path}?trial=next`)})`).catch(() => undefined);
+  await wait(300);
+  await until(drive, "window.__trialReady === true && location.search === '?trial=next'", 10_000);
+  await drive.run("void history.back()").catch(() => undefined);
+  await wait(800);
+  await until(drive, "typeof window.__trial === 'string'", 10_000);
+
+  return String(await drive.run("window.__trial"));
+};
 
 // Every process of this machine: pid, parent pid and command line.
 const processes = () =>
@@ -76,11 +113,11 @@ const devtools = async (port: number) => {
     if (message.id !== undefined) waiting.get(message.id)?.(message);
   });
 
-  const send = async <A>(method: string, params: Record<string, unknown> = {}) => {
+  const send = async <A>(method: string, params: Record<string, unknown> = {}, sessionId?: string) => {
     const id = ++next;
     const answer = await new Promise<{ result?: unknown; error?: unknown }>((resolve) => {
       waiting.set(id, resolve);
-      socket.send(JSON.stringify({ id, method, params }));
+      socket.send(JSON.stringify({ id, method, params, ...(sessionId === undefined ? {} : { sessionId }) }));
     });
     if (answer.error !== undefined) throw new Error(`${method}: ${JSON.stringify(answer.error)}`);
 
@@ -95,6 +132,7 @@ const chrome = () => {
   let profile: string | undefined;
   let protocol: Awaited<ReturnType<typeof devtools>> | undefined;
   let front: string | undefined;
+  let origin = "";
 
   const pageTarget = async () => {
     const { targetInfos } = await protocol!.send<{ targetInfos: Array<{ targetId: string; type: string; url: string }> }>(
@@ -118,11 +156,37 @@ const chrome = () => {
       front = undefined;
       await protocol!.send("Target.activateTarget", { targetId: tests });
     },
+    trial: async (path) => {
+      const { targetId } = await protocol!.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
+      const { sessionId } = await protocol!.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+      const drive: Drive = {
+        go: async (url) => {
+          await protocol!.send("Page.navigate", { url }, sessionId);
+        },
+        run: async (expression) => {
+          const { result, exceptionDetails } = await protocol!.send<{
+            result: { value?: unknown };
+            exceptionDetails?: unknown;
+          }>("Runtime.evaluate", { expression, returnByValue: true }, sessionId);
+          if (exceptionDetails !== undefined) throw new Error(JSON.stringify(exceptionDetails));
+
+          return result.value;
+        },
+      };
+
+      try {
+        return await bfcacheSteps(drive, origin, path);
+      } finally {
+        await protocol!.send("Target.closeTarget", { targetId });
+        await protocol!.send("Target.activateTarget", { targetId: await pageTarget() });
+      }
+    },
   };
 
   return {
     page,
     open: async (url: string) => {
+      origin = new URL(url).origin;
       profile = mkdtempSync(join(tmpdir(), "flow-browser-chrome-"));
       child = spawn(
         CHROME,
@@ -163,6 +227,7 @@ const safari = () => {
   let automation: number | undefined;
   let tests: string | undefined;
   let front: string | undefined;
+  let origin = "";
   const before = new Set<number>();
 
   const webdriver = async <A>(method: string, path: string, body?: unknown) => {
@@ -188,11 +253,30 @@ const safari = () => {
       front = undefined;
       await webdriver("POST", `/session/${session}/window`, { handle: tests });
     },
+    trial: async (path) => {
+      const { handle } = await webdriver<{ handle: string }>("POST", `/session/${session}/window/new`, { type: "tab" });
+      await webdriver("POST", `/session/${session}/window`, { handle });
+      const drive: Drive = {
+        go: async (url) => {
+          await webdriver("POST", `/session/${session}/url`, { url });
+        },
+        run: (expression) =>
+          webdriver("POST", `/session/${session}/execute/sync`, { script: `return (${expression});`, args: [] }),
+      };
+
+      try {
+        return await bfcacheSteps(drive, origin, path);
+      } finally {
+        await webdriver("DELETE", `/session/${session}/window`);
+        await webdriver("POST", `/session/${session}/window`, { handle: tests });
+      }
+    },
   };
 
   return {
     page,
     open: async (url: string) => {
+      origin = new URL(url).origin;
       for (const p of processes()) if (p.command.includes(SAFARI)) before.add(p.pid);
       driver = spawn(SAFARIDRIVER, ["-p", String(WEBDRIVER_PORT)], { stdio: "ignore" });
       started(driver.pid);
@@ -290,4 +374,5 @@ export const pageCommands = {
   showPage: async () => {
     await current?.show();
   },
+  bfcacheTrial: async (_context: unknown, path: string) => (current === undefined ? "" : current.trial(path)),
 };
