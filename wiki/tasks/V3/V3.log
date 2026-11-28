@@ -673,3 +673,7 @@ note 2026-11-28T13:54:00Z
 note 2026-11-28T14:38:46Z
     Checked the queue against deferred @task.V3.T115: only T30 and T49 touched hydration; those parts moved to
     @task.V3.T116. No queued Task is blocked by T115, T116 or T171.
+
+note 2026-11-28T14:57:41Z
+    @task.V3.T48 close review ISSUES (e3afd5a3f): a restored consumer's saved override naming a lazy provider stays
+    unbound after adoption. Fix round sent to the builder with three required record fixes.
