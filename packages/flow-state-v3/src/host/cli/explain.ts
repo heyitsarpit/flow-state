@@ -233,10 +233,7 @@ export const storyRunData = (
 };
 
 // A failed run's verdict as it leaves the process: every secret its run learned a digest.
-const shownVerdict = (failed: StoryFailed) =>
-  // SAFETY: a redacted copy keeps every field of the verdict; only its text becomes digests.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the redacted copy of a Verdict
-  redactorOf(failed.run.trace).value(failed.verdict) as Verdict;
+const shownVerdict = (failed: StoryFailed) => redactorOf(failed.run.trace).value(failed.verdict);
 
 /**
  * Emits a `story run` verdict failure to stdout and fails with {@link StoryVerdictFailed} (`exit 1`).

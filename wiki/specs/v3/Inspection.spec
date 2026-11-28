@@ -325,6 +325,43 @@ open
         Story's inputs raw, so the printed Story replays. Why: it is the developer's own test data written back to
         their repository; a digest would not replay. Reverse: print sensitive inputs as a named placeholder.
 
+    Q12  What this build's cut leaves out [proposed] Lanes carry no binding or releasing mark; stream rows carry no
+        losses, bookmark, filled or counters; `domains` lists each entity's record and queue counts, not answers with
+        frontier, stale causes, predictions or uncertain records; `work` names writes, reads, streams and released
+        calls. Why: the members the reds and mockups read are built; the rest wait on the entity domains
+        (@task.V3.T171) and the stream rows' owner. Reopen if: a reader needs one of them.
+
+    Q13  A Trace's fingerprint reads no source and loads nothing [decided: agent builder 2026-11-29] It is the
+        fingerprint of the Model of the eager machines, each lazy entry by its id, deny codes left out; it equals
+        `inspect(app)`'s for an app with no lazy entry and no guard that can deny. Why: a Story run is synchronous and
+        has no type facts. Reverse: a fingerprint read once, asynchronously, before the run.
+
+    Q14  Records reach a sink on a microtask after their publication [decided: agent builder 2026-11-29] The
+        Runtime's evidence log marks each publication; a sink is given no record past the mark. Why: R7's "after the
+        state it describes is published", from outside any Runtime fiber, where no task may be forked. Reverse:
+        deliver through an Owner's task.
+
+    Q15  A request's input and a fake's truth are the run's secrets [decided: agent builder 2026-11-29] Each string
+        they hold, and each sensitive value, is replaced by its digest as a whole word wherever the run's prints quote
+        it, except the run's own names (its tabs, machine ids, states, events and operations); a one-character secret
+        is never looked for inside text. Why: R10 asks that no request input leave the process raw, anywhere.
+        Reverse: digest only the request record's own input.
+
+    Q16  `ValuesWhileDown` and `FillsUntouched` moved out [proposed] A value a released connection still yields
+        never reaches the Runtime, which interrupts the call before its next pull; the reply's session has ended by
+        the run's end, so no cut lists it. Their reds wait behind `FLOW_MOVED_OUT`. Reopen if: the stream driver
+        reports values a released call yields, or an ended session's flags are kept.
+
+    Q17  The Error-message check reads the digested holder [decided: agent builder 2026-11-29] No path prints the
+        commit's Error message (none did when the red was written), so `shop/holder-refused` checks that the holder
+        its step prints is a digest. Why: the red's presence check could never pass. Reverse: print a die's message
+        in the trace, digested.
+
+    Q18  Flow's own tests read raw evidence through an internal hook [decided: agent builder 2026-11-29] `onEvidence`
+        (internals only) hears each record as it is accepted; the public callback gets redacted records later.
+        Why: the Story run and many tests read the Runtime's records synchronously. Reverse: none; the hook is
+        internal.
+
 model
     StateInventory = Each state has one owner and one writer.
         S1  Sequence: the last accepted evidence sequence, per Runtime. Owner the driver's evidence acceptance.
@@ -405,11 +442,11 @@ coverage
     @R16   enforced_by [@I6]         proven_by [@T9]
 
 tests
-    T1  Model (`tests/inspection/model.test.ts`): the session app and its lazy Billing, eager twin, loader 
-        counts, `EntryLoadFailed`, key order, fingerprint change, a spy on every closure and Layer,
+    T1  Model (`tests/inspection/model.test.ts`): the session app and its lazy Billing, eager twin, loader counts, 
+        `EntryLoadFailed`, key order, fingerprint change, a spy on every closure and Layer,
             `TypeFactsUnavailable` on the auth app. [@R1..@R4]
-    T2  Cut (`tests/inspection/cut.test.ts`): the cut's members decoded by a Schema written from R5, a read 
-        inside a turn, a checkpoint equal to the read, sequence unchanged. [@R5, @R6]
+    T2  Cut (`tests/inspection/cut.test.ts`): the cut's members decoded by a Schema written from R5, a read inside a 
+        turn, a checkpoint equal to the read, sequence unchanged. [@R5, @R6]
     T3  Events and flags (`events.test.ts`, `flags.test.ts`): sign-in and home schedule and emit records with one 
         sequence; one chat Story per flag and its wrong ending. [@R7, @R14]
     T4  Sinks (`inspector.test.ts`): capacity 0, 1, 2 and default, overflow, clear, drain, dispose, the refusals, late 

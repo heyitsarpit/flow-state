@@ -23,14 +23,17 @@ const segmentsOf = (place: string): ReadonlyArray<Segment> =>
 // FLOW_STATE_ALLOW_UNKNOWN: an AST node's fields, read by their `type` before they are trusted.
 type Field = unknown;
 
+// Whether a field is an AST node: an oxc value with a string `type`; only expression kinds are read.
+// RETURN_TYPE: a type guard states the node it narrows to.
+const isNode = (field: Field): field is Expression =>
+  Predicate.hasProperty(field, "type") && Predicate.isString(field.type);
+
 // The AST nodes a field holds: itself when it is a node, each item of a list.
 // RETURN_TYPE: recursive through nested lists.
 const nodesIn = (field: Field): ReadonlyArray<Expression> => {
   if (Array.isArray(field)) return field.flatMap(nodesIn);
 
-  // SAFETY: an oxc value with a `type` field is an AST node; only expression kinds are read.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an oxc AST node
-  return Predicate.hasProperty(field, "type") ? [field as Expression] : [];
+  return isNode(field) ? [field] : [];
 };
 
 // Every AST node under an expression, following a name to its file's const once.

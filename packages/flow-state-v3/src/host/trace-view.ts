@@ -213,9 +213,7 @@ const redactedCheckpoints = (trace: Trace, checkpoints: Readonly<Record<string, 
 
   for (const cut of Object.values(checkpoints)) learnCut(trace, cut.inspection);
 
-  // SAFETY: a copy keeps every field of each cut; only its values become digests and text.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the redacted copies of the cuts
-  return redactorOf(trace).value(checkpoints) as Readonly<Record<string, Cut>>;
+  return redactorOf(trace).value(checkpoints);
 };
 
 export const traceViewOfTrace = (

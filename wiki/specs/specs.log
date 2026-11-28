@@ -1102,3 +1102,8 @@ note 2026-11-29T14:00:00Z
 note 2026-11-29T15:00:00Z
     @spec.Inspection R10: Error messages and pretty Causes are digested on every printed path; red
     `shop/holder-refused`. Why: T49 re-review; Diagnostics R9 covers Causes only (@task.V3.T49).
+
+note 2026-11-29T20:00:00Z
+    @spec.Inspection Q12-Q18 from building T49: the cut's left-out members and the two moved-out flags [proposed];
+    the Trace fingerprint, delivery after publication, request inputs as run secrets, the Error-message check and
+    the raw internal hook decided. Why: building showed each (@task.V3.T49).

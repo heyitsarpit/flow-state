@@ -197,9 +197,7 @@ export const redactedOf = (trace: Trace): Trace => {
       : event,
   );
 
-  // SAFETY: a copy keeps every field of the Trace; only its values become digests and text.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the redacted copy of a Trace
-  const copy = redactor.value({ ...trace, events }) as Trace;
+  const copy: Trace = redactor.value({ ...trace, events });
 
   attachPrivateFields(copy, privateFieldsOf(trace));
   redacted.set(trace, copy);

@@ -76,10 +76,10 @@ export const scheduleFaults: ReadonlyArray<Fault> = [
     "pause-unrecorded",
     "Turn R27",
     [HOME],
-    "a pause records no Paused evidence",
+    "a pause records no pause evidence",
     "src/core/schedule-decision.ts",
-    "      if (!silent) pass.seen.push(Seen.Paused({ key: shown, reasons, left }));",
-    "      void shown;",
+    '      if (!silent)\n        pass.seen.push({\n          action: "pause",',
+    '      if (silent)\n        pass.seen.push({\n          action: "pause",',
   ),
   fault(
     "series-stops-after-one",

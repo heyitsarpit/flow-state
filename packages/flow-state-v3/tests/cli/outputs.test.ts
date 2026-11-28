@@ -14,7 +14,7 @@ import {
   UNSAFE,
   written,
 } from "./output.ts";
-import { cli } from "./run.ts";
+import { cli, withoutKeyWarning } from "./run.ts";
 
 // What every command prints, judged by whether a user or an agent needs it: one versioned JSON
 // envelope on every command (CommandLine O3), run on every fixture app; no internal id, record
@@ -70,7 +70,7 @@ describe("one envelope on every command (CommandLine O3)", () => {
 
       if (
         ran.code !== 0 ||
-        ran.stderr !== "" ||
+        withoutKeyWarning(ran.stderr) !== "" ||
         !Option.contains(facts, `${leaf(argv)} completed false`)
       )
         wrong.push(

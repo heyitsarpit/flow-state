@@ -5,14 +5,15 @@ step 0 · @0ms · [main:1] · ensure Bank/Transfers/acct-1
 
 step 1 · @0ms · [main:1] · world Bank.transfer hold at response
 
-step 2 · @0ms · [main:1] · send Bank/Transfers/acct-1 Send {transferId:"t1", cents:500}
+step 2 · @0ms · [main:1] · send Bank/Transfers/acct-1 Send {transferId:"hmac:…", cents:500}
   │  #15   turn Bank/Transfers/acct-1 Send  READY -> READY  (states.READY.on.Send[0])
-  │        [commit transfer {transferId:"t1"}]
-  │  #16   minted transfer#1 key {transferId:"t1"}
-  │  #17   published Bank/Transfers/acct-1 READY (Turn)
-  │  #22   ack transfer#1 landed
-  │  #24   sent transfer#1
-  !  #26   request Bank.transfer {transferId:"t1", cents:500, key:"transfer#1"}
+  │        [commit transfer {transferId:"hmac:…"}]
+  │  #16   minted transfer#1 key {transferId:"hmac:…"}
+  │  #17   schedule nudge arm at Bank/Transfers/acct-1 (due 20000ms)
+  │  #18   published Bank/Transfers/acct-1 READY (Turn)
+  │  #23   ack transfer#1 landed
+  │  #25   sent transfer#1
+  !  #27   request Bank.transfer {transferId:"hmac:…", …}
            held at response
 
 step 3 · @0ms · [main:1] · checkpoint sending
@@ -20,14 +21,14 @@ step 3 · @0ms · [main:1] · checkpoint sending
 step 4 · @0ms · [main:1] · advance 5000ms
 
 step 5 · @5000ms · [main:1] · reload main
-  !  #37 [main:2]  ended transfer#1  unknown Restored  -> Bank/Transfers/acct-1
-  │  #38   parked transfer#1
-  │  #39   incarnated Bank/Transfers/acct-1
-  │  #40   unparked transfer#1
-  │  #41   published Bank/Transfers/acct-1 READY (Begin)
-  │  #42   delivered transfer#1 as Unsure -> Bank/Transfers/acct-1
-  │  #43   turn Bank/Transfers/acct-1 Unsure  READY -> READY  (on.Unsure[0])
-  ╰─ #44   diff notice="" -> "check your statement"
+  !  #38 [main:2]  ended transfer#1  unknown Restored  -> Bank/Transfers/acct-1
+  │  #39   parked transfer#1
+  │  #40   incarnated Bank/Transfers/acct-1
+  │  #41   unparked transfer#1
+  │  #42   published Bank/Transfers/acct-1 READY (Begin)
+  │  #43   delivered transfer#1 as Unsure -> Bank/Transfers/acct-1
+  │  #44   turn Bank/Transfers/acct-1 Unsure  READY -> READY  (on.Unsure[0])
+  ╰─ #45   diff notice="" -> "check your statement"
 
 step 6 · @5000ms · [main:2] · checkpoint reloaded
 

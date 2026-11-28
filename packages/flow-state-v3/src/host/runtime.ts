@@ -250,7 +250,8 @@ export const buildRuntime = <R = never, A extends App = App>(
   // Eager wiring that names a lazy machine holds it: bound before the boot admits any record.
   if (refusals.length === 0) entries.bindHeld();
 
-  const log = makeEvidenceLog();
+  // The boot is over once the Runtime's life admits a run.
+  const log = makeEvidenceLog(() => Verdict.$is("Run")(driver.verdict(Input.Run())));
   const host = Context.get(platform, Host);
   const report = makeRuntimeReport(host.report);
   const emits = makeEmits(report.deliver);
@@ -421,7 +422,6 @@ export const buildRuntime = <R = never, A extends App = App>(
     if (Verdict.$is("Reject")(verdict)) return yield* Effect.fail(rejected(verdict.code));
 
     bootQueue.drain((thrown) => report.deliver(Cause.die(thrown)));
-    log.boot();
 
     for (const listener of Array.from(bootListeners)) listener();
   });

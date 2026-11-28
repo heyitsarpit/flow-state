@@ -166,7 +166,10 @@ describe("A run's trace (Stories R16)", () => {
   it("prints as text, kept as a change detector only", async () => {
     const run = await lostThenReload.run();
 
-    await expect(render(run.trace, "text")).toMatchFileSnapshot("./lost-then-reload.trace.txt");
+    // A digest's key is the process's, so the change detector reads each digest as one mark.
+    const text = render(run.trace, "text").replaceAll(/hmac:[0-9a-f]+…?/gu, "hmac:…");
+
+    await expect(text).toMatchFileSnapshot("./lost-then-reload.trace.txt");
     expect(render(run.trace, "raw")).toContain("   1 main:1 task ");
     expect(render(run.trace, "json")).toContain(`"story":"${run.trace.storyId}"`);
   });

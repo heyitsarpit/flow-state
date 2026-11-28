@@ -26,7 +26,7 @@ export type Redactor = {
   readonly learn: (ast: SchemaAST.AST, value: Value) => void;
   readonly learnAll: (value: Value, keep: ReadonlySet<string>) => void;
   readonly text: (text: string) => string;
-  readonly value: (value: Value) => Value;
+  readonly value: <A>(value: A) => A;
 };
 
 const encoder = new TextEncoder();
@@ -83,9 +83,35 @@ const rawText = (leaf: Value) => {
 
 const SPECIAL = /[.*+?^${}()|[\]\\]/gu;
 
-// A pattern finding a text as a whole word.
-const wholeWord = (form: string) =>
-  new RegExp(`(?<![A-Za-z0-9])${form.replaceAll(SPECIAL, "\\$&")}(?![A-Za-z0-9])`, "gu");
+// The longest form one pattern looks for; a longer one is found by search.
+const PATTERN_FORM = 256;
+
+const WORD = /[A-Za-z0-9]/u;
+
+// One pattern finding every form as a whole word: never inside a longer run of letters and digits.
+const patternOf = (forms: ReadonlyArray<string>) =>
+  new RegExp(
+    `(?<![A-Za-z0-9])(?:${forms.map((form) => form.replaceAll(SPECIAL, "\\$&")).join("|")})(?![A-Za-z0-9])`,
+    "gu",
+  );
+
+// A long form replaced as a whole word by search, where a pattern of it would be too large.
+const replacedLong = (text: string, form: string, digested: string) => {
+  const parts: Array<string> = [];
+  let from = 0;
+
+  for (let at = text.indexOf(form); at >= 0; at = text.indexOf(form, at + 1)) {
+    const end = at + form.length;
+    const whole = !WORD.test(text[at - 1] ?? "") && !WORD.test(text[end] ?? "");
+
+    if (whole && at >= from) {
+      parts.push(text.slice(from, at), digested);
+      from = end;
+    }
+  }
+
+  return parts.length === 0 ? text : [...parts, text.slice(from)].join("");
+};
 
 // The text a quoted string takes in JSON, without its quotes.
 const quoted = (text: string) => {
@@ -99,8 +125,6 @@ const quoted = (text: string) => {
  */
 // RETURN_TYPE: the Redactor protocol the trace, the sinks and the CLI share.
 export const makeRedactor = (key: Uint8Array): Redactor => {
-  const secrets = new Map<string, string>();
-
   const digest = (value: Value) => {
     const raw = Redacted.isRedacted(value) ? Redacted.value(value) : value;
 
@@ -110,20 +134,45 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
     });
   };
 
+  // Each form a secret is quoted in, with its digest; the pattern is made again when one is noted.
+  const forms = new Map<string, string>();
+  let found = Option.none<{ readonly pattern: RegExp; readonly long: ReadonlyArray<string> }>();
+
   const note = (text: string) => {
-    if (text.length > 1 && !DIGEST.test(text) && !secrets.has(text))
-      secrets.set(text, digest(text));
+    if (text.length > 1 && !DIGEST.test(text) && !forms.has(text)) {
+      const digested = digest(text);
+
+      forms.set(text, digested);
+      forms.set(quoted(text), digested);
+      found = Option.none();
+    }
   };
 
-  // A secret is found as a whole word: never inside a longer run of letters and digits.
+  const finder = () =>
+    Option.getOrElse(found, () => {
+      const known = [...forms.keys()].toSorted((a, b) => b.length - a.length);
+      const short = known.filter((form) => form.length <= PATTERN_FORM);
+
+      const made = {
+        pattern: patternOf(short),
+        long: known.filter((form) => form.length > PATTERN_FORM),
+      };
+
+      found = Option.some(made);
+
+      return made;
+    });
+
   const text = (written: string) => {
-    let out = written;
+    if (forms.size === 0) return written;
 
-    for (const [secret, digested] of [...secrets].toSorted(([a], [b]) => b.length - a.length))
-      for (const form of new Set([secret, quoted(secret)]))
-        if (out.includes(form)) out = out.replace(wholeWord(form), digested);
+    const { pattern, long } = finder();
+    const replaced = written.replace(pattern, (form) => forms.get(form) ?? form);
 
-    return out;
+    return long.reduce(
+      (out, form) => (out.includes(form) ? replacedLong(out, form, forms.get(form) ?? form) : out),
+      replaced,
+    );
   };
 
   const learnRedacted = (root: Value) =>
@@ -144,7 +193,7 @@ export const makeRedactor = (key: Uint8Array): Redactor => {
     value: (value) => {
       learnRedacted(value);
 
-      return copied(value, { digest, text });
+      return copiedAs(value, { digest, text });
     },
   };
 };
@@ -251,6 +300,13 @@ const copied = (root: Value, ways: Ways) => {
 
 const rebuiltMap = (map: ReadonlyMap<Value, Value>, copy: (child: Value) => Value, ways: Ways) =>
   new Map([...map].map(([k, v]) => [Predicate.isString(k) ? ways.text(k) : copy(k), copy(v)]));
+
+// A value's redacted copy as the value's own type: a copy keeps every field and only replaces
+// sensitive leaves and quoted secrets with digest text, which every printer reads as it is.
+const copiedAs = <A>(value: A, ways: Ways) =>
+  // SAFETY: the copy has the value's every field; a sensitive leaf becomes its digest text.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a redacted copy, printed only
+  copied(value, ways) as A;
 
 // A container rebuilt from its children's copies.
 const rebuilt = (value: Value, copy: (child: Value) => Value, ways: Ways) => {

@@ -1,5 +1,6 @@
 import { Option, Predicate, Result, Schema, SchemaIssue } from "effect";
 import { decodeCanonical, writeCanonical } from "../core/codec.ts";
+import type { DetailsOf } from "../core/catalog.ts";
 import { flowError, raise } from "../error.ts";
 import { markImported, redactedOf } from "./trace-redact.ts";
 import type { Trace } from "./trace-record.ts";
@@ -114,15 +115,13 @@ export const exportTrace = (trace: Trace) =>
     ),
   );
 
-const codecMalformed = (reason: string, at: string) =>
+const codecMalformed = (reason: DetailsOf<"CodecMalformed">["reason"], at: string) =>
   raise(
     flowError([
       {
         code: "CodecMalformed",
         path: ["trace.import"],
-        // SAFETY: every reason the codec names is one of the catalog's nine for this code.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the codec's reasons are the catalog's
-        details: { reason: reason as "json", other: at },
+        details: { reason, other: at },
       },
     ]),
   );

@@ -36,7 +36,7 @@ const flagRecords = (run: StoryRun<string>, flag: string) =>
     .filter((record) => record.flag === flag);
 
 describe("each flag is set by its condition, once (Inspection R14)", () => {
-  // Moved out (see @task.V3.T49's hand-over): a value a released connection still yields never
+  // Moved out (Inspection Q16): a value a released connection still yields never
   // reaches the Runtime, which interrupts the call before its next pull.
   it.skipIf(!switchedOn("FLOW_MOVED_OUT"))(
     "Inspection R14: ValuesWhileDown is listed on the messages session with one record",
@@ -61,7 +61,7 @@ describe("each flag is set by its condition, once (Inspection R14)", () => {
       expect(flagRecords(run, flag).length).toBe(1);
     });
 
-  // Moved out (see @task.V3.T49's hand-over): the reply's session has ended by the run's end, so no
+  // Moved out (Inspection Q16): the reply's session has ended by the run's end, so no
   // cut lists it; the flag needs each delivery's fills field compared before and after.
   it.skipIf(!switchedOn("FLOW_MOVED_OUT"))(
     "Inspection R14: FillsUntouched flags the reply, whose chunks handler never writes its fills field",
